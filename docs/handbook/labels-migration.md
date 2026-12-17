@@ -14,6 +14,7 @@ tracks:
   - apps/gateway/src/server/accounts/input.ts
   - apps/gateway/src/lib/labels/sorting.ts
   - apps/gateway/src/lib/labels/catch-all-name.ts
+  - apps/gateway/src/server/accounts/label-placement.ts
 last_reviewed: 2026-12-18
 ---
 
@@ -164,6 +165,21 @@ no resource and no label"), 0 before that release.
 Trap: on a plugin granting two levels, a resource discovery has not given a type yet (listed before migration 0063 and not
 listed since) is caught by no typed rule, so it sits in "no label" until the account's next
 discovery; refresh such an account after the deploy.
+
+### Unsorted, the label of what no rule places
+
+Every resource type of an account has a built-in label, Unsorted (risk model §4.7): a resource no
+rule places, or one a rule's `never` or `approval` holds out, is in the Unsorted label of its type
+(`resourcesByLabel`), which carries no rights. A stale resource, or one of the instance's own
+hosting, is in no label at all, not even Unsorted. `sortingOf` reads the Unsorted rows apart
+(`AccountSorting.unsorted`, one per type) and keeps them out of `labels`: every reader that offers
+or picks labels for a mission reads `labels` only, so Unsorted is never offered and a call on a
+resource in it stays refused `resource-not-in-mission` (the code of its own comes with the single
+request). The rows are stored with `labels.builtin = 'unsorted'` and their type in `labels.level`,
+written by the release that requires a type: its migration rebuilds `labels`, the trap of
+migration 0067 (root stored as `'account'`) is lifted there, and it stops while a label has no type
+or an "open" row remains. Until then `unsorted` is empty, and a resource no rule places is in no
+label, as before.
 
 ### Dry run before the deploy
 

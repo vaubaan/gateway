@@ -58,12 +58,12 @@ Amended by [each-label-carries-its-rights-a-mission-picks-labels](each-label-car
 A created resource no longer joins the mission as a named item. Before a creating call that carries
 the new name, the gateway runs it through the account's rules: in a label the mission holds, the
 creation goes through and the resource is born there; in a label the mission does not hold, or in
-"no label", the gateway warns that the mission will lose reach of it and the agent confirms by
+Unsorted, the gateway warns that the mission will lose reach of it and the agent confirms by
 resending the same call with an explicit confirmation flag, no user of the account asked; the resource
 then lives where the rules put it, and the agent asks for that label or proposes a rule change
 (optional, recalled by the warning) to keep working on it. The creating action stays subject to
 the rights and quota of the label it falls under; the confirmation grants nothing. There is no sandbox or welcome label. A resource whose name the service picks is placed by the rules as
 soon as the creating call returns, following the matching rule's choice for future resources
-(`auto`, `never`, `approval`); one no rule matches stays in "no label" and its calls are refused,
-naming it. The declaration of
+(`auto`, `never`, `approval`); one no rule matches, or that `never` or `approval` holds out, is
+in the Unsorted label of its type, which carries no rights, and its calls are refused, naming it. The declaration of
 creating tools and the discovery after them are unchanged.

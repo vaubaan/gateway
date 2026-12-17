@@ -17,14 +17,15 @@ knows where it runs; a plugin has no access to its environment. Handbook
 
 `InstanceConfig.selfResources` always holds `railway:$RAILWAY_PROJECT_ID` and `fly:$FLY_APP_NAME`
 when the platform sets them, plus every entry of `self_resources`; no plugin, connection,
-macro-action or policy changes it. One predicate (`isSelfResource`) enforces it at issuance, at execution
-whatever the stored selection says, and in every listing of what a mission can select.
+macro-action or policy changes it. One predicate (`isSelfResource`) enforces it where the rules
+place resources: a self resource is in no label, not even Unsorted, whatever the account's rules
+say, so no mission holding a label reaches it, and the execution door refuses it at every call.
 
 ## Consequences
 
 - Any new path by which a resource becomes reachable calls the same predicate.
-- A self resource stays visible on the account page, tagged, so the owner sees why it cannot be
-  selected.
+- A self resource stays visible on the account page, tagged, so the account's users see why no
+  label holds it.
 - Only resource binding is covered: account-level calls (creating an app) are not, so the hosting
   organization is never connected to its own gateway (deploy guides).
 

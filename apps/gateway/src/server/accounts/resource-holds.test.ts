@@ -53,6 +53,7 @@ function sorting(future: 'auto' | 'never' | 'approval', held: string[] = []): Ac
       },
     ],
     rights: [],
+    unsorted: [],
     holds: held.map((ref) => ({
       resourceId: `r-${ref}`,
       accountId: 'acc',

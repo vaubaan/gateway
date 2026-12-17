@@ -119,3 +119,23 @@ export function sortingPreview(
     touched: [...touched],
   };
 }
+
+/** How many resources of one type are in its Unsorted label; `level` `null` on one type. */
+export interface UnsortedCount {
+  readonly level: string | null;
+  readonly count: number;
+}
+
+/** The resources no rule places, counted by type, in the order of their first one. */
+export function unsortedCounts(
+  placements: readonly { readonly ref: string; readonly after: string | null }[],
+  levelOf: ReadonlyMap<string, string | null>,
+): UnsortedCount[] {
+  const counts = new Map<string | null, number>();
+  for (const p of placements) {
+    if (p.after !== null) continue;
+    const level = levelOf.get(p.ref) ?? null;
+    counts.set(level, (counts.get(level) ?? 0) + 1);
+  }
+  return [...counts].map(([level, count]) => ({ level, count }));
+}

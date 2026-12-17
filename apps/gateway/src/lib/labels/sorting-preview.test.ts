@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { resourceFields, type SortingRule } from './sorting';
-import { newLabelKey, sortingPreview, type PreviewResource } from './sorting-preview';
+import {
+  newLabelKey,
+  sortingPreview,
+  unsortedCounts,
+  type PreviewResource,
+} from './sorting-preview';
 
 const resource = (ref: string): PreviewResource => ({
   ref,
@@ -45,5 +50,28 @@ describe('sortingPreview', () => {
     const preview = sortingPreview([rule('all', '*')], after, RESOURCES);
     expect(preview.moves.map((m) => [m.ref, m.before, m.after])).toEqual([['docs', 'all', null]]);
     expect(preview.touched).toEqual(['all']);
+  });
+});
+
+describe('unsortedCounts', () => {
+  it('counts what no rule places, type by type, in the order of the first one', () => {
+    const placements = [
+      { ref: 'a', after: null },
+      { ref: 'b', after: 'L' },
+      { ref: 'c', after: null },
+      { ref: 'd', after: null },
+    ];
+    const levelOf = new Map([
+      ['a', 'list'],
+      ['c', 'domain'],
+      ['d', 'list'],
+    ]);
+    expect(unsortedCounts(placements, levelOf)).toEqual([
+      { level: 'list', count: 2 },
+      { level: 'domain', count: 1 },
+    ]);
+    expect(unsortedCounts([{ ref: 'a', after: null }], new Map())).toEqual([
+      { level: null, count: 1 },
+    ]);
   });
 });

@@ -225,7 +225,13 @@ export function SortingEditor({
   const levelOfRow = (row: LabelRow): string | null =>
     row.builtin === 'root' ? 'root' : (draft.labels.find((l) => l.key === row.key)?.level ?? null);
   const rows = labelRows(draft);
-  const noLabel = changed && preview ? preview.no_label : view.no_label;
+  const unsorted = changed && preview ? preview.unsorted : view.unsorted;
+  const noLabel = unsorted.reduce((n, u) => n + u.count, 0);
+  /** A type's count in the service's words; the account's noun on a one-type account. */
+  const wordsOfType = (u: { readonly level: string | null; readonly count: number }) => {
+    const type = view.account.levels.find((l) => l.name === u.level);
+    return { count: u.count, one: type?.word ?? noun.one, other: type?.other ?? noun.other };
+  };
   const unplaced = view.resources.filter((r) => r.label === null);
   const asked = view.may_answer_held ? unplaced.filter((r) => r.held?.state === 'asked') : [];
   const catchesOf = (index: number) =>
@@ -512,7 +518,7 @@ export function SortingEditor({
               data-testid="no-label-count"
             >
               {noLabel > 0
-                ? `${SORTING_WORDS.noLabel(noLabel, noun.one, noun.other)}${
+                ? `${SORTING_WORDS.unsorted(unsorted.map(wordsOfType))}${
                     !changed && unplaced.length > 0
                       ? ` ${unplaced
                           .slice(0, NAMES_SHOWN)

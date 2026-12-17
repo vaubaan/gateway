@@ -185,7 +185,7 @@ describe('the sorting editor model', () => {
       conditions: [{ field: 'type', glob: 'preview', negated: false }],
     };
     expect(sortingRuleSentence(typed, null, FIELDS, 'branches')).toBe(
-      'branches matching branch type is preview → no label, new ones: ask a user of the account',
+      'branches matching branch type is preview → Unsorted, new ones: ask a user of the account',
     );
   });
 

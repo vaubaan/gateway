@@ -87,6 +87,20 @@ export interface AccountSorting {
   readonly rights: readonly LabelRightRecord[];
   /** The resources a rule's `never` or `approval` holds out of its label (migration 0065). */
   readonly holds: readonly ResourceHoldRecord[];
+  /**
+   * The built-in label Unsorted of each resource type of the account (risk model §4.7): it holds
+   * what no rule places, carries no rights and is never offered to a mission, so it is kept out
+   * of `labels`, which every reader offers or picks from.
+   */
+  readonly unsorted: readonly UnsortedLabelRecord[];
+}
+
+/** The Unsorted label of one resource type of an account. */
+export interface UnsortedLabelRecord {
+  readonly id: string;
+  readonly accountId: string;
+  /** The resource type whose unplaced resources it holds. */
+  readonly level: string;
 }
 
 /** The names of the built-in labels: a user label's name never starts with `*`. */
@@ -229,7 +243,12 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
   const holdReads = createHoldReads(db);
   const labelsStmt = db.prepare<[string], LabelRow>(
     `SELECT id, account_id, name, builtin, level FROM labels
-     WHERE account_id = ? AND (builtin IS NULL OR builtin <> 'open') ORDER BY created_at, id`,
+     WHERE account_id = ? AND (builtin IS NULL OR builtin NOT IN ('open', 'unsorted'))
+     ORDER BY created_at, id`,
+  );
+  const unsortedStmt = db.prepare<[string], { id: string; account_id: string; level: string }>(
+    `SELECT id, account_id, level FROM labels
+     WHERE account_id = ? AND builtin = 'unsorted' AND level IS NOT NULL ORDER BY level`,
   );
   const rulesStmt = db.prepare<[string], RuleRow>(
     `SELECT id, position, label_id, operator, future FROM label_rules
@@ -291,6 +310,11 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
           rateWindowSeconds: row.rate_window_seconds,
         })),
         holds: holdReads.ofAccount(accountId),
+        unsorted: unsortedStmt.all(accountId).map((row) => ({
+          id: row.id,
+          accountId: row.account_id,
+          level: row.level,
+        })),
       };
     },
     pickedLabels(missionId, accountId) {

@@ -117,7 +117,7 @@ describe('the sorting of an account over HTTP', () => {
     const staging = view.labels.find((l) => l.name === 'staging');
     expect(staging).toMatchObject({ id: ids.staging, resources: 1 });
     expect(staging?.missions).toEqual([{ id: missionId, name: 'Staging reader' }]);
-    expect(view.no_label).toBe(1);
+    expect(view.unsorted).toEqual([{ level: null, count: 1 }]);
     expect(view.fields.map((f) => f.name)).toContain('name');
   });
 
@@ -131,7 +131,7 @@ describe('the sorting of an account over HTTP', () => {
     ]);
     expect(preview.missions).toEqual([{ id: missionId, name: 'Staging reader' }]);
     expect(preview.deleting).toEqual([]);
-    expect(preview.no_label).toBe(0);
+    expect(preview.unsorted).toEqual([]);
     expect(sortingNow()).toEqual(before);
   });
 

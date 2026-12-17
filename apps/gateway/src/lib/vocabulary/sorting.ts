@@ -1,6 +1,6 @@
 /**
  * The words of an account's ordered rules and labels, rules first (spec §4.2, the account
- * screen; risk model §4.7): the "no label" count, each rule read back as a sentence, the
+ * screen; risk model §4.7): the Unsorted count, each rule read back as a sentence, the
  * editor of one rule, the labels renamed in place, and the preview before saving. Every noun
  * of a resource and the name field's word come from the plugin's declaration, never from here.
  */
@@ -50,10 +50,16 @@ export const SORTING_WORDS = {
   findOne: (one: string): string => `Which ${one}`,
   putIt: 'Put it in',
   stillHeld: 'Waiting for a user’s yes:',
-  noLabel: (count: number, one: string, other: string): string =>
-    `${formatNumber(count)} ${count === 1 ? one : other} in no label: no agent can touch ${count === 1 ? 'it' : 'them'}.`,
+  /** What no rule places, type by type (`2 lists, 1 domain`): the Unsorted label of each. */
+  unsorted: (
+    parts: readonly { readonly count: number; readonly one: string; readonly other: string }[],
+  ): string => {
+    const total = parts.reduce((n, p) => n + p.count, 0);
+    const counts = parts.map((p) => `${formatNumber(p.count)} ${p.count === 1 ? p.one : p.other}`);
+    return `${counts.join(', ')} in Unsorted: no agent can touch ${total === 1 ? 'it' : 'them'}.`;
+  },
   everyPlaced: (other: string): string => `Every one of the ${other} is in a label.`,
-  noRuleYet: 'No rule yet: every resource is in no label, and no call is allowed.',
+  noRuleYet: 'No rule yet: every resource is in Unsorted, and no call is allowed.',
   catches: (count: number): string => `catches ${formatNumber(count)}`,
   shadowed: 'catches nothing: earlier rules take all it matches',
   addRule: '+ Add a rule',
@@ -66,20 +72,20 @@ export const SORTING_WORDS = {
   dragHint: 'Drag a rule, or use Move up and Move down: the first that matches wins.',
   putIn: 'Put in',
   ruleForNoLabel: (other: string): string => `+ Write a rule for these ${other}`,
-  noLabelChoice: 'no label',
+  noLabelChoice: 'Unsorted',
   newLabelChoice: 'a new label…',
   newLabelName: 'Name of the new label',
   operator: { and: 'all of these (AND)', or: 'any of these (OR)' },
   not: 'not',
   future: 'New ones it matches later',
-  /** A resource a rule's choice holds in no label, and the rule that did. */
+  /** A resource a rule's choice holds in Unsorted, and the rule that did. */
   held: (state: 'never' | 'asked' | 'refused', rule: string): string =>
     `${
       state === 'never'
-        ? 'no label: its rule keeps new ones out'
+        ? 'Unsorted: its rule keeps new ones out'
         : state === 'asked'
-          ? 'no label: waiting for a user of the account to put it in'
-          : 'no label: a user of the account said no'
+          ? 'Unsorted: waiting for a user of the account to put it in'
+          : 'Unsorted: a user of the account said no'
     } (${rule})`,
   heldYes: (label: string): string => (label === '' ? 'Put it in' : `Put it in ${label}`),
   /** A catch-all label of the migration's: the name made from what it holds, applied on save. */
@@ -87,11 +93,11 @@ export const SORTING_WORDS = {
   heldNo: 'Keep it out',
   futureChoice: {
     auto: 'go into its label at once',
-    never: 'stay in no label',
+    never: 'stay in Unsorted',
     approval: 'wait for a user of the account to put them in',
   },
   noCondition: 'A rule with no condition catches nothing.',
-  label: { noLabel: 'no label' },
+  label: { noLabel: 'Unsorted' },
   addLabel: '+ New label',
   rename: 'Name',
   resourcesIn: (count: number, one: string, other: string): string =>
@@ -114,7 +120,7 @@ export const SORTING_WORDS = {
   typedName: (name: string, type: string | null): string =>
     type === null ? name : `${name} (${type})`,
   moveIn: (name: string, to: string): string => `${name} moves into ${to}`,
-  moveOut: (name: string, from: string): string => `${name} leaves ${from} for no label`,
+  moveOut: (name: string, from: string): string => `${name} leaves ${from} for Unsorted`,
   moveAcross: (name: string, from: string, to: string): string =>
     `${name} moves from ${from} to ${to}`,
   reaches: (names: readonly string[]): string =>

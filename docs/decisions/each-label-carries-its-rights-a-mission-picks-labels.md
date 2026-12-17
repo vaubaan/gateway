@@ -20,7 +20,8 @@ risk by looking at the resource, not at the agent, and want that judgement made 
 An account sorts its resources into labels by an ordered list of rules, like a firewall: the first
 rule that matches a resource's name puts it in that rule's label, so no resource is in two labels.
 Each label carries its authorization: which actions, `auto` or `approval` for each, and a quota
-with its period per action. "No label" grants nothing, not even a read. A mission is a long-lived
+with its period per action. Unsorted, the built-in label of each resource type, holds what no
+rule places and grants nothing, not even a read; a rule may send what it matches there. A mission is a long-lived
 role («Maintain production», «Build new features outside finance»): it picks accounts, then labels
 within them, has no end unless one is set, and sets nothing about risk or quotas; it keeps its own
 counters against the labels' quotas, which restart each period, and its safety over time lies in
@@ -41,9 +42,9 @@ answered by any user of the account it touches, one yes enough.
   are written with these fields. A
   resource given by hand is an exact-name rule. Each resource shows the rule that caught it, and a
   rule shadowed by earlier ones is flagged.
-  Each rule says what becomes of a resource it matches later: `auto`, `never` (it stays in "no
-  label") or `approval` (a user of the account is asked to put it there). Any user of the account edits labels,
-  rules and rights; the change applies from the next call to every mission and is audited. A mission picks
+  Each rule says what becomes of a resource it matches later: `auto`, `never` (it stays in
+  Unsorted) or `approval` (a user of the account is asked to put it there). Any user of the account edits
+  labels, rules and rights; the change applies from the next call to every mission and is audited. A mission picks
   a label by its identity, never its name: editing its rules in place or renaming it keeps every
   mission that picks it, and only deleting it takes it out of them (amendment 2026-12-14).
   The ordered rule list is the centre of the account page, before labels and rights.
@@ -65,7 +66,7 @@ answered by any user of the account it touches, one yes enough.
 - **A resource is created where the rules place it.** Before a creating call, the gateway runs
   the requested name through the rules. If it lands in a label the mission holds, the creation
   goes through and the resource is born there, with that label's rights. If it lands in a label
-  the mission does not hold, or in "no label", no user is asked: the gateway warns that
+  the mission does not hold, or in Unsorted, no user is asked: the gateway warns that
   once created the resource is out of the mission's reach, and the agent confirms by resending the
   same call with an explicit confirmation flag. The resource then lives where the rules put it: to
   keep working on it, the agent asks for that label or proposes a rule change that includes the
@@ -95,7 +96,7 @@ under a looser label without anyone seeing it.
 Disjoint by refusal makes owners rewrite patterns until no two meet, and a resource created later
 can still meet two; an order decides every case, as owners already know from firewalls.
 
-### "No label" with read rights
+### Unsorted with read rights
 
 Convenient, but a rule that misses a resource would still grant it something.
 

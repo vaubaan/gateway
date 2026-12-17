@@ -45,9 +45,11 @@ export type { SortingCatalogView };
 import {
   newLabelKey,
   sortingPreview,
+  unsortedCounts,
   type PreviewResource,
   type PreviewRules,
   type RulePreview,
+  type UnsortedCount,
 } from '../../lib/labels/sorting-preview';
 import {
   LEVEL_FIELD,
@@ -203,7 +205,8 @@ export interface SortingView {
   readonly labels: readonly SortingLabelView[];
   readonly rules: readonly SortingRuleView[];
   readonly resources: readonly SortingResourceView[];
-  readonly no_label: number;
+  /** What no rule places, by resource type: the Unsorted label of each type (risk model §4.7). */
+  readonly unsorted: readonly UnsortedCount[];
   /** The fields a condition may test, the name field first. */
   readonly fields: readonly SortingFieldView[];
   readonly rights: readonly SortingDraftRight[];
@@ -241,7 +244,7 @@ export interface SortingPreviewView {
   readonly revision: string;
   readonly moves: readonly SortingMove[];
   readonly rules: readonly RulePreview[];
-  readonly no_label: number;
+  readonly unsorted: readonly UnsortedCount[];
   /** The missions picking a label a resource moves into or out of. */
   readonly missions: readonly MissionRef[];
   /** The labels the edit deletes, each with the missions picking it. */
@@ -355,7 +358,7 @@ export class AccountSortingService {
               : null,
           };
         }),
-        no_label: preview.noLabel,
+        unsorted: unsortedCounts(preview.placements, this.levelsOf(account, resources)),
         fields: fieldsOf(paths),
         rights: namedRights(sorting),
         catalog: this.catalogOf(account),
@@ -507,8 +510,7 @@ export class AccountSortingService {
     );
     const resources = await this.resourcesOf(account, sorting);
     const preview = sortingPreview(before, after.rules, resources);
-    const typed = (this.pathsOf(account)?.grant.length ?? 0) > 1;
-    const levelOf = new Map(resources.map((r) => [r.ref, typed ? r.read(LEVEL_FIELD) : null]));
+    const levelOf = this.levelsOf(account, resources);
     const nameOfKey = new Map<string, string>(labelNames(sorting));
     for (const [name, key] of after.keyOf) nameOfKey.set(key, name);
     const kept = new Set(after.keyOf.values());
@@ -528,7 +530,7 @@ export class AccountSortingService {
           to: m.after === null ? null : (nameOfKey.get(m.after) ?? null),
         })),
         rules: preview.rules,
-        no_label: preview.noLabel,
+        unsorted: unsortedCounts(preview.placements, levelOf),
         missions: [...reached.values()],
         deleting: deleted.map((l) => ({ name: l.name, missions: pickers.get(l.id) ?? [] })),
       },
@@ -631,6 +633,15 @@ export class AccountSortingService {
 
   private allowedFields(account: AccountRecord): ReadonlySet<string> {
     return new Set(offeredFieldNames(this.pathsOf(account)));
+  }
+
+  /** Each resource's type by its reference, on an account with two types; else `null`. */
+  private levelsOf(
+    account: AccountRecord,
+    resources: readonly PreviewResource[],
+  ): Map<string, string | null> {
+    const typed = (this.pathsOf(account)?.grant.length ?? 0) > 1;
+    return new Map(resources.map((r) => [r.ref, typed ? r.read(LEVEL_FIELD) : null]));
   }
 
   /** The account's live resources, the instance's own left out, held as `sorting` holds them. */

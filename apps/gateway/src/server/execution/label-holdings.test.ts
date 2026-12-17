@@ -35,6 +35,7 @@ function resource(
 }
 
 const SORTING: AccountSorting = {
+  unsorted: [],
   labels: [
     { id: 'L-account', accountId: 'gh', name: '*root', builtin: 'root', level: null },
     { id: 'L-prod', accountId: 'gh', name: 'prod', builtin: null, level: null },

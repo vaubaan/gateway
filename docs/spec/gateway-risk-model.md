@@ -258,6 +258,7 @@ What a user picks to fill a label's rights at once
   being ignored for it. A rule catches only resources of its label's type, whatever its conditions.
   Each resource shows the rule that caught it; a rule shadowed by earlier ones is flagged.
 - **Unsorted**, built in on every type, holds every resource no rule matches and carries no rights.
+  A rule may send what it matches to Unsorted, keeping it out of the later rules.
 - **The root's default label** holds the account itself; it is a label like any other, with no
   rights until a user gives some, shown under the plugin's root word ("Whole repository",
   "team"). A root with no action reads "nothing reaches the ⟨root word⟩".

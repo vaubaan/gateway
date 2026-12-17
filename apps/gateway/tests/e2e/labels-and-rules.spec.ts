@@ -112,7 +112,7 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
     page.getByRole('heading', { name: 'Labels and the rules that fill them', level: 2 }),
   ).toBeVisible();
   await expect(page.getByTestId('no-label-count')).toContainText(
-    '2 branches in no label: no agent can touch them.',
+    '2 branches in Unsorted: no agent can touch them.',
   );
   const first = rowOf(page, 'stable');
   await expect(first.getByTestId('rule-sentence')).toHaveText('name matches main');
@@ -152,7 +152,7 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
   form = await editLabel(page, 'stable');
   await form.getByTestId('rule-condition').first().getByRole('button', { name: 'Remove' }).click();
   await previewAndSave(page, {
-    moves: ['main leaves stable for no label'],
+    moves: ['main leaves stable for Unsorted'],
     reaches: new RegExp(`reaches the mission ${MISSION}`),
   });
   expect(await executor.call('github__get_file_contents', readOn('main'))).toMatchObject({
@@ -173,7 +173,7 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
   // ── The list of branches puts each in its label, with no rule number ──────
   await page.goto(`/accounts/${accountId}`);
   await expect(page.getByTestId('no-label-count')).toContainText(
-    '2 branches in no label: no agent can touch them.',
+    '2 branches in Unsorted: no agent can touch them.',
   );
   const cell = page.getByTestId(`label-cell-${mockBranchRef('feature/billing')}`);
   await expect(cell).toHaveText('steady');
@@ -188,7 +188,7 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
   await expect(page.getByRole('heading', { name: SECOND, level: 1 })).toBeVisible();
   const step = page.getByTestId('sorting-editor');
   await expect(step.getByTestId('no-label-count')).toContainText(
-    '3 branches in no label: no agent can touch them.',
+    '3 branches in Unsorted: no agent can touch them.',
   );
   await expect(step.getByTestId('no-rule-yet')).toContainText('No rule yet');
   // An account with no rule opens on its plugin's presets, none picked. Picking one fills the
@@ -251,7 +251,7 @@ test('no label gets its rule, a branch is put by hand, rules are reordered: the 
   // ── A rule added to stable catches what was in no label ───────────────────
   await page.goto(`/accounts/${accountId}`);
   await expect(page.getByTestId('no-label-count')).toContainText(
-    '1 branch in no label: no agent can touch it. release-1',
+    '1 branch in Unsorted: no agent can touch it. release-1',
   );
   const stable = await editLabel(page, 'stable');
   await stable.getByTestId('add-rule').click();

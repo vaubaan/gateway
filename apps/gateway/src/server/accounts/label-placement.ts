@@ -99,11 +99,11 @@ export function labelLevelsOf(
 }
 
 /**
- * The live resources of an account by the label its rules put them in now: a stale
- * resource, or one of the instance's own hosting, is in none; a resource no rule matches
- * is in none ("no label"); nor is one a rule's `never` or `approval` holds out
- * (`AccountSorting.holds`, written when it was first seen). The one placement the engine,
- * issuance and the mission page read.
+ * The live resources of an account by the label its rules put them in now (risk model §4.7): a
+ * stale resource, or one of the instance's own hosting, is in no label at all; a resource no
+ * rule places, or one a rule's `never` or `approval` holds out (`AccountSorting.holds`, written
+ * when it was first seen), is in the Unsorted label of its type, which carries no rights and no
+ * mission picks. The one placement the engine, issuance and the mission page read.
  */
 export function resourcesByLabel(
   sources: FieldSources,
@@ -113,14 +113,26 @@ export function resourcesByLabel(
 ): Map<string, AccountResourceRecord[]> {
   const rules = rulesOf(sorting);
   const held = new Set(sorting.holds.map((h) => h.resourceId));
+  const unsortedOf = unsortedLabelsOf(sorting);
   const byLabel = new Map<string, AccountResourceRecord[]>();
   for (const resource of discovered) {
-    if (resource.staleSince !== null || isSelf(resource) || held.has(resource.id)) continue;
-    const labelId = labelOfResource(rules, fieldsOfResource(sources, resource));
+    if (resource.staleSince !== null || isSelf(resource)) continue;
+    const placed = held.has(resource.id)
+      ? null
+      : labelOfResource(rules, fieldsOfResource(sources, resource));
+    const labelId = placed ?? unsortedOf(levelOfResource(sources, resource.level));
     if (labelId === null) continue;
     byLabel.set(labelId, [...(byLabel.get(labelId) ?? []), resource]);
   }
   return byLabel;
+}
+
+/** The id of the Unsorted label of a resource type, by type; `null`: the account has none. */
+export function unsortedLabelsOf(
+  sorting: Pick<AccountSorting, 'unsorted'>,
+): (level: string | null) => string | null {
+  const byLevel = new Map(sorting.unsorted.map((u) => [u.level, u.id]));
+  return (level) => (level === null ? null : (byLevel.get(level) ?? null));
 }
 
 /**

@@ -126,6 +126,9 @@ acceptance:
 
 - Every resource type has a built-in label, Unsorted, with no rights; "no label" is written nowhere
 - A new resource no rule matches lands in Unsorted, and a call on it raises the request "sort this resource"
+- Unsorted is never offered to a mission: a call on a resource in it is refused, whatever the mission holds
+- The sorting page counts what Unsorted holds, type by type on an account with two
+- Every label stores its resource type: the release that brings Unsorted refuses to start while a label has none
 
 ### Give a label rights as a limit and an ask
 

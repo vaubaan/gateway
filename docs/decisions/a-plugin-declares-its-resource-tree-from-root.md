@@ -47,9 +47,20 @@ data-free tools included, and its card shows the root groups; nothing is deduced
   and runs from an alpha.47 store as from an alpha.50 one.
 - The SDK moves in steps, each with the catalog rebuilt the same day: 5.0 the tree, `level`, the
   check and `carries_rights_of`; 5.x per-level groups on the account page (M0); 6.0
-  `singleResource` folded into a root-only tree, `carries_rights_of` dropped, and the `labels`
-  table rebuilt: root stays stored as `builtin = 'account'` until then (no rebuild of a referenced
-  table inside 5.0's migration), and the CHECK loses "open".
+  `singleResource` folded into a root-only tree and `carries_rights_of` dropped. The `labels`
+  table is rebuilt earlier, with Unsorted (amendment 2026-12-17).
+
+## Amendment 2026-12-17: every label stores its type, and each type has Unsorted
+
+The ideal model ([the-ideal-model-is-the-reference-target](the-ideal-model-is-the-reference-target.md);
+risk model §4.7) keeps each label to one resource type, and gives each type a built-in label,
+Unsorted, holding what no rule places, with no rights, never offered to a mission. A label's type is
+stored, never implied: root holds `root`, an owner's label one level of the grant. The release
+before writes the type of every label at its start (handbook
+[labels-migration](../handbook/labels-migration.md), "One resource type per label"); the next one
+rebuilds `labels` (root stored as `root`, no more "open", a type required, an Unsorted row per type)
+and stops while a label has none, rather than guessing it. This happens before SDK 6.0, whose
+contract does not depend on it.
 
 ## Rejected alternatives
 
