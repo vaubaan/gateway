@@ -9,6 +9,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Added
+
+- **`model-check.mjs`, a read-only count of a store.** Run on a copy of a gateway's store, it
+  prints only numbers: the old tables still holding rows, accounts no active person holds,
+  groups, labels without a resource type, the holders one-call approvals name, missions that
+  expire, open requests and tokens by sort. It applies no migration and writes nothing; a table
+  the store does not have reads "absent" (handbook model-check).
+
 ### Changed
 
 - **A label holds one resource type.** On an account with two (Brevo's domains and lists,

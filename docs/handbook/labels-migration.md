@@ -171,6 +171,10 @@ stops reading "open" as soon as it serves, so a deploy that left the fold for la
 every mission holding "open" until then. The real apply therefore runs at every start, and the
 reading happens before, on a copy.
 
+What the releases after this one will move (old tables, accounts without a user, labels without a
+type, approval holders, expiring missions) is counted by another read-only command on the same
+copy: [model-check](model-check.md).
+
 ## Invariants
 
 - **Optimistic, proven line by line.** For every active mission, every resource each holding

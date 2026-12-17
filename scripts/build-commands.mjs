@@ -8,6 +8,7 @@
  *   .next/standalone/apps/gateway/restore.mjs     (src/server/restore/main.ts)
  *   .next/standalone/apps/gateway/migrate-labels.mjs (src/server/migrate-labels/main.ts)
  *   .next/standalone/apps/gateway/resource-tree.mjs (src/server/resource-tree/main.ts)
+ *   .next/standalone/apps/gateway/model-check.mjs (src/server/model-check/main.ts)
  *
  * The image copies the standalone tree whole (deploy/docker/Dockerfile), so
  * the commands ship with the server, at `/app/apps/gateway/<name>.mjs`
@@ -45,6 +46,7 @@ const COMMANDS = [
   { entry: 'src/server/restore/main.ts', out: 'restore.mjs' },
   { entry: 'src/server/migrate-labels/main.ts', out: 'migrate-labels.mjs' },
   { entry: 'src/server/resource-tree/main.ts', out: 'resource-tree.mjs' },
+  { entry: 'src/server/model-check/main.ts', out: 'model-check.mjs' },
 ];
 
 /** Native addons, and imapflow, that the standalone output already carries; never bundled. */
