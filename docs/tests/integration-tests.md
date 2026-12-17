@@ -18,7 +18,7 @@ tracks:
   - apps/gateway/tests/unit/structural/manifest.ts
   - apps/gateway/tests/unit/structural/index.test.ts
   - scripts/test-report.mjs
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-17
 ---
 
 # Integration test plan
@@ -45,6 +45,7 @@ last_reviewed: 2026-12-01
 - Naming: `*.test.ts(x)`; `*.property.test.ts` for property tests; `*.bench.test.ts` measures a cost rather than asserting a behaviour.
 - Unit tests of a plugin live in `plugins/<id>/tests/unit/`; gateway integration tests in `apps/gateway/tests/integration/<subsystem>/`; tests that read the repository's own files (docs, Dockerfiles, catalogs, source) in `apps/gateway/tests/unit/structural/`.
 - No module state survives a file: each test builds its own root on its own `:memory:` store, so the `shared` project's order never matters. A fresh store is cheap: `openMemoryStore` migrates the first store of a process and starts the next from a copy of that migrated, empty schema (about 1 ms instead of replaying every migration); a test of the migration path itself names its own `migrationsDir` or calls `runMigrations`.
+- A migration never breaks a mission key already handed out: a lot that adds one keeps `tests/integration/store/keys-before-after.test.ts` green. Its store is written in SQL at 0068 (`tests/support/store/key-before-after.ts`: one key of each sort, a rotated one), then today's code boots on it; reuse `writeStoreWithEveryKey`, `bootOn`, `answers` and `keySecrets` in a lot's own upgrade test, and never edit the SQL frozen at 0068.
 - Tests that only refuse or render may share one root per file when each test is checked to leave the store as it found it (`mutation-guard/`, `tests/unit/app/*-guard.test.ts`): after every test, every table but the people and sessions the test signs in with is compared with the state the root was built in. A test that writes gets a fresh root.
 - A test root hashes passwords with argon2id at 1 MiB (`cheapPasswords`, `memoryStoreDeps`); the 64 MiB cost is proved by `src/server/crypto/password.test.ts`, the equal-cost answers of `src/server/auth/sign-in-accounts.test.ts`, and the one test of `tests/integration/auth/sign-in-accounts.test.ts` that runs on the production hashing.
 - A rule checked over many items (files, plugins, keys, pages) is one test that collects every offender and expects `[]`, its message naming each one, with a guard that the list is not empty; one `it.each` row per item only when each row drives its own behaviour (a handler, a mutation). An injection suite loops over the hostile values inside one test per argument position.
