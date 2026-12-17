@@ -42,6 +42,7 @@ What happens after the tag: who moves each hosted gateway to the new image, in w
 - **Never `cp` the SQLite file** (WAL): `backup.mjs` (`VACUUM INTO`) or a volume snapshot.
 - **Read the diff `fly machine update` prints**: only the image, and maybe the release's migration variable (removed after by a second update).
 - **Commands for the operator**: one per block, no `#` comment (zsh without interactive comments), never `--yes`.
+- **Before the release that requires a label's type** (lot 5 of the ideal model): its migration stops the start while a label has no type. The start of the release before writes one on every label whose plugin it loads ([labels-migration](labels-migration.md#one-resource-type-per-label)); an account whose plugin is not loaded keeps untyped labels. On each gateway, run `model-check.mjs` on a copy first: "labels without a type, on a plugin this release does not carry" must be 0 — else load that plugin, or delete the account, before deploying.
 - **Desktop**: each `v<version>` tag also builds the desktop app (`release.yml`, job `desktop`), which waits `START_TIMEOUT` = 60 s for the gateway (`main.rs:66`, `wait_healthy`). A first start with many migrations and outgrown plugins to download may exceed it: measure on a real store before tagging.
 
 ## Outside the repo

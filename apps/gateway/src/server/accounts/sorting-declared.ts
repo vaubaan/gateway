@@ -39,7 +39,8 @@ export function grantLevelsOf(
 /**
  * A draft label's resource type missing or outside the plugin's grant levels, said; `null`:
  * every one fits. On an account with two types each label holds one of them, named when it is
- * made (intent "Keep each label to one resource type"); on one with a single type, none is set.
+ * made (intent "Keep each label to one resource type"); on one with a single type, none is
+ * needed, and the store writes that type.
  */
 export function draftLevelIssue(
   paths: PathsDeclaration | null,
@@ -53,7 +54,8 @@ export function draftLevelIssue(
       if (grant.length < 2) continue;
       return `${label.name}: say which it holds, ${words.join(' or ')}; a label holds one type`;
     }
-    if (grant.length < 2 || !grant.includes(level)) {
+    // On a single type, a label may name it (an edit replaying the stored labels), nothing else.
+    if (!grant.includes(level)) {
       return `${label.name}: "${level}" is not a level a label holds on this account`;
     }
   }

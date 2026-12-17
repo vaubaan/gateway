@@ -64,10 +64,14 @@ describe('typesARuleCatches', () => {
 });
 
 describe('planLabelTypes', () => {
-  const sorting = (rules: SortingRuleRecord[], level: string | null = null) =>
+  const sorting = (
+    rules: SortingRuleRecord[],
+    level: string | null = null,
+    rootLevel: string | null = 'root',
+  ) =>
     ({
       labels: [
-        { id: 'root', accountId: 'b', name: '*root', builtin: 'root', level: null },
+        { id: 'root', accountId: 'b', name: '*root', builtin: 'root', level: rootLevel },
         { id: 'a', accountId: 'b', name: 'a', builtin: null, level },
         { id: 'taken', accountId: 'b', name: 'a (lists)', builtin: null, level: 'list' },
       ],
@@ -82,14 +86,37 @@ describe('planLabelTypes', () => {
       live: LIVE,
     });
 
-  it('does nothing on one type, or when every label holds one', () => {
-    expect(plan(sorting([rule('a', 'or', when('name', '*'))]), ['domain'])).toBeNull();
+  it('does nothing when every label holds one type', () => {
     expect(plan(sorting([rule('a', 'or', when('name', '*'))], 'domain'))).toBeNull();
+  });
+
+  it("only writes down root's type, and a one-level plugin's labels' one type", () => {
+    const ROOT = { labelId: 'root', name: '*root', level: 'root' };
+    expect(plan(sorting([], 'domain', null))).toEqual({
+      accountId: 'b',
+      filled: [ROOT],
+      typed: [],
+      split: [],
+    });
+    expect(plan(sorting([rule('a', 'or', when('name', '*'))], null, null), ['domain'])).toEqual({
+      accountId: 'b',
+      filled: [ROOT, { labelId: 'a', name: 'a', level: 'domain' }],
+      typed: [],
+      split: [],
+    });
+    // A plugin not loaded: root alone, the owner's labels wait for it.
+    expect(plan(sorting([], null, null), [])).toEqual({
+      accountId: 'b',
+      filled: [ROOT],
+      typed: [],
+      split: [],
+    });
   });
 
   it('gives a label the one type its rules can catch, the first one when they catch nothing', () => {
     expect(plan(sorting([rule('a', 'and', when('level', 'list'))]))).toEqual({
       accountId: 'b',
+      filled: [],
       typed: [{ labelId: 'a', name: 'a', level: 'list' }],
       split: [],
     });
@@ -101,6 +128,7 @@ describe('planLabelTypes', () => {
       plan(sorting([rule('a', 'or', when('name', '*')), rule(null, 'or', when('name', '*'))])),
     ).toEqual({
       accountId: 'b',
+      filled: [],
       typed: [],
       split: [
         {

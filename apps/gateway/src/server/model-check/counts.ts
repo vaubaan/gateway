@@ -302,15 +302,14 @@ interface ResourceRow {
 
 /**
  * The owner's labels without a resource type, by what the start of this release does with them
- * (`planLabelTypes`, on this release's plugin trees): typed, split in two, left for the lot
- * that makes the type required (a one-level plugin), or waiting for a plugin this release does
- * not carry.
+ * (`planLabelTypes`, on this release's plugin trees): typed (on a one-level plugin, only written
+ * down), split in two, or waiting for a plugin this release does not carry. Revoked accounts
+ * count too: the release that requires a type stops on any label without one.
  */
 function untypedLabelLines(r: Reader, trees: ReadonlyMap<string, ServiceTree>): CountLine[] {
   const labels = [
     'typed at the next start',
     'split at the next start',
-    'on a one-level plugin',
     'on a plugin this release does not carry',
   ];
   const need: Need = [
@@ -323,7 +322,7 @@ function untypedLabelLines(r: Reader, trees: ReadonlyMap<string, ServiceTree>): 
   const untyped = r.rows<LabelRow>(
     `SELECT l.id, l.account_id, l.name, l.level, a.service FROM labels l
      JOIN accounts a ON a.id = l.account_id
-     WHERE l.builtin IS NULL AND a.status <> 'revoked'`,
+     WHERE l.builtin IS NULL`,
   );
   const byAccount = new Map<string, LabelRow[]>();
   for (const label of untyped) {
@@ -337,19 +336,17 @@ function untypedLabelLines(r: Reader, trees: ReadonlyMap<string, ServiceTree>): 
   }
   let typed = 0;
   let split = 0;
-  let oneLevel = 0;
   let unknown = 0;
   for (const [accountId, accountLabels] of byAccount) {
     const service = accountLabels[0]?.service ?? '';
     const tree = trees.get(service);
     const grant = tree?.grant ?? [];
-    const without = accountLabels.filter((l) => l.level === null || !grant.includes(l.level));
     if (tree === undefined) {
       unknown += accountLabels.filter((l) => l.level === null).length;
       continue;
     }
     if (grant.length < 2) {
-      oneLevel += without.length;
+      typed += accountLabels.filter((l) => l.level === null).length;
       continue;
     }
     const sortingLabels: SortingLabelRecord[] = accountLabels.map((l) => ({
@@ -392,7 +389,7 @@ function untypedLabelLines(r: Reader, trees: ReadonlyMap<string, ServiceTree>): 
     typed += plan?.typed.length ?? 0;
     split += plan?.split.length ?? 0;
   }
-  return [typed, split, oneLevel, unknown].map((n, i) =>
+  return [typed, split, unknown].map((n, i) =>
     line(`labels without a type, ${labels[i] ?? ''}`, n),
   );
 }

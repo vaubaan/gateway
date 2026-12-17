@@ -4,9 +4,12 @@
  * once the plugins are loaded and before the first request. Once done it matches nothing: a
  * later start finds every label typed and writes nothing.
  *
- * When something changes: one audit entry per account (`account-sorting-changed`, the start as
- * its author), naming each label typed and each twin made, and one line in the start log. An
- * account whose plugin is not loaded waits for a start that loads it.
+ * Every account is read, revoked ones included. A label whose type is only written down (root,
+ * a one-level plugin's label: `AccountLabelTypes.filled`) changes nothing anyone sees: counted in
+ * the start log, never audited. When a label of a two-level plugin is typed or split: one audit
+ * entry per account (`account-sorting-changed`, the start as its author), naming each label
+ * typed and each twin made, and one line in the start log. An account whose plugin is not
+ * loaded has only root typed; its owner's labels wait for a start that loads it.
  */
 import { STARTUP_ACTOR_ID, type AuditWriter } from '@vaubaan/gateway-core';
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
@@ -28,22 +31,27 @@ export async function labelTypesAtStart(input: {
   const now = (input.now ?? (() => new Date()))();
   const done: AccountLabelTypes[] = [];
   for (const account of await input.store.accounts.list()) {
-    const paths = input.registry.get(account.service)?.plugin.paths;
-    if (!paths || paths.grant.length < 2) continue;
+    const paths = input.registry.get(account.service)?.plugin.paths ?? null;
     const sorting = input.store.accountSorting.sortingOf(account.id);
-    const live = (await input.store.accounts.listResources(account.id)).filter(
-      (r) => r.staleSince === null && !isSelfResource(input.selfResources, account.service, r.ref),
-    );
+    // Only a two-level plugin's labels are typed from what their rules catch.
+    const live =
+      (paths?.grant.length ?? 0) < 2
+        ? []
+        : (await input.store.accounts.listResources(account.id)).filter(
+            (r) =>
+              r.staleSince === null && !isSelfResource(input.selfResources, account.service, r.ref),
+          );
     const plan = planLabelTypes({
       accountId: account.id,
-      grant: paths.grant,
-      wordOf: (level) => paths.levels.find((l) => l.entity === level)?.word.other ?? level,
+      grant: paths?.grant ?? [],
+      wordOf: (level) => paths?.levels.find((l) => l.entity === level)?.word.other ?? level,
       sorting,
       live,
     });
     if (plan === null) continue;
     input.store.labelTypes.apply(plan);
     done.push(plan);
+    if (plan.typed.length === 0 && plan.split.length === 0) continue;
     try {
       await input.audit.write({
         kind: 'admin',
@@ -70,9 +78,16 @@ export async function labelTypesAtStart(input: {
       });
     }
   }
-  if (done.length > 0) {
+  const filled = done.reduce((n, plan) => n + plan.filled.length, 0);
+  if (filled > 0) {
+    input.logger.info('label types start step: types written down, nothing else changed', {
+      labels: filled,
+    });
+  }
+  const changed = done.filter((plan) => plan.typed.length > 0 || plan.split.length > 0);
+  if (changed.length > 0) {
     input.logger.info('label types start step run: each label holds one resource type', {
-      accounts: done.map((plan) => ({
+      accounts: changed.map((plan) => ({
         account_id: plan.accountId,
         typed: plan.typed.map((l) => `${l.name}: ${l.level}`),
         split: plan.split.map(

@@ -571,7 +571,7 @@ export class AccountSortingService {
       labels: draft.labels.map((l) => ({
         ...(l.id === undefined ? {} : { id: l.id }),
         name: l.name,
-        level: (this.pathsOf(account)?.grant.length ?? 0) > 1 ? (l.level ?? null) : null,
+        level: writtenLevel(this.pathsOf(account), l.level ?? null),
       })),
       rules: draft.rules,
       rights: draft.rights ?? keptRights(before, draft),
@@ -668,6 +668,20 @@ export class AccountSortingService {
     }
     return byLabel;
   }
+}
+
+/**
+ * The type an owner's label is written with: the one the draft names on a plugin granting two
+ * levels (`draftLevelIssue` checked it), the grant's one level on a plugin granting one; `null`
+ * only when the plugin is not loaded (the next start writes it).
+ */
+function writtenLevel(
+  paths: Pick<PathsDeclaration, 'grant'> | null | undefined,
+  drafted: string | null,
+): string | null {
+  const grant = paths?.grant ?? [];
+  if (grant.length > 1) return drafted;
+  return grant[0] ?? null;
 }
 
 function labelNames(sorting: AccountSorting): Map<string, string> {

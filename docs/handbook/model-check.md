@@ -52,14 +52,16 @@ it holds no data of the gateway's users.
   (too old, or dropped by a lot) prints `absent`. The first line is the highest schema migration
   the store recorded, so a reader knows which absences to expect.
 - **Labels without a type are split as the start would split them**: `planLabelTypes` on this
-  release's plugin trees (`release-trees.json`). "typed"/"split at the next start" are on a plugin
-  granting two levels; "on a one-level plugin" are what the NOT NULL of `labels.level` (lot 5) must
-  fill itself; "on a plugin this release does not carry" are private or pinned plugins.
+  release's plugin trees (`release-trees.json`). "typed at the next start" includes the labels of a
+  one-level plugin, whose type the start only writes down; "on a plugin this release does not
+  carry" are private or pinned plugins, and must be 0 before the release that requires a type
+  (lot 5), revoked accounts included.
 
 ## Traps
 
 - `missions.status` never stores `orphaned` (a trigger refuses it: derived from the creator's
   authority), so the command does not count it; the accounts and members lines give that picture.
-- An account revoked is left out of the account and label counts; its rows still exist.
+- An account revoked is left out of the account and label counts, except the labels without a
+  type: the release that requires one stops on any of them.
 - Adding a count: give its `need` list, or an old store throws instead of reading `absent`; extend
   the test's expectations, and keep the label free of any row value.

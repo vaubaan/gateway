@@ -27,7 +27,12 @@ import type { MissionHolding } from '@vaubaan/gateway-core';
 import type { MissionPolicyEntry } from '@vaubaan/shared';
 
 import { IDENTIFIER_FIELD, LEVEL_FIELD, NAME_FIELD, catchingRule } from '../../lib/labels/sorting';
-import { resourcesByLabel, rulesOf, type FieldSources } from '../accounts/label-placement';
+import {
+  levelOfResource,
+  resourcesByLabel,
+  rulesOf,
+  type FieldSources,
+} from '../accounts/label-placement';
 import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { AccountResourceRecord } from '../store/types';
 
@@ -79,7 +84,7 @@ export function labelHoldingsOf(input: {
                   : field === IDENTIFIER_FIELD
                     ? item.ref
                     : field === LEVEL_FIELD
-                      ? (item.level ?? null)
+                      ? levelOfResource(input.sources, item.level)
                       : null,
               );
               const rule = sorting.rules[index];

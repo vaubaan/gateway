@@ -1,7 +1,8 @@
 /**
  * The start step that gives each label one resource type, as the store writes it (intent
  * "Keep each label to one resource type"; the plan is `planLabelTypes`,
- * `server/accounts/label-types.ts`, pure): in one transaction, a typed label's type set, and a
+ * `server/accounts/label-types.ts`, pure): in one transaction, a filled or typed label's type
+ * set, and a
  * split label's type set and its twins made, each with a copy of its rules right below the
  * rule copied, its rights, its pickers (each mission then getting a version), its counters,
  * and the holds of the resources of the twin's type.
@@ -66,7 +67,9 @@ export function createLabelTypesRepo(ctx: RepoContext): LabelTypesRepo {
       withImmediateTransaction(db, () => {
         const now = nowIso(ctx);
         const { accountId } = plan;
-        for (const label of plan.typed) setLevel.run(label.level, label.labelId, accountId);
+        for (const label of [...plan.filled, ...plan.typed]) {
+          setLevel.run(label.level, label.labelId, accountId);
+        }
         const twinsOf = new Map<string, string[]>();
         const touched = new Set<string>();
         for (const label of plan.split) {

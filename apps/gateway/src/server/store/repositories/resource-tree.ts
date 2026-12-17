@@ -39,7 +39,7 @@ export function createResourceTreeRepo(ctx: RepoContext): ResourceTreeRepo {
         'INSERT OR IGNORE INTO mission_labels (mission_id, account_id, label_id) VALUES (?, ?, ?)',
       );
       const openBecomesRoot = db.prepare<[string]>(
-        "UPDATE labels SET name = '*root', builtin = 'account' WHERE id = ?",
+        "UPDATE labels SET name = '*root', builtin = 'account', level = 'root' WHERE id = ?",
       );
       const repointRequests = db.prepare<[string, string]>(
         'UPDATE requests SET label_id = ? WHERE label_id = ?',

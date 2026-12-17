@@ -9,7 +9,7 @@
  */
 import { createHash } from 'node:crypto';
 
-import type { MissionStatus } from '@vaubaan/shared';
+import { ROOT_LEVEL, type MissionStatus } from '@vaubaan/shared';
 
 import {
   RULE_FUTURES,
@@ -53,8 +53,9 @@ export interface SortingLabelRecord {
   /** `root` for the built-in label (its name starts with `*`); `null` otherwise. */
   readonly builtin: BuiltinLabel | null;
   /**
-   * The level of the plugin's tree the label holds resources of, set on a plugin whose grant
-   * holds two levels; `null`: root for the built-in label, the grant's one level otherwise.
+   * The level of the plugin's tree the label holds resources of: `root` for the built-in label,
+   * the grant's one level or one of its two for an owner's label. `null` only on a label saved
+   * before its type was written, until the next start writes it (`labelTypesAtStart`).
    */
   readonly level: string | null;
 }
@@ -376,7 +377,7 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
         accountId,
         BUILTIN_LABEL_NAMES[builtin],
         STORED_BUILTIN[builtin],
-        null,
+        ROOT_LEVEL,
         nowIso(ctx),
       );
     }

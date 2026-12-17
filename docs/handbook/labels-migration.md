@@ -141,6 +141,13 @@ on Outlook: the move put each mailbox's calendars in the mailbox's label (`level
 "What the next discovery turns resources into"), so that label splits into a mailbox label and
 its "(calendars)" twin. One audit entry per account (`account-sorting-changed`, `label_types`)
 and one line in the start log; a later start finds every label typed and writes nothing.
+The same step also writes down the type of every other label still without one, on every
+account, revoked ones included, with nothing else changed and no audit entry: the built-in label
+root holds `root`, and an owner's label on a plugin granting one level holds that level (it was
+already read so). It is the bridge to the release that makes the type required: that release's
+migration stops while a label has none. An account whose plugin no start has loaded keeps its
+owner's labels without a type; `model-check.mjs` counts them ("on a plugin this release does not
+carry") — see [gateway-release-and-migration](gateway-release-and-migration.md).
 Trap: a resource discovery has not given a type yet (listed before migration 0063 and not
 listed since) is caught by no typed rule, so it sits in "no label" until the account's next
 discovery; refresh such an account after the deploy.

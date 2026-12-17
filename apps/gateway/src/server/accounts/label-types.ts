@@ -14,7 +14,13 @@
  * What a rule can catch is read from its conditions on the built-in `level` field; a rule that
  * names one resource exactly (a placement by hand) can catch only the type of the live
  * resources it names.
+ *
+ * Every other label without a type only has its type written down, with nothing else changed:
+ * the built-in label root holds `root`, and an owner's label on a plugin that grants one level
+ * holds that level, which it already held when read. Once every label has a type written, the
+ * release after can require one (plan of the ideal model, lot 5).
  */
+import { ROOT_LEVEL } from '@vaubaan/shared';
 import { matchesLabelPattern } from '@vaubaan/shared/label-pattern';
 
 import {
@@ -43,6 +49,11 @@ export interface LabelSplit {
 
 export interface AccountLabelTypes {
   readonly accountId: string;
+  /**
+   * The labels whose type is only written down, as they were already read: root, and an
+   * owner's label on a plugin granting one level. Nothing a person or a mission sees changes.
+   */
+  readonly filled: readonly LabelTyped[];
   readonly typed: readonly LabelTyped[];
   readonly split: readonly LabelSplit[];
 }
@@ -93,8 +104,9 @@ export function typesARuleCatches(
 }
 
 /**
- * The labels of an account to type at the start, or `null` when nothing is to do: its plugin
- * grants one level, or every owner's label already holds one of the grant's types.
+ * The labels of an account to type at the start, or `null` when nothing is to do: every label
+ * already holds a type. `grant` is empty when the account's plugin is not loaded: then only
+ * root is typed, and the owner's labels wait for a start that loads it.
  */
 export function planLabelTypes(input: {
   readonly accountId: string;
@@ -106,11 +118,28 @@ export function planLabelTypes(input: {
   readonly live: readonly Pick<AccountResourceRecord, 'ref' | 'displayName' | 'level'>[];
 }): AccountLabelTypes | null {
   const { grant, sorting } = input;
-  if (grant.length < 2) return null;
-  const untyped = sorting.labels.filter(
-    (l) => l.builtin === null && (l.level === null || !grant.includes(l.level)),
-  );
-  if (untyped.length === 0) return null;
+  const filled: LabelTyped[] = sorting.labels
+    .filter((l) => l.builtin !== null && l.level === null)
+    .map((l) => ({ labelId: l.id, name: l.name, level: ROOT_LEVEL }));
+  const [only] = grant;
+  if (grant.length === 1 && only !== undefined) {
+    for (const l of sorting.labels) {
+      if (l.builtin === null && l.level === null) {
+        filled.push({ labelId: l.id, name: l.name, level: only });
+      }
+    }
+  }
+  const untyped =
+    grant.length < 2
+      ? []
+      : sorting.labels.filter(
+          (l) => l.builtin === null && (l.level === null || !grant.includes(l.level)),
+        );
+  if (untyped.length === 0) {
+    return filled.length === 0
+      ? null
+      : { accountId: input.accountId, filled, typed: [], split: [] };
+  }
   const taken = new Set(sorting.labels.map((l) => l.name));
   const typed: LabelTyped[] = [];
   const split: LabelSplit[] = [];
@@ -136,5 +165,5 @@ export function planLabelTypes(input: {
     });
     split.push({ labelId: label.id, name: label.name, level: first, twins });
   }
-  return { accountId: input.accountId, typed, split };
+  return { accountId: input.accountId, filled, typed, split };
 }

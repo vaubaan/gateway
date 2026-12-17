@@ -1,4 +1,5 @@
 import { isUnavailableAccountStatus } from '@vaubaan/gateway-core';
+import { ROOT_LEVEL } from '@vaubaan/shared';
 
 import { withImmediateTransaction } from '../db.ts';
 import { openSealedColumn, sealText } from '../encryptor.ts';
@@ -330,8 +331,8 @@ function resourceToRecord(
 export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
   const { db, encryptor } = ctx;
   const byId = db.prepare<[string], AccountRow>(`SELECT ${COLUMNS} FROM accounts WHERE id = ?`);
-  const insertBuiltinLabel = db.prepare<[string, string, string, string, string]>(
-    'INSERT INTO labels (id, account_id, name, builtin, created_at) VALUES (?, ?, ?, ?, ?)',
+  const insertBuiltinLabel = db.prepare<[string, string, string, string, string, string]>(
+    'INSERT INTO labels (id, account_id, name, builtin, level, created_at) VALUES (?, ?, ?, ?, ?, ?)',
   );
   const insert = db.prepare<
     [
@@ -510,6 +511,7 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
           id,
           BUILTIN_LABEL_NAMES[builtin],
           STORED_BUILTIN[builtin],
+          ROOT_LEVEL,
           now,
         );
       }

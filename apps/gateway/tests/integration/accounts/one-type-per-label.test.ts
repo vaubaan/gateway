@@ -208,6 +208,7 @@ describe('one resource type per label', () => {
     expect(done).toEqual([
       {
         accountId: account.id,
+        filled: [],
         typed: [],
         split: [
           {

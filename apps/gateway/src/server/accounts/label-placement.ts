@@ -17,8 +17,28 @@ import {
 import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { AccountResourceRecord } from '../store/types';
 
-/** What of a plugin's declaration says where a resource's fields are read. */
-export type FieldSources = Pick<PathsDeclaration, 'ruleFields' | 'serviceLabels'> | null;
+/**
+ * What of a plugin's declaration says where a resource's fields are read; its `grant` gives
+ * the type of a resource discovery listed without one on a plugin granting one level.
+ */
+export type FieldSources =
+  | (Pick<PathsDeclaration, 'ruleFields' | 'serviceLabels'> &
+      Partial<Pick<PathsDeclaration, 'grant'>>)
+  | null;
+
+/**
+ * A resource's type as the rules read it: the level discovery listed it at; on a plugin
+ * granting one level, that level when discovery gave none (a resource listed before types
+ * were recorded), so a rule of a typed label still catches it.
+ */
+export function levelOfResource(
+  sources: FieldSources,
+  level: string | null | undefined,
+): string | null {
+  if (level != null) return level;
+  const grant = sources?.grant ?? [];
+  return grant.length === 1 ? (grant[0] ?? null) : null;
+}
 
 /**
  * A resource's value for a rule's field: its name, its identifier, the level discovery
@@ -35,7 +55,7 @@ export function fieldsOfResource(
   >,
 ): FieldReader {
   return resourceFields(resource, (field) => {
-    if (field === LEVEL_FIELD) return resource.level;
+    if (field === LEVEL_FIELD) return levelOfResource(sources, resource.level);
     const declared = sources?.ruleFields?.find((f) => f.name === field);
     if (!declared) return null;
     const from = declared.from;
@@ -65,11 +85,16 @@ export function rulesOf(sorting: AccountSorting): SortingRule[] {
   );
 }
 
-/** The resource type each label of the sorting holds, by id; `null`: none set (one type). */
+/**
+ * The resource type each owner's label of the sorting holds, by id; `null`: none written yet,
+ * or the built-in label root, which no rule fills.
+ */
 export function labelLevelsOf(
   sorting: Pick<AccountSorting, 'labels'>,
 ): (id: string) => string | null {
-  const levels = new Map(sorting.labels.map((label) => [label.id, label.level]));
+  const levels = new Map(
+    sorting.labels.map((label) => [label.id, label.builtin === null ? label.level : null]),
+  );
   return (id) => levels.get(id) ?? null;
 }
 
