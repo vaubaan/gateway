@@ -110,6 +110,9 @@ export const SORTING_WORDS = {
       : `${formatNumber(count)} ${count === 1 ? 'change' : 'changes'}`,
   previewing: 'Reading what this changes…',
   nothingMoves: 'No resource changes label.',
+  /** A resource named with its type, on an account with two: "newsletter (list)". */
+  typedName: (name: string, type: string | null): string =>
+    type === null ? name : `${name} (${type})`,
   moveIn: (name: string, to: string): string => `${name} moves into ${to}`,
   moveOut: (name: string, from: string): string => `${name} leaves ${from} for no label`,
   moveAcross: (name: string, from: string, to: string): string =>

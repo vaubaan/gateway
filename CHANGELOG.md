@@ -20,6 +20,9 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   ("all" and "all (lists)"), with the same rules, rights, counters and missions, so no mission
   loses or gains a call. Brevo 1.1.0, Resend 1.1.0 and GitHub organisation 1.1.0 name the type
   of each label their presets write.
+- **An account's resources are read type by type.** On an account with two resource types, its
+  page lists them in two parts titled with their counts ("2 domains", "3 lists"), and the
+  preview of a rule edit names each moving resource's type ("weekly (list) moves into lists").
 
 ### Fixed
 

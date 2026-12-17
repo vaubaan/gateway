@@ -4,7 +4,10 @@
  * decide-once-what-an-agent-may-risk-on-my-account, "Sort what my account holds into labels"):
  * the list, titled with the word of the level a mission ticks ("Projects"), each row the label
  * its rules put it in and the running missions picking that label. The rules themselves are
- * the labels table above it (`labels/sorting-editor.tsx`).
+ * the labels table above it (`labels/sorting-editor.tsx`). On an account with two resource
+ * types (Brevo's domains and lists), the items are read type by type, each part titled with its
+ * count ("2 domains", "3 lists"); intent scope-a-mission-with-my-own-labels, "Read an account's
+ * resources by resource type".
  *
  * "Edit" opens the item's other settings (`?item=<id>`): its name, hidden from new missions,
  * the plugin's lists, posted to `/accounts/<id>/resources/<itemId>`. A label is never given by
@@ -124,6 +127,36 @@ function ItemEditor({
       </div>
     </form>
   );
+}
+
+interface TypeGroup {
+  readonly id: string;
+  /** The type's word; `null`: the items whose type discovery has not given yet. */
+  readonly word: ServiceWord | null;
+  readonly items: readonly AccountResourceRecord[];
+}
+
+/**
+ * The items type by type, in the grant's order, those of no known type last; `null` on an
+ * account of one type, read as one list. A type the account holds nothing of is left out.
+ */
+export function typeGroups(
+  items: readonly AccountResourceRecord[],
+  levels: readonly { readonly name: string; readonly word: string; readonly other: string }[],
+): TypeGroup[] | null {
+  if (levels.length < 2) return null;
+  const known = new Set(levels.map((l) => l.name));
+  const groups: TypeGroup[] = levels.map((l) => ({
+    id: l.name,
+    word: { one: l.word, other: l.other },
+    items: items.filter((item) => item.level === l.name),
+  }));
+  groups.push({
+    id: 'unknown',
+    word: null,
+    items: items.filter((item) => item.level === null || !known.has(item.level)),
+  });
+  return groups.filter((g) => g.items.length > 0);
 }
 
 export function ItemsSection({
@@ -251,11 +284,27 @@ export function ItemsSection({
       }}
     />
   );
-  // The item being edited is always in the part that is shown.
-  const editing = items.findIndex((item) => item.id === unfolded.item);
-  const shown = Math.max(ITEMS_SHOWN, editing + 1);
-  const first = items.slice(0, shown);
-  const more = items.slice(shown);
+  // One list, cut after the first few; the item being edited is always in the part shown.
+  const list = (rows: readonly AccountResourceRecord[], id: string) => {
+    const editing = rows.findIndex((item) => item.id === unfolded.item);
+    const shown = Math.max(ITEMS_SHOWN, editing + 1);
+    const more = rows.slice(shown);
+    return (
+      <>
+        {table(rows.slice(0, shown), false)}
+        {more.length > 0 && (
+          <Disclosure
+            id={id}
+            show={`All ${formatNumber(rows.length)}`}
+            hide={`Show the first ${formatNumber(shown)} only`}
+          >
+            {table(more, true)}
+          </Disclosure>
+        )}
+      </>
+    );
+  };
+  const groups = typeGroups(items, sorting?.account.levels ?? []);
 
   return (
     <Section
@@ -294,19 +343,19 @@ export function ItemsSection({
           {!revoked &&
             ` Use “${ACCOUNT_ACTIONS.refresh}” once ${detail.service_label} is reachable.`}
         </Hint>
+      ) : groups === null ? (
+        list(items, 'account:items')
       ) : (
-        <>
-          {table(first, false)}
-          {more.length > 0 && (
-            <Disclosure
-              id="account:items"
-              show={`All ${formatNumber(items.length)}`}
-              hide={`Show the first ${formatNumber(shown)} only`}
-            >
-              {table(more, true)}
-            </Disclosure>
-          )}
-        </>
+        groups.map((group) => (
+          <div key={group.id} data-testid={`account-items-${group.id}`}>
+            <h3 className={styles.typeTitle}>
+              {group.word === null
+                ? `${capitalize(ACCOUNT_WORDS.typeUnknown)} (${formatNumber(group.items.length)})`
+                : capitalize(nounCount(group.items.length, group.word))}
+            </h3>
+            {list(group.items, `account:items:${group.id}`)}
+          </div>
+        ))
       )}
     </Section>
   );

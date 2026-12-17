@@ -685,15 +685,19 @@ export function SortingEditor({
           )}
           {changed && preview !== null && !previewing && preview.moves.length > 0 && (
             <ul className={styles.list} data-testid="sorting-moves">
-              {preview.moves.map((m) => (
-                <li key={m.ref} className={styles.readBack}>
-                  {m.from === null
-                    ? SORTING_WORDS.moveIn(m.name, m.to ?? SORTING_WORDS.noLabelChoice)
-                    : m.to === null
-                      ? SORTING_WORDS.moveOut(m.name, m.from)
-                      : SORTING_WORDS.moveAcross(m.name, m.from, m.to)}
-                </li>
-              ))}
+              {preview.moves.map((m) => {
+                const type = view.account.levels.find((l) => l.name === m.level)?.word ?? null;
+                const name = SORTING_WORDS.typedName(m.name, type);
+                return (
+                  <li key={m.ref} className={styles.readBack}>
+                    {m.from === null
+                      ? SORTING_WORDS.moveIn(name, m.to ?? SORTING_WORDS.noLabelChoice)
+                      : m.to === null
+                        ? SORTING_WORDS.moveOut(name, m.from)
+                        : SORTING_WORDS.moveAcross(name, m.from, m.to)}
+                  </li>
+                );
+              })}
             </ul>
           )}
           {changed &&

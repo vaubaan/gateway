@@ -32,6 +32,7 @@ const styles: Readonly<Record<string, string>> = {
     'vb-accounts-labelCell inline-flex flex-wrap items-center gap-1 rounded-sm hover:underline focus-visible:outline-2',
   target:
     'vb-accounts-target grid [grid-template-columns:150px_minmax(0,_1fr)] gap-3 items-start max-[561px]:[grid-template-columns:minmax(0,_1fr)]',
+  typeTitle: 'vb-accounts-typeTitle [margin:16px_0_8px] text-small font-semibold',
   summary: 'vb-accounts-summary [margin:12px_0_0] text-muted-foreground text-small',
   restores: 'vb-accounts-restores [margin:8px_0_0] pl-5 text-small [&_li_+_li]:mt-1',
   guided:

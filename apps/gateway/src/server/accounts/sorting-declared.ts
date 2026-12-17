@@ -28,12 +28,12 @@ export function fieldsOf(paths: PathsDeclaration | null): SortingFieldView[] {
 /** The grant levels an owner's label may hold, when the plugin grants two; else none. */
 export function grantLevelsOf(
   paths: PathsDeclaration | null,
-): { readonly name: string; readonly word: string }[] {
+): { readonly name: string; readonly word: string; readonly other: string }[] {
   if (paths === null || paths.grant.length < 2) return [];
-  return paths.grant.map((name) => ({
-    name,
-    word: paths.levels.find((l) => l.entity === name)?.word.one ?? name,
-  }));
+  return paths.grant.map((name) => {
+    const word = paths.levels.find((l) => l.entity === name)?.word;
+    return { name, word: word?.one ?? name, other: word?.other ?? name };
+  });
 }
 
 /**

@@ -126,7 +126,9 @@ describe('the sorting of an account over HTTP', () => {
     const response = await send('preview', edit());
     expect(response.status).toBe(200);
     const preview = (await response.json()) as SortingPreviewView;
-    expect(preview.moves).toEqual([{ ref: 'scratch', name: 'scratch', from: null, to: 'staging' }]);
+    expect(preview.moves).toEqual([
+      { ref: 'scratch', name: 'scratch', level: null, from: null, to: 'staging' },
+    ]);
     expect(preview.missions).toEqual([{ id: missionId, name: 'Staging reader' }]);
     expect(preview.deleting).toEqual([]);
     expect(preview.no_label).toBe(0);
@@ -148,8 +150,8 @@ describe('the sorting of an account over HTTP', () => {
     expect(preview.moves).toHaveLength(2);
     expect(preview.moves).toEqual(
       expect.arrayContaining([
-        { ref: 'app-staging', name: 'app-staging', from: 'staging', to: null },
-        { ref: 'app-prod', name: 'app-prod', from: 'production', to: null },
+        { ref: 'app-staging', name: 'app-staging', level: null, from: 'staging', to: null },
+        { ref: 'app-prod', name: 'app-prod', level: null, from: 'production', to: null },
       ]),
     );
     expect(preview.missions).toEqual([{ id: missionId, name: 'Staging reader' }]);

@@ -3,7 +3,7 @@ title: Scope a mission with my own labels
 status: implemented
 actors: [developer, team-lead]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-11
+last_reviewed: 2026-12-17
 ---
 
 # Scope a mission with my own labels
@@ -21,14 +21,10 @@ anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gatewa
 
 ## Read an account's resources by resource type
 
-status: proposed
+status: implemented
 requires: account, plugin, resource, level
 relieves: a-permission-that-silently-needs-a-label
-acceptance:
-
-- On a Brevo account page, sending domains and contact lists are listed in two groups, each titled in the service's word with its own count ("2 domains", "3 lists"); likewise Resend's domains and segments, a GitHub organisation's secrets and variables, and Outlook's mailboxes and calendars
-- An account whose plugin has one resource type keeps one list, titled in its word ("3 projects")
-- The preview of a rule edit, which lists the resources that would move, reads each resource's type on an account with two types
+anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-editor.tsx, apps/gateway/src/server/accounts/sorting-declared.ts, apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/tests/unit/app/account-items-by-type.test.tsx, apps/gateway/tests/integration/accounts/one-type-per-label.test.ts
 
 ## Label what an account holds
 

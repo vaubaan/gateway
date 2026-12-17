@@ -50,6 +50,7 @@ import {
   type RulePreview,
 } from '../../lib/labels/sorting-preview';
 import {
+  LEVEL_FIELD,
   withLabelLevels,
   type RuleCondition,
   type RuleFuture,
@@ -188,7 +189,12 @@ export interface SortingView {
      * The grant levels an owner's label may hold, in the service's word, when the plugin grants
      * two (Brevo's domains and lists); empty otherwise: every label holds the one level.
      */
-    readonly levels: readonly { readonly name: string; readonly word: string }[];
+    readonly levels: readonly {
+      readonly name: string;
+      readonly word: string;
+      /** The service's word for several (`lists`). */
+      readonly other: string;
+    }[];
     readonly service_label: string;
     readonly service_icon: ServiceIcon | null;
     readonly resource_noun: { readonly one: string; readonly other: string };
@@ -225,6 +231,8 @@ export interface SortingPresetView {
 export interface SortingMove {
   readonly ref: string;
   readonly name: string;
+  /** The resource's type, on an account with two (`account.levels`); else `null`. */
+  readonly level: string | null;
   readonly from: string | null;
   readonly to: string | null;
 }
@@ -497,7 +505,10 @@ export class AccountSortingService {
       })),
       labelLevelsOf(sorting),
     );
-    const preview = sortingPreview(before, after.rules, await this.resourcesOf(account, sorting));
+    const resources = await this.resourcesOf(account, sorting);
+    const preview = sortingPreview(before, after.rules, resources);
+    const typed = (this.pathsOf(account)?.grant.length ?? 0) > 1;
+    const levelOf = new Map(resources.map((r) => [r.ref, typed ? r.read(LEVEL_FIELD) : null]));
     const nameOfKey = new Map<string, string>(labelNames(sorting));
     for (const [name, key] of after.keyOf) nameOfKey.set(key, name);
     const kept = new Set(after.keyOf.values());
@@ -512,6 +523,7 @@ export class AccountSortingService {
         moves: preview.moves.map((m) => ({
           ref: m.ref,
           name: m.name,
+          level: levelOf.get(m.ref) ?? null,
           from: m.before === null ? null : (nameOfKey.get(m.before) ?? null),
           to: m.after === null ? null : (nameOfKey.get(m.after) ?? null),
         })),

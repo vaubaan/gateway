@@ -145,6 +145,34 @@ describe('one resource type per label', () => {
     expect(list.error?.data?.code).toBe('resource-not-in-mission');
   });
 
+  it("reads in the preview of a rule edit each resource's type, and the account's types in their words", async () => {
+    const { account, ada } = await brevoAccount();
+    const sorting = rig!.root.accounts.sorting;
+    const view = await sorting.view(ada, account.id);
+    if (!view.ok) throw new Error(JSON.stringify(view));
+    expect(view.value.account.levels).toEqual([
+      { name: 'domain', word: 'domain', other: 'domains' },
+      { name: 'list', word: 'list', other: 'lists' },
+    ]);
+    const preview = await sorting.preview(ada, account.id, {
+      revision: view.value.revision,
+      labels: [{ name: 'lists', level: 'list' }],
+      rules: [
+        {
+          label: 'lists',
+          operator: 'or' as const,
+          future: 'auto' as const,
+          conditions: EVERY_NAME,
+        },
+      ],
+      rights: [],
+    });
+    if (!preview.ok) throw new Error(JSON.stringify(preview));
+    expect(preview.value.moves.map((m) => [m.name, m.level, m.to])).toEqual([
+      ['newsletter-fr', 'list', 'lists'],
+    ]);
+  });
+
   it('types at the start a label saved before without one, split when its rules catch both', async () => {
     const { account, ada } = await brevoAccount();
     // Written as a store before this release holds it: one label, no type, every resource.

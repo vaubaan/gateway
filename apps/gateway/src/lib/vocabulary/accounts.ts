@@ -60,6 +60,8 @@ export const ACCOUNT_WORDS = {
   hidden: 'hidden from new missions',
   /** Hidden by the service's discovery (a public repository the token likely cannot act on). */
   hiddenByDiscovery: 'hidden from new missions: the key may only read it',
+  /** The part of an account with two resource types whose items have no type yet. */
+  typeUnknown: 'type not known until the next refresh',
   gone: 'no longer found',
   /** A resource of `InstanceConfig.selfResources` (SEC 2026-10-15 H1). */
   self: "this instance's own project: never reachable by a mission",
