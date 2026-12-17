@@ -88,7 +88,13 @@ const oneOf = <T extends string>(values: readonly T[], v: unknown): v is T =>
 function labelOf(raw: unknown): SortingDraftLabel | null {
   if (!isObject(raw) || typeof raw.name !== 'string') return null;
   if (raw.id !== undefined && typeof raw.id !== 'string') return null;
-  return raw.id === undefined ? { name: raw.name } : { id: raw.id, name: raw.name };
+  // The resource type it holds, on an account with two (`null` or absent: none given).
+  if (raw.level !== undefined && raw.level !== null && typeof raw.level !== 'string') return null;
+  return {
+    ...(raw.id === undefined ? {} : { id: raw.id }),
+    name: raw.name,
+    ...(typeof raw.level === 'string' ? { level: raw.level } : {}),
+  };
 }
 
 function ruleOf(raw: unknown): SortingDraftRule | null {

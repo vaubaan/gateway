@@ -81,7 +81,10 @@ export function qualifiedReading(input: {
         first ??= reached;
         continue;
       }
-      if (knownRefs.has(item.ref) || !later({ ref: item.ref, ident: item.ident })) {
+      if (
+        knownRefs.has(item.ref) ||
+        !later({ ref: item.ref, ident: item.ident, level: item.level })
+      ) {
         return { kind: 'foreign', ref: item.ref };
       }
     }
@@ -108,7 +111,7 @@ export function qualifiedReading(input: {
 function laterReach(
   ctx: Pick<MissionContext, 'holdings'>,
   account: Pick<MissionAccount, 'id' | 'hosts_instance'>,
-): (item: { readonly ref: string; readonly ident: string }) => boolean {
+): (item: { readonly ref: string; readonly ident: string; readonly level?: string }) => boolean {
   if (account.hosts_instance === true) return () => false;
   const reaches = ctx.holdings
     .filter((holding) => holding.account_id === account.id)

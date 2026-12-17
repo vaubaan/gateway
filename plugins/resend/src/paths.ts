@@ -28,8 +28,18 @@ export const resendPaths: PathsDeclaration = {
       title: 'Domains apart from segments',
       why: 'Each level carries its own rights.',
       rules: [
-        { label: 'domains', operator: 'or', when: [{ field: 'level', glob: 'domain' }] },
-        { label: 'segments', operator: 'or', when: [{ field: 'level', glob: 'segment' }] },
+        {
+          label: 'domains',
+          level: 'domain',
+          operator: 'or',
+          when: [{ field: 'level', glob: 'domain' }],
+        },
+        {
+          label: 'segments',
+          level: 'segment',
+          operator: 'or',
+          when: [{ field: 'level', glob: 'segment' }],
+        },
       ],
     },
   ],

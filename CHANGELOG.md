@@ -9,7 +9,22 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Changed
+
+- **A label holds one resource type.** On an account with two (Brevo's domains and lists,
+  Resend's domains and segments, a GitHub organisation's secrets and variables, Outlook's
+  mailboxes and calendars), a label is saved only with its type, and a rule catches only
+  resources of its label's type: `name = *` into "domains" catches every domain and no list,
+  on the page, in the preview and at a call. At the first start, a label saved before without a
+  type gets the one its rules can catch; one whose rules can catch both is split in two
+  ("all" and "all (lists)"), with the same rules, rights, counters and missions, so no mission
+  loses or gains a call. Brevo 1.1.0, Resend 1.1.0 and GitHub organisation 1.1.0 name the type
+  of each label their presets write.
+
 ### Fixed
+
+- **The type chosen for a label in the rules editor is saved.** The server dropped it from
+  the edit, and opening a label at a trust level wiped every label's type on the account.
 
 - **Gmail: the labels treated as sensitive can be set again.** The classifier read
   `sensitive_labels` from the mailbox, which nothing could fill since the v5 rewrite, so
@@ -41,6 +56,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 - **SDK 5.1.0**: `ServiceConnectionError` (and `isServiceConnectionError`), for a plugin whose
   own SSH connection (or other socket) fails before any answer: the gateway logs its stage, code
   and sentence.
+- **SDK 5.1.0**: `PresetRule.level`, the resource type the label of a preset's rule holds;
+  required where the grant holds two levels, refused elsewhere.
 - **SDK 5.1.0**: `SampleCall.settings` (and `samplesOn`'s fourth argument) gives a sample the
   account's settings, as `labels` gives it the owner's labels. Gmail 4.1.0 declares
   `^5.1.0`: a gateway on SDK 5.0 refuses it, so it reaches the catalog with this release.

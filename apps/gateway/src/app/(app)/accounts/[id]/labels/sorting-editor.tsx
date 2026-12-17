@@ -98,7 +98,7 @@ export function SortingEditor({
 
   const changed = isChanged(draft, saved);
   const count = changeCount(draft, saved);
-  const problem = changed ? problemOf(draft) : null;
+  const problem = changed ? problemOf(draft, view.account.levels) : null;
 
   // Every change is read back by the server, a moment after the owner stops typing.
   useEffect(() => {

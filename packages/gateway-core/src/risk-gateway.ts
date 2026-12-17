@@ -190,7 +190,11 @@ export interface HoldingToJudge {
    * a level `qualifiedBy` another (a branch made since the last discovery): its label's
    * pattern matches it. Absent: none.
    */
-  readonly reaches_later?: (item: { readonly ref: string; readonly ident: string }) => boolean;
+  readonly reaches_later?: (item: {
+    readonly ref: string;
+    readonly ident: string;
+    readonly level?: string;
+  }) => boolean;
   /** The built-in label root of an account sorted by labels (`MissionHolding.root`). */
   readonly root?: boolean;
   /** The risks its lines accept. */
@@ -324,10 +328,10 @@ function laterItems(
   slice: Slice,
   refs: ReadonlySet<string>,
   paths: Pick<PathsDeclaration, 'levels'> | undefined,
-): { ref: string; ident: string }[] {
+): { ref: string; ident: string; level: string }[] {
   return qualifiedItemsOnSlice(paths, slice).flatMap((item) =>
     item.ref !== null && item.ident !== null && !refs.has(item.ref)
-      ? [{ ref: item.ref, ident: item.ident }]
+      ? [{ ref: item.ref, ident: item.ident, level: item.level }]
       : [],
   );
 }

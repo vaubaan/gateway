@@ -96,9 +96,17 @@ describe('the rule part of paths', () => {
   test('allows the level field only where the grant holds several levels', () => {
     const byLevel: RulePreset = {
       ...prodAndRest,
-      rules: [{ label: 'things', operator: 'or', when: [{ field: 'level', glob: 'thing' }] }],
+      rules: [
+        {
+          label: 'things',
+          level: 'thing',
+          operator: 'or',
+          when: [{ field: 'level', glob: 'thing' }],
+        },
+      ],
     };
     expect(withPaths({ presets: [byLevel] })).toEqual([
+      'paths.presets[0].rules[0].level: a plugin granting one level names no resource type',
       "paths.presets[0].rules[0].when[0].field: 'level' is no field of this plugin's accounts",
     ]);
     expect(withPaths({ grant: ['space', 'thing'], presets: [byLevel] })).toEqual([]);
@@ -107,6 +115,39 @@ describe('the rule part of paths', () => {
       'identifier',
       'level',
       'stage',
+    ]);
+  });
+
+  test('names on a two-level grant the resource type each label of a preset holds (SDK 5.1)', () => {
+    const grant = ['space', 'thing'];
+    const rule = (label: string | null, level?: string) => ({
+      label,
+      ...(level === undefined ? {} : { level }),
+      operator: 'or' as const,
+      when: [{ field: 'name', glob: '*' }],
+    });
+    const preset = (...rules: RulePreset['rules']): RulePreset => ({ ...prodAndRest, rules });
+    expect(
+      withPaths({ grant, presets: [preset(rule('a', 'space'), rule('a', 'space'), rule(null))] }),
+    ).toEqual([]);
+    expect(
+      withPaths({
+        grant,
+        presets: [
+          preset(
+            rule('a'),
+            rule('b', 'other'),
+            rule('c', 'space'),
+            rule('c', 'thing'),
+            rule(null, 'space'),
+          ),
+        ],
+      }),
+    ).toEqual([
+      'paths.presets[0].rules[0].level: expected the resource type its label holds, one of space, thing',
+      'paths.presets[0].rules[1].level: expected the resource type its label holds, one of space, thing',
+      "paths.presets[0].rules[3].level: label 'c' holds 'space' in an earlier rule",
+      'paths.presets[0].rules[4].level: a rule into no label names no resource type',
     ]);
   });
 

@@ -26,7 +26,7 @@
 import type { MissionHolding } from '@vaubaan/gateway-core';
 import type { MissionPolicyEntry } from '@vaubaan/shared';
 
-import { IDENTIFIER_FIELD, NAME_FIELD, catchingRule } from '../../lib/labels/sorting';
+import { IDENTIFIER_FIELD, LEVEL_FIELD, NAME_FIELD, catchingRule } from '../../lib/labels/sorting';
 import { resourcesByLabel, rulesOf, type FieldSources } from '../accounts/label-placement';
 import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { AccountResourceRecord } from '../store/types';
@@ -74,7 +74,13 @@ export function labelHoldingsOf(input: {
             // is recorded (and held, or asked about) at its first sight.
             places: (item) => {
               const index = catchingRule(rules, (field) =>
-                field === NAME_FIELD ? item.ident : field === IDENTIFIER_FIELD ? item.ref : null,
+                field === NAME_FIELD
+                  ? item.ident
+                  : field === IDENTIFIER_FIELD
+                    ? item.ref
+                    : field === LEVEL_FIELD
+                      ? (item.level ?? null)
+                      : null,
               );
               const rule = sorting.rules[index];
               return rule?.labelId === label.id && rule.future === 'auto';

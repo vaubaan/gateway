@@ -17,6 +17,8 @@ import { matchesLabelPattern } from '@vaubaan/shared/label-pattern';
 /** The fields every account has: the resource's name, and its identifier at the service. */
 export const NAME_FIELD = 'name';
 export const IDENTIFIER_FIELD = 'identifier';
+/** The built-in field on an account with two resource types: the type a resource is of. */
+export const LEVEL_FIELD = 'level';
 
 export const RULE_OPERATORS = ['and', 'or'] as const;
 export type RuleOperator = (typeof RULE_OPERATORS)[number];
@@ -37,6 +39,12 @@ export interface SortingRule {
   readonly labelId: string | null;
   readonly operator: RuleOperator;
   readonly conditions: readonly RuleCondition[];
+  /**
+   * The resource type of its label, on an account with two (Brevo's `domain` or `list`): the
+   * rule catches only resources of that type (risk model §4.7, "Two-level grants"; intent
+   * "Keep each label to one resource type"). Absent or `null`: every resource.
+   */
+  readonly level?: string | null;
 }
 
 /** A resource's value for a field; `null` when the resource has none. */
@@ -49,9 +57,13 @@ export function conditionHolds(condition: RuleCondition, read: FieldReader): boo
   return condition.negated ? !matched : matched;
 }
 
-/** Whether the rule matches: every condition (AND) or one of them (OR); none: never. */
+/**
+ * Whether the rule matches: a resource of its label's type, then every condition (AND) or one
+ * of them (OR); none: never.
+ */
 export function ruleMatches(rule: SortingRule, read: FieldReader): boolean {
   if (rule.conditions.length === 0) return false;
+  if (rule.level != null && read(LEVEL_FIELD) !== rule.level) return false;
   return rule.operator === 'and'
     ? rule.conditions.every((c) => conditionHolds(c, read))
     : rule.conditions.some((c) => conditionHolds(c, read));
@@ -63,6 +75,20 @@ export function ruleMatches(rule: SortingRule, read: FieldReader): boolean {
  */
 export function catchingRule(rules: readonly SortingRule[], read: FieldReader): number {
   return rules.findIndex((rule) => ruleMatches(rule, read));
+}
+
+/**
+ * The rules with the resource type of the label each one fills (`levelOf`, by label id or key):
+ * on an account with two types, a rule catches only resources of its label's type.
+ */
+export function withLabelLevels<R extends SortingRule>(
+  rules: readonly R[],
+  levelOf: (labelId: string) => string | null | undefined,
+): R[] {
+  return rules.map((rule) => {
+    const level = rule.labelId === null ? null : (levelOf(rule.labelId) ?? null);
+    return level === null ? rule : { ...rule, level };
+  });
 }
 
 /** The label the rules put a resource in, or `null` (no label). */

@@ -76,6 +76,7 @@ describe('the sorting editor model', () => {
         id: 'main-and-releases',
         title: 'Production: main and release branches',
         why: 'What ships is judged apart.',
+        levels: {},
         rules: [
           {
             label: 'prod',
@@ -198,6 +199,52 @@ describe('the sorting editor model', () => {
       rules: [{ ...draft.rules[0]!, conditions: [{ field: 'name', glob: ' ', negated: false }] }],
     };
     expect(problemOf(empty)).toBe('Every condition needs a value.');
+  });
+
+  it('asks on an account with two resource types what each label holds', () => {
+    const draft = draftOf(VIEW);
+    const levels = [{ word: 'domain' }, { word: 'list' }];
+    expect(problemOf(draft, levels)).toBe(
+      'Say what prod holds: domain or list. A label holds one type.',
+    );
+    const typed = { ...draft, labels: draft.labels.map((l) => ({ ...l, level: 'domain' })) };
+    expect(problemOf(typed, levels)).toBeNull();
+    expect(problemOf(draft, [{ word: 'branch' }])).toBeNull();
+  });
+
+  it('gives each label a preset names the resource type the preset says it holds', () => {
+    const draft = draftOf(VIEW);
+    let n = 0;
+    const filled = withPreset(
+      draft,
+      {
+        id: 'by-level',
+        title: 'Domains apart from lists',
+        why: 'Each level carries its own rights.',
+        levels: { prod: 'domain', lists: 'list' },
+        rules: [
+          {
+            label: 'prod',
+            operator: 'or',
+            future: 'auto',
+            conditions: [{ field: 'level', glob: 'domain', negated: false }],
+          },
+          {
+            label: 'lists',
+            operator: 'or',
+            future: 'auto',
+            conditions: [{ field: 'level', glob: 'list', negated: false }],
+          },
+        ],
+      },
+      () => `label:new:${(n += 1)}`,
+    );
+    expect(filled.labels.map((l) => [l.name, l.level])).toEqual([
+      ['prod', 'domain'],
+      ['dev', undefined],
+      ['lists', 'list'],
+    ]);
+    expect(bodyOf(filled, 'r1').labels).toContainEqual({ name: 'lists', level: 'list' });
   });
 
   it('puts one resource in a label by hand: an exact rule on top, catching it alone', () => {

@@ -7,8 +7,10 @@
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 
 import {
+  LEVEL_FIELD,
   labelOfResource,
   resourceFields,
+  withLabelLevels,
   type FieldReader,
   type SortingRule,
 } from '../../lib/labels/sorting';
@@ -17,9 +19,6 @@ import type { AccountResourceRecord } from '../store/types';
 
 /** What of a plugin's declaration says where a resource's fields are read. */
 export type FieldSources = Pick<PathsDeclaration, 'ruleFields' | 'serviceLabels'> | null;
-
-/** The built-in rule field reading the level discovery listed a resource at (SDK 4.0). */
-const LEVEL_FIELD = 'level';
 
 /**
  * A resource's value for a rule's field: its name, its identifier, the level discovery
@@ -51,13 +50,27 @@ export function fieldsOfResource(
   });
 }
 
-/** The rules of an account as the sorting function reads them. */
+/**
+ * The rules of an account as the sorting function reads them, each with its label's resource
+ * type on an account with two: a rule catches only resources of that type.
+ */
 export function rulesOf(sorting: AccountSorting): SortingRule[] {
-  return sorting.rules.map((rule) => ({
-    labelId: rule.labelId,
-    operator: rule.operator,
-    conditions: rule.conditions,
-  }));
+  return withLabelLevels(
+    sorting.rules.map((rule) => ({
+      labelId: rule.labelId,
+      operator: rule.operator,
+      conditions: rule.conditions,
+    })),
+    labelLevelsOf(sorting),
+  );
+}
+
+/** The resource type each label of the sorting holds, by id; `null`: none set (one type). */
+export function labelLevelsOf(
+  sorting: Pick<AccountSorting, 'labels'>,
+): (id: string) => string | null {
+  const levels = new Map(sorting.labels.map((label) => [label.id, label.level]));
+  return (id) => levels.get(id) ?? null;
 }
 
 /**

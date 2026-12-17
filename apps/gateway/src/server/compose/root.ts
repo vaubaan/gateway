@@ -35,6 +35,7 @@ import { createPluginHandlers, type PluginHandlers } from '../plugins/handlers';
 import type { PluginInstallService } from '../plugins/install-service';
 import { CATALOG_INDEX_URL, KNOWN_CATALOG_VERSIONS } from '../plugins/catalog';
 import { resourceTreeAtStart } from '../resource-tree/at-start';
+import { labelTypesAtStart } from '../accounts/label-types-at-start';
 import {
   createUpdatesHandlers,
   createUpdatesModule,
@@ -265,6 +266,15 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
       audit: store.auditWriter,
       logger,
       storePath: config.store.path,
+    });
+    // Each label holds one resource type, on an account whose plugin grants two (intent
+    // "Keep each label to one resource type"): a label saved before without one gets one.
+    await labelTypesAtStart({
+      store,
+      registry,
+      selfResources: config.selfResources,
+      audit: store.auditWriter,
+      logger,
     });
     const modules = await wireModules(
       {

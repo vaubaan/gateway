@@ -155,6 +155,38 @@ describe('labelHoldingsOf', () => {
     expect(dev?.places?.({ ref: 'acme/web:fix/y', ident: 'fix/y' })).toBe(true);
   });
 
+  it('places an item not known yet only in a label of its type, on an account with two', () => {
+    const typed: AccountSorting = {
+      ...SORTING,
+      labels: SORTING.labels.map((l) =>
+        l.id === 'L-prod'
+          ? { ...l, level: 'secret' }
+          : l.id === 'L-dev'
+            ? { ...l, level: 'variable' }
+            : l,
+      ),
+      rules: SORTING.rules.map((r) => ({
+        ...r,
+        conditions: [{ field: 'name', glob: '*', negated: false }],
+      })),
+    };
+    const holdings = labelHoldingsOf({
+      accountId: 'gh',
+      sources: null,
+      sorting: typed,
+      picks: ['L-prod', 'L-dev'],
+      discovered: [],
+      isSelf: () => false,
+    }).holdings;
+    const [secrets, variables] = ['L-prod', 'L-dev'].map((id) => holdings.find((h) => h.id === id));
+    const item = { ref: 'secrets:DEPLOY_KEY', ident: 'DEPLOY_KEY' };
+    expect(secrets?.places?.({ ...item, level: 'secret' })).toBe(true);
+    expect(variables?.places?.({ ...item, level: 'secret' })).toBe(false);
+    expect(
+      variables?.places?.({ ref: 'variables:REGION', ident: 'REGION', level: 'variable' }),
+    ).toBe(true);
+  });
+
   it("leaves out a resource of the instance's own hosting", () => {
     const held = read(['L-prod'], (r) => r.ref === 'acme/web:main');
     expect(held.reached.map((r) => r.id)).toEqual(['rel']);

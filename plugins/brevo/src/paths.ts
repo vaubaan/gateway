@@ -28,8 +28,18 @@ export const brevoPaths: PathsDeclaration = {
       title: 'Domains apart from lists',
       why: 'Each level carries its own rights.',
       rules: [
-        { label: 'domains', operator: 'or', when: [{ field: 'level', glob: 'domain' }] },
-        { label: 'lists', operator: 'or', when: [{ field: 'level', glob: 'list' }] },
+        {
+          label: 'domains',
+          level: 'domain',
+          operator: 'or',
+          when: [{ field: 'level', glob: 'domain' }],
+        },
+        {
+          label: 'lists',
+          level: 'list',
+          operator: 'or',
+          when: [{ field: 'level', glob: 'list' }],
+        },
       ],
     },
   ],

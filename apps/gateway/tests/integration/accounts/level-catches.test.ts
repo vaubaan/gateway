@@ -77,7 +77,7 @@ describe('the level field on a two-level account', () => {
     if (!view.ok) throw new Error(JSON.stringify(view));
     const draft = {
       revision: view.value.revision,
-      labels: [{ name: 'lists' }],
+      labels: [{ name: 'lists', level: 'list' }],
       rules: [
         {
           label: 'lists',

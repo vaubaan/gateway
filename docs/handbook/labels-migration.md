@@ -8,6 +8,9 @@ tracks:
   - apps/gateway/migrations/0067_resource_tree_root.sql
   - apps/gateway/src/server/resource-tree/
   - apps/gateway/src/server/store/repositories/resource-tree.ts
+  - apps/gateway/src/server/accounts/label-types.ts
+  - apps/gateway/src/server/accounts/label-types-at-start.ts
+  - apps/gateway/src/server/store/repositories/label-types.ts
   - apps/gateway/src/lib/labels/sorting.ts
   - apps/gateway/src/lib/labels/catch-all-name.ts
 last_reviewed: 2026-12-16
@@ -122,6 +125,25 @@ entry per account (`account-sorting-changed`, by the start) and a report, in the
 already picking its label (WIDENED THROUGH A LABEL THEY PICK), every mission that now picks root
 with what root adds (WIDENED MISSIONS). Read it after the deploy; a widening there is the owners' to
 tighten on the account page.
+
+### One resource type per label
+
+On an account whose plugin grants two levels (Brevo, Resend, GitHub organisation, Outlook), a
+label holds one resource type and a rule catches only resources of its label's type (intent
+"Keep each label to one resource type"). Every start then gives a type to each owner's label
+saved without one (`label-types-at-start.ts`, after steps 3 and 4), from what its rules can
+catch: their conditions on `level`, or the type of the live resource a placement by hand names.
+A label whose rules can catch both types is **split**: it keeps the first type, and a twin
+`<name> (<word of the other type>)` gets a copy of each of its rules right below the rule copied,
+its rights, its pickers (each mission gets a version), its counters and the holds of resources of
+that type, so every resource stays where it was and no mission loses or gains a call. Expect it
+on Outlook: the move put each mailbox's calendars in the mailbox's label (`level calendar`, see
+"What the next discovery turns resources into"), so that label splits into a mailbox label and
+its "(calendars)" twin. One audit entry per account (`account-sorting-changed`, `label_types`)
+and one line in the start log; a later start finds every label typed and writes nothing.
+Trap: a resource discovery has not given a type yet (listed before migration 0063 and not
+listed since) is caught by no typed rule, so it sits in "no label" until the account's next
+discovery; refresh such an account after the deploy.
 
 ### Dry run before the deploy
 

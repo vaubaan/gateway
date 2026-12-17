@@ -3,7 +3,7 @@ title: Hold one simple model of who may do what
 status: proposed
 actors: [team-lead, developer, teammate]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-17
 ---
 
 # Hold one simple model of who may do what
@@ -118,14 +118,10 @@ acceptance:
 
 ### Keep each label to one resource type
 
-status: proposed
+status: implemented
 requires: label, rule, resource, level
-acceptance:
-
-- A label holds resources of one resource type only, and no grant spans two types
-- On an account with two resource types (Brevo's domains and lists, Resend's domains and segments, a GitHub organisation's secrets and variables, Outlook's mailboxes and calendars), a label is saved only with its resource type: the editor asks for it, and the server refuses a label without one
-- A rule catches only resources of its label's type: `name` = `*` into the label "domains" puts every domain there and no list, on the page, in its preview and at a call; a secret made since discovery is placed the same way
-- At the first start of the release, a label saved before without a type gets the type of the resources its rules catch; one catching both types is split in two, one per type, with the same rights and picked by the same missions, so no mission loses or gains a call
+anchors: apps/gateway/src/lib/labels/sorting.ts, apps/gateway/src/server/accounts/sorting-declared.ts, apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/src/server/accounts/sorting-handlers.ts, apps/gateway/src/server/accounts/label-placement.ts, apps/gateway/src/server/execution/label-holdings.ts, apps/gateway/src/server/accounts/label-types.ts, apps/gateway/src/server/accounts/label-types-at-start.ts, apps/gateway/src/server/store/repositories/label-types.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-model.ts, packages/plugin-sdk/src/rule-declaration.ts, apps/gateway/tests/integration/accounts/one-type-per-label.test.ts, apps/gateway/src/server/accounts/label-types.test.ts, apps/gateway/src/lib/labels/sorting.test.ts
+spec: ../spec/gateway-risk-model.md
 
 ### Test a field of a resource's parent in a rule
 

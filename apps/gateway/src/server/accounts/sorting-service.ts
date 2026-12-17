@@ -24,7 +24,6 @@
  */
 import {
   readsLabelsOnPath,
-  ruleFieldNames,
   serviceIconOf,
   type PathsDeclaration,
   type PluginRegistry,
@@ -50,8 +49,20 @@ import {
   type PreviewRules,
   type RulePreview,
 } from '../../lib/labels/sorting-preview';
-import type { RuleCondition, RuleFuture, RuleOperator } from '../../lib/labels/sorting';
+import {
+  withLabelLevels,
+  type RuleCondition,
+  type RuleFuture,
+  type RuleOperator,
+} from '../../lib/labels/sorting';
 import { isSelfResource, type SelfResource } from '../config';
+import {
+  draftLevelIssue,
+  fieldsOf,
+  grantLevelsOf,
+  offeredFieldNames,
+  presetsOf,
+} from './sorting-declared';
 import type { Store } from '../store';
 import {
   LabelHeldError,
@@ -70,7 +81,7 @@ import type { Actor } from './service';
 import type { AuditWriter } from '@vaubaan/gateway-core';
 import { levelOfLabel, levelScopeOf, rootWordOf } from './level-scope';
 import { toIso, type Clock } from '../store/clock';
-import { fieldsOfResource, singleResourceOf } from './label-placement';
+import { fieldsOfResource, labelLevelsOf, singleResourceOf } from './label-placement';
 import { heldResourceIds, releasedByHand } from './resource-holds';
 import type { HoldState } from '../store/repositories/resource-holds';
 
@@ -207,6 +218,8 @@ export interface SortingPresetView {
   readonly title: string;
   readonly why: string;
   readonly rules: readonly SortingDraftRule[];
+  /** The resource type each label it writes holds, on an account with two (`PresetRule.level`). */
+  readonly levels: Readonly<Record<string, string>>;
 }
 
 export interface SortingMove {
@@ -254,12 +267,15 @@ export class AccountSortingService {
     if (!account) return { ok: false, reason: 'not-found' };
     const sorting = this.deps.store.accountSorting.sortingOf(account.id);
     const resources = await this.resourcesOf(account, sorting);
-    const rules = sorting.rules.map((r) => ({
-      labelId: r.labelId,
-      operator: r.operator,
-      future: r.future,
-      conditions: r.conditions,
-    }));
+    const rules = withLabelLevels(
+      sorting.rules.map((r) => ({
+        labelId: r.labelId,
+        operator: r.operator,
+        future: r.future,
+        conditions: r.conditions,
+      })),
+      labelLevelsOf(sorting),
+    );
     const preview = sortingPreview(rules, rules, resources);
     const nameOf = labelNames(sorting);
     const listed = await this.deps.store.accounts.listResources(account.id);
@@ -380,7 +396,7 @@ export class AccountSortingService {
         revision,
         labels: sorting.labels
           .filter((l) => l.builtin === null)
-          .map((l) => ({ id: l.id, name: l.name })),
+          .map((l) => ({ id: l.id, name: l.name, level: l.level })),
         rules: sorting.rules.map((rule) => ({
           label: rule.labelId === null ? null : (nameOf.get(rule.labelId) ?? null),
           operator: rule.operator,
@@ -405,12 +421,15 @@ export class AccountSortingService {
     pickersBefore: ReadonlyMap<string, readonly MissionRef[]>,
   ): Promise<MissionRef[]> {
     const rulesOf = (s: AccountSorting) =>
-      s.rules.map((r) => ({
-        labelId: r.labelId,
-        operator: r.operator,
-        future: r.future,
-        conditions: r.conditions,
-      }));
+      withLabelLevels(
+        s.rules.map((r) => ({
+          labelId: r.labelId,
+          operator: r.operator,
+          future: r.future,
+          conditions: r.conditions,
+        })),
+        labelLevelsOf(s),
+      );
     // Held as before the save: a hand placement this save made shows as a move into its label.
     const moved = sortingPreview(
       rulesOf(before),
@@ -460,6 +479,8 @@ export class AccountSortingService {
     const account = await this.deps.owned(actor, accountId);
     if (!account) return { ok: false, reason: 'not-found' };
     const sorting = this.deps.store.accountSorting.sortingOf(account.id);
+    const levelIssue = draftLevelIssue(this.pathsOf(account), draft);
+    if (levelIssue !== null) return { ok: false, reason: 'invalid', message: levelIssue };
     let after: { rules: PreviewRules; keyOf: Map<string, string> };
     try {
       after = draftRules(sorting, draft, this.allowedFields(account));
@@ -467,12 +488,15 @@ export class AccountSortingService {
       if (err instanceof DraftError) return { ok: false, reason: 'invalid', message: err.message };
       throw err;
     }
-    const before = sorting.rules.map((r) => ({
-      labelId: r.labelId,
-      operator: r.operator,
-      future: r.future,
-      conditions: r.conditions,
-    }));
+    const before = withLabelLevels(
+      sorting.rules.map((r) => ({
+        labelId: r.labelId,
+        operator: r.operator,
+        future: r.future,
+        conditions: r.conditions,
+      })),
+      labelLevelsOf(sorting),
+    );
     const preview = sortingPreview(before, after.rules, await this.resourcesOf(account, sorting));
     const nameOfKey = new Map<string, string>(labelNames(sorting));
     for (const [name, key] of after.keyOf) nameOfKey.set(key, name);
@@ -634,51 +658,8 @@ export class AccountSortingService {
   }
 }
 
-/** The fields a rule may test on the plugin's accounts (`ruleFieldNames`). */
-function offeredFieldNames(paths: PathsDeclaration | null): string[] {
-  return paths ? ruleFieldNames(paths) : ['name', 'identifier'];
-}
-
-/** The fields a condition may test on the plugin's accounts, each in its word. */
-function fieldsOf(paths: PathsDeclaration | null): SortingFieldView[] {
-  const names = offeredFieldNames(paths);
-  const declared = new Map((paths?.ruleFields ?? []).map((f) => [f.name, f]));
-  return names.map((name) => {
-    const field = declared.get(name);
-    if (field) return { name, word: field.word, values: field.values };
-    if (name === 'name') return { name, word: paths?.nameWord ?? 'name', values: null };
-    // The level discovery listed a resource at: one of the grant's levels.
-    if (name === 'level') return { name, word: name, values: [...(paths?.grant ?? [])] };
-    return { name, word: name, values: null };
-  });
-}
-
 function labelNames(sorting: AccountSorting): Map<string, string> {
   return new Map(sorting.labels.map((l) => [l.id, l.name]));
-}
-
-/** The grant levels an owner's label may hold, when the plugin grants two; else none. */
-function grantLevelsOf(
-  paths: PathsDeclaration | null,
-): { readonly name: string; readonly word: string }[] {
-  if (paths === null || paths.grant.length < 2) return [];
-  return paths.grant.map((name) => ({
-    name,
-    word: paths.levels.find((l) => l.entity === name)?.word.one ?? name,
-  }));
-}
-
-/** A draft label's level outside the plugin's grant levels, said; `null`: every one fits. */
-function draftLevelIssue(paths: PathsDeclaration | null, draft: SortingDraft): string | null {
-  const grant = paths?.grant ?? [];
-  for (const label of draft.labels) {
-    const level = label.level ?? null;
-    if (level === null) continue;
-    if (grant.length < 2 || !grant.includes(level)) {
-      return `${label.name}: "${level}" is not a level a label holds on this account`;
-    }
-  }
-  return null;
 }
 
 function namedRights(sorting: AccountSorting): SortingDraftRight[] {
@@ -728,6 +709,7 @@ function draftRules(
     );
     keyOf.set(label.name, label.id ?? byName?.id ?? newLabelKey(label.name));
   }
+  const levelOfName = new Map(draft.labels.map((l) => [l.name, l.level ?? null]));
   const rules = draft.rules.map((rule) => {
     for (const c of rule.conditions) {
       if (!fields.has(c.field)) throw new DraftError(`a condition cannot test "${c.field}" here`);
@@ -735,11 +717,13 @@ function draftRules(
     if (rule.label !== null && !keyOf.has(rule.label)) {
       throw new DraftError(`no label is named ${rule.label}`);
     }
+    const level = rule.label === null ? null : (levelOfName.get(rule.label) ?? null);
     return {
       labelId: rule.label === null ? null : (keyOf.get(rule.label) as string),
       operator: rule.operator,
       future: rule.future,
       conditions: rule.conditions,
+      ...(level === null ? {} : { level }),
     };
   });
   return { rules, keyOf };
@@ -760,19 +744,4 @@ function auditedSorting(sorting: AccountSorting) {
     })),
     rights: namedRights(sorting),
   };
-}
-
-/** The plugin's presets, each rule a new one: "new ones: auto", like a rule written by hand. */
-function presetsOf(paths: PathsDeclaration | null): SortingPresetView[] {
-  return (paths?.presets ?? []).map((preset) => ({
-    id: preset.id,
-    title: preset.title,
-    why: preset.why,
-    rules: preset.rules.map((rule) => ({
-      label: rule.label,
-      operator: rule.operator,
-      future: 'auto',
-      conditions: rule.when.map((c) => ({ field: c.field, glob: c.glob, negated: c.not === true })),
-    })),
-  }));
 }

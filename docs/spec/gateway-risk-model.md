@@ -362,7 +362,9 @@ What an owner ticks on a label, in the connector's words
 - **Two-level grants.** Where the grant holds two levels (a sending domain and a contact list, a
   secret and a variable), discovery gives each resource its level and a rule may test the
   built-in `level` field beside the name. A label holds resources of one level only, set when it
-  is made. A typed field is always read where the plugin declares it, never guessed.
+  is made and required on such an account; a rule catches only resources of its label's level,
+  whatever its conditions, and a preset names the level of each label it writes. A typed field is
+  always read where the plugin declares it, never guessed.
 - **Single-resource accounts.** A plugin may declare that an account holds a single resource (a
   mailbox, the person's own account on the gateway): its tools never name it, and a call naming
   no resource goes to that resource's label; root shows only its "nothing reaches" line there,

@@ -36,7 +36,7 @@ export const resendPlugin = definePlugin({
   displayName: 'Resend',
   icon: RESEND_ICON,
   iconColor: RESEND_ICON_COLOR,
-  version: '1.0.0',
+  version: '1.1.0',
   description:
     'Outbound email : transactional sends classified by recipient zone, segments and contacts, ' +
     'broadcast campaigns, sending domains — one resource per domain and per segment.',

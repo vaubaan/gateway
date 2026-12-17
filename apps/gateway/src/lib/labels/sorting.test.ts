@@ -6,6 +6,7 @@ import {
   labelOfResource,
   resourceFields,
   ruleMatches,
+  withLabelLevels,
   type SortingRule,
 } from './sorting';
 
@@ -87,5 +88,27 @@ describe('ordered rules sort resources into disjoint labels', () => {
     expect(ruleMatches({ labelId: 'x', operator: 'and', conditions: [] }, branch('main'))).toBe(
       false,
     );
+  });
+
+  it("catches with a rule only the resources of its label's type, on an account with two", () => {
+    const of = (name: string, level: string | null) =>
+      resourceFields({ ref: name, displayName: name }, (field) =>
+        field === 'level' ? level : null,
+      );
+    const every: SortingRule = {
+      labelId: 'domains',
+      operator: 'or',
+      conditions: [{ field: 'name', glob: '*', negated: false }],
+    };
+    const [typed, open] = withLabelLevels([every, { ...every, labelId: 'other' }], (id) =>
+      id === 'domains' ? 'domain' : null,
+    );
+    expect(typed).toEqual({ ...every, level: 'domain' });
+    expect(open).toEqual({ ...every, labelId: 'other' });
+    expect(labelOfResource([typed!], of('acme.com', 'domain'))).toBe('domains');
+    expect(labelOfResource([typed!], of('newsletter', 'list'))).toBeNull();
+    // A resource whose type discovery has not given yet is caught by no typed rule.
+    expect(labelOfResource([typed!], of('old', null))).toBeNull();
+    expect(labelOfResource([typed!, open!], of('newsletter', 'list'))).toBe('other');
   });
 });

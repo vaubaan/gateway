@@ -174,8 +174,14 @@ export interface MissionHolding {
    * Set when the holding is a label the mission picks (batch 3 of the labels refactor, ADR
    * each-label-carries-its-rights-a-mission-picks-labels): whether the account's rules put
    * an item it does not know yet (a branch made since the last discovery) in this label.
+   * `level`: the level the call names it at (a GitHub organisation's `secret` or `variable`),
+   * read by a rule whose label holds one resource type.
    */
-  readonly places?: (item: { readonly ref: string; readonly ident: string }) => boolean;
+  readonly places?: (item: {
+    readonly ref: string;
+    readonly ident: string;
+    readonly level?: string;
+  }) => boolean;
   /**
    * The built-in label root, the account itself: it decides a call, or the part of one, that
    * names no resource (a creation, a list across resources, a repository-wide GitHub tool).

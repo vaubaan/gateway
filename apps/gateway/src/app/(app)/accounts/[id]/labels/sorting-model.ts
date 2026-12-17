@@ -91,10 +91,23 @@ export function isChanged(draft: Draft, saved: Draft): boolean {
   return JSON.stringify(bodyOf(draft, '')) !== JSON.stringify(bodyOf(saved, ''));
 }
 
-/** Why the draft cannot be previewed or saved yet, or `null`. */
-export function problemOf(draft: Draft): string | null {
+/**
+ * Why the draft cannot be previewed or saved yet, or `null`. `levels`: the resource types a
+ * label may hold (`SortingView.account.levels`); with two, each label names the one it holds.
+ */
+export function problemOf(
+  draft: Draft,
+  levels: readonly { readonly word: string }[] = [],
+): string | null {
   const names = draft.labels.map((l) => l.name.trim());
   if (names.some((n) => n === '')) return 'Every label needs a name.';
+  if (levels.length > 1) {
+    const untyped = draft.labels.find((l) => (l.level ?? null) === null);
+    if (untyped !== undefined) {
+      const holds = levels.map((level) => level.word).join(' or ');
+      return `Say what ${untyped.name.trim()} holds: ${holds}. A label holds one type.`;
+    }
+  }
   if (names.some((n) => n.startsWith('*'))) return "A label's name never starts with *.";
   const twice = names.find((n, i) => names.indexOf(n) !== i);
   if (twice !== undefined) return `Two labels are named ${twice}.`;
@@ -119,16 +132,24 @@ export function moved<T>(list: readonly T[], from: number, to: number): T[] {
 /**
  * The draft with a preset's rules in place of the draft's (spec §4.2: "An account with no rule
  * yet opens on its plugin's presets"): a label it names that the draft has keeps its key (and
- * its rights), one it does not have is new; labels it does not name stay. Rights are never
- * written: a new label starts closed. Nothing is saved until the owner saves.
+ * its rights), one it does not have is new; labels it does not name stay; each label it names
+ * takes the resource type the preset gives it. Rights are never written: a new label starts
+ * closed. Nothing is saved until the owner saves.
  */
 export function withPreset(draft: Draft, preset: SortingPresetView, newKey: () => string): Draft {
   const labels = [...draft.labels];
   const keyOf = (name: string): string => {
-    const found = labels.find((l) => l.name.trim() === name);
-    if (found) return found.key;
+    // The resource type the preset gives the label, on an account with two.
+    const level = preset.levels[name];
+    const typed = level === undefined ? {} : { level };
+    const at = labels.findIndex((l) => l.name.trim() === name);
+    const found = labels[at];
+    if (found) {
+      labels[at] = { ...found, ...typed };
+      return found.key;
+    }
     const key = newKey();
-    labels.push({ key, id: null, name });
+    labels.push({ key, id: null, name, ...typed });
     return key;
   };
   const rules = preset.rules.map((rule, index) => ({

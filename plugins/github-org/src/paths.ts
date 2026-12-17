@@ -39,8 +39,18 @@ export const githubOrgPaths: PathsDeclaration = {
       title: 'Secrets apart from variables',
       why: 'Each level carries its own rights.',
       rules: [
-        { label: 'secrets', operator: 'or', when: [{ field: 'level', glob: 'secret' }] },
-        { label: 'variables', operator: 'or', when: [{ field: 'level', glob: 'variable' }] },
+        {
+          label: 'secrets',
+          level: 'secret',
+          operator: 'or',
+          when: [{ field: 'level', glob: 'secret' }],
+        },
+        {
+          label: 'variables',
+          level: 'variable',
+          operator: 'or',
+          when: [{ field: 'level', glob: 'variable' }],
+        },
       ],
     },
   ],

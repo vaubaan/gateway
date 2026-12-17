@@ -60,6 +60,12 @@ export interface PresetRule {
   readonly label: string | null;
   readonly operator: 'and' | 'or';
   readonly when: readonly PresetCondition[];
+  /**
+   * The resource type its label holds, one of `paths.grant`: required on a plugin whose grant
+   * holds two levels (a label holds one type, and its rules catch only that type), absent
+   * otherwise and on a rule into no label. Rules into one label name one type. Since SDK 5.1.0.
+   */
+  readonly level?: string;
 }
 
 /**
@@ -198,12 +204,14 @@ export function ruleDeclarationIssues(paths: Record<string, unknown>): string[] 
         issues.push(`${at}.rules: expected at least one rule`);
         return;
       }
+      const levelOfLabel = new Map<unknown, unknown>();
       preset.rules.forEach((rule: unknown, j) => {
         const where = `${at}.rules[${j}]`;
         if (!isRecord(rule)) {
           issues.push(`${where}: expected { label, operator, when }`);
           return;
         }
+        issues.push(...presetLevelIssues(where, rule, grant, levelOfLabel));
         if (
           rule.label !== null &&
           (typeof rule.label !== 'string' || !PRESET_LABEL_NAME_RE.test(rule.label))
@@ -249,6 +257,41 @@ export function ruleDeclarationIssues(paths: Record<string, unknown>): string[] 
     });
   }
   return issues;
+}
+
+/**
+ * The issues of a preset rule's `level`: on a grant of two levels, a rule into a label names
+ * the type its label holds, the same for every rule into that label; otherwise none.
+ */
+function presetLevelIssues(
+  where: string,
+  rule: Record<string, unknown>,
+  grant: readonly unknown[],
+  levelOfLabel: Map<unknown, unknown>,
+): string[] {
+  const twoLevels = grant.length > 1;
+  if (rule.label === null || !twoLevels) {
+    return rule.level === undefined
+      ? []
+      : [
+          `${where}.level: ${
+            twoLevels ? 'a rule into no label' : 'a plugin granting one level'
+          } names no resource type`,
+        ];
+  }
+  if (typeof rule.level !== 'string' || !grant.includes(rule.level)) {
+    return [
+      `${where}.level: expected the resource type its label holds, one of ${grant.join(', ')}`,
+    ];
+  }
+  const before = levelOfLabel.get(rule.label);
+  if (before !== undefined && before !== rule.level) {
+    return [
+      `${where}.level: label '${String(rule.label)}' holds '${String(before)}' in an earlier rule`,
+    ];
+  }
+  levelOfLabel.set(rule.label, rule.level);
+  return [];
 }
 
 /** The fields a condition may read on this plugin's accounts, built-in ones first. Pure. */
