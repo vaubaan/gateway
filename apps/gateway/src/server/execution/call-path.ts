@@ -7,7 +7,9 @@
  * The levels are the plugin's (`paths.levels`, from the top down); what the call named at
  * each is read off the slices it was classified into, as far as every slice names one
  * same identifier there. A wildcard, a list or two slices that differ end the path: the
- * call reached more than one item of that level. Each item keeps the name it has when the
+ * call reached more than one item of that level. A level no slice names is passed over, so
+ * a level beside another in the model reads too: a Brevo list under no domain, a GitHub
+ * organisation variable after the secrets level. Each item keeps the name it has when the
  * call is decided: a resource's display name, or the service's word for a label read on
  * the path (`production` for `prod`).
  */
@@ -17,15 +19,18 @@ import type { Slice } from '@vaubaan/shared';
 
 import type { AccountsRepo } from '../store';
 
-/** The one identifier a slice names at `entity`; `undefined` when it names none or several. */
-function identAt(slice: Slice, entity: string): string | undefined {
-  for (let i = 0; i < slice.path.length - 1; i += 1) {
+/**
+ * The one identifier a slice names at `entity`; `undefined` when it names several (a
+ * wildcard, a list, the level without an identifier); `null` when it does not name the level.
+ */
+function identAt(slice: Slice, entity: string): string | null | undefined {
+  for (let i = 0; i < slice.path.length; i += 1) {
     const segment = slice.path[i];
     if (segment?.kind !== 'name' || segment.value !== entity) continue;
     const next = slice.path[i + 1];
     return next?.kind === 'ident' && !next.value.includes('*') ? next.value : undefined;
   }
-  return undefined;
+  return null;
 }
 
 /**
@@ -45,7 +50,8 @@ export function callPath(
   for (const level of paths.levels) {
     const refs = new Set(slices.map((slice) => identAt(slice, level.entity)));
     const [ref] = refs;
-    if (refs.size !== 1 || ref === undefined) break;
+    if (refs.size === 1 && ref === null) continue;
+    if (refs.size !== 1 || ref === undefined || ref === null) break;
     const parent = level.qualifiedBy === undefined ? undefined : itemRefs.get(level.qualifiedBy);
     const itemRef = parent === undefined ? ref : qualifiedRef(parent, ref);
     itemRefs.set(level.entity, itemRef);

@@ -1,5 +1,7 @@
 import { MemoryAuditWriter, type CallAuditEntry } from '@vaubaan/gateway-core';
+import { brevoPaths, classifyBrevo, TOOL as BREVO } from '@vaubaan/plugin-brevo';
 import { githubPaths } from '@vaubaan/plugin-github';
+import { classifyGithubOrg, githubOrgPaths, TOOL as GITHUB_ORG } from '@vaubaan/plugin-github-org';
 import { PluginRegistry } from '@vaubaan/plugin-sdk';
 import { vercelPaths, vercelPlugin } from '@vaubaan/plugin-vercel';
 import { parseSlice } from '@vaubaan/policy-engine';
@@ -59,6 +61,43 @@ describe('callPath — the path a call named, level by level', () => {
       { level: 'repo', word: 'repository', ref: 'acme/web', name: null },
       { level: 'branch', word: 'branch', ref: 'feat/x', name: 'feat/x' },
     ]);
+  });
+
+  it("passes over a level the call names nothing at: a Brevo list's whole path", () => {
+    const classified = classifyBrevo(BREVO.getListContacts, { list_id: 12 }, [
+      {
+        service: 'brevo',
+        ref: '12',
+        displayName: 'newsletter-fr',
+        level: 'list',
+        metadata: { kind: 'list' },
+      },
+    ]);
+    if (!('slices' in classified)) throw new Error(classified.denied);
+    expect(
+      callPath(brevoPaths, classified.slices, (ref) => (ref === '12' ? 'newsletter-fr' : null)),
+    ).toEqual([{ level: 'list', word: 'list', ref: '12', name: 'newsletter-fr' }]);
+  });
+
+  it("passes over a level the call names nothing at: a GitHub organisation variable's whole path", () => {
+    const classified = classifyGithubOrg(GITHUB_ORG.getVariable, { name: 'REGION' }, [], {
+      fields: { organization: 'acme' },
+    });
+    if (!('slices' in classified)) throw new Error(classified.denied);
+    expect(
+      callPath(githubOrgPaths, classified.slices, (ref) =>
+        ref === 'variables:REGION' ? 'REGION' : null,
+      ),
+    ).toEqual([
+      { level: 'actions', word: 'store', ref: 'variables', name: null },
+      { level: 'variable', word: 'variable', ref: 'REGION', name: 'REGION' },
+    ]);
+  });
+
+  it('still stops at a level the slices name differently, one naming it and one not', () => {
+    expect(
+      callPath(brevoPaths, slices('brevo.domain[acme.com].R', 'brevo.list[12].R'), nameOf),
+    ).toEqual([]);
   });
 
   it('keeps the ref when the item has no known name', () => {

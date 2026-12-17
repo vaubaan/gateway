@@ -26,6 +26,9 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Fixed
 
+- **The Activity's "Where" reads the whole path of a call on a level beside another.** A call
+  on a Brevo list showed no path, and one on a GitHub organisation variable stopped at the
+  store: the path ended at the first level the call did not name.
 - **The type chosen for a label in the rules editor is saved.** The server dropped it from
   the edit, and opening a label at a trust level wiped every label's type on the account.
 
