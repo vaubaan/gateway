@@ -12,7 +12,9 @@
  *   policy engine (`TRUST_LEVEL_GATES`, `ROW_WORDS`, the reasons and the
  *   budget factors);
  * - `/docs/reference/words` — the interface's words and the protocol's, from
- *   the vocabulary of the gateway spec (§0 and §0 bis), its normative home;
+ *   the vocabulary of the gateway spec (§0 and §0 bis) frozen as the product
+ *   speaks it today (`WORDS_SOURCE`), until the interface takes the spec's
+ *   target words;
  * - `/docs/reference/for-agents` — the agent bootstrap itself, as every
  *   instance serves it at `/agent-bootstrap.md`.
  *
@@ -55,6 +57,13 @@ export const AGENT_BOOTSTRAP = 'apps/gateway/src/app/agent-bootstrap.md/content.
 export const BOOTSTRAP_REFUSALS_SECTION = '5. When a call is refused';
 export const ERRORS_SOURCE = 'packages/gateway-core/src/errors.ts';
 export const GATEWAY_SPEC = 'docs/spec/vaubaan-gateway.md';
+/**
+ * The spec's §0 and §0 bis as of `SPEC_AS_BUILT`: the spec now holds the target words, which the
+ * interface does not speak yet, so the words page reads this frozen copy until it does.
+ */
+export const WORDS_SOURCE = 'apps/website/src/content/words-as-built.md';
+/** The commit whose spec still describes the product as built (trust levels, today's words). */
+export const SPEC_AS_BUILT = '8413ab23d0caf964c27b1708ab688c7ad2c984f2';
 /** Its shared words, the `- **word** —` list. */
 export const VOCABULARY_SECTION = '0. Vocabulary';
 /** Its two-column table, interface word → protocol word. */
@@ -370,7 +379,7 @@ export function trustLevelsMarkdown(): string {
       ]),
     ),
     '',
-    `The model, normative: [gateway-risk-model §4.6](https://github.com/vaubaan/gateway/blob/main/${RISK_MODEL}#46-macro-actions-and-trust-levels).`,
+    `The model, normative: [gateway-risk-model §4.6](https://github.com/vaubaan/gateway/blob/${SPEC_AS_BUILT}/${RISK_MODEL}#46-macro-actions-and-trust-levels).`,
   ].join('\n');
 }
 
@@ -393,19 +402,19 @@ export function parseVocabulary(spec: string): Vocabulary {
   const sections = sectionsOf(spec);
   const sectionText = (heading: string): string => {
     const section = sections.find((s) => s.heading === heading);
-    if (!section) throw new Error(`${GATEWAY_SPEC}: no "## ${heading}"`);
+    if (!section) throw new Error(`${WORDS_SOURCE}: no "## ${heading}"`);
     return section.text;
   };
   const same = [...sectionText(VOCABULARY_SECTION).matchAll(/^- \*\*([a-z]+)\*\* — /gm)].map(
     (m) => m[1] ?? '',
   );
   if (same.length === 0) {
-    throw new Error(`${GATEWAY_SPEC} §0: the vocabulary changed shape; update the site's reader`);
+    throw new Error(`${WORDS_SOURCE} §0: the vocabulary changed shape; update the site's reader`);
   }
   const [table] = tablesOf(sectionText(INTERFACE_WORDS_SECTION));
   if (!table || table.some((row) => row.length !== 2)) {
     throw new Error(
-      `${GATEWAY_SPEC} §0 bis: the interface words changed shape; update the site's reader`,
+      `${WORDS_SOURCE} §0 bis: the interface words changed shape; update the site's reader`,
     );
   }
   return { same, pairs: table.map(([a = '', b = '']) => [a, b] as const) };
@@ -420,7 +429,7 @@ export function wordsMarkdown(spec: string): string {
     '',
     markdownTable(['In the interface', 'In the protocol, the code and the spec'], pairs),
     '',
-    `Generated from the vocabulary of the [gateway spec](https://github.com/vaubaan/gateway/blob/main/${GATEWAY_SPEC}#0-bis-interface-words), its normative home.`,
+    `Generated from the vocabulary of the [gateway spec](https://github.com/vaubaan/gateway/blob/${SPEC_AS_BUILT}/${GATEWAY_SPEC}#0-bis-interface-words), as the product speaks it today.`,
   ].join('\n');
 }
 
@@ -442,7 +451,7 @@ export function forAgentsMarkdown(bootstrap: string): string {
 /** The generated references, read from the repository. */
 export function referenceDocs(): ReferenceDoc[] {
   const bootstrap = readRepoFile(AGENT_BOOTSTRAP);
-  const spec = readRepoFile(GATEWAY_SPEC);
+  const words = readRepoFile(WORDS_SOURCE);
   return [
     {
       file: 'reference/refusals.mdx',
@@ -470,8 +479,8 @@ export function referenceDocs(): ReferenceDoc[] {
       title: 'Words',
       description:
         "The interface's words and the protocol's: what an agent, a log or the API calls each thing a person sees.",
-      body: wordsMarkdown(spec),
-      sources: [GATEWAY_SPEC],
+      body: wordsMarkdown(words),
+      sources: [WORDS_SOURCE],
     },
     {
       file: 'reference/for-agents.mdx',

@@ -14,19 +14,21 @@ import {
   AGENT_BOOTSTRAP,
   exampleRefusal,
   forAgentsMarkdown,
-  GATEWAY_SPEC,
   parseBootstrapRefusals,
   parseVocabulary,
   PERSON_NEXT,
   referenceDocs,
   refusalFields,
   refusalsMarkdown,
+  SPEC_AS_BUILT,
+  trustLevelsMarkdown,
   wordsMarkdown,
+  WORDS_SOURCE,
 } from '../../../src/content/references';
 import { readRepoFile } from '../../../src/content/repo';
 
 const bootstrap = readRepoFile(AGENT_BOOTSTRAP);
-const spec = readRepoFile(GATEWAY_SPEC);
+const words = readRepoFile(WORDS_SOURCE);
 
 /** GitHub's slugger, as the site's heading plugin applies it (`doc-links.test.ts` holds the same). */
 function slugOf(heading: string): string {
@@ -91,13 +93,22 @@ describe('the refusals reference', () => {
 });
 
 describe('the words reference', () => {
-  it("is the gateway spec's interface words table, every pair of it", () => {
-    const { same, pairs } = parseVocabulary(spec);
+  it("is the frozen interface words table, every pair of it, until the interface takes the spec's", () => {
+    const { same, pairs } = parseVocabulary(words);
     expect(same).toEqual(['account', 'service', 'plugin']);
     expect(pairs.length).toBeGreaterThan(10);
-    const page = wordsMarkdown(spec);
+    const page = wordsMarkdown(words);
     for (const [ui, protocol] of pairs) expect(page).toContain(`| ${ui} | ${protocol} |`);
     expect(pairs).toContainEqual(['runs freely / ask me first', 'gate `auto` / `approval`']);
+  });
+
+  it('links to the spec at the commit that still describes the product as built', () => {
+    expect(wordsMarkdown(words)).toContain(
+      `https://github.com/vaubaan/gateway/blob/${SPEC_AS_BUILT}/docs/spec/vaubaan-gateway.md#0-bis-interface-words`,
+    );
+    expect(trustLevelsMarkdown()).toContain(
+      `https://github.com/vaubaan/gateway/blob/${SPEC_AS_BUILT}/docs/spec/gateway-risk-model.md#46-macro-actions-and-trust-levels`,
+    );
   });
 
   it('fails when the vocabulary changes shape', () => {
