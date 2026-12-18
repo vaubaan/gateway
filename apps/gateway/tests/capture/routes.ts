@@ -48,7 +48,12 @@ export const ROUTES: readonly RoutePattern[] = [
     limit: SOME,
     states: [
       'decided=1',
-      ...each('problem', ['invalid-amount', 'invalid-expiry', 'mission-expired', 'limit-reached']),
+      ...each('problem', [
+        'invalid-decision',
+        'invalid-expiry',
+        'mission-expired',
+        'limit-reached',
+      ]),
     ],
   },
   { pattern: '/missions', audience: 'signed-in', limit: 1, seed: '/missions' },

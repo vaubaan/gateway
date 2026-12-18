@@ -156,7 +156,7 @@ Things to try
   7. Reach a limit. The mission "${seeded.quotaMission.name}" allows ${SMALL_QUOTA} file reads:
      ${quotaLoopCommand(origin, seeded)}
      The last answer is a refusal "budget-exhausted" carrying a claim_url. Open
-     it as Alice (or "Waiting for you"), reset the count or give back some calls, run the loop
+     it as Alice (or "Waiting for you"), reset the counter, run the loop
      again. A limit for good is the label's: an owner changes it on the account's rules page. An older request of the same kind is already waiting: ${seeded.openClaimUrl}
   8. Approve the pending action: "Waiting for you" shows a merge of pull request #128
      with its arguments (${seeded.openApprovalUrl}).

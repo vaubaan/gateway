@@ -595,15 +595,11 @@ export function createRequestsRepo(ctx: RepoContext): RequestsRepo {
       resetCounter(periodStart, line) {
         if (!missionLog) return 0;
         const held = read(periodStart).get(policyLineKey(line.holdingId, line.riskId)) ?? 0;
-        // The same conditional write as a quota credit: it gives back exactly what was
-        // read, or nothing — both happen inside this transaction.
+        // A conditional write: it gives back exactly what was read, or nothing — both
+        // happen inside this transaction.
         if (held < 1 || !missionLogs.creditCounter(missionLog.id, periodStart, line, held))
           return 0;
         return held;
-      },
-      creditCounter(periodStart, line, amount) {
-        if (!missionLog || !Number.isInteger(amount) || amount < 1) return false;
-        return missionLogs.creditCounter(missionLog.id, periodStart, line, amount);
       },
       setMissionExpiry(expiresAt) {
         extendMission.run(expiresAt, now, request.missionId);

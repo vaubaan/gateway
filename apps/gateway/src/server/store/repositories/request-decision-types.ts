@@ -46,8 +46,6 @@ export interface ClaimDecisionContext {
    * when there was nothing to give back, or no mission log). No other line is touched.
    */
   resetCounter(periodStart: Iso, line: RequestLine): number;
-  /** Gives `amount` actions back on one line; false (nothing written) when fewer were consumed. */
-  creditCounter(periodStart: Iso, line: RequestLine, amount: number): boolean;
   /** Moves the mission's expiry; a mission stored `expired` becomes `active` again. */
   setMissionExpiry(expiresAt: Iso): void;
   /** Records an event on the mission log; null when there is no mission log. */

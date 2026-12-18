@@ -57,20 +57,20 @@ describe('claimOptions', () => {
       'The other risks of the mission keep what they consumed',
     );
     expect(optionOf(s, 'reset-period').consequence).not.toMatch(/every counter/i);
-    expect(optionOf(s, 'extend-quota').consequence).toContain('for the current period only');
-    expect(optionOf(s, 'extend-quota').consequence).toContain('the quota is 5 again');
+  });
+
+  it('offers no chosen number of calls to give back: reset, a new end, or a refusal', () => {
+    expect(claimOptions(situation()).map((o) => o.resolution)).toEqual([
+      'reset-period',
+      'extend-expiry',
+      'refuse',
+    ]);
+    expect(optionOf(situation(), 'reset-period').label).toBe('Reset the counter');
   });
 
   it('a one-off mission has no next period', () => {
     const s = situation({ period_end: null });
     expect(optionOf(s, 'refuse').consequence).toContain('for the rest of this one-off mission');
-    expect(optionOf(s, 'extend-quota').consequence).toContain(
-      'a permanent change goes through the mission itself',
-    );
-  });
-
-  it('bounds the quota extension by what was consumed', () => {
-    expect(optionOf(situation({ consumed: 3 }), 'extend-quota').max_amount).toBe(3);
   });
 
   it('a new expiry must come after the later of now and the current expiry', () => {
@@ -117,15 +117,13 @@ describe('claimOptions', () => {
     expect(options[0]?.unavailable?.code).toBe('mission-expired');
   });
 
-  it('a risk that left the policy cannot be reset or extended', () => {
+  it('a risk that left the policy cannot be reset', () => {
     const s = situation({ quota: null });
     expect(optionOf(s, 'reset-period').unavailable?.code).toBe('risk-not-in-policy');
-    expect(optionOf(s, 'extend-quota').unavailable?.code).toBe('risk-not-in-policy');
   });
 
-  it('after a rollover nothing was consumed: no quota to give back, a reset stays possible', () => {
+  it('after a rollover nothing was consumed: a reset stays possible', () => {
     const s = situation({ consumed: 0 });
-    expect(optionOf(s, 'extend-quota').unavailable?.code).toBe('nothing-consumed');
     expect(optionOf(s, 'reset-period').unavailable).toBeNull();
   });
 });
@@ -134,7 +132,6 @@ describe('checkClaimDecision', () => {
   it('accepts each resolution in the nominal situation', () => {
     const s = situation();
     expect(checkClaimDecision(s, { resolution: 'reset-period' })).toBeNull();
-    expect(checkClaimDecision(s, { resolution: 'extend-quota', amount: 5 })).toBeNull();
     expect(
       checkClaimDecision(s, {
         resolution: 'extend-expiry',
@@ -142,21 +139,6 @@ describe('checkClaimDecision', () => {
       }),
     ).toBeNull();
     expect(checkClaimDecision(s, { resolution: 'refuse' })).toBeNull();
-  });
-
-  it.each([0, -1, 1.5, Number.NaN])('refuses the amount %s', (amount) => {
-    expect(checkClaimDecision(situation(), { resolution: 'extend-quota', amount })?.code).toBe(
-      'invalid-amount',
-    );
-  });
-
-  it('refuses more than what was consumed, naming the bound', () => {
-    const problem = checkClaimDecision(situation({ consumed: 3 }), {
-      resolution: 'extend-quota',
-      amount: 4,
-    });
-    expect(problem?.code).toBe('invalid-amount');
-    expect(problem?.message).toContain('At most 3');
   });
 
   it('refuses an expiry that is not later than the current one, or not a date', () => {
@@ -200,17 +182,6 @@ describe('parseClaimDecision', () => {
       ok: true,
       decision: { resolution: 'reset-period' },
     });
-    expect(parseClaimDecision({ resolution: 'extend-quota', amount: 3 })).toEqual({
-      ok: true,
-      decision: { resolution: 'extend-quota', amount: 3 },
-    });
-  });
-
-  it('reads form fields, where every value is a string', () => {
-    expect(parseClaimDecision({ resolution: 'extend-quota', amount: ' 3 ' })).toEqual({
-      ok: true,
-      decision: { resolution: 'extend-quota', amount: 3 },
-    });
   });
 
   it('reads a datetime-local value as UTC, whatever the time zone of the process', () => {
@@ -233,9 +204,7 @@ describe('parseClaimDecision', () => {
     [{ resolution: 'grant-everything' }, 'invalid-decision'],
     [{ resolution: 'reset-period', amount: 3 }, 'invalid-decision'],
     [{ resolution: 'refuse', risk_id: 'github.*' }, 'invalid-decision'],
-    [{ resolution: 'extend-quota' }, 'invalid-amount'],
-    [{ resolution: 'extend-quota', amount: 'many' }, 'invalid-amount'],
-    [{ resolution: 'extend-quota', amount: 1.5 }, 'invalid-amount'],
+    [{ resolution: 'extend-quota', amount: 3 }, 'invalid-decision'],
     [{ resolution: 'extend-expiry' }, 'invalid-expiry'],
     [{ resolution: 'extend-expiry', expires_at: '' }, 'invalid-expiry'],
     [{ resolution: 'extend-expiry', expires_at: 42 }, 'invalid-expiry'],

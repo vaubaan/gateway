@@ -285,12 +285,23 @@ describe('requests: exhaust and claim over HTTP', () => {
     it('answers 422 for a decision the situation refuses, 409 once decided, 400 for a non-body', async () => {
       const claim = await exhaust();
       const headers = await sessionHeaders(root, seeded.ada);
-      const tooMuch = await root.requests.handlers.decide(
-        decideRequest(claim.id, headers, { resolution: 'extend-quota', amount: 3 }),
+      // The mission has no end: there is nothing to extend.
+      const noEnd = await root.requests.handlers.decide(
+        decideRequest(claim.id, headers, {
+          resolution: 'extend-expiry',
+          expires_at: '2030-01-01T00:00:00.000Z',
+        }),
         claim.id,
       );
-      expect(tooMuch.status).toBe(422);
-      expect(await tooMuch.json()).toMatchObject({ error: 'invalid-amount' });
+      expect(noEnd.status).toBe(422);
+      expect(await noEnd.json()).toMatchObject({ error: 'no-expiry' });
+      // No answer gives back a chosen number of calls any more.
+      const amount = await root.requests.handlers.decide(
+        decideRequest(claim.id, headers, { resolution: 'extend-quota', amount: 1 }),
+        claim.id,
+      );
+      expect(amount.status).toBe(422);
+      expect(await amount.json()).toMatchObject({ error: 'invalid-decision' });
 
       const notJson = await root.requests.handlers.decide(
         new Request(`${PUBLIC_URL}/api/requests/${claim.id}/decide`, {
@@ -303,7 +314,7 @@ describe('requests: exhaust and claim over HTTP', () => {
       expect(notJson.status).toBe(400);
 
       const ok = await root.requests.handlers.decide(
-        decideRequest(claim.id, headers, { resolution: 'extend-quota', amount: 2 }),
+        decideRequest(claim.id, headers, { resolution: 'reset-period' }),
         claim.id,
       );
       expect(ok.status).toBe(200);
@@ -332,15 +343,14 @@ describe('requests: exhaust and claim over HTTP', () => {
         );
       };
 
-      const invalid = await form({ resolution: 'extend-quota', amount: '9' });
+      const invalid = await form({ resolution: 'extend-expiry', expires_at: '2030-01-01T00:00' });
       expect(invalid.status).toBe(303);
-      expect(invalid.headers.get('location')).toBe(`/waiting/${claim.id}?problem=invalid-amount`);
+      expect(invalid.headers.get('location')).toBe(`/waiting/${claim.id}?problem=no-expiry`);
 
-      const granted = await form({ resolution: 'extend-quota', amount: '1' });
+      const granted = await form({ resolution: 'reset-period' });
       expect(granted.status).toBe(303);
       expect(granted.headers.get('location')).toBe(`/waiting/${claim.id}?decided=1`);
       expect((await call()).outcome).toBe('allowed');
-      expect((await call()).outcome).toBe('refused');
 
       const late = await form({ resolution: 'refuse' });
       expect(late.headers.get('location')).toBe(`/waiting/${claim.id}?problem=request-not-open`);

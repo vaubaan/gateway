@@ -263,22 +263,19 @@ describe('RequestService', () => {
       );
       expect(view.options.map((o) => [o.resolution, o.unavailable?.code ?? null])).toEqual([
         ['reset-period', null],
-        ['extend-quota', null],
         ['extend-expiry', 'no-expiry'],
         ['refuse', null],
       ]);
     });
 
-    it('after the period rolled over, the risk reads un-exhausted and there is nothing to give back', async () => {
+    it('after the period rolled over, the risk reads un-exhausted and a reset stays possible', async () => {
       const id = await exhaust();
       f.clock.set('2026-10-14T01:00:00.000Z'); // next period, request still open (24 h)
       const view = await claimView(id);
       expect(view.request.state).toBe('open');
       expect(view.period.start).toBe(DAY1);
       expect(view.risk).toMatchObject({ consumed: 0, remaining: 1 });
-      expect(view.options.find((o) => o.resolution === 'extend-quota')?.unavailable?.code).toBe(
-        'nothing-consumed',
-      );
+      expect(view.options.find((o) => o.resolution === 'reset-period')?.unavailable).toBeNull();
     });
 
     it('one decide entry point per kind: a decision of the other kind decides nothing', async () => {
@@ -445,62 +442,29 @@ describe('RequestService', () => {
     });
   });
 
-  describe('extend the quota for the current period', () => {
-    it('gives back the chosen number of actions on the claimed risk only', async () => {
-      await call([READ]);
-      const id = await exhaust();
-      const decided = granted(
-        await requests.decide(creator(), id, { resolution: 'extend-quota', amount: 1 }),
-      );
-      expect(decided.decision).toMatchObject({ resolution: 'extend-quota', amount: 1 });
-      expect(await countersOf()).toEqual({ [READ]: 1, [WRITE]: 0 });
-
-      // One more action, then exhausted again: the policy did not change.
-      expect((await call([WRITE])).outcome).toBe('allowed');
-      const again = refused(await call([WRITE]));
-      expect(again.request_id).not.toBe(id);
-      expect((await f.store.missions.getById(f.mission.id))?.lines).toContainEqual(
-        expect.objectContaining({ riskId: WRITE, quota: 1 }),
-      );
-
-      const entries = await f.store.audit.list({ kind: 'admin' });
-      expect(entries[0]).toMatchObject({
-        act: 'budget-extended',
-        after: { amount: 1, consumed: 0 },
-      });
-    });
-
-    it('does not carry over: the next period starts from the mission’s quota', async () => {
-      const id = await exhaust();
-      await requests.decide(creator(), id, { resolution: 'extend-quota', amount: 1 });
-      f.clock.set('2026-10-14T09:00:00.000Z');
-      expect((await call([WRITE])).outcome).toBe('allowed');
-      expect((await call([WRITE])).outcome).toBe('refused');
-    });
-
-    it('refuses more than what was consumed and leaves the request open', async () => {
+  describe('no chosen number of calls given back (intent: Keep my mission’s count)', () => {
+    it('refuses `extend-quota` as an unknown answer and leaves the request open', async () => {
       const id = await exhaust();
       const result = await requests.decide(creator(), id, {
         resolution: 'extend-quota',
-        amount: 2,
+        amount: 1,
       });
       expect(result).toMatchObject({
         ok: false,
         reason: 'invalid',
-        problem: { code: 'invalid-amount' },
+        problem: { code: 'invalid-decision' },
       });
       expect((await f.store.requests.getById(id))?.state).toBe('open');
       expect(await countersOf()).toEqual({ [WRITE]: 1 });
       expect(await f.store.audit.list({ kind: 'admin' })).toEqual([]);
     });
 
-    it('the store never lets a counter go below zero', async () => {
+    it('the store resets one line to zero, and a counter never goes below it', async () => {
       const id = await exhaust();
       const result = await f.store.requests.decideClaim(id, f.creatorId, (ctx) => {
-        expect(ctx.creditCounter(ANCHOR, { holdingId: f.setId, riskId: WRITE }, 2)).toBe(false);
-        expect(ctx.creditCounter(ANCHOR, { holdingId: f.setId, riskId: WRITE }, 0)).toBe(false);
-        expect(ctx.creditCounter(ANCHOR, { holdingId: f.setId, riskId: READ }, 1)).toBe(false); // no row at all
-        expect(ctx.creditCounter(ANCHOR, { holdingId: f.setId, riskId: WRITE }, 1)).toBe(true);
+        expect(ctx.resetCounter(ANCHOR, { holdingId: f.setId, riskId: READ })).toBe(0); // no row at all
+        expect(ctx.resetCounter(ANCHOR, { holdingId: f.setId, riskId: WRITE })).toBe(1);
+        expect(ctx.resetCounter(ANCHOR, { holdingId: f.setId, riskId: WRITE })).toBe(0);
         return { state: 'granted', decision: { test: true } };
       });
       expect(result.status).toBe('decided');

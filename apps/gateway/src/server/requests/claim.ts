@@ -1,11 +1,10 @@
 /**
  * What the creator may do with a claim — pure (spec §3.4).
  *
- * Four resolutions (`ClaimResolution` of `@vaubaan/shared`):
+ * Three resolutions (`ClaimResolution` of `@vaubaan/shared`):
  *
  *   reset-period    the counter of the claimed risk goes back to zero for the
  *                   mission's current period; the other risks keep what they consumed
- *   extend-quota    N actions given back on the claimed risk, current period only
  *   extend-expiry   the mission runs until a later date
  *   refuse          nothing changes; the risk stays exhausted until the next period
  *
@@ -13,10 +12,9 @@
  * atomic-budget-accounting): nothing a creator grants on a claim
  * reopens another risk. A claim never edits the policy either: the quota of
  * the next period is the mission's, and a permanent change goes through the
- * mission itself. Both budget resolutions give back actions already consumed
- * on the claimed risk in the period — `reset-period` all of them,
- * `extend-quota` the number chosen, bounded by what was consumed (the counters
- * never go below zero).
+ * mission itself. The reset gives back every action consumed on the claimed risk
+ * in the period; nothing gives back a chosen number of them (intent
+ * decide-once-what-an-agent-may-risk-on-my-account, "Keep my mission's count").
  *
  * Browser-safe: values only, no store, no `node:` import.
  */
@@ -24,14 +22,12 @@ import type { ClaimResolution, Iso8601, RiskId } from '@vaubaan/shared';
 
 export const CLAIM_RESOLUTIONS = [
   'reset-period',
-  'extend-quota',
   'extend-expiry',
   'refuse',
 ] as const satisfies readonly ClaimResolution[];
 
 export type ClaimDecision =
   | { readonly resolution: 'reset-period' }
-  | { readonly resolution: 'extend-quota'; readonly amount: number }
   | { readonly resolution: 'extend-expiry'; readonly expires_at: Iso8601 }
   | { readonly resolution: 'refuse' };
 
@@ -56,12 +52,10 @@ export interface ClaimSituation {
 
 export const CLAIM_PROBLEM_CODES = [
   'invalid-decision',
-  'invalid-amount',
   'invalid-expiry',
   'mission-closed',
   'mission-expired',
   'risk-not-in-policy',
-  'nothing-consumed',
   'no-expiry',
   // A new end for an ended mission would pass the ceiling of active missions (spec §4.3 bis).
   'limit-reached',
@@ -80,15 +74,12 @@ export interface ClaimOption {
   readonly consequence: string;
   /** Why it cannot be chosen now; `null` when it can. */
   readonly unavailable: ClaimProblem | null;
-  /** `extend-quota`: the largest amount accepted. */
-  readonly max_amount?: number;
   /** `extend-expiry`: the new date must be strictly after this instant. */
   readonly after?: Iso8601;
 }
 
 const LABELS: Readonly<Record<ClaimResolution, string>> = {
-  'reset-period': 'Reset the period',
-  'extend-quota': 'Extend the quota',
+  'reset-period': 'Reset the counter',
   'extend-expiry': 'Extend the expiry',
   refuse: 'Refuse',
 };
@@ -128,7 +119,7 @@ function closedProblem(situation: ClaimSituation): ClaimProblem | null {
   return null;
 }
 
-/** Why a budget resolution (reset, quota) cannot apply at all; `null` when it can. */
+/** Why the reset cannot apply at all; `null` when it can. */
 function budgetProblem(situation: ClaimSituation): ClaimProblem | null {
   const closed = closedProblem(situation);
   if (closed) return closed;
@@ -155,22 +146,6 @@ function givenBack(consumed: number): string {
     : `the ${consumed} actions consumed on it are given back`;
 }
 
-/**
- * Why no chosen number of actions can be given back on the claimed risk; `null`
- * when some can (the period may have rolled over since the claim was dropped).
- */
-function creditProblem(situation: ClaimSituation): ClaimProblem | null {
-  const problem = budgetProblem(situation);
-  if (problem) return problem;
-  if (situation.consumed < 1) {
-    return {
-      code: 'nothing-consumed',
-      message: `Nothing was consumed on '${situation.risk_id}' in the current period; there is nothing to give back.`,
-    };
-  }
-  return null;
-}
-
 function expiryProblem(situation: ClaimSituation): ClaimProblem | null {
   const closed = closedProblem(situation);
   if (closed) return closed;
@@ -187,26 +162,16 @@ function expiryFloor(situation: ClaimSituation): Iso8601 {
   return new Date(Math.max(now, current)).toISOString();
 }
 
-/** The four actions, always in the same order, each with its one-line consequence. */
+/** The three actions, always in the same order, each with its one-line consequence. */
 export function claimOptions(situation: ClaimSituation): ClaimOption[] {
-  const { risk_id: risk, period_end: periodEnd, quota, consumed } = situation;
+  const { risk_id: risk, period_end: periodEnd, consumed } = situation;
   const exhaustedUntil = untilPeriodEnd(periodEnd);
-  const afterwards = periodEnd
-    ? `the quota is ${quota ?? 'the mission’s'} again from the next period`
-    : 'a permanent change goes through the mission itself';
   return [
     {
       resolution: 'reset-period',
       label: LABELS['reset-period'],
       consequence: `The counter of '${risk}' goes back to zero ${exhaustedUntil}: ${givenBack(consumed)}. The other risks of the mission keep what they consumed; the policy does not change.`,
       unavailable: budgetProblem(situation),
-    },
-    {
-      resolution: 'extend-quota',
-      label: LABELS['extend-quota'],
-      consequence: `Gives back the number of actions you choose on '${risk}' (at most ${consumed}, what was consumed) for the current period only; ${afterwards}.`,
-      unavailable: creditProblem(situation),
-      max_amount: consumed,
     },
     {
       resolution: 'extend-expiry',
@@ -234,23 +199,6 @@ export function checkClaimDecision(
       return null;
     case 'reset-period':
       return budgetProblem(situation);
-    case 'extend-quota': {
-      const problem = creditProblem(situation);
-      if (problem) return problem;
-      if (!Number.isInteger(decision.amount) || decision.amount < 1) {
-        return {
-          code: 'invalid-amount',
-          message: 'The amount is a whole number of actions, at least 1.',
-        };
-      }
-      if (decision.amount > situation.consumed) {
-        return {
-          code: 'invalid-amount',
-          message: `At most ${situation.consumed} actions can be given back: that is what was consumed on '${situation.risk_id}' in the current period. A larger quota goes through the mission itself.`,
-        };
-      }
-      return null;
-    }
     case 'extend-expiry': {
       const problem = expiryProblem(situation);
       if (problem) return problem;
@@ -280,7 +228,6 @@ function invalid(code: ClaimProblemCode, message: string): ParsedClaimDecision {
 
 const FIELDS: Readonly<Record<ClaimResolution, readonly string[]>> = {
   'reset-period': [],
-  'extend-quota': ['amount'],
   'extend-expiry': ['expires_at'],
   refuse: [],
 };
@@ -327,13 +274,6 @@ export function parseClaimDecision(raw: unknown): ParsedClaimDecision {
       return { ok: true, decision: { resolution } };
     case 'refuse':
       return { ok: true, decision: { resolution } };
-    case 'extend-quota': {
-      const amount = typeof input.amount === 'string' ? Number(input.amount.trim()) : input.amount;
-      if (typeof amount !== 'number' || !Number.isInteger(amount)) {
-        return invalid('invalid-amount', '"amount" is a whole number of actions.');
-      }
-      return { ok: true, decision: { resolution, amount } };
-    }
     case 'extend-expiry': {
       const value = input.expires_at;
       const ms = typeof value === 'string' ? Date.parse(asUtc(value.trim())) : Number.NaN;

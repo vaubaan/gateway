@@ -194,7 +194,6 @@ function approval(overrides: Partial<ApprovalView> = {}): ApprovalView {
 
 const CLAIM_OPTIONS: readonly ClaimOption[] = [
   { resolution: 'reset-period', label: 'x', consequence: 'x', unavailable: null },
-  { resolution: 'extend-quota', label: 'x', consequence: 'x', unavailable: null, max_amount: 3 },
   {
     resolution: 'extend-expiry',
     label: 'x',
@@ -599,8 +598,9 @@ describe('the page of a limit that was reached', () => {
   it('offers the ways of answering as one choice, without the one that does not apply', () => {
     const html = page(claim());
     expect(html).toContain('data-testid="answer-reset-period"');
-    expect(html).toContain('data-testid="answer-extend-quota"');
     expect(html).toContain('data-testid="answer-refuse"');
+    // No chosen number of calls to give back.
+    expect(html).not.toContain('data-testid="answer-extend-quota"');
     // A mission with no end date has nothing to extend.
     expect(html).not.toContain('data-testid="answer-extend-expiry"');
     expect(text(html)).toContain('Leave it until the reset');
@@ -626,6 +626,7 @@ describe('the page of a limit that was reached', () => {
         options: [],
       }),
     );
+    // An answer given before "give back some calls" was removed still reads as history.
     expect(text(given)).toContain('You gave back 2 calls 2 min ago.');
     expect(given).not.toContain('<form');
     const left = page(

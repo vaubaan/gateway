@@ -37,6 +37,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   that prepared missions offers to stop them too, naming how many are not stopped yet; each one
   stopped this way leaves its own `mission-revoked` entry naming the mission it was stopped
   with (`revoked_with`). `POST /api/missions/<id>/revoke` takes `{ "prepared": true }`.
+- **A limit reached is answered by a reset, a new end or a refusal.** "Give back some calls"
+  (`extend-quota`) is gone from the request page and from `POST /api/requests/<id>/decide`;
+  "Reset the counter" gives back what the mission used on that permission in the period.
+  Answers given before stay in the request's history and the audit.
 - **A label holds one resource type.** On an account with two (Brevo's domains and lists,
   Resend's domains and segments, a GitHub organisation's secrets and variables, Outlook's
   mailboxes and calendars), a label is saved only with its type, and a rule catches only

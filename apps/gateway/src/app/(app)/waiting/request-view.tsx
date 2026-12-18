@@ -195,7 +195,6 @@ function unavailableWords(
   }
   if (code === 'mission-expired') return 'the mission has ended';
   if (code === 'risk-not-in-policy') return 'the mission no longer includes this permission';
-  if (code === 'nothing-consumed') return 'nothing was used since the last reset';
   if (code === 'no-expiry') return 'the mission has no end date';
   return fallback;
 }
@@ -470,8 +469,6 @@ function claimChoices(view: ClaimView, now: Date): LimitChoice[] {
         return risk
           ? `The ${formatNumber(risk.consumed)} used ${periodWord} go back to zero: ${formatNumber(risk.quota)} more ${period.end ? 'until the reset' : 'in all'}. The limit stays at ${formatNumber(risk.quota)}; the other permissions keep their count.`
           : 'The count of this permission goes back to zero.';
-      case 'extend-quota':
-        return `That many more calls ${period.end ? 'until the reset' : 'on this mission'} — at most ${formatNumber(option.max_amount ?? 0)}, what was used. The limit itself does not change.`;
       case 'extend-expiry':
         return 'The mission runs until the date you choose. This permission stays at its limit until the reset.';
       case 'refuse':
@@ -488,7 +485,6 @@ function claimChoices(view: ClaimView, now: Date): LimitChoice[] {
         unavailable: option.unavailable
           ? unavailableWords(option.unavailable.code, mission.state, option.unavailable.message)
           : null,
-        maxAmount: option.max_amount,
         after: option.after,
       }))
   );
@@ -527,6 +523,7 @@ function ClaimOutcome({ view, now }: { view: ClaimView; now: Date }) {
           {ANSWERS['reset-period'].done} {when}.
         </>
       )}
+      {/* History: answers given before "give back some calls" was removed. */}
       {request.state === 'granted' && resolution === 'extend-quota' && (
         <>
           You gave back {amount === null ? 'some' : formatNumber(amount)}{' '}

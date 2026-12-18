@@ -257,8 +257,8 @@ describe('budget stage in the pipeline — counters vs audit', () => {
     await pipeline.execute(ctx, request([READ, WRITE])); // READ 1, WRITE 1 (exhausted)
     await pipeline.execute(ctx, request([READ])); // READ 2
 
-    // Quota extension: one action back on WRITE.
-    await requests.decide(creator, await claimOf(), { resolution: 'extend-quota', amount: 1 });
+    // A first reset: WRITE back to zero.
+    await requests.decide(creator, await claimOf(), { resolution: 'reset-period' });
     expect((await check()).mismatches).toEqual([]);
     expect((await pipeline.execute(ctx, request([WRITE]))).kind).toBe('allowed');
 

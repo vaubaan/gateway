@@ -342,7 +342,7 @@ export interface Request {
 }
 
 /** What the creator may do with a claim. */
-export type ClaimResolution = 'reset-period' | 'extend-quota' | 'extend-expiry' | 'refuse';
+export type ClaimResolution = 'reset-period' | 'extend-expiry' | 'refuse';
 
 /** The creator's grant for one exact action. Single-use, short-lived. */
 export interface Approval {

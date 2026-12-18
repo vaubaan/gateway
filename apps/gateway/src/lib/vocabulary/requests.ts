@@ -218,8 +218,7 @@ export const FIRST_RUN = {
 export const ANSWERS = {
   grant: { label: 'Approve this call', done: 'You approved this call' },
   refuse: { label: 'Refuse', done: 'You refused' },
-  'reset-period': { label: 'Reset the count', done: 'You reset the count' },
-  'extend-quota': { label: 'Give back some calls', done: 'You gave calls back' },
+  'reset-period': { label: 'Reset the counter', done: 'You reset the counter' },
   'extend-expiry': { label: 'Extend the mission', done: 'You extended the mission' },
 } as const;
 

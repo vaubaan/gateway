@@ -72,34 +72,6 @@ export function applyClaim(ctx: ClaimDecisionContext, input: ApplyInput): Applie
         after: { resolution: decision.resolution, ...span },
       };
     }
-    case 'extend-quota': {
-      if (!ctx.creditCounter(period.start, line, decision.amount)) {
-        throw new ClaimProblemError({
-          code: 'invalid-amount',
-          message: `Fewer than ${decision.amount} actions were consumed on '${riskId}' in the current period.`,
-        });
-      }
-      const credits = { [riskId]: decision.amount };
-      ctx.recordEvent({
-        kind: 'extension',
-        riskId,
-        holdingId,
-        actorUserId: user.id,
-        details: { ...base, dimension: 'quota', amount: decision.amount, ...span, credits },
-      });
-      return {
-        state: 'granted',
-        decision: { resolution: decision.resolution, amount: decision.amount, ...span },
-        act: 'budget-extended',
-        before: { consumed: situation.consumed },
-        after: {
-          resolution: decision.resolution,
-          amount: decision.amount,
-          consumed: situation.consumed - decision.amount,
-          ...span,
-        },
-      };
-    }
     case 'extend-expiry': {
       ctx.setMissionExpiry(decision.expires_at);
       const change = { expires_at_before: situation.expires_at, expires_at: decision.expires_at };

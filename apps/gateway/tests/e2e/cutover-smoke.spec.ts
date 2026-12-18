@@ -10,7 +10,7 @@
  *   quota runs out → the refusal's claim URL → the creator grants → the replay
  *   passes → the calls show on the Audit page and on the mission log → the next
  *   claim, forwarded to someone else, tells them nothing (403) → the creator, signed
- *   in on the way, answers it from the home with "Reset the count".
+ *   in on the way, answers it from the home with "Reset the counter".
  *
  * What it is not: no real identity provider, no real service, no Claude Code.
  * Those three are the manual scenario's.
@@ -301,19 +301,21 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await expect(page.getByTestId('claim-budget')).toContainText(`${QUOTA} of ${QUOTA}`);
   await expect(page.getByTestId('open-request-count')).toHaveText('1');
   await snap(page, 'cutover-claim');
-  // The creator grants: one more action on this risk, for the current period.
-  await page.getByTestId('answer-extend-quota').getByRole('radio').check();
-  await page.getByLabel('Calls to give back').fill('1');
-  await page.getByRole('button', { name: 'Give back 1 call' }).click();
+  // The creator resets the counter of this risk, for the current period; no number to choose.
+  await expect(page.getByTestId('answer-extend-quota')).toHaveCount(0);
+  await page.getByTestId('answer-reset-period').getByRole('radio').check();
+  await page.getByRole('button', { name: 'Reset the counter' }).click();
   await expect(page.getByTestId('request-decided')).toBeVisible();
   await expect(page.getByTestId('request-state')).toHaveText('answered');
   await expect(page.getByTestId('open-request-count')).toHaveCount(0);
 
   // ── 7. The replay passes, with the same token ─────────────────────────────
-  expect(await listBranches()).toMatchObject({ outcome: 'allowed' });
-  // One action was given back, not more: the refusal opens a claim of its own.
+  // The counter went back to zero: the quota again, not more; the refusal opens a claim of its own.
+  for (let call = 0; call < QUOTA; call++) {
+    expect(await listBranches()).toMatchObject({ outcome: 'allowed' });
+  }
   const again = await listBranches();
-  if (again.outcome !== 'refused') throw new Error('more than one action was given back');
+  if (again.outcome !== 'refused') throw new Error('more than the quota was given back');
   expect(again.refusal.code).toBe('budget-exhausted');
   const secondClaimUrl = String(again.refusal.claim_url);
   expect(secondClaimUrl).not.toBe(claimUrl);
@@ -323,10 +325,10 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await expect(page.getByRole('heading', { name: 'Activity', level: 1 })).toBeVisible();
   const entries = page.getByTestId('audit-table').locator('tbody tr[data-row]');
   const calls = entries.filter({ hasText: 'github__list_branches' });
-  // Three allowed, one rejected outside the mission, two refused on the limit.
-  await expect(calls).toHaveCount(6);
+  // Four allowed, one rejected outside the mission, two refused on the limit.
+  await expect(calls).toHaveCount(7);
   await expect(calls.filter({ hasText: 'limit reached' })).toHaveCount(2);
-  await expect(calls.filter({ hasText: AGENT_LABEL })).toHaveCount(6);
+  await expect(calls.filter({ hasText: AGENT_LABEL })).toHaveCount(7);
   await expect(entries.filter({ hasText: PROTECTED_WRITE })).toContainText(
     'permission not in this mission',
   );
@@ -350,12 +352,14 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await page.getByRole('link', { name: 'Everything this mission did' }).click();
   await expect(page).toHaveURL(new RegExp(`/activity/record\\?mission=${missionId}$`));
   // Its events only: the two refusals on the limit, each the line of the claim it opened,
-  // and the creator's answer that gave one call back.
+  // and the creator's answer that reset the counter.
   await page.getByRole('button', { name: 'More filters' }).click();
   await page.getByLabel('Kind').selectOption('mission');
   await expect(page).toHaveURL(/[?&]kind=mission(&|$)/);
   await expect(entries.filter({ hasText: 'limit reached' })).toHaveCount(2);
-  await expect(entries.filter({ hasText: 'raised a limit' })).toContainText(E2E_CUTOVER_USER.email);
+  await expect(entries.filter({ hasText: 'reset the limits' })).toContainText(
+    E2E_CUTOVER_USER.email,
+  );
   await expect(entries.filter({ hasText: 'created a mission' })).toHaveCount(0);
   await snap(page, 'cutover-mission-events');
 
@@ -414,9 +418,9 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
     "changes the rights of the label on the account's rules page",
   );
   await creator.getByTestId('answer-reset-period').getByRole('radio').check();
-  await creator.getByRole('button', { name: 'Reset the count' }).click();
+  await creator.getByRole('button', { name: 'Reset the counter' }).click();
   await expect(creator).toHaveURL(/\/waiting\/[0-9a-f-]{36}\?decided=1$/);
-  await expect(creator.getByTestId('claim-outcome')).toContainText('You reset the count');
+  await expect(creator.getByTestId('claim-outcome')).toContainText('You reset the counter');
   await expect(creator.getByTestId('limit-answer')).toHaveCount(0);
   // The same key goes on; nothing waits any more, and the home says so in one sentence.
   expect(await listBranches()).toMatchObject({ outcome: 'allowed' });

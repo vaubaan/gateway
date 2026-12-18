@@ -13,12 +13,12 @@
  */
 import { useId, useState } from 'react';
 
-import { Button, DecideBar, Input, NumberInput, OptionCard } from '@/components/ui';
-import { ANSWERS, formatNumber } from '@/lib/vocabulary';
+import { Button, DecideBar, Input, OptionCard } from '@/components/ui';
+import { ANSWERS } from '@/lib/vocabulary';
 
 import styles from './waiting.styles';
 
-export type LimitResolution = 'reset-period' | 'extend-quota' | 'extend-expiry' | 'refuse';
+export type LimitResolution = 'reset-period' | 'extend-expiry' | 'refuse';
 
 export interface LimitChoice {
   readonly resolution: LimitResolution;
@@ -26,8 +26,6 @@ export interface LimitChoice {
   readonly description: React.ReactNode;
   /** Why it cannot be chosen now; `null` when it can. */
   readonly unavailable: string | null;
-  /** `extend-quota`: the largest number accepted. */
-  readonly maxAmount?: number;
   /** `extend-expiry`: the new end must be after this instant. */
   readonly after?: string;
 }
@@ -56,21 +54,15 @@ export function LimitAnswer({
 }) {
   const firstAvailable = choices.find((choice) => choice.unavailable === null);
   const [chosen, setChosen] = useState<LimitResolution>(firstAvailable?.resolution ?? 'refuse');
-  const quota = choices.find((choice) => choice.resolution === 'extend-quota');
-  const [amount, setAmount] = useState(String(quota?.maxAmount ?? 1));
   const [end, setEnd] = useState('');
   const formId = useId();
-  const amountId = useId();
   const endId = useId();
 
   const labelOf = (resolution: LimitResolution): string =>
     resolution === 'refuse' ? leaveLabel : ANSWERS[resolution].label;
 
   const endInstant = instantOf(end);
-  const submitLabel =
-    chosen === 'extend-quota' && Number(amount) > 0
-      ? `Give back ${formatNumber(Number(amount))} ${Number(amount) === 1 ? 'call' : 'calls'}`
-      : labelOf(chosen);
+  const submitLabel = labelOf(chosen);
 
   return (
     <div data-testid="limit-answer">
@@ -98,22 +90,6 @@ export function LimitAnswer({
                   </>
                 }
               />
-              {chosen === 'extend-quota' && choice.resolution === 'extend-quota' && !disabled && (
-                <p className={styles.choiceInput}>
-                  <label htmlFor={amountId}>Calls to give back</label>
-                  <NumberInput
-                    id={amountId}
-                    size="sm"
-                    min={1}
-                    max={choice.maxAmount}
-                    value={amount}
-                    onValueChange={(value) => setAmount(value === null ? '' : String(value))}
-                    form={formId}
-                    required
-                    className={styles.amount}
-                  />
-                </p>
-              )}
               {chosen === 'extend-expiry' && choice.resolution === 'extend-expiry' && !disabled && (
                 <p className={styles.choiceInput}>
                   <label htmlFor={endId}>New end, in your time zone</label>
@@ -136,7 +112,6 @@ export function LimitAnswer({
       </fieldset>
       <form id={formId} method="post" action={`/api/requests/${requestId}/decide`}>
         <input type="hidden" name="resolution" value={chosen} />
-        {chosen === 'extend-quota' && <input type="hidden" name="amount" value={amount} />}
         {chosen === 'extend-expiry' && endInstant && (
           <input type="hidden" name="expires_at" value={endInstant} />
         )}
