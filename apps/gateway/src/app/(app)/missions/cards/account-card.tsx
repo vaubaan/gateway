@@ -7,7 +7,7 @@
  * pick: the creation/edit screen ticks the labels the role keeps (every label that grants something ticked when the
  * account is added); the mission page shows the labels picked, with one more column, the
  * mission's use of each label (the right closest to its quota, each right's use on hover).
- * Rights are changed on the account's page by an owner, never here.
+ * Rights are changed on the account's page by a user, never here.
  */
 import { Fragment, useState } from 'react';
 import Link from 'next/link';
@@ -251,7 +251,7 @@ function Badges({ label }: { label: CardLabel }) {
 
 /**
  * Every action a label lets the mission take, read-only, one folded group per macro-action
- * (catalog order); its owners change them on the account's page, which opens in a new tab
+ * (catalog order); its users change them on the account's page, which opens in a new tab
  * on the form so the mission being written is kept.
  */
 export function DetailsPanel({

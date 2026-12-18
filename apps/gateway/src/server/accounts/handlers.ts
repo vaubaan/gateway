@@ -7,11 +7,13 @@
  *   GET  /connections/callback/<service>            the service's redirect back
  *   POST /accounts/<id>/discover                  refresh discovery
  *   POST /accounts/<id>/revoke                    revoke (terminal)
- *   POST /accounts/<id>/transfer                  transfer ownership to a group of the owner
- *   POST /admin/accounts/<id>/reassign            give an ownerless account an owner (operator)
- *   POST /accounts/<id>/resources/<resourceId>    owner edits on a resource
- *   POST /accounts/<id>/settings                  the owner's settings of the account (`setting.<name>`)
- *   POST /accounts/<id>/rename                    the owner's name for the account
+ *   POST /accounts/<id>/users                     add a person as a user (`email`)
+ *   POST /accounts/<id>/users/<userId>/remove     remove a user (the last one stays)
+ *   POST /accounts/<id>/leave                     the actor leaves the account (not the last one)
+ *   POST /admin/accounts/<id>/give-user           give a user to an account without one (administrator)
+ *   POST /accounts/<id>/resources/<resourceId>    a user's edits on a resource
+ *   POST /accounts/<id>/settings                  the account's settings (`setting.<name>`)
+ *   POST /accounts/<id>/rename                    the account's name
  *   GET  /reference/<service>/connect/<file>        a screenshot of the connect guide
  *                                                    (signed-in users; read-only)
  *   POST /api/accounts/refresh                    JSON `{ account_ids }`: a page that
@@ -54,6 +56,7 @@ import { CONNECT_ERROR_MESSAGES, ConnectError } from './errors';
 import { echoOfForm } from './input';
 import type { Notice, NoticeStore } from '../notices';
 import { serviceGrantReport } from './service-grant';
+import { accountPath, WITHOUT_USER_ACCOUNTS_PAGE } from './user-paths';
 import {
   ACCOUNTS_PATH,
   type Actor,
@@ -72,17 +75,6 @@ const SIGNED_IN_ELSEWHERE_PAGE = '/login/elsewhere';
 /** The connect page of a service: where a person connects it. */
 export function connectPagePath(serviceId: string): string {
   return `${NEW_ACCOUNT_PATH}/${encodeURIComponent(serviceId)}`;
-}
-/**
- * Where the accounts that have no owner left are listed: the last region
- * of the Accounts page, shown to an administrator (see
- * docs/handbook/web-app.md).
- */
-export const OWNERLESS_ACCOUNTS_PAGE = `${ACCOUNTS_PATH}#without-owner`;
-/** The HTTP action that names a new owner for an account that has none (operator). */
-export const REASSIGN_ACTION_PATH = '/admin/accounts';
-export function REASSIGN_PATH(accountId: string): string {
-  return `${REASSIGN_ACTION_PATH}/${encodeURIComponent(accountId)}/reassign`;
 }
 export const NOTICE_PARAM = 'notice';
 /** Form inputs carrying a `CredentialField` value are named `field.<name>`. */
@@ -110,7 +102,7 @@ export interface AccountHandlerDeps {
   /** The automatic refresh: a page asks it for the stale accounts it shows. */
   readonly refresher: Pick<AccountRefresher, 'refreshStale'>;
   readonly rateLimiter: RateLimiter;
-  /** The ids of the accounts a person may use (owned or shared to them). */
+  /** The ids of the accounts a person is a user of. */
   readonly reachOf: (actor: Actor) => Promise<ReadonlySet<string>>;
   /** A screenshot of a plugin's connect guide, or `null` (`readConnectFile` of `../plugins`). */
   readonly connectFile: (serviceId: string, file: string) => Promise<ConnectFile | null>;
@@ -145,15 +137,21 @@ export interface AccountHandlers {
   loopbackConnectStatus(request: Request): Promise<Response>;
   discover(request: Request, accountId: string): Promise<Response>;
   revoke(request: Request, accountId: string): Promise<Response>;
-  transfer(request: Request, accountId: string): Promise<Response>;
-  reassign(request: Request, accountId: string): Promise<Response>;
+  /** `POST /accounts/<id>/users` — a user adds a person, by email (`email`). */
+  addUser(request: Request, accountId: string): Promise<Response>;
+  /** `POST /accounts/<id>/users/<userId>/remove` — refused for the last active user. */
+  removeUser(request: Request, accountId: string, userId: string): Promise<Response>;
+  /** `POST /accounts/<id>/leave` — refused for the last active user. */
+  leave(request: Request, accountId: string): Promise<Response>;
+  /** `POST /admin/accounts/<id>/give-user` — administrator only (`email`). */
+  giveUser(request: Request, accountId: string): Promise<Response>;
   updateResource(request: Request, accountId: string, resourceId: string): Promise<Response>;
-  /** `POST /accounts/<id>/settings` — the owner's settings, applied from the next call. */
+  /** `POST /accounts/<id>/settings` — the account's settings, applied from the next call. */
   setSettings(request: Request, accountId: string): Promise<Response>;
   rename(request: Request, accountId: string): Promise<Response>;
   /**
    * `POST /api/missions/:id/resources/check` — body `{ account_id }`: runs the
-   * discovery of that account of the mission (its creator, or an owner of the
+   * discovery of that account of the mission (its creator, or a user of the
    * account) and answers `MissionResourceCheck` as JSON.
    */
   checkMissionResources(request: Request, missionId: string): Promise<Response>;
@@ -277,6 +275,21 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
       title,
       lines: ['An unexpected error occurred. The log of the gateway has the detail.'],
     };
+  }
+
+  /** Back to the account's users, or to the list when the account is not the actor's. */
+  function backTo(err: unknown, accountId: string): string {
+    const missing = err instanceof ConnectError && err.code === 'not-found';
+    return missing ? ACCOUNTS_PATH : `${accountPath(accountId)}#users`;
+  }
+
+  /** The actor left an account: back to their accounts, where it no longer shows. */
+  function leftNotice(principal: Principal): Promise<Response> {
+    return redirectWithNotice(principal, ACCOUNTS_PATH, {
+      tone: 'success',
+      title: 'You left the account',
+      lines: ['It stays with its other users. The missions you created lose their part on it.'],
+    });
   }
 
   /** The signed-in user behind a mutation, or the response that refuses it. */
@@ -511,60 +524,90 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
       }
     },
 
-    async transfer(request, accountId) {
+    async addUser(request, accountId) {
       const who = await userOf(request);
       if ('response' in who) return who.response;
       const form = await readForm(request);
       if (!form) return notAFormResponse();
+      const email = stringField(form, 'email').trim();
       try {
-        const groupId = stringField(form, 'group_id');
-        await deps.accounts.transfer(who.actor, accountId, groupId);
-        const group = who.actor.groups.find((g) => g.id === groupId);
-        return await redirectWithNotice(who.principal, accountPath(accountId), {
+        await deps.accounts.addUser(who.actor, accountId, email);
+        return await redirectWithNotice(who.principal, `${accountPath(accountId)}#users`, {
           tone: 'success',
-          title: group ? `Transferred to the ${group.name} team` : 'Transferred',
+          title: `${email} is a user of this account`,
           lines: [
-            'Every member of this team, now and later, is a full owner: they may share, reconnect, transfer or disconnect it.',
-            'The accesses already given are unchanged.',
+            'They use it in their missions and manage it as you do: its key, its labels, its users.',
           ],
         });
       } catch (err) {
-        const missing = err instanceof ConnectError && err.code === 'not-found';
         return redirectWithNotice(
           who.principal,
-          missing ? ACCOUNTS_PATH : accountPath(accountId),
-          failureNotice(err, 'Not transferred'),
+          backTo(err, accountId),
+          failureNotice(err, 'Not added'),
         );
       }
     },
 
-    async reassign(request, accountId) {
+    async removeUser(request, accountId, userId) {
+      const who = await userOf(request);
+      if ('response' in who) return who.response;
+      try {
+        await deps.accounts.removeUser(who.actor, accountId, userId);
+        // Removing oneself is leaving: the account is no longer the actor's to show.
+        if (userId === who.actor.user.id) return await leftNotice(who.principal);
+        return await redirectWithNotice(who.principal, `${accountPath(accountId)}#users`, {
+          tone: 'success',
+          title: 'User removed',
+          lines: [
+            'They no longer use this account: the missions they created lose their part on it.',
+          ],
+        });
+      } catch (err) {
+        return redirectWithNotice(
+          who.principal,
+          backTo(err, accountId),
+          failureNotice(err, 'Not removed'),
+        );
+      }
+    },
+
+    async leave(request, accountId) {
+      const who = await userOf(request);
+      if ('response' in who) return who.response;
+      try {
+        await deps.accounts.leave(who.actor, accountId);
+        return await leftNotice(who.principal);
+      } catch (err) {
+        return redirectWithNotice(
+          who.principal,
+          backTo(err, accountId),
+          failureNotice(err, 'Not left'),
+        );
+      }
+    },
+
+    async giveUser(request, accountId) {
       const guard = await guardMutation(request, deps, 'operator');
       if (!guard.ok) return refusalResponse(guard, OPERATOR_REFUSALS);
       const form = await readForm(request);
       if (!form) return notAFormResponse();
+      const email = stringField(form, 'email').trim();
       try {
-        const reassigned = await deps.accounts.reassign(
-          auditActorId(guard.principal),
-          accountId,
-          stringField(form, 'owner_kind') === 'group'
-            ? { kind: 'group', groupId: stringField(form, 'owner_group') }
-            : { kind: 'user', email: stringField(form, 'owner_email') },
-        );
-        return await redirectWithNotice(guard.principal, OWNERLESS_ACCOUNTS_PAGE, {
+        const given = await deps.accounts.giveUser(auditActorId(guard.principal), accountId, email);
+        return await redirectWithNotice(guard.principal, WITHOUT_USER_ACCOUNTS_PAGE, {
           tone: 'success',
-          title: `${reassigned.displayName} has a new owner`,
+          title: `${given.displayName} has a user again`,
           lines: [
-            reassigned.status === 'expired'
-              ? 'The account needs reconnecting: its new owner must reconnect it.'
-              : 'The account takes an owner’s acts again: its new owner may share, reconnect, transfer or disconnect it.',
+            given.status === 'expired'
+              ? `${email} uses it from now on; it needs reconnecting first.`
+              : `${email} uses it from now on: its missions serve again.`,
           ],
         });
       } catch (err) {
         return redirectWithNotice(
           guard.principal,
-          OWNERLESS_ACCOUNTS_PAGE,
-          failureNotice(err, 'No owner named'),
+          WITHOUT_USER_ACCOUNTS_PAGE,
+          failureNotice(err, 'No user given'),
         );
       }
     },
@@ -677,12 +720,8 @@ export function connectLabelsPath(accountId: string): string {
   return `${accountPath(accountId)}?${CONNECT_STEP_PARAM}=labels#labels`;
 }
 
-export function accountPath(accountId: string): string {
-  return `${ACCOUNTS_PATH}/${encodeURIComponent(accountId)}`;
-}
-
 export function actorOf(principal: UserPrincipal): Actor {
-  return { user: principal.user, groups: principal.groups };
+  return { user: principal.user };
 }
 
 function connectedNotice(result: Connected): Notice {

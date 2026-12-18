@@ -3,12 +3,12 @@
  * 0051; spec §0 Service label, §2.3, §4.4).
  *
  * A service label is created from its plugin's declaration (`ensureServiceLabels`) and
- * never changed by the owner; a user label is the owner's correspondent label, given to the
+ * never changed by a user; a user label is a user's correspondent label, given to the
  * identifiers matching its pattern and/or written by hand (`correspondents.ts`).
  *
  * `createLabelReads` gives the synchronous reads the other repositories use inside their
  * own transactions (the accounts repository labels the items it reads); `createLabelsRepo`
- * is the owner's writer.
+ * is a user's writer.
  */
 import {
   LABEL_KINDS,
@@ -123,7 +123,7 @@ export interface DeclaredServiceLabel {
   readonly readFrom: ServiceLabelSource;
 }
 
-/** A user label as the owner writes it. */
+/** A user label as a user writes it. */
 export interface UserLabelInput {
   readonly accountId: string;
   readonly level: string;
@@ -135,7 +135,7 @@ export interface UserLabelInput {
   readonly identifiers?: readonly string[];
 }
 
-/** What the owner changes of a user label; an absent field stays. */
+/** What a user changes of a user label; an absent field stays. */
 export interface UserLabelChange {
   readonly name?: string;
   readonly pattern?: { readonly glob: string; readonly on: LabelPatternTarget } | null;
@@ -236,7 +236,7 @@ export function createLabelsRepo(ctx: RepoContext): LabelsRepo {
     if (row.kind === 'service') {
       throw new LabelWriteError(
         'service-label',
-        `"${row.name}" is the service's own label: its owner cannot change it`,
+        `"${row.name}" is the service's own label: a user cannot change it`,
       );
     }
     return row;

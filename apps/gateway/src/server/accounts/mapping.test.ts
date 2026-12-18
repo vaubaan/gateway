@@ -1,11 +1,11 @@
 /**
  * The single mapping from a stored account to the shapes other modules
- * show: its snake_case summary and its owner with a human name.
+ * show: its snake_case summary and its active users by email.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openTestStore, type TestStore } from '../../../tests/support/store/testing';
-import { accountCredentialKind, accountOwnerOf, accountSummaryOf } from './mapping';
+import { accountCredentialKind, accountSummaryOf, activeUserEmailsOf } from './mapping';
 
 describe('accountCredentialKind', () => {
   it('reads the kind as stored, keeps a word the contract no longer knows, and falls back to the plugin', () => {
@@ -37,7 +37,7 @@ describe('account mapping', () => {
     });
     const record = await t.store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: user.id },
+      firstUserId: user.id,
       displayName: 'GitHub (acme)',
       credential: 'secret-value',
       metadata: { installation_id: 42 },
@@ -50,36 +50,30 @@ describe('account mapping', () => {
     });
   });
 
-  it('names a user owner by email and a group owner by its name', async () => {
-    const user = await t.store.users.upsertFromIdp({
-      issuer: 'http://idp.test',
-      subject: 'a',
-      email: 'alice@example.com',
+  it('names the active users by email, in the order they were added; a deactivated one is left out', async () => {
+    const user = (subject: string, email: string) =>
+      t.store.users.upsertFromIdp({ issuer: 'http://idp.test', subject, email });
+    const alice = await user('a', 'alice@example.com');
+    const bob = await user('b', 'bob@example.com');
+    const cy = await user('c', 'cy@example.com');
+    const record = await t.store.accounts.create({
+      service: 'github',
+      firstUserId: alice.id,
+      displayName: 'GitHub (acme)',
+      credential: null,
     });
-    const group = await t.store.groups.getOrCreate('platform', 'idp', 'idp');
+    t.clock.advance(1_000);
+    await t.store.accountUsers.add(record.id, bob.id);
+    t.clock.advance(1_000);
+    await t.store.accountUsers.add(record.id, cy.id);
+    await t.store.users.markRemoved(cy.id);
 
-    expect(await accountOwnerOf(t.store, { owner: { kind: 'user', id: user.id } })).toEqual({
-      kind: 'user',
-      id: user.id,
-      name: 'alice@example.com',
-    });
-    expect(await accountOwnerOf(t.store, { owner: { kind: 'group', id: group.id } })).toEqual({
-      kind: 'group',
-      id: group.id,
-      name: 'platform',
-    });
-  });
-
-  it('gives a null name for an owner that no longer exists, leaving the wording to the caller', async () => {
-    expect(await accountOwnerOf(t.store, { owner: { kind: 'user', id: 'gone' } })).toEqual({
-      kind: 'user',
-      id: 'gone',
-      name: null,
-    });
-    expect(await accountOwnerOf(t.store, { owner: { kind: 'group', id: 'gone' } })).toEqual({
-      kind: 'group',
-      id: 'gone',
-      name: null,
-    });
+    expect(await activeUserEmailsOf(t.store, record.id)).toEqual([
+      'alice@example.com',
+      'bob@example.com',
+    ]);
+    await t.store.users.markRemoved(alice.id);
+    await t.store.users.markRemoved(bob.id);
+    expect(await activeUserEmailsOf(t.store, record.id)).toEqual([]);
   });
 });

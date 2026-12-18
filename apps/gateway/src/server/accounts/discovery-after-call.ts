@@ -5,7 +5,7 @@
  * A call that succeeded through the execution door, of a tool its plugin lists
  * in `resourceCreatingTools` (`fly__create_app`), created a resource the
  * account does not know yet. The door hands the call to `afterCall` once it
- * has its answer; the account's discovery then runs again — the owner's
+ * has its answer; the account's discovery then runs again — a user's
  * "Refresh", same merge (`AccountService.discoverAfterCall`) — so the new
  * resource is listed with the labels the account's patterns give it, and a
  * mission holding one of them now and later reaches it from the next call on.

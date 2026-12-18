@@ -126,7 +126,7 @@ export function previewAccount(
   if (labels.length === 0 && unknown.length === 0 && allowsNothing) {
     notices.push({
       code: 'account-allows-nothing',
-      message: `Nothing on account "${account.display_name}" can be allowed until its owners sort its resources into labels.`,
+      message: `Nothing on account "${account.display_name}" can be allowed until its users sort its resources into labels.`,
       labels: [],
       ...where,
     });
@@ -135,7 +135,7 @@ export function previewAccount(
       code: 'no-label-picked',
       message:
         account.labels.length === 0
-          ? `Account "${account.display_name}" has no label yet: its owners sort its resources into labels first.`
+          ? `Account "${account.display_name}" has no label yet: its users sort its resources into labels first.`
           : `Pick at least one label of account "${account.display_name}".`,
       ...where,
     });
@@ -144,7 +144,7 @@ export function previewAccount(
   if (closed.length > 0) {
     notices.push({
       code: 'label-grants-nothing',
-      message: `${list(closed.map((w) => `"${w}"`))} grants nothing yet: its owners have opened no right on it.`,
+      message: `${list(closed.map((w) => `"${w}"`))} grants nothing yet: its users have opened no right on it.`,
       labels: closed,
       ...where,
     });

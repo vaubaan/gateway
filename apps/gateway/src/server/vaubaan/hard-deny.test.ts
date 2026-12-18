@@ -32,7 +32,6 @@ import type { ExecutionModule } from '../execution';
 import type { GroupsModule } from '../groups';
 import type { MissionService } from '../missions';
 import type { RequestsModule } from '../requests';
-import type { SharesModule } from '../shares';
 import type { Store } from '../store';
 import { VaubaanActs } from './acts';
 import { VaubaanPluginActs } from './plugin-acts';
@@ -59,8 +58,6 @@ type Forbidden =
   | ExecutionModule[keyof ExecutionModule]
   | AccountsModule
   | AccountsModule['service']
-  | SharesModule
-  | SharesModule['service']
   | GroupsModule
   | GroupsModule['service']
   | AuthorityModule
@@ -137,7 +134,6 @@ describe('vaubaan plugin — hard deny, by imports', () => {
     'budget',
     'execution',
     'accounts',
-    'shares',
     'groups',
     'authority',
     'store',

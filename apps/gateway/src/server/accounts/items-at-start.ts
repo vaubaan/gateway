@@ -64,7 +64,7 @@ export function itemsPendingSentence(state: ItemsAtStartState, named: Named): st
     case 'network':
       return `${lead}: the network could not reach ${named.service}. Refresh from the account page, then call again.`;
     case 'key-refused':
-      return `${lead}: ${named.service} refused the account's key. Its owner reconnects the account from Accounts, then refreshes from the account page.`;
+      return `${lead}: ${named.service} refused the account's key. A user reconnects the account from Accounts, then refreshes from the account page.`;
     default:
       return `${lead}: ${state.reason}. Refresh from the account page, then call again.`;
   }
@@ -213,7 +213,7 @@ export class ItemsAtStart {
 
   /** What the sentence names, when the account is one this start reads; else `null`. */
   private namedOf(account: AccountRecord): Named | null {
-    if (account.status !== 'active' && account.status !== 'unowned') return null;
+    if (account.status !== 'active') return null;
     if (isHostAccount(account)) return null;
     const plugin = this.deps.registry.get(account.service)?.plugin;
     const level = plugin?.paths.levels.find((l) => l.qualifiedBy !== undefined);

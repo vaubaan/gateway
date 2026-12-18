@@ -9,24 +9,17 @@
  *   local   created and filled by the operator, here; a sign-in never touches it
  *
  * A user's groups are the union of the two (`GroupsRepo.groupsOf`): that
- * union is the membership every authority check reads. The operator only
+ * union is what the administrators' groups are read from. The operator only
  * (v1 assumption) keeps local groups; this service does not authorize, its
  * callers do (`guardMutation(…, 'operator')`), and `actorId` is the audit
  * actor.
  *
- * A membership edit is an authorization change. Removing a member: the
- * accounts the group owned become `unowned` when it empties, and the
- * missions the membership grounded read `orphaned`. Adding one: the orphaned
- * missions of that user the membership grounds serve again. Both are watched
- * across the edit and audited (`MembershipSettler`).
+ * A group gives nothing on an account or a mission: only people are users of an
+ * account (spec §2.2). A membership edit changes no mission's grounds.
  */
 import type { AuditWriter } from '@vaubaan/gateway-core';
 
-import {
-  findActiveUserByEmail,
-  type MembershipSettlement,
-  type MembershipSettler,
-} from '../authority';
+import { findActiveUserByEmail } from '../authority';
 import type { Logger } from '../logging';
 import type { Store } from '../store';
 import { toIso, type Clock } from '../store/clock';
@@ -40,29 +33,20 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 export interface GroupView {
   readonly group: GroupRecord;
   readonly members: readonly UserRecord[];
-  /** Accounts this group owns (any status but `revoked`). */
-  readonly ownedAccounts: number;
 }
 
 export interface MemberRemoval {
   readonly group: GroupRecord;
   readonly user: UserRecord;
-  /** Accounts that lost their last owner with this removal. */
-  readonly unowned: number;
-  /** Missions of the removed member that lost their grounds. */
-  readonly orphaned: number;
 }
 
 export interface MemberAddition {
   readonly group: GroupRecord;
   readonly user: UserRecord;
-  /** Orphaned missions of the new member that this membership grounds again. */
-  readonly restored: number;
 }
 
 export interface GroupServiceDeps {
-  readonly store: Pick<Store, 'groups' | 'users' | 'accounts'>;
-  readonly membership: Pick<MembershipSettler, 'watch'>;
+  readonly store: Pick<Store, 'groups' | 'users'>;
   /**
    * The administrators' groups as designated and their bare names
    * (`reservedGroupNames`): never the name of a local group.
@@ -80,12 +64,7 @@ export class GroupService {
   async list(): Promise<GroupView[]> {
     const views: GroupView[] = [];
     for (const group of await this.deps.store.groups.list()) {
-      const owned = await this.deps.store.accounts.listOwnedBy([{ kind: 'group', id: group.id }]);
-      views.push({
-        group,
-        members: await this.deps.store.groups.listMembers(group.id),
-        ownedAccounts: owned.filter((c) => c.status !== 'revoked').length,
-      });
+      views.push({ group, members: await this.deps.store.groups.listMembers(group.id) });
     }
     return views;
   }
@@ -110,10 +89,7 @@ export class GroupService {
     return group;
   }
 
-  /**
-   * Adds a known user (by email) to a local group. Idempotent. The orphaned
-   * missions of that user the membership grounds again are restored.
-   */
+  /** Adds a known user (by email) to a local group. Idempotent. */
   async addMember(actorId: string, groupId: string, email: string): Promise<MemberAddition> {
     const group = await this.requireLocal(groupId);
     const lookup = await findActiveUserByEmail(this.deps.store.users, email);
@@ -121,72 +97,34 @@ export class GroupService {
       throw new GroupError(lookup.reason === 'unknown' ? 'user-unknown' : 'user-ambiguous');
     }
     const { user } = lookup;
-    const watch = await this.deps.membership.watch(user.id);
     // One entry per change: adding a member who is one already writes nothing.
-    const added = await this.deps.store.groups.addMember(group.id, user.id);
-    // Settled whether or not the entry below could be written: the membership is stored.
-    let settlement: MembershipSettlement;
-    try {
-      if (added) {
-        await this.audit(actorId, 'group-member-added', group, null, {
-          user_id: user.id,
-          email: user.email,
-        });
-      }
-    } finally {
-      settlement = await watch.settle(actorId);
-    }
-    if (added) {
-      this.deps.logger.info('local group member added', {
-        group_id: group.id,
+    if (await this.deps.store.groups.addMember(group.id, user.id)) {
+      await this.audit(actorId, 'group-member-added', group, null, {
         user_id: user.id,
-        missions_restored: settlement.restored.length,
+        email: user.email,
       });
+      this.deps.logger.info('local group member added', { group_id: group.id, user_id: user.id });
     }
-    return { group, user, restored: settlement.restored.length };
+    return { group, user };
   }
 
-  /**
-   * Removes a member from a local group, then settles what the membership
-   * held: accounts left without owner, missions left without grounds.
-   */
+  /** Removes a member from a local group. */
   async removeMember(actorId: string, groupId: string, userId: string): Promise<MemberRemoval> {
     const group = await this.requireLocal(groupId);
     const user = await this.deps.store.users.getById(userId);
     if (!user) throw new GroupError('not-found');
-    const watch = await this.deps.membership.watch(user.id);
     if (!(await this.deps.store.groups.removeMember(group.id, userId))) {
       throw new GroupError('not-found');
     }
-    // Audited before the settlement: each orphaned mission gets its own
-    // `mission-orphaned` entry after it. The removal is stored whatever happens next,
-    // so the settlement runs even when this entry cannot be written: `unowned` is a
-    // stored state and must not depend on another write succeeding. The failure of
-    // the entry, if any, still reaches the caller.
-    let settlement: MembershipSettlement;
-    try {
-      await this.audit(
-        actorId,
-        'group-member-removed',
-        group,
-        { user_id: user.id, email: user.email },
-        null,
-      );
-    } finally {
-      settlement = await watch.settle(actorId);
-    }
-    this.deps.logger.info('local group member removed', {
-      group_id: group.id,
-      user_id: user.id,
-      accounts_unowned: settlement.unowned.length,
-      missions_orphaned: settlement.orphaned.length,
-    });
-    return {
+    await this.audit(
+      actorId,
+      'group-member-removed',
       group,
-      user,
-      unowned: settlement.unowned.length,
-      orphaned: settlement.orphaned.length,
-    };
+      { user_id: user.id, email: user.email },
+      null,
+    );
+    this.deps.logger.info('local group member removed', { group_id: group.id, user_id: user.id });
+    return { group, user };
   }
 
   /** A local group, or the refusal: IdP-sourced memberships are replaced at each sign-in. */

@@ -234,7 +234,7 @@ export type BrokerAttestationMode = 'required' | 'none';
 export interface LimitsConfig {
   /** People not removed (`users.status = 'active'`). */
   readonly users: number | null;
-  /** Connected accounts not revoked, every owner together. */
+  /** Connected accounts not revoked, every user together. */
   readonly accounts: number | null;
   /** Missions neither revoked nor past their end, orphaned ones included. */
   readonly activeMissions: number | null;

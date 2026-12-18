@@ -4,7 +4,7 @@
  * asks and what it wants to do, what is not given (its macro-action and service), the agent's
  * words, then the answers — before the arguments and any detail. A yes lets that exact call
  * run once, for the agent that asked; neither the mission nor its labels change, so no table
- * of permissions is shown here. For good, an owner edits the label (the note).
+ * of permissions is shown here. For good, a user edits the label (the note).
  */
 import Link from 'next/link';
 

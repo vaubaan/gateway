@@ -11,12 +11,12 @@
  * (`candidateHoldings` of gateway-core).
  *
  * A holding of the unlabelled items (`UNLABELLED`, migration 0054) reaches each item that
- * carries none of the owner's user labels (`userLabels`): service labels aside, an item
+ * carries none of a user's user labels (`userLabels`): service labels aside, an item
  * given a user label leaves it, one found later joins it while unlabelled.
  *
  * Whatever the holding says, a *stale* resource (the last discovery no longer returned
  * it) is not reached, and neither is one of the instance's own (`isSelf`, SEC 2026-10-15
- * H1). A hidden resource stays reached: hiding is a listing preference of the owner.
+ * H1). A hidden resource stays reached: hiding is a listing preference of a user.
  *
  * Pure, and in the store on purpose, like `membershipOf`: three readers call it — the
  * execution door (`loadMissionContext`), the mission page (`MissionService.get`) and

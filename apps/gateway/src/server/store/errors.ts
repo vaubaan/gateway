@@ -67,7 +67,7 @@ export class TokenNotIssuableError extends StoreError {
 
 /**
  * A second `host` account not revoked was about to be stored for the same person and
- * service: the unique index of migration 0040 (`accounts_one_host_per_person`) refused it.
+ * service: the trigger of migration 0070 (`account_users_host_one_person`) refused it.
  * The person's account already exists; the caller reads it back.
  */
 export class HostAccountTakenError extends StoreError {
@@ -75,9 +75,9 @@ export class HostAccountTakenError extends StoreError {
 
   constructor(
     readonly service: string,
-    readonly ownerUserId: string,
+    readonly userId: string,
   ) {
-    super(`user ${ownerUserId} already holds a ${service} account`);
+    super(`user ${userId} already holds a ${service} account`);
   }
 }
 
@@ -110,7 +110,7 @@ export const LABEL_REFUSALS = [
   'name-taken',
   /** No label of the account has that id or name. */
   'unknown-label',
-  /** A service label: its plugin gives it, the owner cannot change or delete it. */
+  /** A service label: its plugin gives it, a user cannot change or delete it. */
   'service-label',
   /** An item given by hand is not one of the account's. */
   'unknown-item',
@@ -127,7 +127,7 @@ export interface LabelHolder {
 
 /**
  * An unconfirmed write would delete labels running missions pick (risk model, "A label
- * deleted": taken out of them only after an owner confirmed, the missions in front of them).
+ * deleted": taken out of them only after a user confirmed, the missions in front of them).
  */
 export class LabelHeldError extends StoreError {
   override readonly code = 'store.label-held';
@@ -141,8 +141,8 @@ export class LabelHeldError extends StoreError {
 }
 
 /**
- * A write of an account's sorting computed on a revision another owner has saved over since
- * (`AccountSortingReads.revisionOf`): nothing is written, the owner previews again.
+ * A write of an account's sorting computed on a revision another user has saved over since
+ * (`AccountSortingReads.revisionOf`): nothing is written, a user previews again.
  */
 export class SortingStaleError extends StoreError {
   override readonly code = 'store.sorting-stale';

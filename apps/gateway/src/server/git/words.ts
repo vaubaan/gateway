@@ -26,7 +26,9 @@ const LINE_OF: { readonly [C in Refusal['code']]: (r: Extract<Refusal, { code: C
   'account-ambiguous': () => 'the repository is held by several accounts of this mission',
   'rate-limited': (r) => `too many actions on ${r.risk_id}; retry in ${r.retry_after_seconds} s`,
   'account-unavailable': (r) =>
-    `the account ${r.account.name} is ${r.status}; ask ${r.owner.display} to reconnect it`,
+    r.status === 'without-user'
+      ? `the account ${r.account.name} has no user left; an administrator gives it one`
+      : `the account ${r.account.name} is ${r.status}; ask ${r.users.join(' or ')} to reconnect it`,
   'account-revoked': (r) =>
     r.final
       ? `the account ${r.account.name} was removed and no longer serves this mission; ask the mission creator for a mission on the account that replaces it`

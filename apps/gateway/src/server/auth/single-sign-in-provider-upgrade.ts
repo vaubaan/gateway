@@ -141,7 +141,7 @@ export async function upgradeSingleSignInProviderSettings(deps: {
     logger.warn('accounts of a build before 2.0.0-alpha.1 are bound to no issuer', {
       accounts: unbound,
       consequence:
-        'each such person signs in as somebody new; an owner transfers what the old account held',
+        'each such person signs in as somebody new; a user transfers what the old account held',
     });
   }
   return { moved, unbound };

@@ -7,7 +7,7 @@
  * `label_rule_conditions`, `label_rights` and `mission_labels`, and records the run in
  * `label_migration_runs`; ids are derived from the account and the label's name, so a
  * second run gives the same ids. It never touches the tables the engine reads today, the
- * validators an owner set, nor the counters.
+ * validators a user set, nor the counters.
  */
 import { withImmediateTransaction, type StoreDb } from '../store/db.ts';
 import type {

@@ -16,13 +16,7 @@ import { GATES } from '@vaubaan/shared';
 
 import { InvariantError } from '../errors.ts';
 import type { PluginTrust, PluginVersionState } from './plugin-versions.ts';
-import type {
-  GroupSource,
-  MissionStatus,
-  RequestKind,
-  RequestState,
-  ShareStatus,
-} from '../types.ts';
+import type { GroupSource, MissionStatus, RequestKind, RequestState } from '../types.ts';
 
 /** The members of a closed union; the argument must name each member exactly once. */
 function membersOf<T extends string>(members: Record<T, true>): readonly T[] {
@@ -32,8 +26,6 @@ function membersOf<T extends string>(members: Record<T, true>): readonly T[] {
 export { GATES };
 
 export const GROUP_SOURCES = membersOf<GroupSource>({ idp: true, local: true });
-
-export const SHARE_STATUSES = membersOf<ShareStatus>({ active: true, revoked: true });
 
 export const MISSION_STATUSES = membersOf<MissionStatus>({
   active: true,
@@ -92,6 +84,8 @@ export const ADMIN_ACTS = membersOf<AdminAct>({
   'account-renamed': true,
   'share-created': true,
   'share-revoked': true,
+  'account-user-added': true,
+  'account-user-removed': true,
   'mission-issued': true,
   'mission-rotated': true,
   'mission-revoked': true,

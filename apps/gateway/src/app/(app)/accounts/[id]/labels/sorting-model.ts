@@ -134,7 +134,7 @@ export function moved<T>(list: readonly T[], from: number, to: number): T[] {
  * yet opens on its plugin's presets"): a label it names that the draft has keeps its key (and
  * its rights), one it does not have is new; labels it does not name stay; each label it names
  * takes the resource type the preset gives it. Rights are never written: a new label starts
- * closed. Nothing is saved until the owner saves.
+ * closed. Nothing is saved until a user saves.
  */
 export function withPreset(draft: Draft, preset: SortingPresetView, newKey: () => string): Draft {
   const labels = [...draft.labels];

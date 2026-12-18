@@ -3,7 +3,7 @@
  * (spec §2.3 "orphaned", §7.8).
  *
  * Each account a mission carries is a PART of it, grounded on its own
- * (ADR orphaned-missions-and-ownerless-connections, amendment 2026-10-21).
+ * (ADR orphaned-missions-are-derived-and-lost-per-account, amendment 2026-10-21).
  * A part is LOST when the authority of that one account is gone:
  *
  *   account-revoked   the account was revoked (final)
@@ -39,13 +39,10 @@
  *                        and request services ask on every load. Nothing is
  *                        written, and no administrative entry either: no
  *                        human is behind a read.
- *   forecastShare(…)     before a share is made: the missions it would bring
- *                        back, so that the owner reads them before confirming.
- *                        Reads only.
  *   watch*(…)            the services, around a human act that may remove or
- *                        return an authority (a share made or revoked, an account revoked, transferred or
- *                        reassigned, a membership added or removed, a sign-in
- *                        that changed the user's groups): the verdicts are
+ *                        return an authority (a user added to or removed from an
+ *                        account, an account revoked, a user deactivated or
+ *                        reactivated): the verdicts are
  *                        taken before the act and again by `settle(actorId)`
  *                        after it, and each mission whose verdict changed
  *                        gets one entry naming that human: `mission-orphaned`
@@ -66,7 +63,7 @@ import type { MissionsRepo } from '../store/repositories/missions';
 import { toIso, type Clock } from '../store/clock';
 import type { MissionRecord } from '../store/types';
 import type { NotificationEvents } from '../notifications/events';
-import type { AuthorityQuestion, AuthorityRecheck, SupposedShare } from './authority-service';
+import type { AuthorityQuestion, AuthorityRecheck } from './authority-service';
 
 export const ORPHAN_CAUSES = [
   'creator-removed',
@@ -174,12 +171,8 @@ export function partitionOf(
 export class MissionGrounds {
   constructor(private readonly deps: MissionGroundsDeps) {}
 
-  /**
-   * The verdict right now. Reads only; nothing is remembered between two calls.
-   * `supposing` asks for the verdict as it would be once that share is made: only
-   * `forecastShare` passes it, and no reader of a mission's state does.
-   */
-  async check(mission: MissionRecord, supposing?: SupposedShare): Promise<GroundsVerdict> {
+  /** The verdict right now. Reads only; nothing is remembered between two calls. */
+  async check(mission: MissionRecord): Promise<GroundsVerdict> {
     const lost = new Map<string, LostPart>();
     const questions: AuthorityQuestion[] = [];
     for (const selection of mission.accounts) {
@@ -214,7 +207,6 @@ export class MissionGrounds {
     const { subjectRemoved, gaps } = await this.deps.authority.gapsOf(
       { id: mission.creatorUserId },
       questions,
-      supposing,
     );
     if (subjectRemoved) return ungrounded('creator-removed', null, [], inOrder());
     // A gap is an account the creator holds nothing on any more. Its part is lost
@@ -257,32 +249,12 @@ export class MissionGrounds {
     return (await this.inspect(mission)).mission;
   }
 
-  /**
-   * The missions of the account that would serve calls again once `share` is made,
-   * with the token their agent still holds: the orphaned ones it would ground, and the
-   * ones whose part on this account it would bring back. Nothing is written. What
-   * `settle` records after the act is the truth of the act; this is what the owner is
-   * shown before it.
-   */
-  async forecastShare(share: SupposedShare): Promise<MissionRecord[]> {
-    const restored: MissionRecord[] = [];
-    for (const mission of await this.deps.missions.listForAccount(share.accountId)) {
-      if (mission.status !== 'active') continue;
-      const now = await this.check(mission);
-      if (now.grounded && !isLostOn(now, share.accountId)) continue;
-      const then = await this.check(mission, share);
-      if (!then.grounded) continue;
-      if (!now.grounded || !isLostOn(then, share.accountId)) restored.push(mission);
-    }
-    return restored;
-  }
-
-  /** Before an act on one account (its shares, its owner, its revocation). */
+  /** Before an act on one account (its users, its revocation). */
   async watchAccount(accountId: string): Promise<GroundsWatch> {
     return this.watch(() => this.deps.missions.listForAccount(accountId));
   }
 
-  /** Before an act on one user's memberships: the missions that user created. */
+  /** Before a user is deactivated or reactivated: the missions that user created. */
   async watchCreator(userId: string): Promise<GroundsWatch> {
     return this.watch(() => this.deps.missions.listForCreator(userId));
   }

@@ -1,10 +1,10 @@
 /**
- * An account's labels, ordered rules and rights as its owners read, preview and write them
+ * An account's labels, ordered rules and rights as its users read, preview and write them
  * (risk model §4.7, "A label edited in place"; spec §4.2, the account screen; intent "Sort
  * what my account holds into labels"; ADR each-label-carries-its-rights-a-mission-picks-labels).
  *
- * Only an owner of the account may: its owner, a member of its owning group, or a co-owner
- * through an active share (`AccountValidators.isOwner`, the predicate that names validators);
+ * Only an active user of the account may (`AccountValidators.isUser`, the predicate that
+ * names validators);
  * anyone else reads "not found", as if the account did not exist.
  *
  *   view     the sorting now: each rule with what it catches, each label with its resources
@@ -12,13 +12,13 @@
  *            count in no label, the fields a condition may test, and the revision;
  *   preview  an edit against the sorting now: the resources moving in and out of each label,
  *            the missions that reaches, the labels it would delete and who picks them;
- *   save     the edit, on the revision previewed: another owner's save in between refuses it
+ *   save     the edit, on the revision previewed: another user's save in between refuses it
  *            ("preview again"), a label left out that missions pick needs `confirm`; a label
  *            given with its id keeps it, renamed or not, so its missions keep it. Audited.
  *
  *   openLabel  one label opened at a trust level, every macro-action, the rest as it is: the
  *            one-line offer of the platform mission's form when "account" allows nothing yet;
- *            the same save, so the same owner check and the same audit.
+ *            the same save, so the same user check and the same audit.
  *
  * Rights left out of an edit are kept, following their label through a rename.
  */
@@ -89,7 +89,7 @@ import type { HoldState } from '../store/repositories/resource-holds';
 export interface SortingServiceDeps {
   readonly store: Pick<Store, 'accounts' | 'accountSorting' | 'labels' | 'resourceHolds'>;
   readonly registry: PluginRegistry;
-  /** The account when the actor is one of its owners (`AccountValidators.isOwner`), else `null`. */
+  /** The account when the actor is one of its active users (`AccountValidators.isUser`), else `null`. */
   readonly owned: (actor: Actor, accountId: string) => Promise<AccountRecord | null>;
   /** Whether the person answers the account's requests (a held resource's yes or no). */
   readonly answers: (actor: Actor, account: AccountRecord) => Promise<boolean>;
@@ -117,7 +117,7 @@ export interface SortingDraftRule {
 
 export type SortingDraftRight = Omit<LabelRightRecord, 'labelId'> & { readonly label: string };
 
-/** An owner's edit of the account's sorting. */
+/** A user's edit of the account's sorting. */
 export interface SortingDraft {
   /** The revision the edit was previewed on (`SortingView.revision`). */
   readonly revision: string;
@@ -125,7 +125,7 @@ export interface SortingDraft {
   readonly rules: readonly SortingDraftRule[];
   /** Absent: every right is kept, following its label through a rename. */
   readonly rights?: readonly SortingDraftRight[];
-  /** The owner saw the missions picking the labels the edit deletes. */
+  /** A user saw the missions picking the labels the edit deletes. */
   readonly confirm?: boolean;
 }
 
@@ -144,7 +144,7 @@ export interface SortingLabelView {
   readonly missions: readonly MissionRef[];
   /**
    * A name made from what it holds, for a catch-all label the migration named and that holds
-   * rights (`suggestedName`); `null`: none. Shown only: an owner's save renames it.
+   * rights (`suggestedName`); `null`: none. Shown only: a user's save renames it.
    */
   readonly suggested_name: string | null;
 }
@@ -178,7 +178,7 @@ export interface SortingFieldView {
 
 export interface SortingView {
   readonly account_id: string;
-  /** What the page's header reads of the account, for every owner (a share co-owner too). */
+  /** What the page's header reads of the account, for every user. */
   readonly account: {
     readonly display_name: string;
     /** The plugin's id. */
@@ -186,7 +186,7 @@ export interface SortingView {
     /** How the built-in label root reads on this service (`paths.root.word`): "account", "team". */
     readonly root_word: string;
     /**
-     * The grant levels an owner's label may hold, in the service's word, when the plugin grants
+     * The grant levels a user's label may hold, in the service's word, when the plugin grants
      * two (Brevo's domains and lists); empty otherwise: every label holds the one level.
      */
     readonly levels: readonly {
@@ -263,7 +263,7 @@ export type SortingRefusal =
 
 export type SortingResult<T> = { readonly ok: true; readonly value: T } | SortingRefusal;
 
-const STALE = "Another owner changed this account's labels since this preview: preview again.";
+const STALE = "Another user changed this account's labels since this preview: preview again.";
 
 class DraftError extends Error {}
 
@@ -369,9 +369,9 @@ export class AccountSortingService {
   /**
    * The label `label` (its stored name: `*root` for the built-in one) opened at `level` on
    * every macro-action of the account's catalog, labels and rules as they are, the other
-   * labels' rights kept. Only a label with no right yet: one with lines of an owner's is
+   * labels' rights kept. Only a label with no right yet: one with lines of a user's is
    * refused, nothing written. The revision is read with the sorting, in the same synchronous
-   * span as the write, and the store's transaction refuses it if another owner saved since.
+   * span as the write, and the store's transaction refuses it if another user saved since.
    * Audited as any edit of the sorting, the label and level named.
    */
   async openLabel(
@@ -546,8 +546,8 @@ export class AccountSortingService {
   }
 
   /**
-   * An edit written for an owner already checked: no `await` before `replaceSorting`, whose
-   * transaction refuses a revision another owner saved over. `opened`: the label and level of
+   * An edit written for a user already checked: no `await` before `replaceSorting`, whose
+   * transaction refuses a revision another user saved over. `opened`: the label and level of
    * `openLabel`, named in the audit.
    */
   private async write(
@@ -597,7 +597,7 @@ export class AccountSortingService {
       }
       throw err;
     }
-    // A held resource the owner put in a label by hand is held no more (`releasedByHand`).
+    // A held resource a user put in a label by hand is held no more (`releasedByHand`).
     const released = releasedByHand(
       this.pathsOf(account),
       after,

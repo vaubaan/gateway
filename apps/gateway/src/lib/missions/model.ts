@@ -63,7 +63,7 @@ export interface CatalogRisk {
   /** Hard ceiling from the catalog's `infra_limits.calls_per_minute_max`, if any. */
   readonly rate_ceiling_per_minute: number | null;
   /**
-   * The level whose owner's label `env` is (Gmail's `correspondent`): the call names it,
+   * The level whose user label `env` is (Gmail's `correspondent`): the call names it,
    * and any resource reaches it. Absent: `env` is a service label, or none.
    */
   readonly qualified_by?: string;
@@ -77,7 +77,7 @@ export interface IssuanceResource {
   readonly env: string | null;
   /** Every label it carries now, by name. */
   readonly labels: readonly string[];
-  /** Hidden by the account's owner: a listing preference, still reached. */
+  /** Hidden by a user of the account: a listing preference, still reached. */
   readonly hidden: boolean;
   /** No longer returned by discovery: never reached. */
   readonly stale: boolean;
@@ -96,7 +96,7 @@ export interface LabelRight {
 
 /**
  * One macro-action of a label's rights, as issuance reads it (spec §4.2: "its rights in one
- * line per macro-action, the trust level the owners gave it, the actions that ask first").
+ * line per macro-action, the trust level the users gave it, the actions that ask first").
  */
 export interface LabelActionLine {
   readonly id: string;
@@ -105,7 +105,7 @@ export interface LabelActionLine {
   readonly description: string;
   /**
    * The trust level whose lines the label's lines of this action are, exactly (risk, gate,
-   * quota, period, rate); `null` when an owner changed them by hand and they match none.
+   * quota, period, rate); `null` when a user changed them by hand and they match none.
    */
   readonly trust_level: 'careful' | 'trusting' | 'autonomous' | null;
   /** The action's permissions that ask first, catalog order. */
@@ -142,8 +142,6 @@ export interface IssuanceAccount {
   readonly status: string;
   /** True when the plugin reads a service label on the call's path (Vercel's `env[prod]`). */
   readonly label_on_call: boolean;
-  /** Why the creator may issue on it: `owner` (theirs, or their group's) or `share`. */
-  readonly basis: 'owner' | 'share';
   /** The labels of the account a mission may pick, in the account's order, root included. */
   readonly labels: readonly IssuanceLabel[];
   /** The resources of the account, whatever their label. */
@@ -202,7 +200,7 @@ export interface PreviewIssue {
 }
 
 export const PREVIEW_NOTICE_CODES = [
-  /** A picked label grants nothing yet: its owners have opened no right on it. */
+  /** A picked label grants nothing yet: its users have opened no right on it. */
   'label-grants-nothing',
   /** A picked label holds no resource now (the built-in "account" aside). */
   'label-holds-nothing',

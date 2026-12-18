@@ -1,5 +1,5 @@
 /**
- * `POST /accounts/<id>/settings` — the owner's settings of the account, apart from
+ * `POST /accounts/<id>/settings` — a user's settings of the account, apart from
  * its key (ADR account-settings-live-outside-the-key). One-line adapter over the
  * host-agnostic handler.
  */

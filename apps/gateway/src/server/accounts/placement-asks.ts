@@ -12,7 +12,7 @@ import type { AuditWriter } from '@vaubaan/gateway-core';
 import type { AccountValidators, Subject } from '../authority';
 import type { Store } from '../store';
 import { toIso, type Clock } from '../store/clock';
-import { accountPath } from './handlers';
+import { accountPath } from './user-paths';
 
 /** One resource waiting for a validator's yes. */
 export interface PlacementAsk {

@@ -1,5 +1,5 @@
 /**
- * The owner's edits of an account (ADR connect-driver-and-resource-curation): a
+ * A user's edits of an account (ADR connect-driver-and-resource-curation): a
  * resource's name, label by hand, visibility and settings, the account's name, and the settings its plugin declares (ADR account-settings-live-outside-the-key). Each one audited when it changes something; an unchanged value writes
  * nothing. The account service delegates these edits here and lends ownership and the
  * label edits (`AccountSettingsHost`).
@@ -10,9 +10,9 @@ import type { AccountServiceDeps, Actor, ResourcePatch } from './account-views';
 import { ConnectError } from './errors';
 import { cleanName, editableMetadataKeys, parseListValue, readAccountSettings } from './input';
 
-/** What the owner's edits read of the account service. */
+/** What a user's edits read of the account service. */
 export interface AccountSettingsHost {
-  requireOwner(actor: Actor, accountId: string): Promise<AccountRecord>;
+  requireUser(actor: Actor, accountId: string): Promise<AccountRecord>;
 }
 
 export class AccountSettings {
@@ -29,7 +29,7 @@ export class AccountSettings {
     resourceId: string,
     patch: ResourcePatch,
   ): Promise<AccountResourceRecord> {
-    const account = await this.host.requireOwner(actor, accountId);
+    const account = await this.host.requireUser(actor, accountId);
     const { accounts } = this.deps.store;
     let resource = await accounts.getResource(resourceId);
     if (!resource || resource.accountId !== account.id) throw new ConnectError('not-found');
@@ -65,7 +65,7 @@ export class AccountSettings {
 
     resource = (await accounts.getResource(resource.id)) ?? resource;
     await this.auditResourceEdit(actor, account, before, resourceAuditView(resource));
-    this.deps.logger.info('resource edited by its owner', {
+    this.deps.logger.info('resource edited by a user', {
       account_id: account.id,
       resource_id: resource.id,
       user_id: actor.user.id,
@@ -74,7 +74,7 @@ export class AccountSettings {
   }
 
   /**
-   * The owner's settings of the account (ADR account-settings-live-outside-the-key): the
+   * A user's settings of the account (ADR account-settings-live-outside-the-key): the
    * values of the settings its plugin declares, given whole (a setting left blank goes
    * back to the plugin's default). Reaches no service and asks for no key: the next call
    * reads them. Refused whole when one value is malformed, the former values kept.
@@ -86,7 +86,7 @@ export class AccountSettings {
     accountId: string,
     input: Readonly<Record<string, string>>,
   ): Promise<AccountRecord> {
-    const account = await this.host.requireOwner(actor, accountId);
+    const account = await this.host.requireUser(actor, accountId);
     if (account.status === 'revoked') throw new ConnectError('account-revoked');
     const declared = this.deps.registry.get(account.service)?.plugin.accountSettings ?? [];
     if (declared.length === 0) {
@@ -107,7 +107,7 @@ export class AccountSettings {
       before: { settings: account.settings },
       after: { settings: updated.settings },
     });
-    this.deps.logger.info('account settings changed by its owner', {
+    this.deps.logger.info('account settings changed by a user', {
       account_id: account.id,
       user_id: actor.user.id,
       settings: Object.keys(updated.settings),
@@ -116,12 +116,12 @@ export class AccountSettings {
   }
 
   /**
-   * The owner's name for the account: how it reads in the lists, the missions and the
-   * Record. Any owner, a personal (`host`) account included; never a disconnected one.
+   * A user's name for the account: how it reads in the lists, the missions and the
+   * Record. Any user, a personal (`host`) account included; never a disconnected one.
    * Blank is refused; an unchanged name writes nothing. Audited (`account-renamed`).
    */
   async rename(actor: Actor, accountId: string, raw: string): Promise<AccountRecord> {
-    const account = await this.host.requireOwner(actor, accountId);
+    const account = await this.host.requireUser(actor, accountId);
     if (account.status === 'revoked') throw new ConnectError('account-revoked');
     const name = cleanName(raw);
     if (name === null) throw new ConnectError('invalid-input', 'the name cannot be empty');
@@ -136,7 +136,7 @@ export class AccountSettings {
       before: { display_name: account.displayName },
       after: { display_name: updated.displayName },
     });
-    this.deps.logger.info('account renamed by its owner', {
+    this.deps.logger.info('account renamed by a user', {
       account_id: account.id,
       user_id: actor.user.id,
     });
@@ -167,7 +167,7 @@ export class AccountSettings {
   }
 }
 
-/** What a `resource-edited` audit entry says of a resource: the fields its owner can edit. */
+/** What a `resource-edited` audit entry says of a resource: the fields a user can edit. */
 interface ResourceAuditView {
   readonly resource_id: string;
   readonly ref: string;

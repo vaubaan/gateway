@@ -14,14 +14,14 @@ describe('explainLostAccount', () => {
     }
   });
 
-  it('words a disconnected account as its owner’s act, for good', () => {
+  it('words a disconnected account as a user’s act, for good', () => {
     const explanation = explainLostAccount(
       { cause: 'account-revoked', final: true },
       'vps-rp-skills',
       true,
     );
     expect(explanation.summary).toBe(
-      '“vps-rp-skills” was disconnected by its owner; calls through it are refused.',
+      '“vps-rp-skills” was disconnected by a user; calls through it are refused.',
     );
     expect(explanation.lines.join(' ')).toContain('never comes back');
     expect(explanation.lines.join(' ')).toContain('until you remove it from the mission');
@@ -55,7 +55,7 @@ describe('explainOrphan', () => {
         { cause, account_id: 'c1', uncovered: ['acme.read-things'] },
         ACCOUNTS,
       );
-      expect(explanation.title).toMatch(/^Needs an owner: /);
+      expect(explanation.title).toMatch(/^No access: /);
       expect(explanation.lines.length).toBeGreaterThan(0);
     }
   });
@@ -71,8 +71,8 @@ describe('explainOrphan', () => {
     );
     expect(explanation.reversible).toBe(true);
     const text = explanation.lines.join(' ');
-    expect(text).toContain('You no longer hold the account “Depot”');
-    expect(text).toContain('shares it with you again');
+    expect(text).toContain('You are no longer a user of the account “Depot”');
+    expect(text).toContain('one of its users adds you back');
     expect(text).toContain('serves calls again');
     expect(text).toContain('its activity and what it counted are kept');
   });

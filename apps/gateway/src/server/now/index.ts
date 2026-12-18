@@ -15,7 +15,6 @@ export function nowDepsOf(root: GatewayRoot): NowDeps {
     missions: root.missions.service,
     requests: root.requests.service,
     accounts: root.accounts.service,
-    shares: root.shares.service,
     clock: systemClock,
   };
 }
@@ -36,7 +35,6 @@ export {
   type NowView,
   type RunningMission,
   type NotServedAccount,
-  type SharedAccount,
   type SharedMission,
   type StoppedMission,
 } from './now-reader';

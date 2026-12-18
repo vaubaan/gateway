@@ -99,7 +99,7 @@ const SAMPLES: Record<RefusalCode, () => Refusal> = {
     refuse.accountUnavailable({
       account: { id: 'con_1', name: 'GitHub (acme)' },
       status: 'expired',
-      owner: { kind: 'group', display: 'GitHub admins' },
+      users: ['ana@example.test', 'bo@example.test'],
     }),
   'mission-inactive': () =>
     refuse.missionInactive({ status: 'orphaned', reason: 'the share grounding it was revoked' }),
@@ -264,23 +264,25 @@ describe('refusal fields', () => {
     expect(r.hint).toContain('12s');
   });
 
-  test('account-unavailable: account, status, owner to contact', () => {
+  test('account-unavailable: account, status, the users to contact', () => {
     const r = SAMPLES['account-unavailable']();
     if (r.code !== 'account-unavailable') throw new Error('wrong code');
     expect(r.account).toEqual({ id: 'con_1', name: 'GitHub (acme)' });
     expect(r.status).toBe('expired');
-    expect(r.owner).toEqual({ kind: 'group', display: 'GitHub admins' });
-    expect(r.hint).toContain('GitHub admins');
+    expect(r.users).toEqual(['ana@example.test', 'bo@example.test']);
+    expect(r.hint).toContain('ana@example.test, bo@example.test');
     expect(r.hint).toContain('expired');
   });
 
-  test('account-unavailable: a user owner is named by email', () => {
+  test('account-unavailable: an account without user points at an administrator', () => {
     const r = refuse.accountUnavailable({
       account: { id: 'c', name: 'Vercel' },
-      status: 'revoked',
-      owner: { kind: 'user', display: 'ana@example.test' },
+      status: 'without-user',
+      users: [],
     });
-    expect(r.hint).toContain('ana@example.test');
+    expect(r.users).toEqual([]);
+    expect(r.hint).toContain('has no user left');
+    expect(r.hint).toContain('administrator');
   });
 
   test('mission-inactive: status and reason', () => {
@@ -331,7 +333,6 @@ describe('account statuses', () => {
     expect(isUnavailableAccountStatus('expired')).toBe(true);
     expect(isUnavailableAccountStatus('revoked')).toBe(true);
     expect(isUnavailableAccountStatus('active')).toBe(false);
-    expect(isUnavailableAccountStatus('unowned')).toBe(false);
   });
 });
 

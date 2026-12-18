@@ -62,9 +62,8 @@ export function createMissionsModule(deps: MissionsModuleDeps): MissionsModule {
     new AccountAuthorityService({
       registry: deps.registry,
       users: deps.store.users,
-      groups: deps.store.groups,
       accounts: deps.store.accounts,
-      shares: deps.store.shares,
+      accountUsers: deps.store.accountUsers,
       labels: deps.store.labels,
     });
   const service = new MissionService({

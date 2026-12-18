@@ -1,7 +1,5 @@
 /**
- * `POST /admin/accounts/<id>/reassign` — gives an account that has no owner left a new
- * owner (spec §2.3: the operator's only act on the domain). Operator only; the handler
- * authorizes by itself.
+ * `POST /accounts/<id>/users` — a user adds a person, by email, as a user of the account.
  * One-line adapter over the host-agnostic handler.
  */
 import { getRoot } from '@/server/compose';
@@ -13,5 +11,5 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ): Promise<Response> {
-  return (await getRoot()).accounts.handlers.reassign(request, (await params).id);
+  return (await getRoot()).accounts.handlers.addUser(request, (await params).id);
 }

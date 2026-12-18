@@ -95,7 +95,7 @@ export function citedRefs(slices: readonly Slice[], known: ReadonlySet<string>):
 
 /**
  * What the classifier is shown of an account: its public form fields, its settings and
- * the owner's labels at the levels that qualify permissions, nothing else.
+ * a user's labels at the levels that qualify permissions, nothing else.
  */
 export function classifyAccountOf(
   account: Pick<MissionAccount, 'public_fields' | 'settings' | 'labels'>,

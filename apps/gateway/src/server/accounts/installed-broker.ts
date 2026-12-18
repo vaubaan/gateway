@@ -361,7 +361,7 @@ export class InstalledClientBroker {
     };
   }
 
-  /** Google revokes the refresh token; Microsoft has no endpoint for one (the owner removes the app). */
+  /** Google revokes the refresh token; Microsoft has no endpoint for one (a user removes the app). */
   async revoke(provider: string, refreshToken: string): Promise<void> {
     const { definition } = this.clientOf(provider, 'revoke');
     if (!definition.revokeEndpoint) return;

@@ -1,6 +1,6 @@
 /**
  * The three-line summary of a mission (spec §4.2): what it can do, what it cannot do, in
- * what quantity — read from the labels it picks, whose rights are the account owners'.
+ * what quantity — read from the labels it picks, whose rights are the account users'.
  *
  * Pure and browser-safe. The same text is returned by the preview and shown live by the
  * creation form.

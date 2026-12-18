@@ -4,7 +4,7 @@
  * operator-deactivates-a-user). The gateway stores no directory: a person is
  * listed once they have signed in. Deactivating is offboarding without the
  * identity provider: no sign-in, no session, no key, connected apps
- * disconnected; their missions stop for want of an owner. The act is asked
+ * disconnected; their missions stop for want of a user. The act is asked
  * first, with what it stops.
  *
  * Each person says the sign-in provider they signed in through: one person
@@ -328,8 +328,8 @@ export default async function PeoplePage({ searchParams }: { searchParams: PageS
                         in, their open sessions end, every key they hold is refused, the apps they
                         connected lose their access, and they leave every team. The missions they
                         created stop — every call is refused — and an account they were the last
-                        owner of is listed under “{SETTINGS_PAGES.ownerless.title}”, for you to name
-                        a new owner.
+                        user of is listed under “{SETTINGS_PAGES.withoutUser.title}”, for you to
+                        give it a user. Nothing on their accounts waits for you to deactivate them.
                       </>
                     }
                     confirmLabel={SETTINGS_ACTIONS.deactivate}

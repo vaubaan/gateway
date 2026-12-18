@@ -41,7 +41,7 @@ interface ReportInput {
   readonly rootRightsOf: (accountId: string) => readonly RiskId[];
   /** The names of the missions that already pick a label, before the plan. */
   readonly pickersOf: (labelId: string) => readonly string[];
-  /** A permission as owners read it: its catalog label, the id in brackets. */
+  /** A permission as users read it: its catalog label, the id in brackets. */
   readonly riskText: (service: string, riskId: RiskId) => string;
 }
 

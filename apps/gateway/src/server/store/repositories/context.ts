@@ -10,7 +10,7 @@ import type { StoreDb } from '../db.ts';
 import type { Encryptor } from '../encryptor.ts';
 import { InvariantError, NotFoundError } from '../errors.ts';
 import type { IdGenerator } from '../ids.ts';
-import type { Iso, Principal, PrincipalKind } from '../types.ts';
+import type { Iso } from '../types.ts';
 
 /** Rows returned by a list when the caller gives no limit. */
 export const DEFAULT_LIST_LIMIT = 1000;
@@ -89,49 +89,7 @@ export function toJson(value: unknown): string | null {
   return JSON.stringify(value);
 }
 
-export interface PrincipalColumns {
-  readonly kind: PrincipalKind;
-  readonly userId: string | null;
-  readonly groupId: string | null;
-}
-
-export function principalColumns(principal: Principal): PrincipalColumns {
-  return principal.kind === 'user'
-    ? { kind: 'user', userId: principal.id, groupId: null }
-    : { kind: 'group', userId: null, groupId: principal.id };
-}
-
-export function principalFromColumns(
-  kind: string,
-  userId: string | null,
-  groupId: string | null,
-): Principal {
-  if (kind === 'user' && userId !== null) return { kind: 'user', id: userId };
-  if (kind === 'group' && groupId !== null) return { kind: 'group', id: groupId };
-  throw new InvariantError(
-    `inconsistent principal columns: ${kind}/${String(userId)}/${String(groupId)}`,
-  );
-}
-
 /** `(?, ?, …)` with one placeholder per value — SQL stays positional and portable. */
 export function placeholders(count: number): string {
   return Array.from({ length: count }, () => '?').join(', ');
-}
-
-/**
- * Splits a list of principals into the `(kind, id)` predicate used by owner and target
- * lookups. Returns an always-false predicate for an empty list.
- */
-export function principalPredicate(
-  principals: readonly Principal[],
-  userColumn: string,
-  groupColumn: string,
-): { sql: string; params: string[] } {
-  const userIds = principals.filter((p) => p.kind === 'user').map((p) => p.id);
-  const groupIds = principals.filter((p) => p.kind === 'group').map((p) => p.id);
-  const clauses: string[] = [];
-  if (userIds.length) clauses.push(`${userColumn} IN (${placeholders(userIds.length)})`);
-  if (groupIds.length) clauses.push(`${groupColumn} IN (${placeholders(groupIds.length)})`);
-  if (!clauses.length) return { sql: '1 = 0', params: [] };
-  return { sql: `(${clauses.join(' OR ')})`, params: [...userIds, ...groupIds] };
 }

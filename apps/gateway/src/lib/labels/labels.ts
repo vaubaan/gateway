@@ -12,7 +12,7 @@ import { matchesLabelPattern, NOT_LABELLED, patternGlobs } from '@vaubaan/shared
 
 export { NOT_LABELLED };
 
-/** Who gives a label: the service (a word it has, with an effect there), or the owner. */
+/** Who gives a label: the service (a word it has, with an effect there), or a user. */
 export const LABEL_KINDS = ['service', 'user'] as const;
 export type LabelKind = (typeof LABEL_KINDS)[number];
 
@@ -40,7 +40,7 @@ export interface LabelDefinition {
   readonly itemIds: readonly string[];
   /**
    * At a level whose items are never listed (Gmail's correspondents): the identifiers
-   * given the label by hand, as the owner wrote them. Absent: none.
+   * given the label by hand, as a user wrote them. Absent: none.
    */
   readonly identifiers?: readonly string[];
 }

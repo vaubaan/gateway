@@ -8,10 +8,10 @@
  *      two where both exist (`widerRight`); a mission holding "open" while it has rights, and not
  *      root, picks root. Its requests and refusals then name root, its counters go, it goes.
  *   4. Rights follow the permissions to their level, once per service and permission
- *      (`resource_tree_carries`), so a later start never undoes an owner's change:
+ *      (`resource_tree_carries`), so a later start never undoes a user's change:
  *        - a permission split from another (`carries_rights_of`) gets, on every label at its
  *          level holding the old one and not it, the old one's right;
- *        - a permission at root now, which the owner's labels held: root gets the widest of
+ *        - a permission at root now, which a user's labels held: root gets the widest of
  *          their rights, and every mission picking one of those labels picks root (calls that
  *          named a resource and name none now keep working). Never on an account of one
  *          resource, whose calls naming nothing go to that resource's label;
@@ -344,7 +344,7 @@ function planAccount(
       }
     }
 
-    // A permission at root now that the owner's labels held: root decides those calls.
+    // A permission at root now that a user's labels held: root decides those calls.
     if (rootRow !== undefined && !singleAccounts.has(account.id)) {
       for (const [riskId, levels] of tree.levelsOf) {
         if (!levels.includes(ROOT_LEVEL) || !notRan(riskId)) continue;

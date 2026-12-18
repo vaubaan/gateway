@@ -39,25 +39,12 @@ export interface LoginDeps {
   readonly logger: Logger;
   readonly clock?: Clock;
   /**
-   * Called before the sign-in replaces the user's IdP-sourced memberships;
-   * the function it returns is called once they are replaced. What the
-   * change did is settled between the two: an account left without owner
-   * becomes `unowned`, and the user's missions that a lost membership left
-   * orphaned, or a regained one grounds again, are audited. A failure of
-   * either call is logged and does not fail the sign-in: every authority
-   * check reads the new memberships anyway.
-   */
-  readonly membershipsChanging?: (user: UserRecord) => Promise<MembershipsChanged>;
-  /**
    * The `limits.users` ceiling (spec §4.3 bis): a first sign-in adds a user and is
    * refused at the ceiling (`user-limit-reached`); a user who exists always signs in.
    * Absent: no ceiling.
    */
   readonly ceilings?: CeilingCheck;
 }
-
-/** Called once the memberships are replaced (`LoginDeps.membershipsChanging`). */
-export type MembershipsChanged = () => Promise<void>;
 
 /** The user's authority right now, from the store (never from the session). */
 export async function currentAuthority(
@@ -179,25 +166,8 @@ export async function completeLogin(
       `user ${user.id} was deactivated on this instance while signing in`,
     );
   }
-  const settleFailed = (err: unknown): void => {
-    deps.logger.error('could not settle the memberships changed by a sign-in', {
-      user_id: user.id,
-      err,
-    });
-  };
-  let membershipsChanged: MembershipsChanged | undefined;
-  try {
-    membershipsChanged = await deps.membershipsChanging?.(user);
-  } catch (err) {
-    settleFailed(err);
-  }
   await syncIdpGroups(deps.store, user.id, claims.groups, deps.logger, context.signInProviderId);
   await recordDirectoryNames(deps, claims, context.signInProviderId);
-  try {
-    await membershipsChanged?.();
-  } catch (err) {
-    settleFailed(err);
-  }
   // A pending address that names this person becomes their own designation now.
   await context.administrators.consumeAtSignIn(user, context.signInProviderId);
   const authority = await currentAuthority(

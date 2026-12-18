@@ -4,7 +4,7 @@
  * model §4.7).
  *
  * The engine reads them on every call (`loadMissionContext`), synchronously. Every account
- * has the built-in label root (`ensureBuiltinLabels`), closed until an owner gives it rights; `replaceSorting` writes an account's labels, rules and rights in
+ * has the built-in label root (`ensureBuiltinLabels`), closed until a user gives it rights; `replaceSorting` writes an account's labels, rules and rights in
  * one transaction (the migration command writes them on an existing gateway).
  */
 import { createHash } from 'node:crypto';
@@ -95,7 +95,7 @@ export const BUILTIN_LABEL_NAMES: Readonly<Record<BuiltinLabel, string>> = {
 };
 
 /**
- * A user label as an owner writes it: with its id when it exists, so a rename keeps it (and
+ * A user label as a user writes it: with its id when it exists, so a rename keeps it (and
  * every mission picking it); by name alone for a new one, or one kept under its name.
  */
 export interface SortingLabelInput {
@@ -105,7 +105,7 @@ export interface SortingLabelInput {
   readonly level?: string | null;
 }
 
-/** An account's labels, rules and rights as an owner writes them, labels named. */
+/** An account's labels, rules and rights as a user writes them, labels named. */
 export interface SortingInput {
   /** The user labels, in order; the built-in ones always exist. */
   readonly labels: readonly SortingLabelInput[];
@@ -119,12 +119,12 @@ export interface SortingInput {
   /** Each label's rights, by label name (`*root` for the built-in one). */
   readonly rights: readonly (Omit<LabelRightRecord, 'labelId'> & { readonly label: string })[];
   /**
-   * The owner who confirmed deleting labels missions pick, the list of those missions in
+   * A user who confirmed deleting labels missions pick, the list of those missions in
    * front of them. Absent, such a write is refused (`LabelHeldError`) and nothing is written.
    */
   readonly confirmedBy?: string;
   /**
-   * The revision of the sorting this write was computed on (`revisionOf`, what the owner
+   * The revision of the sorting this write was computed on (`revisionOf`, what a user
    * previewed). Another write since refuses it (`SortingStaleError`), nothing written.
    */
   readonly revision?: string;
@@ -166,7 +166,7 @@ export interface AccountSortingRepo extends AccountSortingReads {
    * picking it keep it (risk model §4.7, "A label edited in place"); an id that is not one of
    * the account's user labels is refused, never adopted. A label left out is deleted, and
    * with it its picks: when missions pick it, only with `confirmedBy` (else `LabelHeldError`),
-   * each of them then getting a version, an edit by that owner. With `revision`, a sorting
+   * each of them then getting a version, an edit by that user. With `revision`, a sorting
    * saved since refuses the write (`SortingStaleError`). Nothing is written when refused.
    */
   replaceSorting(accountId: string, input: SortingInput): AccountSorting;

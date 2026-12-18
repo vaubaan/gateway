@@ -1,5 +1,5 @@
 /**
- * `POST /accounts/<id>/discover` — the owner's "Refresh discovery".
+ * `POST /accounts/<id>/discover` — a user's "Refresh discovery".
  * One-line adapter over the host-agnostic handler.
  */
 import { getRoot } from '@/server/compose';

@@ -1,10 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  authorityRig,
-  READ,
-  type AuthorityRig,
-} from '../../../tests/integration/authority/support';
+import { authorityRig, type AuthorityRig } from '../../../tests/integration/authority/support';
 import { currentAuthority } from '../auth';
 import { findActiveUserByEmail } from '../authority';
 import { GROUP_NAME_MAX_LENGTH } from './service';
@@ -95,7 +91,6 @@ describe('GroupService — local groups kept by the operator', () => {
       await groups().addMember(op(), group.id, 'ada@example.com');
       const [view] = await groups().list();
       expect(view?.members.map((m) => m.email)).toEqual(['ada@example.com', 'bob@example.com']);
-      expect(view?.ownedAccounts).toBe(0);
       // One entry per change: the repeated addition of Bob wrote nothing.
       const added = await rig.adminEntries('group-member-added');
       expect(added).toHaveLength(2);
@@ -105,44 +100,6 @@ describe('GroupService — local groups kept by the operator', () => {
         after: { user_id: rig.bob.id, email: 'bob@example.com' },
       });
       expect(added[1]).toMatchObject({ after: { user_id: rig.ada.id } });
-    });
-
-    it('settles a removal even when its own entry cannot be written: the emptied owner group leaves the account unowned', async () => {
-      const group = await groups().create(op(), 'depot-admins');
-      await groups().addMember(op(), group.id, 'ada@example.com');
-      await rig.root.accounts.service.transfer(await rig.actor(rig.ada), rig.account.id, group.id);
-      const mission = await rig.issueFor(rig.ada, [READ]);
-
-      vi.spyOn(rig.root.store.auditWriter, 'write').mockRejectedValueOnce(new Error('audit down'));
-      await expect(groups().removeMember(op(), group.id, rig.ada.id)).rejects.toThrow('audit down');
-
-      // The membership is gone; what it held was settled all the same.
-      expect(await rig.root.store.groups.listMembers(group.id)).toEqual([]);
-      expect((await rig.root.store.accounts.getById(rig.account.id))?.status).toBe('unowned');
-      expect(await rig.adminEntries('group-member-removed')).toEqual([]);
-      expect(await rig.adminEntries('mission-orphaned')).toMatchObject([
-        { user_id: op(), object: { id: mission.mission.id } },
-      ]);
-    });
-
-    it('settles an addition even when its own entry cannot be written', async () => {
-      const group = await groups().create(op(), 'platform');
-      await rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
-        target: { kind: 'group', groupId: group.id },
-      });
-      await groups().addMember(op(), group.id, 'bob@example.com');
-      const mission = await rig.issueFor(rig.bob, [READ]);
-      await groups().removeMember(op(), group.id, rig.bob.id);
-      expect(await rig.statusOf(mission)).toBe('orphaned');
-
-      vi.spyOn(rig.root.store.auditWriter, 'write').mockRejectedValueOnce(new Error('audit down'));
-      await expect(groups().addMember(op(), group.id, 'bob@example.com')).rejects.toThrow(
-        'audit down',
-      );
-      expect(await rig.statusOf(mission)).toBe('active');
-      expect(await rig.adminEntries('mission-restored')).toMatchObject([
-        { user_id: op(), object: { id: mission.mission.id } },
-      ]);
     });
 
     it('refuses an email nobody signed in with, and a group that does not exist', async () => {
@@ -172,33 +129,17 @@ describe('GroupService — local groups kept by the operator', () => {
       ]);
     });
 
-    it('removes a member, audits it, and reports what the membership held', async () => {
+    it('removes a member and audits it', async () => {
       const group = await groups().create(op(), 'platform');
       await groups().addMember(op(), group.id, 'bob@example.com');
-      await rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
-        target: { kind: 'group', groupId: group.id },
-      });
-      const mission = await rig.issueFor(rig.bob, [READ]);
 
       const removal = await groups().removeMember(op(), group.id, rig.bob.id);
 
-      expect(removal).toMatchObject({
-        group: { id: group.id },
-        user: { id: rig.bob.id },
-        unowned: 0,
-        orphaned: 1,
-      });
-      expect(await rig.statusOf(mission)).toBe('orphaned');
+      expect(removal).toMatchObject({ group: { id: group.id }, user: { id: rig.bob.id } });
+      expect(await rig.root.store.groups.listMembers(group.id)).toEqual([]);
       expect(await rig.adminEntries('group-member-removed')).toMatchObject([
         { user_id: op(), object: { type: 'group', id: group.id }, before: { user_id: rig.bob.id } },
       ]);
-    });
-
-    it('counts the accounts a group owns', async () => {
-      const group = await groups().create(op(), 'depot-admins');
-      await groups().addMember(op(), group.id, 'ada@example.com');
-      await rig.root.accounts.service.transfer(await rig.actor(rig.ada), rig.account.id, group.id);
-      expect((await groups().list())[0]?.ownedAccounts).toBe(1);
     });
   });
 });

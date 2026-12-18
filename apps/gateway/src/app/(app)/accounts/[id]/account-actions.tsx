@@ -1,108 +1,110 @@
 'use client';
 
 /**
- * The two acts of "Who has access" that ask before they happen: removing an
- * access, and handing the account to a team. Each opens a dialog that states
- * the consequence first, then submits a plain POST form — the handler checks
- * the origin and the session like every other mutation, and answers with a
- * redirect and a note.
+ * The acts of the "Users" section (spec §2.3, §7.3): removing a user and leaving ask before
+ * they happen, each in a dialog that states the consequence first, then submits a plain POST
+ * form — the handler checks the origin and the session like every other mutation, and
+ * answers with a redirect and a note. Adding a user is a plain form.
  */
-import { useId, useRef, useState } from 'react';
+import { useId } from 'react';
 
-import { Button, ConfirmDialog, ConfirmSubmit, Field, Select } from '@/components/ui';
-import { ACCOUNT_ACTIONS, ACTIONS, count, TERMS } from '@/lib/vocabulary';
+import { Button, ConfirmSubmit, Field, Input } from '@/components/ui';
+import { ACCOUNT_ACTIONS, count, TERMS } from '@/lib/vocabulary';
 
-export function RemoveAccess({
+import styles from '../accounts.styles';
+
+/** What a removal or a departure does to the missions of the person who goes. */
+function missionsConsequence(who: string, missions: number): string {
+  return missions === 0
+    ? `none of ${who === 'You' ? 'your' : 'their'} missions uses it today.`
+    : `the ${count(missions, TERMS.mission)} ${who === 'You' ? 'you' : 'they'} created on it ${missions === 1 ? 'loses its' : 'lose their'} part on it at once: every call through it is refused, with the reason.`;
+}
+
+export function RemoveUser({
   action,
   who,
   missions,
 }: {
-  /** `POST /accounts/<id>/shares/<shareId>/revoke`. */
+  /** `POST /accounts/<id>/users/<userId>/remove`. */
   action: string;
-  /** Who loses the access, as the row names them. */
+  /** Who stops being a user, as the row names them. */
   who: string;
-  /** How many of their missions use the account and still run. */
+  /** How many of their running missions use the account. */
   missions: number;
 }) {
   return (
     <ConfirmSubmit
       action={action}
-      label={ACTIONS.removeAccess}
-      ariaLabel={`Remove the access of ${who}`}
+      label={ACCOUNT_ACTIONS.removeUser}
+      ariaLabel={`Remove ${who} from the users of this account`}
       variant="danger"
-      title={`Remove the access of ${who}?`}
+      title={`Remove ${who}?`}
       consequence={
         <>
-          {who} can no longer write missions on this account
-          {missions === 0
-            ? '; none of their missions uses it today.'
-            : `, and the ${count(missions, TERMS.mission)} that ${missions === 1 ? 'uses' : 'use'} it ${missions === 1 ? 'stops' : 'stop'} at once: every call is refused, with the reason.`}{' '}
-          Giving access again brings a stopped mission back, with the key its agent holds.
+          {who} can no longer use this account in their missions;{' '}
+          {missionsConsequence(who, missions)} Adding them again brings a stopped mission back, with
+          the key its agent holds.
         </>
       }
-      confirmLabel="Remove access"
+      confirmLabel="Remove the user"
       tone="danger"
       hint="Recorded in the activity, like every change."
-      testId="remove-access"
+      testId="remove-user"
     />
   );
 }
 
-export function TransferOwnership({
+export function LeaveAccount({
   action,
   account,
-  teams,
+  missions,
 }: {
-  /** `POST /accounts/<id>/transfer`. */
+  /** `POST /accounts/<id>/leave`. */
   action: string;
   account: string;
-  /** The teams the server accepts: the ones the person belongs to. */
-  teams: readonly { readonly id: string; readonly name: string }[];
+  /** How many of the reader's running missions use the account. */
+  missions: number;
 }) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [team, setTeam] = useState(teams[0]?.id ?? '');
-  const form = useRef<HTMLFormElement>(null);
-  const selectId = useId();
-  const chosen = teams.find((candidate) => candidate.id === team);
   return (
-    <>
-      <form ref={form} method="post" action={action} hidden>
-        <input type="hidden" name="group_id" value={team} readOnly />
-      </form>
-      <Button type="button" size="sm" onClick={() => setOpen(true)}>
-        {ACCOUNT_ACTIONS.transfer}
-      </Button>
-      <ConfirmDialog
-        open={open}
-        title={`Transfer ${account} to a team?`}
-        consequence={
-          <>
-            Every member of {chosen ? `the ${chosen.name} team` : 'the team'}, now and later,
-            becomes a full owner: they may share, reconnect, transfer or disconnect it. The accesses
-            already given are kept. You stay an owner as long as you belong to the team.
-          </>
-        }
-        confirmLabel={ACCOUNT_ACTIONS.transfer}
-        busy={busy}
-        hint="Only a team you belong to: you would otherwise lose the account by mistake."
-        onCancel={() => setOpen(false)}
-        onConfirm={() => {
-          setBusy(true);
-          form.current?.submit();
-        }}
-        testId="transfer-dialog"
-      >
-        <Field label="Team" htmlFor={selectId}>
-          <Select id={selectId} value={team} onChange={(event) => setTeam(event.target.value)}>
-            {teams.map((candidate) => (
-              <option key={candidate.id} value={candidate.id}>
-                {candidate.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-      </ConfirmDialog>
-    </>
+    <ConfirmSubmit
+      action={action}
+      label={ACCOUNT_ACTIONS.leave}
+      ariaLabel={`Leave ${account}`}
+      variant="danger"
+      title={`Leave ${account}?`}
+      consequence={
+        <>
+          It stays with its other users, and you no longer see it;{' '}
+          {missionsConsequence('You', missions)} One of its users can add you again.
+        </>
+      }
+      confirmLabel="Leave the account"
+      tone="danger"
+      hint="Recorded in the activity, like every change."
+      testId="leave-account"
+    />
+  );
+}
+
+export function AddUserForm({ action }: { action: string }) {
+  const id = useId();
+  return (
+    <form method="post" action={action} className={styles.editor} data-testid="add-user-form">
+      <Field label="Email" htmlFor={id} hint="A person who signed in to this gateway once.">
+        <Input
+          id={id}
+          name="email"
+          type="email"
+          autoComplete="off"
+          placeholder="colleague@example.com"
+          required
+        />
+      </Field>
+      <div className={styles.editorActions}>
+        <Button type="submit" size="sm" variant="primary">
+          {ACCOUNT_ACTIONS.addUser}
+        </Button>
+      </div>
+    </form>
   );
 }

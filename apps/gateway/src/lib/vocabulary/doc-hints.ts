@@ -44,7 +44,7 @@ export const DOC_PAGES = {
   newMission: {
     label: PAGES.newMission.title,
     path: 'missions#create-a-mission',
-    hint: 'Name the role, add the accounts it needs and untick the labels it leaves out. What the agent may do on a label is set on the account by its owners. The key is shown once, with the kit to hand to the agent.',
+    hint: 'Name the role, add the accounts it needs and untick the labels it leaves out. What the agent may do on a label is set on the account by its users. The key is shown once, with the kit to hand to the agent.',
   },
   mission: {
     label: 'A mission',
@@ -76,10 +76,10 @@ export const DOC_PAGES = {
     path: 'accounts#an-account',
     hint: 'Its state, what it holds and how you labelled it, who has access and the missions that use it. Reconnect replaces the key without touching the missions; Disconnect stops them all and deletes nothing at the service.',
   },
-  share: {
-    label: 'Share',
-    path: 'accounts#share-an-account',
-    hint: 'Let a person or a team use this whole account in their missions, as you do. They may share it on in turn. Each mission still holds only what is written in it; reconnecting and disconnecting stay the owner’s.',
+  users: {
+    label: 'Users',
+    path: 'accounts#users-of-an-account',
+    hint: 'Add a person as a user: they use this whole account in their missions and manage it as you do, its key and its users included. Each mission still holds only what is written in it. The last user cannot leave: add someone first.',
   },
   activity: {
     label: PAGES.activity.title,

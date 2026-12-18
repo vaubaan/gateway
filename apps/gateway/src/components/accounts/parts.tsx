@@ -23,7 +23,7 @@ const NOTICE_TONE: Readonly<Record<NoticeTone, Tone>> = {
 
 /**
  * The state of an account: a mark only when it differs from normal (needs
- * reconnecting, needs an owner); "connected" and "disconnected" are plain words.
+ * reconnecting, needs a user); "connected" and "disconnected" are plain words.
  */
 export function AccountState({ status }: { status: AccountStatus }) {
   const state = ACCOUNT_STATES[status];

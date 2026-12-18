@@ -76,7 +76,7 @@ const account: MissionAccount = {
   service: 'supabase',
   display_name: 'Supabase (acme)',
   status: 'active',
-  owner: { kind: 'user', id: 'usr_1', display: 'ana@example.test' },
+  users: ['ana@example.test'],
 };
 
 const resource: MissionResource = {
@@ -254,18 +254,22 @@ describe('checkMissionActive', () => {
 });
 
 describe('checkAccountAvailable', () => {
-  test('active and unowned pass: an unowned account keeps serving its missions (spec §2)', () => {
+  test('an active account with an active user passes', () => {
     expect(checkAccountAvailable(account)).toBeNull();
-    expect(checkAccountAvailable({ ...account, status: 'unowned' })).toBeNull();
   });
 
-  test('expired refuses naming the owner who reconnects it', () => {
+  test('expired refuses naming the users who reconnect it', () => {
     const r = checkAccountAvailable({ ...account, status: 'expired' });
     expect(r?.code).toBe('account-unavailable');
     if (r?.code === 'account-unavailable') {
       expect(r.status).toBe('expired');
-      expect(r.owner.display).toBe('ana@example.test');
+      expect(r.users).toEqual(['ana@example.test']);
     }
+  });
+
+  test('an account no active user is left on refuses without-user (spec §2.3)', () => {
+    const r = checkAccountAvailable({ ...account, users: [] });
+    expect(r).toMatchObject({ code: 'account-unavailable', status: 'without-user', users: [] });
   });
 
   test('revoked, or lost to the mission, refuses account-revoked', () => {
@@ -652,7 +656,7 @@ describe('CallPipeline', () => {
     const refusal = refuse.accountUnavailable({
       account: { id: account.id, name: account.display_name },
       status: 'expired',
-      owner: account.owner,
+      users: account.users,
     });
     const { p, audit } = pipeline({
       upstream: {

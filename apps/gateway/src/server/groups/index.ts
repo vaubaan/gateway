@@ -5,7 +5,6 @@
  * `root.groups`. Handbook: docs/handbook/authority.md.
  */
 import type { Authenticator } from '../auth/authenticator';
-import type { MembershipSettler } from '../authority';
 import { reservedGroupNames } from '../config/sign-in';
 import type { InstanceConfig } from '../config/types';
 import type { AccountsModule } from '../accounts';
@@ -18,7 +17,6 @@ import { GroupService } from './service';
 export interface GroupsModuleDeps {
   readonly config: Pick<InstanceConfig, 'publicUrl'>;
   readonly store: Store;
-  readonly membership: Pick<MembershipSettler, 'watch'>;
   readonly accounts: Pick<AccountsModule, 'notices'>;
   readonly authenticator: Authenticator;
   readonly logger: Logger;
@@ -34,7 +32,6 @@ export function createGroupsModule(deps: GroupsModuleDeps): GroupsModule {
   const logger = deps.logger.child({ component: 'groups' });
   const service = new GroupService({
     store: deps.store,
-    membership: deps.membership,
     reservedNames: async () =>
       (await deps.store.administrators.list()).flatMap((d) =>
         d.kind === 'group'

@@ -20,7 +20,6 @@ import type {
   IdentifierLabel,
   Mission,
   MissionPolicy,
-  Principal,
   MissionLog,
   TokenAttribution,
 } from '@vaubaan/shared';
@@ -78,22 +77,21 @@ export type BearerKind = 'mission-token' | 'human-session';
 // Mission context — what the pipeline reads at call time
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** A principal with what a refusal shows an agent so a human can be
- *  contacted: the user's email or the group's name. */
-export type AccountOwner = Principal & { readonly display: string };
-
 /** The slice of an account a mission context carries. Credentials are
  *  never part of the context: the upstream stage decrypts them in memory
  *  for the duration of one call (spec §2.4). */
 /** Why an account no longer serves a mission that keeps serving through its others
- *  (ADR orphaned-missions-and-ownerless-connections, amendment 2026-10-21):
+ *  (ADR orphaned-missions-are-derived-and-lost-per-account, amendment 2026-10-21):
  *  `account-revoked` — revoked by an owner, for good; `access-withdrawn` — the
  *  creator holds nothing on it any more, and it serves again if the access returns. */
 export const ACCOUNT_LOSSES = ['account-revoked', 'access-withdrawn'] as const;
 export type AccountLoss = (typeof ACCOUNT_LOSSES)[number];
 
 export type MissionAccount = Pick<Account, 'id' | 'service' | 'display_name' | 'status'> & {
-  readonly owner: AccountOwner;
+  /** Its active users' emails, what a refusal shows an agent so a human can be contacted.
+   *  Empty: no active user is left on it, the account is "without user" (spec §2.3) and every
+   *  call through it is refused `account-unavailable`. */
+  readonly users: readonly string[];
   /** Set when this account's part of the mission is lost: every call through it is
    *  refused `account-revoked`, and its tools leave `tools/list`. Absent: it serves. */
   readonly lost?: AccountLoss;

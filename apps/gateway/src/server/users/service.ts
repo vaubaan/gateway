@@ -19,10 +19,11 @@
  *                 the execution door refuses them from the deactivation itself,
  *                 since it reads the holder's status on every call. They stay
  *                 members: a reactivated user generates a new token
- *   memberships   removed from every group, local and IdP-sourced; an
- *                 account whose owner group empties, or that the user owned
- *                 in their own name, becomes `unowned` — the operator
- *                 reassigns it
+ *   memberships   removed from every group, local and IdP-sourced
+ *   accounts      nothing is written on them: the user stays a user of each but
+ *                 counts as none while deactivated; an account they were the last
+ *                 active user of is "without user", derived, and an administrator
+ *                 gives it a user (spec §2.3). Never blocked by it (D10)
  *   missions      nothing is written on them: they follow the derived rule and
  *                 read `orphaned` (`creator-removed`), each with its
  *                 `mission-orphaned` entry in the operator's name
@@ -30,11 +31,10 @@
  * Reactivation first closes again whatever a half-failed deactivation left open
  * (`closeHeldBy`: nothing to do when the deactivation completed, and a failure
  * there stops the reactivation), then restores the status and nothing else: the
- * missions whose authority still stands (a share made to the user, an
- * account they still own) serve again by the same derived rule, with their
- * `mission-restored` entry; IdP groups return at the next sign-in; local
- * groups and reassigned accounts do not come back by
- * themselves.
+ * missions whose authority still stands (an account they are still a user of) serve
+ * again by the same derived rule, with their `mission-restored` entry, and an account
+ * they were the last active user of has a user again; IdP groups return at the next
+ * sign-in; local groups do not come back by themselves.
  *
  * This service does not authorize: its callers do
  * (`guardMutation(…, 'operator')`), and `actor` is who the entries name.
@@ -72,8 +72,8 @@ export interface Deactivation {
   readonly memberTokensRevoked: number;
   /** Missions of the user that read `orphaned` from now on. */
   readonly orphaned: number;
-  /** Accounts that have no owner left with this deactivation. */
-  readonly unowned: number;
+  /** Accounts no active user is left on with this deactivation: an administrator gives them one. */
+  readonly withoutUser: number;
 }
 
 export interface Reactivation {
@@ -83,7 +83,7 @@ export interface Reactivation {
 }
 
 export interface UserAdminServiceDeps {
-  readonly store: Pick<Store, 'users' | 'groups'>;
+  readonly store: Pick<Store, 'users' | 'groups' | 'accountUsers'>;
   readonly membership: Pick<MembershipSettler, 'watch'>;
   /** Revokes the tokens the user holds as a member of missions they did not create. */
   readonly memberTokens: Pick<MissionTeamService, 'revokeTokensOfDeactivated'>;
@@ -151,7 +151,7 @@ export class UserAdminService {
     // Each step is attempted whatever happened to the one before — a failure to
     // revoke a member token must not leave the memberships, nor a failed entry the
     // settlement — and the first failure reaches the caller once all have run:
-    // `unowned` is a stored state and must not depend on another write succeeding.
+    // the missions' entries must not depend on another write succeeding.
     const failures: unknown[] = [];
     const attempt = async <T>(fallback: T, step: () => Promise<T>): Promise<T> => {
       try {
@@ -184,10 +184,13 @@ export class UserAdminService {
         },
       }),
     );
-    const settlement = await attempt<MembershipSettlement>(
-      { unowned: [], orphaned: [], restored: [] },
-      () => watch.settle(actor.actorId),
+    const settlement = await attempt<MembershipSettlement>({ orphaned: [], restored: [] }, () =>
+      watch.settle(actor.actorId),
     );
+    const withoutUser = await attempt(0, async () => {
+      const left = new Set(await store.accountUsers.withoutUser());
+      return (await store.accountUsers.accountIdsOf(user.id)).filter((id) => left.has(id)).length;
+    });
     if (failures.length > 0) {
       this.deps.logger.error('user deactivated, but not everything they held was closed', {
         user_id: user.id,
@@ -203,14 +206,14 @@ export class UserAdminService {
       groups_left: groupsLeft.length,
       member_tokens_revoked: memberTokensRevoked,
       missions_orphaned: settlement.orphaned.length,
-      accounts_unowned: settlement.unowned.length,
+      accounts_without_user: withoutUser,
     });
     return {
       user: removed,
       groupsLeft,
       memberTokensRevoked,
       orphaned: settlement.orphaned.length,
-      unowned: settlement.unowned.length,
+      withoutUser,
     };
   }
 

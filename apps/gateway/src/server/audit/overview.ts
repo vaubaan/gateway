@@ -7,7 +7,7 @@
  * across those missions, what expires soon.
  *
  * Scope: `eventScopeOf` — the missions the reader created or is a current
- * member of, every mission for an operator, none for the bootstrap token. An account's owner reads its calls in the Record, not the
+ * member of, every mission for an operator, none for the bootstrap token. A user of an account reads its calls in the Record, not the
  * missions that carry it (handbook audit.md). The scope is applied in SQL by
  * each read, never by filtering rows here.
  *
@@ -160,7 +160,10 @@ export interface ActivityOverview {
 }
 
 export interface ActivityOverviewDeps {
-  readonly store: Pick<Store, 'audit' | 'missions' | 'requests' | 'accounts' | 'users'>;
+  readonly store: Pick<
+    Store,
+    'audit' | 'missions' | 'requests' | 'accounts' | 'accountUsers' | 'users'
+  >;
   readonly missions: Pick<MissionService, 'standing'>;
   /** The kind of credential a service's plugin takes first (`api-key`, `oauth2`…); `null` when unknown. */
   readonly credentialKindOf: (service: string) => CredentialKind | null;
@@ -258,14 +261,6 @@ function linesOf(mission: MissionRecord, accountId: string, state: MissionState)
         gate: entry.gate,
       };
     });
-}
-
-function isOwnedBy(account: AccountRecord, viewer: AuditViewer): boolean {
-  if (viewer.kind !== 'user') return false;
-  const { owner } = account;
-  return owner.kind === 'user'
-    ? owner.id === viewer.user.id
-    : viewer.groups.some((group) => group.id === owner.id);
 }
 
 /** Busiest first; then running missions; then by name. */
@@ -414,7 +409,10 @@ export class ActivityOverviewService {
           expired,
           mission_id: mission.id,
           mission_name: mission.name,
-          fixable: isOwnedBy(account, viewer),
+          // A user of the account reconnects it (spec §2.2: all users are equals).
+          fixable:
+            viewer.kind === 'user' &&
+            (await this.deps.store.accountUsers.isUser(account.id, viewer.user.id)),
         });
       }
     }
@@ -426,7 +424,7 @@ export class ActivityOverviewService {
   }
 
   /**
-   * Whether the account's stored expiry is a pasted key's (what its owner must replace):
+   * Whether the account's stored expiry is a pasted key's (what a user must replace):
    * an OAuth access token's expiry is refreshed by the gateway and says nothing to fix.
    */
   private pastedKey(account: AccountRecord): boolean {

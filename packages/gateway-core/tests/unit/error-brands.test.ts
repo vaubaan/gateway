@@ -15,7 +15,7 @@ import {
 const refusal = refuse.accountUnavailable({
   account: { id: 'c1', name: 'acme' },
   status: 'expired',
-  owner: { kind: 'user', display: 'ada' },
+  users: ['ada@example.test'],
 });
 
 describe('host error brands', () => {

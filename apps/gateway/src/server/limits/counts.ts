@@ -5,8 +5,8 @@
  *
  *   users            people not removed (`users.status = 'active'`), signed in or not;
  *                    never an agent or a mission token
- *   accounts      connected accounts not revoked, every owner together; an expired
- *                    or ownerless one counts until it is revoked
+ *   accounts      connected accounts not revoked, every user together; an expired
+ *                    one, or one left without user, counts until it is revoked
  *   active missions  neither revoked nor past their end, orphaned ones included
  */
 import type { Store } from '../store';

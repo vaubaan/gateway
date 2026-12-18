@@ -7,7 +7,7 @@
  *   POST /api/missions                issue; the token secret is in this response only
  *   POST /api/missions/:id/rotate     new token, same mission
  *   POST /api/missions/:id/revoke     the mission refuses everything from now on (the
- *                                     creator; or, while it is orphaned, an owner of one
+ *                                     creator; or, while it is orphaned, a user of one
  *                                     of its accounts)
  *   POST /api/missions/:id/edit       `{ draft, revision }`: the mission edited after
  *                                     issuance (creator only; ADR mission-editable-after-issuance)

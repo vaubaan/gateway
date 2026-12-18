@@ -110,7 +110,7 @@ export function resourceFields(
 }
 
 /**
- * Whether a rule is an owner's hand placement of this one resource (spec §4.2, "a resource
+ * Whether a rule is a user's hand placement of this one resource (spec §4.2, "a resource
  * ticked by hand is saved as an exact-name rule"): one condition, not negated, no `*`, naming
  * it exactly by name or identifier, into a label, new ones `auto`. Such a rule releases the
  * hold a rule's `never` or `approval` put on the resource (risk model §4.7).

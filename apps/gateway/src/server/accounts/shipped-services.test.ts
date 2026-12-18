@@ -217,7 +217,7 @@ describe('shipped plugins through the generic connect driver', () => {
       );
       const account = await h.store.accounts.create({
         service: plugin.id,
-        owner: { kind: 'user', id: alice.user.id },
+        firstUserId: alice.user.id,
         displayName: plugin.displayName,
         credential: serializeSecret({
           kind: 'api-key',

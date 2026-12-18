@@ -45,7 +45,7 @@ export type Principal =
   { readonly kind: 'user'; readonly id: string } | { readonly kind: 'group'; readonly id: string };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Accounts, resources, shares
+// Accounts, resources
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** How an account authenticates to its service. Declared by the plugin.
@@ -75,13 +75,13 @@ export interface Credential {
   readonly metadata: Readonly<Record<string, string>>;
 }
 
-export type AccountStatus = 'active' | 'expired' | 'revoked' | 'unowned';
+/** Stored statuses. "Without user" is derived from the account's users, never stored (§2.3). */
+export type AccountStatus = 'active' | 'expired' | 'revoked';
 
 export interface Account {
   readonly id: string;
   readonly service: string;
   readonly display_name: string;
-  readonly owner: Principal;
   readonly status: AccountStatus;
   readonly credential: Credential;
   readonly created_by: string | null;
@@ -131,19 +131,6 @@ export interface AccountResource extends Resource {
   readonly discovered_at: Iso8601;
   /** Every label it carries now, service's and owner's, by name. Absent: none. */
   readonly labels?: readonly string[];
-}
-
-export type ShareStatus = 'active' | 'revoked';
-
-export interface Share {
-  readonly id: string;
-  readonly account_id: string;
-  /** Who holds the account through it: they use it in their missions as its owner does. */
-  readonly target: Principal;
-  readonly status: ShareStatus;
-  readonly created_by: string;
-  readonly created_at: Iso8601;
-  readonly revoked_at: Iso8601 | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

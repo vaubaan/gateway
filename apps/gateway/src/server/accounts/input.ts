@@ -1,7 +1,7 @@
 /**
  * Validation of what a human types into the connect flows: the fields a
  * `CredentialSpec` declares, the account name, the return address, and the
- * owner's edits on a resource. Pure functions; problems are sentences safe to
+ * user's edits on a resource. Pure functions; problems are sentences safe to
  * show (a secret value is never echoed).
  */
 import { ENV_LABEL_PATTERN } from '@vaubaan/shared';
@@ -202,7 +202,7 @@ export function serviceLabelOf(raw: string): string | null {
 }
 
 /**
- * The owner's settings of an account, read against what its plugin declares
+ * A user's settings of an account, read against what its plugin declares
  * (ADR account-settings-live-outside-the-key): only declared names, each
  * trimmed; empty means "the plugin's default" and is left out; a value must
  * match the setting's `pattern`. Problems are sentences that name the setting
@@ -237,7 +237,7 @@ export function readAccountSettings(
 }
 
 /**
- * Metadata keys the owner may edit on a resource: the ones whose discovered
+ * Metadata keys a user may edit on a resource: the ones whose discovered
  * value is a list of strings (Resend's `internal_domains`,
  * `allowlist_domains`, `allowlist_addresses`). Scalars are service facts
  * (ids, status, region) and stay read-only.

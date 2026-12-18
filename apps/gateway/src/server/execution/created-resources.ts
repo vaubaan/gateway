@@ -14,7 +14,7 @@
  *             a ref, or one of the instance's own (`isSelfResource`) is left out
  *   record    `AccountsRepo.upsertDiscoveredResources`: the row is inserted (with the
  *             service label the plugin gives it, when declared) or its stale flag
- *             cleared, owner edits kept, no other row touched
+ *             cleared, user edits kept, no other row touched
  *   audit     one `mission-resources-added` entry, cause `created-by-the-mission`,
  *             with the mission, the account, the tool and the refs; the actor is
  *             the human behind the call's key

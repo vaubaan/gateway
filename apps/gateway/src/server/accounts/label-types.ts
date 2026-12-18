@@ -106,7 +106,7 @@ export function typesARuleCatches(
 /**
  * The labels of an account to type at the start, or `null` when nothing is to do: every label
  * already holds a type. `grant` is empty when the account's plugin is not loaded: then only
- * root is typed, and the owner's labels wait for a start that loads it.
+ * root is typed, and the users' labels wait for a start that loads it.
  */
 export function planLabelTypes(input: {
   readonly accountId: string;

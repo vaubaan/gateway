@@ -13,7 +13,8 @@
  *   ssh-key      start(): an ed25519 key pair generated here, public key shown
  *   host         start(): one button, the person's own account (`connectHost`)
  *
- * The account service delegates these acts here and lends ownership and the callback URL (`AccountConnectHost`).
+ * The account service delegates these acts here and lends the user check and the callback URL
+ * (`AccountConnectHost`).
  */
 import { unlabelledAtStartOf } from './unlabelled-at-start';
 import { isUpstreamAuthError } from '@vaubaan/shared';
@@ -69,7 +70,7 @@ import {
   OAuthBrokerError,
   type BrokerSource,
 } from './oauth-broker';
-import { ownerActRefusal } from './ownership';
+import { userActRefusal } from './ownership';
 import type { PendingConnect, PendingFlowKind } from './pending';
 import { generateEd25519KeyPair } from './ssh-keypair';
 import { grantedNames } from './token-permissions';
@@ -122,7 +123,7 @@ interface FinalizeOptions {
 
 /** What the connect flows read of the account service. */
 export interface AccountConnectHost {
-  requireAccountHolder(actor: Actor, accountId: string): Promise<AccountRecord>;
+  requireUser(actor: Actor, accountId: string): Promise<AccountRecord>;
   /** The URL the service sends the browser back to. */
   callbackUrl(serviceId: string): URL;
 }
@@ -208,12 +209,12 @@ export class AccountConnect {
 
   /** The person's own account of a host service, not revoked (the one a flow reconnects aside). */
   private async heldHostAccount(flow: FlowStart): Promise<AccountRecord | undefined> {
-    const owned = await this.deps.store.accounts.listOwnedBy([
-      { kind: 'user', id: flow.actor.user.id },
-    ]);
-    return owned.find(
-      (c) => c.service === flow.plugin.id && c.status !== 'revoked' && c.id !== flow.reconnectId,
-    );
+    for (const id of await this.deps.store.accountUsers.accountIdsOf(flow.actor.user.id)) {
+      if (id === flow.reconnectId) continue;
+      const account = await this.deps.store.accounts.getById(id);
+      if (account?.service === flow.plugin.id && account.status !== 'revoked') return account;
+    }
+    return undefined;
   }
 
   private async startOAuth2(
@@ -611,7 +612,7 @@ export class AccountConnect {
       await this.refuseAtCeiling();
       const created = await accounts.create({
         service: plugin.id,
-        owner: { kind: 'user', id: actor.user.id },
+        firstUserId: actor.user.id,
         displayName: options.displayName,
         credential: sealed,
         credentialExpiresAt: expiresAt,
@@ -627,12 +628,11 @@ export class AccountConnect {
       );
       return created;
     }
-    // Ownership is checked again: a redirect flow may complete minutes after it started.
+    // The user is checked again: a redirect flow may complete minutes after it started.
     await this.requireReconnectable(actor, options.reconnectId, plugin.id);
     if (!(await accounts.reconnect(options.reconnectId, sealed, expiresAt))) {
       // The status changed between the check and the write.
-      const now = await accounts.getById(options.reconnectId);
-      throw new ConnectError(now?.status === 'unowned' ? 'account-unowned' : 'account-revoked');
+      throw new ConnectError('account-revoked');
     }
     const previous = await accounts.getById(options.reconnectId);
     // Reconnected another way (an app account now on a token, or back): the
@@ -682,10 +682,10 @@ export class AccountConnect {
     accountId: string,
     serviceId: string,
   ): Promise<AccountRecord> {
-    const account = await this.host.requireAccountHolder(actor, accountId);
+    // Any user reconnects the account: the key is the account's, not one person's (spec §2.2).
+    const account = await this.host.requireUser(actor, accountId);
     if (account.service !== serviceId) throw new ConnectError('service-mismatch');
-    // Spec §2.3: nobody reconnects an unowned account until an owner is reassigned.
-    const refusal = ownerActRefusal(account);
+    const refusal = userActRefusal(account);
     if (refusal) throw new ConnectError(refusal);
     return account;
   }

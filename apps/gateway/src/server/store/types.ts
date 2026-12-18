@@ -26,22 +26,12 @@ import type {
   RequestStatus,
   RiskId,
   MissionLogEventDetails,
-  ShareStatus,
 } from '@vaubaan/shared';
 
 import type { LabelDefinition } from '../../lib/labels/labels.ts';
 import type { MissionVersionCause, MissionVersionConfig } from '../../lib/missions/versions.ts';
 
-export type {
-  AccountStatus,
-  Gate,
-  GroupSource,
-  MissionStatus,
-  Principal,
-  RequestKind,
-  RiskId,
-  ShareStatus,
-};
+export type { AccountStatus, Gate, GroupSource, MissionStatus, Principal, RequestKind, RiskId };
 
 /** ISO-8601 UTC timestamp, e.g. `2026-10-13T09:00:00.000Z`. Lexicographically sortable. */
 export type Iso = Iso8601;
@@ -127,7 +117,6 @@ export type ServiceGrantOutcome = (typeof SERVICE_GRANT_OUTCOMES)[number];
 export interface AccountRecord {
   readonly id: string;
   readonly service: string;
-  readonly owner: Principal;
   readonly displayName: string;
   readonly status: AccountStatus;
   /** Master-key version the credential blob was sealed with; null when no credential. */
@@ -143,7 +132,7 @@ export interface AccountRecord {
    */
   readonly serviceGrant: ServiceGrantOutcome | null;
   /**
-   * The owner's settings of the account (migration 0045, ADR
+   * A user's settings of the account (migration 0045, ADR
    * account-settings-live-outside-the-key): the values of the settings its
    * plugin declares, by name, in clear; a setting left empty is absent.
    */
@@ -168,16 +157,16 @@ export interface AccountResourceRecord {
   readonly level: string | null;
   readonly displayName: string;
   readonly discoveredAt: Iso;
-  /** Effective metadata: the service facts of the last discovery overlaid by the owner's edits. */
+  /** Effective metadata: the service facts of the last discovery overlaid by a user's edits. */
   readonly metadata: Record<string, unknown> | null;
-  /** The owner's edits alone (keys that override the discovered metadata). */
+  /** A user's edits alone (keys that override the discovered metadata). */
   readonly ownerMetadata: Record<string, unknown> | null;
-  /** True once the owner renamed the resource; discovery then keeps `displayName`. */
+  /** True once a user renamed the resource; discovery then keeps `displayName`. */
   readonly displayNameEdited: boolean;
   /** Hidden from new missions: kept and selectable by ref, left out of default listings. */
   readonly hidden: boolean;
   /**
-   * True once the owner hid or showed the resource; discovery then keeps `hidden`. While
+   * True once a user hid or showed the resource; discovery then keeps `hidden`. While
    * false, `hidden` is the plugin's hint of the last discovery (`Resource.hiddenByDefault`).
    */
   readonly hiddenEdited: boolean;
@@ -187,7 +176,7 @@ export interface AccountResourceRecord {
 
 /**
  * A label of an account (migration 0048, spec §0 Label): a service label, created from
- * its plugin's declaration, or a user label the owner wrote.
+ * its plugin's declaration, or a user label a user wrote.
  */
 export interface AccountLabelRecord extends LabelDefinition {
   readonly accountId: string;
@@ -210,19 +199,8 @@ export interface DiscoveredResource {
   readonly level?: string | null;
   /** Service-specific, non-secret facts (`Resource.metadata`); only `syncDiscoveredResources` stores them. */
   readonly metadata?: Readonly<Record<string, unknown>> | null;
-  /** The plugin's hint (`Resource.hiddenByDefault`); applied only while the owner never chose. */
+  /** The plugin's hint (`Resource.hiddenByDefault`); applied only while a user never chose. */
   readonly hidden?: boolean;
-}
-
-export interface ShareRecord {
-  readonly id: string;
-  readonly accountId: string;
-  /** The beneficiary: they hold the whole account, for their missions, as its owner does. */
-  readonly target: Principal;
-  readonly status: ShareStatus;
-  readonly createdByUserId: string;
-  readonly createdAt: Iso;
-  readonly revokedAt: Iso | null;
 }
 
 // --- missions -----------------------------------------------------------------------

@@ -64,7 +64,7 @@ export interface MissionAdmissionDeps {
   >;
   readonly store: Pick<
     Store,
-    'accounts' | 'users' | 'groups' | 'missionLogs' | 'labels' | 'accountSorting'
+    'accounts' | 'accountUsers' | 'users' | 'missionLogs' | 'labels' | 'accountSorting'
   >;
   readonly tokens: TokenVerifier;
   readonly tokenUse: TokenUseRecorder;

@@ -32,10 +32,10 @@ holder's name. A mission carries:
 - **accounts** — the company's accounts at the cloud services you may reach
   (GitHub, Supabase, Vercel…), connected by the company, never by you;
 - **labels** — on each account, the labels the mission picks. The account's
-  owners sort its resources (repositories, branches, projects, databases)
+  users sort its resources (repositories, branches, projects, databases)
   into labels with ordered rules; the mission reaches the resources of its
   labels, and nothing else;
-- the **rights** of each label, set by the account's owners, never by the
+- the **rights** of each label, set by the account's users, never by the
   mission: a closed list of permissions, each named by its id (a `RiskId`:
   `github.read-code`, `vercel[preview].deploy`), each with how many actions
   per period (`quota`), how many per short window (`rate_limit`), and
@@ -116,7 +116,7 @@ one mission, each with their own key. They share the labels it picks and its
 **one** count against those labels' limits: what another holder uses is used
 for you too. What an agent asks — more room after a limit, a yes before an
 action — is answered by a validator of the account it touches (one of its
-owners), whoever holds the key that asked.
+users), whoever holds the key that asked.
 
 **Handing the mission to sub-agents.** An orchestrator gives each sub-agent
 the MCP configuration of §2 as is: same endpoint, same
@@ -161,20 +161,20 @@ A refusal is a JSON-RPC error (code `-32603`) whose `data` is the refusal:
 its `code`, the fields of that code and a `hint`. Read the hint, then act
 according to the code:
 
-| Code                      | What happened                                                                                                                         | What you do                                                                                                                                                                                                                                                                              |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `risk-not-accepted`       | No label of the mission allows a permission this call needs. Nothing ran.                                                             | Do not look for another way to the same effect. If the task needs it, call `vaubaan__request_permission` with the refusal's `refusal_id` and a reason, hand `request_url` to the human and wait: a validator's yes lets that exact call run once. Otherwise stop this action.            |
-| `budget-exhausted`        | The limit of a permission is reached for the period.                                                                                  | Stop that kind of action. Hand `claim_url` to the human; continue with work that does not need it. Do not retry in a loop.                                                                                                                                                               |
-| `approval-required`       | The account asks a validator’s yes first for one or more permissions of the call. `risk_ids` lists them; one request covers the call. | Nothing was executed. Hand `approval_url` to the human, wait for their yes, then replay the call with **exactly** the same arguments.                                                                                                                                                    |
-| `resource-not-in-mission` | The resource the call cites is in a label the mission does not pick, or in no label.                                                  | With a `refusal_id`: the resource is in a label of the account; only if the task needs it, call `vaubaan__request_permission` with it and a reason, and hand its URL to the human. Without one: use a ref in `allowed_resources`, or tell the human (an owner sorts the resource first). |
-| `account-ambiguous`       | The mission holds several accounts of the call's service, and the call names no resource or resources of two of them.                 | `accounts` lists each one with its resources. Call again naming one resource of the account you mean, or add `vaubaan_account` (its name or id); one call per account.                                                                                                                   |
-| `rate-limited`            | Too many actions on a permission in a short window.                                                                                   | Wait `retry_after_seconds`, retry once. Nothing was counted against the limit.                                                                                                                                                                                                           |
-| `account-unavailable`     | The account behind the call needs reconnecting.                                                                                       | Nothing you can do fixes it. Tell the human who owns the account (`owner`).                                                                                                                                                                                                              |
-| `account-revoked`         | The account behind the call no longer serves this mission: removed (`final: true`) or its creator lost access (`final: false`).       | Keep using the mission's other accounts. Do not retry through that one; tell the human, who can have a mission issued for its replacement.                                                                                                                                               |
-| `mission-inactive`        | The mission is expired, without an owner (`orphaned`) or stopped (`revoked`).                                                         | Stop calling with this key and report to the human.                                                                                                                                                                                                                                      |
-| `wrong-credential-kind`   | The key was presented on the wrong door.                                                                                              | A mission key only opens the execution endpoint (`/mcp`).                                                                                                                                                                                                                                |
-| `tool-unavailable`        | The account behind the call cannot run this tool, whatever the mission allows. Nothing was consumed.                                  | Use another account of the mission that runs it, else tell the human which account the tool needs (`hint`).                                                                                                                                                                              |
-| `call-declined`           | The plugin declined the call itself (`reason`): an argument, a target, a guard; the service did not fail.                             | Change what the reason names and call again, or stop this action.                                                                                                                                                                                                                        |
+| Code                      | What happened                                                                                                                         | What you do                                                                                                                                                                                                                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `risk-not-accepted`       | No label of the mission allows a permission this call needs. Nothing ran.                                                             | Do not look for another way to the same effect. If the task needs it, call `vaubaan__request_permission` with the refusal's `refusal_id` and a reason, hand `request_url` to the human and wait: a validator's yes lets that exact call run once. Otherwise stop this action.          |
+| `budget-exhausted`        | The limit of a permission is reached for the period.                                                                                  | Stop that kind of action. Hand `claim_url` to the human; continue with work that does not need it. Do not retry in a loop.                                                                                                                                                             |
+| `approval-required`       | The account asks a validator’s yes first for one or more permissions of the call. `risk_ids` lists them; one request covers the call. | Nothing was executed. Hand `approval_url` to the human, wait for their yes, then replay the call with **exactly** the same arguments.                                                                                                                                                  |
+| `resource-not-in-mission` | The resource the call cites is in a label the mission does not pick, or in no label.                                                  | With a `refusal_id`: the resource is in a label of the account; only if the task needs it, call `vaubaan__request_permission` with it and a reason, and hand its URL to the human. Without one: use a ref in `allowed_resources`, or tell the human (a user sorts the resource first). |
+| `account-ambiguous`       | The mission holds several accounts of the call's service, and the call names no resource or resources of two of them.                 | `accounts` lists each one with its resources. Call again naming one resource of the account you mean, or add `vaubaan_account` (its name or id); one call per account.                                                                                                                 |
+| `rate-limited`            | Too many actions on a permission in a short window.                                                                                   | Wait `retry_after_seconds`, retry once. Nothing was counted against the limit.                                                                                                                                                                                                         |
+| `account-unavailable`     | The account behind the call needs reconnecting, or no user is left on it (`status: without-user`).                                    | Nothing you can do fixes it. Tell one of the account's users (`users`), or the human when none is left.                                                                                                                                                                                |
+| `account-revoked`         | The account behind the call no longer serves this mission: removed (`final: true`) or its creator lost access (`final: false`).       | Keep using the mission's other accounts. Do not retry through that one; tell the human, who can have a mission issued for its replacement.                                                                                                                                             |
+| `mission-inactive`        | The mission is expired, without the authority it rests on (`orphaned`) or stopped (`revoked`).                                        | Stop calling with this key and report to the human.                                                                                                                                                                                                                                    |
+| `wrong-credential-kind`   | The key was presented on the wrong door.                                                                                              | A mission key only opens the execution endpoint (`/mcp`).                                                                                                                                                                                                                              |
+| `tool-unavailable`        | The account behind the call cannot run this tool, whatever the mission allows. Nothing was consumed.                                  | Use another account of the mission that runs it, else tell the human which account the tool needs (`hint`).                                                                                                                                                                            |
+| `call-declined`           | The plugin declined the call itself (`reason`): an argument, a target, a guard; the service did not fail.                             | Change what the reason names and call again, or stop this action.                                                                                                                                                                                                                      |
 
 **No account of a service the task needs?** Call `vaubaan__request_account`
 with the service and a reason, give nothing to the human, and go on: the
@@ -191,7 +191,7 @@ When a refusal carries a URL (`claim_url`, `approval_url`), give that URL to
 the human as is: only a validator of the account it touches, signed in to the
 instance, can answer it. They also find it under "Waiting for you".
 
-A request opened before a mission lost its owner can be answered only until
+A request opened before a mission was orphaned can be answered only until
 it expires. After that, your next refused call opens a new one: hand the new
 URL to the human.
 
@@ -240,7 +240,7 @@ Rules of a draft (the field names are the protocol's):
   name no resource: creating a repository, listing across labels);
 - a draft never carries a permission, a limit, a gate or a trust level: those
   are the labels' rights. If no label allows what the task needs, say so to
-  the human; its owners change the label, not the mission;
+  the human; the account's users change the label, not the mission;
 - ask for the least that does the job. A narrow proposal is accepted faster.
 
 ## 7. Preparing missions: the Vaubaan account
@@ -289,7 +289,7 @@ What these tools change and what they do not:
   (`vaubaan-account-not-allowed`), and your own mission is never rotated nor
   stopped through its own key (`self-not-allowed`);
 - these tools can **never** answer a request (more room after a limit, a yes
-  before an action), change a label or its rights, reset a count, connect an account, share one or disconnect it, or call a
+  before an action), change a label or its rights, reset a count, connect an account, add a user to one or disconnect it, or call a
   tool of another service. These stay with the human, in the web interface;
 - so holding a Vaubaan account is not a way around a refusal of §5: hand the
   URL to the human. Creating yourself a wider mission to get past a refusal is

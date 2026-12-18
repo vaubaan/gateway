@@ -51,7 +51,7 @@ describe('a Gmail account connected by OAuth in an earlier build', () => {
     const alice = await h.actor('alice@example.com');
     const existing = await h.store.accounts.create({
       service: 'gmail',
-      owner: { kind: 'user', id: alice.user.id },
+      firstUserId: alice.user.id,
       displayName: 'alice@example.com',
       credential: serializeSecret({
         kind: 'oauth2',
@@ -73,7 +73,7 @@ describe('a Gmail account connected by OAuth in an earlier build', () => {
 
     // Discovery records the reason without calling the plugin.
     const reason =
-      'this account was connected a way Gmail no longer offers on this gateway (oauth2); its owner reconnects it from Accounts.';
+      'this account was connected a way Gmail no longer offers on this gateway (oauth2); a user reconnects it from Accounts.';
     expect(await h.service.discover(alice, existing.id)).toMatchObject({
       ok: false,
       error: reason,

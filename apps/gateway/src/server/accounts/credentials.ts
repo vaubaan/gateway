@@ -170,8 +170,7 @@ export class CredentialBroker {
   /**
    * The credential of an account that serves calls, refreshed first when it
    * is an `oauth2` token about to expire. An account serves while it is
-   * `active` or `unowned` (spec §2.3: an unowned account's missions keep
-   * running); `isUnavailableAccountStatus` of gateway-core is the one rule.
+   * `active`; `isUnavailableAccountStatus` of gateway-core is the one rule.
    * Throws `AccountUnavailableError` for an `expired`, `revoked` or missing
    * account, `UpstreamAuthError` when the refresh is rejected (an `active`
    * account is then `expired`).
@@ -335,7 +334,7 @@ export class CredentialBroker {
   contextOf(resolved: ResolvedCredential, signal: AbortSignal): AccountContext {
     return {
       credential: resolved.credential,
-      // Read with the account at this call: an owner's change applies from the next one.
+      // Read with the account at this call: a user's change applies from the next one.
       settings: resolved.account.settings,
       fetch: this.deps.fetch,
       signal,
@@ -416,7 +415,7 @@ export class CredentialBroker {
         marked_expired: expired,
         failure: serviceFailureReason(err),
       });
-      // Only the call that made the transition tells the owners: once, after the write.
+      // Only the call that made the transition tells the users: once, after the write.
       if (expired) this.deps.notifications?.accountNeedsReconnecting(accountId);
       throw new UpstreamAuthError(
         `${plugin.displayName} rejected the credential of this account and it could not be refreshed: ${errorMessage(err)}`,

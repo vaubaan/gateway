@@ -3,7 +3,6 @@
  * the API read (`service.ts` re-exports every one). Types only.
  */
 import type { SelfResource } from '../config';
-import type { GroupNames } from '../groups/group-names';
 import type { CredentialKind } from '@vaubaan/shared';
 import type {
   AccountSetting,
@@ -26,7 +25,7 @@ import type { CeilingCheck } from '../limits';
 import type { Logger } from '../logging';
 import type { Store } from '../store';
 import type { Clock } from '../store/clock';
-import type { AccountRecord, AccountResourceRecord, GroupRecord, UserRecord } from '../store/types';
+import type { AccountRecord, AccountResourceRecord, UserRecord } from '../store/types';
 import type { CredentialBroker } from './credentials';
 import type { OAuth2Clients } from './oauth2-clients';
 import type { OAuthBrokers } from './oauth-broker';
@@ -35,13 +34,12 @@ import type { PendingConnectStore } from './pending';
 import type { NotificationEvents } from '../notifications/events';
 
 /**
- * The human behind a request, with their *current* groups (never a snapshot):
- * what an act on an account is checked against. Not a `Subject` (authority),
- * which is trusted by id only and reads nothing else from the caller.
+ * The human behind a request: what an act on an account is checked against, as one of its
+ * users or not (no group gives anything, spec §2.2). Not a `Subject` (authority), which is
+ * trusted by id only and reads nothing else from the caller.
  */
 export interface Actor {
   readonly user: UserRecord;
-  readonly groups: readonly GroupRecord[];
 }
 
 /**
@@ -225,7 +223,7 @@ export interface AccountView {
   readonly credential_kind: StoredCredentialKind | null;
   /**
    * The account was made a way its plugin no longer declares (`isRetiredWay`):
-   * it runs nothing until its owner reconnects it.
+   * it runs nothing until a user reconnects it.
    */
   readonly way_retired: boolean;
   /**
@@ -263,7 +261,8 @@ export interface AccountView {
    * them all, `null` when the service could not say.
    */
   readonly token_lacks: readonly TokenPermission[] | null;
-  readonly owner_label: string;
+  /** The account's users, active or not, in the order they were added (spec §4.2). */
+  readonly users: readonly AccountUserView[];
   /** `ssh-key`: the line to append to `authorized_keys`. */
   readonly public_key: string | null;
   /** Non-secret values the user entered (team id, host, user…), of the fields the key form still asks for. */
@@ -278,7 +277,7 @@ export interface AccountView {
 
 /** One setting of the account as its page shows it: the declaration and the current value. */
 export interface AccountSettingView extends AccountSetting {
-  /** The owner's value; `''` when left empty (the plugin's `default` applies). */
+  /** A user's value; `''` when left empty (the plugin's `default` applies). */
   readonly value: string;
 }
 
@@ -335,21 +334,26 @@ export type DiscoveryPolicy =
   /** Not attempted: the public key is not installed yet (ssh-key). */
   | 'deferred';
 
-/** Who the operator hands an ownerless account to: a user by email, or a group. */
-export type NewOwner =
-  | { readonly kind: 'user'; readonly email: string }
-  | { readonly kind: 'group'; readonly groupId: string };
+/** One user of an account, as its page lists them. */
+export interface AccountUserView {
+  readonly user_id: string;
+  readonly email: string;
+  readonly added_at: string;
+  /** False for a deactivated user: they count as no user until reactivated. */
+  readonly active: boolean;
+}
 
 export interface AccountServiceDeps {
-  /**
-   * An owner of the account (`AccountValidators.isOwner`): its owner, a member of its owning
-   * group, or a co-owner through an active share. Who reads and edits the account's page.
-   */
-  readonly isOwner: (actor: Actor, account: AccountRecord) => Promise<boolean>;
   /** The repositories the service reads and writes; never the raw handle. */
   readonly store: Pick<
     Store,
-    'accounts' | 'users' | 'groups' | 'missions' | 'labels' | 'accountSorting' | 'resourceHolds'
+    | 'accounts'
+    | 'accountUsers'
+    | 'users'
+    | 'missions'
+    | 'labels'
+    | 'accountSorting'
+    | 'resourceHolds'
   >;
   /** The instance's own resources: never held by a rule's choice (`resource-holds.ts`). */
   readonly selfResources: readonly SelfResource[];
@@ -376,8 +380,6 @@ export interface AccountServiceDeps {
    * reconnection. Absent: no ceiling.
    */
   readonly ceilings?: CeilingCheck;
-  /** How an owner group is named to a person (`root.groupNames`). */
-  readonly groupNames: Pick<GroupNames, 'text'>;
   /**
    * Services whose plugin this start could not load, with why (`compose/outgrown-plugins.ts`):
    * their accounts are shown as not served. Absent: none.

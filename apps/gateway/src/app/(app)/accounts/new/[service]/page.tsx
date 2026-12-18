@@ -221,21 +221,13 @@ export default async function ConnectOneAccountPage({
       if (isConnectError(err)) notFound();
       throw err;
     }
-    // Reconnecting is the holder's alone (`requireAccountHolder`): a co-owner through a share
-    // opens the account's page, never this form.
-    if (
-      reconnect.account.service !== service.id ||
-      !accounts.isAccountHolder(actor, reconnect.account)
-    ) {
-      notFound();
-    }
+    // Any user reconnects it (`get` above already refused anyone else): the key is the account's.
+    if (reconnect.account.service !== service.id) notFound();
   }
   const returnTo = firstParam(query.return_to);
   const redirectFlow = service.redirects;
   // The form is the last step after the guide's one or two.
   const pasteStep = service.guide && service.guide.permissions.length > 0 ? 3 : 2;
-  // The server refuses to reconnect an account without owner (`account-unowned`).
-  const unowned = reconnect?.account.status === 'unowned';
   const name = service.displayName;
   const back = reconnect ? accountPath(reconnect.account.id) : ROUTES.accounts;
   const values = { ...reconnect?.fields, ...typed?.values };
@@ -286,12 +278,7 @@ export default async function ConnectOneAccountPage({
       />
       <NoticeBanner notice={notice} />
 
-      {unowned ? (
-        <Callout tone="warn" title="This account has no owner">
-          It cannot be reconnected until an administrator names a new owner. The missions that use
-          it keep running meanwhile.
-        </Callout>
-      ) : service.unavailable !== null ? (
+      {service.unavailable !== null ? (
         <Callout tone="warn" title="Not configured on this gateway">
           {service.unavailable}
         </Callout>
@@ -402,8 +389,8 @@ export default async function ConnectOneAccountPage({
       {!reconnect && service.kind !== 'host' && (
         <Section title="After connecting">
           <Hint>
-            You own it. Share it with a colleague from the account page; a mission can use it right
-            away. What an agent can do on {name}, permission by permission, is in the{' '}
+            You are its user. Add a colleague as a user from the account page; a mission can use it
+            right away. What an agent can do on {name}, permission by permission, is in the{' '}
             <Link href={servicePath(service.id)}>{name} reference</Link>.
           </Hint>
         </Section>

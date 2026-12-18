@@ -113,7 +113,7 @@ export function isTransportFailure(err: unknown): boolean {
 export const DISCOVERY_TIMEOUT_MS = 30_000;
 
 /** What the discovery reads of the account service: ownership and the clock. */
-export type AccountDiscoveryHost = Pick<AccountService, 'requireOwner' | 'isOwner' | 'nowIso'>;
+export type AccountDiscoveryHost = Pick<AccountService, 'requireUser' | 'isUser' | 'nowIso'>;
 
 export class AccountDiscovery {
   constructor(
@@ -145,20 +145,20 @@ export class AccountDiscovery {
           namedByService(plugin.displayName, serviceFailureReason(err, secret)),
         );
       }
-      // Recorded on the account, which other owners read: the status only.
+      // Recorded on the account, which other users read: the status only.
       return { resources: null, error: serviceFailureReason(err) };
     }
   }
 
   /**
-   * The owner's "refresh discovery". On a rejected credential the broker
+   * A user's "refresh discovery". On a rejected credential the broker
    * refreshes once; a second rejection leaves the account `expired`. A
    * `CredentialRefusal` is recorded as it is, with no refresh. The
    * outcome is recorded on the account and returned, never thrown: a
    * failed discovery leaves the known resources as they were.
    */
   async discover(actor: Actor, accountId: string): Promise<DiscoveryRecord> {
-    const account = await this.host.requireOwner(actor, accountId);
+    const account = await this.host.requireUser(actor, accountId);
     if (account.status === 'revoked') throw new ConnectError('account-revoked');
     const record = await this.rediscover(account, null, { actorId: actor.user.id });
     // After a key's scope changed at the service: what it may do now.
@@ -170,7 +170,7 @@ export class AccountDiscovery {
   /**
    * "Check now" on a mission card: runs the discovery of one account of the mission; what
    * the mission reaches follows at its next call, its labels resolved then. The
-   * mission's creator, or an owner of the account, may ask; anyone else, a mission
+   * mission's creator, or a user of the account, may ask; anyone else, a mission
    * without that account, or a missing one reads `not-found`. Rate-limited per user
    * (`CHECK_NOW_RATE_LIMIT`); audited as a `resources-discovered` entry, cause `check-now`.
    */
@@ -185,7 +185,7 @@ export class AccountDiscovery {
       !mission ||
       !account ||
       !mission.accounts.some((c) => c.accountId === accountId) ||
-      (mission.creatorUserId !== actor.user.id && !(await this.host.isOwner(actor, account)))
+      (mission.creatorUserId !== actor.user.id && !(await this.host.isUser(actor, account)))
     ) {
       throw new ConnectError('not-found');
     }
@@ -207,7 +207,7 @@ export class AccountDiscovery {
   /**
    * A refresh the gateway runs on its own (`AccountRefresher`): hourly, or because a page
    * showed the account stale. The same discovery as "Refresh" — a rejected key turns the
-   * account `expired` and tells its owners, new resources follow the plugin's hidden
+   * account `expired` and tells its users, new resources follow the plugin's hidden
    * marks and the labels their patterns give, missing ones go stale — then the key's check again.
    * Audited (`resources-discovered`, actor `DISCOVERY_ACTOR_ID`, `cause` scheduled or
    * on-open) only when something changed: a no-op refresh leaves no entry. `null` when
@@ -329,7 +329,7 @@ export class AccountDiscovery {
   /**
    * The gateway's own discovery after a call that created a resource of the
    * account (ADR created-resources-join-the-mission): the same merge as
-   * the owner's "Refresh", run by `DiscoveryAfterCall` off the request path.
+   * a user's "Refresh", run by `DiscoveryAfterCall` off the request path.
    * Nothing is audited here: the scheduler may look again (a service that
    * lists a new resource a moment late) and audits the outcome once, through
    * `auditDiscoveryAfterCall`. `null` when the account no longer serves
@@ -394,7 +394,7 @@ export class AccountDiscovery {
     sinks: DiscoverySinks,
   ): Promise<DiscoveryRecord> {
     // An account made a way the plugin no longer declares: its stored secret is not
-    // what the plugin reads, so the plugin is not called; the owner reconnects it.
+    // what the plugin reads, so the plugin is not called; a user reconnects it.
     const retired = this.retiredWayOf(account);
     if (retired !== null) {
       this.deps.logger.warn(
@@ -526,7 +526,7 @@ export class AccountDiscovery {
 
   /**
    * A discovery after the first: the outcome, never the resource list. `cause`
-   * says who ran it — the owner's "Refresh" (`by-owner`, the actor is the
+   * says who ran it — a user's "Refresh" (`by-owner`, the actor is the
    * owner), or the gateway after a creating call (`after-a-call`, the actor is
    * the human behind the call's key).
    */

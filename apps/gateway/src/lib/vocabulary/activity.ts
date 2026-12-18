@@ -88,7 +88,7 @@ export const EXPIRY_WORDS = {
   extend: 'Edit the mission',
   reconnect: 'Reconnect',
   openMission: 'Open the mission',
-  ownerFixes: 'its owner reconnects it',
+  ownerFixes: 'a user reconnects it',
 } as const;
 
 export const ACTIVITY_WORDS = {
@@ -125,7 +125,7 @@ export const ACTIVITY_WORDS = {
   unlabelled: 'Calls without a label',
   argumentsNeverStored: 'never stored',
   fingerprintHidden:
-    'never stored · their fingerprint is shown to the creator of the mission and to the owners of the account only',
+    'never stored · their fingerprint is shown to the creator of the mission and to the users of the account only',
 } as const;
 
 /** "kept 90 days" — the lede of the record names its retention. */
@@ -193,6 +193,8 @@ export const ACT_WORDS = {
   'account-renamed': 'renamed an account',
   'share-created': 'gave access',
   'share-revoked': 'removed an access',
+  'account-user-added': 'added a user to an account',
+  'account-user-removed': 'removed a user from an account',
   'mission-issued': 'created a mission',
   'mission-rotated': 'replaced a key',
   'mission-revoked': 'stopped a mission',
@@ -201,7 +203,7 @@ export const ACT_WORDS = {
   'mission-token-issued': 'generated a key',
   'mission-token-revoked': 'revoked a key',
   'mission-closed': 'closed a mission',
-  'mission-orphaned': 'left a mission without an owner',
+  'mission-orphaned': 'left a mission without access',
   'mission-restored': 'brought a mission back',
   'mission-account-lost': 'took an account out of a mission',
   'mission-account-restored': 'gave an account back to a mission',

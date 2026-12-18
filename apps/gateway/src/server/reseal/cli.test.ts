@@ -60,7 +60,7 @@ async function seededDeps(loaded: LoadedConfig): Promise<{ deps: ResealDeps; sto
   for (const credential of ['one', 'two']) {
     await store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: user.id },
+      firstUserId: user.id,
       displayName: credential,
       credential,
     });

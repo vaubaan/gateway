@@ -20,7 +20,7 @@
  *
  * The mission reaches the live resources of the labels it picks: a stale one, or one of
  * the instance's own hosting, is left out; a hidden one stays. Root reaches no resource, and
- * grants what its rights grant, nothing until an owner opens it.
+ * grants what its rights grant, nothing until a user opens it.
  * Each right's quota restarts with its own period, counted from the mission's anchor.
  */
 import type { MissionHolding } from '@vaubaan/gateway-core';

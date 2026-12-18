@@ -6,7 +6,7 @@
  *
  * Each line is read from the service that owns the fact: sign-in from the
  * identity-provider settings, the
- * accounts without owner from `AccountService.listOwnerless`, the apps that
+ * accounts without user from `AccountService.listWithoutUser`, the apps that
  * wait from the client registry, telemetry from its overview, the name from
  * `InstanceNameService`. Nothing is decided here.
  *
@@ -55,7 +55,8 @@ import {
   TERMS,
 } from '@/lib/vocabulary';
 import { isOperator, setUpElsewhere, type SignInProviderView } from '@/server/auth';
-import { OWNERLESS_ACCOUNTS_PAGE } from '@/server/accounts';
+import { WITHOUT_USER_ACCOUNTS_PAGE } from '@/server/accounts';
+import { WithoutUserAccounts } from '@/components/accounts/WithoutUserAccounts';
 import {
   DEFAULT_SESSION_LIFETIME_HOURS,
   INSTANCE_NAME_MAX_LENGTH,
@@ -204,7 +205,7 @@ export default async function SetupPage({ searchParams }: Props) {
     signInProviders,
     rule,
     bootstrap,
-    ownerless,
+    withoutUser,
     telemetry,
     users,
     identity,
@@ -215,7 +216,7 @@ export default async function SetupPage({ searchParams }: Props) {
     root.auth.signInProviders.views(),
     root.auth.administrators.current(),
     root.auth.bootstrap.state(),
-    root.accounts.service.listOwnerless(),
+    root.accounts.service.listWithoutUser(),
     root.telemetry.overview(),
     root.users.service.list(),
     root.instance.name.identity(),
@@ -349,15 +350,15 @@ export default async function SetupPage({ searchParams }: Props) {
           },
         ]
       : []),
-    ...(ownerless.length > 0
+    ...(withoutUser.length > 0
       ? [
           {
-            key: 'ownerless',
+            key: 'without-user',
             counted: false,
             state: 'todo' as const,
-            title: SETTINGS_PAGES.ownerless.title,
-            description: `${count(ownerless.length, TERMS.account)} ${ownerless.length === 1 ? 'has' : 'have'} no owner left: nobody can reconnect ${ownerless.length === 1 ? 'it' : 'them'} or share ${ownerless.length === 1 ? 'it' : 'them'}.`,
-            action: { label: SETTINGS_ACTIONS.nameOwner, href: OWNERLESS_ACCOUNTS_PAGE },
+            title: SETTINGS_PAGES.withoutUser.title,
+            description: `${count(withoutUser.length, TERMS.account)} ${withoutUser.length === 1 ? 'has' : 'have'} no user left: every call through ${withoutUser.length === 1 ? 'it' : 'them'} is refused.`,
+            action: { label: SETTINGS_ACTIONS.giveUser, href: WITHOUT_USER_ACCOUNTS_PAGE },
           },
         ]
       : []),
@@ -421,6 +422,8 @@ export default async function SetupPage({ searchParams }: Props) {
           ))}
         </Rows>
       </Section>
+
+      <WithoutUserAccounts accounts={withoutUser} />
 
       {handover && (
         <Section
@@ -539,7 +542,7 @@ export default async function SetupPage({ searchParams }: Props) {
             {
               term: 'Can',
               value:
-                'Configure this gateway, read the whole activity, deactivate a person, and name a new owner for an account whose owners left. Cannot read a key, use an account, or answer someone else’s requests.',
+                'Configure this gateway, read the whole activity, deactivate a person, and give a user to an account whose users all left. Cannot read a key, use an account, or answer someone else’s requests.',
             },
             {
               term: 'Install token',

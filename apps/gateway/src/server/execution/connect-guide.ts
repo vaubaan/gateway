@@ -164,7 +164,7 @@ export function createConnectGuideTool(deps: {
         return result(
           {
             error: 'not-connected-by-key',
-            message: `${plugin.displayName} does not connect by a key: its owner connects it in the interface (Accounts → Connect a service).`,
+            message: `${plugin.displayName} does not connect by a key: a user connects it in the interface (Accounts → Connect a service).`,
           },
           true,
         );

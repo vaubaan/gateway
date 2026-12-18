@@ -154,7 +154,7 @@ export type RevokeResult =
     }
   | { readonly ok: false; readonly reason: 'not-found' };
 
-/** An orphaned mission as an owner of one of its accounts reads it. */
+/** An orphaned mission as a user of one of its accounts reads it. */
 export interface OrphanedOnAccount {
   readonly id: string;
   readonly name: string;
@@ -164,8 +164,8 @@ export interface OrphanedOnAccount {
 }
 
 /**
- * A mission as an owner of one of its accounts reads it on the page of that
- * account ("Missions using this account"). An owner already reads the audit
+ * A mission as a user of one of its accounts reads it on the page of that
+ * account ("Missions using this account"). A user already reads the audit
  * entries of their account, mission names included (spec §8); this is the same
  * disclosure as a list. Nothing of another account of the mission is in it.
  */
@@ -306,7 +306,7 @@ export interface MissionAccess extends InspectedMission {
 
 /**
  * An account of a mission that no longer serves it (ADR
- * orphaned-missions-and-ownerless-connections, amendment 2026-10-21): the mission
+ * orphaned-missions-are-derived-and-lost-per-account, amendment 2026-10-21): the mission
  * keeps serving through its other accounts, and nothing is ever added back in
  * its place.
  */
@@ -369,9 +369,9 @@ export interface MissionDetailLabel {
   readonly builtin: 'root' | null;
   /** What the rules put in it now, live resources only. */
   readonly resources: readonly IssuanceResource[];
-  /** Its rights, read now; changed by the account's owners, never on the mission. */
+  /** Its rights, read now; changed by the account's users, never on the mission. */
   readonly rights: readonly MissionDetailRisk[];
-  /** The same rights per macro-action: the trust level its owners gave each, or none. */
+  /** The same rights per macro-action: the trust level its users gave each, or none. */
   readonly actions: readonly LabelActionLine[];
 }
 

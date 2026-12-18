@@ -5,7 +5,7 @@
  * later"). For an account whose granted level sits under its one top, with that top known
  * (a GitHub account is one repository, its items its branches): its own top row and every
  * item no longer found go (`MissionsRepo.cleanGoneItems`). Migration 0050's rule, widened
- * by the owner's decision, for the accounts whose top was not known when it ran (connected
+ * by a user's decision, for the accounts whose top was not known when it ran (connected
  * before 2026-11-16, reconnected naming their repository) and the branches deleted since.
  *
  * Run at every start (`runAll`) and after each connection and reconnection

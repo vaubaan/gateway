@@ -60,7 +60,7 @@ function riskOf(entry: RiskEntry, service: string, riskId: RiskId): CatalogRisk 
  */
 export function enumerateCatalog(catalog: RiskCatalog): CatalogRisk[] {
   return catalog.risks.flatMap((entry) => {
-    // Qualified by an owner's label (Gmail's correspondents) and read on no account: one
+    // Qualified by a user's label (Gmail's correspondents) and read on no account: one
     // row under its base id, which no authority holds and no mission line names.
     if (typeof entry.qualified_by === 'string' && (entry.acceptable_in_envs ?? []).length === 0) {
       return [{ ...riskOf(entry, catalog.service, entry.id), env: null }];
@@ -80,7 +80,7 @@ export interface HeldLabel {
 
 /**
  * Can this id ever be touched with these resources? An unqualified id always can, and so
- * can one qualified by an owner's label of a level that qualifies risks. A
+ * can one qualified by a user's label of a level that qualifies risks. A
  * qualified id (`vercel[prod].deploy`) can when the holding holds the service label it
  * names, or holds no label read on the path while the plugin reads one there (the call
  * names it), or when one item reached carries it (risk model §4.4: only a service label
@@ -93,7 +93,7 @@ export function isResolvable(
   held: HeldLabel | null = null,
 ): boolean {
   if (risk.env === null) return true;
-  // An owner's label at a level that qualifies risks (Gmail's correspondents): the call names it.
+  // A user's label at a level that qualifies risks (Gmail's correspondents): the call names it.
   if (risk.qualified_by !== undefined) return true;
   if (held?.on_path === true) return held.name === risk.env;
   if (account.label_on_call) return true;

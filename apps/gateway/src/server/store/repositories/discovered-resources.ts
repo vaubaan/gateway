@@ -46,7 +46,7 @@ export function createDiscoveryWrites(
        metadata_json, first_seen_at, hidden)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  // The plugin's hidden hint, on a row whose owner never hid nor showed it (migration 0034).
+  // The plugin's hidden hint, on a row whose users never hid nor showed it (migration 0034).
   const hintHidden = db.prepare<[number, string]>(
     'UPDATE account_resources SET hidden = ? WHERE id = ? AND hidden_edited = 0',
   );
@@ -70,7 +70,7 @@ export function createDiscoveryWrites(
 
   /**
    * One discovered ref merged into the account's rows (`syncDiscoveredResources`,
-   * `upsertDiscoveredResources`): inserted, or refreshed with the owner's edits kept.
+   * `upsertDiscoveredResources`): inserted, or refreshed with a user's edits kept.
    * `keepMetadata` merges the new service facts over the ones the row has instead of
    * replacing them (a creating call knows fewer facts than a discovery). Inside the
    * caller's transaction. The id of the row when it was inserted (first sight), else `null`.

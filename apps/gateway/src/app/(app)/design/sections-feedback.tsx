@@ -192,13 +192,13 @@ export function StateSections() {
               </Callout>
               <Callout
                 tone="warn"
-                title="This account needs an owner"
-                action={<Button size="sm">Name an owner</Button>}
+                title="This account needs a user"
+                action={<Button size="sm">Name a user</Button>}
               >
                 Its missions keep running, but nobody can share or reconnect it.
               </Callout>
               <Callout tone="bad" title="Needs reconnecting">
-                Bob’s Stripe credential expired at 10:10; only an owner can reconnect it.
+                Bob’s Stripe credential expired at 10:10; only a user can reconnect it.
               </Callout>
               <Callout tone="ok">Connected. A mission can use it right away.</Callout>
             </Pile>

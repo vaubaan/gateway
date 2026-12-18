@@ -51,14 +51,13 @@ import {
 } from './audit-sql.ts';
 import type { EventScope } from './mission-logs.ts';
 import { InvariantError } from '../errors.ts';
-import type { Iso, Principal, RiskId } from '../types.ts';
+import type { Iso, RiskId } from '../types.ts';
 import {
   DEFAULT_LIST_LIMIT,
   MS_PER_DAY,
   parseEnum,
   parseJson,
   placeholders,
-  principalPredicate,
   requireColumn,
   requireRow,
   type RepoContext,
@@ -120,8 +119,8 @@ export interface AuditScope {
    * them, their requests): a removed member reads none of them, past ones included.
    */
   readonly missionMemberUserId: string | null;
-  /** Entries about the accounts these principals own (calls through them, acts on them). */
-  readonly accountOwners: readonly Principal[];
+  /** Entries about the accounts this user is a user of now (calls through them, acts on them). */
+  readonly accountUserId: string | null;
   /** Every administrative entry, whatever its object. */
   readonly allAdmin: boolean;
   /** Every call entry, whatever its mission and its account (an operator). */
@@ -354,24 +353,21 @@ interface CallTotalsDbRow {
 }
 
 const REQUESTS_OF_MISSION = 'SELECT id FROM requests WHERE mission_id';
-const SHARES_OF_ACCOUNT = 'SELECT id FROM shares WHERE account_id';
 
 /**
  * The visibility rule, as one predicate over `audit` (spec §4.2 "Audit", §8;
  * docs/spec/vaubaan-gateway.md). An entry is in the scope when:
  *
  *   call   — the scope holds every call, or its mission is one the viewer created
- *            or is a current member of, or its account is one they own;
+ *            or is a current member of, or its account is one they are a user of;
  *   admin  — the scope holds every administrative entry, or its object is such a
- *            mission, a request of such a mission, an account they own, a share
- *            of such an account.
+ *            mission, a request of such a mission, or an account they are a user of.
  *
  * A dimension the scope does not hold is an always-false piece, never a placeholder
  * value that happens to match nothing. Each piece carries its own values, so adding
  * a dimension cannot shift the placeholders of another.
  */
 function scopePredicate(scope: AuditScope): SqlPiece {
-  const owners = principalPredicate(scope.accountOwners, 'owner_user_id', 'owner_group_id');
   const created: SqlPiece =
     scope.missionCreatorUserId === null
       ? { sql: 'SELECT id FROM missions WHERE 1 = 0', params: [] }
@@ -387,17 +383,16 @@ function scopePredicate(scope: AuditScope): SqlPiece {
           sql: 'SELECT mission_id FROM mission_members WHERE user_id = ? AND removed_at IS NULL',
           params: [scope.missionMemberUserId],
         };
-  const ownAccounts: SqlPiece = {
-    sql: `SELECT id FROM accounts WHERE ${owners.sql}`,
-    params: owners.params,
-  };
+  const ownAccounts: SqlPiece =
+    scope.accountUserId === null
+      ? { sql: 'SELECT account_id FROM account_users WHERE 1 = 0', params: [] }
+      : {
+          sql: 'SELECT account_id FROM account_users WHERE user_id = ?',
+          params: [scope.accountUserId],
+        };
   const requestsOf = (missions: SqlPiece): SqlPiece => ({
     sql: `${REQUESTS_OF_MISSION} IN (${missions.sql})`,
     params: missions.params,
-  });
-  const sharesOf = (accounts: SqlPiece): SqlPiece => ({
-    sql: `${SHARES_OF_ACCOUNT} IN (${accounts.sql})`,
-    params: accounts.params,
   });
   const about = (type: string, ids: SqlPiece): SqlPiece => {
     const inIds = inSet('object_id', ids);
@@ -417,7 +412,6 @@ function scopePredicate(scope: AuditScope): SqlPiece {
     about('request', requestsOf(created)),
     about('request', requestsOf(memberOf)),
     about('account', ownAccounts),
-    about('share', sharesOf(ownAccounts)),
   ]);
   return {
     sql: `((kind = 'call' AND ${calls.sql}) OR (kind = 'admin' AND ${admin.sql}))`,

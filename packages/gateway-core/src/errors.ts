@@ -30,7 +30,7 @@ import {
   type RiskId,
   type Slice,
 } from '@vaubaan/shared';
-import type { BearerKind, AccountOwner, Door } from './types.ts';
+import type { BearerKind, Door } from './types.ts';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Refusal shapes — one per code
@@ -129,9 +129,8 @@ export interface RateLimitedRefusal extends RefusalBase<'rate-limited'> {
   readonly holding?: string;
 }
 
-/** Statuses that make an account unusable. An `unowned` account (its
- *  owning group emptied) keeps serving its missions until someone reconnects
- *  or revokes it (spec §2). */
+/** Stored statuses that make an account unusable. An account with no active user left is
+ *  unusable too, a state derived from its users, never stored (spec §2.3). */
 export const UNAVAILABLE_ACCOUNT_STATUSES = [
   'expired',
   'revoked',
@@ -146,9 +145,10 @@ export function isUnavailableAccountStatus(
 
 export interface AccountUnavailableRefusal extends RefusalBase<'account-unavailable'> {
   readonly account: { readonly id: string; readonly name: string };
-  readonly status: UnavailableAccountStatus;
-  /** Who can reconnect: the owner (user email or group name). */
-  readonly owner: Pick<AccountOwner, 'kind' | 'display'>;
+  /** `without-user`: no active user is left on it; an administrator gives it one. */
+  readonly status: UnavailableAccountStatus | 'without-user';
+  /** Who can reconnect it: its active users' emails; empty when it is without user. */
+  readonly users: readonly string[];
 }
 
 export interface AccountRevokedRefusal extends RefusalBase<'account-revoked'> {
@@ -387,19 +387,19 @@ export const refuse = {
 
   accountUnavailable(input: {
     account: { id: string; name: string };
-    status: UnavailableAccountStatus;
-    owner: Pick<AccountOwner, 'kind' | 'display'>;
+    status: UnavailableAccountStatus | 'without-user';
+    users: readonly string[];
   }): AccountUnavailableRefusal {
-    const who =
-      input.owner.kind === 'group'
-        ? `a member of group '${input.owner.display}'`
-        : `its owner ${input.owner.display}`;
+    const hint =
+      input.status === 'without-user'
+        ? `Account '${input.account.name}' has no user left; every call through it fails until an administrator of this gateway gives it one. Nothing you can do from here fixes it.`
+        : `Account '${input.account.name}' is ${input.status}; every call through it fails until one of its users (${input.users.join(', ')}) reconnects it. Contact them; nothing you can do from here fixes it.`;
     return {
       code: 'account-unavailable',
       account: { id: input.account.id, name: input.account.name },
       status: input.status,
-      owner: { kind: input.owner.kind, display: input.owner.display },
-      hint: `Account '${input.account.name}' is ${input.status}; every call through it fails until ${who} reconnects it. Contact them; nothing you can do from here fixes it.`,
+      users: [...input.users],
+      hint,
     };
   },
 

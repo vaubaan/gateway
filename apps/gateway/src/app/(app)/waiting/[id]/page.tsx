@@ -6,7 +6,7 @@
  * Reached from the inbox, from the home, or from the forwarded URL `/r/<id>`
  * once its gate has let a validator through. A request that is not open any
  * more shows what became of it. Anyone else reads one sentence and nothing
- * about the request; an owner of the account the others narrowed out also
+ * about the request; a user of the account the others narrowed out also
  * reads who answered it.
  */
 import { NeedsUser } from '@/components/auth/NeedsUser';

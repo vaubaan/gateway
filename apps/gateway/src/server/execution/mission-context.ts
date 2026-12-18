@@ -7,13 +7,13 @@
  * reaches and what it may do there are read at this call from the account's sorting
  * (`labelHoldingsOf`, `label-holdings.ts`), the reading the mission page and the bootstrap
  * kit share: a resource the rules move into a picked label is reached, one moved out no
- * longer is, and a right an owner changes applies from this call (risk model §4.7).
+ * longer is, and a right a user changes applies from this call (risk model §4.7).
  *
  * A *stale* resource (the last discovery no longer returned it) is
  * left out of `resources`: the mission may not touch it any more, and the
  * resource stage refuses a call that cites it with `resource-not-in-mission`.
  * A *hidden* one in a picked label stays: hiding is a listing preference of
- * the owner, not a withdrawal.
+ * a user, not a withdrawal.
  *
  * A *self* resource (one of the instance's own hosting, `config.selfResources`,
  * SEC 2026-10-15 H1) is left out too, whatever the mission stored: a policy
@@ -35,7 +35,6 @@
  */
 import type {
   AuthenticatedToken,
-  AccountOwner,
   MissionAccount,
   MissionContext,
   MissionResource,
@@ -48,7 +47,7 @@ import { periodOf } from '../budget';
 import { isSelfResource, type SelfResource } from '../config';
 import {
   accountCredentialKind,
-  accountOwnerOf,
+  activeUserEmailsOf,
   accountPublicFields,
   accountSummaryOf,
 } from '../accounts/mapping';
@@ -65,7 +64,7 @@ import type {
 
 export type MissionContextStore = Pick<
   Store,
-  'accounts' | 'labels' | 'accountSorting' | 'users' | 'groups' | 'missionLogs'
+  'accounts' | 'accountUsers' | 'labels' | 'accountSorting' | 'users' | 'missionLogs'
 >;
 
 /** The shared `AccountResource` of a stored row — what `classify` and `execute` receive. */
@@ -90,7 +89,7 @@ export function missionResourceOf(
 }
 
 /**
- * The owner's labels at the levels that qualify permissions (Gmail's correspondents),
+ * The account's labels at the levels that qualify permissions (Gmail's correspondents),
  * as the classifier and the executor read them: name, level, globs, identifiers.
  */
 function qualifierLabelsOf(
@@ -109,15 +108,6 @@ function qualifierLabelsOf(
       identifiers: label.identifiers ?? [],
     })),
   };
-}
-
-/** What a refusal shows so a human can be contacted: the user's email or the group's name. */
-async function ownerOf(
-  store: Pick<Store, 'users' | 'groups'>,
-  account: AccountRecord,
-): Promise<AccountOwner> {
-  const { kind, id, name } = await accountOwnerOf(store, account);
-  return { kind, id, display: name ?? `a ${kind} that no longer exists` };
 }
 
 /** The pipeline's period of a stored mission; the mapping lives in `budget/mapping.ts`. */
@@ -161,11 +151,11 @@ export async function loadMissionContext(
     const loss = lostOn.get(account.id);
     accounts.push({
       ...accountSummaryOf(account),
-      owner: await ownerOf(store, account),
+      users: await activeUserEmailsOf(store, account.id),
       credential_kind: accountCredentialKind(account, null),
       // What the classifier may cite of the account (a Fly organization): never a secret.
       public_fields: accountPublicFields(account),
-      // Read at this call: an owner's change applies from the next one, with no refresh.
+      // Read at this call: a user's change applies from the next one, with no refresh.
       settings: account.settings,
       ...qualifierLabelsOf(labels, qualifyingLevelsOf(pathsOf(account.service))),
       // Any resource it reaches, selected or not, stale or not: the credential still reaches it.

@@ -31,7 +31,7 @@ import type { MissionService } from '../missions/mission-service';
 
 /** What a validator's yes to a permission request does, and what it leaves alone (spec §3.3 bis). */
 export const PERMISSION_NOTE =
-  'A yes lets this one call run once, exactly as sent, for the agent that asked. The label is unchanged: to allow this action for good, an owner edits the label.';
+  'A yes lets this one call run once, exactly as sent, for the agent that asked. The label is unchanged: to allow this action for good, a user edits the label.';
 
 export const LABEL_NOTE =
   'A yes adds this label to the mission, as its creator could by editing it: the agent then reaches every resource the label holds, with the rights the label carries. The mission’s history shows the change under your name.';
@@ -45,7 +45,7 @@ export const MISSION_LOG_EVENTS_SHOWN = 20;
 /** What the requests read of the validators of an account (spec §3.6). */
 export type RequestValidators = Pick<
   AccountValidators,
-  'isValidator' | 'accountsAnsweredBy' | 'ownersOf' | 'accountsUsableBy'
+  'isValidator' | 'accountsAnsweredBy' | 'usersOf' | 'accountsUsableBy'
 >;
 
 export interface RequestServiceDeps {
@@ -363,7 +363,7 @@ export type RequestView = ClaimView | ApprovalView | PermissionView | LabelView 
 export type ViewResult =
   | { readonly outcome: 'ok'; readonly view: RequestView }
   /**
-   * Not a validator of the request's account, or no such request: one answer. An owner
+   * Not a validator of the request's account, or no such request: one answer. A user
    * of the account also reads who answered it, once someone did; anyone else, `null`.
    */
   | { readonly outcome: 'forbidden'; readonly answered_by: string | null };

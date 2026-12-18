@@ -7,7 +7,7 @@
 import { type AccountStatus, type CredentialKind } from '@vaubaan/shared';
 
 import type { Store } from '../store';
-import type { AccountRecord, Principal } from '../store/types';
+import type { AccountRecord } from '../store/types';
 
 /** The identity of an account as every snake_case view carries it. */
 export interface AccountSummary {
@@ -47,23 +47,20 @@ export function lastDiscoveryError(record: Pick<AccountRecord, 'metadata'>): str
 }
 
 /**
- * The owner of an account with the name a human recognises: the user's
- * email or the group's name. `name` is `null` when the user or the group no
- * longer exists; each caller words that case for its own reader.
+ * The emails of the account's active users, in the order they were added: who a refusal names
+ * so a human can be contacted. Empty when no active user is left (the account is without user).
  */
-export type ResolvedAccountOwner = Principal & { readonly name: string | null };
-
-export async function accountOwnerOf(
-  store: Pick<Store, 'users' | 'groups'>,
-  account: Pick<AccountRecord, 'owner'>,
-): Promise<ResolvedAccountOwner> {
-  const { owner } = account;
-  if (owner.kind === 'group') {
-    const group = await store.groups.getById(owner.id);
-    return { ...owner, name: group?.name ?? null };
+export async function activeUserEmailsOf(
+  store: Pick<Store, 'users' | 'accountUsers'>,
+  accountId: string,
+): Promise<string[]> {
+  const emails: string[] = [];
+  for (const u of await store.accountUsers.usersOf(accountId)) {
+    if (!u.active) continue;
+    const user = await store.users.getById(u.userId);
+    if (user) emails.push(user.email);
   }
-  const user = await store.users.getById(owner.id);
-  return { ...owner, name: user?.email ?? null };
+  return emails;
 }
 
 /**
@@ -102,7 +99,7 @@ export function isRetiredWay(
 
 /** The one sentence a retired way is refused with: by a call, by a discovery. */
 export function retiredWayReason(serviceLabel: string, storedKind: StoredCredentialKind): string {
-  return `this account was connected a way ${serviceLabel} no longer offers on this gateway (${storedKind}); its owner reconnects it from Accounts.`;
+  return `this account was connected a way ${serviceLabel} no longer offers on this gateway (${storedKind}); a user reconnects it from Accounts.`;
 }
 
 /**

@@ -9,7 +9,7 @@
  *   - missions      `MissionService.list` — the ones the person created, and the
  *                   ones shared with them as a member;
  *   - what waits    `RequestService.waiting` — the creator's open requests;
- *   - accounts      `AccountService.listFor` and `ShareService.received`;
+ *   - accounts      `AccountService.listFor`: the accounts the person is a user of;
  *   - counts        the audit's per-holder activity of each of those missions
  *                   (a member reads the mission log of a mission shared with them,
  *                   spec §0 "Mission member").
@@ -27,7 +27,6 @@ import { riskExplainer } from '../../lib/services/reference';
 import { issuerName } from '../../lib/vocabulary';
 import type { RequestService, WaitingItem } from '../requests';
 import { effectiveState } from '../requests/state';
-import type { ShareService } from '../shares';
 import type { Store } from '../store';
 import type { Clock } from '../store/clock';
 import { toIso } from '../store/clock';
@@ -48,7 +47,6 @@ export interface NowDeps {
   readonly missions: Pick<MissionService, 'list'>;
   readonly requests: Pick<RequestService, 'waiting'>;
   readonly accounts: Pick<AccountService, 'listFor'>;
-  readonly shares: Pick<ShareService, 'received'>;
   readonly clock: Clock;
 }
 
@@ -95,14 +93,6 @@ export interface StoppedMission {
   readonly since: Iso8601 | null;
 }
 
-/** An account someone shared with the reader: enough to start a mission on. */
-export interface SharedAccount {
-  readonly account_id: string;
-  readonly name: string;
-  readonly service: string;
-  readonly owner: string;
-}
-
 /** An account of the reader that no plugin serves at this start, and why. */
 export interface NotServedAccount {
   readonly account_id: string;
@@ -136,14 +126,13 @@ export interface NowView {
     readonly stopped: number;
     readonly calls_last_day: number;
     readonly refused_last_hour: number;
-    /** Accounts the reader owns, alone or through a team, that are not disconnected. */
+    /** Accounts the reader is a user of that are not disconnected. */
     readonly accounts: number;
     /** Among them, the ones whose credential must be renewed. */
     readonly accounts_to_reconnect: number;
   };
   /** The reader created no mission yet: the home explains the model and the steps. */
   readonly first_run: boolean;
-  readonly shared_accounts: readonly SharedAccount[];
   /**
    * The reader's accounts no plugin serves at this start, each with why: a plugin the
    * gateway's SDK outgrew and the catalog could not replace, or a refused pin.
@@ -292,18 +281,6 @@ export async function readNow(deps: NowDeps, actor: Actor): Promise<NowView> {
   const owned = (await deps.accounts.listFor(actor)).filter(
     (view) => view.account.status !== 'revoked',
   );
-  const received = await deps.shares.received(actor);
-  // Several shares of one account reach the reader as one: each gives the whole account.
-  const sharedAccounts = new Map<string, SharedAccount>();
-  for (const share of received) {
-    if (share.account.status === 'revoked') continue;
-    sharedAccounts.set(share.account.id, {
-      account_id: share.account.id,
-      name: share.account.displayName,
-      service: share.serviceLabel,
-      owner: share.ownerLabel,
-    });
-  }
 
   const notServed = owned.flatMap((view) =>
     view.plugin_not_served === null
@@ -332,7 +309,6 @@ export async function readNow(deps: NowDeps, actor: Actor): Promise<NowView> {
       accounts_to_reconnect: owned.filter((view) => view.account.status === 'expired').length,
     },
     first_run: !overviews.some((overview) => overview.role === 'creator'),
-    shared_accounts: [...sharedAccounts.values()],
     not_served_accounts: notServed,
     shared_missions: sharedMissions,
   };

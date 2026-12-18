@@ -1,6 +1,6 @@
 /**
  * "Who answers requests" (spec §3.6; intent "Choose who answers the requests on my account"):
- * every owner by default; the owners may tick some of them instead. Posted to
+ * every user by default; the users may tick some of them instead. Posted to
  * `POST /accounts/<id>/validators`, which the service checks and audits. Drawn by
  * `account-view.tsx` for an account that is not disconnected.
  */
@@ -9,11 +9,11 @@ import { ACCOUNT_ACTIONS } from '@/lib/vocabulary';
 
 import styles from '../accounts.styles';
 
-/** The owners of the account, by name, and who of them answers its requests now. */
+/** The active users of the account, by name, and who of them answers its requests now. */
 export interface ValidatorsChoice {
-  readonly owners: readonly { readonly id: string; readonly name: string }[];
+  readonly users: readonly { readonly id: string; readonly name: string }[];
   readonly validators: readonly string[];
-  /** The owners named some of them; `false`: every owner answers. */
+  /** The users named some of them; `false`: every user answers. */
   readonly named: boolean;
 }
 
@@ -30,21 +30,21 @@ export function ValidatorsSection({
       title="Who answers requests"
       note={
         choice.named
-          ? 'Only the owners ticked receive and answer this account’s requests; the others keep their access.'
-          : 'Every owner receives and may answer this account’s requests; the first yes or no settles each one.'
+          ? 'Only the users ticked receive and answer this account’s requests; the others keep using it.'
+          : 'Every user receives and may answer this account’s requests; the first yes or no settles each one.'
       }
       testId="account-validators"
     >
       <form method="post" action={action} className={styles.editor} data-testid="validators-form">
-        {choice.owners.map((owner) => (
+        {choice.users.map((user) => (
           <Checkbox
-            key={owner.id}
+            key={user.id}
             name="user_id"
-            value={owner.id}
-            defaultChecked={answering.has(owner.id)}
+            value={user.id}
+            defaultChecked={answering.has(user.id)}
             data-testid="validator-choice"
           >
-            {owner.name}
+            {user.name}
           </Checkbox>
         ))}
         <div className={styles.editorActions}>
@@ -52,8 +52,8 @@ export function ValidatorsSection({
             {ACCOUNT_ACTIONS.save}
           </Button>
           {choice.named && (
-            <Button type="submit" size="sm" name="all_owners" value="1">
-              Every owner answers
+            <Button type="submit" size="sm" name="all_users" value="1">
+              Every user answers
             </Button>
           )}
         </div>

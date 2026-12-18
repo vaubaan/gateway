@@ -1,5 +1,5 @@
 /**
- * `POST /accounts/<id>/rename` — the owner's name for the account.
+ * `POST /accounts/<id>/rename` — a user's name for the account.
  * One-line adapter over the host-agnostic handler.
  */
 import { getRoot } from '@/server/compose';

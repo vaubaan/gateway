@@ -78,7 +78,7 @@ import { createRequestsRepo, type RequestsRepo } from './repositories/requests.t
 import { createSealedBlobsRepo, type SealedBlobsRepo } from './repositories/sealed-blobs.ts';
 import { createSecondFactorsRepo, type SecondFactorsRepo } from './repositories/second-factors.ts';
 import { createMissionLogsRepo, type MissionLogsRepo } from './repositories/mission-logs.ts';
-import { createSharesRepo, type SharesRepo } from './repositories/shares.ts';
+import { createAccountUsersRepo, type AccountUsersRepo } from './repositories/account-users.ts';
 import { createUsersRepo, type UsersRepo } from './repositories/users.ts';
 import { createWebSessionsRepo, type WebSessionsRepo } from './repositories/web-sessions.ts';
 
@@ -129,11 +129,12 @@ export interface Store {
   readonly resourceTree: ResourceTreeRepo;
   /** The start step giving each label one resource type, on an account with two. */
   readonly labelTypes: LabelTypesRepo;
-  /** The validators an account's owners named; none: every owner (0057, spec §3.6). */
+  /** The validators an account's users named; none: every user (0057, spec §3.6). */
   readonly accountValidators: AccountValidatorsRepo;
   /** Resources a rule's `never` or `approval` holds out of its label (migration 0065). */
   readonly resourceHolds: ResourceHoldsRepo;
-  readonly shares: SharesRepo;
+  /** The users of each account, all equals (0070, spec §2.2). */
+  readonly accountUsers: AccountUsersRepo;
   readonly missions: MissionsRepo;
   /** The versions of every mission's configuration, kept as long as the mission (0039). */
   readonly missionVersions: MissionVersionsRepo;
@@ -215,7 +216,7 @@ export function openStore(options: StoreOptions): Store {
     labelTypes: createLabelTypesRepo(ctx),
     accountValidators: createAccountValidatorsRepo(ctx),
     resourceHolds: createResourceHoldsRepo(ctx),
-    shares: createSharesRepo(ctx),
+    accountUsers: createAccountUsersRepo(ctx),
     missions: createMissionsRepo(ctx),
     missionVersions: createMissionVersionsRepo(ctx),
     missionLogs: createMissionLogsRepo(ctx),
@@ -336,7 +337,6 @@ export type { AuditAppender, AuditEntry, AuditWriter } from './audit-writer.ts';
 export * from './types.ts';
 export type { MissionTokenKey } from './repositories/missions/index.ts';
 export { LabelNotOfAccountError } from './repositories/missions/index.ts';
-export type { ShareKey } from './repositories/shares.ts';
 export type { RequestKey } from './repositories/requests.ts';
 export type { UpsertUserInput, UsersRepo } from './repositories/users.ts';
 export type { GroupsRepo } from './repositories/groups.ts';
@@ -374,7 +374,12 @@ export type {
 } from './repositories/pending-refs.ts';
 export type { AccountFilter, AccountsRepo, CreateAccountInput } from './repositories/accounts.ts';
 export { FRESH_RESOURCE_STALE_GRACE_MS } from './repositories/accounts.ts';
-export type { CreateShareInput, SharesRepo } from './repositories/shares.ts';
+export type {
+  AccountUserRecord,
+  AccountUsersRepo,
+  AddUserOutcome,
+  RemoveUserOutcome,
+} from './repositories/account-users.ts';
 export type {
   AddMemberInput,
   CreateMissionInput,

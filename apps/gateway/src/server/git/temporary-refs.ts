@@ -262,7 +262,7 @@ export class TemporaryRefs {
       // token cannot write to this repository.
       if (answer.status === HTTP_FORBIDDEN) {
         throw new PushStop(
-          `${target.plugin.displayName} refused the push for a permission the account's token lacks (HTTP 403): the token needs write access to this repository; its owner creates one with it and reconnects the account.`,
+          `${target.plugin.displayName} refused the push for a permission the account's token lacks (HTTP 403): the token needs write access to this repository; a user creates one with it and reconnects the account.`,
           'the service refused the push for a permission the token lacks (HTTP 403)',
         );
       }

@@ -1,5 +1,5 @@
 /**
- * `POST /accounts/<id>/resources/<resourceId>` — the owner's edits on one
+ * `POST /accounts/<id>/resources/<resourceId>` — a user's edits on one
  * resource (display name, hidden flag, list settings).
  * One-line adapter over the host-agnostic handler.
  */

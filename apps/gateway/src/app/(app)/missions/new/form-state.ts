@@ -5,7 +5,7 @@
  * A mission is a role written as accounts and the labels picked on each (ADR
  * each-label-carries-its-rights-a-mission-picks-labels): "+ Add an account" adds an account
  * with every label that grants something ticked, and the creator unticks what the role leaves out. Nothing about
- * risks, gates or quotas is set here: they are the labels', set by the account's owners. The
+ * risks, gates or quotas is set here: they are the labels', set by the account's users. The
  * decision itself is `previewDraft`, shared with the server.
  */
 import type {
@@ -190,7 +190,7 @@ export const PLATFORM_MISSION_NAME = 'Platform management';
 /**
  * The prefill offered after connecting the Vaubaan account (ADR
  * platform-management-is-a-plugin-on-the-execution-door): that account alone, every label of
- * it, no end. What the agent may do there is the labels' rights, set by the account's owners. A
+ * it, no end. What the agent may do there is the labels' rights, set by the account's users. A
  * draft the person sees in the creation form and may change; nothing is issued from here.
  */
 export function platformMissionDraft(account: Pick<IssuanceAccount, 'id'>): MissionDraft {

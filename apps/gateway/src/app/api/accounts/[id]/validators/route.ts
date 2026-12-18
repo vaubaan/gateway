@@ -1,6 +1,6 @@
 /**
  * `PUT /api/accounts/<id>/validators` — who answers the account's requests:
- * `{ user_ids }` or `{ all_owners: true }`. One-line adapter over `validator-handlers.ts`.
+ * `{ user_ids }` or `{ all_users: true }`. One-line adapter over `validator-handlers.ts`.
  */
 import { getRoot } from '@/server/compose';
 

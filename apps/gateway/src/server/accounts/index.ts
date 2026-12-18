@@ -5,13 +5,12 @@
  * HTTP handlers. Built once by the composition root as `root.accounts`.
  * Handbook: docs/handbook/accounts.md.
  */
-import type { GroupNames } from '../groups/group-names';
 import { loopbackRedirectUri } from '../auth/loopback-uri';
 import { InstalledClientBroker } from './installed-broker';
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import type { Authenticator } from '../auth/authenticator';
-import type { AuthorityService, MissionGrounds } from '../authority';
+import type { MissionGrounds } from '../authority';
 import type { RateLimiter, SessionStore } from '../compose/ports';
 import type { InstanceConfig } from '../config/types';
 import { parsePrivateHosts, pluginFetch } from '../http/plugin-fetch';
@@ -68,17 +67,10 @@ export interface AccountsModuleDeps {
   readonly refreshTimers?: RefreshTimers;
   /** Tests: another deadline for each discovery of the start (`ITEMS_AT_START_TIMEOUT_MS`). */
   readonly itemsAtStartTimeoutMs?: number;
-  /**
-   * The accounts a person may use (owned or shared to them): the ones a page may ask
-   * to refresh. Absent (tests): the ones they own.
-   */
-  readonly reach?: Pick<AuthorityService, 'accountsOf'>;
-  /** How an owner group is named to a person (`root.groupNames`). */
-  readonly groupNames: Pick<GroupNames, 'text'>;
-  /** Who answers each account's requests (spec §3.6): the owners name them. */
+  /** Who answers each account's requests (spec §3.6): the users name them. */
   readonly validators: Pick<
     AccountValidators,
-    'setValidators' | 'isOwner' | 'isValidator' | 'accountsAnsweredBy'
+    'setValidators' | 'isUser' | 'isValidator' | 'accountsAnsweredBy'
   >;
 }
 
@@ -93,7 +85,7 @@ export interface AccountsModule {
    * answers the requests (`validator-handlers.ts`).
    */
   readonly handlers: AccountHandlers & CorrespondentHandlers & ValidatorHandlers & SortingHandlers;
-  /** An account's labels, ordered rules and rights as its owners preview and save them. */
+  /** An account's labels, ordered rules and rights as its users preview and save them. */
   readonly sorting: AccountSortingService;
   /** Resources a rule's `approval` held out, waiting for a validator (`placement-asks.ts`). */
   readonly placements: PlacementAsks;
@@ -172,8 +164,6 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     notifications: deps.notifications,
   });
   const service = new AccountService({
-    // Owner, owning-group member or share co-owner: who reads and edits the account's page.
-    isOwner: (actor, account) => deps.validators.isOwner(actor.user, account),
     store: deps.store,
     selfResources: deps.config.selfResources,
     notifications: deps.notifications,
@@ -190,7 +180,6 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     clock,
     logger,
     ceilings: deps.ceilings,
-    groupNames: deps.groupNames,
     notServed: deps.notServed ?? new Map(),
   });
   const notices = new NoticeStore(deps.sessions);
@@ -225,11 +214,8 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     logger,
     refresher,
     rateLimiter: deps.rateLimiter,
-    reachOf: async (actor) => {
-      const reached = deps.reach ? await deps.reach.accountsOf(actor.user) : [];
-      const owned = await service.listFor(actor);
-      return new Set([...reached.map((a) => a.id), ...owned.map((v) => v.account.id)]);
-    },
+    // The accounts the person is a user of: the ones a page may ask to refresh.
+    reachOf: async (actor) => new Set((await service.listFor(actor)).map((v) => v.account.id)),
     connectFile: (serviceId, file) =>
       readConnectFile(
         {
@@ -260,10 +246,10 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     audit: deps.store.auditWriter,
     clock,
     selfResources: deps.config.selfResources,
-    // The owners who name validators: direct, through the owning group, or through a share.
+    // The account's active users: who reads and writes its labels and rules.
     owned: async (actor, accountId) => {
       const account = await deps.store.accounts.getById(accountId);
-      return account && (await deps.validators.isOwner(actor.user, account)) ? account : null;
+      return account && (await deps.validators.isUser(actor.user, account)) ? account : null;
     },
     answers: (actor, account) => deps.validators.isValidator(actor.user, account),
   });
@@ -383,7 +369,6 @@ export {
   actorOf,
   connectPagePath,
   accountLabelsPath,
-  accountPath,
   CONNECT_STEP_PARAM,
   connectLabelsPath,
   ALTERNATIVE_FIELD,
@@ -392,11 +377,16 @@ export {
   SETTING_PREFIX,
   NEW_ACCOUNT_PATH,
   NOTICE_PARAM,
-  OWNERLESS_ACCOUNTS_PAGE,
-  REASSIGN_ACTION_PATH,
-  REASSIGN_PATH,
   type AccountHandlers,
 } from './handlers';
+export {
+  WITHOUT_USER_ACCOUNTS_PAGE,
+  accountPath,
+  addUserPath,
+  giveUserPath,
+  leavePath,
+  removeUserPath,
+} from './user-paths';
 export {
   askedFields,
   chooseAlternative,
@@ -422,7 +412,7 @@ export {
 } from './oauth2';
 export { CONNECT_TTL_MS, PendingConnectStore, type PendingConnect } from './pending';
 export { CONNECT_RATE_LIMIT, CONNECT_RATE_WINDOW_MS } from './connect';
-export { ownerActRefusal } from './ownership';
+export { userActRefusal } from './ownership';
 export {
   ACCOUNTS_PATH,
   AccountService,
@@ -442,16 +432,15 @@ export {
   type DiscoveryAfterCallCause,
   type DiscoveryRecord,
   type MissionResourceCheck,
-  type NewOwner,
+  type AccountUserView,
   type ResourcePatch,
   type StartInput,
   type StartResult,
 } from './service';
 export {
   accountCredentialKind,
-  accountOwnerOf,
+  activeUserEmailsOf,
   accountSummaryOf,
   type AccountSummary,
-  type ResolvedAccountOwner,
 } from './mapping';
 export { generateEd25519KeyPair, type SshKeyPair } from './ssh-keypair';

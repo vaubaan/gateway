@@ -7,7 +7,7 @@
  *   request opened                → every validator of the account it touches
  *   request answered              → the other validators, "by another validator"
  *                                   (generic addresses only)
- *   account needs reconnecting    → its owner (each member of an owning group)
+ *   account needs reconnecting    → each of its active users
  *   mission orphaned by another   → its creator
  *   account lost by another       → the mission's creator
  *   mission revoked by another    → its creator
@@ -18,13 +18,7 @@
  */
 import type { Logger } from '../logging';
 import { requestPath } from '../requests/url';
-import type {
-  AccountRecord,
-  MissionRecord,
-  Principal,
-  RequestRecord,
-  UserRecord,
-} from '../store/types';
+import type { AccountRecord, MissionRecord, RequestRecord, UserRecord } from '../store/types';
 import type { BackgroundRunner } from './background';
 import type { NotificationEvents } from './events';
 import type { Notification, NotificationBody } from './notification';
@@ -47,7 +41,7 @@ export interface DispatchDeps {
   readonly missions: { getById(id: string): Promise<MissionRecord | null> };
   readonly accounts: { getById(id: string): Promise<AccountRecord | null> };
   readonly users: { getById(id: string): Promise<UserRecord | null> };
-  readonly groups: { listMembers(groupId: string): Promise<UserRecord[]> };
+  readonly accountUsers: { usersOf(accountId: string): Promise<{ readonly userId: string }[]> };
   readonly requests: { getById(id: string): Promise<RequestRecord | null> };
   /** The hold a rule's choice wrote (`resource_holds`); absent: no placement is told. */
   readonly holds?: { get(resourceId: string): { readonly state: string } | null };
@@ -78,9 +72,8 @@ export function createNotificationDispatch(deps: DispatchDeps): NotificationEven
     return out;
   }
 
-  async function membersOf(owner: Principal): Promise<string[]> {
-    if (owner.kind === 'user') return [owner.id];
-    return (await deps.groups.listMembers(owner.id)).map((member) => member.id);
+  async function usersOf(account: AccountRecord): Promise<string[]> {
+    return (await deps.accountUsers.usersOf(account.id)).map((u) => u.userId);
   }
 
   /** Resolves who and what in the background, then one delivery per person. */
@@ -203,7 +196,7 @@ export function createNotificationDispatch(deps: DispatchDeps): NotificationEven
         const account = await deps.accounts.getById(accountId);
         if (!account) return null;
         return {
-          to: await membersOf(account.owner),
+          to: await usersOf(account),
           draft: {
             kind: 'account-needs-reconnecting',
             account: account.displayName,

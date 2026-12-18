@@ -1,6 +1,6 @@
 /**
- * `POST /accounts/<id>/transfer` — transfers ownership to a group the owner belongs to.
- * One-line adapter over the host-agnostic handler.
+ * `POST /accounts/<id>/leave` — the signed-in user leaves the account; refused for its last
+ * active user. One-line adapter over the host-agnostic handler.
  */
 import { getRoot } from '@/server/compose';
 
@@ -11,5 +11,5 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ): Promise<Response> {
-  return (await getRoot()).accounts.handlers.transfer(request, (await params).id);
+  return (await getRoot()).accounts.handlers.leave(request, (await params).id);
 }

@@ -25,11 +25,11 @@ export const SETTINGS_PAGES = {
   },
   teams: {
     title: 'Teams',
-    lede: 'A team can own an account or receive an access; it never creates a mission.',
+    lede: 'A team gives nothing on an account or a mission: only people are users of an account. The administrators’ team gives the administration.',
   },
-  ownerless: {
-    title: 'Accounts without owner',
-    lede: 'An account whose owners all left keeps serving its missions, but nobody can reconnect or share it until you name an owner.',
+  withoutUser: {
+    title: 'Accounts without user',
+    lede: 'Every user of these left or was deactivated: each call through them is refused until you give them a user. You give a user and nothing else: you never see their key, labels or missions.',
   },
   telemetry: {
     title: 'Telemetry',
@@ -203,7 +203,7 @@ export const SETTINGS_ACTIONS = {
   deactivate: 'Deactivate',
   reactivate: 'Reactivate',
   endSessions: 'Sign out everywhere',
-  nameOwner: 'Name an owner',
+  giveUser: 'Give a user',
   approve: 'Approve',
   disable: 'Disable',
   revokeApp: 'Disconnect',

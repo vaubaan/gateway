@@ -112,21 +112,21 @@ export const CARD_WORDS = {
   picked: 'Picked',
   tickLabel: (word: string, account: string): string => `Label ${word} of ${account}`,
   /** An account with no label a mission may pick. */
-  noLabel: 'This account has no label yet: its owners sort its resources into labels first.',
+  noLabel: 'This account has no label yet: its users sort its resources into labels first.',
   /** What the built-in root label holds, in the plugin's words: "calls that name no branch: the whole repository". */
   rootLabelHolds: (one: string, root: string): string => `calls that name no ${one}: the ${root}`,
-  /** Every resource of a label hidden from new missions by its owner: counted, never named. */
+  /** Every resource of a label hidden from new missions by a user: counted, never named. */
   allHidden: 'all hidden from new missions',
   andHidden: (n: number): string => `and ${formatNumber(n)} hidden from new missions`,
   /** A label that holds no resource now. */
   noneToday: (one: string): string => `no ${one} today`,
-  /** A label whose owners opened no right on it. */
-  grantsNothing: 'grants nothing yet: its owners set what it allows',
+  /** A label whose users opened no right on it. */
+  grantsNothing: 'grants nothing yet: its users set what it allows',
   /** A label whose level decides no permission of the plugin (Stripe's root). */
   nothingToAllow: 'nothing to allow here',
   /** An account whose every label has nothing to allow: in the mission, it reaches nothing. */
   accountAllowsNothing:
-    'Nothing on this account can be allowed until its owners sort its resources into labels.',
+    'Nothing on this account can be allowed until its users sort its resources into labels.',
   /** The column head of a label's badges. */
   mayDo: 'What an agent may do there',
   /** The badges of a label's row. */

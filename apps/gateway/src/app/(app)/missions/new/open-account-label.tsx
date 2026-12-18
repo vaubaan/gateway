@@ -3,7 +3,7 @@
 /**
  * The platform mission form's one line when the Vaubaan account's root label allows
  * nothing yet (spec §4.2, "the platform management mission … every macro-action at Careful"):
- * the owner opens it at Careful from here, an owner's act written as any edit of the account's
+ * a user opens it at Careful from here, a user's act written as any edit of the account's
  * rules (`POST /api/accounts/<id>/sorting/open`, audited), then the form reads it again. A label
  * that has rights is never opened from here: the server refuses it.
  */

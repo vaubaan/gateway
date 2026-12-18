@@ -7,7 +7,7 @@ import type { AccountContext, CredentialSecret, OAuth2Secret } from '@vaubaan/pl
 import type { MockRoute } from '@vaubaan/plugin-sdk/testing';
 import { describe, expect, it } from 'vitest';
 
-import { makeUnowned } from '../../../tests/support/store/testing';
+import { makeWithoutUser } from '../../../tests/support/store/testing';
 import { parseSecret, serializeSecret } from './credential-codec';
 import { REFRESH_SKEW_MS } from './credentials';
 import { AccountUnavailableError, ServiceUnreachableError } from './errors';
@@ -43,7 +43,7 @@ async function seed(
   const owner = await h.actor('owner@example.com');
   const account = await h.store.accounts.create({
     service,
-    owner: { kind: 'user', id: owner.user.id },
+    firstUserId: owner.user.id,
     displayName: service,
     credential: serializeSecret(credential),
     credentialExpiresAt: credential.kind === 'oauth2' ? credential.expiresAt : null,
@@ -121,13 +121,13 @@ describe('resolve', () => {
     expect(new URLSearchParams(h.fetch.calls[1]!.body ?? '').get('refresh_token')).toBe('rt-2');
   });
 
-  it('serves an unowned account: missions keep running (spec §2.3)', async () => {
+  it('serves an account without user: missions keep running (spec §2.3)', async () => {
     const h = await configured(oauthHarness([refreshed(2)]));
     const id = await seed(h, 'oauthco', secret());
-    await makeUnowned(h.store, id);
+    await makeWithoutUser(h.store, id);
 
     const resolved = await h.broker.resolve(id);
-    expect(resolved.account.status).toBe('unowned');
+    expect(resolved.account.status).toBe('active');
     expect(resolved.credential).toEqual(secret());
     expect(h.fetch.calls).toHaveLength(0);
 
@@ -140,8 +140,9 @@ describe('resolve', () => {
       accessToken: 'at-2',
       refreshToken: 'rt-2',
     });
-    // Refreshing is not a reconnection: the account still has no owner.
-    expect((await h.store.accounts.getById(id))!.status).toBe('unowned');
+    // Refreshing is not a reconnection: the account is still without user.
+    expect(await h.store.accounts.getById(id)).toMatchObject({ status: 'active' });
+    expect(await h.store.accountUsers.withoutUser()).toEqual([id]);
   });
 
   it('refuses an expired or a revoked account, without decrypting anything', async () => {
@@ -212,26 +213,27 @@ describe('refresh', () => {
     expect(parseSecret((await h.store.accounts.getCredential(id))!)).toEqual(secret());
   });
 
-  it('forces a refresh on an unowned account and keeps it unowned', async () => {
+  it('forces a refresh on an account without user and keeps it without user', async () => {
     const h = await configured(oauthHarness([refreshed(2)]));
     const id = await seed(h, 'oauthco', secret());
-    await makeUnowned(h.store, id);
+    await makeWithoutUser(h.store, id);
     const resolved = await h.broker.refresh(id);
     expect(resolved.credential).toMatchObject({ accessToken: 'at-2', refreshToken: 'rt-2' });
-    expect(resolved.account.status).toBe('unowned');
+    expect(resolved.account.status).toBe('active');
+    expect(await h.store.accountUsers.withoutUser()).toEqual([id]);
   });
 
-  it('expires an unowned account whose refresh is rejected: it stops serving', async () => {
-    // A serving account with a dead credential is `expired`, owned or not (handbook
-    // accounts, Debug). It stays ownerless: the operator reassigns
-    // an owner (`listOwnerless`), who reconnects.
+  it('expires an account without user whose refresh is rejected: it stops serving', async () => {
+    // A serving account with a dead credential is `expired`, with a user or not (handbook
+    // accounts, Debug). It stays without user: the operator gives it one (`giveUser`),
+    // who reconnects.
     const h = await configured(
       oauthHarness([
         { method: 'POST', url: TOKEN_URL, status: 400, body: { error: 'invalid_grant' } },
       ]),
     );
     const id = await seed(h, 'oauthco', secret());
-    await makeUnowned(h.store, id);
+    await makeWithoutUser(h.store, id);
     await expect(h.broker.refresh(id)).rejects.toBeInstanceOf(UpstreamAuthError);
     expect((await h.store.accounts.getById(id))!.status).toBe('expired');
     expect(parseSecret((await h.store.accounts.getCredential(id))!)).toEqual(secret());
@@ -248,7 +250,7 @@ describe('refresh', () => {
   });
 
   it('expires the account when the client it was made with is no longer registered', async () => {
-    // The grant belonged to that client: nothing can refresh it, the owner reconnects.
+    // The grant belonged to that client: nothing can refresh it, a user reconnects.
     const h = oauthHarness([]);
     const id = await seed(h, 'oauthco', secret());
     await expect(h.broker.refresh(id)).rejects.toThrow(/reconnect it/);
@@ -286,7 +288,7 @@ describe('refresh', () => {
     const id = await seed(h, 'oauthco', secret());
     const original = h.store.accounts.refreshCredential.bind(h.store.accounts);
     h.store.accounts.refreshCredential = async (...args) => {
-      await h.store.accounts.revoke(id); // the owner revokes just before the write
+      await h.store.accounts.revoke(id); // a user revokes just before the write
       return original(...args);
     };
     await expect(h.broker.refresh(id)).rejects.toMatchObject({ accountStatus: 'revoked' });

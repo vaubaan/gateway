@@ -17,8 +17,7 @@
  *   service's rule), which takes it out of the next runs.
  *
  * Which accounts: every `active` one, and the ones on which a running mission holds a
- * label (an `unowned` account's missions keep running); never a host account (no
- * secret, nothing to discover). `accounts.refresh_interval` = 0 turns all of it off.
+ * label; never a host account (no secret, nothing to discover). `accounts.refresh_interval` = 0 turns all of it off.
  *
  * Single-process: one tick at a time, one refresh per account at a time (a page asking for
  * an account the tick is refreshing waits for that refresh). Failures are logged by account
@@ -310,7 +309,7 @@ export class AccountRefresher {
 
   /** Serving, not a host account, not backed off. */
   private refreshableNow(account: AccountRecord, nowMs: number): boolean {
-    if (account.status !== 'active' && account.status !== 'unowned') return false;
+    if (account.status !== 'active') return false;
     if (isHostAccount(account)) return false;
     const aside = this.backoff.get(account.id);
     return aside === undefined || aside.untilMs <= nowMs;

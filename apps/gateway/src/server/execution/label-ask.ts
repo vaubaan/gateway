@@ -76,7 +76,7 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
       if (!label) {
         return withLastSentence(
           refusal,
-          `Resource '${cited}' is in no label of account '${name}': no rule of the account sorts it, so no mission reaches it and nothing can be asked for it. If your task needs it, tell the human: an owner of the account sorts it into a label, then the mission can be given that label.`,
+          `Resource '${cited}' is in no label of account '${name}': no rule of the account sorts it, so no mission reaches it and nothing can be asked for it. If your task needs it, tell the human: a user of the account sorts it into a label, then the mission can be given that label.`,
         );
       }
       const picked = new Set(deps.store.accountSorting.pickedLabels(ctx.mission.id, account.id));
@@ -126,7 +126,7 @@ function heldSentence(
   if (hold.state === 'refused') {
     return `Resource '${cited}' of account '${account}' is in no label: ${why}, and a validator of the account said no. Do not retry; tell the human if your task needs it.`;
   }
-  return `Resource '${cited}' of account '${account}' is in no label: ${why}, as it keeps new ones out. Do not retry; if your task needs it, tell the human: an owner of the account may put it in a label by hand.`;
+  return `Resource '${cited}' of account '${account}' is in no label: ${why}, as it keeps new ones out. Do not retry; if your task needs it, tell the human: a user of the account may put it in a label by hand.`;
 }
 
 function withHint(refusal: Refusal, hint: string): ResourceResolution & { refusal: Refusal } {

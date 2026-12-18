@@ -45,7 +45,7 @@ function nameOf(risk: Pick<CatalogRisk, 'label' | 'env'>): string {
 
 /**
  * The permissions a label can decide: those of its level (`SortingCatalogView.level_scope`).
- * `level` is the label's (`root` for the built-in one); `null` for an owner's label whose level
+ * `level` is the label's (`root` for the built-in one); `null` for a user's label whose level
  * is not set on a plugin granting two levels: every grant level's. `null` scope: every one.
  */
 export function scopeOfLabel(

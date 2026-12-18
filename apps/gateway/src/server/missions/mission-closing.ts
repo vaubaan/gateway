@@ -1,6 +1,6 @@
 /**
  * A mission closed for good, and who may close it (spec §2.3): `revoke` — with, on request,
- * the missions it prepared — and the missions on an account its owner reads — the orphaned ones they may close, and every
+ * the missions it prepared — and the missions on an account its users read — the orphaned ones they may close, and every
  * one that carries it. The mission service delegates these acts here.
  */
 import type { MissionLogEventDetails } from '@vaubaan/shared';
@@ -21,7 +21,7 @@ import type {
 
 /** Who may close a mission, and on what ground (spec §2.3). */
 type Closer =
-  { readonly as: 'creator' } | { readonly as: 'account-owner'; readonly accountId: string };
+  { readonly as: 'creator' } | { readonly as: 'account-user'; readonly accountId: string };
 
 export class MissionClosing {
   constructor(
@@ -30,14 +30,14 @@ export class MissionClosing {
   ) {}
 
   /**
-   * The orphaned missions that carry an account, for someone who owns that
-   * account now (spec §2.3: "the creator, or an owner of the account, may close
+   * The orphaned missions that carry an account, for a user of that
+   * account now (spec §2.3: "the creator, or a user of the account, may close
    * it"). Anyone else reads none. Derived at this instant, like every reading of
    * `orphaned`.
    */
   async orphanedOn(user: Subject, accountId: string): Promise<OrphanedOnAccount[]> {
     const account = await this.deps.store.accounts.getById(accountId);
-    if (!account || !(await this.owns(user, account))) return [];
+    if (!account || !(await this.isUserOf(user, account))) return [];
     const orphaned: OrphanedOnAccount[] = [];
     for (const mission of await this.deps.store.missions.listForAccount(accountId)) {
       const { orphan } = await this.deps.grounds.inspect(mission);
@@ -54,14 +54,14 @@ export class MissionClosing {
   }
 
   /**
-   * Every mission that carries an account, newest first, for someone who owns that
+   * Every mission that carries an account, newest first, for a user of that
    * account now. Anyone else reads none, like `orphanedOn`. Read-only: the page of
-   * the account lists them, so that its owner knows what removing an access or
+   * the account lists them, so that its users know what removing a user or
    * disconnecting would stop.
    */
   async onAccount(user: Subject, accountId: string): Promise<MissionOnAccount[]> {
     const account = await this.deps.store.accounts.getById(accountId);
-    if (!account || !(await this.owns(user, account))) return [];
+    if (!account || !(await this.isUserOf(user, account))) return [];
     const listed: MissionOnAccount[] = [];
     const labels = this.deps.store.accountSorting.sortingOf(accountId).labels;
     for (const stored of await this.deps.store.missions.listForAccount(accountId)) {
@@ -99,9 +99,9 @@ export class MissionClosing {
    * closed for good (the stored status goes `active` → `revoked`).
    *
    * Who may (spec §2.3): the creator, always; and, **only while the mission is
-   * orphaned**, an owner of one of its accounts — the authority that grounded it is
-   * gone, and it would serve again, with the token its agent holds, the day a share is
-   * made again. A mission that serves is its creator's alone. A mission acting through
+   * orphaned**, a user of one of its accounts — the authority that grounded it is
+   * gone, and it would serve again, with the token its agent holds, the day its creator is
+   * a user again. A mission that serves is its creator's alone. A mission acting through
    * the `vaubaan` plugin acts for its creator only, and never cascades.
    *
    * With `prepared`, the missions it prepared that `user` may close and that are not
@@ -169,7 +169,7 @@ export class MissionClosing {
         status: revoked.status,
         tokens_revoked: tokensRevoked,
         // Named only when it is not the creator: the entry says on what ground they acted.
-        ...(closer.as === 'account-owner'
+        ...(closer.as === 'account-user'
           ? { closed_as: closer.as, account_id: closer.accountId }
           : {}),
         // Stopped with the mission that prepared it.
@@ -193,7 +193,7 @@ export class MissionClosing {
 
   /**
    * The mission as derived now, when `user` may close it, and on what ground.
-   * `null` — "not found" — for everyone else, so that an owner learns nothing about
+   * `null` — "not found" — for everyone else, so that a user of an account learns nothing about
    * the missions of their account that serve.
    */
   private async closableBy(
@@ -205,22 +205,22 @@ export class MissionClosing {
     if (!stored) return null;
     const { mission } = await this.deps.grounds.inspect(stored);
     if (stored.creatorUserId === user.id) return { mission, closer: { as: 'creator' } };
-    // A mission acts for its creator through the `vaubaan` plugin, never as an owner.
+    // A mission acts for its creator through the `vaubaan` plugin, never as a user of an account.
     if (options.issuedBy) return null;
     // Orphaned now; or already closed, which is answered the same to who could close it.
     if (mission.status !== 'orphaned' && mission.status !== 'revoked') return null;
     for (const { accountId } of stored.accounts) {
       const account = await this.deps.store.accounts.getById(accountId);
-      if (account && (await this.owns(user, account))) {
-        return { mission, closer: { as: 'account-owner', accountId } };
+      if (account && (await this.isUserOf(user, account))) {
+        return { mission, closer: { as: 'account-user', accountId } };
       }
     }
     return null;
   }
 
-  /** The one definition of "owns the account now": the authority's (`basis: 'owner'`). */
-  private async owns(user: Subject, account: AccountRecord): Promise<boolean> {
-    return (await this.deps.authority.authorityOf(user, account)).basis === 'owner';
+  /** The one definition of "a user of the account now": the authority's (`basis: 'user'`). */
+  private async isUserOf(user: Subject, account: AccountRecord): Promise<boolean> {
+    return (await this.deps.authority.authorityOf(user, account)).basis === 'user';
   }
 
   /** Mission log events exist only once the mission log does (born on the first call). */

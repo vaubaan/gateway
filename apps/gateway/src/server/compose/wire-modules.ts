@@ -1,7 +1,7 @@
 /**
  * The feature modules of the composition root, wired in their order over what
  * `buildRoot` (`root.ts`) built before them: notifications, authority, auth, missions,
- * accounts, shares, groups, requests, audit, budget, telemetry, instance, master key,
+ * accounts, groups, requests, audit, budget, telemetry, instance, master key,
  * backup, users, the `vaubaan` plugin, execution, git and the account import.
  */
 import { MemoryCacheClient } from '@vaubaan/gateway-core';
@@ -45,7 +45,6 @@ import type { PluginCallGate } from '../plugins/call-gate';
 import type { PluginInstallService } from '../plugins/install-service';
 import { createRequestsModule, type RequestsModule } from '../requests';
 import { SlidingWindowRateLimiter } from '../rate-limit';
-import { createSharesModule, type SharesModule } from '../shares';
 import { createUsersModule, type UsersModule } from '../users';
 import { createTelemetryModule, type TelemetryModule } from '../telemetry';
 import type { Store } from '../store';
@@ -103,10 +102,8 @@ export interface RootModules {
   readonly auth: AuthModule;
   /** Connect flows, resources, credential broker with the generic OAuth refresh. */
   readonly accounts: AccountsModule;
-  /** Authority: owner or share, mission grounds (`orphaned`, derived), membership settlement. */
+  /** Authority: the users of an account, mission grounds (`orphaned`, derived), membership settlement. */
   readonly authority: AuthorityModule;
-  /** Shares of an account to a user or a group, and the shares a user received. */
-  readonly shares: SharesModule;
   /** Local groups kept by the operator. */
   readonly groups: GroupsModule;
   /** How a group is named to a person: an Entra ID group by the name its directory gives. */
@@ -208,7 +205,7 @@ export async function wireModules(
       missions: store.missions,
       accounts: store.accounts,
       users: store.users,
-      groups: store.groups,
+      accountUsers: store.accountUsers,
       requests: store.requests,
       holds: store.resourceHolds,
       // Read when a request opens or closes, long after the authority below is built.
@@ -274,13 +271,6 @@ export async function wireModules(
     ceilings: limits,
     notifications: events,
     passwords: deps.passwords,
-    // The user themselves is the human behind a sign-in that changes their groups.
-    membershipsChanging: async (user) => {
-      const watch = await authority.membership.watch(user.id);
-      return async () => {
-        await watch.settle(user.id);
-      };
-    },
   });
   await settleAdministrators(auth, config);
   const groupNames = createGroupNames({
@@ -317,8 +307,6 @@ export async function wireModules(
     notifications: events,
     refreshTimers: deps.refreshTimers,
     itemsAtStartTimeoutMs: deps.itemsAtStartTimeoutMs,
-    reach: authority.service,
-    groupNames,
     validators: authority.validators,
   });
   // The accounts refresh themselves, hourly and when a page shows one stale; stopped
@@ -331,22 +319,9 @@ export async function wireModules(
   // Before the items are read again: the items no longer found are cleaned first.
   await accounts.unlabelledAtStart.runAll();
   accounts.itemsAtStart.start();
-  const shares = createSharesModule({
-    config,
-    store,
-    registry,
-    accounts,
-    authority: authority.service,
-    grounds: authority.grounds,
-    authenticator: auth.authenticator,
-    sessions,
-    logger,
-    groupNames,
-  });
   const groups = createGroupsModule({
     config,
     store,
-    membership: authority.membership,
     accounts,
     authenticator: auth.authenticator,
     logger,
@@ -530,7 +505,6 @@ export async function wireModules(
     auth,
     accounts,
     authority,
-    shares,
     groups,
     groupNames,
     missions,

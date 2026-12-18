@@ -7,7 +7,7 @@
  * `missionDraftSchema` is also the input schema of the `vaubaan` plugin's mission tools: the
  * descriptions below are what an agent reads when it composes a draft, so they state the
  * rules of issuance, not only the types. A mission picks accounts and labels; the rights,
- * gates and quotas are the labels', set by the account's owners.
+ * gates and quotas are the labels', set by the account's users.
  */
 import { z } from 'zod';
 

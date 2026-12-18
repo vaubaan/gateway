@@ -71,7 +71,7 @@ export interface CardLabel {
 
 /**
  * What a label holds today, in one line: "2 branches: main, dev"; "no branch today"; for the
- * built-in root label, the calls that name no resource. A resource its owner hid from new
+ * built-in root label, the calls that name no resource. A resource a user hid from new
  * missions is still reached, so it is counted, but never named: "3 branches: main, and 2
  * hidden from new missions".
  */

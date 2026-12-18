@@ -22,7 +22,7 @@ const account: MissionAccount = {
   service: 'github',
   display_name: 'GitHub (acme)',
   status: 'active',
-  owner: { kind: 'user', id: 'usr_1', display: 'ana@example.test' },
+  users: ['ana@example.test'],
 };
 
 const ctx: MissionContext = {

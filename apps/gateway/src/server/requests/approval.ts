@@ -8,7 +8,7 @@
  *               valid for the delay the operator configured
  *   refuse      nothing runs; a replay is refused again and asks again
  *
- * A gate is the label's, set by the account's owners (ADR
+ * A gate is the label's, set by the account's users (ADR
  * each-label-carries-its-rights-a-mission-picks-labels): an answer never opens it.
  *
  * A request covers the call (spec §3.5): when the call touches several gated risks,

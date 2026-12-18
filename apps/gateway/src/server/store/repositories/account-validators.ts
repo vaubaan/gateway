@@ -1,6 +1,6 @@
 /**
- * The validators an account's owners named (migration 0057, spec §3.6 "Validators"): the
- * people who answer the requests touching the account. No row: every owner answers. The
+ * The validators an account's users named (migration 0057, spec §3.6 "Validators"): the
+ * people who answer the requests touching the account. No row: every user answers. The
  * rule that a validator is always a current owner, and the fallback to every owner when
  * none of the named is one any more, are `authority/validators.ts`'s: this table keeps the
  * names as written. Lot 5 writes people only; the table's group rows are left for later.
@@ -12,7 +12,7 @@ import type { RepoContext } from './context.ts';
 export interface AccountValidatorsRepo {
   /** The users named as the account's validators, sorted; empty when none is named. */
   namedOf(accountId: string): Promise<string[]>;
-  /** Names these users, in place of any named before; `null` or empty: every owner again. */
+  /** Names these users, in place of any named before; `null` or empty: every user again. */
   replace(accountId: string, userIds: readonly string[] | null): Promise<void>;
 }
 

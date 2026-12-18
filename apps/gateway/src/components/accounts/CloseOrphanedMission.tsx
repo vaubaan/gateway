@@ -1,11 +1,11 @@
 'use client';
 
 /**
- * "Close" on a mission that stopped for want of an owner (the protocol's
- * `orphaned`), for an owner of one of its accounts (spec §2.3: "the creator,
- * or an owner of the account, may close it"). Closing is the mission's
+ * "Close" on a mission that stopped for want of a user (the protocol's
+ * `orphaned`), for a user of one of its accounts (spec §2.3: "the creator,
+ * or a user of the account, may close it"). Closing is the mission's
  * revocation — same route, same entry in the activity — and is final, so the
- * owner types the mission's name first.
+ * user types the mission's name first.
  */
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';

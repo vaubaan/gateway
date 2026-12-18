@@ -235,7 +235,7 @@ export class VaubaanActs {
   /**
    * The accounts the user may build a mission from — the ones they own and
    * the ones shared with them, directly or through a group — each with its
-   * labels, what the rules put in each and the rights its owners gave each.
+   * labels, what the rules put in each and the rights its users gave each.
    */
   async listMyAccounts(caller: VaubaanCaller): Promise<ActOutcome<AccountsAnswer>> {
     const context = await this.deps.missions.issuanceContext({ id: caller.userId });

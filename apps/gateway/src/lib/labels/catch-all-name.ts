@@ -1,8 +1,8 @@
 /**
  * A name for the catch-all label the labels migration wrote (spec surfaces §4.2: "a catch-all
  * label the migration named "unlabelled" that holds rights shows a suggested name, made from
- * what it holds, applied only when an owner saves"; intent "Read what the move to labels left
- * open"). Pure: the rules page shows it, nothing writes it but an owner's save, as any rename.
+ * what it holds, applied only when a user saves"; intent "Read what the move to labels left
+ * open"). Pure: the rules page shows it, nothing writes it but a user's save, as any rename.
  */
 import { LABEL_NAME_RE } from './labels';
 

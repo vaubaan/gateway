@@ -1,8 +1,7 @@
 /**
- * Authority (spec §3.1, §2.3 "orphaned" / "unowned"): what a user may accept on
- * an account (as owner, or through a share: the whole account either way), whether a
- * mission is grounded right now (`orphaned` is that answer, derived on every
- * read and never stored), and what a membership change settles. Built
+ * Authority (spec §3.1, §2.3 "orphaned"): what a user may accept on an account (as one of
+ * its users: the whole account), whether a mission is grounded right now (`orphaned` is that
+ * answer, derived on every read and never stored), and what a user's deactivation settles. Built
  * once by the composition root as `root.authority`.
  * Handbook: docs/handbook/authority.md.
  */
@@ -23,7 +22,7 @@ export interface AuthorityModuleDeps {
     | 'users'
     | 'groups'
     | 'accounts'
-    | 'shares'
+    | 'accountUsers'
     | 'missions'
     | 'audit'
     | 'labels'
@@ -50,9 +49,8 @@ export function createAuthorityModule(deps: AuthorityModuleDeps): AuthorityModul
   const service = new AccountAuthorityService({
     registry: deps.registry,
     users: deps.store.users,
-    groups: deps.store.groups,
     accounts: deps.store.accounts,
-    shares: deps.store.shares,
+    accountUsers: deps.store.accountUsers,
     labels: deps.store.labels,
   });
   const grounds = new MissionGrounds({
@@ -64,11 +62,7 @@ export function createAuthorityModule(deps: AuthorityModuleDeps): AuthorityModul
     logger,
     notifications: deps.notifications,
   });
-  const membership = new MembershipSettler({
-    accounts: deps.store.accounts,
-    grounds,
-    logger,
-  });
+  const membership = new MembershipSettler({ grounds });
   const validators = new AccountValidators({
     store: deps.store,
     authority: service,
@@ -88,7 +82,6 @@ export {
   type Subject,
   type AccountAuthority,
   type AccountAuthorityDeps,
-  type SupposedShare,
 } from './authority-service';
 export {
   explicitRiskIdsOf,

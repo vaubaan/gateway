@@ -26,7 +26,7 @@ export function CheckNow({
   lastCheckedAt: string | null;
   /** The instant the page was rendered at, so that "12 min ago" reads the same on both sides. */
   now: string;
-  /** The creator (or an owner of the account) may run it. */
+  /** The creator (or a user of the account) may run it. */
   canCheck: boolean;
 }) {
   const router = useRouter();

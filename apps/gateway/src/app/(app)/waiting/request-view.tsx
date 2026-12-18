@@ -202,7 +202,7 @@ function unavailableWords(
 /**
  * The order the answers are read and offered in: approve this call, or refuse. No answer opens
  * the gate for the period (ADR each-label-carries-its-rights-a-mission-picks-labels): the gate
- * is the label's, changed by an owner.
+ * is the label's, changed by a user.
  */
 const ANSWER_ORDER: readonly ApprovalOption['resolution'][] = ['grant', 'refuse'];
 
@@ -447,8 +447,8 @@ function ApprovalBody({
         />
         <Hint>
           {who.you || !who.holder ? 'Your agent' : `${who.holder}’s agent`} handed out this link; a
-          validator of the account answers it. Too many of these? An owner of the account can set
-          this permission to “{GATE_WORDS.free}” in the label that gives it — its limits stay.
+          validator of the account answers it. Too many of these? A user of the account can set this
+          permission to “{GATE_WORDS.free}” in the label that gives it — its limits stay.
         </Hint>
       </Context>
     </>
@@ -679,7 +679,7 @@ function ClaimBody({
           <Hint>
             Your answer is written to the activity. Leaving it does not stop the mission.{' '}
             <span data-testid="claim-change-limit">
-              For another limit from now on, an owner of the account changes the rights of the label
+              For another limit from now on, a user of the account changes the rights of the label
               on the account&apos;s rules page: every mission picking it follows.
             </span>
           </Hint>

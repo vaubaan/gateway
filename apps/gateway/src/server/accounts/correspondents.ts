@@ -25,7 +25,7 @@ import { ConnectError } from './errors';
 
 /** What the correspondent labels read of the account service. */
 export interface CorrespondentsHost {
-  requireOwner(actor: Actor, accountId: string): Promise<AccountRecord>;
+  requireUser(actor: Actor, accountId: string): Promise<AccountRecord>;
   nowIso(): string;
 }
 
@@ -55,7 +55,7 @@ export interface CorrespondentsView {
   readonly labels: readonly CorrespondentLabelView[];
 }
 
-/** A label as the owner writes it; an absent field stays on an update. */
+/** A label as a user writes it; an absent field stays on an update. */
 export interface CorrespondentInput {
   readonly name?: string;
   readonly pattern?: string | null;
@@ -76,7 +76,7 @@ export class AccountCorrespondents {
 
   /** The account's correspondent labels; `null` when its plugin declares no such level. */
   async view(actor: Actor, accountId: string): Promise<CorrespondentsView | null> {
-    const account = await this.host.requireOwner(actor, accountId);
+    const account = await this.host.requireUser(actor, accountId);
     const level = this.levelOf(account);
     if (!level) return null;
     const word = this.deps.registry
@@ -197,7 +197,7 @@ export class AccountCorrespondents {
     actor: Actor,
     accountId: string,
   ): Promise<{ account: AccountRecord; level: UserLabelLevel }> {
-    const account = await this.host.requireOwner(actor, accountId);
+    const account = await this.host.requireUser(actor, accountId);
     const level = this.levelOf(account);
     if (!level) throw new ConnectError('not-found');
     if (account.status === 'revoked') throw new ConnectError('account-revoked');
@@ -274,7 +274,7 @@ export class AccountCorrespondents {
     return identifiers;
   }
 
-  /** A store refusal in the owner's words. */
+  /** A store refusal in a user's words. */
   private async write<T>(run: () => Promise<T>): Promise<T> {
     try {
       return await run();

@@ -2,14 +2,14 @@
  * Who answers an account's requests (spec §3.6; intent "Choose who answers the requests on my
  * account"). The Next route handlers are one-line adapters.
  *
- *   PUT  /api/accounts/<id>/validators   { user_ids: string[] } | { all_owners: true }
+ *   PUT  /api/accounts/<id>/validators   { user_ids: string[] } | { all_users: true }
  *                                        → 200 { validators: string[] | null }
  *   POST /accounts/<id>/validators       the account page's form: each `user_id` ticked, or
- *                                        `all_owners=1`; back to the page with a notice
+ *                                        `all_users=1`; back to the page with a notice
  *
  * Both pass the origin check (spec §6). The service decides (`AccountValidators`): only an
- * owner names validators, only owners are named, never nobody; each naming is audited. An
- * account that does not exist and one the caller does not own read the same: not found.
+ * user names validators, only users are named, never nobody; each naming is audited. An
+ * account that does not exist and one the caller is not a user of read the same: not found.
  */
 import type { AccountValidators } from '../authority';
 import type { Authenticator, UserPrincipal } from '../auth/authenticator';
@@ -18,7 +18,8 @@ import { notAFormResponse, readForm } from '../http/form';
 import { resolveReturnTo } from '../http/return-to';
 import type { Notice, NoticeStore } from '../notices';
 import type { AccountRecord } from '../store/types';
-import { accountPath, NOTICE_PARAM } from './handlers';
+import { NOTICE_PARAM } from './handlers';
+import { accountPath } from './user-paths';
 
 const REFUSALS: RefusalWording = {
   field: 'reason',
@@ -29,7 +30,7 @@ const REFUSALS: RefusalWording = {
 const NOT_FOUND = { error: 'not-found', message: 'No such account.' };
 const INVALID_BODY = {
   error: 'invalid-input',
-  message: 'The body is `{ "user_ids": [...] }` or `{ "all_owners": true }`.',
+  message: 'The body is `{ "user_ids": [...] }` or `{ "all_users": true }`.',
 };
 
 export interface ValidatorHandlerDeps {
@@ -52,13 +53,13 @@ function json(status: number, body: unknown): Response {
   });
 }
 
-/** The named validators of a body, `null` for every owner, `undefined` when malformed. */
+/** The named validators of a body, `null` for every user, `undefined` when malformed. */
 function choiceOf(raw: unknown): readonly string[] | null | undefined {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
   const body = raw as Record<string, unknown>;
   const keys = Object.keys(body);
   if (keys.length !== 1) return undefined;
-  if (body.all_owners === true) return null;
+  if (body.all_users === true) return null;
   const ids = body.user_ids;
   return Array.isArray(ids) && ids.every((id): id is string => typeof id === 'string')
     ? ids
@@ -66,7 +67,7 @@ function choiceOf(raw: unknown): readonly string[] | null | undefined {
 }
 
 export function createValidatorHandlers(deps: ValidatorHandlerDeps): ValidatorHandlers {
-  /** The choice applied by the service; `not-found` for a missing account or a non-owner. */
+  /** The choice applied by the service; `not-found` for a missing account or someone who is not a user. */
   async function apply(
     principal: UserPrincipal,
     accountId: string,
@@ -123,7 +124,7 @@ export function createValidatorHandlers(deps: ValidatorHandlerDeps): ValidatorHa
       const form = await readForm(request);
       if (!form) return notAFormResponse();
       const ticked = form.getAll('user_id').filter((v): v is string => typeof v === 'string');
-      const choice = form.get('all_owners') === '1' ? null : ticked;
+      const choice = form.get('all_users') === '1' ? null : ticked;
       const result = await apply(guard.principal, accountId, choice);
       const { principal } = guard;
       if (result.ok) {
@@ -132,8 +133,8 @@ export function createValidatorHandlers(deps: ValidatorHandlerDeps): ValidatorHa
           title: 'Who answers requests: saved',
           lines: [
             result.after === null
-              ? 'Every owner of the account answers its requests.'
-              : `${result.after.length} of its owners answer its requests; the others keep their access.`,
+              ? 'Every user of the account answers its requests.'
+              : `${result.after.length} of its users answer its requests; the others keep their access.`,
           ],
         });
       }

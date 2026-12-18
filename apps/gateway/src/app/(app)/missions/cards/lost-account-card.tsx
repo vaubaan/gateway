@@ -2,7 +2,7 @@
 
 /**
  * The card of an account that no longer serves a mission (ADR
- * orphaned-missions-and-ownerless-connections, amendment 2026-11-16): red, folded to
+ * orphaned-missions-are-derived-and-lost-per-account, amendment 2026-11-16): red, folded to
  * one line that says which account and why its calls are refused; unfolding it shows
  * the rest of the explanation and what the account held on the mission (its cards,
  * frozen). The mission page draws it in place of that account's cards; "Edit mission"

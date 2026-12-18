@@ -119,7 +119,7 @@ function laterReach(
       if (holding.places) return [holding.places];
       const label = holding.label;
       if (label?.unlabelled_except) {
-        // The unlabelled items: an item no pattern label of the owner matches.
+        // The unlabelled items: an item no pattern label of a user matches.
         const labelled = label.unlabelled_except.map(reachesLater);
         return [
           (item: { readonly ref: string; readonly ident: string }) =>

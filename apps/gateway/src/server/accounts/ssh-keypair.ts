@@ -2,7 +2,7 @@
  * Key pair of an `ssh-key` account (ADR plugin-contract-and-credential-spec
  * D2): the instance generates an ed25519 pair, the private key is sealed with
  * the account's credential and never leaves the instance, the public key
- * is shown to the owner to append to `authorized_keys` on the target.
+ * is shown to a user to append to `authorized_keys` on the target.
  *
  * The private key is written in the OpenSSH `openssh-key-v1` container
  * (unencrypted: it is sealed at rest by the store). That is the only ed25519

@@ -9,7 +9,7 @@
  * Optimistic by rule of the operator: nothing that works today may stop working, security
  * may be lost on the way, and the report says where. So:
  *
- *   - each owner's label becomes a label of the same name: first one rule per label for the
+ *   - each user's label becomes a label of the same name: first one rule per label for the
  *     items given it by hand, then its pattern's rules, in the order the labels were made; a label a plugin's discovery gives (Supabase's
  *     preview branch, Stripe's mode) becomes a rule on the plugin's field (`fields.ts`), or,
  *     for a plugin the command does not know, one rule listing its resources by identifier;
@@ -110,7 +110,7 @@ export type {
 
 // ── Fixed choices ────────────────────────────────────────────────────────────────────
 
-/** The levels at which an owner's label qualifies risks instead of sorting resources. */
+/** The levels at which a user's label qualifies risks instead of sorting resources. */
 const QUALIFIER_LEVELS: Readonly<Record<string, readonly string[]>> = {
   gmail: ['correspondent'],
 };
@@ -234,7 +234,7 @@ export function planMigration(
         });
       }
     }
-    // Then the patterns: an item given by hand stays where its owner put it.
+    // Then the patterns: an item given by hand stays where a user put it.
     for (const old of sorting) {
       if (old.pattern !== null) {
         const field = old.patternOn === 'identifier' ? IDENTIFIER_FIELD : NAME_FIELD;
@@ -431,7 +431,7 @@ export function planMigration(
         if (heldNew !== undefined) targets.add(heldNew);
         if (held === UNLABELLED || (held !== null && pathLabels.has(held))) {
           if (catchAllId !== null) targets.add(catchAllId);
-          // What carried no owner's label may land in a discovery label first, later.
+          // What carried no user's label may land in a discovery label first, later.
           for (const old of discoveryLabels) targets.add(labelIdOf(account.id, old.name));
           if (held !== UNLABELLED)
             for (const l of accountLabels) if (l.builtin === null) targets.add(l.id);

@@ -2,7 +2,7 @@
  * The service labels of an account (spec §0 Service label; risk model §6): the words the
  * service itself gives (Vercel's environments, Stripe's mode, Supabase's preview), created
  * from the plugin's `paths.serviceLabels` before a discovery stores what it gives. Never
- * changed by the owner; the catalog reads them (`serviceLabelOfItem`).
+ * changed by a user; the catalog reads them (`serviceLabelOfItem`).
  */
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 

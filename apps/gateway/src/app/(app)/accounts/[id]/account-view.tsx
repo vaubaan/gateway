@@ -1,16 +1,14 @@
 /**
- * The page of one account, as its owner reads it (spec §0 "Account", "Label", "Share";
- * §4.2; §7.2; §7.3): who has access, the items it holds in the service's own words
+ * The page of one account, as each of its users reads it (spec §0 "Account", "Label";
+ * §4.2; §7.2; §7.3): its users, the items it holds in the service's own words
  * (`account-items.tsx`), which missions use it.
  *
- * `loadAccount` gathers what the page shows; `AccountView` draws it. Both are
- * used by `/accounts/<id>` and by `/accounts/<id>/share`, which draws the same
- * page under the "Share" dialog.
+ * `loadAccount` gathers what the page shows; `AccountView` draws it.
  *
  * A control shown here follows a rule the services state, read from what the
- * page already loads: `ShareContext.unshareable` (no owner act on a
- * disconnected account or one without owner), `transferTargets` (the teams a
- * transfer accepts). The statuses tested below only choose what is displayed.
+ * page already loads: `userActRefusal` (no user added and no reconnection on a
+ * disconnected or a Vaubaan account), the last active user who cannot leave. The statuses
+ * tested below only choose what is displayed.
  */
 import Link from 'next/link';
 
@@ -24,7 +22,6 @@ import {
   Callout,
   CodeBlock,
   DataTable,
-  DetailOnly,
   DetailScope,
   DetailToggle,
   Hint,
@@ -41,7 +38,6 @@ import {
   ACCOUNT_PAGES,
   ACCOUNT_STATES,
   ACCOUNT_WORDS,
-  ACTIONS,
   ago,
   expiresOn,
   capitalize,
@@ -49,7 +45,6 @@ import {
   count,
   formatNumber,
   LABEL_WORDS,
-  ownedBy,
   PAGES,
   ROUTES,
   SECTIONS,
@@ -57,25 +52,28 @@ import {
   TERMS,
   TOKEN_CONNECT,
   TOKEN_EXPIRY_NOTICE_DAYS,
+  usedBy,
 } from '@/lib/vocabulary';
 import type { GatewayRoot } from '@/server/compose';
-import { accountPath, NEW_ACCOUNT_PATH, type Actor, type AccountDetail } from '@/server/accounts';
+import {
+  accountPath,
+  addUserPath,
+  leavePath,
+  NEW_ACCOUNT_PATH,
+  removeUserPath,
+  userActRefusal,
+  type Actor,
+  type AccountDetail,
+  type AccountUserView,
+} from '@/server/accounts';
 import type { Notice } from '@/server/notices';
 import { serviceGrantForecast, serviceGrantReport } from '@/server/accounts/service-grant';
 import type { MissionOnAccount } from '@/server/missions/mission-service';
 import { toolTitleOf } from '@/server/services/tool-titles';
 import { servicePath } from '@/lib/services/links';
-import {
-  sharePath,
-  type AccountHolders,
-  type HeldShare,
-  type HolderView,
-  type ShareContext,
-} from '@/server/shares';
-import type { GroupRecord } from '@/server/store';
 import type { ValidationStatus } from '@/server/telemetry';
 
-import { RemoveAccess, TransferOwnership } from './account-actions';
+import { AddUserForm, LeaveAccount, RemoveUser } from './account-actions';
 import { ITEM_PARAMS, ItemsSection, nounCount } from './account-items';
 import type { CorrespondentsView } from '@/server/accounts/correspondents';
 import type { SortingView } from '@/server/accounts/sorting-service';
@@ -92,20 +90,14 @@ import { MS_PER_DAY } from '@vaubaan/shared/time';
 
 /** The query parameters that unfold one row of the page. */
 export const ACCOUNT_PARAMS = { ...ITEM_PARAMS, rename: 'rename' } as const;
-const ACCESS_ANCHOR = 'who-has-access';
+const USERS_ANCHOR = 'users';
 const ACCESS_AND_CREDENTIAL = 'access';
-/** A person who has not signed in for this long is worth a word beside their name. */
-const QUIET_SIGN_IN_DAYS = 21;
 
 export interface AccountData {
   readonly detail: AccountDetail;
-  readonly context: ShareContext;
   /** Its rules and labels, where each item is (`AccountSortingService.view`). */
   readonly sorting: SortingView | null;
-  readonly holders: AccountHolders;
   readonly missions: readonly MissionOnAccount[];
-  /** Empty when the account takes no owner act. */
-  readonly transferTargets: readonly GroupRecord[];
   readonly validation: ValidationStatus | null;
   /** Refs of this account's resources that host this instance: never reachable by a mission. */
   readonly selfRefs: ReadonlySet<string>;
@@ -130,43 +122,40 @@ export interface AccountData {
    * (`AutoRefresh`) and reads "Refreshing…" meanwhile.
    */
   readonly stale: boolean;
-  /** Who answers its requests (spec §3.6), among its owners by name. */
+  /** Who answers its requests (spec §3.6), among its users by name. */
   readonly validators: ValidatorsChoice;
   /** Its correspondent labels (Gmail's); `null` when its plugin declares none. */
   readonly correspondents: CorrespondentsView | null;
 }
 
-/** The account's owners by name, and who of them answers its requests (the page is an owner's). */
+/** The account's users by name, and who of them answers its requests (the page is a user's). */
 async function validatorsChoice(root: GatewayRoot, accountId: string): Promise<ValidatorsChoice> {
   const account = await root.store.accounts.getById(accountId);
-  if (!account) return { owners: [], validators: [], named: false };
+  if (!account) return { users: [], validators: [], named: false };
   const view = await root.authority.validators.viewOf(account);
-  const owners = await Promise.all(
-    view.owners.map(async (id) => {
+  const users = await Promise.all(
+    view.users.map(async (id) => {
       const user = await root.store.users.getById(id);
       return { id, name: user?.displayName ?? user?.email ?? id };
     }),
   );
-  return { owners, validators: view.validators, named: view.named };
+  return { users, validators: view.validators, named: view.named };
 }
 
-/** Everything the page shows. Throws the services' "not found" for anyone but an owner. */
+/** Everything the page shows. Throws the services' "not found" for anyone but a user. */
 export async function loadAccount(
   root: GatewayRoot,
   actor: Actor,
   accountId: string,
 ): Promise<AccountData> {
   const detail = await root.accounts.service.get(actor, accountId);
-  const [context, holders, missions, validation, sorting, validators, correspondents] =
-    await Promise.all([
-      root.shares.service.contextFor(actor, accountId),
-      root.shares.service.holders(actor, accountId),
-      root.missions.service.onAccount(actor.user, accountId),
-      root.telemetry.stats.statusFor(detail.account.service),
-      root.accounts.sorting.view(actor, accountId).then((r) => (r.ok ? r.value : null)),
-      validatorsChoice(root, accountId),
-      root.accounts.service.correspondents.view(actor, accountId),
-    ]);
+  const [missions, validation, sorting, validators, correspondents] = await Promise.all([
+    root.missions.service.onAccount(actor.user, accountId),
+    root.telemetry.stats.statusFor(detail.account.service),
+    root.accounts.sorting.view(actor, accountId).then((r) => (r.ok ? r.value : null)),
+    validatorsChoice(root, accountId),
+    root.accounts.service.correspondents.view(actor, accountId),
+  ]);
   const selfRefs = new Set(
     root.config.selfResources
       .filter((self) => self.service === detail.account.service)
@@ -174,11 +163,8 @@ export async function loadAccount(
   );
   return {
     detail,
-    context,
     sorting,
-    holders,
     missions,
-    transferTargets: root.accounts.service.transferTargets(actor, detail.account),
     validation,
     selfRefs,
     unboundTools: detail.resources.some((resource) => selfRefs.has(resource.ref))
@@ -197,66 +183,30 @@ export async function loadAccount(
   };
 }
 
-// ── Who has access ───────────────────────────────────────────────────────────
+// ── Users ────────────────────────────────────────────────────────────────────
 
-/** One line of "Who has access": the owner, or a share. */
-interface AccessRow {
-  readonly key: string;
-  readonly holder: HolderView;
-  readonly share: HeldShare | null;
-  /** Running missions on this account written by one of the people behind the row. */
+/** One line of "Users": a user of the account, with what the page says beside them. */
+interface UserRow {
+  readonly user: AccountUserView;
+  readonly you: boolean;
+  /** Running missions on this account this user created. */
   readonly missions: number;
 }
 
-function runningBy(missions: readonly MissionOnAccount[], holder: HolderView): number {
-  const people = new Set(holder.people.map((person) => person.id));
-  return missions.filter((mission) => mission.state === 'active' && people.has(mission.creator.id))
-    .length;
+function userNote(row: UserRow): string {
+  return [row.you ? 'you' : null, row.user.active ? null : 'deactivated']
+    .filter(Boolean)
+    .join(' · ');
 }
 
-function holderNote(holder: HolderView, owner: boolean, now: Date): string {
-  const words: string[] = [];
-  if (owner) words.push('owner');
-  if (holder.kind === 'group') {
-    words.push(
-      owner
-        ? holder.people.map((person) => (person.you ? 'you' : person.name)).join(', ') ||
-            'no member left'
-        : count(holder.people.length, TERMS.user),
-    );
-  } else {
-    if (holder.you) words.push('you');
-    if (holder.inactive) words.push('deactivated');
-    else if (
-      holder.lastLoginAt &&
-      now.getTime() - new Date(holder.lastLoginAt).getTime() > QUIET_SIGN_IN_DAYS * MS_PER_DAY
-    ) {
-      words.push(`no sign-in since ${shortDate(holder.lastLoginAt, now)}`);
-    }
-  }
-  return words.filter(Boolean).join(' · ');
-}
-
-function HolderCell({ row, now }: { row: AccessRow; now: Date }) {
-  const { holder } = row;
-  const note = holderNote(holder, row.share === null, now);
+function UserCell({ row }: { row: UserRow }) {
+  const note = userNote(row);
   return (
     <span className={styles.holder}>
-      <Avatar
-        name={holder.name}
-        kind={holder.kind === 'group' ? 'team' : 'person'}
-        muted={holder.inactive}
-      />
+      <Avatar name={row.user.email} kind="person" muted={!row.user.active} />
       <span>
-        <span className={styles.holderName} title={holder.email ?? undefined}>
-          {holder.kind === 'group' ? `${holder.name} team` : holder.name}
-        </span>
+        <span className={styles.holderName}>{row.user.email}</span>
         {note && <span className={styles.holderNote}> · {note}</span>}
-        {holder.email && holder.email !== holder.name && (
-          <DetailOnly>
-            <span className={shared.sub}>{holder.email}</span>
-          </DetailOnly>
-        )}
       </span>
     </span>
   );
@@ -270,7 +220,6 @@ export function AccountView({
   notice,
   unfolded,
   note,
-  overlay,
   connecting = false,
 }: {
   data: AccountData;
@@ -285,26 +234,23 @@ export function AccountView({
   connecting?: boolean;
   /** One more note above the lists (why the dialog did not open). */
   note?: React.ReactNode;
-  /** The dialog drawn over the page ("Share"). */
-  overlay?: React.ReactNode;
 }) {
-  const { detail, context, holders, missions, transferTargets, selfRefs } = data;
+  const { detail, missions, selfRefs } = data;
   const { account } = detail;
   const now = new Date();
   const base = accountPath(account.id);
   const revoked = account.status === 'revoked';
-  // Share, reconnect: the rule is the services' (`ownerActRefusal`, spec §2.3).
-  const ownerActs = context.unshareable === null;
-  // Reconnect, transfer, disconnect: the account's identity and key, its holder's alone (owner
-  // or owning-group member); a co-owner through a share opens the page and never sees them.
-  const holder = context.basis === 'owner';
-  // The Vaubaan account: its person's own, never shared; it offers the platform mission.
-  const personal = context.unshareable === 'account-personal';
+  // Add a user, reconnect: the rule is the services' (`userActRefusal`, spec §2.3). Every user
+  // of the account is its equal: the key and the users are anyone's of them.
+  const refusal = userActRefusal(account);
+  const userActs = refusal === null;
+  // The Vaubaan account: its person's own, never given another user; it offers the platform mission.
+  const personal = refusal === 'account-personal';
   // The missions this account still serves: a disconnection would take it from them.
   const running = missions.filter(
     (mission) => mission.state === 'active' && mission.part_lost === null,
   );
-  // The built-in label reads as its plugin's root word ("account", "team"), an owner's label
+  // The built-in label reads as its plugin's root word ("account", "team"), a user's label
   // as its name.
   const labelsByName = new Map((data.sorting?.labels ?? []).map((l) => [l.name, l] as const));
   const rootWord = detail.root_word;
@@ -329,26 +275,22 @@ export function AccountView({
   const grantSaid =
     grant !== null && (notice?.lines.some((line) => line.includes(grant.text)) ?? false);
 
-  const accessRows: AccessRow[] = [
-    {
-      key: 'owner',
-      holder: holders.owner,
-      share: null,
-      missions: runningBy(missions, holders.owner),
-    },
-    ...holders.shares.map((share) => ({
-      key: share.share.id,
-      holder: share.holder,
-      share,
-      missions: runningBy(missions, share.holder),
-    })),
-  ];
+  const activeUsers = detail.users.filter((user) => user.active);
+  const userRows: UserRow[] = detail.users.map((user) => ({
+    user,
+    you: user.user_id === actor.user.id,
+    missions: missions.filter(
+      (mission) => mission.state === 'active' && mission.creator.id === user.user_id,
+    ).length,
+  }));
+  // The last active user cannot leave nor be left alone: they add someone first (D10).
+  const lastUser = activeUsers.length <= 1;
 
-  const accessColumns: readonly Column<AccessRow>[] = [
+  const userColumns: readonly Column<UserRow>[] = [
     {
       id: 'who',
       header: ACCOUNT_WORDS.who,
-      cell: (row) => <HolderCell row={row} now={now} />,
+      cell: (row) => <UserCell row={row} />,
     },
     {
       id: 'missions',
@@ -356,17 +298,11 @@ export function AccountView({
       cell: (row) => formatNumber(row.missions),
     },
     {
-      id: 'given',
-      header: ACCOUNT_WORDS.givenBy,
-      detail: true,
-      cell: (row) => (row.share ? row.share.givenBy : <span className={shared.quiet}>—</span>),
-    },
-    {
-      id: 'since',
-      header: ACCOUNT_WORDS.since,
+      id: 'added',
+      header: ACCOUNT_WORDS.added,
       detail: true,
       nowrap: true,
-      cell: (row) => shortDate(row.share ? row.share.share.createdAt : account.createdAt, now),
+      cell: (row) => shortDate(row.user.added_at, now),
     },
   ];
 
@@ -374,12 +310,11 @@ export function AccountView({
     detail.service_label,
     // The account's top level in the service's word ("team acme"), else the kind of key.
     detail.top ? `${detail.top.word} ${detail.top.name}` : detail.credential_word,
-    ownedBy({
-      team: holders.owner.kind === 'group',
-      name: holders.owner.name,
-      you: holders.owner.you,
-      people: holders.owner.people,
-    }),
+    personal
+      ? null
+      : usedBy(
+          activeUsers.map((user) => ({ name: user.email, you: user.user_id === actor.user.id })),
+        ),
     `connected ${shortDate(account.createdAt, now)}`,
     !revoked && detail.discovery ? `updated ${agoWords(detail.discovery.at, now)}` : null,
     // A pasted token's expiry is said ahead of it, on the first line of the page.
@@ -426,11 +361,11 @@ export function AccountView({
           ) : undefined
         }
         lede={lede}
-        secondary={ownerActs && holder ? [toAccess, reconnect] : [toAccess]}
+        secondary={userActs ? [toAccess, reconnect] : [toAccess]}
         primary={
-          ownerActs ? (
-            <ButtonLink href={sharePath(account.id)} variant="primary">
-              {ACTIONS.share}
+          userActs ? (
+            <ButtonLink href={`#${USERS_ANCHOR}`} variant="primary" external>
+              {ACCOUNT_ACTIONS.addUser}
             </ButtonLink>
           ) : personal && !revoked ? (
             <ButtonLink
@@ -450,7 +385,6 @@ export function AccountView({
       {(note ||
         (personal && !revoked) ||
         account.status === 'expired' ||
-        account.status === 'unowned' ||
         revoked ||
         tokenExpiresSoon ||
         (data.tokenLacks.length > 0 && !revoked) ||
@@ -463,7 +397,7 @@ export function AccountView({
               title="Your own account on this gateway"
               testId="account-personal"
             >
-              It holds no secret and is yours alone: it cannot be shared. A mission on it lets an
+              It holds no secret and is yours alone: it takes no other user. A mission on it lets an
               agent read your accounts and missions and prepare, re-key or stop missions in your
               name, within what you hold and what the mission allows. Disconnecting it stops every
               mission that uses it.
@@ -499,17 +433,11 @@ export function AccountView({
           {account.status === 'expired' && (
             <Callout tone="bad" title="This account needs reconnecting" testId="account-expired">
               {detail.service_label} rejected the stored credential and it could not be renewed.
-              Every call of the missions that use this account is refused until an owner reconnects
-              it.
+              Every call of the missions that use this account is refused until one of its users
+              reconnects it.
             </Callout>
           )}
           <AccountNotRunning detail={detail} revoked={revoked} />
-          {account.status === 'unowned' && (
-            <Callout tone="warn" title="This account has no owner" testId="account-unowned">
-              Nobody can reconnect or share it until an administrator names a new owner. The
-              missions that use it keep running meanwhile.
-            </Callout>
-          )}
           {revoked && grant && !grantSaid && (
             <Callout
               tone={grant.actionNeeded ? 'warn' : 'neutral'}
@@ -677,40 +605,40 @@ export function AccountView({
       )}
 
       <Section
-        title={SECTIONS.whoHasAccess}
-        count={accessRows.length}
-        note={`${ACCOUNT_PAGES.whoHasAccess} Owners also share it.`}
-        id={ACCESS_ANCHOR}
-        testId="who-has-access"
+        title={SECTIONS.users}
+        count={activeUsers.length}
+        note={ACCOUNT_PAGES.users}
+        id={USERS_ANCHOR}
+        testId="account-users"
       >
         <DataTable
-          caption={`Who has access to ${account.displayName}`}
-          columns={accessColumns}
-          rows={accessRows}
-          rowKey={(row) => row.key}
+          caption={`The users of ${account.displayName}`}
+          columns={userColumns}
+          rows={userRows}
+          rowKey={(row) => row.user.user_id}
           actions={(row) => {
-            if (!row.share) {
-              return holder && transferTargets.length > 0 ? (
-                <TransferOwnership
-                  action={`${base}/transfer`}
+            if (revoked || personal) return null;
+            if (row.you) {
+              return lastUser ? null : (
+                <LeaveAccount
+                  action={leavePath(account.id)}
                   account={account.displayName}
-                  teams={transferTargets.map((team) => ({ id: team.id, name: team.name }))}
+                  missions={row.missions}
                 />
-              ) : null;
+              );
             }
-            const { share } = row.share;
-            const who =
-              row.holder.kind === 'group' ? `the ${row.holder.name} team` : row.holder.name;
             return (
-              <RemoveAccess
-                action={`${base}/shares/${encodeURIComponent(share.id)}/revoke`}
-                who={who}
+              <RemoveUser
+                action={removeUserPath(account.id, row.user.user_id)}
+                who={row.user.email}
                 missions={row.missions}
               />
             );
           }}
-          testId="access-table"
+          testId="users-table"
         />
+        {userActs && lastUser && <Hint>You are its last user: add someone before you leave.</Hint>}
+        {userActs && <AddUserForm action={addUserPath(account.id)} />}
       </Section>
 
       {!revoked && <ValidatorsSection action={`${base}/validators`} choice={data.validators} />}
@@ -727,7 +655,7 @@ export function AccountView({
         <AccountSettingsSection action={`${base}/settings`} settings={detail.settings} />
       )}
 
-      {!revoked && holder && (
+      {!revoked && (
         <div className={styles.closing}>
           <span>
             Disconnecting destroys the credential
@@ -743,7 +671,6 @@ export function AccountView({
           />
         </div>
       )}
-      {overlay}
     </DetailScope>
   );
 }

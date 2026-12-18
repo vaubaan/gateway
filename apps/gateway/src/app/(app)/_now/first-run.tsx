@@ -96,8 +96,7 @@ export function FirstRun({
   /** The checklist, for an administrator; `null` for anyone else. */
   setup: SetupView | null;
 }) {
-  const [shared] = view.shared_accounts;
-  const hasAccount = view.totals.accounts > 0 || shared !== undefined;
+  const hasAccount = view.totals.accounts > 0;
   const setupOpen = setup !== null && setup.sign_in === null;
   // One accent on the page: what is left to set up first, then the next step.
   const stepsTakeAccent = !setupOpen;
@@ -130,19 +129,9 @@ export function FirstRun({
             lead={<StepMark n={1} state={hasAccount ? 'done' : 'next'} />}
             title={hasAccount ? FIRST_RUN.steps.account.done : FIRST_RUN.steps.account.todo}
             description={
-              hasAccount ? (
-                view.totals.accounts > 0 ? (
-                  `You own ${count(view.totals.accounts, TERMS.account)}.`
-                ) : shared ? (
-                  <>
-                    {shared.owner} shared <b>{shared.service}</b> · {shared.name} with you. You can
-                    also <Link href={`${ROUTES.accounts}/new`}>connect an account</Link> of your
-                    own.
-                  </>
-                ) : null
-              ) : (
-                FIRST_RUN.steps.account.todoText
-              )
+              hasAccount
+                ? `You use ${count(view.totals.accounts, TERMS.account)}.`
+                : FIRST_RUN.steps.account.todoText
             }
             end={
               hasAccount ? (

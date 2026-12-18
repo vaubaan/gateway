@@ -43,7 +43,7 @@ export interface LostExplanation {
 
 /**
  * What the card of an account that no longer serves a mission says (ADR
- * orphaned-missions-and-ownerless-connections, amendments 2026-10-21 and 2026-11-16):
+ * orphaned-missions-are-derived-and-lost-per-account, amendments 2026-10-21 and 2026-11-16):
  * one line folded, the rest unfolded. The mission keeps serving through its other
  * accounts; the lost one stays on it, red, until its creator removes it in "Edit
  * mission". `name` is the account's display name, `null` when it no longer exists;
@@ -59,7 +59,7 @@ export function explainLostAccount(
   const summary = ((): string => {
     switch (part.cause) {
       case 'account-revoked':
-        return `${named} was disconnected by its owner; calls through it are refused.`;
+        return `${named} was disconnected by a user; calls through it are refused.`;
       case 'account-missing':
         return `${named} no longer exists; calls through it are refused.`;
       case 'access-withdrawn':
@@ -67,8 +67,8 @@ export function explainLostAccount(
     }
   })();
   const withdrawn = creator
-    ? 'Its owner withdrew your access, or you left the team that held it.'
-    : 'Its owner withdrew the creator’s access, or the creator left the team that held it.';
+    ? 'A user of the account removed you from its users.'
+    : 'A user of the account removed the creator from its users.';
   const why =
     part.cause === 'access-withdrawn'
       ? `${withdrawn} When the access is given back, it serves this same mission again.`
@@ -100,22 +100,22 @@ export function explainOrphan(
     case 'account-revoked':
       return {
         reversible: false,
-        title: 'Needs an owner: an account of this mission was disconnected',
+        title: 'No access: an account of this mission was disconnected',
         lines: [
-          `${Account} was disconnected by its owner, and a disconnected account never comes back. Every call is refused.`,
+          `${Account} was disconnected by a user, and a disconnected account never comes back. Every call is refused.`,
           REVOKE_AND_REISSUE,
         ],
       };
     case 'account-missing':
       return {
         reversible: false,
-        title: 'Needs an owner: an account of this mission no longer exists',
+        title: 'No access: an account of this mission no longer exists',
         lines: [`Every call is refused.`, REVOKE_AND_REISSUE],
       };
     case 'creator-removed':
       return {
         reversible: true,
-        title: 'Needs an owner: your sign-in is no longer active at your company',
+        title: 'No access: your sign-in is no longer active at your company',
         lines: [
           'Every call is refused while it is so. The mission serves calls again as soon as your sign-in is active again.',
           KEPT,
@@ -124,10 +124,10 @@ export function explainOrphan(
     case 'authority-lost':
       return {
         reversible: true,
-        title: 'Needs an owner: you no longer hold the accounts this mission uses',
+        title: 'No access: you no longer hold the accounts this mission uses',
         lines: [
-          `You no longer hold ${account}: it is no longer shared with you, or you left the team that held it. Every call is refused while it is so.`,
-          'The mission serves calls again as soon as you hold the account again: its owner shares it with you again, or your next sign-in carries the team that held it.',
+          `You are no longer a user of ${account}. Every call is refused while it is so.`,
+          'The mission serves calls again as soon as you are a user of the account again: one of its users adds you back.',
           KEPT,
         ],
       };

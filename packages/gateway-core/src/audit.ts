@@ -124,9 +124,10 @@ export type AdminAct =
   /** A connect attempt the host refused before anything was stored (kept for
    *  the entries of the GitHub App installations of earlier builds). */
   | 'account-refused'
+  /** History, before account users (migration 0070): an owner handed the account to a group. */
   | 'account-transferred'
-  /** The operator gave an owner to an account that had none left (spec §2.3:
-   *  "the operator's only act on the domain"). `before` / `after` carry the owner. */
+  /** History, before account users (migration 0070): the operator gave an owner to an account
+   *  that had none left. `before` / `after` carry the owner. */
   | 'account-reassigned'
   | 'account-revoked'
   /** An account's resources were discovered again: the outcome (count or the
@@ -169,8 +170,16 @@ export type AdminAct =
   | 'label-request-granted'
   /** A validator added an account a request asked for to its mission (spec §3.3 bis). */
   | 'account-request-granted'
+  /** History, before account users (migration 0070): a share made or revoked. */
   | 'share-created'
   | 'share-revoked'
+  /** A user of the account added a person as a user, or an administrator gave one to an
+   *  account left without user (spec §2.3, §7.3). Object: the account; `after` carries
+   *  `user_id`, `email` and `by` (`user` or `administrator`). */
+  | 'account-user-added'
+  /** A user of the account removed a user, or left it (`after.by` = `self`). Object: the
+   *  account; `before` carries `user_id` and `email`. */
+  | 'account-user-removed'
   | 'mission-issued'
   /** A holder replaced their own token of the mission; the previous one stops
    *  working. `before` / `after` carry the prefixes, the kind and the holder. */
@@ -203,7 +212,7 @@ export type AdminAct =
    *  `before` carries the cause the mission was orphaned for. */
   | 'mission-restored'
   /** An account of a mission that keeps serving through its others stopped serving it
-   *  (ADR orphaned-missions-and-ownerless-connections, amendment 2026-10-21): it was
+   *  (ADR orphaned-missions-are-derived-and-lost-per-account, amendment 2026-10-21): it was
    *  revoked, or the creator's access to it was withdrawn. The entry names the human
    *  whose act did it; `after.newly_lost` lists the accounts and their cause. */
   | 'mission-account-lost'

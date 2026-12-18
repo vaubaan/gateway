@@ -1,7 +1,7 @@
 /**
  * Who each event reaches (spec §4.2 bis "each to the one person concerned"), with the store's
- * reads faked: the validators of a request's account (spec §3.6), the creator, the owner or
- * each member of the owning group, every administrator; never a deactivated person; never
+ * reads faked: the validators of a request's account (spec §3.6), the creator, each user of
+ * the account, every administrator; never a deactivated person; never
  * the creator who revoked their own mission, nor the validator who answered.
  */
 import { describe, expect, it } from 'vitest';
@@ -36,9 +36,13 @@ function setup() {
     ['m1', { id: 'm1', name: 'Release train', creatorUserId: 'ada' }],
     ['m2', { id: 'm2', name: 'Old one', creatorUserId: 'gone' }],
   ]);
-  const accounts = new Map<string, Pick<AccountRecord, 'id' | 'displayName' | 'owner'>>([
-    ['c1', { id: 'c1', displayName: 'acme-org', owner: { kind: 'user', id: 'ada' } }],
-    ['c2', { id: 'c2', displayName: 'team account', owner: { kind: 'group', id: 'g1' } }],
+  const accounts = new Map<string, Pick<AccountRecord, 'id' | 'displayName'>>([
+    ['c1', { id: 'c1', displayName: 'acme-org' }],
+    ['c2', { id: 'c2', displayName: 'team account' }],
+  ]);
+  const accountUsers = new Map<string, string[]>([
+    ['c1', ['ada']],
+    ['c2', ['bob', 'cyd', 'gone']],
   ]);
   // r1 waits, r2 was answered by Bob; r0 is of the old model and touches no account.
   // ra asks for one more account and reaches both accounts; rn reaches none.
@@ -69,11 +73,13 @@ function setup() {
       getById: async (id) => (accounts.get(id) as AccountRecord | undefined) ?? null,
     },
     users: { getById: async (id) => users.get(id) ?? null },
-    groups: { listMembers: async () => [user('bob'), user('cyd'), user('gone', 'removed')] },
+    accountUsers: {
+      usersOf: async (id) => (accountUsers.get(id) ?? []).map((userId) => ({ userId })),
+    },
     requests: { getById: async (id) => (requests.get(id) as RequestRecord | undefined) ?? null },
     // A rule's "ask a validator" held h1 (asked) and h2 (already refused); h0 was never held.
     holds: { get: (id) => holds.get(id) ?? null },
-    // The team account's validators: every member of its group. Ada created the missions.
+    // The team account's validators: its users. Ada created the missions.
     validatorsOf: async (account) => (account.id === 'c2' ? ['bob', 'cyd', 'gone'] : ['ada']),
     accountsAsked: async (request) =>
       request.id === 'ra'
@@ -186,7 +192,7 @@ describe('notification dispatch', () => {
     expect(await recipients()).toEqual([]);
   });
 
-  it('tells the owner of an account, or each active member of the owning group', async () => {
+  it('tells each active user of an account that needs reconnecting', async () => {
     const { events, recipients, sent } = setup();
     events.accountNeedsReconnecting('c1');
     expect(await recipients()).toEqual(['ada']);

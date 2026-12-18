@@ -3,7 +3,7 @@
  *
  * Visibility (docs/spec/vaubaan-gateway.md): a user sees the
  * entries about the missions they created, about the missions they are a
- * member of, and about the accounts they or their groups own; an operator
+ * member of, and about the accounts they are a user of now; an operator
  * sees every entry, calls included. The scope is applied in the store's
  * query, before filters and paging, so a filter can only narrow it.
  *
@@ -12,7 +12,7 @@
  * nothing else of a record reaches the page. The fingerprint itself is the
  * one trace of the arguments, and it can be guessed for low-entropy ones: it
  * is shown to whoever answers for the call — the creator of its mission, an
- * owner of its account — and to nobody who reads the entry only as a
+ * user of its account — and to nobody who reads the entry only as a
  * member or as an operator (`standingOn`).
  */
 import type { GroupNames } from '../groups/group-names';
@@ -36,9 +36,9 @@ import {
   type AuditDecision,
   type CallPathStep,
 } from '@vaubaan/gateway-core';
-import type { MissionTokenKind, Principal, RefusalCode, RiskId } from '@vaubaan/shared';
+import type { MissionTokenKind, RefusalCode, RiskId } from '@vaubaan/shared';
 
-import type { AuditCursor, AuditRecord, AuditScope, AuditSearch, ShareKey, Store } from '../store';
+import type { AuditCursor, AuditRecord, AuditScope, AuditSearch, Store } from '../store';
 import type { AccountRecord, MissionRecord } from '../store/types';
 import type { AuditFilters } from './filters';
 import { keysetOf, pageOf, type PagePosition } from './paging';
@@ -53,7 +53,6 @@ export type AuditViewer =
   | {
       readonly kind: 'user';
       readonly user: { readonly id: string };
-      readonly groups: readonly { readonly id: string }[];
       readonly isOperator: boolean;
     }
   | { readonly kind: 'bootstrap' };
@@ -161,7 +160,7 @@ export interface AuditFilterOptions {
 export interface AuditQueryDeps {
   readonly store: Pick<
     Store,
-    'audit' | 'missions' | 'accounts' | 'users' | 'shares' | 'groups' | 'requests'
+    'audit' | 'missions' | 'accounts' | 'accountUsers' | 'users' | 'groups' | 'requests'
   >;
   /** How a group is named to a person (`root.groupNames`). */
   readonly groupNames: Pick<GroupNames, 'text'>;
@@ -176,7 +175,7 @@ export function scopeOf(viewer: AuditViewer): AuditScope {
     return {
       missionCreatorUserId: null,
       missionMemberUserId: null,
-      accountOwners: [],
+      accountUserId: null,
       allAdmin: true,
       allCalls: false,
     };
@@ -184,7 +183,7 @@ export function scopeOf(viewer: AuditViewer): AuditScope {
   return {
     missionCreatorUserId: viewer.user.id,
     missionMemberUserId: viewer.user.id,
-    accountOwners: ownersOf(viewer),
+    accountUserId: viewer.user.id,
     allAdmin: viewer.isOperator,
     allCalls: viewer.isOperator,
   };
@@ -192,7 +191,7 @@ export function scopeOf(viewer: AuditViewer): AuditScope {
 
 /**
  * What a viewer is to the mission and the account of an entry they were
- * given: `responsible` when they created the mission or own the account —
+ * given: `responsible` when they created the mission or are a user of the account —
  * they answer for the call —, `reader` otherwise (a member of the mission, an
  * operator). A reader is shown everything but the argument fingerprint.
  */
@@ -201,23 +200,13 @@ export type AuditStanding = 'responsible' | 'reader';
 export function standingOn(
   viewer: AuditViewer,
   mission: { readonly creatorUserId: string } | null,
-  account: { readonly owner: Principal } | null,
+  /** The account's active users, by id. */
+  accountUsers: readonly string[] | null,
 ): AuditStanding {
   if (viewer.kind !== 'user') return 'reader';
   if (mission !== null && mission.creatorUserId === viewer.user.id) return 'responsible';
-  if (account !== null) {
-    const { owner } = account;
-    const owns = ownersOf(viewer).some((p) => p.kind === owner.kind && p.id === owner.id);
-    if (owns) return 'responsible';
-  }
+  if (accountUsers?.includes(viewer.user.id)) return 'responsible';
   return 'reader';
-}
-
-function ownersOf(viewer: Extract<AuditViewer, { kind: 'user' }>): Principal[] {
-  return [
-    { kind: 'user', id: viewer.user.id },
-    ...viewer.groups.map((g): Principal => ({ kind: 'group', id: g.id })),
-  ];
 }
 
 const ARGUMENT_KEYS = new Set(['args', 'arguments', 'raw_arguments']);
@@ -287,7 +276,7 @@ export class AuditQueryService {
 
   /**
    * The missions and accounts the viewer can filter on: the missions they
-   * created or are a member of, the accounts they own. An operator reads
+   * created or are a member of, the accounts they are a user of. An operator reads
    * every entry but is offered their own here: the list is a convenience, and
    * any mission id can be typed in the address.
    */
@@ -296,7 +285,11 @@ export class AuditQueryService {
     const created = await this.deps.store.missions.listForCreator(viewer.user.id);
     const shared = await this.deps.store.missions.listForMember(viewer.user.id);
     const missions = [...created, ...shared];
-    const accounts = await this.deps.store.accounts.listOwnedBy(ownersOf(viewer));
+    const accounts: AccountRecord[] = [];
+    for (const id of await this.deps.store.accountUsers.accountIdsOf(viewer.user.id)) {
+      const account = await this.deps.store.accounts.getById(id);
+      if (account) accounts.push(account);
+    }
     return {
       missions: missions.map((m) => ({ id: m.id, name: m.name })).reverse(),
       accounts: accounts.map((c) => ({
@@ -329,7 +322,7 @@ export class AuditQueryService {
       }
       if (typeof value !== 'object' || value === null) return;
       const record = value as Readonly<Record<string, unknown>>;
-      // `{ kind: 'user' | 'group', id }`: an owner, or whom an access was given to.
+      // `{ kind: 'user' | 'group', id }`: a user, or whom an access was given to.
       if (typeof record.id === 'string' && (record.kind === 'user' || record.kind === 'group')) {
         put(
           record.id,
@@ -401,6 +394,7 @@ class NameCache {
   private readonly accounts = new Map<string, Promise<AuditAccountRef>>();
   private readonly missionRecords = new Map<string, Promise<MissionRecord | null>>();
   private readonly accountRecords = new Map<string, Promise<AccountRecord | null>>();
+  private readonly accountUserIds = new Map<string, Promise<readonly string[]>>();
   private readonly emails = new Map<string, Promise<string | null>>();
   private readonly labels = new Map<string, Promise<string | null>>();
 
@@ -412,6 +406,13 @@ class NameCache {
   /** The mission row, or `null` when it no longer exists. */
   missionRecord(id: string): Promise<MissionRecord | null> {
     return memo(this.missionRecords, id, () => this.store.missions.getById(id));
+  }
+
+  /** The account's active users, by id. */
+  accountUsers(id: string): Promise<readonly string[]> {
+    return memo(this.accountUserIds, id, async () =>
+      (await this.store.accountUsers.usersOf(id)).filter((u) => u.active).map((u) => u.userId),
+    );
   }
 
   /** The account row, or `null` when it no longer exists. */
@@ -462,25 +463,11 @@ class NameCache {
     });
   }
 
-  /** A resource of an account, as its owner named it; else its ref. */
+  /** A resource of an account, as a user named it; else its ref. */
   resource(id: string): Promise<string | null> {
     return memo(this.labels, `resource:${id}`, async () => {
       const resource = await this.store.accounts.getResource(id);
       return resource ? resource.displayName || resource.ref : null;
-    });
-  }
-
-  /** "<account> → <the user's email or the group's name>". */
-  share(key: ShareKey): Promise<string | null> {
-    return memo(this.labels, `share:${key.accountId}:${key.shareId}`, async () => {
-      const share = await this.store.shares.get(key);
-      if (!share) return null;
-      const account = (await this.account(share.accountId)).display_name;
-      const target =
-        share.target.kind === 'user'
-          ? await this.email(share.target.id)
-          : await this.group(share.target.id);
-      return `${account ?? share.accountId} → ${target ?? share.target.id}`;
     });
   }
 
@@ -530,7 +517,7 @@ async function standingOf(
     return standingOn(
       viewer,
       await names.missionRecord(record.mission_id),
-      record.account_id ? await names.accountRecord(record.account_id) : null,
+      record.account_id ? await names.accountUsers(record.account_id) : null,
     );
   }
   const { type, id } = record.object;
@@ -539,7 +526,7 @@ async function standingOf(
   return standingOn(
     viewer,
     missionId === null ? null : await names.missionRecord(missionId),
-    type === 'account' ? await names.accountRecord(id) : null,
+    type === 'account' ? await names.accountUsers(id) : null,
   );
 }
 
@@ -604,21 +591,6 @@ async function tokenRef(
   return { kind, key, label: (await names.email(key)) ?? key };
 }
 
-/**
- * The account a share entry names in its `before` or `after` (every share entry
- * carries it): a share is read with its account, never by its id alone.
- */
-function shareAccountOf(record: {
-  readonly before: unknown;
-  readonly after: unknown;
-}): string | null {
-  for (const side of [record.after, record.before]) {
-    if (typeof side !== 'object' || side === null || !('account_id' in side)) continue;
-    if (typeof side.account_id === 'string') return side.account_id;
-  }
-  return null;
-}
-
 async function objectLabel(
   record: {
     readonly object: { readonly type: AdminObjectType; readonly id: string };
@@ -636,10 +608,9 @@ async function objectLabel(
       return (await names.mission(object.id)).name;
     case 'account':
       return (await names.account(object.id)).display_name;
-    case 'share': {
-      const accountId = shareAccountOf(record);
-      return accountId === null ? null : names.share({ accountId, shareId: object.id });
-    }
+    case 'share':
+      // History before account users (migration 0070): the share is gone, its entry stays.
+      return null;
     case 'group':
       return names.group(object.id);
     case 'user':

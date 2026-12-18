@@ -152,8 +152,6 @@ export const ACTIONS = {
   newMission: 'New mission',
   createMission: 'Create mission',
   connectAccount: 'Connect an account',
-  share: 'Share',
-  removeAccess: 'Remove',
   replaceKey: 'Replace key',
   revokeKey: 'Revoke',
   newMachineKey: 'New machine key',
@@ -182,7 +180,7 @@ export const ACTIONS = {
 export const SECTIONS = {
   waiting: 'Waiting for you',
   running: 'Running now',
-  whoHasAccess: 'Who has access',
+  users: 'Users',
   sharedWithYou: 'Shared with you',
   yours: 'Yours',
   keys: 'Keys',
@@ -300,12 +298,6 @@ export function qualifiers(words: readonly (string | null | undefined | false)[]
   return kept.length === 0 ? '' : `· ${kept.join(' · ')}`;
 }
 
-/** "you own it", "you own it with Platform", "Bob owns it". */
-export function ownership(owner: { you: boolean; name?: string; team?: string }): string {
-  if (owner.you) return owner.team ? `you own it with ${owner.team}` : 'you own it';
-  return `${owner.name ?? 'someone else'} owns it`;
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // States. The rule is the exception: nothing is ever labelled "active" or
 // "allowed" in colour. A state has a tone only when it differs from normal.
@@ -326,7 +318,7 @@ export const MISSION_STATES = {
   waiting: { label: 'Waiting for you', tone: 'warn' },
   expired: { label: 'expired', tone: null },
   revoked: { label: 'stopped', tone: null },
-  orphaned: { label: 'Needs an owner', tone: 'bad' },
+  orphaned: { label: 'No access', tone: 'bad' },
   /** Running, with an account that no longer serves it (revoked, or access withdrawn). */
   accountLost: { label: 'Lost an account', tone: 'warn' },
 } as const satisfies Record<string, StateWord>;
@@ -336,7 +328,6 @@ export const ACCOUNT_STATES = {
   active: { label: 'connected', tone: null },
   expired: { label: 'Needs reconnecting', tone: 'bad' },
   revoked: { label: 'disconnected', tone: null },
-  unowned: { label: 'Needs an owner', tone: 'warn' },
 } as const satisfies Record<string, StateWord>;
 
 /** Keyed by `RequestStatus`. */

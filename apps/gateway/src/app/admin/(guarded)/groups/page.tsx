@@ -25,19 +25,11 @@ import {
   Input,
   PageHeader,
   Section,
-  StatusMark,
   type Column,
 } from '@/components/ui';
 import { requireOperator } from '@/lib/auth/session';
 import { firstParam, takeNotice, type PageSearchParams } from '@/lib/accounts/session';
-import {
-  DOC_PAGES,
-  count,
-  formatNumber,
-  SETTINGS_ACTIONS,
-  SETTINGS_PAGES,
-  TERMS,
-} from '@/lib/vocabulary';
+import { DOC_PAGES, formatNumber, SETTINGS_ACTIONS, SETTINGS_PAGES } from '@/lib/vocabulary';
 import { GROUP_NAME_MAX_LENGTH, GROUPS_PAGE, type GroupView } from '@/server/groups';
 
 export const dynamic = 'force-dynamic';
@@ -79,10 +71,8 @@ function TeamDetail({ view }: { view: GroupView }) {
                   title={`Remove ${member.email} from ${group.name}?`}
                   consequence={
                     <>
-                      They lose what the team gives them, at once: the accounts it owns and the
-                      accesses it received. Their missions that depended on it stop, with the reason
-                      in every refusal. If they were the last member, the accounts the team owns
-                      have no owner left.
+                      They leave the team. A team gives no access to an account or a mission: their
+                      accounts and missions stay as they are.
                     </>
                   }
                   confirmLabel="Remove from the team"
@@ -186,27 +176,12 @@ export default async function TeamsPage({ searchParams }: { searchParams: PageSe
       header: 'People',
       cell: (view) =>
         view.members.length === 0 ? (
-          view.ownedAccounts > 0 ? (
-            <StatusMark tone="warn">Nobody left</StatusMark>
-          ) : (
-            <span className={styles.quiet}>nobody</span>
-          )
+          <span className={styles.quiet}>nobody</span>
         ) : (
           <>
             {formatNumber(view.members.length)}{' '}
             <span className={styles.quiet}>· {memberNames(view)}</span>
           </>
-        ),
-    },
-    {
-      id: 'owns',
-      header: 'Owns',
-      nowrap: true,
-      cell: (view) =>
-        view.ownedAccounts === 0 ? (
-          <span className={styles.quiet}>—</span>
-        ) : (
-          count(view.ownedAccounts, TERMS.account)
         ),
     },
   ];

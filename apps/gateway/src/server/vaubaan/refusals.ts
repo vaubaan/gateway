@@ -183,7 +183,7 @@ export function inactive(
     message: `Mission "${missionId}" ${why[state]}; ${verb === 'rotated' ? 'its token is not rotated' : `it is not ${verb}`}.`,
     hint:
       state === 'orphaned'
-        ? 'The mission serves calls again, with the same token, when the authority returns (the account’s owner shares it again, in the interface): you cannot restore it here. To close it for good use `vaubaan__revoke_mission`; to work now, issue a new mission within what `vaubaan__list_my_accounts` shows.'
+        ? 'The mission serves calls again, with the same token, when the authority returns (a user of the account adds its creator back, in the interface): you cannot restore it here. To close it for good use `vaubaan__revoke_mission`; to work now, issue a new mission within what `vaubaan__list_my_accounts` shows.'
         : 'Issue a new mission with `vaubaan__issue_mission`.',
     mission_id: missionId,
     state,

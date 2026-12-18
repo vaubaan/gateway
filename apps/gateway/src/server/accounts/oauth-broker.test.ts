@@ -380,7 +380,7 @@ describe('the contract’s refusals, at the client', () => {
     );
     expect(callsTo('/grants/redeem')[0]).toMatchObject({ status: 400 });
     expect(broker.providerRefreshTokens.size).toBe(0);
-    expect(await h.store.accounts.listOwnedBy([{ kind: 'user', id: alice.user.id }])).toEqual([]);
+    expect(await h.store.accountUsers.accountIdsOf(alice.user.id)).toEqual([]);
   });
 
   it('a broker that is down is a failure of the broker, not of the grant', async () => {

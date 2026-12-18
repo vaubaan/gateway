@@ -45,7 +45,7 @@ describe('the state of a mission, in words', () => {
       tone: 'bad',
     });
     expect(missionMark({ kind: 'orphaned' }, 0)).toMatchObject({
-      label: 'Needs an owner',
+      label: 'No access',
       tone: 'bad',
       over: false,
     });

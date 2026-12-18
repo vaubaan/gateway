@@ -100,20 +100,12 @@ export function createGroupHandlers(deps: GroupHandlerDeps): GroupHandlers {
       const form = await readForm(request);
       if (!form) return notAFormResponse();
       return act(principal, 'Member not added', async (actorId) => {
-        const { group, user, restored } = await deps.groups.addMember(
-          actorId,
-          groupId,
-          field(form, 'email'),
-        );
-        const lines = [
-          'They now own the accounts this team owns and hold the accesses given to it.',
-        ];
-        if (restored > 0) {
-          lines.push(
-            `${restored} of their stopped missions ${restored === 1 ? 'is' : 'are'} covered again and ${restored === 1 ? 'serves' : 'serve'} calls from now on.`,
-          );
-        }
-        return { tone: 'success', title: `${user.email} added to “${group.name}”`, lines };
+        const { group, user } = await deps.groups.addMember(actorId, groupId, field(form, 'email'));
+        return {
+          tone: 'success',
+          title: `${user.email} added to “${group.name}”`,
+          lines: ['A team gives nothing on an account: its users do.'],
+        };
       });
     },
 
@@ -122,21 +114,10 @@ export function createGroupHandlers(deps: GroupHandlerDeps): GroupHandlers {
       if (principal instanceof Response) return principal;
       return act(principal, 'Member not removed', async (actorId) => {
         const removal = await deps.groups.removeMember(actorId, groupId, userId);
-        const lines = ['What the team gave them is withdrawn at once.'];
-        if (removal.orphaned > 0) {
-          lines.push(
-            `${removal.orphaned} of their missions ${removal.orphaned === 1 ? 'is' : 'are'} stopped and ${removal.orphaned === 1 ? 'refuses' : 'refuse'} every call, until they hold the permissions again.`,
-          );
-        }
-        if (removal.unowned > 0) {
-          lines.push(
-            `${removal.unowned} ${removal.unowned === 1 ? 'account has' : 'accounts have'} no owner left: name one under Settings → Accounts without owner.`,
-          );
-        }
         return {
-          tone: removal.unowned > 0 ? 'warning' : 'success',
+          tone: 'success',
           title: `${removal.user.email} removed from “${removal.group.name}”`,
-          lines,
+          lines: ['Their accounts and missions are unchanged.'],
         };
       });
     },

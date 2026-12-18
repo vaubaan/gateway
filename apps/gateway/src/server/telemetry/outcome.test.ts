@@ -72,7 +72,7 @@ describe('classifyOutcome', () => {
         refuse.accountUnavailable({
           account: { id: 'con_1', name: SECRET },
           status: 'expired',
-          owner: { kind: 'user', display: 'ada@example.com' },
+          users: ['ada@example.com'],
         }),
       ),
       'credential_rejected',

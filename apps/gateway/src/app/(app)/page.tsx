@@ -29,7 +29,7 @@ export default async function HomePage() {
   const session = await currentUser();
   if (!session) return <NeedsUser />;
   const { root, user, principal } = session;
-  const view = await readNow(nowDepsOf(root), { user, groups: principal.groups });
+  const view = await readNow(nowDepsOf(root), { user });
   const placements = await root.accounts.placements.waitingFor(user);
   const waits = view.waiting.length + placements.length;
 

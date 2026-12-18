@@ -8,7 +8,7 @@
  *                                               the labels it deletes and who picks them
  *   PUT  /api/accounts/<id>/sorting           { revision, labels, rules, rights?, confirm? }
  *                                             → 200 the sorting saved; 409 `preview-again`
- *                                               when another owner saved since the revision;
+ *                                               when another user saved since the revision;
  *                                               409 `label-held` with the missions, unless
  *                                               confirm; nothing written on any refusal
  *   POST /api/accounts/<id>/sorting/open      { label, level }

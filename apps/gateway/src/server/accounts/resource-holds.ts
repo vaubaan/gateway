@@ -65,7 +65,7 @@ export function holdAtFirstSight(
 }
 
 /**
- * The held resources an owner put in a label by hand with this save: the rule that catches
+ * The held resources a user put in a label by hand with this save: the rule that catches
  * each now is an exact rule on it alone, `auto`, into a label (spec §4.2, "a resource ticked by
  * hand is saved as an exact-name rule"). Any other edit, reorder or rename leaves holds alone.
  */

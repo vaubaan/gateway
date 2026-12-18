@@ -5,19 +5,18 @@
  * connecting, the host runs the flow (`connect.ts`; ADR
  * one-place-to-authorize-services-token-first).
  *
- * An account is created under the name of the user who connected it. An
- * owner may transfer it to a group they belong to (`transfer`); when that
- * group empties the account is `unowned` and the operator hands it to a new
- * owner (`reassign`, the operator's only act on the domain — spec §2.3). Its
- * credential is the serialized `CredentialSecret`, sealed by the store with
- * the account id as associated data. Resources are discovered by the
- * plugin at connect time and merged by `syncDiscoveredResources`, which
- * never overwrites an owner edit and never deletes a row.
+ * The person who connects an account is its first user; any user adds and removes others,
+ * all equals (spec §2.2, §7.3). An account no active user is left on is "without user" and
+ * waits for an administrator to give it one (`giveUser`, the one act of administration on an
+ * account — spec §2.3). Its credential is the serialized `CredentialSecret`, sealed by the
+ * store with the account id as associated data. Resources are discovered by the plugin at
+ * connect time and merged by `syncDiscoveredResources`, which never overwrites a user's edit
+ * and never deletes a row.
  */
 import type { Resource } from '@vaubaan/plugin-sdk';
 
 import { toIso } from '../store/clock';
-import type { AccountRecord, AccountResourceRecord, GroupRecord } from '../store/types';
+import type { AccountRecord, AccountResourceRecord } from '../store/types';
 import { AccountReads } from './account-reads';
 import { AccountSettings } from './account-settings';
 import { AccountConnect } from './connect';
@@ -49,11 +48,12 @@ export type {
   Connected,
   StartResult,
   ResourcePatch,
-  NewOwner,
+  AccountUserView,
   AccountServiceDeps,
   MissionResourceCheck,
 } from './account-views';
 import type {
+  AccountUserView,
   Actor,
   ConnectableService,
   DiscoveryRecord,
@@ -68,7 +68,6 @@ import type {
   Connected,
   StartResult,
   ResourcePatch,
-  NewOwner,
   AccountServiceDeps,
   MissionResourceCheck,
 } from './account-views';
@@ -86,9 +85,9 @@ export const CONNECT_CALLBACK_PATH = '/connections/callback';
 /**
  * The accounts' one entry point. Each group of use cases lives in its own module and
  * the service delegates to it: the connect flows (`connect.ts`), the discovery of
- * resources (`discovery.ts`), the owner's edits (`account-settings.ts`), revocation and
- * ownership (`ownership.ts`), the reads of the pages (`account-reads.ts`). What they
- * share stays here: who owns an account, the callback URL, the clock.
+ * resources (`discovery.ts`), a user's edits (`account-settings.ts`), revocation and the
+ * account's users (`ownership.ts`), the reads of the pages (`account-reads.ts`). What they
+ * share stays here: who is a user of an account, the callback URL, the clock.
  */
 export class AccountService {
   /** The discovery of resources (`discovery.ts`). */
@@ -97,9 +96,9 @@ export class AccountService {
   readonly #connect: AccountConnect;
   /** What the pages read (`account-reads.ts`). */
   readonly #reads: AccountReads;
-  /** The owner's edits (`account-settings.ts`). */
+  /** A user's edits (`account-settings.ts`). */
   readonly #settings: AccountSettings;
-  /** Revoke, transfer, reassign (`ownership.ts`). */
+  /** Revoke, the account's users (`ownership.ts`). */
   readonly #ownership: AccountOwnership;
   /**
    * The correspondent labels of an account (`correspondents.ts`, Gmail's): a public property
@@ -113,11 +112,11 @@ export class AccountService {
     this.#reads = new AccountReads(deps, this);
     this.#ownership = new AccountOwnership(deps, this);
     this.correspondents = new AccountCorrespondents(deps, {
-      requireOwner: (actor, id) => this.requireOwner(actor, id),
+      requireUser: (actor, id) => this.requireUser(actor, id),
       nowIso: () => this.nowIso(),
     });
     this.#settings = new AccountSettings(deps, {
-      requireOwner: (actor, id) => this.requireOwner(actor, id),
+      requireUser: (actor, id) => this.requireUser(actor, id),
     });
   }
 
@@ -184,7 +183,7 @@ export class AccountService {
     return this.#reads.service(serviceId);
   }
 
-  /** The accounts the actor owns, directly or through a group they belong to now. */
+  /** The accounts the actor is a user of. */
   listFor(actor: Actor): Promise<AccountView[]> {
     return this.#reads.listFor(actor);
   }
@@ -193,9 +192,14 @@ export class AccountService {
     return this.#reads.get(actor, accountId);
   }
 
-  /** Operator: the accounts nobody owns any more (`unowned`, or expired with an empty owner group). */
-  listOwnerless(): Promise<AccountView[]> {
-    return this.#reads.listOwnerless();
+  /** Administrator: the accounts no active user is left on (spec §2.3). */
+  listWithoutUser(): Promise<AccountView[]> {
+    return this.#reads.listWithoutUser();
+  }
+
+  /** The account's users, active or not, as its page lists them. */
+  usersOf(account: AccountRecord): Promise<AccountUserView[]> {
+    return this.#reads.usersOf(account);
   }
 
   /** What the plugin of an account says about withdrawing its grant, with the service's label. */
@@ -219,7 +223,7 @@ export class AccountService {
     return this.#connect.complete(actor, serviceId, query);
   }
 
-  // ── Owner edits: account-settings.ts ──────────────────────────────────────
+  // ── A user's edits: account-settings.ts ──────────────────────────────────
 
   updateResource(
     actor: Actor,
@@ -230,7 +234,7 @@ export class AccountService {
     return this.#settings.updateResource(actor, accountId, resourceId, patch);
   }
 
-  /** The owner's settings of the account (ADR account-settings-live-outside-the-key). */
+  /** The account's settings (ADR account-settings-live-outside-the-key). */
   setSettings(
     actor: Actor,
     accountId: string,
@@ -239,71 +243,52 @@ export class AccountService {
     return this.#settings.setSettings(actor, accountId, input);
   }
 
-  /** The owner's name for the account. */
+  /** The account's name. */
   rename(actor: Actor, accountId: string, raw: string): Promise<AccountRecord> {
     return this.#settings.rename(actor, accountId, raw);
   }
 
-  // ── Revoke and ownership: ownership.ts ────────────────────────────────────
+  // ── Revoke and users: ownership.ts ────────────────────────────────────────
 
   /** Terminal: the credential erased, the grant withdrawn at the service when it says how. */
   revoke(actor: Actor, accountId: string): Promise<AccountRecord> {
     return this.#ownership.revoke(actor, accountId);
   }
 
-  /** The groups the actor may hand this account to. */
-  transferTargets(actor: Actor, account: AccountRecord): GroupRecord[] {
-    return this.#ownership.transferTargets(actor, account);
+  /** A user adds a person, by email, as a user of the account (spec §7.3). */
+  addUser(actor: Actor, accountId: string, email: string): Promise<AccountRecord> {
+    return this.#ownership.addUser(actor, accountId, email);
   }
 
-  /** Transfers ownership to a group the actor belongs to (spec §7.2). */
-  transfer(actor: Actor, accountId: string, groupId: string): Promise<AccountRecord> {
-    return this.#ownership.transfer(actor, accountId, groupId);
+  /** A user removes another; refused for the last active user (spec §2.3). */
+  removeUser(actor: Actor, accountId: string, userId: string): Promise<AccountRecord> {
+    return this.#ownership.removeUser(actor, accountId, userId);
   }
 
-  /** Operator only: gives an ownerless account a new owner. */
-  reassign(operatorId: string, accountId: string, newOwner: NewOwner): Promise<AccountRecord> {
-    return this.#ownership.reassign(operatorId, accountId, newOwner);
+  /** The actor leaves the account; refused when they are its last active user. */
+  leave(actor: Actor, accountId: string): Promise<AccountRecord> {
+    return this.#ownership.leave(actor, accountId);
   }
 
-  /** Operator: the groups `reassign` would accept as the new owner. */
-  reassignTargets(): Promise<GroupRecord[]> {
-    return this.#ownership.reassignTargets();
+  /** Administrator only: gives a user to an account left without one (spec §2.3). */
+  giveUser(operatorId: string, accountId: string, email: string): Promise<AccountRecord> {
+    return this.#ownership.giveUser(operatorId, accountId, email);
   }
 
   // ── Shared by the use cases ───────────────────────────────────────────────
 
   /**
-   * The account's holder: its owner, or a member of its owning group, never a co-owner
-   * through a share. Only the holder acts on the account's identity and key: revoke,
-   * transfer, reconnect (spec §3.6; supervisor, 2026-12-14).
+   * Whether the actor is an active user of the account: the one check of every act on it,
+   * its key and its users included (spec §2.2: all users are equals).
    */
-  isAccountHolder(actor: Actor, account: AccountRecord): boolean {
-    return account.owner.kind === 'user'
-      ? account.owner.id === actor.user.id
-      : actor.groups.some((g) => g.id === account.owner.id);
+  isUser(actor: Actor, account: AccountRecord): Promise<boolean> {
+    return this.deps.store.accountUsers.isUser(account.id, actor.user.id);
   }
 
-  /** The account when the actor is its holder; any other is reported exactly like a missing one. */
-  async requireAccountHolder(actor: Actor, accountId: string): Promise<AccountRecord> {
+  /** The account when the actor is one of its users; any other is reported like a missing one. */
+  async requireUser(actor: Actor, accountId: string): Promise<AccountRecord> {
     const account = await this.deps.store.accounts.getById(accountId);
-    if (!account || !this.isAccountHolder(actor, account)) throw new ConnectError('not-found');
-    return account;
-  }
-
-  /**
-   * An owner of the account: its holder, or anyone `AccountServiceDeps.isOwner` names (a
-   * share co-owner). The holder first: it needs no loaded plugin, so the page of an account
-   * whose plugin is missing still opens for its holder.
-   */
-  async isOwner(actor: Actor, account: AccountRecord): Promise<boolean> {
-    return this.isAccountHolder(actor, account) || (await this.deps.isOwner(actor, account));
-  }
-
-  /** The account when the actor is one of its owners; any other is reported like a missing one. */
-  async requireOwner(actor: Actor, accountId: string): Promise<AccountRecord> {
-    const account = await this.deps.store.accounts.getById(accountId);
-    if (!account || !(await this.isOwner(actor, account))) throw new ConnectError('not-found');
+    if (!account || !(await this.isUser(actor, account))) throw new ConnectError('not-found');
     return account;
   }
 

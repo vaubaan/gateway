@@ -274,7 +274,7 @@ export function createAccountImportModule(deps: AccountImportDeps): AccountImpor
         409,
         'not-connected-by-key',
         `${registered.plugin.displayName} does not connect by a key. Nothing was done.`,
-        'Its owner connects it in the interface (Accounts → Connect a service).',
+        'A user connects it in the interface (Accounts → Connect a service).',
       );
     }
 
@@ -338,7 +338,7 @@ export function createAccountImportModule(deps: AccountImportDeps): AccountImpor
         service: account.service,
         display_name: account.displayName,
         status: account.status,
-        owner_user_id: user.id,
+        users: [user.id],
       },
       resources: discovery?.count ?? 0,
       url: new URL(accountPath(account.id), deps.publicUrl).href,

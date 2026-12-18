@@ -10,7 +10,6 @@ import type {
   AccountStatus,
   DiscoveredResource,
   Iso,
-  Principal,
   ServiceGrantOutcome,
 } from '../types.ts';
 import { SERVICE_GRANT_OUTCOMES } from '../types.ts';
@@ -28,11 +27,7 @@ import {
   parseEnum,
   parseJsonObject,
   parseStringRecord,
-  isUniqueViolation,
   placeholders,
-  principalColumns,
-  principalFromColumns,
-  principalPredicate,
   toJson,
   type RepoContext,
 } from './context.ts';
@@ -51,7 +46,8 @@ export type FirstSight = (resource: AccountResourceRecord) => void;
 
 export interface CreateAccountInput {
   readonly service: string;
-  readonly owner: Principal;
+  /** The person who connects it: its first user (spec §7.2). */
+  readonly firstUserId: string;
   readonly displayName: string;
   /** Clear credential payload (the plugin's serialized credential); sealed by the store
    *  with the account id as associated data. */
@@ -65,80 +61,42 @@ export interface AccountFilter {
   readonly status?: AccountStatus;
 }
 
-/**
- * What the operator's reassignment did. `not-ownerless` and `owner-group-empty` are
- * decided inside the write transaction: nothing was written.
- */
-export type AssignOwnerlessResult =
-  | {
-      readonly outcome: 'assigned';
-      /** The account as it was read inside the transaction, before the write. */
-      readonly previous: AccountRecord;
-      readonly account: AccountRecord;
-    }
-  | { readonly outcome: 'not-ownerless' | 'owner-group-empty' };
-
 export interface AccountsRepo {
   /**
-   * Stores a new `active` account. `HostAccountTakenError` when it is a `host` account
-   * (`metadata.credential_kind`) and its person already holds one of that service not
-   * revoked (index of migration 0040): nothing was written.
+   * Stores a new `active` account with its first user, in one transaction.
+   * `HostAccountTakenError` when it is a `host` account (`metadata.credential_kind`) and its
+   * person already holds one of that service not revoked (trigger of migration 0070): nothing
+   * was written.
    */
   create(input: CreateAccountInput): Promise<AccountRecord>;
   getById(id: string): Promise<AccountRecord | null>;
   list(filter?: AccountFilter): Promise<AccountRecord[]>;
   /**
-   * Accounts not revoked, every owner together, by service (an expired or
-   * ownerless one included): the count of the `limits.accounts` ceiling and of
+   * Accounts not revoked, every user together, by service (an expired one or one without
+   * user included): the count of the `limits.accounts` ceiling and of
    * the counters (spec §4.3 bis). A service with none is absent.
    */
   countByService(): Promise<Record<string, number>>;
-  /** Accounts owned by any of the principals (a user and the groups they belong to). */
-  listOwnedBy(principals: readonly Principal[]): Promise<AccountRecord[]>;
   /** Decrypts the credential in memory; the caller releases it after the upstream call. */
   getCredential(id: string): Promise<string | null>;
-  transferOwner(id: string, owner: Principal): Promise<AccountRecord>;
-  /**
-   * The operator's reassignment (spec §2.3), with its rule inside the write: in one
-   * transaction, the account must be ownerless at that instant (`unowned`, or not
-   * revoked with an owner group that has no member — the predicate of `listOwnerless`)
-   * and a new owner group must have a member; then the owner is written and an
-   * `unowned` account is `active` again (an `expired` one stays `expired`).
-   * `NotFoundError` when the account does not exist.
-   */
-  assignOwnerlessTo(id: string, owner: Principal): Promise<AssignOwnerlessResult>;
-  /**
-   * `active` → `unowned` for every account nobody owns any more (spec §2.3): its
-   * owner group has no member left, or its owner user was deactivated. Returns the
-   * accounts that changed. Called after every membership removal and every
-   * deactivation; an account that is `expired` stays so.
-   */
-  markOwnerlessUnowned(): Promise<AccountRecord[]>;
-  /**
-   * The accounts nobody owns any more: `unowned`, or not revoked with an owner group
-   * that has no member or an owner user who is not active (an `expired` one cannot be
-   * `unowned` at the same time). What the operator may reassign.
-   */
-  listOwnerless(): Promise<AccountRecord[]>;
   setMetadata(id: string, metadata: Record<string, unknown> | null): Promise<AccountRecord>;
-  /** The owner's settings of the account, whole (`{}` clears them). */
+  /** A user's settings of the account, whole (`{}` clears them). */
   setSettings(id: string, settings: Readonly<Record<string, string>>): Promise<AccountRecord>;
-  /** The owner's rename; the caller cleans the name (`cleanName`). */
+  /** A user's rename; the caller cleans the name (`cleanName`). */
   setDisplayName(id: string, displayName: string): Promise<AccountRecord>;
   /** Every resource, each with the labels it carries now (`labelsOfItem`). */
   listResources(accountId: string): Promise<AccountResourceRecord[]>;
   getResource(id: string): Promise<AccountResourceRecord | null>;
 
   /**
-   * Reconnection by an owner: new credential, status `active`. Only an `active` or an
-   * `expired` account is reconnected: revocation is terminal, and nobody reconnects an
-   * `unowned` account until an owner is reassigned (spec §2.3). Returns false when
+   * Reconnection by a user: new credential, status `active`. Only an `active` or an
+   * `expired` account is reconnected: revocation is terminal (spec §2.3). Returns false when
    * nothing was written.
    */
   reconnect(id: string, credential: string, expiresAt?: Iso | null): Promise<boolean>;
   /**
    * Token refresh: seals the new credential only while the account still serves calls
-   * (`active` or `unowned`, see `isUnavailableAccountStatus`) and leaves the status
+   * (`active`, see `isUnavailableAccountStatus`) and leaves the status
    * alone, so a refresh racing a revocation never resurrects the account. Returns
    * false when nothing was written.
    */
@@ -151,10 +109,8 @@ export interface AccountsRepo {
   setCredentialExpiresAt(id: string, expiresAt: Iso | null): Promise<boolean>;
   /**
    * The service rejected the credential and the refresh failed: a serving account
-   * (`active` or `unowned`) → `expired`. Conditional, so it never downgrades a `revoked`
-   * account. An `unowned` account that expires stays ownerless (`listOwnerless`):
-   * the operator reassigns an owner, who reconnects. Returns false when the account
-   * was not serving.
+   * (`active`) → `expired`. Conditional, so it never downgrades a `revoked` account. Returns
+   * false when the account was not serving.
    */
   markExpired(id: string): Promise<boolean>;
   /** Terminal revocation: status `revoked`, `revoked_at` set, the credential blob erased. */
@@ -166,12 +122,12 @@ export interface AccountsRepo {
    */
   recordServiceGrant(id: string, outcome: ServiceGrantOutcome): Promise<AccountRecord | null>;
   /**
-   * Discovery merge (spec §0 "Resource"): service facts are refreshed, owner edits are
+   * Discovery merge (spec §0 "Resource"): service facts are refreshed, user edits are
    * kept, nothing is deleted.
    *  - a new ref is inserted;
-   *  - a known ref keeps its id, its user labels, its owner metadata, its `hidden` flag once
-   *    the owner hid or showed it (else `hidden` follows the plugin's hint) and its display
-   *    name once the owner renamed it; the discovered metadata replaces the
+   *  - a known ref keeps its id, its user labels, a user metadata, its `hidden` flag once
+   *    a user hid or showed it (else `hidden` follows the plugin's hint) and its display
+   *    name once a user renamed it; the discovered metadata replaces the
    *    previous service facts;
    *  - the service label discovery gives (`serviceLabel`, a service label of the account
    *    read at discovery) replaces the one the item had; another name is ignored;
@@ -216,9 +172,6 @@ export interface AccountsRepo {
 interface AccountRow {
   id: string;
   service: string;
-  owner_kind: string;
-  owner_user_id: string | null;
-  owner_group_id: string | null;
   display_name: string;
   status: string;
   key_version: number | null;
@@ -247,12 +200,17 @@ interface ResourceRow {
   level: string | null;
 }
 
+/** The refusal of the trigger `account_users_host_one_person` (migration 0070). */
+function isHostRefusal(err: unknown): boolean {
+  return err instanceof Error && err.message.includes('a Vaubaan account has one user');
+}
+
 /** A `host` account (the Vaubaan account): the kind its connect stored. */
 function isHostRecord(record: { readonly metadata?: Record<string, unknown> | null }): boolean {
   return record.metadata?.credential_kind === 'host';
 }
 
-const COLUMNS = `id, service, owner_kind, owner_user_id, owner_group_id, display_name, status,
+const COLUMNS = `id, service, display_name, status,
   key_version, credential_expires_at, metadata_json, created_at, updated_at, revoked_at,
   service_grant, settings_json`;
 const RESOURCE_COLUMNS = `id, account_id, ref, display_name, discovered_at, metadata_json,
@@ -264,7 +222,6 @@ const ACCOUNT_STATUSES = Object.keys({
   active: true,
   expired: true,
   revoked: true,
-  unowned: true,
 } satisfies Record<AccountStatus, true>) as AccountStatus[];
 
 /** The statuses whose credential is still used for calls: gateway-core decides, not this file. */
@@ -272,14 +229,13 @@ const SERVING_STATUSES: readonly AccountStatus[] = ACCOUNT_STATUSES.filter(
   (status) => !isUnavailableAccountStatus(status),
 );
 
-/** The statuses an owner may reconnect from (spec §2.3): neither `revoked` nor `unowned`. */
+/** The statuses a user may reconnect from (spec §2.3): not `revoked`. */
 const RECONNECTABLE_STATUSES: readonly AccountStatus[] = ['active', 'expired'];
 
 function toRecord(row: AccountRow): AccountRecord {
   return {
     id: row.id,
     service: row.service,
-    owner: principalFromColumns(row.owner_kind, row.owner_user_id, row.owner_group_id),
     displayName: row.display_name,
     status: parseEnum(ACCOUNT_STATUSES, row.status, 'accounts.status'),
     keyVersion: row.key_version,
@@ -339,9 +295,6 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
       string,
       string,
       string,
-      string | null,
-      string | null,
-      string,
       string,
       Buffer | null,
       number | null,
@@ -351,9 +304,12 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
       string,
     ]
   >(
-    `INSERT INTO accounts (id, service, owner_kind, owner_user_id, owner_group_id, display_name,
+    `INSERT INTO accounts (id, service, display_name,
        status, credential_blob, key_version, credential_expires_at, metadata_json, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const insertFirstUser = db.prepare<[string, string, string]>(
+    'INSERT INTO account_users (account_id, user_id, added_at) VALUES (?, ?, ?)',
   );
   const countByServiceStmt = db.prepare<[], { readonly service: string; readonly n: number }>(
     `SELECT service, COUNT(*) AS n FROM accounts WHERE status <> 'revoked'
@@ -363,9 +319,6 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
     [string],
     { credential_blob: Buffer | null; key_version: number | null }
   >('SELECT credential_blob, key_version FROM accounts WHERE id = ?');
-  const setOwnerStmt = db.prepare<[string, string | null, string | null, string, string]>(
-    `UPDATE accounts SET owner_kind = ?, owner_user_id = ?, owner_group_id = ?, updated_at = ? WHERE id = ?`,
-  );
   const setMetadataStmt = db.prepare<[string | null, string, string]>(
     'UPDATE accounts SET metadata_json = ?, updated_at = ? WHERE id = ?',
   );
@@ -406,34 +359,6 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
     `UPDATE accounts SET status = 'expired', updated_at = ?
      WHERE id = ? AND status IN (${placeholders(SERVING_STATUSES.length)})`,
   );
-  const assignOwnerStmt = db.prepare<[string, string | null, string | null, string, string]>(
-    `UPDATE accounts SET owner_kind = ?, owner_user_id = ?, owner_group_id = ?,
-       status = CASE WHEN status = 'unowned' THEN 'active' ELSE status END, updated_at = ?
-     WHERE id = ?`,
-  );
-  // Nobody owns it: its owner group has no member, or its owner user is not active
-  // (deactivated by an operator: they hold nothing, so they cannot share or reconnect).
-  const NO_MEMBER = `((owner_kind = 'group' AND NOT EXISTS (
-       SELECT 1 FROM group_members gm WHERE gm.group_id = accounts.owner_group_id))
-     OR (owner_kind = 'user' AND NOT EXISTS (
-       SELECT 1 FROM users u WHERE u.id = accounts.owner_user_id AND u.status = 'active')))`;
-  const ownerlessActive = db.prepare<[], AccountRow>(
-    `SELECT ${COLUMNS} FROM accounts WHERE status = 'active' AND ${NO_MEMBER} ORDER BY created_at`,
-  );
-  const markUnownedStmt = db.prepare<[string, string]>(
-    "UPDATE accounts SET status = 'unowned', updated_at = ? WHERE id = ? AND status = 'active'",
-  );
-  const ownerless = db.prepare<[], AccountRow>(
-    `SELECT ${COLUMNS} FROM accounts
-     WHERE status = 'unowned' OR (status <> 'revoked' AND ${NO_MEMBER}) ORDER BY created_at`,
-  );
-  const isOwnerless = db.prepare<[string], { found: number }>(
-    `SELECT 1 AS found FROM accounts
-     WHERE id = ? AND (status = 'unowned' OR (status <> 'revoked' AND ${NO_MEMBER}))`,
-  );
-  const groupHasMember = db.prepare<[string], { found: number }>(
-    'SELECT 1 AS found FROM group_members WHERE group_id = ? LIMIT 1',
-  );
   const revokeStmt = db.prepare<[string, string, string]>(
     `UPDATE accounts SET status = 'revoked', revoked_at = COALESCE(revoked_at, ?),
        credential_blob = NULL, key_version = NULL, credential_expires_at = NULL, updated_at = ?
@@ -452,7 +377,7 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
   const setDisplayNameStmt = db.prepare<[string, number, string]>(
     'UPDATE account_resources SET display_name = ?, display_name_edited = ? WHERE id = ?',
   );
-  // The owner's choice: discovery no longer changes it (`hidden_edited`).
+  // A user's choice: discovery no longer changes it (`hidden_edited`).
   const setHiddenStmt = db.prepare<[number, string]>(
     'UPDATE account_resources SET hidden = ?, hidden_edited = 1 WHERE id = ?',
   );
@@ -476,16 +401,12 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
     async create(input) {
       const id = ctx.newId();
       const now = nowIso(ctx);
-      const owner = principalColumns(input.owner);
       const sealed =
         input.credential !== null ? await sealText(encryptor, id, input.credential) : null;
-      try {
+      withImmediateTransaction(db, () => {
         insert.run(
           id,
           input.service,
-          owner.kind,
-          owner.userId,
-          owner.groupId,
           input.displayName,
           'active',
           sealed?.blob ?? null,
@@ -495,26 +416,29 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
           now,
           now,
         );
-      } catch (err) {
-        // The id is new, so the one unique constraint an insert can meet is the index of
-        // migration 0040: one `host` account not revoked per person and service.
-        if (isUniqueViolation(err) && owner.userId !== null && isHostRecord(input)) {
-          throw new HostAccountTakenError(input.service, owner.userId);
+        try {
+          insertFirstUser.run(id, input.firstUserId, now);
+        } catch (err) {
+          // The one refusal a first user can meet: the trigger of migration 0070, one `host`
+          // account not revoked per person and service. The transaction rolls back.
+          if (isHostRecord(input) && isHostRefusal(err)) {
+            throw new HostAccountTakenError(input.service, input.firstUserId);
+          }
+          throw err;
         }
-        throw err;
-      }
-      // Every account has the built-in label root, closed until an owner gives it rights
-      // (ADR a-plugin-declares-its-resource-tree-from-root).
-      for (const builtin of BUILTIN_LABELS) {
-        insertBuiltinLabel.run(
-          ctx.newId(),
-          id,
-          BUILTIN_LABEL_NAMES[builtin],
-          STORED_BUILTIN[builtin],
-          ROOT_LEVEL,
-          now,
-        );
-      }
+        // Every account has the built-in label root, closed until a user gives it rights
+        // (ADR a-plugin-declares-its-resource-tree-from-root).
+        for (const builtin of BUILTIN_LABELS) {
+          insertBuiltinLabel.run(
+            ctx.newId(),
+            id,
+            BUILTIN_LABEL_NAMES[builtin],
+            STORED_BUILTIN[builtin],
+            ROOT_LEVEL,
+            now,
+          );
+        }
+      });
       return requireAccount(id);
     },
     async getById(id) {
@@ -543,32 +467,10 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
         .all(...params)
         .map(toRecord);
     },
-    async listOwnedBy(principals) {
-      const pred = principalPredicate(principals, 'owner_user_id', 'owner_group_id');
-      return db
-        .prepare<string[], AccountRow>(
-          `SELECT ${COLUMNS} FROM accounts WHERE ${pred.sql} ORDER BY created_at`,
-        )
-        .all(...pred.params)
-        .map(toRecord);
-    },
     async getCredential(id) {
       const row = credentialStmt.get(id);
       if (!row) throw new NotFoundError('account', id);
       return openSealedColumn(encryptor, id, row.credential_blob, row.key_version);
-    },
-    async transferOwner(id, owner) {
-      const cols = principalColumns(owner);
-      const now = nowIso(ctx);
-      // Check and write in one transaction: a revocation between the two is impossible.
-      return withImmediateTransaction(db, () => {
-        const current = requireAccount(id);
-        if (current.status === 'revoked') {
-          throw new InvariantError('a revoked account cannot change owner');
-        }
-        setOwnerStmt.run(cols.kind, cols.userId, cols.groupId, now, id);
-        return requireAccount(id);
-      });
     },
     async setMetadata(id, metadata) {
       const result = setMetadataStmt.run(toJson(metadata), nowIso(ctx), id);
@@ -622,41 +524,6 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
     },
     async markExpired(id) {
       return markExpiredStmt.run(nowIso(ctx), id, ...SERVING_STATUSES).changes > 0;
-    },
-    async assignOwnerlessTo(id, owner) {
-      const cols = principalColumns(owner);
-      const now = nowIso(ctx);
-      // The rule and the write in one transaction: no member can join the owner group,
-      // and none can leave the new one, between the check and the write.
-      return withImmediateTransaction(db, (): AssignOwnerlessResult => {
-        const previous = requireAccount(id);
-        if (!isOwnerless.get(id)) return { outcome: 'not-ownerless' };
-        if (owner.kind === 'group' && !groupHasMember.get(owner.id)) {
-          return { outcome: 'owner-group-empty' };
-        }
-        assignOwnerStmt.run(cols.kind, cols.userId, cols.groupId, now, id);
-        return { outcome: 'assigned', previous, account: requireAccount(id) };
-      });
-    },
-    async markOwnerlessUnowned() {
-      const now = nowIso(ctx);
-      // Read and write in one transaction: a member joining between the two is impossible.
-      return withImmediateTransaction(db, () => {
-        const changed: AccountRecord[] = [];
-        for (const row of ownerlessActive.all()) {
-          // A host account follows its person: never handed to anyone else (ADR
-          // platform-management-is-a-plugin-on-the-execution-door).
-          if (isHostRecord(toRecord(row))) continue;
-          if (markUnownedStmt.run(now, row.id).changes > 0) changed.push(requireAccount(row.id));
-        }
-        return changed;
-      });
-    },
-    async listOwnerless() {
-      return ownerless
-        .all()
-        .map(toRecord)
-        .filter((record) => !isHostRecord(record));
     },
     async revoke(id) {
       const now = nowIso(ctx);

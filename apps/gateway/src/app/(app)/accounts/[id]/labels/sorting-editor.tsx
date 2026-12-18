@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The labels of an account on its page, for its owners (spec §4.2, the account screen; risk
+ * The labels of an account on its page, for its users (spec §4.2, the account screen; risk
  * model §4.7, "A label edited in place"; intents "Sort what my account holds into labels",
  * "Tighten what the move to labels left open, on a large account").
  *
@@ -16,7 +16,7 @@
  * Nothing is written until "Save": every change first reads back, from the server, which
  * resources move and which missions that reaches; a label left out asks to be taken out of the
  * missions that pick it. The save carries the revision the preview was computed on: if another
- * owner saved in between, the server refuses it and the bar says to reload.
+ * user saved in between, the server refuses it and the bar says to reload.
  */
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -79,7 +79,7 @@ export function SortingEditor({
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [dragged, setDragged] = useState<number | null>(null);
-  // The preset the owner picked on an account with no rule; none is picked at first.
+  // The preset a user picked on an account with no rule; none is picked at first.
   const [picked, setPicked] = useState<string | null>(null);
   // The rights cards unfolded, by label key: the first label's at first.
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(
@@ -100,7 +100,7 @@ export function SortingEditor({
   const count = changeCount(draft, saved);
   const problem = changed ? problemOf(draft, view.account.levels) : null;
 
-  // Every change is read back by the server, a moment after the owner stops typing.
+  // Every change is read back by the server, a moment after a user stops typing.
   useEffect(() => {
     if (!changed || problem !== null) {
       setPreview(null);

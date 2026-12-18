@@ -5,7 +5,7 @@ import { RegistryCatalogIndex } from '../compose/registry';
 import { fakePlugin } from '../../../tests/support/compose/testing';
 import { openMemoryStore, type Store } from '../store';
 import { StubEncryptor } from '../../../tests/support/store/testing';
-import type { AccountRecord, Principal, UserRecord } from '../store/types';
+import type { AccountRecord, UserRecord } from '../store/types';
 import { AccountAuthorityService } from './authority-service';
 import {
   explicitRiskIdsOf,
@@ -40,9 +40,8 @@ describe('AccountAuthorityService', () => {
     authority = new AccountAuthorityService({
       registry,
       users: store.users,
-      groups: store.groups,
       accounts: store.accounts,
-      shares: store.shares,
+      accountUsers: store.accountUsers,
     });
     ada = await store.users.upsertFromIdp({
       issuer: 'http://idp.test',
@@ -59,244 +58,97 @@ describe('AccountAuthorityService', () => {
     await store.close();
   });
 
-  function connect(owner: AccountRecord['owner'], service = 'acme'): Promise<AccountRecord> {
-    return store.accounts.create({ service, owner, displayName: 'Acme', credential: null });
+  function connect(firstUserId: string, service = 'acme'): Promise<AccountRecord> {
+    return store.accounts.create({ service, firstUserId, displayName: 'Acme', credential: null });
   }
 
-  function share(account: AccountRecord, target: Principal) {
-    return store.shares.create({ accountId: account.id, target, createdByUserId: ada.id });
-  }
-
-  describe('owner', () => {
-    it('gives the owner the full catalog as an explicit enumeration, with no share', async () => {
-      const account = await connect({ kind: 'user', id: ada.id });
+  describe('a user of the account', () => {
+    it('holds the full catalog as an explicit enumeration', async () => {
+      const account = await connect(ada.id);
       const held = await authority.authorityOf(ada, account);
       expect(held).toEqual({
         accountId: account.id,
         service: 'acme',
-        basis: 'owner',
+        basis: 'user',
         riskIds: ACME_FULL,
       });
       expect(held.riskIds.every((id) => !/[*?]/.test(id))).toBe(true);
     });
 
-    it('gives nobody else anything', async () => {
-      const account = await connect({ kind: 'user', id: ada.id });
-      expect(await authority.authorityOf(bob, account)).toMatchObject({
-        basis: 'none',
-        riskIds: [],
-      });
+    it('is any user, all equals: the one added later holds what the first one does', async () => {
+      const account = await connect(ada.id);
+      await store.accountUsers.add(account.id, bob.id);
+      expect(await authority.authorityOf(bob, account)).toEqual(
+        await authority.authorityOf(ada, account),
+      );
     });
 
-    it('treats every current member of an owner group as an owner, recomputed on each call', async () => {
-      const group = await store.groups.getOrCreate('github-admins', 'local', null);
-      await store.groups.addMember(group.id, bob.id);
-      const account = await connect({ kind: 'group', id: group.id });
-      expect((await authority.authorityOf(bob, account)).basis).toBe('owner');
-      expect((await authority.authorityOf(ada, account)).basis).toBe('none');
-
-      await store.groups.removeMember(group.id, bob.id);
+    it('gives nobody else anything, a group member included', async () => {
+      const account = await connect(ada.id);
+      const group = await store.groups.getOrCreate('platform', 'local', null);
       await store.groups.addMember(group.id, ada.id);
-      expect((await authority.authorityOf(bob, account)).riskIds).toEqual([]);
-      expect((await authority.authorityOf(ada, account)).riskIds).toEqual(ACME_FULL);
-    });
-
-    it('holds nothing on an account whose service has no registered plugin', async () => {
-      const account = await connect({ kind: 'user', id: ada.id }, 'ghost');
-      expect(await authority.authorityOf(ada, account)).toMatchObject({
-        basis: 'none',
-        riskIds: [],
-      });
-    });
-
-    it('holds nothing once the user was removed from the IdP, even on their own account', async () => {
-      const account = await connect({ kind: 'user', id: ada.id });
-      await store.users.markRemoved(ada.id);
-      expect(await authority.authorityOf(ada, account)).toMatchObject({ basis: 'none' });
-      expect(await authority.accountsOf(ada)).toEqual([]);
-      expect(await authority.authorityOf({ id: 'nobody' }, account)).toMatchObject({
-        basis: 'none',
-      });
-    });
-  });
-
-  describe('shares', () => {
-    it('gives the beneficiary the whole catalog, as the owner holds it', async () => {
-      const account = await connect({ kind: 'user', id: ada.id });
-      await share(account, { kind: 'user', id: bob.id });
+      await store.groups.addMember(group.id, bob.id);
       expect(await authority.authorityOf(bob, account)).toEqual({
         accountId: account.id,
         service: 'acme',
-        basis: 'share',
-        riskIds: ACME_FULL,
-      });
-    });
-
-    it('reaches the user directly or through one of their groups, and no one else', async () => {
-      const account = await connect({ kind: 'user', id: ada.id });
-      const team = await store.groups.getOrCreate('team', 'local', null);
-      const other = await store.groups.getOrCreate('other', 'local', null);
-      await store.groups.addMember(team.id, bob.id);
-      await share(account, { kind: 'group', id: other.id });
-      expect((await authority.authorityOf(bob, account)).basis).toBe('none');
-      await share(account, { kind: 'group', id: team.id });
-      expect(await authority.authorityOf(bob, account)).toMatchObject({
-        basis: 'share',
-        riskIds: ACME_FULL,
-      });
-    });
-
-    it('keeps the shares of each account apart', async () => {
-      const first = await connect({ kind: 'user', id: ada.id });
-      const second = await connect({ kind: 'user', id: ada.id });
-      await share(first, { kind: 'user', id: bob.id });
-      expect((await authority.authorityOf(bob, first)).riskIds).toEqual(ACME_FULL);
-      expect((await authority.authorityOf(bob, second)).basis).toBe('none');
-    });
-
-    it('drops a revoked share from the next answer', async () => {
-      const account = await connect({ kind: 'user', id: ada.id });
-      const direct = await share(account, { kind: 'user', id: bob.id });
-      expect((await authority.authorityOf(bob, account)).riskIds).toEqual(ACME_FULL);
-      await store.shares.revoke({ accountId: direct.accountId, shareId: direct.id });
-      expect(await authority.authorityOf(bob, account)).toMatchObject({
         basis: 'none',
         riskIds: [],
       });
     });
 
-    it('is recomputed from the current membership, never from a snapshot', async () => {
-      const account = await connect({ kind: 'user', id: ada.id });
-      const team = await store.groups.getOrCreate('team', 'local', null);
-      await share(account, { kind: 'group', id: team.id });
-      // The same service instance, asked three times around two membership changes.
-      expect((await authority.authorityOf(bob, account)).riskIds).toEqual([]);
-      await store.groups.addMember(team.id, bob.id);
-      expect((await authority.authorityOf(bob, account)).riskIds).toEqual(ACME_FULL);
-      await store.groups.removeMember(team.id, bob.id);
-      expect((await authority.authorityOf(bob, account)).riskIds).toEqual([]);
+    it('holds nothing on an account whose service has no registered plugin', async () => {
+      const account = await connect(ada.id, 'unknown-service');
+      expect((await authority.authorityOf(ada, account)).basis).toBe('none');
     });
 
-    it('lets the owner keep the full catalog whatever is shared', async () => {
-      const account = await connect({ kind: 'user', id: ada.id });
-      await share(account, { kind: 'user', id: bob.id });
-      expect((await authority.authorityOf(ada, account)).riskIds).toEqual(ACME_FULL);
+    it('holds nothing once deactivated, and everything again once reactivated', async () => {
+      const account = await connect(ada.id);
+      await store.users.markRemoved(ada.id);
+      expect((await authority.authorityOf(ada, account)).basis).toBe('none');
+      expect(await authority.accountsOf(ada)).toEqual([]);
+      await store.users.reactivate(ada.id);
+      expect((await authority.authorityOf(ada, account)).basis).toBe('user');
     });
 
-    it('lists the accounts a user owns or received, once each', async () => {
-      const group = await store.groups.getOrCreate('platform', 'local', null);
-      await store.groups.addMember(group.id, ada.id);
-      const own = await connect({ kind: 'user', id: ada.id });
-      const viaGroup = await connect({ kind: 'group', id: group.id });
-      const shared = await connect({ kind: 'user', id: bob.id });
-      const notMine = await connect({ kind: 'user', id: bob.id });
-      await store.shares.create({
-        accountId: shared.id,
-        target: { kind: 'user', id: ada.id },
-        createdByUserId: bob.id,
-      });
-      await store.shares.create({
-        accountId: shared.id,
-        target: { kind: 'group', id: group.id },
-        createdByUserId: bob.id,
-      });
-      const mine = await authority.accountsOf(ada);
-      expect(mine.map((c) => c.id).sort()).toEqual([own.id, viaGroup.id, shared.id].sort());
-      expect(mine.map((c) => c.id)).not.toContain(notMine.id);
+    it('lists the accounts a user is a user of, once each', async () => {
+      const mine = await connect(ada.id);
+      const added = await connect(bob.id);
+      await store.accountUsers.add(added.id, ada.id);
+      const notMine = await connect(bob.id);
+      const listed = (await authority.accountsOf(ada)).map((c) => c.id);
+      expect(listed).toEqual([mine.id, added.id]);
+      expect(listed).not.toContain(notMine.id);
     });
   });
 
   describe('gapsOf — the re-check of an authority already granted', () => {
-    it('finds no gap for the owner and reads neither groups nor shares for a user-owned account', async () => {
-      const account = await connect({ kind: 'user', id: ada.id });
-      const reads: string[] = [];
-      const counting = new AccountAuthorityService({
-        registry,
-        users: store.users,
-        accounts: store.accounts,
-        groups: {
-          groupsOf: (id) => {
-            reads.push('groups');
-            return store.groups.groupsOf(id);
-          },
-        },
-        shares: {
-          listActiveForTargets: (principals, accountId) => {
-            reads.push('shares');
-            return store.shares.listActiveForTargets(principals, accountId);
-          },
-        },
-      });
-      expect(await counting.gapsOf(ada, [{ account, riskIds: [READ, WRITE_PROD] }])).toEqual({
-        subjectRemoved: false,
-        gaps: [],
-      });
-      expect(reads).toEqual([]);
-    });
-
-    it('reads the groups once for several group-owned accounts', async () => {
-      const group = await store.groups.getOrCreate('platform', 'local', null);
-      await store.groups.addMember(group.id, ada.id);
-      const first = await connect({ kind: 'group', id: group.id });
-      const second = await connect({ kind: 'group', id: group.id });
-      let groupReads = 0;
-      const counting = new AccountAuthorityService({
-        registry,
-        users: store.users,
-        accounts: store.accounts,
-        shares: store.shares,
-        groups: {
-          groupsOf: (id) => {
-            groupReads += 1;
-            return store.groups.groupsOf(id);
-          },
-        },
-      });
-      const { gaps } = await counting.gapsOf(ada, [
-        { account: first, riskIds: [READ] },
-        { account: second, riskIds: [READ] },
-      ]);
-      expect(gaps).toEqual([]);
-      expect(groupReads).toBe(1);
-    });
-
-    it('finds no gap where a share reaches the user, and names every id where none does', async () => {
-      const shared = await connect({ kind: 'user', id: ada.id });
-      const unshared = await connect({ kind: 'user', id: ada.id });
-      await share(shared, { kind: 'user', id: bob.id });
+    it('finds no gap for a user, and names every id of an account they are not a user of', async () => {
+      const used = await connect(ada.id);
+      await store.accountUsers.add(used.id, bob.id);
+      const other = await connect(ada.id);
       expect(
         await authority.gapsOf(bob, [
-          { account: shared, riskIds: [WRITE_PROD, READ, WRITE_STAGING] },
-          { account: unshared, riskIds: [READ, WRITE_PROD] },
+          { account: used, riskIds: [WRITE_PROD, READ, WRITE_STAGING] },
+          { account: other, riskIds: [READ, WRITE_PROD] },
         ]),
       ).toEqual({
         subjectRemoved: false,
-        gaps: [{ accountId: unshared.id, uncovered: [READ, WRITE_PROD] }],
+        gaps: [{ accountId: other.id, uncovered: [READ, WRITE_PROD] }],
       });
-    });
-
-    it('counts a supposed share as made, for its target only', async () => {
-      const account = await connect({ kind: 'user', id: ada.id });
-      const question = [{ account, riskIds: [READ] }];
-      const toBob = { accountId: account.id, target: { kind: 'user', id: bob.id } } as const;
-      expect((await authority.gapsOf(bob, question, toBob)).gaps).toEqual([]);
-      expect((await authority.gapsOf(bob, question)).gaps).toHaveLength(1);
-      const elsewhere = { ...toBob, accountId: 'another-account' };
-      expect((await authority.gapsOf(bob, question, elsewhere)).gaps).toHaveLength(1);
     });
 
     it('still asks for access to an account whose labels grant nothing, and only access', async () => {
       // A mission picking labels that grant nothing yet still holds the account: losing
       // access loses it (ADR each-label-carries-its-rights-a-mission-picks-labels).
-      const account = await connect({ kind: 'user', id: ada.id });
+      const account = await connect(ada.id);
       expect((await authority.gapsOf(bob, [{ account, riskIds: [] }])).gaps).toEqual([
         { accountId: account.id, uncovered: [] },
       ]);
       expect((await authority.gapsOf(ada, [{ account, riskIds: [] }])).gaps).toEqual([]);
     });
 
-    it('reports a removed user as holding nothing anywhere', async () => {
-      const account = await connect({ kind: 'user', id: ada.id });
+    it('reports a deactivated user as holding nothing anywhere', async () => {
+      const account = await connect(ada.id);
       await store.users.markRemoved(ada.id);
       expect(await authority.gapsOf(ada, [{ account, riskIds: [READ] }])).toEqual({
         subjectRemoved: true,
@@ -304,15 +156,14 @@ describe('AccountAuthorityService', () => {
       });
     });
 
-    it('observes a membership change on the very next check', async () => {
-      const group = await store.groups.getOrCreate('platform', 'local', null);
-      await store.groups.addMember(group.id, bob.id);
-      const account = await connect({ kind: 'group', id: group.id });
+    it('observes a user removed or added on the very next check', async () => {
+      const account = await connect(ada.id);
+      await store.accountUsers.add(account.id, bob.id);
       const question = [{ account, riskIds: [READ] }];
       expect((await authority.gapsOf(bob, question)).gaps).toEqual([]);
-      await store.groups.removeMember(group.id, bob.id);
+      await store.accountUsers.remove(account.id, bob.id);
       expect((await authority.gapsOf(bob, question)).gaps).toHaveLength(1);
-      await store.groups.addMember(group.id, bob.id);
+      await store.accountUsers.add(account.id, bob.id);
       expect((await authority.gapsOf(bob, question)).gaps).toEqual([]);
     });
   });

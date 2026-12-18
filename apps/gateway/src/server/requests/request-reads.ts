@@ -531,7 +531,7 @@ export class RequestReads {
   }
 
   /**
-   * Who answered a request, for an owner of its account who is not one of its validators:
+   * Who answered a request, for a user of its account who is not one of its validators:
    * the one thing the page tells them beyond its sentence. `null` for anyone else, and
    * while the request waits.
    */
@@ -540,7 +540,7 @@ export class RequestReads {
     const found = await this.requestAndAccount(requestId);
     const answerer = found?.request.decidedByUserId;
     if (!found || !answerer) return null;
-    if (!(await this.deps.validators.ownersOf(found.account)).includes(user.id)) return null;
+    if (!(await this.deps.validators.usersOf(found.account)).includes(user.id)) return null;
     const person = await this.deps.store.users.getById(answerer);
     return person ? (person.displayName ?? person.email) : null;
   }

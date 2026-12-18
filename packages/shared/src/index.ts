@@ -138,7 +138,6 @@ export type {
   MissionLog,
   MissionLogCounter,
   MissionLogEventKind,
-  ShareStatus,
   TokenAttribution,
 } from './domain.ts';
 export { parseEventDetails } from './mission-log-events.ts';

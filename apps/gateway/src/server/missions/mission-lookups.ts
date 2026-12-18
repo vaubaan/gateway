@@ -127,7 +127,6 @@ export class MissionLookups {
       service_label: plugin.displayName,
       resource_noun: resourceNounOf(plugin),
       label_on_call: readsLabelsOnPath(plugin.paths),
-      basis: authority.basis,
       labels: this.issuanceLabelsOf(account, resources),
       resources: resources.map((r) => toIssuanceResource(r, this.isSelf(account.service, r))),
       risks: this.risksOf(account.service, account.id),
@@ -170,7 +169,7 @@ export class MissionLookups {
 
   /**
    * A label's rights and the same rights read per macro-action (`actionLinesOf`, spec §4.2):
-   * the trust level its owners gave each action, or none when set by hand.
+   * the trust level its users gave each action, or none when set by hand.
    */
   private withActions<R extends ActionRight>(
     account: AccountRecord,

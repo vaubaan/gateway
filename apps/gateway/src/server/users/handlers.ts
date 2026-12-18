@@ -707,13 +707,13 @@ export function createUserAdminHandlers(deps: UserAdminHandlerDeps): UserAdminHa
             `${done.orphaned} of their missions ${plural(done.orphaned, 'is', 'are')} stopped: every call is refused.`,
           );
         }
-        if (done.unowned > 0) {
+        if (done.withoutUser > 0) {
           lines.push(
-            `${done.unowned} ${plural(done.unowned, 'account has', 'accounts have')} no owner left: name one under Settings → Accounts without owner.`,
+            `${done.withoutUser} ${plural(done.withoutUser, 'account has', 'accounts have')} no user left: give ${plural(done.withoutUser, 'it', 'them')} one under Accounts without user.`,
           );
         }
         return {
-          tone: done.unowned > 0 ? 'warning' : 'success',
+          tone: done.withoutUser > 0 ? 'warning' : 'success',
           title: `${done.user.email} deactivated`,
           lines,
         };

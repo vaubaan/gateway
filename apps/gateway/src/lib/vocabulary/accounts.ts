@@ -1,8 +1,6 @@
-import { formatNumber } from './common';
-
 // ─────────────────────────────────────────────────────────────────────────────
-// Accounts and access (the pages under `/accounts`). Protocol names: account,
-// resource, share, discovery, revoke, transfer.
+// Accounts and their users (the pages under `/accounts`). Protocol names: account,
+// account user, resource, discovery, revoke.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const ACCOUNT_PAGES = {
@@ -10,11 +8,11 @@ export const ACCOUNT_PAGES = {
     title: 'Connect an account',
     lede: 'With a key you create once at the service, reaching what your missions need: each mission narrows it further. A sign-in at the service only where it has no key. The credential never leaves this gateway.',
   },
-  yours:
-    'You own these, alone or with a team: all permissions, and you decide who else may use them.',
-  shared: 'A colleague shared these with you: your missions can use them as their owner does.',
-  whoHasAccess: 'Who may use this account in their missions.',
-  missions: 'Removing a share, or disconnecting, stops them with the reason in every refusal.',
+  yours: 'You are a user of these: all permissions, and you manage each as its other users do.',
+  users:
+    'Every user uses this account in their missions and manages it as you do: its key, its labels, its users.',
+  missions:
+    'Removing a user, or disconnecting, stops their missions with the reason in every refusal.',
   empty: 'No account yet. Connect one: agents then reach it only through a mission key.',
 } as const;
 
@@ -22,7 +20,9 @@ export const ACCOUNT_ACTIONS = {
   reconnect: 'Reconnect',
   disconnect: 'Disconnect',
   refresh: 'Refresh',
-  transfer: 'Transfer ownership',
+  addUser: 'Add a user',
+  removeUser: 'Remove',
+  leave: 'Leave',
   closeMission: 'Close',
   connect: 'Connect',
   save: 'Save',
@@ -49,11 +49,11 @@ export const ACCOUNT_WORDS = {
   /** After the time of a check the gateway ran itself: "after a call of fly__create_app". */
   afterCallOf: 'after a call of',
   checkFailed: 'Check failed',
-  givenBy: 'Given by',
+  added: 'Added',
   status: 'Status',
   who: 'Who',
   since: 'Since',
-  /** The labels column and the owner's label of a resource (spec §0 "Label"). */
+  /** The labels column and the label a user gave a resource (spec §0 "Label"). */
   label: 'Label',
   /** A label the service itself gives a resource (Supabase preview, Stripe test). */
   serviceLabel: 'Label of the service',
@@ -70,30 +70,18 @@ export const ACCOUNT_WORDS = {
   noLabel: 'without a label',
 } as const;
 
-/** "the Platform team" — the server labels a group owner `group <name>`. */
-export function holderWords(label: string): string {
-  return label.startsWith('group ') ? `the ${label.slice('group '.length)} team` : label;
+/** "used by you", "used by you and Bob", "used by you, Bob and 2 others". */
+export function usedBy(users: readonly { readonly name: string; readonly you: boolean }[]): string {
+  const names = [...users]
+    .sort((a, b) => Number(b.you) - Number(a.you))
+    .map((user) => (user.you ? 'you' : user.name));
+  if (names.length === 0) return 'no user left';
+  if (names.length === 1) return `used by ${names[0]}`;
+  const shown = names.length <= 3 ? names : [...names.slice(0, 2), `${names.length - 2} others`];
+  return `used by ${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
 }
 
-/** "owned by the Platform team (Bob, you, Dan)", "you own it", "owned by Bob". */
-export function ownedBy(owner: {
-  team: boolean;
-  name: string;
-  you: boolean;
-  people?: readonly { name: string; you: boolean }[];
-}): string {
-  if (!owner.team) return owner.you ? 'you own it' : `owned by ${owner.name}`;
-  const people = (owner.people ?? []).map((person) => (person.you ? 'you' : person.name));
-  const names = people.length > 0 ? ` (${people.join(', ')})` : '';
-  return `owned by the ${owner.name} team${names}`;
-}
-
-/** "3 besides owners", "nobody else" — how many hold an access to an account. */
-export function besidesOwners(n: number): string {
-  return n === 0 ? 'nobody else' : `${formatNumber(n)} besides owners`;
-}
-
-/** Why a mission stopped for want of an owner. Keyed by `OrphanCause`. */
+/** Why a mission stopped. Keyed by `OrphanCause`. */
 export const ORPHAN_WORDS = {
   'creator-removed': 'its creator was deactivated',
   'account-missing': 'an account it uses no longer exists',
@@ -110,7 +98,7 @@ export const PART_LOSS_WORDS = {
 
 /**
  * The card of an account that no longer serves a mission (ADR
- * decisions/orphaned-missions-and-ownerless-connections.md, amendment 2026-11-16): red, folded
+ * decisions/orphaned-missions-are-derived-and-lost-per-account.md, amendment 2026-11-16): red, folded
  * on the mission page and in "Edit mission", where the creator removes it.
  */
 export const LOST_ACCOUNT_WORDS = {

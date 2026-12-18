@@ -225,27 +225,21 @@ describe('auditQueryString', () => {
 describe('scopeOf — the visibility rule', () => {
   const user = { id: 'u-1' };
 
-  it('a user: the missions they created or are a member of, the accounts they and their groups own', () => {
-    expect(
-      scopeOf({ kind: 'user', user, groups: [{ id: 'g-1' }, { id: 'g-2' }], isOperator: false }),
-    ).toEqual({
+  it('a user: the missions they created or are a member of, the accounts they are a user of', () => {
+    expect(scopeOf({ kind: 'user', user, isOperator: false })).toEqual({
       missionCreatorUserId: 'u-1',
       missionMemberUserId: 'u-1',
-      accountOwners: [
-        { kind: 'user', id: 'u-1' },
-        { kind: 'group', id: 'g-1' },
-        { kind: 'group', id: 'g-2' },
-      ],
+      accountUserId: 'u-1',
       allAdmin: false,
       allCalls: false,
     });
   });
 
   it('an operator: the same, and every entry — administrative acts and calls', () => {
-    expect(scopeOf({ kind: 'user', user, groups: [], isOperator: true })).toEqual({
+    expect(scopeOf({ kind: 'user', user, isOperator: true })).toEqual({
       missionCreatorUserId: 'u-1',
       missionMemberUserId: 'u-1',
-      accountOwners: [{ kind: 'user', id: 'u-1' }],
+      accountUserId: 'u-1',
       allAdmin: true,
       allCalls: true,
     });
@@ -255,7 +249,7 @@ describe('scopeOf — the visibility rule', () => {
     expect(scopeOf({ kind: 'bootstrap' })).toEqual({
       missionCreatorUserId: null,
       missionMemberUserId: null,
-      accountOwners: [],
+      accountUserId: null,
       allAdmin: true,
       allCalls: false,
     });
@@ -263,24 +257,23 @@ describe('scopeOf — the visibility rule', () => {
 });
 
 describe('standingOn — who is shown the argument fingerprint', () => {
-  const ada: AuditViewer = { kind: 'user', user: { id: 'ada' }, groups: [], isOperator: false };
+  const ada: AuditViewer = { kind: 'user', user: { id: 'ada' }, isOperator: false };
   const mission = { creatorUserId: 'ada' };
   const theirs = { creatorUserId: 'bob' };
-  const owned = { owner: { kind: 'user', id: 'ada' } } as const;
-  const groupOwned = { owner: { kind: 'group', id: 'g-1' } } as const;
+  const used = ['bob', 'ada'];
+  const others = ['bob'];
 
-  it('the creator of the mission and an owner of the account answer for the call', () => {
+  it('the creator of the mission and a user of the account answer for the call', () => {
     expect(standingOn(ada, mission, null)).toBe('responsible');
-    expect(standingOn(ada, theirs, owned)).toBe('responsible');
-    expect(standingOn({ ...ada, groups: [{ id: 'g-1' }] }, theirs, groupOwned)).toBe('responsible');
+    expect(standingOn(ada, theirs, used)).toBe('responsible');
   });
 
   it('anybody else who was given the entry is a reader: a member, an operator, the bootstrap', () => {
     expect(standingOn(ada, theirs, null)).toBe('reader');
-    expect(standingOn(ada, theirs, groupOwned)).toBe('reader');
+    expect(standingOn(ada, theirs, others)).toBe('reader');
     expect(standingOn(ada, null, null)).toBe('reader');
-    expect(standingOn({ ...ada, isOperator: true }, theirs, groupOwned)).toBe('reader');
-    expect(standingOn({ kind: 'bootstrap' }, mission, owned)).toBe('reader');
+    expect(standingOn({ ...ada, isOperator: true }, theirs, others)).toBe('reader');
+    expect(standingOn({ kind: 'bootstrap' }, mission, used)).toBe('reader');
   });
 
   it('being an operator takes nothing from somebody who also answers for the call', () => {

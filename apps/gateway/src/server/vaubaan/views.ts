@@ -5,7 +5,7 @@
  *
  * A mission picks accounts and labels (ADR each-label-carries-its-rights-a-mission-picks-labels):
  * an account is shown with its labels, what the rules put in each and each label's rights,
- * which its owners set; the catalog says what each right means. Nothing here is a right an
+ * which its users set; the catalog says what each right means. Nothing here is a right an
  * agent may write.
  *
  * A mission's state is the mission service's: `orphaned` is derived there from the creator's
@@ -46,7 +46,7 @@ export interface ResourceView {
   readonly service_label: string | null;
 }
 
-/** One right of a label, as its owners set it. */
+/** One right of a label, as its users set it. */
 export interface LabelRightView {
   readonly risk_id: RiskId;
   /** `auto` runs freely; `approval` asks a validator before each call. */
@@ -71,7 +71,7 @@ export interface LabelView {
   readonly rights: readonly LabelRightView[];
   /**
    * The same rights per macro-action, as the mission form reads them: the trust level its
-   * owners gave each (`careful`, `trusting`, `autonomous`), or `null` when set by hand, and
+   * users gave each (`careful`, `trusting`, `autonomous`), or `null` when set by hand, and
    * the permissions that ask first.
    */
   readonly actions: readonly LabelActionView[];
@@ -89,15 +89,13 @@ export interface AccountView {
   readonly service: string;
   readonly service_label: string;
   readonly display_name: string;
-  /** `active`, or `expired`: missions on it fail until an owner reconnects it. */
+  /** `active`, or `expired`: missions on it fail until one of its users reconnects it. */
   readonly status: string;
-  /** `owner`: the user's own account or their group's. `share`: an account shared with them. */
-  readonly basis: 'owner' | 'share';
   /** The service label is read on each call (Vercel's environments), not off the resources. */
   readonly label_read_on_call: boolean;
   /** The labels a mission may pick, in the account's order. */
   readonly labels: readonly LabelView[];
-  /** Resources no rule places: no mission reaches them until an owner adds a rule. */
+  /** Resources no rule places: no mission reaches them until a user adds a rule. */
   readonly in_no_label: readonly ResourceView[];
 }
 
@@ -139,7 +137,6 @@ export function accountView(account: IssuanceAccount): AccountView {
     service_label: account.service_label,
     display_name: account.display_name,
     status: account.status,
-    basis: account.basis,
     label_read_on_call: account.label_on_call,
     labels: account.labels.map(labelView),
     in_no_label: account.resources
@@ -181,7 +178,7 @@ export interface CatalogView {
   /** The account the `granted_on` lists are about; `null` when none was named. */
   readonly account_id: string | null;
   readonly risks: readonly CatalogRiskView[];
-  /** The macro-actions, each risk with its base budget: how the owners' presets group the risks. */
+  /** The macro-actions, each risk with its base budget: how the users' presets group the risks. */
   readonly macro_actions: readonly CatalogMacroActionView[];
   /** Per trust level: the gate of each row (`null`: left out) and the factor on the base budget. */
   readonly trust_levels: Readonly<Record<TrustLevel, TrustLevelRuleView>>;
@@ -267,7 +264,7 @@ export interface OrphanView {
   readonly uncovered: readonly RiskId[];
   /**
    * True when the mission serves calls again as soon as the authority returns
-   * (the share is made again, the user is back in the owner group), with its
+   * (the share is made again, the user is back in a user group), with its
    * mission log and counters intact. A revoked or deleted account never comes back.
    */
   readonly can_come_back: boolean;
@@ -334,7 +331,7 @@ export interface MissionView {
   readonly orphan: OrphanView | null;
   /**
    * The accounts that no longer serve this mission, while it may serve through its
-   * others: `cause` `account-revoked` (removed by its owner) or `account-missing`
+   * others: `cause` `account-revoked` (removed by a user) or `account-missing`
    * never come back (`final: true`); `access-withdrawn` (the user's access to it was
    * withdrawn) serves again if the access returns. Calls through them are refused
    * `account-revoked`. Empty when every account serves.

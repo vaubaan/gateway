@@ -10,7 +10,7 @@
  *   - "+ Add an account" adds an account with every label that grants something ticked (`AccountPicker`); its card
  *     (`AccountCard`) reads each label's resources today and its rights, read-only, and the
  *     creator unticks what the role leaves out. Nothing about risks, gates or quotas is set
- *     here: an owner sets them on the account's labels.
+ *     here: a user sets them on the account's labels.
  *   - A sticky bar says what changed (or what the mission holds) and saves.
  *
  * "Create mission" creates at once, with no confirmation (spec §4.2): the draft is the accounts

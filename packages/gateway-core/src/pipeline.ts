@@ -213,9 +213,8 @@ export function checkMissionActive(ctx: MissionContext, now: Date): Refusal | nu
 
 /** `account-revoked` when the account's part of the mission is lost (revoked, or
  *  the creator's access withdrawn: the mission serves through its other accounts);
- *  `account-unavailable` when the account is `expired`. An `unowned` account
- *  keeps serving its missions (spec §2: "missions keep running, but nobody can share
- *  or reconnect"). */
+ *  `account-unavailable` when the account is `expired`, or without user: no active user is
+ *  left on it (spec §2.3). */
 export function checkAccountAvailable(account: MissionAccount): Refusal | null {
   const lost = account.lost ?? (account.status === 'revoked' ? 'account-revoked' : null);
   if (lost) {
@@ -224,12 +223,12 @@ export function checkAccountAvailable(account: MissionAccount): Refusal | null {
       cause: lost,
     });
   }
-  if (!isUnavailableAccountStatus(account.status)) return null;
-  return refuse.accountUnavailable({
-    account: { id: account.id, name: account.display_name },
-    status: account.status,
-    owner: { kind: account.owner.kind, display: account.owner.display },
-  });
+  const name = { id: account.id, name: account.display_name };
+  const { status, users } = account;
+  if (isUnavailableAccountStatus(status))
+    return refuse.accountUnavailable({ account: name, status, users });
+  if (users.length > 0) return null;
+  return refuse.accountUnavailable({ account: name, status: 'without-user', users: [] });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

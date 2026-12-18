@@ -49,7 +49,7 @@ export interface ResourceHoldsRepo {
    * when the hold is no longer asked (answered by someone else, its label deleted).
    */
   answer(resourceId: string, yes: boolean, userId: string): ResourceHoldRecord | null;
-  /** Deletes the holds of these resources (an owner put them in a label by hand). */
+  /** Deletes the holds of these resources (a user put them in a label by hand). */
   release(resourceIds: readonly string[]): number;
 }
 

@@ -25,8 +25,8 @@ export function AccountNotRunning({
       {detail.way_retired && (
         <Callout tone="bad" title="This account needs reconnecting" testId="account-way-retired">
           It was connected a way {detail.service_label} no longer offers on this gateway. Every call
-          of the missions that use it is refused until an owner reconnects it; reconnecting keeps
-          the account, what it holds and who has access.
+          of the missions that use it is refused until a user reconnects it; reconnecting keeps the
+          account, what it holds and who has access.
         </Callout>
       )}
     </>

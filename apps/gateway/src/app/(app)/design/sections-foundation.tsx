@@ -31,7 +31,14 @@ import {
   SummaryLine,
   Tag,
 } from '@/components/ui';
-import { ACTIONS, DOC_PAGES, MISSION_ACTIONS, qualifiers, ROLE_WORDS } from '@/lib/vocabulary';
+import {
+  ACCOUNT_ACTIONS,
+  ACTIONS,
+  DOC_PAGES,
+  MISSION_ACTIONS,
+  qualifiers,
+  ROLE_WORDS,
+} from '@/lib/vocabulary';
 
 import styles from './design.styles';
 import { type GalleryIcons, GallerySection, Line, Pile, Specimen } from './specimen';
@@ -225,8 +232,8 @@ export function PageFrameSections({ icons }: { icons: GalleryIcons }) {
               crumbs={[{ label: 'Accounts', href: '#page-header' }, { label: 'GitHub · acme' }]}
               mark={<ServiceMark name="GitHub" icon={icons.github} size="lg" />}
               title="GitHub · acme"
-              lede="GitHub App on the acme organisation · owned by the Platform team · checked 2 min ago"
-              primary={<Button variant="primary">{ACTIONS.share}</Button>}
+              lede="GitHub App on the acme organisation · used by you and Bob · checked 2 min ago"
+              primary={<Button variant="primary">{ACCOUNT_ACTIONS.addUser}</Button>}
             />
           )}
         </Specimen>
@@ -260,7 +267,7 @@ export function PageFrameSections({ icons }: { icons: GalleryIcons }) {
               items={[
                 { label: '1,212 calls today' },
                 { label: '3 refused in the last hour', href: '#section' },
-                { label: '3 accounts, 1 needs its owner', href: '#section' },
+                { label: '3 accounts, 1 needs a user', href: '#section' },
               ]}
             />
           )}
@@ -521,7 +528,7 @@ export function MarkSections({ icons }: { icons: GalleryIcons }) {
               <KeyHolder
                 name="Platform team"
                 kind="team"
-                qualifier={qualifiers(['owner', 'Bob, you, Dan'])}
+                qualifier={qualifiers(['users', 'Bob, you, Dan'])}
               />
               <KeyHolder
                 name="Eve Novak"

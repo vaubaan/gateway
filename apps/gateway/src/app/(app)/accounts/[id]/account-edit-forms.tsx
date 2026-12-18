@@ -1,5 +1,5 @@
 /**
- * The owner's edit forms of the account page that stand on their own: its name, and its
+ * A user's edit forms of the account page that stand on their own: its name, and its
  * settings apart from its key. Drawn by `account-view.tsx`.
  */
 import { Button, ButtonLink, Field, Input, Section } from '@/components/ui';
@@ -80,7 +80,7 @@ function AccountSettingsForm({
 /** The longest account name the form takes. */
 const MAX_NAME_LENGTH = 80;
 
-/** The owner's name for the account, unfolded under the header by "Rename". */
+/** A user's name for the account, unfolded under the header by "Rename". */
 export function RenameForm({
   action,
   current,

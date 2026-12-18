@@ -229,7 +229,7 @@ describe('a service connected with a pasted token', () => {
     const alice = await h.actor('alice@example.com');
     const existing = await h.store.accounts.create({
       service: 'dual',
-      owner: { kind: 'user', id: alice.user.id },
+      firstUserId: alice.user.id,
       displayName: 'Dual',
       credential: serializeSecret({
         kind: 'oauth2',
@@ -280,7 +280,7 @@ describe('a service connected with a pasted token', () => {
     const alice = await h.actor('alice@example.com');
     const existing = await h.store.accounts.create({
       service: 'dual',
-      owner: { kind: 'user', id: alice.user.id },
+      firstUserId: alice.user.id,
       displayName: 'Dual (OAuth)',
       credential: serializeSecret({
         kind: 'oauth2',
@@ -297,7 +297,7 @@ describe('a service connected with a pasted token', () => {
     expect(view).toMatchObject({ credential_kind: 'oauth2', way_retired: true });
 
     const reason =
-      'this account was connected a way Dual no longer offers on this gateway (oauth2); its owner reconnects it from Accounts.';
+      'this account was connected a way Dual no longer offers on this gateway (oauth2); a user reconnects it from Accounts.';
     expect(await h.service.discover(alice, existing.id)).toMatchObject({
       ok: false,
       count: 0,
@@ -317,7 +317,7 @@ describe('a service connected with a pasted token', () => {
     expect((await h.service.get(alice, done.account.id)).way_retired).toBe(false);
   });
 
-  it('an account made a way the plugin no longer offers logs it once, then leaves the automatic refresh; its owner still reads why', async () => {
+  it('an account made a way the plugin no longer offers logs it once, then leaves the automatic refresh; a user still reads why', async () => {
     const warnings: { msg: string; fields: Record<string, unknown> }[] = [];
     const h = accountsHarness({
       plugins: [fixturePlugin({ id: 'dual', displayName: 'Dual', credential: tokenSpec() })],
@@ -329,7 +329,7 @@ describe('a service connected with a pasted token', () => {
     const alice = await h.actor('alice@example.com');
     const existing = await h.store.accounts.create({
       service: 'dual',
-      owner: { kind: 'user', id: alice.user.id },
+      firstUserId: alice.user.id,
       displayName: 'Dual (OAuth)',
       credential: serializeSecret({
         kind: 'oauth2',
@@ -343,7 +343,7 @@ describe('a service connected with a pasted token', () => {
       metadata: { credential_kind: 'oauth2' },
     });
     const reason =
-      'this account was connected a way Dual no longer offers on this gateway (oauth2); its owner reconnects it from Accounts.';
+      'this account was connected a way Dual no longer offers on this gateway (oauth2); a user reconnects it from Accounts.';
     const skipped = {
       msg: 'resource discovery skipped: the account was connected a way its plugin no longer offers',
       fields: { account_id: existing.id, service: 'dual', stored_kind: 'oauth2' },
@@ -358,7 +358,7 @@ describe('a service connected with a pasted token', () => {
     expect(await h.service.refreshOnItsOwn(existing.id, 'scheduled')).toBeNull();
     expect(await h.service.refreshOnItsOwn(existing.id, 'on-open')).toBeNull();
     expect(warnings).toHaveLength(1);
-    // The owner's Refresh still says why.
+    // A user's Refresh still says why.
     expect(await h.service.discover(alice, existing.id)).toMatchObject({
       ok: false,
       error: reason,
@@ -373,7 +373,7 @@ describe('a service connected with a pasted token', () => {
     const alice = await h.actor('alice@example.com');
     const existing = await h.store.accounts.create({
       service: 'dual',
-      owner: { kind: 'user', id: alice.user.id },
+      firstUserId: alice.user.id,
       displayName: 'Dual (app)',
       credential: '{"kind":"app-install","installationId":"1","metadata":{}}',
       credentialExpiresAt: null,

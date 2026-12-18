@@ -166,17 +166,17 @@ export const REFUSAL_GUIDANCE: Readonly<Record<RefusalCode, string>> = {
   'approval-required':
     'the account asks a validator’s yes first for this action. Nothing was executed. Hand `approval_url` to the human, then call `vaubaan__wait_for_request` with that URL and a `timeout_seconds` (or `vaubaan__request_status` to read it once) instead of replaying: once granted, replay the call with exactly the same arguments before `approval_expires_at`; any change asks again. Refused or expired: do not replay.',
   'resource-not-in-mission':
-    'the resource the call cites is in a label the mission does not pick, or in no label. When the refusal carries a `refusal_id`, the resource is in a label of the account: only if your task needs it, call `vaubaan__request_permission` with it and a reason, and give its URL to the human; a validator may add that label to the mission. Without one, use one of the refs listed above (`allowed_resources`), or tell the human: an owner of the account sorts the resource first.',
+    'the resource the call cites is in a label the mission does not pick, or in no label. When the refusal carries a `refusal_id`, the resource is in a label of the account: only if your task needs it, call `vaubaan__request_permission` with it and a reason, and give its URL to the human; a validator may add that label to the mission. Without one, use one of the refs listed above (`allowed_resources`), or tell the human: a user of the account sorts the resource first.',
   'account-ambiguous':
     'the mission holds several accounts of this service and the call does not say which one: it names no resource, or resources of two accounts. `accounts` lists each one with the resources the mission reaches on it. Call again naming one resource of the account you mean, or add the argument `vaubaan_account` with its name or id (a list, a search or a creation names no resource); one call per account when you need several.',
   'rate-limited':
     'too many actions on that permission in a short window. Wait `retry_after_seconds`, then retry once; nothing was counted against the limit.',
   'account-unavailable':
-    'the account behind this call needs reconnecting (its credential expired). Nothing you can do fixes it: tell the human who owns the account (`owner`).',
+    'the account behind this call needs reconnecting (its credential expired), or no user is left on it (`status: without-user`, `users` empty). Nothing you can do fixes it: tell one of the account’s users (`users`), or the human when none is left.',
   'account-revoked':
     'the account behind this call no longer serves this mission: it was removed (`final: true`, it never comes back), or the mission creator lost access to it (`final: false`, it serves again if the access is given back). The mission still works on its other accounts: keep using them. Do not retry through that account; tell the human, so the mission creator can issue a mission for the account that replaces it.',
   'mission-inactive':
-    'the mission is expired, without an owner (`orphaned`: none of its accounts serves it any more) or stopped (`revoked`). Stop calling with this key and report to the human: a stopped mission needs a new one, an expired one more time, and one without an owner works again with this same key once its creator may allow its permissions again. A request opened before the mission lost its owner can be answered only until it expires; after that, your next refused call opens a new one.',
+    'the mission is expired, without access (`orphaned`: none of its accounts serves it any more) or stopped (`revoked`). Stop calling with this key and report to the human: a stopped mission needs a new one, an expired one more time, and one without access works again with this same key once its creator may allow its permissions again. A request opened before the mission lost its access can be answered only until it expires; after that, your next refused call opens a new one.',
   'wrong-credential-kind':
     'this key was presented on the wrong door. A mission key only opens the execution endpoint above; do not send it anywhere else.',
   'tool-unavailable':
@@ -242,7 +242,7 @@ function policyLine(entry: KitPolicyLine): string {
 
 /** What labels mean for the agent: said once, when an account has several picked. */
 export const HOLDINGS_LINE =
-  "Where the mission picks several labels of an account, each label has its own permissions and limits, set by the account's owners. A call is judged by the label of what it names, and one that names no resource by the built-in label of the account (its root); a call naming resources of several labels must be allowed by each, asks first if any of them asks first, and counts against the limits of each.";
+  "Where the mission picks several labels of an account, each label has its own permissions and limits, set by the account's users. A call is judged by the label of what it names, and one that names no resource by the built-in label of the account (its root); a call naming resources of several labels must be allowed by each, asks first if any of them asks first, and counts against the limits of each.";
 
 /** The labels of an account, one line each. */
 function setLines(sets: readonly KitHolding[]): string[] {
@@ -357,7 +357,7 @@ function agentInstructions(input: BootstrapKitInput, endpoint: string): string {
     '### Whose key this is',
     `- This key belongs to one holder, and every call you make with it is recorded under that holder's name in the activity of the mission. \`GET ${endpoint}/catalog\` tells you who (\`token.holder\`) and who created the mission (\`mission.creator\`).`,
     '- Other people or machines may work on this mission with their own keys. The limits are one for all of them: what they use is used for you too.',
-    '- What you ask (more room after a limit, a yes before an action) is answered by a validator of the account it touches, one of its owners, whoever holds the key that asked.',
+    '- What you ask (more room after a limit, a yes before an action) is answered by a validator of the account it touches, one of its users, whoever holds the key that asked.',
     '',
     ...agentLabelGuidance(),
     '',

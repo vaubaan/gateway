@@ -102,7 +102,7 @@ const styles: Readonly<Record<string, string>> = {
     'vb-labels-cardFoot flex flex-wrap items-center justify-between gap-3 border-t border-t-border bg-background [padding:10px_16px] text-small text-muted-foreground',
   setAll: 'vb-labels-setAll inline-flex flex-wrap items-center gap-1',
 
-  // The save bar: in view while the owner edits.
+  // The save bar: in view while a user edits.
   bar: 'vb-labels-bar sticky bottom-4 z-10 flex flex-col gap-2 rounded-lg border border-border-strong bg-card [padding:10px_16px] [box-shadow:var(--shadow-overlay)]',
   barLine: 'vb-labels-barLine flex flex-wrap items-center justify-between gap-3',
   barText: 'vb-labels-barText min-w-0 flex-1 basis-64 text-small',

@@ -22,7 +22,7 @@ function account(publicFields?: Record<string, string>): MissionAccount {
     service: 'fly',
     display_name: 'Fly (vaubaan)',
     status: 'active',
-    owner: { kind: 'user', id: 'u1', display: 'ada@example.com' },
+    users: ['ada@example.com'],
     ...(publicFields ? { public_fields: publicFields } : {}),
   };
 }

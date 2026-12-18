@@ -1,9 +1,9 @@
 /**
  * What the pages read of the accounts: the services a person can connect (with their
- * token guide), the accounts they own, one account in detail, the ownerless ones the
- * operator sees, and what the plugin of an account says about withdrawing its grant.
- * Nothing here writes. The account service delegates these reads here and lends
- * ownership (`AccountReadsHost`).
+ * token guide), the accounts they are a user of, one account in detail with its users, the
+ * accounts without user an administrator sees, and what the plugin of an account says about
+ * withdrawing its grant. Nothing here writes. The account service delegates these reads here
+ * and lends the check that the actor is a user (`AccountReadsHost`).
  */
 import { rootWordOf } from './level-scope';
 import {
@@ -21,6 +21,7 @@ import type { AccountRecord } from '../store/types';
 import type {
   AccountDetail,
   AccountServiceDeps,
+  AccountUserView,
   AccountView,
   Actor,
   ConnectableService,
@@ -31,19 +32,14 @@ import type {
 } from './account-views';
 import { canWithdraw } from './credentials';
 import { INSTALLED_BROKER } from './installed-broker';
-import {
-  accountCredentialKind,
-  accountOwnerOf,
-  accountPublicFields,
-  isRetiredWay,
-} from './mapping';
+import { accountCredentialKind, accountPublicFields, isRetiredWay } from './mapping';
 import { accountTopOf } from './input';
 import { brokerNotConfiguredReason } from './oauth-broker';
 import { tokenLacks } from './token-permissions';
 
-/** What the reads take from the account service: an account the actor owns. */
+/** What the reads take from the account service: an account the actor is a user of. */
 export interface AccountReadsHost {
-  requireOwner(actor: Actor, accountId: string): Promise<AccountRecord>;
+  requireUser(actor: Actor, accountId: string): Promise<AccountRecord>;
 }
 
 export class AccountReads {
@@ -124,27 +120,50 @@ export class AccountReads {
 
   // ── Reads ─────────────────────────────────────────────────────────────────
 
-  /** The accounts the actor owns, directly or through a group they belong to now. */
+  /** The accounts the actor is a user of. */
   async listFor(actor: Actor): Promise<AccountView[]> {
-    const owned = await this.deps.store.accounts.listOwnedBy([
-      { kind: 'user', id: actor.user.id },
-      ...actor.groups.map((g) => ({ kind: 'group' as const, id: g.id })),
-    ]);
-    return Promise.all(owned.map((c) => this.view(c)));
+    const accounts: AccountRecord[] = [];
+    for (const id of await this.deps.store.accountUsers.accountIdsOf(actor.user.id)) {
+      const account = await this.deps.store.accounts.getById(id);
+      if (account) accounts.push(account);
+    }
+    return Promise.all(accounts.map((c) => this.view(c)));
   }
 
   async get(actor: Actor, accountId: string): Promise<AccountDetail> {
-    const account = await this.host.requireOwner(actor, accountId);
+    const account = await this.host.requireUser(actor, accountId);
     return {
       ...(await this.view(account)),
       resources: await this.deps.store.accounts.listResources(account.id),
     };
   }
 
-  /** Operator: the accounts nobody owns any more (`unowned`, or expired with an empty owner group). */
-  async listOwnerless(): Promise<AccountView[]> {
-    const ownerless = await this.deps.store.accounts.listOwnerless();
-    return Promise.all(ownerless.map((c) => this.view(c)));
+  /**
+   * Administrator: the accounts not revoked that no active user is left on (spec §2.3). A
+   * Vaubaan account is left out: it follows its person, whose reactivation brings it back.
+   */
+  async listWithoutUser(): Promise<AccountView[]> {
+    const accounts: AccountRecord[] = [];
+    for (const id of await this.deps.store.accountUsers.withoutUser()) {
+      const account = await this.deps.store.accounts.getById(id);
+      if (account) accounts.push(account);
+    }
+    return Promise.all(accounts.map((c) => this.view(c)));
+  }
+
+  /** The account's users, active or not, in the order they were added. */
+  async usersOf(account: AccountRecord): Promise<AccountUserView[]> {
+    const users: AccountUserView[] = [];
+    for (const u of await this.deps.store.accountUsers.usersOf(account.id)) {
+      const record = await this.deps.store.users.getById(u.userId);
+      users.push({
+        user_id: u.userId,
+        email: record?.email ?? 'unknown user',
+        added_at: u.addedAt,
+        active: u.active,
+      });
+    }
+    return users;
   }
 
   /**
@@ -203,7 +222,7 @@ export class AccountReads {
       token_expires_at: pasted ? account.credentialExpiresAt : null,
       token_lacks:
         pasted && registered ? tokenLacks(registered.plugin.credential, metadata.granted) : null,
-      owner_label: await this.ownerLabel(account),
+      users: await this.usersOf(account),
       public_key: typeof metadata.public_key === 'string' ? metadata.public_key : null,
       fields: declaredFieldsOnly(accountPublicFields(account), registered?.plugin ?? null),
       settings: (registered?.plugin.accountSettings ?? []).map((setting) => ({
@@ -224,15 +243,6 @@ export class AccountReads {
       attested: source?.attested ?? null,
       installed: name === INSTALLED_BROKER,
     };
-  }
-
-  private async ownerLabel(account: AccountRecord): Promise<string> {
-    if (account.owner.kind === 'group') {
-      const group = await this.deps.store.groups.getById(account.owner.id);
-      return group ? `group ${await this.deps.groupNames.text(group)}` : 'unknown group';
-    }
-    const owner = await accountOwnerOf(this.deps.store, account);
-    return owner.name ?? 'unknown user';
   }
 }
 

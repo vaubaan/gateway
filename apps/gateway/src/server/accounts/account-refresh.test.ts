@@ -41,7 +41,6 @@ function account(
   return {
     id,
     service: 'depot',
-    owner: { kind: 'user', id: 'u1' },
     displayName: id,
     status: 'active',
     keyVersion: 1,
@@ -166,14 +165,14 @@ describe('AccountRefresher', () => {
       account('gone', old, { status: 'revoked' }),
       account('host', old, { metadata: { credential_kind: 'host' } }),
       account('lost', old, { status: 'expired' }),
-      // Unowned, but a running future set needs it.
-      account('unowned', old, { status: 'unowned' }),
+      // Without user, still active: a running mission holds a label on it.
+      account('without-user', old),
     ];
-    const r = rig(accounts, ['unowned']);
+    const r = rig(accounts, ['without-user']);
     r.refresher.start();
     expect(r.armed.map((a) => a.ms)).toEqual([REFRESH_TICK_MS]);
     const run = await r.refresher.runOnce();
-    expect([...run.accounts].sort()).toEqual(['a', 'b', 'unowned']);
+    expect([...run.accounts].sort()).toEqual(['a', 'b', 'without-user']);
     const order = run.accounts.map((id) => lastSlotAt(id, T0, HOUR));
     expect(order).toEqual([...order].sort((x, y) => x - y));
     expect(r.ran.every((call) => call.cause === 'scheduled')).toBe(true);

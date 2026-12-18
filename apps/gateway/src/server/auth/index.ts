@@ -30,7 +30,6 @@ import { SignInAccountsService } from './sign-in-accounts';
 import { createLocalAuthHandlers, type LinkMailer, type LocalAuthHandlers } from './local-handlers';
 import { createSignInFlows, type SignInFlows } from './sign-in-flows';
 import { SignInProvidersService } from './sign-in-providers';
-import type { LoginDeps } from './login';
 import {
   createRelyingPartyFactory,
   type CustomFetch,
@@ -58,8 +57,6 @@ export interface AuthModuleDeps {
   readonly logger: Logger;
   readonly clock?: Clock;
   readonly oidc?: OidcOptions;
-  /** Watches the user's memberships across a sign-in (`MembershipSettler`, handbook authority). */
-  readonly membershipsChanging?: LoginDeps['membershipsChanging'];
   /** The limits of the sign-in start, the callbacks and the bootstrap endpoint. */
   readonly rateLimiter: RateLimiter;
   /** Sends the mails of the sign-in accounts' links; absent when the instance sends no mail. */
@@ -195,7 +192,6 @@ export function createAuthModule(deps: AuthModuleDeps): AuthModule {
       bootstrap,
       logger,
       clock,
-      membershipsChanging: deps.membershipsChanging,
       ceilings: deps.ceilings,
     },
     store: deps.store,
@@ -223,7 +219,6 @@ export function createAuthModule(deps: AuthModuleDeps): AuthModule {
       bootstrap,
       logger,
       clock,
-      membershipsChanging: deps.membershipsChanging,
       ceilings: deps.ceilings,
     },
     audit: deps.store.auditWriter,

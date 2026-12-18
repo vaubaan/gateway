@@ -41,7 +41,7 @@ async function seeded(): Promise<{ store: Store; encryptor: SwitchableEncryptor;
   for (const credential of ['first-credential', 'second-credential']) {
     const account = await store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: user.id },
+      firstUserId: user.id,
       displayName: credential,
       credential,
     });

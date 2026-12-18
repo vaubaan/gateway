@@ -937,11 +937,10 @@ describe('views', () => {
     macro_actions: macroActionsOf(ACME_CATALOG),
   };
 
-  it('an account shows its labels in order, what each holds and the rights its owners gave it', () => {
+  it('an account shows its labels in order, what each holds and the rights its users gave it', () => {
     const view = accountView(acmeAccount());
     expect(view).toMatchObject({
       account_id: 'conn-acme',
-      basis: 'owner',
       label_read_on_call: false,
     });
     expect(view.labels.map((l) => [l.name, l.builtin])).toEqual([

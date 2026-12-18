@@ -3,7 +3,7 @@
  * mission used in each right's current period and what is left — one group per label of each
  * account, one row per right. Each row says in words what it allows, prints its id as the
  * protocol spells it, and keeps "why?" one click away (the reason and the entry in the
- * reference). The rights are the labels', changed by the account's owners: read-only here.
+ * reference). The rights are the labels', changed by the account's users: read-only here.
  */
 import {
   LabelTag,

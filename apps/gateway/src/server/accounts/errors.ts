@@ -24,13 +24,12 @@ export const CONNECT_ERROR_CODES = [
   'service-unreachable',
   'not-found',
   'account-revoked',
-  'account-unowned',
   'account-personal',
   'service-mismatch',
-  'transfer-not-member',
-  'not-ownerless',
-  'owner-unknown',
-  'owner-group-empty',
+  'user-unknown',
+  'not-a-user',
+  'last-user',
+  'not-without-user',
   'account-limit-reached',
 ] as const;
 
@@ -55,21 +54,18 @@ export const CONNECT_ERROR_MESSAGES: Readonly<Record<ConnectErrorCode, string>> 
     'The OAuth broker this gateway is enrolled with does not serve this service yet: it refuses the access the service asks for. Retrying will not help; tell an administrator, who updates the broker.',
   'credential-rejected': 'The service rejected this credential.',
   'service-unreachable': 'The service could not be reached. Retry in a moment.',
-  'not-found': 'This account does not exist or is not yours.',
+  'not-found': 'This account does not exist or you are not one of its users.',
   'account-revoked': 'This account is disconnected, for good. Connect a new one.',
-  'account-unowned':
-    'This account has no owner any more. It keeps serving its missions, but it cannot be reconnected until an administrator names a new owner.',
   'account-personal':
-    'This account is your own place on the gateway: it holds no secret, cannot be given to a team and has nothing to reconnect.',
+    'This account is your own place on the gateway: it holds no secret, takes no other user and has nothing to reconnect.',
   'service-mismatch': 'This account belongs to another service.',
-  'transfer-not-member':
-    'An account can only be transferred to a team you belong to: you would otherwise lose it by mistake.',
-  'not-ownerless':
-    'This account still has an owner. An administrator only names an owner for an account that has none left.',
-  'owner-unknown':
+  'user-unknown':
     'Nobody active has this email. A person is known to the gateway once they have signed in.',
-  'owner-group-empty':
-    'This team does not exist or has no member: the account would still have no owner.',
+  'not-a-user': 'This person is not a user of this account.',
+  'last-user':
+    'This is the last user of the account: add someone first, then leave or remove them.',
+  'not-without-user':
+    'This account still has a user. An administrator only gives a user to an account that has none left.',
   'account-limit-reached':
     'This gateway holds as many connected accounts as its ceiling allows: nothing was connected. An account disconnected for good frees a place; an administrator can raise the ceiling.',
 };
@@ -90,13 +86,12 @@ const STATUS_BY_CODE: Readonly<Record<ConnectErrorCode, number>> = {
   'service-unreachable': 502,
   'not-found': 404,
   'account-revoked': 409,
-  'account-unowned': 409,
   'account-personal': 409,
   'service-mismatch': 409,
-  'transfer-not-member': 403,
-  'not-ownerless': 409,
-  'owner-unknown': 400,
-  'owner-group-empty': 400,
+  'user-unknown': 400,
+  'not-a-user': 404,
+  'last-user': 409,
+  'not-without-user': 409,
   'account-limit-reached': 409,
 };
 
@@ -129,10 +124,7 @@ export class ConnectError extends Error {
   }
 }
 
-/**
- * The account cannot serve a call: it is `expired` or `revoked`, or gone (`missing`).
- * An `unowned` account keeps serving (spec §2.3) and never raises this.
- */
+/** The account cannot serve a call: it is `expired` or `revoked`, or gone (`missing`). */
 export class AccountUnavailableError extends Error {
   constructor(
     readonly accountId: string,

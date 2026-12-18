@@ -4,7 +4,7 @@
  * quota and period)"; risk model §4.6; ADR each-label-carries-its-rights-a-mission-picks-labels).
  *
  * A macro-action opened at a trust level writes the lines the mission form's own functions
- * prefill (`prefillOfTrustLevels`), as an owner sees the account: the whole catalog granted,
+ * prefill (`prefillOfTrustLevels`), as a user sees the account: the whole catalog granted,
  * every row resolvable; each line is then changed by hand. The lines of an action qualified by
  * the call (Vercel's production, preview, development) stay apart, production first, so a
  * label can let preview run freely while production asks first.
@@ -65,7 +65,7 @@ const PRODUCTION = new Set(['prod', 'production', 'live']);
 
 /**
  * The lines of every macro-action given here at a trust level, for the label `label`, as the
- * mission form prefills them on an account its owner holds whole.
+ * mission form prefills them on an account a user holds whole.
  */
 export function rightsAtTrustLevels(
   catalog: SortingCatalogView,
@@ -76,7 +76,7 @@ export function rightsAtTrustLevels(
     {
       risks: catalog.risks,
       authority: catalog.risks.map((r) => r.risk_id),
-      // An owner writes the rights of every environment, whatever the label holds today.
+      // A user writes the rights of every environment, whatever the label holds today.
       label_on_call: true,
       macro_actions: catalog.macro_actions,
     },
@@ -229,7 +229,7 @@ function lineKey(line: {
 /**
  * A label's rights read per macro-action, catalog order (spec §4.2): for each action the label
  * has lines of, the trust level whose lines they are exactly (`rightsAtTrustLevels`, what the
- * rules page writes when an owner opens it), or `null` when an owner changed them by hand; and
+ * rules page writes when a user opens it), or `null` when a user changed them by hand; and
  * its permissions that ask first. A line whose permission no action holds is not read here.
  */
 export function actionLinesOf(

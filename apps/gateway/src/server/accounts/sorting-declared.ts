@@ -25,7 +25,7 @@ export function fieldsOf(paths: PathsDeclaration | null): SortingFieldView[] {
   });
 }
 
-/** The grant levels an owner's label may hold, when the plugin grants two; else none. */
+/** The grant levels a user's label may hold, when the plugin grants two; else none. */
 export function grantLevelsOf(
   paths: PathsDeclaration | null,
 ): { readonly name: string; readonly word: string; readonly other: string }[] {

@@ -351,7 +351,7 @@ export function createUpstreamStage(deps: UpstreamStageDeps): UpstreamStage {
       agentLabel: call.agent_label,
       credentialCache: deps.credentialCache.scopeFor(resolved.account),
       emitPart: relay.emit,
-      // The owner's labels the classifier read (Gmail's correspondents), at this call.
+      // The account's labels the classifier read (Gmail's correspondents), at this call.
       ...(target.account.labels && target.account.labels.length > 0
         ? { labels: target.account.labels }
         : {}),
@@ -390,7 +390,7 @@ export function createUpstreamStage(deps: UpstreamStageDeps): UpstreamStage {
       refuse.accountUnavailable({
         account: { id: account.id, name: account.display_name },
         status,
-        owner: account.owner,
+        users: account.users,
       }),
       err instanceof Error ? err.message : undefined,
     );

@@ -11,7 +11,6 @@ export type {
   AuthenticatedToken,
   BearerKind,
   AccountLoss,
-  AccountOwner,
   AccountStatus,
   MissionAccount,
   MissionContext,

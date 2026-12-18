@@ -251,7 +251,7 @@ describe('an account connected a way the plugin no longer offers', () => {
         tool: 'dual__list_things',
         account: { name: 'Dual bot' },
         reason:
-          'this account was connected a way Dual no longer offers on this gateway (oauth2); its owner reconnects it from Accounts.',
+          'this account was connected a way Dual no longer offers on this gateway (oauth2); a user reconnects it from Accounts.',
       },
     });
     expect(
@@ -271,7 +271,7 @@ describe('an account connected a way the plugin no longer offers', () => {
         tool: 'dual__list_things',
         account: { name: 'Dual bot' },
         reason:
-          'this account was connected a way Dual no longer offers on this gateway (app-install); its owner reconnects it from Accounts.',
+          'this account was connected a way Dual no longer offers on this gateway (app-install); a user reconnects it from Accounts.',
       },
     });
   });

@@ -1,5 +1,5 @@
 /**
- * The rules an owner's labels become in the labels migration: a pattern read as ordered
+ * The rules a user's labels become in the labels migration: a pattern read as ordered
  * boolean rules, and whether two rules may both catch a resource found later. Pure.
  */
 import { patternGlobs } from '@vaubaan/shared/label-pattern';

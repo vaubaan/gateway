@@ -2,7 +2,7 @@
 
 /**
  * "Correspondents" on the account page of a service whose correspondents qualify permissions
- * (Gmail; spec §2.3, §4.4): the owner's labels of the people mail goes to and comes from, each
+ * (Gmail; spec §2.3, §4.4): a user's labels of the people mail goes to and comes from, each
  * a name, comma-separated patterns and addresses written by hand. Never granted, never a rule:
  * a mission's permission lines name them. Written over `/api/accounts/<id>/correspondents`,
  * which checks everything again (`correspondents.ts`).

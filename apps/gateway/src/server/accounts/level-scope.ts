@@ -29,7 +29,7 @@ export function levelScopeOf(
 }
 
 /**
- * The level a label holds: root for the built-in one; an owner's label its own, set on a
+ * The level a label holds: root for the built-in one; a user's label its own, set on a
  * plugin granting two levels, else the grant's one level; `null`: two levels, none set.
  */
 export function levelOfLabel(
