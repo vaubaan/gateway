@@ -14,6 +14,7 @@
 
 import {
   catalogPathNextTo,
+  loadActionsYaml,
   definePlugin,
   loadCatalogFile,
   type ServicePlugin,
@@ -35,7 +36,9 @@ import {
   sshTarget,
 } from './credential.ts';
 import { sshDataModel } from './data-model.ts';
+import { partsOfSsh, sshToolActions } from './parts.ts';
 import { sshPaths } from './paths.ts';
+import { sshResourceTypes } from './resource-types.ts';
 import { sshExamples } from './examples.ts';
 import { createSshRuntime, DISCOVERY_PROBE, hostResource } from './execute.ts';
 import { SSH_ICON, SSH_ICON_COLOR } from './icon.ts';
@@ -58,6 +61,12 @@ import type { SshRuntimeOptions } from './execute.ts';
 // The YAML sits next to this module ; `catalogPathNextTo` keeps the path a
 // filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
 export const SSH_CATALOG_PATH = catalogPathNextTo(import.meta.url);
+
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const sshActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  sshResourceTypes,
+);
 
 export const sshCatalog = loadCatalogFile(SSH_CATALOG_PATH);
 
@@ -85,6 +94,10 @@ export function createSshPlugin(options: SshRuntimeOptions = {}): ServicePlugin 
     catalog: sshCatalog.catalog,
     credential: sshCredential,
     classify: classifySsh,
+    resourceTypes: sshResourceTypes,
+    actions: sshActions,
+    toolActions: sshToolActions,
+    parts: partsOfSsh,
     execute: runtime.execute,
     discoverResources: runtime.discoverResources,
   });
@@ -131,6 +144,8 @@ export {
   TOOL_PREFIX,
 };
 export { EXAMPLE_HOST, EXAMPLE_STAGING_HOST, sshExamples } from './examples.ts';
+export { ACTION, HOST_TYPE, LOGIN_TYPE, partsOfSsh, sshToolActions } from './parts.ts';
+export { sshResourceTypes } from './resource-types.ts';
 export type { ExecArgs } from './classify.ts';
 export type { SshTarget } from './credential.ts';
 export type { SshRuntime, SshRuntimeOptions } from './execute.ts';

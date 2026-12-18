@@ -24,6 +24,9 @@ import type {
 } from '@vaubaan/shared';
 
 import type { AccountSetting, AccountSettingValues } from './account-settings.ts';
+import type { ActionDeclaration } from './actions.ts';
+import type { PartsAccount, PartsOutcome } from './parts.ts';
+import type { ResourceType } from './resource-types.ts';
 import type { CredentialSecret, CredentialSpec } from './credential.ts';
 import type { PathsDeclaration } from './paths.ts';
 import type { ToolSamples } from './samples.ts';
@@ -300,6 +303,35 @@ export interface ServicePlugin {
    * Optional ; without it the account page offers no setting.
    */
   readonly accountSettings?: readonly AccountSetting[];
+
+  /**
+   * SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts): the tree of resource
+   * types from root, the account itself. Declared with `actions`, `toolActions` and `parts`,
+   * all four or none; they replace `paths`, `dataModel`, `catalog` and `classify` once the
+   * host decides on parts.
+   */
+  readonly resourceTypes?: readonly ResourceType[];
+  /** SDK 6: the actions on the types, loaded from `src/actions.yaml` (`loadActionsYaml`). */
+  readonly actions?: readonly ActionDeclaration[];
+  /** SDK 6: the actions each tool's parts may carry; the host filters `tools/list` on it. */
+  readonly toolActions?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * SDK 6: actions no tool carries, which the host itself decides a call on (the vaubaan
+   * plugin's account import, decided at `POST /api/accounts/import`). Absent: none.
+   */
+  readonly hostActions?: readonly string[];
+
+  /**
+   * SDK 6: split a call into its parts, one resource and one action each, with what a
+   * creating call makes. Pure: no IO, no credential, nothing of labels or missions.
+   * `resources` are the account's resources the host knows, the root among them.
+   */
+  parts?(
+    tool: string,
+    args: Readonly<Record<string, unknown>>,
+    resources: readonly Resource[],
+    account?: PartsAccount,
+  ): PartsOutcome;
 
   /**
    * Classify a concrete call into the slices it touches. Pure : no IO, no

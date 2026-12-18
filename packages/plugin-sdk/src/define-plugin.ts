@@ -9,6 +9,7 @@
  * checks what spans several plugins (unique ids, unique tool names).
  */
 
+import { sdk6Issues } from './sdk6-declaration.ts';
 import {
   isServiceId,
   ROOT_LEVEL,
@@ -89,6 +90,7 @@ function structuralPluginIssues(plugin: ServicePlugin): string[] {
     ...toolReasonIssues(plugin.unboundTools, declaredToolNames(plugin), 'unboundTools'),
     ...excludedToolIssues(plugin),
     ...sampleIssues(plugin.examples, declaredToolNames(plugin)),
+    ...sdk6Issues(plugin, declaredToolNames(plugin)),
   ];
 }
 

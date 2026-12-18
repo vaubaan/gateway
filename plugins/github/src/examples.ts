@@ -57,12 +57,18 @@ function gitUpdate(
 
 export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
   [TOOL.listBranches]: [{ args: { ...repo } }],
-  [TOOL.listCommits]: [{ args: { ...repo } }, { args: { ...repo, sha: feature } }],
+  [TOOL.listCommits]: [
+    { args: { ...repo } },
+    { args: { ...repo, sha: feature } },
+    // A full commit id names no branch: a read of the whole repository.
+    { args: { ...repo, sha: '0123456789abcdef0123456789abcdef01234567' } },
+  ],
   [TOOL.listPullRequests]: [{ args: { ...repo, state: 'open' } }],
   [TOOL.listIssues]: [{ args: { ...repo } }],
   [TOOL.getFileContents]: [
     { args: { ...repo, path: 'README.md' } },
     { args: { ...repo, path: 'src/a.ts', ref: 'main' } },
+    { args: { ...repo, path: 'src/a.ts', ref: '0123456789abcdef0123456789abcdef01234567' } },
   ],
   [TOOL.getPullRequest]: [{ args: { ...repo, pull_number: 1 } }],
   [TOOL.getIssue]: [{ args: { ...repo, issue_number: 1 } }],
@@ -104,6 +110,14 @@ export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
           { path: 'a.ts', content: '1' },
           { path: 'b.ts', content: '2' },
         ],
+      },
+    },
+    {
+      args: {
+        ...repo,
+        branch: feature,
+        message: 'm',
+        files: [{ path: '.github/workflows/ci.yml', content: 'on: push' }],
       },
     },
   ],
@@ -223,7 +237,12 @@ export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
     { args: { ...repo, pull_number: 1 } },
     { args: { ...repo, pull_number: 1, base: 'release-2026' } },
   ],
-  [TOOL.deleteFile]: [{ args: { ...repo, branch: feature, path: 'a.ts', message: 'm', sha: 'd' } }],
+  [TOOL.deleteFile]: [
+    { args: { ...repo, branch: feature, path: 'a.ts', message: 'm', sha: 'd' } },
+    {
+      args: { ...repo, branch: feature, path: '.github/workflows/ci.yml', message: 'm', sha: 'd' },
+    },
+  ],
   [TOOL.updateBranchProtection]: [{ args: { ...repo, branch: 'main' } }],
   [TOOL.listReleases]: [{ args: { ...repo } }],
   [TOOL.listTags]: [{ args: { ...repo } }],

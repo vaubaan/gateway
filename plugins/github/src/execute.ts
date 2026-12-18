@@ -37,7 +37,9 @@ import { executeGit } from './git-remote.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import { readJobLogs } from './job-logs.ts';
 import { dispatchGithubTool, type OctokitLike } from './octokit-dispatch.ts';
+import { BRANCH_TYPE } from './parts.ts';
 import { DEFAULT_BRANCH_MARK } from './paths.ts';
+import { PROTECTION_FIELD } from './resource-types.ts';
 import { isMissingPermissionRefusal, missingPermissionSentence } from './permissions.ts';
 import { branchRefOf, githubScopeOf, NOT_ONE_REPOSITORY } from './scope.ts';
 
@@ -183,6 +185,10 @@ function branchResourceOf(
     service: SERVICE_ID,
     ref: branchRefOf(target, name),
     displayName: name,
+    // SDK 6: its type, its parent and the rule field GitHub gives it.
+    type: BRANCH_TYPE,
+    parent: target.ref,
+    fields: { [PROTECTION_FIELD]: branch.protected === true ? 'protected' : 'unprotected' },
     metadata: {
       repository: target.ref,
       [DEFAULT_BRANCH_MARK]: name === defaultBranch,
