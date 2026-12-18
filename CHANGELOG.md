@@ -24,6 +24,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   on an account with two; on such an account the sorting page offers one Unsorted per type. It
   stops, dropping nothing, on a rule in no label on an account with no resource and no label
   (`model-check.mjs` on v2.0.0-alpha.52 counts them). `migration-dry-run.mjs` reports 0073 and 0074.
+- **Axonaut plugin 2.0.0 declares SDK 6.** The Axonaut user is the root and the company file
+  the key opens the one type under it, holding every action; discovery lists both. Every
+  action keeps its id and its 5.x split; the catch-all `axonaut.uncategorized-write` is gone
+  and its rights drop (porting table). Default limits come from eleven use cases on demo data,
+  by the lot 8 rule of the margin (handbook axonaut).
 - **Asana plugin 2.0.0 declares SDK 6.** The account (the token's user) is the root, its
   workspaces under it and the projects under each, with the rule field `team`; discovery lists
   all three. Every action keeps its id and its 5.x split; the catch-all

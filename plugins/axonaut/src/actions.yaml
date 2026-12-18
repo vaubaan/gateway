@@ -1,0 +1,141 @@
+# Actions of the `axonaut` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+service: axonaut
+
+actions:
+  - id: axonaut.read-crm
+    type: company-file
+    label: Read the CRM
+    reason: >-
+      Companies, contacts, opportunities and CRM events: names, e-mail addresses, phone
+      numbers and notes about people. Personal data reaches the agent; nothing is
+      modified.
+    facts: { reversibility: reversible, blast: single, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 120, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: axonaut.read-sales
+    type: company-file
+    label: Read quotes, invoices and payments
+    reason: >-
+      Amounts, terms, customers and who paid what. Commercial data reaches the agent;
+      nothing is modified.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 40, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: axonaut.read-work
+    type: company-file
+    label: Read projects, tasks and tickets
+    reason: >-
+      Projects, tasks and support tickets with their descriptions. Nothing is modified.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 80, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: axonaut.read-catalog
+    type: company-file
+    label: Read the product catalog
+    reason: >-
+      Products and services with their prices. Nothing is modified.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: axonaut.crm-write
+    type: company-file
+    label: Create or modify companies, contacts and CRM events
+    reason: >-
+      Adds or changes customer records and their contact people, or logs a note, call or
+      meeting on a company. Personal data is written; the colleagues of the account see
+      it.
+    facts: { reversibility: reversible, blast: single, data: pii, cost: free, visibility: team }
+    default_limit: { limit: 40, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: axonaut.opportunity-write
+    type: company-file
+    label: Create or modify opportunities
+    reason: >-
+      Adds a deal to the pipeline or changes its amount, probability, step or due date.
+      The sales team sees it in its pipeline.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: axonaut.opportunity-outcome
+    type: company-file
+    label: Mark an opportunity won or lost
+    reason: >-
+      Closes a deal in the pipeline: sales reporting and forecasts follow the outcome, and
+      undoing it means correcting them.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: axonaut.work-write
+    type: company-file
+    label: Create or modify tasks and tickets
+    reason: >-
+      Adds or changes tasks and support tickets, or comments on a ticket. The team sees
+      the change in its workload.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 60, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: axonaut.quotation-create
+    type: company-file
+    label: Create a quotation
+    reason: >-
+      Creates a numbered commercial document for a customer. Creating it does not send it;
+      the customer sees it only once someone sends it.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 8, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: axonaut.quotation-outcome
+    type: company-file
+    label: Mark a quotation accepted or refused
+    reason: >-
+      Accepting a quotation makes Axonaut create the order from it; an accepted quotation
+      can no longer be refused. Undoing it means correcting the order by hand.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: axonaut.invoice-create
+    type: company-file
+    label: Create an invoice
+    reason: >-
+      Creates a numbered invoice for a customer: an accounting document that French rules
+      do not let anyone delete, only cancel with a credit note.
+    facts:
+      { reversibility: irreversible, blast: single, data: data, cost: free, visibility: public }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: axonaut.payment-record
+    type: company-file
+    label: Record a payment on an invoice
+    reason: >-
+      Records money received on an invoice: an accounting entry that marks the invoice
+      paid and feeds the books.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 8, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: axonaut.delete-record
+    type: company-file
+    label: Delete a company, contact, opportunity or task
+    reason: >-
+      Removes a record from the account; Axonaut documents no way to restore it. A
+      deletion also needs the permission to modify that kind of record.
+    facts: { reversibility: irreversible, blast: single, data: pii, cost: free, visibility: team }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }

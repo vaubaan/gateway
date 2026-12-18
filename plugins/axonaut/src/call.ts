@@ -21,7 +21,7 @@
 import { ANY_IDENT, type Resource, type Slice, type SliceSegment } from '@vaubaan/plugin-sdk';
 
 import { axonautId, readArguments, type ProductLine, type Values } from './fields.ts';
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { COMPANY_FILE_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { TOOL_SPEC_BY_NAME } from './tools.ts';
 
 type Args = Readonly<Record<string, unknown>>;
@@ -64,7 +64,10 @@ export function resolveAccount(
   args: Args,
   resources: readonly Resource[],
 ): { readonly ref: string } | { readonly denied: string } {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
+  // The user, the root discovery lists beside the company file (SDK 6), is no account.
+  const own = resources.filter(
+    (r) => r.service === SERVICE_ID && (r.type === undefined || r.type === COMPANY_FILE_TYPE),
+  );
   if (args.account !== undefined) {
     const explicit = axonautId(args.account);
     if (explicit === null) return { denied: 'account: malformed Axonaut id' };

@@ -71,3 +71,7 @@ export const TOOL = {
 } as const;
 
 export type AxonautTool = (typeof TOOL)[keyof typeof TOOL];
+
+/** SDK 6 resource types: the Axonaut user the key belongs to, and the company file it opens. */
+export const USER_TYPE = 'user';
+export const COMPANY_FILE_TYPE = 'company-file';

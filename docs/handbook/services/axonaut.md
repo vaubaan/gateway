@@ -3,9 +3,10 @@ title: Axonaut plugin
 tracks:
   - plugins/axonaut/src/
   - plugins/axonaut/tests/unit/
+  - plugins/axonaut/porting/
   - plugins/axonaut/package.json
   - plugins/axonaut/README.md
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-18
 ---
 
 # Axonaut plugin — handbook
@@ -15,6 +16,8 @@ through Axonaut's REST API v2 with the API key of one Axonaut user. One resource
 account. Tools, slices and the catalog are tabled in the
 [plugin README](../../../plugins/axonaut/README.md); rules common to every plugin:
 [services README](README.md).
+
+> The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in [SDK 6: tree, use cases and default limits](#sdk-6-tree-use-cases-and-default-limits).
 
 <!-- resource-tree:begin -->
 
@@ -204,6 +207,59 @@ header`). No permission choice: the key acts as its user, with the user's rights
 - **Tests.** `plugin.test.ts` (kit, macro-actions), `classify.test.ts` (every branch and refusal),
   `execute.test.ts` (requests, failures, discovery), `identifiers.test.ts` (hostile ids on both
   sides), `credential.test.ts`.
+
+## SDK 6: tree, use cases and default limits
+
+- **Tree** ([`src/resource-types.ts`](../../../plugins/axonaut/src/resource-types.ts)): the
+  Axonaut user the key belongs to is the root (ref: the user id `/me` gives); the one company
+  file the key opens is under it (ref: the account id, as in 5.x), and every action sits on
+  it. Discovery lists both; `resolveAccount` reads company files only, so the user is never
+  taken for one. Records (customers, quotes, invoices, tasks…) are no type: nobody sorts them
+  by hand, an action names the kind of record.
+- **Split** ([`src/parts.ts`](../../../plugins/axonaut/src/parts.ts)): `readCall` stays the one
+  reader; `actionOfTouch` names the action of each record kind it reads or writes
+  (`<kind>`, `<kind>[id]`, `<kind>[id].<leaf>`), and the call has one part per distinct action
+  on the company file. A list narrowed to one customer also reads that customer (`read-crm`).
+  A deletion keeps its 5.x layer (the record's write too): a label that held a deletion alone
+  could not delete under 5.x and must not through the port. A shape no action names is
+  declined, never sent.
+- **Porting table** ([`porting/action-ids.yaml`](../../../plugins/axonaut/porting/action-ids.yaml)):
+  every action keeps its id; the fallback `axonaut.uncategorized-write` falls (`tombe`).
+- **Use cases** ([`src/demo.ts`](../../../plugins/axonaut/src/demo.ts), replayed by
+  `tests/unit/sdk6.test.ts`), on a heavy month-end day of a small agency: prepare a call and log
+  it (15 runs), move the pipeline (8), close a deal (3), quote a customer (4), record a quote's
+  answer (3), invoice a delivery (6), match the day's transfers to unpaid invoices (5),
+  onboard a customer (3), handle a ticket (10), plan project work (4), remove a duplicate
+  customer with its contact, deal and task (1).
+- **The rule of the margin** (lot 8, from risk model §4.6): default limit = the busy day of
+  the use cases × 2 (row 1), × 1.5 (row 2), × 1.25 (row 3), × 1 (row 4), rounded up in
+  1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300,
+  400, 500… The busy day is a heavy working day, not an average one, and every action is
+  reached by a use case. Templates then multiply by ×1, ×3, ×10 (Careful, Trusting,
+  Autonomous). The rate ceiling is the service's speed and does not follow this rule.
+
+| Action                                                                    | Row | Busy day | ×    | Default limit | Rate ceiling  |
+| ------------------------------------------------------------------------- | --- | -------- | ---- | ------------- | ------------- |
+| Read the CRM (`axonaut.read-crm`)                                         | 2   | 79       | 1.5  | 120 per day   | 30 per minute |
+| Read quotes, invoices and payments (`axonaut.read-sales`)                 | 1   | 19       | 2    | 40 per day    | 30 per minute |
+| Read projects, tasks and tickets (`axonaut.read-work`)                    | 1   | 32       | 2    | 80 per day    | 30 per minute |
+| Read the product catalog (`axonaut.read-catalog`)                         | 1   | 8        | 2    | 20 per day    | 30 per minute |
+| Create or modify companies, contacts and CRM events (`axonaut.crm-write`) | 2   | 26       | 1.5  | 40 per day    | 10 per minute |
+| Create or modify opportunities (`axonaut.opportunity-write`)              | 1   | 9        | 2    | 20 per day    | 10 per minute |
+| Mark an opportunity won or lost (`axonaut.opportunity-outcome`)           | 3   | 3        | 1.25 | 4 per day     | 5 per minute  |
+| Create or modify tasks and tickets (`axonaut.work-write`)                 | 1   | 29       | 2    | 60 per day    | 20 per minute |
+| Create a quotation (`axonaut.quotation-create`)                           | 1   | 4        | 2    | 8 per day     | 5 per minute  |
+| Mark a quotation accepted or refused (`axonaut.quotation-outcome`)        | 3   | 3        | 1.25 | 4 per day     | 5 per minute  |
+| Create an invoice (`axonaut.invoice-create`)                              | 4   | 6        | 1    | 6 per day     | 2 per minute  |
+| Record a payment on an invoice (`axonaut.payment-record`)                 | 3   | 5        | 1.25 | 8 per day     | 5 per minute  |
+| Delete a company, contact, opportunity or task (`axonaut.delete-record`)  | 4   | 4        | 1    | 4 per day     | 2 per minute  |
+
+- **Why these margins.** Sales, work and catalog reads and the ordinary changes are row 1:
+  twice the day. The CRM, read or written, is row 2 (personal data of people outside the
+  company). An outcome and a payment are row 3 (reporting and the books follow them), close to
+  the day. An invoice (a numbered legal document) and a deletion are row 4: the day itself,
+  the Trusting and Autonomous templates giving three and ten times as much. The 5.x quotas
+  (1000 reads a day) were never sized from a day of work.
 
 ## Outside the repo
 

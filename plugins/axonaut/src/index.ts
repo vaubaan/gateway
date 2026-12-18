@@ -11,12 +11,19 @@
  * Axonaut has no test mode, and every risk is account-scoped.
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyAxonaut } from './classify.ts';
 import { axonautCredential } from './credential.ts';
 import { axonautDataModel } from './data-model.ts';
+import { axonautToolActions, partsOfAxonaut } from './parts.ts';
 import { axonautPaths } from './paths.ts';
+import { axonautResourceTypes } from './resource-types.ts';
 import { discoverAxonautResources, executeAxonaut } from './execute.ts';
 import { axonautExamples } from './examples.ts';
 import { AXONAUT_ICON, AXONAUT_ICON_COLOR } from './icon.ts';
@@ -27,12 +34,18 @@ import { axonautToolTitles, axonautTools } from './tools.ts';
 // filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
 export const axonautCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const axonautActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  axonautResourceTypes,
+);
+
 export const axonautPlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'Axonaut',
   icon: AXONAUT_ICON,
   iconColor: AXONAUT_ICON_COLOR,
-  version: '1.0.0',
+  version: '2.0.0',
   description:
     'CRM and sales of an Axonaut account: companies, contacts, pipeline, quotations, ' +
     'invoices, payments, projects, tasks and tickets.',
@@ -48,6 +61,10 @@ export const axonautPlugin = definePlugin({
   catalog: axonautCatalog.catalog,
   credential: axonautCredential,
   classify: classifyAxonaut,
+  resourceTypes: axonautResourceTypes,
+  actions: axonautActions,
+  toolActions: axonautToolActions,
+  parts: partsOfAxonaut,
   execute: executeAxonaut,
   discoverResources: discoverAxonautResources,
 });
@@ -72,3 +89,5 @@ export {
 export { AXONAUT_ID, axonautId } from './fields.ts';
 export { API_KEY_FIELD, SERVICE_ID, TOOL, TOOL_PREFIX } from './identity.ts';
 export { EXAMPLE_ACCOUNT, EXAMPLE_OTHER_ACCOUNT, axonautExamples } from './examples.ts';
+export { ACTION, axonautToolActions, partsOfAxonaut } from './parts.ts';
+export { axonautResourceTypes } from './resource-types.ts';

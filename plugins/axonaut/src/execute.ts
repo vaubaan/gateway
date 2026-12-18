@@ -39,7 +39,7 @@ import {
 
 import { readCall, type Method } from './call.ts';
 import { axonautId } from './fields.ts';
-import { API_KEY_FIELD, SERVICE_ID } from './identity.ts';
+import { API_KEY_FIELD, COMPANY_FILE_TYPE, SERVICE_ID, USER_TYPE } from './identity.ts';
 
 /** Public API of the service — a fact about Axonaut, not instance configuration. */
 export const AXONAUT_API_BASE = 'https://axonaut.com/api/v2';
@@ -69,6 +69,8 @@ export async function executeAxonaut(
 
 /** What this plugin reads of `GET /me`, and nothing else: never the key it also answers. */
 export interface AxonautMe {
+  /** The user's id, as Axonaut gives it; `null` when absent or outside the id grammar. */
+  readonly userId: string | null;
   readonly fullname: string | null;
   readonly email: string | null;
   readonly account: { readonly id: string; readonly companyName: string } | null;
@@ -97,7 +99,16 @@ function projectMe(answer: Record<string, unknown>): AxonautMe {
       companyName: stringOrNull(first.company_name) ?? '',
     };
   }
-  return { fullname: stringOrNull(answer.fullname), email: stringOrNull(answer.email), account };
+  const userId =
+    typeof answer.id === 'number' || typeof answer.id === 'string'
+      ? axonautId(String(answer.id))
+      : null;
+  return {
+    userId,
+    fullname: stringOrNull(answer.fullname),
+    email: stringOrNull(answer.email),
+    account,
+  };
 }
 
 /** `GET /me`, projected: the user's name and e-mail address and the account, never the key. */
@@ -105,7 +116,7 @@ export async function readMe(ctx: AccountContext): Promise<AxonautMe> {
   return projectMe(await request(ctx, 'GET', '/me', isMeAnswer));
 }
 
-/** The one resource of an account: the Axonaut account the key opens. */
+/** The user the key belongs to (the SDK 6 root), then the company file the key opens under it. */
 export async function discoverAxonautResources(ctx: AccountContext): Promise<readonly Resource[]> {
   const me = await readMe(ctx);
   if (me.account === null) {
@@ -116,11 +127,22 @@ export async function discoverAxonautResources(ctx: AccountContext): Promise<rea
   if (ref === null) {
     throw new UpstreamProtocolError(`${SERVICE_ID} GET /me: the account id is not an Axonaut id`);
   }
+  if (me.userId === null) {
+    throw new UpstreamProtocolError(`${SERVICE_ID} GET /me: the user id is not an Axonaut id`);
+  }
   const companyName = me.account.companyName || `Axonaut account ${ref}`;
   return [
     {
       service: SERVICE_ID,
+      ref: me.userId,
+      type: USER_TYPE,
+      displayName: me.fullname ?? me.email ?? 'Axonaut user',
+    },
+    {
+      service: SERVICE_ID,
       ref,
+      type: COMPANY_FILE_TYPE,
+      parent: me.userId,
       displayName: companyName,
       metadata: {
         account_id: ref,

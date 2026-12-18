@@ -346,13 +346,16 @@ describe('failures and declines', () => {
 });
 
 describe('discoverResources', () => {
-  test('one resource: the account of /me, never the key /me also answers', async () => {
+  test('the user, then the company file of /me under it, never the key /me also answers', async () => {
     const fetch = mockFetch([{ method: 'GET', url: `${API}/me`, body: ME }]);
     const resources = await axonautPlugin.discoverResources(ctx(fetch));
     expect(resources).toEqual([
+      { service: SERVICE_ID, ref: '58962', type: 'user', displayName: 'Claire Rousseau' },
       {
         service: SERVICE_ID,
         ref: ACCOUNT,
+        type: 'company-file',
+        parent: '58962',
         displayName: 'Acme SAS',
         metadata: { account_id: ACCOUNT, company_name: 'Acme SAS', user_email: 'claire@acme.fr' },
       },
@@ -366,6 +369,13 @@ describe('discoverResources', () => {
     await expect(axonautPlugin.discoverResources(ctx(fetch))).rejects.toMatchObject({
       name: 'CredentialRefusal',
       message: 'This Axonaut key opens no company account.',
+    });
+  });
+
+  test('a /me without a user id the root could carry is a protocol failure', async () => {
+    const fetch = mockFetch([{ method: 'GET', url: `${API}/me`, body: { ...ME, id: '../1' } }]);
+    await expect(axonautPlugin.discoverResources(ctx(fetch))).rejects.toMatchObject({
+      name: 'UpstreamProtocolError',
     });
   });
 
