@@ -52,6 +52,7 @@ import {
   undeclaredStripeArgument,
 } from './classify.ts';
 import { SERVICE_ID, STRIPE_API_BASE, TOOL } from './identity.ts';
+import { ACCOUNT_TYPE, MODE_FIELD, MODE_TYPE } from './parts.ts';
 import {
   KEY_FIELD_BY_MODE,
   STRIPE_MODES,
@@ -307,13 +308,27 @@ async function readAccount(
  * `ref` = `<account id>/<mode>`, `env` = the mode.
  */
 export async function discoverStripeResources(ctx: AccountContext): Promise<readonly Resource[]> {
-  return (await stripeAccounts(ctx)).map(({ mode, id, label }) => ({
-    service: SERVICE_ID,
-    ref: stripeResourceRef(id, mode),
-    env: mode,
-    displayName: `${label} (${mode})`,
-    metadata: { account_id: id, mode },
-  }));
+  const modes = await stripeAccounts(ctx);
+  // SDK 6: the root first, the Stripe account itself, then each mode under it with its
+  // `mode` rule field. Both keys name the same account; the first one gives its name.
+  const first = modes[0];
+  const root: Resource[] =
+    first === undefined
+      ? []
+      : [{ service: SERVICE_ID, ref: first.id, type: ACCOUNT_TYPE, displayName: first.label }];
+  return [
+    ...root,
+    ...modes.map(({ mode, id, label }) => ({
+      service: SERVICE_ID,
+      ref: stripeResourceRef(id, mode),
+      type: MODE_TYPE,
+      parent: id,
+      fields: { [MODE_FIELD]: mode },
+      env: mode,
+      displayName: `${label} (${mode})`,
+      metadata: { account_id: id, mode },
+    })),
+  ];
 }
 
 /**

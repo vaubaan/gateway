@@ -371,9 +371,13 @@ describe('discoverStripeResources with mockFetch', () => {
       ctx(fetch, { test_key: 'sk_test_abc', live_key: 'sk_live_xyz' }),
     );
     expect(resources).toEqual([
+      { service: 'stripe', ref: 'acct_1', type: 'account', displayName: 'Acme Inc.' },
       {
         service: 'stripe',
         ref: 'acct_1/test',
+        type: 'mode',
+        parent: 'acct_1',
+        fields: { mode: 'test' },
         env: 'test',
         displayName: 'Acme Inc. (test)',
         metadata: { account_id: 'acct_1', mode: 'test' },
@@ -381,6 +385,9 @@ describe('discoverStripeResources with mockFetch', () => {
       {
         service: 'stripe',
         ref: 'acct_1/live',
+        type: 'mode',
+        parent: 'acct_1',
+        fields: { mode: 'live' },
         env: 'live',
         displayName: 'Acme (live)',
         metadata: { account_id: 'acct_1', mode: 'live' },
@@ -392,10 +399,11 @@ describe('discoverStripeResources with mockFetch', () => {
     ]);
   });
 
-  test('a test-only credential yields the test resource only ; the id is the fallback label', async () => {
+  test('a test-only credential yields the account and its test resource only ; the id is the fallback label', async () => {
     const fetch = mockFetch([{ url: `${STRIPE_API_BASE}/account`, body: account(null) }]);
     const resources = await stripePlugin.discoverResources(ctx(fetch, { test_key: 'rk_test_abc' }));
     expect(resources.map((r) => [r.ref, r.displayName])).toEqual([
+      ['acct_1', 'acct_1'],
       ['acct_1/test', 'acct_1 (test)'],
     ]);
   });

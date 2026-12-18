@@ -32,6 +32,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   as `account`; its projects are under it and carry every part. Five actions with the 5.x ids, a
   flag delete still carrying the flag write; demo data and nine use cases size the default limits
   (handbook posthog). The fallback `posthog.uncategorized-write` drops.
+- **Stripe plugin 2.0.0: the SDK 6 declaration.** The Stripe account is the root; each mode is a
+  resource under it with the rule field `mode` (default rules `live` and `test`), never a
+  qualifier. Seventeen actions with the 5.x ids, each sample giving the actions the 5.x
+  classifier gave as risks; demo data and twelve use cases size the default limits (handbook
+  stripe). The fallback `stripe.uncategorized-write` drops.
 
 ## [2.0.0-alpha.52] - 2026-12-18
 

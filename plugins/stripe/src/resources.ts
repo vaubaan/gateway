@@ -142,7 +142,8 @@ export function resolveStripeResource(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): ResolvedResource {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
+  // A mode, never the account's root resource (SDK 6 discovery lists it first).
+  const own = resources.filter((r) => r.service === SERVICE_ID && (r.type ?? 'mode') === 'mode');
   const explicit = args.account;
   if (explicit !== undefined) {
     const ref = stripeAccountRef(explicit);
