@@ -11,6 +11,9 @@
  *   address, lowercase; `domain` is a rule field. Users sort addresses by rules (`domain` is
  *   `acme.example`, `name` is `ceo@partner.example`); an address no rule matches is Unsorted
  *   and carries no rights. No default rule.
+ * - When lists of the parent decide who it may reach (a sending domain's allowlist), the same
+ *   address under two parents is two resources: the type is made `underParent` and the parts
+ *   name the parent, so a rule can say "parent is D1 and domain is acme.example".
  * - A call that names its people has one part per distinct address (`correspondentParts`):
  *   each must pass, and a call counts once per label and action (§10), never per address.
  * - A call that cannot name them (a thread whose sender is known only once it is read) has a
@@ -20,6 +23,7 @@
  * Pure.
  */
 
+import { QUALIFIED_REF_SEPARATOR } from './item-refs.ts';
 import type { Part } from './parts.ts';
 import type { ServiceWord } from './paths.ts';
 import type { ResourceType } from './resource-types.ts';
@@ -78,6 +82,13 @@ export function correspondentType(options: {
   readonly id?: string;
   /** Absent: the id and the id with an `s`. */
   readonly word?: ServiceWord;
+  /**
+   * The same address under two parents is two resources (a sending domain's lists decide who
+   * it may write to): its ref is `<parent ref>:<address>` (`refUnderParent`), and a rule may
+   * name the parent. Absent: the address alone is the ref, under a parent the account has
+   * one of.
+   */
+  readonly underParent?: boolean;
   readonly narrative?: string;
 }): ResourceType {
   const id = options.id ?? 'correspondent';
@@ -87,6 +98,7 @@ export function correspondentType(options: {
     parent: options.parent,
     nameWord: CORRESPONDENT_NAME_WORD,
     finding: 'named',
+    ...(options.underParent === true ? { refUnderParent: true } : {}),
     fields: [{ name: CORRESPONDENT_DOMAIN_FIELD, word: CORRESPONDENT_DOMAIN_FIELD }],
     ...(options.narrative === undefined ? {} : { narrative: options.narrative }),
   };
@@ -101,6 +113,8 @@ export function correspondentParts(
   type: string,
   action: string,
   values: readonly unknown[],
+  /** The parent's ref, for a type made with `underParent`: each ref is `<parent>:<address>`. */
+  parent?: string,
 ): { readonly parts: readonly Part[] } | { readonly declined: string } {
   const seen = new Set<string>();
   const parts: Part[] = [];
@@ -114,7 +128,7 @@ export function correspondentParts(
     seen.add(address);
     parts.push({
       type,
-      resource: address,
+      resource: parent === undefined ? address : `${parent}${QUALIFIED_REF_SEPARATOR}${address}`,
       action,
       fields: { [CORRESPONDENT_DOMAIN_FIELD]: correspondentDomain(address) },
     });
