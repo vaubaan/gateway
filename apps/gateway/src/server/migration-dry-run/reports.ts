@@ -21,10 +21,12 @@ import type { MigrationReport } from './report-lines';
 
 export {
   countOn,
+  rowsOn,
   valueOf,
   type Count,
   type MigrationReport,
   type ReportLine,
+  type Rows,
 } from './report-lines';
 
 /** Every report, by migration. A migration with none is listed as applied, nothing more. */

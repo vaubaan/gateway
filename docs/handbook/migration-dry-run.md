@@ -24,7 +24,9 @@ move on a copy.
   `/app/apps/gateway/migration-dry-run.mjs` (`scripts/build-commands.mjs`).
 - [`reports.ts`](../../apps/gateway/src/server/migration-dry-run/reports.ts) — `MIGRATION_REPORTS`,
   one entry per migration that has something to say: counts before, counts after, and the reasons
-  it must not go on (`stopped`).
+  it must not go on (`stopped`); and, for a migration whose own guard would stop the start,
+  `blocked`: read on the copy before it runs (`rowsOn`), it stops the dry run there, the
+  migration not run, each reason naming ids and counts (0078: account, type, held resources).
 
 ## Procedure
 

@@ -283,4 +283,23 @@ describe('migration 0078: the holds become exact rules into Unsorted', () => {
     ).map((t) => t.name);
     expect(tables).toContain('resource_holds');
   });
+
+  it('in a dry run, stops before 0078 on that hold, naming the account, the type and the count', () => {
+    label('a1-branches', 'a1', 'branches', 'branch');
+    resource('r-branch', 'a1', 'main', 'main', 'branch');
+    resource('r-branch-2', 'a1', 'dev', 'dev', 'branch');
+    hold('r-branch', 'a1', 'a1-branches', 'never');
+    hold('r-branch-2', 'a1', 'a1-branches', 'asked');
+    const holds = rows(db, 'SELECT COUNT(*) AS n FROM resource_holds');
+    const outcome = dryRun(db, shipped, MIGRATION_REPORTS);
+    const reason =
+      'account a1: 2 held resource(s) of type branch with no Unsorted label of that type ' +
+      '(the migration would stop the start; handbook gateway-release-and-migration)';
+    expect(outcome.stopped).toEqual([expect.stringMatching(/^0078/) as unknown]);
+    expect(outcome.stopped[0]).toContain(reason);
+    expect(outcome.sections.at(-1)).toMatchObject({ after: [], stopped: [reason] });
+    expect(outcome.to).toBe(PLACEMENT_RETIRED - 1);
+    // Not run: the holds are still there on the copy.
+    expect(rows(db, 'SELECT COUNT(*) AS n FROM resource_holds')).toEqual(holds);
+  });
 });

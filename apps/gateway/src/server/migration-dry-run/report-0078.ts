@@ -2,10 +2,17 @@
  * Migration 0078 (a resource lands where the rules put it) in a dry run: the holds per state and
  * the held resources before; after, the rules into Unsorted and the resources an exact rule keeps
  * there. Each hold becomes one exact rule into Unsorted, so no held resource enters a label: the
- * rules written must number the holds, or it stops (the migration's own guard stops it before,
- * on a hold whose type has no Unsorted label).
+ * rules written must number the holds, or it stops. A hold whose type has no Unsorted label, on
+ * which the migration's own guard would stop the start, stops the dry run before 0078 runs,
+ * naming the account, the type and the count (`blocked`).
  */
-import { valueOf, type Count, type MigrationReport, type ReportLine } from './report-lines';
+import {
+  valueOf,
+  type Count,
+  type MigrationReport,
+  type ReportLine,
+  type Rows,
+} from './report-lines';
 
 const STATES = ['never', 'asked', 'refused'] as const;
 
@@ -26,8 +33,30 @@ const KEPT = `SELECT COUNT(DISTINCT r.id) AS n FROM account_resources r
     AND ((c.field = 'name' AND lower(c.glob) = lower(r.display_name))
       OR (c.field = 'identifier' AND lower(c.glob) = lower(r.ref)))`;
 
+/**
+ * The holds the migration's guard stops on, per account and type: a held resource whose account
+ * has no Unsorted label of its type (its own level, else the level of the label it was held out
+ * of), exactly as 0078 picks the label.
+ */
+const WITHOUT_UNSORTED = `SELECT h.account_id AS account, COALESCE(r.level, l.level) AS type,
+    COUNT(*) AS n
+  FROM resource_holds h
+  JOIN account_resources r ON r.id = h.resource_id
+  JOIN labels l ON l.id = h.label_id
+  WHERE NOT EXISTS (SELECT 1 FROM labels u
+    WHERE u.account_id = h.account_id AND u.builtin = 'unsorted'
+      AND u.level = COALESCE(r.level, l.level))
+  GROUP BY 1, 2 ORDER BY 1, 2`;
+
 export const REPORT_0078: MigrationReport = {
   version: 78,
+  blocked: (rows: Rows) =>
+    rows(WITHOUT_UNSORTED).map(
+      (row) =>
+        `account ${String(row.account)}: ${Number(row.n)} held resource(s) of type ` +
+        `${row.type === null ? '(none)' : String(row.type)} with no Unsorted label of that type ` +
+        '(the migration would stop the start; handbook gateway-release-and-migration)',
+    ),
   before: (count: Count): ReportLine[] => [
     ...STATES.map((state) => ({
       label: `holds ${state}`,

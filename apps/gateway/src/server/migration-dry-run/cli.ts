@@ -17,7 +17,13 @@ import { systemClock } from '../store/clock';
 import { backupTo, MEMORY_PATH, openDb, openReadonlyDb, type StoreDb } from '../store/db.ts';
 import { MigrationError } from '../store/errors.ts';
 import { listApplied, loadMigrations, runMigrations, type Migration } from '../store/migrate.ts';
-import { countOn, MIGRATION_REPORTS, type MigrationReport, type ReportLine } from './reports';
+import {
+  countOn,
+  MIGRATION_REPORTS,
+  rowsOn,
+  type MigrationReport,
+  type ReportLine,
+} from './reports';
 
 export const EXIT_OK = 0;
 /** A migration failed, or a report found a reason not to go on (EX_DATAERR). */
@@ -170,12 +176,23 @@ export function dryRun(
     .filter((m) => !applied.has(m.version))
     .sort((a, b) => a.version - b.version);
   const count = countOn(db);
+  const rows = rowsOn(db);
   const reportOf = new Map(reports.map((r) => [r.version, r]));
   const sections: MigrationSection[] = [];
   for (const m of pending) {
     const report = reportOf.get(m.version);
     try {
       const was = report ? report.before(count) : [];
+      const blocked = report?.blocked?.(rows) ?? [];
+      if (blocked.length > 0) {
+        // Its own guard would stop it: the dry run stops here, naming why, the migration not run.
+        return {
+          from,
+          to: Math.max(from, ...listApplied(db).map((done) => done.version)),
+          sections: [...sections, { label: labelOf(m), before: was, after: [], stopped: blocked }],
+          stopped: blocked.map((reason) => `${labelOf(m)}: ${reason}`),
+        };
+      }
       runMigrations(
         db,
         migrations.filter((other) => other.version <= m.version),
