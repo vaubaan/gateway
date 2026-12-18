@@ -23,45 +23,56 @@ export const EXAMPLE_STAGING: Resource = {
 const ISSUE = '01890f5e-7b3a-4c2d-9e1f-0a1b2c3d4e5f';
 
 export const posthogExamples: ToolSamples = samplesOn([EXAMPLE_PROD], {
-  [TOOL.dashboardsGetAll]: [{ args: {} }, { args: { project: '12345', search: 'growth' } }],
+  [TOOL.dashboardsGetAll]: [
+    { args: { project: '12345' } },
+    { args: { project: '12345', search: 'growth' } },
+  ],
   [TOOL.dashboardGet]: [
-    { args: { id: 7 } },
+    { args: { project: '12345', id: 7 } },
     // A project the mission does not hold is refused.
     { args: { project: '67890', id: 7 }, expectDenied: true },
   ],
-  [TOOL.insightsList]: [{ args: { limit: 20 } }],
-  [TOOL.insightGet]: [{ args: { id: 42 } }],
-  [TOOL.insightQuery]: [{ args: { id: 42 } }],
-  [TOOL.featureFlagGetAll]: [{ args: { active: true } }],
-  [TOOL.featureFlagGetDefinition]: [{ args: { id: 3 } }],
-  [TOOL.experimentList]: [{ args: {} }],
-  [TOOL.experimentGet]: [{ args: { id: 5 } }],
-  [TOOL.annotationsList]: [{ args: {} }],
-  [TOOL.errorIssuesList]: [{ args: { status: 'active', limit: 10 } }],
-  [TOOL.errorIssue]: [{ args: { issueId: ISSUE } }],
-  [TOOL.executeSql]: [{ args: { query: "select count() from events where event = '$pageview'" } }],
+  [TOOL.insightsList]: [{ args: { project: '12345', limit: 20 } }],
+  [TOOL.insightGet]: [{ args: { project: '12345', id: 42 } }],
+  [TOOL.insightQuery]: [{ args: { project: '12345', id: 42 } }],
+  [TOOL.featureFlagGetAll]: [{ args: { project: '12345', active: true } }],
+  [TOOL.featureFlagGetDefinition]: [{ args: { project: '12345', id: 3 } }],
+  [TOOL.experimentList]: [{ args: { project: '12345' } }],
+  [TOOL.experimentGet]: [{ args: { project: '12345', id: 5 } }],
+  [TOOL.annotationsList]: [{ args: { project: '12345' } }],
+  [TOOL.errorIssuesList]: [{ args: { project: '12345', status: 'active', limit: 10 } }],
+  [TOOL.errorIssue]: [{ args: { project: '12345', issueId: ISSUE } }],
+  [TOOL.executeSql]: [
+    { args: { project: '12345', query: "select count() from events where event = '$pageview'" } },
+  ],
   [TOOL.insightCreate]: [
     {
       args: {
+        project: '12345',
         name: 'Weekly signups',
         query: { kind: 'InsightVizNode', source: { kind: 'TrendsQuery', series: [] } },
       },
     },
   ],
-  [TOOL.dashboardCreate]: [{ args: { name: 'Launch' } }],
+  [TOOL.dashboardCreate]: [{ args: { project: '12345', name: 'Launch' } }],
   [TOOL.annotationCreate]: [
-    { args: { content: 'Release 2.4', date_marker: '2026-12-01T09:00:00Z' } },
+    { args: { project: '12345', content: 'Release 2.4', date_marker: '2026-12-01T09:00:00Z' } },
     // The scope is not an argument : an organization-wide annotation cannot be asked for.
     {
-      args: { content: 'x', date_marker: '2026-12-01T09:00:00Z', scope: 'organization' },
+      args: {
+        project: '12345',
+        content: 'x',
+        date_marker: '2026-12-01T09:00:00Z',
+        scope: 'organization',
+      },
       expectDenied: true,
     },
   ],
-  [TOOL.createFeatureFlag]: [{ args: { key: 'new-checkout', active: false } }],
-  [TOOL.updateFeatureFlag]: [{ args: { id: 3, active: true, version: 4 } }],
-  [TOOL.featureFlagEnable]: [{ args: { id: 3 } }],
+  [TOOL.createFeatureFlag]: [{ args: { project: '12345', key: 'new-checkout', active: false } }],
+  [TOOL.updateFeatureFlag]: [{ args: { project: '12345', id: 3, active: true, version: 4 } }],
+  [TOOL.featureFlagEnable]: [{ args: { project: '12345', id: 3 } }],
   [TOOL.featureFlagDisable]: [
     { args: { project: '67890', id: 3 }, resources: [EXAMPLE_PROD, EXAMPLE_STAGING] },
   ],
-  [TOOL.deleteFeatureFlag]: [{ args: { id: 3 } }],
+  [TOOL.deleteFeatureFlag]: [{ args: { project: '12345', id: 3 } }],
 });

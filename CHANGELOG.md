@@ -147,6 +147,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   eight use cases size the default limits (handbook mux). The fallback
   `mux.uncategorized-write` drops (`porting/action-ids.yaml`). A call runs on the account's own
   environment; one naming another is refused without naming the account's.
+- **PostHog plugin 2.0.0: the SDK 6 declaration.** The account is the root, listed by discovery
+  as `account`; its projects are under it and carry every part. Five actions with the 5.x ids, a
+  flag delete still carrying the flag write; demo data and nine use cases size the default limits
+  (handbook posthog). The fallback `posthog.uncategorized-write` drops. A call names its
+  `project`, now required, even when one alone is known; a refusal names and counts no project.
 
 ### Fixed
 

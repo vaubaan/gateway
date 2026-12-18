@@ -3,7 +3,7 @@ title: PostHog plugin
 tracks:
   - plugins/posthog/src/
   - plugins/posthog/README.md
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-18
 ---
 
 # PostHog plugin — handbook
@@ -12,6 +12,8 @@ last_reviewed: 2026-12-16
 REST API. The model and its reasons are product rules: spec [`posthog.md`](../../spec/posthog.md);
 why not PostHog's MCP server: ADR
 [posthog-tools-from-the-rest-api](../../decisions/posthog-tools-from-the-rest-api.md).
+
+> 5.x tree, regenerated when 5.x is removed; the SDK 6 tree is under Invariants.
 
 <!-- resource-tree:begin -->
 
@@ -42,6 +44,9 @@ account  · root, the account itself
   `execute` the second.
 - [`src/execute.ts`](../../../plugins/posthog/src/execute.ts) — the region host, `request`,
   discovery.
+- [`src/parts.ts`](../../../plugins/posthog/src/parts.ts) — SDK 6: the parts of a call, read off
+  the same `readCall`; [`src/actions.yaml`](../../../plugins/posthog/src/actions.yaml) and
+  [`src/resource-types.ts`](../../../plugins/posthog/src/resource-types.ts) declare what they name.
 - [`src/credential.ts`](../../../plugins/posthog/src/credential.ts) — the key, the region field, the
   scopes and `verify`.
 
@@ -51,11 +56,18 @@ account  · root, the account itself
   declares PostHog's `project_id`, so an agent naming one is refused as an undeclared argument;
   `switch-project`, `switch-organization` and PostHog's tool that runs any tool on another account
   are not tools here.
-- **Nothing reaches the root** (SDK 5.0, ADR
-  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):
-  the root word is "account" (the personal API key, which may span several organizations), and
-  every group and the fallback sit at the project. The root card shows only "nothing reaches the
-  account".
+- **Nothing reaches the root** (SDK 6): the root is the account, the personal API key, which may
+  span several organizations, so PostHog gives it no id and its ref is the conventional
+  `account`. Discovery lists it first, then each project with `parent: account`; `resolveProject`
+  never takes it for a project. Every part is on a project.
+- **A flag delete carries the flag write** (`flag-write` with `flag-delete`), as the 5.x slices
+  did: a label allowing only the delete gains nothing from the port.
+- **A call names its project** (SDK 6): `project` is required and never deduced, even when the
+  mission holds one. A refusal names and counts no project; PostHog has no tool listing them, so it
+  sends to the mission's catalog (`GET /mcp/catalog`).
+- **Porting table** ([`porting/action-ids.yaml`](../../../plugins/posthog/porting/action-ids.yaml)):
+  every id is kept but the fallback `posthog.uncategorized-write`, which drops (`tombe`). The 5.x
+  declaration stays beside SDK 6 until the host switches.
 - **Requests are built field by field** in `readCall`; undeclared arguments are refused in
   `classify` and again in `execute` (the same reader). `query` (an insight's) and `filters` (a
   flag's) are forwarded as the objects given: they are the content of the write, not an
@@ -70,6 +82,29 @@ account  · root, the account itself
 - **The region is the account's, never guessed**: `regionOf` reads the `region` field (`us`/`eu`,
   any case); `verify` asks that region only.
 - `insights-list` asks `saved=true`: unsaved insights are PostHog's scratch work.
+
+## Use cases and default limits
+
+The test kit replays the use cases of [`src/demo.ts`](../../../plugins/posthog/src/demo.ts) on an invented account with a production and a staging project
+and counts the calls of a busy working day per action (`tests/unit/sdk6.test.ts`): a heavy day,
+not an average one, and every action reached by at least one use case. Each default limit is that
+day times the headroom of the action's row (risk model §4.6: about twice the day for a harmless
+read, tight for an act that cannot be repaired), rounded up to the next number of 1, 2, 3, 4, 5, 6,
+8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100…: ×2 in row 1 (harmless), ×1.5 in row 2 (worth a
+look), ×1.25 in row 3 (repairable at a price), ×1 in row 4 (cannot be repaired). The templates then
+multiply it by 1, 3 or 10 (Careful, Trusting, Autonomous), so a low default stays workable. The
+rate ceilings are the 5.x rate limits, unchanged: they protect the service's API, never a user's
+right.
+
+Use cases (runs per busy day): open the growth dashboard and refresh its key insights (6), answer a product question no saved insight answers, in SQL (8), save a finding as an insight on a new dashboard (2), list the active errors and read the two worst (6), mark a release on the charts (2), read how a running experiment does (3), create a flag on staging, then widen it and switch it on (2), switch off a flag that broke checkout (1), delete a flag no code reads any more (1).
+
+| Action                                                                              | Row | Busy day | Default limit |
+| ----------------------------------------------------------------------------------- | --- | -------- | ------------- |
+| Read dashboards, insights, flags, experiments and errors (`posthog.read-analytics`) | 1   | 70       | 150 per day   |
+| Query the project's events in SQL (`posthog.read-events`)                           | 2   | 16       | 25 per day    |
+| Save an insight, a dashboard or an annotation (`posthog.analysis-write`)            | 1   | 6        | 12 per day    |
+| Create, change, enable or disable a feature flag (`posthog.flag-write`)             | 3   | 8        | 10 per day    |
+| Delete a feature flag (`posthog.flag-delete`)                                       | 3   | 1        | 2 per day     |
 
 ## Traps
 

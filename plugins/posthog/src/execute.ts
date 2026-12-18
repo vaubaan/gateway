@@ -33,6 +33,8 @@ import {
 
 import { numericId, readCall } from './call.ts';
 import { API_KEY_FIELD, REGION_FIELD, REGION_HOSTS, SERVICE_ID, type Region } from './identity.ts';
+import { ACCOUNT_TYPE, PROJECT_TYPE } from './parts.ts';
+import { ACCOUNT_ROOT_REF } from '@vaubaan/plugin-sdk';
 
 /** At most this many organizations of the key's user are searched for projects. */
 export const MAX_ORGANIZATIONS = 10;
@@ -65,16 +67,28 @@ export async function executePosthog(
  * (`GET /api/organizations/<id>/projects/`) ; an organization the key may not
  * read (a key limited to another organization) is passed over.
  */
+/** SDK 6: discovery lists the root, the account itself, then each project under it. */
+const ROOT: Resource = {
+  service: SERVICE_ID,
+  ref: ACCOUNT_ROOT_REF,
+  type: ACCOUNT_TYPE,
+  displayName: 'PostHog account',
+};
+
+function projectResource(ref: string, displayName: string): Resource {
+  return { service: SERVICE_ID, ref, type: PROJECT_TYPE, parent: ACCOUNT_ROOT_REF, displayName };
+}
+
 export async function discoverPosthogResources(ctx: AccountContext): Promise<readonly Resource[]> {
   const key = await request(ctx, 'GET', '/api/personal_api_keys/@current/', isRecord);
   const me = await request(ctx, 'GET', '/api/users/@me/', isRecord);
   const limitedTo = isList(key.scoped_teams) ? key.scoped_teams : [];
-  if (limitedTo.length > 0) return projectsOfLimitedKey(limitedTo, me);
+  if (limitedTo.length > 0) return [ROOT, ...projectsOfLimitedKey(limitedTo, me)];
   const organizations = (isList(me.organizations) ? me.organizations : [])
     .map((o) => (isRecord(o) && typeof o.id === 'string' ? o.id : null))
     .filter((id): id is string => id !== null && /^[0-9a-f-]{36}$/i.test(id))
     .slice(0, MAX_ORGANIZATIONS);
-  const resources: Resource[] = [];
+  const resources: Resource[] = [ROOT];
   for (const organization of organizations) {
     let page: Readonly<Record<string, unknown>>;
     try {
@@ -95,7 +109,7 @@ export async function discoverPosthogResources(ctx: AccountContext): Promise<rea
         throw new UpstreamProtocolError(`${SERVICE_ID}: a project id is not numeric`);
       }
       const name = typeof project.name === 'string' && project.name !== '' ? project.name : ref;
-      resources.push({ service: SERVICE_ID, ref, displayName: name });
+      resources.push(projectResource(ref, name));
     }
   }
   return resources;
@@ -122,7 +136,7 @@ function projectsOfLimitedKey(
         `${SERVICE_ID}: a project the key is limited to is not numeric`,
       );
     }
-    return { service: SERVICE_ID, ref, displayName: names.get(ref) ?? ref };
+    return projectResource(ref, names.get(ref) ?? ref);
   });
 }
 

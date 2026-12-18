@@ -57,8 +57,9 @@ may label it. Discovery reads a bounded number of projects.
 
 ### 3.3 Mission scope
 
-- Every tool names a project of the mission (or none when the mission holds exactly one); a
-  project outside the mission is refused.
+- Every tool names a project of the mission, even when the mission holds one: a project is
+  never deduced. A project outside the mission is refused, and a refusal names and counts no
+  project.
 - The project is in the request path, taken from the mission's resource, never from an argument
   of PostHog's: no tool can reach another project, another organization or another region.
 

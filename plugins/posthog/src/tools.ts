@@ -5,8 +5,8 @@
  * ADR      : docs/decisions/posthog-tools-from-the-rest-api.md.
  * Handbook : docs/handbook/services/posthog.md.
  *
- * Every tool takes `project`, the numeric id of one of the mission's
- * projects ; it may be omitted when the mission holds exactly one. The
+ * Every tool takes `project`, required, the numeric id of one of the mission's
+ * projects : it is never deduced, even when the mission holds one. The
  * schemas declare only what `call.ts` reads : an argument not declared here
  * is refused.
  */
@@ -19,7 +19,7 @@ const project = {
   project: {
     type: 'string',
     description:
-      'Numeric id of a PostHog project of the mission. May be omitted when the mission holds one project.',
+      'Numeric id of a PostHog project of the mission (required, even when it holds one).',
   },
 };
 
@@ -54,7 +54,7 @@ function tool(
     inputSchema: {
       type: 'object',
       properties: { ...project, ...properties },
-      ...(required.length > 0 ? { required: [...required] } : {}),
+      required: ['project', ...required],
     },
   };
 }

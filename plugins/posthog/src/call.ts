@@ -85,32 +85,34 @@ export function issueId(value: unknown): string | null {
 // The project
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const NO_PROJECT = 'project: argument missing and the mission holds no PostHog project';
+/** Where a refused call finds the projects it may name: PostHog has no tool that lists them. */
+const PICK_PROJECT = "The mission's catalog (GET /mcp/catalog) lists the projects you can name.";
 
 /**
- * The project a call runs on : `args.project` when given (a numeric id that
- * must be one of the mission's projects), else the mission's single project.
- * Never the single project as a substitute for a wrong one.
+ * The project a call runs on : `args.project`, a numeric id AND one of the PostHog projects
+ * given (the account's known ones for `parts`, the mission's for `execute`). Anything else is
+ * refused, never substituted, and an absent project is never deduced, even when one alone is
+ * given. A refusal names no project and counts none: those `parts` reads may lie outside the
+ * mission.
  */
 export function resolveProject(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): { readonly ref: string } | Denied {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
-  if (args.project !== undefined) {
-    const ref = numericId(args.project);
-    if (ref === null) return { denied: 'project: expected the numeric id of a PostHog project' };
-    return own.some((r) => r.ref === ref)
-      ? { ref }
-      : { denied: `project '${ref}' is not a PostHog project of this mission` };
+  if (args.project === undefined) {
+    return { denied: `project: argument missing; name one with project. ${PICK_PROJECT}` };
   }
-  if (own.length === 1) return { ref: own[0]!.ref };
-  return {
-    denied:
-      own.length === 0
-        ? NO_PROJECT
-        : `project: argument missing and the mission holds ${own.length} PostHog projects — name one`,
-  };
+  const ref = numericId(args.project);
+  if (ref === null) return { denied: 'project: expected the numeric id of a PostHog project' };
+  // A project, never the account's root resource (SDK 6); a resource with no type is one (SDK 5).
+  const known = resources.some(
+    (r) => r.service === SERVICE_ID && (r.type ?? 'project') === 'project' && r.ref === ref,
+  );
+  return known
+    ? { ref }
+    : {
+        denied: `project: '${ref}' is not a known PostHog project; name one with project. ${PICK_PROJECT}`,
+      };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

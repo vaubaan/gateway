@@ -32,10 +32,10 @@ import { API_KEY_FIELD, REGION_FIELD, REGION_HOSTS, SERVICE_ID, TOOL } from '../
 import defaultExport, {
   EXAMPLE_PROD,
   EXAMPLE_STAGING,
-  classifyPosthog,
   posthogCatalog,
-  posthogPlugin,
+  posthogPlugin as definedPlugin,
 } from '../../src/index.ts';
+import { classifyPosthog, posthogPlugin } from './naming-project.ts';
 
 const prod = EXAMPLE_PROD;
 const staging = EXAMPLE_STAGING;
@@ -119,7 +119,7 @@ describe('posthog plugin — structural kit', () => {
   });
 
   test('the plugin is the default export, and its version is the package version', () => {
-    expect(defaultExport).toBe(posthogPlugin);
+    expect(defaultExport).toBe(definedPlugin);
     const manifest: unknown = JSON.parse(
       readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
     );
@@ -204,22 +204,22 @@ describe('classifyPosthog', () => {
     ]);
   });
 
-  test('the project : named, or the single one ; never one outside the mission', () => {
+  test('the project : always named, never deduced ; never one outside the mission', () => {
     expect(slices(TOOL.dashboardsGetAll, { project: '67890' }, [prod, staging])).toEqual([
       'posthog.project[67890].dashboard[*].R',
     ]);
     expect(slices(TOOL.dashboardsGetAll, { project: 67890 }, [prod, staging])).toEqual([
       'posthog.project[67890].dashboard[*].R',
     ]);
-    expect(classifyPosthog(TOOL.dashboardsGetAll, { project: '67890' }, [prod])).toEqual({
-      denied: "project '67890' is not a PostHog project of this mission",
-    });
-    const ambiguous = classifyPosthog(TOOL.dashboardsGetAll, {}, [prod, staging]);
-    expect('denied' in ambiguous && ambiguous.denied).toMatch(/holds 2 PostHog projects/);
+    const unknown = {
+      denied:
+        "project: '67890' is not a known PostHog project; name one with project. The mission's catalog (GET /mcp/catalog) lists the projects you can name.",
+    };
+    expect(classifyPosthog(TOOL.dashboardsGetAll, { project: '67890' }, [prod])).toEqual(unknown);
     const foreign: Resource = { service: 'other', ref: '67890', displayName: 'x' };
-    expect(classifyPosthog(TOOL.dashboardsGetAll, { project: '67890' }, [prod, foreign])).toEqual({
-      denied: "project '67890' is not a PostHog project of this mission",
-    });
+    expect(classifyPosthog(TOOL.dashboardsGetAll, { project: '67890' }, [prod, foreign])).toEqual(
+      unknown,
+    );
   });
 
   test('an identifier outside its grammar is refused, never escaped', () => {
@@ -356,7 +356,14 @@ describe('executePosthog with mockFetch', () => {
       { url: `${US}/api/organizations/${org2}/projects/?limit=100`, status: 403, body: {} },
     ]);
     expect(await posthogPlugin.discoverResources(ctx(fetch))).toEqual([
-      { service: SERVICE_ID, ref: '12345', displayName: 'Acme web' },
+      { service: SERVICE_ID, ref: 'account', type: 'account', displayName: 'PostHog account' },
+      {
+        service: SERVICE_ID,
+        ref: '12345',
+        type: 'project',
+        parent: 'account',
+        displayName: 'Acme web',
+      },
     ]);
   });
 
@@ -373,8 +380,21 @@ describe('executePosthog with mockFetch', () => {
       },
     ]);
     expect(await posthogPlugin.discoverResources(ctx(fetch))).toEqual([
-      { service: SERVICE_ID, ref: '12345', displayName: 'Acme web' },
-      { service: SERVICE_ID, ref: '67890', displayName: '67890' },
+      { service: SERVICE_ID, ref: 'account', type: 'account', displayName: 'PostHog account' },
+      {
+        service: SERVICE_ID,
+        ref: '12345',
+        type: 'project',
+        parent: 'account',
+        displayName: 'Acme web',
+      },
+      {
+        service: SERVICE_ID,
+        ref: '67890',
+        type: 'project',
+        parent: 'account',
+        displayName: '67890',
+      },
     ]);
     expect(fetch.calls.some((c) => c.url.includes('/organizations/'))).toBe(false);
   });
