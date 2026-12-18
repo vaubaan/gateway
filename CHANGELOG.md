@@ -54,6 +54,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   `github-projects.uncategorized-write` drops (its porting table), and changing a card is one
   action whatever its fields. Its demo board and six use cases size the default limits (handbook
   github-projects).
+- **GitHub Organization (plugin 2.0.0) declares SDK 6.** The organization is the root, listed
+  first by discovery, its secrets and variables under it with their visibility as a rule field;
+  the actions keep their ids, the catch-all `github-org.uncategorized-write` drops (its porting
+  table). Its demo organization and eight use cases size the default limits (handbook
+  github-org).
 
 ### Fixed
 

@@ -13,7 +13,6 @@
  * its name by pattern.
  */
 import { githubOrgPlugin } from '@vaubaan/plugin-github-org';
-import { serializeSlice } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 import sodium from 'libsodium-wrappers-sumo';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -140,7 +139,15 @@ async function openRig(
   });
   // As connecting an account does: the Unsorted label of each type the plugin grants.
   store.accountSorting.ensureUnsortedLabels(account.id, unsortedLevelsOf(githubOrgPlugin.paths));
+  // As discovery lists them: the organization first, the root, its ref the login.
   await store.accounts.syncDiscoveredResources(account.id, [
+    {
+      ref: 'acme',
+      displayName: 'acme',
+      serviceLabel: null,
+      metadata: {},
+      level: 'organization',
+    },
     {
       ref: 'secrets:NPM_TOKEN',
       displayName: 'NPM_TOKEN',
@@ -289,10 +296,13 @@ describe('An organization secret through the door', () => {
     );
     expect(sodium.to_string(opened)).toBe(VALUE);
     const entries = await rig.root.store.audit.list({ missionId: rig.mission.mission.id });
-    const slices = entries.flatMap((e) =>
-      e.kind === 'call' && e.decision === 'allowed' ? e.slices_executed.map(serializeSlice) : [],
+    // SDK 6: the write is one part on the secret, by its ref; never its value.
+    const parts = entries.flatMap((e) =>
+      e.kind === 'call' && e.decision === 'allowed'
+        ? (e.parts ?? []).map((p) => `${p.action} · ${p.resource}`)
+        : [],
     );
-    expect(slices).toContain('github-org.actions[secrets].secret[NPM_TOKEN].set.W');
+    expect(parts).toContain('github-org.secret-write · secrets:NPM_TOKEN');
     await expectValueNowhere(rig, refusal, viewed, body);
   });
 

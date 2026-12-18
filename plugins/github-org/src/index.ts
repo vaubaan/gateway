@@ -7,7 +7,12 @@
  * Handbook : docs/handbook/services/github-org.md.
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyGithubOrg } from './classify.ts';
 import { githubOrgCredential } from './credential.ts';
@@ -16,17 +21,25 @@ import { discoverGithubOrgResources, executeGithubOrg } from './execute.ts';
 import { githubOrgExamples } from './examples.ts';
 import { GITHUB_ORG_ICON, GITHUB_ORG_ICON_COLOR } from './icon.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
+import { githubOrgToolActions, partsOfGithubOrg } from './parts.ts';
 import { githubOrgPaths } from './paths.ts';
+import { githubOrgResourceTypes } from './resource-types.ts';
 import { githubOrgToolTitles, githubOrgTools } from './tools.ts';
 
 export const githubOrgCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
+
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const githubOrgActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  githubOrgResourceTypes,
+);
 
 export const githubOrgPlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'GitHub Organization',
   icon: GITHUB_ORG_ICON,
   iconColor: GITHUB_ORG_ICON_COLOR,
-  version: '1.1.0',
+  version: '2.0.0',
   description:
     "A GitHub organization's Actions secrets and variables, and which repositories read them.",
   summary:
@@ -44,6 +57,10 @@ export const githubOrgPlugin = definePlugin({
   catalog: githubOrgCatalog.catalog,
   credential: githubOrgCredential,
   classify: classifyGithubOrg,
+  resourceTypes: githubOrgResourceTypes,
+  actions: githubOrgActions,
+  toolActions: githubOrgToolActions,
+  parts: partsOfGithubOrg,
   execute: executeGithubOrg,
   discoverResources: discoverGithubOrgResources,
 });
@@ -52,10 +69,25 @@ export default githubOrgPlugin;
 
 export { classifyGithubOrg, githubOrgDataModel, githubOrgPaths, githubOrgTools };
 export * from './call.ts';
+export {
+  ACTION,
+  githubOrgToolActions,
+  itemRefOf,
+  ORGANIZATION_TYPE,
+  partsOfGithubOrg,
+  SECRET_TYPE,
+  VARIABLE_TYPE,
+} from './parts.ts';
+export { githubOrgResourceTypes, VISIBILITY_FIELD } from './resource-types.ts';
 export * from './credential.ts';
 export { GITHUB_API_BASE } from './api.ts';
 export { discoverGithubOrgResources, executeGithubOrg } from './execute.ts';
 export { SERVICE_ID, TOOL } from './identity.ts';
 export { STORE } from './paths.ts';
-export { EXAMPLE_SECRET, EXAMPLE_VARIABLE, githubOrgExamples } from './examples.ts';
+export {
+  EXAMPLE_ORGANIZATION,
+  EXAMPLE_SECRET,
+  EXAMPLE_VARIABLE,
+  githubOrgExamples,
+} from './examples.ts';
 export { sealForGithub } from './seal.ts';

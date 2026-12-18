@@ -1,0 +1,126 @@
+# Actions of the `github-org` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+# Lot 8: the organization is the root, its secrets and variables under it; the catch-all
+# `github-org.uncategorized-write` drops (porting/action-ids.yaml). The two listings no longer
+# carry the rights of `github-org.read`: each is an action of its own on the organization.
+service: github-org
+
+actions:
+  - id: github-org.list-secrets
+    type: organization
+    label: "List the organization's secret names"
+    reason: >-
+      Nothing is modified. GitHub returns every secret's name, reach and dates, never a
+      value, those no label of the mission holds included.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 12, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: github-org.list-variables
+    type: organization
+    label: "List the organization's variables and their values"
+    reason: >-
+      Nothing is modified, but every variable comes with its value, those no label of the
+      mission holds included : wider than the names a secret listing shows. Variables are
+      not secrets.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 8, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: github-org.read-secret
+    type: secret
+    label: See which repositories read a secret
+    reason: >-
+      Nothing is modified. GitHub returns no secret's value : the names of the
+      repositories that read it show.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: github-org.read
+    type: variable
+    label: Read a variable, and which repositories read it
+    reason: >-
+      Nothing is modified. A variable is read with its value, which is not a secret, and
+      the names of the repositories that read it show.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: github-org.secret-write
+    type: secret
+    label: Set an organization secret
+    reason: >-
+      Every repository that reads it gets the new value at its next run. GitHub keeps no
+      former value: undoing means setting it again from its source.
+    facts: { reversibility: costly, blast: account, data: secret, cost: free, visibility: team }
+    default_limit: { limit: 8, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: github-org.secret-delete
+    type: secret
+    label: Delete an organization secret
+    reason: >-
+      Runs that read it get an empty string until it is set again from its source; GitHub
+      keeps no copy.
+    facts: { reversibility: costly, blast: account, data: secret, cost: free, visibility: team }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: github-org.variable-write
+    type: variable
+    label: Set an organization variable
+    reason: >-
+      A region, a target or a flag every workflow that reads it obeys; the former value is
+      gone unless read first.
+    facts: { reversibility: costly, blast: account, data: data, cost: free, visibility: team }
+    default_limit: { limit: 8, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: github-org.variable-delete
+    type: variable
+    label: Delete an organization variable
+    reason: >-
+      Workflows that read it get an empty string; GitHub keeps no copy.
+    facts: { reversibility: costly, blast: account, data: data, cost: free, visibility: team }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: github-org.secret-reach
+    type: secret
+    label: Name the repositories that read an organization secret
+    reason: >-
+      A repository added reads the secret in any of its workflows, on any branch someone
+      can push to; taking it off again does not un-read it, so the repair is a new value
+      at its source.
+    facts: { reversibility: costly, blast: single, data: secret, cost: free, visibility: team }
+    default_limit: { limit: 8, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: github-org.secret-reach-wide
+    type: secret
+    label: Let every repository, or every private one, read an organization secret
+    reason: >-
+      Every repository of the organization, or every private one, those to come included,
+      reads it: one weak workflow anywhere leaks it, and the repair is a new value at its
+      source. Kept apart so a mission can name repositories without ever widening.
+    facts: { reversibility: costly, blast: account, data: secret, cost: free, visibility: team }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 1, window_seconds: 60 }
+
+  - id: github-org.variable-reach
+    type: variable
+    label: Choose which repositories read an organization variable
+    reason: >-
+      Changes which repositories' workflows see a value; nothing secret, and set back in
+      one call.
+    facts: { reversibility: reversible, blast: account, data: data, cost: free, visibility: team }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }

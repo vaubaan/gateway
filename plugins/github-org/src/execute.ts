@@ -32,7 +32,9 @@ import { HTTP_FORBIDDEN } from './api.ts';
 import { actionsName, isDenied, readOrgCall, type Kind, type OrgCall } from './call.ts';
 import { accountOrgOf, githubSaid, statusOf } from './credential.ts';
 import { SERVICE_ID } from './identity.ts';
+import { ORGANIZATION_TYPE, SECRET_TYPE, VARIABLE_TYPE } from './parts.ts';
 import { STORE } from './paths.ts';
+import { VISIBILITY_FIELD } from './resource-types.ts';
 import { missingPermissionSentence } from './permissions.ts';
 import {
   NO_REPOSITORY,
@@ -251,7 +253,10 @@ export async function discoverGithubOrgResources(
   ctx: AccountContext,
 ): Promise<readonly Resource[]> {
   const org = accountOrgOf(ctx);
-  const out: Resource[] = [];
+  // SDK 6: the root first, the organization itself; each secret and variable under it.
+  const out: Resource[] = [
+    { service: SERVICE_ID, ref: org, displayName: org, type: ORGANIZATION_TYPE },
+  ];
   for (const of of ['secret', 'variable'] as const) {
     const key = of === 'secret' ? 'secrets' : 'variables';
     const { size, pages } = DISCOVERY[of];
@@ -266,7 +271,7 @@ export async function discoverGithubOrgResources(
       }
       const items = answer[key];
       for (const item of items) {
-        const resource = resourceOf(of, item);
+        const resource = resourceOf(of, item, org);
         if (resource !== null) out.push(resource);
         else
           ctx.logger?.warn(`${SERVICE_ID}: an item left out, its name is not one GitHub takes`, {
@@ -279,7 +284,7 @@ export async function discoverGithubOrgResources(
   return out;
 }
 
-function resourceOf(of: Kind, item: unknown): Resource | null {
+function resourceOf(of: Kind, item: unknown, org: string): Resource | null {
   if (!isRecord(item)) return null;
   const name = actionsName(item.name);
   if (name === null) return null;
@@ -289,6 +294,9 @@ function resourceOf(of: Kind, item: unknown): Resource | null {
     ref: qualifiedRef(of === 'secret' ? STORE.secrets : STORE.variables, name),
     displayName: name,
     level: of,
+    type: of === 'secret' ? SECRET_TYPE : VARIABLE_TYPE,
+    parent: org,
+    ...(visibility === null ? {} : { fields: { [VISIBILITY_FIELD]: visibility } }),
     metadata: {
       kind: of,
       visibility,
