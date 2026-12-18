@@ -74,6 +74,9 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Fixed
 
+- **A label split in two at the start keeps what its missions used.** Each twin now counts the
+  calls a mission already made through the label in the current period, so its remaining limit
+  is the same as before the split; the twin started from zero.
 - **The Activity's "Where" reads the whole path of a call on a level beside another.** A call
   on a Brevo list showed no path, and one on a GitHub organisation variable stopped at the
   store: the path ended at the first level the call did not name.

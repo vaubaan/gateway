@@ -4,8 +4,9 @@
  * `server/accounts/label-types.ts`, pure): in one transaction, a filled or typed label's type
  * set, and a
  * split label's type set and its twins made, each with a copy of its rules right below the
- * rule copied, its rights, its pickers (each mission then getting a version),
- * and the holds of the resources of the twin's type.
+ * rule copied, its rights, its pickers (each mission then getting a version), the counters
+ * of what each mission already used through the label (so its remaining limit is the same on
+ * each twin), and the holds of the resources of the twin's type.
  */
 import type { AccountLabelTypes } from '../../accounts/label-types.ts';
 import { withImmediateTransaction } from '../db.ts';
@@ -65,6 +66,14 @@ export function createLabelTypesRepo(ctx: RepoContext): LabelTypesRepo {
         `INSERT OR IGNORE INTO mission_labels (mission_id, account_id, label_id)
          SELECT mission_id, account_id, ? FROM mission_labels WHERE label_id = ?`,
       );
+      // What a mission used through the label counts on each twin, in the same period: its
+      // remaining limit stays what it was.
+      const copyCounters = db.prepare<[string, string]>(
+        `INSERT INTO mission_log_counters
+           (mission_log_id, holding_id, risk_id, period_start, consumed)
+         SELECT mission_log_id, ?, risk_id, period_start, consumed
+         FROM mission_log_counters WHERE holding_id = ?`,
+      );
       const moveHolds = db.prepare<[string, string, string]>(
         `UPDATE resource_holds SET label_id = ? WHERE label_id = ? AND resource_id IN
            (SELECT id FROM account_resources WHERE level = ?)`,
@@ -85,6 +94,7 @@ export function createLabelTypesRepo(ctx: RepoContext): LabelTypesRepo {
             insertLabel.run(id, accountId, twin.name, twin.level, now);
             copyRights.run(id, label.labelId);
             copyPicks.run(id, label.labelId);
+            copyCounters.run(id, label.labelId);
             moveHolds.run(id, label.labelId, twin.level);
             ids.push(id);
           }

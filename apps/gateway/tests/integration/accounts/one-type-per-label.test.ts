@@ -3,7 +3,8 @@
  * model §4.7, "Two-level grants"). On a Brevo account, whose grant holds domains and lists: a
  * label is saved only with its type, a rule catches only resources of its label's type (on
  * the page, in the preview and at the call), and a label saved before without a type gets one
- * at the start, split in two when its rules catch both, so no mission loses or gains a call.
+ * at the start, split in two when its rules catch both, so no mission loses or gains a call:
+ * what a mission used through the label counts on each twin.
  * The real Brevo plugin and its real discovery over the real root, a mocked upstream.
  */
 import brevoPlugin from '@vaubaan/plugin-brevo';
@@ -195,6 +196,20 @@ describe('one resource type per label', () => {
     expect(
       (await rig!.call(mission, 'brevo__get_list_contacts', { list_id: 12 })).error,
     ).toBeUndefined();
+    const remaining = async () => {
+      const detail = await rig!.root.missions.service.get(rig!.ada, issued.mission.id);
+      if (detail?.state.kind !== 'active') throw new Error('the mission is not active');
+      const labelIds = new Map(
+        rig!.root.store.accountSorting.sortingOf(account.id).labels.map((l) => [l.id, l.name]),
+      );
+      return Object.fromEntries(
+        Object.entries(detail.state.remaining).map(([key, left]) => {
+          const [holding, risk] = key.split('::');
+          return [`${labelIds.get(holding ?? '') ?? holding}::${risk}`, left];
+        }),
+      );
+    };
+    expect(await remaining()).toEqual({ 'all::brevo.read-lists': READ_LISTS.quota - 1 });
 
     const step = () =>
       labelTypesAtStart({
@@ -232,6 +247,11 @@ describe('one resource type per label', () => {
     expect(await labelsOfResources(ada, account.id)).toEqual({
       'acme.com': 'all',
       'newsletter-fr': 'all (lists)',
+    });
+    // What the mission used counts on each twin: the remaining limit is the same on both.
+    expect(await remaining()).toEqual({
+      'all::brevo.read-lists': READ_LISTS.quota - 1,
+      'all (lists)::brevo.read-lists': READ_LISTS.quota - 1,
     });
     // The mission reaches the list as before, now through the twin.
     expect(

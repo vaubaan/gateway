@@ -136,8 +136,10 @@ saved without one (`label-types-at-start.ts`, after steps 3 and 4), from what it
 catch: their conditions on `level`, or the type of the live resource a placement by hand names.
 A label whose rules can catch both types is **split**: it keeps the first type, and a twin
 `<name> (<word of the other type>)` gets a copy of each of its rules right below the rule copied,
-its rights, its pickers (each mission gets a version), its counters and the holds of resources of
-that type, so every resource stays where it was and no mission loses or gains a call. Expect it
+its rights, its pickers (each mission gets a version), what each mission already used through it
+in `mission_log_counters` (in the same transaction, so a mission's remaining limit is the same on
+each twin) and the holds of resources of that type, so every resource stays where it was and no
+mission loses or gains a call. Expect it
 on Outlook: the move put each mailbox's calendars in the mailbox's label (`level calendar`, see
 "What the next discovery turns resources into"), so that label splits into a mailbox label and
 its "(calendars)" twin. One audit entry per account (`account-sorting-changed`, `label_types`)
