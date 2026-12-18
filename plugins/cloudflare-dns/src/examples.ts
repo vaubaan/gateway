@@ -9,20 +9,23 @@
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { ACCOUNT_REF, SERVICE_ID, TOOL, ZONE_TYPE } from './identity.ts';
+import { ACCOUNT_RESOURCE } from './resources.ts';
 
 /** The zone the samples run on, as discovery returns it. */
 export const EXAMPLE_ZONE: Resource = {
   service: SERVICE_ID,
   ref: 'z1',
   displayName: 'example.com',
+  type: ZONE_TYPE,
+  parent: ACCOUNT_REF,
   metadata: { account_id: 'acct1', zone_name: 'example.com' },
 };
 
 /** A resource of another service : a mission holding no zone. */
 const FOREIGN_RESOURCE: Resource = { service: 'github', ref: 'acme/app', displayName: 'app' };
 
-export const cloudflareDnsExamples: ToolSamples = samplesOn([EXAMPLE_ZONE], {
+export const cloudflareDnsExamples: ToolSamples = samplesOn([ACCOUNT_RESOURCE, EXAMPLE_ZONE], {
   [TOOL.listZones]: [{ args: {} }, { args: {}, resources: [FOREIGN_RESOURCE], expectDenied: true }],
   [TOOL.getZone]: [{ args: { zone_id: 'z1' } }],
   [TOOL.listRecords]: [{ args: { zone_id: 'z1', type: 'A' } }],

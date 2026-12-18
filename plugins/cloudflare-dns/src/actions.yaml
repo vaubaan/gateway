@@ -1,0 +1,165 @@
+# Actions of the `cloudflare-dns` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+# Lot 8: the account is the root, its zones under it; records are actions on the zone. The
+# catch-all `cloudflare-dns.uncategorized-write` drops (porting/action-ids.yaml).
+service: cloudflare-dns
+
+actions:
+  - id: cloudflare-dns.read-zone-list
+    type: account
+    label: List the zones of the mission
+    reason: >-
+      Id, name and status of each zone of the mission. Answered by the gateway from what
+      it discovered: no zone outside the mission is named, and nothing is read at
+      Cloudflare.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: cloudflare-dns.read-zone-metadata
+    type: zone
+    label: Read zone and account metadata
+    reason: >-
+      Inventory of zones, status, nameservers, plan, zone settings and DNSSEC posture.
+      Metadata only, no secrets, no record values. Every read of a zone carries it :
+      reading records or the zone file needs it too, so a mission that reads records holds
+      both.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 50, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: cloudflare-dns.read-records
+    type: zone
+    label: Read DNS records (IPs, CNAMEs, MX, TXT values)
+    reason: >-
+      Exposes the network topology (server IPs, MX relays, SPF/DKIM/DMARC configuration,
+      ACME challenges). Reconnaissance surface for an attacker.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 30, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: cloudflare-dns.export-zone-file
+    type: zone
+    label: Export the whole zone as a BIND file (all records in one dump)
+    reason: >-
+      Atomic export of every record in BIND format — the complete DNS topology in a single
+      request. Distinct from read-records (paginated) because the export is a one-call
+      bulk exfiltration vector.
+    facts:
+      { reversibility: reversible, blast: account, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: cloudflare-dns.record-write
+    type: zone
+    label: Create / update a DNS record
+    reason: >-
+      Posture shift on a DNS record. A changed A/CNAME redirects traffic ; a changed TXT
+      invalidates SPF/DKIM (mail) or ACME (TLS). Costly to revert because the previous
+      value must be known (no DNS versioning). Public by nature. Touched by every record
+      write, including the critical ones and the deletions, which also need their own
+      permission.
+    facts: { reversibility: costly, blast: env, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: cloudflare-dns.critical-record-write
+    type: zone
+    label: Change an apex, wildcard, MX or NS record
+    reason: >-
+      The record governs the whole domain rather than one host : the apex (`example.com`,
+      `@`) or the wildcard at the apex redirects the main site and every undefined
+      subdomain ; MX reroutes all incoming mail ; NS delegates a subtree to another
+      nameserver. Emitted next to the ordinary record write, so a mission holds it
+      distinctly. When the arguments do not name the record's type and name, the write
+      counts as critical.
+    facts: { reversibility: costly, blast: account, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: cloudflare-dns.record-delete
+    type: zone
+    label: Delete a DNS record
+    reason: >-
+      Removes a record ; the host, mail route or validation token it served stops
+      resolving immediately. Costly to revert : the previous value is gone and must be
+      recovered from elsewhere. Emitted as a verb leaf so a mission can allow edits
+      without allowing deletions.
+    facts: { reversibility: costly, blast: single, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: cloudflare-dns.import-records
+    type: zone
+    label: Bulk import DNS records from a BIND zone file
+    reason: >-
+      A BIND import creates or overwrites potentially hundreds of records in one call,
+      apex and MX included. Higher blast than a single record write ; non-atomic (partial
+      import on error). Rate-limited upstream.
+    facts: { reversibility: costly, blast: bulk, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 3, window_seconds: 60 }
+
+  - id: cloudflare-dns.zone-settings-write
+    type: zone
+    label: 'Edit zone settings (SSL mode, minimum TLS, cache level…)'
+    reason: >-
+      Modifies the security posture of the zone. Lowering the minimum TLS version
+      re-enables known weaknesses ; switching SSL from Full (strict) to Flexible opens the
+      origin leg to interception.
+    facts: { reversibility: costly, blast: account, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: cloudflare-dns.dnssec-write
+    type: zone
+    label: Enable / disable DNSSEC on a zone
+    reason: >-
+      Toggling DNSSEC without the matching DS record at the registrar breaks resolution
+      (SERVFAIL on validating resolvers). Zone-wide security posture shift.
+    facts: { reversibility: costly, blast: account, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: cloudflare-dns.cache-purge
+    type: zone
+    label: Purge the CDN cache (everything, by URL, tag, host or prefix)
+    reason: >-
+      A purge-everything sends every request to the origin — a self-inflicted load spike
+      on a busy site. Reversible (the cache rebuilds) but with an immediate performance
+      cost.
+    facts:
+      {
+        reversibility: reversible,
+        blast: account,
+        data: metadata,
+        cost: moderate,
+        visibility: public,
+      }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: cloudflare-dns.zone-delete
+    type: zone
+    label: Delete a whole DNS zone (the domain stops resolving)
+    reason: >-
+      Deletes the zone. The domain stops resolving at once ; every record, setting and the
+      DNSSEC configuration are lost. Irreversible in practice — the zone must be recreated
+      and every record reimported. Only `delete_zone` carries it : no record or settings
+      write needs this irreversible action.
+    facts:
+      {
+        reversibility: irreversible,
+        blast: account,
+        data: data,
+        cost: moderate,
+        visibility: public,
+      }
+    default_limit: { limit: 1, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }

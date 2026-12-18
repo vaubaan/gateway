@@ -9,7 +9,7 @@
  * discovery returns — is derived from this module.
  */
 
-import { toolPrefixFor } from '@vaubaan/plugin-sdk';
+import { ACCOUNT_ROOT_REF, toolPrefixFor } from '@vaubaan/plugin-sdk';
 
 /** The service id. */
 export const SERVICE_ID = 'cloudflare-dns';
@@ -41,3 +41,13 @@ export const TOOL = {
   editDnssec: `${TOOL_PREFIX}edit_dnssec`,
   deleteZone: `${TOOL_PREFIX}delete_zone`,
 } as const;
+
+/** SDK 6 resource types: the account, the root, and its zones. */
+export const ACCOUNT_TYPE = 'account';
+export const ZONE_TYPE = 'zone';
+
+/**
+ * The ref of the root: a constant, since one token may reach the zones of several Cloudflare
+ * accounts, and an account id as a ref would be read by 5.x as a zone in `account[<id>]`.
+ */
+export const ACCOUNT_REF = ACCOUNT_ROOT_REF;

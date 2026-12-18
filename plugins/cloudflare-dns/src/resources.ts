@@ -19,7 +19,7 @@
 import { PATH_IDENT, pathIdent } from '@vaubaan/plugin-sdk';
 import type { Resource } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { ACCOUNT_REF, ACCOUNT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 
 /** The SDK's path identifier grammar, re-exported for this plugin's modules. */
 export { PATH_IDENT, pathIdent };
@@ -71,6 +71,19 @@ export type ResolvedZone = { readonly resource: Resource } | { readonly denied: 
 
 const MALFORMED_ZONE_ID = 'zone_id: malformed zone id';
 
+/** The account, the root of the SDK 6 tree, listed first by discovery. */
+export const ACCOUNT_RESOURCE: Resource = {
+  service: SERVICE_ID,
+  ref: ACCOUNT_REF,
+  displayName: 'Cloudflare account',
+  type: ACCOUNT_TYPE,
+};
+
+/** The mission's zones: the account, the SDK 6 root, is none. */
+export function zonesOf(resources: readonly Resource[]): Resource[] {
+  return resources.filter((r) => r.service === SERVICE_ID && r.type !== ACCOUNT_TYPE);
+}
+
 function metadataString(resource: Resource, key: string): string | null {
   const value = resource.metadata?.[key];
   return typeof value === 'string' && value.length > 0 ? value : null;
@@ -109,7 +122,7 @@ export function resolveZoneResource(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): ResolvedZone {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
+  const own = zonesOf(resources);
   const explicit = args.zone_id;
   if (explicit !== undefined && explicit !== null && explicit !== '') {
     const byRef = own.find((r) => r.ref === explicit);

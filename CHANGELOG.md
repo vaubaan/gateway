@@ -11,6 +11,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **Cloudflare DNS (plugin 6.0.0) declares SDK 6.** The account is the root, listed first by
+  discovery, its zones under it; records stay actions on the zone, an apex, wildcard, MX or NS
+  record an action of its own. The actions keep their ids, the catch-all
+  `cloudflare-dns.uncategorized-write` drops (its porting table). Its demo account and fifteen
+  use cases size the default limits (handbook cloudflare-dns).
+
 - **Fly.io (plugin 2.0.0) declares SDK 6.** The organization is the root, listed first by
   discovery, its apps under it; machines, volumes, secrets, addresses and certificates stay
   actions on the app. The actions keep their ids, the catch-all `fly.uncategorized-write` drops
