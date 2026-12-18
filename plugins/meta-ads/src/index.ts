@@ -29,7 +29,7 @@ export const metaAdsPlugin = definePlugin({
   icon: META_ADS_ICON,
   iconColor: META_ADS_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '1.0.0',
+  version: '1.0.1',
   description:
     'Meta ads through the Marketing API: read campaigns, ad sets, ads and results, pause, change a daily budget or a bid within the ceiling the owner sets, create paused campaigns, and activate.',
   summary:
@@ -55,7 +55,12 @@ export default metaAdsPlugin;
 
 export { classifyMetaAds, metaAdsDataModel, metaAdsPaths, metaAdsTools, metaAdsToolTitles };
 export { readCall, resolveAccount, type MetaAdsCall } from './call.ts';
-export { META_SYSTEM_USERS_PAGE, metaAdsCredential, verifyMetaAdsToken } from './credential.ts';
+export {
+  META_APPS_PAGE,
+  META_SYSTEM_USERS_PAGE,
+  metaAdsCredential,
+  verifyMetaAdsToken,
+} from './credential.ts';
 export {
   TOKEN_WITHHELD,
   discoverMetaAdsResources,

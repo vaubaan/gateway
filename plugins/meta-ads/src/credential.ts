@@ -11,6 +11,18 @@
  * accounts needs no advanced access. `GET /me` names the system user,
  * `/{system-user-id}/assigned_ad_accounts` lists its ad accounts. A token may
  * be made to never expire, or to expire after 60 days.
+ *
+ * Read on 2026-12-18 on developers.facebook.com (Context7 not reachable from
+ * that session; check by hand at the next refresh) : the business must own an
+ * app (System users overview), the app must be assigned to the system user
+ * with "Manage app" (Managed Partner Ads › Assign permissions to system
+ * user), and the token dialog starts by choosing that app from a drop-down
+ * (… › Generate access token for system user ; Install apps and generate
+ * tokens). December 2026, from the operator's screens of the app dashboard :
+ * Meta speaks of use cases, no longer of products ; a Business app shows
+ * "Create & manage ads with Marketing API", whose customization holds
+ * `ads_read` and `ads_management` ; a non-Business app shows "Create & manage
+ * app ads with Meta Ads Manager" instead.
  */
 
 import {
@@ -26,6 +38,9 @@ import { TOKEN_FIELD, TOOL } from './identity.ts';
 
 /** Where a Business Manager admin creates system users and their tokens. */
 export const META_SYSTEM_USERS_PAGE = 'https://business.facebook.com/settings/system-users';
+
+/** Where a developer of the business creates the app the token is generated for. */
+export const META_APPS_PAGE = 'https://developers.facebook.com/apps';
 
 export const META_ADS_PERMISSIONS: readonly TokenPermission[] = [
   {
@@ -69,6 +84,23 @@ export const metaAdsCredential: ApiKeyCredentialSpec = {
         do: 'Sign in to Meta Business Settings as an admin of the business that owns the ad accounts.',
       },
       {
+        do: 'Open your apps on Meta for Developers and open each app of this business: use the one whose dashboard shows the use case Create & manage ads with Marketing API. Meta makes the token for an app, so the system user needs one.',
+        path: ['My Apps', 'Dashboard', 'Use cases'],
+        url: META_APPS_PAGE,
+      },
+      {
+        do: 'Create one if no app shows it: Create app, pick the use case Create & manage ads with Marketing API, and connect the app to this business.',
+        path: ['Create app', 'Create & manage ads with Marketing API'],
+      },
+      {
+        do: 'Check that this use case has the two permissions below: open Customize and add ads_read and ads_management if they are missing. Nothing to do if they are there.',
+        path: ['Use cases', 'Create & manage ads with Marketing API', 'Customize'],
+      },
+      {
+        do: "Check that Require App Secret is off in the app's advanced settings; nothing to do if it is. When it is on, Meta refuses every call of this gateway.",
+        path: ['App settings', 'Advanced', 'Require App Secret'],
+      },
+      {
         do: 'Open the system users page and add a system user for this gateway.',
         path: ['Business Settings', 'Users', 'System users', 'Add'],
         url: META_SYSTEM_USERS_PAGE,
@@ -78,8 +110,12 @@ export const metaAdsCredential: ApiKeyCredentialSpec = {
         path: ['Assign assets', 'Ad accounts', 'Manage campaigns'],
       },
       {
-        do: 'Generate a token for an app of your business, tick the two permissions below, and choose Never for the expiry.',
-        path: ['Generate new token', 'Permissions', 'Token expiration'],
+        do: 'Add the app to it too, with the permission to manage the app: the token dialog offers only an app the system user was given.',
+        path: ['Assign assets', 'Apps', 'Manage app'],
+      },
+      {
+        do: 'Generate a token: select the app, choose Never for the expiry, and tick the two permissions below.',
+        path: ['Generate new token', 'Select app', 'Token expiration', 'Permissions'],
       },
       {
         do: 'Copy the token and paste it here, then set each ad account\'s ceilings on its page: max_daily_budget and max_bid, as ["50"] for 50 in the account\'s currency.',
@@ -97,7 +133,7 @@ export const metaAdsCredential: ApiKeyCredentialSpec = {
         'A system user token set to never expire lasts until it is revoked: remove the system user or its token in Business Settings to end this account.',
     },
     docsUrl:
-      'https://developers.facebook.com/documentation/ads-commerce/marketing-api/get-started/authorization',
+      'https://developers.facebook.com/docs/business-management-apis/system-users/install-apps-and-generate-tokens',
   },
   verify: verifyMetaAdsToken,
 };

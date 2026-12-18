@@ -27,6 +27,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **Meta Ads plugin 1.0.1: the token guide introduces the app before the token.** Meta generates a
+  system user token only for an app of the business given to that system user; the guide never
+  said so. It now says what to click: open the business's apps and use the one whose dashboard
+  shows the use case Create & manage ads with Marketing API (or create one with it), check that
+  the use case has ads_read and ads_management and that Require App Secret is off, assign the app
+  to the system user with Manage app beside the ad accounts, then generate the token in Meta's
+  order: Select app, Token expiration (Never), Permissions. Its documentation link opens Meta's
+  page on generating system user tokens.
 - **A platform mission changes only the missions it prepared.** `vaubaan__rename_mission`,
   `vaubaan__edit_mission` and `vaubaan__revoke_mission` refuse, with
   `mission-not-issued-here`, a mission the calling mission did not issue: the person's own, a

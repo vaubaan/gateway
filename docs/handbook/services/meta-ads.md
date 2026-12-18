@@ -3,7 +3,7 @@ title: Meta Ads plugin
 tracks:
   - plugins/meta-ads/src/
   - plugins/meta-ads/README.md
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-18
 ---
 
 # Meta Ads plugin — handbook
@@ -93,9 +93,30 @@ and the refusal do.
 
 ## Outside the repo
 
+- **An app of the business**, before any token: the token dialog starts with "Select app" and offers
+  only apps the business owns and the system user was given. The guide has the person pick it by
+  what its dashboard on [Meta for Developers](https://developers.facebook.com/apps) shows, the use
+  case "Create & manage ads with Marketing API" (a Business app; a non-Business app shows "Create &
+  manage app ads with Meta Ads Manager" instead: not that one), or create one with that use case,
+  connected to the business. The guide names no app: each business has its own.
+- Meta's app dashboard speaks of **use cases, no longer of products** (seen on the operator's
+  screens, December 2026): left menu Dashboard, Required actions, Use cases, Testing/Review,
+  Publish, App settings › Basic / Advanced, App roles. `ads_read` and `ads_management` are added by
+  customizing the "Create & manage ads with Marketing API" use case.
+- **The guide says what to click first, why after** (operator, 2026-12-18: "type Business,
+  Marketing API, Require App Secret" read as jargon). Each app step is a click on what the dashboard
+  shows; "Require App Secret" is a short check after the app is chosen, and every check says there
+  is nothing to do when it already holds.
 - In **Business Settings › Users › System users**: a system user, assigned the ad accounts with
-  "Manage campaigns", and a token for an app of the business with `ads_read` and `ads_management`,
-  expiry "Never". No Meta App Review: the app only manages its own business's ad accounts.
+  "Manage campaigns" **and the app with "Manage app"**, then a token: Select app › Token expiration
+  "Never" › `ads_read` and `ads_management`. No Meta App Review: standard access suffices for an
+  app managing its own business's ad accounts.
+- Sources, read 2026-12-18 on developers.facebook.com (_fallback: Context7 missing — check by hand
+  at the next refresh_): System users overview (the business must own an app, same business as the
+  system user), Install apps and generate tokens (the guide's `docsUrl`), Managed Partner Ads ›
+  Assign permissions to system user ("Apps" › "Manage App") and › Generate access token for system
+  user ("Select your app from the drop-down menu"), Marketing API › Authorization (standard access
+  for one's own ad accounts).
 - The owner labels each ad account and fills its two ceilings in the gateway.
 
 ## Debug

@@ -49,7 +49,11 @@ write ends in a verb leaf: `pause` or `activate` (each level), `budget` (campaig
 ### 3.1 Credential
 
 One **System User token**, made in the person's Business Manager for an app of theirs, with
-`ads_read` and `ads_management`, pasted. Its system user names the account.
+`ads_read` and `ads_management`, pasted. Its system user names the account. Meta generates a system
+user token only for an app the business owns and the system user was given: the connect guide
+introduces that app before the token, never assumes it, and names it by what the person sees: the
+app whose dashboard shows the use case "Create & manage ads with Marketing API", created with that
+use case when the business has none. The guide says what to click first and why after.
 
 ### 3.2 Resources
 
