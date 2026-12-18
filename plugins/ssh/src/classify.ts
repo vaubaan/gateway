@@ -33,6 +33,7 @@ import { parseSlice, type ClassifyOutcome, type Resource, type Slice } from '@va
 import { MAX_CMD_LENGTH, profileCommandLine } from './command/profile.ts';
 import { hostRef } from './credential.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
+import { LOGIN_TYPE } from './resource-types.ts';
 
 export interface ExecArgs {
   readonly host: string;
@@ -105,7 +106,8 @@ function resolveHost(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): { ref: string } | { denied: string } {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
+  // The hosts: the login, the root discovery lists above them, is never a call's host.
+  const own = resources.filter((r) => r.service === SERVICE_ID && r.type !== LOGIN_TYPE);
   if (args.host !== undefined) {
     const explicit = hostRef(args.host);
     if (explicit === null) return { denied: 'host: malformed ref' };

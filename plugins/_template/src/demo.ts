@@ -4,26 +4,26 @@
  * day per action: the default limits of `actions.yaml` are sized from them, with headroom
  * that shrinks as the action gets harder to undo. Invent every name; use the service's words.
  */
-import { definePluginDemo } from '@vaubaan/plugin-sdk';
+import { ACCOUNT_ROOT_REF, definePluginDemo } from '@vaubaan/plugin-sdk';
 
 import { TOOL } from './identity.ts';
-import { ACCOUNT_TYPE, WORKSPACE_TYPE } from './parts.ts';
+import { ACCOUNT_TYPE, WORKSPACE_TYPE } from './resource-types.ts';
 
 export const templateDemo = definePluginDemo({
   resources: [
-    { type: ACCOUNT_TYPE, ref: 'acme', name: 'Acme' },
+    { type: ACCOUNT_TYPE, ref: ACCOUNT_ROOT_REF, name: 'Acme' },
     {
       type: WORKSPACE_TYPE,
       ref: 'ws-stg',
       name: 'staging',
-      parent: 'acme',
+      parent: ACCOUNT_ROOT_REF,
       fields: { plan: 'team' },
     },
     {
       type: WORKSPACE_TYPE,
       ref: 'ws-prd',
       name: 'prod-main',
-      parent: 'acme',
+      parent: ACCOUNT_ROOT_REF,
       fields: { plan: 'team' },
     },
   ],

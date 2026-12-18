@@ -32,10 +32,8 @@ import { GITHUB_REPOSITORY_FIELD } from './credential.ts';
 import { isGitTool, readGitCall, type GitCall, type GitTargetUpdate } from './git-call.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import { edits, publishes } from './release-call.ts';
+import { BRANCH_TYPE, REPOSITORY_TYPE } from './resource-types.ts';
 import { branchRefOf, githubScopeOf, repositoryOfBranches } from './scope.ts';
-
-export const REPOSITORY_TYPE = 'repository';
-export const BRANCH_TYPE = 'branch';
 
 const a = (name: string) => `${SERVICE_ID}.${name}`;
 

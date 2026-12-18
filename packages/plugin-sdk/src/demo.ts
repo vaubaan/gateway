@@ -24,6 +24,7 @@
  */
 
 import { isList, isRecord } from './guards.ts';
+import type { PartsAccount } from './parts.ts';
 import { resourceTypeOf, rootTypeOf, type ResourceType } from './resource-types.ts';
 
 /** One invented resource of the service. */
@@ -38,6 +39,12 @@ export interface DemoResource {
   readonly parent?: string;
   /** Values of the type's rule fields (`protection: protected`). */
   readonly fields?: Readonly<Record<string, string>>;
+  /**
+   * What discovery would put in `Resource.metadata` that the plugin reads to choose an
+   * action (a calendar's internal domains). A fact the user's rules sort on is a rule field
+   * instead.
+   */
+  readonly metadata?: Readonly<Record<string, unknown>>;
 }
 
 /** One call of a use case: a tool of the plugin and its arguments. */
@@ -63,6 +70,11 @@ export interface PluginDemo {
   /** The demo data: one account of the service, the root first. */
   readonly resources: readonly DemoResource[];
   readonly useCases: readonly UseCase[];
+  /**
+   * The demo account's form fields and settings, handed to `parts` on every call of the use
+   * cases (a setting that names sensitive labels). Absent: the calls get no account.
+   */
+  readonly account?: PartsAccount;
 }
 
 export const USE_CASE_ID_RE = /^[a-z][a-z0-9-]{0,63}$/;

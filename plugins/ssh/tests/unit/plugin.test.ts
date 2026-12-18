@@ -1238,7 +1238,7 @@ describe('execute over an injected transport', () => {
 });
 
 describe('discoverResources over an injected transport', () => {
-  test('connects once with the probe and returns the host as the single resource', async () => {
+  test('connects once with the probe and returns the login, then the host under it', async () => {
     const transport = fakeTransport(() => ok('vps-1 Linux 6.8.0-45-generic x86_64\n'));
     const plugin = createSshPlugin({ transport });
     const resources = await plugin.discoverResources(connCtx());
@@ -1246,8 +1246,16 @@ describe('discoverResources over an injected transport', () => {
     expect(resources).toEqual([
       {
         service: 'ssh',
+        ref: `deploy@${HOST}:2222`,
+        displayName: `deploy@${HOST}:2222`,
+        type: 'login',
+      },
+      {
+        service: 'ssh',
         ref: HOST,
         displayName: `deploy@${HOST}:2222`,
+        type: 'host',
+        parent: `deploy@${HOST}:2222`,
         metadata: {
           user: 'deploy',
           port: 2222,
@@ -1264,7 +1272,7 @@ describe('discoverResources over an injected transport', () => {
     const plugin = createSshPlugin({
       transport: fakeTransport(() => ok('', 127, 'uname: not found')),
     });
-    const [host] = await plugin.discoverResources(connCtx());
+    const [, host] = await plugin.discoverResources(connCtx());
     expect(host!.ref).toBe(HOST);
     expect(host!.metadata).toEqual({
       user: 'deploy',

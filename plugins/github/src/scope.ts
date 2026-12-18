@@ -22,6 +22,7 @@ import { qualifiedRef, topRefOf, type Resource } from '@vaubaan/plugin-sdk';
 import { ownerName, repoFullName, repoName, type RepoTarget } from './call.ts';
 import { SERVICE_ID } from './identity.ts';
 import { DEFAULT_BRANCH_MARK } from './paths.ts';
+import { REPOSITORY_TYPE } from './resource-types.ts';
 
 /**
  * Why an account that names no repository is not served: made before the form asked
@@ -55,7 +56,11 @@ export function githubScopeOf(
   repository: RepoTarget | null,
   resources: readonly Resource[],
 ): GithubScope {
-  return { repository, branches: resources.filter((r) => r.service === SERVICE_ID) };
+  return {
+    repository,
+    // The branches: the repository itself, the root discovery lists first, is none.
+    branches: resources.filter((r) => r.service === SERVICE_ID && r.type !== REPOSITORY_TYPE),
+  };
 }
 
 /**

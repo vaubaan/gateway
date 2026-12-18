@@ -104,11 +104,5 @@ export {
 export { TEMPLATE_API_BASE, discoverTemplateResources, executeTemplate } from './execute.ts';
 export { API_KEY_FIELD, SERVICE_ID, TOOL } from './identity.ts';
 export { EXAMPLE_PROD, EXAMPLE_STAGING, templateExamples } from './examples.ts';
-export {
-  ACCOUNT_TYPE,
-  ACTION,
-  partsOfTemplate,
-  templateToolActions,
-  WORKSPACE_TYPE,
-} from './parts.ts';
-export { templateResourceTypes } from './resource-types.ts';
+export { ACTION, partsOfTemplate, templateToolActions } from './parts.ts';
+export { ACCOUNT_TYPE, PLANS, templateResourceTypes, WORKSPACE_TYPE } from './resource-types.ts';

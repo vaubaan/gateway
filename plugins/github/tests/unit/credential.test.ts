@@ -193,6 +193,7 @@ describe('github token — discovery and execution', () => {
       accountCtx(fetch, { credential: repoCredential }),
     );
     expect(resources).toEqual([
+      { service: 'github', ref: 'acme/app', displayName: 'acme/app', type: 'repository' },
       {
         service: 'github',
         ref: 'acme/app:trunk',

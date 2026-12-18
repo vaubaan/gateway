@@ -202,12 +202,15 @@ const ACTION_KEYS = new Set([
 ]);
 
 export class ActionsError extends Error {
-  constructor(
-    readonly source: string,
-    readonly issues: readonly string[],
-  ) {
+  // Fields, not parameter properties: Node's type stripping must read this module.
+  readonly source: string;
+  readonly issues: readonly string[];
+
+  constructor(source: string, issues: readonly string[]) {
     super(`Invalid actions '${source}':\n  - ${issues.join('\n  - ')}`);
     this.name = 'ActionsError';
+    this.source = source;
+    this.issues = issues;
   }
 }
 

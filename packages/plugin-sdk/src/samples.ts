@@ -30,6 +30,27 @@ export interface SampleCall {
    * none, the plugin's defaults. Since SDK 5.1.0.
    */
   readonly settings?: AccountSettingValues;
+  /**
+   * The account's form fields `parts` receives (`PartsAccount.fields`: a repository the
+   * account names). SDK 6.
+   */
+  readonly fields?: Readonly<Record<string, string>>;
+}
+
+/**
+ * The account a sample hands `parts` (SDK 6): its form fields and settings; `undefined` when
+ * the sample gives neither. Pure.
+ */
+export function samplePartsAccount(
+  sample: Pick<SampleCall, 'fields' | 'settings'>,
+):
+  | { readonly fields: Readonly<Record<string, string>>; readonly settings?: AccountSettingValues }
+  | undefined {
+  if (sample.fields === undefined && sample.settings === undefined) return undefined;
+  return {
+    fields: sample.fields ?? {},
+    ...(sample.settings === undefined ? {} : { settings: sample.settings }),
+  };
 }
 
 /** The account a sample is classified for : its labels and settings, or none. */

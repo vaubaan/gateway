@@ -46,6 +46,7 @@ export * from './created-resources.ts';
 export * from './version.ts';
 // SDK 6: the target's contract (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
 export {
+  ACCOUNT_ROOT_REF,
   childTypesOf,
   DEFAULT_LABEL_NAME_RE,
   NAME_FIELD,
@@ -53,6 +54,8 @@ export {
   RESOURCE_TYPE_NARRATIVE_MAX_LENGTH,
   resourceTypeIssues,
   resourceTypeOf,
+  ROOT_UNKNOWN,
+  rootResourceOf,
   rootTypeOf,
   ruleFieldNamesOf,
   type DefaultRule,

@@ -14,7 +14,7 @@ actions:
       upstream (OWASP LLM01) ; nothing is modified.
     facts:
       { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
-    default_limit: { limit: 1000, period_seconds: 86400 }
+    default_limit: { limit: 50, period_seconds: 86400 }
     rate_ceiling: { calls: 60, window_seconds: 60 }
 
   - id: template.widget-write
@@ -24,7 +24,7 @@ actions:
       Visible to customers until reverted when the workspace is in production : read as
       such, whatever the workspace is.
     facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: public }
-    default_limit: { limit: 20, period_seconds: 86400 }
+    default_limit: { limit: 15, period_seconds: 86400 }
     rate_ceiling: { calls: 5, window_seconds: 60 }
 
   - id: template.widget-delete
@@ -35,5 +35,5 @@ actions:
       modify widgets without being able to remove them.
     facts:
       { reversibility: irreversible, blast: single, data: data, cost: free, visibility: public }
-    default_limit: { limit: 5, period_seconds: 86400 }
+    default_limit: { limit: 2, period_seconds: 86400 }
     rate_ceiling: { calls: 2, window_seconds: 60 }

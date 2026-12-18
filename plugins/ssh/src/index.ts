@@ -78,7 +78,7 @@ export function createSshPlugin(options: SshRuntimeOptions = {}): ServicePlugin 
     displayName: 'SSH (bash)',
     icon: SSH_ICON,
     iconColor: SSH_ICON_COLOR,
-    version: '3.0.1',
+    version: '4.0.0',
     description:
       'Shell commands on a host over SSH — inspection on a read allow-list, writes priced by class (destructive, package, service, sudo), lines that cannot be classified priced as all of them.',
     summary:
@@ -144,7 +144,8 @@ export {
   TOOL_PREFIX,
 };
 export { EXAMPLE_HOST, EXAMPLE_STAGING_HOST, sshExamples } from './examples.ts';
-export { ACTION, HOST_TYPE, LOGIN_TYPE, partsOfSsh, sshToolActions } from './parts.ts';
+export { ACTION, partsOfSsh, sshToolActions } from './parts.ts';
+export { HOST_TYPE, LOGIN_TYPE } from './resource-types.ts';
 export { sshResourceTypes } from './resource-types.ts';
 export type { ExecArgs } from './classify.ts';
 export type { SshTarget } from './credential.ts';

@@ -10,6 +10,7 @@ import { actionIssues } from './actions.ts';
 import { isRecord } from './guards.ts';
 import { partIssues } from './parts.ts';
 import { resourceTypeIssues } from './resource-types.ts';
+import { samplePartsAccount } from './samples.ts';
 import type { ServicePlugin } from './plugin.ts';
 
 const SDK6_MEMBERS = ['resourceTypes', 'actions', 'toolActions', 'parts'] as const;
@@ -74,7 +75,7 @@ export function sdk6Issues(plugin: ServicePlugin, tools: ReadonlySet<string>): s
       if (sample.expectDenied === true) return;
       let outcome;
       try {
-        outcome = parts(tool, sample.args, sample.resources ?? []);
+        outcome = parts(tool, sample.args, sample.resources ?? [], samplePartsAccount(sample));
       } catch (error) {
         issues.push(
           `examples.${tool}[${i}]: parts threw ${error instanceof Error ? error.name : 'an error'}`,

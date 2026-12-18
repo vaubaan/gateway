@@ -24,11 +24,7 @@ import type { Part, PartsOutcome, Resource } from '@vaubaan/plugin-sdk';
 import { resolveExecArgs } from './classify.ts';
 import { profileCommandLine } from './command/profile.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
-
-/** The root type: the SSH login the key opens. */
-export const LOGIN_TYPE = 'login';
-/** The one type a call acts on: the host the login reaches. */
-export const HOST_TYPE = 'host';
+import { HOST_TYPE } from './resource-types.ts';
 
 export const ACTION = {
   read: `${SERVICE_ID}.exec-read`,

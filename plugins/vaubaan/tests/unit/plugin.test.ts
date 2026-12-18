@@ -214,8 +214,10 @@ describe('the two executes', () => {
   test('the declared execute refuses every call: only the host runs one', async () => {
     await expect(executeOutsideTheHost()).rejects.toBeInstanceOf(HostOnlyPluginError);
     expect(vaubaanPlugin.execute).toBe(executeOutsideTheHost);
-    // A Vaubaan account lists no resource: the account itself is what a mission reaches.
-    expect(await discoverVaubaanResources()).toEqual([]);
+    // A Vaubaan account lists its root alone: the account itself is what a mission reaches.
+    expect(await discoverVaubaanResources()).toEqual([
+      { service: 'vaubaan', ref: 'account', displayName: 'Your gateway account', type: 'account' },
+    ]);
     expect(vaubaanPlugin.discoverResources).toBe(discoverVaubaanResources);
   });
 

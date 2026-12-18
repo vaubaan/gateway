@@ -6,6 +6,7 @@
  */
 import { samplesOn, type ToolSamples } from '@vaubaan/plugin-sdk';
 
+import { VAUBAAN_ROOT } from './execute.ts';
 import { TOOL } from './identity.ts';
 
 /** A mission id as `list_my_missions` returns it (UUIDv7). */
@@ -17,7 +18,7 @@ export const EXAMPLE_DRAFT = {
   accounts: [{ account_id: '0193a4f2-0000-7000-8000-000000000001', labels: ['dev'] }],
 } as const;
 
-export const vaubaanExamples: ToolSamples = samplesOn([], {
+export const vaubaanExamples: ToolSamples = samplesOn([VAUBAAN_ROOT], {
   [TOOL.listMyAccounts]: [{ args: {} }],
   [TOOL.getCatalog]: [
     { args: { service: 'github' } },

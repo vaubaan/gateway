@@ -26,20 +26,18 @@
 
 import {
   declaredArgumentsOf,
+  ROOT_UNKNOWN,
+  rootResourceOf,
   undeclaredArgumentDenial,
   type Part,
   type PartsOutcome,
+  type Resource,
 } from '@vaubaan/plugin-sdk';
 
 import { idOf, MALFORMED_MISSION_ID, MALFORMED_SERVICE } from './classify.ts';
 import { actOf, SERVICE_ID, type VaubaanActName } from './identity.ts';
+import { ACCOUNT_TYPE, vaubaanResourceTypes } from './resource-types.ts';
 import { vaubaanTools } from './tools.ts';
-
-/** The root type: the person's own account on this gateway. */
-export const ACCOUNT_TYPE = 'account';
-
-/** The ref of the one resource of every account: the account itself. */
-export const ACCOUNT_REF = 'me';
 
 const DECLARED_ARGUMENTS = declaredArgumentsOf(vaubaanTools);
 
@@ -61,8 +59,13 @@ export const ACTION_OF_ACT = {
 /** The action an agent's account import is decided on (spec §4.1 quater): no tool reaches it. */
 export const ACCOUNT_CONNECT_ACTION = `${SERVICE_ID}.account-connect`;
 
-function part(action: string): Part {
-  return { type: ACCOUNT_TYPE, resource: ACCOUNT_REF, action };
+function part(root: string, action: string): Part {
+  return { type: ACCOUNT_TYPE, resource: root, action };
+}
+
+/** The account's root among the resources, by the SDK's rule. */
+function rootOf(resources: readonly Resource[]): string | undefined {
+  return rootResourceOf(resources, vaubaanResourceTypes)?.ref;
 }
 
 /** Acts that name one mission, and must name it well. */
@@ -76,6 +79,7 @@ const NAMES_A_MISSION: ReadonlySet<VaubaanActName> = new Set([
 export function partsOfVaubaan(
   tool: string,
   args: Readonly<Record<string, unknown>>,
+  resources: readonly Resource[],
 ): PartsOutcome {
   const act = actOf(tool);
   if (act === null) return { declined: `unknown tool '${tool}'` };
@@ -88,17 +92,24 @@ export function partsOfVaubaan(
     if (idOf(args.mission_id) === null) return { declined: MALFORMED_MISSION_ID };
   }
   if (act === 'getCatalog' && idOf(args.service) === null) return { declined: MALFORMED_SERVICE };
-  const parts = [part(ACTION_OF_ACT[act])];
+  const root = rootOf(resources);
+  if (root === undefined) return { declined: ROOT_UNKNOWN };
+  const parts = [part(root, ACTION_OF_ACT[act])];
   if (act === 'previewMission' && args.mission_id !== undefined) {
-    parts.push(part(ACTION_OF_ACT.listMyMissions));
+    parts.push(part(root, ACTION_OF_ACT.listMyMissions));
   }
   return { parts };
 }
 
 /** The part an account import is decided on: the service it connects is checked, never a part. */
-export function partsOfAccountImport(service: unknown): PartsOutcome {
+export function partsOfAccountImport(
+  service: unknown,
+  resources: readonly Resource[],
+): PartsOutcome {
   if (idOf(service) === null) return { declined: MALFORMED_SERVICE };
-  return { parts: [part(ACCOUNT_CONNECT_ACTION)] };
+  const root = rootOf(resources);
+  if (root === undefined) return { declined: ROOT_UNKNOWN };
+  return { parts: [part(root, ACCOUNT_CONNECT_ACTION)] };
 }
 
 /** The actions each tool's parts may carry (`ServicePlugin.toolActions`). */
