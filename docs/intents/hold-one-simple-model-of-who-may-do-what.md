@@ -149,6 +149,7 @@ acceptance:
 - A right is an action with a limit per period and ask, yes or no; quota and rate limit are one limit, gate is ask
 - Careful, Trusting and Autonomous are templates that write rights and are never stored; trust-raise proposals are retired
 - A plugin's default limits come from its classic use cases run on its demo data: its documentation gives the calls per run, a busy day's volume, the limit and why that headroom
+- The plugin's rate ceiling, declared per action to protect the service's API, is no part of a right and no user sets it; a call over it is answered `rate-limited` and counts nothing
 
 ### Test a service's marks with rule fields
 
@@ -158,6 +159,8 @@ acceptance:
 
 - A service label (a hosting platform's production) and a qualifying label (Gmail's correspondents) become rule fields; "label" means only a set of resources sorted by rules
 - Each label stays a partition of one resource type
+- A rule may test a field of the parent type beside the resource's own: `repository` is `shop` AND `name` is `main` catches shop's main only, on the page and at the call
+- A plugin declares its rule fields on each resource type; a field the plugin could not read for a resource matches no condition, negated or not
 
 ### Keep each label to one resource type
 
@@ -181,6 +184,8 @@ requires: rule, label, preset
 acceptance:
 
 - A plugin ships default rules and labels written at connection, edited like any other; no preset is offered or picked
+- The default labels start with no rights; nothing links the account to the plugin's default rules afterwards, so a new version of the plugin rewrites nothing on an account already connected
+- A default rule that names a field its type does not declare stops the plugin at build and at load
 
 ## Read the model's twelve words everywhere
 
