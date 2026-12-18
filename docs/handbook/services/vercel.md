@@ -3,15 +3,15 @@ title: Vercel plugin
 tracks:
   - plugins/vercel/src/
   - plugins/vercel/README.md
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-18
 ---
 
 # Vercel plugin — handbook
 
 `@vaubaan/plugin-vercel` rewraps Vercel's MCP server (`mcp.vercel.com`, tools frozen in
 `src/upstream-tools.json`) and adds REST tools ([ADR](../../decisions/rewrap-official-mcps.md),
-amendment 2026-11-20: the first reads never reach the MCP server). Resource: the project; the
-environment is a slice segment read as a service label, not a label of the project.
+amendment 2026-11-20: the first reads never reach the MCP server). Resource: the project; in
+SDK 6 its environments are resources under it (production, preview, development).
 
 <!-- resource-tree:begin -->
 
@@ -40,10 +40,12 @@ team  · root, the account itself
    │  ▸ Update project settings (framework, build cmd, node version, root dir)
    │  ▸ Attach / verify / detach a custom domain
    │  ▸ Uncategorized Vercel write
-   └─ environment  · rule field: production, preview, development (read on each call)
+   └─ environment
 ```
 
 <!-- resource-tree:end -->
+
+This tree is still the 5.x one, read from `src/paths.ts` and `src/risk-catalog.yaml`: the generator regenerates it from `resourceTypes` when 5.x is removed (lot 7, step 10). Until then the SDK 6 tree is in [SDK 6: parts, use cases and default limits](#sdk-6-parts-use-cases-and-default-limits).
 
 ## Start here
 
@@ -54,7 +56,10 @@ team  · root, the account itself
 - [`src/credential.ts`](../../../plugins/vercel/src/credential.ts) — `vercelAuth` (the mode from
   the field there), `verifyVercelToken`, the two alternatives.
 - [`src/execute.ts`](../../../plugins/vercel/src/execute.ts) — `pinArgs`, `bindDeployments`,
-  `executeRestRead`, `discoverOneProject`; [`src/rest-reads.ts`](../../../plugins/vercel/src/rest-reads.ts)
+  `executeRestRead`; [`src/discovery.ts`](../../../plugins/vercel/src/discovery.ts) — the team,
+  its projects and their environments, `discoverOneProject` for a project token;
+  [`src/vercel-call.ts`](../../../plugins/vercel/src/vercel-call.ts) — `rest`, the one REST
+  request both use; [`src/rest-reads.ts`](../../../plugins/vercel/src/rest-reads.ts)
   — the reads served without the MCP server, in both modes;
   [`src/preview-fetch.ts`](../../../plugins/vercel/src/preview-fetch.ts) — `web_fetch_vercel_url`
   of a project-scoped account.
@@ -62,23 +67,119 @@ team  · root, the account itself
   [`src/project-redact.ts`](../../../plugins/vercel/src/project-redact.ts) — redaction of metadata
   reads.
 
+## SDK 6: parts, use cases and default limits
+
+The plugin declares SDK 6 beside its 5.x classifier, which goes when 5.x is removed
+([porting guide](../plugin-sdk-6-porting.md)). The tree: **`team`**, the root, listed first by
+discovery (its ref the account's team id; for a token scoped to one project, the `accountId`
+Vercel files the project under, else the constant `account`); **`project`** under it; and each
+project's three **`environment`**s, `production`, `preview`, `development`, listed under it
+(ref `prj_web:production`). An environment is a type of its own because production and preview
+in one project do not carry the same stakes (risk model
+[§2.3](../../spec/gateway-risk-model.md#23-rule-fields-and-default-rules), supervisor 2026-12-18): each lands
+in its own label. Default rules: an environment named `production` in `protected`, the others
+in `work`; every project in `projects` (a label holds one type). All start with no rights.
+
+[`src/parts.ts`](../../../plugins/vercel/src/parts.ts) first runs `classifyVercel`'s reading (the
+one `execute` sends from) and declines what it refuses with the same sentence. Then:
+
+- the team tools (docs, teams, projects, registrar) are one part on the team; a missing root is
+  declined "the account's root is unknown";
+- `deploy_to_vercel` is `deploy` on the production environment (the tool takes no target);
+  `upsert_env_var` is `env-var-write` on each environment of its `target` (all three when absent),
+  `delete_env_var` on all three (Vercel removes it everywhere whatever the hint); a write on more
+  than one environment adds `env-var-fan-out` on the project;
+- every other call names no environment and is a part on its project (§3.1). A read there also
+  carries `read-project`, and a fetch of a deployment `read-deployment` too: the reads it assumed
+  in 5.x through co-matching patterns, so no label reads deployments or variables without them.
+
+The actions keep their 5.x ids and splits (checked sample by sample against the 5.x classifier);
+`deploy` and `env-var-write` move to the environment and keep one set of facts, production's
+(costly, public for a deploy); the catch-all `vercel.uncategorized-write` drops
+(`porting/action-ids.yaml`).
+
+Porting notes, read by the release's migration (lot 7, Refacto decision 2026-12-20; handbook
+plugin-sdk-6-porting, "Qualified rights"):
+
+- SDK 6 refuses service labels: the plugin no longer declares prod, preview and development on
+  the path, and `env` is no longer a rule name. `risk-catalog.yaml` keeps `acceptable_in_envs`
+  and `vector_overrides.prod` as the record of the qualified ids stores hold, until the 5.x
+  members go; no SDK 6 gateway reads them. The 5.x classifier still emits the `env[<label>]`
+  segment, so the `env` level stays in `paths.ts`.
+- [`porting/qualifiers.yaml`](../../../plugins/vercel/porting/qualifiers.yaml) converts each
+  qualifier to a label on the environment resources under each project, one rule on their
+  name: `prod` to `production` (`name is production`), `preview` to `preview`, `development`
+  to `development`. A right `vercel[<env>].<risk>` goes to that label only, never to the whole
+  project, and several rights meeting on one action keep the strictest. `assertQualifiers`
+  (sdk6 test) fails on a qualifier with no entry.
+- vercel's `account_labels` rows of the `env` level are deleted, not turned into a field: the
+  environment is a type discovery lists.
+- A label offers the actions of its type only (risk model §4.7, Refacto 2026-12-20): `deploy`
+  and `env-var-write` are actions of the environment, so a label of projects cannot hold them,
+  and saving such a right is refused. A 5.x project label holding `vercel.deploy` held a right
+  no call could use; the release's migration drops it.
+
+Use cases ([`src/demo.ts`](../../../plugins/vercel/src/demo.ts), the invented Nordwind team),
+one agent shipping one web project on a heavy working day:
+
+| Use case                                                                 | Calls per run                                                         | Runs |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------- | ---- |
+| Check the preview of a push: its build, its logs, its page, its comments | list deployments, get deployment, build logs, fetch URL, list threads | 12   |
+| Read the runtime logs of production to find an error                     | runtime logs, get deployment                                          | 6    |
+| Give a reviewer a link to a protected preview                            | bypass link                                                           | 2    |
+| Set a variable on preview for a feature under test                       | list env vars, upsert (preview)                                       | 4    |
+| Deploy the project to production                                         | get project, deploy                                                   | 3    |
+| Read a key in clear, then write its new value on every environment       | list env vars (decrypt), upsert (all)                                 | 1    |
+| Delete a variable no build reads any more                                | delete env var                                                        | 1    |
+| Change the build command of a project                                    | get project, update settings                                          | 1    |
+| Check a domain, add it to the project and verify it                      | check domain, list domains, add domain, verify domain                 | 1    |
+| Read the firewall, block an address and add a rate rule                  | firewall config, IP blocking, firewall rule, toggle firewall          | 1    |
+| Find the team and the project to work on, and read the docs on a setting | list teams, list projects, search docs                                | 2    |
+
+**The rule of the default limits** (common to lot 8, from the risk model
+[§4.6](../../spec/gateway-risk-model.md#46-rows-templates-and-default-limits)): the busy day of
+the use cases (calls with a part of the action), times ×2 in row 1, ×1.5 in row 2, ×1.25 in
+row 3, ×1 in row 4, rounded up to the next number of 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25,
+30, 40, 50, 60, 80, 100, … The templates then multiply it by ×1, ×3 and ×10 (Careful,
+Trusting, Autonomous). The rate ceilings are Vercel's speed, unchanged.
+
+| Action                   | Row | Busy day | Headroom | Default limit |
+| ------------------------ | --- | -------- | -------- | ------------- |
+| `read-account`           | 1   | 4        | ×2       | 8 per day     |
+| `read-public`            | 1   | 3        | ×2       | 6 per day     |
+| `read-project`           | 1   | 83       | ×2       | 200 per day   |
+| `read-deployment`        | 1   | 72       | ×2       | 150 per day   |
+| `read-env-var`           | 1   | 5        | ×2       | 10 per day    |
+| `read-env-var-plaintext` | 2   | 1        | ×1.5     | 2 per day     |
+| `fetch-deployment-url`   | 2   | 12       | ×1.5     | 20 per day    |
+| `mint-bypass-token`      | 2   | 2        | ×1.5     | 3 per day     |
+| `deploy`                 | 3   | 3        | ×1.25    | 4 per day     |
+| `env-var-write`          | 3   | 6        | ×1.25    | 8 per day     |
+| `env-var-fan-out`        | 3   | 2        | ×1.25    | 3 per day     |
+| `project-settings-write` | 3   | 1        | ×1.25    | 2 per day     |
+| `firewall-read`          | 1   | 1        | ×2       | 2 per day     |
+| `firewall-write`         | 2   | 1        | ×1.5     | 2 per day     |
+| `firewall-rule-write`    | 2   | 1        | ×1.5     | 2 per day     |
+| `ip-rule-write`          | 2   | 1        | ×1.5     | 2 per day     |
+| `domain-write`           | 3   | 2        | ×1.25    | 3 per day     |
+
+`deploy` counts calls, one deploy a call: four production releases a day under Careful, twelve
+under Trusting.
+
 ## Invariants
 
 - **Environment axis**: the project spans three environments, so a label of the project cannot say
-  one; the plugin declares prod, preview and development as service labels read on the path
-  (`paths.ts`), asked before any label of the item
-  ([plugin SDK](../plugin-sdk.md)). An `env` segment followed by anything but one triad label
-  (`env[*]`, `env[staging]`) answers `NO_SINGLE_ENV`: every label-scoped risk refused, so a
-  multi-env write cannot fail open. A host resolving from a project's label would qualify every
-  preview deploy as prod. A mission holding `prod` reaches every project, and the path picks the
-  calls it covers.
+  one. In SDK 6 each environment is a resource under its project (`<project>:production`), and a
+  write lands on the environments its call names: a variable without `target` on all three plus
+  the fan-out, a delete on all three whatever the hint (`parts.ts`). The 5.x service labels are
+  gone; their qualified rights convert to environment labels (porting notes above).
 - **The account's top level** (`CredentialCheck.top`, 4.6.0): `team <slug>` for a team token,
   `project <name>` for a token scoped to one project.
 - **Slices walk the data model**: deployments and env vars sit under `env` (`project[p].env[e].…`).
   The deployment, log and env-var reads and the bypass-token mint do not know their environment and
-  emit `env[*]` (`get_runtime_logs` names it when its `environment` filter does). No label-scoped risk
-  matches those slices, so their `NO_SINGLE_ENV` changes no decision: keep it so (a test checks every
-  sample); the catalog's `project[**]` patterns match with or without the `env` segment.
+  emit `env[*]` (`get_runtime_logs` names it when its `environment` filter does); in SDK 6 they are
+  parts on the project. The catalog's `project[**]` patterns match with or without the `env`
+  segment.
 - **Two modes, read from the field the host kept** (`vercelAuth`; the form's choice is not stored):
   `team_id` → team mode, every account made before 2026-11-11 included, no migration;
   `project_id` → project mode. Both or neither is a host bug (plain `Error`).
@@ -132,8 +233,9 @@ team  · root, the account itself
   answer without `projectId` (a foreign deployment's reduced view) or another project is a refusal;
   ids are replaced by the verified id and `url` re-serialised. The deployment slice segment is not
   proof of ownership.
-- Thread-addressed toolbar tools are denied (`UNBOUND_TOOLS`): no lookup ties a thread to a project,
-  so they could act on any thread of the team. Re-enabling needs a verified thread → project lookup.
+- Thread-addressed toolbar tools are left out (`excludedTools`, `UNBOUND_TOOLS` in `tools.ts`, plugin
+  6.0.0) and still refused by name: no lookup ties a thread to a project, so they could act on any
+  thread of the team. Re-enabling needs a verified thread → project lookup.
   Their risk `toolbar-write`, reached by nothing, left the catalog in 5.0.0 (catalog 8).
 - **The tree** (SDK 5.0, ADR
   [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):
@@ -184,8 +286,6 @@ team  · root, the account itself
 - `deploy_to_vercel` is always classified `prod`: upstream declares no `target`, and deploys "the
   current project" from CLI context; whether it honours the pinned team and project is not verified.
 - `get_access_to_vercel_url` mints a bypass token: a credential write, not a read.
-- `vercel.toolbar-write` and the non-prod qualifications of `vercel.deploy` are reached by no tool;
-  risk ids are stable, so they stay.
 - Deployment Protection (SSO / password) cannot be changed with an API token.
 - `disconnect_git` (`DELETE /v9/projects/{id}/link`) is classified `project-settings.W`, like
   `update_project_settings`: no Git-triggered build afterwards. Vercel answers with the project

@@ -8,7 +8,9 @@
  * stages twice: with every right, and with the label's level only. A call allowed with every
  * right and refused at the level would be a right the owner does not see in the preview
  * letting something pass. On an account sorted by labels, a slice that names no resource goes
- * to the root label alone, never to every holding (`candidateHoldings`), so it holds.
+ * to the root label alone, never to every holding (`candidateHoldings`), so it holds. An SDK 6
+ * plugin (vercel since 6.0.0) is not here: its labels refuse at save a right of another type
+ * (`wrong-type`, risk model §4.7).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -28,7 +30,7 @@ import { sortInto } from '../missions/labelled';
 import { buildTestRoot, seedInstance, type SeededInstance } from '../missions/support';
 
 /** The 5.x plugins of the repository whose labels sit on a level below root. */
-const SERVICES = ['vercel', 'supabase'] as const;
+const SERVICES = ['supabase'] as const;
 
 describe('a 5.x label right outside its level', () => {
   let root: GatewayRoot;

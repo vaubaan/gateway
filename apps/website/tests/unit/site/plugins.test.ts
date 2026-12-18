@@ -145,27 +145,26 @@ describe('the plugin catalog of the site', () => {
   });
 
   it('gives a permission qualified by service labels one variant per label, with its own word and row', () => {
-    const deploy = byId('vercel').risks.find((r) => r.id === 'vercel.deploy');
-    expect(deploy?.labelVariants.map((v) => v.label)).toEqual(['preview', 'development', 'prod']);
-    const preview = deploy?.labelVariants.find((v) => v.label === 'preview');
-    const prod = deploy?.labelVariants.find((v) => v.label === 'prod');
-    expect(preview).toMatchObject({
-      undo: 'easy',
-      row: 2,
-      rowReason: 'moderate-cost',
-      acceptable: true,
-    });
-    expect(prod).toMatchObject({ undo: 'costly', row: 3, acceptable: true });
-    expect(prod?.vector.visibility).toBe('public');
-
-    const entry = byId('vercel')
-      .macroActions.find((a) => a.id === 'deploy')
-      ?.entries.find((e) => e.riskId === 'vercel.deploy');
-    const careful = (env: string) =>
-      entry?.labelLevels.find((row) => row.label === env)?.levels.careful.gate;
-    // A deploy spends compute: it asks first at Careful under every label (2026-11-13).
-    expect(careful('preview')).toBe('approval');
-    expect(careful('prod')).toBe('approval');
+    // vercel is SDK 6: its deploy is one permission, the environment a resource it lands on.
+    expect(byId('vercel').risks.find((r) => r.id === 'vercel.deploy')?.labelVariants).toEqual([]);
+    const read = byId('stripe').risks.find((r) => r.id === 'stripe.read-catalog');
+    expect(read?.labelVariants.map((v) => v.label)).toEqual(['test', 'live']);
+    for (const variant of read?.labelVariants ?? []) {
+      expect(variant, variant.label).toMatchObject({
+        undo: 'easy',
+        row: 2,
+        rowReason: 'public',
+        acceptable: true,
+      });
+    }
+    const macro = byId('stripe').macroActions.find((a) =>
+      a.entries.some((e) => e.riskId === 'stripe.read-catalog'),
+    );
+    const entry = macro?.entries.find((e) => e.riskId === 'stripe.read-catalog');
+    const careful = (mode: string) =>
+      entry?.labelLevels.find((row) => row.label === mode)?.levels.careful.gate;
+    expect(careful('test')).toBe('approval');
+    expect(careful('live')).toBe('approval');
   });
 
   it('writes each macro-action entry out at the three trust levels, from the policy engine', () => {
@@ -611,7 +610,8 @@ describe('the data model of a plugin page', () => {
   });
 
   it('says where the labels that qualify a permission come from, read off the paths', async () => {
-    expect(byId('vercel').labels.source).toBe('call');
+    // vercel is SDK 6: no service label; no shipped plugin reads one on the call any more.
+    expect(byId('vercel').labels).toMatchObject({ source: 'none', serviceLabels: [] });
     expect(byId('stripe').labels).toMatchObject({
       source: 'discovery',
       serviceLabels: ['test', 'live'],
@@ -631,7 +631,7 @@ describe('the data model of a plugin page', () => {
       carriers: ['repo.branch'],
     });
     const vercel = await importPlugin(REPO_ROOT, 'plugins/vercel');
-    expect(readsLabelsOnPath(vercel.paths)).toBe(true);
+    expect(readsLabelsOnPath(vercel.paths)).toBe(false);
   });
 
   it('points at the file that declares the examples', () => {

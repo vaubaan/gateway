@@ -6,23 +6,33 @@
  *
  * Every sample runs on one project ; the environment of a call comes from the
  * slice (the service labels of `paths.ts`), so preview and production writes are both sampled. The
- * thread-addressed toolbar writes are refused : a thread cannot be bound to a
- * project.
+ * thread-addressed toolbar tools are left out (`excludedTools`) : a thread cannot be bound to
+ * a project.
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { PROJECT_TYPE, SERVICE_ID, TEAM_TYPE, TOOL } from './identity.ts';
+
+/** The account's root, the team, as discovery lists it (SDK 6). */
+export const EXAMPLE_TEAM: Resource = {
+  service: SERVICE_ID,
+  ref: 'team_abc',
+  displayName: 'team',
+  type: TEAM_TYPE,
+};
 
 /** The one project the samples run on. */
 export const EXAMPLE_PROJECT: Resource = {
   service: SERVICE_ID,
   ref: 'prj_abc',
   displayName: 'app',
+  type: PROJECT_TYPE,
+  parent: EXAMPLE_TEAM.ref,
 };
 
 const p = { projectId: EXAMPLE_PROJECT.ref };
 
-export const vercelExamples: ToolSamples = samplesOn([EXAMPLE_PROJECT], {
+export const vercelExamples: ToolSamples = samplesOn([EXAMPLE_TEAM, EXAMPLE_PROJECT], {
   [TOOL.searchVercelDocumentation]: [{ args: { topic: 'routing' } }],
   [TOOL.listTeams]: [{ args: {} }],
   [TOOL.listProjects]: [{ args: { teamId: 'team_abc' } }],
@@ -38,7 +48,6 @@ export const vercelExamples: ToolSamples = samplesOn([EXAMPLE_PROJECT], {
   ],
   [TOOL.webFetchVercelUrl]: [{ args: { url: 'https://app-git-main.vercel.app/' } }],
   [TOOL.listToolbarThreads]: [{ args: p }],
-  [TOOL.getToolbarThread]: [{ args: { ...p, threadId: 'thr_1' }, expectDenied: true }],
   [TOOL.listEnvVars]: [{ args: p }, { args: { ...p, decrypt: true } }],
   [TOOL.deployToVercel]: [{ args: p }, { args: {} }],
   [TOOL.getAccessToVercelUrl]: [{ args: { url: 'https://app-git-main.vercel.app/' } }],
@@ -63,23 +72,4 @@ export const vercelExamples: ToolSamples = samplesOn([EXAMPLE_PROJECT], {
   ],
   [TOOL.removeFirewallRule]: [{ args: { ...p, ruleId: 'rule_1' } }],
   [TOOL.manageIpBlocking]: [{ args: { ...p, operation: 'insert', ip: '10.0.0.1' } }],
-  // The four thread-addressed writes are refused : a thread cannot be bound to a project.
-  [TOOL.changeToolbarThreadResolveStatus]: [
-    { args: { ...p, threadId: 'thr_1', resolved: true }, expectDenied: true },
-  ],
-  [TOOL.replyToToolbarThread]: [
-    { args: { ...p, threadId: 'thr_1', markdown: 'x' }, expectDenied: true },
-  ],
-  [TOOL.editToolbarMessage]: [
-    {
-      args: { ...p, threadId: 'thr_1', messageId: 'msg_1', markdown: 'x' },
-      expectDenied: true,
-    },
-  ],
-  [TOOL.addToolbarReaction]: [
-    {
-      args: { ...p, threadId: 'thr_1', messageId: 'msg_1', emoji: '+1' },
-      expectDenied: true,
-    },
-  ],
 });

@@ -38,7 +38,7 @@
 
 import { ExecutorRefusal, isList, isRecord, type Resource } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { SERVICE_ID, NOT_A_PROJECT, TOOL } from './identity.ts';
 
 /** The rewrapped tools served through the REST API (or, `list_projects`, by the gateway), in both modes. */
 export const REST_READ_TOOLS: ReadonlySet<string> = new Set([
@@ -158,7 +158,7 @@ export function missionProjects(resources: readonly Resource[]): {
   note: string;
 } {
   const projects = resources
-    .filter((r) => r.service === SERVICE_ID)
+    .filter((r) => r.service === SERVICE_ID && !NOT_A_PROJECT.has(r.type ?? ''))
     .map((r) => {
       const meta = r.metadata ?? {};
       return {

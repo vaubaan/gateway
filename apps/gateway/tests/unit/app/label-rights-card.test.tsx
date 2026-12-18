@@ -2,7 +2,7 @@
  * A label's card on the account page (`LabelRights`), its head as it reads folded: what it
  * allows, or why it allows nothing. Rendered to static markup, no browser.
  */
-import { readsLabelsOnPath } from '@vaubaan/plugin-sdk';
+import { readsLabelsOnPath, type ServicePlugin } from '@vaubaan/plugin-sdk';
 import stripePlugin from '@vaubaan/plugin-stripe';
 import { vercelPlugin } from '@vaubaan/plugin-vercel';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -14,7 +14,7 @@ import { enumerateCatalog } from '@/lib/missions/catalog-view';
 import { macroActionsOf } from '@/lib/missions/macro-actions';
 import { levelScopeOf } from '@/server/accounts/level-scope';
 
-function catalogOf(plugin: typeof vercelPlugin): SortingCatalogView {
+function catalogOf(plugin: Pick<ServicePlugin, 'catalog' | 'paths'>): SortingCatalogView {
   const risks = enumerateCatalog(plugin.catalog);
   return {
     risks,

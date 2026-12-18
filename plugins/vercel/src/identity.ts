@@ -16,6 +16,16 @@ import { toolPrefixFor, type UpstreamMcpServer } from '@vaubaan/plugin-sdk';
 /** The service id. */
 export const SERVICE_ID = 'vercel';
 
+/**
+ * The resource types (SDK 6): the team, the account's root, holds the projects; each project
+ * holds its three environments.
+ */
+export const TEAM_TYPE = 'team';
+export const PROJECT_TYPE = 'project';
+export const ENVIRONMENT_TYPE = 'environment';
+/** The types discovery lists beside the projects, which a call never names as its project. */
+export const NOT_A_PROJECT: ReadonlySet<string> = new Set([TEAM_TYPE, ENVIRONMENT_TYPE]);
+
 /** `vercel__` : prepended to the upstream tool names. */
 export const TOOL_PREFIX = toolPrefixFor(SERVICE_ID);
 

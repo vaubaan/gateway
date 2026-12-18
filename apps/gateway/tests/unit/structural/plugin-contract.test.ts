@@ -98,6 +98,12 @@ describe('the plugin contract, held for every plugin of the repository', () => {
     expect(offenders).toEqual([]);
   });
 
+  /** Whether a plugin declares the SDK 6 contract: any of its members (as definePlugin reads it). */
+  const declaresSdk6 = (plugin: ServicePlugin): boolean =>
+    [plugin.resourceTypes, plugin.actions, plugin.toolActions, plugin.parts].some(
+      (member) => member !== undefined,
+    );
+
   it('the catalog is read from a filesystem path next to the plugin module', () => {
     const offenders = REPOSITORY_PLUGINS.flatMap((plugin) => {
       const src = join(PLUGINS, folderOf(plugin), 'src');
@@ -105,7 +111,18 @@ describe('the plugin contract, held for every plugin of the repository', () => {
       if (path !== join(src, 'risk-catalog.yaml')) return [`${plugin.id}: path ${path}`];
       if (!existsSync(path)) return [`${plugin.id}: no ${path}`];
       const issues: string[] = [];
-      const { catalog } = loadCatalogFile(path);
+      const { catalog: file } = loadCatalogFile(path);
+      // definePlugin takes the 5.x qualifiers out of the catalog it builds for an SDK 6 plugin;
+      // the source keeps them as the record stores hold (handbook plugin-sdk-6-porting, "The
+      // 5.x record stays in the source"). A 5.x plugin is compared as it is.
+      const catalog = declaresSdk6(plugin)
+        ? {
+            ...file,
+            risks: file.risks.map(
+              ({ acceptable_in_envs: _envs, vector_overrides: _overrides, ...risk }) => risk,
+            ),
+          }
+        : file;
       if (catalog.service !== plugin.id) issues.push(`${plugin.id}: catalog of ${catalog.service}`);
       if (!isDeepStrictEqual(plugin.catalog, catalog)) {
         issues.push(`${plugin.id}: the plugin's catalog is not the one next to its module`);

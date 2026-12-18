@@ -206,9 +206,11 @@ describe('the Markdown twin', () => {
   });
 
   it('gives every service label of a qualified permission, each at its own row', () => {
-    const md = pluginPageMarkdown(byId('vercel'), thresholds);
-    expect(md).toContain('  - On prod: Careful: ask me · 50 a day · Trusting: ask me');
-    expect(md).toMatch(/^ {2}- On preview: Careful: ask me · 50 a day · Trusting: yes/m);
+    // vercel is SDK 6: no service label, so no line per environment; stripe's modes have one.
+    expect(pluginPageMarkdown(byId('vercel'), thresholds)).not.toMatch(/^ {2}- On /m);
+    const md = pluginPageMarkdown(byId('stripe'), thresholds);
+    expect(md).toMatch(/^ {2}- On live: Careful: /m);
+    expect(md).toMatch(/^ {2}- On test: Careful: /m);
   });
 
   it('names the broker for Google Calendar, and the alternatives for Vercel', () => {

@@ -1,0 +1,19 @@
+# Qualifier conversion of the `vercel` service: each word that qualified a 5.x risk
+# (`vercel[prod].deploy`, from `acceptable_in_envs` in risk-catalog.yaml), the label a right
+# held on it goes to, and that label's one rule on the environment resources. Read by the one
+# migration of rights of the release, never by a gateway (docs/handbook/plugin-sdk-6-porting.md,
+# "Qualified rights").
+service: vercel
+qualifiers:
+  - qualifier: prod
+    label: production
+    type: environment
+    name: production
+  - qualifier: preview
+    label: preview
+    type: environment
+    name: preview
+  - qualifier: development
+    label: development
+    type: environment
+    name: development

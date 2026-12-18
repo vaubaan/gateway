@@ -369,6 +369,8 @@ export async function setAccountLabels(
     readonly labels?: Readonly<
       Record<string, { readonly when: readonly string[]; readonly levels: MacroLevels }>
     >;
+    /** The resource type the labels hold, on an account whose seeded items name none. */
+    readonly level?: string;
     readonly account?: MacroLevels;
     /** A quota a user sets by hand on a right, on every label above and on "account". */
     readonly quotas?: Readonly<Record<string, number>>;

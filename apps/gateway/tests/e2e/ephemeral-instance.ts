@@ -387,6 +387,8 @@ interface AccountLabelsBody {
   readonly labels?: Readonly<
     Record<string, { readonly when: readonly string[]; readonly levels: MacroActionTrustLevels }>
   >;
+  /** The resource type the labels hold, on an account whose seeded items name none. */
+  readonly level?: string;
   readonly account?: MacroActionTrustLevels;
   /** A quota set by hand on a right, on every label of the call and on "account". */
   readonly quotas?: Readonly<Record<string, number>>;
@@ -792,6 +794,7 @@ async function main(): Promise<void> {
           return rights;
         };
         sortAccount(root.store, account.id, {
+          ...(body.level !== undefined ? { level: body.level } : {}),
           labels: Object.fromEntries(
             Object.entries(body.labels ?? {}).map(([name, label]) => [
               name,

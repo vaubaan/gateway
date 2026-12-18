@@ -15,7 +15,7 @@ const nameOf = (ref: string) => names.get(ref) ?? null;
 const slices = (...texts: string[]) => texts.map((text) => parseSlice(text));
 
 describe('callPath — the path a call named, level by level', () => {
-  it("reads Vercel's project then environment, each in the service's words", () => {
+  it("reads Vercel's project then environment, each in the service's words (SDK 6: no environment has a name of its own on the path)", () => {
     expect(
       callPath(
         vercelPaths,
@@ -28,7 +28,7 @@ describe('callPath — the path a call named, level by level', () => {
     ]);
     expect(
       callPath(vercelPaths, slices('vercel.project[prj_web].env[prod].env-var[*].R'), nameOf)[1],
-    ).toEqual({ level: 'env', word: 'environment', ref: 'prod', name: 'production' });
+    ).toEqual({ level: 'env', word: 'environment', ref: 'prod', name: null });
   });
 
   it('stops where the slices part ways, or name no single item', () => {

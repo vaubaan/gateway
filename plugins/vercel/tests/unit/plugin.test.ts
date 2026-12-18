@@ -12,11 +12,8 @@ import {
   catalogPathIssues,
   CredentialKindMismatch,
   type ExecuteContext,
-  NO_SINGLE_ENV,
-  parseSlice,
   type Resource,
   serializeSlice,
-  serviceLabelOnPath,
   UpstreamHttpError,
   UpstreamProtocolError,
 } from '@vaubaan/plugin-sdk';
@@ -25,12 +22,7 @@ import {
   assertIdentifiersRefused,
   assertLevelsMatchExamples,
   assertSlicesOnDataModel,
-  envResolverFor,
-  isEnvScopedEntry,
   mockFetch,
-  policyFromMacroActions,
-  prepareCatalog,
-  risksTouchedBy,
   type RecordedCall,
   type ToolSamples,
 } from '@vaubaan/plugin-sdk/testing';
@@ -50,9 +42,6 @@ import { TEAM_LIST_UNREADABLE } from '../../src/team-list.ts';
 const app: Resource = { service: 'vercel', ref: 'prj_abc', displayName: 'app' };
 const site: Resource = { service: 'vercel', ref: 'prj_site', displayName: 'site' };
 const foreign: Resource = { service: 'github', ref: 'acme/app', displayName: 'acme/app' };
-
-/** The environment a slice names, as the host reads it from the declaration. */
-const vercelEnvOf = serviceLabelOnPath(vercelPlugin.paths)!;
 
 const credential = {
   kind: 'api-key' as const,
@@ -90,51 +79,6 @@ describe('vercel plugin — structural kit', () => {
     expect(listed).not.toContain('vercel.uncategorized-write');
   });
 
-  test('a developer mission (watch and deploy on preview) never touches production configuration', () => {
-    const developer = policyFromMacroActions(
-      vercelPlugin,
-      { watch: 'trusting', deploy: 'trusting' },
-      { envs: ['preview', 'development'] },
-    );
-    const risks = developer.map((line) => line.risk_id);
-    for (const forbidden of [
-      'vercel[prod].deploy',
-      'vercel[prod].env-var-write',
-      'vercel.env-var-fan-out',
-      'vercel.project-settings-write',
-      'vercel.domain-write',
-      'vercel.firewall-write',
-      'vercel.firewall-rule-write',
-      'vercel.ip-rule-write',
-      'vercel.read-env-var-plaintext',
-      'vercel.uncategorized-write',
-    ]) {
-      expect(risks, `developer must not include ${forbidden}`).not.toContain(forbidden);
-    }
-    expect(developer).toContainEqual(
-      expect.objectContaining({ risk_id: 'vercel[preview].deploy', gate: 'auto' }),
-    );
-  });
-
-  test('an operator mission at Trusting asks first for production deploys and configuration', () => {
-    const operator = policyFromMacroActions(
-      vercelPlugin,
-      { watch: 'trusting', deploy: 'trusting', configure: 'trusting', own: 'trusting' },
-      { envs: ['preview', 'development', 'prod'] },
-    );
-    const gated = operator.filter((e) => e.gate === 'approval').map((e) => e.risk_id);
-    expect(gated).toEqual(
-      expect.arrayContaining([
-        'vercel[prod].deploy',
-        'vercel[prod].env-var-write',
-        'vercel.env-var-fan-out',
-        'vercel.project-settings-write',
-        'vercel.domain-write',
-      ]),
-    );
-    expect(gated).not.toContain('vercel[preview].env-var-write');
-  });
-
   // One table for the catalog coverage and for the identifier proof : the plugin's own
   // `examples` (`src/examples.ts`), each sample with its resources.
   const SAMPLES: ToolSamples = vercelPlugin.examples;
@@ -161,10 +105,10 @@ describe('vercel plugin — structural kit', () => {
 
   test('every tool classifies to slices the catalog covers', () => {
     const report = assertCatalogCoverage(vercelPlugin);
-    expect(report.toolsChecked).toBe(32);
+    expect(report.toolsChecked).toBe(27);
     // Every named risk is reached by at least one tool ; no sample lands on the
     // fallback (ADR fallback-risk-only-when-uncategorized). The thread-addressed
-    // toolbar tools stay refused, and their dead `toolbar-write` is gone (SDK 5.0).
+    // toolbar tools are left out, and their dead `toolbar-write` is gone (SDK 5.0).
     const named = vercelPlugin.catalog.risks
       .map((r) => r.id)
       .filter((id) => id !== 'vercel.uncategorized-write');
@@ -182,33 +126,12 @@ describe('vercel plugin — structural kit', () => {
     expect(catalogPathIssues(vercelPlugin)).toEqual([]);
   });
 
-  test('a slice that names no single environment touches no env-scoped risk', () => {
-    // `env[*]` resolves to no environment (`NO_SINGLE_ENV`) : harmless only while
-    // no risk qualified by environment matches it.
-    const catalog = prepareCatalog(vercelPlugin.catalog);
-    const envScoped = new Set(
-      vercelPlugin.catalog.risks.filter((r) => isEnvScopedEntry(r)).map((r) => r.id),
-    );
-    let anyEnv = 0;
-    for (const [tool, calls] of Object.entries(SAMPLES)) {
-      for (const { args } of calls) {
-        const out = classifyVercel(tool, args, [app]);
-        if ('denied' in out) continue;
-        for (const slice of out.slices.filter((s) => vercelEnvOf(s, []) === NO_SINGLE_ENV)) {
-          anyEnv += 1;
-          const touched = risksTouchedBy(slice, catalog);
-          expect(
-            touched.filter((id) => envScoped.has(id)),
-            serializeSlice(slice),
-          ).toEqual([]);
-        }
-      }
-    }
-    expect(anyEnv).toBeGreaterThan(0);
-  });
-
-  test('TOOL names every declared tool, and only those', () => {
-    expect(vercelPlugin.tools.map((t) => t.name).sort()).toEqual(Object.values(TOOL).sort());
+  test('TOOL names every declared tool and every left-out one, and only those', () => {
+    const named = [
+      ...vercelPlugin.tools.map((t) => t.name),
+      ...Object.keys(vercelPlugin.excludedTools ?? {}),
+    ];
+    expect(named.sort()).toEqual(Object.values(TOOL).sort());
   });
 
   // What is executed is what was classified (SDK kit) : every string argument of
@@ -219,7 +142,7 @@ describe('vercel plugin — structural kit', () => {
       resources: [app, foreign],
       context: (fetch, resources) => ctx(fetch, resources),
     });
-    // 27 of 32 : the five thread-addressed tools are refused whatever they are given.
+    // The 27 declared tools; the five thread-addressed ones are left out.
     expect(report.toolsChecked).toBe(27);
     // Found by running the samples : the arguments that are a segment of a request path.
     expect([...new Set(report.pathIdentifiers.map((p) => p.argument))].sort()).toEqual([
@@ -337,77 +260,6 @@ describe('classifyVercel — project resolution against mission resources', () =
       denied:
         "target: not an argument of 'vercel__deploy_to_vercel' — nothing classifies it, so it is not sent.",
     });
-  });
-});
-
-describe("the environment a slice touches: Vercel's service labels, read on the path", () => {
-  test('production, preview and development are the service labels of the env level', () => {
-    expect(vercelPlugin.paths.serviceLabels?.map((l) => [l.name, l.level, l.readFrom])).toEqual([
-      ['prod', 'env', 'path'],
-      ['preview', 'env', 'path'],
-      ['development', 'env', 'path'],
-    ]);
-    expect(vercelPlugin.paths.serviceLabels?.[0]?.word).toBe('production');
-  });
-
-  test('reads the env[<label>] segment, nothing when env-less', () => {
-    expect(vercelEnvOf(parseSlice('vercel.project[prj_abc].env[prod].deployment.W'), [])).toBe(
-      'prod',
-    );
-    expect(vercelEnvOf(parseSlice('vercel.project[prj_abc].env[preview].env-var[K].W'), [])).toBe(
-      'preview',
-    );
-    expect(
-      vercelEnvOf(parseSlice('vercel.project[prj_abc].project-settings.W'), []),
-    ).toBeUndefined();
-    expect(vercelEnvOf(parseSlice('vercel.account.team[*].R'), [])).toBeUndefined();
-  });
-
-  test('the host composes it before the resource label', () => {
-    expect(vercelEnvOf(parseSlice('vercel.project[prj_abc].env[prod].env-var[K].W'), [app])).toBe(
-      'prod',
-    );
-    expect(vercelEnvOf(parseSlice('vercel.project[prj_abc].domain[x].W'), [app])).toBeUndefined();
-
-    // `envResolverFor` : the slice's own env wins over an owner label that
-    // disagrees ; an env-less slice falls back to that label.
-    const labelledStaging: Resource = { ...app, env: 'staging' };
-    const resolver = envResolverFor([labelledStaging], vercelEnvOf);
-    expect(resolver.resolveEnv(parseSlice('vercel.project[prj_abc].env[prod].env-var[K].W'))).toBe(
-      'prod',
-    );
-    expect(resolver.resolveEnv(parseSlice('vercel.project[prj_abc].project-settings.W'))).toBe(
-      'staging',
-    );
-  });
-
-  test.each([
-    'vercel.project[prj_abc].env[*].env-var[K].W',
-    'vercel.project[prj_abc].env[**].W',
-    'vercel.project[prj_abc].env[prod,preview].env-var[K].W',
-    'vercel.project[prj_abc].env[prod*].env-var[K].W',
-    'vercel.project[prj_abc].env[staging].env-var[K].W',
-  ])(
-    '%s names no single environment of the triad: none is resolved, the label is not used',
-    (s) => {
-      expect(vercelEnvOf(parseSlice(s), [])).toBe(NO_SINGLE_ENV);
-      const labelledStaging: Resource = { ...app, env: 'staging' };
-      const resolver = envResolverFor([labelledStaging], vercelEnvOf);
-      expect(resolver.resolveEnv(parseSlice(s))).toBeNull();
-    },
-  );
-
-  test('an env-var write names one environment per slice', () => {
-    // `upsert_env_var` without a target reaches all three: one slice per environment.
-    const out = classifyVercel('vercel__upsert_env_var', { key: 'K', value: 'v' }, [app]);
-    if (!('slices' in out)) throw new Error('expected slices');
-    expect(out.slices.map((s) => vercelEnvOf(s, []))).not.toContain(NO_SINGLE_ENV);
-  });
-
-  test('an env-var listing names no single environment (env[*])', () => {
-    const out = classifyVercel('vercel__list_env_vars', { projectId: 'prj_abc' }, [app]);
-    if (!('slices' in out)) throw new Error('expected slices');
-    expect(out.slices.map((s) => vercelEnvOf(s, []))).toEqual([NO_SINGLE_ENV]);
   });
 });
 
@@ -1008,11 +860,35 @@ describe('discoverVercelResources with mockFetch', () => {
       },
     ]);
     const resources = await vercelPlugin.discoverResources(ctx(fetch));
-    expect(resources.map((r) => r.ref)).toEqual(['prj_a', 'prj_b', 'prj_c']);
+    // SDK 6: the team first, then each project followed by its three environments.
+    expect(resources.map((r) => r.ref)).toEqual([
+      'team_abc',
+      ...['prj_a', 'prj_b', 'prj_c'].flatMap((p) => [
+        p,
+        `${p}:production`,
+        `${p}:preview`,
+        `${p}:development`,
+      ]),
+    ]);
     expect(resources[0]).toEqual({
+      service: 'vercel',
+      ref: 'team_abc',
+      displayName: 'Acme',
+      type: 'team',
+    });
+    expect(resources[2]).toEqual({
+      service: 'vercel',
+      ref: 'prj_a:production',
+      displayName: 'production',
+      type: 'environment',
+      parent: 'prj_a',
+    });
+    expect(resources[1]).toEqual({
       service: 'vercel',
       ref: 'prj_a',
       displayName: 'a',
+      type: 'project',
+      parent: 'team_abc',
       metadata: {
         team_id: 'team_abc',
         team_slug: 'acme',
@@ -1021,7 +897,7 @@ describe('discoverVercelResources with mockFetch', () => {
         environments: ['prod', 'preview', 'development'],
       },
     });
-    expect(resources[2]!.metadata).toMatchObject({ framework: null });
+    expect(resources[9]!.metadata).toMatchObject({ framework: null });
     expect(fetch.calls).toHaveLength(3);
     expect(fetch.calls.every((c) => c.headers.authorization === 'Bearer vcp_secret')).toBe(true);
   });
@@ -1043,7 +919,8 @@ describe('discoverVercelResources with mockFetch', () => {
       },
     ]);
     const resources = await vercelPlugin.discoverResources(ctx(fetch));
-    expect(resources).toHaveLength(DISCOVERY_MAX_PAGES);
+    // The team, then each project and its three environments.
+    expect(resources).toHaveLength(1 + 4 * DISCOVERY_MAX_PAGES);
     expect(fetch.calls).toHaveLength(1 + DISCOVERY_MAX_PAGES);
   });
 
@@ -1057,8 +934,21 @@ describe('discoverVercelResources with mockFetch', () => {
       },
     ]);
     const resources = await vercelPlugin.discoverResources(ctx(fetch));
-    expect(resources.map((r) => r.ref)).toEqual(['prj_a']);
-    expect(resources[0]!.metadata).toEqual({
+    // The team's ref is the account's team id even when its name cannot be read.
+    expect(resources.map((r) => r.ref)).toEqual([
+      'team_abc',
+      'prj_a',
+      'prj_a:production',
+      'prj_a:preview',
+      'prj_a:development',
+    ]);
+    expect(resources[0]).toEqual({
+      service: 'vercel',
+      ref: 'team_abc',
+      displayName: 'team_abc',
+      type: 'team',
+    });
+    expect(resources[1]!.metadata).toEqual({
       team_id: 'team_abc',
       framework: null,
       environments: ['prod', 'preview', 'development'],
@@ -1102,17 +992,25 @@ describe('discoverVercelResources with mockFetch', () => {
       },
       fetch,
     });
-    expect(resources).toEqual([
+    expect(resources.slice(0, 2)).toEqual([
+      { service: 'vercel', ref: 'team_abc', displayName: 'team_abc', type: 'team' },
       {
         service: 'vercel',
         ref: 'prj_a',
         displayName: 'a',
+        type: 'project',
+        parent: 'team_abc',
         metadata: {
           team_id: 'team_abc',
           framework: 'nextjs',
           environments: ['prod', 'preview', 'development'],
         },
       },
+    ]);
+    expect(resources.slice(2).map((r) => r.ref)).toEqual([
+      'prj_a:production',
+      'prj_a:preview',
+      'prj_a:development',
     ]);
     expect(fetch.calls).toHaveLength(1);
   });

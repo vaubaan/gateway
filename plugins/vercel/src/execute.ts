@@ -1,5 +1,5 @@
 /**
- * Upstream calls of the `vercel` service, and resource discovery.
+ * Upstream calls of the `vercel` service (discovery: `discovery.ts`).
  *
  * Spec : docs/spec/vaubaan-gateway.md §2.4 (the credential arrives decrypted
  *        in the context, is used for one call, never returned), §5.
@@ -58,16 +58,11 @@ import {
   anyJson,
   callUpstreamTool,
   declining,
-  httpJson,
-  isList,
   isRecord,
   jsonResult,
-  type AccountContext,
   type ExecuteContext,
-  type Guard,
   type McpToolResult,
   type Resource,
-  type UpstreamIo,
 } from '@vaubaan/plugin-sdk';
 
 import {
@@ -83,10 +78,9 @@ import {
   unboundToolDenial,
   UNBOUND_TOOLS,
   undeclaredArgument,
-  VERCEL_ENVS,
 } from './classify.ts';
 import { vercelAuth, type VercelAuth } from './credential.ts';
-import { SERVICE_ID, TOOL, VERCEL_API_BASE, VERCEL_MCP_SERVER } from './identity.ts';
+import { TOOL, VERCEL_MCP_SERVER } from './identity.ts';
 import {
   buildLogsQuery,
   listDeploymentsQuery,
@@ -105,10 +99,15 @@ import { PROJECT_TOOLS, redactProjectResult } from './project-redact.ts';
 import { redactEncryptedEnvListing } from './redact.ts';
 import { teamListResult } from './team-list.ts';
 import { isCustomTool, toUpstreamName, toolAcceptsArgument, vercelToolByName } from './tools.ts';
-
-/** Projects per page and pages walked by `discoverResources` (1 000 projects). */
-export const DISCOVERY_PAGE_SIZE = 100;
-export const DISCOVERY_MAX_PAGES = 10;
+import {
+  callOf,
+  HTTP_FORBIDDEN,
+  HTTP_NOT_FOUND,
+  rest,
+  teamQuery,
+  type RestMethod,
+  type VercelCall,
+} from './vercel-call.ts';
 
 /**
  * Rewrapped tools whose upstream schema is closed and has no `teamId` : the
@@ -127,29 +126,8 @@ export const TEAMLESS_UPSTREAM_TOOLS: Readonly<Record<string, string>> = {
     'Addressed by URL : the deployment is first resolved through the REST API under the pinned team and must belong to the mission project.',
 };
 
-/** Lookup answers that mean "this team cannot see that deployment". */
-const HTTP_FORBIDDEN = 403;
-const HTTP_NOT_FOUND = 404;
-
 /** Vercel's message on a project without any firewall configuration. */
 const FIREWALL_CONFIG_NOT_FOUND = 'Config not found';
-
-/** What one upstream call needs : the context's `fetch` and signal, and the credential. */
-interface VercelCall {
-  readonly io: UpstreamIo;
-  readonly token: string;
-  /** The account's team ; `null` for a token scoped to one project (Vercel infers it). */
-  readonly teamId: string | null;
-}
-
-function callOf(io: UpstreamIo, auth: VercelAuth): VercelCall {
-  return { io, token: auth.token, teamId: auth.mode === 'team' ? auth.teamId : null };
-}
-
-/** The `teamId` query a REST request carries : the account's team, or none for a project token. */
-function teamQuery(call: VercelCall): Record<string, string> {
-  return call.teamId === null ? {} : { teamId: call.teamId };
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Plugin entry points
@@ -178,146 +156,6 @@ export async function executeVercel(
     // A project object carries env values and deploy-hook URLs (`project-redact.ts`).
     return PROJECT_TOOLS.has(tool) ? redactProjectResult(result) : result;
   });
-}
-
-/**
- * Resources reachable with this credential : for a token scoped to one
- * project, that project alone (`GET /v9/projects/{id}`, its `accountId` kept
- * as `team_id`) ; otherwise one `Resource` per project of
- * the account's team, paged (`DISCOVERY_PAGE_SIZE` × `DISCOVERY_MAX_PAGES`).
- * The team is read first, which also validates the token. A token scoped to
- * some projects is refused every team-level read (403) : the team's name and
- * slug are then left out, and the project listing validates the token. The environment
- * axis is not a resource : every project carries the three Vercel
- * environments, noted in `metadata.environments`, and the classifier derives
- * the one a call touches from its arguments.
- */
-export async function discoverVercelResources(ctx: AccountContext): Promise<readonly Resource[]> {
-  const auth = vercelAuth(ctx.credential);
-  const call = callOf(ctx, auth);
-  if (auth.mode === 'project') return [await discoverOneProject(call, auth.projectId)];
-  const { teamId } = auth;
-
-  const team = await readTeam(call, teamId);
-
-  const projects: Project[] = [];
-  let until: number | undefined;
-  for (let page = 0; page < DISCOVERY_MAX_PAGES; page++) {
-    const query: Record<string, string> = { teamId, limit: String(DISCOVERY_PAGE_SIZE) };
-    if (until !== undefined) query.until = String(until);
-    const answer = await rest(call, 'GET', '/v10/projects', query, isProjectPage);
-    const batch = isList(answer) ? answer : (answer.projects ?? []);
-    projects.push(...batch);
-    const next = isList(answer) ? null : (answer.pagination?.next ?? null);
-    if (next === null || batch.length === 0) break;
-    until = next;
-  }
-
-  // A ref the classifier would refuse is of no use to a mission : say so at
-  // account time instead of listing a resource no call can name.
-  const unusable = projects.find((p) => pathIdent(p.id) === null);
-  if (unusable) {
-    throw new Error(
-      `${SERVICE_ID}: project id ${JSON.stringify(unusable.id)} is not a path-safe identifier`,
-    );
-  }
-
-  return projects.map((p) => ({
-    service: SERVICE_ID,
-    ref: p.id,
-    displayName: p.name,
-    metadata: {
-      team_id: team.id ?? teamId,
-      ...(team.slug ? { team_slug: team.slug } : {}),
-      ...(team.name ? { team_name: team.name } : {}),
-      framework: p.framework ?? null,
-      /** The Vercel environment axis : resolved per call from `target`, not from an owner label. */
-      environments: [...VERCEL_ENVS],
-    },
-  }));
-}
-
-/**
- * The one project a project-scoped token opens, read without `teamId` (Vercel
- * infers the team from the token). Its `accountId` is kept as the resource's
- * `team_id`, for display : no request of this account names a team.
- */
-async function discoverOneProject(call: VercelCall, projectId: string): Promise<Resource> {
-  const answer = await rest(call, 'GET', `/v9/projects/${projectId}`, {}, isRecord);
-  const team = pathIdent(answer.accountId);
-  if (!isProject(answer) || answer.id !== projectId) {
-    throw new Error(`${SERVICE_ID}: project ${projectId} did not answer as itself`);
-  }
-  return {
-    service: SERVICE_ID,
-    ref: answer.id,
-    displayName: answer.name,
-    metadata: {
-      ...(team !== null ? { team_id: team } : {}),
-      framework: answer.framework ?? null,
-      environments: [...VERCEL_ENVS],
-    },
-  };
-}
-
-/** What discovery keeps of the team ; each field only when Vercel gives it as a string. */
-interface Team {
-  readonly id?: string;
-  readonly slug?: string;
-  readonly name?: string;
-}
-
-/** The team, or nothing when the token may not read it (a token scoped to projects). */
-async function readTeam(call: VercelCall, teamId: string): Promise<Team> {
-  let answer: Readonly<Record<string, unknown>>;
-  try {
-    answer = await rest(call, 'GET', `/v2/teams/${encodeURIComponent(teamId)}`, {}, isRecord);
-  } catch (e) {
-    if (e instanceof UpstreamAuthError && e.upstreamStatus === HTTP_FORBIDDEN) return {};
-    throw e;
-  }
-  const team: { id?: string; slug?: string; name?: string } = {};
-  for (const field of ['id', 'slug', 'name'] as const) {
-    const value = answer[field];
-    if (typeof value === 'string') team[field] = value;
-  }
-  return team;
-}
-
-/** One project of `GET /v10/projects`, as discovery reads it. */
-interface Project {
-  readonly id: string;
-  readonly name: string;
-  readonly framework?: string | null;
-}
-
-function isProject(value: unknown): value is Project {
-  if (!isRecord(value)) return false;
-  const { id, name, framework } = value;
-  return (
-    typeof id === 'string' &&
-    typeof name === 'string' &&
-    (framework === undefined || framework === null || typeof framework === 'string')
-  );
-}
-
-/** `GET /v10/projects` : a bare list, or `{ projects, pagination: { next } }`. */
-type ProjectPage =
-  | readonly Project[]
-  | {
-      readonly projects?: readonly Project[];
-      readonly pagination?: { readonly next?: number | null };
-    };
-
-function isProjectPage(value: unknown): value is ProjectPage {
-  if (isList(value)) return value.every(isProject);
-  if (!isRecord(value)) return false;
-  const { projects, pagination } = value;
-  if (projects !== undefined && !(isList(projects) && projects.every(isProject))) return false;
-  if (pagination === undefined) return true;
-  if (!isRecord(pagination)) return false;
-  const { next } = pagination;
-  return next === undefined || next === null || typeof next === 'number';
 }
 
 interface PinnedArgs {
@@ -557,30 +395,6 @@ async function executeProjectFetch(
 // ─────────────────────────────────────────────────────────────────────────────
 // REST API (custom tools, discovery)
 // ─────────────────────────────────────────────────────────────────────────────
-
-type RestMethod = 'GET' | 'PATCH' | 'POST' | 'DELETE';
-
-/** One request to the REST API under the account's bearer, its answer read through `guard`. */
-async function rest<T>(
-  call: VercelCall,
-  method: RestMethod,
-  path: string,
-  query: Readonly<Record<string, string>>,
-  guard: Guard<T>,
-  body?: Readonly<Record<string, unknown>>,
-): Promise<T> {
-  const qs = new URLSearchParams(query).toString();
-  return httpJson(
-    call.io,
-    {
-      url: `${VERCEL_API_BASE}${path}${qs ? `?${qs}` : ''}`,
-      method,
-      headers: { authorization: `Bearer ${call.token}` },
-      ...(body !== undefined ? { body } : {}),
-    },
-    guard,
-  );
-}
 
 /**
  * A custom tool's request : Vercel's answer is shown to the agent as it is.

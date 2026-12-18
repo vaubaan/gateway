@@ -9,10 +9,13 @@
 # 16 named risks + 1 fallback. Env-specific pairs of the service research
 # (deploy-preview / deploy-prod, env-var-write-preview / env-var-write-prod)
 # are single entries with `acceptable_in_envs` and a `vector_overrides.prod`
-# block ; the runtime qualifies them per environment (`vercel[prod].deploy`).
-# The Vercel environment is the closed triad prod | preview | development and
-# lives in the call arguments (`target`), which the classifier turns into the
-# `env[<label>]` segment of the slice.
+# block. The Vercel environment is the closed triad prod | preview | development
+# and lives in the call arguments (`target`), which the classifier turns into
+# the `env[<label>]` segment of the slice. Since SDK 6 no gateway qualifies a
+# risk by it (the environment is a resource under the project, `actions.yaml`):
+# `acceptable_in_envs` stays as the record of the qualified ids stores hold
+# (`vercel[prod].deploy`), which `porting/qualifiers.yaml` converts, until the
+# 5.x members go.
 #
 # Rules the loader enforces : every id starts with `vercel.` ; every pattern
 # parses as a slice of this service ; the `vercel.uncategorized-*` fallback

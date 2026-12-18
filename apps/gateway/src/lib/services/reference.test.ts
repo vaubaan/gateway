@@ -110,7 +110,7 @@ describe('the rows of the shipped catalogs (decision tree, 2026-11-13)', () => {
     ['railway.deploy', 3, 'costly-to-undo'],
     ['ssh.exec-service-control', 2, undefined],
     ['stripe[live].read-catalog', 2, undefined],
-    ['vercel[preview].deploy', 2, undefined],
+    ['vercel.deploy', 2, undefined],
     ['vercel.fetch-deployment-url', 2, undefined],
     ['vercel.firewall-write', 2, undefined],
     ['vercel.firewall-rule-write', 2, undefined],

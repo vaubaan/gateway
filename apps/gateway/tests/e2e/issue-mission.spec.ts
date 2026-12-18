@@ -90,8 +90,12 @@ test('create a mission card by card on one page, then replace its key and stop i
     quotas: { 'github.read-code': 42 },
   });
   await sortSupabase(page, request);
+  // vercel is SDK 6: a label offers the actions of its type only (risk model §4.7). Its seeded
+  // projects name no type, so the label says it holds projects; a deploy lands on an
+  // environment, never on a project label.
   await setAccountLabels(request, await accountIdOf(page, 'Acme Vercel'), {
-    labels: { projects: { when: ['name *'], levels: { watch: 'careful', deploy: 'careful' } } },
+    level: 'project',
+    labels: { projects: { when: ['name *'], levels: { watch: 'careful' } } },
     account: { 'browse-team': 'careful' },
   });
 

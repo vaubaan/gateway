@@ -387,8 +387,18 @@ describe('missions: issue, rotate, revoke', () => {
     expect(
       result.preview.accounts[0]?.labels[0]?.rights.map((e) => [e.risk_id, e.gate]).sort(),
     ).toEqual([['github.read-code', 'auto']]);
-    // Vercel resources carry no label: the plugin derives the env from the call.
-    expect(result.mission.lines.some((e) => e.riskId === 'vercel[preview].deploy')).toBe(true);
+    // vercel is SDK 6: a label offers the actions of its type only (risk model §4.7), so the
+    // preview and the mission's lines are the same rights, and none is qualified by an
+    // environment any more (the environment is a resource under the project).
+    const vercelLines = result.mission.lines
+      .map((e) => e.riskId)
+      .filter((id) => id.startsWith('vercel'));
+    expect(
+      (result.preview.accounts[2]?.labels.flatMap((l) => l.rights) ?? [])
+        .map((e) => e.risk_id)
+        .sort(),
+    ).toEqual([...vercelLines].sort());
+    expect(vercelLines.some((id) => id.startsWith('vercel['))).toBe(false);
     expect(result.kit.agent_instructions).toContain('`acme/app`');
     expect(result.kit.agent_instructions).not.toContain('`acme/web`');
   });
@@ -537,12 +547,12 @@ describe('missions: issuance context', () => {
     await root.close();
   });
 
-  it('carries resources, labels and catalog; flags env-deriving plugins', async () => {
+  it('carries resources, labels and catalog; no seeded plugin derives the env from the call', async () => {
     const context = await root.missions.service.issuanceContext(seeded.ada);
     const byService = new Map(context.map((c) => [c.service, c]));
     expect([...byService.keys()].sort()).toEqual(['github', 'gmail', 'supabase', 'vercel']);
     expect(byService.get('gmail')).not.toHaveProperty('experimental');
-    expect(byService.get('vercel')?.label_on_call).toBe(true);
+    expect(byService.get('vercel')?.label_on_call).toBe(false);
     expect(byService.get('supabase')?.label_on_call).toBe(false);
     for (const account of context) {
       expect(account.risks.length).toBeGreaterThan(0);

@@ -1,0 +1,210 @@
+# Actions of the `vercel` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+# Lot 8: the team is the root, its projects under it, each project's three environments
+# under it (risk model §2.3); deploy and env-var-write sit on the environment. The catch-all
+# `vercel.uncategorized-write` drops (porting/action-ids.yaml).
+service: vercel
+
+actions:
+  - id: vercel.read-account
+    type: team
+    label: Read the team and its project list
+    reason: >-
+      The account's team and the mission's projects as the gateway holds them. Metadata
+      only.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 8, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: vercel.read-public
+    type: team
+    label: Look up the docs and domain prices
+    reason: >-
+      Vercel's public documentation and a domain's availability and price. The docs and
+      the registrar read no team data.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: vercel.read-project
+    type: project
+    label: Read project metadata
+    reason: >-
+      A project's settings, domains, deployments, build/runtime logs, env-var keys
+      (encrypted) and toolbar threads. Surface of attack is negligible : metadata only, no
+      plaintext secret leaks. This permission is the baseline that every other project
+      read assumes.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 200, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: vercel.read-deployment
+    type: project
+    label: Read deployments + build/runtime logs
+    reason: >-
+      Runtime logs can carry app data (PII if the app logs by accident, OWASP LLM01
+      surface via tokens injected into logs). Standard posture for a coding agent in debug
+      mode but still distinct from pure metadata read.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 150, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: vercel.read-env-var
+    type: project
+    label: Read env vars (encrypted values only)
+    reason: >-
+      Listing of env-var keys with values returned encrypted by Vercel. No direct secret
+      exfiltration possible. Discriminates from the plaintext variant which is the harder
+      write to repair.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: vercel.read-env-var-plaintext
+    type: project
+    label: 'Read env vars in plaintext (`decrypt=true`)'
+    reason: >-
+      `list_env_vars` with `decrypt=true` returns Stripe keys, DB URLs, JWT signing
+      secrets etc. in the clear. Equivalent to a full credentials compromise on the
+      project. Distinct risk class from the encrypted read.
+    facts:
+      { reversibility: reversible, blast: account, data: secret, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: vercel.fetch-deployment-url
+    type: project
+    label: HTTP fetch to a Vercel deployment URL
+    reason: >-
+      `web_fetch_vercel_url` makes an outbound HTTP request against a deployment URL. Logs
+      an access on the target side, may consume bandwidth. Not a major security risk but
+      worth a dedicated permission for audit-log granularity.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: public }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: vercel.mint-bypass-token
+    type: project
+    label: Mint a deployment-protection bypass token
+    reason: >-
+      Credential creation. The token bypasses SSO / Password Gate on a single deployment
+      URL with a short TTL. Exposing the URL out-of-band bypasses the project
+      deployment-protection.
+    facts:
+      { reversibility: reversible, blast: single, data: secret, cost: free, visibility: internal }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: vercel.deploy
+    type: environment
+    label: Trigger a deployment
+    reason: >-
+      Preview / development builds have no prod impact and are reversible. Production
+      deploys are public and costly to roll back (prod alias re-pointed, CDN cache
+      invalidated). One set of facts, production's: the environment's label keeps preview
+      apart, never the action.
+    facts: { reversibility: costly, blast: env, data: data, cost: moderate, visibility: public }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: vercel.env-var-write
+    type: environment
+    label: Write / update / delete env vars
+    reason: >-
+      Affects future builds on the targeted env. The stored value is a secret on the
+      Vercel side. On prod a bad value breaks the service at the next deploy ; an
+      attacker-injected value exfiltrates traffic or takes over the app. One set of facts,
+      production's: the environment's label keeps preview apart, never the action.
+    facts: { reversibility: costly, blast: env, data: secret, cost: moderate, visibility: internal }
+    default_limit: { limit: 8, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: vercel.env-var-fan-out
+    type: project
+    label: Write env var on every env in one call (prod included)
+    reason: >-
+      `upsert_env_var target=['production','preview','development']` (or target omitted =
+      all 3 by Vercel default), and `delete_env_var` (whose upstream API removes the var
+      from every env it lives in regardless of the Vaubaan hint), touch all 3 envs in a
+      single tool call. Treated as its own permission so the agent who only holds
+      `env-var-write` on preview does NOT silently escalate to prod.
+    facts: { reversibility: costly, blast: bulk, data: secret, cost: free, visibility: internal }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: vercel.project-settings-write
+    type: project
+    label: Update project settings (framework, build cmd, node version, root dir)
+    reason: >-
+      Modifies the build pipeline for *every* future deployment of all 3 envs. A bad
+      install / build command breaks preview AND prod at the next push. Posture-shift on
+      the CI chain.
+    facts:
+      { reversibility: costly, blast: account, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: vercel.firewall-read
+    type: project
+    label: Read firewall / WAF configuration
+    reason: >-
+      Exposes the full WAF posture of a project : custom rules, IP blocking entries,
+      managed rulesets, OWASP CRS settings, and the firewallEnabled toggle. Metadata-only
+      (no mutations), but reveals the security policy surface — an attacker who sees the
+      rules can craft bypasses.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: vercel.firewall-write
+    type: project
+    label: Toggle the project firewall on/off
+    reason: >-
+      Flipping the WAF off exposes the project to all unfiltered traffic. Flipping it on
+      may block legitimate visitors if rules are misconfigured. Posture-shift affecting
+      production traffic immediately.
+    facts: { reversibility: reversible, blast: env, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: vercel.firewall-rule-write
+    type: project
+    label: Create / update / remove a custom firewall rule
+    reason: >-
+      A bad rule can silently expose production to attacks (too permissive) or block
+      legitimate traffic (too restrictive). Each rule is project-scoped and applies to all
+      deployments. Posture-shift with public-facing impact on every request.
+    facts: { reversibility: reversible, blast: env, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: vercel.ip-rule-write
+    type: project
+    label: Add / remove an IP blocking rule
+    reason: >-
+      IP rules directly control which source IPs can reach the project. A wrong deny
+      blocks paying customers ; a wrong bypass lets an attacker in. Immediate
+      public-facing posture-shift.
+    facts: { reversibility: reversible, blast: env, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: vercel.domain-write
+    type: project
+    label: Attach / verify / detach a custom domain
+    reason: >-
+      External DNS coupling. Attach → public routing (can hijack traffic from a domain the
+      org controls). Detach → breaks the public service if the domain is prod. Verify is
+      idempotent but folded into the same risk for UX simplicity.
+    facts: { reversibility: costly, blast: account, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }

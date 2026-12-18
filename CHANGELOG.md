@@ -74,6 +74,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   record an action of its own. The actions keep their ids, the catch-all
   `cloudflare-dns.uncategorized-write` drops (its porting table). Its demo account and fifteen
   use cases size the default limits (handbook cloudflare-dns).
+- **Vercel (plugin 6.0.0) declares SDK 6.** The team is the root, listed first by discovery, its
+  projects under it and each project's production, preview and development under the project:
+  a deploy and an environment variable land on the environment, so production sits in its own
+  label. The actions keep their ids, the catch-all `vercel.uncategorized-write` drops (its
+  porting table), and the five toolbar thread tools, always refused, are left out of the tool
+  list. Its demo team and eleven use cases size the default limits (handbook vercel).
 
 ### Fixed
 

@@ -272,12 +272,12 @@ describe('1 · the model', () => {
     const model = words(section(html('stripe'), 'model'));
     expect(model).toContain("The mode is the service's own label of each item");
     expect(model).toContain('billing.mode');
+    // vercel is SDK 6: its environments are resources under each project, no service label.
     const vercel = modelOf(byId('vercel'));
-    expect(vercel.labelNotes.join(' ')).toContain('read from');
-    expect(words(section(html('vercel'), 'model'))).toContain(
+    expect(vercel.named).toEqual([]);
+    expect(words(section(html('vercel'), 'model'))).not.toContain(
       'The environment is read from each call',
     );
-    expect(vercel.named.find((n) => n.label === 'prod')?.words).toBe('the environment production');
   });
 
   it('words Gmail’s correspondent labels as the owner’s, and its unlabelled as anyone not labelled', () => {
@@ -427,10 +427,12 @@ describe('3 · the map', () => {
     expect(section(html('github'), 'map')).not.toContain('name="map-env"');
     expect(toggleLabelsOf(byId('github'))).toEqual([]);
     expect(toggleLabelsOf(byId('supabase'))).toEqual([]);
-    expect(toggleLabelsOf(byId('vercel'))).toEqual(['prod', 'development', 'preview']);
-    const page = section(html('vercel'), 'map');
+    // vercel is SDK 6: no service label, so no toggle; stripe's modes carry one.
+    expect(toggleLabelsOf(byId('vercel'))).toEqual([]);
+    expect(toggleLabelsOf(byId('stripe'))).toEqual(['live', 'test']);
+    const page = section(html('stripe'), 'map');
     expect(page).toContain('id="env-0" name="map-env" checked=""');
-    expect(words(page)).toContain('Environment prod development preview');
+    expect(words(page)).toContain('Mode live test');
     for (const plugin of plugins) {
       expect(toggleLabelsOf(plugin).length, plugin.id).toBeLessThanOrEqual(LABEL_TOGGLE_MAX);
       const toggled = section(html(plugin.id), 'map').includes('name="map-env"');
@@ -441,12 +443,14 @@ describe('3 · the map', () => {
   });
 
   it('takes a qualified permission’s vector per service label ; no shipped catalog refuses one', () => {
-    const vercel = byId('vercel');
-    const chips = mapOf(vercel).rows.flatMap((r) => r.cells.flat());
-    const deploy = chips.filter((c) => c.riskId === 'vercel.deploy');
-    expect(deploy.length).toBeGreaterThan(1);
+    const stripe = byId('stripe');
+    const chips = mapOf(stripe).rows.flatMap((r) => r.cells.flat());
+    const readCatalog = chips.filter((c) => c.riskId === 'stripe.read-catalog');
+    expect(readCatalog.length).toBeGreaterThan(0);
+    // stripe's modes share each risk's row (no vector override): one chip, no per-mode split.
+    expect(readCatalog.flatMap((c) => c.envs ?? [])).toEqual([]);
     for (const chip of chips) {
-      const risk = vercel.risks.find((r) => r.id === chip.riskId)!;
+      const risk = stripe.risks.find((r) => r.id === chip.riskId)!;
       for (const env of chip.envs ?? []) {
         const variant = risk.labelVariants.find((v) => v.label === env)!;
         expect(variant.row, `${chip.riskId}[${env}]`).toBe(chip.row);
@@ -468,10 +472,11 @@ describe('3 · the map', () => {
       expect.stringMatching(/^Trusting: /),
       expect.stringMatching(/^Autonomous: /),
     ]);
-    const vercel = mapOf(byId('vercel'));
-    expect(vercel.sums).toHaveLength(9);
-    expect(vercel.sums[0]!.text).toMatch(/^Careful on prod: /);
-    expect(vercel.notes.join(' ')).toContain('In another row on prod:');
+    // vercel is SDK 6: one sum per level; stripe sums each level per mode.
+    expect(mapOf(byId('vercel')).sums).toHaveLength(3);
+    const stripe = mapOf(byId('stripe'));
+    expect(stripe.sums).toHaveLength(6);
+    expect(stripe.sums[0]!.text).toMatch(/^Careful on live: /);
   });
 });
 

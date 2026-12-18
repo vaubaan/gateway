@@ -183,27 +183,29 @@ test('Vercel: one project or the team, the narrowest first; a project token name
   await expect(page.getByTestId('account-facts')).toContainText('acts as the site project');
   expect(await page.content()).not.toContain(token);
 
-  // Its labels open on no rule yet: the plugin's presets are offered there (Lot 6 step 5).
+  // vercel is SDK 6: its default rules are written at connection, no rights yet. The project
+  // in projects, its production in protected, its preview and development in work.
   const editor = page.getByTestId('sorting-editor');
-  await expect(editor).toContainText('No rule yet');
-  await expect(editor.getByTestId('rule')).toHaveCount(0);
+  await expect(editor).not.toContainText('No rule yet');
+  await expect(editor.getByTestId('rule')).toHaveCount(3);
+  await expect(editor).toContainText('grants nothing yet');
   // The built-in root label ("team" on Vercel) decides only the calls that name no project:
-  // browsing the team, looking up docs and domain prices (vercel 5.0.0). A deploy always names
-  // a project, so root offers no deploy (production apart from preview is set on a project's
-  // label: `rights.test.ts`).
+  // browsing the team, looking up docs and domain prices. A deploy lands on an environment of
+  // a project (vercel 6.0.0), so root offers no deploy.
   const rights = editor.getByTestId('label-rights-root');
   await rights.getByTestId('rights-toggle').click();
   await rights.getByTestId('set-all-trusting').click();
-  // Its rows are root's two groups, and nothing of a project's.
+  // Its rows are the team's two actions (SDK 6 lists actions, one row each), and nothing of a
+  // project's.
   const groups = rights.locator('[data-testid^="rights-group-"]');
   await expect(groups).toHaveCount(2);
   expect(
     await groups.evaluateAll((nodes) => nodes.map((n) => n.getAttribute('data-testid'))),
-  ).toEqual(['rights-group-browse-team', 'rights-group-look-up']);
-  const browse = rights.getByTestId('rights-group-browse-team');
+  ).toEqual(['rights-group-vercel.read-account', 'rights-group-vercel.read-public']);
+  const browse = rights.getByTestId('rights-group-vercel.read-account');
   await browse.getByTestId('group-toggle').click();
   await expect(browse.getByTestId('right-line').first()).toBeVisible();
-  await expect(rights.getByTestId('rights-group-deploy')).toHaveCount(0);
+  await expect(rights.getByTestId('rights-group-vercel.deploy')).toHaveCount(0);
   await expect(rights.locator('[data-risk$=".deploy"]')).toHaveCount(0);
 
   const log = await upstreamLog(request);

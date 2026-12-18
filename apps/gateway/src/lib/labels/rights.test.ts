@@ -1,5 +1,6 @@
-import { readsLabelsOnPath } from '@vaubaan/plugin-sdk';
+import { readsLabelsOnPath, type PathsDeclaration } from '@vaubaan/plugin-sdk';
 import { vercelPlugin } from '@vaubaan/plugin-vercel';
+import type { RiskCatalog } from '@vaubaan/shared';
 import { describe, expect, it } from 'vitest';
 
 import { enumerateCatalog } from '@/lib/missions/catalog-view';
@@ -19,10 +20,43 @@ import {
   withRight,
 } from './rights';
 
+/**
+ * vercel's catalog as 5.x qualified it by environment (SDK 6 refuses service labels, so the
+ * plugin no longer does): its two environment risks and the three labels on the path. A 5.x
+ * plugin that qualifies its risks (stripe) still goes through these lines.
+ */
+const PROD_DEPLOY = { reversibility: 'costly', blast: 'env', visibility: 'public' } as const;
+type CatalogRisk = RiskCatalog['risks'][number];
+const QUALIFIED_BY_ENV: Readonly<Record<string, Pick<CatalogRisk, 'vector_overrides'>>> = {
+  'vercel.deploy': { vector_overrides: { prod: PROD_DEPLOY } },
+  'vercel.env-var-write': { vector_overrides: { prod: { reversibility: 'costly' } } },
+};
+const qualifiedCatalog: RiskCatalog = {
+  ...vercelPlugin.catalog,
+  risks: vercelPlugin.catalog.risks.map((risk) =>
+    QUALIFIED_BY_ENV[risk.id] === undefined
+      ? risk
+      : {
+          ...risk,
+          acceptable_in_envs: ['preview', 'development', 'prod'],
+          ...QUALIFIED_BY_ENV[risk.id],
+        },
+  ),
+};
+const qualifiedPaths: PathsDeclaration = {
+  ...vercelPlugin.paths,
+  serviceLabels: (['prod', 'preview', 'development'] as const).map((name) => ({
+    name,
+    level: 'env',
+    readFrom: 'path' as const,
+    effect: `The ${name} environment.`,
+  })),
+};
+
 const VERCEL: SortingCatalogView = {
-  risks: enumerateCatalog(vercelPlugin.catalog),
-  macro_actions: macroActionsOf(vercelPlugin.catalog),
-  label_on_call: readsLabelsOnPath(vercelPlugin.paths),
+  risks: enumerateCatalog(qualifiedCatalog),
+  macro_actions: macroActionsOf(qualifiedCatalog),
+  label_on_call: readsLabelsOnPath(qualifiedPaths),
 };
 
 const deployLines = (rights: Parameters<typeof linesByAction>[0], label: string) =>
