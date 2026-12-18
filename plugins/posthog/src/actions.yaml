@@ -1,0 +1,58 @@
+# Actions of the `posthog` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+service: posthog
+
+actions:
+  - id: posthog.read-analytics
+    type: project
+    label: Read dashboards, insights, flags, experiments and errors
+    reason: >-
+      Aggregates and definitions of the project come back to the agent; an error issue may
+      quote what a user typed. Nothing changes at PostHog.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 150, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: posthog.read-events
+    type: project
+    label: "Query the project's events in SQL"
+    reason: >-
+      A SQL query reads any row of the project's raw tables, persons and their properties
+      (emails, names, IP addresses) included, and draws on the key's hourly query budget.
+    facts: { reversibility: reversible, blast: env, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 25, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: posthog.analysis-write
+    type: project
+    label: Save an insight, a dashboard or an annotation
+    reason: >-
+      The team sees what the agent saved in the project; the product's users never do.
+      Each can be edited or deleted in PostHog.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 12, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: posthog.flag-write
+    type: project
+    label: Create, change, enable or disable a feature flag
+    reason: >-
+      What the product's users get changes at once, for everyone the release conditions
+      reach; turning the flag back does not undo what they saw.
+    facts: { reversibility: costly, blast: env, data: data, cost: free, visibility: public }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: posthog.flag-delete
+    type: project
+    label: Delete a feature flag
+    reason: >-
+      Code that still reads the flag gets nothing from then on. PostHog keeps it deleted
+      softly, so it can be restored in PostHog.
+    facts: { reversibility: costly, blast: env, data: data, cost: free, visibility: public }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }

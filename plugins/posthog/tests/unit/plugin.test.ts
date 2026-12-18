@@ -356,7 +356,14 @@ describe('executePosthog with mockFetch', () => {
       { url: `${US}/api/organizations/${org2}/projects/?limit=100`, status: 403, body: {} },
     ]);
     expect(await posthogPlugin.discoverResources(ctx(fetch))).toEqual([
-      { service: SERVICE_ID, ref: '12345', displayName: 'Acme web' },
+      { service: SERVICE_ID, ref: 'account', type: 'account', displayName: 'PostHog account' },
+      {
+        service: SERVICE_ID,
+        ref: '12345',
+        type: 'project',
+        parent: 'account',
+        displayName: 'Acme web',
+      },
     ]);
   });
 
@@ -373,8 +380,21 @@ describe('executePosthog with mockFetch', () => {
       },
     ]);
     expect(await posthogPlugin.discoverResources(ctx(fetch))).toEqual([
-      { service: SERVICE_ID, ref: '12345', displayName: 'Acme web' },
-      { service: SERVICE_ID, ref: '67890', displayName: '67890' },
+      { service: SERVICE_ID, ref: 'account', type: 'account', displayName: 'PostHog account' },
+      {
+        service: SERVICE_ID,
+        ref: '12345',
+        type: 'project',
+        parent: 'account',
+        displayName: 'Acme web',
+      },
+      {
+        service: SERVICE_ID,
+        ref: '67890',
+        type: 'project',
+        parent: 'account',
+        displayName: '67890',
+      },
     ]);
     expect(fetch.calls.some((c) => c.url.includes('/organizations/'))).toBe(false);
   });

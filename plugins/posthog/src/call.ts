@@ -96,7 +96,10 @@ export function resolveProject(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): { readonly ref: string } | Denied {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
+  // A project, never the account's root resource (SDK 6 discovery lists it first).
+  const own = resources.filter(
+    (r) => r.service === SERVICE_ID && (r.type ?? 'project') === 'project',
+  );
   if (args.project !== undefined) {
     const ref = numericId(args.project);
     if (ref === null) return { denied: 'project: expected the numeric id of a PostHog project' };

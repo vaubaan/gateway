@@ -28,6 +28,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   type; seven actions with the 5.x ids, a delete still carrying the write it ends; demo data and
   eight use cases size the default limits (handbook mux). The fallback
   `mux.uncategorized-write` drops (`porting/action-ids.yaml`).
+- **PostHog plugin 2.0.0: the SDK 6 declaration.** The account is the root, listed by discovery
+  as `account`; its projects are under it and carry every part. Five actions with the 5.x ids, a
+  flag delete still carrying the flag write; demo data and nine use cases size the default limits
+  (handbook posthog). The fallback `posthog.uncategorized-write` drops.
 
 ## [2.0.0-alpha.52] - 2026-12-18
 
