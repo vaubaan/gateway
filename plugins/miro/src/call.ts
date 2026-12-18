@@ -27,6 +27,7 @@ import {
   BOARD_ARGUMENT,
   ITEM_ARGUMENT,
   LOCATOR,
+  BOARD_TYPE,
   SERVICE_ID,
   TOOL,
   TOOL_PREFIX,
@@ -78,10 +79,16 @@ export const NO_MIRO_BOARD = 'no Miro board in this mission';
 
 /** The mission's Miro boards, in mission order. */
 function boardsOf(resources: readonly Resource[]): Resource[] {
-  return resources.filter((r) => r.service === SERVICE_ID);
+  // The team, the root discovery lists beside the boards (SDK 6), is no board.
+  return resources.filter(
+    (r) => r.service === SERVICE_ID && (r.type === undefined || r.type === BOARD_TYPE),
+  );
 }
 
-/** The board a `board` argument names, when it is one of the mission's ; the refusal otherwise. */
+/**
+ * The board a `board` argument names, when it is one of those given (the account's known ones
+ * for `parts`, the mission's for `execute`); the refusal otherwise, which names no board.
+ */
 export function resolveBoard(
   value: unknown,
   resources: readonly Resource[],
@@ -94,7 +101,7 @@ export function resolveBoard(
   }
   if (!boardsOf(resources).some((r) => r.ref === ref)) {
     return {
-      denied: `${BOARD_ARGUMENT}: board '${ref}' is not a board of this mission. A board lands where the account's rules place it, one this mission creates included, and the mission reaches it when it picks that label; ask for the label it is in otherwise.`,
+      denied: `${BOARD_ARGUMENT}: '${ref}' is not a known Miro board; name one with ${BOARD_ARGUMENT}. ${TOOL.listBoards} lists the ones you can name.`,
     };
   }
   return { board: ref };

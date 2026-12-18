@@ -3,7 +3,8 @@ title: Miro plugin
 tracks:
   - plugins/miro/src/
   - plugins/miro/scripts/
-last_reviewed: 2026-12-16
+  - plugins/miro/porting/
+last_reviewed: 2026-12-18
 ---
 
 # Miro plugin — handbook
@@ -14,6 +15,8 @@ the gateway registers itself
 ([oauth-client-registered-by-the-gateway](../../decisions/oauth-client-registered-by-the-gateway.md)).
 One resource per board; no service label. Rules common to every plugin:
 [services README](README.md).
+
+> The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in [SDK 6: tree, use cases and default limits](#sdk-6-tree-use-cases-and-default-limits).
 
 <!-- resource-tree:begin -->
 
@@ -81,6 +84,65 @@ team  · root, the account itself
   list naming boards would be decided on their labels. Upload-URL tools and telemetry arguments are never offered.
 - `connector`, `tag`, `tag-link` have no tool but stay: catalog patterns name them.
 
+## SDK 6: tree, use cases and default limits
+
+- **Tree** ([`src/resource-types.ts`](../../../plugins/miro/src/resource-types.ts)): the team
+  chosen at consent is the root, its boards under it. Discovery lists the team first: its ref is
+  the `team_id` of `user_who_am_i` (a tool of Miro's MCP server no agent is given), its name the
+  first `team_name` `board_search_boards` gives a board, else `Miro team <id>`. An answer without a
+  team id of the grammar (digits) stops discovery: no root is invented. Each board follows with
+  `parent` = the team id; a board's ref is the one of 5.x, and a board `createdMiroResources`
+  reads has no parent (the answer does not name the team; the host has it from `creates`).
+  `boardsOf` reads boards only, so the team is never taken for one. Items, frames and comments
+  are no type: nobody sorts them by hand. Not the REST API: `GET /v1/oauth-token` and
+  `GET /v2/boards` also name the team, but the token is issued by the MCP server's own
+  authorization server for the MCP server (RFC 8707 audience), and the plugin reaches nothing
+  else. ⚠ `user_who_am_i` is read from its captured schema; its live answer was not checked.
+- **Split** ([`src/parts.ts`](../../../plugins/miro/src/parts.ts), read by `readMiroCall`):
+  `list_boards`, the two format guides and `board_create` are parts on the root
+  (`rootResourceOf`; declined when discovery did not list it); `board_create` also returns
+  `creates: { type: board, parent: team, name }`, the name read from the same arguments, so the
+  rules place the new board before it exists. Every other call has its parts on the board it
+  names. The 5.x layers are kept on purpose: a bulk creation is also `content-write`, an update
+  of the canvas is also `item-delete` and `frame-delete` (what the new drawing no longer holds is
+  deleted). A label that held one without `content-write` could not use it under 5.x.
+- **Porting table** ([`porting/action-ids.yaml`](../../../plugins/miro/porting/action-ids.yaml)):
+  every action keeps its id; the fallback `miro.uncategorized-write` falls (`tombe`).
+- **Use cases** ([`src/demo.ts`](../../../plugins/miro/src/demo.ts), replayed by
+  `tests/unit/sdk6.test.ts`), on a heavy workshop day: sketch a flow and adjust it (15 runs),
+  sort a retro's sticky notes into a table (4), answer comments (12), mock up a screen (3),
+  open a workshop board and share it (2), record a walkthrough (1).
+- **The rule of the margin** (lot 8, from risk model §4.6): default limit = the busy day of
+  the use cases × 2 (row 1), × 1.5 (row 2), × 1.25 (row 3), × 1 (row 4), rounded up in
+  1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300,
+  400, 500… The busy day is a heavy working day, not an average one, and every action is
+  reached by a use case. Templates then multiply by ×1, ×3, ×10 (Careful, Trusting,
+  Autonomous). The rate ceiling is the service's speed and does not follow this rule.
+
+| Action                                                        | Row | Busy day | ×    | Default limit | Rate ceiling  |
+| ------------------------------------------------------------- | --- | -------- | ---- | ------------- | ------------- |
+| List the boards of the mission (`miro.read-boards`)           | 1   | 15       | 2    | 30 per day    | 10 per minute |
+| Read what is on a board (`miro.read-board-content`)           | 2   | 77       | 1.5  | 120 per day   | 60 per minute |
+| Read Miro's format guides (`miro.read-format-guide`)          | 1   | 18       | 2    | 40 per day    | 20 per minute |
+| Read a board's details (`miro.read-board-details`)            | 1   | 2        | 2    | 4 per day     | 20 per minute |
+| See who can open a board (`miro.read-board-access`)           | 2   | 2        | 1.5  | 3 per day     | 10 per minute |
+| Add and edit content on a board (`miro.content-write`)        | 1   | 84       | 2    | 200 per day   | 30 per minute |
+| Add many items in one call (`miro.bulk-create`)               | 3   | 18       | 1.25 | 25 per day    | 5 per minute  |
+| Delete items (`miro.item-delete`)                             | 3   | 15       | 1.25 | 20 per day    | 20 per minute |
+| Delete frames (`miro.frame-delete`)                           | 4   | 15       | 1    | 15 per day    | 5 per minute  |
+| Create a board (`miro.board-create`)                          | 3   | 2        | 1.25 | 3 per day     | 2 per minute  |
+| Rename a board (`miro.board-details-write`)                   | 1   | 2        | 2    | 4 per day     | 5 per minute  |
+| Share a board, or change who can open it (`miro.board-share`) | 4   | 4        | 1    | 4 per day     | 2 per minute  |
+| Record a narrated walkthrough (`miro.boardcast-create`)       | 3   | 1        | 1.25 | 2 per day     | 2 per minute  |
+
+- **Why these margins.** Listing, the format guides, drawing and renaming are row 1: twice the
+  day. Board content and who can open a board are row 2 (people's names and what they wrote).
+  A bulk creation, an item deletion, a new board and a walkthrough are row 3, close to the day.
+  A frame deletion (a whole section of the board, no restore) and a share (what was read cannot
+  be taken back) are row 4: the day itself. The 5.x quotas (5000 content reads a day) were never
+  sized from a day of work; the Trusting and Autonomous templates give three and ten times the
+  limits.
+
 ## Traps
 
 - Why not REST: every REST token belongs to a Miro app, and in an approved-apps-only Enterprise org
@@ -116,6 +178,7 @@ team  · root, the account itself
 
 - A board refused although it exists → it is in a label the mission does not pick, in "no label",
   or not discovered yet (created in Miro itself: hourly discovery, or "check now"). A board lands
-  where the account's rules place it, one the mission created included; the agent asks for its
-  label (the refusal says so).
+  where the account's rules place it, one the mission created included. "is not a known Miro
+  board" (from `parts`, which reads the account's boards) means not discovered; a board in a label
+  the mission does not pick is refused by the gateway, which raises the label ask.
 - `miro_url` refused → send `board` (ref or board URL) instead.

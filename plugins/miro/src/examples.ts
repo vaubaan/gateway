@@ -7,7 +7,7 @@
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { BOARD_TYPE, SERVICE_ID, TEAM_TYPE, TOOL } from './identity.ts';
 
 /** Miro's documented example board id, and its ref. */
 export const BOARD_ID = 'uXjVOD6LSME=';
@@ -17,23 +17,41 @@ export const OTHER_BOARD = 'o9J_kzlUDmo~';
 export const ITEM = '3458764517517819000';
 export const COMMENT = '3458764517517819777';
 
+/** A team id, the root's ref (SDK 6). */
+export const TEAM = '3458764500000000001';
+
+/** The team, the root discovery lists (SDK 6). */
+export const EXAMPLE_TEAM: Resource = {
+  service: SERVICE_ID,
+  ref: TEAM,
+  type: TEAM_TYPE,
+  displayName: 'Design team',
+};
+
 /** The board the samples run on unless they name others. */
 export const EXAMPLE_BOARD: Resource = {
   service: SERVICE_ID,
   ref: BOARD,
+  type: BOARD_TYPE,
+  parent: TEAM,
   displayName: 'Workshop',
   metadata: { url: BOARD_URL },
 };
 export const EXAMPLE_OTHER_BOARD: Resource = {
   service: SERVICE_ID,
   ref: OTHER_BOARD,
+  type: BOARD_TYPE,
+  parent: TEAM,
   displayName: 'Retro',
 };
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>';
 
-export const miroExamples: ToolSamples = samplesOn([EXAMPLE_BOARD], {
-  [TOOL.listBoards]: [{ args: {} }, { args: {}, resources: [EXAMPLE_BOARD, EXAMPLE_OTHER_BOARD] }],
+export const miroExamples: ToolSamples = samplesOn([EXAMPLE_TEAM, EXAMPLE_BOARD], {
+  [TOOL.listBoards]: [
+    { args: {} },
+    { args: {}, resources: [EXAMPLE_TEAM, EXAMPLE_BOARD, EXAMPLE_OTHER_BOARD] },
+  ],
   [TOOL.boardCreate]: [{ args: { name: 'Retro 2026-11', description: 'Sprint retro' } }],
   [TOOL.canvasSearch]: [
     { args: { board: BOARD, result_mode: 'matches', patterns: ['pricing'] } },

@@ -24,6 +24,7 @@ describe('miro createdResources', () => {
       {
         service: 'miro',
         ref: 'uXjVEVgYKSE~',
+        type: 'board',
         displayName: 'Vaubaan test board (delete me)',
         metadata: { url: 'https://miro.com/app/board/uXjVEVgYKSE=/' },
       },
@@ -62,6 +63,7 @@ describe('miro createdResources', () => {
       {
         service: 'miro',
         ref: 'o9J_kzlUDmo~',
+        type: 'board',
         displayName: 'Plan',
         metadata: { url: 'https://miro.com/app/board/o9J_kzlUDmo=/' },
       },

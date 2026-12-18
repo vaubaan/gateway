@@ -144,7 +144,9 @@ describe('slices, tool by tool', () => {
         subject_type: 'user',
         role: 'viewer',
       }),
-    ).toMatch(/not a board of this mission/);
+    ).toMatch(
+      /is not a known Miro board; name one with board\. miro__list_boards lists the ones you can name\./,
+    );
   });
 
   test('a new board and the format guides name no board', () => {
@@ -215,7 +217,7 @@ describe('refusals', () => {
 
   test('a board outside the mission, or not a board at all', () => {
     expect(denial(TOOL.canvasSearch, { board: OTHER_BOARD })).toMatch(
-      /not a board of this mission/,
+      /is not a known Miro board; name one with board\. miro__list_boards lists the ones you can name\./,
     );
     expect(denial(TOOL.canvasSearch, {})).toMatch(/expected a board ref/);
     for (const hostile of [

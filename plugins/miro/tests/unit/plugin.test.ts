@@ -66,7 +66,7 @@ describe('miro plugin — structural kit', () => {
   test('the tools are the TOOL table, in order', () => {
     expect(miroPlugin.tools.map((t) => t.name)).toEqual(Object.values(TOOL));
     expect(miroPlugin.tools).toHaveLength(28);
-    expect(miroPlugin.resourceCreatingTools).toEqual([TOOL.boardCreate]);
+    expect(miroPlugin.creatingTools).toEqual([TOOL.boardCreate]);
   });
 
   test('no environment anywhere : no service label, no env-scoped risk', () => {
