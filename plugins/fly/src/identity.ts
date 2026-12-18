@@ -79,3 +79,13 @@ export const TOOL = {
 
   getLogs: `${prefix}get_logs`,
 } as const;
+
+/** SDK 6 resource types: the organization, the root, and its apps. */
+export const ORGANIZATION_TYPE = 'organization';
+export const APP_TYPE = 'app';
+
+/**
+ * The ref of the root: a constant, the organization's slug its name. The slug itself would be
+ * read by 5.x as an app wherever a slice names `org[<slug>]`; the constant goes with 5.x.
+ */
+export const ORGANIZATION_REF = 'organization';

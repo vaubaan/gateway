@@ -96,7 +96,7 @@ describe('fly plugin — structural kit', () => {
     // An app is what discovery lists : after fly__create_app the host runs
     // discovery again (ADR created-resources-join-the-mission). A machine, a
     // volume or a certificate lives inside an app and creates no resource.
-    expect(flyPlugin.resourceCreatingTools).toEqual([TOOL.createApp]);
+    expect(flyPlugin.creatingTools).toEqual([TOOL.createApp]);
     expect(flyPlugin.tools.map((t) => t.name)).toContain(TOOL.createApp);
   });
 });

@@ -64,6 +64,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   a variable write or a read of the logs lands on the environment it names. The actions keep
   their ids, the catch-all `railway.uncategorized-write` drops (its porting table). Its demo
   account and eleven use cases size the default limits (handbook railway).
+- **Fly.io (plugin 2.0.0) declares SDK 6.** The organization is the root, listed first by
+  discovery, its apps under it; machines, volumes, secrets, addresses and certificates stay
+  actions on the app. The actions keep their ids, the catch-all `fly.uncategorized-write` drops
+  (its porting table). Its demo organization and eighteen use cases size the default limits
+  (handbook fly).
 
 ### Fixed
 

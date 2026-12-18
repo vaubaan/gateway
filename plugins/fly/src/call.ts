@@ -26,7 +26,7 @@ import {
   slug,
   volumeName,
 } from './identifiers.ts';
-import { ORG_SLUG_FIELD, SERVICE_ID, TOOL } from './identity.ts';
+import { ORG_SLUG_FIELD, ORGANIZATION_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { imagePrefixesOfAccount } from './settings.ts';
 import { flyTools } from './tools.ts';
 
@@ -121,9 +121,9 @@ const IP_TYPES = ['v4', 'v6', 'shared_v4', 'private_v6'] as const;
 
 const deny = (denied: string): Denial => ({ denied });
 
-/** The mission's Fly apps. */
+/** The mission's Fly apps: the organization, the SDK 6 root, is none. */
 function ownApps(resources: readonly Resource[]): Resource[] {
-  return resources.filter((r) => r.service === SERVICE_ID);
+  return resources.filter((r) => r.service === SERVICE_ID && r.type !== ORGANIZATION_TYPE);
 }
 
 /**

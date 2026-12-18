@@ -5,7 +5,7 @@ tracks:
   - plugins/fly/README.md
   - apps/gateway/src/server/config/self-resources.ts
   - apps/gateway/src/server/requests/masked-arguments.ts
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-18
 ---
 
 # Fly.io plugin — handbook
@@ -58,6 +58,8 @@ organization  · root, the account itself
 
 <!-- resource-tree:end -->
 
+This tree is still the 5.x one, read from `src/paths.ts` and `src/risk-catalog.yaml`: the generator regenerates it from `resourceTypes` when 5.x is removed (lot 7, step 10). Until then the SDK 6 tree is in [SDK 6: parts, use cases and default limits](#sdk-6-parts-use-cases-and-default-limits).
+
 ## Start here
 
 - [`src/call.ts`](../../../plugins/fly/src/call.ts) — `readFlyCall`, shared by classify and
@@ -66,6 +68,84 @@ organization  · root, the account itself
 - [`src/execute.ts`](../../../plugins/fly/src/execute.ts) — requests, app identity, snapshot,
   lease, secret redaction, discovery.
 - [`src/created.ts`](../../../plugins/fly/src/created.ts) — the app `create_app` made.
+
+## SDK 6: parts, use cases and default limits
+
+The plugin declares SDK 6 beside its 5.x classifier, which goes when 5.x is removed
+([porting guide](../plugin-sdk-6-porting.md)). The tree: **`organization`**, the root, listed
+first by discovery with the constant ref `organization` and the account's org slug as its name
+(the slug as a ref would be read by 5.x as an app wherever a slice names `org[<slug>]`); and
+**`app`** under it. Machines, volumes, secrets, addresses and certificates are actions on the
+app, not resources: Fly makes and destroys machines on every deploy, so no label could keep
+them. Every app starts in `apps`, with no rights. `ownApps` (in `call.ts`) leaves the root out,
+so a call naming `app: organization` is refused like any app outside the mission.
+
+[`src/parts.ts`](../../../plugins/fly/src/parts.ts) first runs `readFlyCall` (the reader
+`execute` sends from, the image checked against the account's allowed prefixes) and declines what
+it refuses with the same sentence. The organization's tools are one part on the root, a new app
+naming itself (`creates`); every other call is parts on its app, one per thing it does, as the
+5.x slices were (checked sample by sample against the 5.x classifier). The actions keep their
+5.x ids; the catch-all `fly.uncategorized-write` drops (`porting/action-ids.yaml`).
+
+Use cases ([`src/demo.ts`](../../../plugins/fly/src/demo.ts), the invented Nordwind
+organization), one agent operating a Vaubaan gateway app on a heavy working day; its image is
+under the default allowed prefix, so no account setting is needed:
+
+| Use case                                                        | Calls per run                                          | Runs |
+| --------------------------------------------------------------- | ------------------------------------------------------ | ---- |
+| Check the health of the gateway                                 | get app, list machines, get machine                    | 8    |
+| Read the logs of the gateway to find an error                   | get logs                                               | 6    |
+| Deploy a new version after a snapshot                           | create snapshot, deploy image, wait machine            | 2    |
+| Restart a stuck machine and read its events                     | restart machine, list machine events                   | 2    |
+| Rotate a secret                                                 | list secrets, set secrets                              | 1    |
+| Remove a secret no version reads any more                       | unset secret                                           | 1    |
+| Give a machine more memory                                      | scale machine                                          | 1    |
+| Add a machine in a second region                                | create machine                                         | 1    |
+| Change the configuration of a machine                           | update machine                                         | 1    |
+| Run a command in a machine to check its data                    | exec machine                                           | 2    |
+| Read the volume and grow it                                     | get volume, extend volume                              | 1    |
+| Restore a volume from a snapshot, snapshots kept two weeks      | list snapshots, create volume (snapshot, retention)    | 1    |
+| Keep the snapshots of a volume longer                           | update volume                                          | 1    |
+| Give the gateway an address and a certificate for its domain    | allocate IP, list IPs, request, check, get certificate | 1    |
+| Stop a machine and destroy it                                   | stop machine, destroy machine                          | 1    |
+| Remove the certificate of an old domain and release its address | remove certificate, release IP                         | 1    |
+| Create a preview app                                            | list regions, create app, list apps                    | 1    |
+| Tear down an app: its volumes, then the app                     | list volumes, destroy volume, destroy app              | 1    |
+
+**The rule of the default limits** (common to lot 8, from the risk model
+[§4.6](../../spec/gateway-risk-model.md#46-rows-templates-and-default-limits)): the busy day of
+the use cases (calls with a part of the action), times ×2 in row 1, ×1.5 in row 2, ×1.25 in
+row 3, ×1 in row 4, rounded up to the next number of 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25,
+30, 40, 50, 60, 80, 100, … The templates then multiply it by ×1, ×3 and ×10 (Careful,
+Trusting, Autonomous). The rate ceilings are Fly's speed, unchanged.
+
+| Action                   | Row | Busy day | Headroom | Default limit |
+| ------------------------ | --- | -------- | -------- | ------------- |
+| `read-org`               | 2   | 2        | ×1.5     | 3 per day     |
+| `read-app`               | 1   | 8        | ×2       | 20 per day    |
+| `read-runtime`           | 1   | 25       | ×2       | 50 per day    |
+| `read-secret-names`      | 1   | 1        | ×2       | 2 per day     |
+| `read-logs`              | 2   | 6        | ×1.5     | 10 per day    |
+| `app-create`             | 2   | 1        | ×1.5     | 2 per day     |
+| `app-destroy`            | 4   | 1        | ×1       | 1 per day     |
+| `machine-create`         | 2   | 1        | ×1.5     | 2 per day     |
+| `machine-config-write`   | 3   | 2        | ×1.25    | 3 per day     |
+| `deploy`                 | 2   | 4        | ×1.5     | 6 per day     |
+| `scale`                  | 3   | 2        | ×1.25    | 3 per day     |
+| `machine-power`          | 2   | 3        | ×1.5     | 5 per day     |
+| `machine-destroy`        | 3   | 1        | ×1.25    | 2 per day     |
+| `machine-exec`           | 4   | 2        | ×1       | 2 per day     |
+| `volume-create`          | 2   | 1        | ×1.5     | 2 per day     |
+| `volume-restore`         | 3   | 1        | ×1.25    | 2 per day     |
+| `volume-extend`          | 4   | 1        | ×1       | 1 per day     |
+| `volume-backup-settings` | 2   | 2        | ×1.5     | 3 per day     |
+| `volume-snapshot`        | 2   | 2        | ×1.5     | 3 per day     |
+| `volume-destroy`         | 4   | 1        | ×1       | 1 per day     |
+| `secret-write`           | 3   | 2        | ×1.25    | 3 per day     |
+| `ip-write`               | 2   | 1        | ×1.5     | 2 per day     |
+| `ip-release`             | 4   | 1        | ×1       | 1 per day     |
+| `certificate-write`      | 2   | 2        | ×1.5     | 3 per day     |
+| `certificate-remove`     | 3   | 1        | ×1.25    | 2 per day     |
 
 ## Invariants
 

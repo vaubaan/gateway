@@ -38,7 +38,7 @@ import {
 
 import { META, isDenial, readFlyCall, type FlyCall } from './call.ts';
 import { appName, configImageRefusal, imageRefusal, pathIdent } from './identifiers.ts';
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { APP_TYPE, ORGANIZATION_REF, ORGANIZATION_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { imagePrefixesOfAccount } from './settings.ts';
 import { FLY_API_BASE, FLY_LOGS_BASE, authorizationOf, orgSlugOf } from './token.ts';
 
@@ -565,16 +565,28 @@ export async function discoverFlyResources(ctx: AccountContext): Promise<readonl
   );
   if (foreign)
     throw new Error(`${SERVICE_ID}: app '${foreign.name}' is not in the organization '${org}'`);
-  return apps.map((app) => ({
+  // SDK 6: the organization, the root, first; each app under it.
+  const root: Resource = {
     service: SERVICE_ID,
-    ref: app.name,
-    displayName: app.name,
-    metadata: {
-      [META.appId]: app.id,
-      [META.orgSlug]: org,
-      [META.network]: app.network ?? '',
-    },
-  }));
+    ref: ORGANIZATION_REF,
+    displayName: org,
+    type: ORGANIZATION_TYPE,
+  };
+  return [
+    root,
+    ...apps.map((app) => ({
+      service: SERVICE_ID,
+      ref: app.name,
+      displayName: app.name,
+      type: APP_TYPE,
+      parent: ORGANIZATION_REF,
+      metadata: {
+        [META.appId]: app.id,
+        [META.orgSlug]: org,
+        [META.network]: app.network ?? '',
+      },
+    })),
+  ];
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

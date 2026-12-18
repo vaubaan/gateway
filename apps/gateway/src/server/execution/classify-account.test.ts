@@ -1,17 +1,17 @@
 /**
- * The classifier sees the account's public form fields (see
- * docs/handbook/plugin-sdk.md): a refused `fly__create_app` in a
- * mission with no Fly app cites `fly.org[<the account's org>].app.W`, not
- * `fly.org[*]` (dogfood, 2026-10-16). Both stages hand the same view; nothing
- * but the visible fields reaches the plugin.
+ * The plugin sees the account's public form fields and its settings (see
+ * docs/handbook/plugin-sdk.md), and nothing else: the 5.x classifier and the SDK 6 split
+ * are handed the same view. fly is an SDK 6 plugin: a refused `fly__create_app` in a mission
+ * that holds no root is one part on the account's root, the constant `account` when the
+ * account lists none, whatever its fields.
  */
 import type { CallRequest, MissionAccount, MissionContext } from '@vaubaan/gateway-core';
 import flyPlugin from '@vaubaan/plugin-fly';
-import { createRegistry, serializeSlice } from '@vaubaan/plugin-sdk';
+import { ACCOUNT_ROOT_REF, createRegistry } from '@vaubaan/plugin-sdk';
 import { describe, expect, it } from 'vitest';
 
 import { accountPublicFields } from '../accounts/mapping';
-import { classifyAccountOf, createResourceStage } from './resource-stage';
+import { classifyAccountOf, createResourceStage, partsAccountOf } from './resource-stage';
 import { createRiskStage } from './risk-stage';
 
 const registry = createRegistry([flyPlugin]);
@@ -53,7 +53,7 @@ const createApp: CallRequest = {
   client: { ip: null },
 } as unknown as CallRequest;
 
-async function citedSlices(conn: MissionAccount): Promise<string[]> {
+async function refusal(conn: MissionAccount): Promise<{ code: string; parts: string[] }> {
   const ctx = context(conn);
   const resolved = await createResourceStage({
     registry,
@@ -62,19 +62,27 @@ async function citedSlices(conn: MissionAccount): Promise<string[]> {
   if (!resolved.ok) throw new Error('resource stage refused');
   const verdict = await createRiskStage({ registry }).evaluate(ctx, createApp, resolved.target);
   if (verdict.kind !== 'deny') throw new Error(`expected a refusal, got ${verdict.kind}`);
-  return verdict.executed_slices.map(serializeSlice);
+  return {
+    code: verdict.code,
+    parts: (verdict.parts ?? []).map((p) => `${p.action} · ${p.resource}`),
+  };
 }
 
 describe("the classifier is shown the account's public fields", () => {
-  it("a refused creation names the account's organization", async () => {
-    expect(await citedSlices(account({ org_slug: 'vaubaan' }))).toEqual(['fly.org[vaubaan].app.W']);
-  });
-
-  it('without them, the organization stays any (fail-closed: the same risk is touched)', async () => {
-    expect(await citedSlices(account())).toEqual(['fly.org[*].app.W']);
+  it("a refused creation is one part on the account's root, with its fields or without", async () => {
+    for (const conn of [account({ org_slug: 'vaubaan' }), account()]) {
+      expect(await refusal(conn)).toEqual({
+        code: 'label-not-in-mission',
+        parts: [`fly.app-create · ${ACCOUNT_ROOT_REF}`],
+      });
+    }
   });
 
   it('the view is the visible fields and the settings, nothing else', () => {
+    expect(partsAccountOf(account({ org_slug: 'vaubaan' }))).toEqual({
+      fields: { org_slug: 'vaubaan' },
+      settings: {},
+    });
     expect(classifyAccountOf(account({ org_slug: 'vaubaan' }))).toEqual({
       fields: { org_slug: 'vaubaan' },
       settings: {},
