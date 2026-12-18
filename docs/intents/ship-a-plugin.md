@@ -68,6 +68,19 @@ acceptance:
 - The kit prints, per action, the busy-day volume of the use cases beside the plugin's default limit; a gateway loading the plugin never checks any of it
 - The SDK's guide says how to write demo data and use cases that make good documentation: invented names, the service's words, a busy day that an agent really has
 
+### Port my plugin's risk catalog to actions
+
+status: implemented
+relieves: having-to-read-the-gateway-s-code
+requires: scaffold
+anchors: packages/plugin-cli/src/port-actions.ts, packages/plugin-sdk/src/port-actions.ts, packages/plugin-cli/tests/unit/port-actions.test.ts
+spec: ../spec/plugin-authoring.md#1-vision
+acceptance:
+
+- `vaubaan-plugin port-actions --levels <level>=<type>,…` writes the plugin's `actions.yaml` from its `risk-catalog.yaml`: the same ids, each on the resource type its level maps to, the five facts, the default limit from the quota per day and the rate ceiling from the rate limit
+- It never guesses what has no place in the new contract (the catch-all, facts per environment, a qualifier, an environment restriction, scope caps, a group's narrative): it prints one note per item for the author to settle, and leaves nothing half-written
+- It refuses to overwrite an existing `actions.yaml` unless asked, and exits 2 on a usage error, 1 when the catalog cannot be read
+
 ### Read what a plugin reaches as a tree
 
 status: implemented

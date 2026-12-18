@@ -14,6 +14,9 @@
  *   vaubaan-plugin keygen [--out <name>]                 a company key: <name>.key.pem, <name>.pub.pem
  *   vaubaan-plugin sign <archive dir> --key <file>       vaubaan-manifest.json.sig.json, then <dir>.tgz again
  *   vaubaan-plugin pack <archive dir> [--out <file>]     <dir>.tgz from the folder, signatures included
+ *   vaubaan-plugin port-actions --levels <level>=<type>,… [--force yes]
+ *                                                       src/actions.yaml from src/risk-catalog.yaml,
+ *                                                       with what to settle by hand (port-actions.ts)
  *
  * `build` writes the default `dist/plugin` inside the plugin's folder. A signature lands
  * beside the manifest and is packed with it: what an administrator uploads is the `.tgz`.
@@ -36,6 +39,7 @@ import {
 import { ArchiveError, buildArchive, filesOf } from './archive.ts';
 import { deployArchive, MISSION_TOKEN_ENV } from './deploy.ts';
 import { initProject } from './init.ts';
+import { parseLevels } from './levels.ts';
 import {
   declarationOf,
   declarationText,
@@ -54,6 +58,7 @@ export const USAGE = [
   '       vaubaan-plugin keygen [--out <name>]',
   '       vaubaan-plugin sign <archive dir> --key <private key file>',
   '       vaubaan-plugin pack <archive dir> [--out <file>]',
+  '       vaubaan-plugin port-actions --levels <level>=<resource type>,… [--force yes]',
 ].join('\n');
 
 export type Command =
@@ -82,7 +87,13 @@ export type Command =
     }
   | { readonly name: 'keygen'; readonly out: string }
   | { readonly name: 'sign'; readonly dir: string; readonly key: string }
-  | { readonly name: 'pack'; readonly dir: string; readonly out: string };
+  | { readonly name: 'pack'; readonly dir: string; readonly out: string }
+  | {
+      readonly name: 'port-actions';
+      readonly pluginDir: string;
+      readonly levels: Readonly<Record<string, string>>;
+      readonly force: boolean;
+    };
 
 class UsageError extends Error {}
 
@@ -191,6 +202,15 @@ export function parseCommand(argv: readonly string[], cwd: string): Command {
       if (positionals.length !== 1) throw new UsageError(USAGE);
       const dir = resolve(cwd, positionals[0] as string);
       return { name, dir, out: resolve(cwd, options.get('--out') ?? `${dir}.tgz`) };
+    }
+    case 'port-actions': {
+      const { positionals, options } = split(rest, ['--levels', '--force']);
+      const levels = parseLevels(options.get('--levels') ?? '');
+      const force = options.get('--force');
+      if (positionals.length > 0 || levels === null || (force !== undefined && force !== 'yes')) {
+        throw new UsageError(USAGE);
+      }
+      return { name, pluginDir: cwd, levels, force: force === 'yes' };
     }
     default:
       throw new UsageError(USAGE);
@@ -306,6 +326,15 @@ async function execute(command: Command, io: CliIo): Promise<number> {
     case 'pack':
       io.log(`packed ${pack(command.dir, command.out)}`);
       return 0;
+    case 'port-actions': {
+      // Loaded on use, as `try`: the SDK's root is not plain Node's to strip. A refusal
+      // (`PortActionsError`) is said by `run` and exits 1.
+      const { portActionsFile } = await import('./port-actions.ts');
+      const result = portActionsFile(command);
+      for (const file of result.files) io.log(`wrote ${file}`);
+      for (const note of result.notes) io.log(`to settle: ${note}`);
+      return 0;
+    }
   }
 }
 

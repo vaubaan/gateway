@@ -4,7 +4,11 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { assertPartsCoverage, assertUseCases } from '@vaubaan/plugin-sdk/testing';
+import {
+  assertPartsCoverage,
+  assertPortingTable,
+  assertUseCases,
+} from '@vaubaan/plugin-sdk/testing';
 
 import vaubaanDemo from '../../src/demo.ts';
 import vaubaanPlugin, {
@@ -16,6 +20,12 @@ import vaubaanPlugin, {
 } from '../../src/index.ts';
 
 describe('vaubaan in SDK 6', () => {
+  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
+    expect(() =>
+      assertPortingTable(new URL('../../', import.meta.url), vaubaanPlugin),
+    ).not.toThrow();
+  });
+
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(vaubaanPlugin)).not.toThrow();
   });

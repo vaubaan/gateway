@@ -15,3 +15,4 @@ export * from './data-model.ts';
 export * from './levels.ts';
 export * from './use-cases.ts';
 export * from './parts-coverage.ts';
+export * from './porting-table.ts';
