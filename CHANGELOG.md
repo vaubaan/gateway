@@ -54,6 +54,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   page lists them in two parts titled with their counts ("2 domains", "3 lists"), and the
   preview of a rule edit names each moving resource's type ("weekly (list) moves into lists").
 
+### Removed
+
+- **`mission_label_counters`** (migration 0069): created by 0057, never read; a mission's counts
+  are in `mission_log_counters`.
+
 ### Fixed
 
 - **The Activity's "Where" reads the whole path of a call on a level beside another.** A call
