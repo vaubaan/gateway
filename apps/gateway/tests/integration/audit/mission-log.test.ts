@@ -6,6 +6,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { letReach, stopReach } from '../../support/missions/reach';
+
 import {
   AUDIT_PAGE_SIZE,
   LATEST_EVENTS,
@@ -91,12 +93,11 @@ describe('mission log view', () => {
     expect(await rig.root.audit.missionLogs.get(rig.seeded.ada, 'no-such-mission')).toBeNull();
   });
 
-  it('a member reads the whole mission log, attributed per holder, and is given no way to answer a request', async () => {
+  it('a user who reaches it reads the whole mission log, attributed per key name, and answers its requests as a user of its account', async () => {
     const { ada, bob } = rig.seeded;
-    const added = await rig.root.missions.team.addMember(ada, mission.id, { email: bob.email });
-    expect(added.ok).toBe(true);
-    const bobsToken = { token_id: 'bobs-token', token_kind: 'member', holder: bob.id } as const;
-    const ci = { token_id: 'ci-token', token_kind: 'named', holder: 'CI runner' } as const;
+    await letReach(rig.root.store, mission.id, bob.id);
+    const bobsToken = { token_id: 'bobs-token', holder: 'Bob laptop' } as const;
+    const ci = { token_id: 'ci-token', holder: 'CI runner' } as const;
     const pr = { tool: 'github__create_pull_request', risks: [PR] } as const;
     await seedCall(rig, mission, { ...pr });
     await seedCall(rig, mission, { ...pr, token: bobsToken, agentLabel: 'coder' });
@@ -108,16 +109,14 @@ describe('mission log view', () => {
 
     const asAda = await view(ada);
     const asBob = await view(bob);
-    expect(asAda.viewer_role).toBe('creator');
-    expect(asBob.viewer_role).toBe('member');
     // The same mission log: counters, timeline, per-holder table.
     expect(asBob.risks).toEqual(asAda.risks);
     expect(asBob.events).toEqual(asAda.events);
     expect(asBob.holder_activity).toEqual(asAda.holder_activity);
     expect(asBob.holder_activity.map((a) => [a.holder, a.allowed, a.refused])).toEqual([
-      [{ kind: 'member', key: ada.id, label: ada.email }, 1, 0],
-      [{ kind: 'member', key: bob.id, label: bob.email }, 1, 0],
-      [{ kind: 'named', key: 'CI runner', label: 'CI runner' }, 0, 1],
+      [{ key: 'Bob laptop', label: 'Bob laptop' }, 1, 0],
+      [{ key: 'CI runner', label: 'CI runner' }, 0, 1],
+      [{ key: `key of ${ada.email}`, label: `key of ${ada.email}` }, 1, 0],
       // Not guessed: a call with no holder stays unattributed, listed last.
       [null, 1, 0],
     ]);
@@ -128,32 +127,28 @@ describe('mission log view', () => {
     ).toEqual([
       ['call-allowed', null, null],
       ['call-refused', 'CI runner', null],
-      ['call-allowed', bob.email, 'coder'],
-      ['call-allowed', ada.email, null],
+      ['call-allowed', 'Bob laptop', 'coder'],
+      ['call-allowed', `key of ${ada.email}`, null],
     ]);
 
-    // The request is the creator's: she gets the link, he sees that it waits.
+    // Reaching the mission, Bob is a user of its account: the request is his to answer too.
     expect(asAda.open_requests).toHaveLength(1);
     expect(asAda.open_requests[0]?.path).toMatch(/^\/waiting\//);
-    expect(asBob.open_requests).toEqual([{ ...asAda.open_requests[0], path: null }]);
+    expect(asBob.open_requests).toEqual(asAda.open_requests);
     // Arguments are shown to nobody.
     expect(JSON.stringify(asBob)).not.toContain(ARGUMENT_MARKER);
 
     // The Record of one holder; a holder with no call lists nothing.
     const of = (holder: string) => record(bob, { tokenHolder: holder });
-    expect((await of('named:CI runner')).map(lineOf)).toEqual([
+    expect((await of('CI runner')).map(lineOf)).toEqual([
       ['refused', 'github__create_pull_request', 'CI runner', null],
     ]);
-    // A machine key by its name, a member by their email or by the exact form.
-    expect(await of('CI runner')).toHaveLength(1);
-    expect(await of(bob.email)).toHaveLength(1);
-    expect(await of(`member:${bob.id}`)).toHaveLength(1);
-    expect(await of('member:nobody')).toEqual([]);
-    // A name spelled like a member's id is another holder.
-    expect(await of(`named:${bob.id}`)).toEqual([]);
+    // A key by its name.
+    expect(await of('Bob laptop')).toHaveLength(1);
+    expect(await of('nobody')).toEqual([]);
 
-    // Removed, the mission is gone for him again.
-    await rig.root.missions.team.removeMember(ada, mission.id, bob.id);
+    // No longer reaching it, the mission is gone for him again.
+    await stopReach(rig.root.store, mission.id, bob.id);
     expect(await rig.root.audit.missionLogs.get(bob, mission.id)).toBeNull();
   });
 
@@ -420,14 +415,14 @@ describe('mission log view', () => {
 
       expect((await record(ada, {})).map(lineOf)).toContainEqual(['mission-rotated']);
       expect((await record(ada, { agentLabel: 'coder' })).map(lineOf)).toEqual([
-        ['refused', 'github__create_pull_request', ada.email, 'coder'],
-        ['allowed', 'github__create_pull_request', ada.email, 'coder'],
-        ['allowed', 'github__create_pull_request', ada.email, 'coder'],
-        ['allowed', 'github__get_file', ada.email, 'coder'],
+        ['refused', 'github__create_pull_request', `key of ${ada.email}`, 'coder'],
+        ['allowed', 'github__create_pull_request', `key of ${ada.email}`, 'coder'],
+        ['allowed', 'github__create_pull_request', `key of ${ada.email}`, 'coder'],
+        ['allowed', 'github__get_file', `key of ${ada.email}`, 'coder'],
       ]);
       // The rotation carries no label either, but it is not a call.
       expect((await record(ada, { unlabelled: true })).map(lineOf)).toEqual([
-        ['allowed', 'github__get_file', ada.email, null],
+        ['allowed', 'github__get_file', `key of ${ada.email}`, null],
       ]);
       // A label wins over "no label": the two exclude each other.
       expect(await record(ada, { agentLabel: 'planner', unlabelled: false })).toHaveLength(1);
@@ -481,9 +476,8 @@ describe('mission log view', () => {
     expect(v.events[1]?.token_prefix).toMatch(/^[A-Za-z0-9]{8}$/);
     expect(v.events[1]?.replaced_prefix).toMatch(/^[A-Za-z0-9]{8}$/);
     expect(v.events[1]?.holder).toEqual({
-      kind: 'member',
-      key: rig.seeded.ada.id,
-      label: 'ada@example.com',
+      key: 'key of ada@example.com',
+      label: 'key of ada@example.com',
     });
     expect(JSON.stringify(v.events)).not.toContain(ARGUMENT_MARKER);
   });

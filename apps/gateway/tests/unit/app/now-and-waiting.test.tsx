@@ -99,17 +99,13 @@ function summary(overrides: Partial<RequestSummary> = {}): RequestSummary {
 }
 
 const CAROL = {
-  token_kind: 'member',
-  user_id: 'user-carol',
-  holder: 'Carol',
+  holder: 'Carol laptop',
   agent_label: 'codex',
   tool: 'github__merge_pull_request',
   refused_calls: 1,
 } as const;
 
 const NIGHTLY = {
-  token_kind: 'named',
-  user_id: null,
   holder: 'nightly',
   agent_label: null,
   tool: 'github__get_file_contents',
@@ -303,27 +299,22 @@ describe('the words of a limit, a delay and who asks', () => {
     expect(delay(60)).toBe('1 minute');
   });
 
-  it('names who asks: a person, the reader, a machine key, or nobody known', () => {
-    const base = { holder: null, machine: false, you: false, agent: null };
-    // The agent first, then whose key it used: never "You · codex", which reads as if
-    // the person were the one asking.
-    expect(asker({ ...base, holder: 'Carol', agent: 'codex' })).toBe('codex, with Carol’s key');
-    expect(asker({ ...base, holder: 'Alice', you: true, agent: 'codex' })).toBe(
-      'codex, with your key',
+  it('names who asks: the agent, then the key it used by its name, or nobody known', () => {
+    const base = { holder: null, agent: null };
+    // The agent first, then the key it used: a key is a name, not a person.
+    expect(asker({ ...base, holder: 'Carol laptop', agent: 'codex' })).toBe(
+      'codex, with the key Carol laptop',
     );
-    expect(asker({ ...base, holder: 'Alice', you: true })).toBe('An agent with your key');
-    expect(asker({ ...base, holder: 'nightly', machine: true })).toBe(
-      'An agent with the machine key nightly',
+    expect(asker({ ...base, holder: 'nightly' })).toBe('An agent with the key nightly');
+    // A mission's first key, named after its creator, is said once: "the key of", not "the key key of".
+    expect(asker({ ...base, holder: 'key of ada@acme.test' })).toBe(
+      'An agent with the key of ada@acme.test',
     );
-    expect(asker({ ...base, machine: true })).toBe('An agent with a machine key');
     expect(asker({ ...base, agent: 'codex' })).toBe('codex');
     expect(asker(base)).toBe('An agent');
-    expect(whoOf(CAROL, VIEWER)).toMatchObject({ words: 'codex, with Carol’s key', you: false });
-    expect(whoOf({ ...CAROL, user_id: VIEWER }, VIEWER)).toMatchObject({
-      words: 'codex, with your key',
-    });
-    expect(whoOf(NIGHTLY, VIEWER)).toMatchObject({ machine: true, name: 'nightly' });
-    expect(whoOf(null, VIEWER)).toMatchObject({ words: 'An agent', name: 'agent' });
+    expect(whoOf(CAROL)).toMatchObject({ words: 'codex, with the key Carol laptop' });
+    expect(whoOf(NIGHTLY)).toMatchObject({ name: 'nightly' });
+    expect(whoOf(null)).toMatchObject({ words: 'An agent', name: 'agent' });
   });
 
   it('counts what the home sums up', () => {
@@ -422,7 +413,7 @@ describe('the page of an approval', () => {
     const html = page(approval());
     inOrder(text(html), [
       'codex',
-      'Carol’s key',
+      'the key Carol laptop',
       'Ship the billing page',
       'wants to',
       // The head says what the agent wants to do and on what; the permission comes below.
@@ -566,13 +557,11 @@ describe('the page of an approval', () => {
     );
   });
 
-  it('names an agent nobody identified, and the reader’s own key', () => {
+  it('names an agent nobody identified, and the key an agent used by its name', () => {
     expect(text(page(approval({ asker: null })))).toContain(
       'An agent on Ship the billing page wants to',
     );
-    expect(text(page(approval({ asker: { ...CAROL, user_id: VIEWER } })))).toContain(
-      'codex using your key',
-    );
+    expect(text(page(approval({ asker: CAROL })))).toContain('codex using the key Carol laptop');
   });
 });
 
@@ -580,7 +569,7 @@ describe('the page of a limit that was reached', () => {
   it('says who was stopped, on what, how much was used, and when it resets by itself', () => {
     const html = page(claim());
     inOrder(text(html), [
-      'An agent using the machine key nightly',
+      'An agent using the key nightly',
       'Nightly dependency audit',
       'reached a limit',
       'Read code',
@@ -665,14 +654,9 @@ function running(overrides: Partial<RunningMission> = {}): RunningMission {
   return {
     id: 'mission-billing',
     name: 'Ship the billing page',
-    role: 'creator',
     creator: null,
     services: ['GitHub', 'Supabase'],
-    holders: [
-      { kind: 'member', label: 'Alice', you: true },
-      { kind: 'member', label: 'Carol', you: false },
-      { kind: 'named', label: 'nightly', you: false },
-    ],
+    holders: [{ label: 'key of alice@acme.test' }, { label: 'Carol laptop' }, { label: 'nightly' }],
     issued_via: null,
     nearest: { risk_id: 'github.write', label: 'branch writes', used: 1860, limit: 3000 },
     limits_reached: 0,
@@ -700,7 +684,6 @@ function model(overrides: Partial<NowModel> = {}): NowModel {
     },
     first_run: false,
     not_served_accounts: [],
-    shared_missions: [],
     ...overrides,
   };
 }
@@ -714,12 +697,10 @@ describe('the home, when something waits', () => {
         id: 'mission-audit',
         name: 'Nightly dependency audit',
         limits_reached: 1,
-        holders: [{ kind: 'named', label: 'nightly', you: false }],
+        holders: [{ label: 'nightly' }],
       }),
     ],
-    stopped: [
-      { id: 'm-old', name: 'Migration dry-run', role: 'creator', state: 'expired', since: null },
-    ],
+    stopped: [{ id: 'm-old', name: 'Migration dry-run', state: 'expired', since: null }],
     totals: {
       missions: 3,
       stopped: 1,
@@ -763,7 +744,7 @@ describe('the home, when something waits', () => {
   it('heads an approval with what the agent wants to do, then who asks, the permission and what is left', () => {
     inOrder(text(html), [
       'Merge a pull request · acme-org/app',
-      'codex, with Carol’s key, on Ship the billing page',
+      'codex, with the key Carol laptop, on Ship the billing page',
       'needs “Merge to a protected branch”',
       'you asked to be asked first',
       '50 of 50 left today',
@@ -773,14 +754,16 @@ describe('the home, when something waits', () => {
       /data-testid="call-headline"[^>]*>Merge a pull request[^<]*<span class="inline-block max-w-full \[overflow-wrap:anywhere\]">acme-<wbr\/>org\/<wbr\/>app/,
     );
     expect(text(html)).toContain('5,000 of 5,000');
-    expect(text(html)).toContain('An agent with the machine key nightly · stopped on it');
+    expect(text(html)).toContain('An agent with the key nightly · stopped on it');
   });
 
   it('draws one figure per mission: a meter near a limit, the exception in words', () => {
     expect(html.match(/role="meter"/g)).toHaveLength(1);
     expect(text(html)).toContain('62% branch writes');
     expect(text(html)).toContain('Limit reached');
-    expect(text(html)).toContain('GitHub · Supabase · you, Carol, machine key nightly');
+    expect(text(html)).toContain(
+      'GitHub · Supabase · key of alice@acme.test, Carol laptop, nightly',
+    );
   });
 });
 
@@ -847,12 +830,12 @@ describe('the home, when nothing waits', () => {
     expect(html).toContain('href="/missions/new"');
   });
 
-  it('a teammate reads that a mission shared with them waits for a validator', () => {
+  it('a user who reaches a mission another person created reads that it waits for a validator', () => {
     const html = renderToStaticMarkup(
       <NowView
         view={model({
           waiting: [waitingItem(approval())],
-          running: [running({ role: 'member', creator: 'Alice', open_requests: 1 })],
+          running: [running({ creator: 'Alice', open_requests: 1 })],
           totals: { ...model().totals, missions: 1 },
         })}
         viewerId={VIEWER}
@@ -906,16 +889,6 @@ describe('the first run', () => {
             accounts: 1,
             accounts_to_reconnect: 0,
           },
-          shared_missions: [
-            {
-              id: 'm1',
-              name: 'Ship the billing page',
-              creator: 'Alice',
-              services: ['GitHub'],
-              has_key: false,
-              running: true,
-            },
-          ],
         })}
         name={null}
         setup={null}
@@ -928,9 +901,6 @@ describe('the first run', () => {
     expect(html).toMatch(
       /data-variant="primary"[^>]*href="\/missions\/new"|href="\/missions\/new"[^>]*data-variant="primary"/,
     );
-    expect(text(html)).toContain('Shared with you');
-    expect(text(html)).toContain('Get my key');
-    expect(text(html)).toContain('Alice never sees it');
   });
 
   it('an administrator also reads what is left to set up, and an open step takes the accent', () => {
@@ -1050,9 +1020,7 @@ describe('the titles of a permission request', () => {
     expect(list).toContain('refused “List webhook endpoints” · masterclass-live');
     expect(list).not.toContain('needs');
     expect(list.match(/Set up/g)).toHaveLength(1);
-    const home = rendered(
-      <WaitingDescription item={item} who={whoOf(item.asker, 'someone-else')} now={now} />,
-    );
+    const home = rendered(<WaitingDescription item={item} who={whoOf(item.asker)} now={now} />);
     expect(home).toContain('on masterclass-live · refused “List webhook endpoints”');
   });
 });

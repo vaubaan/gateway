@@ -1,14 +1,15 @@
 /**
- * Structural test (spec §10): "a user's authority on an account is
- * recomputed from the account's current users, never from a snapshot."
+ * Structural test (spec §10): "access to a mission is derived from the users of its accounts,
+ * never stored" — and the authority it rests on, a user's authority on an account, is
+ * recomputed from the account's current users, never from a snapshot.
  *
- * Two halves. Statically, the authority module keeps nothing between two
- * questions: its classes hold their dependencies and no other state, and
- * they reach neither a cache nor the web session (whose `login.groups` is
- * the claim list of the last sign-in, kept for display). Behaviourally, one
- * long-lived instance is asked the same question around changes of the
- * account's users made straight in the store, at the three places an authority
- * is used: issuance, the account's user check, and the execution door.
+ * Two halves. Statically, the authority module keeps nothing between two questions: its
+ * classes hold their dependencies and no other state, and they reach neither a cache nor the
+ * web session (whose `login.groups` is the claim list of the last sign-in, kept for display);
+ * the rule of reach (`store/reach.ts`) is pure; no table stores who reaches a mission.
+ * Behaviourally, one long-lived instance is asked the same question around changes of the
+ * account's users made straight in the store: issuance, the account's user check, and who
+ * reaches a mission — while the mission's key keeps working whoever made it (A3).
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -17,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { STORED_MISSION_STATUSES } from '../../../src/server/store/repositories/enums';
+import { MISSION_STATUSES } from '../../../src/server/store/repositories/enums';
 import { authorityRig, READ, type AuthorityRig } from '../../integration/authority/support';
 
 const AUTHORITY = resolve(dirname(fileURLToPath(import.meta.url)), '../../../src/server/authority');
@@ -29,7 +30,7 @@ describe('authority is recomputed, never snapshotted', () => {
   describe('the authority module keeps no state', () => {
     it('finds the module', () => {
       expect(SOURCES.map((s) => s.name)).toEqual(
-        expect.arrayContaining(['authority-service.ts', 'mission-grounds.ts', 'membership.ts']),
+        expect.arrayContaining(['authority-service.ts', 'mission-grounds.ts']),
       );
     });
 
@@ -131,22 +132,10 @@ describe('authority is recomputed, never snapshotted', () => {
       expect(await canManage()).toBe(false);
     });
 
-    it('the execution door re-reads the creator’s authority on every request', async () => {
+    it('who reaches a mission follows the account users on the very next read, both ways, and is written nowhere', async () => {
       await join_();
       const mission = await rig.issueFor(rig.bob, [READ]);
-      expect((await rig.read(mission)).result).toBeDefined();
-      expect((await rig.read(mission)).result).toBeDefined();
-      await leave();
-      expect((await rig.read(mission)).error?.data).toMatchObject({
-        code: 'mission-inactive',
-        status: 'orphaned',
-      });
-    });
-
-    it('`orphaned` itself is no snapshot: the verdict follows the account users in both directions and is written nowhere', async () => {
-      await join_();
-      const mission = await rig.issueFor(rig.bob, [READ]);
-      expect((await rig.read(mission)).result).toBeDefined();
+      const { service } = rig.root.missions;
       const row = () =>
         rig.root.store.db
           .prepare<[string], { status: string; updated_at: string; closed_at: string | null }>(
@@ -158,23 +147,83 @@ describe('authority is recomputed, never snapshotted', () => {
 
       for (let round = 0; round < 3; round += 1) {
         await leave();
-        expect((await rig.read(mission)).error?.data).toMatchObject({ status: 'orphaned' });
-        expect(await rig.statusOf(mission)).toBe('orphaned');
+        expect(await service.get(rig.bob, mission.mission.id)).toBeNull();
+        expect(await service.list(rig.bob)).toEqual([]);
+        // The key keeps working whoever made it (A3): reach is no condition of the door.
+        expect((await rig.read(mission)).result).toBeDefined();
         expect(row()).toEqual(asIssued);
 
         await join_();
-        expect((await rig.read(mission)).result).toBeDefined();
-        expect(await rig.statusOf(mission)).toBe('active');
+        expect((await service.get(rig.bob, mission.mission.id))?.mission.id).toBe(
+          mission.mission.id,
+        );
+        expect((await service.list(rig.bob)).map((m) => m.mission.id)).toEqual([
+          mission.mission.id,
+        ]);
         expect(row()).toEqual(asIssued);
       }
-      // Seven calls allowed, three refused; the refused ones consumed nothing.
+      // Three calls, all allowed, all counted.
       const missionLog = await rig.root.store.missionLogs.getByMission(mission.mission.id);
       const counters = await rig.root.store.missionLogs.counters(missionLog?.id ?? '');
-      expect(counters.map((c) => c.consumed)).toEqual([4]);
+      expect(counters.map((c) => c.consumed)).toEqual([3]);
     });
   });
 
-  describe('no stored orphan verdict (spec §2.3 "never stored as a verdict")', () => {
+  describe('no table stores who reaches a mission', () => {
+    it('the schema has no list of a mission’s people: only its accounts, and its creator as information', async () => {
+      const rig = await authorityRig();
+      try {
+        const { db } = rig.root.store;
+        const tables = db
+          .prepare<[], { name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")
+          .all()
+          .map((t) => t.name);
+        expect(tables).not.toContain('mission_members');
+        // Every column of a mission table that names a user: who made it or a version of it,
+        // never who reaches it.
+        const userColumns = tables
+          .filter((name) => name.startsWith('mission'))
+          .flatMap((table) =>
+            db
+              .prepare<[], { name: string }>(`SELECT name FROM pragma_table_info('${table}')`)
+              .all()
+              .filter((c) => /user|member|holder_user|reach/.test(c.name))
+              .map((c) => `${table}.${c.name}`),
+          );
+        expect(userColumns.sort()).toEqual([
+          'mission_versions.author_user_id',
+          'missions.creator_user_id',
+        ]);
+      } finally {
+        await rig.close();
+      }
+    });
+
+    it('the rule of reach is pure: no state, no store, read from the rows it is handed', () => {
+      const text = readFileSync(resolve(AUTHORITY, '../store/reach.ts'), 'utf8');
+      expect(text).not.toMatch(/\bclass\b|new (?:Map|Set|WeakMap)\b|^(?:let|var) /m);
+      const imports = [...text.matchAll(/from '([^']+)'/g)].map((match) => match[1] ?? '');
+      expect(imports).toEqual(['./types.ts']);
+    });
+
+    it('outside the store, the rule is restated only by the operator’s report of migration 0071', () => {
+      const SERVER_DIR = resolve(AUTHORITY, '..');
+      const restating = (function walk(dir: string): string[] {
+        return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+          const path = join(dir, entry.name);
+          if (entry.isDirectory()) return entry.name === 'store' ? [] : walk(path);
+          if (!/\.tsx?$/.test(entry.name) || /\.test\.tsx?$/.test(entry.name)) return [];
+          const text = readFileSync(path, 'utf8');
+          return /mission_accounts/.test(text) && /account_users/.test(text)
+            ? [relative(SERVER_DIR, path)]
+            : [];
+        });
+      })(SERVER_DIR);
+      expect(restating).toEqual(['migration-dry-run/report-0071.ts']);
+    });
+  });
+
+  describe('`orphaned` is never stored: a former state, gone (ADR a-lost-account-is-lost-for-its-part-of-a-mission)', () => {
     const SERVER = resolve(AUTHORITY, '..');
     const MIGRATIONS = resolve(SERVER, '../../migrations');
     const SKIPPED = /\.test\.tsx?$|\/testing\.ts$/;
@@ -202,7 +251,7 @@ describe('authority is recomputed, never snapshotted', () => {
     });
 
     it('the repository cannot store it: neither its type, nor its parser, nor the table', async () => {
-      expect(STORED_MISSION_STATUSES).not.toContain('orphaned');
+      expect(MISSION_STATUSES).not.toContain('orphaned');
       const rig = await authorityRig();
       try {
         const { db } = rig.root.store;
@@ -233,89 +282,6 @@ describe('authority is recomputed, never snapshotted', () => {
         .sort()
         .filter((name) => /'orphaned'/.test(readFileSync(join(MIGRATIONS, name), 'utf8')));
       expect(mentioning).toEqual(['0001_schema.sql', '0007_orphaned_not_stored.sql']);
-    });
-
-    /**
-     * Every production file that loads a mission record from the repository. A
-     * record carries the *stored* status, which is `active` for an orphaned
-     * mission: a reader that shows or decides on the status must derive it first.
-     * A new reader fails this test until it is classified here.
-     */
-    const MISSION_READERS: Readonly<Record<string, string>> = {
-      'authority/mission-grounds.ts': 'is the derivation: lists the missions it checks',
-      'missions/mission-lookups.ts':
-        'derives: `access`, `ownInspected` and `stateAfterRefusal` go through `grounds.inspect`',
-      'missions/mission-reads.ts': 'derives: `list` goes through `grounds.inspect`',
-      'missions/mission-closing.ts':
-        'derives: `revoke`, `orphanedOn` and `onAccount` go through `grounds.inspect`',
-      'missions/mission-tokens.ts':
-        '`verifyToken` hands the record to the door, which derives; the status it reads is the token row’s, never the mission’s',
-      'missions/mission-edits.ts':
-        "reads the name only, of the mission that authored a version (the history's words); the mission edited comes from the lookups' `ownMission`, which derives; never the status",
-      'missions/token-issuer.ts':
-        'reads a token row by prefix only to know whether a drawn prefix is free; the mission that comes with it is never looked at',
-      'requests/request-reads.ts':
-        'derives: `own` goes through `grounds.derive`; the inbox reads the name only',
-      'compose/wire-plugins.ts':
-        'derives: `missionsOnService` (the activation page’s missions of a service) goes through `grounds.derive` before reading the status',
-      'execution/admission.ts':
-        'derives: `grounds.inspect` on every request of both doors (MCP and the remote), before the pipeline',
-      'audit/query-service.ts': 'reads names and creators only, never the status',
-      'notifications/dispatch.ts':
-        'reads the name and the creator only, to address and word a notification; never the status',
-      'requests/usual-answer.ts':
-        'reads the creator only, whose working hours word the usual answer time; never the status',
-      'requests/account-asks.ts':
-        'reads the creator and the accounts the mission holds, to find who a request for one more account reaches; never the status',
-      'budget/budget-stage.ts':
-        'reads the period anchor only; the status it decides on is the context’s, derived by the door',
-      'budget/retention.ts':
-        'reads the period anchor and length only, to know which period is the current one',
-      'accounts/correspondents.ts':
-        'reads the names and lines of the missions on the account and the stored `revoked` only, to keep the name of a correspondent label a mission names; an orphaned or expired one still keeps it: the owner sees every mission the change touches',
-      'accounts/discovery.ts':
-        'reads the creator and the accounts of a mission only, to authorize "check now" (`checkForMission`); never the status: a discovery of an account is the owner’s act whatever the mission’s state',
-    };
-    const LOADS =
-      /missions\s*\.\s*(?:getById|listForCreator|listForMember|listForAccount|findTokenByPrefix)\b/;
-    const DERIVES = /grounds\s*\.\s*(?:inspect|derive)\b/;
-
-    it('every reader of a mission record derives the state or does not read it', () => {
-      const readers = PRODUCTION.filter(
-        ({ path, text }) => LOADS.test(text) && !path.startsWith('store/'),
-      ).map((s) => s.path);
-      // The admission loads through the token verifier; it is listed for what it does next.
-      expect([...readers, 'execution/admission.ts'].sort()).toEqual(
-        Object.keys(MISSION_READERS).sort(),
-      );
-
-      const text = (path: string) => PRODUCTION.find((s) => s.path === path)?.text ?? '';
-      for (const [path, why] of Object.entries(MISSION_READERS)) {
-        if (!why.startsWith('derives')) continue;
-        expect(
-          DERIVES.test(text(path)),
-          `${path} must call grounds.inspect or grounds.derive`,
-        ).toBe(true);
-      }
-    });
-
-    it('the readers that do not derive really do not read the status', () => {
-      const text = (path: string) => PRODUCTION.find((s) => s.path === path)?.text ?? '';
-      for (const path of [
-        'audit/query-service.ts',
-        'notifications/dispatch.ts',
-        'requests/usual-answer.ts',
-        'requests/account-asks.ts',
-        'budget/budget-stage.ts',
-        'budget/retention.ts',
-        'missions/token-issuer.ts',
-        'missions/mission-edits.ts',
-        'accounts/discovery.ts',
-      ]) {
-        // `record.status`, `mission.status`, `m.status`: none on a loaded record (the
-        // pipeline context `ctx.mission.status` is the door's derived one).
-        expect(text(path), path).not.toMatch(/(?<!\.)\b(?:record|mission|m)\.status\b/);
-      }
     });
   });
 });

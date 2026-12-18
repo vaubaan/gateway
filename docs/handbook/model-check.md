@@ -66,12 +66,13 @@ it holds no data of the gateway's users.
   whoever an active share reaches, active users of accounts not revoked (`HOLDERS` in `counts.ts`,
   what lot 2 writes as the users of an account). They answer the operator's open questions: who
   keeps a lit bell, which mission members would no longer reach their mission, and which missions
-  orphaned today would serve again once a token outlives its author.
+  an old version stopped because of their creator (`orphaned`) would serve again once a token
+  outlives its author.
 
 ## Traps
 
-- `missions.status` never stores `orphaned` (a trigger refuses it: derived from the creator's
-  authority), so the command does not count it; the accounts and members lines give that picture.
+- `missions.status` never stores `orphaned` (a trigger refuses it; the state is gone since lot 3),
+  so the command does not count it; the accounts and members lines give that picture.
 - An account revoked is left out of the account and label counts, except the labels without a
   type: the release that requires one stops on any of them.
 - Adding a count: give its `need` list, or an old store throws instead of reading `absent`; extend

@@ -14,6 +14,7 @@ import {
   type RecordCallResult,
   type MissionLogService,
 } from '../../../src/server/budget';
+import { personalKeyName } from '../../../src/lib/missions/token-name';
 import type { GatewayRoot } from '../../../src/server/compose/root';
 import type { MissionDraft } from '../../../src/server/missions';
 import type { MissionRecord, UserRecord } from '../../../src/server/store/types';
@@ -156,7 +157,12 @@ export async function seedCall(
   const agentLabel = call.agentLabel ?? null;
   const token =
     call.token === undefined
-      ? { token_id: 'seeded-token', token_kind: 'member' as const, holder: mission.creatorUserId }
+      ? {
+          token_id: 'seeded-token',
+          holder: personalKeyName(
+            (await rig.root.store.users.getById(mission.creatorUserId))?.email ?? '',
+          ),
+        }
       : call.token;
   const result = await rig.budget.recordCall({
     mission: budgetMissionOf(mission),
@@ -173,7 +179,6 @@ export async function seedCall(
     ts: now.toISOString(),
     mission_id: mission.id,
     token_id: token?.token_id ?? null,
-    token_kind: token?.token_kind ?? null,
     token_holder: token?.holder ?? null,
     mission_log_id: result.mission_log_id,
     account_id:

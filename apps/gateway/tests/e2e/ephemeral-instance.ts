@@ -29,8 +29,8 @@
  *     with a two-action quota and its token), `developer-mission` (a mission
  *     composed from the GitHub plugin's macro-actions at their trust levels
  *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `validators-scenario` (an account with two users and a mission of the first on it, for the validators spec), `label-request-scenario` (the same cast, the account sorted into two labels and the validators narrowed to the added user, for the label request spec), `account-request-scenario` (the same cast, a mission on one of the first user's two GitHub accounts, the other with the added user, for the account request spec), `users-scenario` (a user with a
- *     GitHub account, the people she adds and the operator, for
- *     the users spec), `labels-scenario` (the labels spec's user and her GitHub
+ *     GitHub account, with `supabase` a Supabase one, the people she adds and the operator, for
+ *     the users and team specs), `labels-scenario` (the labels spec's user and her GitHub
  *     account), `gmail-account` (a Gmail mailbox of hers, for the correspondent labels), `gmail-mission` (a mission of hers whose permission names one of them), `github-account` (a GitHub account of Ada's on the mocked repository,
  *     no label yet), `account-labels` (an account's labels and their rights, set below
  *     the screens, for the specs that start from a sorted account), `permission-scenario` (an account of Ada's
@@ -922,8 +922,11 @@ async function main(): Promise<void> {
       }
       if (url.pathname === `${CONTROL_PREFIX}/users-scenario` && req.method === 'POST') {
         // The cast of the users spec, known to the instance as after a first sign-in,
-        // and a GitHub account Ines is the only user of.
-        const { name } = JSON.parse(await readBody(req)) as { name: string };
+        // and a GitHub account Ines is the only user of; with `supabase`, a Supabase one too.
+        const { name, supabase } = JSON.parse(await readBody(req)) as {
+          name: string;
+          supabase?: boolean;
+        };
         const [ines] = await Promise.all(
           [E2E_ACCOUNT_USER, E2E_ADDED_USER, E2E_LAST_USER, E2E_OPERATOR].map((user) =>
             root.store.users.upsertFromIdp({
@@ -936,7 +939,18 @@ async function main(): Promise<void> {
         );
         if (!ines) throw new Error('the first user of the users spec was not created');
         const account = await seedGithub(root, ines.id, name);
-        sendJson(res, 200, { account_id: account.id });
+        const second = supabase
+          ? await seedAccount(root.store, {
+              service: 'supabase',
+              firstUserId: ines.id,
+              displayName: `${name} Supabase`,
+              resources: [{ ref: MOCK_SUPABASE_PROJECT, displayName: 'app', env: null }],
+            })
+          : null;
+        sendJson(res, 200, {
+          account_id: account.id,
+          supabase_account_id: second?.account.id ?? null,
+        });
         return;
       }
       if (url.pathname === `${CONTROL_PREFIX}/permission-scenario` && req.method === 'POST') {

@@ -17,7 +17,6 @@ function callEntry(ts: string, decision: 'allowed' | 'refused' = 'allowed'): Cal
     ts,
     mission_id: 'm1',
     token_id: null,
-    token_kind: null,
     token_holder: null,
     mission_log_id: 's1',
     account_id: 'c1',
@@ -282,8 +281,7 @@ describe('audit repository', () => {
 
   it('searches call entries by exact agent label', async () => {
     const scope = {
-      missionCreatorUserId: null,
-      missionMemberUserId: null,
+      missionReacherUserId: null,
       accountUserId: null,
       allAdmin: true,
       allCalls: false,

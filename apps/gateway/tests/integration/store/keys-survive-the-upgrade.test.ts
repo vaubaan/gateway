@@ -7,7 +7,8 @@
  * expiry, plus a key rotated long ago. Then, as an operator upgrades: the gateway starts
  * (every later migration runs), `migrate-labels` writes the labels, the gateway starts again.
  *
- * Every `mission_tokens` row is byte for byte what it was; each live key still opens both
+ * Every `mission_tokens` row is what it was but for its name (migration 0071: a token is a
+ * name, `key of <email>` for a person's key); each live key still opens both
  * doors (a read of the Depot space at the MCP door, the ref advertisement of the repository
  * at the git remote), today and years from now; the rotated key stays refused.
  */
@@ -30,7 +31,9 @@ import {
   GITHUB_TOKEN,
   REPOSITORY,
   SPACE,
+  NAMES_AFTER_0071,
   tokenRows,
+  unchangedByNaming,
   writeAlpha47Store,
   type Seeded,
 } from './alpha-47-store';
@@ -88,9 +91,15 @@ describe('the keys made before the upgrade to labels', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('leaves every key row byte for byte as it was, none added or removed', () => {
+  it('leaves every key row as it was but for its name, none added or removed', () => {
     expect(before).toHaveLength(4);
-    expect(tokenRows(path)).toEqual(before);
+    const after = tokenRows(path);
+    expect(unchangedByNaming(after)).toEqual(unchangedByNaming(before));
+    expect(
+      Object.fromEntries(
+        after.map((r) => [(r as { id: string }).id, (r as { name: string }).name]),
+      ),
+    ).toEqual(NAMES_AFTER_0071);
     expect(before.every((r) => (r as { expires_at: unknown }).expires_at === null)).toBe(true);
   });
 

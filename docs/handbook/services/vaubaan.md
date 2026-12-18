@@ -30,12 +30,12 @@ Seven tools came from the retired management door (`list_my_accounts`, `get_cata
 a draft is a name, an end and accounts each with the labels it picks (`labels` left out: all of
 them); the answers show each account's labels, their resources and their rights, which no tool
 writes. `issued_via` names the issuing mission (`mission_id`, `mission_name`, `this_mission`). Two came later
-(ADR amendment 2026-11-16): `rename_mission` and `edit_mission`, the creator's own "Edit mission";
+(ADR amendment 2026-11-16): `rename_mission` and `edit_mission`, the person's own "Edit mission";
 `preview_mission` with `mission_id` previews an edit, and `list_my_missions` with `mission_id` answers
 the mission as a `draft` to edit. Two more (plugin 0.5.0; ADR
 [plugins-activated-by-an-administrator-on-trial](../../decisions/plugins-activated-by-an-administrator-on-trial.md)):
 `upload_plugin` hands over an archive, which stays pending, and `plugin_status` reads the plugins
-of the instance — both refused `administrator-only` unless the mission's creator is an
+of the instance — both refused `administrator-only` unless the person the mission acts for is an
 administrator. They reach the install service through a third port, `plugins`
 (`compose/vaubaan.ts` `vaubaanPluginsOf`: four closures; nothing that activates, refuses, rolls back
 or removes a plugin), and live in `server/vaubaan/plugin-acts.ts`.
@@ -64,8 +64,8 @@ gateway account  · root, the account itself
 ## Start here
 
 - [`plugins/vaubaan/src/ports.ts`](../../../plugins/vaubaan/src/ports.ts) — what the plugin is
-  given: nine acts, each `(caller, args) → answer`; `VaubaanCaller` is the calling mission, its
-  creator and the key's holder.
+  given: nine acts, each `(caller, args) → answer`; `VaubaanCaller` is the calling mission and the
+  person it acts for: the one active user of the Vaubaan account the call goes through.
 - [`plugins/vaubaan/src/execute.ts`](../../../plugins/vaubaan/src/execute.ts) — the declared
   `execute` refuses every call; `createVaubaanExecute(ports)` is the one the host runs.
 - [`apps/gateway/src/server/compose/vaubaan.ts`](../../../apps/gateway/src/server/compose/vaubaan.ts)
@@ -81,7 +81,9 @@ gateway account  · root, the account itself
 
 - **The plugin knows neither the mission nor the budget.** The door decides the call like any
   other (key, accepted risks, budget, gates, audit) before an act runs; the act then works in the
-  name of the mission's **creator**, within their current authority. The SDK contract is untouched
+  name of the **person of its Vaubaan account** (its one active user, read at each call, never the
+  mission's creator), within their current authority; with no active user on that account the
+  call is refused `account-unavailable`. The SDK contract is untouched
   but for the `host` credential kind; the caller exists only in the host's context type.
 - **The hard deny is the dependency list**: the host module holds two ports (ten mission-service
   methods — `edit` with its reads `editView` and `previewEdit`, but not `restore`, `duplicate`,
@@ -92,15 +94,14 @@ gateway account  · root, the account itself
   a draft naming a Vaubaan account, by id or by service, is refused before any preview
   (`vaubaan-account-not-allowed`), at issuance and at an edit; a mission it issues ends when the
   calling mission ends at the latest (`outlives-calling-mission`), at issuance and at an edit; the calling mission is never renamed,
-  edited, rotated nor revoked through its own key (`self-not-allowed`), nor is its edit previewed; a teammate's key is refused before the arguments are read
-  (`teammate-key-not-allowed`) — the acts reach the creator's whole authority, wider than the
-  mission a teammate was added to. A machine key (made by the creator) passes.
+  edited, rotated nor revoked through its own key (`self-not-allowed`), nor is its edit previewed. Every key of the mission acts alike: a key is a name, not a
+  person.
 - `rename_mission`, `edit_mission`, `rotate_mission_token` and `revoke_mission` reach only the
   missions the calling mission issued (`missions.issued_by_mission_id`, compared in `acts.ts`
   before any write: `mission-not-issued-here`); `MissionService.rotate` checks it again
   (`not-issued-by-mission`). A sibling platform mission of the same user is refused like the
   user's own. `revoke_mission` stops the named mission alone: a mission it issued carries no
-  Vaubaan account, so it issued none in turn (`editView` is `null` for a member).
+  Vaubaan account, so it issued none in turn.
 - **A rename is an edit of the name alone**: the act reads `editView` (the draft and its revision)
   and sends `MissionService.edit` that draft with the new name. Rename and edit both pass
   `issuedBy`: the version they leave is authored `{ kind: 'mission' }` (History "by <mission>"),
@@ -144,7 +145,7 @@ spec §4.1 quater. Two pieces, neither in the plugin:
   door audits the call like `request_permission`: one `call` entry, the arguments' fingerprint only.
 - `POST /api/accounts/import` (`server/account-import/`, built after the execution module) admits
   with the door's own `MissionAdmission`, so the 401 reasons and the per-mission rate limit are
-  `/mcp`'s. Then: mission active, not a teammate's key, the Vaubaan account held, a registered
+  `/mcp`'s. Then: mission active, the Vaubaan account held and an active user on it (the person it acts for, else `account-unavailable`), a registered
   `api-key` service. Then it runs its own `CallPipeline` on the execution door's stages, as the
   git door does: the call `vaubaan.account-import` (`ACCOUNT_IMPORT_CALL`, no `__`, so no door can
   call it as a tool), its resource stage the mission's Vaubaan account, its risk stage the one slice
@@ -210,15 +211,14 @@ refusal, as for any service. `acts.test.ts` holds this table to `VAUBAAN_REFUSAL
 | `vaubaan-account-not-allowed` | `issue_mission` or `edit_mission` on a draft that names a Vaubaan account                                                             | `account_ids`                                          |
 | `outlives-calling-mission`    | `issue_mission` or `edit_mission` on a draft ending after the calling mission, or never, when the calling mission has an end          | `mission_id`, `expires_at` (the calling mission's end) |
 | `self-not-allowed`            | any tool naming the calling mission but `list_my_missions`                                                                            | `mission_id`                                           |
-| `teammate-key-not-allowed`    | any tool, called with a teammate's key rather than the creator's or a machine key                                                     |                                                        |
-| `mission-not-found`           | no such mission of this user (another user's, or one they are only a member of for a change)                                          | `mission_id`                                           |
-| `mission-inactive`            | rotate on a revoked, expired or orphaned mission; rename or edit on a revoked or orphaned one                                         | `mission_id`, `state`, `orphan`                        |
+| `mission-not-found`           | no such mission the person reaches (they are not a user of every account it holds)                                                    | `mission_id`                                           |
+| `mission-inactive`            | rotate on a revoked or expired mission; rename or edit on a revoked one                                                               | `mission_id`, `state`                                  |
 | `mission-not-issued-here`     | `rename_mission`, `edit_mission`, `rotate_mission_token` or `revoke_mission` on a mission the calling mission did not issue           | `mission_id`                                           |
 | `mission-changed-meanwhile`   | `rename_mission` or `edit_mission` raced another write of the mission; nothing was changed                                            | `mission_id`                                           |
 | `unknown-service`             | `get_catalog` on a service the instance does not ship                                                                                 | `services`                                             |
 | `unknown-account`             | `get_catalog` with a `account_id` the user holds nothing on                                                                           | `account_id`                                           |
 | `instance-limit-reached`      | `issue_mission`, or a new end reviving an ended mission, at `limits.active_missions`                                                  | `count`, `ceiling`                                     |
-| `administrator-only`          | `upload_plugin`, `plugin_status`: the mission's creator is not an administrator of the instance                                       | —                                                      |
+| `administrator-only`          | `upload_plugin`, `plugin_status`: the person the mission acts for is not an administrator of the instance                             | —                                                      |
 | `plugin-refused`              | `upload_plugin`: the archive is not one this gateway reads, built for another SDK, unsigned and not allowed, or of an id of the image | `reason`: the upload's problem code                    |
 | `internal-error`              | a port threw (logged `vaubaan tool failed`); the message never carries details                                                        |                                                        |
 
@@ -253,7 +253,7 @@ index) is resolved at the upgrade, before the index is created: per person, the 
 account is kept (else the oldest), and every other one is revoked as a disconnect revokes it.
 Missions are **not moved** to the kept account: the revoked account's part of each is lost, as
 after any disconnect (its card says so, calls through it are refused `account-revoked`), and a
-platform management mission that held only that account serves nothing until its creator edits it
+platform management mission that held only that account serves nothing until a user who reaches it edits it
 onto the kept account or issues a new one. Each revocation is one `account-revoked` audit entry by
 the actor `migration` ("A gateway upgrade", `MIGRATION_ACTOR_ID`), whose `after` names
 `kept_account_id` and the `mission_ids` that held the revoked account; a user reads it in the

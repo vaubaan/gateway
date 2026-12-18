@@ -4,7 +4,7 @@
  * (port, tokens, request URLs), is the body of handbook demo-mode.
  */
 import { DEMO_PEOPLE } from './people';
-import { SMALL_QUOTA, type SeedSummary } from './seed';
+import { BOB_TOKEN_NAME, SMALL_QUOTA, type SeedSummary } from './seed';
 
 export const DEMO_BANNER =
   'DEMO — simulated identity provider and services, no data leaves this machine';
@@ -162,28 +162,25 @@ Things to try
      with its arguments (${seeded.openApprovalUrl}).
      Approve it, then replay the call with exactly the same arguments:
      ${approvalReplayCommand(origin, seeded)}
-  9. Share with Bob: Accounts -> "${seeded.sharedAccount.name}" -> Share. Bob
-     already holds it ("Who has access"); sign out, sign in as Bob: Accounts ->
-     "Shared with you", and his mission.
- 10. As Alice, remove that share ("Who has access" -> Remove); as Bob, his
-     mission is stopped and every call with its key is refused. Share it
-     again as Alice: the dialog names the mission it brings back — same key,
+  9. Users of an account: Accounts -> "${seeded.sharedAccount.name}" -> "Users". Bob
+     is one of them; sign out, sign in as Bob: Accounts lists it, and Missions lists
+     his mission on it.
+ 10. As Alice, remove Bob from the users of that account; his mission and its key
+     keep working, and Alice, who uses its account, reaches it. As Bob, the mission
+     is no longer listed. Add him again as Alice: he reaches it again, same key,
      same limits.
- 11. Work on a mission as a team. Alice added Bob as a teammate on
-     "${seeded.team.mission.name}" and created the machine key "${seeded.team.named.name}".
-     Sign in as Bob: Missions -> "Shared with you" -> that mission. He reads it and
-     cannot change it. In "Keys", "Replace key" on his row: the dialog says his current
-     key stops at once; his new key is shown once, to him, with the kit; Alice
-     never sees it. Copy the export line of the dialog, then ask the gateway
-     whose key it is:
+ 11. Work on a mission as a team. Bob is a user of the accounts of
+     "${seeded.team.mission.name}", so he reaches it; he made the key "${BOB_TOKEN_NAME}" and
+     Alice made the key "${seeded.team.named.name}". Sign in as Bob: Missions -> that
+     mission. In "Keys", "Replace key" on a row: the dialog says the current key stops at
+     once; the new key, of the same name, is shown once, with the kit. Copy the export
+     line of the dialog, then ask the gateway whose key it is:
      ${whoseTokenCommand(origin, 'VAUBAAN_MISSION_TOKEN')}
-     The answer reads "token": { "kind": "member", "holder": "${seeded.team.member.email}" }.
-     The machine key answers with its name:
+     The answer names the key. The CI key answers with its name too:
      ${whoseTokenCommand(origin, 'VAUBAAN_CI_TOKEN')}
-     Sign in as Alice: "Keys" lists Bob and "${seeded.team.named.name}" with what
-     each key did today; "Everything this mission did" has "Who called", and each
-     call of the Record names its holder. Remove Bob (you type his address):
-     his key is refused at once (401, reason "holder-removed"), the others keep
+     Sign in as Alice: "Keys" lists every key with what each did today; "Everything
+     this mission did" has "Who called", and each call of the Record names its key.
+     Revoke a key (you type its name): it is refused at once, the others keep
      working.
  12. Activity: every call, every change a person made and every event of a
      mission, with filters (period, mission, account, decision, key holder, agent,

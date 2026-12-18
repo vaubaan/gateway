@@ -138,7 +138,7 @@ describe('store rows with a value outside a closed set', () => {
       prefix: 'vbn_abc',
       hash: 'h',
       hashAlg: 'sha256',
-      holder: { kind: 'named', name: 'CI runner' },
+      name: 'CI runner',
       createdBy: userId,
     });
     corrupt('mission_tokens', 'status', 'id', token.id);

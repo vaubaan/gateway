@@ -9,7 +9,7 @@
  *       `userActRefusal` → the account page
  *   - the last active user is neither removed nor lets themselves leave
  *       `AccountView.users` → the account page's "last user" hint
- *   - a revoked or orphaned mission is not edited
+ *   - a revoked mission is not edited
  *       `editBlockedBy` → `MissionEditView.blocked`
  *   - an administrator gives a user only to an account left without one
  *       `AccountService.listWithoutUser` → the administration page
@@ -47,16 +47,15 @@ describe('the predicates, on every status', () => {
     expect(userActRefusal({ status: 'revoked', metadata: host })).toBe('account-revoked');
   });
 
-  it('the gates of a mission are not edited once it is revoked or orphaned, and only then', () => {
+  it('the gates of a mission are not edited once it is revoked, and only then', () => {
     const blocked = Object.fromEntries(
       MISSION_STATUSES.map((status) => [status, editBlockedBy({ status })]),
     );
     expect(blocked).toEqual({
       active: null,
-      // An expired mission serves again once its creator extends the expiry (a claim's
-      // `extend-expiry`): its gates stay theirs to set meanwhile.
+      // An expired mission serves again once a user who reaches it extends the expiry (a
+      // claim's `extend-expiry`): its gates stay theirs to set meanwhile.
       expired: null,
-      orphaned: 'orphaned',
       revoked: 'revoked',
     });
   });
@@ -132,7 +131,7 @@ describe('what the page reads is what the act answers', () => {
     expect(await accounts.service.listWithoutUser()).toEqual([]);
   });
 
-  it('the edit view’s blocked follows edit: on while the mission is orphaned, off with the authority back, on for good once revoked', async () => {
+  it('the edit view’s blocked follows edit: off while it serves, out of reach once its editor leaves, on for good once revoked', async () => {
     const { missions } = rig.root;
     await addBob();
     const issued = await rig.issueFor(rig.bob, [READ]);
@@ -153,9 +152,11 @@ describe('what the page reads is what the act answers', () => {
     expect(await blocked()).toBeNull();
     expect(await edit()).toMatchObject({ ok: true });
 
+    // Bob leaves the account: no edit view for him (he no longer reaches the mission), and
+    // nothing blocks it for Ada, who does.
     await removeBob();
-    expect(await blocked()).toBe('orphaned');
-    expect(await edit()).toEqual({ ok: false, reason: 'inactive', state: 'orphaned' });
+    expect(await missions.service.editView(rig.bob, issued.mission.id)).toBeNull();
+    expect((await missions.service.editView(rig.ada, issued.mission.id))?.blocked).toBeNull();
 
     await addBob();
     expect(await blocked()).toBeNull();

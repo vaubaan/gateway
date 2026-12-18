@@ -208,7 +208,7 @@ describe('classifyVaubaan', () => {
 describe('the two executes', () => {
   const ctx = (missionId = 'mission-caller'): VaubaanExecuteContext =>
     ({
-      caller: { missionId, userId: 'user-ada', holderUserId: 'user-ada' },
+      caller: { missionId, userId: 'user-ada' },
     }) as unknown as VaubaanExecuteContext;
 
   test('the declared execute refuses every call: only the host runs one', async () => {
@@ -234,11 +234,7 @@ describe('the two executes', () => {
     const result = await execute(ctx(), TOOL.revokeMission, { mission_id: 'm1' });
     expect(result.structuredContent).toEqual({ act: 'revokeMission' });
     expect(seen).toEqual([
-      [
-        'revokeMission',
-        { missionId: 'mission-caller', userId: 'user-ada', holderUserId: 'user-ada' },
-        { mission_id: 'm1' },
-      ],
+      ['revokeMission', { missionId: 'mission-caller', userId: 'user-ada' }, { mission_id: 'm1' }],
     ]);
     await expect(execute(ctx(), `${SERVICE_ID}__nope`, {})).rejects.toThrow(/unknown tool/);
   });

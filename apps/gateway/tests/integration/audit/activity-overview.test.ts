@@ -6,6 +6,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { letReach, stopReach } from '../../support/missions/reach';
+
 import { EXPIRING_SOON_DAYS, type AuditViewer } from '../../../src/server/audit';
 import type { MissionRecord } from '../../../src/server/store/types';
 import { seedAccount } from '../../support/missions/testing';
@@ -49,7 +51,7 @@ describe('the Overview of Activity', () => {
     await seedCall(rig, mission, pr);
     // A machine key of the mission.
     await seedCall(rig, mission, {
-      token: { token_id: 'ci-token', token_kind: 'named', holder: 'ci-runner' },
+      token: { token_id: 'ci-token', holder: 'ci-runner' },
       requestBytes: 10,
       responseBytes: 10,
     });
@@ -70,11 +72,11 @@ describe('the Overview of Activity', () => {
       refused: 1,
     });
     expect(one?.holders.map((h) => [h.holder?.label, h.allowed + h.refused])).toEqual([
-      [ada.email, 5],
+      [`key of ${ada.email}`, 5],
       ['ci-runner', 1],
     ]);
     expect(one?.holders[0]?.share).toBeCloseTo(5 / 6);
-    expect(one?.holders[1]?.holder).toMatchObject({ kind: 'named', key: 'ci-runner' });
+    expect(one?.holders[1]?.holder).toMatchObject({ key: 'ci-runner' });
 
     // The use of the period comes from the budget: two of two pull requests, two of five reads… and the machine key's read.
     const lines = new Map(one?.accounts[0]?.lines.map((l) => [l.risk_id, l]));
@@ -90,7 +92,7 @@ describe('the Overview of Activity', () => {
   });
 
   it('a teammate reads the mission; another person and the owner of an account through it read nothing', async () => {
-    const { ada, bob } = rig.seeded;
+    const { bob } = rig.seeded;
     const bobs = await seedAccount(rig.root.store, {
       service: 'github',
       firstUserId: bob.id,
@@ -101,13 +103,12 @@ describe('the Overview of Activity', () => {
     // Bob owns the account the call went through: the Record shows it to him, not the Overview.
     expect((await overview(userViewer(bob))).missions).toEqual([]);
 
-    const added = await rig.root.missions.team.addMember(ada, mission.id, { email: bob.email });
-    expect(added.ok).toBe(true);
+    await letReach(rig.root.store, mission.id, bob.id);
     const asTeammate = await overview(userViewer(bob));
-    expect(asTeammate.missions.map((m) => [m.id, m.created_by_viewer])).toEqual([
-      [mission.id, false],
+    expect(asTeammate.missions.map((m) => [m.id, m.reached_by_viewer])).toEqual([
+      [mission.id, true],
     ]);
-    await rig.root.missions.team.removeMember(ada, mission.id, bob.id);
+    await stopReach(rig.root.store, mission.id, bob.id);
     expect((await overview(userViewer(bob))).missions).toEqual([]);
   });
 
@@ -154,12 +155,13 @@ describe('the Overview of Activity', () => {
       expect.objectContaining({ kind: 'mission', mission_id: ending.id, fixable: true }),
     ]);
 
-    // A teammate reads them too, and fixes neither.
-    await rig.root.missions.team.addMember(ada, ending.id, { email: bob.email });
+    // Another user who reaches the mission reads them too, and fixes both: he is a user of
+    // the account, and whoever reaches a mission extends it.
+    await letReach(rig.root.store, ending.id, bob.id);
     const asBob = await overview(userViewer(bob));
     expect(asBob.expiring.map((e) => [e.kind, e.fixable])).toEqual([
-      ['account', false],
-      ['mission', false],
+      ['account', true],
+      ['mission', true],
     ]);
 
     // Once the service refused the key, the account comes first, whatever its date.

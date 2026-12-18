@@ -10,6 +10,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { letReach } from '../../support/missions/reach';
+
 import { SESSION_COOKIE } from '../../../src/server/auth';
 import { auditRigOn, githubDraft } from '../audit/support';
 import { seedInstance, type SeededInstance } from '../missions/support';
@@ -84,11 +86,11 @@ describe('the two credentials never cross over', () => {
   });
 
   it('refuses every kind of mission token alike on the request surface: requests are granted in a human session only', async () => {
-    const { team } = instance.root.missions;
-    const added = await team.addMember(seeded.ada, missionId, { email: seeded.bob.email });
-    const member = await team.generateToken(seeded.bob, missionId);
-    const named = await team.createNamedToken(seeded.ada, missionId, 'CI runner');
-    if (!added.ok || !member.ok || !named.ok) throw new Error('the team was not set up');
+    const { tokens } = instance.root.missions;
+    await letReach(instance.root.store, missionId, seeded.bob.id);
+    const member = await tokens.createToken(seeded.bob, missionId, 'Bob laptop');
+    const named = await tokens.createToken(seeded.ada, missionId, 'CI runner');
+    if (!member.ok || !named.ok) throw new Error('the keys were not set up');
     for (const token of [missionToken, member.token.secret, named.token.secret]) {
       // Each opens the execution door: it is its own.
       const { response, body } = await rpc(EXECUTION_URL, bearer(token));

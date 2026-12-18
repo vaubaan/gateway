@@ -27,7 +27,7 @@ import { base32Decode, totpCode, totpStepOf } from '../../../src/server/crypto/t
 import { DEMO_IDP_PATH } from '../../demo/demo-idp';
 import { hasBuild } from '../../demo/demo-instance';
 import { ALICE, BOB, DEMO_PEOPLE, type DemoPerson } from '../../demo/people';
-import { CI_TOKEN_NAME } from '../../demo/seed';
+import { BOB_TOKEN_NAME, CI_TOKEN_NAME } from '../../demo/seed';
 import { DEMO_BANNER } from '../../demo/tour';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -317,17 +317,18 @@ describe.skipIf(!hasBuild())('npm run demo', () => {
     expect(catalog.status).toBe(200);
     const body = (await catalog.json()) as {
       mission: { name: string; creator: string };
-      token: { kind: string; holder: string };
+      token: { holder: string } & Record<string, unknown>;
     };
-    expect(body.token).toMatchObject({ kind: 'named', holder: CI_TOKEN_NAME });
+    // A key is a name: the catalog says no kind of holder.
+    expect(body.token).toMatchObject({ holder: CI_TOKEN_NAME });
+    expect(body.token).not.toHaveProperty('kind');
     expect(body.mission).toMatchObject({ name: 'Ship the billing page', creator: ALICE.email });
-    // The creator's own token on the same mission says who she is.
+    // The mission's first key is named after the person who created it.
     const own = await fetch(`${demo.origin}/mcp/catalog`, {
       headers: { Authorization: `Bearer ${demo.missionToken}` },
     });
     expect(((await own.json()) as typeof body).token).toMatchObject({
-      kind: 'member',
-      holder: ALICE.email,
+      holder: `key of ${ALICE.email}`,
     });
 
     // The audit, filtered on each holder (Alice is signed in).
@@ -337,34 +338,34 @@ describe.skipIf(!hasBuild())('npm run demo', () => {
       ).text(),
     );
     expect(byCi).toContain(CI_TOKEN_NAME);
-    expect(byCi).toContain('machine key');
     expect(byCi).toContain('github__list_branches');
     const byBob = readable(
-      await (await browser.get(`/activity/record?holder=${encodeURIComponent(BOB.email)}`)).text(),
+      await (
+        await browser.get(`/activity/record?holder=${encodeURIComponent(BOB_TOKEN_NAME)}`)
+      ).text(),
     );
-    expect(byBob).toContain(BOB.email);
+    expect(byBob).toContain(BOB_TOKEN_NAME);
     expect(byBob).toContain('github__get_file_contents');
   });
 
-  it('shows Bob the mission Alice shared with him, read-only, with his own key', async () => {
+  it('shows Bob the mission of Alice he reaches through its accounts, with every act she has', async () => {
     const bob = new Browser(demo.origin);
     await signIn(bob, BOB);
     const list = await (await bob.get('/missions')).text();
-    expect(list).toContain('Shared with you');
+    expect(list).not.toContain('Shared with you');
     expect(list).toContain('Ship the billing page');
     expect(list).toContain(ALICE.email);
     const href = /href="(\/missions\/[^"/]+)"[^>]*>Ship the billing page/.exec(list)?.[1];
     expect(href).toBeDefined();
     const page = await (await bob.get(href ?? '/missions')).text();
-    expect(page).toContain('data-testid="shared-with-me"');
+    expect(page).not.toContain('data-testid="shared-with-me"');
     expect(page).toContain('id="keys-title"');
-    expect(page).toContain('Replace my key');
+    expect(page).toContain(`Replace the key ${BOB_TOKEN_NAME}`);
     expect(page).toContain(CI_TOKEN_NAME);
-    // Nothing of the creator's controls.
-    expect(page).not.toContain('Stop the mission');
-    expect(page).not.toContain('Add keys');
-    expect(page).not.toContain('New machine key');
-    // No secret on any page: the named token's and Alice's are shown nowhere to him.
+    // The same acts as Alice: nobody owns the mission.
+    expect(page).toContain('Add keys');
+    expect(page).toContain('data-testid="edit-mission"');
+    // No secret on any page: the CI key's and Alice's are shown nowhere to him.
     for (const secret of [demo.ciToken, demo.missionToken]) {
       expect(page).not.toContain(secret.slice(-32));
     }

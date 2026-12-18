@@ -116,11 +116,7 @@ describe('one action for one call: a validator’s yes to a risk-not-accepted re
 
   it('edge 1: another holder of the mission replaying the same call asks again', async () => {
     const requestId = await granted();
-    const ci = await rig.root.missions.team.createNamedToken(
-      rig.ada,
-      mission.mission.id,
-      'CI runner',
-    );
+    const ci = await rig.root.missions.tokens.createToken(rig.ada, mission.mission.id, 'CI runner');
     if (!ci.ok) throw new Error('named token refused');
     const other: IssuedMission = { ...mission, token: ci.token.secret, prefix: ci.token.prefix };
     const before = rig.depot.calls.length;

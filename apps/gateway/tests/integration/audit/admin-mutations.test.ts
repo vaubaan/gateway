@@ -137,13 +137,8 @@ interface Rig {
   claim(): Promise<string>;
   /** An open approval request on a mission of Alice: a call refused on a risk she gated. */
   approvalRequest(): Promise<string>;
-  /** A user who signed in once: a user to add, a member to add. */
+  /** A user who signed in once: a user to add. */
   bob(): Promise<UserRecord>;
-  /**
-   * A mission of Alice on her account, which Bob uses too: her authority there is her place
-   * among its users, which a test removes or returns.
-   */
-  sharedGrounded(): Promise<{ mission: MissionRecord; accountId: string }>;
   /** An account whose only user, Bob, was deactivated: without user. */
   withoutUser(): Promise<AccountRecord>;
   /**
@@ -319,14 +314,6 @@ async function openRig(): Promise<Rig> {
         email: 'bob@example.com',
       });
     },
-    async sharedGrounded() {
-      const mission = await rig.issue();
-      const [carried] = mission.accounts;
-      if (!carried) throw new Error('expected an account');
-      const bob = await rig.bob();
-      await root.store.accountUsers.add(carried.accountId, bob.id);
-      return { mission, accountId: carried.accountId };
-    },
     async withoutUser() {
       const bob = await rig.bob();
       const account = await root.store.accounts.create({
@@ -354,7 +341,7 @@ async function openRig(): Promise<Rig> {
         expires_at: null,
       });
       if (!issued.ok) throw new Error(`platform mission refused: ${issued.reason}`);
-      return { missionId: issued.mission.id, userId: aliceUser.id, holderUserId: aliceUser.id };
+      return { missionId: issued.mission.id, userId: aliceUser.id };
     },
   };
   return rig;
@@ -453,18 +440,7 @@ async function signInAccount(rig: Rig): Promise<SignInAccountRecord> {
 const missions = (root: GatewayRoot) => root.missions.service;
 /** The acts behind the ports: the instance the root built shares this prototype. */
 const vaubaanActs = () => VaubaanActs.prototype;
-const team = (root: GatewayRoot) => root.missions.team;
-
-/** A mission of Alice with Bob as a member (he has generated no token yet). */
-async function sharedWithBob(rig: Rig): Promise<{ mission: MissionRecord; bob: UserRecord }> {
-  const mission = await rig.issue();
-  const bob = await rig.bob();
-  const added = await rig.root.missions.team.addMember(rig.alice.user, mission.id, {
-    email: bob.email,
-  });
-  if (!added.ok) throw new Error(`add refused: ${added.reason}`);
-  return { mission, bob };
-}
+const tokens = (root: GatewayRoot) => root.missions.tokens;
 
 /** A mission a platform mission issued through the plugin, and that platform mission. */
 async function issuedByPlatform(rig: Rig): Promise<{ missionId: string; caller: VaubaanCaller }> {
@@ -855,6 +831,7 @@ const RULES: Readonly<Record<string, Rule>> = {
   ),
   'MissionService.list': READ,
   'MissionService.get': READ,
+  'MissionService.unreached': READ,
   'MissionService.access': READ,
   // The bodies of MissionService's edit acts (mission-edits.ts), each classified on the service.
   'MissionEdits.editView': exempt('the body of MissionService.editView, classified there'),
@@ -872,7 +849,6 @@ const RULES: Readonly<Record<string, Rule>> = {
   'MissionIssuance.duplicate': exempt('the body of MissionService.duplicate, classified there'),
   'MissionTokens.rotate': exempt('the body of MissionService.rotate, classified there'),
   'MissionTokens.verifyToken': exempt('the body of MissionService.verifyToken, classified there'),
-  'MissionClosing.orphanedOn': exempt('the body of MissionService.orphanedOn, classified there'),
   'MissionClosing.onAccount': exempt('the body of MissionService.onAccount, classified there'),
   'MissionClosing.preparedOpen': exempt(
     'the body of MissionService.preparedOpen, classified there',
@@ -880,6 +856,7 @@ const RULES: Readonly<Record<string, Rule>> = {
   'MissionClosing.revoke': exempt('the body of MissionService.revoke, classified there'),
   'MissionReads.list': exempt('the body of MissionService.list, classified there'),
   'MissionReads.get': exempt('the body of MissionService.get, classified there'),
+  'MissionReads.unreached': exempt('the body of MissionService.unreached, classified there'),
   'MissionReads.standing': exempt('the body of MissionService.standing, classified there'),
   // The reads the use cases share (mission-lookups.ts).
   'MissionLookups.issuanceContext': READ,
@@ -891,9 +868,8 @@ const RULES: Readonly<Record<string, Rule>> = {
   'MissionLookups.stateAfterRefusal': READ,
   'MissionLookups.stateOf': READ,
   'MissionLookups.access': READ,
-  'MissionLookups.membershipOf': READ,
-  'MissionLookups.ownMission': READ,
-  'MissionLookups.ownInspected': READ,
+  'MissionLookups.reaches': READ,
+  'MissionLookups.reachedMission': READ,
   'MissionLookups.detailAccounts': READ,
   'MissionLookups.catalogRowsOf': READ,
   'MissionLookups.kitOf': READ,
@@ -930,7 +906,6 @@ const RULES: Readonly<Record<string, Rule>> = {
       rig.root.missions.service.rotate(rig.alice.user, mission.id),
     writes: { act: 'mission-rotated', object: 'mission', actor: 'alice' },
   },
-  'MissionService.orphanedOn': READ,
   'MissionService.onAccount': READ,
   'MissionService.preparedOpen': READ,
   'MissionService.revoke': {
@@ -978,49 +953,20 @@ const RULES: Readonly<Record<string, Rule>> = {
       rig.root.missions.service.restore(rig.alice.user, mission.id, 1),
     writes: { act: 'mission-changed', object: 'mission', actor: 'alice' },
   },
-  // ── missions: members and per-holder tokens ───────────────────────────────
-  'MissionTeamService.team': READ,
-  'UserNames.get': READ,
+  // ── missions: named tokens ────────────────────────────────────────────────
+  'MissionTokenService.tokens': READ,
   'UserNames.label': READ,
-  'MissionTeamService.addMember': {
+  'MissionTokenService.createToken': {
     kind: 'mutation',
-    target: team,
-    prepare: async (rig) => ({ mission: await rig.issue(), bob: await rig.bob() }),
-    drive: (rig, prepared: { mission: MissionRecord; bob: UserRecord }) =>
-      rig.root.missions.team.addMember(rig.alice.user, prepared.mission.id, {
-        email: prepared.bob.email,
-      }),
-    writes: { act: 'mission-member-added', object: 'mission', actor: 'alice' },
-  },
-  'MissionTeamService.removeMember': {
-    kind: 'mutation',
-    target: team,
-    prepare: (rig) => sharedWithBob(rig),
-    drive: (rig, prepared: { mission: MissionRecord; bob: UserRecord }) =>
-      rig.root.missions.team.removeMember(rig.alice.user, prepared.mission.id, prepared.bob.id),
-    writes: { act: 'mission-member-removed', object: 'mission', actor: 'alice' },
-  },
-  'MissionTeamService.generateToken': {
-    kind: 'mutation',
-    target: team,
-    prepare: (rig) => rig.issue(),
-    // Alice holds the token her mission was born with: generating again is a rotation.
-    // (A member's first token is `mission-token-issued`, as a named token below.)
-    drive: (rig, mission: MissionRecord) =>
-      rig.root.missions.team.generateToken(rig.alice.user, mission.id),
-    writes: { act: 'mission-rotated', object: 'mission', actor: 'alice' },
-  },
-  'MissionTeamService.createNamedToken': {
-    kind: 'mutation',
-    target: team,
+    target: tokens,
     prepare: (rig) => rig.issue(),
     drive: (rig, mission: MissionRecord) =>
-      rig.root.missions.team.createNamedToken(rig.alice.user, mission.id, 'CI runner'),
+      rig.root.missions.tokens.createToken(rig.alice.user, mission.id, 'CI runner'),
     writes: { act: 'mission-token-issued', object: 'mission', actor: 'alice' },
   },
-  'MissionTeamService.revokeToken': {
+  'MissionTokenService.revokeToken': {
     kind: 'mutation',
-    target: team,
+    target: tokens,
     prepare: async (rig) => {
       const mission = await rig.issue();
       const [token] = await rig.root.store.missions.listTokens(mission.id);
@@ -1028,74 +974,34 @@ const RULES: Readonly<Record<string, Rule>> = {
       return { mission, tokenId: token.id };
     },
     drive: (rig, prepared: { mission: MissionRecord; tokenId: string }) =>
-      rig.root.missions.team.revokeToken(rig.alice.user, prepared.mission.id, prepared.tokenId),
+      rig.root.missions.tokens.revokeToken(rig.alice.user, prepared.mission.id, prepared.tokenId),
     writes: { act: 'mission-token-revoked', object: 'mission', actor: 'alice' },
   },
-  'MissionTeamService.replaceNamedToken': {
+  'MissionTokenService.replaceToken': {
     kind: 'mutation',
-    target: team,
+    target: tokens,
     prepare: async (rig) => {
       const mission = await rig.issue();
-      const made = await rig.root.missions.team.createNamedToken(
+      const made = await rig.root.missions.tokens.createToken(
         rig.alice.user,
         mission.id,
         'CI runner',
       );
-      if (!made.ok) throw new Error('expected a machine key');
+      if (!made.ok) throw new Error('expected a key');
       const named = (await rig.root.store.missions.listTokens(mission.id)).find(
-        (t) => t.holder.kind === 'named',
+        (t) => t.name === 'CI runner',
       );
-      if (!named) throw new Error('expected the machine key row');
+      if (!named) throw new Error('expected the key row');
       return { mission, tokenId: named.id };
     },
     drive: (rig, prepared: { mission: MissionRecord; tokenId: string }) =>
-      rig.root.missions.team.replaceNamedToken(
-        rig.alice.user,
-        prepared.mission.id,
-        prepared.tokenId,
-      ),
+      rig.root.missions.tokens.replaceToken(rig.alice.user, prepared.mission.id, prepared.tokenId),
     writes: { act: 'mission-rotated', object: 'mission', actor: 'alice' },
-  },
-  'MissionTeamService.leave': {
-    kind: 'mutation',
-    target: team,
-    // The operator is a user like any other: Alice gives them a seat on her mission.
-    prepare: async (rig) => {
-      const mission = await rig.issue();
-      const added = await rig.root.missions.team.addMember(rig.alice.user, mission.id, {
-        email: rig.operator.email,
-      });
-      if (!added.ok) throw new Error(`add refused: ${added.reason}`);
-      return mission;
-    },
-    drive: (rig, mission: MissionRecord) => rig.root.missions.team.leave(rig.operator, mission.id),
-    writes: { act: 'mission-member-left', object: 'mission', actor: 'operator' },
-  },
-  'MissionTeamService.revokeTokensOfDeactivated': {
-    kind: 'mutation',
-    target: team,
-    // Reached through the one act that calls it: an operator deactivating a member.
-    prepare: async (rig) => {
-      const prepared = await sharedWithBob(rig);
-      const generated = await rig.root.missions.team.generateToken(
-        prepared.bob,
-        prepared.mission.id,
-      );
-      if (!generated.ok) throw new Error(`generate refused: ${generated.reason}`);
-      return prepared;
-    },
-    drive: (rig, prepared: { bob: UserRecord }) =>
-      rig.root.users.service.deactivate(
-        { actorId: rig.operator.id, userId: rig.operator.id },
-        prepared.bob.id,
-      ),
-    writes: { act: 'mission-token-revoked', object: 'mission', actor: 'operator' },
   },
 
   // ── authority ─────────────────────────────────────────────────────────────
   'AccountAuthorityService.authorityOf': READ,
   'AccountAuthorityService.accountsOf': READ,
-  'AccountAuthorityService.gapsOf': READ,
   'AccountValidators.usersOf': READ,
   'AccountValidators.viewOf': READ,
   'AccountValidators.validatorsOf': READ,
@@ -1112,53 +1018,22 @@ const RULES: Readonly<Record<string, Rule>> = {
     writes: { act: 'account-validators-set', object: 'account', actor: 'alice' },
   },
   'MissionGrounds.check': READ,
-  // `orphaned` is derived on every read and never stored (spec §2.3): the door's own
-  // detection (`inspect`) and every reader's (`derive`) write nothing at all, in either
-  // direction. Only a watch around a human act writes, and it names that human.
+  // A lost account is derived on every read and never stored (spec §2.3): the door's own
+  // detection (`inspect`) writes nothing at all. Only a watch around a human act writes, and
+  // it names that human.
   'MissionGrounds.inspect': READ,
-  'MissionGrounds.derive': READ,
-  // What a share would restore, asked before it is made: nothing is written.
   'MissionGrounds.watchAccount': {
     kind: 'mutation',
     target: (root) => root.authority.grounds,
     prepare: (rig) => rig.issue(),
-    // The act: the account is revoked. Loss of authority → `mission-orphaned`.
+    // The act: the account is revoked. Its part of the mission is lost → `mission-account-lost`.
     drive: async (rig, mission: MissionRecord) => {
       const accountId = mission.accounts[0]?.accountId ?? '';
       const watch = await rig.root.authority.grounds.watchAccount(accountId);
       await rig.root.store.accounts.revoke(accountId);
       await watch.settle(rig.alice.user.id);
     },
-    writes: { act: 'mission-orphaned', object: 'mission', actor: 'alice' },
-  },
-  'MissionGrounds.watchCreator': {
-    kind: 'mutation',
-    target: (root) => root.authority.grounds,
-    prepare: (rig) => rig.sharedGrounded(),
-    // The act: the creator is removed from the users of the account that grounded the mission.
-    drive: async (rig, { accountId }: { accountId: string }) => {
-      const watch = await rig.root.authority.grounds.watchCreator(rig.alice.user.id);
-      await rig.root.store.accountUsers.remove(accountId, rig.alice.user.id);
-      await watch.settle(rig.operator.id);
-    },
-    writes: { act: 'mission-orphaned', object: 'mission', actor: 'operator' },
-  },
-  'MembershipSettler.watch': {
-    kind: 'mutation',
-    target: (root) => root.authority.membership,
-    // The creator is deactivated first, behind the services' back…
-    prepare: async (rig) => {
-      const grounded = await rig.sharedGrounded();
-      await rig.root.store.users.markRemoved(rig.alice.user.id);
-      return grounded;
-    },
-    // …and the act brings her back. Authority back → `mission-restored`.
-    drive: async (rig) => {
-      const watch = await rig.root.authority.membership.watch(rig.alice.user.id);
-      await rig.root.store.users.reactivate(rig.alice.user.id);
-      await watch.settle(rig.operator.id);
-    },
-    writes: { act: 'mission-restored', object: 'mission', actor: 'operator' },
+    writes: { act: 'mission-account-lost', object: 'mission', actor: 'alice' },
   },
 
   // ── local groups (the caller authorizes: operator only) ───────────────────

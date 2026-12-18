@@ -124,7 +124,7 @@ describe('account users, groups and the user given by the operator, over HTTP', 
   });
 
   describe('removing a user and leaving', () => {
-    it('removes another user; their missions on the account stop', async () => {
+    it('removes another user; their missions on the account keep serving, out of their reach', async () => {
       await rig.root.accounts.service.addUser(
         await rig.actor(rig.ada),
         rig.account.id,
@@ -143,7 +143,10 @@ describe('account users, groups and the user given by the operator, over HTTP', 
       expect(path).toBe(`/accounts/${rig.account.id}`);
       expect(notice).toMatchObject({ tone: 'success', title: 'User removed' });
       expect(await users()).toEqual([rig.ada.id]);
-      expect(await rig.statusOf(mission)).toBe('orphaned');
+      expect(notice?.lines[0]).toContain('no longer reach');
+      expect(await rig.statusOf(mission)).toBe('active');
+      expect((await rig.read(mission)).result).toBeDefined();
+      expect(await rig.root.missions.service.get(rig.bob, mission.mission.id)).toBeNull();
     });
 
     it('refuses to remove or let leave the last user, and changes nothing', async () => {

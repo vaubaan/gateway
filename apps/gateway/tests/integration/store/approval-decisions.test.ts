@@ -406,7 +406,6 @@ describe('store: the approval gate', () => {
       ts,
       mission_id: missionId,
       token_id: null,
-      token_kind: null,
       token_holder: null,
       mission_log_id: null,
       account_id: null,

@@ -101,7 +101,7 @@ const ctx: MissionContext = {
   token: {
     id: 'tok_1',
     prefix: 'vbn_live_abcd1234',
-    holder: { kind: 'member', user_id: 'usr_1', display: 'ada@example.com' },
+    name: 'key of ada@example.com',
   },
   accounts: [account],
   resources: [resource],
@@ -203,7 +203,7 @@ describe('checkMissionActive', () => {
   });
 
   test('status other than active is mission-inactive with that status', () => {
-    for (const status of ['expired', 'orphaned', 'revoked'] as const) {
+    for (const status of ['expired', 'revoked'] as const) {
       const r = checkMissionActive({ ...ctx, mission: { ...ctx.mission, status } }, NOW);
       expect(r?.code).toBe('mission-inactive');
       if (r?.code === 'mission-inactive') expect(r.status).toBe(status);
@@ -275,11 +275,11 @@ describe('checkAccountAvailable', () => {
   test('revoked, or lost to the mission, refuses account-revoked', () => {
     const revoked = checkAccountAvailable({ ...account, status: 'revoked' });
     expect(revoked).toMatchObject({ code: 'account-revoked', final: true });
-    const withdrawn = checkAccountAvailable({ ...account, lost: 'access-withdrawn' });
-    expect(withdrawn).toMatchObject({
+    const lost = checkAccountAvailable({ ...account, lost: 'account-revoked' });
+    expect(lost).toMatchObject({
       code: 'account-revoked',
-      cause: 'access-withdrawn',
-      final: false,
+      cause: 'account-revoked',
+      final: true,
       account: { id: account.id },
     });
   });
@@ -302,8 +302,7 @@ describe('CallPipeline', () => {
       mission_id: 'mis_1',
       // Spec §8 "the token used and its holder": from the authenticated context.
       token_id: 'tok_1',
-      token_kind: 'member',
-      token_holder: 'usr_1',
+      token_holder: 'key of ada@example.com',
       mission_log_id: 'ses_1',
       account_id: 'con_1',
       resource_ref: 'prj_x',

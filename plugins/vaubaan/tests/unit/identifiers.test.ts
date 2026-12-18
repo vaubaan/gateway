@@ -23,7 +23,7 @@ import {
   type VaubaanPorts,
 } from '../../src/index.ts';
 
-const CALLER = { missionId: 'mission-caller', userId: 'user-ada', holderUserId: 'user-ada' };
+const CALLER = { missionId: 'mission-caller', userId: 'user-ada' };
 
 /** Ports that answer yes and remember the arguments of every act. */
 function recordingPorts(seen: unknown[]): VaubaanPorts {

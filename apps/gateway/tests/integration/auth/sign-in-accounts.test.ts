@@ -181,8 +181,7 @@ describe(
       expect(again).toBeNull();
       const entries = await root.store.audit.search({
         scope: {
-          missionCreatorUserId: null,
-          missionMemberUserId: null,
+          missionReacherUserId: null,
           accountUserId: null,
           allAdmin: true,
           allCalls: false,
@@ -439,8 +438,7 @@ describe(
         expect(await root.store.secondFactors.readSecret(user?.id ?? '', 'totp')).toBe(secret);
         const entries = await root.store.audit.search({
           scope: {
-            missionCreatorUserId: null,
-            missionMemberUserId: null,
+            missionReacherUserId: null,
             accountUserId: null,
             allAdmin: true,
             allCalls: false,

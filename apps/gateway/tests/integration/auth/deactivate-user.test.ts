@@ -4,17 +4,21 @@
  * identity provider. Run on the real composition root (`:memory:` store,
  * simulated IdP, the instance's HTTP surface) with a user who holds one of
  * everything: a web session, a platform management mission on their Vaubaan
- * account with an agent holding its key, a mission that agent issued, a member
- * key on a colleague's mission, a local-group membership, an account of their
+ * account with an agent holding its key, a mission that agent issued, a key he
+ * made on a colleague's mission, a local-group membership, an account of their
  * own, of which he is the only user.
  *
  * What must hold afterwards, each read where the product reads it:
- * the session is nobody, the sign-in is refused, both missions — the platform
- * one included — are refused at the execution door without a word written on
- * them, the member key is revoked, the account left without user is the
- * operator's to give a user — and every one of these has its entry.
+ * the session is nobody, the sign-in is refused, no mission is touched — the one
+ * his agent issued on Ada's account keeps serving, and so does every key, the one
+ * he made on the colleague's mission included (a key is a name, not a person; A3)
+ * — while his platform mission can do nothing more: its Vaubaan account has no
+ * active user left to act for. The account left without user is the operator's
+ * to give a user, and every act has its entry.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { letReach } from '../../support/missions/reach';
 
 import { LOGIN_COOKIE, SESSION_COOKIE } from '../../../src/server/auth';
 import type { UserRecord } from '../../../src/server/store/types';
@@ -37,7 +41,7 @@ import {
 /** The clock is the system's: a session opened in the very millisecond of a deactivation is refused. */
 const nextMillisecond = () => new Promise((resolve) => setTimeout(resolve, 5));
 
-describe('deactivating a user: sessions end, member keys are revoked, missions follow the derived rule', () => {
+describe('deactivating a user: sessions end, keys and missions stay', () => {
   let rig: VaubaanRig;
   let ops: UserRecord;
   let bob: UserRecord;
@@ -82,19 +86,16 @@ describe('deactivating a user: sessions end, member keys are revoked, missions f
       credential: null,
     });
     ownAccountId = own.id;
-    // A mission of Ada with Bob as a teammate holding his own key.
+    // A mission of Ada that Bob reaches, with a key Bob made.
     const adas = await rig.root.missions.service.issue(
       rig.seeded.ada,
       draftOn(rig.seeded.github.account.id, ['infra']) as never,
     );
     if (!adas.ok) throw new Error('Ada’s issuance was refused');
     teamMissionId = adas.mission.id;
-    const added = await rig.root.missions.team.addMember(rig.seeded.ada, teamMissionId, {
-      email: bob.email,
-    });
-    if (!added.ok) throw new Error('add refused');
-    const generated = await rig.root.missions.team.generateToken(bob, teamMissionId);
-    if (!generated.ok) throw new Error('generate refused');
+    await letReach(rig.root.store, teamMissionId, bob.id);
+    const generated = await rig.root.missions.tokens.createToken(bob, teamMissionId, 'Bob laptop');
+    if (!generated.ok) throw new Error('create refused');
     memberTokenPrefix = generated.token.prefix;
   });
   afterEach(async () => {
@@ -126,34 +127,36 @@ describe('deactivating a user: sessions end, member keys are revoked, missions f
     expect(await memberTokenStatus()).toBe('active');
   });
 
-  it('ends the sessions, the member keys and the authority at once, and audits each', async () => {
+  it('ends the sessions and the authority at once, revokes no key, touches no mission, and audits each', async () => {
     const done = await rig.root.users.service.deactivate(operator(), bob.id);
     expect(done).toMatchObject({
       user: { id: bob.id, status: 'removed' },
       groupsLeft: ['reviewers'],
-      memberTokensRevoked: 1,
-      // The platform mission and the mission its agent issued.
-      orphaned: 2,
+      // His own account (a Vaubaan account is its person's own: never offered to another).
       withoutUser: 1,
     });
+    expect(done).not.toHaveProperty('orphaned');
 
     // ── The human session is nobody, and its row is gone at the first look ──
     expect(await sessionOf(bobBrowser)).toBeNull();
 
-    // ── The platform agent is stopped: its mission reads orphaned at the door ──
-    expect(await executionSays(agent.token)).toBe('mission-inactive');
-    expect(await memberTokenStatus()).not.toBe('active');
+    // ── The platform agent can do nothing more: no active user left on its Vaubaan account ──
+    const listed = await agent.call('list_my_missions', {});
+    expect(listed.isError).toBe(true);
+    expect(listed.text).toContain('account-unavailable');
+    // ── The key he made on Ada's mission is a name, not him: it stays ──
+    expect(await memberTokenStatus()).toBe('active');
 
-    // ── The mission: refused at the execution door, nothing stored on it ──
-    expect(await executionSays(missionToken)).toBe('mission-inactive');
+    // ── The mission his agent issued on Ada's account: untouched, it serves ──
+    expect(await executionSays(missionToken)).toBe('ok');
     expect((await rig.root.store.missions.getById(missionId))?.status).toBe('active');
 
     // ── Groups and accounts ──
     expect(await rig.root.store.groups.groupsOf(bob.id)).toEqual([]);
     expect((await rig.root.store.accounts.getById(ownAccountId))?.status).toBe('active');
-    expect((await rig.root.accounts.service.listWithoutUser()).map((v) => v.account.id)).toEqual([
+    expect((await rig.root.accounts.service.listWithoutUser()).map((v) => v.account.id)).toContain(
       ownAccountId,
-    ]);
+    );
 
     // ── Nobody adds them as a user any more ──
     await expect(
@@ -170,19 +173,11 @@ describe('deactivating a user: sessions end, member keys are revoked, missions f
         user_id: ops.id,
         object: { type: 'user', id: bob.id },
         before: { status: 'active', email: bob.email },
-        after: { status: 'removed', groups_left: ['reviewers'], member_tokens_revoked: 1 },
+        after: { status: 'removed', groups_left: ['reviewers'] },
       },
     ]);
-    const orphanedEntries = await rig.adminEntries('mission-orphaned');
-    expect(orphanedEntries.map((e) => e.object.id).sort()).toEqual(
-      [missionId, agent.missionId].sort(),
-    );
-    for (const entry of orphanedEntries) {
-      expect(entry).toMatchObject({
-        user_id: ops.id,
-        after: { status: 'orphaned', cause: 'creator-removed' },
-      });
-    }
+    // ── No mission was stopped nor written on ──
+    expect(await rig.adminEntries('mission-orphaned')).toEqual([]);
     expect(await rig.adminEntries('mission-revoked')).toEqual([]);
   });
 
@@ -200,26 +195,26 @@ describe('deactivating a user: sessions end, member keys are revoked, missions f
     await expect(rig.agentOf(BOB)).rejects.toThrow();
   });
 
-  it('reactivation: the user signs in again and what still has grounds serves again; what was closed stays closed', async () => {
+  it('reactivation: the user signs in again and his platform agent acts for him again; what was closed stays closed', async () => {
     await rig.root.users.service.deactivate(operator(), bob.id);
-    expect(await executionSays(missionToken)).toBe('mission-inactive');
-    const back = await rig.root.users.service.reactivate(operator(), bob.id);
-    expect(back).toMatchObject({ user: { id: bob.id, status: 'active' }, restored: 2 });
-
-    // He is still a user of Ada's account: the mission serves again, same token; so does the platform one.
     expect(await executionSays(missionToken)).toBe('ok');
-    expect(await executionSays(agent.token)).toBe('ok');
-    expect((await rig.adminEntries('mission-restored')).map((e) => e.object.id).sort()).toEqual(
-      [missionId, agent.missionId].sort(),
-    );
+    expect((await agent.call('list_my_missions', {})).isError).toBe(true);
+    const back = await rig.root.users.service.reactivate(operator(), bob.id);
+    expect(back).toMatchObject({ user: { id: bob.id, status: 'active' } });
+    expect(back).not.toHaveProperty('restored');
+
+    // He is the user of his Vaubaan account again: the platform agent acts for him, same token.
+    expect(await executionSays(missionToken)).toBe('ok');
+    expect((await agent.call('list_my_missions', {})).isError).toBe(false);
+    expect(await rig.adminEntries('mission-restored')).toEqual([]);
     expect(await rig.adminEntries('user-reactivated')).toMatchObject([
       { user_id: ops.id, object: { type: 'user', id: bob.id }, after: { status: 'active' } },
     ]);
 
     // The session opened before the deactivation is not reopened…
     expect(await sessionOf(bobBrowser)).toBeNull();
-    // …the member key stays revoked…
-    expect(await memberTokenStatus()).not.toBe('active');
+    // …the key he made on Ada's mission never stopped…
+    expect(await memberTokenStatus()).toBe('active');
     // …the local group does not come back by itself.
     expect(await rig.root.store.groups.groupsOf(bob.id)).toEqual([]);
 
@@ -265,74 +260,68 @@ describe('deactivating a user: sessions end, member keys are revoked, missions f
     });
   });
 
-  it('closes everything it can when one step fails, then reports the failure: the audit entry and the settlement do not depend on the member keys', async () => {
-    const team = rig.root.missions.team;
-    const original = team.revokeTokensOfDeactivated.bind(team);
-    team.revokeTokensOfDeactivated = async () => {
-      throw new Error('tokens unavailable');
+  /** Makes the group step of a deactivation (and of a reactivation) fail until restored. */
+  function failGroups(): () => void {
+    const groups = rig.root.store.groups;
+    const original = groups.removeAllMemberships.bind(groups);
+    groups.removeAllMemberships = async () => {
+      throw new Error('groups unavailable');
     };
+    return () => {
+      groups.removeAllMemberships = original;
+    };
+  }
+
+  it('closes everything it can when one step fails, then reports the failure: the audit entry and the settlement do not depend on the groups', async () => {
+    const restore = failGroups();
     try {
       await expect(rig.root.users.service.deactivate(operator(), bob.id)).rejects.toThrow(
-        'tokens unavailable',
+        'groups unavailable',
       );
     } finally {
-      team.revokeTokensOfDeactivated = original;
+      restore();
     }
     // The user is deactivated and everything else was closed.
     expect((await rig.root.store.users.getById(bob.id))?.status).toBe('removed');
-    expect(await rig.root.store.groups.groupsOf(bob.id)).toEqual([]);
     expect(await rig.root.store.accountUsers.withoutUser()).toContain(ownAccountId);
     expect(await rig.adminEntries('user-deactivated')).toMatchObject([
-      { after: { status: 'removed', groups_left: ['reviewers'], member_tokens_revoked: 0 } },
+      { after: { status: 'removed', groups_left: [] } },
     ]);
-    expect(await rig.adminEntries('mission-orphaned')).toHaveLength(2);
-    // The member key was not revoked — and is dead all the same: its holder is not active.
-    expect(await memberTokenStatus()).toBe('active');
-    expect(await executionSays(agent.token)).toBe('mission-inactive');
+    expect(await rig.adminEntries('mission-orphaned')).toEqual([]);
+    expect(await executionSays(missionToken)).toBe('ok');
     expect(rig.logs.some((line) => line.includes('not everything they held was closed'))).toBe(
       true,
     );
   });
 
   it('what a half-failed deactivation left open is closed before the user is active again', async () => {
-    const team = rig.root.missions.team;
-    const original = team.revokeTokensOfDeactivated.bind(team);
-    team.revokeTokensOfDeactivated = async () => {
-      throw new Error('tokens unavailable');
-    };
+    const restore = failGroups();
     try {
       await expect(rig.root.users.service.deactivate(operator(), bob.id)).rejects.toThrow(
-        'tokens unavailable',
+        'groups unavailable',
       );
     } finally {
-      team.revokeTokensOfDeactivated = original;
+      restore();
     }
-    // The member key is still `active` in the store: dead only because Bob is not.
-    expect(await memberTokenStatus()).toBe('active');
+    // The membership is still there: dead only because Bob is not active.
+    expect(await rig.root.store.groups.groupsOf(bob.id)).not.toEqual([]);
 
     const back = await rig.root.users.service.reactivate(operator(), bob.id);
 
     expect(back.user.status).toBe('active');
-    // Bob is active again and the member key did not come back with him: he generates a new one.
-    expect(await memberTokenStatus()).not.toBe('active');
-    expect(await rig.adminEntries('mission-token-revoked')).toMatchObject([
-      { after: expect.objectContaining({ reason: 'holder-deactivated' }) as object },
-    ]);
+    // Bob is active again and the membership did not come back with him.
+    expect(await rig.root.store.groups.groupsOf(bob.id)).toEqual([]);
   });
 
   it('a reactivation that cannot close what was left open does not happen', async () => {
     await rig.root.users.service.deactivate(operator(), bob.id);
-    const team = rig.root.missions.team;
-    const original = team.revokeTokensOfDeactivated.bind(team);
-    team.revokeTokensOfDeactivated = async () => {
-      throw new Error('tokens unavailable');
-    };
+    const restore = failGroups();
     try {
       await expect(rig.root.users.service.reactivate(operator(), bob.id)).rejects.toThrow(
-        'tokens unavailable',
+        'groups unavailable',
       );
     } finally {
-      team.revokeTokensOfDeactivated = original;
+      restore();
     }
     expect((await rig.root.store.users.getById(bob.id))?.status).toBe('removed');
     expect(await rig.adminEntries('user-reactivated')).toEqual([]);

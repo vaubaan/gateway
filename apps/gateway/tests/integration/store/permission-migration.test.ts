@@ -31,6 +31,8 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
     // columns to `permission_refusals`, which 0016 creates, and to `requests`, which the
     // repositories read and 0016 rebuilds: the second runs by hand, and 0061 whole on the
     // upgrade. 0062 adds a column to `requests` the same way: by hand, then whole on the upgrade.
+    // 0071 rewrites the holders of `permission_refusals`, which 0016 creates: it waits for the
+    // upgrade too.
     if (
       /^\d{4}_/.test(file) &&
       ![
@@ -43,6 +45,7 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
         ONE_CALL,
         LABEL_REQUESTS,
         ACCOUNT_REQUESTS,
+        NAMED_TOKENS,
       ].includes(Number(file.slice(0, 4)))
     )
       copyFileSync(join(DEFAULT_MIGRATIONS_DIR, file), join(oldDir, file));
@@ -125,7 +128,7 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
     store.db.exec(UNDO_MISSION_LOGS);
     await store.close();
     store = openStore(options);
-    expect(store.schemaVersion).toBe(70);
+    expect(store.schemaVersion).toBe(71);
     // A request written before 0059 touches no account its validators would answer for.
     expect(await store.requests.getById(request.id)).toEqual({ ...request, accountId: null });
     expect(await heldArguments(store, request.id)).toEqual({
@@ -152,6 +155,8 @@ const ONE_CALL = 60;
 const LABEL_REQUESTS = 61;
 /** Migration 0062, one more account: a column on `requests`, which 0016 rebuilds. */
 const ACCOUNT_REQUESTS = 62;
+/** Migration 0071, named tokens: rewrites the holders of 0016's `permission_refusals`. */
+const NAMED_TOKENS = 71;
 
 function migrationText(prefix: string): string {
   const file = readdirSync(DEFAULT_MIGRATIONS_DIR).find((f) => f.startsWith(prefix));

@@ -128,17 +128,13 @@ Spec §3.3 bis, ADR [permission-request-asked-by-the-agent](../decisions/permiss
 
 ## Traps
 
-- `own()` runs before the transaction (it derives `orphaned` through async
-  repositories); the synchronous `apply` re-reads the mission's stored status
-  and expiry inside `BEGIN IMMEDIATE`, so two decisions never move an expiry
-  backwards.
+- `own()` runs before the transaction (async repositories); the synchronous
+  `apply` re-reads the mission's stored status and expiry inside
+  `BEGIN IMMEDIATE`, so two decisions never move an expiry backwards.
 - Bearers are refused on `/r/*` and `/api/requests` even with a valid cookie:
   an executor holding its human's cookie cannot answer for itself.
 - Only `/r/*` is rate-limited, per address: a flood never blocks a signed-in
   validator. Without `trusted_proxies` every caller shares one key.
-- A request of an orphaned mission still expires on the normal delay: sealed
-  arguments must not outlive it. Known wart: the expiry event reads "The
-  claim expired unanswered" though only a refusal was possible.
 - A wait is woken only through `requestAnswered`: the composition root wraps
   `notifications.events` so that event also calls `RequestWatch.answered`, and
   every module gets the wrapped events. A new act that answers a request must
@@ -206,7 +202,7 @@ Spec §3.3 bis, ADR [permission-request-asked-by-the-agent](../decisions/permiss
   account and its label (`{ resolution: 'grant', account_id, label_id }`); it goes through
   `judgeLabelGrant` like a label request, with no check of its own beyond "an account the
   request reaches that this validator answers for" — root on an account
-  of one resource (not offered there) is refused by the creator's edit judgement. A yes on a mission revoked, orphaned or expired since the ask is refused first
+  of one resource (not offered there) is refused by the deciding validator's edit judgement. A yes on a mission revoked or expired since the ask is refused first
   (`checkApprovalDecision`: `mission-closed`, `mission-expired`), as for a label request: the
   creator's edit judgement alone would let an expired mission take one. Audit act
   `account-request-granted`. The reuse is per (mission, holder, service);

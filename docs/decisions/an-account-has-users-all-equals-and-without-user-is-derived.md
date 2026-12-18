@@ -30,7 +30,7 @@ administrator gives a user to an account left without one.
 - A deactivated user keeps their row; reactivated, they are a user again with nothing to restore.
 - The Vaubaan (`host`) account has exactly one user, its person (a store trigger holds it), and
   is never listed without user: deactivated, it waits for them.
-- Groups hold nothing on accounts or missions; a group membership never orphans or restores one.
+- Groups hold nothing on accounts or missions; a group membership never changes who reaches one.
 
 ## Rejected alternatives
 

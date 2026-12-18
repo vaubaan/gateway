@@ -1,7 +1,6 @@
 /**
  * A revoked account removes only its part of a mission (ADR
- * orphaned-missions-are-derived-and-lost-per-account, amendment 2026-10-21; spec §2.3,
- * §4.1, §7.8): the mission keeps serving through its other accounts, a call
+ * a-lost-account-is-lost-for-its-part-of-a-mission; spec §2.3, §4.1, §7.8): the mission keeps serving through its other accounts, a call
  * through the revoked one is refused `account-revoked`, `tools/list` drops its
  * tools, the mission page and the management door say which account is gone, and
  * the audit names the user who revoked. Nothing widens.
@@ -146,10 +145,7 @@ describe('a revoked account removes only its part of a mission', () => {
 
     const detail = await instance.root.missions.service.get(instance.ada, mission.mission.id);
     expect(detail?.mission.status).toBe('active');
-    expect(detail?.orphan).toBeNull();
-    expect(detail?.lost).toEqual([
-      { account_id: instance.account.id, cause: 'account-revoked', final: true },
-    ]);
+    expect(detail?.lost).toEqual([{ account_id: instance.account.id, cause: 'account-revoked' }]);
     expect(detail?.accounts.find((c) => c.id === instance.account.id)?.lost).toBe(
       'account-revoked',
     );
@@ -160,7 +156,7 @@ describe('a revoked account removes only its part of a mission', () => {
     const view = missionView(detail!, { missionId: 'calling-mission' }, (prefix) => prefix);
     expect(view.state).toBe('active');
     expect(view.lost_accounts).toEqual([
-      { account_id: instance.account.id, cause: 'account-revoked', final: true },
+      { account_id: instance.account.id, cause: 'account-revoked' },
     ]);
   });
 
@@ -205,44 +201,53 @@ describe('a revoked account removes only its part of a mission', () => {
     ).toHaveLength(1);
   });
 
-  it('a mission whose every account is revoked is orphaned, as before', async () => {
+  it('a mission whose every account is revoked is never stopped whole: each part is lost', async () => {
     const mission = await issueBoth();
     const ada = await actorOf(instance.ada);
     await instance.root.accounts.service.revoke(ada, instance.account.id);
+    // Another millisecond: a loss recorded at the same instant is held back as the same act.
+    await new Promise((resolve) => setTimeout(resolve, 5));
     await instance.root.accounts.service.revoke(ada, acme.id);
 
     const refused = await instance.call(mission, 'acme__list_things', { space: 'main' });
-    expect(refused.error?.data).toMatchObject({ code: 'mission-inactive', status: 'orphaned' });
-    expect((await adminEntries('mission-orphaned')).map((e) => e.object.id)).toEqual([
+    expect(refused.error?.data).toMatchObject({
+      code: 'account-revoked',
+      cause: 'account-revoked',
+      final: true,
+    });
+    expect(await adminEntries('mission-orphaned')).toEqual([]);
+    expect((await instance.root.store.missions.getById(mission.mission.id))?.status).toBe('active');
+    const detail = await instance.root.missions.service.get(instance.ada, mission.mission.id);
+    expect(detail?.lost.map((part) => [part.account_id, part.cause])).toEqual([
+      [instance.account.id, 'account-revoked'],
+      [acme.id, 'account-revoked'],
+    ]);
+    expect((await adminEntries('mission-account-lost')).map((e) => e.object.id)).toEqual([
+      mission.mission.id,
       mission.mission.id,
     ]);
   });
 
-  it('a user removed from one account loses that part only, and gets it back when added again', async () => {
+  it('its creator removed from one account loses no part: the mission and its key keep serving, he no longer reaches it', async () => {
     const ada = await actorOf(instance.ada);
     for (const account of [instance.account, acme]) {
       await instance.root.accounts.service.addUser(ada, account.id, 'bob@example.com');
     }
     const mission = await issueBoth(bob);
     await instance.root.accounts.service.removeUser(ada, instance.account.id, bob.id);
-    expect(await adminEntries('mission-orphaned')).toEqual([]);
 
-    const refused = await instance.call(mission, 'depot__read_item', { space: 'scratch' });
-    expect(refused.error?.data).toMatchObject({
-      code: 'account-revoked',
-      cause: 'access-withdrawn',
-      final: false,
-    });
-    expect(
-      (await instance.call(mission, 'acme__list_things', { space: 'main' })).error,
-    ).toBeUndefined();
-
-    await instance.root.accounts.service.addUser(ada, instance.account.id, 'bob@example.com');
     expect(
       (await instance.call(mission, 'depot__read_item', { space: 'scratch' })).error,
     ).toBeUndefined();
-    expect((await adminEntries('mission-account-restored')).map((e) => e.user_id)).toEqual([
-      instance.ada.id,
-    ]);
+    expect(
+      (await instance.call(mission, 'acme__list_things', { space: 'main' })).error,
+    ).toBeUndefined();
+    expect(await adminEntries('mission-orphaned')).toEqual([]);
+    expect(await adminEntries('mission-account-lost')).toEqual([]);
+    // Reach is derived from the users of its accounts: Ada reaches it, Bob no longer does.
+    expect(await instance.root.missions.service.get(bob, mission.mission.id)).toBeNull();
+    expect(
+      (await instance.root.missions.service.get(instance.ada, mission.mission.id))?.lost,
+    ).toEqual([]);
   });
 });

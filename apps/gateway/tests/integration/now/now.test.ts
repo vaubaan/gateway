@@ -3,13 +3,15 @@
  * (handbook web-app; handbook requests):
  *
  *   - `RequestService.waiting` / `answered` and the `asker` of a view — who asked,
- *     with what, what is left — for the creator and nobody else;
+ *     with what, what is left — for the validators of the account and nobody else;
  *   - `readNow` — what waits, what runs, what stopped, the counts, the first run;
  *   - `readSetup` — the checklist of an administrator.
  *
  * Read-only: nothing here writes, and none of it opens the arguments of a call.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { letReach } from '../../support/missions/reach';
 
 import { nowDepsOf, readNow, readSetup, setupDepsOf, type NowView } from '../../../src/server/now';
 import type { MissionRecord, UserRecord } from '../../../src/server/store/types';
@@ -42,16 +44,16 @@ describe('the home and the inbox: read models', () => {
 
   const now = (user: UserRecord): Promise<NowView> => readNow(nowDepsOf(rig.root), { user });
 
-  async function withBobAsMember(mission: MissionRecord): Promise<void> {
-    const added = await rig.root.missions.team.addMember(ada, mission.id, { email: bob.email });
-    if (!added.ok) throw new Error('could not add Bob');
+  /** Bob becomes a user of every account of the mission: he reaches it. */
+  async function withBobReaching(mission: MissionRecord): Promise<void> {
+    await letReach(rig.root.store, mission.id, bob.id);
   }
 
   describe('RequestService.waiting', () => {
     it('names who asked — the holder of the key, and the label of the agent — and what is left', async () => {
       const mission = await issueMission(rig);
-      await withBobAsMember(mission);
-      const bobsKey = { token_id: 'bobs-key', token_kind: 'member', holder: bob.id } as const;
+      await withBobReaching(mission);
+      const bobsKey = { token_id: 'bobs-key', holder: 'Bob laptop' } as const;
       const pr = { tool: 'github__create_pull_request', risks: [PR] } as const;
       await seedCall(rig, mission, pr);
       await seedCall(rig, mission, pr);
@@ -69,10 +71,8 @@ describe('the home and the inbox: read models', () => {
         mission: { id: mission.id, name: mission.name },
       });
       expect(item?.asker).toEqual({
-        token_kind: 'member',
-        user_id: bob.id,
-        // The display name the identity provider gave, not the id the event stores.
-        holder: 'Bob',
+        // The name of the key, as the event stores it.
+        holder: 'Bob laptop',
         agent_label: 'codex',
         tool: 'github__create_pull_request',
         refused_calls: 2,
@@ -86,7 +86,7 @@ describe('the home and the inbox: read models', () => {
 
     it('a machine key is named by its name, and an approval lists every permission it covers', async () => {
       const mission = await issueMission(rig);
-      const ci = { token_id: 'ci-key', token_kind: 'named', holder: 'nightly' } as const;
+      const ci = { token_id: 'ci-key', holder: 'nightly' } as const;
       await seedCall(rig, mission, {
         tool: 'github__merge_pull_request',
         risks: [MERGE],
@@ -96,8 +96,6 @@ describe('the home and the inbox: read models', () => {
       const [item] = await rig.root.requests.service.waiting(ada);
       expect(item?.request.kind).toBe('approval');
       expect(item?.asker).toMatchObject({
-        token_kind: 'named',
-        user_id: null,
         holder: 'nightly',
         agent_label: null,
         tool: 'github__merge_pull_request',
@@ -127,13 +125,15 @@ describe('the home and the inbox: read models', () => {
       expect(item?.request).toMatchObject({ kind: 'claim', call: null });
     });
 
-    it('is the creator’s: a member of the mission and an administrator get nothing', async () => {
+    it('is the validators’: a user of the account reads it too, once one; an administrator gets nothing', async () => {
       const day = await seedDayOfWork(rig);
       const mission = await rig.root.store.missions.getById(day.mission_id);
       if (!mission) throw new Error('no mission');
-      await withBobAsMember(mission);
-      expect(await rig.root.requests.service.waiting(ada)).toHaveLength(2);
       expect(await rig.root.requests.service.waiting(bob)).toEqual([]);
+      await withBobReaching(mission);
+      expect(await rig.root.requests.service.waiting(ada)).toHaveLength(2);
+      // Users of an account are all equal: Bob, now one, answers its requests as Ada does.
+      expect(await rig.root.requests.service.waiting(bob)).toHaveLength(2);
       expect(await rig.root.requests.service.waiting(rig.operator)).toEqual([]);
     });
 
@@ -143,12 +143,15 @@ describe('the home and the inbox: read models', () => {
       const approval = await rig.root.requests.service.view(ada, day.approval_id);
       if (claim.outcome !== 'ok' || approval.outcome !== 'ok') throw new Error('expected views');
       expect(claim.view.asker).toMatchObject({
-        holder: 'Ada',
+        holder: `key of ${ada.email}`,
         agent_label: 'coder',
         tool: 'github__create_pull_request',
         refused_calls: 1,
       });
-      expect(approval.view.asker).toMatchObject({ holder: 'Ada', agent_label: 'coder' });
+      expect(approval.view.asker).toMatchObject({
+        holder: `key of ${ada.email}`,
+        agent_label: 'coder',
+      });
       expect(claim.view.mission.period_seconds).toBeNull();
       if (claim.view.kind !== 'claim') throw new Error('expected the claim view');
       expect(lengthOf(claim.view.period)).toBe(86_400);
@@ -178,7 +181,7 @@ describe('the home and the inbox: read models', () => {
     it('a person who created nothing is on their first run, with what they were given', async () => {
       const view = await now(bob);
       expect(view.first_run).toBe(true);
-      expect(view).toMatchObject({ waiting: [], running: [], stopped: [], shared_missions: [] });
+      expect(view).toMatchObject({ waiting: [], running: [], stopped: [] });
       expect(view.totals).toEqual({
         missions: 0,
         stopped: 0,
@@ -211,10 +214,9 @@ describe('the home and the inbox: read models', () => {
       const [busy, idle] = view.running;
       expect(busy).toMatchObject({
         id: day.mission_id,
-        role: 'creator',
         creator: null,
         services: ['GitHub'],
-        holders: [{ kind: 'member', label: 'Ada', you: true }],
+        holders: [{ label: `key of ${ada.email}` }],
         issued_via: null,
         // Two pull requests of two: the permission at its limit is the nearest one.
         nearest: { risk_id: PR, used: 2, limit: 2 },
@@ -257,42 +259,33 @@ describe('the home and the inbox: read models', () => {
       expect(view.totals).toMatchObject({ calls_last_day: 3, refused_last_hour: 0 });
     });
 
-    it('a teammate sees the mission shared with them, that it waits, and none of its requests', async () => {
+    it('a user who reaches a mission another person created sees it, that it waits, and its keys by name', async () => {
       const day = await seedDayOfWork(rig);
       const mission = await rig.root.store.missions.getById(day.mission_id);
       if (!mission) throw new Error('no mission');
-      await withBobAsMember(mission);
+      await withBobReaching(mission);
 
       const view = await now(bob);
-      // Bob created nothing: his home still starts with the steps.
-      expect(view.first_run).toBe(true);
-      expect(view.waiting).toEqual([]);
-      expect(view.shared_missions).toEqual([
-        {
-          id: day.mission_id,
-          name: 'A day of work',
-          creator: 'Ada',
-          services: ['GitHub'],
-          has_key: false,
-          running: true,
-        },
-      ]);
+      // Bob reaches a mission: his home no longer starts with the steps.
+      expect(view.first_run).toBe(false);
       expect(view.running).toHaveLength(1);
       expect(view.running[0]).toMatchObject({
-        role: 'member',
         creator: 'Ada',
         open_requests: 2,
-        holders: [{ kind: 'member', label: 'Ada', you: false }],
+        holders: [{ label: `key of ${ada.email}` }],
       });
 
-      const generated = await rig.root.missions.team.generateToken(bob, day.mission_id);
+      const generated = await rig.root.missions.tokens.createToken(
+        bob,
+        day.mission_id,
+        'Bob laptop',
+      );
       expect(generated.ok).toBe(true);
       const after = await now(bob);
-      expect(after.shared_missions[0]?.has_key).toBe(true);
-      // His own key first.
-      expect(after.running[0]?.holders.map((holder) => [holder.label, holder.you])).toEqual([
-        ['Bob', true],
-        ['Ada', false],
+      // Oldest first.
+      expect(after.running[0]?.holders.map((holder) => holder.label)).toEqual([
+        `key of ${ada.email}`,
+        'Bob laptop',
       ]);
     });
 

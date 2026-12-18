@@ -21,9 +21,9 @@ number, author (person, mission through its `vaubaan` account, or the gateway), 
 whole configuration as JSON and a compact summary of what moved. The store's write of the change
 appends it in the same transaction (`recordSync`), only when the configuration differs from the
 latest version. Rows are never updated and are deleted only with their mission; retention never
-reaches them. "Restore this version" is an edit judged under the creator's authority now, and
-writes a new version that names its source; history is never rewritten. Keys, teammates and
-counters are not configuration.
+reaches them. "Restore this version" is an edit judged under the authority, now, of the user who restores it, and
+writes a new version that names its source; history is never rewritten. Tokens and counters
+are not configuration.
 
 ## Consequences
 

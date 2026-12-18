@@ -48,6 +48,8 @@ import {
 } from '@vaubaan/telemetry';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { letReach } from '../../support/missions/reach';
+
 import {
   DEPOT,
   DEPOT_API_KEY,
@@ -289,13 +291,15 @@ describe(
         subject: rng.poison('subject'),
         email: memberEmail,
       });
-      const added = await root.missions.team.addMember(instance.ada, mission.mission.id, {
-        email: memberEmail,
-      });
-      if (!added.ok) throw new Error(`add refused: ${added.reason}`);
-      const memberToken = await root.missions.team.generateToken(member, mission.mission.id);
+      await letReach(root.store, mission.mission.id, member.id);
+      const laptopName = `laptop ${rng.poison('laptop').replace(/[^A-Za-z0-9]/g, '')}`;
+      const memberToken = await root.missions.tokens.createToken(
+        member,
+        mission.mission.id,
+        laptopName,
+      );
       const tokenName = `runner ${rng.poison('named').replace(/[^A-Za-z0-9]/g, '')}`;
-      const namedToken = await root.missions.team.createNamedToken(
+      const namedToken = await root.missions.tokens.createToken(
         instance.ada,
         mission.mission.id,
         tokenName,
@@ -353,6 +357,7 @@ describe(
         member.id,
         member.subject,
         memberEmail,
+        laptopName,
         tokenName,
         ...holders.flatMap((holder) => [holder.token, holder.prefix]),
         ...(await root.store.missions.listTokens(mission.mission.id)).map((token) => token.id),
@@ -451,7 +456,7 @@ describe(
         until: null,
       });
       expect(attributed.map((a) => a.holder).sort()).toEqual(
-        [instance.ada.id, member.id, tokenName].sort(),
+        [`key of ${instance.ada.email}`, laptopName, tokenName].sort(),
       );
 
       // 4. One report per call that reached the plugin, in order, with the expected class.

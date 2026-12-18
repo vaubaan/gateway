@@ -203,7 +203,7 @@ describe('vaubaan plugin — acts on missions the calling mission did not prepar
     const bySecond = await issue(second, draftOn(github, ['code']));
     // One already stopped is neither counted nor stopped again.
     await rig.root.missions.service.revoke(rig.seeded.ada, other.mission.mission_id);
-    const team = await rig.root.missions.team.team(rig.seeded.ada, first.missionId);
+    const team = await rig.root.missions.tokens.tokens(rig.seeded.ada, first.missionId);
     expect(team?.prepared_active).toBe(1);
 
     const revoked = await rig.root.missions.service.revoke(rig.seeded.ada, first.missionId, {

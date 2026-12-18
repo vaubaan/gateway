@@ -102,9 +102,8 @@ describe('a share restricted before migration 0046', () => {
     expect(bob).toEqual({ ...owner, basis: 'user' });
     expect(bob.riskIds).toContain(WRITE_PROD);
 
-    // A mission of Bob's accepting a risk outside the old restriction is grounded.
+    // A mission of Bob's accepting a risk outside the old restriction loses no part.
     const grounds = new MissionGrounds({
-      authority,
       missions: store.missions,
       accounts: store.accounts,
       audit: store.audit,
@@ -122,6 +121,6 @@ describe('a share restricted before migration 0046', () => {
         { holdingId: 'l1', riskId: WRITE_PROD },
       ],
     } as unknown as MissionRecord;
-    expect(await grounds.check(mission)).toEqual({ grounded: true, lost: [] });
+    expect(await grounds.check(mission)).toEqual([]);
   });
 });

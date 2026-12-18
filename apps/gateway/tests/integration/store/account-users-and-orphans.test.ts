@@ -1,16 +1,16 @@
 /**
  * The stored states of the authority chain (spec §2.2, §2.3): the users of an account,
  * "never alone", an account left without user, local groups. Every transition is one
- * conditional statement or one transaction. Neither an account without user nor a mission
- * that lost its grounds is a stored state: both are derived on every read, and migration
- * 0007 keeps `orphaned` out of the table.
+ * conditional statement or one transaction. An account without user is no stored state: it
+ * is derived on every read. `orphaned`, a former state of a mission, is never written:
+ * migration 0007 keeps it out of the table.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { MEMORY_PATH, openDb } from '../../../src/server/store/db.ts';
 import type { Store } from '../../../src/server/store/index.ts';
 import { loadMigrations, runMigrations } from '../../../src/server/store/migrate.ts';
-import { STORED_MISSION_STATUSES } from '../../../src/server/store/repositories/enums.ts';
+import { MISSION_STATUSES } from '../../../src/server/store/repositories/enums.ts';
 import { openTestStore, type TestStore } from '../../support/store/testing.ts';
 import type { AccountRecord } from '../../../src/server/store/types.ts';
 import { labelWith } from './mission-labels.ts';
@@ -149,7 +149,7 @@ describe('account users and orphan states in the store', () => {
     it('the repository has no way to write it', () => {
       expect(Object.keys(store.missions)).not.toContain('markOrphaned');
       // `setStatus` takes a `StoredMissionStatus`: the cast is what a caller would need.
-      expect(STORED_MISSION_STATUSES).toEqual(['active', 'expired', 'revoked']);
+      expect(MISSION_STATUSES).toEqual(['active', 'expired', 'revoked']);
     });
 
     it('the table refuses the value on update and on insert, whoever writes it', async () => {

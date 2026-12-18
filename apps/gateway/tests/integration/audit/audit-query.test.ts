@@ -6,6 +6,8 @@
  * the real services.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { letReach, stopReach } from '../../support/missions/reach';
 import {
   BOOTSTRAP_ACTOR_ID,
   BOOTSTRAP_ACTOR_LABEL,
@@ -71,6 +73,23 @@ describe('audit search: visibility, filters, paging', () => {
       ...draft,
       name,
       accounts: [{ ...draft.accounts[0]!, account_id: bobs.account.id }],
+    });
+  }
+
+  /** A mission of Ada on an account of hers alone: nobody else reaches it. */
+  async function adasOwnMission(name: string): Promise<MissionRecord> {
+    const own = await seedAccount(rig.root.store, {
+      service: 'github',
+      firstUserId: rig.seeded.ada.id,
+      displayName: `ada-${name}`,
+      resources: [],
+    });
+    sortGithub(rig.root, rig.seeded, {}, own.account.id);
+    const draft = githubDraft(rig);
+    return issueMission(rig, rig.seeded.ada, {
+      ...draft,
+      name,
+      accounts: [{ ...draft.accounts[0]!, account_id: own.account.id }],
     });
   }
 
@@ -155,52 +174,45 @@ describe('audit search: visibility, filters, paging', () => {
     expect(calls(await search(userViewer(rig.seeded.bob)))).toHaveLength(1);
   });
 
-  // ── Members (spec §4.2 "Audit": the missions shared with me) ──────────────
+  // ── Reach (spec §4.2 "Audit": the missions I reach) ───────────────────────
 
-  describe('a member of a mission', () => {
-    const team = () => rig.root.missions.team;
+  describe('a user who reaches a mission', () => {
+    const reach = () => letReach(rig.root.store, mission.id, rig.seeded.bob.id);
     const asBob = () => userViewer(rig.seeded.bob);
 
-    it('sees the calls and the acts of a mission shared with them, and nothing of any other mission', async () => {
-      const other = await issueMission(rig, rig.seeded.ada, {
-        ...githubDraft(rig),
-        name: 'Not shared',
-      });
+    it('sees the calls and the acts of a mission they reach, and nothing of any other mission', async () => {
+      const other = await adasOwnMission('Not shared');
       await seedCall(rig, mission);
       await seedCall(rig, other);
       expect(await search(asBob())).toEqual([]);
 
-      const added = await team().addMember(rig.seeded.ada, mission.id, {
-        email: rig.seeded.bob.email,
-      });
-      expect(added.ok).toBe(true);
+      await reach();
 
       const bob = await search(asBob());
       expect(calls(bob).map((c) => [c.mission.name, c.tool])).toEqual([
         ['Ship the billing page', 'github__get_file'],
       ]);
-      expect(acts(bob).sort()).toEqual(['mission-issued', 'mission-member-added']);
+      expect(acts(bob)).toContain('mission-issued');
       expect(JSON.stringify(bob)).not.toContain('Not shared');
-      // The creator's own view is unchanged by the membership.
+      // The creator's own view is unchanged by Bob's reach.
       expect(calls(await search(userViewer(rig.seeded.ada)))).toHaveLength(2);
     });
 
-    it('is never shown arguments, nor their fingerprint: the creator is', async () => {
+    it('is never shown arguments, and is shown their fingerprint, like the creator: both answer for the call', async () => {
       const { entry } = await seedCall(rig, mission);
-      await team().addMember(rig.seeded.ada, mission.id, { email: rig.seeded.bob.email });
+      await reach();
 
-      const [asMember] = calls(await search(asBob()));
-      expect(asMember?.arguments_hash).toBeNull();
+      const [asReacher] = calls(await search(asBob()));
+      expect(asReacher?.arguments_hash).toBe(entry.arguments_hash);
       const page = JSON.stringify(await rig.root.audit.query.search(asBob(), NO_FILTER));
       expect(page).not.toContain(ARGUMENT_MARKER);
-      expect(page).not.toContain(entry.arguments_hash);
 
       const [asCreator] = calls(await search(userViewer(rig.seeded.ada)));
       expect(asCreator?.arguments_hash).toBe(entry.arguments_hash);
     });
 
-    it('sees the requests of the mission without the fingerprint they carry', async () => {
-      await team().addMember(rig.seeded.ada, mission.id, { email: rig.seeded.bob.email });
+    it('sees the requests of the mission with the fingerprint they carry', async () => {
+      await reach();
       const fingerprint = 'c'.repeat(64);
       // Exhaust the pull-request quota (2): the third call drops a request.
       for (let i = 0; i < 2; i++) await seedCall(rig, mission, { risks: [PR] });
@@ -222,28 +234,25 @@ describe('audit search: visibility, filters, paging', () => {
 
       const bob = await search(asBob());
       const granted = bob.find((e) => e.kind === 'admin' && e.act === 'approval-granted');
-      expect(granted).toMatchObject({
-        after: { status: 'granted', fingerprint: ARGUMENTS_NOT_SHOWN },
-      });
+      expect(granted).toMatchObject({ after: { status: 'granted', fingerprint } });
       const ada = await search(userViewer(rig.seeded.ada));
       expect(ada.find((e) => e.kind === 'admin' && e.act === 'approval-granted')).toMatchObject({
         after: { fingerprint },
       });
     });
 
-    it('removed from the mission, reads none of it any more — past entries included', async () => {
+    it('no longer reaching the mission, reads none of it any more — past entries included', async () => {
       await seedCall(rig, mission);
-      await team().addMember(rig.seeded.ada, mission.id, { email: rig.seeded.bob.email });
+      await reach();
       expect(calls(await search(asBob()))).toHaveLength(1);
 
-      const removed = await team().removeMember(rig.seeded.ada, mission.id, rig.seeded.bob.id);
-      expect(removed.ok).toBe(true);
+      await stopReach(rig.root.store, mission.id, rig.seeded.bob.id);
       expect(await search(asBob())).toEqual([]);
       expect(await search(asBob(), { missionId: mission.id })).toEqual([]);
     });
 
     it('is offered the mission as a filter value, with the missions they created', async () => {
-      await team().addMember(rig.seeded.ada, mission.id, { email: rig.seeded.bob.email });
+      await reach();
       const own = await bobsMission();
       const options = await rig.root.audit.query.filterOptions(asBob());
       expect(options.missions.map((m) => m.id).sort()).toEqual([mission.id, own.id].sort());
@@ -282,13 +291,11 @@ describe('audit search: visibility, filters, paging', () => {
     expect(calls(await search(BOOTSTRAP))).toEqual([]);
   });
 
-  it('every dimension of the scope at once: created, member of, user of the account — and nothing else', async () => {
-    // Bob created one mission, is a member of Ada's, and is a user of an account a third
+  it('every dimension of the scope at once: created, reached, user of the account — and nothing else', async () => {
+    // Bob created one mission, reaches Ada's, and is a user of an account a third
     // mission of Ada's calls through. A fourth mission is nobody's of his.
     const created = await bobsMission('Created by Bob');
-    await rig.root.missions.team.addMember(rig.seeded.ada, mission.id, {
-      email: rig.seeded.bob.email,
-    });
+    await letReach(rig.root.store, mission.id, rig.seeded.bob.id);
     const used = await seedAccount(rig.root.store, {
       service: 'github',
       firstUserId: rig.seeded.ada.id,
@@ -296,14 +303,8 @@ describe('audit search: visibility, filters, paging', () => {
       resources: [],
     });
     await rig.root.store.accountUsers.add(used.account.id, rig.seeded.bob.id);
-    const through = await issueMission(rig, rig.seeded.ada, {
-      ...githubDraft(rig),
-      name: 'Through the account',
-    });
-    const unrelated = await issueMission(rig, rig.seeded.ada, {
-      ...githubDraft(rig),
-      name: 'Unrelated',
-    });
+    const through = await adasOwnMission('Through the account');
+    const unrelated = await adasOwnMission('Unrelated');
     await seedCall(rig, created, { tool: 'github__get_file' });
     await seedCall(rig, mission, { tool: 'github__list_branches' });
     await seedCall(rig, through, {
@@ -325,7 +326,7 @@ describe('audit search: visibility, filters, paging', () => {
     );
     expect(shown).toEqual({
       'Created by Bob': true, // creator
-      'Ship the billing page': false, // member only
+      'Ship the billing page': true, // reached: responsible for it
       'Through the account': true, // user of the account
     });
     expect(JSON.stringify(await search(bob))).not.toContain('Unrelated');
@@ -368,9 +369,7 @@ describe('audit search: visibility, filters, paging', () => {
 
     it('who also answers for a call is shown its fingerprint, like any creator or user of the account', async () => {
       // Being an operator takes nothing away: the standing is decided call by call.
-      expect(standingOn(asOperator(), { creatorUserId: rig.operator.id }, null)).toBe(
-        'responsible',
-      );
+      expect(standingOn(asOperator(), true, null)).toBe('responsible');
       const { entry } = await seedCall(rig, mission);
       const adaAsOperator = userViewer(rig.seeded.ada, true);
       const [call] = calls(await search(adaAsOperator, { missionId: mission.id }));
@@ -649,13 +648,9 @@ describe('audit search: visibility, filters, paging', () => {
       expect(parseAuditQuery({ agent: 'planner' }).filters.agentLabel).toBe('planner');
     });
 
-    it('by token holder: an email names a member, anything else a named token; each call names its holder', async () => {
+    it('by token holder: the name of a key; an email also names its personal key and the user id stored before 0071', async () => {
       const { bob } = rig.seeded;
-      const seeded = (token: {
-        token_id: string;
-        token_kind: 'member' | 'named';
-        holder: string;
-      }) =>
+      const seeded = (token: { token_id: string; holder: string }) =>
         seedCall(rig, other, {
           now: day(12),
           tool: 'supabase__list_tables',
@@ -663,30 +658,21 @@ describe('audit search: visibility, filters, paging', () => {
           resourceRef: 'stgprojectref',
           token,
         });
-      await seeded({ token_id: 't-bob', token_kind: 'member', holder: bob.id });
-      await seeded({ token_id: 't-ci', token_kind: 'named', holder: 'CI runner' });
+      await seeded({ token_id: 't-bob', holder: `key of ${bob.email}` });
+      await seeded({ token_id: 't-ci', holder: 'CI runner' });
 
       const byBob = calls(await search(ada(), { tokenHolder: bob.email }));
       expect(byBob.map((c) => [c.tool, c.token])).toEqual([
-        ['supabase__list_tables', { kind: 'member', key: bob.id, label: bob.email }],
+        ['supabase__list_tables', { key: `key of ${bob.email}`, label: `key of ${bob.email}` }],
       ]);
       const byCi = calls(await search(ada(), { tokenHolder: 'CI runner' }));
-      expect(byCi.map((c) => c.token)).toEqual([
-        { kind: 'named', key: 'CI runner', label: 'CI runner' },
-      ]);
-      // The exact form the mission log page links with.
-      expect(calls(await search(ada(), { tokenHolder: `member:${bob.id}` }))).toHaveLength(1);
-      expect(calls(await search(ada(), { tokenHolder: 'named:CI runner' }))).toHaveLength(1);
-      // The creator's own calls are hers, by her email.
-      const byAda = calls(await search(ada(), { tokenHolder: rig.seeded.ada.email }));
-      expect(byAda.length).toBeGreaterThan(0);
-      expect(byAda.every((c) => c.token?.label === rig.seeded.ada.email)).toBe(true);
-      // Nothing administrative, nothing for an unknown holder, and a kind is never crossed:
-      // a token named like a user's id is not that member.
+      expect(byCi.map((c) => c.token)).toEqual([{ key: 'CI runner', label: 'CI runner' }]);
+      // The exact name the mission log page links with.
+      expect(calls(await search(ada(), { tokenHolder: `key of ${bob.email}` }))).toHaveLength(1);
+      // Nothing administrative, nothing for an unknown holder, and a name is matched exactly.
       expect(acts(await search(ada(), { tokenHolder: bob.email }))).toEqual([]);
       expect(await search(ada(), { tokenHolder: 'nobody@example.com' })).toEqual([]);
       expect(await search(ada(), { tokenHolder: 'ci runner' })).toEqual([]);
-      expect(await search(ada(), { tokenHolder: `named:${bob.id}` })).toEqual([]);
       // A holder is not a way into someone else's audit: the scope comes first.
       expect(await search(userViewer(bob), { tokenHolder: bob.email })).toEqual([]);
       expect(parseAuditQuery({ holder: 'CI runner' }).filters.tokenHolder).toBe('CI runner');

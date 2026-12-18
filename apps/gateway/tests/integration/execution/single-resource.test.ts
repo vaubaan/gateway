@@ -216,6 +216,7 @@ describe('an account of one resource', () => {
     ]);
     expect(await formLabels(r)).toContain(ACCOUNT);
     const grant = await r.root.missions.service.judgeLabelGrant(
+      r.ada,
       mission.mission.id,
       r.account.id,
       ids.notes!,

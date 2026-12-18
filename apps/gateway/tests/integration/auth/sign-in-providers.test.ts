@@ -436,12 +436,14 @@ describe('several sign-in providers: OpenID Connect and GitHub on one instance',
     const still = await root.missions.service.verifyToken(issued.token.secret);
     expect(still).toMatchObject({ outcome: 'verified', mission: { status: 'active' } });
 
-    // Deactivating them is what stops the mission: it is orphaned by the derived rule.
+    // Deactivating them ends their sessions and touches no mission nor key (A3).
     const done = await root.users.service.deactivate(
       { actorId: 'bootstrap', userId: null },
       ada.id,
     );
-    expect(done.orphaned).toBe(1);
+    expect(done.user.status).toBe('removed');
+    const after = await root.missions.service.verifyToken(issued.token.secret);
+    expect(after).toMatchObject({ outcome: 'verified', mission: { status: 'active' } });
   });
 
   it('Settings removes a sign-in provider for an administrator: audited, sessions of its users ended at once', async () => {

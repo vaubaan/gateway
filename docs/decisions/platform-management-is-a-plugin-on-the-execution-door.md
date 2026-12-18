@@ -91,3 +91,15 @@ only the missions it prepared, and an edit never adds a Vaubaan account. The hos
   answers a request or opens a gate alone.
 - Catalog version 2; plugin 0.4.0. A platform mission issued before keeps its explicit list: it gains
   the new risks only when its creator edits it.
+
+## Amendment 2026-12-18: the plugin acts for the person of the Vaubaan account
+
+A mission is reached through its accounts and its creator holds no right
+([a-mission-is-reached-through-its-accounts-and-a-token-is-a-name](a-mission-is-reached-through-its-accounts-and-a-token-is-a-name.md)),
+so "the creator" above becomes **the person of the Vaubaan account** the call goes through: its one
+active user, read at each call (`VaubaanCaller.userId`). Every act, an edit's authority bound and
+the `administrator-only` check are theirs; the missions it lists are the ones that person reaches.
+With no active user on that account (its person deactivated), a call is refused
+`account-unavailable` and nothing is touched; reactivated, the same key works again. A key is a
+name: every key of the platform mission acts alike. Rejected: the creator of the platform mission
+(a person who left would keep acting through it, and one who never used the account could).

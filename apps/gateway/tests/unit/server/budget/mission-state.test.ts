@@ -61,9 +61,6 @@ describe('deriveMissionState', () => {
     expect(deriveMissionState(mission({ status: 'revoked' }), counters, now)).toEqual({
       kind: 'revoked',
     });
-    expect(deriveMissionState(mission({ status: 'orphaned' }), counters, now)).toEqual({
-      kind: 'orphaned',
-    });
     expect(
       deriveMissionState(mission({ status: 'expired', expires_at: ANCHOR }), counters, now),
     ).toEqual({ kind: 'expired', expires_at: ANCHOR });

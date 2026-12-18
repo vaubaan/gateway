@@ -156,28 +156,8 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
       rig.mission.id,
     );
   }),
-  'missions.handlers.addMember': json('user', 201, (rig, headers) =>
-    rig.root.missions.handlers.addMember(
-      post(`/api/missions/${rig.mission.id}/members`, headers, { email: rig.seeded.bob.email }),
-      rig.mission.id,
-    ),
-  ),
-  // Nobody is a member yet: the rightful caller reaches the service, which finds none.
-  'missions.handlers.removeMember': json('user', 404, (rig, headers) =>
-    rig.root.missions.handlers.removeMember(
-      post(`/api/missions/${rig.mission.id}/members/none/remove`, headers, {}),
-      rig.mission.id,
-      'none',
-    ),
-  ),
-  'missions.handlers.generateToken': json('user', 200, (rig, headers) =>
-    rig.root.missions.handlers.generateToken(
-      post(`/api/missions/${rig.mission.id}/tokens/mine`, headers, {}),
-      rig.mission.id,
-    ),
-  ),
-  'missions.handlers.createNamedToken': json('user', 201, (rig, headers) =>
-    rig.root.missions.handlers.createNamedToken(
+  'missions.handlers.createToken': json('user', 201, (rig, headers) =>
+    rig.root.missions.handlers.createToken(
       post(`/api/missions/${rig.mission.id}/tokens`, headers, { name: 'CI runner' }),
       rig.mission.id,
     ),
@@ -190,18 +170,11 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
       'none',
     ),
   ),
-  'missions.handlers.replaceNamedToken': json('user', 404, (rig, headers) =>
-    rig.root.missions.handlers.replaceNamedToken(
+  'missions.handlers.replaceToken': json('user', 404, (rig, headers) =>
+    rig.root.missions.handlers.replaceToken(
       post(`/api/missions/${rig.mission.id}/tokens/none/replace`, headers, {}),
       rig.mission.id,
       'none',
-    ),
-  ),
-  // The rightful caller is the creator, who cannot leave: the service answers 409.
-  'missions.handlers.leave': json('user', 409, (rig, headers) =>
-    rig.root.missions.handlers.leave(
-      post(`/api/missions/${rig.mission.id}/leave`, headers, {}),
-      rig.mission.id,
     ),
   ),
   'requests.handlers.decide': json('user', 200, (rig, headers) =>

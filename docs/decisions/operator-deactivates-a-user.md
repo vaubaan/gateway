@@ -23,8 +23,9 @@ restores the status only.
 ## Consequences
 
 - Offboarding takes effect at the next request of every credential the user held, without the IdP.
-- The user's missions are not written: they read `orphaned` by the derived rule and serve again if
-  a reactivated creator's authority still stands.
+- The user's missions and tokens are not touched (A3): they keep serving, reached by whoever is a
+  user of all their accounts
+  ([a-lost-account-is-lost-for-its-part-of-a-mission](a-lost-account-is-lost-for-its-part-of-a-mission.md)).
 - Deactivation is never refused for the accounts the user holds: they stay a user of each, counted
   as none; an account left with no active user is without user, listed for an administrator, who
   gives it a user ([an-account-has-users-all-equals-and-without-user-is-derived](an-account-has-users-all-equals-and-without-user-is-derived.md)).

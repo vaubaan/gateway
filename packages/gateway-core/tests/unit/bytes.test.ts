@@ -37,7 +37,7 @@ const ctx: MissionContext = {
   token: {
     id: 'tok_1',
     prefix: 'vbn_live_abcd1234',
-    holder: { kind: 'member', user_id: 'usr_1', display: 'ana@example.test' },
+    name: 'key of ada@example.com',
   },
   accounts: [account],
   resources: [],

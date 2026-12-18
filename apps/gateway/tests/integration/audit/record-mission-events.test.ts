@@ -10,6 +10,8 @@
 import { SCHEDULE_ACTOR_LABEL } from '@vaubaan/gateway-core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { letReach, stopReach } from '../../support/missions/reach';
+
 import type { AuditEntryView, AuditFilters, AuditViewer } from '../../../src/server/audit';
 import type { MissionRecord } from '../../../src/server/store/types';
 import { seedAccount } from '../../support/missions/testing';
@@ -130,8 +132,8 @@ describe('the Record, one log for every mission', () => {
     expect(coder.map((e) => (e.kind === 'call' ? e.agent_label : e.act))).toEqual(['coder']);
   });
 
-  it('a current teammate reads the mission’s events; another person and a removed teammate read none', async () => {
-    const { ada, bob } = rig.seeded;
+  it('a user who reaches the mission reads its events; another person, and one who no longer reaches it, read none', async () => {
+    const { bob } = rig.seeded;
     const id = await openClaim();
     overdue(id);
     await rig.root.requests.service.sweep();
@@ -139,13 +141,11 @@ describe('the Record, one log for every mission', () => {
     expect(await asBob()).toEqual([]);
     expect(await record(userViewer(bob), { missionId: mission.id })).toEqual([]);
 
-    expect((await rig.root.missions.team.addMember(ada, mission.id, { email: bob.email })).ok).toBe(
-      true,
-    );
+    await letReach(rig.root.store, mission.id, bob.id);
     expect(linesOf(await asBob())).toEqual(
       expect.arrayContaining(['request-expired', 'refused:budget-exhausted']),
     );
-    await rig.root.missions.team.removeMember(ada, mission.id, bob.id);
+    await stopReach(rig.root.store, mission.id, bob.id);
     expect(await asBob()).toEqual([]);
   });
 

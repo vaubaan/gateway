@@ -14,6 +14,8 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { letReach } from '../../support/missions/reach';
+
 import {
   DEPOT,
   executionInstance,
@@ -54,19 +56,16 @@ describe('the shared counter of a mission, as it behaves today', () => {
     return log ? x.root.store.missionLogs.counters(log.id) : [];
   };
 
-  /** Ada's mission with a read quota of QUOTA, its creator key, a named key and Bob's member key. */
+  /** Ada's mission with a read quota of QUOTA, its first key, a named key and a key Bob made. */
   async function missionWithThreeKeys() {
     const mission = await x.issue({
       policy: [line(READ, QUOTA)],
       spaces: ['app-staging', 'scratch'],
     });
-    const named = await x.root.missions.team.createNamedToken(x.ada, mission.mission.id, 'ci');
+    const named = await x.root.missions.tokens.createToken(x.ada, mission.mission.id, 'ci');
     if (!named.ok) throw new Error(`named token refused: ${JSON.stringify(named)}`);
-    const added = await x.root.missions.team.addMember(x.ada, mission.mission.id, {
-      email: bob.email,
-    });
-    if (!added.ok) throw new Error(`add refused: ${JSON.stringify(added)}`);
-    const member = await x.root.missions.team.generateToken(bob, mission.mission.id);
+    await letReach(x.root.store, mission.mission.id, bob.id);
+    const member = await x.root.missions.tokens.createToken(bob, mission.mission.id, 'Bob laptop');
     if (!member.ok) throw new Error(`member token refused: ${JSON.stringify(member)}`);
     return {
       creator: mission,
@@ -75,7 +74,7 @@ describe('the shared counter of a mission, as it behaves today', () => {
     };
   }
 
-  it('the creator’s key, a named key and a member’s key draw on one count; the next call is refused from each of them', async () => {
+  it('the first key, a named key and Bob’s key draw on one count; the next call is refused from each of them', async () => {
     const keys = await missionWithThreeKeys();
     expect(outcome(await read(keys.creator))).toBe('ok');
     expect(outcome(await read(keys.named))).toBe('ok');
@@ -109,10 +108,18 @@ describe('the shared counter of a mission, as it behaves today', () => {
     for (let i = 0; i < QUOTA; i += 1) expect(outcome(await read(keys.member))).toBe('ok');
     expect(outcome(await read(keys.member))).toBe('budget-exhausted');
 
-    const rotated = await x.root.missions.team.generateToken(bob, keys.creator.mission.id);
+    const bobs = (await x.root.store.missions.listTokens(keys.creator.mission.id)).find(
+      (t) => t.prefix === keys.member.prefix,
+    );
+    if (!bobs) throw new Error('expected Bob’s key');
+    const rotated = await x.root.missions.tokens.replaceToken(
+      bob,
+      keys.creator.mission.id,
+      bobs.id,
+    );
     if (!rotated.ok) throw new Error('rotation refused');
     expect(rotated.rotated).toBe(true);
-    const another = await x.root.missions.team.createNamedToken(
+    const another = await x.root.missions.tokens.createToken(
       x.ada,
       keys.creator.mission.id,
       'nightly',
@@ -142,7 +149,7 @@ describe('the shared counter of a mission, as it behaves today', () => {
       token: issued.token.secret,
       prefix: issued.token.prefix,
     };
-    const named = await x.root.missions.team.createNamedToken(x.ada, issued.mission.id, 'ci');
+    const named = await x.root.missions.tokens.createToken(x.ada, issued.mission.id, 'ci');
     if (!named.ok) throw new Error('named token refused');
     const second: IssuedMission = { ...creator, token: named.token.secret };
 

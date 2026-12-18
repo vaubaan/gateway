@@ -41,9 +41,11 @@ The key is shown once, followed by the kit:
 
 Configuring the main clients: [MCP clients](/docs/missions/mcp-clients).
 
-## Teammates and keys
+## Who reaches a mission, and its keys
 
-The creator can add teammates; each generates their own key, shown to them alone, and every call is recorded under the holder of the key that made it. The mission counts its calls against each label's limits once, never multiplied by its keys. A machine key (for a CI runner) is a key with a name instead of a person. Removing a teammate refuses their key at once; the others keep working.
+A person reaches a mission when they are a user of every account it holds: they see it, change it, make, replace and revoke its keys, and stop it, whoever created it. Nobody is added to a mission: add the person to its accounts. On **Missions**, a mission that holds an account of yours and another you are not a user of is listed greyed under **Missions you cannot reach**, with the accounts you miss; its page is not yours to open.
+
+A key is a name and the mission, with an optional end: **Add keys** makes one under a new name, shown once to the person who made it, and every call is recorded under the name of the key that made it. The mission counts its calls against each label's limits once, never multiplied by its keys. A key keeps working when the person who made it leaves the account or is deactivated; anyone who reaches the mission revokes it.
 
 ## When a call is refused
 
@@ -52,24 +54,24 @@ The gateway answers with a code, the fields of that code and a hint for the agen
 - `approval-required`: the label asks first for this action. A validator approves, and the agent replays exactly the same call.
 - `budget-exhausted`: a limit of the label is reached for this mission. A validator gives more for the period or resets it; a limit for good is changed on the label.
 - `risk-not-accepted`: no label of the mission allows the action. The agent may ask for that one call (`vaubaan__request_permission`, with the refusal's `refusal_id` and a reason); a validator's yes lets it run once, exactly as sent. The label does not change: to allow the action for good, a user of the account edits the label.
-- `resource-not-in-mission`: the resource is in a label the mission does not pick. The agent may ask for that label; a validator's yes adds it to the mission, as its creator could. A resource in "no label" can be asked for by nobody: a user of the account first writes the rule that sorts it.
+- `resource-not-in-mission`: the resource is in a label the mission does not pick. The agent may ask for that label; a validator's yes adds it to the mission, as an edit of theirs would. A resource in "no label" can be asked for by nobody: a user of the account first writes the rule that sorts it.
 - No account of a service the task needs: the agent may ask for one (`vaubaan__request_account`). The validators of the accounts of that service its creator may use see the request; a yes adds the account they pick, with the label they pick.
 
-Every code, what the agent does and what you do: [refusals](/docs/reference/refusals). The kit's instructions give the agent the same list. Stopping a mission or removing an access stops every call at once.
+Every code, what the agent does and what you do: [refusals](/docs/reference/refusals). The kit's instructions give the agent the same list. Stopping a mission or revoking a key stops its calls at once; disconnecting an account stops the calls through it.
 
 ## The mission page
 
-Missions → a mission, in the order you need it: its state and the header's actions (**Edit mission**, the setup kit, and behind "···" stop, duplicate, replace your key); what waits for your answer on it; what it holds, card by card: each account and the labels it picks, with their rights and how much of each label's limits the mission used this period; the people and keys, with what each key did; its activity; and its history. The creator and the teammates read it; each sees only the acts that are theirs (a teammate generates, replaces and revokes their own key; the creator adds people, makes machine keys, edits and stops the mission).
+Missions → a mission, in the order you need it: its state and the header's actions (**Edit mission**, the setup kit, and behind "···" stop and duplicate); what waits for your answer on it; what it holds, card by card: each account and the labels it picks, with their rights and how much of each label's limits the mission used this period; its keys, with what each did; its activity; and its history. Everyone who reaches it reads it and has the same acts: make, replace and revoke a key, edit, stop.
 
 ## Edit a mission
 
-The creator, and only the creator, opens **Edit mission** on the mission page: the creation form, filled in with the mission. Its name, its end, its accounts and the labels it picks can change; the rights stay the labels'. Review what is added and removed, then **Save changes**. Every person and key on the mission gets the change at once; keys, history and what the period used stay. A stopped mission is never edited: duplicate it instead.
+Anyone who reaches the mission opens **Edit mission** on its page: the creation form, filled in with the mission. Its name, its end, its accounts and the labels it picks can change; the rights stay the labels'. Review what is added and removed, then **Save changes**. Every key of the mission gets the change at once; keys, history and what the period used stay. A stopped mission is never edited: duplicate it instead.
 
 ## History and restoring a version
 
 Every change of a mission's configuration — its creation, an edit, a label or an account added by an answered request, a label deleted by a user, an end moved by an answered request, a restore — is a numbered version in the mission's **History**, newest first: who made it, when, why, and what changed from the version before. Versions are kept as long as the mission; the audit's retention does not remove them.
 
-On a past version, **Restore this version** (the creator only) brings that configuration back at once, as a new version: nothing is rewritten, and restoring another version undoes it. It is checked as an edit, against what you may use today: an account you lost and a label deleted since are left out, and the page says which. An end date already past keeps the current one. Keys, teammates and what the period used are not part of a version: a restore replaces no key and resets no limit.
+On a past version, **Restore this version** (anyone who reaches the mission) brings that configuration back at once, as a new version: nothing is rewritten, and restoring another version undoes it. It is checked as an edit, against what you may use today: an account you lost and a label deleted since are left out, and the page says which. An end date already past keeps the current one. Keys and what the period used are not part of a version: a restore replaces no key and resets no limit.
 
 ## The activity of a mission
 

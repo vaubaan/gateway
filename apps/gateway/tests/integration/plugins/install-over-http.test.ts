@@ -248,7 +248,7 @@ describe('Administration › Plugins over HTTP', () => {
       subject: 'idp|operator',
       email: OPERATOR_EMAIL,
     });
-    const caller = { missionId: 'mission-plugins', userId: ops.id, holderUserId: ops.id };
+    const caller = { missionId: 'mission-plugins', userId: ops.id };
     const uploaded = await root.vaubaan.ports.uploadPlugin(caller, {
       archive_base64: Buffer.from(archive('4.0.0')).toString('base64'),
     });
@@ -272,7 +272,7 @@ describe('Administration › Plugins over HTTP', () => {
       subject: 'idp|user',
       email: 'dev@example.com',
     });
-    const caller = { missionId: 'mission-dev', userId: dev.id, holderUserId: dev.id };
+    const caller = { missionId: 'mission-dev', userId: dev.id };
     for (const answer of [
       await root.vaubaan.ports.uploadPlugin(caller, {
         archive_base64: Buffer.from(archive('5.0.0')).toString('base64'),

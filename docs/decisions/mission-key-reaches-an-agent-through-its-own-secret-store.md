@@ -15,8 +15,8 @@ client's file. A desktop assistant has no environment to export into, and Claude
 server on `localhost` only as a local extension: its remote connectors start from Anthropic's
 cloud. The gateway keeps a digest of a mission key, never the key
 ([mission-token-sha256-digest](mission-token-sha256-digest.md)): it is on the page once. A mission
-key is made to be handed to an agent: it opens one mission, within its limits, and its holder
-revokes or replaces it from the mission. Checked in the vendors' documentation on 2026-11-27:
+key is made to be handed to an agent: it opens one mission, within its limits, and any user
+who reaches the mission revokes or replaces it there. Checked in the vendors' documentation on 2026-11-27:
 `claude mcp add` writes, by default, in `~/.claude.json`, outside the project; Codex reads
 `~/.codex/config.toml`, and its `mcp add` takes a bearer token only by the name of a variable; a
 Claude Desktop extension (`.mcpb`) keeps a field marked `sensitive` in the system's secret store.

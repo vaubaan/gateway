@@ -218,3 +218,25 @@ export function tokenRows(path: string): unknown[] {
     db.close();
   }
 }
+
+/**
+ * A key row without the columns migration 0071 rewrites (`kind`, `holder_user_id`, `name`:
+ * a token became a name). The rest — id, prefix, hash, status, dates — never changes.
+ */
+export function unchangedByNaming(rows: readonly unknown[]): unknown[] {
+  return rows.map((row) => {
+    const rest: Record<string, unknown> = { ...(row as Record<string, unknown>) };
+    delete rest.kind;
+    delete rest.holder_user_id;
+    delete rest.name;
+    return rest;
+  });
+}
+
+/** The names 0071 gives the keys `writeAlpha47Store` wrote, by id. */
+export const NAMES_AFTER_0071 = {
+  't-ada': 'key of ada@example.com',
+  't-ada-old': 'key of ada@example.com',
+  't-bob': 'key of bob@example.com',
+  't-ci': 'CI',
+};

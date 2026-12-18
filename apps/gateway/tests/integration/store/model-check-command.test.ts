@@ -461,8 +461,9 @@ describe('the model check', () => {
 
 /**
  * P761: who keeps a lit bell, the members who would not reach their mission, and the missions
- * orphaned today. Ada owns Alpha, shared with Bob, who is its named validator; Beta belongs to a
- * team of Ada and Cy, its named validator Dee was deactivated; Gamma's owner is Dee.
+ * stopped by their creator ("orphaned" in an old version). Ada owns Alpha, shared with Bob,
+ * who is its named validator; Beta belongs to a team of Ada and Cy, its named validator Dee
+ * was deactivated; Gamma's owner is Dee.
  */
 describe('the model check, questions of P761', () => {
   let dir: string;
@@ -583,7 +584,7 @@ describe('the model check, questions of P761', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('counts the lit bells, the members left out and the missions orphaned today', () => {
+  it('counts the lit bells, the members left out and the missions stopped by their creator', () => {
     const { code, err, value } = check(path);
     expect(err).toBe('');
     expect(code).toBe(EXIT_OK);
@@ -596,9 +597,9 @@ describe('the model check, questions of P761', () => {
       'active member tokens of those members',
       'active missions no active user would reach',
       'active users who would newly reach a mission (pairs)',
-      'active missions orphaned today, creator not active',
+      'active missions stopped by an old version, creator not active',
       'active tokens of those missions, creator not active',
-      'active missions orphaned today, creator lacks one of its accounts',
+      'active missions stopped by an old version, creator lacks one of its accounts',
       'active tokens of those missions, creator lacks an account',
     ];
     expect(labels.map((l) => value(l))).toEqual([

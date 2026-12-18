@@ -28,7 +28,7 @@ How an agent holding a mission token lists and calls tools on `/mcp` and reads `
 ## Invariants
 
 - **One admission for both doors.** The same `MissionAdmission` instance serves `/mcp` and the git remote, which passes its Basic password as `Bearer <key>` (structural test: `root.git.door.admission === root.execution.door.admission`).
-- **Nothing is remembered.** Every request re-verifies the token (`MissionService.verifyToken`), re-derives orphaned and lost accounts (`grounds.inspect`, nothing written) and rebuilds `loadMissionContext` from the store: a rotation, revocation, removal or restored authority is seen by the next call.
+- **Nothing is remembered.** Every request re-verifies the token (`MissionService.verifyToken`), re-derives the lost accounts (`grounds.check`, nothing written) and rebuilds `loadMissionContext` from the store: a rotation, a revocation or a disconnected account is seen by the next call. Who reaches the mission is no condition of the door: a key keeps working whoever made it (A3).
 - **Host-agnostic.** `server/execution/` never imports `next`; routes under `app/mcp/` are one-line adapters.
 - **Arguments are JSON values before any stage.** `unfaithfulArgument` rejects a non-finite number (`1e999` → `Infinity`) or a BigInt before the mission state is read, so what is fingerprinted, sealed and handed to the plugin is what JSON carries.
 - **A decision stage that throws refuses the call, audited.** The reason is built from the stage and the error class, never the message, which can quote arguments (threat model, `every-refused-call-audited`).

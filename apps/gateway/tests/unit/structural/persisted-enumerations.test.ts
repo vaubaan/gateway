@@ -8,9 +8,10 @@
  *     its `risk_id` column refuses the empty string and any `*`;
  *   - no table of the store has a column that could hold a preset: a preset is
  *     expanded at issuance and leaves no trace but the rows it produced;
- *   - `missions.status` cannot hold `orphaned` (spec §2.3: derived, never
- *     stored): the two triggers of migration 0007 are there. That they refuse
- *     a real row is `tests/integration/store/ownership-and-orphans.test.ts`.
+ *   - `missions.status` cannot hold `orphaned`, a former state no mission is
+ *     ever read in (ADR a-lost-account-is-lost-for-its-part-of-a-mission): the two
+ *     triggers of migration 0007 are there. That they refuse a real row is
+ *     `tests/integration/store/account-users-and-orphans.test.ts`.
  *
  * The behaviour above the schema is tested where it lives: the catalog check
  * of every write (`tests/integration/store/missions.test.ts`), the
@@ -92,7 +93,7 @@ describe('the schema persists authorities as explicit rows', () => {
     ).toEqual([]);
   });
 
-  it('`missions.status` cannot hold `orphaned`: the state is derived, never stored', () => {
+  it('`missions.status` cannot hold `orphaned`, a former state', () => {
     const triggers = store.db
       .prepare<[], { sql: string }>(
         "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'missions'",

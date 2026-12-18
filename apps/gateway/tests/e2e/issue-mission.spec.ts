@@ -266,17 +266,24 @@ test('create a mission card by card on one page, then replace its key and stop i
   await kit.getByRole('button', { name: 'Close' }).click();
 
   // Replace key: it asks first and states the consequence; cancelling changes nothing.
-  await page.getByTestId('team-section').getByRole('button', { name: 'Replace my key' }).click();
-  const replace = page.getByTestId('replace-key-dialog').filter({ hasText: 'Replace your key?' });
-  await expect(replace).toContainText('Your current key stops working at once');
+  const firstKey = `key of ${E2E_USER.email}`;
+  const replaceFirst = page
+    .getByTestId('team-section')
+    .getByRole('button', { name: `Replace the key ${firstKey}` });
+  await replaceFirst.click();
+  const replace = page
+    .getByTestId('replace-key-dialog')
+    .filter({ hasText: `Replace the key ${firstKey}?` });
+  await expect(replace).toContainText('The current key stops working at once');
   await expect(replace).toContainText('refused from its next call');
-  await expect(replace).toContainText('same permissions, same limits, same people');
+  await expect(replace).toContainText('a new key of the same name');
+  await expect(replace).toContainText('The other keys keep working');
   await replace.getByRole('button', { name: 'Cancel' }).click();
   expect(await checkToken(request, token)).toMatchObject({ outcome: 'verified' });
   // Confirmed: a new key, shown once; the old one is refused.
-  await page.getByTestId('team-section').getByRole('button', { name: 'Replace my key' }).click();
+  await replaceFirst.click();
   await replace.getByRole('button', { name: 'Replace key' }).click();
-  await expect(page.getByTestId('reveal-dialog')).toContainText('Your new key for');
+  await expect(page.getByTestId('reveal-dialog')).toContainText(`Key “${firstKey}” for`);
   const rotated = await revealedKey(page);
   expect(rotated).not.toBe(token);
   expect(await checkToken(request, token)).toMatchObject({ outcome: 'retired', reason: 'rotated' });
@@ -299,7 +306,7 @@ test('create a mission card by card on one page, then replace its key and stop i
   await expect(page.getByRole('menuitem', { name: 'Stop the mission' })).toHaveCount(0);
   await expect(page.getByRole('menuitem', { name: 'Duplicate' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Replace my key' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Replace the key / })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Add keys' })).toHaveCount(0);
   await expect(page.getByTestId('edit-mission')).toHaveCount(0);
   expect(await checkToken(request, rotated)).toMatchObject({

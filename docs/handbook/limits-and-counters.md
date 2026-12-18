@@ -64,4 +64,4 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §4.3 bis.
 - 404 on `/ops/stats` with the right token → `ops.token` is not set (the boot log says
   `ops_stats: off`).
 - Additions refused although the settings show room → the ceiling counts expired-but-unrevoked
-  accounts and orphaned missions: revoke them.
+  accounts: revoke them.

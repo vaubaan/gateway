@@ -34,6 +34,7 @@ import type { MissionDraft } from '../../src/server/missions';
 import type { AccountRecord, UserRecord } from '../../src/server/store/types';
 import type { MacroActionTrustLevels } from '../../src/lib/missions/macro-actions';
 import { heldBy, rightsAtTrustLevels, sortAccount, type RightSpec } from '../support/store/labels';
+import { letReach } from '../support/missions/reach';
 import type { DemoIdp } from './demo-idp';
 import {
   ALICE,
@@ -59,6 +60,7 @@ export const SMALL_QUOTA = 3;
 const AGENT_USER_AGENT = 'claude-code/2.1 (demo seed)';
 /** The named token of the seeded team mission: a machine with no account. */
 export const CI_TOKEN_NAME = 'CI runner';
+export const BOB_TOKEN_NAME = 'Bob laptop';
 
 export interface SeedContext {
   readonly root: GatewayRoot;
@@ -92,13 +94,14 @@ export interface SeedSummary {
   /** The GitHub account Alice adds Bob to, for the account-user steps of the tour. */
   readonly sharedAccount: { readonly id: string; readonly name: string };
   /**
-   * The team on the active mission (spec §7.9 bis): Bob is a member and has
-   * generated his own token; "CI runner" is a named token Alice created. Both
-   * made calls, so the mission log and the audit attribute them.
+   * The keys of the active mission (spec §7.9 bis): Bob reaches it and made his own
+   * key; "CI runner" is a key Alice made. Both made calls, so the mission log and the
+   * audit attribute them.
    */
   readonly team: {
     readonly mission: { readonly id: string; readonly name: string };
-    readonly member: { readonly email: string };
+    /** Bob, who reaches the mission: a user of every account it holds. */
+    readonly reacher: { readonly email: string };
     /** The named token, shown once to Alice when she created it. */
     readonly named: { readonly name: string; readonly token: string };
   };
@@ -535,16 +538,15 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     name: 'Billing',
   });
 
-  // ── A team on that mission: Bob as a member, and a named token ────────────
-  // Alice adds Bob; Bob generates his own token (Alice never sees it); Alice creates a
-  // named token for the CI. All three draw from the mission's one budget, and each
-  // call below is attributed to its holder.
-  const { team } = root.missions;
-  const added = await team.addMember(alice.user, active.id, { email: bob.user.email });
-  if (!added.ok) fail('adding Bob to the active mission', added.reason);
-  const bobs = await team.generateToken(bob.user, active.id);
-  if (!bobs.ok) fail('Bob generating his token', bobs.reason);
-  const ci = await team.createNamedToken(alice.user, active.id, CI_TOKEN_NAME);
+  // ── More keys on that mission: Bob's, and one for the CI ─────────────────
+  // Bob reaches the mission (a user of its accounts) and makes his own key; Alice makes a
+  // key for the CI. All three draw from the mission's one budget, and each call below is
+  // attributed to the name of its key.
+  const { tokens } = root.missions;
+  await letReach(root.store, active.id, bob.user.id);
+  const bobs = await tokens.createToken(bob.user, active.id, BOB_TOKEN_NAME);
+  if (!bobs.ok) fail('Bob making his key', bobs.reason);
+  const ci = await tokens.createToken(alice.user, active.id, CI_TOKEN_NAME);
   if (!ci.ok) fail('creating the named token', ci.reason);
   const asBob = { ...active, token: bobs.token.secret };
   const asCi = { ...active, token: ci.token.secret };
@@ -612,7 +614,7 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     sharedAccount: { id: github.id, name: github.displayName },
     team: {
       mission: { id: active.id, name: active.name },
-      member: { email: bob.user.email },
+      reacher: { email: bob.user.email },
       named: { name: CI_TOKEN_NAME, token: ci.token.secret },
     },
     counts: {

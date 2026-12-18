@@ -124,11 +124,6 @@ export function permissionRow(scope: Page | Locator, riskId: string): Locator {
   return scope.locator(`[data-permission="${riskId}"]`);
 }
 
-/** The row of a key holder in "Keys": `member:<email>` or `machine:<name>`. */
-export function holderRow(page: Page, id: string): Locator {
-  return page.getByTestId('team-table').locator(`tr[data-row="${id}"]`);
-}
-
 /** Types the phrase a destructive dialog asks for, then confirms with the button named after the act. */
 export async function confirmByTyping(page: Page, phrase: string, act: string): Promise<void> {
   const dialog = page.getByRole('dialog');

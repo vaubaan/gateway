@@ -37,7 +37,7 @@ minutes.
 ## Humans
 
 - [authentication](authentication.md) — sign-in providers, admission, web session, bootstrap token, administrators.
-- [authority](authority.md) — owners, shares, local groups, orphaned missions.
+- [authority](authority.md) — account users, lost accounts, accounts without user.
 - [accounts](accounts.md) — connecting an account, credential refresh, resources.
 - [missions](missions.md) — issuing and editing a mission, members and tokens, the kit.
 - [requests](requests.md) — claims and approvals: the URL, who decides, expiry.

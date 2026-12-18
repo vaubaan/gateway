@@ -1,7 +1,7 @@
 /**
  * Missions: accounts with resource selection, policy rows checked against the catalog,
- * tokens — one holder each, rotated or revoked on its own — and members. Spec §0
- * "Mission member", "Mission token"; §2.2, §3.2.
+ * tokens — one name each, replaced or revoked on its own. Spec §0 "Mission token"; §2.2,
+ * §3.2; ADR a-mission-is-reached-through-its-accounts-and-a-token-is-a-name.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -10,7 +10,6 @@ import {
   LabelNotOfAccountError,
   TokenNotIssuableError,
   type Store,
-  type TokenHolderRecord,
 } from '../../../src/server/store/index.ts';
 import {
   firstLabelOf,
@@ -185,38 +184,27 @@ describe('missions repository', () => {
     await expect(store.missions.setStatus('missing', 'expired')).rejects.toThrow(/not found/);
   });
 
-  // ── Tokens: one holder each ────────────────────────────────────────────────
+  // ── Tokens: one name each ──────────────────────────────────────────────────
 
-  const member = (userId: string) => ({ kind: 'member', userId }) as const;
-  const named = (name: string) => ({ kind: 'named', name }) as const;
-
-  function issue(missionId: string, prefix: string, holder: TokenHolderRecord) {
+  function issue(missionId: string, prefix: string, name: string, replacing?: string) {
     return store.missions.issueToken({
       missionId,
       prefix,
       hash: `hash-of-${prefix}`,
       hashAlg: 'argon2id',
-      holder,
+      name,
       createdBy: creator,
+      ...(replacing === undefined ? {} : { replacing }),
     });
   }
 
-  it('issues one active token per member; a member rotating retires their own token only', async () => {
+  it('issues one active token per name; replacing one retires it and keeps its name, the others untouched', async () => {
     const m = await create();
-    const bob = (
-      await store.users.upsertFromIdp({
-        issuer: 'http://idp.test',
-        subject: 'b',
-        email: 'b@x',
-      })
-    ).id;
-    await store.missions.addMember({ missionId: m.id, userId: bob, addedBy: creator });
 
-    const first = await issue(m.id, 'vbn_live_aaaa', member(creator));
+    const first = await issue(m.id, 'vbn_live_aaaa', 'key of c@x');
     expect(first.token).toMatchObject({
       status: 'active',
-      kind: 'member',
-      holder: { kind: 'member', userId: creator },
+      name: 'key of c@x',
       createdBy: creator,
       lastUsedAt: null,
     });
@@ -224,11 +212,11 @@ describe('missions repository', () => {
     const found = await store.missions.findTokenByPrefix('vbn_live_aaaa');
     expect(found?.token.id).toBe(first.token.id);
     expect(found?.mission.id).toBe(m.id);
-    const bobs = await issue(m.id, 'vbn_live_bob1', member(bob));
-    const ci = await issue(m.id, 'vbn_live_ci01', named('CI runner'));
+    const bobs = await issue(m.id, 'vbn_live_bob1', 'Bob laptop');
+    const ci = await issue(m.id, 'vbn_live_ci01', 'CI runner');
 
     t.clock.advance(1000);
-    const second = await issue(m.id, 'vbn_live_bbbb', member(creator));
+    const second = await issue(m.id, 'vbn_live_bbbb', 'key of c@x', first.token.id);
     expect(second.replaced?.id).toBe(first.token.id);
     const tokens = await store.missions.listTokens(m.id);
     expect(tokens.map((x) => [x.prefix, x.status])).toEqual([
@@ -243,9 +231,15 @@ describe('missions repository', () => {
     ).toMatchObject({ status: 'active' });
     expect(await store.missions.getToken({ missionId: m.id, tokenId: ci.token.id })).toMatchObject({
       status: 'active',
-      kind: 'named',
-      holder: { kind: 'named', name: 'CI runner' },
+      name: 'CI runner',
     });
+    // Replacing a retired token, or under another name, is refused.
+    await expect(issue(m.id, 'p-x', 'key of c@x', first.token.id)).rejects.toBeInstanceOf(
+      TokenNotIssuableError,
+    );
+    await expect(issue(m.id, 'p-y', 'other', ci.token.id)).rejects.toBeInstanceOf(
+      TokenNotIssuableError,
+    );
 
     expect(await store.missions.revokeTokens(m.id)).toBe(3);
     expect((await store.missions.findTokenByPrefix('vbn_live_bbbb'))?.token.status).toBe('revoked');
@@ -255,8 +249,8 @@ describe('missions repository', () => {
 
   it('revokes one token on its own; the others keep working', async () => {
     const m = await create();
-    const mine = await issue(m.id, 'p-mine', member(creator));
-    const ci = await issue(m.id, 'p-ci', named('CI runner'));
+    const mine = await issue(m.id, 'p-mine', 'key of c@x');
+    const ci = await issue(m.id, 'p-ci', 'CI runner');
     t.clock.advance(1000);
     const revoked = await store.missions.revokeToken({ missionId: m.id, tokenId: ci.token.id });
     expect(revoked).toMatchObject({ status: 'revoked', retiredAt: t.clock.now().toISOString() });
@@ -278,58 +272,48 @@ describe('missions repository', () => {
       (await store.missions.getToken({ missionId: m.id, tokenId: mine.token.id }))?.status,
     ).toBe('active');
     // The name is free again once its token is retired.
-    await expect(issue(m.id, 'p-ci-2', named('CI runner'))).resolves.toMatchObject({
+    await expect(issue(m.id, 'p-ci-2', 'CI runner')).resolves.toMatchObject({
       replaced: null,
     });
   });
 
-  it('a name identifies one active named token: a second one is refused, and nothing is retired', async () => {
+  it('a name identifies one active token: a second one is refused, and nothing is retired', async () => {
     const m = await create();
-    await issue(m.id, 'p-ci', named('CI runner'));
-    await expect(issue(m.id, 'p-ci-2', named('CI runner'))).rejects.toBeInstanceOf(
-      TokenNotIssuableError,
-    );
+    await issue(m.id, 'p-ci', 'CI runner');
+    await expect(issue(m.id, 'p-ci-2', 'CI runner')).rejects.toBeInstanceOf(TokenNotIssuableError);
     expect((await store.missions.findTokenByPrefix('p-ci'))?.token.status).toBe('active');
     expect(await store.missions.findTokenByPrefix('p-ci-2')).toBeNull();
     // Another mission may use the same name.
     const other = await create({ name: 'Other' });
-    await expect(issue(other.id, 'p-ci-3', named('CI runner'))).resolves.toBeDefined();
+    await expect(issue(other.id, 'p-ci-3', 'CI runner')).resolves.toBeDefined();
   });
 
-  it('the schema enforces one active token per holder, the holder of each kind, and unique prefixes', async () => {
+  it('the schema enforces one active token per name, a name that is not empty, and unique prefixes', async () => {
     const m = await create();
-    await issue(m.id, 'p1', member(creator));
-    const insert = (
-      id: string,
-      prefix: string,
-      kind: string,
-      holder: string | null,
-      name: string | null,
-    ) =>
+    await issue(m.id, 'p1', 'key of c@x');
+    const insert = (id: string, prefix: string, name: string | null, status = 'active') =>
       store.db
         .prepare(
-          `INSERT INTO mission_tokens (id, mission_id, prefix, hash, hash_alg, status, kind,
-             holder_user_id, name, created_by, created_at)
-           VALUES (?, ?, ?, 'h', 'sha256', 'active', ?, ?, ?, ?, '2026-10-13T00:00:00.000Z')`,
+          `INSERT INTO mission_tokens (id, mission_id, prefix, hash, hash_alg, status, name,
+             created_by, created_at)
+           VALUES (?, ?, ?, 'h', 'sha256', ?, ?, ?, '2026-10-13T00:00:00.000Z')`,
         )
-        .run(id, m.id, prefix, kind, holder, name, creator);
-    // A second active token of the same member.
-    expect(() => insert('t2', 'p2', 'member', creator, null)).toThrow(/UNIQUE/);
-    // A member token names a user and no name; a named token a name and no user.
-    expect(() => insert('t3', 'p3', 'member', null, null)).toThrow(/CHECK/);
-    expect(() => insert('t4', 'p4', 'member', creator, 'CI')).toThrow(/CHECK/);
-    expect(() => insert('t5', 'p5', 'named', null, null)).toThrow(/CHECK/);
-    expect(() => insert('t6', 'p6', 'named', null, '')).toThrow(/CHECK/);
-    expect(() => insert('t7', 'p7', 'named', creator, 'CI')).toThrow(/CHECK/);
-    expect(() => insert('t8', 'p8', 'machine', null, 'CI')).toThrow(/CHECK/);
+        .run(id, m.id, prefix, status, name, creator);
+    // A second active token of the same name.
+    expect(() => insert('t2', 'p2', 'key of c@x')).toThrow(/UNIQUE/);
+    // A retired one of that name is fine.
+    expect(() => insert('t3', 'p3', 'key of c@x', 'rotated')).not.toThrow();
+    // A name is required and not empty.
+    expect(() => insert('t4', 'p4', null)).toThrow(/NOT NULL/);
+    expect(() => insert('t5', 'p5', '')).toThrow(/CHECK/);
     // A prefix is unique across every mission and status.
-    await expect(issue(m.id, 'p1', named('CI'))).rejects.toThrow(/UNIQUE/);
+    await expect(issue(m.id, 'p1', 'CI')).rejects.toThrow(/UNIQUE/);
     expect((await store.missions.findTokenByPrefix('p1'))?.token.status).toBe('active');
   });
 
   it('stores a hash, never a secret: no column of a token row can give the bearer back', async () => {
     const m = await create();
-    await issue(m.id, 'p1', member(creator));
+    await issue(m.id, 'p1', 'key of c@x');
     const columns = store.db
       .prepare<[], { name: string }>("SELECT name FROM pragma_table_info('mission_tokens')")
       .all()
@@ -341,9 +325,7 @@ describe('missions repository', () => {
       'expires_at',
       'hash',
       'hash_alg',
-      'holder_user_id',
       'id',
-      'kind',
       'last_used_at',
       'mission_id',
       'name',
@@ -355,7 +337,7 @@ describe('missions repository', () => {
 
   it('records the last use of a token at most once per granularity', async () => {
     const m = await create();
-    const { token } = await issue(m.id, 'p1', member(creator));
+    const { token } = await issue(m.id, 'p1', 'key of c@x');
     expect(await store.missions.markTokenUsed({ missionId: m.id, tokenId: token.id }, 60)).toBe(
       true,
     );
@@ -382,111 +364,8 @@ describe('missions repository', () => {
     );
   });
 
-  // ── Members ────────────────────────────────────────────────────────────────
-
-  it('adds, lists and removes members; the creator is never a row', async () => {
+  it('a token is inserted only for a mission that serves and under a name no working token carries, checked in the insert', async () => {
     const m = await create();
-    const bob = (
-      await store.users.upsertFromIdp({
-        issuer: 'http://idp.test',
-        subject: 'b',
-        email: 'b@x',
-      })
-    ).id;
-    const carol = (
-      await store.users.upsertFromIdp({
-        issuer: 'http://idp.test',
-        subject: 'k',
-        email: 'k@x',
-      })
-    ).id;
-    expect(await store.missions.listMembers(m.id)).toEqual([]);
-    await expect(
-      store.missions.addMember({ missionId: m.id, userId: creator, addedBy: creator }),
-    ).rejects.toBeInstanceOf(InvariantError);
-
-    const added = await store.missions.addMember({
-      missionId: m.id,
-      userId: bob,
-      addedBy: creator,
-    });
-    expect(added).toEqual({
-      member: {
-        missionId: m.id,
-        userId: bob,
-        addedBy: creator,
-        addedAt: t.clock.now().toISOString(),
-        removedAt: null,
-      },
-      // A member starts with no token, and there was none to revoke.
-      tokenRevoked: null,
-    });
-    t.clock.advance(1000);
-    await store.missions.addMember({ missionId: m.id, userId: carol, addedBy: creator });
-    expect((await store.missions.listMembers(m.id)).map((x) => x.userId)).toEqual([bob, carol]);
-    expect((await store.missions.listForMember(bob)).map((x) => x.id)).toEqual([m.id]);
-    // What the creator created is not "shared with them".
-    expect(await store.missions.listForMember(creator)).toEqual([]);
-    expect(await store.missions.getMember(m.id, 'nobody')).toBeNull();
-  });
-
-  it('removing a member revokes their token in the same step, and only theirs', async () => {
-    const m = await create();
-    const bob = (
-      await store.users.upsertFromIdp({
-        issuer: 'http://idp.test',
-        subject: 'b',
-        email: 'b@x',
-      })
-    ).id;
-    await store.missions.addMember({ missionId: m.id, userId: bob, addedBy: creator });
-    const mine = await issue(m.id, 'p-mine', member(creator));
-    const bobs = await issue(m.id, 'p-bob', member(bob));
-
-    t.clock.advance(1000);
-    const removed = await store.missions.removeMember(m.id, bob);
-    expect(removed?.member.removedAt).toBe(t.clock.now().toISOString());
-    expect(removed?.tokenRevoked?.id).toBe(bobs.token.id);
-    expect(
-      (await store.missions.getToken({ missionId: m.id, tokenId: bobs.token.id }))?.status,
-    ).toBe('revoked');
-    expect(
-      (await store.missions.getToken({ missionId: m.id, tokenId: mine.token.id }))?.status,
-    ).toBe('active');
-    expect(await store.missions.listMembers(m.id)).toEqual([]);
-    expect(await store.missions.listForMember(bob)).toEqual([]);
-    expect((await store.missions.getMember(m.id, bob))?.removedAt).not.toBeNull();
-    // Not a member any more: nothing to remove.
-    expect(await store.missions.removeMember(m.id, bob)).toBeNull();
-    expect(await store.missions.removeMember(m.id, creator)).toBeNull();
-
-    // Added again: a member, with no token (the old one stays revoked).
-    t.clock.advance(1000);
-    const again = await store.missions.addMember({
-      missionId: m.id,
-      userId: bob,
-      addedBy: creator,
-    });
-    expect(again.member).toMatchObject({ removedAt: null, addedAt: t.clock.now().toISOString() });
-    expect(again.tokenRevoked).toBeNull();
-    expect(
-      (await store.missions.getToken({ missionId: m.id, tokenId: bobs.token.id }))?.status,
-    ).toBe('revoked');
-    const removedAgain = await store.missions.removeMember(m.id, bob);
-    expect(removedAgain?.tokenRevoked).toBeNull();
-  });
-
-  it('a token is inserted only for a mission that serves and a holder who is on it, checked in the insert', async () => {
-    const m = await create();
-    const user = async (subject: string): Promise<string> =>
-      (
-        await store.users.upsertFromIdp({
-          issuer: 'http://idp.test',
-          subject,
-          email: `${subject}@x`,
-        })
-      ).id;
-    const bob = await user('bob');
     const refusal = async (run: Promise<unknown>): Promise<string> => {
       try {
         await run;
@@ -498,99 +377,18 @@ describe('missions repository', () => {
     };
     const tokensOf = async (): Promise<number> => (await store.missions.listTokens(m.id)).length;
 
-    // Never added.
-    expect(await refusal(issue(m.id, 'p-1', member(bob)))).toBe('holder-not-a-member');
-    // Added, then removed.
-    await store.missions.addMember({ missionId: m.id, userId: bob, addedBy: creator });
-    await store.missions.removeMember(m.id, bob);
-    expect(await refusal(issue(m.id, 'p-2', member(bob)))).toBe('holder-not-a-member');
-    // A member again, then deactivated by an operator.
-    await store.missions.addMember({ missionId: m.id, userId: bob, addedBy: creator });
-    await store.users.markRemoved(bob);
-    expect(await refusal(issue(m.id, 'p-3', member(bob)))).toBe('holder-not-a-member');
-    // A user the instance does not know.
-    expect(await refusal(issue(m.id, 'p-4', member('ghost')))).toBe('holder-not-a-member');
-    expect(await tokensOf()).toBe(0);
+    expect(await refusal(issue(m.id, 'p-1', 'ci'))).toBe('issued');
+    expect(await refusal(issue(m.id, 'p-2', 'ci'))).toBe('name-taken');
+    expect(await refusal(issue(m.id, 'p-3', 'key of c@x'))).toBe('issued');
 
-    // Reactivated and still a member: issued. The creator needs no row.
-    await store.users.reactivate(bob);
-    expect(await refusal(issue(m.id, 'p-5', member(bob)))).toBe('issued');
-    expect(await refusal(issue(m.id, 'p-6', member(creator)))).toBe('issued');
-    // A name a working token carries.
-    expect(await refusal(issue(m.id, 'p-7', { kind: 'named', name: 'ci' }))).toBe('issued');
-    expect(await refusal(issue(m.id, 'p-8', { kind: 'named', name: 'ci' }))).toBe('name-taken');
-
-    // The mission no longer serves: nobody gets a token, the creator included.
+    // The mission no longer serves: nobody gets a token.
     await store.missions.setStatus(m.id, 'revoked');
-    for (const holder of [
-      member(bob),
-      member(creator),
-      { kind: 'named', name: 'other' } as const,
-    ]) {
-      expect(await refusal(issue(m.id, 'p-9', holder))).toBe('mission-not-active');
+    for (const name of ['other', 'key of c@x']) {
+      expect(await refusal(issue(m.id, 'p-9', name))).toBe('mission-not-active');
     }
-    expect(await tokensOf()).toBe(3);
+    expect(await tokensOf()).toBe(2);
   });
 
-  it('adding a member revokes a working token of theirs that predates the membership', async () => {
-    const m = await create();
-    const bob = (
-      await store.users.upsertFromIdp({ issuer: 'http://idp.test', subject: 'b', email: 'b@x' })
-    ).id;
-    // A row no current path writes: a working member token of somebody who is not a member.
-    store.db
-      .prepare(
-        `INSERT INTO mission_tokens (id, mission_id, prefix, hash, hash_alg, status, kind,
-           holder_user_id, name, created_by, created_at)
-         VALUES ('stale', ?, 'p-stale', 'h', 'argon2id', 'active', 'member', ?, NULL, ?, ?)`,
-      )
-      .run(m.id, bob, bob, t.clock.now().toISOString());
-
-    const added = await store.missions.addMember({
-      missionId: m.id,
-      userId: bob,
-      addedBy: creator,
-    });
-
-    expect(added.tokenRevoked).toMatchObject({ id: 'stale', status: 'revoked' });
-    expect((await store.missions.getToken({ missionId: m.id, tokenId: 'stale' }))?.status).toBe(
-      'revoked',
-    );
-  });
-
-  it('revokes the member tokens of a user on the missions they did not create, and leaves their own missions alone', async () => {
-    const bob = (
-      await store.users.upsertFromIdp({
-        issuer: 'http://idp.test',
-        subject: 'b',
-        email: 'b@x',
-      })
-    ).id;
-    const shared = await create({ name: 'Shared with Bob' });
-    const other = await create({ name: 'Also shared' });
-    const bobsOwn = await create({ name: 'Bob created this', creatorUserId: bob });
-    for (const mission of [shared, other]) {
-      await store.missions.addMember({ missionId: mission.id, userId: bob, addedBy: creator });
-    }
-    const a = await issue(shared.id, 'p-a', member(bob));
-    const b = await issue(other.id, 'p-b', member(bob));
-    const own = await issue(bobsOwn.id, 'p-own', member(bob));
-    const creators = await issue(shared.id, 'p-creator', member(creator));
-
-    const revoked = await store.missions.revokeMemberTokensOf(bob);
-    expect(revoked.map((x) => x.id).sort()).toEqual([a.token.id, b.token.id].sort());
-    expect(revoked.every((x) => x.status === 'revoked')).toBe(true);
-    // Their own mission follows the derived `orphaned` rule instead: the token is kept.
-    expect(
-      (await store.missions.getToken({ missionId: bobsOwn.id, tokenId: own.token.id }))?.status,
-    ).toBe('active');
-    expect(
-      (await store.missions.getToken({ missionId: shared.id, tokenId: creators.token.id }))?.status,
-    ).toBe('active');
-    // Still a member: a reactivated user generates a new token.
-    expect((await store.missions.listMembers(shared.id)).map((x) => x.userId)).toEqual([bob]);
-    expect(await store.missions.revokeMemberTokensOf(bob)).toEqual([]);
-  });
   it('the decision reads the rights of the picked labels inside its transaction', async () => {
     const m = await create();
     const seen = await store.missionLogs.decideAndDecrement(
@@ -671,7 +469,7 @@ describe('missions repository', () => {
       expect(events[0]?.details).toMatchObject({ name_changed: true, requests_closed: 0 });
     });
 
-    it('writes nothing when the state it was judged against moved, or for anyone but the creator', async () => {
+    it('writes nothing when the state it was judged against moved, or for anyone who does not reach the mission', async () => {
       const m = await create();
       const input = {
         actorUserId: creator,

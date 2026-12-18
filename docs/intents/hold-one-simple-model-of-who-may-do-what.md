@@ -3,7 +3,7 @@ title: Hold one simple model of who may do what
 status: proposed
 actors: [team-lead, developer, teammate]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-18
 ---
 
 # Hold one simple model of who may do what
@@ -36,13 +36,15 @@ acceptance:
 
 ### Reach a mission through its accounts
 
-status: proposed
+status: implemented
 requires: user, account, mission
+anchors: apps/gateway/src/server/store/reach.ts, apps/gateway/src/server/missions/mission-reads.ts, apps/gateway/src/server/missions/mission-lookups.ts, apps/gateway/src/app/(app)/missions/page.tsx, apps/gateway/migrations/0071_mission_reach_and_named_tokens.sql, apps/gateway/tests/integration/authority/users-and-reach.test.ts, apps/gateway/tests/integration/missions/missions-i-cannot-reach.test.ts, apps/gateway/tests/unit/structural/authority-not-snapshotted.test.ts, apps/gateway/tests/e2e/team-mission.spec.ts
 relieves: stuck-when-the-creator-is-away
 acceptance:
 
 - A user who is a user of every account a mission's labels come from sees and manages it, whoever made it; nobody is invited to a mission and no mission has members
 - A list shows the missions I cannot reach, each with the accounts I am not a user of
+- At the upgrade, a member who no longer reaches a mission loses it in the interface, and their key becomes a named token of the mission that keeps working; the active tokens of a mission no one can reach any more are revoked, and the mission stays
 
 ### Choose which accounts ring my bell
 
@@ -53,11 +55,16 @@ acceptance:
 
 - A request rings every user of its account whose bell for that account is on; a bell is turned off and on with one click on the account
 - An account always keeps one bell on: the last user with a bell on must turn someone else's on before turning theirs off
+- At the upgrade, the bell is on for every user notified today: each validator named on the account, or every user when none was named
 
 ### Name a token and keep it with its mission
 
-status: proposed
+status: implemented
 requires: mission, mission-token
+creates: mission-token
+anchors: apps/gateway/src/server/missions/token-service.ts, apps/gateway/src/server/missions/mission-tokens.ts, apps/gateway/src/server/missions/named-token.ts, apps/gateway/src/app/(app)/missions/[id]/team-section.tsx, apps/gateway/migrations/0071_mission_reach_and_named_tokens.sql, apps/gateway/tests/integration/missions/tokens.test.ts, apps/gateway/tests/integration/execution/team-door.test.ts
+relieves: asking-someone-for-a-token
+delivers: my-key-in-one-click, every-call-under-my-own-name, nothing-to-configure
 acceptance:
 
 - A token is a name and a mission, with an optional expiry; there is no member token and no named token apart
@@ -67,7 +74,7 @@ acceptance:
 
 status: implemented
 requires: user, group, account
-anchors: apps/gateway/migrations/0070_account_users.sql, apps/gateway/src/server/authority/authority-service.ts, apps/gateway/src/server/authority/membership.ts, apps/gateway/tests/integration/authority/handlers.test.ts
+anchors: apps/gateway/migrations/0070_account_users.sql, apps/gateway/src/server/authority/authority-service.ts, apps/gateway/src/server/store/repositories/account-users.ts, apps/gateway/tests/integration/authority/handlers.test.ts
 acceptance:
 
 - Only people are users of an account; no account, share or access check names a group

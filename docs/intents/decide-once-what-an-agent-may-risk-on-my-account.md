@@ -141,7 +141,7 @@ acceptance:
 status: implemented
 requires: account, label, mission, mission-token
 delivers: each-mission-gets-less
-anchors: apps/gateway/src/server/missions/draft-schema.ts, apps/gateway/src/server/missions/mission-tokens.ts, apps/gateway/src/server/missions/member-token.ts, apps/gateway/src/server/execution/admission.ts, apps/gateway/src/lib/services/links.ts, plugins/vaubaan/src/tools.ts, apps/gateway/tests/integration/missions/edit.test.ts, apps/gateway/tests/integration/execution/key-expiry.test.ts, apps/gateway/tests/integration/missions/label-rights-at-the-call.test.ts
+anchors: apps/gateway/src/server/missions/draft-schema.ts, apps/gateway/src/server/missions/mission-tokens.ts, apps/gateway/src/server/missions/named-token.ts, apps/gateway/src/server/execution/admission.ts, apps/gateway/src/lib/services/links.ts, plugins/vaubaan/src/tools.ts, apps/gateway/tests/integration/missions/edit.test.ts, apps/gateway/tests/integration/execution/key-expiry.test.ts, apps/gateway/tests/integration/missions/label-rights-at-the-call.test.ts
 acceptance:
 
 - The mission form picks accounts, then labels within each (all by default); it shows no action, gate or quota to set.
@@ -149,7 +149,7 @@ acceptance:
 - On an account card, on the mission form and on the mission page, each action that asks first a rights line names links to its entry in the service's Reference, `/reference/<service>#risk-<id>` (in a new tab on the form, so the mission being written is kept); the rights end with a "Details" link to the service's macro-actions, `/reference/<service>#macro-actions`, even on a label that grants nothing yet.
 - «Build new features outside finance» is written by not adding the payment account, or by unticking its `finance` label; the mission page reads the role back as its accounts and labels.
 - A mission has no end by default; "Set an end" is there for a truly one-off role.
-- Each member and each named holder of the mission keeps a token of their own, and each token may be given its own expiry, replaced or revoked without changing the mission; the mission page lists each token's expiry.
+- A mission has as many tokens as it needs, each under its own name, and each token may be given its own expiry, replaced or revoked without changing the mission; the mission page lists each token's expiry.
 - An expired token is refused at the door with a sentence naming when it expired, and nothing runs; replacing it gives a new token with its own expiry, the mission unchanged.
 - A draft carrying a gate, a trust level or a quota, from the form or from `vaubaan__issue_mission`, is refused by the server.
 

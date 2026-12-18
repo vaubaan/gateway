@@ -430,7 +430,6 @@ describe('mission logs repository', () => {
         ts: t.clock.now().toISOString(),
         mission_id: missionId,
         token_id: null,
-        token_kind: null,
         token_holder: null,
         mission_log_id: r.missionLog.id,
         account_id: null,

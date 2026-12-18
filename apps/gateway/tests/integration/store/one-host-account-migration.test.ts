@@ -177,8 +177,7 @@ describe('migration 0040: one Vaubaan account per person', () => {
     // Its user reads the entries the store did not write itself, in the account's activity.
     const read = await s.audit.search({
       scope: {
-        missionCreatorUserId: null,
-        missionMemberUserId: null,
+        missionReacherUserId: null,
         accountUserId: 'ada',
         allAdmin: false,
         allCalls: false,

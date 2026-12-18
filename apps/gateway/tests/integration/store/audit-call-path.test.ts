@@ -20,7 +20,6 @@ function call(over: Partial<CallAuditEntry> = {}): CallAuditEntry {
     ts: '2026-12-08T10:00:00.000Z',
     mission_id: 'm1',
     token_id: null,
-    token_kind: null,
     token_holder: null,
     mission_log_id: null,
     account_id: 'c1',

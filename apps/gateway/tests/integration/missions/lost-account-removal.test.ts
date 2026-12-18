@@ -1,6 +1,6 @@
 /**
- * A lost account stays on its mission until the creator removes it (ADR
- * orphaned-missions-are-derived-and-lost-per-account, amendment 2026-11-16; handbook missions):
+ * A lost account stays on its mission until a user who reaches it removes it (ADR
+ * a-lost-account-is-lost-for-its-part-of-a-mission; handbook missions):
  * nothing removes or hides it on its own, "Remove from mission" is an ordinary edit that
  * leaves a version, and a restore never brings a lost account back nor takes one out.
  *
@@ -135,7 +135,7 @@ describe('a lost account on its mission', () => {
     expect(served.error).toBeUndefined();
   });
 
-  it('is the creator’s act alone', async () => {
+  it('is the act of a user who reaches the mission alone', async () => {
     await disconnectDepot();
     const bob = await instance.root.store.users.upsertFromIdp({
       issuer: 'http://idp.test',

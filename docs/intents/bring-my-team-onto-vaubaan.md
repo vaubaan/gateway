@@ -3,7 +3,7 @@ title: Bring my team onto Vaubaan
 status: proposed
 actors: [team-lead, developer, teammate, security-reviewer]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-07
+last_reviewed: 2026-12-18
 ---
 
 # Bring my team onto Vaubaan
@@ -42,7 +42,7 @@ as "name not readable", and the sign-in goes on.
 
 status: implemented
 requires: account
-anchors: apps/gateway/src/server/accounts/ownership.ts, apps/gateway/src/server/store/repositories/account-users.ts, apps/gateway/src/app/(app)/accounts/[id]/account-view.tsx, apps/gateway/src/app/(app)/accounts/page.tsx, apps/gateway/tests/integration/authority/users-and-orphan.test.ts
+anchors: apps/gateway/src/server/accounts/ownership.ts, apps/gateway/src/server/store/repositories/account-users.ts, apps/gateway/src/app/(app)/accounts/[id]/account-view.tsx, apps/gateway/src/app/(app)/accounts/page.tsx, apps/gateway/tests/integration/authority/users-and-reach.test.ts
 delivers: each-mission-gets-less, nobody-holds-a-token
 spec: ../spec/vaubaan-gateway-07-workflows.md#73-add-a-user-to-an-account
 
@@ -50,7 +50,7 @@ spec: ../spec/vaubaan-gateway-07-workflows.md#73-add-a-user-to-an-account
 
 status: implemented
 requires: account
-anchors: apps/gateway/src/server/missions/mission-closing.ts, apps/gateway/src/app/(app)/accounts/[id]/account-view.tsx, apps/gateway/src/app/(app)/accounts/[id]/account-missions.tsx, apps/gateway/tests/integration/authority/missions-on-account.test.ts, apps/gateway/tests/e2e/users-and-orphan.spec.ts
+anchors: apps/gateway/src/server/missions/mission-closing.ts, apps/gateway/src/app/(app)/accounts/[id]/account-view.tsx, apps/gateway/src/app/(app)/accounts/[id]/account-missions.tsx, apps/gateway/tests/integration/authority/missions-on-account.test.ts, apps/gateway/tests/e2e/users-and-reach.spec.ts
 relieves: a-mission-on-production-i-know-nothing-about
 delivers: every-mission-on-my-account-named
 spec: ../spec/vaubaan-gateway-02-domain.md#22-definitions
@@ -74,16 +74,6 @@ acceptance:
 
 - The sign-in page reached from an invitation says what Vaubaan is and who invited me
 - My first "Now" page explains in two sentences what I can do, with a link to the site
-
-### Generate my own key on a mission I was given
-
-status: implemented
-requires: mission, mission-member
-creates: mission-token
-anchors: apps/gateway/src/server/missions/member-token.ts, apps/gateway/src/server/missions/team-service.ts, apps/gateway/tests/integration/missions/team.test.ts
-relieves: asking-someone-for-a-token
-delivers: my-key-in-one-click, every-call-under-my-own-name, nothing-to-configure
-spec: ../spec/vaubaan-gateway-07-workflows.md#79-bis-work-on-a-mission-as-a-team
 
 ## Keep the team's record
 

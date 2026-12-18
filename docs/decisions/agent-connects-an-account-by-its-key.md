@@ -15,8 +15,8 @@ detour with no record. Spec §2.4 keeps service credentials out of the agent's r
 
 ## Decision
 
-`POST /api/accounts/import`, opened by the key of a mission holding its creator's Vaubaan account
-(never a teammate's key), connects an account of a key-connecting service in the creator's name,
+`POST /api/accounts/import`, opened by the key of a mission holding a person's Vaubaan account (whose
+one user is that person), connects an account of a key-connecting service in that person's name,
 through the form's own connect. The agent calls it with `curl` reading the `.env`, so the key never
 passes through the model's context; a tool the gateway serves itself, which receives no secret,
 teaches it the command.

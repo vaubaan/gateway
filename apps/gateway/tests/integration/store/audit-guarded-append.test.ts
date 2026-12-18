@@ -39,7 +39,6 @@ function call(ts: string, label: string | null, decision: 'allowed' | 'refused')
     ts,
     mission_id: 'm1',
     token_id: null,
-    token_kind: null,
     token_holder: null,
     mission_log_id: 's1',
     account_id: 'c1',

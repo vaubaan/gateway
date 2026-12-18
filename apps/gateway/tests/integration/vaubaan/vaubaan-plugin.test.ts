@@ -613,30 +613,14 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       await agent.close();
     });
 
-    it('a teammate’s key on the platform mission is refused: only the creator acts in their name', async () => {
-      const agent = await rig.agentOf(ADA);
-      const { team } = rig.root.missions;
-      expect(
-        (await team.addMember(rig.seeded.ada, agent.missionId, { email: rig.seeded.bob.email })).ok,
-      ).toBe(true);
-      const bobs = await team.generateToken(rig.seeded.bob, agent.missionId);
-      if (!bobs.ok) throw new Error('generate refused');
-      const client = await connectWithToken(rig, EXECUTION_URL, bobs.token.secret);
-      const result = await client.callTool({ name: 'vaubaan__list_my_missions', arguments: {} });
-      expect(result.isError).toBe(true);
-      expect(result.structuredContent).toMatchObject({
-        error: { code: 'teammate-key-not-allowed' },
-      });
-      await client.close();
-      await agent.close();
-    });
-
     it('disconnecting the Vaubaan account stops the agent at its next call', async () => {
       const agent = await rig.agentOf(ADA);
       await rig.root.accounts.service.revoke(await rig.actor(rig.seeded.ada), agent.accountId);
       const answer = await agent.call('list_my_missions');
       expect(answer.isError).toBe(true);
-      expect(await executionSays(agent.token)).not.toBe('ok');
+      expect(answer.text).toContain('account-revoked');
+      // The mission is not stopped: it lost its one account, for good, and lists no tool of it.
+      expect(await executionSays(agent.token)).toBe('ok');
       await agent.close();
     });
   });

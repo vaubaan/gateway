@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { letReach } from '../../support/missions/reach';
 import {
   executionInstance,
   line,
@@ -84,7 +86,7 @@ describe('label rights changed under a mission, and deliberate agent requests', 
       view: {
         kind: 'permission',
         reason: 'The assigned migration needs to write an item.',
-        asker: { user_id: rig.ada.id },
+        asker: { holder: `key of ${rig.ada.email}` },
       },
     });
     expect(rig.depot.calls).toHaveLength(0);
@@ -294,12 +296,8 @@ describe('label rights changed under a mission, and deliberate agent requests', 
       subject: 'member',
       email: 'member@example.com',
     });
-    await rig.root.store.missions.addMember({
-      missionId: mission.mission.id,
-      userId: other.id,
-      addedBy: rig.ada.id,
-    });
-    const token = await rig.root.missions.team.generateToken(other, mission.mission.id);
+    await letReach(rig.root.store, mission.mission.id, other.id);
+    const token = await rig.root.missions.tokens.createToken(other, mission.mission.id, 'other');
     if (!token.ok) throw new Error(JSON.stringify(token));
     const held = { ...mission, token: token.token.secret };
     expect(

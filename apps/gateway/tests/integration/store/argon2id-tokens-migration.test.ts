@@ -71,7 +71,7 @@ it('revokes the active argon2id tokens, and only them', async () => {
         prefix,
         hash: `hash-of-${prefix}`,
         hashAlg,
-        holder: { kind: 'named', name },
+        name,
         createdBy: user.id,
       });
     const legacy = await issue('p-legacy', 'argon2id', 'old agent');

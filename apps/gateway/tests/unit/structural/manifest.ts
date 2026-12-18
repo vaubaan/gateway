@@ -317,25 +317,39 @@ export const INVARIANTS: readonly Invariant[] = [
     ],
   },
   {
-    id: 'authority-never-snapshotted',
+    id: 'mission-access-derived',
     statement:
-      'A user’s authority is recomputed from the store at every question — issuance, the user check, the execution door, the admin rule — and `orphaned` is derived from it at every read, never stored.',
-    source: 'spec §2.3, §10; ADR orphaned-missions-are-derived-and-lost-per-account',
-    specBullet: 'authority on an account is recomputed',
+      'Who reaches a mission — an active user of every account it holds — is derived from the account users at every read, never stored, and so is a user’s authority on an account (issuance, the user check, the admin rule); no mission is ever stored or read `orphaned`.',
+    source:
+      'spec §2.2, §2.3, §10; ADR a-mission-is-reached-through-its-accounts-and-a-token-is-a-name, a-lost-account-is-lost-for-its-part-of-a-mission',
+    specBullet: 'access to a mission is derived from the users of its accounts',
     proofs: [
       {
         file: `${STRUCTURAL}/authority-not-snapshotted.test.ts`,
         tests: [
           'issuance follows the account users on the very next question',
           'the web session of the last sign-in does not keep an authority alive',
-          'the execution door re-reads the creator’s authority on every request',
+          'who reaches a mission follows the account users on the very next read',
+          'the schema has no list of a mission’s people',
+          'the rule of reach is pure',
+          'outside the store, the rule is restated only by the operator’s report of migration 0071',
           'no production source writes the status',
-          'every reader of a mission record derives the state or does not read it',
         ],
       },
       {
+        file: `${INTEGRATION}/missions/missions-i-cannot-reach.test.ts`,
+        tests: [
+          'lists, for a user of some of its accounts, the mission with the accounts they miss',
+          'follows the users of the accounts at every read',
+        ],
+      },
+      {
+        file: `${INTEGRATION}/authority/users-and-reach.test.ts`,
+        tests: ['is read from the users at every check'],
+      },
+      {
         file: `${STRUCTURAL}/persisted-enumerations.test.ts`,
-        tests: ['`missions.status` cannot hold `orphaned`: the state is derived, never stored'],
+        tests: ['`missions.status` cannot hold `orphaned`, a former state'],
       },
       {
         file: `${INTEGRATION}/store/account-users-and-orphans.test.ts`,
@@ -423,19 +437,18 @@ export const INVARIANTS: readonly Invariant[] = [
   {
     id: 'calls-attributed-to-token-holder',
     statement:
-      'Every call through the execution door is attributed to the holder of the token it presented — a member, or a named token — in the audit entry and in the mission log event, from the authenticated token and never from what the caller declares; every token of a mission draws from one budget; and a token whose member was removed or deactivated, or that was rotated or revoked on its own, is refused at the next call, cache hit or miss.',
+      'Every call through the execution door is attributed to the name of the token it presented, in the audit entry and in the mission log event, from the authenticated token and never from what the caller declares; every token of a mission draws from one budget; a token is a name, not a person, so it keeps working when the user who made it loses the mission or is deactivated; and a token rotated or revoked on its own is refused at the next call, cache hit or miss.',
     source:
-      'spec §0 "Mission token", §3.2, §7.9 bis, §8; ADR mission-members-and-per-holder-tokens',
+      'spec §0 "Mission token", §3.2, §7.9 bis, §8; ADR a-mission-is-reached-through-its-accounts-and-a-token-is-a-name',
     proofs: [
       {
         file: `${INTEGRATION}/execution/team-door.test.ts`,
         tests: [
-          'two members and a named token share one counter and are attributed separately',
-          'the holder is the token’s: nothing a caller sends changes who called',
-          'refuses a removed member at the next call; the others keep working',
-          'refuses a member the moment their membership row says removed, even if their token row still reads active',
-          'refuses a deactivated member at once; reactivated, they generate a new token',
-          'refuses a member the moment their user row says removed, before anything else is written',
+          'three keys share one counter and are attributed separately, by name',
+          'the holder is the token’s name: nothing a caller sends changes who called',
+          'a key made by a user who no longer reaches the mission keeps working',
+          'a key made by a user who is deactivated keeps working; nothing is revoked',
+          'tells a rotated token from a revoked one, each on its own',
         ],
       },
       {
@@ -451,24 +464,21 @@ export const INVARIANTS: readonly Invariant[] = [
   {
     id: 'member-token-secret-stays-with-member',
     statement:
-      'The secret of a member token is returned once, to the member who generated it, and to nobody else: no API answer read by the creator, no audit entry and no row of the store carries it (the store keeps a hash); a member reads and uses the mission and changes nothing of it, nor answers its requests.',
-    source: 'spec §0 "Mission member", "Mission token"; ADR mission-members-and-per-holder-tokens',
+      'The secret of a token is returned once, in the answer to the act that made it, and to nobody else afterwards: no API answer, no audit entry and no row of the store carries it (the store keeps a hash); a user who does not reach the mission is told it does not exist.',
+    source:
+      'spec §0 "Mission token"; ADR a-mission-is-reached-through-its-accounts-and-a-token-is-a-name',
     proofs: [
       {
-        file: `${INTEGRATION}/missions/team.test.ts`,
+        file: `${INTEGRATION}/missions/tokens.test.ts`,
         tests: [
-          'no answer of any API read by the creator, and no row of the store, carries it',
-          'over HTTP: the secret is in the answer to the member who generated it, and in no answer to the creator',
-          'cannot %s: not-found, and nothing is written',
-          'cannot see or answer the requests of the mission: they go to the account’s validators',
+          'no answer of any API read afterwards, and no row of the store, carries it',
+          'replacing over HTTP answers 200 with the new secret, uncached',
+          'a mission is born with one key, named after its creator; a user who reaches it reads its keys, nobody else',
         ],
       },
       {
         file: `${INTEGRATION}/store/missions.test.ts`,
-        tests: [
-          'stores a hash, never a secret: no column of a token row can give the bearer back',
-          'removing a member revokes their token in the same step, and only theirs',
-        ],
+        tests: ['stores a hash, never a secret: no column of a token row can give the bearer back'],
       },
     ],
   },

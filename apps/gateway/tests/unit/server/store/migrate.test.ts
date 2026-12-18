@@ -312,7 +312,7 @@ describe('migration 0043: the mission log, never a session', () => {
         .all(),
     ).toEqual(
       expect.arrayContaining([
-        { name: 'events_mission_log_holder_ts' },
+        { name: 'events_mission_log_token_holder_ts' },
         { name: 'events_mission_log_label_ts' },
         { name: 'events_mission_log_ts' },
       ]),

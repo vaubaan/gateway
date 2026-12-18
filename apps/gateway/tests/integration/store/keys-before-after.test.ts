@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { GatewayRoot } from '../../../src/server/compose/root';
+import { openReadonlyDb } from '../../../src/server/store/db';
 import {
   answers,
   bootOn,
@@ -52,6 +53,22 @@ describe('a key of each sort, made before the lots, after them', () => {
   it('keeps the secret part of every key as it was: prefix, hash, status', () => {
     expect(secrets).toHaveLength(6);
     expect(keySecrets(path)).toEqual(secrets);
+  });
+
+  it('names every key after 0071: a person’s key after their email, a named key keeps its name', () => {
+    const db = openReadonlyDb(path);
+    try {
+      expect(db.prepare('SELECT id, name FROM mission_tokens ORDER BY id').all()).toEqual([
+        { id: 't-ada', name: 'key of ada@example.com' },
+        { id: 't-ada-old', name: 'key of ada@example.com' },
+        { id: 't-bob', name: 'key of bob@example.com' },
+        { id: 't-ci', name: 'CI' },
+        { id: 't-nightly', name: 'nightly' },
+        { id: 't-prepared', name: 'prepared by Develop the app' },
+      ]);
+    } finally {
+      db.close();
+    }
   });
 
   it('keeps the key rotated before refused', async () => {

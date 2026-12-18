@@ -33,8 +33,8 @@ export const BOB: DemoPerson = {
   key: 'bob',
   name: 'Bob',
   email: 'bob@acme-demo.example',
-  tagline: 'teammate (was given access)',
-  sees: 'no account of his own, one account Alice gave him access to (Accounts, "Shared with you"), one mission he created within it, and a mission of Alice he works on as a teammate (Missions, "Shared with you")',
+  tagline: 'teammate (a user of Alice’s accounts)',
+  sees: 'no account of his own, one account Alice added him to as a user (Accounts), one mission he created within it, and a mission of Alice he reaches because he uses its accounts (Missions)',
   idpGroups: ['engineering'],
 };
 

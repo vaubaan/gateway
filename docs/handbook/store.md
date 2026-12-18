@@ -47,8 +47,8 @@ repositories. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2, §3, §6,
   of another parent reads as missing (**[inv: lookups-keyed-by-parent]**).
 - Single writers: mission logs, counters and events only through `repositories/mission-logs.ts`; a
   request is decided only by `decideClaim` / `decideApproval`, a counter lowered only in a claim.
-- Derived, never stored: a mission's `orphaned` ([authority](authority.md); type, read and `0007`
-  triggers refuse it) and the labels an item carries by pattern (`labelsOfItem` at every read; only hand-given and discovery-given ones are rows of `account_label_items`).
+- Derived, never stored: who reaches a mission (`store/reach.ts`, [authority](authority.md); the
+  former `orphaned` status is refused by the type and the `0007` triggers) and the labels an item carries by pattern (`labelsOfItem` at every read; only hand-given and discovery-given ones are rows of `account_label_items`).
 - Sealed columns are listed in `SEALED_COLUMNS` (`sealed-blobs.ts`), the push subscriptions of
   `notification_devices` (0030) and the URLs of `notification_addresses` (0031) included: a new
   sealed column joins that list, or `reseal`, the boot probe and the restore check never see it.

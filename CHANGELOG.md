@@ -59,9 +59,29 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   (`migration-dry-run.mjs`) counts the pairs before and after and stops when they differ. A
   deactivated user stays listed but counts as none; an account with no active user left is
   "without user": its calls are refused `account-unavailable` (status `without-user`, `users`
-  instead of `owner`) and an administrator gives it a user from the admin page. A mission whose
-  creator is no longer a user reads "No access". ADR
+  instead of `owner`) and an administrator gives it a user from the admin page. ADR
   an-account-has-users-all-equals-and-without-user-is-derived; the ADR on shares is removed.
+- **Breaking: a mission is reached through its accounts; members are gone and a token is a
+  name.** Whoever is an active user of every account a mission holds sees it, edits it, makes,
+  replaces and revokes its keys, and stops it; its creator is information only. Nobody is added
+  to a mission any more: "Add teammate", the members list, "Leave", `/members` and
+  `tokens/mine` are gone. The Missions page lists, greyed after the missions you reach, the
+  "Missions you cannot reach": the ones on an account of yours that hold another you are not a
+  user of, each naming the accounts you miss; their page reads "not found". A key is a name and
+  a mission, with an optional expiry: "Add keys" makes one under a new name, and a key keeps
+  working when the person who made it leaves the account or is deactivated. Migration 0071 turns
+  each member's key into the named key "key of <email>", which keeps working, renames the
+  holders of one-call yeses and requests to those names, drops `mission_members`, and revokes the
+  active keys of a mission nobody reaches any more. No mission is ever `orphaned` any more: a
+  person removed, deactivated or gone at the identity provider touches no mission; only a
+  disconnected account takes its part from a mission, for good (`account-revoked`, final). The
+  close-orphaned button of the account page, the "mission orphaned" notification and the
+  `mission-orphaned` / `mission-restored` entries for new acts are gone (old entries still read).
+  A platform management mission acts for the one user of its Vaubaan account, never for its
+  creator: with that person deactivated its calls are refused `account-unavailable`. ADRs
+  a-mission-is-reached-through-its-accounts-and-a-token-is-a-name and
+  a-lost-account-is-lost-for-its-part-of-a-mission (which replaces
+  orphaned-missions-are-derived-and-lost-per-account).
 - **A label holds one resource type.** On an account with two (Brevo's domains and lists,
   Resend's domains and segments, a GitHub organisation's secrets and variables, Outlook's
   mailboxes and calendars), a label is saved only with its type, and a rule catches only

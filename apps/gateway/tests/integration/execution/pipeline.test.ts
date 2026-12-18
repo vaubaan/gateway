@@ -112,8 +112,7 @@ describe('execution door: the call pipeline', () => {
         mission_id: mission.mission.id,
         // The token the call presented and its holder: the creator's own member token.
         token_id: expect.any(String) as string,
-        token_kind: 'member',
-        token_holder: mission.mission.creatorUserId,
+        token_holder: 'key of ada@example.com',
         mission_log_id: missionLog?.id,
         account_id: instance.account.id,
         resource_ref: 'scratch',
@@ -457,22 +456,21 @@ describe('execution door: the call pipeline', () => {
       expect(await consumed(mission, READ)).toBe(0);
     });
 
-    it('mission-inactive: a revoked account orphans a mission it was the only account of, as a derived state (spec §7.8)', async () => {
+    it('account-revoked: a revoked account takes its part of a mission it was the only account of; the mission is not stopped (spec §7.8)', async () => {
       const mission = await instance.issue({ policy: [line(READ)] });
       // Revoked behind the services' back: the door's own re-check must see it.
       await instance.root.store.accounts.revoke(instance.account.id);
 
       const body = await instance.call(mission, 'depot__read_item', { space: 'scratch' });
 
-      const refusal = refusalOf(body, 'mission-inactive');
-      expect(refusal.status).toBe('orphaned');
-      expect(typeof refusal.reason).toBe('string');
-      expect(refusal.hint).toContain('orphaned');
+      const refusal = refusalOf(body, 'account-revoked');
+      expect(refusal).toMatchObject({ cause: 'account-revoked', final: true });
+      expect(typeof refusal.hint).toBe('string');
       // Derived for this request only: the door wrote no verdict.
       expect((await instance.root.store.missions.getById(mission.mission.id))?.status).toBe(
         'active',
       );
-      expect((await callEntries(mission))[0]?.refusal_code).toBe('mission-inactive');
+      expect((await callEntries(mission))[0]?.refusal_code).toBe('account-revoked');
       expect(instance.depot.calls).toHaveLength(0);
       expect(await consumed(mission, READ)).toBe(0);
     });
@@ -559,7 +557,7 @@ describe('execution door: the call pipeline', () => {
           refusal_code: null,
           tool: 'depot__read_item',
           arguments_hash: fingerprintArguments(args),
-          token_holder: mission.mission.creatorUserId,
+          token_holder: 'key of ada@example.com',
           account_id: logged.account.id,
           risks_touched: [],
           remaining_budget: null,

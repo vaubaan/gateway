@@ -24,7 +24,7 @@ platform team splits them; revisit this profile then, with interviews.
 - **An update that breaks on a Monday** — a new version of a plugin or of the instance stops the team's agents.
 - **A mission on production I know nothing about** — my token sits in the vault and someone else's mission uses it.
 - **My security reviewer says no** — without their yes, nothing gets installed.
-- **Someone who left stays active** — nothing comes from the sign-in provider; their missions turn orphaned only once an administrator notices.
+- **Someone who left stays active** — nothing comes from the sign-in provider; they keep using its accounts and reaching their missions until an administrator notices.
 - **Teammates who land on a mute page** — an invited teammate reaches a sign-in page that says nothing of what Vaubaan is.
 - **Teams I cannot recognise** — the company directory hands its groups to the gateway as ids; I share an account to a string I cannot match to a team.
 

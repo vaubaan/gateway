@@ -102,7 +102,7 @@ const SAMPLES: Record<RefusalCode, () => Refusal> = {
       users: ['ana@example.test', 'bo@example.test'],
     }),
   'mission-inactive': () =>
-    refuse.missionInactive({ status: 'orphaned', reason: 'the share grounding it was revoked' }),
+    refuse.missionInactive({ status: 'revoked', reason: 'the mission was revoked' }),
   'wrong-credential-kind': () =>
     refuse.wrongCredentialKind({
       door: 'execution',
@@ -224,7 +224,7 @@ describe('refusal fields', () => {
     expect(r.hint).toContain('no resource');
   });
 
-  test('resource-not-in-mission: a selection says the creator can add the resource to the same mission', () => {
+  test('resource-not-in-mission: a selection says a person who reaches the mission can add the resource to it', () => {
     const r = refuse.resourceNotInMission({
       cited_ref: 'new-board',
       account: { id: 'con_1', name: 'Miro (acme)' },
@@ -234,7 +234,7 @@ describe('refusal fields', () => {
       "A resource this mission creates through the gateway lands where the account's rules place it.",
     );
     expect(r.hint).toContain(
-      "tell the human: the mission's creator may give the mission the label that holds it (your key stays the same and your next call reaches it).",
+      'tell the human: a person who reaches the mission may give it the label that holds it (your key stays the same and your next call reaches it).',
     );
   });
 
@@ -288,23 +288,16 @@ describe('refusal fields', () => {
   test('mission-inactive: status and reason', () => {
     const r = SAMPLES['mission-inactive']();
     if (r.code !== 'mission-inactive') throw new Error('wrong code');
-    expect(r.status).toBe('orphaned');
-    expect(r.reason).toBe('the share grounding it was revoked');
-    expect(r.hint).toContain('orphaned');
+    expect(r.status).toBe('revoked');
+    expect(r.reason).toBe('the mission was revoked');
+    expect(r.hint).toContain('revoked');
     expect(r.hint).toContain(r.reason);
   });
 
-  test('mission-inactive: an orphaned mission is told how long an earlier request stays grantable', () => {
-    const orphaned = refuse.missionInactive({ status: 'orphaned', reason: 'authority lost' });
-    expect(orphaned.hint).toContain(
-      'A request opened before the mission was orphaned can be granted only until it expires; after that, your next refused call opens a new one.',
-    );
-    // Only the reversible status carries that promise.
-    for (const status of ['expired', 'revoked'] as const) {
-      expect(refuse.missionInactive({ status, reason: 'x' }).hint).not.toContain(
-        'until it expires',
-      );
-    }
+  test('mission-inactive: an expired mission is extended by a person who reaches it, never "the creator"', () => {
+    const hint = refuse.missionInactive({ status: 'expired', reason: 'x' }).hint;
+    expect(hint).toContain('A person who reaches the mission can extend it.');
+    expect(hint).not.toMatch(/creator/i);
   });
 
   test('wrong-credential-kind: door, presented, expected', () => {
@@ -373,13 +366,7 @@ describe('transport errors', () => {
 
 describe('a mission token that stopped working', () => {
   test('is an authentication failure with its reason, never a refusal code', () => {
-    expect([...AUTH_FAILURE_REASONS]).toEqual([
-      'token-rotated',
-      'token-revoked',
-      'holder-removed',
-      'holder-deactivated',
-      'token-expired',
-    ]);
+    expect([...AUTH_FAILURE_REASONS]).toEqual(['token-rotated', 'token-revoked', 'token-expired']);
     for (const reason of AUTH_FAILURE_REASONS) {
       const error = AuthError.tokenStopped(reason);
       expect(error).toBeInstanceOf(AuthError);
@@ -407,7 +394,7 @@ describe('a mission token that stopped working', () => {
 });
 
 describe('account-revoked', () => {
-  test('says whether the account comes back, and to keep using the other accounts', () => {
+  test('says the account never comes back, and to keep using the other accounts', () => {
     const removed = refuse.accountRevoked({
       account: { id: 'con_1', name: 'GitHub (acme)' },
       cause: 'account-revoked',
@@ -415,14 +402,8 @@ describe('account-revoked', () => {
     expect(removed).toMatchObject({ code: 'account-revoked', final: true });
     expect(removed.hint).toMatch(/never comes back/);
     expect(removed.hint).toMatch(/other accounts/);
-    expect(removed.hint).toMatch(/new mission/);
-
-    const withdrawn = refuse.accountRevoked({
-      account: { id: 'con_1', name: 'GitHub (acme)' },
-      cause: 'access-withdrawn',
-    });
-    expect(withdrawn).toMatchObject({ code: 'account-revoked', final: false });
-    expect(withdrawn.hint).toMatch(/same token works on it again/);
+    expect(removed.hint).toMatch(/label of the account that replaces it/);
+    expect(removed.hint).not.toMatch(/creator/i);
   });
 });
 

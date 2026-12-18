@@ -244,18 +244,19 @@ export async function issueDeveloperMission(
 
 /**
  * A GitHub account whose one user is the users spec's Ines (a token of the mocked GitHub,
- * so calls go through), with Ines, the people she adds and the operator known
- * to the instance as if each had signed in once.
+ * so calls go through), and with `supabase` a Supabase account of hers too; Ines, the people
+ * she adds and the operator known to the instance as if each had signed in once.
  */
 export async function seedUsersScenario(
   request: APIRequestContext,
   accountName: string,
-): Promise<{ account_id: string }> {
+  options: { readonly supabase?: boolean } = {},
+): Promise<{ account_id: string; supabase_account_id: string | null }> {
   const response = await request.post(controlUrl('/users-scenario'), {
-    data: { name: accountName },
+    data: { name: accountName, supabase: options.supabase ?? false },
   });
   if (!response.ok()) throw new Error(`users-scenario answered ${response.status()}`);
-  return (await response.json()) as { account_id: string };
+  return (await response.json()) as { account_id: string; supabase_account_id: string | null };
 }
 
 /**

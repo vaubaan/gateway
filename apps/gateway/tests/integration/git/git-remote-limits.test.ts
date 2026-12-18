@@ -123,7 +123,7 @@ describe('keys and missions that stopped', () => {
 
   it("an expired key is refused with when it expired; the mission's other keys still clone", async () => {
     const mission = await rig.mission({ trustLevels: DEVELOPER_TRUST_LEVELS });
-    const ci = await rig.root.missions.team.createNamedToken(rig.ada, mission.mission.id, 'CI');
+    const ci = await rig.root.missions.tokens.createToken(rig.ada, mission.mission.id, 'CI');
     if (!ci.ok) throw new Error('named key refused');
     const at = new Date(Date.now() - 60_000).toISOString();
     setKeyExpiry(rig.root.store, mission.prefix, at);

@@ -20,7 +20,7 @@ leaving nobody able to reach the interface to undo it.
 ## Decision
 
 A plugin version reaches an instance by upload (Administration › Plugins, or `vaubaan__upload_plugin`
-from a mission whose creator is an administrator) or by a one-click install of a catalog archive;
+from a mission holding an administrator's Vaubaan account) or by a one-click install of a catalog archive;
 it stays inert until an administrator activates it in the browser, shown its signature level and
 catalog diff. Activation takes effect at the next start, on trial: the version becomes active once
 it loaded and classified its own examples, otherwise the previous version is restored and the

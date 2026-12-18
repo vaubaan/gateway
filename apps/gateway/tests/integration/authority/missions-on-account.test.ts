@@ -3,7 +3,7 @@
  * read-only views, for a user of the account only.
  *
  *   - `MissionService.onAccount`: every mission that carries the account, whoever issued it,
- *     with its derived state — and nothing to anyone who is not a user of the account now;
+ *     with its state — and nothing to anyone who is not a user of the account now;
  *   - `AccountService.usersOf`: every user of the account, a deactivated one said so.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -44,15 +44,15 @@ describe('what a user reads about an account', () => {
         creator: { id: rig.ada.id, label: rig.ada.email },
         state: 'active',
         exhausted: 0,
-        orphan_cause: null,
+        part_lost: null,
         readable: true,
       });
-      // Bob's mission: named, but its own page is not Ada's to open.
+      // Bob's mission: Ada is a user of its one account, so she reaches it and opens its page.
       expect(byId.get(theirs.mission.id)).toMatchObject({
         name: 'Bob reads',
         creator: { id: rig.bob.id, label: 'bob@example.com' },
         state: 'active',
-        readable: false,
+        readable: true,
       });
       // Each names the labels it picks on this account, as a person reads them: all of its.
       const known = new Set(
@@ -66,7 +66,7 @@ describe('what a user reads about an account', () => {
       }
     });
 
-    it('says a mission stopped because its creator is no user any more; a closed one reads stopped', async () => {
+    it('keeps a mission running when its creator is no user any more; a stopped one reads stopped', async () => {
       await addBob();
       const mission = await rig.issueFor(rig.bob, [READ], 'Bob reads');
       await rig.root.accounts.service.removeUser(
@@ -76,12 +76,12 @@ describe('what a user reads about an account', () => {
       );
 
       expect(await onAccount(rig.ada)).toMatchObject([
-        { id: mission.mission.id, state: 'orphaned', orphan_cause: 'authority-lost' },
+        { id: mission.mission.id, state: 'active', part_lost: null, readable: true },
       ]);
 
       await rig.root.missions.service.revoke(rig.ada, mission.mission.id);
       expect(await onAccount(rig.ada)).toMatchObject([
-        { id: mission.mission.id, state: 'revoked', orphan_cause: null },
+        { id: mission.mission.id, state: 'revoked', part_lost: null },
       ]);
     });
 

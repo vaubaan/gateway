@@ -43,6 +43,7 @@ import {
   REPOSITORY,
   SPACE,
   tokenRows,
+  unchangedByNaming,
   writeAlpha47Store,
   type Seeded,
 } from './alpha-47-store';
@@ -139,13 +140,14 @@ describe('the labels migration run by the start', () => {
     );
   };
 
-  it('runs after the schema migrations and before the first request: every key is answered at once, its row unchanged', async () => {
+  it('runs after the schema migrations and before the first request: every key is answered at once, its row unchanged but for its name', async () => {
     const before = tokenRows(path);
     expect(await start(RUN)).toBe('ready');
     // Recorded by the time the start says ready, before any request reaches it.
     expect(runs()).toBe(1);
-    // Every key row as it was (compared before the calls, which stamp `last_used_at`).
-    expect(tokenRows(path)).toEqual(before);
+    // Every key row as it was but for its name, 0071's (compared before the calls, which
+    // stamp `last_used_at`).
+    expect(unchangedByNaming(tokenRows(path))).toEqual(unchangedByNaming(before));
     const root = await getRoot();
     for (const key of seeded.live) {
       expect({ key: key.id, answered: await read(root, key.bearer) }).toEqual({

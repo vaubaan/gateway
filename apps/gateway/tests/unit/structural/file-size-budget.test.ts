@@ -24,8 +24,8 @@ const FILE_SIZE_BASELINE: Readonly<Record<string, number>> = {
   'apps/gateway/src/server/auth/handlers.ts': 856,
   'apps/gateway/src/server/auth/local-handlers.ts': 836,
   'apps/gateway/src/server/auth/sign-in-providers.ts': 893,
-  'apps/gateway/src/server/store/repositories/audit.ts': 983,
-  'packages/gateway-core/src/pipeline.ts': 959,
+  'apps/gateway/src/server/store/repositories/audit.ts': 936,
+  'packages/gateway-core/src/pipeline.ts': 956,
   'packages/plugin-page/src/ServicePage.tsx': 1253,
   'plugins/gmail/src/execute.ts': 854,
 };

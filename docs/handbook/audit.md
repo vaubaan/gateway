@@ -49,7 +49,7 @@ How the record is read (Activity's Overview and Record, the activity of one miss
 
 ## Traps
 
-- **Orphaned and lost are acts, not state.** Services write `mission-orphaned` / `mission-restored` around the acts that change an authority, through `appendUnlessLatest` (two concurrent acts write one entry). The execution door detects such changes on its own and writes no administrative entry, so a mission's two entries need not come in pairs.
+- **A lost part is an act, not state.** A revocation writes `mission-account-lost` for each mission that lost the account, through `appendUnlessLatest` (two concurrent acts write one entry). The execution door detects a lost part on its own and writes no administrative entry. `mission-orphaned`, `mission-restored`, `mission-account-restored` and the `mission-member-*` acts are history: read, never written again.
 - **Token holders are never crossed.** The `holder` filter takes `member:<id>` / `named:<name>`; an email names a member (token names cannot contain `@`); a token named like a user id is not that member.
 - **An Overview figure links with `from` = the span's start** (`recordHref`), so the Record shows the same lines; "today" starts at midnight UTC.
 - **"Expires soon" (`EXPIRING_SOON_DAYS` = 7)** reads a mission's `expiresAt` and, for an account, `expired` or a pasted key's `credentialExpiresAt` (`accountCredentialKind` = `api-key`): an OAuth access token's expiry is refreshed by the gateway and never listed. The fix link is the account page for its owner, Edit mission for the creator; anyone else gets the mission.

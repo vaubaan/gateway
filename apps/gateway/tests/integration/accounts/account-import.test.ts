@@ -232,32 +232,6 @@ describe('an agent connects an account by its key', () => {
     expect(logs.join('\n')).not.toContain(REJECTED_KEY);
   });
 
-  it('a teammate’s key on the mission is refused by the tool and the route, and nothing is created', async () => {
-    const bob = await rig.root.store.users.upsertFromIdp({
-      issuer: 'http://idp.test',
-      subject: 'idp|bob',
-      email: 'bob@example.com',
-      displayName: 'Bob',
-    });
-    const { team } = rig.root.missions;
-    expect((await team.addMember(rig.ada, platform.mission.id, { email: bob.email })).ok).toBe(
-      true,
-    );
-    const bobs = await team.generateToken(bob, platform.mission.id);
-    if (!bobs.ok) throw new Error('generate refused');
-    const teammate = { ...platform, token: bobs.token.secret };
-    const asked = await rig.call(teammate, CONNECT_GUIDE_TOOL_NAME, { service: DEPOT });
-    expect(JSON.parse(textOf(asked))).toMatchObject({ error: 'teammate-key-not-allowed' });
-    const before = (await depotAccounts()).length;
-    const response = await importAccount(bobs.token.secret, {
-      service: DEPOT,
-      fields: { token: FAKE_SECRET },
-    });
-    expect(response.status).toBe(403);
-    expect(await response.json()).toMatchObject({ error: 'teammate-key-not-allowed' });
-    expect(await depotAccounts()).toHaveLength(before);
-  });
-
   it('a mission without a Vaubaan account, or a service that does not connect by a key, is refused, and nothing is created', async () => {
     const before = (await depotAccounts()).length;
     const depotOnly = await rig.issue({ policy: [line('depot.read')] });

@@ -11,9 +11,9 @@
  * on `/mcp`, through the real execution door.
  *
  *   the call is refused with the approval request's URL → someone else opens
- *   it (403, nothing) → the creator reads the tool, the arguments in clear,
+ *   it (403, nothing) → the account's user reads the tool, the arguments in clear,
  *   the slices and the budget, and approves → the identical replay reaches the
- *   service → the same call again asks again → the creator refuses what is left. An
+ *   service → the same call again asks again → she refuses what is left. An
  *   approver has two answers: this one call, or no (ADR
  *   each-label-carries-its-rights-a-mission-picks-labels: "ask me first" is the label's,
  *   changed on the account, never opened from a request).
@@ -81,7 +81,7 @@ test.afterEach(async () => {
   agent = null;
 });
 
-test('a gated action of the developer trust levels: refused, approved by its creator only, replayed once', async ({
+test('a gated action of the developer trust levels: refused, approved by a user of its account only, replayed once', async ({
   browser,
   request,
 }) => {
@@ -130,7 +130,7 @@ test('a gated action of the developer trust levels: refused, approved by its cre
   await expect(bob.getByTestId('waiting-empty')).toContainText('Nothing waits for you.');
   await bob.context().close();
 
-  // ── The creator opens it, not signed in yet ─────────────────────────────
+  // ── The account's user opens it, not signed in yet ──────────────────────
   await signInAs(request, E2E_APPROVER_USER);
   const hedy = await freshPage(browser);
   await hedy.goto(approvalUrl);
@@ -141,7 +141,8 @@ test('a gated action of the developer trust levels: refused, approved by its cre
   // Who asks and on which mission, then the call: the tool, the arguments in clear.
   const statement = hedy.getByTestId('request-statement');
   await expect(statement).toContainText(`on ${MISSION} wants to`);
-  await expect(statement).toContainText('using your key');
+  // The key is a name: the mission's first one, named after the person who created it.
+  await expect(statement).toContainText(`using the key of ${E2E_APPROVER_USER.email}`);
   await expect(hedy.getByTestId('approval-tool')).toContainText(TOOL);
   const shown = hedy.getByTestId('approval-arguments');
   await expect(shown).toContainText(MARKER);
@@ -197,7 +198,7 @@ test('a gated action of the developer trust levels: refused, approved by its cre
     'Write a file on a branch · acme/app:feature/billing',
   );
   await expect(waiting).toContainText('needs “Modify a GitHub Actions workflow');
-  await expect(waiting).toContainText('An agent with your key, on');
+  await expect(waiting).toContainText(`An agent with the key of ${E2E_APPROVER_USER.email}, on`);
   await expect(waiting.getByRole('button', { name: /Approve/ })).toHaveCount(0);
   expect(await hedy.content()).not.toContain(MARKER);
   await snap(hedy, 'approval-on-now');
@@ -261,7 +262,7 @@ test('a gated action of the developer trust levels: refused, approved by its cre
   await hedy.reload();
   await expect(hedy.getByTestId('open-request-count')).toHaveText('2');
 
-  // ── The creator refuses what is left: nothing more runs ────────────────
+  // ── She refuses what is left: nothing more runs ─────────────────────────
   for (const left of [third, second]) {
     await hedy.goto(String(left.approval_url));
     await expect(hedy).toHaveURL(/\/waiting\/[0-9a-f-]{36}$/);

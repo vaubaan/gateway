@@ -18,7 +18,7 @@ import {
   type RecordCallRefused,
   type RecordCallResult,
 } from '../../../src/server/budget/index.ts';
-import { alwaysGrounded, usersAnswer } from '../../support/authority/testing.ts';
+import { usersAnswer } from '../../support/authority/testing.ts';
 import { createLogger } from '../../../src/server/logging/index.ts';
 import {
   RequestService,
@@ -79,7 +79,6 @@ describe('approval gate: refusal, decision, replay', () => {
       store: f.store,
       // No plugin registered: labels fall back to the risk ids.
       registry: { get: () => undefined },
-      grounds: alwaysGrounded,
       validators: usersAnswer(f.store),
       publicUrl: PUBLIC_URL,
       approvalValiditySeconds: APPROVAL_VALIDITY_SECONDS,
@@ -264,7 +263,6 @@ describe('approval gate: refusal, decision, replay', () => {
         ts: f.clock.now().toISOString(),
         mission_id: mission.id,
         token_id: null,
-        token_kind: null,
         token_holder: null,
         mission_log_id: result.mission_log_id,
         account_id: f.accountId,
@@ -521,7 +519,6 @@ describe('approval gate: refusal, decision, replay', () => {
       const short = new RequestService({
         store: f.store,
         registry: { get: () => undefined },
-        grounds: alwaysGrounded,
         validators: usersAnswer(f.store),
         publicUrl: PUBLIC_URL,
         approvalValiditySeconds: 30,

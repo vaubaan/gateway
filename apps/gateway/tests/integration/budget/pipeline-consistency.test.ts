@@ -19,7 +19,7 @@ import {
   createBudgetStage,
   type BudgetMission,
 } from '../../../src/server/budget/index.ts';
-import { alwaysGrounded, usersAnswer } from '../../support/authority/testing.ts';
+import { usersAnswer } from '../../support/authority/testing.ts';
 import { createLogger } from '../../../src/server/logging/index.ts';
 import { RequestService } from '../../../src/server/requests/index.ts';
 import {
@@ -54,7 +54,7 @@ function contextOf(f: BudgetFixture, mission: BudgetMission): MissionContext {
     token: {
       id: 'tok_1',
       prefix: 'abcdefgh',
-      holder: { kind: 'member', user_id: 'usr_1', display: 'ada@example.com' },
+      name: 'key of ada@example.com',
     },
     accounts: [
       {
@@ -235,7 +235,6 @@ describe('budget stage in the pipeline — counters vs audit', () => {
     const requests = new RequestService({
       store: f.store,
       registry: { get: () => undefined },
-      grounds: alwaysGrounded,
       validators: usersAnswer(f.store),
       publicUrl: new URL('https://gateway.example.com'),
       approvalValiditySeconds: APPROVAL_VALIDITY_SECONDS,

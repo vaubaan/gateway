@@ -28,7 +28,6 @@ import {
   stepsDone,
   GATE_WORDS,
   gateWordOf,
-  keyOf,
   limitsReset,
   MISSION_STATES,
   NAV,
@@ -38,6 +37,7 @@ import {
   roomLeft,
   ROUTES,
   TERMS,
+  theKey,
   usage,
   usedBy,
   waitingFor,
@@ -190,9 +190,9 @@ describe('the vocabulary', () => {
   it('says roles and keys in sentences', () => {
     expect(qualifiers(['you', 'creator'])).toBe('· you · creator');
     expect(qualifiers([null, false, undefined])).toBe('');
-    expect(keyOf({ name: 'Carol' })).toBe('Carol’s key');
-    expect(keyOf({ name: 'Alice', you: true })).toBe('your key');
-    expect(keyOf({ name: 'nightly', machine: true })).toBe('the machine key nightly');
+    // A key is a name: never a person's, never "yours".
+    expect(theKey('nightly')).toBe('the key nightly');
+    expect(theKey('key of ada@acme.test')).toBe('the key of ada@acme.test');
     expect(waitingFor(true)).toBe('waiting for your yes');
     expect(waitingFor(false)).toBe('waiting for a validator’s yes');
     expect(reachedLimit('Nightly audit')).toBe('Nightly audit reached its daily limit');

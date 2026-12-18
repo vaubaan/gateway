@@ -1,13 +1,14 @@
 /**
  * Migration 0010 — one holder per mission token, and who called (spec §0 "Mission
- * token", §8 "the token used and its holder"; ADR mission-members-and-per-holder-tokens).
+ * token", §8 "the token used and its holder"; ADR a-mission-is-reached-through-its-accounts-and-a-token-is-a-name).
  *
  *   - a token an earlier image issued becomes a member token of its mission's creator,
  *     same id, prefix, hash and status: the Bearer in use keeps working;
  *   - the audit entries and the events written before keep no holder (the audit is
  *     append-only), and the reads count them apart instead of guessing;
- *   - a call event's `token_kind` / `token_holder` columns are copies of its details,
- *     and the timeline of one holder is a keyset read on them.
+ *   - a call event's `token_holder` column is a copy of its details (`token_kind` is
+ *     written NULL since migration 0071: a token is a name), and the timeline of one
+ *     holder is a keyset read on it.
  */
 import type { CallAuditEntry } from '@vaubaan/gateway-core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -182,29 +183,21 @@ describe('token holders (migration 0010)', () => {
     return { missionId: mission.id, missionLogId: missionLog.id, ada };
   }
 
-  it('copies the holder of a call event into its columns, and of nothing else', () => {
+  it('copies the holder of a call event into its column, and of nothing else', () => {
     const call = (details: object) => ({ kind: 'call-allowed', details });
-    expect(holderColumns(call({ token_kind: 'member', holder: 'usr-bob' }))).toEqual({
-      kind: 'member',
-      holder: 'usr-bob',
-    });
-    expect(holderColumns(call({ token_kind: 'named', holder: 'CI runner' }))).toEqual({
-      kind: 'named',
-      holder: 'CI runner',
-    });
-    expect(holderColumns(call({ token_kind: 'machine', holder: 'x' }))).toBeNull();
-    expect(holderColumns(call({ token_kind: 'member', holder: '' }))).toBeNull();
-    expect(holderColumns(call({ token_kind: 'member' }))).toBeNull();
+    expect(holderColumns(call({ holder: 'key of bob@x' }))).toBe('key of bob@x');
+    expect(holderColumns(call({ holder: 'CI runner' }))).toBe('CI runner');
+    // An event written before 0071 still carries its kind: the name is what counts.
+    expect(holderColumns(call({ token_kind: 'member', holder: 'usr-bob' }))).toBe('usr-bob');
+    expect(holderColumns(call({ holder: '' }))).toBeNull();
     expect(holderColumns(call({}))).toBeNull();
     // A rotation names a holder in its details, but it is not a call.
-    expect(
-      holderColumns({ kind: 'rotation', details: { token_kind: 'member', holder: 'usr-bob' } }),
-    ).toBeNull();
+    expect(holderColumns({ kind: 'rotation', details: { holder: 'usr-bob' } })).toBeNull();
   });
 
   it('reads the timeline of one holder by keyset, newest first, and counts the calls per holder', async () => {
-    const { missionId, missionLogId, ada } = await openMission();
-    const event = (kind: string, tokenKind: string | null, holder: string | null) =>
+    const { missionId, missionLogId } = await openMission();
+    const event = (kind: string, holder: string | null) =>
       t.store.missionLogs.recordEvent(missionLogId, {
         kind,
         details: {
@@ -212,19 +205,14 @@ describe('token holders (migration 0010)', () => {
           fingerprint: 'f',
           risk_ids: [READ],
           agent_label: null,
-          ...(tokenKind ? { token_id: 'tok', token_kind: tokenKind, holder } : {}),
+          ...(holder ? { token_id: 'tok', holder } : {}),
         },
       });
-    const entry = (
-      decision: 'allowed' | 'refused',
-      kind: 'member' | 'named' | null,
-      holder: string | null,
-    ): CallAuditEntry => ({
+    const entry = (decision: 'allowed' | 'refused', holder: string | null): CallAuditEntry => ({
       kind: 'call',
       ts: t.clock.now().toISOString(),
       mission_id: missionId,
-      token_id: kind ? 'tok' : null,
-      token_kind: kind,
+      token_id: holder ? 'tok' : null,
       token_holder: holder,
       mission_log_id: missionLogId,
       account_id: null,
@@ -246,23 +234,22 @@ describe('token holders (migration 0010)', () => {
       client_user_agent: null,
     });
 
-    const steps: [string, 'allowed' | 'refused', 'member' | 'named' | null, string | null][] = [
-      ['call-allowed', 'allowed', 'member', ada],
-      ['call-allowed', 'allowed', 'named', 'CI runner'],
-      ['call-refused', 'refused', 'member', ada],
-      ['call-allowed', 'allowed', 'member', 'usr-bob'],
-      ['call-allowed', 'allowed', null, null],
-      ['call-allowed', 'allowed', 'member', ada],
+    const ADA = 'key of ada@example.com';
+    const steps: [string, 'allowed' | 'refused', string | null][] = [
+      ['call-allowed', 'allowed', ADA],
+      ['call-allowed', 'allowed', 'CI runner'],
+      ['call-refused', 'refused', ADA],
+      ['call-allowed', 'allowed', 'Bob laptop'],
+      ['call-allowed', 'allowed', null],
+      ['call-allowed', 'allowed', ADA],
     ];
-    for (const [kind, decision, tokenKind, holder] of steps) {
+    for (const [kind, decision, holder] of steps) {
       t.clock.advance(1000);
-      await event(kind, tokenKind, holder);
-      await t.store.audit.append(entry(decision, tokenKind, holder));
+      await event(kind, holder);
+      await t.store.audit.append(entry(decision, holder));
     }
-    // A member whose id is spelled like a token name is still another holder.
-    await event('call-allowed', 'named', ada);
 
-    const of = { calls: { holder: { kind: 'member', holder: ada } } } as const;
+    const of = { calls: { holder: ADA } } as const;
     const first = await t.store.missionLogs.listRecentEvents(missionLogId, { limit: 2, ...of });
     expect(first.map((e) => e.kind)).toEqual(['call-allowed', 'call-refused']);
     const last = first.at(-1);
@@ -275,13 +262,13 @@ describe('token holders (migration 0010)', () => {
     expect(
       await t.store.missionLogs.listRecentEvents(missionLogId, {
         limit: 10,
-        calls: { holder: { kind: 'named', holder: 'CI runner' } },
+        calls: { holder: 'CI runner' },
       }),
     ).toHaveLength(1);
     expect(
       await t.store.missionLogs.listRecentEvents(missionLogId, {
         limit: 10,
-        calls: { holder: { kind: 'member', holder: 'nobody' } },
+        calls: { holder: 'nobody' },
       }),
     ).toEqual([]);
 
@@ -289,12 +276,12 @@ describe('token holders (migration 0010)', () => {
       since: AT,
       until: null,
     });
-    expect(activity.map((a) => [a.kind, a.holder, a.allowed, a.refused])).toEqual([
-      ['member', ada, 2, 1],
+    expect(activity.map((a) => [a.holder, a.allowed, a.refused])).toEqual([
+      [ADA, 2, 1],
       // One call each: by holder, the unattributed entry first (no holder).
-      [null, null, 1, 0],
-      ['named', 'CI runner', 1, 0],
-      ['member', 'usr-bob', 1, 0],
+      [null, 1, 0],
+      ['Bob laptop', 1, 0],
+      ['CI runner', 1, 0],
     ]);
     // A span that ends before the calls counts nothing.
     expect(await t.store.audit.tokenHolderActivity(missionId, { since: AT, until: AT })).toEqual(
@@ -302,15 +289,14 @@ describe('token holders (migration 0010)', () => {
     );
   });
 
-  it('searches the audit by token holder: a kind and its holders, never across kinds', async () => {
+  it('searches the audit by token holder: the names given, never every holder', async () => {
     const { missionId, ada } = await openMission();
-    const write = (kind: 'member' | 'named' | null, holder: string | null, tool: string) =>
+    const write = (holder: string | null, tool: string) =>
       t.store.audit.append({
         kind: 'call',
         ts: t.clock.now().toISOString(),
         mission_id: missionId,
-        token_id: kind ? 'tok' : null,
-        token_kind: kind,
+        token_id: holder ? 'tok' : null,
         token_holder: holder,
         mission_log_id: null,
         account_id: null,
@@ -331,36 +317,29 @@ describe('token holders (migration 0010)', () => {
         client_ip: null,
         client_user_agent: null,
       });
-    await write('member', ada, 'by-ada');
-    await write('member', 'usr-bob', 'by-bob');
-    await write('named', 'CI runner', 'by-ci');
-    await write('named', ada, 'by-a-name-spelled-like-ada');
-    await write(null, null, 'unattributed');
+    await write('key of ada@example.com', 'by-ada');
+    await write('Bob laptop', 'by-bob');
+    await write('CI runner', 'by-ci');
+    await write(null, 'unattributed');
 
     const scope = {
-      missionCreatorUserId: ada,
-      missionMemberUserId: null,
+      missionReacherUserId: ada,
       accountUserId: null,
       allAdmin: false,
       allCalls: false,
     };
-    const tools = async (tokenHolders: { kind: 'member' | 'named'; holders: string[] }) =>
+    const tools = async (tokenHolders: string[]) =>
       (await t.store.audit.search({ scope, limit: 50, tokenHolders }))
         .map((r) => (r.kind === 'call' ? r.tool : r.act))
         .sort();
-    expect(await tools({ kind: 'member', holders: [ada] })).toEqual(['by-ada']);
-    expect(await tools({ kind: 'member', holders: [ada, 'usr-bob'] })).toEqual([
-      'by-ada',
-      'by-bob',
-    ]);
-    expect(await tools({ kind: 'named', holders: ['CI runner'] })).toEqual(['by-ci']);
-    expect(await tools({ kind: 'named', holders: [ada] })).toEqual(['by-a-name-spelled-like-ada']);
+    expect(await tools(['key of ada@example.com'])).toEqual(['by-ada']);
+    expect(await tools(['key of ada@example.com', 'Bob laptop'])).toEqual(['by-ada', 'by-bob']);
+    expect(await tools(['CI runner'])).toEqual(['by-ci']);
     // An empty list matches nothing: it never widens to "every holder".
-    expect(await tools({ kind: 'member', holders: [] })).toEqual([]);
+    expect(await tools([])).toEqual([]);
     const read = await t.store.audit.search({ scope, limit: 50 });
     expect(read.find((r) => r.kind === 'call' && r.tool === 'by-ci')).toMatchObject({
       token_id: 'tok',
-      token_kind: 'named',
       token_holder: 'CI runner',
     });
   });

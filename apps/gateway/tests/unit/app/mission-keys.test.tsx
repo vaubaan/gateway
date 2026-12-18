@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '@/components/ui/Toast';
 import { MissionActsProvider } from '@/app/(app)/missions/[id]/mission-actions';
 import { TeamSection } from '@/app/(app)/missions/[id]/team-section';
-import type { MissionTeam, TeamTokenView } from '@/server/missions/team-service';
+import type { MissionTokens, TokenView } from '@/server/missions/token-service';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/',
@@ -19,64 +19,33 @@ vi.mock('next/navigation', () => ({
 
 const NOW = '2026-12-14T10:00:00.000Z';
 
-function token(
-  id: string,
-  holder: TeamTokenView['holder'],
-  expiresAt: string | null,
-): TeamTokenView {
+function token(id: string, name: string, expiresAt: string | null): TokenView {
   return {
     id,
     prefix: `p${id}`,
-    holder,
+    name,
     created_at: '2026-12-01T10:00:00.000Z',
     created_by: 'ada@example.com',
     last_used_at: null,
     expires_at: expiresAt,
-    mine: false,
-    revocable: true,
   };
 }
 
-const TEAM: MissionTeam = {
+const TEAM: MissionTokens = {
   mission: { id: 'm1', name: 'Ship it' },
-  role: 'creator',
-  members: [
-    {
-      user_id: 'u-ada',
-      email: 'ada@example.com',
-      role: 'creator',
-      added_at: null,
-      active: true,
-      has_token: true,
-    },
-    {
-      user_id: 'u-bob',
-      email: 'bob@example.com',
-      role: 'member',
-      added_at: '2026-12-02T10:00:00.000Z',
-      active: true,
-      has_token: true,
-    },
-  ],
   tokens: [
-    token('1', { kind: 'member', user_id: 'u-ada', label: 'ada@example.com' }, null),
-    token(
-      '2',
-      { kind: 'member', user_id: 'u-bob', label: 'bob@example.com' },
-      '2026-12-12T10:00:00.000Z',
-    ),
-    token('3', { kind: 'named', user_id: null, label: 'CI runner' }, '2027-03-01T10:00:00.000Z'),
+    token('1', 'key of ada@example.com', null),
+    token('2', 'Bob laptop', '2026-12-12T10:00:00.000Z'),
+    token('3', 'CI runner', '2027-03-01T10:00:00.000Z'),
   ],
-  my_token: null,
   issuable: true,
-  candidates: [],
   prepared_active: 0,
 };
 
 const html = renderToStaticMarkup(
   <ToastProvider>
     <MissionActsProvider team={TEAM} kit={null}>
-      <TeamSection team={TEAM} calls={[]} period="today" me="u-ada" now={NOW} />
+      <TeamSection team={TEAM} calls={[]} period="today" now={NOW} />
     </MissionActsProvider>
   </ToastProvider>,
 );

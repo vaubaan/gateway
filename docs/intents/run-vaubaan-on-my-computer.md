@@ -212,7 +212,7 @@ status: implemented
 requires: mission, mission-token
 delivers: my-first-governed-call-in-minutes
 spec: ../spec/vaubaan-gateway-07-workflows.md#74-create-a-mission
-anchors: apps/gateway/src/app/(app)/missions/first-call-wait.tsx, apps/gateway/src/server/missions/team-handlers.ts, apps/gateway/tests/integration/accounts/token-connect.test.ts
+anchors: apps/gateway/src/app/(app)/missions/first-call-wait.tsx, apps/gateway/src/server/missions/token-handlers.ts, apps/gateway/tests/integration/accounts/token-connect.test.ts
 
 ### Count four actions from a first account to the first call
 

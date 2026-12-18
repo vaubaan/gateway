@@ -72,7 +72,7 @@ describe('missions: issue, rotate, revoke', () => {
   const tokenOf = (prefix: string) => ({
     id: 'token',
     prefix,
-    holder: { kind: 'named' as const, name: 'test' },
+    name: 'test',
   });
 
   async function issued(draft: MissionDraft = githubDraft(), user = seeded.ada) {
@@ -88,14 +88,10 @@ describe('missions: issue, rotate, revoke', () => {
     const verified = await missions.verifyToken(first.token.secret);
     if (verified.outcome !== 'verified') throw new Error('expected a verified token');
     expect(verified.mission.id).toBe(first.mission.id);
-    // The door gets the token's id, prefix and holder, never the stored hash.
-    expect(Object.keys(verified.token).sort()).toEqual(['holder', 'id', 'prefix']);
-    // A mission is born with its creator's own member token.
-    expect(verified.token.holder).toEqual({
-      kind: 'member',
-      user_id: seeded.ada.id,
-      display: seeded.ada.email,
-    });
+    // The door gets the token's id, prefix and name, never the stored hash.
+    expect(Object.keys(verified.token).sort()).toEqual(['id', 'name', 'prefix']);
+    // A mission is born with one key, named after its creator.
+    expect(verified.token.name).toBe(`key of ${seeded.ada.email}`);
     expect(verified.token.prefix).toBe(first.token.prefix);
     const ctx = await loadMissionContext(root.store, verified.mission, verified.token, []);
     expect(checkMissionActive(ctx, new Date(first.mission.createdAt))).toBeNull();
@@ -397,18 +393,21 @@ describe('missions: issue, rotate, revoke', () => {
     expect(renamed.ok && renamed.mission.name).toBe('Round two');
   });
 
-  it('re-checks the authority when duplicating, and hides other people’s missions', async () => {
+  it('re-checks the reach when duplicating: only a user of every account of the mission copies it', async () => {
     const source = await issued();
     expect(await missions.duplicate(seeded.bob, source.mission.id)).toEqual({
       ok: false,
       reason: 'not-found',
     });
-    // Bob becomes the account's only user: Ada no longer holds it.
+    // Bob becomes the account's only user: Ada no longer reaches the mission, Bob does.
     await root.store.accountUsers.add(seeded.github.account.id, seeded.bob.id);
     await root.store.accountUsers.remove(seeded.github.account.id, seeded.ada.id);
-    const refused = await missions.duplicate(seeded.ada, source.mission.id);
-    if (refused.ok || refused.reason !== 'refused') throw new Error('expected a refusal');
-    expect(refused.preview.issues.map((i) => i.code)).toEqual(['account-unknown']);
+    expect(await missions.duplicate(seeded.ada, source.mission.id)).toEqual({
+      ok: false,
+      reason: 'not-found',
+    });
+    const copy = await missions.duplicate(seeded.bob, source.mission.id);
+    expect(copy.ok && copy.mission.creatorUserId).toBe(seeded.bob.id);
   });
 
   it('rotates and revokes only for the creator; revoke is idempotent; a revoked mission cannot rotate', async () => {
