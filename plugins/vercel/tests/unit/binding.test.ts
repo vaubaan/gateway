@@ -257,12 +257,13 @@ describe('thread-addressed tools cannot be bound to a project : refused', () => 
     'vercel__add_toolbar_reaction',
   ];
 
-  test('the refused set is every declared tool that takes a threadId', () => {
+  test('the refused set is left out of the declared tools, each with its reason', () => {
     const declared = vercelPlugin.tools
       .filter((t) => 'threadId' in (t.inputSchema?.properties ?? {}))
       .map((t) => t.name);
-    expect(declared.sort()).toEqual([...THREAD_TOOLS].sort());
+    expect(declared).toEqual([]);
     expect([...UNBOUND_TOOLS].sort()).toEqual([...THREAD_TOOLS].sort());
+    expect(Object.keys(vercelPlugin.excludedTools ?? {}).sort()).toEqual([...THREAD_TOOLS].sort());
   });
 
   test.each(THREAD_TOOLS)('%s is denied by the classifier', (tool) => {

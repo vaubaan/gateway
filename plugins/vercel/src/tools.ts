@@ -61,9 +61,23 @@ function declared(tool: McpToolDeclaration): McpToolDeclaration {
   };
 }
 
-/** Every tool the plugin declares, upstream first. */
+/**
+ * Upstream tools left out (`excludedTools`) : they address a toolbar thread by id, the
+ * upstream schema has no `projectId`, and no lookup ties a thread to a project. Declared
+ * they would run on any thread of the team ; they are refused by name in `classify` and
+ * `execute`. `list_toolbar_threads` takes `projectId` and stays available.
+ */
+export const UNBOUND_TOOLS: ReadonlySet<string> = new Set([
+  TOOL.getToolbarThread,
+  TOOL.changeToolbarThreadResolveStatus,
+  TOOL.replyToToolbarThread,
+  TOOL.editToolbarMessage,
+  TOOL.addToolbarReaction,
+]);
+
+/** Every tool the plugin declares, upstream first; the toolbar thread tools left out. */
 export const vercelTools: readonly McpToolDeclaration[] = [
-  ...upstreamTools.map(declared),
+  ...upstreamTools.filter((tool) => !UNBOUND_TOOLS.has(tool.name)).map(declared),
   ...customTools,
 ];
 

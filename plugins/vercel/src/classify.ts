@@ -63,9 +63,10 @@ import {
   pathIdent,
 } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { SERVICE_ID, NOT_A_PROJECT, TOOL } from './identity.ts';
 import {
   ACCOUNT_TOOLS,
+  UNBOUND_TOOLS,
   isCustomTool,
   toolDeclaresProperty,
   toolRequiresProperty,
@@ -73,7 +74,7 @@ import {
 } from './tools.ts';
 
 /** The SDK's path identifier grammar, re-exported for this plugin's modules. */
-export { PATH_IDENT, pathIdent };
+export { PATH_IDENT, pathIdent, UNBOUND_TOOLS };
 
 /** Vaubaan env labels of a Vercel project. The closed Vercel triad. */
 export const VERCEL_ENVS = ['prod', 'preview', 'development'] as const;
@@ -235,7 +236,7 @@ const UPSERT_TARGET_DENIAL =
  *  Absent or empty → all three (Vercel's default). `null` when the value is
  *  not an array or holds a literal the classifier cannot read : the call is
  *  then refused, never classified on the readable part alone. */
-function envsForUpsert(target: unknown): VercelEnv[] | null {
+export function envsForUpsert(target: unknown): VercelEnv[] | null {
   if (target === undefined) return [...VERCEL_ENVS];
   if (!Array.isArray(target)) return null;
   if (target.length === 0) return [...VERCEL_ENVS];
@@ -288,20 +289,6 @@ const PROJECT_TOOLS: ReadonlySet<string> = new Set([
   TOOL.manageIpBlocking,
 ]);
 
-/**
- * Declared tools that are refused : they address a toolbar thread by id, the
- * upstream schema has no `projectId`, and no lookup ties a thread to a
- * project. Classified on the mission's project they would run on any thread
- * of the team. `list_toolbar_threads` takes `projectId` and stays available.
- */
-export const UNBOUND_TOOLS: ReadonlySet<string> = new Set([
-  TOOL.getToolbarThread,
-  TOOL.changeToolbarThreadResolveStatus,
-  TOOL.replyToToolbarThread,
-  TOOL.editToolbarMessage,
-  TOOL.addToolbarReaction,
-]);
-
 /** The refusal an agent reads for a tool of `UNBOUND_TOOLS`. */
 export function unboundToolDenial(tool: string): string {
   return (
@@ -334,7 +321,8 @@ export function resolveProject(
   resources: readonly Resource[],
   required: boolean,
 ): { ref: string | null } | { denied: string } {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
+  // The team, the account's root, and the environments are no projects (SDK 6 discovery).
+  const own = resources.filter((r) => r.service === SERVICE_ID && !NOT_A_PROJECT.has(r.type ?? ''));
   if (args.projectId !== undefined) {
     const given = args.projectId;
     const byRef = own.find((r) => r.ref === given);

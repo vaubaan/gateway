@@ -161,10 +161,10 @@ describe('vercel plugin — structural kit', () => {
 
   test('every tool classifies to slices the catalog covers', () => {
     const report = assertCatalogCoverage(vercelPlugin);
-    expect(report.toolsChecked).toBe(32);
+    expect(report.toolsChecked).toBe(27);
     // Every named risk is reached by at least one tool ; no sample lands on the
     // fallback (ADR fallback-risk-only-when-uncategorized). The thread-addressed
-    // toolbar tools stay refused, and their dead `toolbar-write` is gone (SDK 5.0).
+    // toolbar tools are left out, and their dead `toolbar-write` is gone (SDK 5.0).
     const named = vercelPlugin.catalog.risks
       .map((r) => r.id)
       .filter((id) => id !== 'vercel.uncategorized-write');
@@ -207,8 +207,12 @@ describe('vercel plugin — structural kit', () => {
     expect(anyEnv).toBeGreaterThan(0);
   });
 
-  test('TOOL names every declared tool, and only those', () => {
-    expect(vercelPlugin.tools.map((t) => t.name).sort()).toEqual(Object.values(TOOL).sort());
+  test('TOOL names every declared tool and every left-out one, and only those', () => {
+    const named = [
+      ...vercelPlugin.tools.map((t) => t.name),
+      ...Object.keys(vercelPlugin.excludedTools ?? {}),
+    ];
+    expect(named.sort()).toEqual(Object.values(TOOL).sort());
   });
 
   // What is executed is what was classified (SDK kit) : every string argument of
@@ -219,7 +223,7 @@ describe('vercel plugin — structural kit', () => {
       resources: [app, foreign],
       context: (fetch, resources) => ctx(fetch, resources),
     });
-    // 27 of 32 : the five thread-addressed tools are refused whatever they are given.
+    // The 27 declared tools; the five thread-addressed ones are left out.
     expect(report.toolsChecked).toBe(27);
     // Found by running the samples : the arguments that are a segment of a request path.
     expect([...new Set(report.pathIdentifiers.map((p) => p.argument))].sort()).toEqual([
@@ -1008,11 +1012,35 @@ describe('discoverVercelResources with mockFetch', () => {
       },
     ]);
     const resources = await vercelPlugin.discoverResources(ctx(fetch));
-    expect(resources.map((r) => r.ref)).toEqual(['prj_a', 'prj_b', 'prj_c']);
+    // SDK 6: the team first, then each project followed by its three environments.
+    expect(resources.map((r) => r.ref)).toEqual([
+      'team_abc',
+      ...['prj_a', 'prj_b', 'prj_c'].flatMap((p) => [
+        p,
+        `${p}:production`,
+        `${p}:preview`,
+        `${p}:development`,
+      ]),
+    ]);
     expect(resources[0]).toEqual({
+      service: 'vercel',
+      ref: 'team_abc',
+      displayName: 'Acme',
+      type: 'team',
+    });
+    expect(resources[2]).toEqual({
+      service: 'vercel',
+      ref: 'prj_a:production',
+      displayName: 'production',
+      type: 'environment',
+      parent: 'prj_a',
+    });
+    expect(resources[1]).toEqual({
       service: 'vercel',
       ref: 'prj_a',
       displayName: 'a',
+      type: 'project',
+      parent: 'team_abc',
       metadata: {
         team_id: 'team_abc',
         team_slug: 'acme',
@@ -1021,7 +1049,7 @@ describe('discoverVercelResources with mockFetch', () => {
         environments: ['prod', 'preview', 'development'],
       },
     });
-    expect(resources[2]!.metadata).toMatchObject({ framework: null });
+    expect(resources[9]!.metadata).toMatchObject({ framework: null });
     expect(fetch.calls).toHaveLength(3);
     expect(fetch.calls.every((c) => c.headers.authorization === 'Bearer vcp_secret')).toBe(true);
   });
@@ -1043,7 +1071,8 @@ describe('discoverVercelResources with mockFetch', () => {
       },
     ]);
     const resources = await vercelPlugin.discoverResources(ctx(fetch));
-    expect(resources).toHaveLength(DISCOVERY_MAX_PAGES);
+    // The team, then each project and its three environments.
+    expect(resources).toHaveLength(1 + 4 * DISCOVERY_MAX_PAGES);
     expect(fetch.calls).toHaveLength(1 + DISCOVERY_MAX_PAGES);
   });
 
@@ -1057,8 +1086,21 @@ describe('discoverVercelResources with mockFetch', () => {
       },
     ]);
     const resources = await vercelPlugin.discoverResources(ctx(fetch));
-    expect(resources.map((r) => r.ref)).toEqual(['prj_a']);
-    expect(resources[0]!.metadata).toEqual({
+    // The team's ref is the account's team id even when its name cannot be read.
+    expect(resources.map((r) => r.ref)).toEqual([
+      'team_abc',
+      'prj_a',
+      'prj_a:production',
+      'prj_a:preview',
+      'prj_a:development',
+    ]);
+    expect(resources[0]).toEqual({
+      service: 'vercel',
+      ref: 'team_abc',
+      displayName: 'team_abc',
+      type: 'team',
+    });
+    expect(resources[1]!.metadata).toEqual({
       team_id: 'team_abc',
       framework: null,
       environments: ['prod', 'preview', 'development'],
@@ -1102,17 +1144,25 @@ describe('discoverVercelResources with mockFetch', () => {
       },
       fetch,
     });
-    expect(resources).toEqual([
+    expect(resources.slice(0, 2)).toEqual([
+      { service: 'vercel', ref: 'team_abc', displayName: 'team_abc', type: 'team' },
       {
         service: 'vercel',
         ref: 'prj_a',
         displayName: 'a',
+        type: 'project',
+        parent: 'team_abc',
         metadata: {
           team_id: 'team_abc',
           framework: 'nextjs',
           environments: ['prod', 'preview', 'development'],
         },
       },
+    ]);
+    expect(resources.slice(2).map((r) => r.ref)).toEqual([
+      'prj_a:production',
+      'prj_a:preview',
+      'prj_a:development',
     ]);
     expect(fetch.calls).toHaveLength(1);
   });

@@ -10,9 +10,20 @@
  * module is first imported (that is, at gateway boot).
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
-import { classifyVercel, toVercelEnv, VERCEL_ENVS, type VercelEnv } from './classify.ts';
+import {
+  classifyVercel,
+  toVercelEnv,
+  unboundToolDenial,
+  VERCEL_ENVS,
+  type VercelEnv,
+} from './classify.ts';
 import {
   vercelAuth,
   vercelCredential,
@@ -21,13 +32,11 @@ import {
   VERCEL_TOKENS_URL,
 } from './credential.ts';
 import { vercelDataModel } from './data-model.ts';
+import { partsOfVercel, vercelToolActions } from './parts.ts';
 import { vercelPaths } from './paths.ts';
-import {
-  DISCOVERY_MAX_PAGES,
-  DISCOVERY_PAGE_SIZE,
-  discoverVercelResources,
-  executeVercel,
-} from './execute.ts';
+import { vercelResourceTypes } from './resource-types.ts';
+import { DISCOVERY_MAX_PAGES, DISCOVERY_PAGE_SIZE, discoverVercelResources } from './discovery.ts';
+import { executeVercel } from './execute.ts';
 import { VERCEL_ICON, VERCEL_ICON_COLOR } from './icon.ts';
 import {
   SERVICE_ID,
@@ -37,7 +46,7 @@ import {
   VERCEL_MCP_URL,
 } from './identity.ts';
 import { vercelToolTitles } from './tool-titles.ts';
-import { vercelTools } from './tools.ts';
+import { UNBOUND_TOOLS, vercelTools } from './tools.ts';
 import { vercelExamples } from './examples.ts';
 
 // The YAML sits next to this module ; `catalogPathNextTo` keeps the path a
@@ -46,12 +55,18 @@ export const VERCEL_CATALOG_PATH = catalogPathNextTo(import.meta.url);
 
 export const vercelCatalog = loadCatalogFile(VERCEL_CATALOG_PATH);
 
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const vercelActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  vercelResourceTypes,
+);
+
 export const vercelPlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'Vercel',
   icon: VERCEL_ICON,
   iconColor: VERCEL_ICON_COLOR,
-  version: '5.0.0',
+  version: '6.0.0',
   description:
     'Runtime hosting plane — projects, deployments, logs, env vars, custom domains, firewall, preview comments.',
   summary:
@@ -60,6 +75,10 @@ export const vercelPlugin = definePlugin({
   docsUrl: 'https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/vercel.md',
   tools: vercelTools,
   toolTitles: vercelToolTitles,
+  // The toolbar thread tools: a thread cannot be bound to a project of the mission.
+  excludedTools: Object.fromEntries(
+    [...UNBOUND_TOOLS].map((tool) => [tool, unboundToolDenial(tool)]),
+  ),
   examples: vercelExamples,
   dataModel: vercelDataModel,
   // Vercel's production, preview and development are service labels read on the
@@ -69,6 +88,10 @@ export const vercelPlugin = definePlugin({
   catalog: vercelCatalog.catalog,
   credential: vercelCredential,
   classify: classifyVercel,
+  resourceTypes: vercelResourceTypes,
+  actions: vercelActions,
+  toolActions: vercelToolActions,
+  parts: partsOfVercel,
   execute: executeVercel,
   discoverResources: discoverVercelResources,
 });
@@ -98,4 +121,13 @@ export {
   VERCEL_TOKENS_URL,
   type VercelEnv,
 };
-export { EXAMPLE_PROJECT, vercelExamples } from './examples.ts';
+export { EXAMPLE_PROJECT, EXAMPLE_TEAM, vercelExamples } from './examples.ts';
+export {
+  ACTION,
+  ENVIRONMENT_NAME,
+  environmentRefOf,
+  partsOfVercel,
+  vercelToolActions,
+} from './parts.ts';
+export { vercelResourceTypes } from './resource-types.ts';
+export { ENVIRONMENT_TYPE, PROJECT_TYPE, TEAM_TYPE } from './identity.ts';

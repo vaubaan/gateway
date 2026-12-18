@@ -32,16 +32,27 @@ function textOf(result: { content: readonly unknown[] }): string {
 describe('demo: simulated Vercel', () => {
   it('discovers one team and its two projects, each with the three environments', async () => {
     const { resources } = await connected();
-    expect(resources.map((r: Resource) => [r.ref, r.displayName])).toEqual(
+    // SDK 6: the team is the root, listed first; each project under it, its environments under it.
+    expect(resources[0]).toMatchObject({ ref: 'team_demo', type: 'team' });
+    const projects = resources.filter((r: Resource) => r.type === 'project');
+    expect(projects.map((r: Resource) => [r.ref, r.displayName])).toEqual(
       DEMO_VERCEL_PROJECTS.map((p) => [p.id, p.name]),
     );
-    for (const resource of resources) {
-      expect(resource.metadata).toMatchObject({
+    for (const project of projects) {
+      expect(project.parent).toBe('team_demo');
+      expect(project.metadata).toMatchObject({
         team_id: 'team_demo',
         team_slug: DEMO_VERCEL_TEAM.slug,
         environments: ['prod', 'preview', 'development'],
       });
+      const environments = resources.filter((r: Resource) => r.parent === project.ref);
+      expect(environments.map((r: Resource) => r.type)).toEqual([
+        'environment',
+        'environment',
+        'environment',
+      ]);
     }
+    expect(resources).toHaveLength(1 + 4 * DEMO_VERCEL_PROJECTS.length);
   });
 
   it('answers a REST tool and a rewrapped tool of the shipped plugin', async () => {
