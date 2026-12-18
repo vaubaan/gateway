@@ -13,10 +13,21 @@ import { SERVICE_ID, TOOL } from './identity.ts';
 
 const STAGING_REF = 'tlqgxnezmthbpzhdwxgi';
 
+/** The account's root, as discovery lists it first (SDK 6). */
+export const EXAMPLE_ACCOUNT: Resource = {
+  service: SERVICE_ID,
+  ref: 'account',
+  type: 'account',
+  displayName: 'Supabase account',
+};
+
 /** The one project the samples run on, a staging project of its owner's. */
 export const EXAMPLE_STAGING_PROJECT: Resource = {
   service: SERVICE_ID,
   ref: STAGING_REF,
+  type: 'project',
+  parent: 'account',
+  fields: { type: 'main' },
   displayName: 'Acme / app-staging',
 };
 
@@ -28,16 +39,19 @@ const BRANCH_REF = 'hrrzrckpczvaugzjrlie';
 export const EXAMPLE_PREVIEW_BRANCH: Resource = {
   service: SERVICE_ID,
   ref: BRANCH_REF,
+  type: 'project',
+  parent: 'account',
+  fields: { type: 'preview' },
   env: 'preview',
   displayName: 'Acme / app-staging / feature/login',
   metadata: { parent_project_ref: STAGING_REF, git_branch: 'feature/login', persistent: false },
 };
 
 /** The staging project and its preview branch. */
-const withBranch = [EXAMPLE_STAGING_PROJECT, EXAMPLE_PREVIEW_BRANCH];
+const withBranch = [EXAMPLE_ACCOUNT, EXAMPLE_STAGING_PROJECT, EXAMPLE_PREVIEW_BRANCH];
 const b = { project_ref: BRANCH_REF };
 
-export const supabaseExamples: ToolSamples = samplesOn([EXAMPLE_STAGING_PROJECT], {
+export const supabaseExamples: ToolSamples = samplesOn([EXAMPLE_ACCOUNT, EXAMPLE_STAGING_PROJECT], {
   [TOOL.listProjects]: [{ args: {} }, { args: p, expectDenied: true }],
   [TOOL.getProject]: [{ args: p }, { args: {} }],
   [TOOL.getAnonKey]: [{ args: p }],
@@ -121,6 +135,7 @@ export const supabaseExamples: ToolSamples = samplesOn([EXAMPLE_STAGING_PROJECT]
     { args: { ...p, email: 'a@b.c' } },
     { args: { ...p, phone: '+33612345678' } },
     { args: p },
+    { args: { ...p, email: 'a@b.c', app_metadata: { role: 'admin' } } },
   ],
   [TOOL.updateUser]: [
     { args: { ...p, user_id: 'u1' } },

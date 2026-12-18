@@ -431,9 +431,13 @@ describe('discoverSupabaseResources', () => {
     ]);
     const resources = await supabasePlugin.discoverResources(connCtx(fetch));
     expect(resources).toEqual([
+      { service: 'supabase', ref: 'account', type: 'account', displayName: 'Supabase account' },
       {
         service: 'supabase',
         ref: STAGING_REF,
+        type: 'project',
+        parent: 'account',
+        fields: { type: 'main' },
         displayName: 'Acme / app-staging',
         metadata: {
           organization: 'org-1',
@@ -445,6 +449,9 @@ describe('discoverSupabaseResources', () => {
       {
         service: 'supabase',
         ref: PROD_REF,
+        type: 'project',
+        parent: 'account',
+        fields: { type: 'main' },
         displayName: 'Side project / app',
         metadata: { organization: 'side', organization_name: 'Side project', region: 'eu-west-1' },
       },
@@ -502,14 +509,18 @@ describe('discoverSupabaseResources', () => {
     ]);
     const resources = await supabasePlugin.discoverResources(connCtx(fetch));
     expect(resources.map((r) => r.ref)).toEqual([
+      'account',
       STAGING_REF,
       PROD_REF,
       BRANCH_REF,
       STAGING_BRANCH_REF,
     ]);
-    expect(resources[2]).toEqual({
+    expect(resources[3]).toEqual({
       service: 'supabase',
       ref: BRANCH_REF,
+      type: 'project',
+      parent: 'account',
+      fields: { type: 'preview' },
       displayName: 'Acme / app / feature/login',
       env: 'preview',
       metadata: {
@@ -523,8 +534,9 @@ describe('discoverSupabaseResources', () => {
         status: 'MIGRATIONS_PASSED',
       },
     });
-    expect(resources[3]!.env).toBeUndefined();
-    expect(resources[3]!.metadata).toMatchObject({
+    expect(resources[4]!.env).toBeUndefined();
+    expect(resources[4]!.fields).toEqual({ type: 'main' });
+    expect(resources[4]!.metadata).toMatchObject({
       parent_project_ref: STAGING_REF,
       persistent: true,
     }); // The default branch is no resource, and no resource carries whether a branch is the default.
@@ -550,8 +562,9 @@ describe('discoverSupabaseResources', () => {
       error: () => {},
     };
     const resources = await supabasePlugin.discoverResources(connCtx(fetch, { logger }));
-    expect(resources).toHaveLength(MAX_DISCOVERED_PROJECTS);
-    expect(resources[0]!.displayName).toBe('p0');
+    // The cap counts projects; the account's root comes on top.
+    expect(resources).toHaveLength(MAX_DISCOVERED_PROJECTS + 1);
+    expect(resources[1]!.displayName).toBe('p0');
     expect(warnings).toHaveLength(1);
   });
 

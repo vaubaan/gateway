@@ -37,6 +37,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   qualifier. Seventeen actions with the 5.x ids, each sample giving the actions the 5.x
   classifier gave as risks; demo data and twelve use cases size the default limits (handbook
   stripe). The fallback `stripe.uncategorized-write` drops.
+- **Supabase plugin 8.0.0: the SDK 6 declaration.** The account is the root, listing the
+  mission's projects; each project and preview branch sits under it with the rule field `type`
+  (`main`, `preview`). The ids get one dot (`supabase.auth.read-users` becomes
+  `supabase.auth-read-users`, porting table); `supabase.row-write-one`,
+  `supabase.auth.bulk-user-write` and the fallback drop, as no tool reached them. Demo data and
+  thirteen use cases size the default limits (handbook supabase).
 
 ## [2.0.0-alpha.52] - 2026-12-18
 

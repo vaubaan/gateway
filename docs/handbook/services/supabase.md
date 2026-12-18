@@ -3,7 +3,8 @@ title: Supabase plugin
 tracks:
   - plugins/supabase/src/
   - plugins/supabase/README.md
-last_reviewed: 2026-12-16
+  - plugins/supabase/porting/
+last_reviewed: 2026-12-18
 ---
 
 # Supabase plugin — handbook
@@ -15,6 +16,8 @@ service label `preview` (`paths.ts`, given at discovery, level `project`). No ri
 carries the vector it had on production, and a mission sets its trust levels per label it holds.
 The writes once refused on prod (bulk rows, bulk storage, bulk users, branch delete and reset) are
 plain risks now: keep production apart with a rule, or hold its label at Careful.
+
+> 5.x tree, regenerated when 5.x is removed; the SDK 6 tree is under Invariants.
 
 <!-- resource-tree:begin -->
 
@@ -66,6 +69,10 @@ account  · root, the account itself
   [`src/sql-tokens.ts`](../../../plugins/supabase/src/sql-tokens.ts) — the SQL allow-list readers.
 - [`src/execute.ts`](../../../plugins/supabase/src/execute.ts) and
   [`src/redact.ts`](../../../plugins/supabase/src/redact.ts) — requests, redaction.
+- [`src/parts.ts`](../../../plugins/supabase/src/parts.ts) — SDK 6: the parts of a call, from the
+  slices of `classifySupabase`; [`src/actions.yaml`](../../../plugins/supabase/src/actions.yaml)
+  and [`src/resource-types.ts`](../../../plugins/supabase/src/resource-types.ts) declare what they
+  name.
 
 ## Invariants
 
@@ -87,6 +94,19 @@ account  · root, the account itself
   holds `supabase.list-projects`, which carries the rights of `read-data` (it was the risk
   `list_projects` touched). `read-data` is narrowed to `supabase.project[**].**.R`, so the root
   card never offers "Read data and schema". Every other group and the fallback sit at `project`.
+- **SDK 6: the account root, then projects with the field `type`.** Discovery lists the root
+  first (ref `account`: a token reaches every organization of its person, no service id names it),
+  then each project and preview branch with `parent: account` and the rule field `type` (`preview`
+  for a branch that lives with one pull request, `main` otherwise, a persistent branch included).
+  The default rules put them in `preview` and `main`, with no rights. `list_projects` is the one
+  part on the root; it is declined when discovery listed no root. The 200-project cap counts
+  projects, the root comes on top.
+- **SDK 6 ids have one dot**: the 5.x `supabase.storage.*`, `supabase.auth.*` and
+  `supabase.functions.*` become `supabase.storage-*`, `supabase.auth-*`, `supabase.functions-*`
+  (porting table). `supabase.row-write-one` (deprecated) and `supabase.auth.bulk-user-write` (no
+  tool emits `user[bulk]`) drop with the fallback (`tombe`): their rights granted nothing. Every read
+  also touches `read-data`, as the 5.x pattern `project[**].**.R` did; the sdk6 test checks every
+  sample against the 5.x classifier.
 - Every argument landing in a path, query, host, header or plugin-written SQL is read by
   `readIdentifiers` / `tableSchemas`, refused when out of grammar, never escaped:
   `encodeURIComponent` leaves `..`, so `delete_function` with `..` would hit the project endpoint
@@ -134,6 +154,51 @@ account  · root, the account itself
   `[redacted by Vaubaan]`; `null` / `''` stay so an agent sees whether a secret is set. The
   `service_role` key is never returned; `get_anon_key` strips it. `get_branch` redacts the
   branch's `db_pass` and `jwt_secret` the same way.
+
+## Use cases and default limits
+
+The test kit replays the use cases of [`src/demo.ts`](../../../plugins/supabase/src/demo.ts) on an invented account with a production project, a staging project and one preview branch of a pull request
+and counts the calls of a busy working day per action (`tests/unit/sdk6.test.ts`): a heavy day,
+not an average one, and every action reached by at least one use case. Each default limit is that
+day times the headroom of the action's row (risk model §4.6: about twice the day for a harmless
+read, tight for an act that cannot be repaired), rounded up to the next number of 1, 2, 3, 4, 5, 6,
+8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100…: ×2 in row 1 (harmless), ×1.5 in row 2 (worth a
+look), ×1.25 in row 3 (repairable at a price), ×1 in row 4 (cannot be repaired). The templates then
+multiply it by 1, 3 or 10 (Careful, Trusting, Autonomous), so a low default stays workable. The
+rate ceilings are the 5.x rate limits, unchanged: they protect the service's API, never a user's
+right.
+
+Use cases (runs per busy day): find the projects, read the tables and query the rows behind a support ticket (15), read the auth users and sessions of the app (6), apply a migration on staging, then on the preview branch of its pull request (4), backfill a column and add its row-level security policy in one migration (2), grant a role and enable an extension on a new project (1), check the preview branch of a pull request, reset it, or delete it once merged (3), list, upload, share and remove files of the uploads bucket (8), create a bucket, change its settings and the storage limits, drop an old bucket (1), send a magic link, fix an email, or create and remove a test user (3), change the auth settings, an SSO provider and a third-party auth (1), read, edit and deploy an edge function, and set its secret (4), create a new edge function with its secret, or retire an old one (1), read the project settings and its anon key for the app (1).
+
+| Action                                                                                         | Row | Busy day | Default limit |
+| ---------------------------------------------------------------------------------------------- | --- | -------- | ------------- |
+| Read data and schema (`supabase.read-data`)                                                    | 1   | 139      | 300 per day   |
+| List the mission's projects (`supabase.list-projects`)                                         | 1   | 15       | 30 per day    |
+| Read the schemas Supabase manages, through SQL (`supabase.read-managed-schemas`)               | 2   | 6        | 10 per day    |
+| Bulk write on a table (`supabase.bulk-row-write`)                                              | 3   | 2        | 3 per day     |
+| Apply a migration (DDL) (`supabase.migration-write`)                                           | 3   | 12       | 15 per day    |
+| Change RLS (CREATE/ALTER/DROP POLICY) (`supabase.policy-write`)                                | 3   | 2        | 3 per day     |
+| Create or modify Postgres roles (`supabase.db-role-write`)                                     | 2   | 1        | 2 per day     |
+| Enable or disable a Postgres extension (`supabase.extension-write`)                            | 2   | 1        | 2 per day     |
+| Delete a preview branch (`supabase.branch-delete`)                                             | 4   | 3        | 3 per day     |
+| Reset a preview branch (`supabase.branch-reset`)                                               | 3   | 3        | 4 per day     |
+| List or download storage objects (`supabase.storage-object-read`)                              | 2   | 16       | 25 per day    |
+| Upload or delete one object (`supabase.storage-object-write-one`)                              | 3   | 16       | 20 per day    |
+| Bulk upload or delete of objects (`supabase.storage-bulk-object-write`)                        | 4   | 1        | 1 per day     |
+| Issue a signed URL (`supabase.storage-signed-url-read`)                                        | 2   | 8        | 12 per day    |
+| Create, modify or delete a bucket (`supabase.bucket-write`)                                    | 4   | 3        | 3 per day     |
+| Change the project storage configuration (`supabase.storage-config-write`)                     | 1   | 1        | 2 per day     |
+| List or read users (`supabase.auth-read-users`)                                                | 2   | 15       | 25 per day    |
+| Create, modify or delete one user (`supabase.auth-user-write-one`)                             | 3   | 9        | 12 per day    |
+| Set a user's password, email, phone or app metadata (`supabase.auth-user-credential-write`)    | 3   | 3        | 4 per day     |
+| Generate a magic link, recovery or invite (`supabase.auth-generate-link`)                      | 2   | 3        | 5 per day     |
+| Configure a SAML / OIDC identity provider (`supabase.sso-provider-write`)                      | 2   | 3        | 5 per day     |
+| Configure a third-party auth provider (Firebase, Auth0, …) (`supabase.third-party-auth-write`) | 2   | 2        | 3 per day     |
+| Change the project auth configuration (`supabase.auth-config-write`)                           | 3   | 1        | 2 per day     |
+| List or read Edge Functions (metadata and body) (`supabase.functions-read`)                    | 2   | 12       | 20 per day    |
+| Create, modify or delete the code of an Edge Function (`supabase.functions-body-write`)        | 3   | 10       | 15 per day    |
+| Deploy a new version of an Edge Function (`supabase.functions-deploy`)                         | 3   | 4        | 5 per day     |
+| Create, modify or delete a function secret (`supabase.function-secret-write`)                  | 3   | 2        | 3 per day     |
 
 ## Traps
 

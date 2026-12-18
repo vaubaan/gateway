@@ -78,6 +78,8 @@ import {
 } from './classify.ts';
 import { supabaseBearerOf, supabaseOrganizations } from './credential.ts';
 import { SERVICE_ID, SUPABASE_API_BASE, TOOL, projectUrl } from './identity.ts';
+import { ACCOUNT_TYPE, PROJECT_KIND_FIELD, PROJECT_TYPE } from './parts.ts';
+import { ACCOUNT_ROOT_REF } from '@vaubaan/plugin-sdk';
 import { projectRefIdent, tableSchemas } from './identifiers.ts';
 import { redactAuthConfig, redactBranchConfig, redactFunctionSecrets } from './redact.ts';
 import { SUPABASE_DATA_PLANE_TOOLS, SUPABASE_TOOL_NAMES } from './tools.ts';
@@ -194,6 +196,9 @@ export async function discoverSupabaseResources(ctx: AccountContext): Promise<re
     return {
       service: SERVICE_ID,
       ref,
+      type: PROJECT_TYPE,
+      parent: ACCOUNT_ROOT_REF,
+      fields: { [PROJECT_KIND_FIELD]: 'main' },
       displayName: orgName ? `${orgName} / ${name}` : name,
       metadata: {
         ...(orgKey ? { organization: orgKey } : {}),
@@ -214,7 +219,14 @@ export async function discoverSupabaseResources(ctx: AccountContext): Promise<re
       },
     );
   }
-  return [...discovered, ...branches.slice(0, room)];
+  // SDK 6: the root first, the account itself, then each project and preview branch under it.
+  const root: Resource = {
+    service: SERVICE_ID,
+    ref: ACCOUNT_ROOT_REF,
+    type: ACCOUNT_TYPE,
+    displayName: 'Supabase account',
+  };
+  return [root, ...discovered, ...branches.slice(0, room)];
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -307,6 +319,10 @@ function branchResource(parent: Resource, { ref, record }: BranchEntry): Resourc
   return {
     service: SERVICE_ID,
     ref,
+    // SDK 6: a preview branch is a project of its own under the account, `type: preview`.
+    type: PROJECT_TYPE,
+    parent: ACCOUNT_ROOT_REF,
+    fields: { [PROJECT_KIND_FIELD]: persistent ? 'main' : 'preview' },
     displayName: `${parent.displayName} / ${name}`,
     ...(persistent ? {} : { env: PREVIEW_ENV }),
     metadata: {

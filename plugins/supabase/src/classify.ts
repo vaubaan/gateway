@@ -641,7 +641,7 @@ export function resolveProjectRef(
   if (args.projectRef !== undefined) {
     return { denied: 'projectRef: unknown argument, name the project with project_ref.' };
   }
-  const own = resources.filter((r) => r.service === SERVICE_ID);
+  const own = resources.filter(isProjectResource);
   if (args.project_ref !== undefined) {
     const given = args.project_ref;
     const byRef = own.find((r) => r.ref === given);
@@ -669,9 +669,8 @@ export function resolveProjectRef(
 }
 
 /**
- * The tools that act on a preview branch itself : the resource they name must
- * be one discovery described as a branch, never a project. `execute` checks
- * it again against Supabase before deleting or resetting anything.
+ * The tools that act on a preview branch itself : the resource they name must be one discovery
+ * described as a branch, never a project. `execute` checks it again before acting.
  */
 const BRANCH_ONLY_TOOLS: ReadonlySet<string> = new Set([
   TOOL.getBranch,
@@ -741,20 +740,16 @@ export function missionProjects(resources: readonly Resource[]): {
   projects: MissionProject[];
   note: string;
 } {
-  const projects = resources
-    .filter((r) => r.service === SERVICE_ID)
-    .map((r) => {
-      const parent = branchParentOf(r.ref, resources);
-      return {
-        ref: r.ref,
-        name: r.displayName,
-        region: r.metadata?.region ?? null,
-        url: projectUrl(r.ref),
-        ...(parent !== null
-          ? { branch_of: parent, git_branch: r.metadata?.git_branch ?? null }
-          : {}),
-      };
-    });
+  const projects = resources.filter(isProjectResource).map((r) => {
+    const parent = branchParentOf(r.ref, resources);
+    return {
+      ref: r.ref,
+      name: r.displayName,
+      region: r.metadata?.region ?? null,
+      url: projectUrl(r.ref),
+      ...(parent !== null ? { branch_of: parent, git_branch: r.metadata?.git_branch ?? null } : {}),
+    };
+  });
   return { projects, note: LIST_PROJECTS_NOTE };
 }
 
@@ -767,10 +762,15 @@ export function missionProjects(resources: readonly Resource[]): {
 function listProjectsOutcome(args: Args, resources: readonly Resource[]): ClassifyOutcome {
   const undeclared = undeclaredArgumentDenial(DECLARED_ARGUMENTS, TOOL.listProjects, args);
   if (undeclared !== null) return { denied: undeclared };
-  if (!resources.some((r) => r.service === SERVICE_ID)) {
+  if (!resources.some(isProjectResource)) {
     return { denied: 'The mission holds no Supabase project.' };
   }
   return { slices: [slice([n(PROJECTS_LIST)], 'R')] };
+}
+
+/** A project or a preview branch, never the account's root (SDK 6 lists it first). */
+function isProjectResource(r: Resource): boolean {
+  return r.service === SERVICE_ID && (r.type ?? 'project') === 'project';
 }
 
 /** The root leaf `list_projects` reads (`supabase.projects-list.R`). */
