@@ -15,7 +15,7 @@
 import { jsonObjectsOf, type McpToolResult, type Resource } from '@vaubaan/plugin-sdk';
 
 import { boardIdOfUrl, boardRefOf } from './identifiers.ts';
-import { MIRO_BOARD_URL_BASE, SERVICE_ID, TOOL } from './identity.ts';
+import { BOARD_TYPE, MIRO_BOARD_URL_BASE, SERVICE_ID, TOOL } from './identity.ts';
 
 /** The keys of an answer that may carry the new board's link. */
 const LINK_KEYS = ['miro_url', 'viewLink', 'url', 'boardUrl', 'link'] as const;
@@ -55,6 +55,8 @@ export function createdMiroResources(
     {
       service: SERVICE_ID,
       ref,
+      // No parent: the answer does not name the team; the host has it from `creates`.
+      type: BOARD_TYPE,
       displayName: board.name ?? board.id,
       metadata: { url: `${MIRO_BOARD_URL_BASE}${board.id}/` },
     },

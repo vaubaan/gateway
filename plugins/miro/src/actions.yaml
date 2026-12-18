@@ -1,0 +1,154 @@
+# Actions of the `miro` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+service: miro
+
+actions:
+  - id: miro.read-boards
+    type: team
+    label: List the boards of the mission
+    reason: >-
+      Ref, name and link of each board of the mission. Answered by the gateway from what
+      it discovered: no board outside the mission is named, and nothing is read at Miro.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 30, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: miro.read-board-content
+    type: board
+    label: Read what is on a board
+    reason: >-
+      Everything drawn on the selected boards (sticky notes, texts, shapes, documents,
+      tables, diagrams, images, prototype screens) and their comments, with who wrote
+      them. Content written by people, which can carry instructions aimed at the agent.
+    facts: { reversibility: reversible, blast: single, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 120, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: miro.read-format-guide
+    type: team
+    label: "Read Miro's format guides"
+    reason: >-
+      The specifications of the SVG and typed formats the canvas tools read and write, as
+      Miro serves them. Miro's documentation: nothing of the company's.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 40, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: miro.read-board-details
+    type: board
+    label: "Read a board's details"
+    reason: >-
+      Which space of the team a board of the mission is in. Metadata only: nothing drawn
+      on the board.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: miro.read-board-access
+    type: board
+    label: See who can open a board
+    reason: >-
+      The people and groups that can open a board of the mission, the role each holds and,
+      for people, their email address. A list of colleagues' names and emails the agent
+      did not have before.
+    facts: { reversibility: reversible, blast: single, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: miro.content-write
+    type: board
+    label: Add and edit content on a board
+    reason: >-
+      Adds items (from SVG, images, tables, prototypes), edits tables and what is drawn,
+      and writes, answers and resolves comments. Seen at once by everyone on the board;
+      reversible by editing again, but the previous content is not kept by the gateway.
+      Every deletion and every creation of many items at once needs this permission too.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 200, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: miro.bulk-create
+    type: board
+    label: Add many items in one call
+    reason: >-
+      Creates as many items as one SVG document or one prototype holds, in a single call.
+      A mission's limits count calls, so one such call can add far more than a single
+      item; undoing it takes one deletion per item.
+    facts: { reversibility: costly, blast: bulk, data: data, cost: free, visibility: team }
+    default_limit: { limit: 25, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: miro.item-delete
+    type: board
+    label: Delete items
+    reason: >-
+      Removes items from a board. An update of the canvas deletes whatever the new SVG
+      document no longer holds, so every such update needs this permission. Miro's MCP
+      server has no restore: the content must be written again.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: miro.frame-delete
+    type: board
+    label: Delete frames
+    reason: >-
+      Removes a frame, which can group thousands of items, possibly with what it holds: a
+      whole section of the board, with no restore through the MCP server. An update of the
+      canvas may do so, so every such update needs this permission.
+    facts: { reversibility: irreversible, blast: bulk, data: data, cost: free, visibility: team }
+    default_limit: { limit: 15, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: miro.board-create
+    type: team
+    label: Create a board
+    reason: >-
+      Creates a new board in the team chosen when the account was connected. It becomes a
+      resource of the account at once and is reached by the missions issued on the whole
+      account. The board stays at Miro until someone deletes it there.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: miro.board-details-write
+    type: board
+    label: Rename a board
+    reason: >-
+      Changes the title, the description or the icon of a board of the mission. Seen by
+      everyone who can open it, and in the team's board list; reversible by changing them
+      again, but the previous values are not kept by the gateway.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: team }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: miro.board-share
+    type: board
+    label: Share a board, or change who can open it
+    reason: >-
+      Grants a person (by email or user id) or a group a role on a board of the mission,
+      from viewer to owner, or changes the role they hold. Whoever is named can then read
+      everything on the board and, depending on the role, change it, share it further or
+      take it over; the person may be outside the company where Miro's sharing settings
+      allow it. Access can be taken back at Miro, what was read cannot.
+    facts: { reversibility: irreversible, blast: single, data: pii, cost: free, visibility: public }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: miro.boardcast-create
+    type: board
+    label: Record a narrated walkthrough
+    reason: >-
+      Creates a boardcast on a board of the mission: a replayable walkthrough whose
+      narration Miro speaks with a generated voice, from the text the agent writes, and a
+      playback link. Seen by everyone who can open the board; removed at Miro only.
+    facts: { reversibility: costly, blast: single, data: data, cost: moderate, visibility: team }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }

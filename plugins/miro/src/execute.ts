@@ -39,15 +39,21 @@ import { readMiroCall } from './call.ts';
 import { boardIdOfUrl, boardRefOf, boardUrlOf, MIRO_BOARD_ID } from './identifiers.ts';
 import {
   BOARD_LOCATOR,
+  BOARD_TYPE,
   MIRO_BOARD_URL_BASE,
   MIRO_MCP_SERVER,
+  MIRO_TEAM_ID,
   SERVICE_ID,
+  TEAM_TYPE,
   UPSTREAM_TOOL,
 } from './identity.ts';
 import { UPSTREAM_TOOL_LIST, type UpstreamTool } from './tools.ts';
 
 /** Discovery keeps at most this many boards (a logger warning says so). */
 export const MAX_DISCOVERED_BOARDS = 500;
+
+/** The root's name when no board answer gives its team's name: followed by the team id. */
+export const TEAM_DISPLAY_NAME = 'Miro team';
 
 /**
  * What a person reads when Miro refuses its MCP server to an account that
@@ -111,8 +117,10 @@ export const DISCOVERY_PAGE_SIZE = 50;
 export async function discoverMiroResources(ctx: AccountContext): Promise<readonly Resource[]> {
   const token = tokenOf(ctx);
   const found = new Map<string, Resource>();
+  let teamName: string | null = null;
   for (let offset = 0; found.size <= MAX_DISCOVERED_BOARDS; offset += DISCOVERY_PAGE_SIZE) {
     const answer = await searchBoards(ctx, token, offset);
+    teamName ??= teamNameIn(answer);
     const before = found.size;
     for (const board of boardsIn(answer)) {
       if (!found.has(board.ref)) found.set(board.ref, board);
@@ -129,7 +137,83 @@ export async function discoverMiroResources(ctx: AccountContext): Promise<readon
     });
   }
   await reportDrift(ctx, token);
-  return boards.slice(0, MAX_DISCOVERED_BOARDS);
+  const teamId = await teamIdOf(ctx, token);
+  const team: Resource = {
+    service: SERVICE_ID,
+    ref: teamId,
+    type: TEAM_TYPE,
+    displayName: teamName ?? `${TEAM_DISPLAY_NAME} ${teamId}`,
+  };
+  return [
+    team,
+    ...boards.slice(0, MAX_DISCOVERED_BOARDS).map((board) => ({ ...board, parent: teamId })),
+  ];
+}
+
+/**
+ * The id of the team the token belongs to, the root's ref (SDK 6): `team_id` of
+ * `user_who_am_i`, a tool of Miro's MCP server no agent is given. An answer without a team id
+ * of the grammar is Miro's failure: discovery stops rather than invent a root.
+ */
+async function teamIdOf(ctx: AccountContext, token: string): Promise<string> {
+  const answer = await callUpstreamTool(ctx, MIRO_MCP_SERVER, token, UPSTREAM_TOOL.userWhoAmI, {});
+  const id = answer.isError === true ? null : teamIdIn(answer);
+  if (id === null) {
+    throw new UpstreamProtocolError(
+      `${MIRO_MCP_SERVER.name}, tool ${UPSTREAM_TOOL.userWhoAmI}: no team id in the answer`,
+    );
+  }
+  return id;
+}
+
+/** `team_id` of an answer of `user_who_am_i`, structured or as JSON text; `null` otherwise. */
+export function teamIdIn(result: McpToolResult): string | null {
+  const read = (value: unknown): string | null => {
+    if (typeof value !== 'object' || value === null) return null;
+    const id = (value as Record<string, unknown>).team_id;
+    return typeof id === 'string' && MIRO_TEAM_ID.test(id) ? id : null;
+  };
+  const structured = read(result.structuredContent);
+  if (structured !== null) return structured;
+  for (const block of result.content) {
+    if (block.type !== 'text') continue;
+    try {
+      const id = read(JSON.parse(block.text));
+      if (id !== null) return id;
+    } catch {
+      // Not JSON: no team id here.
+    }
+  }
+  return null;
+}
+
+/** The first `team_name` an answer of `board_search_boards` gives a board; `null` otherwise. */
+export function teamNameIn(result: McpToolResult): string | null {
+  const read = (value: unknown): string | null => {
+    if (typeof value !== 'object' || value === null) return null;
+    const data = (value as Record<string, unknown>).data;
+    if (!Array.isArray(data)) return null;
+    for (const board of data as unknown[]) {
+      const name =
+        typeof board === 'object' && board !== null
+          ? (board as Record<string, unknown>).team_name
+          : undefined;
+      if (typeof name === 'string' && name.trim() !== '') return name.trim().slice(0, 200);
+    }
+    return null;
+  };
+  const structured = read(result.structuredContent);
+  if (structured !== null) return structured;
+  for (const block of result.content) {
+    if (block.type !== 'text') continue;
+    try {
+      const name = read(JSON.parse(block.text));
+      if (name !== null) return name;
+    } catch {
+      // Not JSON: no team name here.
+    }
+  }
+  return null;
 }
 
 /** One page of `board_search_boards`. */
@@ -233,6 +317,7 @@ export function boardsIn(result: McpToolResult): Resource[] {
     resources.push({
       service: SERVICE_ID,
       ref,
+      type: BOARD_TYPE,
       displayName: board.name ?? board.id,
       metadata: { url: `${MIRO_BOARD_URL_BASE}${board.id}/` },
     });

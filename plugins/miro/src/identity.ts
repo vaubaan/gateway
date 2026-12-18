@@ -206,7 +206,8 @@ export const LEFT_OUT_UPSTREAM_TOOLS: Readonly<Record<string, string>> = {
   [UPSTREAM_TOOL.imageGetUploadUrl]: UPLOAD_URL,
   canvas_get_html_upload_url: UPLOAD_URL,
   prototype_get_upload_url: UPLOAD_URL,
-  [UPSTREAM_TOOL.userWhoAmI]: "reads the connecting person's own profile ; no task needs it",
+  [UPSTREAM_TOOL.userWhoAmI]:
+    "reads the connecting person's own profile ; no task needs it (discovery reads the team id there, the root's ref)",
   content_search:
     "searches every board, space and call recording the person can open, beyond the mission's ; agents get list_boards",
   user_search_organization_users:
@@ -336,3 +337,13 @@ export const EXCLUDED_TOOLS: Readonly<Record<string, string>> = Object.fromEntri
     asSentence(reason),
   ]),
 );
+
+/** SDK 6 resource types: the team the person chose at consent, and its boards. */
+export const TEAM_TYPE = 'team';
+export const BOARD_TYPE = 'board';
+
+/**
+ * A Miro team id, as `user_who_am_i` gives it (`team_id`): digits. The ref of the root
+ * (SDK 6); discovery refuses another shape.
+ */
+export const MIRO_TEAM_ID = /^[0-9]{1,32}$/;

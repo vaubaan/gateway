@@ -24,6 +24,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   on an account with two; on such an account the sorting page offers one Unsorted per type. It
   stops, dropping nothing, on a rule in no label on an account with no resource and no label
   (`model-check.mjs` on v2.0.0-alpha.52 counts them). `migration-dry-run.mjs` reports 0073 and 0074.
+- **Miro plugin 2.0.0 declares SDK 6.** The team is the root and its boards the one type
+  under it; discovery lists both, and a new board is named on the team before it exists, so the
+  rules place it. Every action keeps its id and its 5.x split; the catch-all
+  `miro.uncategorized-write` is gone and its rights drop (porting table). Default limits come
+  from six use cases on demo data, by the lot 8 rule of the margin (handbook miro).
 - **Axonaut plugin 2.0.0 declares SDK 6.** The Axonaut user is the root and the company file
   the key opens the one type under it, holding every action; discovery lists both. Every
   action keeps its id and its 5.x split; the catch-all `axonaut.uncategorized-write` is gone

@@ -27,6 +27,7 @@ import {
   BOARD_ARGUMENT,
   ITEM_ARGUMENT,
   LOCATOR,
+  BOARD_TYPE,
   SERVICE_ID,
   TOOL,
   TOOL_PREFIX,
@@ -78,7 +79,10 @@ export const NO_MIRO_BOARD = 'no Miro board in this mission';
 
 /** The mission's Miro boards, in mission order. */
 function boardsOf(resources: readonly Resource[]): Resource[] {
-  return resources.filter((r) => r.service === SERVICE_ID);
+  // The team, the root discovery lists beside the boards (SDK 6), is no board.
+  return resources.filter(
+    (r) => r.service === SERVICE_ID && (r.type === undefined || r.type === BOARD_TYPE),
+  );
 }
 
 /** The board a `board` argument names, when it is one of the mission's ; the refusal otherwise. */

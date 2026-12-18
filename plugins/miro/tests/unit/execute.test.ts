@@ -21,6 +21,8 @@ import {
   discoverMiroResources,
   executeMiro,
   hasMore,
+  teamIdIn,
+  teamNameIn,
   toolDrift,
 } from '../../src/execute.ts';
 import { MIRO_MCP_URL, TOOL } from '../../src/identity.ts';
@@ -204,9 +206,22 @@ describe('execute — one tools/call to Miro’s MCP server', () => {
 
 describe('discovery — the boards of the team, from board_search_boards', () => {
   const tools = { tools: UPSTREAM_TOOL_LIST.tools };
+  const TEAM_ID = '3458764500000000009';
+  /** `user_who_am_i`, the team id discovery takes as the root's ref (SDK 6). */
+  const WHO_AM_I = {
+    content: [{ type: 'text', text: JSON.stringify({ user_id: '1', team_id: TEAM_ID }) }],
+  };
+  const isWhoAmI = (call: Parameters<typeof rpcOf>[0]) =>
+    rpcOf(call).params?.name === 'user_who_am_i';
+  const searches = (calls: readonly Parameters<typeof rpcOf>[0][]) =>
+    calls.filter((c) => rpcOf(c).params?.name === 'board_search_boards');
 
   function discoveryFetch(answer: unknown) {
-    return mockFetch([mcpRoute((call) => (rpcOf(call).method === 'tools/list' ? tools : answer))]);
+    return mockFetch([
+      mcpRoute((call) =>
+        rpcOf(call).method === 'tools/list' ? tools : isWhoAmI(call) ? WHO_AM_I : answer,
+      ),
+    ]);
   }
 
   test('Miro refusing the search is its failure, typed : a protocol error with its words', async () => {
@@ -244,10 +259,20 @@ describe('discovery — the boards of the team, from board_search_boards', () =>
     );
     const boards = await discoverMiroResources(context(fetch));
     expect(boards).toEqual([
-      { service: 'miro', ref: BOARD, displayName: 'Workshop', metadata: { url: BOARD_URL } },
+      { service: 'miro', ref: TEAM_ID, type: 'team', displayName: `Miro team ${TEAM_ID}` },
+      {
+        service: 'miro',
+        ref: BOARD,
+        type: 'board',
+        parent: TEAM_ID,
+        displayName: 'Workshop',
+        metadata: { url: BOARD_URL },
+      },
       {
         service: 'miro',
         ref: 'o9J_kzlUDmo~',
+        type: 'board',
+        parent: TEAM_ID,
         displayName: 'Retro',
         metadata: { url: 'https://miro.com/app/board/o9J_kzlUDmo=/' },
       },
@@ -256,7 +281,7 @@ describe('discovery — the boards of the team, from board_search_boards', () =>
       name: 'board_search_boards',
       arguments: { limit: DISCOVERY_PAGE_SIZE, offset: 0 },
     });
-    expect(fetch.calls.filter((c) => rpcOf(c).method === 'tools/call')).toHaveLength(1);
+    expect(searches(fetch.calls)).toHaveLength(1);
   });
 
   test("Miro's captured shape : board summaries without an id, page after page while has_more", async () => {
@@ -279,21 +304,31 @@ describe('discovery — the boards of the team, from board_search_boards', () =>
       mcpRoute((call) => {
         const rpc = rpcOf(call);
         if (rpc.method === 'tools/list') return { tools: UPSTREAM_TOOL_LIST.tools };
+        if (isWhoAmI(call)) return WHO_AM_I;
         return page(Number(rpc.params?.arguments?.offset ?? 0));
       }),
     ]);
     const boards = await discoverMiroResources(context(fetch));
     expect(boards).toEqual([
-      { service: 'miro', ref: BOARD, displayName: 'Workshop', metadata: { url: BOARD_URL } },
+      { service: 'miro', ref: TEAM_ID, type: 'team', displayName: `Miro team ${TEAM_ID}` },
+      {
+        service: 'miro',
+        ref: BOARD,
+        type: 'board',
+        parent: TEAM_ID,
+        displayName: 'Workshop',
+        metadata: { url: BOARD_URL },
+      },
       {
         service: 'miro',
         ref: 'o9J_kzlUDmo~',
+        type: 'board',
+        parent: TEAM_ID,
         displayName: 'Retro',
         metadata: { url: 'https://miro.com/app/board/o9J_kzlUDmo=/' },
       },
     ]);
-    const searches = fetch.calls.filter((c) => rpcOf(c).method === 'tools/call');
-    expect(searches.map((c) => rpcOf(c).params?.arguments)).toEqual([
+    expect(searches(fetch.calls).map((c) => rpcOf(c).params?.arguments)).toEqual([
       { limit: 50, offset: 0 },
       { limit: 50, offset: 50 },
     ]);
@@ -305,13 +340,50 @@ describe('discovery — the boards of the team, from board_search_boards', () =>
       mcpRoute((call) =>
         rpcOf(call).method === 'tools/list'
           ? { tools: UPSTREAM_TOOL_LIST.tools }
-          : { content: [{ type: 'text', text: JSON.stringify(body) }] },
+          : isWhoAmI(call)
+            ? WHO_AM_I
+            : { content: [{ type: 'text', text: JSON.stringify(body) }] },
       ),
     ]);
-    expect(await discoverMiroResources(context(fetch))).toHaveLength(1);
-    expect(fetch.calls.filter((c) => rpcOf(c).method === 'tools/call')).toHaveLength(2);
+    expect(await discoverMiroResources(context(fetch))).toHaveLength(2); // the team and the board
+    expect(searches(fetch.calls)).toHaveLength(2);
     expect(hasMore(textResult(JSON.stringify(body)))).toBe(true);
     expect(hasMore(textResult('has_more: true'))).toBe(false);
+  });
+
+  test('the root is the team user_who_am_i names, with the name a board gives its team', async () => {
+    const answer = {
+      content: [
+        {
+          type: 'text' as const,
+          text: JSON.stringify({
+            data: [{ name: 'Workshop', miro_url: BOARD_URL, team_name: 'Design' }],
+            has_more: false,
+          }),
+        },
+      ],
+    };
+    expect(teamNameIn(answer)).toBe('Design');
+    const [team, board] = await discoverMiroResources(context(discoveryFetch(answer)));
+    expect(team).toEqual({ service: 'miro', ref: TEAM_ID, type: 'team', displayName: 'Design' });
+    expect(board).toMatchObject({ ref: BOARD, type: 'board', parent: TEAM_ID });
+  });
+
+  test('no team id of the grammar in user_who_am_i: discovery stops, it never invents a root', async () => {
+    expect(teamIdIn({ content: [], structuredContent: { team_id: '../1' } })).toBeNull();
+    expect(teamIdIn({ content: [{ type: 'text', text: 'Ada' }] })).toBeNull();
+    const fetch = mockFetch([
+      mcpRoute((call) =>
+        rpcOf(call).method === 'tools/list'
+          ? tools
+          : isWhoAmI(call)
+            ? { content: [{ type: 'text', text: '{"user_id":"1"}' }] }
+            : textResult(BOARD_URL),
+      ),
+    ]);
+    await expect(discoverMiroResources(context(fetch))).rejects.toThrow(
+      'Miro MCP server, tool user_who_am_i: no team id in the answer',
+    );
   });
 
   test('a text answer : the board links it holds, with or without the trailing slash', () => {
@@ -360,7 +432,13 @@ describe('discovery — the boards of the team, from board_search_boards', () =>
     });
     const warn = vi.fn();
     const fetch = mockFetch([
-      mcpRoute((call) => (rpcOf(call).method === 'tools/list' ? live : textResult(BOARD_URL))),
+      mcpRoute((call) =>
+        rpcOf(call).method === 'tools/list'
+          ? live
+          : isWhoAmI(call)
+            ? WHO_AM_I
+            : textResult(BOARD_URL),
+      ),
     ]);
     await discoverMiroResources({
       ...context(fetch),

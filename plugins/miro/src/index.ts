@@ -11,12 +11,19 @@
  * here, once, at import.
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyMiro } from './classify.ts';
 import { miroCredential } from './credential.ts';
 import { miroDataModel } from './data-model.ts';
+import { miroToolActions, partsOfMiro } from './parts.ts';
 import { miroPaths } from './paths.ts';
+import { miroResourceTypes } from './resource-types.ts';
 import { createdMiroResources } from './created.ts';
 import { discoverMiroResources, executeMiro } from './execute.ts';
 import { MIRO_ICON, MIRO_ICON_COLOR } from './icon.ts';
@@ -29,13 +36,19 @@ import { miroTools } from './tools.ts';
 // (docs/handbook/plugin-sdk.md).
 export const miroCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const miroActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  miroResourceTypes,
+);
+
 export const miroPlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'Miro',
   icon: MIRO_ICON,
   iconColor: MIRO_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '1.0.0',
+  version: '2.0.0',
   description:
     "Miro boards through Miro's own MCP server: read and draw on boards, tables, comments, prototypes — one resource per board.",
   summary:
@@ -52,6 +65,10 @@ export const miroPlugin = definePlugin({
   catalog: miroCatalog.catalog,
   credential: miroCredential,
   classify: classifyMiro,
+  resourceTypes: miroResourceTypes,
+  actions: miroActions,
+  toolActions: miroToolActions,
+  parts: partsOfMiro,
   execute: executeMiro,
   discoverResources: discoverMiroResources,
   // A new board is a new resource of the account (ADR created-resources-join-the-mission),
@@ -126,3 +143,5 @@ export {
   unmodelledLocators,
   upstreamToolOf,
 } from './tools.ts';
+export { ACTION, miroToolActions, partsOfMiro } from './parts.ts';
+export { miroResourceTypes } from './resource-types.ts';
