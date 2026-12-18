@@ -452,7 +452,7 @@ describe('discoverResources and verify — GET /v2/usage', () => {
     return rest;
   };
 
-  test('one resource, the library index, with the plan', async () => {
+  test('the library index, the root, with the plan', async () => {
     for (const plan of ['free', 'pro', 'enterprise', 'payg']) {
       const fetch = mockFetch([
         usageAnswers(200, { plan, member: { requests: 1, includedInPlan: 1000 } }),
@@ -461,6 +461,7 @@ describe('discoverResources and verify — GET /v2/usage', () => {
         {
           service: SERVICE_ID,
           ref: 'docs',
+          type: 'index',
           displayName: 'Context7 library index',
           metadata: { plan },
         },

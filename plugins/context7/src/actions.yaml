@@ -1,0 +1,19 @@
+# Actions of the `context7` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+service: context7
+
+actions:
+  - id: context7.query-docs
+    type: index
+    label: Ask Context7 about library documentation
+    reason: >-
+      The question the agent writes, which may carry code or internal context, is sent to
+      Context7, a third party that stores queries; the documentation that comes back is
+      third-party text. Each call also spends the key's monthly Context7 quota.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 400, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }

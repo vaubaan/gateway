@@ -9,7 +9,6 @@ import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
 
 import {
   MALFORMED_LIBRARY_ID,
-  NOT_A_CONTEXT7_INDEX,
   NO_CONTEXT7_INDEX,
   SERVICE_ID,
   TOOL,
@@ -110,13 +109,10 @@ describe('classifyContext7 — refusals', () => {
     );
   });
 
-  test('a resource that is not the index, or several resources', () => {
+  test('a resource that is not the index stands for nothing: the index is the constant root', () => {
     const odd: Resource = { service: SERVICE_ID, ref: 'other', displayName: 'Odd' };
     expect(denial(TOOL.resolveLibraryId, { libraryName: 'x', query: QUERY }, [odd])).toBe(
-      NOT_A_CONTEXT7_INDEX,
-    );
-    expect(denial(TOOL.resolveLibraryId, { libraryName: 'x', query: QUERY }, [index, index])).toBe(
-      'the mission holds 2 Context7 resources — one is expected',
+      NO_CONTEXT7_INDEX,
     );
   });
 

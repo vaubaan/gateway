@@ -54,12 +54,12 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { readCall, resolveIndex } from './classify.ts';
-import { CONTEXT7_MCP_SERVER, INDEX_REF, SERVICE_ID } from './identity.ts';
+import { CONTEXT7_MCP_SERVER, INDEX_REF, INDEX_TYPE, SERVICE_ID } from './identity.ts';
 import { context7KeyOf, isQuotaSpent, readPlan, requestUsage } from './usage.ts';
 
 const HTTP_TOO_MANY_REQUESTS = 429;
 
-/** Display name of the one resource of an account. */
+/** Display name of the account's root, its one resource: Context7 names no teamspace of a key. */
 export const INDEX_DISPLAY_NAME = 'Context7 library index';
 
 export async function executeContext7(
@@ -95,7 +95,13 @@ export async function executeContext7(
 export async function discoverContext7Resources(ctx: AccountContext): Promise<readonly Resource[]> {
   const plan = await readPlan(ctx);
   return [
-    { service: SERVICE_ID, ref: INDEX_REF, displayName: INDEX_DISPLAY_NAME, metadata: { plan } },
+    {
+      service: SERVICE_ID,
+      ref: INDEX_REF,
+      type: INDEX_TYPE,
+      displayName: INDEX_DISPLAY_NAME,
+      metadata: { plan },
+    },
   ];
 }
 

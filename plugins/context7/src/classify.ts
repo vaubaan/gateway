@@ -70,9 +70,7 @@ export function malformedText(argument: string): string {
   return `${argument}: expected a non-empty string of at most ${MAX_TEXT_LENGTH} characters.`;
 }
 
-export const NO_CONTEXT7_INDEX = 'no context7 resource in this mission';
-export const NOT_A_CONTEXT7_INDEX =
-  'context7: the resource of this mission is not a Context7 index.';
+export const NO_CONTEXT7_INDEX = "context7: the account's library index is not reached";
 
 /** What `readCall` read : the upstream tool, the arguments to send, the library named. */
 export type Context7Call =
@@ -134,20 +132,16 @@ export function readCall(
 }
 
 /**
- * The index a call reads : the mission's single Context7 resource. The
- * tools take no resource argument (the upstream schemas have none) ; a
- * mission holds at most one Context7 account, and an account has one
- * resource, so several are refused as ambiguous all the same.
+ * The index a call reads : the account's root, its ref a constant (`INDEX_REF`), never looked
+ * up among the resources; the call is refused when the resources given lack it (`execute`
+ * reads the mission's). The tools take no resource argument (the upstream schemas have none).
  */
 export function resolveIndex(
   resources: readonly Resource[],
 ): { readonly ref: string } | { readonly denied: string } {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
-  if (own.length === 0) return { denied: NO_CONTEXT7_INDEX };
-  if (own.length > 1) {
-    return { denied: `the mission holds ${own.length} Context7 resources — one is expected` };
-  }
-  return own[0]!.ref === INDEX_REF ? { ref: INDEX_REF } : { denied: NOT_A_CONTEXT7_INDEX };
+  return resources.some((r) => r.service === SERVICE_ID && r.ref === INDEX_REF)
+    ? { ref: INDEX_REF }
+    : { denied: NO_CONTEXT7_INDEX };
 }
 
 export function classifyContext7(

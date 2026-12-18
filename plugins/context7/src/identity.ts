@@ -62,3 +62,6 @@ export const TOOL = {
  * account, so two accounts each have their own.
  */
 export const INDEX_REF = 'docs';
+
+/** The SDK 6 root type: the library index, the account itself (a constant ref, `INDEX_REF`). */
+export const INDEX_TYPE = 'index';

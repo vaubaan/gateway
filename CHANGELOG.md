@@ -80,6 +80,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   label. The actions keep their ids, the catch-all `vercel.uncategorized-write` drops (its
   porting table), and the five toolbar thread tools, always refused, are left out of the tool
   list. Its demo team and eleven use cases size the default limits (handbook vercel).
+- **Context7 plugin 2.0.0 declares SDK 6.** The library index is the root, the account itself,
+  its ref a constant; both tools are one action on it, with no resource argument,
+  `context7.query-docs`, its id kept. The catch-all `context7.uncategorized-write` is gone and
+  its rights drop (porting table). Demo data and two use cases size the default limit (handbook
+  context7).
 
 ### Fixed
 
