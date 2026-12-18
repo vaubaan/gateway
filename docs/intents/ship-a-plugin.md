@@ -55,13 +55,26 @@ acceptance:
 - An agent with no prior context, in an empty directory, reaches a plugin whose checks pass for a real small service, stopping for a human on each write risk and on the credential choice
 - Each skill ends on a command whose exit code says whether its step is done
 
+### Write my plugin's demo data and use cases
+
+status: proposed
+relieves: having-to-read-the-gateway-s-code
+requires: scaffold
+spec: ../spec/plugin-authoring.md#1-vision
+acceptance:
+
+- The SDK gives the shape only: a plugin declares its demo data (a small invented set of resources of its service) and its use cases, each a classic task with the calls one run makes; the SDK ships no shared people, accounts or mission
+- The test kit replays every use case on the demo data, splits each call into parts and counts the calls per action; it fails when the demo data or the use cases are missing, or when a call splits into no part
+- The kit prints, per action, the busy-day volume of the use cases beside the plugin's default limit; a gateway loading the plugin never checks any of it
+- The SDK's guide says how to write demo data and use cases that make good documentation: invented names, the service's words, a busy day that an agent really has
+
 ### Read what a plugin reaches as a tree
 
 status: implemented
 relieves: having-to-read-the-gateway-s-code
 requires: plugin, level, macro-action
 anchors: apps/website/src/content/resource-trees.ts, apps/website/scripts/resource-trees.ts, apps/website/tests/unit/site/resource-trees.test.ts, docs/handbook/services/
-spec: ../spec/gateway-risk-model.md#47-the-accounts-labels-and-what-a-mission-holds
+spec: ../spec/gateway-risk-model.md#2-the-resource-tree
 
 ## Run it on my gateway
 
