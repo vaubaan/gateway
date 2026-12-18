@@ -64,6 +64,8 @@ export type BrevoAction =
       readonly kind: 'campaign';
       readonly listId: number;
       readonly campaignId: number;
+      /** For a send: the mission domain the campaign's sender must be on. */
+      readonly domain: string | null;
       readonly then: BrevoRequest | null;
     }
   | { readonly kind: 'list-templates'; readonly request: BrevoRequest }
@@ -78,6 +80,10 @@ export type BrevoAction =
 export interface BrevoCall {
   readonly slices: readonly Slice[];
   readonly action: BrevoAction;
+  /** SDK 6: the sending domain a send, a batch or a campaign goes out from. */
+  readonly sendingDomain?: string;
+  /** SDK 6: the recipients' bare addresses, lower-cased, as the request sends them. */
+  readonly recipients?: readonly string[];
 }
 
 export type Denied = { readonly denied: string };
@@ -198,7 +204,10 @@ function recipientsOf(args: Readonly<Record<string, unknown>>) {
   return { fields: { to: to.people, cc: cc.people, bcc: bcc.people }, addresses };
 }
 
-/** The mission domain resource the sender's address is on. */
+/**
+ * The domain resource the sender's address is on (the account's known ones for `parts`, the
+ * mission's for `execute`). A refusal names no domain of the account.
+ */
 function senderOf(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
@@ -207,25 +216,31 @@ function senderOf(
   const { person: sender, address } = person(args.sender, 'sender');
   const resource = domainResources(resources).find((r) => r.ref === address.domain);
   if (resource === undefined)
-    refuse(`sender: '${address.domain}' is not a sending domain of this mission`);
+    refuse(
+      `sender: '${address.domain}' is not a known sending domain; ${TOOL.listDomains} lists the ones you can send from`,
+    );
   return { person: sender, resource };
 }
 
-/** The mission list `list_id` names. */
+/** The list `list_id` names, among those given; a refusal names no list of the account. */
 function listOf(value: unknown, resources: readonly Resource[], name = 'list_id'): number {
   const id = requiredId({ [name]: value }, name);
   if (!listResources(resources).some((r) => r.ref === String(id))) {
-    refuse(`${name}: '${id}' is not a contact list of this mission`);
+    refuse(
+      `${name}: '${id}' is not a known contact list; ${TOOL.listLists} lists the ones you can name`,
+    );
   }
   return id;
 }
 
-/** The mission sending domain `domain` names. */
-function domainOf(value: unknown, resources: readonly Resource[]): string {
+/** The sending domain `domain` names, among those given; a refusal names no other. */
+function domainOf(value: unknown, resources: readonly Resource[], field = 'domain'): string {
   const ref = domainName(value);
-  if (ref === null) refuse('domain: expected a domain name');
+  if (ref === null) refuse(`${field}: expected a domain name`);
   if (!domainResources(resources).some((r) => r.ref === ref)) {
-    refuse(`domain: '${ref}' is not a sending domain of this mission`);
+    refuse(
+      `${field}: '${ref}' is not a known sending domain; ${TOOL.listDomains} lists the ones you can name`,
+    );
   }
   return ref;
 }
@@ -364,6 +379,8 @@ function readTool(
         slices: [
           slice('W', [name('domain'), ident(sender.resource.ref), name('to-zone'), ident(zone)]),
         ],
+        sendingDomain: sender.resource.ref,
+        recipients: addresses.map((a) => a.address),
         action: {
           kind: 'request',
           request: {
@@ -421,6 +438,8 @@ function readTool(
           ]),
           slice('W', [...root, name('recipient-count'), ident('batch')]),
         ],
+        sendingDomain: sender.resource.ref,
+        recipients: all.map((a) => a.address),
         action: {
           kind: 'request',
           request: {
@@ -557,12 +576,16 @@ function readTool(
       const campaign = requiredId(args, 'campaign_id');
       const path = [name('list'), ident(String(list)), name('campaign'), ident(String(campaign))];
       const send = tool === TOOL.sendCampaign;
+      // A send names the domain the campaign goes out from; `execute` checks it on the campaign.
+      const domain = send ? domainOf(args.sender_domain, resources, 'sender_domain') : null;
       return {
         slices: [slice(send ? 'W' : 'R', send ? [...path, name('send')] : path)],
+        ...(domain === null ? {} : { sendingDomain: domain }),
         action: {
           kind: 'campaign',
           listId: list,
           campaignId: campaign,
+          domain,
           then: send ? { method: 'POST', path: `/emailCampaigns/${campaign}/sendNow` } : null,
         },
       };
@@ -577,6 +600,7 @@ function readTool(
       if (args.replyTo !== undefined && replyTo === undefined) refuse('replyTo: malformed address');
       return {
         slices: [slice('W', [name('list'), ident(String(list)), name('campaign')])],
+        sendingDomain: sender.resource.ref,
         action: {
           kind: 'request',
           request: {

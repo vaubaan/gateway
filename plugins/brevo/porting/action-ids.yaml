@@ -1,0 +1,20 @@
+# Porting table of the `brevo` service: each SDK 5 risk id that is no SDK 6
+# action id any more, and the action that takes its place, or `tombe` when its rights drop.
+# An id kept as is is not listed. Read by the one migration of rights of the release, never
+# by a gateway (docs/handbook/plugin-sdk-6-porting.md, "Rights of merged ids").
+service: brevo
+former_ids:
+  brevo.uncategorized-write: tombe
+  # The domain part of a send takes the rights of the three zones on the domain label that held
+  # them, the most permissive (below); the recipient part, the labels of
+  # porting/zone-labels.yaml. An external zone has no recipient label.
+  brevo.send-email-internal: brevo.send-from
+  brevo.send-email-allowlist: brevo.send-from
+  brevo.send-email-external-unbounded: brevo.send-from
+# The migration takes the most permissive of the merged rights on send-from (lot 7 format):
+# each send also needs send-to on its recipients, so nothing widens.
+most_permissive: { brevo.send-from: [brevo.send-to] }
+# campaign-from is new: the migration gives it to the domain labels a mission holds when that
+# mission had campaign-draft or campaign-send on a list, the strictest of those rights (5.x
+# already required the sender on a mission domain).
+grant_with: { brevo.campaign-from: [brevo.campaign-draft, brevo.campaign-send] }

@@ -14,6 +14,7 @@
  */
 
 import {
+  ACCOUNT_ROOT_REF,
   UpstreamProtocolError,
   anyJson,
   expectCredentialKind,
@@ -31,6 +32,7 @@ import {
 
 import { readCall, type BrevoRequest } from './call.ts';
 import { API_KEY_FIELD, BREVO_API_BASE, SERVICE_ID } from './identity.ts';
+import { ACCOUNT_TYPE, LIST_TYPE, SENDING_DOMAIN_TYPE } from './resource-types.ts';
 import { domainName, domainResources, listResources, parseAddress, zoneConfigOf } from './zones.ts';
 
 /** At most this many contact lists are read at discovery (Brevo pages by 50). */
@@ -87,6 +89,11 @@ export async function executeBrevo(
           `campaign ${action.campaignId} does not target list ${action.listId} alone: it is not acted on`,
         );
       }
+      if (action.domain !== null && campaignSenderDomain(campaign) !== action.domain) {
+        return refusalResult(
+          `campaign ${action.campaignId} does not send from ${action.domain}: it is not acted on`,
+        );
+      }
       if (action.then === null) return jsonResult(campaign);
       await send(ctx, action.then);
       return jsonResult({ sent: action.campaignId, list: action.listId });
@@ -117,6 +124,11 @@ export async function executeBrevo(
       return jsonResult({ updated: action.templateId, domain: action.domain });
     }
   }
+}
+
+/** The domain of a campaign's sender address, or `null` when it names none. */
+export function campaignSenderDomain(campaign: unknown): string | null {
+  return senderDomain(campaign);
 }
 
 /** The domain of a template's sender address, or `null` when it names none. */
@@ -160,6 +172,8 @@ export async function discoverBrevoResources(ctx: AccountContext): Promise<reado
       {
         service: SERVICE_ID,
         ref,
+        type: SENDING_DOMAIN_TYPE,
+        parent: ACCOUNT_ROOT_REF,
         displayName: ref,
         level: 'domain',
         metadata: {
@@ -174,11 +188,21 @@ export async function discoverBrevoResources(ctx: AccountContext): Promise<reado
   const lists: Resource[] = (await allLists(ctx)).map((l) => ({
     service: SERVICE_ID,
     ref: String(l.id),
+    type: LIST_TYPE,
+    parent: ACCOUNT_ROOT_REF,
     displayName: l.name,
     level: 'list',
     metadata: { kind: 'list' },
   }));
-  return [...domains, ...lists];
+  // SDK 6: the root first (Brevo names no account id in what discovery reads), then the
+  // sending domains and lists under it.
+  const root: Resource = {
+    service: SERVICE_ID,
+    ref: ACCOUNT_ROOT_REF,
+    type: ACCOUNT_TYPE,
+    displayName: 'Brevo account',
+  };
+  return [root, ...domains, ...lists];
 }
 
 interface ListDto {

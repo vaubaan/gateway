@@ -176,6 +176,13 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   account and sends to `list_ad_accounts`. A budget or bid refusal repeats the amount and states
   no fact of the ad account (ref, ceiling, currency, whether one is set): one sentence answers an
   amount above the ceiling, an empty ceiling and an unknown currency.
+- **Brevo plugin 2.0.0: the SDK 6 declaration.** The account is the root; sending domains and
+  lists sit under it, and each domain's recipients under the domain, sorted by rules. A send is
+  `send-from` on its domain and `send-to` on each recipient; a campaign also answers for its
+  domain (`campaign-from`), and `send_campaign` takes a required `sender_domain`. The zone lists
+  become the labels Internal and Allowlist (`porting/zone-labels.yaml`); the external zone has
+  no label. Demo data and ten use cases size the default limits (handbook brevo). A refusal of
+  an unknown domain or list sends to `list_domains` or `list_lists`.
 
 ### Fixed
 

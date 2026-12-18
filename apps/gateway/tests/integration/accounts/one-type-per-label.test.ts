@@ -1,6 +1,7 @@
 /**
  * Each label holds one resource type (intent "Keep each label to one resource type"; risk
- * model §4.7, "Two-level grants"). On a Brevo account, whose grant holds domains and lists: a
+ * model §4.7, "Two-level grants"). On a Brevo account, whose types are its sending domains,
+ * lists and recipients (an SDK 6 label's level is the resource type): a
  * label is saved only with its type, a rule catches only resources of its label's type (on
  * the page, in the preview and at the call).
  * The real Brevo plugin and its real discovery over the real root, a mocked upstream.
@@ -13,8 +14,8 @@ import { serializeSecret } from '../../../src/server/accounts';
 import { unsortedLevelsOf } from '../../../src/server/accounts/label-placement';
 import { executionInstance, type ExecutionInstance } from '../../support/execution/testing';
 
-const READ_LISTS = {
-  riskId: 'brevo.read-lists',
+const SEND_FROM = {
+  riskId: 'brevo.send-from',
   gate: 'auto' as const,
   quota: 100,
   periodSeconds: 86_400,
@@ -89,7 +90,7 @@ describe('one resource type per label', () => {
       expect(result).toMatchObject({ ok: false, reason: 'invalid' });
       if (!result.ok && result.reason === 'invalid') {
         expect(result.message).toBe(
-          'all: say which it holds, domain or list; a label holds one type',
+          'all: say which it holds, domain or list or recipient; a label holds one type',
         );
       }
     }
@@ -110,7 +111,7 @@ describe('one resource type per label', () => {
       revision: view.value.revision,
       labels: [
         { name: 'lists', level: 'list' },
-        { name: 'domains', level: 'domain' },
+        { name: 'domains', level: 'sending-domain' },
       ],
       rules: [first, rule('lists'), rule('domains')],
     });
@@ -118,10 +119,11 @@ describe('one resource type per label', () => {
     expect(refused).toMatchObject({
       ok: false,
       reason: 'invalid',
-      message: 'a rule into Unsorted says which it holds, domain or list',
+      message: 'a rule into Unsorted says which it holds, domain or list or recipient',
     });
     expect((await sorting.save(ada, account.id, draft(rule(null, 'list')))).ok).toBe(true);
     expect(await labelsOfResources(ada, account.id)).toEqual({
+      'Brevo account': '*root',
       'acme.com': 'domains',
       'newsletter-fr': null,
     });
@@ -137,7 +139,7 @@ describe('one resource type per label', () => {
     if (!view.ok) throw new Error(JSON.stringify(view));
     const draft = {
       revision: view.value.revision,
-      labels: [{ name: 'domains', level: 'domain' }],
+      labels: [{ name: 'domains', level: 'sending-domain' }],
       rules: [
         {
           label: 'domains',
@@ -145,25 +147,27 @@ describe('one resource type per label', () => {
           conditions: EVERY_NAME,
         },
       ],
-      rights: [{ label: 'domains', ...READ_LISTS }],
+      // A label offers the actions of its type (risk model §4.7): a domain's sending.
+      rights: [{ label: 'domains', ...SEND_FROM }],
     };
     const preview = await sorting.preview(ada, account.id, draft);
     if (!preview.ok) throw new Error(JSON.stringify(preview));
     expect(preview.value.moves.map((m) => [m.name, m.to])).toEqual([['acme.com', 'domains']]);
     expect((await sorting.save(ada, account.id, draft)).ok).toBe(true);
     expect(await labelsOfResources(ada, account.id)).toEqual({
+      'Brevo account': '*root',
       'acme.com': 'domains',
       'newsletter-fr': null,
     });
     const saved = await sorting.view(ada, account.id);
     if (!saved.ok) throw new Error(JSON.stringify(saved));
-    expect(saved.value.labels.find((l) => l.name === 'domains')?.level).toBe('domain');
+    expect(saved.value.labels.find((l) => l.name === 'domains')?.level).toBe('sending-domain');
     // Opening a label at a trust level keeps every label's type.
     expect((await sorting.openLabel(ada, account.id, '*root', 'careful')).ok).toBe(true);
     expect(
       rig!.root.store.accountSorting.sortingOf(account.id).labels.find((l) => l.name === 'domains')
         ?.level,
-    ).toBe('domain');
+    ).toBe('sending-domain');
 
     const issued = await rig!.root.missions.service.issue(rig!.ada, {
       name: 'Domains',
@@ -185,8 +189,9 @@ describe('one resource type per label', () => {
     const view = await sorting.view(ada, account.id);
     if (!view.ok) throw new Error(JSON.stringify(view));
     expect(view.value.account.levels).toEqual([
-      { name: 'domain', word: 'domain', other: 'domains' },
+      { name: 'sending-domain', word: 'domain', other: 'domains' },
       { name: 'list', word: 'list', other: 'lists' },
+      { name: 'recipient', word: 'recipient', other: 'recipients' },
     ]);
     const preview = await sorting.preview(ada, account.id, {
       revision: view.value.revision,

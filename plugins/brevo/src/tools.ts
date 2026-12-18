@@ -232,9 +232,16 @@ export const brevoTools: readonly McpToolDeclaration[] = [
   ),
   tool(
     TOOL.sendCampaign,
-    'Send a campaign now to every contact of its list. Cannot be recalled.',
-    { ...listId, campaign_id: { type: 'integer', description: 'Id of the campaign.' } },
-    ['list_id', 'campaign_id'],
+    "Send a campaign now to every contact of its list. Cannot be recalled. Declined unless the campaign's sender is on sender_domain.",
+    {
+      ...listId,
+      campaign_id: { type: 'integer', description: 'Id of the campaign.' },
+      sender_domain: {
+        type: 'string',
+        description: "The mission's sending domain the campaign's sender address is on.",
+      },
+    },
+    ['list_id', 'campaign_id', 'sender_domain'],
   ),
   tool(
     TOOL.listTemplates,

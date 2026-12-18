@@ -6,9 +6,16 @@
  * Handbook : docs/handbook/services/brevo.md.
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadCatalogFile,
+  loadActionsYaml,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyBrevo } from './classify.ts';
+import { partsOfBrevo, brevoToolActions } from './parts.ts';
+import { brevoResourceTypes } from './resource-types.ts';
 import { brevoCredential } from './credential.ts';
 import { brevoDataModel } from './data-model.ts';
 import { brevoPaths } from './paths.ts';
@@ -22,13 +29,19 @@ import { brevoToolTitles, brevoTools } from './tools.ts';
 // (docs/handbook/plugin-sdk.md).
 export const brevoCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
+// SDK 6: the actions sit next to this module too (`src/actions.yaml`).
+export const brevoActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  brevoResourceTypes,
+);
+
 export const brevoPlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'Brevo',
   icon: BREVO_ICON,
   iconColor: BREVO_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '1.1.0',
+  version: '2.0.0',
   description:
     'Brevo email through its API v3: transactional emails held by who they go to, batches, contact lists and their contacts, and email campaigns drafted then sent. No SMS, no WhatsApp.',
   summary:
@@ -44,6 +57,10 @@ export const brevoPlugin = definePlugin({
   catalog: brevoCatalog.catalog,
   credential: brevoCredential,
   classify: classifyBrevo,
+  resourceTypes: brevoResourceTypes,
+  actions: brevoActions,
+  toolActions: brevoToolActions,
+  parts: partsOfBrevo,
   // The environment of a call is the owner's label on the domain or list it is rooted at.
   execute: executeBrevo,
   discoverResources: discoverBrevoResources,
@@ -62,6 +79,14 @@ export {
   request,
   targetedList,
 } from './execute.ts';
-export { EXAMPLE_DOMAIN, EXAMPLE_LIST, EXAMPLE_STAGING_DOMAIN, brevoExamples } from './examples.ts';
+export {
+  EXAMPLE_ACCOUNT,
+  EXAMPLE_DOMAIN,
+  EXAMPLE_LIST,
+  EXAMPLE_STAGING_DOMAIN,
+  brevoExamples,
+} from './examples.ts';
 export { API_KEY_FIELD, BREVO_API_BASE, SERVICE_ID, TOOL } from './identity.ts';
 export { parseAddress, worstZone, zoneConfigOf } from './zones.ts';
+export * from './parts.ts';
+export { brevoResourceTypes } from './resource-types.ts';

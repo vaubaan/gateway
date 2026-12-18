@@ -1,8 +1,9 @@
 /**
  * The built-in `level` rule field reads the level discovery listed a resource at
  * (`Resource.level`, ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths,
- * amendment 2026-12-14). On a Brevo account, whose grant holds two levels (domain, list), the
- * rules page offers the field with the grant's levels and the plugin's "by-level" preset; a
+ * amendment 2026-12-14). On a Brevo account, whose levels are its resource types under the root
+ * (sending-domain, list, recipient: an SDK 6 label's level is the type), the rules page offers
+ * the field with them; a
  * rule `level` = list AND `newsletter-*` catches the list `newsletter-fr` and leaves the domain
  * `newsletter-acme.com`, matched by the same name, in "no label", on the page and at the call.
  * The real Brevo plugin and its real discovery over the real root, a mocked upstream.
@@ -15,7 +16,7 @@ import { serializeSecret } from '../../../src/server/accounts';
 import { unsortedLevelsOf } from '../../../src/server/accounts/label-placement';
 import { executionInstance, type ExecutionInstance } from '../../support/execution/testing';
 
-describe('the level field on a two-level account', () => {
+describe('the level field on an account of several types', () => {
   let rig: ExecutionInstance | undefined;
   afterEach(async () => {
     await rig?.close();
@@ -64,16 +65,17 @@ describe('the level field on a two-level account', () => {
     return { upstream, account, ada };
   }
 
-  it('is offered with the grant levels, beside the preset testing it', async () => {
+  it("is offered with the account's types", async () => {
     const { account, ada } = await brevoAccount();
     const view = await rig!.root.accounts.sorting.view(ada, account.id);
     if (!view.ok) throw new Error(JSON.stringify(view));
     expect(view.value.fields.find((f) => f.name === 'level')).toEqual({
       name: 'level',
       word: 'level',
-      values: ['domain', 'list'],
+      values: ['sending-domain', 'list', 'recipient'],
     });
-    expect(view.value.presets.map((p) => p.id)).toContain('by-level');
+    // Its default rules are written at connection: an SDK 6 plugin offers no preset (§2.3).
+    expect(view.value.presets).toEqual([]);
   });
 
   it('catches the lists alone, on the page and at the call', async () => {
@@ -113,7 +115,9 @@ describe('the level field on a two-level account', () => {
     const saved = await sorting.view(ada, account.id);
     if (!saved.ok) throw new Error(JSON.stringify(saved));
     const labelOf = Object.fromEntries(saved.value.resources.map((r) => [r.name, r.label]));
+    // The account's root (SDK 6 discovery lists it first) sits in the built-in root label.
     expect(labelOf).toEqual({
+      'Brevo account': '*root',
       'newsletter-acme.com': null,
       'newsletter-fr': 'lists',
       partners: null,
