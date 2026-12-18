@@ -6,6 +6,7 @@ last_synced: 2026-12-16
 tracks:
   - plugins/asana/src/
   - plugins/asana/tests/unit/
+  - plugins/asana/porting/
   - plugins/asana/package.json
   - plugins/asana/README.md
 ---
@@ -15,6 +16,8 @@ tracks:
 `@vaubaan/plugin-asana`: projects, sections, tasks, subtasks and comments of one Asana account, on
 the REST API (`https://app.asana.com/api/1.0`), with a personal access token. One resource per
 project; no service label. Rules common to every plugin: [services README](README.md).
+
+> The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in [SDK 6: tree, use cases and default limits](#sdk-6-tree-use-cases-and-default-limits).
 
 <!-- resource-tree:begin -->
 
@@ -186,6 +189,54 @@ No tool reaches the fallback (`fallbackHits` is empty in `plugin.test.ts`).
 - The batch API: one call would carry many unclassified requests.
 - Listing users: the directory of the workspace is not a project's.
 - An assignee by email: a gid or `me` only, so the classifier never parses an address.
+
+## SDK 6: tree, use cases and default limits
+
+- **Tree** ([`src/resource-types.ts`](../../../plugins/asana/src/resource-types.ts)): the account
+  (the Asana user the token belongs to, ref its user gid) is the root; its workspaces are under
+  it, and each project under its workspace (`parent` = the workspace gid), with the rule field
+  `team` when Asana gives one. Discovery lists all three; `projectsOf` and `resolveProject` read
+  only projects, so the account and the workspaces (gids too) are never taken for one. A
+  workspace carries no action: it lets a rule sort projects by workspace. Sections, tasks and
+  comments are no type: nobody sorts them by hand, every action on them sits on the project.
+- **Split** ([`src/parts.ts`](../../../plugins/asana/src/parts.ts), read by `readCall`):
+  `list_projects` is one part on the root (`rootResourceOf`; declined when discovery did not
+  list it), every other call one part per action on its project. The 5.x layers are kept on
+  purpose: overwriting a name or a description is `task-update` + `task-rewrite`, a deletion
+  `task-update` + `task-delete`. A label that held a deletion without the change of a task
+  could not delete under 5.x; one action alone would widen it through the port.
+- **Search reads the workspace from the project's parent** (SDK 6), the metadata
+  `workspace_gid` only for an SDK 5 resource; both go through `asanaGid`.
+- **Porting table** ([`porting/action-ids.yaml`](../../../plugins/asana/porting/action-ids.yaml)):
+  every action keeps its id; the fallback `asana.uncategorized-write` falls (`tombe`).
+- **Use cases** ([`src/demo.ts`](../../../plugins/asana/src/demo.ts), replayed by
+  `tests/unit/sdk6.test.ts`), on a heavy day of an agent that runs a team's board: plan the day
+  (6 runs), move a task along — read it and its thread, answer, close it (40), break a feature
+  into tasks and subtasks (4), rewrite a brief (5), remove duplicates (2).
+- **The rule of the margin** (lot 8, from risk model §4.6): default limit = the busy day of
+  the use cases × 2 (row 1), × 1.5 (row 2), × 1.25 (row 3), × 1 (row 4), rounded up in
+  1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300,
+  400, 500… The busy day is a heavy working day, not an average one, and every action is
+  reached by a use case. Templates then multiply by ×1, ×3, ×10 (Careful, Trusting,
+  Autonomous). The rate ceiling is the service's speed and does not follow this rule.
+
+| Action                                                        | Row | Busy day | ×    | Default limit | Rate ceiling  |
+| ------------------------------------------------------------- | --- | -------- | ---- | ------------- | ------------- |
+| List the projects of the mission (`asana.read-projects-list`) | 1   | 6        | 2    | 12 per day    | 60 per minute |
+| Read projects and sections (`asana.project-read`)             | 1   | 8        | 2    | 20 per day    | 60 per minute |
+| Read tasks (`asana.task-read`)                                | 1   | 65       | 2    | 150 per day   | 60 per minute |
+| Read comments (`asana.comment-read`)                          | 2   | 40       | 1.5  | 60 per day    | 20 per minute |
+| Create tasks (`asana.task-create`)                            | 1   | 16       | 2    | 40 per day    | 10 per minute |
+| Change tasks (`asana.task-update`)                            | 1   | 49       | 2    | 100 per day   | 20 per minute |
+| Rewrite task names and descriptions (`asana.task-rewrite`)    | 3   | 5        | 1.25 | 8 per day     | 10 per minute |
+| Comment on tasks (`asana.comment-create`)                     | 1   | 40       | 2    | 80 per day    | 10 per minute |
+| Delete tasks (`asana.task-delete`)                            | 3   | 4        | 1.25 | 5 per day     | 5 per minute  |
+
+- **Why these margins.** Reads and ordinary changes are row 1 (each is undone by setting it
+  back): twice the day. Comments read are row 2 (conversations between named people). A
+  rewrite (Asana keeps no history of the old text) and a deletion (30 days in the trash) are
+  row 3, held close to the day. The limits are far below the 5.x quotas (2000 task reads a
+  day): those were never sized from a day of work; the Trusting and Autonomous templates give three and ten times as much.
 
 ## Traps
 

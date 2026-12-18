@@ -26,7 +26,7 @@ import {
   longText,
   offsetToken,
 } from './ids.ts';
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { PROJECT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 
 /** Page size sent when the agent gives none. */
 export const DEFAULT_LIMIT = 50;
@@ -121,7 +121,7 @@ export function resolveProject(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): ResolvedProject | { readonly denied: string } {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
+  const own = projectResources(resources);
   if (args.project !== undefined) {
     const explicit = asanaGid(args.project);
     if (!explicit) return { denied: malformed('project', GID_WORDS) };
@@ -146,7 +146,17 @@ export function resolveProject(
 
 /** The mission's projects whose ref is a gid : what `list_projects` answers. */
 export function projectsOf(resources: readonly Resource[]): Resource[] {
-  return resources.filter((r) => r.service === SERVICE_ID && asanaGid(r.ref) !== null);
+  return projectResources(resources).filter((r) => asanaGid(r.ref) !== null);
+}
+
+/**
+ * The Asana projects among the resources: the account and its workspaces, which discovery
+ * lists beside them (SDK 6), are no project; a resource with no type is one (SDK 5).
+ */
+function projectResources(resources: readonly Resource[]): Resource[] {
+  return resources.filter(
+    (r) => r.service === SERVICE_ID && (r.type === undefined || r.type === PROJECT_TYPE),
+  );
 }
 
 /** An optional value : absent is `null`, present must pass `read`. */
@@ -210,7 +220,10 @@ export function readCall(
   }
 
   if (op === 'searchTasks') {
-    const workspace = asanaGid(resolved.resource.metadata?.workspace_gid);
+    // SDK 6: the project's parent is its workspace; an SDK 5 resource kept it in metadata.
+    const workspace = asanaGid(
+      resolved.resource.parent ?? resolved.resource.metadata?.workspace_gid,
+    );
     if (!workspace) {
       return { denied: `project '${project}': its workspace is unknown; refresh the account` };
     }

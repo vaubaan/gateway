@@ -33,3 +33,8 @@ export const TOOL = {
   addComment: `${TOOL_PREFIX}add_comment`,
   deleteTask: `${TOOL_PREFIX}delete_task`,
 } as const;
+
+/** SDK 6 resource types: the account (the token's Asana user) holds workspaces, which hold projects. */
+export const ACCOUNT_TYPE = 'account';
+export const WORKSPACE_TYPE = 'workspace';
+export const PROJECT_TYPE = 'project';
