@@ -808,7 +808,17 @@ describe('missions: members and per-holder tokens', () => {
         await status(handlers.revokeToken(post('/tokens/none/revoke', asAda), mission.id, 'none')),
       ).toEqual([404, 'not-found']);
 
-      await root.missions.service.revoke(ada, mission.id);
+      expect(
+        await status(handlers.revoke(post('/revoke', asAda, { prepared: 'yes' }), mission.id)),
+      ).toEqual([400, 'invalid-revoke']);
+      expect(
+        await status(handlers.revoke(post('/revoke', asAda, ['prepared']), mission.id)),
+      ).toEqual([400, 'invalid-revoke']);
+      expect((await root.store.missions.getById(mission.id))?.status).toBe('active');
+
+      expect(
+        await status(handlers.revoke(post('/revoke', asAda, { prepared: true }), mission.id)),
+      ).toEqual([200, null]);
       expect(await status(handlers.generateToken(post('/tokens/mine', asBob), mission.id))).toEqual(
         [409, 'mission-inactive'],
       );

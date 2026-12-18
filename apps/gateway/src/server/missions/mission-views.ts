@@ -135,8 +135,23 @@ export type RotateResult =
   | { readonly ok: false; readonly reason: 'not-issued-by-mission' }
   | { readonly ok: false; readonly reason: 'inactive'; readonly state: MissionState['kind'] };
 
+/**
+ * How a mission is revoked: `prepared` also revokes, in the same act, the missions it
+ * prepared that are not revoked yet (the web interface's "Stop this mission"). The
+ * `vaubaan` plugin never sets it.
+ */
+export interface RevokeOptions extends IssueOptions {
+  readonly prepared?: boolean;
+}
+
 export type RevokeResult =
-  | { readonly ok: true; readonly mission: MissionRecord; readonly tokensRevoked: number }
+  | {
+      readonly ok: true;
+      readonly mission: MissionRecord;
+      readonly tokensRevoked: number;
+      /** The missions it prepared, revoked with it (`prepared`), in the order revoked. */
+      readonly preparedRevoked: readonly string[];
+    }
   | { readonly ok: false; readonly reason: 'not-found' };
 
 /** An orphaned mission as an owner of one of its accounts reads it. */

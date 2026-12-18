@@ -1,6 +1,6 @@
 /**
- * A mission closed for good, and who may close it (spec §2.3): `revoke`, and the
- * missions on an account its owner reads — the orphaned ones they may close, and every
+ * A mission closed for good, and who may close it (spec §2.3): `revoke` — with, on request,
+ * the missions it prepared — and the missions on an account its owner reads — the orphaned ones they may close, and every
  * one that carries it. The mission service delegates these acts here.
  */
 import type { MissionLogEventDetails } from '@vaubaan/shared';
@@ -13,6 +13,7 @@ import { sortingLabelWord, type MissionLookups } from './mission-lookups';
 import type {
   MissionServiceDeps,
   IssueOptions,
+  RevokeOptions,
   RevokeResult,
   OrphanedOnAccount,
   MissionOnAccount,
@@ -101,18 +102,60 @@ export class MissionClosing {
    * orphaned**, an owner of one of its accounts — the authority that grounded it is
    * gone, and it would serve again, with the token its agent holds, the day a share is
    * made again. A mission that serves is its creator's alone. A mission acting through
-   * the `vaubaan` plugin acts for its creator only.
+   * the `vaubaan` plugin acts for its creator only, and never cascades.
+   *
+   * With `prepared`, the missions it prepared that `user` may close and that are not
+   * revoked yet are revoked in the same act, each with its own entry naming this one
+   * (`revoked_with`). A prepared mission carries no Vaubaan account, so prepares none:
+   * the cascade is one level deep.
    */
   async revoke(
     user: Subject,
     missionId: string,
-    options: IssueOptions = {},
+    options: RevokeOptions = {},
   ): Promise<RevokeResult> {
     const closing = await this.closableBy(user, missionId, options);
     if (!closing) return { ok: false, reason: 'not-found' };
     const { mission, closer } = closing;
-    if (mission.status === 'revoked') return { ok: true, mission, tokensRevoked: 0 };
+    if (mission.status === 'revoked') {
+      return { ok: true, mission, tokensRevoked: 0, preparedRevoked: [] };
+    }
+    const own = await this.revokeOne(user, mission, closer, options, null);
+    const preparedRevoked: string[] = [];
+    if (options.prepared && !options.issuedBy) {
+      for (const child of await this.preparedOpen(user, mission.id)) {
+        await this.revokeOne(user, child, { as: 'creator' }, {}, mission.id);
+        preparedRevoked.push(child.id);
+      }
+    }
+    return { ok: true, mission: own.mission, tokensRevoked: own.tokensRevoked, preparedRevoked };
+  }
 
+  /**
+   * The missions `missionId` prepared (`issued_by_mission_id`) that `user` created and
+   * that are not revoked yet — those "Stop this mission" offers to stop with it. Empty
+   * for anyone but the creator of `missionId`.
+   */
+  async preparedOpen(user: Subject, missionId: string): Promise<readonly MissionRecord[]> {
+    const parent = await this.deps.store.missions.getById(missionId);
+    if (!parent || parent.creatorUserId !== user.id) return [];
+    const open: MissionRecord[] = [];
+    for (const stored of await this.deps.store.missions.listForCreator(user.id)) {
+      if (stored.issuedByMissionId !== missionId) continue;
+      const { mission } = await this.deps.grounds.inspect(stored);
+      if (mission.status !== 'revoked') open.push(mission);
+    }
+    return open;
+  }
+
+  /** One revocation: status, tokens, its entry, its event, its notification. */
+  private async revokeOne(
+    user: Subject,
+    mission: MissionRecord,
+    closer: Closer,
+    options: IssueOptions,
+    revokedWith: string | null,
+  ): Promise<{ mission: MissionRecord; tokensRevoked: number }> {
     const revoked = await this.deps.store.missions.setStatus(mission.id, 'revoked');
     const tokensRevoked = await this.deps.store.missions.revokeTokens(mission.id);
     await this.deps.store.auditWriter.write({
@@ -129,6 +172,8 @@ export class MissionClosing {
         ...(closer.as === 'account-owner'
           ? { closed_as: closer.as, account_id: closer.accountId }
           : {}),
+        // Stopped with the mission that prepared it.
+        ...(revokedWith ? { revoked_with: revokedWith } : {}),
       },
       via_mission_id: options.issuedBy?.missionId ?? null,
     });
@@ -140,9 +185,10 @@ export class MissionClosing {
       mission_id: mission.id,
       closed_as: closer.as,
       via_mission_id: options.issuedBy?.missionId ?? null,
+      ...(revokedWith ? { revoked_with: revokedWith } : {}),
     });
     this.deps.notifications?.missionRevoked(mission.id, user.id);
-    return { ok: true, mission: revoked, tokensRevoked };
+    return { mission: revoked, tokensRevoked };
   }
 
   /**
@@ -153,7 +199,7 @@ export class MissionClosing {
   private async closableBy(
     user: Subject,
     missionId: string,
-    options: IssueOptions,
+    options: RevokeOptions,
   ): Promise<{ mission: MissionRecord; closer: Closer } | null> {
     const stored = await this.deps.store.missions.getById(missionId);
     if (!stored) return null;

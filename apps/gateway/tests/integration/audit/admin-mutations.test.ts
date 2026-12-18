@@ -870,6 +870,9 @@ const RULES: Readonly<Record<string, Rule>> = {
   'MissionTokens.verifyToken': exempt('the body of MissionService.verifyToken, classified there'),
   'MissionClosing.orphanedOn': exempt('the body of MissionService.orphanedOn, classified there'),
   'MissionClosing.onAccount': exempt('the body of MissionService.onAccount, classified there'),
+  'MissionClosing.preparedOpen': exempt(
+    'the body of MissionService.preparedOpen, classified there',
+  ),
   'MissionClosing.revoke': exempt('the body of MissionService.revoke, classified there'),
   'MissionReads.list': exempt('the body of MissionService.list, classified there'),
   'MissionReads.get': exempt('the body of MissionService.get, classified there'),
@@ -925,6 +928,7 @@ const RULES: Readonly<Record<string, Rule>> = {
   },
   'MissionService.orphanedOn': READ,
   'MissionService.onAccount': READ,
+  'MissionService.preparedOpen': READ,
   'MissionService.revoke': {
     kind: 'mutation',
     target: missions,

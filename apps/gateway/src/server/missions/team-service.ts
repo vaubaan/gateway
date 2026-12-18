@@ -58,8 +58,8 @@ import { parseKeyExpiry } from '../../lib/missions/token-expiry';
 
 export interface MissionTeamDeps {
   readonly store: Pick<Store, 'missions' | 'users' | 'missionLogs' | 'auditWriter'>;
-  /** Who may read a mission, its state at this instant, and its kit. */
-  readonly missions: Pick<MissionService, 'access' | 'stateOf' | 'stateAfterRefusal' | 'kitOf'>;
+  /** Who may read a mission, its state now, its kit, the missions it prepared. */
+  readonly missions: Pick<MissionService, TeamReads>;
   readonly clock: Clock;
   readonly logger: Logger;
   /** Tests inject a deterministic minter; production stores the SHA-256 digest. */
@@ -115,19 +115,19 @@ export interface MissionTeam {
   readonly tokens: readonly TeamTokenView[];
   /** The reader's own working token, if they have one. */
   readonly my_token: TeamTokenView | null;
-  /**
-   * Whether tokens can be generated or created now: the mission serves calls.
-   * (Revoking a token and removing a member stay possible on any mission.)
-   */
+  /** Tokens can be made now: the mission serves calls (revoking one, removing a member: always). */
   readonly issuable: boolean;
   /**
    * Active users the creator may add: everyone who signed in at least once and
    * is not on the mission yet. Empty for a member: only the creator adds.
    */
   readonly candidates: readonly { readonly id: string; readonly email: string }[];
+  /** Missions it prepared not revoked yet, that "Stop this mission" offers; 0 for a member. */
+  readonly prepared_active: number;
 }
 
 type NotFound = { readonly ok: false; readonly reason: 'not-found' };
+type TeamReads = 'access' | 'stateOf' | 'stateAfterRefusal' | 'kitOf' | 'preparedOpen';
 /** The expiry given to a new key is not a date, or not after now (`parseKeyExpiry`). */
 type InvalidExpiry = {
   readonly ok: false;
@@ -267,6 +267,7 @@ export class MissionTeamService {
               .map((u) => ({ id: u.id, email: u.email }))
               .sort((a, b) => a.email.localeCompare(b.email))
           : [],
+      prepared_active: (await this.deps.missions.preparedOpen(user, mission.id)).length,
     };
   }
 

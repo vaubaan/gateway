@@ -45,6 +45,7 @@ export type {
   IssueResult,
   LimitReachedResult,
   RotateResult,
+  RevokeOptions,
   RevokeResult,
   OrphanedOnAccount,
   MissionOnAccount,
@@ -70,6 +71,7 @@ import type {
   IssueOptions,
   IssueResult,
   RotateResult,
+  RevokeOptions,
   RevokeResult,
   OrphanedOnAccount,
   MissionOnAccount,
@@ -214,8 +216,13 @@ export class MissionService {
   }
 
   /** The mission refuses everything from now on; every token of every holder is revoked. */
-  revoke(user: Subject, missionId: string, options: IssueOptions = {}): Promise<RevokeResult> {
+  revoke(user: Subject, missionId: string, options: RevokeOptions = {}): Promise<RevokeResult> {
     return this.#closing.revoke(user, missionId, options);
+  }
+
+  /** The missions `missionId` prepared that `user` may stop with it, not revoked yet. */
+  preparedOpen(user: Subject, missionId: string): Promise<readonly MissionRecord[]> {
+    return this.#closing.preparedOpen(user, missionId);
   }
 
   // ───────────────────────────────────────────────────────────────────────────

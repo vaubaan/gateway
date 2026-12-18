@@ -33,6 +33,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   sibling platform mission, another mission's, as `vaubaan__rotate_mission_token` already did.
   An edit never sets a prepared mission's end past the calling mission's
   (`outlives-calling-mission`, as at issuance).
+- **Stopping a mission may stop what it prepared.** "Stop this mission" on the page of a mission
+  that prepared missions offers to stop them too, naming how many are not stopped yet; each one
+  stopped this way leaves its own `mission-revoked` entry naming the mission it was stopped
+  with (`revoked_with`). `POST /api/missions/<id>/revoke` takes `{ "prepared": true }`.
 - **A label holds one resource type.** On an account with two (Brevo's domains and lists,
   Resend's domains and segments, a GitHub organisation's secrets and variables, Outlook's
   mailboxes and calendars), a label is saved only with its type, and a rule catches only

@@ -216,6 +216,7 @@ describe('closing an orphaned mission', () => {
       expect(closed.status).toBe(200);
       expect(await closed.json()).toEqual({
         mission: { id: mission.mission.id, status: 'revoked' },
+        prepared_revoked: [],
       });
 
       await shareToBob();

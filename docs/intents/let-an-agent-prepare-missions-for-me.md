@@ -72,8 +72,9 @@ acceptance:
 
 ### Revoke the missions a revoked mission prepared
 
-status: proposed
+status: implemented
 requires: mission
+anchors: apps/gateway/src/server/missions/mission-closing.ts, apps/gateway/src/server/missions/handlers.ts, apps/gateway/src/server/missions/team-service.ts, apps/gateway/src/app/(app)/missions/[id]/mission-actions.tsx, apps/gateway/tests/integration/vaubaan/acts-characterization.test.ts, apps/gateway/tests/integration/missions/team.test.ts
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-bis-management-surface-the-vaubaan-plugin
 acceptance:
 

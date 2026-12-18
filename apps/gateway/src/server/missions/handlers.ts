@@ -150,9 +150,26 @@ export function createMissionHandlers(deps: MissionHandlerDeps): MissionHandlers
     async revoke(request, missionId) {
       const principal = await userOf(request);
       if (principal instanceof Response) return principal;
-      const result = await deps.service.revoke(principal.user, missionId);
+      // No body, or no `prepared`: the mission alone. `{ "prepared": true }`: and what it prepared.
+      const raw = await bodyOf(request);
+      const prepared =
+        raw === undefined
+          ? false
+          : typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+            ? ((raw as { prepared?: unknown }).prepared ?? false)
+            : null;
+      if (typeof prepared !== 'boolean') {
+        return json(400, {
+          error: 'invalid-revoke',
+          message: 'The body is empty, or { "prepared": true | false }.',
+        });
+      }
+      const result = await deps.service.revoke(principal.user, missionId, { prepared });
       if (!result.ok) return json(404, NOT_FOUND);
-      return json(200, { mission: { id: result.mission.id, status: result.mission.status } });
+      return json(200, {
+        mission: { id: result.mission.id, status: result.mission.status },
+        prepared_revoked: result.preparedRevoked,
+      });
     },
 
     async edit(request, missionId) {

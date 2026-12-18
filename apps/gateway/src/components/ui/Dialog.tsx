@@ -340,10 +340,13 @@ export function DangerConfirm({
   error = null,
   onCancel,
   onConfirm,
+  children,
 }: {
   title: string;
   /** What is lost, and what stops. */
   body: React.ReactNode;
+  /** A choice that goes with the act (what else it stops), above the phrase. */
+  children?: React.ReactNode;
   /** What the person types, exactly. */
   phrase: string;
   confirmLabel?: string;
@@ -373,6 +376,7 @@ export function DangerConfirm({
         </>
       }
     >
+      {children}
       <label className="mb-1.5 block text-muted-foreground" htmlFor={inputId}>
         Type <code>{phrase}</code> to confirm:
       </label>

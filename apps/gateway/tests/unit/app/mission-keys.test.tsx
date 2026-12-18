@@ -70,6 +70,7 @@ const TEAM: MissionTeam = {
   my_token: null,
   issuable: true,
   candidates: [],
+  prepared_active: 0,
 };
 
 const html = renderToStaticMarkup(

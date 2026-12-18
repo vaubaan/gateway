@@ -197,6 +197,42 @@ describe('vaubaan plugin — acts on missions the calling mission did not prepar
     expect(edited.isError).toBe(false);
   });
 
+  it('stopping a platform mission with what it prepared stops those too, each entry naming it', async () => {
+    const child = await issue(first, draftOn(github, ['code']));
+    const other = await issue(first, draftOn(github, ['code']));
+    const bySecond = await issue(second, draftOn(github, ['code']));
+    // One already stopped is neither counted nor stopped again.
+    await rig.root.missions.service.revoke(rig.seeded.ada, other.mission.mission_id);
+    const team = await rig.root.missions.team.team(rig.seeded.ada, first.missionId);
+    expect(team?.prepared_active).toBe(1);
+
+    const revoked = await rig.root.missions.service.revoke(rig.seeded.ada, first.missionId, {
+      prepared: true,
+    });
+    expect(revoked).toMatchObject({ ok: true, preparedRevoked: [child.mission.mission_id] });
+    expect(await executionSays(first.token)).toBe('mission-inactive');
+    expect(await executionSays(child.token.secret)).toBe('mission-inactive');
+    // What the sibling prepared, and the sibling, keep serving.
+    expect(await executionSays(bySecond.token.secret)).toBe('ok');
+    expect(await executionSays(second.token)).toBe('ok');
+
+    const entries = await rig.adminEntries('mission-revoked');
+    expect(entries.find((e) => e.object.id === child.mission.mission_id)?.after).toMatchObject({
+      status: 'revoked',
+      revoked_with: first.missionId,
+    });
+    expect(entries.find((e) => e.object.id === first.missionId)?.after).not.toHaveProperty(
+      'revoked_with',
+    );
+  });
+
+  it('a member reads no prepared missions to stop: only the creator stops a mission', async () => {
+    await issue(first, draftOn(github, ['code']));
+    expect(await rig.root.missions.service.preparedOpen(rig.seeded.bob, first.missionId)).toEqual(
+      [],
+    );
+  });
+
   it('revoking a platform mission leaves the missions it prepared active, their keys serving', async () => {
     const child = await issue(first, draftOn(github, ['code']));
     const revoked = await rig.root.missions.service.revoke(rig.seeded.ada, first.missionId);

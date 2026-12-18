@@ -189,7 +189,10 @@ describe('missions: HTTP handlers', () => {
       issued.mission.id,
     );
     expect(revoked.status).toBe(200);
-    expect(await revoked.json()).toEqual({ mission: { id: issued.mission.id, status: 'revoked' } });
+    expect(await revoked.json()).toEqual({
+      mission: { id: issued.mission.id, status: 'revoked' },
+      prepared_revoked: [],
+    });
 
     const tooLate = await root.missions.handlers.rotate(
       post(path, await sessionHeaders(root, seeded.ada)),

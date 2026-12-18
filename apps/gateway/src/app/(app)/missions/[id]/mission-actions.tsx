@@ -17,7 +17,8 @@
  *   a key's own expiry   chosen when a machine key is created and when a key is
  *                        replaced (`KeyExpiryField`); empty: the key never expires
  *   revoke a key, remove a teammate, leave the mission, stop the mission
- *                        cannot be undone: the person types a phrase
+ *                        cannot be undone: the person types a phrase; stopping a
+ *                        mission that prepared missions offers to stop them too
  *
  * A page offers an act only when the server would take it (the team view and
  * the mission detail say so); the server refuses the rest anyway.
@@ -27,6 +28,7 @@ import { createContext, useCallback, useContext, useMemo, useState } from 'react
 
 import {
   Button,
+  Checkbox,
   ConfirmDialog,
   DangerConfirm,
   Dialog,
@@ -109,6 +111,8 @@ export function MissionActsProvider({
   const [keyName, setKeyName] = useState('');
   /** The new key's own expiry, `datetime-local` in the reader's time; empty: never. */
   const [keyExpiry, setKeyExpiry] = useState('');
+  /** "Stop this mission" stops the missions it prepared too. */
+  const [stopPrepared, setStopPrepared] = useState(false);
 
   const { mission } = team;
   const base = `/api/missions/${encodeURIComponent(mission.id)}`;
@@ -126,6 +130,7 @@ export function MissionActsProvider({
     setAct(null);
     setError(null);
     setKeyExpiry('');
+    setStopPrepared(false);
   }
 
   /** The body of a key generated or replaced: its expiry, when one was chosen. */
@@ -227,9 +232,15 @@ export function MissionActsProvider({
   }
 
   async function stop() {
-    if ((await post('/revoke')) === null) return;
+    const withPrepared = stopPrepared && team.prepared_active > 0;
+    if ((await post('/revoke', withPrepared ? { prepared: true } : undefined)) === null) return;
     close();
-    toast({ title: 'The mission was stopped', description: 'Every key of it is refused now.' });
+    toast({
+      title: 'The mission was stopped',
+      description: withPrepared
+        ? `Every key of it, and of the ${missionsCount(team.prepared_active)} it prepared, is refused now.`
+        : 'Every key of it is refused now.',
+    });
     router.refresh();
   }
 
@@ -510,7 +521,20 @@ export function MissionActsProvider({
           error={error}
           onCancel={close}
           onConfirm={() => void stop()}
-        />
+        >
+          {team.prepared_active > 0 && (
+            <Checkbox
+              checked={stopPrepared}
+              onChange={(event) => setStopPrepared(event.target.checked)}
+              disabled={busy}
+              data-testid="stop-prepared"
+            >
+              Also stop the {missionsCount(team.prepared_active)} this mission prepared that{' '}
+              {team.prepared_active === 1 ? 'is' : 'are'} not stopped yet. Left unticked, they keep
+              working.
+            </Checkbox>
+          )}
+        </DangerConfirm>
       )}
 
       {revealed && (
@@ -558,6 +582,11 @@ function KeyExpiryField({
       />
     </Field>
   );
+}
+
+/** "1 mission", "3 missions". */
+function missionsCount(count: number): string {
+  return count === 1 ? '1 mission' : `${count} missions`;
 }
 
 /** "Carol’s key", "the machine key CI runner". */
