@@ -23,18 +23,12 @@
  * Rights left out of an edit are kept, following their label through a rename.
  */
 import {
-  readsLabelsOnPath,
   serviceIconOf,
   type PathsDeclaration,
   type PluginRegistry,
   type ServiceIcon,
 } from '@vaubaan/plugin-sdk';
 
-import { hasQualifiedEntries } from '@vaubaan/policy-engine';
-
-import { catalogOfAccount } from '../../lib/authority/catalog-authority';
-import { enumerateCatalog } from '../../lib/missions/catalog-view';
-import { macroActionsOf } from '../../lib/missions/macro-actions';
 import { suggestedName } from '../../lib/labels/catch-all-name';
 import { resourceNounOf } from '../../lib/services/resource-noun';
 import { openedAt, type SortingCatalogView } from '../../lib/labels/rights';
@@ -43,7 +37,6 @@ import type { TrustLevel } from '../../lib/missions/macro-actions';
 export type { SortingCatalogView };
 
 import {
-  newLabelKey,
   sortingPreview,
   unsortedCounts,
   type PreviewResource,
@@ -65,6 +58,16 @@ import {
   offeredFieldNames,
   presetsOf,
 } from './sorting-declared';
+import {
+  auditedSorting,
+  DraftError,
+  draftRules,
+  keptRights,
+  labelNames,
+  namedRights,
+  sortingCatalogOf,
+  writtenLevel,
+} from './sorting-drafts';
 import type { Store } from '../store';
 import {
   LabelHeldError,
@@ -79,21 +82,37 @@ import type {
   SortingInput,
 } from '../store/repositories/account-sorting';
 import type { AccountRecord } from '../store/types';
-import type { Actor } from './service';
 import type { AuditWriter } from '@vaubaan/gateway-core';
-import { levelOfLabel, levelScopeOf, rootWordOf } from './level-scope';
+import { levelOfLabel, rootWordOf } from './level-scope';
 import { toIso, type Clock } from '../store/clock';
 import { fieldsOfResource, rulesOf, singleResourceOf } from './label-placement';
 import { heldResourceIds, releasedByHand } from './resource-holds';
 import type { HoldState } from '../store/repositories/resource-holds';
 
+/** Who edits an account's sorting: a user, by id (`Actor` and `Subject` both are). */
+export interface SortingActor {
+  readonly user: { readonly id: string };
+}
+
+/**
+ * An edit checked and ready to write (`AccountSortingService.prepare`): `run` writes it,
+ * synchronously, inside the caller's transaction when there is one (a request's decision), and
+ * throws when the store refuses it (another user saved since, a label missions pick deleted, a
+ * right outside the catalog: `refusalOf` reads which); `finish`, once that write committed,
+ * releases the holds it placed by hand and writes the audit entry.
+ */
+export interface PreparedSortingWrite {
+  run(): AccountSorting;
+  finish(after: AccountSorting): Promise<void>;
+}
+
 export interface SortingServiceDeps {
   readonly store: Pick<Store, 'accounts' | 'accountSorting' | 'labels' | 'resourceHolds'>;
   readonly registry: PluginRegistry;
   /** The account when the actor is one of its active users (`AccountBells.isUser`), else `null`. */
-  readonly owned: (actor: Actor, accountId: string) => Promise<AccountRecord | null>;
+  readonly owned: (actor: SortingActor, accountId: string) => Promise<AccountRecord | null>;
   /** Whether the person answers the account's requests (a held resource's yes or no). */
-  readonly answers: (actor: Actor, account: AccountRecord) => Promise<boolean>;
+  readonly answers: (actor: SortingActor, account: AccountRecord) => Promise<boolean>;
   readonly audit: AuditWriter;
   readonly clock: Clock;
   /** The instance's own resources: in no label, never moved by an edit. */
@@ -269,12 +288,10 @@ export type SortingResult<T> = { readonly ok: true; readonly value: T } | Sortin
 
 const STALE = "Another user changed this account's labels since this preview: preview again.";
 
-class DraftError extends Error {}
-
 export class AccountSortingService {
   constructor(private readonly deps: SortingServiceDeps) {}
 
-  async view(actor: Actor, accountId: string): Promise<SortingResult<SortingView>> {
+  async view(actor: SortingActor, accountId: string): Promise<SortingResult<SortingView>> {
     const account = await this.deps.owned(actor, accountId);
     if (!account) return { ok: false, reason: 'not-found' };
     const sorting = this.deps.store.accountSorting.sortingOf(account.id);
@@ -372,7 +389,7 @@ export class AccountSortingService {
    * Audited as any edit of the sorting, the label and level named.
    */
   async openLabel(
-    actor: Actor,
+    actor: SortingActor,
     accountId: string,
     label: string,
     level: TrustLevel,
@@ -453,22 +470,11 @@ export class AccountSortingService {
 
   /** The account's catalog as the rights editor reads it; empty when its plugin is not loaded. */
   private catalogOf(account: AccountRecord): SortingCatalogView {
-    const plugin = this.deps.registry.get(account.service)?.plugin;
-    if (!plugin) return { risks: [], macro_actions: [], label_on_call: false, level_scope: null };
-    const catalog = hasQualifiedEntries(plugin.catalog)
-      ? catalogOfAccount(plugin.catalog, this.deps.store.labels.labelsOf(account.id))
-      : plugin.catalog;
-    const risks = enumerateCatalog(catalog);
-    return {
-      risks,
-      macro_actions: macroActionsOf(catalog),
-      label_on_call: readsLabelsOnPath(plugin.paths),
-      level_scope: levelScopeOf(plugin, risks),
-    };
+    return sortingCatalogOf(this.deps.registry, this.deps.store.labels, account);
   }
 
   async preview(
-    actor: Actor,
+    actor: SortingActor,
     accountId: string,
     draft: SortingDraft,
   ): Promise<SortingResult<SortingPreviewView>> {
@@ -515,7 +521,7 @@ export class AccountSortingService {
   }
 
   async save(
-    actor: Actor,
+    actor: SortingActor,
     accountId: string,
     draft: SortingDraft,
   ): Promise<SortingResult<SortingView>> {
@@ -525,16 +531,68 @@ export class AccountSortingService {
   }
 
   /**
-   * An edit written for a user already checked: no `await` before `replaceSorting`, whose
-   * transaction refuses a revision another user saved over. `opened`: the label and level of
-   * `openLabel`, named in the audit.
+   * An edit for `actor`, checked and ready to write (`PreparedSortingWrite`): refused, nothing
+   * written, for someone who is not a user of the account or a draft the sorting cannot take.
+   */
+  async prepare(
+    actor: SortingActor,
+    accountId: string,
+    draft: SortingDraft,
+  ): Promise<SortingResult<PreparedSortingWrite>> {
+    const account = await this.deps.owned(actor, accountId);
+    if (!account) return { ok: false, reason: 'not-found' };
+    return this.prepared(actor, account, draft);
+  }
+
+  /** The store's refusal of a prepared write (`PreparedSortingWrite.run`), or `null`. */
+  refusalOf(err: unknown): SortingRefusal | null {
+    if (err instanceof SortingStaleError) return { ok: false, reason: 'stale', message: STALE };
+    if (err instanceof LabelHeldError) {
+      return {
+        ok: false,
+        reason: 'held',
+        message: err.message,
+        labels: err.labels,
+        missions: err.missions,
+      };
+    }
+    if (err instanceof LabelWriteError || err instanceof UnknownRiskIdError) {
+      return { ok: false, reason: 'invalid', message: err.message };
+    }
+    return null;
+  }
+
+  /**
+   * An edit written for a user already checked: no `await` between the revision read and
+   * `replaceSorting`, whose transaction refuses a revision another user saved over. `opened`: the
+   * label and level of `openLabel`, named in the audit.
    */
   private async write(
-    actor: Actor,
+    actor: SortingActor,
     account: AccountRecord,
     draft: SortingDraft,
     opened?: { readonly label: string; readonly level: TrustLevel },
   ): Promise<SortingResult<SortingView>> {
+    const prepared = this.prepared(actor, account, draft, opened);
+    if (!prepared.ok) return prepared;
+    let after: AccountSorting;
+    try {
+      after = prepared.value.run();
+    } catch (err) {
+      const refusal = this.refusalOf(err);
+      if (refusal) return refusal;
+      throw err;
+    }
+    await prepared.value.finish(after);
+    return this.view(actor, account.id);
+  }
+
+  private prepared(
+    actor: SortingActor,
+    account: AccountRecord,
+    draft: SortingDraft,
+    opened?: { readonly label: string; readonly level: TrustLevel },
+  ): SortingResult<PreparedSortingWrite> {
     const before = this.deps.store.accountSorting.sortingOf(account.id);
     // Who picks each label now, read before the write (a deleted label's pickers go with it).
     const pickersBefore = this.missionsByLabel(before.labels.map((l) => l.id));
@@ -561,25 +619,24 @@ export class AccountSortingService {
       revision: draft.revision,
       ...(draft.confirm === true ? { confirmedBy: actor.user.id } : {}),
     };
-    let after: AccountSorting;
-    try {
-      after = this.deps.store.accountSorting.replaceSorting(account.id, input);
-    } catch (err) {
-      if (err instanceof SortingStaleError) return { ok: false, reason: 'stale', message: STALE };
-      if (err instanceof LabelHeldError) {
-        return {
-          ok: false,
-          reason: 'held',
-          message: err.message,
-          labels: err.labels,
-          missions: err.missions,
-        };
-      }
-      if (err instanceof LabelWriteError || err instanceof UnknownRiskIdError) {
-        return { ok: false, reason: 'invalid', message: err.message };
-      }
-      throw err;
-    }
+    return {
+      ok: true,
+      value: {
+        run: () => this.deps.store.accountSorting.replaceSorting(account.id, input),
+        finish: (after) => this.finished(actor, account, before, after, pickersBefore, opened),
+      },
+    };
+  }
+
+  /** After a write committed: the holds it placed by hand released, and its audit entry. */
+  private async finished(
+    actor: SortingActor,
+    account: AccountRecord,
+    before: AccountSorting,
+    after: AccountSorting,
+    pickersBefore: ReadonlyMap<string, readonly MissionRef[]>,
+    opened?: { readonly label: string; readonly level: TrustLevel },
+  ): Promise<void> {
     // A held resource a user put in a label by hand is held no more (`releasedByHand`).
     const released = releasedByHand(
       this.pathsOf(account),
@@ -605,7 +662,6 @@ export class AccountSortingService {
         ...(opened ? { opened } : {}),
       },
     });
-    return this.view(actor, account.id);
   }
 
   private pathsOf(account: AccountRecord): PathsDeclaration | null {
@@ -660,109 +716,4 @@ export class AccountSortingService {
     }
     return byLabel;
   }
-}
-
-/**
- * The type an owner's label is written with: the one the draft names on a plugin granting two
- * levels (`draftLevelIssue` checked it), the grant's one level on a plugin granting one; `null`
- * only when the plugin is not loaded (the next start writes it).
- */
-function writtenLevel(
-  paths: Pick<PathsDeclaration, 'grant'> | null | undefined,
-  drafted: string | null,
-): string {
-  const grant = paths?.grant ?? [];
-  const level = grant.length > 1 ? drafted : (grant[0] ?? null);
-  // draftLevelIssue refused the draft before: a label always gets its type.
-  if (level === null) throw new Error('a label is saved without its type');
-  return level;
-}
-
-function labelNames(sorting: AccountSorting): Map<string, string> {
-  return new Map(sorting.labels.map((l) => [l.id, l.name]));
-}
-
-function namedRights(sorting: AccountSorting): SortingDraftRight[] {
-  const nameOf = labelNames(sorting);
-  return sorting.rights.flatMap(({ labelId, ...right }) => {
-    const label = nameOf.get(labelId);
-    return label === undefined ? [] : [{ ...right, label }];
-  });
-}
-
-/** The rights of the sorting now, under each label's name in the draft; a deleted label's go. */
-function keptRights(sorting: AccountSorting, draft: SortingDraft): SortingDraftRight[] {
-  const nameOf = new Map<string, string>(
-    sorting.labels.filter((l) => l.builtin !== null).map((l) => [l.id, l.name]),
-  );
-  for (const label of draft.labels) {
-    const id =
-      label.id ?? sorting.labels.find((l) => l.builtin === null && l.name === label.name)?.id;
-    if (id !== undefined) nameOf.set(id, label.name);
-  }
-  return sorting.rights.flatMap(({ labelId, ...right }) => {
-    const label = nameOf.get(labelId);
-    return label === undefined ? [] : [{ ...right, label }];
-  });
-}
-
-/**
- * The draft's rules over label keys, and each draft label's key: its id when it has one or
- * keeps a name, `new:<name>` otherwise. Refuses a rule naming no label of the draft, a field
- * the plugin does not declare, an id that is not one of the account's user labels.
- */
-function draftRules(
-  sorting: AccountSorting,
-  draft: SortingDraft,
-  fields: ReadonlySet<string>,
-): { rules: PreviewRules; keyOf: Map<string, string> } {
-  const userIds = new Set(sorting.labels.filter((l) => l.builtin === null).map((l) => l.id));
-  const keyOf = new Map<string, string>();
-  for (const label of sorting.labels) if (label.builtin !== null) keyOf.set(label.name, label.id);
-  const claimed = new Set(draft.labels.flatMap((l) => (l.id === undefined ? [] : [l.id])));
-  for (const label of draft.labels) {
-    if (label.id !== undefined && !userIds.has(label.id)) {
-      throw new DraftError(`${label.id} is not a label of this account`);
-    }
-    const byName = sorting.labels.find(
-      (l) => l.builtin === null && l.name === label.name && !claimed.has(l.id),
-    );
-    keyOf.set(label.name, label.id ?? byName?.id ?? newLabelKey(label.name));
-  }
-  const levelOfName = new Map(draft.labels.map((l) => [l.name, l.level ?? null]));
-  const rules = draft.rules.map((rule) => {
-    for (const c of rule.conditions) {
-      if (!fields.has(c.field)) throw new DraftError(`a condition cannot test "${c.field}" here`);
-    }
-    if (rule.label !== null && !keyOf.has(rule.label)) {
-      throw new DraftError(`no label is named ${rule.label}`);
-    }
-    const level =
-      rule.label === null ? (rule.level ?? null) : (levelOfName.get(rule.label) ?? null);
-    return {
-      labelId: rule.label === null ? null : (keyOf.get(rule.label) as string),
-      operator: rule.operator,
-      future: rule.future,
-      conditions: rule.conditions,
-      ...(level === null ? {} : { level }),
-    };
-  });
-  return { rules, keyOf };
-}
-
-/** The sorting as the audit keeps it: labels by name, rules in order, rights by label name. */
-function auditedSorting(sorting: AccountSorting) {
-  const nameOf = labelNames(sorting);
-  return {
-    labels: sorting.labels
-      .filter((l) => l.builtin === null)
-      .map((l) => ({ id: l.id, name: l.name })),
-    rules: sorting.rules.map((r) => ({
-      label: r.labelId === null ? null : (nameOf.get(r.labelId) ?? null),
-      operator: r.operator,
-      future: r.future,
-      conditions: r.conditions,
-    })),
-    rights: namedRights(sorting),
-  };
 }

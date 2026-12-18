@@ -25,6 +25,9 @@ export {
   AuthError,
   LABEL_USERS_GRANT,
   REACHER_MAY_ADD,
+  requestCappedSentence,
+  requestRaisedSentence,
+  unsortedSentence,
   isRefusal,
   isUnavailableAccountStatus,
   REFUSAL_RPC_CODE,
@@ -36,8 +39,10 @@ export { durationWords, usualAnswerSentence, type UsualAnswerView } from './usua
 export type {
   AuthFailureReason,
   CallDeclinedRefusal,
+  RaisedRequestFields,
   ReachedResourceView,
   Refusal,
+  ResourceNotInMissionRefusal,
   ToolUnavailableRefusal,
 } from './errors.ts';
 export {

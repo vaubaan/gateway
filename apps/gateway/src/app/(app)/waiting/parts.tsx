@@ -108,19 +108,30 @@ function actionsAskedOf(request: WaitingItem['request']): string {
 
 /**
  * The head of a request that asks for a lasting change: "Label requested: “scratch”" (the
- * label by its name), "Action requested: “Set up” on Stripe · acct_1Q2y/live" (then the
- * resource the refused call named), "Sorting requested: …".
+ * label by its name), "Action requested: “Set up” on Stripe in “live” · acct_1Q2y/live" (the
+ * label it is asked for, then the resource the refused call named), "Sorting requested:
+ * scratch in Unsorted".
  */
 function AskedHeadline({ request }: { request: WaitingItem['request'] }) {
   if (request.sort === 'add-label') {
     const name = request.label?.name;
     return name ? `Label requested: “${name}”` : 'Label requested: a label since deleted';
   }
-  if (request.sort === 'sort-resource') return 'Sorting requested: a resource in Unsorted';
+  if (request.sort === 'sort-resource') {
+    const name = request.resource?.name;
+    return (
+      <span data-testid="sort-headline">
+        Sorting requested:{' '}
+        {name ? <span className={RESOURCE}>{breakable(name)}</span> : 'a resource'} in Unsorted
+      </span>
+    );
+  }
   const resource = request.call?.resource;
+  const label = request.label?.name;
   return (
     <span data-testid="action-headline">
       Action requested: {actionsAskedOf(request)}
+      {label && <> in “{label}”</>}
       {resource && (
         <>
           {' '}

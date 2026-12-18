@@ -6,7 +6,12 @@
  * it keep it; a new one has a local key until saved. Each label's rights are part of the draft
  * (`@/lib/labels/rights`), keyed like the label (the built-in ones by their stored name).
  */
-import type { RuleCondition, RuleFuture, RuleOperator } from '@/lib/labels/sorting';
+import {
+  exactConditionOf,
+  type RuleCondition,
+  type RuleFuture,
+  type RuleOperator,
+} from '@/lib/labels/sorting';
 import type { SortingPresetView, SortingView } from '@/server/accounts/sorting-service';
 
 import type { DraftRight } from '@/lib/labels/rights';
@@ -178,9 +183,7 @@ export function withResourcePlaced(
   label: string | null,
   key: string,
 ): Draft {
-  const condition: RuleCondition = resource.name.includes('*')
-    ? { field: 'identifier', glob: resource.ref, negated: false }
-    : { field: 'name', glob: resource.name, negated: false };
+  const condition = exactConditionOf(resource);
   const rule: DraftRule = { key, label, operator: 'or', future: 'auto', conditions: [condition] };
   return { ...draft, rules: [rule, ...draft.rules] };
 }

@@ -2,7 +2,8 @@
  * The page of "add this label" (spec §3.3 bis, §3.4): the label it would add and what that
  * means, what the agent says when it gave a reason, the refused call in clear while the request
  * is open, and a user's two answers. The pieces every request page shares come from
- * `request-parts.tsx`. Below it, the page of a sort this gateway does not answer yet.
+ * `request-parts.tsx`; the agent's reason and the two answers are shared with the pages of
+ * "grant this action" and "sort this resource" (`sorting-views.tsx`).
  */
 import type { ReactNode } from 'react';
 import Link from 'next/link';
@@ -18,7 +19,7 @@ import {
   type ArgItem,
 } from '@/components/ui';
 import { ANSWERS, REQUEST_WORDS, ROUTES } from '@/lib/vocabulary';
-import type { LabelView, UnansweredSortView } from '@/server/requests';
+import type { LabelView } from '@/server/requests';
 
 import styles from './waiting.styles';
 
@@ -82,43 +83,8 @@ export function LabelBody({
   );
 }
 
-/**
- * The page of a request whose answer this gateway does not serve yet ("grant this action",
- * "sort this resource"): what it asked and how it ended; nothing to answer.
- */
-export function UnansweredSortBody({
-  view,
-  asking,
-  state,
-}: {
-  view: UnansweredSortView;
-  asking: ReactNode;
-  state: ReactNode;
-}) {
-  const what =
-    view.sort === 'grant-action' ? 'asked for one more action on' : 'asked to sort a resource on';
-  return (
-    <article className={styles.request} data-testid="request-view" data-kind={view.sort}>
-      <RequestStatement
-        verb={
-          <>
-            {asking} {what}{' '}
-            <Link href={`${ROUTES.missions}/${view.mission.id}`}>{view.mission.name}</Link>
-          </>
-        }
-        status={state}
-      >
-        <span data-testid="sort-asked">
-          {view.request.risks.map((risk) => risk.label).join(', ') || 'A resource'}
-        </span>
-      </RequestStatement>
-      <AgentSays reason={view.reason} />
-    </article>
-  );
-}
-
 /** The agent's reason, its own text, when it gave one. */
-function AgentSays({ reason }: { reason: string | null }) {
+export function AgentSays({ reason }: { reason: string | null }) {
   if (reason === null) return null;
   return (
     <>
@@ -129,7 +95,7 @@ function AgentSays({ reason }: { reason: string | null }) {
 }
 
 /** A user's two answers: the yes says what it does. */
-function YesOrNo({ requestId, yes }: { requestId: string; yes: string }) {
+export function YesOrNo({ requestId, yes }: { requestId: string; yes: string }) {
   return (
     <DecideBar>
       <form method="post" action={`/api/requests/${requestId}/decide`} data-testid="action-grant">

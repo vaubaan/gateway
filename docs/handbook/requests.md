@@ -15,6 +15,8 @@ tracks:
   - apps/gateway/src/server/budget/consistency.ts
   - apps/gateway/src/server/budget/mission-log-service.ts
   - apps/gateway/src/server/execution/label-ask.ts
+  - apps/gateway/src/server/execution/grant-ask.ts
+  - apps/gateway/src/server/accounts/sorting-requests.ts
   - apps/gateway/src/server/notifications/dispatch.ts
   - apps/gateway/src/app/(app)/waiting/
 last_reviewed: 2026-12-18
@@ -38,7 +40,8 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
 - [`apply-claim.ts`](../../apps/gateway/src/server/requests/apply-claim.ts), [`apply-approval.ts`](../../apps/gateway/src/server/requests/apply-approval.ts) — each answer applied inside the store's transaction.
 - [`request-raise.ts`](../../apps/gateway/src/server/store/repositories/request-raise.ts) — `raiseRequestSync`, the one way a refusal opens a request; [`requests.ts`](../../apps/gateway/src/server/store/repositories/requests.ts) — the insert and the decision transactions; [`label-requests.ts`](../../apps/gateway/src/server/store/repositories/label-requests.ts) — the yes to `add-label`.
 - [`claim.ts`](../../apps/gateway/src/server/requests/claim.ts), [`approval.ts`](../../apps/gateway/src/server/requests/approval.ts) — options and checks of each sort.
-- [`label-ask.ts`](../../apps/gateway/src/server/execution/label-ask.ts) — raises `add-label` on a `resource-not-in-mission` refusal.
+- [`label-ask.ts`](../../apps/gateway/src/server/execution/label-ask.ts) — raises `add-label` or `sort-resource` on a `resource-not-in-mission` refusal; [`grant-ask.ts`](../../apps/gateway/src/server/execution/grant-ask.ts) — raises `grant-action` on a `risk-not-accepted` one.
+- [`sorting-decision.ts`](../../apps/gateway/src/server/requests/sorting-decision.ts) — the answers to `grant-action` and `sort-resource`; the write itself is [`accounts/sorting-requests.ts`](../../apps/gateway/src/server/accounts/sorting-requests.ts) (facts of the page, the draft, through `AccountSortingService.prepare`).
 - [`bells.ts`](../../apps/gateway/src/server/authority/bells.ts) — who answers an account's requests (every active user) and whom they ring (`rungOf`: the users whose bell is lit; ADR [a-bell-per-account-and-user-rings-any-user-answers](../decisions/a-bell-per-account-and-user-rings-any-user-answers.md)).
 - [`request-tool.ts`](../../apps/gateway/src/server/execution/request-tool.ts), [`watch.ts`](../../apps/gateway/src/server/requests/watch.ts) — `vaubaan__request`, the agent's one request tool: reads a request's state, stores its reason, or waits for the answer (ADR [bounded-wait-for-a-decision](../decisions/bounded-wait-for-a-decision.md)).
 
@@ -47,7 +50,8 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
 - **One way in: `raiseRequestSync`**, inside the refusal's write transaction. The budget's
   `MissionLogService.recordCall` raises `reset-counter` and `approve-call` through
   `DecideContext.raiseRequest` ([budget-and-mission-logs](budget-and-mission-logs.md));
-  `withLabelAsk` raises `add-label` through `RequestsRepo.raise`. No tool opens a request.
+  `withLabelAsk` raises `add-label` and `sort-resource`, `withGrantAsk` raises `grant-action`,
+  both through `RequestsRepo.raise`. No tool opens a request.
   The open request of the same (mission, sort, subject) is reused (the subject: the line
   for `reset-counter`/`grant-action`, tool + fingerprint + lines for `approve-call`, the label
   for `add-label`, the resource for `sort-resource`). Past `DAILY_CAP` (10) requests of
@@ -99,10 +103,14 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
   answers it.
 - `effectiveState()` reads an overdue request as `expired`: no reader depends
   on the sweeper's punctuality.
-- Only a yes to `add-label` changes a mission (it adds the label); no resolution changes a
-  label, and an edit of the mission never answers a request. `grant-action` and
-  `sort-resource` have no answer in this gateway yet: `decide` returns `unsupported-sort`,
-  and their page only shows what was asked. A claim is answered by a reset of the claimed line's counter for
+- Only a yes to `add-label` changes a mission (it adds the label); a yes to `grant-action`
+  changes a label's rights, a yes to `sort-resource` the account's rules: both are a sorting
+  write of the user who answered (`AccountSortingService.prepare`, run **inside** the decide
+  transaction as a savepoint, then `finish` after commit: hold release and the
+  `account-sorting-changed` audit), so the first answer settles it and a sorting saved
+  meanwhile refuses the yes (`sorting-changed`), never half-writes it. Audit acts
+  `action-request-granted` / `sort-request-granted`. A no changes nothing. An edit of the
+  mission never answers a request. A claim is answered by a reset of the claimed line's counter for
   the current period, a new end of the mission, or a refusal; nothing gives back a
   chosen number of calls. A reset lowers counters without touching the audit and
   records the credits in its event: `countersAgreeWithAudit` checks
@@ -159,20 +167,26 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
   request; one is never widened beyond what the page showed.
 - Removing a permission from a mission closes its open claims and approval
   requests in the edit's transaction (`mission-changed`); other sorts stay open.
-- **A `risk-not-accepted` refusal raises nothing** (until step 4c raises `grant-action`): its
-  hint ends with `LABEL_USERS_GRANT` (gateway-core) when it names missing risks — a user of
-  the label's account grants the action to the label. No approval ever covers a missing risk:
-  an approval is bound to mission, tool and fingerprint, for any key of the mission.
+- **One more action** (spec §3.3 bis). `withGrantAsk` (`execution/grant-ask.ts`) wraps the
+  risk stage: on a deny naming missing risks (never on the instance's own resources) it raises
+  `grant-action` for **one** line, the first missing action of the first refused label
+  (`missing_by_set`, else the one holding; holding id == label id). The refusal carries
+  `request_id`, `request_url`, `label`; the pipeline then leaves `LABEL_USERS_GRANT` out
+  (kept for denies without a request: root not picked, uncovered call). A yes takes the
+  limit, period and ask the answering user sets (default: the plugin's default line), for
+  every mission holding the label (the page lists them). No approval ever covers a missing
+  risk: an approval is bound to mission, tool and fingerprint.
 - **One more label** (spec §3.3 bis). `withLabelAsk` (`execution/label-ask.ts`)
   wraps the resource stage: on `resource-not-in-mission` for a mission account it checks the
   instance's own resources **first** (no request, their own sentence), then reads the label
-  the cited resource is in through `resourcesByLabel`, as the engine does; "no label" gets the
-  "a user of the account sorts it" hint and no request; a resource a rule's choice holds in
-  no label (`AccountSorting.holds`) gets a sentence naming the rule and whether the
-  account's users were asked (`heldSentence`), and no request. Otherwise it raises
-  `add-label` (label, cited resource, sealed arguments) and the refusal carries `request_id`,
-  `request_url` and `label`; the account's lit bells ring only when it was opened, not
-  reused.
+  the cited resource is in through `resourcesByLabel`, as the engine does. In Unsorted (no rule
+  sorts it, or a rule's ask holds it) it raises `sort-resource` (no `label` field); in a user
+  label the mission does not pick, `add-label` (label, cited resource, sealed arguments) with
+  `label`. Both carry `request_id` and `request_url`; the account's lit bells ring only when
+  it was opened, not reused. A yes to `sort-resource` writes an exact rule (`exactConditionOf`)
+  at the top, for a label of the resource's type; the label may still not be the mission's:
+  the replay then raises `add-label`. A placement hold of that resource is released by the
+  rule (`releasedByHand`); the placement asks themselves still open at first sight.
 - A yes to a label request is never judged here: `decideLabelRequest` asks
   `MissionService.judgeLabelGrant`, which runs the creator's own edit judgement (`judgeEdit`
   under the creator's `issuanceContext`) on the mission plus that label. The store then writes
@@ -198,7 +212,9 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
 - **429 on `/r/…` for everybody** → `trusted_proxies` empty.
 - **`invalid-expiry` on a later date than shown** → another decision extended
   it meanwhile. **`invalid-amount`** → more than the current period consumed.
-- **A `resource-not-in-mission` refusal with `request_url: null`** → the mission raised its
+- **`sorting-changed` on a yes to `grant-action` / `sort-resource`** → someone saved the
+  account's rules between the page and the answer; reload.
+- **A `resource-not-in-mission` or `risk-not-accepted` refusal with `request_url: null`** → the mission raised its
   ten `sort-resource` / `add-label` / `grant-action` requests in the last 24 hours.
 - **Replay still `approval-required` after a grant** → other arguments or
   tool (refusal `fingerprint` vs `approvals.fingerprint`), approval expired

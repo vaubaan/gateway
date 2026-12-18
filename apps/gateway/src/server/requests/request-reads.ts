@@ -55,6 +55,8 @@ import {
   type ApprovalGateLine,
   type ApprovalView,
   type LabelView,
+  type GrantActionView,
+  type SortResourceView,
   type ViewResult,
 } from './request-shapes';
 import {
@@ -103,6 +105,7 @@ export class RequestReads {
           { id: request.missionId, name },
           now,
           await this.resourceOf(request),
+          await this.resourceName(request),
         ),
       );
     }
@@ -137,7 +140,13 @@ export class RequestReads {
       const budget = budgetMissionOf(mission);
       const { consumed } = await this.budget.usageOf(budget, now);
       items.push({
-        request: this.summaryOf(request, mission, now, await this.resourceOf(request)),
+        request: this.summaryOf(
+          request,
+          mission,
+          now,
+          await this.resourceOf(request),
+          await this.resourceName(request),
+        ),
         asker: await this.askerOf(request),
         budget: entriesOfRequest(budget, request).map((entry) => this.lineOf(entry, consumed)),
         // The period of the right the request is about: the mission's own never ends.
@@ -180,22 +189,18 @@ export class RequestReads {
     if (!owned) return { outcome: 'forbidden' };
     const { request, mission } = owned;
     const now = this.deps.clock.now();
-    const summary = this.summaryOf(request, mission, now, await this.resourceOf(request));
+    const summary = this.summaryOf(
+      request,
+      mission,
+      now,
+      await this.resourceOf(request),
+      await this.resourceName(request),
+    );
     if (request.sort === 'add-label') {
       return { outcome: 'ok', view: await this.labelView(request, mission, summary, now) };
     }
     if (request.sort === 'grant-action' || request.sort === 'sort-resource') {
-      const state = deriveMissionState(budgetMissionOf(mission), [], now);
-      return {
-        outcome: 'ok',
-        view: {
-          sort: request.sort,
-          request: summary,
-          mission: { id: mission.id, name: mission.name, state: state.kind, period_seconds: null },
-          asker: await this.askerOf(request),
-          reason: request.reason,
-        },
-      };
+      return { outcome: 'ok', view: await this.sortingView(request, mission, summary, now) };
     }
     if (request.sort === 'approve-call') {
       return { outcome: 'ok', view: await this.approvalView(request, mission, summary, now) };
@@ -232,6 +237,57 @@ export class RequestReads {
             ? claimOptions(situationOf(budget, state.kind, period, request, consumed, now))
             : [],
       },
+    };
+  }
+
+  /**
+   * The view of "grant this action" (the label, the action, the label's other missions) or of
+   * "sort this resource" (the resource, the labels of its type, where it is now), read off the
+   * account now (`SortingRequests`).
+   */
+  private async sortingView(
+    request: RequestRecord,
+    mission: MissionRecord,
+    summary: RequestSummary,
+    now: Date,
+  ): Promise<GrantActionView | SortResourceView> {
+    const state = deriveMissionState(budgetMissionOf(mission), [], now);
+    const account = request.accountId
+      ? await this.deps.store.accounts.getById(request.accountId)
+      : null;
+    const common = {
+      request: summary,
+      mission: { id: mission.id, name: mission.name, state: state.kind, period_seconds: null },
+      asker: await this.askerOf(request),
+      reason: request.reason,
+      account: { id: request.accountId ?? '', name: account?.displayName ?? '' },
+    };
+    const facts = this.deps.sortingRequests;
+    if (request.sort === 'grant-action') {
+      const riskId = request.riskId ?? '';
+      return {
+        sort: 'grant-action',
+        ...common,
+        action: { risk_id: riskId, label: this.labelOf(riskId) },
+        facts:
+          facts && request.accountId && request.labelId
+            ? await facts.grantFacts(request.accountId, request.labelId, riskId, mission.id)
+            : null,
+      };
+    }
+    const sorted =
+      facts && request.accountId && request.resourceId
+        ? await facts.sortFacts(request.accountId, request.resourceId)
+        : null;
+    const picked =
+      sorted?.placed && request.accountId
+        ? this.deps.store.accountSorting.pickedLabels(mission.id, request.accountId)
+        : [];
+    return {
+      sort: 'sort-resource',
+      ...common,
+      facts: sorted,
+      in_mission: sorted?.placed ? picked.includes(sorted.placed.id) : false,
     };
   }
 
@@ -397,7 +453,7 @@ export class RequestReads {
    */
   private async askerOf(request: RequestRecord): Promise<RequestAsker | null> {
     // A refusal outside the budget leaves no mission log event: its audit entry names the key.
-    if (request.sort === 'add-label' || request.sort === 'grant-action') {
+    if (request.sort !== 'reset-counter' && request.sort !== 'approve-call') {
       const audited = await this.refusedCallOf(request);
       if (!audited) return null;
       return {
@@ -482,6 +538,8 @@ export class RequestReads {
     now: Date,
     /** `resourceOf(request)`, on the reads that head a page with the call. */
     resource: string | null = null,
+    /** "Sort this resource": the resource's name, on the reads that look it up. */
+    resourceName: string | null = null,
   ): RequestSummary {
     return {
       id: request.id,
@@ -500,6 +558,10 @@ export class RequestReads {
       tool: request.tool,
       label:
         request.labelId === null ? null : { id: request.labelId, name: this.labelName(request) },
+      resource:
+        request.sort === 'sort-resource' && request.resourceId !== null
+          ? { id: request.resourceId, name: resourceName }
+          : null,
       reason: request.reason,
       call:
         request.sort !== 'reset-counter' && request.tool
@@ -512,13 +574,21 @@ export class RequestReads {
     };
   }
 
-  /** The name of the label a request asks for, as the account calls it now. */
+  /** The name of the label a request asks for, as the account calls it now (root: `root`). */
   private labelName(request: RequestRecord): string | null {
     if (request.labelId === null || request.accountId === null) return null;
     const label = this.deps.store.accountSorting
       .sortingOf(request.accountId)
       .labels.find((l) => l.id === request.labelId);
-    return label?.name ?? null;
+    if (!label) return null;
+    return label.builtin === 'root' ? 'root' : label.name;
+  }
+
+  /** The name of the resource a "sort this resource" is about, as the account lists it now. */
+  private async resourceName(request: RequestRecord): Promise<string | null> {
+    if (request.sort !== 'sort-resource' || !request.resourceId || !request.accountId) return null;
+    const listed = await this.deps.store.accounts.listResources(request.accountId);
+    return listed.find((r) => r.id === request.resourceId)?.displayName ?? null;
   }
 
   private lineOf(

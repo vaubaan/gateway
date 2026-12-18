@@ -23,6 +23,7 @@
  */
 
 import type { RefusalCode, Resource, RiskDecision, RiskId, Slice } from '@vaubaan/shared';
+import type { RaisedRequestFields } from './errors.ts';
 import {
   itemRefsOfSlice,
   qualifiedItemsOnSlice,
@@ -83,6 +84,11 @@ export type CallVerdict =
       hint: string;
       /** The missing risks per candidate set, when the call was judged against several. */
       missing_by_set?: readonly { holding_id: string; missing_risks: readonly RiskId[] }[];
+      /**
+       * The "grant this action" request the host raised for the refusal (spec §3.3 bis), its
+       * sentence already in `hint`. Absent: none was asked.
+       */
+      request?: RaisedRequestFields;
     } & HoldingsJudged)
   | { kind: 'classify-denied'; reason: string }
   | { kind: 'no-catalog'; service: string };

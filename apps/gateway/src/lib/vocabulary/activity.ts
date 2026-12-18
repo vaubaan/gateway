@@ -187,6 +187,8 @@ export const ACT_WORDS = {
   'account-bell-set': 'switched a bell of an account',
   'label-request-granted': 'added a label to a mission, as its agent asked',
   'account-request-granted': 'added an account to a mission, as its agent asked',
+  'action-request-granted': 'gave a label an action, as an agent asked',
+  'sort-request-granted': 'sorted a resource into a label, as an agent asked',
   'account-renamed': 'renamed an account',
   'share-created': 'gave access',
   'share-revoked': 'removed an access',

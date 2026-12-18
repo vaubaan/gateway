@@ -76,6 +76,7 @@ function summary(overrides: Partial<RequestSummary> = {}): RequestSummary {
     id: 'req-approval',
     sort: 'approve-call',
     label: null,
+    resource: null,
     reason: null,
     state: 'open',
     risk_id: MERGE,

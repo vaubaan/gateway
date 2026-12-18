@@ -1,20 +1,29 @@
 /**
- * One more label (spec §3.3 bis, §3.4): a call refused `resource-not-in-mission` because the
- * resource it cites is, right now, in a label of the account the mission does not hold raises
- * an "add this label" request, whose URL the refusal carries. The request goes to the users of
- * that account; a yes adds the label to the mission. An open one for the same label is reused;
- * past the daily cap none is raised and the refusal says so.
+ * The resource of a call outside the mission (spec §3.3 bis, §3.4): a call refused
+ * `resource-not-in-mission` raises one of two requests, by where the cited resource is now.
  *
- * Wraps the resource stage: the stage decides, this raises the request. Nothing can be asked
- * for a resource in "no label" (no rule of the account places it), for one of the instance's
- * own resources (in no label, `resourcesByLabel`), for a stale one, for one a rule's choice
- * holds in no label (its sentence names the rule and whether a user of the account was asked), nor for the built-in
- * labels (root holds no resource).
+ *   in Unsorted          no rule of its account sorts it: a "sort this resource" request; a yes
+ *                        writes a rule putting it in a label the answering user picks;
+ *   in another label     a label of the account the mission does not hold: an "add this label"
+ *                        request; a yes adds the label to the mission.
+ *
+ * Either goes to the users of that account, and the refusal carries its URL. An open one for
+ * the same resource (sort) or label (add) is reused; past the daily cap none is raised and the
+ * refusal says so.
+ *
+ * Wraps the resource stage: the stage decides, this raises the request. The place is the
+ * server's reading of the cited resource now (`resourcesByLabel`), never the agent's word.
+ * Nothing is asked for one of the instance's own resources (in no label, its sentence first),
+ * for a stale one, nor for one of a type the account has no Unsorted label of.
  */
 import {
   REACHER_MAY_ADD,
   fingerprintArguments,
+  requestCappedSentence,
+  requestRaisedSentence,
+  unsortedSentence,
   type Refusal,
+  type ResourceNotInMissionRefusal,
   type ResourceResolution,
   type ResourceStage,
 } from '@vaubaan/gateway-core';
@@ -27,8 +36,9 @@ import { NO_NOTIFICATIONS, type NotificationEvents } from '../notifications/even
 import { requestUrl } from '../requests/url';
 import type { Store } from '../store';
 import type { Clock } from '../store/clock';
-import { DAILY_CAP } from '../store/repositories/request-raise';
-import type { HoldState } from '../store/repositories/resource-holds';
+import { DAILY_CAP, type RaisedRequest } from '../store/repositories/request-raise';
+import type { CreateRequestInput } from '../store/repositories/requests';
+import type { RequestSort } from '../store/types';
 
 export interface LabelAskDeps {
   readonly store: Pick<Store, 'accounts' | 'accountSorting' | 'requests'>;
@@ -41,6 +51,8 @@ export interface LabelAskDeps {
   /** Rings the lit bells of the account when a request is opened; default: nobody. */
   readonly notifications?: Pick<NotificationEvents, 'requestOpened'>;
 }
+
+type Refused = ResourceResolution & { refusal: Refusal };
 
 export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): ResourceStage {
   return {
@@ -72,108 +84,117 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
         discovered,
         (r) => isSelf(r.ref),
       );
-      // The label is the server's reading of the cited resource now: never the agent's word.
-      const label = sorting.labels.find(
-        (l) => l.builtin === null && (placed.get(l.id) ?? []).some((r) => r.ref === cited),
-      );
-      const hold = sorting.holds.find((h) => h.resourceId === known.id);
-      if (!label && hold) {
-        const target = sorting.labels.find((l) => l.id === hold.labelId)?.name ?? hold.labelId;
-        return withLastSentence(refusal, heldSentence(cited, name, target, hold));
+      // Where the cited resource is now: the server's reading, never the agent's word.
+      const holderId = [...placed].find(([, resources]) =>
+        resources.some((r) => r.id === known.id),
+      )?.[0];
+      const raise = async (
+        sort: RequestSort,
+        input: Pick<CreateRequestInput, 'labelId' | 'arguments'>,
+      ): Promise<RaisedRequest> => {
+        const now = deps.clock.now();
+        const raised = await deps.store.requests.raise({
+          missionId: ctx.mission.id,
+          sort,
+          accountId: account.id,
+          resourceId: known.id,
+          tool: call.tool,
+          fingerprint: fingerprintArguments(call.args),
+          ...input,
+          expiresAt: new Date(
+            now.getTime() + deps.config.requests.expirySeconds * 1000,
+          ).toISOString(),
+        });
+        // After the request is written; the users its bells ring hear of a new one only.
+        if (raised.status === 'raised' && raised.opened) {
+          (deps.notifications ?? NO_NOTIFICATIONS).requestOpened({
+            requestId: raised.record.id,
+            missionId: ctx.mission.id,
+            request: sort,
+            tool: call.tool,
+          });
+        }
+        return raised;
+      };
+
+      if (holderId !== undefined && sorting.unsorted.some((u) => u.id === holderId)) {
+        // In Unsorted: "sort this resource".
+        const where = unsortedSentence(cited, name);
+        const raised = await raise('sort-resource', {});
+        if (raised.status === 'capped') return asked(refusal, where, null);
+        const url = requestUrl(deps.config.publicUrl, raised.record.id);
+        return asked(refusal, where, {
+          id: raised.record.id,
+          url,
+          sentence: requestRaisedSentence({
+            asked: 'A request to sort it',
+            yes: 'a user of the account may put it in a label of its type, which may still not be one this mission holds (your next call then says so)',
+            url,
+          }),
+        });
       }
+      const label = sorting.labels.find((l) => l.builtin === null && l.id === holderId);
       if (!label) {
         return withLastSentence(
           refusal,
-          `Resource '${cited}' is in no label of account '${name}': no rule of the account sorts it, so no mission reaches it and nothing can be asked for it. If your task needs it, tell the human: a user of the account sorts it into a label, then the mission can be given that label.`,
+          `Resource '${cited}' is in no label of account '${name}', so no mission reaches it and nothing can be asked for it. If your task needs it, tell the human: a user of the account sorts it into a label, then the mission can be given that label.`,
         );
       }
       const picked = new Set(deps.store.accountSorting.pickedLabels(ctx.mission.id, account.id));
       if (picked.has(label.id)) return resolution;
-      const now = deps.clock.now();
-      const raised = await deps.store.requests.raise({
-        missionId: ctx.mission.id,
-        sort: 'add-label',
-        accountId: account.id,
-        labelId: label.id,
-        resourceId: known.id,
-        tool: call.tool,
-        fingerprint: fingerprintArguments(call.args),
-        arguments: call.args,
-        expiresAt: new Date(
-          now.getTime() + deps.config.requests.expirySeconds * 1000,
-        ).toISOString(),
-      });
+      // In a label the mission does not hold: "add this label".
       const where = `Resource '${cited}' is in the label "${label.name}" of account '${name}', which this mission does not hold.`;
-      if (raised.status === 'capped') {
-        return {
-          ok: false,
-          refusal: {
-            ...refusal,
-            request_id: null,
-            request_url: null,
-            label: label.name,
-            hint: withLastSentence(
-              refusal,
-              `${where} No request was raised: this mission already raised ${DAILY_CAP} requests to sort a resource, add a label or grant an action in the last 24 hours. Tell the human; do not retry in a loop.`,
-            ).refusal.hint,
-          },
-        };
-      }
-      const { record } = raised;
-      // After the request is written; the users its bells ring hear of a new one only.
-      if (raised.opened) {
-        (deps.notifications ?? NO_NOTIFICATIONS).requestOpened({
-          requestId: record.id,
-          missionId: ctx.mission.id,
-          request: 'add-label',
-          tool: call.tool,
-        });
-      }
-      const url = requestUrl(deps.config.publicUrl, record.id);
-      return {
-        ok: false,
-        refusal: {
-          ...refusal,
-          request_id: record.id,
-          request_url: url,
-          label: label.name,
-          hint: withLastSentence(
-            refusal,
-            `${where} A request to add that label was raised: give ${url} to the human; a user of the account may add the label to the mission. To learn the answer, call \`vaubaan__request\` with this URL and a \`timeout_seconds\` (add a \`reason\` to tell the person why you need the label). Send the call again after a yes; do not retry before.`,
-          ).refusal.hint,
+      const raised = await raise('add-label', { labelId: label.id, arguments: call.args });
+      if (raised.status === 'capped') return asked(refusal, where, null, label.name);
+      const url = requestUrl(deps.config.publicUrl, raised.record.id);
+      return asked(
+        refusal,
+        where,
+        {
+          id: raised.record.id,
+          url,
+          sentence: requestRaisedSentence({
+            asked: 'A request to add that label',
+            yes: 'a user of the account may add the label to the mission',
+            url,
+          }),
         },
-      };
+        label.name,
+      );
     },
   };
 }
 
 /**
- * The sentence of a resource a rule's choice holds in no label (risk model §4.7 "Future
- * resources"): which rule, and whether a user of the account was asked. Nothing is asked by the agent:
- * an `asked` hold is already the request.
+ * The refusal of a call that raised a request (`raised`), or that the daily cap kept from raising
+ * one (`null`): its id and URL, the label when the resource is in one, and a hint saying where
+ * the resource is and what to do.
  */
-function heldSentence(
-  cited: string,
-  account: string,
-  label: string,
-  hold: { readonly state: HoldState; readonly ruleSentence: string },
-): string {
-  const why = `the rule "${hold.ruleSentence}" kept it out of the label "${label}" when it first appeared`;
-  if (hold.state === 'asked') {
-    return `Resource '${cited}' of account '${account}' is in no label: ${why}, and it is waiting for a user of the account to put it in. Tell the human; call again once a user of the account said yes. Do not retry before.`;
-  }
-  if (hold.state === 'refused') {
-    return `Resource '${cited}' of account '${account}' is in no label: ${why}, and a user of the account said no. Do not retry; tell the human if your task needs it.`;
-  }
-  return `Resource '${cited}' of account '${account}' is in no label: ${why}, as it keeps new ones out. Do not retry; if your task needs it, tell the human: a user of the account may put it in a label by hand.`;
+function asked(
+  refusal: ResourceNotInMissionRefusal,
+  where: string,
+  raised: { readonly id: string; readonly url: string; readonly sentence: string } | null,
+  label?: string,
+): Refused {
+  const sentence = raised?.sentence ?? requestCappedSentence(DAILY_CAP);
+  return {
+    ok: false,
+    refusal: {
+      ...refusal,
+      request_id: raised?.id ?? null,
+      request_url: raised?.url ?? null,
+      ...(label === undefined ? {} : { label }),
+      hint: withLastSentence(refusal, `${where} ${sentence}`).refusal.hint,
+    },
+  };
 }
 
-function withHint(refusal: Refusal, hint: string): ResourceResolution & { refusal: Refusal } {
+function withHint(refusal: Refusal, hint: string): Refused {
   return { ok: false, refusal: { ...refusal, hint } };
 }
 
 /** The stage's hint, its context kept, its last sentence (`REACHER_MAY_ADD`) replaced. */
-function withLastSentence(refusal: Refusal, sentence: string) {
+function withLastSentence(refusal: Refusal, sentence: string): Refused {
   const kept = refusal.hint.includes(REACHER_MAY_ADD)
     ? refusal.hint.replace(REACHER_MAY_ADD, sentence)
     : `${refusal.hint} ${sentence}`;

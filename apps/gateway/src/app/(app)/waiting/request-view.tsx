@@ -73,7 +73,8 @@ import {
   Notices,
   StateMark,
 } from './request-parts';
-import { LabelBody, UnansweredSortBody } from './label-view';
+import { LabelBody } from './label-view';
+import { GrantActionBody, SortResourceBody } from './sorting-views';
 import styles from './waiting.styles';
 
 export interface RequestViewProps {
@@ -718,11 +719,11 @@ export function RequestView(props: RequestViewProps) {
       </article>
     );
   }
-  return (
-    <UnansweredSortBody
-      view={view}
-      asking={<Asking asker={view.asker} />}
-      state={<StateMark request={view.request} />}
-    />
-  );
+  const parts = {
+    asking: <Asking asker={view.asker} />,
+    state: <StateMark request={view.request} />,
+    notices: <Notices {...props} view={view} />,
+  };
+  if (view.sort === 'grant-action') return <GrantActionBody view={view} {...parts} />;
+  return <SortResourceBody view={view} {...parts} />;
 }

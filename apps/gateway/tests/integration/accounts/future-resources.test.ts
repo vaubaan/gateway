@@ -1,8 +1,9 @@
 /**
  * What becomes of a resource a rule matches later (risk model §4.7 "Future resources"; intent
  * "Choose what becomes of a resource a rule will match later"): `auto` places it at once,
- * `never` keeps it in no label naming the rule, `approval` asks a user of the account
- * ("Put app-new in apps?"), the hold being the request. Decided once, at its first sight (a
+ * `never` keeps it in Unsorted, `approval` asks a user of the account ("Put app-new in
+ * apps?"), the hold being the request. A call on a held resource is refused like any resource of
+ * Unsorted: it raises "sort this resource" (`tests/integration/requests/sort-resource.test.ts`). Decided once, at its first sight (a
  * discovery or a creating call), never when a page loads. Through the real composition root,
  * the Depot fixture plugin (spaces), missions issued through the mission service.
  */
@@ -93,7 +94,7 @@ describe('a resource a rule matches later', () => {
     expect((await reads(r, mission, 'app-new')).error).toBeUndefined();
   });
 
-  it('never: what is there at the save is placed; a later space stays in no label, naming the rule', async () => {
+  it('never: what is there at the save is placed; a later space stays in Unsorted, a call on it asks to sort it', async () => {
     const { r, mission } = await start('never');
     expect((await reads(r, mission, 'app-staging')).error).toBeUndefined();
     await discovers(r, 'app-new');
@@ -101,11 +102,7 @@ describe('a resource a rule matches later', () => {
 
     const refused = await reads(r, mission, 'app-new');
     expect(refused.error?.data).toMatchObject({ code: 'resource-not-in-mission' });
-    const hint = String(refused.error?.data?.hint);
-    expect(hint).toContain(
-      'the rule "spaces matching identifier is app-* → apps, new ones: never"',
-    );
-    expect(hint).toContain('keeps new ones out');
+    expect(String(refused.error?.data?.hint)).toContain('A request to sort it was raised');
     expect(r.depot.calls.map((c) => c.args.space)).toEqual(['app-staging']);
 
     const line = (await rulesPage(r)).resources.find((x) => x.ref === 'app-new');
@@ -115,7 +112,7 @@ describe('a resource a rule matches later', () => {
     expect(holdsOf(r)).toHaveLength(1);
   });
 
-  it('ask: a user of the account is asked, the refusal says so; a yes places it from the next call, audited', async () => {
+  it('ask: a user of the account is asked, the refusal asks to sort it; a yes places it from the next call, audited', async () => {
     const { r, mission } = await start('approval');
     await discovers(r, 'app-new');
     const waiting = await r.root.accounts.placements.waitingFor(r.ada);
@@ -126,7 +123,9 @@ describe('a resource a rule matches later', () => {
 
     const refused = await reads(r, mission, 'app-new');
     expect(refused.error?.data).toMatchObject({ code: 'resource-not-in-mission' });
-    expect(String(refused.error?.data?.hint)).toContain('waiting for a user of the account');
+    expect(String(refused.error?.data?.hint)).toContain(
+      "'app-new' of account 'Depot main' is in Unsorted",
+    );
 
     expect(await r.root.accounts.placements.answer(r.ada, r.account.id, 'app-new', true)).toEqual({
       ok: true,
@@ -192,7 +191,8 @@ describe('a resource a rule matches later', () => {
     await discovers(r, 'app-new');
     expect(await r.root.accounts.placements.waitingFor(r.ada)).toEqual([]);
     const refused = await reads(r, mission, 'app-new');
-    expect(String(refused.error?.data?.hint)).toContain('a user of the account said no');
+    expect(refused.error?.data).toMatchObject({ code: 'resource-not-in-mission' });
+    expect(String(refused.error?.data?.hint)).toContain('A request to sort it was raised');
   });
 
   it('only a user of the account answers', async () => {

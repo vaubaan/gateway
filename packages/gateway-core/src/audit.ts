@@ -172,6 +172,13 @@ export type AdminAct =
   | 'label-request-granted'
   /** A user of the account added an account a request asked for to its mission (spec §3.3 bis). */
   | 'account-request-granted'
+  /** A user of the account gave a label the action a request asked for (spec §3.4). Object: the
+   *  request; `after` carries `mission_id`, `account_id`, `label_id`, `risk_id` and the right. */
+  | 'action-request-granted'
+  /** A user of the account sorted the resource a request asked about with an exact rule (spec
+   *  §3.4). Object: the request; `after` carries `mission_id`, `account_id`, `resource_id`,
+   *  `label_id`. */
+  | 'sort-request-granted'
   /** History, before account users (migration 0070): a share made or revoked. */
   | 'share-created'
   | 'share-revoked'

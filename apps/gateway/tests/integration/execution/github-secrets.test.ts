@@ -184,8 +184,10 @@ describe('Secrets and variables through the door: reads at root, each write its 
     const refusal = refusalOf(await rig.call(rig.mission, 'github__set_secret', SET_SECRET));
     expect(refusal).toMatchObject({ code: 'risk-not-accepted' });
     expect(refusal.missing_risks).toEqual(['github.secret-write']);
-    // A refused action opens no request: a user of the label's account grants it.
-    expect(await rig.root.requests.service.inbox(rig.ada)).toEqual([]);
+    // The refusal raises "grant this action" for the label; it keeps no argument of the call.
+    const inbox = await rig.root.requests.service.inbox(rig.ada);
+    expect(inbox).toMatchObject([{ sort: 'grant-action' }]);
+    expect(JSON.stringify(inbox)).not.toContain(VALUE);
     expect(rig.upstream.calls).toHaveLength(0);
     await expectValueNowhere(rig, refusal);
   });

@@ -1,4 +1,3 @@
-import { LABEL_USERS_GRANT } from '@vaubaan/gateway-core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -22,8 +21,8 @@ function consumedOn(consumed: ReadonlyMap<string, number>, risk: string): number
 /**
  * A mission's rights are its labels' (ADR each-label-carries-its-rights-a-mission-picks-labels):
  * here the rig's label `mission-1` holds `app-staging`; an owner changing its rights is what
- * once was the creator's permission edit. A refused action opens no request: a user of the
- * label's account grants it to the label (spec §3.3 bis).
+ * once was the creator's permission edit. A refused action raises a "grant this action"
+ * request for the label (spec §3.3 bis; its edges: `tests/integration/requests/grant-action.test.ts`).
  */
 describe('label rights changed under a mission', () => {
   let rig: ExecutionInstance;
@@ -45,15 +44,21 @@ describe('label rights changed under a mission', () => {
     const stored = await rig.root.store.missions.getById(mission.mission.id);
     return rig.root.budget.usageOf(budgetMissionOf(stored!), new Date());
   }
-  it('refuses without opening a request: the hint says a user of the label’s account can grant it', async () => {
+  it('refuses, raising a request to grant the action to the label: the refusal carries its URL', async () => {
     const body = await rig.call(mission, 'depot__write_item', { space: 'app-staging' });
     expect(body.error?.data?.code).toBe('risk-not-accepted');
     expect(body.error?.data?.refusal_id).toBeUndefined();
-    expect(body.error?.data?.request_id).toBeUndefined();
-    expect(String(body.error?.data?.hint)).toContain(LABEL_USERS_GRANT);
+    expect(body.error?.data).toMatchObject({
+      request_id: expect.any(String) as unknown,
+      request_url: expect.stringContaining('/r/') as unknown,
+      label: 'mission-1',
+    });
+    expect(String(body.error?.data?.hint)).toContain(
+      'A request to grant that action to the label was raised',
+    );
     expect(body.error?.message).toMatch(/^Vaubaan refused the call: risk-not-accepted\. /);
-    expect(await rig.root.requests.service.inbox(rig.ada)).toEqual([]);
-    expect(await rig.root.store.requests.listForMission(mission.mission.id)).toEqual([]);
+    const [request] = await rig.root.store.requests.listForMission(mission.mission.id);
+    expect(request).toMatchObject({ sort: 'grant-action', riskId: WRITE });
     expect(rig.depot.calls).toHaveLength(0);
   });
   it('a right the owner adds to the label serves the same key at once, and what was used stays used', async () => {

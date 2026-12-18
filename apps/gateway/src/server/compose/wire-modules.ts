@@ -335,6 +335,7 @@ export async function wireModules(
     ceilings: limits,
     notifications: events,
     labelGrants: missions.service,
+    sortingRequests: accounts.sortingRequests,
   });
   opened.push(() => requests.sweeper.stop());
 

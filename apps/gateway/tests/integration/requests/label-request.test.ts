@@ -7,8 +7,8 @@
  *   1. derived  the label is the server's reading of the refused resource, never the agent's;
  *               the same refusal again reuses the open request; past the daily cap of
  *               requests none is raised, and the refusal says so;
- *   2. no label a resource no rule sorts stays refused, nothing raised; the agent is told a
- *               user sorts it;
+ *   2. Unsorted a resource no rule sorts raises "sort this resource" instead
+ *               (`sort-resource.test.ts`);
  *   3. self     the instance's own resources: the self refusal comes first, nothing to ask;
  *   4. yes      adds exactly that label (and its account, should the mission not hold it), a
  *               version authored by the user who answered (`permission-request`), an audit entry; the
@@ -195,26 +195,6 @@ describe('one more label: a user of the account adds the label a refused resourc
     if (seen.outcome !== 'ok' || seen.view.sort !== 'add-label') throw new Error('no label view');
     expect(JSON.stringify(seen.view.call.arguments)).toContain('scratch');
     expect(JSON.stringify(seen.view.call.arguments)).toContain('notes');
-  });
-
-  it('edge 2: a resource in no label stays refused, with nothing raised; the agent is told a user sorts it', async () => {
-    sortAccount(rig.root.store, rig.account.id, {
-      labels: {
-        staging: { when: ['identifier app-staging'], rights: reads },
-        prod: { when: ['identifier app-prod'], rights: reads },
-      },
-    });
-    const before = rig.depot.calls.length;
-
-    const refused = await rig.call(mission, READ_TOOL, ON_SCRATCH);
-    expect(refused.error?.data?.code).toBe('resource-not-in-mission');
-    expect(refused.error?.data?.request_id).toBeUndefined();
-    expect(String(refused.error?.data?.hint)).toContain('is in no label of account');
-    expect(String(refused.error?.data?.hint)).toContain(
-      'a user of the account sorts it into a label',
-    );
-    expect(rig.depot.calls.length).toBe(before);
-    expect(await rig.root.store.requests.listForMission(mission.mission.id)).toHaveLength(0);
   });
 
   it('edge 4: a co-owner’s yes adds exactly that label, a version by the user who answered, an audit entry; the replay passes', async () => {

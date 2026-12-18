@@ -21,6 +21,7 @@ import type { ClaimOption, ClaimProblem } from './claim';
 import type { MissionLogEventLine } from './events';
 import type { NotificationEvents } from '../notifications/events';
 import type { MissionService } from '../missions/mission-service';
+import type { GrantFacts, SortFacts, SortingRequests } from '../accounts/sorting-requests';
 
 export const LABEL_NOTE =
   'A yes adds this label to the mission, as its creator could by editing it: the agent then reaches every resource the label holds, with the rights the label carries. The mission’s history shows the change under your name.';
@@ -50,6 +51,15 @@ export interface RequestServiceDeps {
    * Absent, a request to add a label is not answered here (`unsupported-sort`).
    */
   readonly labelGrants?: Pick<MissionService, 'judgeLabelGrant'>;
+  /**
+   * What a yes to "grant this action" or "sort this resource" writes, as the answering user's
+   * own edit of the account's sorting, and what their pages read of it (`SortingRequests`).
+   * Absent, those sorts are not answered here (`unsupported-sort`).
+   */
+  readonly sortingRequests?: Pick<
+    SortingRequests,
+    'grantFacts' | 'prepareGrant' | 'sortFacts' | 'prepareSort' | 'refusalOf'
+  >;
   /**
    * Who answers the requests of each account (spec §3.6): a request is read, answered and
    * listed by the users of the account it touches, and nobody else.
@@ -123,8 +133,13 @@ export interface RequestSummary {
    * resolved to. `null` for a claim. Never the arguments.
    */
   readonly call: RequestCall | null;
-  /** "Add this label": the label asked for, by name (`null` once deleted). */
+  /**
+   * "Add this label": the label asked for; "grant this action": the label the action is asked
+   * for; by name (`null` once deleted).
+   */
   readonly label: { readonly id: string; readonly name: string | null } | null;
+  /** "Sort this resource": the resource, by name (`null` once it left the account). */
+  readonly resource: { readonly id: string; readonly name: string | null } | null;
   /** The agent's reason, its own text; `null` until it gives one. */
   readonly reason: string | null;
 }
@@ -304,18 +319,34 @@ export interface LabelView {
   readonly note: string;
 }
 
-/**
- * A request of a sort whose answer this gateway does not serve yet ("grant this action",
- * "sort this resource"): what it is and how it ended, nothing to answer.
- */
-export interface UnansweredSortView {
-  readonly sort: 'grant-action' | 'sort-resource';
+/** A user's view of "grant this action" (spec §3.4). */
+export interface GrantActionView {
+  readonly sort: 'grant-action';
   readonly request: RequestSummary;
   readonly mission: RequestMissionView;
   readonly asker: RequestAsker | null;
   readonly reason: string | null;
+  readonly account: { readonly id: string; readonly name: string };
+  /** The action asked for, in the catalog's words. */
+  readonly action: { readonly risk_id: RiskId; readonly label: string };
+  /** The label, its other missions and the right's starting values; `null`: the label is gone. */
+  readonly facts: GrantFacts | null;
 }
-export type RequestView = ClaimView | ApprovalView | LabelView | UnansweredSortView;
+
+/** A user's view of "sort this resource" (spec §3.4). */
+export interface SortResourceView {
+  readonly sort: 'sort-resource';
+  readonly request: RequestSummary;
+  readonly mission: RequestMissionView;
+  readonly asker: RequestAsker | null;
+  readonly reason: string | null;
+  readonly account: { readonly id: string; readonly name: string };
+  /** The resource, the labels it may go to, where it is now; `null`: it left the account. */
+  readonly facts: SortFacts | null;
+  /** Whether the label the resource is in now is one this mission holds. */
+  readonly in_mission: boolean;
+}
+export type RequestView = ClaimView | ApprovalView | LabelView | GrantActionView | SortResourceView;
 
 export type ViewResult =
   | { readonly outcome: 'ok'; readonly view: RequestView }

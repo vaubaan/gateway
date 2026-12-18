@@ -101,7 +101,11 @@ function worded(parsed: MissionLogEventDetails): EventWords {
             ? 'Asked you before running'
             : details.request_sort === 'add-label'
               ? 'Asked you for one more label'
-              : 'Asked you for more room after a limit was reached',
+              : details.request_sort === 'grant-action'
+                ? 'Asked you for one more action'
+                : details.request_sort === 'sort-resource'
+                  ? 'Asked you to sort a resource'
+                  : 'Asked you for more room after a limit was reached',
         tool: details.request_sort === 'approve-call' ? details.tool || null : null,
       };
     }

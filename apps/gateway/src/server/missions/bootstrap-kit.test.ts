@@ -157,6 +157,12 @@ describe('buildBootstrapKit', () => {
     expect(REFUSAL_GUIDANCE['mission-revoked']).toContain('a new mission is needed');
     expect(REFUSAL_GUIDANCE['mission-revoked']).not.toMatch(/orphan|without access/);
     expect(REFUSAL_GUIDANCE['resource-not-in-mission']).toContain('its account was disconnected');
+    // "Grant this action" and "sort this resource" (spec §3.3 bis): give the URL, follow it.
+    for (const code of ['risk-not-accepted', 'resource-not-in-mission'] as const) {
+      expect(REFUSAL_GUIDANCE[code]).toContain('`request_url`');
+      expect(REFUSAL_GUIDANCE[code]).toContain('`vaubaan__request`');
+    }
+    expect(REFUSAL_GUIDANCE['resource-not-in-mission']).toContain('Unsorted');
     expect(kit.agent_instructions).toContain('Never work around a refusal');
     expect(kit.agent_instructions).toContain('give that URL to the human as is');
   });

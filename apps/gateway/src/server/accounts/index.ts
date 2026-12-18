@@ -29,6 +29,7 @@ import type { AccountBells } from '../authority';
 import { createCorrespondentHandlers, type CorrespondentHandlers } from './correspondent-handlers';
 import { createSortingHandlers, type SortingHandlers } from './sorting-handlers';
 import { AccountSortingService } from './sorting-service';
+import { SortingRequests } from './sorting-requests';
 import { PlacementAsks } from './placement-asks';
 import { createBellHandlers, type BellHandlers } from './bell-handlers';
 import { OAuth2Clients } from './oauth2-clients';
@@ -86,6 +87,11 @@ export interface AccountsModule {
   readonly sorting: AccountSortingService;
   /** Resources a rule's `approval` held out, waiting for a user of the account (`placement-asks.ts`). */
   readonly placements: PlacementAsks;
+  /**
+   * What the answers to "grant this action" and "sort this resource" read and write: an edit of
+   * the account's sorting by the user who answers (`sorting-requests.ts`).
+   */
+  readonly sortingRequests: SortingRequests;
   /**
    * Runs an account's discovery after a call that created one of its
    * resources (ADR created-resources-join-the-mission): the execution door's
@@ -250,6 +256,12 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     },
     answers: (actor, account) => deps.bells.isUser(actor.user, account),
   });
+  const sortingRequests = new SortingRequests({
+    store: deps.store,
+    registry: deps.registry,
+    sorting,
+    selfResources: deps.config.selfResources,
+  });
   const placements = new PlacementAsks({
     store: deps.store,
     bells: deps.bells,
@@ -286,6 +298,7 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     service,
     sorting,
     placements,
+    sortingRequests,
     credentials,
     notices,
     handlers,

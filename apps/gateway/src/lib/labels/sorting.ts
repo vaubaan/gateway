@@ -110,6 +110,20 @@ export function resourceFields(
 }
 
 /**
+ * The condition of an exact rule on one resource (spec §4.2, "a resource ticked by hand is saved
+ * as an exact-name rule"): its name; a name holding `*` cannot be matched exactly by a glob, so
+ * the rule then tests the identifier.
+ */
+export function exactConditionOf(resource: {
+  readonly ref: string;
+  readonly name: string;
+}): RuleCondition {
+  return resource.name.includes('*')
+    ? { field: IDENTIFIER_FIELD, glob: resource.ref, negated: false }
+    : { field: NAME_FIELD, glob: resource.name, negated: false };
+}
+
+/**
  * Whether a rule is a user's hand placement of this one resource (spec §4.2, "a resource
  * ticked by hand is saved as an exact-name rule"): one condition, not negated, no `*`, naming
  * it exactly by name or identifier, into a label, new ones `auto`. Such a rule releases the

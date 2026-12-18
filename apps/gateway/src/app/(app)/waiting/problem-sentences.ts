@@ -14,6 +14,12 @@ export const PROBLEM_SENTENCES: Readonly<Record<string, string>> = {
   'no-expiry': 'The mission has no end date; there is nothing to extend.',
   'limit-reached':
     'This gateway already holds as many active missions as its ceiling allows: a new end would add one. End another mission first, or ask an administrator to raise the ceiling.',
+  'invalid-right':
+    'The right needs a limit of 1 call or more, one of the periods offered and an ask.',
+  'invalid-label': 'Pick one of the account’s labels of this resource’s type.',
+  'resource-gone': 'The resource left the account since: there is nothing to sort.',
+  'sorting-changed':
+    'Another user changed this account’s labels while you answered: read the request again and answer again.',
   'request-not-open': 'The request was already answered, or it expired.',
   'unsupported-sort': 'That answer does not apply to this sort of request.',
 };

@@ -149,7 +149,9 @@ export default async function MissionPage({ params, searchParams }: Props) {
       labels:
         request.sort === 'add-label'
           ? [`the label “${request.label?.name ?? 'since deleted'}”`]
-          : request.risks.map((risk) => risk.label),
+          : request.sort === 'sort-resource'
+            ? [`sorting “${request.resource?.name ?? 'a resource'}”`]
+            : request.risks.map((risk) => risk.label),
       call: request.call,
       created_at: request.created_at,
       path: inboxRequestPath(request.id),
@@ -163,9 +165,11 @@ export default async function MissionPage({ params, searchParams }: Props) {
         id: request.id,
         sort: request.sort,
         labels:
-          request.risk_id === null
-            ? ['one more label']
-            : [labelOf.get(request.risk_id) ?? request.risk_id],
+          request.sort === 'sort-resource'
+            ? ['sorting a resource']
+            : request.risk_id === null
+              ? ['one more label']
+              : [labelOf.get(request.risk_id) ?? request.risk_id],
         // The tool and the resource are on the call's line of the activity the reader
         // may read; never the arguments.
         call: request.tool

@@ -120,7 +120,11 @@ export function eventWords(
           ? 'asked for more room'
           : event.request_sort === 'add-label'
             ? 'asked for one more label'
-            : 'asked for a yes';
+            : event.request_sort === 'grant-action'
+              ? 'asked for one more action'
+              : event.request_sort === 'sort-resource'
+                ? 'asked to sort a resource'
+                : 'asked for a yes';
       if (event.request_state === 'refused' && event.request_reason === 'mission-changed') {
         return {
           outcome: 'closed by your edit',

@@ -1,7 +1,7 @@
 /**
- * Requests to the creator: the inbox, the creator's
- * view of a claim or of an approval request, its decision and events, the
- * expiry sweeper, and the one builder of the request URL a refusal carries.
+ * Requests to the users of an account: the inbox, the view of a request of each of the five
+ * sorts, its decision and events, the expiry sweeper, and the one builder of the request URL a
+ * refusal carries.
  *
  * Server-only barrel. Client components import the pure files directly
  * (`claim`, `approval`, `state`, `url`), never this index.
@@ -57,6 +57,8 @@ export interface RequestsModuleDeps {
   readonly notifications?: Pick<NotificationEvents, 'requestAnswered'>;
   /** Judges a yes to a request for one more label as the creator's edit (spec §3.3 bis). */
   readonly labelGrants: NonNullable<RequestServiceDeps['labelGrants']>;
+  /** Writes a yes to "grant this action" or "sort this resource" as the user's edit (spec §3.4). */
+  readonly sortingRequests: NonNullable<RequestServiceDeps['sortingRequests']>;
 }
 
 export function createRequestsModule(deps: RequestsModuleDeps): RequestsModule {
@@ -73,6 +75,7 @@ export function createRequestsModule(deps: RequestsModuleDeps): RequestsModule {
     ceilings: deps.ceilings,
     notifications: deps.notifications,
     labelGrants: deps.labelGrants,
+    sortingRequests: deps.sortingRequests,
   });
   const handlers = createRequestHandlers({
     publicUrl: deps.config.publicUrl,
@@ -143,7 +146,8 @@ export {
   type WaitingItem,
   type ApprovalView,
   type LabelView,
-  type UnansweredSortView,
+  type GrantActionView,
+  type SortResourceView,
   type ClaimView,
   type DecideResult,
   type GrantedApproval,

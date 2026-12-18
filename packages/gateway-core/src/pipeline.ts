@@ -697,12 +697,9 @@ export class CallPipeline {
       case 'classify-denied':
         return this.rejected(entry, verdict.reason, auditReason(verdict.reason, call.args));
       case 'deny': {
-        // No request yet ("grant this action" comes with its grant): a label's users grant it.
-        const refusal = refuse.riskNotAccepted({
-          missing_risks: verdict.missing_risks,
-          executed_slices: verdict.executed_slices,
-          hint: verdict.hint,
-        });
+        // The host raised "grant this action" and said so in the hint; else a user grants it.
+        const unasked = verdict.request === undefined && verdict.missing_risks.length > 0;
+        const hint = unasked ? `${verdict.hint} ${LABEL_USERS_GRANT}` : verdict.hint;
         return this.refused(
           {
             ...entry,
@@ -710,9 +707,12 @@ export class CallPipeline {
             risks_touched: verdict.risks_touched,
             ...judgedFields(verdict),
           },
-          verdict.missing_risks.length > 0
-            ? { ...refusal, hint: `${refusal.hint} ${LABEL_USERS_GRANT}` }
-            : refusal,
+          refuse.riskNotAccepted({
+            missing_risks: verdict.missing_risks,
+            executed_slices: verdict.executed_slices,
+            hint,
+            request: verdict.request,
+          }),
         );
       }
       case 'allow':

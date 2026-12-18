@@ -34,6 +34,7 @@ import { withLabelAsk } from './label-ask';
 import { withCallPath } from './call-path';
 import { withDecisionTelemetry, type TelemetrySink } from './telemetry-sink';
 import { createRiskStage } from './risk-stage';
+import { withGrantAsk } from './grant-ask';
 import { TokenVerifier } from './token-verifier';
 import { createUpstreamStage, type HostComposedExecute } from './upstream-stage';
 import type { PluginCallGate } from '../plugins/call-gate';
@@ -134,7 +135,15 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
         notifications: deps.notifications,
       },
     ),
-    risks: createRiskStage({ registry: deps.registry }),
+    // An action missing from a label the mission holds: the refusal raises "grant this
+    // action" (spec §3.3 bis).
+    risks: withGrantAsk(createRiskStage({ registry: deps.registry }), {
+      store: deps.store,
+      selfResources: deps.config.selfResources,
+      config: deps.config,
+      clock,
+      notifications: deps.notifications,
+    }),
     budget: createBudgetStage({ service: deps.budget, missions: deps.store.missions }),
     upstream: createUpstreamStage({
       hostExecutes: deps.hostExecutes,

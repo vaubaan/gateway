@@ -40,10 +40,27 @@ interface RefusalBase<C extends RefusalCode> {
   readonly hint: string;
 }
 
-/** Unchanged since v4: missing risks and the slices the call executed. */
+/** The missing risks, the slices the call executed, and the request the refusal raised. */
 export interface RiskNotAcceptedRefusal extends RefusalBase<'risk-not-accepted'> {
   readonly missing_risks: readonly RiskId[];
   readonly executed_slices: readonly Slice[];
+  /**
+   * The action is missing from the rights of a label the mission holds: the "grant this action"
+   * request the refusal raised (spec §3.3 bis), or `null` when the daily cap kept it from being
+   * raised. Absent: nothing was asked (no missing action, or no label to grant it to).
+   */
+  readonly request_id?: string | null;
+  /** Where a user of the label's account answers it; `null` when no request was raised. */
+  readonly request_url?: string | null;
+  /** The label the action is missing from, when the refusal asked for it. */
+  readonly label?: string;
+}
+
+/** What a refusal says of the request it raised, or that the daily cap kept it from raising. */
+export interface RaisedRequestFields {
+  readonly request_id: string | null;
+  readonly request_url: string | null;
+  readonly label: string;
 }
 
 export interface BudgetExhaustedRefusal extends RefusalBase<'budget-exhausted'> {
@@ -89,14 +106,14 @@ export interface ResourceNotInMissionRefusal extends RefusalBase<'resource-not-i
   /** The resources the mission may touch on that account. */
   readonly allowed_resources: readonly ReachedResourceView[];
   /**
-   * The resource is in a label of the account the mission does not hold: the "add this label"
-   * request the refusal raised (spec §3.3 bis), or `null` with its URL when the daily cap kept
-   * it from being raised.
+   * The request the refusal raised (spec §3.3 bis): "add this label" when the resource is in a
+   * label of the account the mission does not hold, "sort this resource" when it is in Unsorted;
+   * `null` with its URL when the daily cap kept it from being raised.
    */
   readonly request_id?: string | null;
   /** Where a user of the account answers it; `null` when no request was raised. */
   readonly request_url?: string | null;
-  /** That label's name, when the resource is in one. */
+  /** The name of the label the resource is in, when it is in one of the account's own labels. */
   readonly label?: string;
 }
 
@@ -228,11 +245,37 @@ export const REACHER_MAY_ADD =
   'If your task needs another, tell the human: a person who reaches the mission may give it the label that holds it (your key stays the same and your next call reaches it).';
 
 /**
- * The last sentence of a `risk-not-accepted` hint that names a missing action: no request is
- * raised for it yet, the users of the label's account grant it (spec §3.4).
+ * The last sentence of a `risk-not-accepted` hint that names a missing action when no request
+ * could be raised for it (no label of the mission to grant it to): the users of the label's
+ * account grant it (spec §3.4).
  */
 export const LABEL_USERS_GRANT =
   "Only if your assigned task requires this action, tell the human: a user of the label's account can grant it to the label. Send the call again once they have; do not retry before.";
+
+/**
+ * The sentence a refusal ends with when it raised a request (spec §3.3 bis): `asked` names the
+ * request ("A request to grant that action"), `yes` what a user's yes does.
+ */
+export function requestRaisedSentence(input: {
+  readonly asked: string;
+  readonly yes: string;
+  readonly url: string;
+}): string {
+  return `${input.asked} was raised: give ${input.url} to the human; ${input.yes}. To learn the answer, call \`vaubaan__request\` with this URL and a \`timeout_seconds\` (add a \`reason\` to tell the person why you need it). Send the call again after a yes; do not retry before.`;
+}
+
+/**
+ * What a `resource-not-in-mission` hint says of a resource in Unsorted (spec §3.1): no rule of
+ * its account sorts it, so no mission reaches it until a user puts it in a label.
+ */
+export function unsortedSentence(cited: string, account: string): string {
+  return `Resource '${cited}' of account '${account}' is in Unsorted: no rule of the account sorts it, so no mission reaches it.`;
+}
+
+/** The sentence a refusal ends with when the daily cap kept it from raising a request. */
+export function requestCappedSentence(cap: number): string {
+  return `No request was raised: this mission already raised ${cap} requests to sort a resource, add a label or grant an action in the last 24 hours. Tell the human; do not retry in a loop.`;
+}
 
 export const refuse = {
   riskNotAccepted(input: {
@@ -240,13 +283,16 @@ export const refuse = {
     executed_slices: readonly Slice[];
     /** The hint composed by the policy engine (`evaluateCall`), which owns
      *  the wording of this refusal: it knows which slices were executed and
-     *  why nothing, or not enough, matched. */
+     *  why nothing, or not enough, matched; the host ends it with the request it raised. */
     hint: string;
+    /** The "grant this action" request the host raised for it (spec §3.3 bis). */
+    request?: RaisedRequestFields;
   }): RiskNotAcceptedRefusal {
     return {
       code: 'risk-not-accepted',
       missing_risks: input.missing_risks,
       executed_slices: input.executed_slices,
+      ...(input.request ?? {}),
       hint: input.hint,
     };
   },

@@ -82,6 +82,7 @@ and the call pipeline whose stages the application fills
   entry built elsewhere (a host tool, a test) may omit them, and the
   store writes `NULL`. A byte count is a fact for Activity's Overview, never a
   limit.
-- A `risk-not-accepted` refusal naming missing risks ends its hint with `LABEL_USERS_GRANT`:
-  a user of the label's account grants the action; no approval ever covers a missing risk
+- A `risk-not-accepted` refusal naming missing risks carries the request the host raised
+  (`verdict.request`: `request_id`, `request_url`, `label`, its sentence already in the hint);
+  without one its hint ends with `LABEL_USERS_GRANT`: a user of the label's account grants the action; no approval ever covers a missing risk
   ([requests](requests.md)).

@@ -60,6 +60,14 @@ export const APPROVAL_PROBLEM_CODES = [
   'label-gone',
   /** A request for one more label: the creator's own edit adding it would be refused. */
   'edit-refused',
+  /** "Grant this action": the limit, period or ask given cannot make a right. */
+  'invalid-right',
+  /** "Sort this resource": no label of the resource's type was picked. */
+  'invalid-label',
+  /** "Sort this resource": the resource left the account since. */
+  'resource-gone',
+  /** "Grant this action" or "sort this resource": another user changed the account's labels meanwhile. */
+  'sorting-changed',
 ] as const;
 export type ApprovalProblemCode = (typeof APPROVAL_PROBLEM_CODES)[number];
 

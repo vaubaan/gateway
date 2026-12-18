@@ -1,6 +1,9 @@
 /**
- * The answer to "add this label" (spec §3.4): a yes is an edit of the mission by the user who
- * answers, written with its version in the transaction that decides the request.
+ * The answers that change a mission or a label (spec §3.4), each written in the transaction that
+ * decides the request: "add this label", an edit of the mission by the user who answers, with its
+ * version; "grant this action" and "sort this resource", an edit of the account's sorting by that
+ * user (a right on the label, a rule), written by the caller's `apply` through the sorting's own
+ * writer, which joins this transaction.
  */
 import { withImmediateTransaction } from '../db.ts';
 import { nowIso, type RepoContext } from './context.ts';
@@ -31,6 +34,15 @@ export interface LabelDecisionContext {
    * user who answered. `accounts` is what that user's own edit judgement allowed (`judgeLabelGrant`).
    */
   writeAccounts(accounts: readonly MissionAccountInput[]): void;
+  recordEvent(
+    event: Parameters<ReturnType<typeof createMissionLogPrimitives>['recordEvent']>[1],
+  ): void;
+}
+
+/** What the answer to "grant this action" or "sort this resource" sees inside its transaction. */
+export interface SortingDecisionContext {
+  readonly request: RequestRecord;
+  readonly now: Iso;
   recordEvent(
     event: Parameters<ReturnType<typeof createMissionLogPrimitives>['recordEvent']>[1],
   ): void;
@@ -89,6 +101,33 @@ export function createLabelRequests(ctx: RepoContext, decideOpen: DecideOpen) {
       return withImmediateTransaction(db, () =>
         decideOpen(id, 'add-label', decidedByUserId, now, (request, missionLog) =>
           apply(labelContext(request, missionLog, decidedByUserId, now)),
+        ),
+      );
+    },
+    /**
+     * Decides an open "grant this action" or "sort this resource" in one `BEGIN IMMEDIATE`
+     * transaction: the state change and, for a yes, what `apply` writes (the account's sorting,
+     * through its own writer). `apply` is synchronous; if it throws, nothing is written, so the
+     * first answer settles and a second finds the request answered.
+     */
+    async decideSorting<R extends RequestDecisionOutcome>(
+      id: string,
+      sort: 'grant-action' | 'sort-resource',
+      decidedByUserId: string,
+      apply: (ctx: SortingDecisionContext) => R,
+    ): Promise<RequestDecisionResult<R>> {
+      const now = nowIso(ctx);
+      return withImmediateTransaction(db, () =>
+        decideOpen(id, sort, decidedByUserId, now, (request, missionLog) =>
+          apply({
+            request,
+            now,
+            recordEvent(event) {
+              if (missionLog) {
+                createMissionLogPrimitives(ctx).recordEvent(missionLog.id, event, now);
+              }
+            },
+          }),
         ),
       );
     },

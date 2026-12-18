@@ -70,6 +70,8 @@ export const ADMIN_ACTS = membersOf<AdminAct>({
   'account-bell-set': true,
   'label-request-granted': true,
   'account-request-granted': true,
+  'action-request-granted': true,
+  'sort-request-granted': true,
   'account-renamed': true,
   'share-created': true,
   'share-revoked': true,

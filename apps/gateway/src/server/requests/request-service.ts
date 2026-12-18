@@ -5,19 +5,18 @@
  *
  * A refusal raises the row — the budget's `MissionLogService.recordCall` a
  * "reset the counter", or an "approve this call" with the call's arguments sealed,
- * inside the refusal transaction; the resource stage an "add this label" — and puts
- * `<public_url>/r/<id>` in the refusal; this service owns the rest: the inbox, the
- * view, the decision and its events, the expiry sweep.
+ * inside the refusal transaction; the resource stage an "add this label" or a "sort this
+ * resource"; the risk stage a "grant this action" — and puts `<public_url>/r/<id>` in the
+ * refusal; this service owns the rest: the inbox, the view, the decision and its events, the
+ * expiry sweep.
  *
- * Access rule, the same everywhere: a request is addressed to the creator of
- * its mission. Any other identity — another user, a user of the same
- * account, an operator — gets `forbidden`, and so does an unknown id, so
- * the answer says nothing about what exists. The arguments of an approval
- * request are opened in one place, `view()`, after that check and only while
- * the request is open: the creator is the only reader they ever have.
+ * Access rule, the same everywhere: a request is answered by the users of the account it
+ * touches (spec §3.6, `RequestReads.answerable`). Any other identity gets `forbidden`, and so
+ * does an unknown id, so the answer says nothing about what exists. The sealed arguments of a
+ * request are opened in its view alone, after that check and only while it is open.
  *
- * One decide entry point per sort answered here: `decideClaim`, `decideApproval` and
- * `decideLabelRequest`; `decide()` dispatches on the sort of the request.
+ * One decide entry point per sort: `decideClaim`, `decideApproval`, `decideLabelRequest`,
+ * `decideGrantAction` and `decideSortResource`; `decide()` dispatches on the sort.
  */
 
 import { budgetMissionOf, deriveMissionState } from '../budget';
@@ -46,6 +45,7 @@ import {
 import { ClaimProblemError, applyClaim } from './apply-claim';
 import { RequestReads } from './request-reads';
 import { decideLabelRequest } from './label-decision';
+import { decideGrantAction, decideSortResource } from './sorting-decision';
 
 const MS_PER_SECOND = 1000;
 
@@ -111,10 +111,14 @@ export class RequestService {
         if (!parsed.ok) return { ok: false, reason: 'invalid', problem: parsed.problem };
         return this.decideClaim(user, requestId, parsed.decision);
       }
-      // Their answer comes with their grant: none is open before then.
       case 'grant-action':
+        return decideGrantAction(this.deps, this.reads, user, requestId, raw, (request) =>
+          this.tellAnswered(request),
+        );
       case 'sort-resource':
-        return { ok: false, reason: 'unsupported-sort', sort: owned.request.sort };
+        return decideSortResource(this.deps, this.reads, user, requestId, raw, (request) =>
+          this.tellAnswered(request),
+        );
     }
   }
 

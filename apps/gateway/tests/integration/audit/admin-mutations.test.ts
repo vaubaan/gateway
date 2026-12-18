@@ -569,6 +569,20 @@ const RULES: Readonly<Record<string, Rule>> = {
       rig.root.accounts.sorting.openLabel(rig.alice, account.id, '*root', 'careful'),
     writes: { act: 'account-sorting-changed', object: 'account', actor: 'alice' },
   },
+  'AccountSortingService.prepare': exempt(
+    'checks a draft and writes nothing: its write runs only inside the answer to a "grant this action" or "sort this resource" request (RequestService.decide), which audits it as account-sorting-changed plus action-request-granted / sort-request-granted, both under the user who answered (tests/integration/requests/grant-action.test.ts, sort-resource.test.ts)',
+  ),
+  'AccountSortingService.refusalOf': READ,
+  // The answers to "grant this action" and "sort this resource" (sorting-requests.ts).
+  'SortingRequests.grantFacts': READ,
+  'SortingRequests.sortFacts': READ,
+  'SortingRequests.refusalOf': READ,
+  'SortingRequests.prepareGrant': exempt(
+    'the body of AccountSortingService.prepare for a "grant this action" answer, classified there',
+  ),
+  'SortingRequests.prepareSort': exempt(
+    'the body of AccountSortingService.prepare for a "sort this resource" answer, classified there',
+  ),
   // A new resource a rule's "ask a user of the account" held out (placement-asks.ts, 0065).
   'PlacementAsks.waitingFor': READ,
   'PlacementAsks.answer': {
