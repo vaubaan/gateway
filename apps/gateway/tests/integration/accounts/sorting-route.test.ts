@@ -49,7 +49,6 @@ describe('the sorting of an account over HTTP', () => {
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Staging reader',
       accounts: [{ account_id: rig.account.id, labels: ['staging'] }],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(JSON.stringify(issued));
     missionId = issued.mission.id;
@@ -275,7 +274,6 @@ describe('the sorting of an account over HTTP', () => {
     const revoked = await rig.root.missions.service.issue(rig.ada, {
       name: 'Old staging job',
       accounts: [{ account_id: rig.account.id, labels: ['staging'] }],
-      expires_at: null,
     });
     if (!revoked.ok) throw new Error(JSON.stringify(revoked));
     await rig.root.missions.service.revoke(rig.ada, revoked.mission.id);

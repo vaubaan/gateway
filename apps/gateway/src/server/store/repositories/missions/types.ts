@@ -14,7 +14,6 @@ export interface CreateMissionInput {
   readonly creatorUserId: string;
   /** Where its quota periods start counting; defaults to the creation instant. */
   readonly periodAnchor?: Iso;
-  readonly expiresAt?: Iso | null;
   /** The mission whose agent issued this one through its `vaubaan` account. */
   readonly issuedByMissionId?: string | null;
   /** Every account with the labels picked on it. */
@@ -79,17 +78,17 @@ export interface MissionsRepo {
   edit(id: string, edit: MissionEditInput): Promise<MissionEditResult | null>;
   create(input: CreateMissionInput): Promise<MissionRecord>;
   /**
-   * The accounts of a mission running at `now`: what the automatic refresh keeps current
+   * The accounts of an active mission: what the automatic refresh keeps current
    * whatever their status (the rules place the items found).
    */
-  accountsHoldingLabels(now: string): Promise<string[]>;
+  accountsHoldingLabels(): Promise<string[]>;
   getById(id: string): Promise<MissionRecord | null>;
   listForCreator(userId: string): Promise<MissionRecord[]>;
   /**
-   * How many missions are active at `now`: stored `active` and not past their
-   * expiry. The figure is the instance profile's bucket (spec §9), not an authority check.
+   * How many missions are active (not revoked). The figure is the instance profile's bucket
+   * (spec §9), not an authority check.
    */
-  countActive(now: Iso): Promise<number>;
+  countActive(): Promise<number>;
   /**
    * The missions this user reaches now (`missionsReachedBy`: an active user of every account
    * the mission holds; its creator for a mission holding none), oldest first.
@@ -154,7 +153,6 @@ export interface MissionEditInput {
   /** The state the edit was judged against still stands; read inside the transaction. */
   readonly unchanged: (current: MissionRecord) => boolean;
   readonly name: string;
-  readonly expiresAt: Iso | null;
   /** Every account of the mission after the edit, with the labels picked on it. */
   readonly accounts: readonly MissionAccountInput[];
   /** The mission log's summary event of the edit, given how many requests it closed. */

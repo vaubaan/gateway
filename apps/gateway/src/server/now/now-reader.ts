@@ -207,7 +207,7 @@ export async function readNow(deps: NowDeps, actor: Actor): Promise<NowView> {
         id: mission.id,
         name: mission.name,
         state: state.kind,
-        since: state.kind === 'expired' ? state.expires_at : mission.closedAt,
+        since: mission.closedAt,
       });
       continue;
     }

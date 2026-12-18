@@ -88,7 +88,6 @@ async function openRig(): Promise<Rig> {
   const issued = await missions.service.issue(instance.ada, {
     name: 'Develop acme/app',
     accounts: [heldBy(instance.root.store, github.id, 'all', rights)],
-    expires_at: null,
   });
   if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
   return {

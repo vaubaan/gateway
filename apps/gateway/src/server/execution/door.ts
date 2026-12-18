@@ -13,14 +13,14 @@
  *                 rotated, revoked on its own, past its expiry — → 401 whose
  *                 `data.reason` says which (`AUTH_FAILURE_REASONS`, gateway-core):
  *                 the mission may be serving its other tokens, so this is not
- *                 `mission-inactive`;
+ *                 `mission-revoked`;
  *                 a web session or a delegated token → 403
  *                 `wrong-credential-kind` (spec §6 "none crosses over").
  *                 A verified token names itself: every call is attributed to
  *                 its name in the audit and the mission log (spec §8)
  *   context       the mission re-read from the store on every request (spec §10):
  *                 a revoked account's part is lost, its calls refused
- *                 `account-revoked`; no person's access is read, a token keeps
+ *                 `resource-not-in-mission`; no person's access is read, a token keeps
  *                 working whoever made it (A3)
  *   surface rate  requests per minute per mission (spec §6) → 429
  *   protocol      the MCP SDK (`@modelcontextprotocol/server`, v2): 2026-07-28
@@ -240,7 +240,7 @@ export class ExecutionDoor {
     const gate = await this.admit(request);
     if (gate instanceof Response) return gate;
     const now = this.clock.now();
-    const inactive = checkMissionActive(gate.ctx, now);
+    const inactive = checkMissionActive(gate.ctx);
     if (inactive) return json(HTTP_FORBIDDEN, refusalToRpcError(null, inactive));
     const state = await this.deps.budget.stateOf(budgetMissionOf(gate.mission), now);
     const creator = await this.deps.store.users.getById(gate.mission.creatorUserId);
@@ -352,7 +352,7 @@ export class ExecutionDoor {
     );
 
     server.setRequestHandler('tools/list', async () => {
-      const inactive = checkMissionActive(ctx, this.clock.now());
+      const inactive = checkMissionActive(ctx);
       if (inactive) throw refusalError(inactive);
       // Plugin tool declarations are JSON Schema documents (`McpToolDeclaration`);
       // the SDK types the same documents as JSON values.
@@ -368,7 +368,7 @@ export class ExecutionDoor {
       const { name, arguments: args, _meta: meta } = request.params;
       const hostTool = this.deps.hostTools?.find((tool) => tool.declaration.name === name);
       if (hostTool) {
-        const inactive = checkMissionActive(ctx, this.clock.now());
+        const inactive = checkMissionActive(ctx);
         if (inactive) throw refusalError(inactive);
         const entry = callAuditBase(
           ctx,

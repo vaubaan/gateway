@@ -11,9 +11,9 @@
  * Order of a `tools/call`:
  *
  *   authenticate(bearer, door)      wrong-credential-kind  (this module)
- *   mission state                   mission-inactive       (this module)
+ *   mission state                   mission-revoked        (this module)
  *   resource resolution             resource-not-in-mission (ResourceStage, execution door)
- *   account availability         account-revoked, account-unavailable (this module)
+ *   account availability         resource-not-in-mission, account-unavailable (this module)
  *   classify + risk decision        risk-not-accepted      (RiskStage over risk-gateway.ts)
  *   budget / rate / gate            budget-exhausted, rate-limited, approval-required (BudgetStage)
  *   upstream mint + forward         —                      (UpstreamStage, execution door)
@@ -51,12 +51,7 @@
  * `refusalToRpcError` describes (code, message, the whole refusal as `data`).
  */
 
-import {
-  acceptedRisksOf,
-  type McpToolContent,
-  type MissionStatus,
-  type RiskId,
-} from '@vaubaan/shared';
+import { acceptedRisksOf, type McpToolContent, type RiskId } from '@vaubaan/shared';
 import type { AuditWriter, CallAuditEntry } from './audit.ts';
 import { jsonMeter, type CallMeter } from './bytes.ts';
 import {
@@ -174,54 +169,29 @@ export class DoorAuthenticator {
 // Mission and account state (pure)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Why a mission is inactive, per status. Keyed by status so a new status
- *  fails to compile until it has its reason. */
-const INACTIVE_MISSION_REASON: Readonly<
-  Record<Exclude<MissionStatus, 'active'>, (expires_at: string | null) => string>
-> = {
-  expired: (expires_at) => `the mission expired at ${expires_at ?? 'an unknown time'}`,
-  revoked: () => 'the mission was revoked',
-};
-
-/** `mission-inactive` when the mission's status or expiry says so. */
-export function checkMissionActive(ctx: MissionContext, now: Date): Refusal | null {
-  const { status, expires_at } = ctx.mission;
-  if (status !== 'active') {
-    // nosemgrep: unsafe-dynamic-method -- status is a closed MissionStatus union and the table is total over it
-    return refuse.missionInactive({ status, reason: INACTIVE_MISSION_REASON[status](expires_at) });
-  }
-  if (expires_at === null) return null;
-  const expiresAtMs = Date.parse(expires_at);
-  // An expiry that cannot be read is treated as passed: `NaN <= now` is
-  // false, so comparing alone would let a corrupt row never expire.
-  if (Number.isNaN(expiresAtMs)) {
-    return refuse.missionInactive({
-      status: 'expired',
-      reason: `the mission's expiry '${expires_at}' is unreadable; it is treated as passed`,
-    });
-  }
-  if (expiresAtMs <= now.getTime()) {
-    return refuse.missionInactive({
-      status: 'expired',
-      reason: `the mission expired at ${expires_at}`,
-    });
-  }
-  return null;
+/** `mission-revoked` when the mission was revoked: a mission has no end (D3). */
+export function checkMissionActive(ctx: MissionContext): Refusal | null {
+  return ctx.mission.status === 'revoked' ? refuse.missionRevoked() : null;
 }
 
-/** `account-revoked` when the account's part of the mission is lost (revoked: the mission
- *  serves through its other accounts);
+/** `resource-not-in-mission` when the account's part of the mission is lost: a revoked
+ *  account's labels left the mission (spec §2.2), so a call through it is outside the mission,
+ *  which serves through its other accounts;
  *  `account-unavailable` when the account is `expired`, or without user: no active user is
  *  left on it (spec §2.3). */
-export function checkAccountAvailable(account: MissionAccount): Refusal | null {
-  const lost = account.lost ?? (account.status === 'revoked' ? 'account-revoked' : null);
-  if (lost) {
-    return refuse.accountRevoked({
-      account: { id: account.id, name: account.display_name },
-      cause: lost,
+export function checkAccountAvailable(
+  account: MissionAccount,
+  /** The resource the call names; the account itself when it names none. */
+  citedRef: string | null,
+): Refusal | null {
+  const name = { id: account.id, name: account.display_name };
+  if (account.lost !== undefined || account.status === 'revoked') {
+    return refuse.resourceNotInMission({
+      cited_ref: citedRef ?? account.display_name,
+      account: name,
+      allowed_resources: [],
     });
   }
-  const name = { id: account.id, name: account.display_name };
   const { status, users } = account;
   if (isUnavailableAccountStatus(status))
     return refuse.accountUnavailable({ account: name, status, users });
@@ -666,7 +636,7 @@ export class CallPipeline {
     }
     const base = callAuditBase(ctx, call, now);
 
-    const inactive = checkMissionActive(ctx, now);
+    const inactive = checkMissionActive(ctx);
     if (inactive) return this.refused(base, inactive);
 
     const targeted = await this.resolveTarget(ctx, call, base);
@@ -723,7 +693,7 @@ export class CallPipeline {
       resource_ref: target.resource?.ref ?? null,
     };
 
-    const unavailable = checkAccountAvailable(target.account);
+    const unavailable = checkAccountAvailable(target.account, target.resource?.ref ?? null);
     if (unavailable) return this.refused(entry, unavailable);
     return { target, entry };
   }

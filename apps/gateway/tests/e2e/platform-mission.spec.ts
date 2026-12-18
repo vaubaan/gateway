@@ -80,7 +80,6 @@ test('connect Vaubaan in one click, create the platform mission, and its key rea
     const asked = await agent.call('vaubaan__issue_mission', {
       name: 'Nothing yet',
       accounts: [{ account_id: accountId, labels: ['*root'] }],
-      expires_at: null,
     });
     expect(asked.outcome).toBe('refused');
     if (asked.outcome === 'refused') expect(asked.refusal.code).toBe('approval-required');

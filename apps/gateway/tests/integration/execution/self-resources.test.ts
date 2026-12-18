@@ -46,7 +46,6 @@ describe('self resources: never reachable by a mission', () => {
     const result = await instance.root.missions.service.issue(instance.ada, {
       name: `Picks ${labels.join(', ')}`,
       accounts: [{ account_id: instance.account.id, labels }],
-      expires_at: null,
     });
     if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
     return { mission: result.mission, token: result.token.secret, prefix: result.token.prefix };

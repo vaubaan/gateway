@@ -85,7 +85,6 @@ async function openRig(
         ),
       ),
     ],
-    expires_at: null,
   });
   if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
   return {

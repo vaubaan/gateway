@@ -41,7 +41,6 @@ function contextOf(f: BudgetFixture, mission: BudgetMission): MissionContext {
       name: 'm',
       status: mission.status,
       creator_id: f.creatorId,
-      expires_at: mission.expires_at,
       period:
         mission.period.length_seconds === null
           ? { kind: 'one-off' }

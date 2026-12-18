@@ -56,7 +56,6 @@ describe('an account of one resource', () => {
     const issued = await r.root.missions.service.issue(r.ada, {
       name: 'Mailbox',
       accounts: [{ account_id: r.account.id, labels }],
-      expires_at: null,
     });
     return issued;
   }

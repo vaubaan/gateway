@@ -82,18 +82,6 @@ export function findAccount(
   };
 }
 
-function expiryIssue(expiresAt: string | null, now: Date): PreviewIssue | null {
-  if (expiresAt === null) return null;
-  const at = Date.parse(expiresAt);
-  if (Number.isNaN(at)) {
-    return { code: 'invalid-expiry', message: 'The expiry is not a valid date.' };
-  }
-  if (at <= now.getTime()) {
-    return { code: 'invalid-expiry', message: 'The expiry is in the past.' };
-  }
-  return null;
-}
-
 /** The labels a draft account picks, by name, as the account has them; issues for the rest. */
 export function previewAccount(
   account: IssuanceAccount,
@@ -241,9 +229,6 @@ export function previewDraft(context: PreviewContext, draft: MissionDraft): Miss
     });
   }
 
-  const expiry = expiryIssue(draft.expires_at, context.now);
-  if (expiry) issues.push(expiry);
-
   const resolved: ResolvedDraftAccount[] = previews.map((p) => ({
     account_id: p.account_id,
     label_ids: p.labels.map((l) => l.id),
@@ -255,8 +240,7 @@ export function previewDraft(context: PreviewContext, draft: MissionDraft): Miss
     notices,
     name,
     accounts: previews,
-    expires_at: draft.expires_at,
-    summary: summarize({ accounts: used, previews, expires_at: draft.expires_at }),
+    summary: summarize({ accounts: used, previews }),
     resolved,
   };
 }

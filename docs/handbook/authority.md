@@ -80,8 +80,9 @@ when the answer changes. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2
 - **A person no longer sees a mission** → they are not an active user of one of its accounts
   (`account_users`, `users.status`); the Missions page lists it under "Missions you cannot
   reach" with the accounts they miss. A group never brings anyone in.
-- **`account-revoked` on a call** → that account was disconnected: `/missions/<id>` shows the
-  lost card; it never comes back. `mission-account-lost` names the act.
+- **`resource-not-in-mission` with `allowed_resources` empty on a call** → that account was
+  disconnected (its labels left the mission; `account-revoked` is a loss cause, never a refusal
+  code since migration 0076): `/missions/<id>` shows the lost card; it never comes back. `mission-account-lost` names the act.
 - **An account nobody can act on** → no active user is left on it: it is listed on
   `/admin#without-user`, where an administrator gives it a user. Its missions keep serving
   through their other accounts; the door refuses this one `account-unavailable` (`without-user`).

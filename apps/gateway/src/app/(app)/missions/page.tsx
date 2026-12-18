@@ -45,7 +45,6 @@ import {
   issuerName,
   MISSION_LIST_FILTERS,
   MISSION_STATES,
-  expiresOn,
   KEY_WORDS,
   MISSION_WORDS,
   NOW,
@@ -107,14 +106,6 @@ function columnsFor(me: string, now: Date): Column<ListedMission>[] {
       cell: ({ mission }) => formatNumber(mission.accounts.length),
     },
     {
-      id: 'expires',
-      header: 'Ends',
-      nowrap: true,
-      cell: ({ mission }) => (
-        <span title={mission.expiresAt ?? undefined}>{expiresOn(mission.expiresAt, now)}</span>
-      ),
-    },
-    {
       id: 'key',
       header: 'Key',
       detail: true,
@@ -125,8 +116,6 @@ function columnsFor(me: string, now: Date): Column<ListedMission>[] {
           KEY_WORDS.revoked
         ) : token ? (
           <KeyMark>{maskedToken(token.prefix)}</KeyMark>
-        ) : state.kind === 'expired' ? (
-          KEY_WORDS.noneMade
         ) : (
           KEY_WORDS.notGenerated
         ),

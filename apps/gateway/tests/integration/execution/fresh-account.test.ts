@@ -43,7 +43,6 @@ describe('a freshly connected account', () => {
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Too early',
       accounts: [{ account_id: github.id, labels: ['*root'] }],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
     const mission = {

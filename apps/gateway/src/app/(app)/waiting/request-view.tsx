@@ -465,25 +465,17 @@ function claimChoices(view: ClaimView, now: Date): LimitChoice[] {
         return risk
           ? `The ${formatNumber(risk.consumed)} used ${periodWord} go back to zero: ${formatNumber(risk.quota)} more ${period.end ? 'until the reset' : 'in all'}. The limit stays at ${formatNumber(risk.quota)}; the other permissions keep their count.`
           : 'The count of this permission goes back to zero.';
-      case 'extend-expiry':
-        return 'The mission runs until the date you choose. This permission stays at its limit until the reset.';
       case 'refuse':
         return `The agent stays stopped on this permission ${untilReset}; everything else it may do keeps working.`;
     }
   };
-  return (
-    view.options
-      // A mission with no end date has nothing to extend: not an answer for it.
-      .filter((option) => option.unavailable?.code !== 'no-expiry')
-      .map((option) => ({
-        resolution: option.resolution,
-        description: describe(option),
-        unavailable: option.unavailable
-          ? unavailableWords(option.unavailable.code, mission.state, option.unavailable.message)
-          : null,
-        after: option.after,
-      }))
-  );
+  return view.options.map((option) => ({
+    resolution: option.resolution,
+    description: describe(option),
+    unavailable: option.unavailable
+      ? unavailableWords(option.unavailable.code, mission.state, option.unavailable.message)
+      : null,
+  }));
 }
 
 /** "3 a day", "50 in all", "50 per period". */
@@ -526,6 +518,7 @@ function ClaimOutcome({ view, now }: { view: ClaimView; now: Date }) {
           {amount === 1 ? 'call' : 'calls'} {when}.
         </>
       )}
+      {/* History: answers given before missions lost their end (D3). */}
       {request.state === 'granted' && resolution === 'extend-expiry' && (
         <>
           {ANSWERS['extend-expiry'].done} {when}
@@ -641,16 +634,6 @@ function ClaimBody({ view, now, decided, problem }: RequestViewProps & { view: C
               </>
             ) : (
               'The mission no longer includes this permission.'
-            ),
-          },
-          {
-            label: 'Mission',
-            value: mission.expires_at ? (
-              <>
-                ends <LocalDate ts={mission.expires_at} />
-              </>
-            ) : (
-              'no end date'
             ),
           },
         ]}

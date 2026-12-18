@@ -41,8 +41,6 @@ export function initialEditState(
     ...initialFormState(),
     name: snapshot.name,
     accounts,
-    expiry: 'keep',
-    keptExpiry: snapshot.expires_at,
   };
 }
 
@@ -55,10 +53,9 @@ export function editDraftOf(
   context: readonly IssuanceAccount[],
   state: FormState,
   snapshot: MissionSnapshot,
-  now: Date,
   removed: ReadonlySet<string> = new Set(),
 ): MissionDraft {
-  const draft = draftOf(state, now);
+  const draft = draftOf(state);
   const shown = new Set(context.map((c) => c.id));
   const carried = draftOfSnapshot({
     ...snapshot,

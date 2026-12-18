@@ -27,9 +27,8 @@ export function createMissionLifecycle(
 > {
   const { db } = ctx;
   const { byId, versions, byPerson, toRecord, requireMission, writeAccounts } = core;
-  const activeCount = db.prepare<[string], { readonly n: number }>(
-    `SELECT COUNT(*) AS n FROM missions
-      WHERE status = 'active' AND (expires_at IS NULL OR expires_at > ?)`,
+  const activeCount = db.prepare<[], { readonly n: number }>(
+    `SELECT COUNT(*) AS n FROM missions WHERE status = 'active'`,
   );
   const byCreator = db.prepare<[string], MissionRow>(
     `SELECT ${COLUMNS} FROM missions WHERE creator_user_id = ? ORDER BY created_at`,
@@ -48,22 +47,20 @@ export function createMissionLifecycle(
   );
   const byAccount = db.prepare<[string], MissionRow>(
     `SELECT m.id, m.name, m.creator_user_id, m.status, m.period_anchor, m.period_seconds,
-       m.expires_at, m.issued_by_mission_id, m.issued_via_client_name, m.created_at,
+       m.issued_by_mission_id, m.issued_via_client_name, m.created_at,
        m.updated_at, m.closed_at
      FROM missions m JOIN mission_accounts mc ON mc.mission_id = m.id
      WHERE mc.account_id = ? ORDER BY m.created_at`,
   );
   // `period_seconds` is no longer the mission's: each label right has its period.
-  const insert = db.prepare<
-    [string, string, string, string, string | null, string | null, string, string]
-  >(
+  const insert = db.prepare<[string, string, string, string, string | null, string, string]>(
     `INSERT INTO missions (id, name, creator_user_id, status, period_anchor, period_seconds,
-       expires_at, issued_by_mission_id, created_at, updated_at)
-     VALUES (?, ?, ?, 'active', ?, NULL, ?, ?, ?, ?)`,
+       issued_by_mission_id, created_at, updated_at)
+     VALUES (?, ?, ?, 'active', ?, NULL, ?, ?, ?)`,
   );
-  const runningAccounts = db.prepare<[string], { account_id: string }>(
+  const runningAccounts = db.prepare<[], { account_id: string }>(
     `SELECT DISTINCT a.account_id FROM mission_accounts a JOIN missions m ON m.id = a.mission_id
-     WHERE m.status = 'active' AND (m.expires_at IS NULL OR m.expires_at > ?)
+     WHERE m.status = 'active'
      ORDER BY a.account_id`,
   );
   const setStatusStmt = db.prepare<[string, string | null, string, string]>(
@@ -94,8 +91,8 @@ export function createMissionLifecycle(
       }
       return issuers;
     },
-    async accountsHoldingLabels(now) {
-      return runningAccounts.all(now).map((r) => r.account_id);
+    async accountsHoldingLabels() {
+      return runningAccounts.all().map((r) => r.account_id);
     },
     async create(input) {
       const id = ctx.newId();
@@ -106,7 +103,6 @@ export function createMissionLifecycle(
           input.name,
           input.creatorUserId,
           input.periodAnchor ?? now,
-          input.expiresAt ?? null,
           input.issuedByMissionId ?? null,
           now,
           now,
@@ -134,8 +130,8 @@ export function createMissionLifecycle(
       const row = byId.get(id);
       return row ? toRecord(row) : null;
     },
-    async countActive(now) {
-      return activeCount.get(now)?.n ?? 0;
+    async countActive() {
+      return activeCount.get()?.n ?? 0;
     },
     async listForCreator(userId) {
       return byCreator.all(userId).map(toRecord);
@@ -164,7 +160,7 @@ export function createMissionLifecycle(
     },
     async setStatus(id, status) {
       const now = nowIso(ctx);
-      const terminal = status === 'revoked' || status === 'expired';
+      const terminal = status === 'revoked';
       const result = setStatusStmt.run(status, terminal ? now : null, now, id);
       if (result.changes === 0) throw new NotFoundError('mission', id);
       return requireMission(id);

@@ -41,7 +41,6 @@ describe('missions: a token insert that lost the race is refused', () => {
           trustLevels: { read: 'trusting', propose: 'trusting' },
         }),
       ],
-      expires_at: null,
     };
     const issued = await root.missions.service.issue(ada, draft);
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);

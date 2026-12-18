@@ -53,7 +53,7 @@ describe('stopping a mission, by whoever reaches it', () => {
 
     const body = await rig.read(mission);
     expect(body.error?.code).toBe(REFUSAL_RPC_CODE);
-    expect(body.error?.data).toMatchObject({ code: 'mission-inactive', status: 'revoked' });
+    expect(body.error?.data).toMatchObject({ code: 'mission-revoked', status: 'revoked' });
 
     const [entry] = await rig.adminEntries('mission-revoked');
     expect(entry).toMatchObject({

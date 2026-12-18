@@ -294,11 +294,10 @@ export interface MissionView {
   /**
    * The accounts that no longer serve this mission, for good, while it serves through its
    * others: `cause` `account-revoked` (disconnected by a user) or `account-missing`. Calls
-   * through them are refused `account-revoked`. Empty when every account serves.
+   * through them are refused `resource-not-in-mission`. Empty when every account serves.
    */
   readonly lost_accounts: readonly LostAccountView[];
   readonly created_at: string;
-  readonly expires_at: string | null;
   /** `null` when the user issued it themselves in the interface. */
   readonly issued_via: IssuedViaView | null;
   /**
@@ -334,7 +333,6 @@ export function missionView(
       cause: part.cause,
     })),
     created_at: mission.createdAt,
-    expires_at: mission.expiresAt,
     issued_via: issuedViaView(overview.issued_via, viewer),
     token_prefix: overview.token ? maskToken(overview.token.prefix) : null,
     accounts: mission.accounts.map((c) => ({ account_id: c.accountId, label_ids: c.labelIds })),
@@ -445,7 +443,6 @@ export interface PreviewView {
     /** What the mission would reach on the account: the resources of those labels. */
     readonly reached: readonly ResourceView[];
   }[];
-  readonly expires_at: string | null;
   /** Three lines: what the mission can do, cannot do, in what quantity. */
   readonly summary: MissionPreview['summary'];
 }
@@ -463,7 +460,6 @@ export function previewView(preview: MissionPreview): PreviewView {
       labels: c.labels.map(labelView),
       reached: c.reached.map(resourceView),
     })),
-    expires_at: preview.expires_at,
     summary: preview.summary,
   };
 }

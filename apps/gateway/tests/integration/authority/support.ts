@@ -123,7 +123,6 @@ export async function authorityRig(options: ExecutionInstanceOptions = {}): Prom
       return root.missions.service.issue(user, {
         name,
         accounts: [{ account_id: instance.account.id, labels: [label] }],
-        expires_at: null,
       });
     },
     async issueFor(user, riskIds, name, entryOf) {

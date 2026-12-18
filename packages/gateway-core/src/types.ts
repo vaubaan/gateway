@@ -84,7 +84,7 @@ export type MissionAccount = Pick<Account, 'id' | 'service' | 'display_name' | '
    *  call through it is refused `account-unavailable`. */
   readonly users: readonly string[];
   /** Set when this account's part of the mission is lost: every call through it is
-   *  refused `account-revoked`, and its tools leave `tools/list`. Absent: it serves. */
+   *  refused `resource-not-in-mission`, and its tools leave `tools/list`. Absent: it serves. */
   readonly lost?: AccountLoss;
   /** How the account was made, when its plugin connects in more than one
    *  way: a tool its way cannot run is refused before the budget and left out
@@ -180,10 +180,7 @@ export interface MissionHolding {
 
 /** What the pipeline needs of the mission row. `period` is the shared
  *  discriminated union: `{ kind: 'one-off' }` or a recurring period. */
-export type MissionSummary = Pick<
-  Mission,
-  'id' | 'name' | 'status' | 'creator_id' | 'expires_at' | 'period'
->;
+export type MissionSummary = Pick<Mission, 'id' | 'name' | 'status' | 'creator_id' | 'period'>;
 
 /** Handle on the mission log (spec §3.3). Created on the first call;
  *  a context loaded before that call carries `null`. */

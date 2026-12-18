@@ -72,23 +72,6 @@ export function applyClaim(ctx: ClaimDecisionContext, input: ApplyInput): Applie
         after: { resolution: decision.resolution, ...span },
       };
     }
-    case 'extend-expiry': {
-      ctx.setMissionExpiry(decision.expires_at);
-      const change = { expires_at_before: situation.expires_at, expires_at: decision.expires_at };
-      ctx.recordEvent({
-        kind: 'extension',
-        riskId,
-        actorUserId: user.id,
-        details: { ...base, dimension: 'expiry', ...change },
-      });
-      return {
-        state: 'granted',
-        decision: { resolution: decision.resolution, ...change },
-        act: 'expiry-extended',
-        before: { expires_at: situation.expires_at },
-        after: { resolution: decision.resolution, expires_at: decision.expires_at },
-      };
-    }
     case 'refuse': {
       ctx.recordEvent({
         kind: 'request',

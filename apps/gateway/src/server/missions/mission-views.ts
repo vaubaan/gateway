@@ -189,7 +189,6 @@ export interface MissionOnAccount {
   readonly state: MissionState['kind'];
   /** Rights whose quota is spent for their current period; `0` unless `active`. */
   readonly exhausted: number;
-  readonly expires_at: Iso8601 | null;
   /**
    * Set when THIS account no longer serves the mission (revoked) while the mission may
    * still serve through its others.
@@ -277,7 +276,7 @@ export type TokenRetirement = 'rotated' | 'revoked' | 'expired';
 
 /**
  * A presented Bearer, resolved. `retired` still names the mission: the
- * execution door answers `mission-inactive` for a revoked mission and an
+ * execution door answers `mission-revoked` for a revoked mission and an
  * authentication failure stating the reason for every other retirement.
  */
 export type TokenVerification =
@@ -403,6 +402,5 @@ export interface MissionIssuedAudit {
   }[];
   /** The rights of those labels at issuance, each naming its label (`holding_id`). */
   readonly policy: readonly MissionPolicyEntry[];
-  readonly expires_at: string | null;
   readonly token_prefix: string;
 }

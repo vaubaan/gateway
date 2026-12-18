@@ -202,17 +202,14 @@ describe('the summary bar of an edit', () => {
     const before = { ...addAccount(initialFormState(), acme), name: 'Ship it' };
     let after = tickLabel(before, acme, 'prod', false);
     after = addAccount({ ...after, name: 'Ship it now' }, second);
-    expect(changeSummary(context, before, after, { before: null, after: null })).toEqual([
+    expect(changeSummary(context, before, after)).toEqual([
       'Name changed',
       'Acme · Acme main: prod unticked',
       'Acme · Acme second added',
     ]);
     const both = addAccount(before, second);
-    expect(
-      changeSummary(context, both, removeAccount(both, acme.id), { before: null, after: null }),
-    ).toEqual(['Acme · Acme main removed']);
-    expect(
-      changeSummary(context, before, before, { before: null, after: '2027-01-01T00:00:00.000Z' }),
-    ).toEqual(['End date changed']);
+    expect(changeSummary(context, both, removeAccount(both, acme.id))).toEqual([
+      'Acme · Acme main removed',
+    ]);
   });
 });

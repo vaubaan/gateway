@@ -127,8 +127,8 @@ Spec §3.3 bis, ADR [a-refused-call-raises-one-request-of-five-sorts](../decisio
 ## Traps
 
 - `own()` runs before the transaction (async repositories); the synchronous
-  `apply` re-reads the mission's stored status and expiry inside
-  `BEGIN IMMEDIATE`, so two decisions never move an expiry backwards.
+  `apply` re-reads the mission's stored status inside
+  `BEGIN IMMEDIATE`, so a yes never lands on a mission revoked meanwhile.
 - Bearers are refused on `/r/*` and `/api/requests` even with a valid cookie:
   an executor holding its human's cookie cannot answer for itself.
 - Only `/r/*` is rate-limited, per address: a flood never blocks a signed-in
@@ -200,9 +200,9 @@ Spec §3.3 bis, ADR [a-refused-call-raises-one-request-of-five-sorts](../decisio
   account and its label (`{ resolution: 'grant', account_id, label_id }`); it goes through
   `judgeLabelGrant` like a label request, with no check of its own beyond "an account the
   request reaches that this user answers for" — root on an account
-  of one resource (not offered there) is refused by the deciding user's edit judgement. A yes on a mission revoked or expired since the ask is refused first
-  (`checkApprovalDecision`: `mission-closed`, `mission-expired`), as for a label request: the
-  creator's edit judgement alone would let an expired mission take one. Audit act
+  of one resource (not offered there) is refused by the deciding user's edit judgement. A yes on a mission revoked since the ask is refused first
+  (`checkApprovalDecision`: `mission-closed`), as for a label request: the
+  creator's edit judgement alone would let a revoked mission take one. Audit act
   `account-request-granted`. The reuse is per (mission, holder, service);
   the cap is the shared ten per mission per 24 hours. Edges:
   `tests/integration/requests/account-request.test.ts`.

@@ -58,12 +58,7 @@ describe('DecisionReport', () => {
   });
 
   it('sends a renamed refusal code under the name the collector knows (ADR one-word-per-thing-account-service-plugin)', () => {
-    expect(DECISION_OUTCOMES).toContain('connection-revoked');
     expect(DECISION_OUTCOMES).toContain('connection-unavailable');
-    expect(DECISION_OUTCOMES).not.toContain('account-revoked');
-    expect(createDecisionReport({ ...DECISION, decision: 'account-revoked' })?.decision).toBe(
-      'connection-revoked',
-    );
     expect(createDecisionReport({ ...DECISION, decision: 'account-unavailable' })?.decision).toBe(
       'connection-unavailable',
     );

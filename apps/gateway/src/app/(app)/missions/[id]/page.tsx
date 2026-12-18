@@ -54,9 +54,7 @@ import {
   ACTIONS,
   agoSentence,
   CARD_WORDS,
-  capitalize,
   count,
-  expiresOn,
   issuerName,
   listed,
   MISSION_ACTIONS,
@@ -70,6 +68,7 @@ import {
   WAITING,
 } from '@/lib/vocabulary';
 import { serviceIconOf } from '@vaubaan/plugin-sdk';
+import { MISSION_LASTS } from '@/lib/missions/summary';
 import { missionCardSection } from '@/server/missions/card-section';
 import { shortId } from '@/server/missions/short-id';
 import { explainLostAccount } from '@/server/missions/lost-account';
@@ -345,7 +344,7 @@ export default async function MissionPage({ params, searchParams }: Props) {
             {createdBy(detail.creator.email, isCreator)}{' '}
             <RelativeTime at={mission.createdAt} now={now} testId="mission-created" />
             {' · '}
-            <span title={mission.expiresAt ?? undefined}>{expiresOn(mission.expiresAt, now)}</span>
+            {MISSION_LASTS}
           </>
         }
         secondary={
@@ -426,19 +425,7 @@ export default async function MissionPage({ params, searchParams }: Props) {
       />
 
       <div className={[styles.afterSection, styles.block].join(' ')}>
-        <KeyValue
-          items={[
-            { term: 'Name', value: mission.name },
-            {
-              term: 'Ends',
-              value: (
-                <span title={mission.expiresAt ?? undefined}>
-                  {capitalize(expiresOn(mission.expiresAt, now))}
-                </span>
-              ),
-            },
-          ]}
-        />
+        <KeyValue items={[{ term: 'Name', value: mission.name }]} />
       </div>
       <div className={[cardStyles.cards, styles.block].join(' ')} data-testid="mission-cards">
         {mission.accounts.map(({ accountId }) => {

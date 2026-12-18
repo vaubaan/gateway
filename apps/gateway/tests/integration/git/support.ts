@@ -262,7 +262,6 @@ export async function openGitRig(options: GitRigOptions = {}): Promise<GitRig> {
             return everyBranch(account, rightsOf(input.trustLevels ?? input.policy ?? []));
           }),
         ),
-        expires_at: null,
       });
       if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
       return { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix };
@@ -282,7 +281,6 @@ export async function openGitRig(options: GitRigOptions = {}): Promise<GitRig> {
       const issued = await instance.root.missions.service.issue(instance.ada, {
         name: `On ${account.displayName}`,
         accounts: [await everyBranch(account, rightsOf(composition))],
-        expires_at: null,
       });
       if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
       return { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix };

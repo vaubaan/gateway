@@ -143,7 +143,7 @@ export function createMissionHandlers(deps: MissionHandlerDeps): MissionHandlers
       // here, so the service never answers it; were it to, the mission is not the caller's.
       if (result.reason !== 'inactive') return json(404, NOT_FOUND);
       return json(409, {
-        error: 'mission-inactive',
+        error: 'mission-revoked',
         message: `The mission is ${result.state}; its key cannot be replaced.`,
       });
     },
@@ -195,7 +195,7 @@ export function createMissionHandlers(deps: MissionHandlerDeps): MissionHandlers
           return json(400, { error: 'invalid-edit', problems: result.problems });
         case 'inactive':
           return json(409, {
-            error: 'mission-inactive',
+            error: 'mission-revoked',
             message: `The mission is ${result.state}; it is not edited.`,
           });
         case 'conflict':
@@ -228,7 +228,7 @@ export function createMissionHandlers(deps: MissionHandlerDeps): MissionHandlers
           return json(400, { error: 'invalid-edit', problems: result.problems });
         case 'inactive':
           return json(409, {
-            error: 'mission-inactive',
+            error: 'mission-revoked',
             message: `The mission is ${result.state}; it is not edited.`,
           });
       }
@@ -255,7 +255,7 @@ export function createMissionHandlers(deps: MissionHandlerDeps): MissionHandlers
           return json(400, { error: 'invalid-edit', problems: result.problems });
         case 'inactive':
           return json(409, {
-            error: 'mission-inactive',
+            error: 'mission-revoked',
             message: `The mission is ${result.state}; it is not edited.`,
           });
         case 'conflict':

@@ -1,10 +1,9 @@
 /**
  * Mission state derivation — pure.
  *
- * Spec §2.3: `active`, `exhausted` (per risk, never a stored status), `expired`,
- * `revoked`. The store persists `active | expired | revoked`; `expired` may also
- * follow from `expires_at` before anyone flips the
- * column; `exhausted` follows from the counters of the current period. The
+ * Spec §2.3: `active`, `exhausted` (per risk, never a stored status), `revoked`. The store
+ * persists `active | revoked` (a mission has no end, D3); `exhausted` follows from the
+ * counters of the current period. The
  * rollover is applied here too: counters of past periods are ignored, so a mission
  * whose period ended reads as un-exhausted without any job (spec §3.3).
  */
@@ -22,7 +21,6 @@ import { currentPeriod, linePeriods, type CurrentPeriod, type PeriodSpec } from 
 
 export type MissionState =
   | { readonly kind: 'revoked' }
-  | { readonly kind: 'expired'; readonly expires_at: Iso8601 | null }
   | {
       readonly kind: 'active';
       readonly period: CurrentPeriod;
@@ -36,7 +34,6 @@ export type MissionState =
 
 export interface MissionStateInput {
   readonly status: MissionStatus;
-  readonly expires_at: Iso8601 | null;
   readonly period: PeriodSpec;
   readonly policy: MissionPolicy;
 }
@@ -84,17 +81,7 @@ export function deriveMissionState(
   counters: readonly PeriodCounter[],
   now: Date,
 ): MissionState {
-  switch (mission.status) {
-    case 'revoked':
-      return { kind: 'revoked' };
-    case 'expired':
-      return { kind: 'expired', expires_at: mission.expires_at };
-    case 'active':
-      break;
-  }
-  if (mission.expires_at !== null && Date.parse(mission.expires_at) <= now.getTime()) {
-    return { kind: 'expired', expires_at: mission.expires_at };
-  }
+  if (mission.status === 'revoked') return { kind: 'revoked' };
   const period = currentPeriod(mission.period, now);
   const periods = linePeriods(mission.period, mission.policy, now);
   const consumed = consumedOfLines(counters, periods, period.start);

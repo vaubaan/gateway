@@ -33,7 +33,7 @@ const ACME: MissionSnapshotAccount = {
   labels: [STAGING, PROD],
 };
 
-const BEFORE: MissionSnapshot = { name: 'Ship it', expires_at: null, accounts: [ACME] };
+const BEFORE: MissionSnapshot = { name: 'Ship it', accounts: [ACME] };
 
 function contextWith(...accounts: IssuanceAccount[]) {
   return { accounts: accounts.length > 0 ? accounts : [acmeAccount()], now: NOW };
@@ -126,14 +126,8 @@ describe('judgeEdit', () => {
     expect(judged.changes.accounts_added.map((c) => c.display_name)).toEqual(['Acme second']);
   });
 
-  it('refuses a past end date only when the end moves, and a blank name only when the name moves', () => {
-    const expired = { ...BEFORE, expires_at: '2026-10-01T00:00:00.000Z' };
-    expect(judgeEdit(contextWith(), expired, draftOfSnapshot(expired)).ok).toBe(true);
-    const past = judgeEdit(contextWith(), expired, {
-      ...draftOfSnapshot(expired),
-      expires_at: '2026-10-02T00:00:00.000Z',
-    });
-    expect(codes(past)).toEqual(['invalid-expiry']);
+  it('refuses a blank name only when the name moves', () => {
+    expect(judgeEdit(contextWith(), BEFORE, draftOfSnapshot(BEFORE)).ok).toBe(true);
     expect(
       codes(judgeEdit(contextWith(), BEFORE, { ...draftOfSnapshot(BEFORE), name: ' ' })),
     ).toEqual(['name-missing']);
@@ -184,9 +178,6 @@ describe('the revision, the summary and the words of an edit', () => {
     const renamed = { ...BEFORE, accounts: [{ ...ACME, display_name: 'Other words' }] };
     expect(missionRevision(renamed)).toBe(missionRevision(BEFORE));
     expect(missionRevision({ ...BEFORE, name: 'Other' })).not.toBe(missionRevision(BEFORE));
-    expect(missionRevision({ ...BEFORE, expires_at: '2027-01-01T00:00:00Z' })).not.toBe(
-      missionRevision(BEFORE),
-    );
     expect(missionRevision({ ...BEFORE, accounts: [{ ...ACME, labels: [STAGING] }] })).not.toBe(
       missionRevision(BEFORE),
     );
@@ -195,7 +186,6 @@ describe('the revision, the summary and the words of an edit', () => {
   it('counts the labels moved in the mission-changed summary, and says it in one sentence', () => {
     const after: MissionSnapshot = {
       ...BEFORE,
-      expires_at: '2027-01-01T00:00:00.000Z',
       accounts: [
         { ...ACME, labels: [STAGING, { id: 'label-account', name: '*root', word: 'account' }] },
         { account_id: 'conn-2', service: 'acme', display_name: 'Acme 2', labels: [STAGING] },
@@ -204,8 +194,6 @@ describe('the revision, the summary and the words of an edit', () => {
     const summary = changeSummaryOf(diffSnapshots(BEFORE, after), 2);
     expect(summary).toMatchObject({
       name_changed: false,
-      expiry_changed: true,
-      expires_at: '2027-01-01T00:00:00.000Z',
       accounts_added: 1,
       accounts_removed: 0,
       labels_added: 1,
@@ -213,7 +201,7 @@ describe('the revision, the summary and the words of an edit', () => {
       requests_closed: 2,
     });
     expect(describeMissionChange(summary)).toBe(
-      'Changed the mission: end date set to 2027-01-01, 1 account added, 1 label added, 1 label removed, 2 requests closed',
+      'Changed the mission: 1 account added, 1 label added, 1 label removed, 2 requests closed',
     );
   });
 

@@ -4,7 +4,6 @@
  * delegates these five acts here; the lookups they share are `MissionLookups` (`MissionEditHost`).
  */
 import type { Subject } from '../authority';
-import { revivesEndedMission } from '../limits';
 import { toIso } from '../store/clock';
 import type { MissionAccountInput, MissionRecord, MissionVersionRecord } from '../store/types';
 import {
@@ -70,7 +69,6 @@ function parseEditBody(
 function revisionOfRecord(mission: MissionRecord): string {
   return revisionOf({
     name: mission.name,
-    expires_at: mission.expiresAt,
     accounts: mission.accounts.map((c) => ({ account_id: c.accountId, label_ids: c.labelIds })),
   });
 }
@@ -121,7 +119,7 @@ export class MissionEdits {
           })),
       });
     }
-    return { name: mission.name, expires_at: mission.expiresAt, accounts };
+    return { name: mission.name, accounts };
   }
 
   /**
@@ -291,10 +289,6 @@ export class MissionEdits {
     const { restoredFrom, viaMissionId } = stamp;
     const { after, changes } = judgement;
     if (!hasChanges(changes)) return { ok: true, mission, changes, requests_closed: [] };
-    if (revivesEndedMission(mission, after.expires_at, this.deps.clock.now())) {
-      const ceiling = await this.host.activeMissionCeiling();
-      if (ceiling) return ceiling;
-    }
 
     let written: Awaited<ReturnType<typeof this.deps.store.missions.edit>>;
     try {
@@ -304,7 +298,6 @@ export class MissionEdits {
         ...(viaMissionId !== undefined ? { viaMissionId } : {}),
         unchanged: (current) => revisionOfRecord(current) === revision,
         name: after.name,
-        expiresAt: after.expires_at,
         accounts: after.accounts.map((c) => ({
           accountId: c.account_id,
           labelIds: c.labels.map((l) => l.id),
@@ -406,7 +399,7 @@ export class MissionEdits {
       snapshot,
       version.config,
     );
-    const dropped = await this.droppedWords(restored.dropped, number);
+    const dropped = await this.droppedWords(restored.dropped);
     if (!restored.judgement.ok) {
       return { ok: false, reason: 'refused', issues: restored.judgement.issues, dropped };
     }
@@ -482,7 +475,7 @@ export class MissionEdits {
   }
 
   /** What a restore left out, in sentences. */
-  private async droppedWords(dropped: RestoreDropped, number: number): Promise<string[]> {
+  private async droppedWords(dropped: RestoreDropped): Promise<string[]> {
     const lines: string[] = [];
     const accountName = async (id: string) =>
       (await this.deps.store.accounts.getById(id))?.displayName ?? 'an account removed since';
@@ -493,9 +486,6 @@ export class MissionEdits {
       lines.push(
         `A label of ${await accountName(l.account_id)} is left out: it was removed from the account since.`,
       );
-    }
-    if (dropped.expiry_kept) {
-      lines.push(`The end of version ${number} has passed: the current end is kept.`);
     }
     return lines;
   }

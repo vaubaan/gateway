@@ -95,7 +95,6 @@ export function githubDraft(rig: AuditRig, overrides: Partial<MissionDraft> = {}
   return {
     name: 'Ship the billing page',
     accounts: [{ account_id: rig.seeded.github.account.id, labels: ['work'] }],
-    expires_at: null,
     ...overrides,
   };
 }

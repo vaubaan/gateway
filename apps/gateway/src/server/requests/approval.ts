@@ -55,7 +55,6 @@ export interface ApprovalSituation {
 export const APPROVAL_PROBLEM_CODES = [
   'invalid-decision',
   'mission-closed',
-  'mission-expired',
   'risk-not-in-policy',
   /** A request for one more label: the label was deleted since. */
   'label-gone',
@@ -107,12 +106,6 @@ function missionProblem(situation: ApprovalSituation): ApprovalProblem | null {
     return {
       code: 'mission-closed',
       message: `The mission is ${state}: every call is refused whatever you approve.`,
-    };
-  }
-  if (state === 'expired') {
-    return {
-      code: 'mission-expired',
-      message: 'The mission is expired: every call is refused until its expiry is extended.',
     };
   }
   const gone = situation.risks.filter((risk) => risk.gate === null).map((risk) => risk.risk_id);

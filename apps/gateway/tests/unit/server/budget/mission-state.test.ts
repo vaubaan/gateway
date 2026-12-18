@@ -1,6 +1,6 @@
 /**
- * Mission state derivation (spec §2.3: `exhausted` per risk, `expired` from the
- * expiry, the stored statuses; §3.3 rollover on read).
+ * Mission state derivation (spec §2.3: `exhausted` per risk, the stored statuses;
+ * §3.3 rollover on read).
  */
 import type { MissionPolicy } from '@vaubaan/shared';
 import { describe, expect, it } from 'vitest';
@@ -40,7 +40,6 @@ const POLICY: MissionPolicy = [
 function mission(overrides: Partial<MissionStateInput> = {}): MissionStateInput {
   return {
     status: 'active',
-    expires_at: null,
     period: { anchor_at: ANCHOR, length_seconds: 86_400 },
     policy: POLICY,
     ...overrides,
@@ -55,24 +54,12 @@ const counter = (risk_id: string, period_start: string, consumed: number): Perio
 });
 
 describe('deriveMissionState', () => {
-  it('stored terminal statuses win over everything else', () => {
+  it('a stored revoked status wins over everything else', () => {
     const counters = [counter(WRITE, ANCHOR, 1)];
     const now = new Date('2026-10-13T12:00:00.000Z');
     expect(deriveMissionState(mission({ status: 'revoked' }), counters, now)).toEqual({
       kind: 'revoked',
     });
-    expect(
-      deriveMissionState(mission({ status: 'expired', expires_at: ANCHOR }), counters, now),
-    ).toEqual({ kind: 'expired', expires_at: ANCHOR });
-  });
-
-  it('an active mission past its expiry reads expired without any column flip', () => {
-    const state = deriveMissionState(
-      mission({ expires_at: '2026-10-13T10:00:00.000Z' }),
-      [],
-      new Date('2026-10-13T10:00:00.000Z'),
-    );
-    expect(state).toEqual({ kind: 'expired', expires_at: '2026-10-13T10:00:00.000Z' });
   });
 
   it('active: exhausted per risk, remaining per risk, for the current period only', () => {

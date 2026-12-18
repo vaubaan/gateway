@@ -22,7 +22,6 @@
 
 import { budgetMissionOf, deriveMissionState } from '../budget';
 import type { Subject } from '../authority';
-import { revivesEndedMission } from '../limits';
 import { toIso } from '../store/clock';
 import { InvariantError, NotFoundError } from '../store/errors';
 import type { RequestRecord } from '../store/types';
@@ -238,26 +237,12 @@ export class RequestService {
     const now = this.deps.clock.now();
     // A claim is about one right: its own period, counted from the mission's anchor.
     const period = claimPeriodOf(budgetMissionOf(mission), owned.request, now);
-    if (
-      decision.resolution === 'extend-expiry' &&
-      revivesEndedMission(mission, decision.expires_at, now)
-    ) {
-      const reached = await this.deps.ceilings?.refusal('active-missions');
-      if (reached) {
-        return {
-          ok: false,
-          reason: 'invalid',
-          problem: { code: 'limit-reached', message: reached.message },
-        };
-      }
-    }
 
     let result;
     try {
       result = await this.deps.store.requests.decideClaim(requestId, user.id, (ctx) => {
-        // The mission's status and expiry and the counters are read inside the
-        // transaction: the check and the write see the same rows and numbers. Two
-        // `extend-expiry` decisions cannot each be checked against the old expiry.
+        // The mission's status and the counters are read inside the transaction: the
+        // check and the write see the same rows and numbers.
         const budget = decidedMissionOf(mission, ctx.mission);
         return applyClaim(ctx, {
           decision,

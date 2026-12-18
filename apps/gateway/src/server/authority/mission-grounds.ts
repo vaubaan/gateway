@@ -9,7 +9,7 @@
  *   account-missing   the account no longer exists
  *
  * The mission keeps serving through its other parts; a call that needs a lost part is
- * refused `account-revoked`. No verdict ever stops the whole mission: a mission whose every
+ * refused `resource-not-in-mission`. No verdict ever stops the whole mission: a mission whose every
  * part is lost stays `active`, and each of its calls is refused for its account. Who reaches
  * a mission plays no part here (`store/reach.ts`): a token keeps working whoever made it.
  *

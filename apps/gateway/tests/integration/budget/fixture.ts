@@ -134,7 +134,6 @@ export async function openBudgetFixture(
       name: 'm',
       creatorUserId: creatorId,
       periodAnchor: ANCHOR,
-      expiresAt: input.expiresAt ?? null,
       accounts: [{ accountId, labelIds: [ids[name]!] }],
     });
     return budgetMissionOf(record);

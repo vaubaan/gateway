@@ -65,7 +65,6 @@ describe('requests: exhaust and claim over HTTP', () => {
           ],
         },
       ],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error('the mission should be issued');
     mission = budgetMissionOf(issued.mission);
@@ -268,7 +267,7 @@ describe('requests: exhaust and claim over HTTP', () => {
     it('answers 422 for a decision the situation refuses, 409 once decided, 400 for a non-body', async () => {
       const claim = await exhaust();
       const headers = await sessionHeaders(root, seeded.ada);
-      // The mission has no end: there is nothing to extend.
+      // A mission has no end: no answer extends one any more.
       const noEnd = await root.requests.handlers.decide(
         decideRequest(claim.id, headers, {
           resolution: 'extend-expiry',
@@ -277,7 +276,7 @@ describe('requests: exhaust and claim over HTTP', () => {
         claim.id,
       );
       expect(noEnd.status).toBe(422);
-      expect(await noEnd.json()).toMatchObject({ error: 'no-expiry' });
+      expect(await noEnd.json()).toMatchObject({ error: 'invalid-decision' });
       // No answer gives back a chosen number of calls any more.
       const amount = await root.requests.handlers.decide(
         decideRequest(claim.id, headers, { resolution: 'extend-quota', amount: 1 }),
@@ -328,7 +327,7 @@ describe('requests: exhaust and claim over HTTP', () => {
 
       const invalid = await form({ resolution: 'extend-expiry', expires_at: '2030-01-01T00:00' });
       expect(invalid.status).toBe(303);
-      expect(invalid.headers.get('location')).toBe(`/waiting/${claim.id}?problem=no-expiry`);
+      expect(invalid.headers.get('location')).toBe(`/waiting/${claim.id}?problem=invalid-decision`);
 
       const granted = await form({ resolution: 'reset-period' });
       expect(granted.status).toBe(303);

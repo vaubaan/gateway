@@ -137,14 +137,13 @@ describe('what the page reads is what the act answers', () => {
     const issued = await rig.issueFor(rig.bob, [READ]);
     const blocked = async () =>
       (await missions.service.editView(rig.bob, issued.mission.id))?.blocked;
-    // An edit giving the mission a new end: something moves, so an open edit writes.
+    // An edit giving the mission a new name: something moves, so an open edit writes.
     let day = 0;
     const edit = async () => {
       const view = await missions.service.editView(rig.bob, issued.mission.id);
       day += 1;
-      const expires = new Date(Date.parse('2099-01-01T00:00:00.000Z') + day * 86_400_000);
       return missions.service.edit(rig.bob, issued.mission.id, {
-        draft: { ...view!.draft, expires_at: expires.toISOString() },
+        draft: { ...view!.draft, name: `${issued.mission.name} (${day})` },
         revision: view!.revision,
       });
     };

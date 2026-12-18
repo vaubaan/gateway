@@ -73,7 +73,6 @@ describe('missions: named tokens', () => {
           trustLevels: { read: 'trusting', propose: 'trusting' },
         }),
       ],
-      expires_at: null,
       ...overrides,
     };
   }
@@ -391,7 +390,7 @@ describe('missions: named tokens', () => {
       ).toEqual([200, null]);
       expect(
         await status(handlers.createToken(post('/tokens', asAda, { name: 'late' }), mission.id)),
-      ).toEqual([409, 'mission-inactive']);
+      ).toEqual([409, 'mission-revoked']);
     });
 
     it('replacing over HTTP answers 200 with the new secret, uncached', async () => {

@@ -1,6 +1,6 @@
 /**
  * RequestService over the embedded store with a manual clock (spec §2.3 Request
- * states, §3.4 the claim, §4.2 the inbox): creator-only access, the four
+ * states, §3.4 the claim, §4.2 the inbox): creator-only access, the two
  * resolutions and their events, the state machine against the store, expiry
  * on read and by the sweeper.
  *
@@ -199,7 +199,7 @@ describe('RequestService', () => {
   });
 
   describe('the creator’s view', () => {
-    it('shows the risk, the other risks, the period, the events and the four actions', async () => {
+    it('shows the risk, the other risks, the period, the events and the two actions', async () => {
       await call([READ]);
       await call([READ]);
       const id = await exhaust();
@@ -209,7 +209,6 @@ describe('RequestService', () => {
         id: f.mission.id,
         name: 'm',
         state: 'active',
-        expires_at: null,
         // A mission has no period of its own: the right's is `view.period` below.
         period_seconds: null,
       });
@@ -257,7 +256,6 @@ describe('RequestService', () => {
       );
       expect(view.options.map((o) => [o.resolution, o.unavailable?.code ?? null])).toEqual([
         ['reset-period', null],
-        ['extend-expiry', 'no-expiry'],
         ['refuse', null],
       ]);
     });
@@ -375,7 +373,6 @@ describe('RequestService', () => {
           { riskId: WRITE, quota: 1, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
           { riskId: READ, quota: 1, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
         ],
-        expiresAt: null,
       });
       const writeClaim = await exhaust(mission);
       expect((await call([READ], mission)).outcome).toBe('allowed');
@@ -466,91 +463,6 @@ describe('RequestService', () => {
     });
   });
 
-  describe('extend the expiry', () => {
-    it('moves the expiry; the risk stays exhausted until the next period', async () => {
-      const mission = await f.createMission({
-        periodSeconds: DAY_SECONDS,
-        expiresAt: '2026-10-20T00:00:00.000Z',
-      });
-      const id = await exhaust(mission);
-      const decided = granted(
-        await requests.decide(creator(), id, {
-          resolution: 'extend-expiry',
-          expires_at: '2026-11-01T00:00',
-        }),
-      );
-      expect(decided.decision).toEqual({
-        resolution: 'extend-expiry',
-        expires_at_before: '2026-10-20T00:00:00.000Z',
-        expires_at: '2026-11-01T00:00:00.000Z',
-      });
-      expect((await f.store.missions.getById(mission.id))?.expiresAt).toBe(
-        '2026-11-01T00:00:00.000Z',
-      );
-      expect((await call([WRITE], mission)).outcome).toBe('refused');
-      expect((await f.store.audit.list({ kind: 'admin' }))[0]).toMatchObject({
-        act: 'expiry-extended',
-        before: { expires_at: '2026-10-20T00:00:00.000Z' },
-      });
-    });
-
-    it('refuses a date that is not later, and a mission that never expires', async () => {
-      const mission = await f.createMission({
-        periodSeconds: DAY_SECONDS,
-        expiresAt: '2026-10-20T00:00:00.000Z',
-      });
-      const id = await exhaust(mission);
-      expect(
-        await requests.decide(creator(), id, {
-          resolution: 'extend-expiry',
-          expires_at: '2026-10-19T00:00:00.000Z',
-        }),
-      ).toMatchObject({ ok: false, reason: 'invalid', problem: { code: 'invalid-expiry' } });
-
-      const forever = await exhaust();
-      expect(
-        await requests.decide(creator(), forever, {
-          resolution: 'extend-expiry',
-          expires_at: '2027-01-01T00:00:00.000Z',
-        }),
-      ).toMatchObject({ ok: false, reason: 'invalid', problem: { code: 'no-expiry' } });
-    });
-
-    it('brings a mission stored as expired back to active', async () => {
-      const mission = await f.createMission({
-        periodSeconds: DAY_SECONDS,
-        expiresAt: '2026-10-13T12:00:00.000Z',
-      });
-      const id = await exhaust(mission);
-      f.clock.set('2026-10-13T13:00:00.000Z');
-      await f.store.missions.setStatus(mission.id, 'expired');
-
-      const view = await claimView(id);
-      expect(view.mission.state).toBe('expired');
-      expect(view.options.filter((o) => !o.unavailable).map((o) => o.resolution)).toEqual([
-        'extend-expiry',
-        'refuse',
-      ]);
-      expect(await requests.decide(creator(), id, { resolution: 'reset-period' })).toMatchObject({
-        ok: false,
-        reason: 'invalid',
-        problem: { code: 'mission-expired' },
-      });
-
-      granted(
-        await requests.decide(creator(), id, {
-          resolution: 'extend-expiry',
-          expires_at: '2026-10-20T00:00:00.000Z',
-        }),
-      );
-      expect(await f.store.missions.getById(mission.id)).toMatchObject({
-        status: 'active',
-        expiresAt: '2026-10-20T00:00:00.000Z',
-        closedAt: null,
-      });
-    });
-  });
-
   describe('the mission is checked as the store holds it at the decision', () => {
     /** Two risks with one action each: two open claims on one mission. */
     const TWO_CLAIMS = [
@@ -558,11 +470,10 @@ describe('RequestService', () => {
       { riskId: READ, quota: 1, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
     ] as const;
 
-    async function twoClaims(expiresAt: string | null) {
+    async function twoClaims() {
       const mission = await f.createMission({
         periodSeconds: DAY_SECONDS,
         policy: TWO_CLAIMS,
-        expiresAt,
       });
       const first = await exhaust(mission);
       expect((await call([READ], mission)).outcome).toBe('allowed');
@@ -576,44 +487,15 @@ describe('RequestService', () => {
       vi.spyOn(f.store.missions, 'getById').mockResolvedValue(stale);
     }
 
-    it('two extensions of the expiry: the second cannot move it backwards on a stale read', async () => {
-      const { mission, first, second } = await twoClaims('2026-10-20T00:00:00.000Z');
-      await freezeMissionRead(mission.id);
-      granted(
-        await requests.decide(creator(), first, {
-          resolution: 'extend-expiry',
-          expires_at: '2026-12-01T00:00:00.000Z',
-        }),
-      );
-      // Later than the expiry this decision read (20 October), earlier than the stored one.
-      expect(
-        await requests.decide(creator(), second, {
-          resolution: 'extend-expiry',
-          expires_at: '2026-11-01T00:00:00.000Z',
-        }),
-      ).toMatchObject({ ok: false, reason: 'invalid', problem: { code: 'invalid-expiry' } });
-      vi.restoreAllMocks();
-      expect((await f.store.missions.getById(mission.id))?.expiresAt).toBe(
-        '2026-12-01T00:00:00.000Z',
-      );
-      expect((await f.store.requests.getById(second))?.state).toBe('open');
-      expect(
-        (await f.store.audit.list({ kind: 'admin' })).filter((e) => e.kind === 'admin'),
-      ).toHaveLength(1);
-    });
-
-    it('a mission revoked since it was read takes no reset and no extension', async () => {
-      const { mission, first, second } = await twoClaims('2026-10-20T00:00:00.000Z');
+    it('a mission revoked since it was read takes no reset', async () => {
+      const { mission, first, second } = await twoClaims();
       await freezeMissionRead(mission.id);
       await f.store.missions.setStatus(mission.id, 'revoked');
       expect(await requests.decide(creator(), first, { resolution: 'reset-period' })).toMatchObject(
         { ok: false, reason: 'invalid', problem: { code: 'mission-closed' } },
       );
       expect(
-        await requests.decide(creator(), second, {
-          resolution: 'extend-expiry',
-          expires_at: '2026-12-01T00:00:00.000Z',
-        }),
+        await requests.decide(creator(), second, { resolution: 'reset-period' }),
       ).toMatchObject({ ok: false, reason: 'invalid', problem: { code: 'mission-closed' } });
       // Only the refusal passes, as on a mission read revoked.
       granted(await requests.decide(creator(), first, { resolution: 'refuse' }));
@@ -645,15 +527,14 @@ describe('RequestService', () => {
     });
 
     it('the decision context carries the mission row of its own transaction', async () => {
-      const { mission, first, second } = await twoClaims('2026-10-20T00:00:00.000Z');
+      const { mission, first, second } = await twoClaims();
       await f.store.requests.decideClaim(first, f.creatorId, (ctx) => {
-        expect(ctx.mission).toEqual({ status: 'active', expiresAt: '2026-10-20T00:00:00.000Z' });
-        ctx.setMissionExpiry('2026-12-01T00:00:00.000Z');
-        return { state: 'granted', decision: { resolution: 'extend-expiry' } };
+        expect(ctx.mission).toEqual({ status: 'active' });
+        return { state: 'refused', decision: { resolution: 'refuse' } };
       });
-      await f.store.missions.setStatus(mission.id, 'expired');
+      await f.store.missions.setStatus(mission.id, 'revoked');
       await f.store.requests.decideClaim(second, f.creatorId, (ctx) => {
-        expect(ctx.mission).toEqual({ status: 'expired', expiresAt: '2026-12-01T00:00:00.000Z' });
+        expect(ctx.mission).toEqual({ status: 'revoked' });
         return { state: 'refused', decision: { resolution: 'refuse' } };
       });
     });

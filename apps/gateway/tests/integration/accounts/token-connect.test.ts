@@ -212,7 +212,6 @@ describe('a GitHub account connected with a token', () => {
           'github.read-repository': { quota: 10, rateLimit: 100, rateWindowSeconds: 60 },
         }),
       ],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
     const key = issued.token.secret;

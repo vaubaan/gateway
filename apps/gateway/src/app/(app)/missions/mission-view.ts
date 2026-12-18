@@ -47,8 +47,6 @@ export function missionMark(
   switch (state.kind) {
     case 'revoked':
       return { ...MISSION_STATES.revoked, over: true };
-    case 'expired':
-      return { ...MISSION_STATES.expired, over: true };
     case 'active':
       break;
   }

@@ -6,7 +6,7 @@
  *
  * What is proven here:
  *
- *   - every section moves in one edit: name, expiry, accounts added and removed, labels
+ *   - every section moves in one edit: name, accounts added and removed, labels
  *     picked and unpicked: written in one transaction, traced by one `mission-changed`
  *     audit entry with each section before and after, and by one mission log summary the
  *     activity words; the rights are the labels' (an edit moves which labels, never a right);
@@ -15,15 +15,13 @@
  *     is) refuses nothing; a check only the store makes answers `refused`, never a 500;
  *   - a draft carries no period (each right has its own); a stale revision is a conflict
  *     and writes nothing;
- *   - the creator only; a revoked mission is not edited; an expired one is, and an end
- *     moved into the future brings it back;
+ *   - the creator only; a revoked mission is not edited;
  *   - a label unpicked closes the claims and approval requests about it;
  *   - same token, same mission log, same counters: a resource whose label is unpicked is
  *     refused from the next call, one whose label is picked is reached, a right whose label
  *     is unpicked fails closed even for a call whose mission was loaded before the edit.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { backdateMissionEnd } from '../../support/missions/dates';
 
 import { budgetMissionOf } from '../../../src/server/budget';
 import { executionInstance, line, type ExecutionInstance } from '../../support/execution/testing';
@@ -127,12 +125,10 @@ describe('editing a mission after issuance', () => {
       ).toBe('allowed');
     }
     const tokensBefore = await rig.root.store.missions.listTokens(mission.id);
-    const expiry = new Date(Date.now() + 7 * 86_400_000).toISOString();
 
     const body = await edited((draft) => ({
       ...picking(['app', 'web'])(draft),
       name: 'Ship the billing page, and the invoices',
-      expires_at: expiry,
       accounts: [
         ...picking(['app', 'web'])(draft).accounts,
         { account_id: rig.seeded.supabase.account.id, labels: ['staging'] },
@@ -143,7 +139,6 @@ describe('editing a mission after issuance', () => {
 
     const after = await fresh();
     expect(after.name).toBe('Ship the billing page, and the invoices');
-    expect(after.expiresAt).toBe(expiry);
     expect(after.accounts).toEqual([
       { accountId: rig.seeded.github.account.id, labelIds: [github.app, github.web] },
       { accountId: rig.seeded.supabase.account.id, labelIds: [supabase.staging] },
@@ -172,13 +167,11 @@ describe('editing a mission after issuance', () => {
     expect(others).toEqual([]);
     expect(entry?.before).toEqual({
       name: 'Ship the billing page',
-      expires_at: null,
       accounts: [rig.seeded.github.account.id],
       labels: [{ account_id: rig.seeded.github.account.id, label_ids: [github.app, github.infra] }],
     });
     expect(entry?.after).toMatchObject({
       name: 'Ship the billing page, and the invoices',
-      expires_at: expiry,
       accounts: [rig.seeded.github.account.id, rig.seeded.supabase.account.id],
       labels: [{ account_id: rig.seeded.github.account.id, label_ids: [github.app, github.web] }],
       requests_closed: [],
@@ -190,13 +183,7 @@ describe('editing a mission after issuance', () => {
     const activity = await rig.root.audit.missionLogs.get(rig.seeded.ada, mission.id);
     const worded = activity?.events.find((e) => e.kind === 'mission-changed');
     expect(worded?.mission_change).toEqual(
-      expect.arrayContaining([
-        'renamed',
-        `end date set to ${expiry.slice(0, 10)}`,
-        '1 account added',
-        '1 label added',
-        '1 label removed',
-      ]),
+      expect.arrayContaining(['renamed', '1 account added', '1 label added', '1 label removed']),
     );
   });
 
@@ -291,7 +278,7 @@ describe('editing a mission after issuance', () => {
     expect((await fresh()).updatedAt).toBe(mission.updatedAt);
   });
 
-  it('is the creator’s alone; a revoked mission is not edited, an expired one is and comes back', async () => {
+  it('is the creator’s alone; a revoked mission is not edited', async () => {
     const body = await edited((draft) => ({ ...draft, name: 'Not yours' }));
     expect(await service().edit(rig.seeded.bob, mission.id, body)).toEqual({
       ok: false,
@@ -302,14 +289,6 @@ describe('editing a mission after issuance', () => {
       reason: 'not-found',
     });
     expect(await service().editView(rig.seeded.bob, mission.id)).toBeNull();
-
-    // Expired: edited, and an end moved into the future brings it back.
-    backdateMissionEnd(rig.root.store, mission.id, new Date(Date.now() - 1000).toISOString());
-    await rig.root.store.missions.setStatus(mission.id, 'expired');
-    const later = new Date(Date.now() + 86_400_000).toISOString();
-    const revive = await edited((draft) => ({ ...draft, expires_at: later }));
-    expect(await service().edit(rig.seeded.ada, mission.id, revive)).toMatchObject({ ok: true });
-    expect(await fresh()).toMatchObject({ status: 'active', expiresAt: later, closedAt: null });
 
     await service().revoke(rig.seeded.ada, mission.id);
     const revoked = await edited((draft) => ({ ...draft, name: 'Too late' }));

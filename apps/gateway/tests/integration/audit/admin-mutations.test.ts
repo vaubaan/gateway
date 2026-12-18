@@ -259,7 +259,6 @@ async function openRig(): Promise<Rig> {
       const result = await root.missions.service.issue(alice.user, {
         name: 'Read the things',
         accounts: [rig.held(account, { read: 'careful' })],
-        expires_at: null,
       });
       if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
       return result.mission;
@@ -338,7 +337,6 @@ async function openRig(): Promise<Rig> {
             stop: 'careful',
           }),
         ],
-        expires_at: null,
       });
       if (!issued.ok) throw new Error(`platform mission refused: ${issued.reason}`);
       return { missionId: issued.mission.id, userId: aliceUser.id };
@@ -449,7 +447,6 @@ async function issuedByPlatform(rig: Rig): Promise<{ missionId: string; caller: 
   const issued = await rig.root.vaubaan.ports.issueMission(caller, {
     name: 'Read the things',
     accounts: [rig.held(account, { read: 'careful' })],
-    expires_at: null,
   });
   if (!issued.ok) throw new Error(`issue refused: ${issued.refusal.code}`);
   const data = issued.data as { mission: { mission_id: string } };
@@ -886,7 +883,6 @@ const RULES: Readonly<Record<string, Rule>> = {
       rig.root.missions.service.issue(rig.alice.user, {
         name: 'Read the things',
         accounts: [rig.held(account, { read: 'careful' })],
-        expires_at: null,
       }),
     writes: { act: 'mission-issued', object: 'mission', actor: 'alice' },
   },
@@ -1774,7 +1770,6 @@ const RULES: Readonly<Record<string, Rule>> = {
       rig.root.vaubaan.ports.issueMission(prepared.caller, {
         name: 'Read the things',
         accounts: [rig.held(prepared.account, { read: 'careful' })],
-        expires_at: null,
       }),
     writes: { act: 'mission-issued', object: 'mission', actor: 'alice', viaMission: true },
   },

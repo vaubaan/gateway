@@ -5,7 +5,6 @@
  * and never cuts what exists when the ceiling is under the count.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { backdateMissionEnd } from '../../support/missions/dates';
 
 import { completeLogin } from '../../../src/server/auth';
 import { buildRoot, type GatewayRoot } from '../../../src/server/compose/root';
@@ -50,13 +49,7 @@ async function issue(rig: AuditRig, overrides: Partial<MissionDraft> = {}): Prom
   return result.mission;
 }
 
-async function expire(rig: AuditRig, missionId: string): Promise<void> {
-  backdateMissionEnd(rig.root.store, missionId, new Date(Date.now() - 1000).toISOString());
-  await rig.root.store.missions.setStatus(missionId, 'expired');
-}
-
-const activeCount = (rig: AuditRig) =>
-  rig.root.store.missions.countActive(new Date().toISOString());
+const activeCount = (rig: AuditRig) => rig.root.store.missions.countActive();
 
 describe('limits.active_missions', () => {
   it('refuses the issuance at the ceiling, from the service and from the form, and allows it below', async () => {
@@ -93,93 +86,6 @@ describe('limits.active_missions', () => {
     await rig.root.missions.service.revoke(rig.seeded.ada, first.id);
     await issue(rig);
     expect(await activeCount(rig)).toBe(2);
-  });
-
-  it('an expired mission frees its place; giving it a new end is refused while the place is taken', async () => {
-    const rig = await rigWith({ VAUBAAN_LIMITS_ACTIVE_MISSIONS: '2' });
-    const later = new Date(Date.now() + 86_400_000).toISOString();
-    const ended = await issue(rig, { expires_at: later });
-    await issue(rig);
-    await expire(rig, ended.id);
-    const filler = await issue(rig);
-
-    const view = await rig.root.missions.service.editView(rig.seeded.ada, ended.id);
-    if (!view) throw new Error('no edit view');
-    const revive = { draft: { ...view.draft, expires_at: later }, revision: view.revision };
-    expect(await rig.root.missions.service.edit(rig.seeded.ada, ended.id, revive)).toMatchObject({
-      ok: false,
-      reason: 'limit-reached',
-      message: 'This gateway holds 2 active missions; its ceiling is 2.',
-    });
-    const res = await rig.root.missions.handlers.edit(
-      new Request(`${PUBLIC_URL}/api/missions/${ended.id}/edit`, {
-        method: 'POST',
-        headers: await sessionHeaders(rig.root, rig.seeded.ada),
-        body: JSON.stringify(revive),
-      }),
-      ended.id,
-    );
-    expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ error: 'limit-reached' });
-    expect((await rig.root.store.missions.getById(ended.id))?.status).toBe('expired');
-
-    // An edit that leaves it ended adds nothing: it is not refused.
-    const renamed = {
-      draft: { ...view.draft, name: 'Renamed, still ended' },
-      revision: view.revision,
-    };
-    expect(await rig.root.missions.service.edit(rig.seeded.ada, ended.id, renamed)).toMatchObject({
-      ok: true,
-    });
-
-    await rig.root.missions.service.revoke(rig.seeded.ada, filler.id);
-    const again = await rig.root.missions.service.editView(rig.seeded.ada, ended.id);
-    if (!again) throw new Error('no edit view');
-    expect(
-      await rig.root.missions.service.edit(rig.seeded.ada, ended.id, {
-        draft: { ...again.draft, expires_at: later },
-        revision: again.revision,
-      }),
-    ).toMatchObject({ ok: true });
-    expect((await rig.root.store.missions.getById(ended.id))?.status).toBe('active');
-  });
-
-  it('a granted extension of an ended mission is refused at the ceiling, and passes below it', async () => {
-    const rig = await rigWith({ VAUBAAN_LIMITS_ACTIVE_MISSIONS: '2' });
-    const soon = new Date(Date.now() + 3_600_000).toISOString();
-    const later = new Date(Date.now() + 86_400_000).toISOString();
-    const mission = await issue(rig, { expires_at: soon });
-    // The read quota is five: the sixth read opens a claim.
-    let claimId: string | null = null;
-    for (let n = 1; n <= 6; n += 1) {
-      const fresh = await rig.root.store.missions.getById(mission.id);
-      if (!fresh) throw new Error('the mission vanished');
-      const seeded = await seedCall(rig, fresh, { risks: [READ], args: { n } });
-      if (seeded.result.outcome === 'refused') claimId = seeded.result.request_id ?? null;
-    }
-    if (!claimId) throw new Error('expected a claim');
-    await expire(rig, mission.id);
-    const filler = await issue(rig);
-    await issue(rig);
-
-    const extend = { resolution: 'extend-expiry', expires_at: later } as const;
-    expect(
-      await rig.root.requests.service.decideClaim(rig.seeded.ada, claimId, extend),
-    ).toMatchObject({
-      ok: false,
-      reason: 'invalid',
-      problem: {
-        code: 'limit-reached',
-        message: 'This gateway holds 2 active missions; its ceiling is 2.',
-      },
-    });
-    expect((await rig.root.store.missions.getById(mission.id))?.status).toBe('expired');
-
-    await rig.root.missions.service.revoke(rig.seeded.ada, filler.id);
-    expect(
-      await rig.root.requests.service.decideClaim(rig.seeded.ada, claimId, extend),
-    ).toMatchObject({ ok: true });
-    expect((await rig.root.store.missions.getById(mission.id))?.status).toBe('active');
   });
 
   it('a ceiling under the count is accepted at startup: nothing is cut, only additions are refused', async () => {

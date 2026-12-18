@@ -124,7 +124,7 @@ function invalidExpiry(problem: string): Response {
 
 function inactive(state: string): Response {
   return json(409, {
-    error: 'mission-inactive',
+    error: 'mission-revoked',
     message: `The mission is ${state}; no key can be made for it.`,
   });
 }

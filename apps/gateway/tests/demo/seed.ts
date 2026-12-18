@@ -14,7 +14,7 @@
  *                     the first GitHub account; missions in every
  *                     state: active with a session of calls under two agent
  *                     labels, quota spent with an open claim, an open approval
- *                     request, expired, revoked, prepared by her platform agent
+ *                     request, revoked twice, prepared by her platform agent
  *                     (her Vaubaan account and its platform management mission);
  *                     a fresh mission with a small limit for the tour.
  *   Bob               a user of Alice's GitHub account and a mission issued within it.
@@ -297,7 +297,6 @@ class Seeder {
           }),
         ),
       ],
-      expires_at: null,
     });
     const answered = await this.ctx.root.execution.handlers.mcp(
       this.rpc(
@@ -448,30 +447,26 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
   });
 
   // ── Alice's missions ───────────────────────────────────────────────────────
-  // Issued first: it is expired by the time the seed ends (see the wait below).
-  const expiresAt = new Date(Date.now() + 2_000);
-  await seeder.issue(alice.user, {
+  // Finished: revoked once its work was done (a mission has no end of its own).
+  const finished = await seeder.issue(alice.user, {
     name: 'Migration dry-run (finished)',
     accounts: [pick(github, 'work', '*root')],
-    expires_at: expiresAt.toISOString(),
   });
+  await root.missions.service.revoke(alice.user, finished.id);
 
   const active = await seeder.issue(alice.user, {
     name: 'Ship the billing page',
     accounts: [pick(github, 'main', 'work', '*root'), pick(redis, 'staging')],
-    expires_at: null,
   });
 
   const exhausted = await seeder.issue(alice.user, {
     name: 'Nightly dependency audit',
     accounts: [pick(webGithub, 'sparing', '*root')],
-    expires_at: null,
   });
 
   const gated = await seeder.issue(alice.user, {
     name: 'Release 2.4 hotfix',
     accounts: [pick(github, 'main', '*root')],
-    expires_at: null,
   });
 
   sortAccount(root.store, cloudflare.id, {
@@ -485,14 +480,12 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
   const revoked = await seeder.issue(alice.user, {
     name: 'Spike: move the status page DNS',
     accounts: [pick(cloudflare, 'zones')],
-    expires_at: null,
   });
   await root.missions.service.revoke(alice.user, revoked.id);
 
   const quota = await seeder.issue(alice.user, {
     name: 'Tour: a small limit to reach',
     accounts: [pick(webGithub, 'sparing', '*root')],
-    expires_at: null,
   });
 
   // ── A session of work on the active mission, by two labelled agents ───────
@@ -584,24 +577,18 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
   await seeder.issueThroughPlatform(alice, {
     name: 'Fix the flaky checkout test',
     accounts: [pick(github, 'main', 'work', '*root')],
-    expires_at: null,
   });
 
   // ── Bob: a mission within the account he was added to ───────────────────────────
   const bobMission = await seeder.issue(bob.user, {
     name: 'Review the app pull requests',
     accounts: [pick(github, 'main', '*root')],
-    expires_at: null,
   });
   await seeder.call(bobMission, 'reviewer', 'github__list_pull_requests', { ...repository });
   await seeder.call(bobMission, 'reviewer', 'github__get_pull_request', {
     ...repository,
     pull_number: 131,
   });
-
-  // The expiry of the first mission is a real instant: wait until it has passed.
-  const remaining = expiresAt.getTime() - Date.now();
-  if (remaining >= 0) await new Promise((resolve) => setTimeout(resolve, remaining + 50));
 
   const aliceActor = await seeder.actor(alice.user);
   return {

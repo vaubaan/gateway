@@ -47,7 +47,6 @@ describe('deleting a label the missions hold', () => {
   async function issue(name: string, labels: readonly string[]): Promise<MissionRecord> {
     const draft: MissionDraft = {
       name,
-      expires_at: null,
       accounts: [{ account_id: vercelId(), labels: [...labels] }],
     };
     const issued = await rig.root.missions.service.issue(rig.seeded.ada, draft);

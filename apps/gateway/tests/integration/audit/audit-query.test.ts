@@ -576,7 +576,6 @@ describe('audit search: visibility, filters, paging', () => {
             }),
           ),
         ],
-        expires_at: null,
       });
       await seedCall(rig, mission, { now: day(10), agentLabel: 'planner' });
       await seedCall(rig, mission, {

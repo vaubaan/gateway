@@ -6,19 +6,17 @@
  *
  * A plain form post to `POST /api/requests/<id>/decide`: the server checks the
  * answer again and redirects back to the request. Only the fields of the
- * chosen answer are sent (the endpoint refuses any other), and a date is sent
- * as the instant the person meant in their own time zone. The radios and the
- * visible fields carry no name the form would send: they validate, the hidden
- * fields are what is posted.
+ * chosen answer are sent (the endpoint refuses any other). The radios carry no
+ * name the form would send: the hidden field is what is posted.
  */
 import { useId, useState } from 'react';
 
-import { Button, DecideBar, Input, OptionCard } from '@/components/ui';
+import { Button, DecideBar, OptionCard } from '@/components/ui';
 import { ANSWERS } from '@/lib/vocabulary';
 
 import styles from './waiting.styles';
 
-export type LimitResolution = 'reset-period' | 'extend-expiry' | 'refuse';
+export type LimitResolution = 'reset-period' | 'refuse';
 
 export interface LimitChoice {
   readonly resolution: LimitResolution;
@@ -26,20 +24,6 @@ export interface LimitChoice {
   readonly description: React.ReactNode;
   /** Why it cannot be chosen now; `null` when it can. */
   readonly unavailable: string | null;
-  /** `extend-expiry`: the new end must be after this instant. */
-  readonly after?: string;
-}
-
-/** `2026-11-01T10:00`, in the browser's time zone: what a `datetime-local` field holds. */
-function localMinute(iso: string): string {
-  const date = new Date(iso);
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 16);
-}
-
-function instantOf(localValue: string): string | null {
-  const ms = new Date(localValue).getTime();
-  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
 }
 
 export function LimitAnswer({
@@ -54,14 +38,11 @@ export function LimitAnswer({
 }) {
   const firstAvailable = choices.find((choice) => choice.unavailable === null);
   const [chosen, setChosen] = useState<LimitResolution>(firstAvailable?.resolution ?? 'refuse');
-  const [end, setEnd] = useState('');
   const formId = useId();
-  const endId = useId();
 
   const labelOf = (resolution: LimitResolution): string =>
     resolution === 'refuse' ? leaveLabel : ANSWERS[resolution].label;
 
-  const endInstant = instantOf(end);
   const submitLabel = labelOf(chosen);
 
   return (
@@ -90,31 +71,12 @@ export function LimitAnswer({
                   </>
                 }
               />
-              {chosen === 'extend-expiry' && choice.resolution === 'extend-expiry' && !disabled && (
-                <p className={styles.choiceInput}>
-                  <label htmlFor={endId}>New end, in your time zone</label>
-                  <Input
-                    id={endId}
-                    type="datetime-local"
-                    size="sm"
-                    min={choice.after ? localMinute(choice.after) : undefined}
-                    value={end}
-                    onChange={(event) => setEnd(event.target.value)}
-                    form={formId}
-                    required
-                    className={styles.end}
-                  />
-                </p>
-              )}
             </div>
           );
         })}
       </fieldset>
       <form id={formId} method="post" action={`/api/requests/${requestId}/decide`}>
         <input type="hidden" name="resolution" value={chosen} />
-        {chosen === 'extend-expiry' && endInstant && (
-          <input type="hidden" name="expires_at" value={endInstant} />
-        )}
         <DecideBar>
           <Button type="submit" variant={chosen === 'refuse' ? 'secondary' : 'primary'} size="lg">
             {submitLabel}

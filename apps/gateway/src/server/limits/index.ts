@@ -18,15 +18,7 @@ export {
   type Ceiling,
   type LimitReached,
 } from './ceilings';
-export {
-  countsAsActiveMission,
-  revivesEndedMission,
-  storeCounts,
-  type AccountCounts,
-  type CountedMission,
-  type CountedStore,
-  type InstanceCounts,
-} from './counts';
+export { storeCounts, type AccountCounts, type CountedStore, type InstanceCounts } from './counts';
 export {
   InstanceLimits,
   type CeilingCheck,

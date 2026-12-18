@@ -86,7 +86,6 @@ describe('notifications', () => {
       name: 'Release train',
       creatorUserId: seeded.ada.id,
       periodAnchor: '2026-11-01T00:00:00.000Z',
-      expiresAt: null,
       accounts: [
         {
           accountId: seeded.github.account.id,
@@ -266,7 +265,6 @@ describe('notifications', () => {
       name: 'Bob reads',
       creatorUserId: seeded.bob.id,
       periodAnchor: '2026-11-01T00:00:00.000Z',
-      expiresAt: null,
       accounts: [
         {
           accountId: seeded.github.account.id,

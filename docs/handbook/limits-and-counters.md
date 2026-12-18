@@ -37,8 +37,8 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §4.3 bis.
     before `accounts.create`; never with a `reconnectId` (`ConnectError`
     `account-limit-reached`);
   - active missions — `MissionService.issue` (so the duplicate, the `vaubaan` plugin and the v4
-    import too: `IssueResult` `limit-reached`; door code `instance-limit-reached`), an edit and
-    a granted `extend-expiry` that give an ended mission a new end (`revivesEndedMission`).
+    import too: `IssueResult` `limit-reached`; door code `instance-limit-reached`). A mission has
+    no end (it lasts until revoked), so nothing brings one back into the count.
 - Nothing at or above a ceiling is cut: no code path reads a ceiling except before an addition.
 
 ## Traps

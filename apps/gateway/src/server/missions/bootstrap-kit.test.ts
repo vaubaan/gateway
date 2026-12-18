@@ -27,7 +27,6 @@ const INPUT: BootstrapKitInput = {
   instanceUrl: 'https://gateway.acme.example',
   mission: {
     name: 'Ship the billing page',
-    expires_at: null,
   },
   accounts: [
     {
@@ -122,7 +121,7 @@ describe('buildBootstrapKit', () => {
     expect(text).toContain(
       '- `github.merge-protected` — Merge into a protected branch: 3 per day, at most 1 per 60s, asks a user of the account first, each time',
     );
-    expect(text).toContain('each restarts with its own period; the mission never expires');
+    expect(text).toContain('each restarts with its own period; the mission lasts until revoked');
     expect(text).toContain('the limits below are shared, they are not multiplied');
     // An account the task needs and the mission lacks: asked for by service, nothing to hand over.
     expect(text).toContain(ACCOUNT_REQUEST_LINE);
@@ -155,11 +154,9 @@ describe('buildBootstrapKit', () => {
     }
     expect(REFUSAL_GUIDANCE['budget-exhausted']).toContain('hand `claim_url` to the human');
     expect(REFUSAL_GUIDANCE['approval-required']).toContain('Hand `approval_url` to the human');
-    expect(REFUSAL_GUIDANCE['mission-inactive']).toContain(
-      'a stopped mission needs a new one, an expired one more time',
-    );
-    expect(REFUSAL_GUIDANCE['mission-inactive']).not.toMatch(/orphan|without access/);
-    expect(REFUSAL_GUIDANCE['account-revoked']).not.toMatch(/creator|final: false/);
+    expect(REFUSAL_GUIDANCE['mission-revoked']).toContain('a new mission is needed');
+    expect(REFUSAL_GUIDANCE['mission-revoked']).not.toMatch(/orphan|without access/);
+    expect(REFUSAL_GUIDANCE['resource-not-in-mission']).toContain('its account was disconnected');
     expect(kit.agent_instructions).toContain('Never work around a refusal');
     expect(kit.agent_instructions).toContain('give that URL to the human as is');
   });

@@ -7,7 +7,7 @@
  *                    never an agent or a mission token
  *   accounts      connected accounts not revoked, every user together; an expired
  *                    one, or one left without user, counts until it is revoked
- *   active missions  neither revoked nor past their end
+ *   active missions  not revoked (a mission has no end)
  */
 import type { Store } from '../store';
 
@@ -33,36 +33,6 @@ export function storeCounts(store: CountedStore): InstanceCounts {
       const total = Object.values(byService).reduce((sum, n) => sum + n, 0);
       return { total, byService };
     },
-    activeMissions: (now) => store.missions.countActive(now.toISOString()),
+    activeMissions: () => store.missions.countActive(),
   };
-}
-
-/** A mission as the count of active missions reads it: its status and its end. */
-export interface CountedMission {
-  /** The stored status. */
-  readonly status: string;
-  readonly expiresAt: string | null;
-}
-
-/** Whether the mission counts among the active ones at `now` (`MissionsRepo.countActive`). */
-export function countsAsActiveMission(mission: CountedMission, now: Date): boolean {
-  return mission.status === 'active' && endsAfter(mission.expiresAt, now);
-}
-
-/**
- * Whether giving the mission the end `expiresAt` (an edit, a granted extension) adds
- * an active mission (spec §4.3 bis): it does not count now — expired, or past its end
- * — and would. A revoked mission never counts again.
- */
-export function revivesEndedMission(
-  mission: CountedMission,
-  expiresAt: string | null,
-  now: Date,
-): boolean {
-  if (mission.status === 'revoked' || countsAsActiveMission(mission, now)) return false;
-  return endsAfter(expiresAt, now);
-}
-
-function endsAfter(end: string | null, now: Date): boolean {
-  return end === null || Date.parse(end) > now.getTime();
 }

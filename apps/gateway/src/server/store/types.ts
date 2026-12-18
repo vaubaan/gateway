@@ -280,7 +280,6 @@ export interface MissionRecord {
   readonly status: MissionStatus;
   /** Where every quota period of the mission starts counting (each label right has its length). */
   readonly periodAnchor: Iso;
-  readonly expiresAt: Iso | null;
   /** The mission whose agent issued this one through its `vaubaan` account; `null` otherwise. */
   readonly issuedByMissionId: string | null;
   /**

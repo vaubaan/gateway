@@ -23,7 +23,6 @@ const NOW = new Date('2026-11-15T09:00:00.000Z');
 
 const V1: MissionVersionConfig = {
   name: 'Ship it',
-  expires_at: null,
   accounts: [{ account_id: 'conn-acme', label_ids: ['label-staging'] }],
 };
 
@@ -58,16 +57,9 @@ describe('sameness', () => {
     expect(canonicalConfig(ordered)).toBe(canonicalConfig(shuffled));
   });
 
-  it('reads one instant written two ways as the same end', () => {
-    const a = { ...V1, expires_at: '2027-01-01T00:00:00.000Z' };
-    const b = { ...V1, expires_at: '2027-01-01T00:00:00Z' };
-    expect(sameConfig(a, b)).toBe(true);
-  });
-
-  it('tells apart a moved name, end, account or label', () => {
+  it('tells apart a moved name, account or label', () => {
     expect(sameConfig(V1, V2)).toBe(false);
     expect(sameConfig(V1, { ...V1, name: 'Other' })).toBe(false);
-    expect(sameConfig(V1, { ...V1, expires_at: '2027-01-01T00:00:00Z' })).toBe(false);
     expect(sameConfig(V1, { ...V1, accounts: [] })).toBe(false);
   });
 });
@@ -87,12 +79,10 @@ describe('the changes a version is listed with', () => {
   it('words each change on its own line, labels by their words', () => {
     const v3: MissionVersionConfig = {
       name: 'Ship it now',
-      expires_at: '2027-01-01T00:00:00.000Z',
       accounts: [{ account_id: 'conn-acme', label_ids: ['label-prod', 'label-account'] }],
     };
     expect(versionDetailLines(changesBetween(V2, v3, NAMES))).toEqual([
       'Renamed from “Ship it” to “Ship it now”',
-      'Ends: never → 2027-01-01',
       'Acme main: picks “root”',
       'Acme main: no longer picks “staging”',
     ]);
@@ -125,7 +115,7 @@ describe('judgeRestore', () => {
   it('brings a past version back as an edit', () => {
     const restored = judgeRestore({ accounts: [acmeAccount()], now: NOW }, CURRENT, V1);
     expect(restored.judgement.ok).toBe(true);
-    expect(restored.dropped).toEqual({ accounts: [], labels: [], expiry_kept: false });
+    expect(restored.dropped).toEqual({ accounts: [], labels: [] });
     expect(restored.draft.accounts).toEqual([{ account_id: 'conn-acme', labels: ['staging'] }]);
     expect(restored.judgement.after.accounts[0]?.labels.map((l) => l.id)).toEqual([
       'label-staging',
@@ -165,18 +155,6 @@ describe('judgeRestore', () => {
       expect(restored.judgement.changes.accounts_added).toEqual([]);
       expect(restored.judgement.changes.labels).toEqual([]);
     }
-  });
-
-  it('keeps the current end when the version’s has passed', () => {
-    const ended = { ...V1, expires_at: '2026-01-01T00:00:00.000Z' };
-    const current = { ...CURRENT, expires_at: '2027-06-01T00:00:00.000Z' };
-    const restored = judgeRestore({ accounts: [acmeAccount()], now: NOW }, current, ended);
-    expect(restored.dropped.expiry_kept).toBe(true);
-    expect(restored.draft.expires_at).toBe('2027-06-01T00:00:00.000Z');
-    const future = { ...V1, expires_at: '2027-03-01T00:00:00.000Z' };
-    const kept = judgeRestore({ accounts: [acmeAccount()], now: NOW }, current, future);
-    expect(kept.dropped.expiry_kept).toBe(false);
-    expect(kept.draft.expires_at).toBe('2027-03-01T00:00:00.000Z');
   });
 
   it('restores the version that is already the configuration as no change', () => {

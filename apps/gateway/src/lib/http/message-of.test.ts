@@ -4,7 +4,7 @@ import { messageOf, statedMessageOf } from './message-of';
 
 describe('messageOf', () => {
   it('reads the message of a JSON refusal', () => {
-    const body = { error: 'mission-inactive', message: 'This mission is revoked.' };
+    const body = { error: 'mission-revoked', message: 'This mission is revoked.' };
     expect(statedMessageOf(body)).toBe('This mission is revoked.');
     expect(messageOf(body, 409)).toBe('This mission is revoked.');
   });

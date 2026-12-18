@@ -199,8 +199,9 @@ export interface MissionChangedLimit {
  */
 export interface MissionChangedEventDetails {
   readonly name_changed: boolean;
-  readonly expiry_changed: boolean;
-  /** The expiry after the edit, when it moved (`null`: never). */
+  /** History: an edit that moved the mission's end, before missions had none (migration 0075). */
+  readonly expiry_changed?: boolean;
+  /** History: the end after that edit (`null`: never). */
   readonly expires_at?: Iso8601 | null;
   readonly accounts_added: number;
   readonly accounts_removed: number;
@@ -453,7 +454,7 @@ function isChangedGate(value: unknown): boolean {
 function isMissionChanged(d: Fields): d is Fields & MissionChangedEventDetails {
   return (
     typeof d.name_changed === 'boolean' &&
-    typeof d.expiry_changed === 'boolean' &&
+    (d.expiry_changed === undefined || typeof d.expiry_changed === 'boolean') &&
     isOptionalText(d.expires_at) &&
     isCount(d.accounts_added) &&
     isCount(d.accounts_removed) &&

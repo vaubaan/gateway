@@ -4,10 +4,8 @@ import { ManualClock } from '../store/clock';
 import {
   ceilingSentence,
   collectOpsStats,
-  countsAsActiveMission,
   InstanceLimits,
   limitReached,
-  revivesEndedMission,
   UNLIMITED,
   utcMidnight,
   type InstanceCounts,
@@ -76,28 +74,6 @@ describe('InstanceLimits', () => {
     expect(await limits.refusal('users')).toBeNull();
     expect(await limits.refusal('accounts')).toBeNull();
     expect(await limits.refusal('active-missions')).toBeNull();
-  });
-});
-
-describe('which missions count as active, and which edit adds one', () => {
-  const past = '2026-10-30T00:00:00.000Z';
-  const future = '2026-11-30T00:00:00.000Z';
-
-  it('active missions count until their end; expired and revoked ones do not', () => {
-    expect(countsAsActiveMission({ status: 'active', expiresAt: null }, NOW)).toBe(true);
-    expect(countsAsActiveMission({ status: 'active', expiresAt: future }, NOW)).toBe(true);
-    expect(countsAsActiveMission({ status: 'active', expiresAt: past }, NOW)).toBe(false);
-    expect(countsAsActiveMission({ status: 'expired', expiresAt: past }, NOW)).toBe(false);
-    expect(countsAsActiveMission({ status: 'revoked', expiresAt: null }, NOW)).toBe(false);
-  });
-
-  it('a new end adds an active mission only to one that has ended', () => {
-    expect(revivesEndedMission({ status: 'expired', expiresAt: past }, future, NOW)).toBe(true);
-    expect(revivesEndedMission({ status: 'active', expiresAt: past }, null, NOW)).toBe(true);
-    // Still ended after the edit, already running, or revoked for good: nothing added.
-    expect(revivesEndedMission({ status: 'expired', expiresAt: past }, past, NOW)).toBe(false);
-    expect(revivesEndedMission({ status: 'active', expiresAt: future }, null, NOW)).toBe(false);
-    expect(revivesEndedMission({ status: 'revoked', expiresAt: past }, future, NOW)).toBe(false);
   });
 });
 

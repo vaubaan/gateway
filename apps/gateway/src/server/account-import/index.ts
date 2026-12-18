@@ -61,7 +61,7 @@ import {
 import { readBoundedText } from '../http/bounded-body';
 import type { Logger } from '../logging';
 import type { Store } from '../store';
-import { systemClock, type Clock } from '../store/clock';
+import type { Clock } from '../store/clock';
 
 /** A body is a service id, a name and a few fields: far below this. */
 export const ACCOUNT_IMPORT_MAX_BYTES = 64 * 1024;
@@ -126,7 +126,6 @@ function issuesOf(error: z.ZodError): { path: string; message: string }[] {
 }
 
 export function createAccountImportModule(deps: AccountImportDeps): AccountImportModule {
-  const clock = deps.clock ?? systemClock;
   const logger = deps.logger.child({ component: 'account-import' });
 
   // What only the upstream stage may read of a call: the key, and what it connected.
@@ -222,7 +221,7 @@ export function createAccountImportModule(deps: AccountImportDeps): AccountImpor
       }
     }
     const { ctx } = admitted;
-    const inactive = checkMissionActive(ctx, clock.now());
+    const inactive = checkMissionActive(ctx);
     if (isRefusal(inactive)) return refusal(403, inactive.code, inactive.hint);
     if (!holdsVaubaanAccount(ctx)) {
       return refusal(

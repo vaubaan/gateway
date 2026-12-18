@@ -45,7 +45,6 @@ describe('a resource a rule matches later', () => {
     const issued = await r.root.missions.service.issue(r.ada, {
       name: 'Apps',
       accounts: [{ account_id: r.account.id, labels: ['apps', '*root'] }],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(JSON.stringify(issued));
     const mission = {

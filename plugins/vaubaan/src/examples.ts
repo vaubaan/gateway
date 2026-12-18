@@ -14,7 +14,6 @@ export const EXAMPLE_MISSION_ID = '0193a4f2-7c1e-7b3a-9d2f-5e6a7b8c9d0e';
 /** A draft as `preview_mission`, `issue_mission` and `edit_mission` (with `mission_id`) take it. */
 export const EXAMPLE_DRAFT = {
   name: 'Fix the flaky test',
-  expires_at: null,
   accounts: [{ account_id: '0193a4f2-0000-7000-8000-000000000001', labels: ['dev'] }],
 } as const;
 

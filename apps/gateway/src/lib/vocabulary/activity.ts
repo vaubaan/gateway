@@ -82,12 +82,9 @@ export function percentOf(share: number): string {
 
 /** One line of the Overview's "expires soon" list, in words. */
 export const EXPIRY_WORDS = {
-  missionEnds: (mission: string, day: string) => `Mission ${mission} ends on ${day}`,
   keyEnds: (account: string, day: string) => `The key of ${account} ends on ${day}`,
   accountExpired: (account: string) => `${account} needs reconnecting: the service refused its key`,
-  extend: 'Edit the mission',
   reconnect: 'Reconnect',
-  openMission: 'Open the mission',
   ownerFixes: 'a user reconnects it',
 } as const;
 
@@ -165,8 +162,7 @@ export const REFUSAL_WORDS = {
   'account-ambiguous': 'which account was not said',
   'rate-limited': 'too fast: per-minute limit',
   'account-unavailable': 'account needs reconnecting',
-  'account-revoked': 'account no longer in this mission',
-  'mission-inactive': 'mission not running',
+  'mission-revoked': 'mission revoked',
   'wrong-credential-kind': 'wrong kind of key',
   'tool-unavailable': 'tool not run by this account',
   'call-declined': 'declined by the plugin',

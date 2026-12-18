@@ -109,7 +109,6 @@ describe('one label of an account opened at a trust level', () => {
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Scratch',
       accounts: [{ account_id: rig.account.id, labels: ['scratch'] }],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(JSON.stringify(issued));
     const mission = {

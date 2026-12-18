@@ -22,7 +22,6 @@ import type {
  */
 export interface StoredMissionFacts {
   readonly status: MissionStatus;
-  readonly expiresAt: Iso | null;
 }
 
 /**
@@ -45,8 +44,6 @@ export interface ClaimDecisionContext {
    * when there was nothing to give back, or no mission log). No other line is touched.
    */
   resetCounter(periodStart: Iso, line: RequestLine): number;
-  /** Moves the mission's expiry; a mission stored `expired` becomes `active` again. */
-  setMissionExpiry(expiresAt: Iso): void;
   /** Records an event on the mission log; null when there is no mission log. */
   recordEvent(event: NewEvent): EventRecord | null;
 }

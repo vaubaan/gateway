@@ -51,7 +51,6 @@ describe('a mission with two accounts of one service', () => {
         ),
         heldBy(instance.root.store, second.id, 'all', rightsOfLines([line('depot.read')])),
       ],
-      expires_at: null,
     });
     if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
     issued = { mission: result.mission, token: result.token.secret, prefix: result.token.prefix };
@@ -122,7 +121,7 @@ describe('a mission with two accounts of one service', () => {
 
   it('a draft with no account: the preview, the issuance and an edit refuse it, and nothing is written', async () => {
     const { service } = instance.root.missions;
-    const draft = { name: 'Nothing', accounts: [], expires_at: null };
+    const draft = { name: 'Nothing', accounts: [] };
     const count = () =>
       instance.root.store.db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM missions').get()
         ?.n;

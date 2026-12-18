@@ -25,7 +25,7 @@
  */
 import type { Logger } from '../logging';
 import type { AccountsRepo, MissionsRepo } from '../store';
-import { toIso, type Clock } from '../store/clock';
+import type { Clock } from '../store/clock';
 import type { AccountRecord } from '../store/types';
 import { lastDiscoveryAt } from './mapping';
 import { isHostAccount, type AccountService, type AutomaticRefresh } from './service';
@@ -286,7 +286,7 @@ export class AccountRefresher {
     const now = this.deps.clock.now();
     const nowMs = now.getTime();
     const active = await this.deps.accounts.list({ status: 'active' });
-    const labelIds = await this.deps.missions.accountsHoldingLabels(toIso(now));
+    const labelIds = await this.deps.missions.accountsHoldingLabels();
     const byId = new Map(active.map((account) => [account.id, account] as const));
     for (const id of labelIds) {
       if (byId.has(id)) continue;

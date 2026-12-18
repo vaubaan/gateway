@@ -62,14 +62,12 @@ describe('missions I cannot reach', () => {
         heldBy(instance.root.store, instance.account.id, 'all', rightsOfLines([line(DEPOT_READ)])),
         heldBy(instance.root.store, acme.id, 'all', rightsOfLines([line(ACME_READ)])),
       ],
-      expires_at: null,
     });
     const depotOnly = await service.issue(instance.ada, {
       name: 'Depot only',
       accounts: [
         heldBy(instance.root.store, instance.account.id, 'all', rightsOfLines([line(DEPOT_READ)])),
       ],
-      expires_at: null,
     });
     if (!both.ok || !depotOnly.ok) throw new Error('issue refused');
     return { both: both.mission, depotOnly: depotOnly.mission };

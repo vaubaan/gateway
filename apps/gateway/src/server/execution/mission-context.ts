@@ -26,7 +26,7 @@
  * `cloudflare_dns__list_zones`) sees the same lists.
  *
  * An account whose part of the mission is lost (revoked) stays in `accounts`, marked
- * `lost`: the pipeline refuses its calls `account-revoked` and `tools/list`
+ * `lost`: the pipeline refuses its calls `resource-not-in-mission` and `tools/list`
  * leaves its tools out, while the mission serves through the others.
  *
  * Nothing here is cached: the reads are local (SQLite) and a revocation, an
@@ -172,7 +172,6 @@ export async function loadMissionContext(
       name: mission.name,
       status: mission.status,
       creator_id: mission.creatorUserId,
-      expires_at: mission.expiresAt,
       period: periodOf(),
     },
     token: { id: token.id, prefix: token.prefix, name: token.name },

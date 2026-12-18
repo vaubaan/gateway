@@ -66,7 +66,6 @@ async function missionOf(r: Rig, user: UserRecord): Promise<string> {
     name: 'Release train',
     creatorUserId: user.id,
     periodAnchor: '2026-11-01T00:00:00.000Z',
-    expiresAt: null,
     accounts: [
       {
         accountId: r.seeded.github.account.id,

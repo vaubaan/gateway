@@ -82,7 +82,6 @@ describe("a label's rights changed by an owner, at the next call", () => {
     expect(lineOf(after, PR)).toMatchObject({ quota: 1, rateLimit: 50 });
     expect(lineOf(after, MERGE)).toEqual(lineOf(before, MERGE));
     expect(after.accounts).toEqual(before.accounts);
-    expect(after.expiresAt).toBe(before.expiresAt);
     expect(after.periodAnchor).toBe(before.periodAnchor);
   });
 

@@ -36,7 +36,7 @@ const accountSchema = z
   })
   .strict();
 
-/** A mission draft: name, accounts with the labels picked, expiry. */
+/** A mission draft: name and accounts with the labels picked; a mission has no end. */
 export const missionDraftSchema = z
   .object({
     name: z.string().max(1000).describe('What the mission is for, as the user will read it.'),
@@ -46,11 +46,6 @@ export const missionDraftSchema = z
       .describe(
         'At least one account; several accounts of one service are allowed, a call runs with the one holding the resource it names.',
       ),
-    expires_at: z
-      .string()
-      .max(64)
-      .nullable()
-      .describe('ISO-8601 instant in the future, or null for a mission that does not expire.'),
   })
   .strict();
 

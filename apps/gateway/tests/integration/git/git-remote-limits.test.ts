@@ -151,14 +151,12 @@ describe('keys and missions that stopped', () => {
     }
   });
 
-  it('an expired mission is refused with its reason', async () => {
+  it('a revoked mission is refused with its reason', async () => {
     const mission = await rig.mission({ trustLevels: DEVELOPER_TRUST_LEVELS });
-    rig.root.store.db
-      .prepare('UPDATE missions SET expires_at = ? WHERE id = ?')
-      .run('2020-01-01T00:00:00.000Z', mission.mission.id);
+    await rig.root.missions.service.revoke(rig.ada, mission.mission.id);
     const result = await rig.git(rig.workdir(), ['clone', '-q', rig.remote(), 'a'], mission.token);
     expect(result.code).not.toBe(0);
-    expect(result.stderr).toContain('remote: Vaubaan: the mission is expired');
+    expect(result.stderr).toContain('remote: Vaubaan: the mission was revoked');
   });
 });
 
@@ -179,7 +177,6 @@ describe('a token account (fine-grained personal access token)', () => {
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Token account',
       accounts: [await rig.onEveryBranch(tokenAccount, DEVELOPER_TRUST_LEVELS)],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
     const before = rig.host.requests.length;

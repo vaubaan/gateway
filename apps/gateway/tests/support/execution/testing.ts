@@ -588,7 +588,6 @@ export async function executionInstance(
         accounts: [
           { account_id: account.id, labels: input.accountWide ? [name, '*root'] : [name] },
         ],
-        expires_at: null,
       });
       if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
       return { mission: result.mission, token: result.token.secret, prefix: result.token.prefix };

@@ -255,22 +255,14 @@ describe('authority is recomputed, never snapshotted', () => {
       const rig = await authorityRig();
       try {
         const { db } = rig.root.store;
-        const triggers = db
-          .prepare<[], { name: string }>(
-            "SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'missions' ORDER BY name",
-          )
-          .all()
-          .map((t) => t.name);
-        expect(triggers).toEqual([
-          'missions_orphaned_not_stored_insert',
-          'missions_orphaned_not_stored_update',
-        ]);
+        // Since 0075 the table's CHECK takes `active` and `revoked` only: the triggers of 0007
+        // went with the table it rebuilt.
         const mission = await rig.issueFor(rig.ada, [READ]);
         expect(() =>
           db
             .prepare("UPDATE missions SET status = 'orphaned' WHERE id = ?")
             .run(mission.mission.id),
-        ).toThrow(/never stored/);
+        ).toThrow(/CHECK constraint failed/);
       } finally {
         await rig.close();
       }

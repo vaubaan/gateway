@@ -294,7 +294,6 @@ describe('migration 0053 through the door: a Supabase refusal of before, asked a
       const issued = await root.missions.service.issue(ada, {
         name: 'Supabase prod',
         accounts: [{ account_id: account.id, labels: ['prod'] }],
-        expires_at: null,
       });
       if (!issued.ok) throw new Error(JSON.stringify(issued));
       const mission = {

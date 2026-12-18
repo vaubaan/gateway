@@ -71,7 +71,7 @@ and the call pipeline whose stages the application fills
 - `upstream_error` is always a host-built summary; `upstreamErrorClassName`
   keeps a name only when identifier-shaped, so a free-text name cannot carry a
   message. An allowed call whose service failed stays `allowed`.
-- `checkMissionActive` fails closed on an unreadable `expires_at`.
+- `checkMissionActive` reads the status alone: a mission has no end, only `active` or `revoked`.
 - `noEnvResolver` makes label-scoped risks (qualified by a service label) unreachable; the `'unqualified'` mode
   is for catalog tooling and tests, never a host.
 - `MemoryCacheClient` stores nothing for a TTL that is not a positive finite

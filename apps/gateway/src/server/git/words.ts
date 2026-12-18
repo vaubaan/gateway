@@ -29,11 +29,7 @@ const LINE_OF: { readonly [C in Refusal['code']]: (r: Extract<Refusal, { code: C
     r.status === 'without-user'
       ? `the account ${r.account.name} has no user left; an administrator gives it one`
       : `the account ${r.account.name} is ${r.status}; ask ${r.users.join(' or ')} to reconnect it`,
-  'account-revoked': (r) =>
-    r.final
-      ? `the account ${r.account.name} was removed and no longer serves this mission; ask the mission creator for a mission on the account that replaces it`
-      : `the mission's creator no longer has access to the account ${r.account.name}; it serves again if the access is given back`,
-  'mission-inactive': (r) => `the mission is ${r.status}: ${r.reason}`,
+  'mission-revoked': () => 'the mission was revoked',
   'wrong-credential-kind': (r) =>
     `this is not a mission key; the ${r.door} door expects a ${r.expected}`,
   'tool-unavailable': (r) => `the account ${r.account.name} cannot run ${r.tool}: ${r.reason}`,

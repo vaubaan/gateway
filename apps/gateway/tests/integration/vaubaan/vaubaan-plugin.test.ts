@@ -310,7 +310,6 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
         const answer = await agent.call<Refused>('issue_mission', {
           name: 'A second platform agent',
           accounts: [{ ...vaubaan, labels: ['*root'] }],
-          expires_at: null,
         });
         expect(answer.isError).toBe(true);
         expect(answer.data.error.code).toBe('vaubaan-account-not-allowed');
@@ -532,7 +531,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
         tokens_revoked: 1,
         already_revoked: false,
       });
-      expect(await executionSays(issued.token.secret)).toBe('mission-inactive');
+      expect(await executionSays(issued.token.secret)).toBe('mission-revoked');
       const again = await agent.call<RevokedMissionAnswer>('revoke_mission', {
         mission_id: issued.mission.mission_id,
       });
@@ -618,7 +617,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       await rig.root.accounts.service.revoke(await rig.actor(rig.seeded.ada), agent.accountId);
       const answer = await agent.call('list_my_missions');
       expect(answer.isError).toBe(true);
-      expect(answer.text).toContain('account-revoked');
+      expect(answer.text).toContain('resource-not-in-mission');
       // The mission is not stopped: it lost its one account, for good, and lists no tool of it.
       expect(await executionSays(agent.token)).toBe('ok');
       await agent.close();

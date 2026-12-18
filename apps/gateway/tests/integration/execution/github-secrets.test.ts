@@ -96,7 +96,6 @@ async function openRig(trustLevels: Readonly<Record<string, string>>): Promise<R
         ),
       ),
     ],
-    expires_at: null,
   });
   if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
   return {

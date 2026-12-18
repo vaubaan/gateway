@@ -18,13 +18,11 @@
  */
 
 import { usualAnswerSentence, type UsualAnswerView } from './usual-answer.ts';
-import type { AccountLoss } from './types.ts';
 import {
   isRefusalCode,
   type AccountStatus,
   type JsonRpcError,
   type JsonRpcSuccess,
-  type MissionStatus,
   type RateLimit,
   type RefusalCode,
   type RiskId,
@@ -151,18 +149,8 @@ export interface AccountUnavailableRefusal extends RefusalBase<'account-unavaila
   readonly users: readonly string[];
 }
 
-export interface AccountRevokedRefusal extends RefusalBase<'account-revoked'> {
-  readonly account: { readonly id: string; readonly name: string };
-  /** `account-revoked`: removed by one of its users, for good. */
-  readonly cause: AccountLoss;
-  /** Always true: nothing brings it back, a new mission is needed for another account. */
-  readonly final: true;
-}
-
-export interface MissionInactiveRefusal extends RefusalBase<'mission-inactive'> {
-  readonly status: Exclude<MissionStatus, 'active'>;
-  readonly reason: string;
-}
+/** The mission was revoked: it has no end otherwise (D3), and nothing brings it back. */
+export type MissionRevokedRefusal = RefusalBase<'mission-revoked'>;
 
 export interface ToolUnavailableRefusal extends RefusalBase<'tool-unavailable'> {
   readonly tool: string;
@@ -192,8 +180,7 @@ export type Refusal =
   | AccountAmbiguousRefusal
   | RateLimitedRefusal
   | AccountUnavailableRefusal
-  | AccountRevokedRefusal
-  | MissionInactiveRefusal
+  | MissionRevokedRefusal
   | WrongCredentialKindRefusal
   | ToolUnavailableRefusal
   | CallDeclinedRefusal;
@@ -223,13 +210,6 @@ const HAND_TO_HUMAN =
 /** How an agent learns the answer to the request a refusal opened, instead of replaying. */
 const LEARN_THE_ANSWER =
   'To learn the answer, call `vaubaan__wait_for_request` with this URL and a `timeout_seconds`, or `vaubaan__request_status` to read it once.';
-
-/** What the agent can expect next for each inactive mission status. Keyed
- *  by status so a new status fails to compile until it has its sentence. */
-const INACTIVE_MISSION_NEXT_STEP: Readonly<Record<Exclude<MissionStatus, 'active'>, string>> = {
-  expired: 'A person who reaches the mission can extend it.',
-  revoked: 'A new mission must be issued.',
-};
 
 /** Where each kind of bearer IS accepted (spec §4.1: the refusal names "the door that
  *  would accept it"). Keyed by kind, so a new kind fails to compile until it has its line. */
@@ -401,30 +381,10 @@ export const refuse = {
     };
   },
 
-  accountRevoked(input: {
-    account: { id: string; name: string };
-    cause: AccountLoss;
-  }): AccountRevokedRefusal {
-    const name = input.account.name;
+  missionRevoked(): MissionRevokedRefusal {
     return {
-      code: 'account-revoked',
-      account: { id: input.account.id, name },
-      cause: input.cause,
-      final: true,
-      hint: `Account '${name}' was removed from this gateway by one of its users; it never comes back to this mission. The mission still serves its other accounts: keep using them. To use that service again, ask a person who reaches this mission to add a label of the account that replaces it. Do not retry calls through '${name}'.`,
-    };
-  },
-
-  missionInactive(input: {
-    status: Exclude<MissionStatus, 'active'>;
-    reason: string;
-  }): MissionInactiveRefusal {
-    const next = INACTIVE_MISSION_NEXT_STEP[input.status];
-    return {
-      code: 'mission-inactive',
-      status: input.status,
-      reason: input.reason,
-      hint: `This mission is ${input.status}: ${input.reason}. ${next} Stop calling with this token and report to the human.`,
+      code: 'mission-revoked',
+      hint: 'This mission was revoked: nothing brings it back, and a new mission must be issued. Stop calling with this token and report to the human.',
     };
   },
 

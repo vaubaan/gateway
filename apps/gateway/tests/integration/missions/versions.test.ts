@@ -59,7 +59,6 @@ describe('mission versions', () => {
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Test mission',
       accounts: [{ account_id: rig.account.id, labels: ['staging'] }],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(JSON.stringify(issued));
     mission = { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix };
@@ -103,7 +102,7 @@ describe('mission versions', () => {
       author: { kind: 'person', userId: rig.ada.id },
       restoredFrom: null,
       changes: null,
-      config: { name: 'Test mission', expires_at: null },
+      config: { name: 'Test mission' },
     });
     expect(v1?.config.accounts).toEqual([{ account_id: rig.account.id, label_ids: [ids.staging] }]);
   });
@@ -114,7 +113,6 @@ describe('mission versions', () => {
       {
         name: 'Prepared by an agent',
         accounts: [{ account_id: rig.account.id, labels: ['staging'] }],
-        expires_at: null,
       },
       { issuedBy: { missionId: mission.mission.id } },
     );
@@ -216,25 +214,6 @@ describe('mission versions', () => {
     // Deleting a label no mission picks writes nothing more, and needs no confirmation.
     sorting({});
     expect(await versions()).toHaveLength(4);
-  });
-
-  it('a claim answered with a new end is one version, by who answered', async () => {
-    const claim = await rig.root.store.requests.create({
-      missionId: mission.mission.id,
-      kind: 'claim',
-      riskId: READ,
-      expiresAt: '2099-01-01T00:00:00.000Z',
-    });
-    await rig.root.store.requests.decideClaim(claim.id, rig.ada.id, (ctx) => {
-      ctx.setMissionExpiry('2098-12-01T00:00:00.000Z');
-      return { state: 'granted', decision: { resolution: 'extend-expiry' } };
-    });
-    expect(await latest()).toMatchObject({
-      number: 2,
-      cause: 'claim-granted',
-      author: { kind: 'person', userId: rig.ada.id },
-      config: { expires_at: '2098-12-01T00:00:00.000Z' },
-    });
   });
 
   describe('restore', () => {

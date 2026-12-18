@@ -177,7 +177,6 @@ export const CARD_WORDS = {
   /** The summary bar of an edit: "2 changes: …". */
   changes: (n: number): string => `${formatNumber(n)} ${n === 1 ? 'change' : 'changes'}`,
   nameChanged: 'Name changed',
-  endChanged: 'End date changed',
   accountAdded: (account: string): string => `${account} added`,
   accountRemoved: (account: string): string => `${account} removed`,
   labelsTicked: (account: string, labels: string): string => `${account}: ${labels} ticked`,

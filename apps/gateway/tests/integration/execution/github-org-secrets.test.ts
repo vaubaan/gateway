@@ -181,7 +181,6 @@ async function openRig(
   const issued = await instance.root.missions.service.issue(instance.ada, {
     name: 'Keep acme in order',
     accounts: [picked],
-    expires_at: null,
   });
   if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
   return {

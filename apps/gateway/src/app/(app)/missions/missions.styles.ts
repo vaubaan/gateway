@@ -93,7 +93,6 @@ const styles: Readonly<Record<string, string>> = {
   unavailableWhy: 'vb-missions-unavailableWhy block text-muted-foreground text-caption',
   refusedWhy: 'vb-missions-refusedWhy block text-muted-foreground text-caption text-refused-fg',
   people: 'vb-missions-people m-0 pt-1.5 text-muted-foreground text-small',
-  expiryDate: 'vb-missions-expiryDate max-w-[260px] mt-3',
   railBlock:
     'vb-missions-railBlock [padding:10px_0] border-t border-t-border text-small first:pt-0 first:[border-top:0] last:pb-0',
   railAccount: 'vb-missions-railAccount mb-1 font-semibold',

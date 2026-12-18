@@ -13,7 +13,7 @@
  *                 `wrong-credential-kind`
  *   context       the mission as the store holds it, re-read on every request; an
  *                 account revoked since issuance is marked `lost` in it (its calls
- *                 are refused `account-revoked`, the mission serves through the others)
+ *                 are refused `resource-not-in-mission`, the mission serves through the others)
  *   surface rate  requests per minute per mission, one window for both doors
  *
  * Each door renders a denial in its own protocol: JSON-RPC for MCP, HTTP and
@@ -77,7 +77,7 @@ export interface MissionAdmissionDeps {
 /**
  * What the door answers for a token whose secret matched and that no longer
  * authenticates. A token revoked together with its mission is not here: that
- * one still identifies the mission and is answered `mission-inactive`.
+ * one still identifies the mission and is answered `mission-revoked`.
  */
 const AUTH_FAILURE_OF: Readonly<Record<TokenRetirement, AuthFailureReason>> = {
   rotated: 'token-rotated',
@@ -200,11 +200,11 @@ export class MissionAdmission {
         if (verified.outcome !== 'unknown') {
           if (verified.outcome === 'retired') {
             // A token retired by the revocation of its MISSION still identifies that
-            // mission, so the caller is told `mission-inactive`. Every other retired
+            // mission, so the caller is told `mission-revoked`. Every other retired
             // token no longer authenticates, and the 401 says why: replaced, revoked on
             // its own, past its own expiry (the 401 names when).
             // In those cases the mission may be serving its other tokens, so
-            // `mission-inactive` would be a lie about the mission.
+            // `mission-revoked` would be a lie about the mission.
             const withItsMission =
               verified.reason === 'revoked' && verified.mission.status !== 'active';
             if (!withItsMission) {
@@ -221,7 +221,7 @@ export class MissionAdmission {
           }
           // No person's access is re-read here: a token keeps working whoever made it
           // (A3). A revoked account is marked lost in the context: its calls are
-          // refused `account-revoked`, its tools unlisted, and the mission serves
+          // refused `resource-not-in-mission`, its tools unlisted, and the mission serves
           // through its other accounts.
           const mission = verified.mission;
           const context = await loadMissionContext(

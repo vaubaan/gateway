@@ -167,7 +167,6 @@ describe("a key's own expiry at the MCP door", () => {
     expect(served(await call(ci.secret))).toBe(true);
     const record = await instance.root.store.missions.getById(mission.mission.id);
     expect(record?.status).toBe('active');
-    expect(record?.expiresAt).toBeNull();
     // The expired key's row stays as it was: nothing was written by the refusal.
     expect((await stored(bobs.prefix))?.status).toBe('active');
   });

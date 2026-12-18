@@ -46,7 +46,6 @@ export class MissionClosing {
         creator: { id: mission.creatorUserId, label: creator?.email ?? 'unknown user' },
         state: state.kind,
         exhausted: state.kind === 'active' ? state.exhausted.length : 0,
-        expires_at: mission.expiresAt,
         part_lost: lost.find((part) => part.accountId === accountId)?.cause ?? null,
         labels: labels
           .filter((label) => selection?.labelIds.includes(label.id))

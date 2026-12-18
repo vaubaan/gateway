@@ -95,7 +95,6 @@ const ctx: MissionContext = {
     name: 'Explore',
     status: 'active',
     creator_id: 'usr_1',
-    expires_at: null,
     period: { kind: 'one-off' },
   },
   token: {
@@ -198,68 +197,24 @@ function pipeline(over: Partial<CallPipelineDeps> = {}) {
 // ─── Pure checks ─────────────────────────────────────────────────────────────
 
 describe('checkMissionActive', () => {
-  test('active, unlimited mission passes', () => {
-    expect(checkMissionActive(ctx, NOW)).toBeNull();
+  test('an active mission passes', () => {
+    expect(checkMissionActive(ctx)).toBeNull();
   });
 
-  test('status other than active is mission-inactive with that status', () => {
-    for (const status of ['expired', 'revoked'] as const) {
-      const r = checkMissionActive({ ...ctx, mission: { ...ctx.mission, status } }, NOW);
-      expect(r?.code).toBe('mission-inactive');
-      if (r?.code === 'mission-inactive') expect(r.status).toBe(status);
-    }
-  });
-
-  test('a passed expires_at is mission-inactive/expired even if the row still says active', () => {
-    const r = checkMissionActive(
-      { ...ctx, mission: { ...ctx.mission, expires_at: '2026-10-13T09:59:59.000Z' } },
-      NOW,
-    );
-    expect(r?.code).toBe('mission-inactive');
-    if (r?.code === 'mission-inactive') {
-      expect(r.status).toBe('expired');
-      expect(r.reason).toContain('2026-10-13T09:59:59.000Z');
-    }
-  });
-
-  test('an unreadable expires_at is mission-inactive/expired: the check fails closed', () => {
-    for (const expires_at of ['not-a-date', '', '13/10/2026 at noon']) {
-      const r = checkMissionActive({ ...ctx, mission: { ...ctx.mission, expires_at } }, NOW);
-      expect(r?.code).toBe('mission-inactive');
-      if (r?.code === 'mission-inactive') {
-        expect(r.status).toBe('expired');
-        expect(r.reason).toContain('unreadable');
-      }
-    }
-  });
-
-  test('an expired status without a stored expiry says so', () => {
-    const r = checkMissionActive(
-      { ...ctx, mission: { ...ctx.mission, status: 'expired', expires_at: null } },
-      NOW,
-    );
-    expect(r?.code === 'mission-inactive' && r.reason).toBe(
-      'the mission expired at an unknown time',
-    );
-  });
-
-  test('a future expires_at passes', () => {
-    expect(
-      checkMissionActive(
-        { ...ctx, mission: { ...ctx.mission, expires_at: '2026-10-13T10:00:01.000Z' } },
-        NOW,
-      ),
-    ).toBeNull();
+  test('a revoked mission is mission-revoked', () => {
+    const r = checkMissionActive({ ...ctx, mission: { ...ctx.mission, status: 'revoked' } });
+    expect(r?.code).toBe('mission-revoked');
+    expect(r?.hint).toContain('revoked');
   });
 });
 
 describe('checkAccountAvailable', () => {
   test('an active account with an active user passes', () => {
-    expect(checkAccountAvailable(account)).toBeNull();
+    expect(checkAccountAvailable(account, null)).toBeNull();
   });
 
   test('expired refuses naming the users who reconnect it', () => {
-    const r = checkAccountAvailable({ ...account, status: 'expired' });
+    const r = checkAccountAvailable({ ...account, status: 'expired' }, null);
     expect(r?.code).toBe('account-unavailable');
     if (r?.code === 'account-unavailable') {
       expect(r.status).toBe('expired');
@@ -268,20 +223,25 @@ describe('checkAccountAvailable', () => {
   });
 
   test('an account no active user is left on refuses without-user (spec §2.3)', () => {
-    const r = checkAccountAvailable({ ...account, users: [] });
+    const r = checkAccountAvailable({ ...account, users: [] }, null);
     expect(r).toMatchObject({ code: 'account-unavailable', status: 'without-user', users: [] });
   });
 
-  test('revoked, or lost to the mission, refuses account-revoked', () => {
-    const revoked = checkAccountAvailable({ ...account, status: 'revoked' });
-    expect(revoked).toMatchObject({ code: 'account-revoked', final: true });
-    const lost = checkAccountAvailable({ ...account, lost: 'account-revoked' });
-    expect(lost).toMatchObject({
-      code: 'account-revoked',
-      cause: 'account-revoked',
-      final: true,
+  test('revoked, or lost to the mission: its labels left the mission, the call is outside it', () => {
+    const revoked = checkAccountAvailable({ ...account, status: 'revoked' }, 'acme/app');
+    expect(revoked).toMatchObject({
+      code: 'resource-not-in-mission',
+      cited_ref: 'acme/app',
       account: { id: account.id },
+      allowed_resources: [],
     });
+    const lost = checkAccountAvailable({ ...account, lost: 'account-revoked' }, null);
+    expect(lost).toMatchObject({
+      code: 'resource-not-in-mission',
+      cited_ref: account.display_name,
+      allowed_resources: [],
+    });
+    expect(lost).not.toHaveProperty('final');
   });
 });
 
@@ -423,11 +383,11 @@ describe('CallPipeline', () => {
     const out = await p.execute({ ...ctx, mission: { ...ctx.mission, status: 'revoked' } }, call);
     expect(out.kind).toBe('refused');
     if (out.kind !== 'refused') return;
-    expect(out.refusal.code).toBe('mission-inactive');
+    expect(out.refusal.code).toBe('mission-revoked');
     expect(touched).toBe(false);
     expect(audit.calls[0]).toMatchObject({
       decision: 'refused',
-      refusal_code: 'mission-inactive',
+      refusal_code: 'mission-revoked',
       account_id: null,
       remaining_budget: null,
     });

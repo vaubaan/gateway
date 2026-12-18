@@ -13,10 +13,9 @@ export const VAUBAAN_REFUSAL_CODES = [
   'invalid-arguments',
   'draft-refused',
   'vaubaan-account-not-allowed',
-  'outlives-calling-mission',
   'self-not-allowed',
   'mission-not-found',
-  'mission-inactive',
+  'mission-revoked',
   'mission-not-issued-here',
   'mission-changed-meanwhile',
   'unknown-service',
@@ -74,24 +73,6 @@ export function vaubaanAccountRefusal(
     message: `A mission issued or edited by a mission never carries a Vaubaan account. Nothing was ${outcome}.`,
     hint: 'Remove the Vaubaan account from the draft: the mission you prepare works on the services, not on missions. Only the user gives a mission a Vaubaan account, in the web interface.',
     account_ids: accountIds,
-  };
-}
-
-/**
- * A mission issued through a mission never outlives it, at issuance nor by an edit: a stolen
- * key cannot mint missions that keep working once its own end is reached.
- */
-export function outlivesCallerRefusal(
-  callerId: string,
-  callerEnd: string,
-  outcome: 'issued' | 'changed' = 'issued',
-): ActRefusal {
-  return {
-    code: 'outlives-calling-mission',
-    message: `A mission issued by mission "${callerId}" ends at ${callerEnd} at the latest, when it does. Nothing was ${outcome}.`,
-    hint: `Set \`expires_at\` to ${callerEnd} or earlier. A mission that must last longer is ${outcome === 'issued' ? 'issued' : 'changed'} by the user, in the web interface.`,
-    mission_id: callerId,
-    expires_at: callerEnd,
   };
 }
 
@@ -173,10 +154,9 @@ export function inactive(
   const why: Readonly<Record<MissionStateName, string>> = {
     active: 'is active',
     revoked: 'was revoked',
-    expired: 'has expired',
   };
   return {
-    code: 'mission-inactive',
+    code: 'mission-revoked',
     message: `Mission "${missionId}" ${why[state]}; ${verb === 'rotated' ? 'its token is not rotated' : `it is not ${verb}`}.`,
     hint: 'Issue a new mission with `vaubaan__issue_mission`.',
     mission_id: missionId,

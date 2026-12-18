@@ -1,17 +1,13 @@
 /**
  * What a platform management mission may do, through the `vaubaan` plugin, to the missions of
  * its user that it did NOT prepare — rename, edit, revoke: nothing, `mission-not-issued-here`
- * (lot 1) — and how far an edit may push a mission's end: no further than the calling
- * mission's, as at issuance. vaubaan-plugin.test.ts pins the acts on missions the calling
- * mission prepared and rotation's own `mission-not-issued-here`.
- *
- * Expected to change on purpose:
- *   - lot 6: `missions.expires_at` is removed, and with it `outlives-calling-mission`.
+ * (lot 1). vaubaan-plugin.test.ts pins the acts on missions the calling mission prepared and
+ * rotation's own `mission-not-issued-here`.
  */
 import type { VaubaanRefusal } from '@vaubaan/plugin-vaubaan';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { EditedMissionAnswer, IssuedMissionAnswer } from '../../../src/server/vaubaan';
+import type { IssuedMissionAnswer } from '../../../src/server/vaubaan';
 import {
   ADA,
   bearer,
@@ -24,9 +20,6 @@ import {
 } from './support';
 
 type Refused = { readonly error: VaubaanRefusal };
-
-const DAY_MS = 86_400_000;
-const inDays = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString();
 
 describe('vaubaan plugin — acts on missions the calling mission did not prepare', () => {
   let rig: VaubaanRig;
@@ -68,17 +61,6 @@ describe('vaubaan plugin — acts on missions the calling mission did not prepar
     );
     if (!issued.ok) throw new Error('the human issuance was refused');
     return issued;
-  }
-
-  /** Ada sets the end of one of her missions in the web interface. */
-  async function setEnd(missionId: string, expiresAt: string) {
-    const view = await rig.root.missions.service.editView(rig.seeded.ada, missionId);
-    if (!view) throw new Error('no edit view');
-    const edited = await rig.root.missions.service.edit(rig.seeded.ada, missionId, {
-      draft: { ...view.draft, expires_at: expiresAt },
-      revision: view.revision,
-    });
-    if (!edited.ok) throw new Error(`the human edit was refused: ${JSON.stringify(edited)}`);
   }
 
   it('refuses to rename a mission another platform mission prepared, and the human’s own', async () => {
@@ -153,50 +135,6 @@ describe('vaubaan plugin — acts on missions the calling mission did not prepar
     expect(await rig.adminEntries('mission-revoked')).toEqual([]);
   });
 
-  it('refuses to issue or edit a mission that outlives the calling mission (lot 6 removes both)', async () => {
-    const callerEnd = inDays(7);
-    await setEnd(first.missionId, callerEnd);
-    const beyond = inDays(30);
-
-    const refused = await first.call<Refused>(
-      'issue_mission',
-      draftOn(github, ['code'], { expires_at: beyond }),
-    );
-    expect(refused.data.error).toMatchObject({
-      code: 'outlives-calling-mission',
-      mission_id: first.missionId,
-    });
-    // Nor with no end at all.
-    const endless = await first.call<Refused>('issue_mission', draftOn(github, ['code']));
-    expect(endless.data.error.code).toBe('outlives-calling-mission');
-
-    // A mission it prepared within its own end is not edited past it, nor made endless…
-    const within = await issue(first, draftOn(github, ['code'], { expires_at: callerEnd }));
-    for (const expires_at of [beyond, null]) {
-      const edited = await first.call<Refused>('edit_mission', {
-        ...draftOn(github, ['code'], { expires_at }),
-        mission_id: within.mission.mission_id,
-      });
-      expect(edited.data.error).toMatchObject({
-        code: 'outlives-calling-mission',
-        mission_id: first.missionId,
-        expires_at: callerEnd,
-      });
-    }
-    expect(
-      Date.parse(
-        (await rig.root.store.missions.getById(within.mission.mission_id))?.expiresAt ?? '',
-      ),
-    ).toBe(Date.parse(callerEnd));
-    // …and is edited within it.
-    const earlier = inDays(3);
-    const edited = await first.call<EditedMissionAnswer>('edit_mission', {
-      ...draftOn(github, ['code'], { expires_at: earlier }),
-      mission_id: within.mission.mission_id,
-    });
-    expect(edited.isError).toBe(false);
-  });
-
   it('stopping a platform mission with what it prepared stops those too, each entry naming it', async () => {
     const child = await issue(first, draftOn(github, ['code']));
     const other = await issue(first, draftOn(github, ['code']));
@@ -210,8 +148,8 @@ describe('vaubaan plugin — acts on missions the calling mission did not prepar
       prepared: true,
     });
     expect(revoked).toMatchObject({ ok: true, preparedRevoked: [child.mission.mission_id] });
-    expect(await executionSays(first.token)).toBe('mission-inactive');
-    expect(await executionSays(child.token.secret)).toBe('mission-inactive');
+    expect(await executionSays(first.token)).toBe('mission-revoked');
+    expect(await executionSays(child.token.secret)).toBe('mission-revoked');
     // What the sibling prepared, and the sibling, keep serving.
     expect(await executionSays(bySecond.token.secret)).toBe('ok');
     expect(await executionSays(second.token)).toBe('ok');
@@ -237,7 +175,7 @@ describe('vaubaan plugin — acts on missions the calling mission did not prepar
     const child = await issue(first, draftOn(github, ['code']));
     const revoked = await rig.root.missions.service.revoke(rig.seeded.ada, first.missionId);
     expect(revoked.ok).toBe(true);
-    expect(await executionSays(first.token)).toBe('mission-inactive');
+    expect(await executionSays(first.token)).toBe('mission-revoked');
 
     const record = await rig.root.store.missions.getById(child.mission.mission_id);
     expect(record).toMatchObject({ status: 'active', issuedByMissionId: first.missionId });

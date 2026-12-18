@@ -103,8 +103,6 @@ export function Notices({
           <Callout tone="bad" title="This mission cannot run" testId="request-mission-closed">
             {closedMission === 'revoked' &&
               'The mission was stopped: every call is refused whatever you answer. You can only dismiss this request.'}
-            {closedMission === 'expired' &&
-              'The mission has ended: every call is refused until it is extended.'}
           </Callout>
         </div>
       )}

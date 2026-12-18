@@ -100,7 +100,6 @@ function configOf(json: string): MissionVersionConfig {
   });
   return {
     name: value.name,
-    expires_at: typeof value.expires_at === 'string' ? value.expires_at : null,
     accounts,
   };
 }
@@ -144,8 +143,8 @@ export function createMissionVersionsRepo(ctx: RepoContext): MissionVersionsRepo
 
 export function createVersionPrimitives(ctx: RepoContext): VersionPrimitives {
   const { db } = ctx;
-  const missionOf = db.prepare<[string], { name: string; expires_at: string | null }>(
-    'SELECT name, expires_at FROM missions WHERE id = ?',
+  const missionOf = db.prepare<[string], { name: string }>(
+    'SELECT name FROM missions WHERE id = ?',
   );
   const accountsOf = db.prepare<[string], { account_id: string }>(
     'SELECT account_id FROM mission_accounts WHERE mission_id = ? ORDER BY account_id',
@@ -179,7 +178,6 @@ export function createVersionPrimitives(ctx: RepoContext): VersionPrimitives {
     const picks = picksOf.all(missionId);
     return {
       name: mission.name,
-      expires_at: mission.expires_at,
       accounts: accountsOf.all(missionId).map((c) => ({
         account_id: c.account_id,
         label_ids: picks.filter((p) => p.account_id === c.account_id).map((p) => p.label_id),

@@ -418,7 +418,7 @@ export class MissionLookups {
     );
     return buildBootstrapKit({
       instanceUrl: this.deps.publicUrl.href,
-      mission: { id: mission.id, name: mission.name, expires_at: mission.expiresAt },
+      mission: { id: mission.id, name: mission.name },
       accounts: accounts.map((c) => {
         const [only] = c.labels;
         return {

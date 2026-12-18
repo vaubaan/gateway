@@ -16,7 +16,6 @@ import {
 } from '@vaubaan/gateway-core';
 import { UpstreamAuthError } from '@vaubaan/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { backdateMissionEnd } from '../../support/missions/dates';
 
 import { CALL_REJECTED_RPC_CODE } from '../../../src/server/execution';
 import { agePastStaleGrace } from '../../support/store/testing';
@@ -251,9 +250,8 @@ describe('execution door: the call pipeline', () => {
           'approval-required',
           'budget-exhausted',
           'account-ambiguous',
-          'account-revoked',
           'account-unavailable',
-          'mission-inactive',
+          'mission-revoked',
           'rate-limited',
           'resource-not-in-mission',
           'risk-not-accepted',
@@ -456,50 +454,45 @@ describe('execution door: the call pipeline', () => {
       expect(await consumed(mission, READ)).toBe(0);
     });
 
-    it('account-revoked: a revoked account takes its part of a mission it was the only account of; the mission is not stopped (spec §7.8)', async () => {
+    it('a revoked account: its labels left the mission, so a call through it is outside the mission (resource-not-in-mission, never account-revoked); the mission is not stopped', async () => {
       const mission = await instance.issue({ policy: [line(READ)] });
       // Revoked behind the services' back: the door's own re-check must see it.
       await instance.root.store.accounts.revoke(instance.account.id);
 
       const body = await instance.call(mission, 'depot__read_item', { space: 'scratch' });
 
-      const refusal = refusalOf(body, 'account-revoked');
-      expect(refusal).toMatchObject({ cause: 'account-revoked', final: true });
+      const refusal = refusalOf(body, 'resource-not-in-mission');
+      expect(refusal).toMatchObject({
+        cited_ref: 'scratch',
+        account: { id: instance.account.id, name: 'Depot main' },
+        allowed_resources: [],
+      });
+      expect(body.error?.data).not.toHaveProperty('final');
       expect(typeof refusal.hint).toBe('string');
       // Derived for this request only: the door wrote no verdict.
       expect((await instance.root.store.missions.getById(mission.mission.id))?.status).toBe(
         'active',
       );
-      expect((await callEntries(mission))[0]?.refusal_code).toBe('account-revoked');
+      expect((await callEntries(mission))[0]?.refusal_code).toBe('resource-not-in-mission');
       expect(instance.depot.calls).toHaveLength(0);
       expect(await consumed(mission, READ)).toBe(0);
     });
 
-    it('mission-inactive: a revoked mission and an expired one, with the reason', async () => {
+    it('mission-revoked: a revoked mission refuses calls and discovery', async () => {
       const revoked = await instance.issue({ policy: [line(READ)], name: 'Revoked' });
       await instance.root.missions.service.revoke(instance.ada, revoked.mission.id);
       const afterRevoke = await instance.call(revoked, 'depot__read_item', { space: 'scratch' });
-      const refusal = refusalOf(afterRevoke, 'mission-inactive');
-      expect(refusal.status).toBe('revoked');
-      expect(typeof refusal.reason).toBe('string');
-      expect((await callEntries(revoked))[0]?.refusal_code).toBe('mission-inactive');
+      const refusal = refusalOf(afterRevoke, 'mission-revoked');
+      expect(refusal.hint).toContain('revoked');
+      expect((await callEntries(revoked))[0]?.refusal_code).toBe('mission-revoked');
 
-      const expired = await instance.issue({ policy: [line(READ)], name: 'Expired' });
-      backdateMissionEnd(
-        instance.root.store,
-        expired.mission.id,
-        new Date(Date.now() - 1000).toISOString(),
-      );
-      const afterExpiry = await instance.call(expired, 'depot__read_item', { space: 'scratch' });
-      expect(refusalOf(afterExpiry, 'mission-inactive').status).toBe('expired');
-
-      // Discovery is refused the same way: an inactive mission lists nothing.
-      const { body: list } = await instance.rpc(expired.token, {
+      // Discovery is refused the same way: a revoked mission lists nothing.
+      const { body: list } = await instance.rpc(revoked.token, {
         jsonrpc: '2.0',
         id: 9,
         method: 'tools/list',
       });
-      expect(list.error?.data).toMatchObject({ code: 'mission-inactive', status: 'expired' });
+      expect(list.error?.data).toMatchObject({ code: 'mission-revoked' });
       expect(instance.depot.calls).toHaveLength(0);
     });
   });

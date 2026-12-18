@@ -230,7 +230,6 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
     const draft: MissionDraft = {
       name: 'Mail',
       accounts: [heldBy(instance.root.store, post.id, ['me@myorg.com'], rightsOfLines(policy))],
-      expires_at: null,
     };
     const result = await instance.root.missions.service.issue(instance.ada, draft);
     if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);

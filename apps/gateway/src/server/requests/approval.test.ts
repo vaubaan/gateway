@@ -82,21 +82,16 @@ describe('checkApprovalDecision', () => {
   });
 
   it('a refusal is always possible', () => {
-    for (const state of ['revoked', 'expired'] as const) {
-      expect(
-        checkApprovalDecision(situation({ mission_state: state }), { resolution: 'refuse' }),
-      ).toBeNull();
-    }
+    expect(
+      checkApprovalDecision(situation({ mission_state: 'revoked' }), { resolution: 'refuse' }),
+    ).toBeNull();
     expect(checkApprovalDecision(situation({ gate: null }), { resolution: 'refuse' })).toBeNull();
   });
 
-  it.each([
-    ['revoked', 'mission-closed'],
-    ['expired', 'mission-expired'],
-  ] as const)('a %s mission takes no grant (%s)', (state, code) => {
-    const s = situation({ mission_state: state });
-    expect(checkApprovalDecision(s, { resolution: 'grant' })?.code).toBe(code);
-    expect(optionOf(s, 'grant').unavailable?.code).toBe(code);
+  it('a revoked mission takes no grant (mission-closed)', () => {
+    const s = situation({ mission_state: 'revoked' });
+    expect(checkApprovalDecision(s, { resolution: 'grant' })?.code).toBe('mission-closed');
+    expect(optionOf(s, 'grant').unavailable?.code).toBe('mission-closed');
     expect(optionOf(s, 'refuse').unavailable).toBeNull();
   });
 

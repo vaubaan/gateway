@@ -100,7 +100,6 @@ describe('opening a pull request from feat/x into main', () => {
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Ship feat/x',
       accounts: [{ account_id: github.id, labels: [...picked] }],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
     const mission = {

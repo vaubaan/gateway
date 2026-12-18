@@ -69,7 +69,6 @@ describe('retention of the mission log history', () => {
     const record = await t.store.missions.create({
       name: `m-${periodSeconds}`,
       creatorUserId: userId,
-      expiresAt: null,
       accounts: [{ accountId, labelIds: [label] }],
     });
     const missionLog = await t.store.missionLogs.getOrCreate(record.id);
@@ -335,7 +334,6 @@ describe('the retention sweeper purges the mission log history with the audit', 
       const created = await root.store.missions.create({
         name: 'm',
         creatorUserId: user.id,
-        expiresAt: null,
         accounts: [{ accountId: account.id, labelIds: [label] }],
       });
       const missionLog = await root.store.missionLogs.getOrCreate(created.id);

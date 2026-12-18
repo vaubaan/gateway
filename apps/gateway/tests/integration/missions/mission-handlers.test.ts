@@ -61,7 +61,6 @@ describe('missions: HTTP handlers', () => {
     return {
       name: 'Ship the billing page',
       accounts: [{ account_id: seeded.github.account.id, labels: ['work'] }],
-      expires_at: null,
       ...overrides,
     };
   }
@@ -199,7 +198,7 @@ describe('missions: HTTP handlers', () => {
       issued.mission.id,
     );
     expect(tooLate.status).toBe(409);
-    expect(await tooLate.json()).toMatchObject({ error: 'mission-inactive' });
+    expect(await tooLate.json()).toMatchObject({ error: 'mission-revoked' });
   });
 
   it('revokes: 404 for a mission that is not the caller’s', async () => {

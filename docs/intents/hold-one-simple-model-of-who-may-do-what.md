@@ -112,8 +112,9 @@ acceptance:
 
 ### Keep a mission until it is revoked
 
-status: proposed
+status: implemented
 requires: mission, mission-token
+anchors: apps/gateway/migrations/0075_missions_until_revoked.sql, apps/gateway/src/server/migration-dry-run/report-0075.ts, packages/gateway-core/src/pipeline.ts, packages/gateway-core/src/errors.ts, apps/gateway/src/server/store/repositories/missions/lifecycle.ts, apps/gateway/src/lib/missions/summary.ts, apps/gateway/src/server/requests/claim.ts, apps/gateway/tests/integration/store/missions-until-revoked-migration.test.ts, apps/gateway/tests/integration/store/keys-before-after.test.ts
 acceptance:
 
 - A mission has no expiry; a token may have one

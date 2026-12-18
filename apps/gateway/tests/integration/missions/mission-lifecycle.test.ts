@@ -3,7 +3,7 @@
  * ephemeral instance"): the composition root on the `:memory:` store, real
  * plugin catalogs and their macro-actions, accounts and resources seeded through the
  * repositories. Issue → the token verifies → rotate → the old token is
- * refused → revoke → `mission-inactive`. A mission picks labels of its accounts and holds
+ * refused → revoke → `mission-revoked`. A mission picks labels of its accounts and holds
  * no right of its own (ADR each-label-carries-its-rights-a-mission-picks-labels).
  */
 import { checkMissionActive } from '@vaubaan/gateway-core';
@@ -56,7 +56,6 @@ describe('missions: issue, rotate, revoke', () => {
     return {
       name: 'Ship the billing page',
       accounts: [work],
-      expires_at: null,
       ...overrides,
     };
   }
@@ -81,7 +80,7 @@ describe('missions: issue, rotate, revoke', () => {
     return result;
   }
 
-  it('issue → token verifies → rotate → old token refused → revoke → mission-inactive', async () => {
+  it('issue → token verifies → rotate → old token refused → revoke → mission-revoked', async () => {
     const first = await issued();
     expect(first.token.secret).toMatch(/^vbn_live_[A-Za-z0-9]{8}_[A-Za-z0-9]{32}$/);
 
@@ -94,7 +93,7 @@ describe('missions: issue, rotate, revoke', () => {
     expect(verified.token.name).toBe(`key of ${seeded.ada.email}`);
     expect(verified.token.prefix).toBe(first.token.prefix);
     const ctx = await loadMissionContext(root.store, verified.mission, verified.token, []);
-    expect(checkMissionActive(ctx, new Date(first.mission.createdAt))).toBeNull();
+    expect(checkMissionActive(ctx)).toBeNull();
 
     const rotated = await missions.rotate(seeded.ada, first.mission.id);
     if (!rotated.ok) throw new Error('rotate refused');
@@ -114,9 +113,8 @@ describe('missions: issue, rotate, revoke', () => {
     if (after.outcome !== 'retired') throw new Error('expected a retired token');
     const refusal = checkMissionActive(
       await loadMissionContext(root.store, after.mission, after.token, []),
-      new Date(first.mission.createdAt),
     );
-    expect(refusal).toMatchObject({ code: 'mission-inactive', status: 'revoked' });
+    expect(refusal).toMatchObject({ code: 'mission-revoked' });
     // The token replaced by rotation stays what it was: replaced, not revoked.
     expect(await missions.verifyToken(first.token.secret)).toMatchObject({ reason: 'rotated' });
   });
@@ -132,7 +130,6 @@ describe('missions: issue, rotate, revoke', () => {
   it('persists the labels picked and the rights they carry now: no right of its own, no preset', async () => {
     const { mission, preview } = await issued();
     expect(mission.creatorUserId).toBe(seeded.ada.id);
-    expect(mission.expiresAt).toBeNull();
     expect(mission.accounts).toEqual([
       {
         accountId: seeded.github.account.id,
@@ -284,7 +281,6 @@ describe('missions: issue, rotate, revoke', () => {
         gate: e.gate,
         period_seconds: e.periodSeconds,
       })),
-      expires_at: null,
       token_prefix: token.prefix,
     });
     expect(mission.lines).toHaveLength(workRights().length);
@@ -344,7 +340,6 @@ describe('missions: issue, rotate, revoke', () => {
         ),
         labelled(root, seeded.vercel.account, { trustLevels: VERCEL_DEVELOPER_TRUST_LEVELS }),
       ],
-      expires_at: null,
     });
     const services = result.mission.lines.map((e) => e.riskId.split(/[.[]/)[0]);
     expect(new Set(services)).toEqual(new Set(['github', 'supabase', 'vercel']));
@@ -372,9 +367,7 @@ describe('missions: issue, rotate, revoke', () => {
   });
 
   it('duplicates a mission: same labels, its own token and counters, source untouched', async () => {
-    const source = await issued(
-      githubDraft({ expires_at: new Date(Date.now() + 3_600_000).toISOString() }),
-    );
+    const source = await issued(githubDraft({}));
     const copy = await missions.duplicate(seeded.ada, source.mission.id);
     if (!copy.ok) throw new Error('duplicate refused');
     expect(copy.mission.id).not.toBe(source.mission.id);
@@ -384,7 +377,6 @@ describe('missions: issue, rotate, revoke', () => {
     expect(copy.mission.lines.map((l) => [l.holdingId, l.riskId])).toEqual(
       source.mission.lines.map((l) => [l.holdingId, l.riskId]),
     );
-    expect(copy.mission.expiresAt).toBeNull();
     expect(copy.token.prefix).not.toBe(source.token.prefix);
     expect((await missions.verifyToken(source.token.secret)).outcome).toBe('verified');
     expect((await missions.verifyToken(copy.token.secret)).outcome).toBe('verified');
@@ -480,38 +472,6 @@ describe('missions: issue, rotate, revoke', () => {
     expect(detail.kit?.endpoint).toBe('https://gateway.example.com/mcp');
   });
 
-  it('refuses a past expiry, expires on read, and refuses to rotate an expired mission', async () => {
-    const clock = new ManualClock('2026-10-13T09:00:00.000Z');
-    const timed = new MissionService({
-      store: root.store,
-      registry: root.registry,
-      authority: root.missions.authority,
-      grounds: root.authority.grounds,
-      publicUrl: root.config.publicUrl,
-      selfResources: root.config.selfResources,
-      clock,
-      logger: root.logger,
-    });
-    const past = await timed.issue(
-      seeded.ada,
-      githubDraft({ expires_at: '2026-10-13T08:00:00.000Z' }),
-    );
-    expect(past.ok).toBe(false);
-    const soon = await timed.issue(
-      seeded.ada,
-      githubDraft({ expires_at: '2026-10-13T10:00:00.000Z' }),
-    );
-    if (!soon.ok) throw new Error('issue refused');
-    expect(soon.mission.expiresAt).toBe('2026-10-13T10:00:00.000Z');
-    clock.advance(2 * 3_600_000);
-    expect((await timed.get(seeded.ada, soon.mission.id))?.state.kind).toBe('expired');
-    expect(await timed.rotate(seeded.ada, soon.mission.id)).toEqual({
-      ok: false,
-      reason: 'inactive',
-      state: 'expired',
-    });
-  });
-
   it('re-draws a token prefix that is already taken', async () => {
     const first = await issued();
     const { mintMissionToken } = await import('../../../src/server/missions');
@@ -583,7 +543,6 @@ describe('missions: issuance context', () => {
     const preview = await service.preview(seeded.ada, {
       name: 'On an expired account',
       accounts: [labelled(root, seeded.github.account, { trustLevels: { read: 'careful' } })],
-      expires_at: null,
     });
     expect(preview.issues.map((i) => i.code)).toEqual(['account-unavailable']);
   });
@@ -599,7 +558,6 @@ describe('missions: issuance context', () => {
     const preview = await service.preview(seeded.bob, {
       name: 'Two projects, one without a label',
       accounts: [labelled(root, account, { trustLevels: SUPABASE_STAGING_TRUST_LEVELS })],
-      expires_at: null,
     });
     expect(preview.issues).toEqual([]);
     expect(preview.accounts[0]?.reached.map((r) => r.ref).sort()).toEqual(['stg', 'unlabelled']);

@@ -67,7 +67,6 @@ describe('a label with nothing to allow, as issuance reads it', () => {
         { account_id: rig.account.id, labels: ['*root'] },
         { account_id: stripe.id, labels: [] },
       ],
-      expires_at: null,
     };
     const preview = await rig.root.missions.service.preview(rig.ada, draft);
     expect(preview.issues).toEqual([]);
@@ -100,7 +99,6 @@ describe('a label with nothing to allow, as issuance reads it', () => {
     const draft = {
       name: 'Billing only',
       accounts: [{ account_id: stripe.id, labels: [] }],
-      expires_at: null,
     };
     const missionsBefore = (await rig.root.store.missions.listForCreator(rig.ada.id)).length;
     const preview = await rig.root.missions.service.preview(rig.ada, draft);

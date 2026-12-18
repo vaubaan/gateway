@@ -112,7 +112,6 @@ async function githubInstance(env: Record<string, string> = {}): Promise<GithubI
             ),
           ),
         ],
-        expires_at: null,
       });
       if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
       return { mission: result.mission, token: result.token.secret, prefix: result.token.prefix };
@@ -364,7 +363,7 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
       const refused = await get({ authorization: `Bearer ${mission.token}` });
       expect(refused.status).toBe(403);
       expect(await refused.json()).toMatchObject({
-        error: { data: { code: 'mission-inactive', status: 'revoked' } },
+        error: { data: { code: 'mission-revoked', status: 'revoked' } },
       });
     });
   });
@@ -428,7 +427,7 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
 
       await instance.root.missions.service.revoke(instance.ada, mission.mission.id);
       const after = await instance.rpc(mission.token, LIST);
-      expect(after.body.error?.data).toMatchObject({ code: 'mission-inactive', status: 'revoked' });
+      expect(after.body.error?.data).toMatchObject({ code: 'mission-revoked', status: 'revoked' });
     });
 
     it('answers 401 to every wrong secret on a real prefix, never 429, and the agent is never held', async () => {

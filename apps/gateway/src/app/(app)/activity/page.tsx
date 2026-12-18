@@ -150,12 +150,10 @@ export default async function OverviewPage({ searchParams }: Props) {
             <ul className={ov.expiryList}>
               {overview.expiring.map((expiry) => (
                 <ExpiryLine
-                  key={
-                    expiry.kind === 'mission' ? `m-${expiry.mission_id}` : `a-${expiry.account_id}`
-                  }
+                  key={`a-${expiry.account_id}`}
                   expiry={expiry}
                   now={now}
-                  serviceName={expiry.kind === 'account' ? serviceOf(expiry.service).name : ''}
+                  serviceName={serviceOf(expiry.service).name}
                 />
               ))}
             </ul>
@@ -405,17 +403,6 @@ function ExpiryLine({
   now: Date;
   serviceName: string;
 }) {
-  if (expiry.kind === 'mission') {
-    const missionPath = `${ROUTES.missions}/${encodeURIComponent(expiry.mission_id)}`;
-    return (
-      <li data-expiry="mission">
-        {EXPIRY_WORDS.missionEnds(expiry.mission_name, shortDate(expiry.expires_at, now))} ·{' '}
-        <Link href={expiry.fixable ? `${missionPath}/edit` : missionPath}>
-          {expiry.fixable ? EXPIRY_WORDS.extend : EXPIRY_WORDS.openMission}
-        </Link>
-      </li>
-    );
-  }
   const name = `${serviceName} · ${expiry.display_name}`;
   const text =
     expiry.expired || expiry.expires_at === null

@@ -60,7 +60,6 @@ describe('a lost account on its mission', () => {
         ),
         { account_id: acme.id, labels: ['main'] },
       ],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
     mission = { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix };

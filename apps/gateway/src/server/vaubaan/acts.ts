@@ -60,7 +60,6 @@ import {
   invalidEdit,
   missionNotFound,
   notIssuedHere,
-  outlivesCallerRefusal,
   selfRefusal,
   vaubaanAccountRefusal,
   type ActRefusal,
@@ -125,7 +124,6 @@ export interface IssuedMissionAnswer {
     readonly creator_user_id: string;
     /** The calling mission, recorded on the new one and in the audit. */
     readonly issued_by_mission_id: string;
-    readonly expires_at: string | null;
   };
   readonly token: RevealedTokenView;
   /** What the executing agent needs: environment variable, MCP configuration, instructions, check. */
@@ -203,11 +201,6 @@ function tokenView(token: { secret: string; prefix: string }): RevealedTokenView
     env_var: MISSION_TOKEN_ENV,
     shown_once: true,
   };
-}
-
-/** Whether `end` (`null`: never) is after `limit`. */
-function endsAfter(end: string | null, limit: string): boolean {
-  return end === null || Date.parse(end) > Date.parse(limit);
 }
 
 /** The Vaubaan accounts a draft names, by id or by service. */
@@ -303,9 +296,7 @@ export class VaubaanActs {
     const all = (await this.deps.missions.list(user)).map((overview) =>
       missionView(overview, viewer, maskedToken),
     );
-    const shown = all.filter(
-      (m) => input.include_closed === true || (m.state !== 'revoked' && m.state !== 'expired'),
-    );
+    const shown = all.filter((m) => input.include_closed === true || m.state !== 'revoked');
     return done({ missions: shown, hidden_closed: all.length - shown.length });
   }
 
@@ -367,11 +358,6 @@ export class VaubaanActs {
       this.log('issue_mission', caller, 'vaubaan-account-not-allowed');
       return refused(vaubaanAccountRefusal(vaubaan));
     }
-    const callerEnd = (await this.deps.missions.get(user, caller.missionId))?.mission.expiresAt;
-    if (callerEnd && endsAfter(draft.expires_at, callerEnd)) {
-      this.log('issue_mission', caller, 'outlives-calling-mission');
-      return refused(outlivesCallerRefusal(caller.missionId, callerEnd));
-    }
     const checked = await this.deps.missions.preview(user, draft);
     if (!checked.ok) {
       this.log('issue_mission', caller, 'draft-refused');
@@ -400,7 +386,6 @@ export class VaubaanActs {
         name: result.mission.name,
         creator_user_id: result.mission.creatorUserId,
         issued_by_mission_id: caller.missionId,
-        expires_at: result.mission.expiresAt,
       },
       token: tokenView(result.token),
       bootstrap_kit: kitView(result.kit),
@@ -466,12 +451,6 @@ export class VaubaanActs {
     if (vaubaan.length > 0) {
       this.log('edit_mission', caller, 'vaubaan-account-not-allowed', view.mission.id);
       return refused(vaubaanAccountRefusal(vaubaan, 'changed'));
-    }
-    // The issuance's bound holds for an edit: a prepared mission ends when its preparer does.
-    const callerEnd = (await this.deps.missions.get(user, caller.missionId))?.mission.expiresAt;
-    if (callerEnd && endsAfter(draft.expires_at, callerEnd)) {
-      this.log('edit_mission', caller, 'outlives-calling-mission', view.mission.id);
-      return refused(outlivesCallerRefusal(caller.missionId, callerEnd, 'changed'));
     }
     const result = await this.#applyEdit(caller, view, draft);
     this.log('edit_mission', caller, result.ok ? 'edited' : result.refusal.code, view.mission.id);
@@ -563,7 +542,7 @@ export class VaubaanActs {
       return refused(notIssuedHere(detail.mission.id, 'rotated'));
     }
     if (detail.state.kind !== 'active') {
-      this.log('rotate_mission_token', caller, 'mission-inactive', detail.mission.id);
+      this.log('rotate_mission_token', caller, 'mission-revoked', detail.mission.id);
       return refused(inactive(detail.mission.id, detail.state.kind, 'rotated'));
     }
     const result = await this.deps.missions.rotate(user, detail.mission.id, {

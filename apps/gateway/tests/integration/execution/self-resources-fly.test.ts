@@ -82,7 +82,6 @@ async function openRig(apps: readonly string[]): Promise<Rig> {
       const issued = await instance.root.missions.service.issue(instance.ada, {
         name: `Picks ${labels.join(', ')}`,
         accounts: [{ account_id: account.id, labels: [...labels] }],
-        expires_at: null,
       });
       if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
       return { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix };

@@ -112,7 +112,6 @@ export interface OverviewMission {
   readonly state: MissionState['kind'];
   /** The reader reaches it (a user of every account it holds): they edit and extend it. */
   readonly reached_by_viewer: boolean;
-  readonly expires_at: string | null;
   /** The mission's current budget period; `null` when it is not active. */
   readonly period: { readonly start: string; readonly end: string | null } | null;
   /** Period length in seconds; `null` for a one-off mission. */
@@ -125,29 +124,20 @@ export interface OverviewMission {
 }
 
 /** Something that stops working soon, and where it is fixed. */
-export type OverviewExpiry =
-  | {
-      readonly kind: 'mission';
-      readonly mission_id: string;
-      readonly mission_name: string;
-      readonly expires_at: string;
-      /** The reader can extend it (they reach it). */
-      readonly fixable: boolean;
-    }
-  | {
-      readonly kind: 'account';
-      readonly account_id: string;
-      readonly service: string;
-      readonly display_name: string;
-      /** `null` with `expired`: the service already refused the key. */
-      readonly expires_at: string | null;
-      readonly expired: boolean;
-      /** One mission of the reader it serves, for who cannot fix the account. */
-      readonly mission_id: string;
-      readonly mission_name: string;
-      /** The reader owns it (alone or through a team): the account page fixes it. */
-      readonly fixable: boolean;
-    };
+export type OverviewExpiry = {
+  readonly kind: 'account';
+  readonly account_id: string;
+  readonly service: string;
+  readonly display_name: string;
+  /** `null` with `expired`: the service already refused the key. */
+  readonly expires_at: string | null;
+  readonly expired: boolean;
+  /** One mission of the reader it serves, for who cannot fix the account. */
+  readonly mission_id: string;
+  readonly mission_name: string;
+  /** The reader owns it (alone or through a team): the account page fixes it. */
+  readonly fixable: boolean;
+};
 
 export interface ActivityOverview {
   readonly period: OverviewPeriod;
@@ -337,7 +327,6 @@ export class ActivityOverviewService {
         status: mission.status,
         state: state.kind,
         reached_by_viewer: await this.reachedBy(viewer, mission),
-        expires_at: mission.expiresAt,
         period:
           state.kind === 'active' ? { start: state.period.start, end: state.period.end } : null,
         // Each label right has its own period: the mission has none of its own.
@@ -379,15 +368,6 @@ export class ActivityOverviewService {
     const seen = new Set<string>();
     for (const mission of missions) {
       if (mission.state !== 'active') continue;
-      if (mission.expires_at !== null && soon(mission.expires_at)) {
-        out.push({
-          kind: 'mission',
-          mission_id: mission.id,
-          mission_name: mission.name,
-          expires_at: mission.expires_at,
-          fixable: mission.reached_by_viewer,
-        });
-      }
       for (const { id } of mission.accounts) {
         if (seen.has(id)) continue;
         const account = await accountOf(id);

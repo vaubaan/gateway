@@ -15,7 +15,6 @@ import type {
   PreviewIssue,
   ResolvedDraftAccount,
 } from '@/lib/missions/model';
-import { MS_PER_DAY } from '@vaubaan/shared/time';
 
 /** One account of the mission and the labels ticked on it, by stored name. */
 export interface AccountPick {
@@ -24,34 +23,15 @@ export interface AccountPick {
   readonly labels: readonly string[];
 }
 
-export const EXPIRY_CHOICES = [
-  { id: 'never', label: 'Never', days: null },
-  { id: '1d', label: 'In 24 hours', days: 1 },
-  { id: '7d', label: 'In 7 days', days: 7 },
-  { id: '30d', label: 'In 30 days', days: 30 },
-  { id: '90d', label: 'In 90 days', days: 90 },
-  { id: 'custom', label: 'On a date…', days: null },
-  /** Edit mode only: the end date the mission already has. */
-  { id: 'keep', label: 'As it is', days: null },
-] as const;
-export type ExpiryChoice = (typeof EXPIRY_CHOICES)[number]['id'];
-
 export interface FormState {
   readonly name: string;
   /** The accounts of the mission, in the order they were added. */
   readonly accounts: readonly AccountPick[];
-  readonly expiry: ExpiryChoice;
-  /** `datetime-local` value, used when `expiry` is `custom`. */
-  readonly expiryCustom: string;
-  /** Edit mode: the mission's end date, sent when `expiry` is `keep`. */
-  readonly keptExpiry?: string | null;
 }
 
-/** A mission is a long-lived role: no end unless set (spec §7.4). */
-export const DEFAULT_EXPIRY: ExpiryChoice = 'never';
-
+/** A mission is a long-lived role: it has no end, until revoked (D3). */
 export function initialFormState(): FormState {
-  return { name: '', accounts: [], expiry: DEFAULT_EXPIRY, expiryCustom: '' };
+  return { name: '', accounts: [] };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -124,30 +104,14 @@ export function accountsOf(
 // The draft
 // ─────────────────────────────────────────────────────────────────────────────
 
-export function expiryOf(
-  state: Pick<FormState, 'expiry' | 'expiryCustom' | 'keptExpiry'>,
-  now: Date,
-): string | null {
-  if (state.expiry === 'never') return null;
-  if (state.expiry === 'keep') return state.keptExpiry ?? null;
-  if (state.expiry === 'custom') {
-    const at = new Date(state.expiryCustom);
-    // An unusable date is sent as such: the preview answers "not a valid date".
-    return Number.isNaN(at.getTime()) ? state.expiryCustom || 'unset' : at.toISOString();
-  }
-  const days = EXPIRY_CHOICES.find((e) => e.id === state.expiry)?.days ?? 0;
-  return new Date(now.getTime() + days * MS_PER_DAY).toISOString();
-}
-
 /** The draft the screen stands for: each account with the labels ticked on it, by name. */
-export function draftOf(state: FormState, now: Date): MissionDraft {
+export function draftOf(state: FormState): MissionDraft {
   return {
     name: state.name,
     accounts: state.accounts.map((pick): DraftAccount => ({
       account_id: pick.accountId,
       labels: [...pick.labels],
     })),
-    expires_at: expiryOf(state, now),
   };
 }
 
@@ -194,7 +158,7 @@ export const PLATFORM_MISSION_NAME = 'Platform management';
  * draft the person sees in the creation form and may change; nothing is issued from here.
  */
 export function platformMissionDraft(account: Pick<IssuanceAccount, 'id'>): MissionDraft {
-  return { name: PLATFORM_MISSION_NAME, expires_at: null, accounts: [{ account_id: account.id }] };
+  return { name: PLATFORM_MISSION_NAME, accounts: [{ account_id: account.id }] };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -242,8 +206,6 @@ export function issueSentence(
       return 'This mission reaches nothing: add an account with a label that allows something.';
     case 'no-account':
       return 'Add at least one account.';
-    case 'invalid-expiry':
-      return 'The end date must be a valid date in the future.';
     default:
       break;
   }

@@ -120,7 +120,7 @@ describe('account users and orphan states in the store', () => {
     });
   });
 
-  describe('missions: `orphaned` is never stored (migration 0007)', () => {
+  describe('missions: `orphaned` is never stored (migration 0007, then the CHECK of 0075)', () => {
     const mission = async () => {
       const c = await connect(ada);
       return store.missions.create({
@@ -144,12 +144,13 @@ describe('account users and orphan states in the store', () => {
         ],
       });
     };
-    const REFUSED = /orphaned is derived from the creator's current authority, never stored/;
+    // Since 0075 the status is `active` or `revoked` only (a mission has no end, D3).
+    const REFUSED = /CHECK constraint failed/;
 
     it('the repository has no way to write it', () => {
       expect(Object.keys(store.missions)).not.toContain('markOrphaned');
       // `setStatus` takes a `StoredMissionStatus`: the cast is what a caller would need.
-      expect(MISSION_STATUSES).toEqual(['active', 'expired', 'revoked']);
+      expect(MISSION_STATUSES).toEqual(['active', 'revoked']);
     });
 
     it('the table refuses the value on update and on insert, whoever writes it', async () => {
@@ -202,7 +203,8 @@ describe('account users and orphan states in the store', () => {
           .all();
         expect(rows).toEqual([
           { id: 'm-active', status: 'active', closed_at: null },
-          { id: 'm-expired', status: 'expired', closed_at: at },
+          // A mission that had ended is revoked by 0075: it never runs again.
+          { id: 'm-expired', status: 'revoked', closed_at: at },
           // Back to `active`: every reader derives `orphaned` again if the grounds are still gone.
           { id: 'm-orphaned', status: 'active', closed_at: null },
           { id: 'm-revoked', status: 'revoked', closed_at: at },

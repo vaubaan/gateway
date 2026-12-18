@@ -8,19 +8,12 @@ import type { MissionsRepo } from './types.ts';
 
 export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<MissionsRepo, 'edit'> {
   const { db } = ctx;
-  const { setExpiry, touch, missionLogs, versions, byPerson, requireMission, writeAccounts } = core;
+  const { touch, missionLogs, versions, byPerson, requireMission, writeAccounts } = core;
   const renameStmt = db.prepare<[string, string]>('UPDATE missions SET name = ? WHERE id = ?');
   const reached = missionsReachedBy('');
   // Whether the actor reaches the mission, read inside the edit's transaction.
   const reachesStmt = db.prepare<[string, string, string, string], { found: number }>(
     `SELECT 1 AS found WHERE ? IN (${reached.sql})`,
-  );
-  // Every expression of an UPDATE reads the row as it was: `closed_at` sees the old status.
-  const reviveStmt = db.prepare<[string | null, string]>(
-    `UPDATE missions SET expires_at = ?,
-       status = CASE WHEN status = 'expired' THEN 'active' ELSE status END,
-       closed_at = CASE WHEN status = 'expired' THEN NULL ELSE closed_at END
-     WHERE id = ?`,
   );
   const openRequestsStmt = db.prepare<
     [string],
@@ -82,12 +75,6 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
           return null;
         }
         if (before.name !== input.name) renameStmt.run(input.name, id);
-        if (before.expiresAt !== input.expiresAt) {
-          // An end moved into the future, or removed, brings an expired mission back.
-          if (input.expiresAt === null || input.expiresAt > now)
-            reviveStmt.run(input.expiresAt, id);
-          else setExpiry.run(input.expiresAt, now, id);
-        }
         writeAccounts(id, input.accounts);
         const picked = new Set(input.accounts.flatMap((a) => a.labelIds));
         const dropped = new Set(

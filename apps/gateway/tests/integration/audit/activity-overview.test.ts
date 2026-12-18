@@ -126,14 +126,9 @@ describe('the Overview of Activity', () => {
     expect(ids).toEqual([mission.id]);
   });
 
-  it('lists what stops working soon: a mission’s end, a key that ends, an account refused', async () => {
+  it('lists what stops working soon: a key that ends, an account refused; never a mission, which has no end', async () => {
     const { ada, bob } = rig.seeded;
-    const soon = new Date(Date.now() + 3 * DAY_MS).toISOString();
-    const ending = await issueMission(
-      rig,
-      ada,
-      githubDraft(rig, { name: 'Ending', expires_at: soon }),
-    );
+    const mission = await issueMission(rig, ada, githubDraft(rig, { name: 'Running' }));
     // A pasted key that ends in two days.
     const keyEnd = new Date(Date.now() + 2 * DAY_MS).toISOString();
     expect(
@@ -152,27 +147,28 @@ describe('the Overview of Activity', () => {
         expired: false,
         fixable: true,
       }),
-      expect.objectContaining({ kind: 'mission', mission_id: ending.id, fixable: true }),
     ]);
 
-    // Another user who reaches the mission reads them too, and fixes both: he is a user of
-    // the account, and whoever reaches a mission extends it.
-    await letReach(rig.root.store, ending.id, bob.id);
+    // Another user who reaches the mission reads it too, and fixes it: he is a user of the
+    // account.
+    await letReach(rig.root.store, mission.id, bob.id);
     const asBob = await overview(userViewer(bob));
-    expect(asBob.expiring.map((e) => [e.kind, e.fixable])).toEqual([
-      ['account', true],
-      ['mission', true],
-    ]);
+    expect(asBob.expiring.map((e) => [e.kind, e.fixable])).toEqual([['account', true]]);
 
-    // Once the service refused the key, the account comes first, whatever its date.
+    // Once the service refused the key, the account is said expired, whatever its date.
     await rig.root.store.accounts.markExpired(rig.seeded.github.account.id);
     const refused = await overview(userViewer(ada));
     expect(refused.expiring[0]).toMatchObject({ kind: 'account', expired: true, expires_at: null });
   });
 
-  it('says nothing of an end beyond the window', async () => {
+  it('says nothing of a key that ends beyond the window', async () => {
     const later = new Date(Date.now() + (EXPIRING_SOON_DAYS + 2) * DAY_MS).toISOString();
-    await issueMission(rig, rig.seeded.ada, githubDraft(rig, { name: 'Later', expires_at: later }));
+    await rig.root.store.accounts.refreshCredential(
+      rig.seeded.github.account.id,
+      JSON.stringify({ kind: 'test' }),
+      later,
+    );
+    await issueMission(rig, rig.seeded.ada, githubDraft(rig, { name: 'Later' }));
     expect((await overview(userViewer(rig.seeded.ada))).expiring).toEqual([]);
   });
 });

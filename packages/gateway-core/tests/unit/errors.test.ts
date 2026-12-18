@@ -90,19 +90,13 @@ const SAMPLES: Record<RefusalCode, () => Refusal> = {
       limit: { max: 60, window_seconds: 60 },
       retry_after_seconds: 12,
     }),
-  'account-revoked': () =>
-    refuse.accountRevoked({
-      account: { id: 'con_1', name: 'GitHub (acme)' },
-      cause: 'account-revoked',
-    }),
   'account-unavailable': () =>
     refuse.accountUnavailable({
       account: { id: 'con_1', name: 'GitHub (acme)' },
       status: 'expired',
       users: ['ana@example.test', 'bo@example.test'],
     }),
-  'mission-inactive': () =>
-    refuse.missionInactive({ status: 'revoked', reason: 'the mission was revoked' }),
+  'mission-revoked': () => refuse.missionRevoked(),
   'wrong-credential-kind': () =>
     refuse.wrongCredentialKind({
       door: 'execution',
@@ -125,9 +119,9 @@ const SAMPLES: Record<RefusalCode, () => Refusal> = {
 };
 
 describe('refusal codes', () => {
-  test('there are exactly twelve codes and a builder sample for each', () => {
-    expect(REFUSAL_CODES).toHaveLength(12);
-    expect(new Set(REFUSAL_CODES).size).toBe(12);
+  test('there are exactly eleven codes and a builder sample for each', () => {
+    expect(REFUSAL_CODES).toHaveLength(11);
+    expect(new Set(REFUSAL_CODES).size).toBe(11);
     expect(Object.keys(SAMPLES).sort()).toEqual([...REFUSAL_CODES].sort());
   });
 
@@ -285,19 +279,11 @@ describe('refusal fields', () => {
     expect(r.hint).toContain('administrator');
   });
 
-  test('mission-inactive: status and reason', () => {
-    const r = SAMPLES['mission-inactive']();
-    if (r.code !== 'mission-inactive') throw new Error('wrong code');
-    expect(r.status).toBe('revoked');
-    expect(r.reason).toBe('the mission was revoked');
+  test('mission-revoked: says it never comes back', () => {
+    const r = SAMPLES['mission-revoked']();
+    if (r.code !== 'mission-revoked') throw new Error('wrong code');
     expect(r.hint).toContain('revoked');
-    expect(r.hint).toContain(r.reason);
-  });
-
-  test('mission-inactive: an expired mission is extended by a person who reaches it, never "the creator"', () => {
-    const hint = refuse.missionInactive({ status: 'expired', reason: 'x' }).hint;
-    expect(hint).toContain('A person who reaches the mission can extend it.');
-    expect(hint).not.toMatch(/creator/i);
+    expect(r.hint).toContain('nothing brings it back');
   });
 
   test('wrong-credential-kind: door, presented, expected', () => {
@@ -385,25 +371,11 @@ describe('a mission token that stopped working', () => {
       /^this mission token expired at 2026-12-14T10:00:00\.000Z\. .*human/,
     );
     // The twelve refusal codes are untouched.
-    expect(REFUSAL_CODES).toHaveLength(12);
+    expect(REFUSAL_CODES).toHaveLength(11);
   });
 
   test('an unknown bearer carries no reason: nothing is said about a token that was never proven', () => {
     expect(new AuthError('unknown or revoked bearer.').reason).toBeNull();
-  });
-});
-
-describe('account-revoked', () => {
-  test('says the account never comes back, and to keep using the other accounts', () => {
-    const removed = refuse.accountRevoked({
-      account: { id: 'con_1', name: 'GitHub (acme)' },
-      cause: 'account-revoked',
-    });
-    expect(removed).toMatchObject({ code: 'account-revoked', final: true });
-    expect(removed.hint).toMatch(/never comes back/);
-    expect(removed.hint).toMatch(/other accounts/);
-    expect(removed.hint).toMatch(/label of the account that replaces it/);
-    expect(removed.hint).not.toMatch(/creator/i);
   });
 });
 

@@ -115,7 +115,6 @@ describe("a mailbox's correspondent labels over HTTP", () => {
     const issued = await root.missions.service.issue(seeded.ada, {
       name: 'Mail to partners',
       accounts: [heldBy(root.store, gmailId(), 'all', { 'gmail[partners].send-to': 'auto' })],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(JSON.stringify(issued));
     const mission = { id: issued.mission.id, name: 'Mail to partners' };
@@ -143,7 +142,6 @@ describe("a mailbox's correspondent labels over HTTP", () => {
     const issued = await root.missions.service.issue(seeded.ada, {
       name: 'Mail out',
       accounts: [heldBy(root.store, gmailId(), 'all', { 'gmail.send-to': 'auto' })],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(JSON.stringify(issued));
     const { db } = root.store;

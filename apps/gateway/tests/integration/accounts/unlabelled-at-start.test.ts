@@ -141,7 +141,6 @@ async function issue(
   const result = await r.root.missions.service.issue(r.ada, {
     name: `On ${accountId}`,
     accounts: [{ account_id: accountId, labels: [pick] }],
-    expires_at: null,
   });
   if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
   return { mission: result.mission, token: result.token.secret, prefix: result.token.prefix };

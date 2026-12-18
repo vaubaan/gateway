@@ -85,7 +85,6 @@ describe('the Claude Desktop bundle of a mission', () => {
     const issued = await root.missions.service.issue(seeded.ada, {
       name: 'Read the code',
       accounts: [labelled(root, seeded.github.account, { trustLevels: { read: 'careful' } })],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
     missionId = issued.mission.id;

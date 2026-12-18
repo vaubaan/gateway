@@ -29,7 +29,6 @@ export class LabelNotOfAccountError extends StoreError {
 /** The statements and helpers the parts of the missions repository share. */
 export interface MissionCore {
   readonly byId: Statement<[string], MissionRow>;
-  readonly setExpiry: Statement<[string | null, string, string]>;
   readonly touch: Statement<[string, string]>;
   readonly missionLogs: MissionLogPrimitives;
   readonly versions: VersionPrimitives;
@@ -81,9 +80,6 @@ export function createMissionCore(ctx: RepoContext): MissionCore {
   const accountsOf = db.prepare<[string], AccountRow>(
     'SELECT account_id FROM mission_accounts WHERE mission_id = ? ORDER BY account_id',
   );
-  const setExpiry = db.prepare<[string | null, string, string]>(
-    'UPDATE missions SET expires_at = ?, updated_at = ? WHERE id = ?',
-  );
   const touch = db.prepare<[string, string]>('UPDATE missions SET updated_at = ? WHERE id = ?');
   // The mission log's events belong to the mission logs repository: its primitives run here,
   // inside this repository's transaction.
@@ -102,7 +98,6 @@ export function createMissionCore(ctx: RepoContext): MissionCore {
       creatorUserId: row.creator_user_id,
       status: parseEnum(MISSION_STATUSES, row.status, 'missions.status'),
       periodAnchor: row.period_anchor,
-      expiresAt: row.expires_at,
       issuedByMissionId: row.issued_by_mission_id,
       issuedViaClientName: row.issued_via_client_name,
       createdAt: row.created_at,
@@ -150,7 +145,6 @@ export function createMissionCore(ctx: RepoContext): MissionCore {
 
   return {
     byId,
-    setExpiry,
     touch,
     missionLogs,
     versions,

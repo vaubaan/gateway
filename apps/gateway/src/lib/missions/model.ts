@@ -31,8 +31,6 @@ export interface DraftAccount {
 export interface MissionDraft {
   readonly name: string;
   readonly accounts: readonly DraftAccount[];
-  /** ISO-8601 instant, or `null` for a mission that never expires. */
-  readonly expires_at: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -182,7 +180,6 @@ export const PREVIEW_ISSUE_CODES = [
   'no-label-picked',
   /** Every account of the mission reaches nothing (their labels all have nothing to allow). */
   'reaches-nothing',
-  'invalid-expiry',
   /** The store refused what the judgement passed, in its own words (`store-refusals.ts`). */
   'store-refused',
 ] as const;
@@ -250,7 +247,6 @@ export interface MissionPreview {
   readonly notices: readonly PreviewNotice[];
   readonly name: string;
   readonly accounts: readonly AccountPreview[];
-  readonly expires_at: string | null;
   readonly summary: MissionSummaryLines;
   /** The passing part of the draft, aliases resolved. */
   readonly resolved: readonly ResolvedDraftAccount[];

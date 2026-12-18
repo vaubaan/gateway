@@ -19,7 +19,6 @@
  */
 
 import type {
-  Iso8601,
   MissionPolicy,
   MissionPolicyEntry,
   MissionStatus,
@@ -38,7 +37,6 @@ import type { PeriodSpec } from './period.ts';
 export interface BudgetMission {
   readonly id: string;
   readonly status: MissionStatus;
-  readonly expires_at: Iso8601 | null;
   readonly period: PeriodSpec;
   /** Every line names its holding (`holding_id`). */
   readonly policy: MissionPolicy;
@@ -101,7 +99,6 @@ export function budgetMissionOf(record: MissionRecord): BudgetMission {
   return {
     id: record.id,
     status: record.status,
-    expires_at: record.expiresAt,
     period: budgetPeriodOf(record),
     // The labels the mission picks (batch 3 of the labels refactor): what the engine decides on.
     policy: record.lines.map(policyEntryOf),

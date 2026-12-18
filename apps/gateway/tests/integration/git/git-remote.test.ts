@@ -189,7 +189,6 @@ describe('push', () => {
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Other branches',
       accounts: [{ account_id: account.id, labels: ['dev', '*root'] }],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
     const mission = {
@@ -513,7 +512,6 @@ describe('keys', () => {
         await rig.onEveryBranch(account, DEVELOPER_TRUST_LEVELS),
         rig.onDepot([line('depot.read')]),
       ],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
     await rig.root.store.accounts.revoke(account.id);
@@ -524,7 +522,8 @@ describe('keys', () => {
       issued.token.secret,
     );
     expect(result.code).not.toBe(0);
-    expect(result.stderr).toMatch(/was removed and no longer serves this mission/);
+    // Its labels left the mission: the repository is outside it, never `account-revoked`.
+    expect(result.stderr).toMatch(/is not in this mission/);
     const other = await rig.call(
       { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix },
       'depot__read_item',
@@ -557,7 +556,6 @@ describe('the service segment', () => {
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'No GitHub',
       accounts: [rig.onDepot([line('depot.read')])],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
     const result = await rig.git(

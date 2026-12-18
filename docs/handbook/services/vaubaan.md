@@ -92,8 +92,7 @@ gateway account  · root, the account itself
   `tests/integration/vaubaan/hard-deny.test.ts` (object graph of the real root) hold it.
 - **The self rule, at every call, whatever the stored selection says** (like `isSelfResource`):
   a draft naming a Vaubaan account, by id or by service, is refused before any preview
-  (`vaubaan-account-not-allowed`), at issuance and at an edit; a mission it issues ends when the
-  calling mission ends at the latest (`outlives-calling-mission`), at issuance and at an edit; the calling mission is never renamed,
+  (`vaubaan-account-not-allowed`), at issuance and at an edit; the calling mission is never renamed,
   edited, rotated nor revoked through its own key (`self-not-allowed`), nor is its edit previewed. Every key of the mission acts alike: a key is a name, not a
   person.
 - `rename_mission`, `edit_mission`, `rotate_mission_token` and `revoke_mission` reach only the
@@ -204,23 +203,22 @@ A "no" of an act is a tool error (`isError: true`, `structuredContent.error`), s
 correct itself; a "no" of the door (risk not accepted, budget, approval) is the door's structured
 refusal, as for any service. `acts.test.ts` holds this table to `VAUBAAN_REFUSAL_CODES`, both ways:
 
-| `error.code`                  | When                                                                                                                                  | Extra fields                                           |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| `invalid-arguments`           | the arguments do not match the tool's input schema                                                                                    | `issues`                                               |
-| `draft-refused`               | `issue_mission` or `edit_mission` on a draft the preview does not accept                                                              | `issues`, `preview` (issue) or `changes` (edit)        |
-| `vaubaan-account-not-allowed` | `issue_mission` or `edit_mission` on a draft that names a Vaubaan account                                                             | `account_ids`                                          |
-| `outlives-calling-mission`    | `issue_mission` or `edit_mission` on a draft ending after the calling mission, or never, when the calling mission has an end          | `mission_id`, `expires_at` (the calling mission's end) |
-| `self-not-allowed`            | any tool naming the calling mission but `list_my_missions`                                                                            | `mission_id`                                           |
-| `mission-not-found`           | no such mission the person reaches (they are not a user of every account it holds)                                                    | `mission_id`                                           |
-| `mission-inactive`            | rotate on a revoked or expired mission; rename or edit on a revoked one                                                               | `mission_id`, `state`                                  |
-| `mission-not-issued-here`     | `rename_mission`, `edit_mission`, `rotate_mission_token` or `revoke_mission` on a mission the calling mission did not issue           | `mission_id`                                           |
-| `mission-changed-meanwhile`   | `rename_mission` or `edit_mission` raced another write of the mission; nothing was changed                                            | `mission_id`                                           |
-| `unknown-service`             | `get_catalog` on a service the instance does not ship                                                                                 | `services`                                             |
-| `unknown-account`             | `get_catalog` with a `account_id` the user holds nothing on                                                                           | `account_id`                                           |
-| `instance-limit-reached`      | `issue_mission`, or a new end reviving an ended mission, at `limits.active_missions`                                                  | `count`, `ceiling`                                     |
-| `administrator-only`          | `upload_plugin`, `plugin_status`: the person the mission acts for is not an administrator of the instance                             | —                                                      |
-| `plugin-refused`              | `upload_plugin`: the archive is not one this gateway reads, built for another SDK, unsigned and not allowed, or of an id of the image | `reason`: the upload's problem code                    |
-| `internal-error`              | a port threw (logged `vaubaan tool failed`); the message never carries details                                                        |                                                        |
+| `error.code`                  | When                                                                                                                                  | Extra fields                                    |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| `invalid-arguments`           | the arguments do not match the tool's input schema                                                                                    | `issues`                                        |
+| `draft-refused`               | `issue_mission` or `edit_mission` on a draft the preview does not accept                                                              | `issues`, `preview` (issue) or `changes` (edit) |
+| `vaubaan-account-not-allowed` | `issue_mission` or `edit_mission` on a draft that names a Vaubaan account                                                             | `account_ids`                                   |
+| `self-not-allowed`            | any tool naming the calling mission but `list_my_missions`                                                                            | `mission_id`                                    |
+| `mission-not-found`           | no such mission the person reaches (they are not a user of every account it holds)                                                    | `mission_id`                                    |
+| `mission-revoked`             | rotate, rename or edit on a revoked mission                                                                                           | `mission_id`, `state`                           |
+| `mission-not-issued-here`     | `rename_mission`, `edit_mission`, `rotate_mission_token` or `revoke_mission` on a mission the calling mission did not issue           | `mission_id`                                    |
+| `mission-changed-meanwhile`   | `rename_mission` or `edit_mission` raced another write of the mission; nothing was changed                                            | `mission_id`                                    |
+| `unknown-service`             | `get_catalog` on a service the instance does not ship                                                                                 | `services`                                      |
+| `unknown-account`             | `get_catalog` with a `account_id` the user holds nothing on                                                                           | `account_id`                                    |
+| `instance-limit-reached`      | `issue_mission`, or a new end reviving an ended mission, at `limits.active_missions`                                                  | `count`, `ceiling`                              |
+| `administrator-only`          | `upload_plugin`, `plugin_status`: the person the mission acts for is not an administrator of the instance                             | —                                               |
+| `plugin-refused`              | `upload_plugin`: the archive is not one this gateway reads, built for another SDK, unsigned and not allowed, or of an id of the image | `reason`: the upload's problem code             |
+| `internal-error`              | a port threw (logged `vaubaan tool failed`); the message never carries details                                                        |                                                 |
 
 ## Traps
 
@@ -252,7 +250,7 @@ An instance that stored two Vaubaan accounts for one person (two connects at onc
 index) is resolved at the upgrade, before the index is created: per person, the oldest `active`
 account is kept (else the oldest), and every other one is revoked as a disconnect revokes it.
 Missions are **not moved** to the kept account: the revoked account's part of each is lost, as
-after any disconnect (its card says so, calls through it are refused `account-revoked`), and a
+after any disconnect (its card says so, calls through it are refused `resource-not-in-mission`), and a
 platform management mission that held only that account serves nothing until a user who reaches it edits it
 onto the kept account or issues a new one. Each revocation is one `account-revoked` audit entry by
 the actor `migration` ("A gateway upgrade", `MIGRATION_ACTOR_ID`), whose `after` names

@@ -130,8 +130,8 @@ describe('add a user → issue → remove them: the mission keeps serving, reach
     ).rejects.toMatchObject({ code: 'account-revoked' });
     for (const mission of [bobs, adas]) expect(await rig.statusOf(mission)).toBe('active');
     expect((await rig.read(bobs)).error?.data).toMatchObject({
-      code: 'account-revoked',
-      final: true,
+      code: 'resource-not-in-mission',
+      allowed_resources: [],
     });
     const detail = await rig.root.missions.service.get(rig.bob, bobs.mission.id);
     expect(detail?.lost).toEqual([{ account_id: rig.account.id, cause: 'account-revoked' }]);
@@ -142,19 +142,15 @@ describe('add a user → issue → remove them: the mission keeps serving, reach
     expect(await rig.adminEntries('mission-orphaned')).toEqual([]);
   });
 
-  it('a revoked mission and an expired mission are unaffected by users coming or going', async () => {
+  it('a revoked mission is unaffected by users coming or going', async () => {
     await addBob();
     const revokedMission = await rig.issueFor(rig.bob, [READ], 'Revoked');
-    const expiredMission = await rig.issueFor(rig.bob, [READ], 'Expired');
     await rig.root.missions.service.revoke(rig.bob, revokedMission.mission.id);
-    await rig.root.store.missions.setStatus(expiredMission.mission.id, 'expired');
 
     await removeBob();
     expect(await rig.statusOf(revokedMission)).toBe('revoked');
-    expect(await rig.statusOf(expiredMission)).toBe('expired');
     await addBob();
     expect(await rig.statusOf(revokedMission)).toBe('revoked');
-    expect(await rig.statusOf(expiredMission)).toBe('expired');
   });
 
   it('a claim of a mission its creator no longer reaches is answered by a user of the account', async () => {
@@ -230,16 +226,15 @@ describe('add a user → issue → remove them: the mission keeps serving, reach
   });
 });
 
-/** A user edits a mission: a new end, so an open edit writes a version. */
-let editDay = 0;
+/** A user edits a mission: a new name, so an open edit writes a version. */
+let editCount = 0;
 async function editAs(rig: AuthorityRig, user: AuthorityRig['ada'], missionId: string) {
   const { service } = rig.root.missions;
   const view = await service.editView(user, missionId);
   if (!view) throw new Error('expected the edit view');
-  editDay += 1;
-  const expires = new Date(Date.parse('2099-01-01T00:00:00.000Z') + editDay * 86_400_000);
+  editCount += 1;
   return service.edit(user, missionId, {
-    draft: { ...view.draft, expires_at: expires.toISOString() },
+    draft: { ...view.draft, name: `${view.draft.name} (edit ${editCount})` },
     revision: view.revision,
   });
 }

@@ -20,8 +20,10 @@ it leaves (A3). A whole-mission verdict about one person contradicts both.
 
 Each account a mission holds is a part of it, lost on its own and for good when that account is
 revoked (`account-revoked`) or gone (`account-missing`). `MissionGrounds` derives the lost parts
-at every read and stores nothing. The mission keeps serving through its other parts; a call that
-needs a lost part is refused `account-revoked`, final. No mission is ever read `orphaned`: a
+at every read and stores nothing. The mission keeps serving through its other parts; a lost
+part's labels left the mission, so a call that needs it is refused `resource-not-in-mission`, with
+no resource allowed on that account (amended 2026-12-18, lot 6: `account-revoked` is a loss cause,
+not a refusal code; spec §4.1). No mission is ever read `orphaned`: a
 mission whose every part is lost stays `active`, and each of its calls is refused for its account.
 Who reaches a mission plays no part in it.
 

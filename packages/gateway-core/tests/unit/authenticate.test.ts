@@ -21,7 +21,6 @@ const missionCtx: MissionContext = {
     name: 'Ship v2',
     status: 'active',
     creator_id: 'usr_1',
-    expires_at: null,
     period: { kind: 'one-off' },
   },
   token: {

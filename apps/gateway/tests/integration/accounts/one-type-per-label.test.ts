@@ -166,7 +166,6 @@ describe('one resource type per label', () => {
     const issued = await rig!.root.missions.service.issue(rig!.ada, {
       name: 'Domains',
       accounts: [{ account_id: account.id, labels: ['domains'] }],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
     const mission = {

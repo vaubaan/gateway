@@ -66,7 +66,6 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Build feat/x',
       accounts: [{ account_id: github.id, labels: [...picked] }],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
     return {

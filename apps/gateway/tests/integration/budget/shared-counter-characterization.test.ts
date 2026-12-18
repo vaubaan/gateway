@@ -141,7 +141,6 @@ describe('the shared counter of a mission, as it behaves today', () => {
     const issued = await x.root.missions.service.issue(x.ada, {
       name: 'Two labels',
       accounts: [{ account_id: x.account.id, labels: ['stg', 'scr'] }],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
     const creator: IssuedMission = {

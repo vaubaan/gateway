@@ -206,7 +206,6 @@ describe('mission log view', () => {
       name: 'Three days in',
       creatorUserId: rig.seeded.ada.id,
       periodAnchor: new Date(now.getTime() - 3 * DAY_SECONDS * 1000).toISOString(),
-      expiresAt: null,
       // The label `work`: PR 2 a day.
       accounts: [{ accountId: rig.seeded.github.account.id, labelIds: [workId()] }],
     });
@@ -384,7 +383,6 @@ describe('mission log view', () => {
         name: 'Three days in',
         creatorUserId: rig.seeded.ada.id,
         periodAnchor: new Date(now.getTime() - 3 * DAY_SECONDS * 1000).toISOString(),
-        expiresAt: null,
         accounts: [{ accountId: rig.seeded.github.account.id, labelIds: [workId()] }],
       });
       await seedCall(rig, old, { now: yesterday, agentLabel: 'night-shift' });

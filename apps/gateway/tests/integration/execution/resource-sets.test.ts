@@ -262,7 +262,6 @@ describe('holdings through the execution door', () => {
       accounts: [
         { account_id: twin.id, labels: account ? ['one', 'two', '*root'] : ['one', 'two'] },
       ],
-      expires_at: null,
     };
     const result = await instance.root.missions.service.issue(instance.ada, draft);
     if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);

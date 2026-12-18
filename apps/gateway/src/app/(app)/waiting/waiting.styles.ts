@@ -24,10 +24,6 @@ const styles: Readonly<Record<string, string>> = {
   // it sat alone at the right edge once the row wrapped, and a margin indents it on its own line.
   choices:
     'vb-waiting-choices grid grid-cols-[minmax(0,1fr)] gap-2 max-w-[620px] min-w-0 m-0 p-0 border-0',
-  choiceInput:
-    'vb-waiting-choiceInput flex flex-wrap items-center gap-2 [margin:8px_0_0_37px] text-small',
-  amount: 'vb-waiting-amount w-[96px]',
-  end: 'vb-waiting-end w-[220px]',
   notPossible: 'vb-waiting-notPossible block text-muted-foreground',
   empty: 'vb-waiting-empty max-w-[var(--measure)]',
 };

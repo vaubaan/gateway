@@ -26,7 +26,6 @@ import { REQUEST_KINDS, REQUEST_STATES, MISSION_STATUSES } from './enums.ts';
 import { policyLineKey, type PolicyLineKey } from '@vaubaan/shared';
 
 import { createMissionLogPrimitives, type EventScope } from './mission-logs.ts';
-import { createVersionPrimitives } from './mission-versions.ts';
 import { missionScopePiece } from './audit-sql.ts';
 
 /**
@@ -532,16 +531,8 @@ export function createRequestsRepo(ctx: RepoContext): RequestsRepo {
   // Mission logs, counters and events belong to the mission logs repository: its primitives run
   // here, inside this repository's transactions.
   const missionLogs = createMissionLogPrimitives(ctx);
-  const versions = createVersionPrimitives(ctx);
-  const extendMission = db.prepare<[string, string, string]>(
-    `UPDATE missions SET expires_at = ?, updated_at = ?,
-       status = CASE WHEN status = 'expired' THEN 'active' ELSE status END,
-       closed_at = CASE WHEN status = 'expired' THEN NULL ELSE closed_at END
-     WHERE id = ?`,
-  );
-
-  const missionFacts = db.prepare<[string], { status: string; expires_at: string | null }>(
-    'SELECT status, expires_at FROM missions WHERE id = ?',
+  const missionFacts = db.prepare<[string], { status: string }>(
+    'SELECT status FROM missions WHERE id = ?',
   );
 
   /** The mission of a request as the store holds it now. In-transaction. */
@@ -549,7 +540,6 @@ export function createRequestsRepo(ctx: RepoContext): RequestsRepo {
     const row = requireRow(missionFacts.get(missionId), 'mission', missionId);
     return {
       status: parseEnum(MISSION_STATUSES, row.status, 'missions.status'),
-      expiresAt: row.expires_at,
     };
   }
 
@@ -576,7 +566,6 @@ export function createRequestsRepo(ctx: RepoContext): RequestsRepo {
     request: RequestRecord,
     missionLog: MissionLogRecord | null,
     now: Iso,
-    decidedByUserId: string,
   ): ClaimDecisionContext {
     const read = (periodStart: Iso): Map<PolicyLineKey, number> =>
       new Map(
@@ -600,15 +589,6 @@ export function createRequestsRepo(ctx: RepoContext): RequestsRepo {
         if (held < 1 || !missionLogs.creditCounter(missionLog.id, periodStart, line, held))
           return 0;
         return held;
-      },
-      setMissionExpiry(expiresAt) {
-        extendMission.run(expiresAt, now, request.missionId);
-        // The end is configuration: the claim's answer leaves a version of the mission.
-        versions.recordSync(
-          request.missionId,
-          { cause: 'claim-granted', author: { kind: 'person', userId: decidedByUserId } },
-          now,
-        );
       },
       recordEvent(event) {
         return missionLog ? missionLogs.recordEvent(missionLog.id, event, now) : null;
@@ -734,7 +714,7 @@ export function createRequestsRepo(ctx: RepoContext): RequestsRepo {
       const now = nowIso(ctx);
       return withImmediateTransaction(db, () =>
         decideOpenSync(id, 'claim', decidedByUserId, now, (request, missionLog) =>
-          apply(claimContext(request, missionLog, now, decidedByUserId)),
+          apply(claimContext(request, missionLog, now)),
         ),
       );
     },

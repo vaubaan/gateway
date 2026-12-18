@@ -10,7 +10,7 @@
  * listed tool can therefore still be refused `risk-not-accepted` at call time.
  * Every registered plugin lists its tools (docs/handbook/plugin-sdk.md). An
  * account whose part of the mission is lost (`MissionAccount.lost`) lists
- * nothing either: every call through it is refused `account-revoked`.
+ * nothing either: every call through it is refused `resource-not-in-mission`.
  *
  * `GET /mcp/catalog` is the agent's source of discovery for upstream refs: the
  * whole tool surface of the instance with a `callable` flag, the accounts
@@ -169,7 +169,6 @@ export interface MissionCatalog {
     readonly creator: string | null;
     /** `active`, or why calls are refused. */
     readonly state: MissionState['kind'];
-    readonly expires_at: string | null;
     /**
      * The mission's anchor: where every right's periods start counting; it never ends
      * (`end: null`). Each right reloads on its own period: `budget[].resets_at`.
@@ -213,7 +212,6 @@ export function buildCatalog(
       name: ctx.mission.name,
       creator: people.creator,
       state: state.kind,
-      expires_at: ctx.mission.expires_at,
       period: period ? { start: period.start, end: period.end } : null,
     },
     token: {

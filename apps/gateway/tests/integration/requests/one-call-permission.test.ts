@@ -264,7 +264,6 @@ describe('one action for one call: never on the instance’s own resources (edge
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Picks any',
       accounts: [{ account_id: rig.account.id, labels: ['any'] }],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error('issue refused');
     const mission: IssuedMission = {

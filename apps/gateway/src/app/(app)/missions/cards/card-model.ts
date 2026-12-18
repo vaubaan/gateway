@@ -198,11 +198,9 @@ export function changeSummary(
   context: readonly IssuanceAccount[],
   before: FormState,
   after: FormState,
-  keptExpiry: { readonly before: string | null; readonly after: string | null },
 ): string[] {
   const phrases: string[] = [];
   if (before.name.trim() !== after.name.trim()) phrases.push(CARD_WORDS.nameChanged);
-  if (keptExpiry.before !== keptExpiry.after) phrases.push(CARD_WORDS.endChanged);
   const find = (id: string) => context.find((c) => c.id === id);
   const wordOf = (account: IssuanceAccount, name: string) =>
     account.labels.find((l) => l.name === name)?.word ?? name;

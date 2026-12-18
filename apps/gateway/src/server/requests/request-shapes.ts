@@ -180,7 +180,6 @@ export interface RequestMissionView {
   readonly id: string;
   readonly name: string;
   readonly state: MissionState['kind'];
-  readonly expires_at: Iso8601 | null;
   /** Length of a period of the mission's limits, in seconds; `null` for a one-off mission. */
   readonly period_seconds: number | null;
 }

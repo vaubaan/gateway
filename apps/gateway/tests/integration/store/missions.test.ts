@@ -80,13 +80,12 @@ describe('missions repository', () => {
   }
 
   it('creates a mission with its accounts and the lines of the labels it picks', async () => {
-    const m = await create({ expiresAt: '2026-12-31T00:00:00.000Z' });
+    const m = await create({});
     expect(m).toMatchObject({
       name: 'Ship feature X',
       creatorUserId: creator,
       status: 'active',
       periodAnchor: '2026-10-13T09:00:00.000Z',
-      expiresAt: '2026-12-31T00:00:00.000Z',
       issuedByMissionId: null,
       issuedViaClientName: null,
     });
@@ -121,7 +120,6 @@ describe('missions repository', () => {
         actorUserId: creator,
         unchanged: () => true,
         name: 'Ship nothing',
-        expiresAt: null,
         accounts: [],
         summary: () => ({ kind: 'mission-changed', details: {} }) as never,
       }),
@@ -181,7 +179,7 @@ describe('missions repository', () => {
     const revoked = await store.missions.setStatus(m.id, 'revoked');
     expect(revoked.status).toBe('revoked');
     expect(revoked.closedAt).toBe(t.clock.now().toISOString());
-    await expect(store.missions.setStatus('missing', 'expired')).rejects.toThrow(/not found/);
+    await expect(store.missions.setStatus('missing', 'revoked')).rejects.toThrow(/not found/);
   });
 
   // ── Tokens: one name each ──────────────────────────────────────────────────
@@ -443,7 +441,6 @@ describe('missions repository', () => {
         actorUserId: creator,
         unchanged: () => true,
         name: 'Ship feature Y',
-        expiresAt: null,
         accounts: [
           { accountId: account, labelIds: [rights] },
           { accountId: otherAccount, labelIds: [staging] },
@@ -475,7 +472,6 @@ describe('missions repository', () => {
         actorUserId: creator,
         unchanged: () => false,
         name: 'Never',
-        expiresAt: null,
         accounts: m.accounts,
         summary,
       };
@@ -500,7 +496,6 @@ describe('missions repository', () => {
           actorUserId: creator,
           unchanged: () => true,
           name: 'Never',
-          expiresAt: null,
           accounts: [{ accountId: account, labelIds: [rights, supabase] }],
           summary,
         }),

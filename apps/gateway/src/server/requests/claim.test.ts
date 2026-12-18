@@ -16,7 +16,6 @@ function situation(overrides: Partial<ClaimSituation> = {}): ClaimSituation {
   return {
     now: NOW,
     mission_state: 'active',
-    expires_at: '2026-10-20T00:00:00.000Z',
     period_end: '2026-10-14T00:00:00.000Z',
     risk_id: RISK,
     quota: 5,
@@ -33,7 +32,7 @@ const optionOf = (s: ClaimSituation, resolution: string) => {
 };
 
 describe('claimOptions', () => {
-  it('always lists the four actions in the same order, each with one consequence line', () => {
+  it('always lists both actions in the same order, each with one consequence line', () => {
     const options = claimOptions(situation());
     expect(options.map((o) => o.resolution)).toEqual([...CLAIM_RESOLUTIONS]);
     for (const option of options) {
@@ -48,7 +47,6 @@ describe('claimOptions', () => {
     expect(optionOf(s, 'refuse').consequence).toContain(
       `'${RISK}' stays exhausted until the period ends (2026-10-14 00:00 UTC)`,
     );
-    expect(optionOf(s, 'extend-expiry').consequence).toContain('stays exhausted');
     expect(optionOf(s, 'reset-period').consequence).toContain(
       `The counter of '${s.risk_id}' goes back to zero`,
     );
@@ -58,31 +56,14 @@ describe('claimOptions', () => {
     expect(optionOf(s, 'reset-period').consequence).not.toMatch(/every counter/i);
   });
 
-  it('offers no chosen number of calls to give back: reset, a new end, or a refusal', () => {
-    expect(claimOptions(situation()).map((o) => o.resolution)).toEqual([
-      'reset-period',
-      'extend-expiry',
-      'refuse',
-    ]);
+  it('offers no chosen number of calls to give back: reset or a refusal', () => {
+    expect(claimOptions(situation()).map((o) => o.resolution)).toEqual(['reset-period', 'refuse']);
     expect(optionOf(situation(), 'reset-period').label).toBe('Reset the counter');
   });
 
   it('a one-off mission has no next period', () => {
     const s = situation({ period_end: null });
     expect(optionOf(s, 'refuse').consequence).toContain('for the rest of this one-off mission');
-  });
-
-  it('a new expiry must come after the later of now and the current expiry', () => {
-    expect(optionOf(situation(), 'extend-expiry').after).toBe('2026-10-20T00:00:00.000Z');
-    expect(
-      optionOf(situation({ expires_at: '2026-10-01T00:00:00.000Z' }), 'extend-expiry').after,
-    ).toBe(NOW.toISOString());
-  });
-
-  it('a mission that never expires has nothing to extend', () => {
-    expect(optionOf(situation({ expires_at: null }), 'extend-expiry').unavailable?.code).toBe(
-      'no-expiry',
-    );
   });
 
   it.each(['revoked'] as const)('a %s mission leaves only the refusal', (state) => {
@@ -96,17 +77,6 @@ describe('claimOptions', () => {
   it('a revoked mission never comes back: nothing is promised', () => {
     const [revoked] = claimOptions(situation({ mission_state: 'revoked' }));
     expect(revoked?.unavailable?.message).not.toContain('until it expires');
-  });
-
-  it('an expired mission can only be extended or refused', () => {
-    const options = claimOptions(
-      situation({ mission_state: 'expired', expires_at: '2026-10-01T00:00:00.000Z' }),
-    );
-    expect(options.filter((o) => o.unavailable === null).map((o) => o.resolution)).toEqual([
-      'extend-expiry',
-      'refuse',
-    ]);
-    expect(options[0]?.unavailable?.code).toBe('mission-expired');
   });
 
   it('a risk that left the policy cannot be reset', () => {
@@ -124,28 +94,11 @@ describe('checkClaimDecision', () => {
   it('accepts each resolution in the nominal situation', () => {
     const s = situation();
     expect(checkClaimDecision(s, { resolution: 'reset-period' })).toBeNull();
-    expect(
-      checkClaimDecision(s, {
-        resolution: 'extend-expiry',
-        expires_at: '2026-11-01T00:00:00.000Z',
-      }),
-    ).toBeNull();
     expect(checkClaimDecision(s, { resolution: 'refuse' })).toBeNull();
   });
 
-  it('refuses an expiry that is not later than the current one, or not a date', () => {
-    const s = situation();
-    expect(
-      checkClaimDecision(s, { resolution: 'extend-expiry', expires_at: '2026-10-20T00:00:00.000Z' })
-        ?.code,
-    ).toBe('invalid-expiry');
-    expect(
-      checkClaimDecision(s, { resolution: 'extend-expiry', expires_at: 'tomorrow' })?.code,
-    ).toBe('invalid-expiry');
-  });
-
   it('a refusal is always possible', () => {
-    for (const state of ['active', 'expired', 'revoked'] as const) {
+    for (const state of ['active', 'revoked'] as const) {
       expect(
         checkClaimDecision(situation({ mission_state: state, quota: null }), {
           resolution: 'refuse',
@@ -159,12 +112,6 @@ describe('checkClaimDecision', () => {
       checkClaimDecision(situation({ mission_state: 'revoked' }), { resolution: 'reset-period' })
         ?.code,
     ).toBe('mission-closed');
-    expect(
-      checkClaimDecision(situation({ expires_at: null }), {
-        resolution: 'extend-expiry',
-        expires_at: '2027-01-01T00:00:00.000Z',
-      })?.code,
-    ).toBe('no-expiry');
   });
 });
 
@@ -176,18 +123,6 @@ describe('parseClaimDecision', () => {
     });
   });
 
-  it('reads a datetime-local value as UTC, whatever the time zone of the process', () => {
-    expect(
-      parseClaimDecision({ resolution: 'extend-expiry', expires_at: '2026-11-01T10:00' }),
-    ).toEqual({
-      ok: true,
-      decision: { resolution: 'extend-expiry', expires_at: '2026-11-01T10:00:00.000Z' },
-    });
-    expect(
-      parseClaimDecision({ resolution: 'extend-expiry', expires_at: '2026-11-01T10:00:00+02:00' }),
-    ).toMatchObject({ decision: { expires_at: '2026-11-01T08:00:00.000Z' } });
-  });
-
   it.each([
     [null, 'invalid-decision'],
     ['reset-period', 'invalid-decision'],
@@ -197,9 +132,7 @@ describe('parseClaimDecision', () => {
     [{ resolution: 'reset-period', amount: 3 }, 'invalid-decision'],
     [{ resolution: 'refuse', risk_id: 'github.*' }, 'invalid-decision'],
     [{ resolution: 'extend-quota', amount: 3 }, 'invalid-decision'],
-    [{ resolution: 'extend-expiry' }, 'invalid-expiry'],
-    [{ resolution: 'extend-expiry', expires_at: '' }, 'invalid-expiry'],
-    [{ resolution: 'extend-expiry', expires_at: 42 }, 'invalid-expiry'],
+    [{ resolution: 'extend-expiry', expires_at: '2026-11-01T10:00' }, 'invalid-decision'],
   ])('refuses %j with %s', (raw, code) => {
     const parsed = parseClaimDecision(raw);
     expect(parsed.ok).toBe(false);

@@ -25,7 +25,6 @@ export interface SummaryInput {
   /** The issuance accounts, index-aligned with `previews`. */
   readonly accounts: readonly IssuanceAccount[];
   readonly previews: readonly AccountPreview[];
-  readonly expires_at: string | null;
 }
 
 /** A risk label short enough for a one-line summary. */
@@ -48,12 +47,8 @@ export function periodPhrase(seconds: number): string {
   return `every ${Math.round(seconds / 60)} minutes`;
 }
 
-export function expiryPhrase(expiresAt: string | null): string {
-  if (expiresAt === null) return 'never expires';
-  const at = new Date(expiresAt);
-  if (Number.isNaN(at.getTime())) return 'expiry not set';
-  return `expires ${at.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-}
+/** How long a mission lasts: until a person revokes it (a mission has no end, D3). */
+export const MISSION_LASTS = 'lasts until revoked';
 
 /** How a person reads a label's name: "account" for the built-in one. */
 export function labelWord(label: { readonly word: string }): string {
@@ -91,7 +86,7 @@ function cannotLine(account: IssuanceAccount, preview: AccountPreview): string {
 
 function quantitiesLine(input: SummaryInput): string {
   const entries = input.previews.flatMap(rightsOf);
-  const expiry = expiryPhrase(input.expires_at);
+  const expiry = MISSION_LASTS;
   if (entries.length === 0) return `No right opened yet on the labels picked · ${expiry}.`;
   const labels = new Map(
     input.accounts.flatMap((c) => c.risks.map((r) => [r.risk_id, r.label] as const)),

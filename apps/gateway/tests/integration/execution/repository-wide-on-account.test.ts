@@ -52,7 +52,6 @@ describe('a repository-wide call on a mission that picks only root', () => {
           labels: [...(withBranchLabel ? ['branches'] : []), ...(withAccount ? ['*root'] : [])],
         },
       ],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
     const mission = {

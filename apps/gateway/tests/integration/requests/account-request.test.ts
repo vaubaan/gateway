@@ -82,7 +82,6 @@ describe('one more account: the agent asks by service, a user of the account add
     const result = await rig.root.missions.service.issue(rig.ada, {
       name: 'Reads staging',
       accounts: [{ account_id: rig.account.id, labels: [...labels] }],
-      expires_at: null,
     });
     if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
     return { mission: result.mission, token: result.token.secret, prefix: result.token.prefix };
@@ -152,7 +151,6 @@ describe('one more account: the agent asks by service, a user of the account add
         { account_id: rig.account.id, labels: ['staging'] },
         { account_id: second.id, labels: ['beta'] },
       ],
-      expires_at: null,
     });
     if (!all.ok) throw new Error(JSON.stringify(all));
     const holding = { mission: all.mission, token: all.token.secret, prefix: all.token.prefix };
@@ -291,33 +289,25 @@ describe('one more account: the agent asks by service, a user of the account add
     expect(await picks()).toEqual([{ account: rig.account.id, labels: [ids.staging] }]);
   });
 
-  for (const ended of ['revoked', 'expired'] as const) {
-    it(`edge 5: a yes on a mission ${ended} since the ask is refused, writing nothing`, async () => {
-      const requestId = await asked();
-      if (ended === 'revoked') {
-        expect(await rig.root.missions.service.revoke(rig.ada, mission.mission.id)).toMatchObject({
-          ok: true,
-        });
-      } else {
-        rig.root.store.db
-          .prepare('UPDATE missions SET expires_at = ? WHERE id = ?')
-          .run('2000-01-01T00:00:00.000Z', mission.mission.id);
-      }
-      const before = { picks: await picks(), versions: (await versions()).length };
-      const decided = await rig.root.requests.service.decide(bob, requestId, {
-        resolution: 'grant',
-        account_id: second.id,
-        label_id: secondIds.beta,
-      });
-      expect(decided).toMatchObject({
-        ok: false,
-        reason: 'invalid',
-        problem: { code: ended === 'revoked' ? 'mission-closed' : 'mission-expired' },
-      });
-      expect({ picks: await picks(), versions: (await versions()).length }).toEqual(before);
-      expect(await rig.root.store.audit.list({ act: 'account-request-granted' })).toHaveLength(0);
+  it('edge 5: a yes on a mission revoked since the ask is refused, writing nothing', async () => {
+    const requestId = await asked();
+    expect(await rig.root.missions.service.revoke(rig.ada, mission.mission.id)).toMatchObject({
+      ok: true,
     });
-  }
+    const before = { picks: await picks(), versions: (await versions()).length };
+    const decided = await rig.root.requests.service.decide(bob, requestId, {
+      resolution: 'grant',
+      account_id: second.id,
+      label_id: secondIds.beta,
+    });
+    expect(decided).toMatchObject({
+      ok: false,
+      reason: 'invalid',
+      problem: { code: 'mission-closed' },
+    });
+    expect({ picks: await picks(), versions: (await versions()).length }).toEqual(before);
+    expect(await rig.root.store.audit.list({ act: 'account-request-granted' })).toHaveLength(0);
+  });
 
   it('edge 5: a no, or the expiry, changes nothing', async () => {
     const requestId = await asked();

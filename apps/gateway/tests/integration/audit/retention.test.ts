@@ -106,7 +106,6 @@ describe('audit retention sweeper', () => {
       await t.store.missions.create({
         name: 'm',
         creatorUserId: userId,
-        expiresAt: null,
         accounts: [
           {
             accountId: account.id,

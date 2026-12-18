@@ -510,7 +510,6 @@ export function AccountView({
         missions={missions}
         held={held}
         youId={actor.user.id}
-        now={now}
         accountId={revoked ? null : account.id}
       />
 

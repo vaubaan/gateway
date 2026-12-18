@@ -9,8 +9,8 @@
  *   - no table of the store has a column that could hold a preset: a preset is
  *     expanded at issuance and leaves no trace but the rows it produced;
  *   - `missions.status` cannot hold `orphaned`, a former state no mission is
- *     ever read in (ADR a-lost-account-is-lost-for-its-part-of-a-mission): the two
- *     triggers of migration 0007 are there. That they refuse a real row is
+ *     ever read in (ADR a-lost-account-is-lost-for-its-part-of-a-mission): the table's
+ *     CHECK takes `active` and `revoked` only (migration 0075). That it refuses a real row is
  *     `tests/integration/store/account-users-and-orphans.test.ts`.
  *
  * The behaviour above the schema is tested where it lives: the catalog check
@@ -93,16 +93,12 @@ describe('the schema persists authorities as explicit rows', () => {
     ).toEqual([]);
   });
 
-  it('`missions.status` cannot hold `orphaned`, a former state', () => {
-    const triggers = store.db
+  it('`missions.status` cannot hold `orphaned` nor `expired`, former states', () => {
+    const table = store.db
       .prepare<[], { sql: string }>(
-        "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'missions'",
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'missions'",
       )
-      .all()
-      .map((row) => row.sql)
-      .join('\n');
-    expect(triggers).toContain("'orphaned'");
-    expect(triggers).toMatch(/BEFORE INSERT ON missions/i);
-    expect(triggers).toMatch(/BEFORE UPDATE (?:OF status )?ON missions/i);
+      .get()!.sql;
+    expect(table).toMatch(/CHECK \(status IN \('active', 'revoked'\)\)/);
   });
 });

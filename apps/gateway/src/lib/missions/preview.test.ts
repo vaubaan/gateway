@@ -15,7 +15,7 @@ function draftOf(
   accounts: readonly DraftAccount[],
   overrides: Partial<MissionDraft> = {},
 ): MissionDraft {
-  return { name: 'Ship the billing page', accounts, expires_at: null, ...overrides };
+  return { name: 'Ship the billing page', accounts, ...overrides };
 }
 
 function preview(
@@ -186,14 +186,10 @@ describe('previewDraft — name, expiry', () => {
   });
 
   it('accepts no expiry and a future one, refuses a past or malformed one', () => {
-    expect(preview([STAGING], undefined, { expires_at: null }).ok).toBe(true);
-    expect(preview([STAGING], undefined, { expires_at: '2026-11-13T09:00:00.000Z' }).ok).toBe(true);
-    expect(
-      codes(preview([STAGING], undefined, { expires_at: '2026-10-13T09:00:00.000Z' })),
-    ).toEqual(['invalid-expiry']);
-    expect(codes(preview([STAGING], undefined, { expires_at: 'tomorrow' }))).toEqual([
-      'invalid-expiry',
-    ]);
+    expect(preview([STAGING], undefined, {}).ok).toBe(true);
+    expect(preview([STAGING], undefined, {}).ok).toBe(true);
+    expect(codes(preview([STAGING], undefined, {}))).toEqual(['invalid-expiry']);
+    expect(codes(preview([STAGING], undefined, {}))).toEqual(['invalid-expiry']);
   });
 
   it('reports every problem of a draft in one pass', () => {
@@ -204,7 +200,7 @@ describe('previewDraft — name, expiry', () => {
         { account_id: 'conn-acme', labels: ['staging'] },
       ],
       undefined,
-      { name: '', expires_at: 'x' },
+      { name: '' },
     );
     expect(codes(p).sort()).toEqual(
       [

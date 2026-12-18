@@ -7,7 +7,6 @@ import {
   accountToAdd,
   addAccount,
   draftOf,
-  expiryOf,
   initialFormState,
   issueSentence,
   issuesOfAccount,
@@ -28,14 +27,13 @@ function named(state: FormState = initialFormState()): FormState {
 }
 
 function previewOf(state: FormState) {
-  return previewDraft({ accounts: context, now: NOW }, draftOf(state, NOW));
+  return previewDraft({ accounts: context, now: NOW }, draftOf(state));
 }
 
 describe('mission screen — accounts and their labels', () => {
-  it('starts empty: no account, no end', () => {
+  it('starts empty: no account', () => {
     const state = initialFormState();
     expect(state.accounts).toEqual([]);
-    expect(expiryOf(state, NOW)).toBeNull();
   });
 
   it('adds an account with every label ticked, and the draft is issuable as it is', () => {
@@ -63,7 +61,7 @@ describe('mission screen — accounts and their labels', () => {
 
   it('writes «outside prod» by unticking prod: the draft names only what stays ticked', () => {
     const state = tickLabel(addAccount(named(), acme), acme, 'prod', false);
-    expect(draftOf(state, NOW).accounts).toEqual([
+    expect(draftOf(state).accounts).toEqual([
       { account_id: acme.id, labels: ['staging', '*root'] },
     ]);
     expect(previewOf(state).resolved).toEqual([
@@ -95,17 +93,9 @@ describe('mission screen — accounts and their labels', () => {
   });
 
   it('sends no right, gate, quota, trust level or period: only accounts and labels', () => {
-    const draft = draftOf(addAccount(named(), acme), NOW);
-    expect(Object.keys(draft).sort()).toEqual(['accounts', 'expires_at', 'name']);
+    const draft = draftOf(addAccount(named(), acme));
+    expect(Object.keys(draft).sort()).toEqual(['accounts', 'name']);
     expect(Object.keys(draft.accounts[0] ?? {}).sort()).toEqual(['account_id', 'labels']);
-  });
-
-  it('maps the end', () => {
-    expect(expiryOf({ expiry: '7d', expiryCustom: '' }, NOW)).toBe('2026-11-11T09:00:00.000Z');
-    expect(
-      expiryOf({ expiry: 'keep', expiryCustom: '', keptExpiry: '2027-01-01T00:00:00.000Z' }, NOW),
-    ).toBe('2027-01-01T00:00:00.000Z');
-    expect(expiryOf({ expiry: 'custom', expiryCustom: 'not a date' }, NOW)).toBe('not a date');
   });
 });
 
@@ -129,7 +119,6 @@ describe('mission screen — loading a copy, the platform mission or a proposal'
     const draft = platformMissionDraft({ id: 'conn-vaubaan' });
     expect(draft).toEqual({
       name: 'Platform management',
-      expires_at: null,
       accounts: [{ account_id: 'conn-vaubaan' }],
     });
   });

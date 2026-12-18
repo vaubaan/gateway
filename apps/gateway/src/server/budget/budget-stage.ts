@@ -43,7 +43,6 @@ export function createBudgetStage(deps: BudgetStageDeps): BudgetStage {
     return {
       id: ctx.mission.id,
       status: ctx.mission.status,
-      expires_at: ctx.mission.expires_at,
       period: await periodOf(ctx),
       policy: ctx.policy,
       holdings: ctx.holdings.map((set) => ({

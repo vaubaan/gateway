@@ -14,7 +14,6 @@ import {
   MISSION_STATES,
   PART_LOSS_WORDS,
   ROUTES,
-  shortDate,
 } from '@/lib/vocabulary';
 import type { ServiceWord } from '@vaubaan/plugin-sdk';
 import type { MissionOnAccount } from '@/server/missions/mission-service';
@@ -48,18 +47,10 @@ export function pickedLabels(
   });
 }
 
-function missionFacts(
-  mission: MissionOnAccount,
-  held: HeldWords,
-  youId: string,
-  now: Date,
-): React.ReactNode {
+function missionFacts(mission: MissionOnAccount, held: HeldWords, youId: string): React.ReactNode {
   const picked = pickedLabels(mission.labels, held);
   const notes = [mission.creator.id === youId ? 'you' : mission.creator.label];
   if (mission.part_lost) notes.push(PART_LOSS_WORDS[mission.part_lost]);
-  if (mission.state === 'expired' && mission.expires_at) {
-    notes.push(`expired ${shortDate(mission.expires_at, now)}`);
-  }
   return (
     <span data-testid="mission-labels">
       {notes.join(' · ')} ·{' '}
@@ -79,21 +70,19 @@ function MissionRow({
   mission,
   held,
   youId,
-  now,
 }: {
   mission: MissionOnAccount;
   held: HeldWords;
   youId: string;
-  now: Date;
 }) {
-  const ended = mission.state === 'expired' || mission.state === 'revoked';
+  const ended = mission.state === 'revoked';
   // Still running on its other accounts, not on this one.
   const lostHere = !ended && mission.part_lost !== null;
   return (
     <Row
       title={mission.name}
       href={mission.readable ? `${ROUTES.missions}/${encodeURIComponent(mission.id)}` : undefined}
-      description={missionFacts(mission, held, youId, now)}
+      description={missionFacts(mission, held, youId)}
       muted={ended}
       aside={
         lostHere ? (
@@ -106,11 +95,7 @@ function MissionRow({
           </StatusMark>
         ) : undefined
       }
-      end={
-        ended
-          ? MISSION_STATES[mission.state === 'expired' ? 'expired' : 'revoked'].label
-          : undefined
-      }
+      end={ended ? MISSION_STATES.revoked.label : undefined}
       testId={`mission-${mission.id}`}
     />
   );
@@ -120,20 +105,16 @@ export function MissionsSection({
   missions,
   held,
   youId,
-  now,
   accountId,
 }: {
   missions: readonly MissionOnAccount[];
   held: HeldWords;
   youId: string;
-  now: Date;
   /** The account "New mission" opens the form on; `null` when it cannot join one (revoked). */
   accountId: string | null;
 }) {
   const live = missions.filter((mission) => mission.state === 'active');
-  const ended = missions.filter(
-    (mission) => mission.state === 'expired' || mission.state === 'revoked',
-  );
+  const ended = missions.filter((mission) => mission.state === 'revoked');
   return (
     <Section
       title="Missions using this account"
@@ -163,13 +144,7 @@ export function MissionsSection({
           {live.length > 0 && (
             <Rows>
               {live.map((mission) => (
-                <MissionRow
-                  key={mission.id}
-                  mission={mission}
-                  held={held}
-                  youId={youId}
-                  now={now}
-                />
+                <MissionRow key={mission.id} mission={mission} held={held} youId={youId} />
               ))}
             </Rows>
           )}
@@ -181,13 +156,7 @@ export function MissionsSection({
             >
               <Rows>
                 {ended.map((mission) => (
-                  <MissionRow
-                    key={mission.id}
-                    mission={mission}
-                    held={held}
-                    youId={youId}
-                    now={now}
-                  />
+                  <MissionRow key={mission.id} mission={mission} held={held} youId={youId} />
                 ))}
               </Rows>
             </Disclosure>

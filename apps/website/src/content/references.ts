@@ -141,17 +141,15 @@ export const PERSON_NEXT: Readonly<Record<RefusalCode, string>> = {
   'approval-required':
     'Open the link, or **Waiting for you**: the request shows the exact call. Approve it or refuse it; unanswered, it closes when it expires. An approval is used once, for that call with those arguments.',
   'resource-not-in-mission':
-    'The resource is in a label the mission does not pick: when the agent asks for it, a validator of the account adds the label under **Waiting for you**, or anyone who reaches the mission adds it with **Edit mission**; the agent keeps its key and its next call reaches it. A resource in "no label" waits for an owner to write the rule that sorts it.',
+    'The resource is in a label the mission does not pick: when the agent asks for it, a validator of the account adds the label under **Waiting for you**, or anyone who reaches the mission adds it with **Edit mission**; the agent keeps its key and its next call reaches it. A resource in "no label" waits for an owner to write the rule that sorts it. An account disconnected took its labels out of the mission: add a label of the account that replaces it with **Edit mission**.',
   'account-ambiguous':
     'Nothing: the agent calls again naming the resource it means. A mission may hold several accounts of one service (one GitHub repository per key, say); each call runs with the account of the resource it names.',
   'rate-limited':
     "Nothing, usually: the agent waits and retries. If the per-minute limit is too low for the task, an owner of the account raises it on the label, on the account's rules page.",
   'account-unavailable':
     "The account's owner opens it under **Accounts** and reconnects it. Its missions work again with the keys they have.",
-  'account-revoked':
-    'The account was disconnected, for good: the mission keeps working on its other accounts. Add a label of the account that replaces it with **Edit mission**, or remove the lost one there.',
-  'mission-inactive':
-    'Expired: anyone who reaches it gives it a new end with **Edit mission**. Stopped (`revoked`): it never runs again; duplicate it into a new mission.',
+  'mission-revoked':
+    'The mission was revoked: it never runs again (a mission has no end of its own). Duplicate it into a new mission.',
   'wrong-credential-kind':
     "Give the agent the mission's key from the setup kit, and point it at the instance's `/mcp`. Your browser session never opens that door.",
   'tool-unavailable':
@@ -159,8 +157,6 @@ export const PERSON_NEXT: Readonly<Record<RefusalCode, string>> = {
   'call-declined':
     'Nothing, usually: the plugin said what was wrong with the call and the agent corrects it. If it keeps being declined, read the reason under **Activity**.',
 };
-
-const EXAMPLE_ACCOUNT = { id: 'acc_01', name: 'acme-supabase' };
 
 /**
  * One refusal per code, from the gateway's own builders, with the two worked
@@ -219,8 +215,7 @@ const EXAMPLES: Readonly<Record<RefusalCode, Refusal>> = {
     status: 'expired',
     users: ['me@example.com'],
   }),
-  'account-revoked': refuse.accountRevoked({ account: EXAMPLE_ACCOUNT, cause: 'account-revoked' }),
-  'mission-inactive': refuse.missionInactive({ status: 'expired', reason: 'its end date passed' }),
+  'mission-revoked': refuse.missionRevoked(),
   'wrong-credential-kind': refuse.wrongCredentialKind({
     door: 'execution',
     presented: 'human-session',

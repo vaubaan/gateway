@@ -63,7 +63,6 @@ async function main(): Promise<void> {
           rightsAtTrustLevels(github.catalog, { read: 'careful' }),
         ),
       ],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(`the mission was refused: ${JSON.stringify(issued)}`);
     const { kit } = issued;

@@ -26,7 +26,7 @@
 import { AUTH_FAILURE_REASONS, type AuthFailureReason } from '@vaubaan/gateway-core';
 import { REFUSAL_CODES, type MissionPolicyEntry, type RefusalCode } from '@vaubaan/shared';
 
-import { expiryPhrase, periodPhrase } from '../../lib/missions/summary';
+import { MISSION_LASTS, periodPhrase } from '../../lib/missions/summary';
 import { maskedToken } from './token';
 
 /** The variable every snippet refers to. */
@@ -90,7 +90,6 @@ export interface BootstrapKitInput {
     /** The mission's id: where its Claude Desktop file is served. Absent: no such step. */
     readonly id?: string;
     readonly name: string;
-    readonly expires_at: string | null;
   };
   readonly accounts: readonly KitAccount[];
   readonly policy: readonly KitPolicyLine[];
@@ -166,17 +165,15 @@ export const REFUSAL_GUIDANCE: Readonly<Record<RefusalCode, string>> = {
   'approval-required':
     'the account asks a user’s yes first for this action. Nothing was executed. Hand `approval_url` to the human, then call `vaubaan__wait_for_request` with that URL and a `timeout_seconds` (or `vaubaan__request_status` to read it once) instead of replaying: once granted, replay the call with exactly the same arguments before `approval_expires_at`; any change asks again. Refused or expired: do not replay.',
   'resource-not-in-mission':
-    'the resource the call cites is in a label the mission does not pick, or in no label. When the refusal carries a `refusal_id`, the resource is in a label of the account: only if your task needs it, call `vaubaan__request_permission` with it and a reason, and give its URL to the human; a user of the account may add that label to the mission. Without one, use one of the refs listed above (`allowed_resources`), or tell the human: a user of the account sorts the resource first.',
+    'the resource the call cites is in a label the mission does not pick, or in no label, or its account was disconnected (its labels left the mission: `allowed_resources` is empty; keep using the other accounts). When the refusal carries a `refusal_id`, the resource is in a label of the account: only if your task needs it, call `vaubaan__request_permission` with it and a reason, and give its URL to the human; a user of the account may add that label to the mission. Without one, use one of the refs listed above (`allowed_resources`), or tell the human: a user of the account sorts the resource first.',
   'account-ambiguous':
     'the mission holds several accounts of this service and the call does not say which one: it names no resource, or resources of two accounts. `accounts` lists each one with the resources the mission reaches on it. Call again naming one resource of the account you mean, or add the argument `vaubaan_account` with its name or id (a list, a search or a creation names no resource); one call per account when you need several.',
   'rate-limited':
     'too many actions on that permission in a short window. Wait `retry_after_seconds`, then retry once; nothing was counted against the limit.',
   'account-unavailable':
     'the account behind this call needs reconnecting (its credential expired), or no user is left on it (`status: without-user`, `users` empty). Nothing you can do fixes it: tell one of the account’s users (`users`), or the human when none is left.',
-  'account-revoked':
-    'the account behind this call no longer serves this mission: it was disconnected, and it never comes back. The mission still works on its other accounts: keep using them. Do not retry through that account; tell the human, so a person who reaches the mission can add a label of the account that replaces it.',
-  'mission-inactive':
-    'the mission is expired or stopped (`revoked`). Stop calling with this key and report to the human: a stopped mission needs a new one, an expired one more time.',
+  'mission-revoked':
+    'the mission was revoked: nothing brings it back. Stop calling with this key and report to the human: a new mission is needed.',
   'wrong-credential-kind':
     'this key was presented on the wrong door. A mission key only opens the execution endpoint above; do not send it anywhere else.',
   'tool-unavailable':
@@ -362,7 +359,7 @@ function agentInstructions(input: BootstrapKitInput, endpoint: string): string {
     CREATED_RESOURCES_LINE,
     ...(input.accounts.some((c) => (c.holdings?.length ?? 0) > 1) ? [HOLDINGS_LINE] : []),
     '',
-    `### Permissions and limits (each restarts with its own period; the mission ${expiryPhrase(mission.expires_at)})`,
+    `### Permissions and limits (each restarts with its own period; the mission ${MISSION_LASTS})`,
     ...input.policy.map(policyLine),
     '',
     'Anything else is refused. Call `tools/list` to see the tools this mission makes callable.',

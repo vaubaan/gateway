@@ -371,7 +371,6 @@ export async function openVaubaanRig(options: InstanceOptions = {}): Promise<Vau
       const issued = await root.missions.service.issue(user, {
         name: 'Platform management',
         accounts: [{ account_id: started.account.id, labels: ['*root'] }],
-        expires_at: null,
       });
       if (!issued.ok) throw new Error(`platform mission refused: ${issued.reason}`);
       const token = issued.token.secret;
@@ -433,7 +432,6 @@ export function draftOn(
   return {
     name: 'Fix the flaky test',
     accounts: [{ account_id: accountId, ...(labels ? { labels } : {}) }],
-    expires_at: null,
     ...overrides,
   };
 }

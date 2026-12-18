@@ -181,7 +181,7 @@ export class MissionService {
   duplicate(
     user: Subject,
     missionId: string,
-    overrides: Partial<Pick<MissionDraft, 'name' | 'expires_at'>> = {},
+    overrides: Partial<Pick<MissionDraft, 'name'>> = {},
     options: IssueOptions = {},
   ): Promise<IssueResult> {
     return this.#issuance.duplicate(user, missionId, overrides, options);

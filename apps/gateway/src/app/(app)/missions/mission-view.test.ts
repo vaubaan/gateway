@@ -65,11 +65,6 @@ describe('the state of a mission, in words', () => {
       tone: null,
       over: true,
     });
-    expect(missionMark({ kind: 'expired', expires_at: null }, 0)).toEqual({
-      label: 'expired',
-      tone: null,
-      over: true,
-    });
   });
 });
 

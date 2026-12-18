@@ -58,7 +58,6 @@ export interface MissionVersionAccount {
 /** A mission's configuration, whole (`mission_versions.config_json`). */
 export interface MissionVersionConfig {
   readonly name: string;
-  readonly expires_at: string | null;
   readonly accounts: readonly MissionVersionAccount[];
 }
 
@@ -67,10 +66,8 @@ export interface MissionVersionConfig {
  * the same when their canonical strings are.
  */
 export function canonicalConfig(config: MissionVersionConfig): string {
-  const at = config.expires_at === null ? null : Date.parse(config.expires_at);
   return JSON.stringify([
     config.name,
-    at,
     [...config.accounts]
       .sort((a, b) => a.account_id.localeCompare(b.account_id))
       .map((c) => [c.account_id, [...c.label_ids].sort()]),
@@ -102,7 +99,6 @@ export function snapshotOfConfig(
 ): MissionSnapshot {
   return {
     name: config.name,
-    expires_at: config.expires_at,
     accounts: config.accounts.map((c): MissionSnapshotAccount => {
       const account = names.account(c.account_id);
       return {
@@ -142,15 +138,11 @@ export function versionChanges(
 
 /**
  * What a version changed, one line per change, for its expanded row on the mission page:
- * the name, the end, the accounts, the labels picked on each.
+ * the name, the accounts, the labels picked on each.
  */
 export function versionDetailLines(changes: MissionChanges): string[] {
   const lines: string[] = [];
   if (changes.name) lines.push(`Renamed from “${changes.name.before}” to “${changes.name.after}”`);
-  if (changes.expires_at) {
-    const day = (at: string | null) => (at === null ? 'never' : at.slice(0, 10));
-    lines.push(`Ends: ${day(changes.expires_at.before)} → ${day(changes.expires_at.after)}`);
-  }
   for (const c of changes.accounts_added) lines.push(`Account added: ${c.display_name}`);
   for (const c of changes.accounts_removed) lines.push(`Account removed: ${c.display_name}`);
   for (const c of changes.labels) {
@@ -170,8 +162,6 @@ export interface RestoreDropped {
   readonly accounts: readonly string[];
   /** Labels removed from their account since. */
   readonly labels: readonly { readonly account_id: string; readonly label_id: string }[];
-  /** The version's end has passed: the mission keeps its current one. */
-  readonly expiry_kept: boolean;
 }
 
 export interface RestoreJudgement {
@@ -184,7 +174,7 @@ export interface RestoreJudgement {
  * The draft that brings `config` back, bounded by the creator's authority now
  * (`context.accounts`, the issuance context): an account they no longer hold or that is
  * revoked is left out, a label removed from its account since is left out — each said in
- * `dropped`. An end already past keeps the current one. An account the mission carries now
+ * `dropped`. An account the mission carries now
  * and that no longer serves it (lost) is kept as it stands, whatever the version holds of
  * it: a restore neither removes a lost account nor brings one back. Then judged as an edit.
  */
@@ -214,10 +204,8 @@ export function judgeRestore(
     });
     return [{ account_id: account.account_id, labels }];
   });
-  const expires_at = expiryOf(config, current, context.now);
   const draft: MissionDraft = {
     name: config.name,
-    expires_at,
     accounts: [...accounts, ...draftOfSnapshot({ ...current, accounts: carried }).accounts],
   };
   return {
@@ -226,17 +214,6 @@ export function judgeRestore(
     dropped: {
       accounts: droppedAccounts,
       labels: droppedLabels,
-      expiry_kept: expires_at !== config.expires_at,
     },
   };
-}
-
-/** The version's end, unless it has passed: then the mission's current one. */
-function expiryOf(
-  config: MissionVersionConfig,
-  current: MissionSnapshot,
-  now: Date,
-): string | null {
-  if (config.expires_at === null) return null;
-  return Date.parse(config.expires_at) > now.getTime() ? config.expires_at : current.expires_at;
 }

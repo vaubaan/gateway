@@ -81,10 +81,6 @@
         },
         "description": "At least one account; several accounts of one service are allowed, a call runs with the one holding the resource it names."
       },
-      "expires_at": {
-        "anyOf": [{ "type": "string", "maxLength": 64 }, { "type": "null" }],
-        "description": "ISO-8601 instant in the future, or null for a mission that does not expire."
-      },
       "mission_id": {
         "description": "Preview an edit of this mission instead of an issuance: the draft is the whole mission after the edit.",
         "type": "string",
@@ -92,7 +88,7 @@
         "maxLength": 300
       }
     },
-    "required": ["name", "accounts", "expires_at"],
+    "required": ["name", "accounts"],
     "additionalProperties": false
   },
   "issue_mission": {
@@ -131,13 +127,9 @@
           "additionalProperties": false
         },
         "description": "At least one account; several accounts of one service are allowed, a call runs with the one holding the resource it names."
-      },
-      "expires_at": {
-        "anyOf": [{ "type": "string", "maxLength": 64 }, { "type": "null" }],
-        "description": "ISO-8601 instant in the future, or null for a mission that does not expire."
       }
     },
-    "required": ["name", "accounts", "expires_at"],
+    "required": ["name", "accounts"],
     "additionalProperties": false
   },
   "rename_mission": {
@@ -197,10 +189,6 @@
         },
         "description": "At least one account; several accounts of one service are allowed, a call runs with the one holding the resource it names."
       },
-      "expires_at": {
-        "anyOf": [{ "type": "string", "maxLength": 64 }, { "type": "null" }],
-        "description": "ISO-8601 instant in the future, or null for a mission that does not expire."
-      },
       "mission_id": {
         "type": "string",
         "minLength": 1,
@@ -208,7 +196,7 @@
         "description": "Id of one of the user’s missions, as `list_my_missions` returns it: the mission the draft edits."
       }
     },
-    "required": ["name", "accounts", "expires_at", "mission_id"],
+    "required": ["name", "accounts", "mission_id"],
     "additionalProperties": false
   },
   "rotate_mission_token": {

@@ -219,7 +219,6 @@ export class RequestReads {
             id: mission.id,
             name: mission.name,
             state: state.kind,
-            expires_at: mission.expiresAt,
             period_seconds: null,
           },
           asker: await this.askerOf(request),
@@ -261,7 +260,6 @@ export class RequestReads {
         id: mission.id,
         name: mission.name,
         state: state.kind,
-        expires_at: mission.expiresAt,
         period_seconds: null,
       };
       const call = {
@@ -334,7 +332,6 @@ export class RequestReads {
           id: mission.id,
           name: mission.name,
           state: state.kind,
-          expires_at: mission.expiresAt,
           period_seconds: null,
         },
         asker: await this.askerOf(request),
@@ -421,7 +418,6 @@ export class RequestReads {
         id: mission.id,
         name: mission.name,
         state: state.kind,
-        expires_at: mission.expiresAt,
         period_seconds: null,
       },
       asker: await this.askerOf(request),

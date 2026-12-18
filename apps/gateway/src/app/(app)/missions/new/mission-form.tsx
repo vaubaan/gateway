@@ -45,16 +45,15 @@ import {
   ACTIONS,
   CARD_WORDS,
   count,
-  expiresOn,
   listed,
   MISSION_ACTIONS,
   MISSION_WORDS,
   PAGES,
   ROUTES,
-  shortDate,
   TERMS,
   LOST_ACCOUNT_WORDS,
 } from '@/lib/vocabulary';
+import { MISSION_LASTS } from '@/lib/missions/summary';
 import type { BootstrapKit } from '@/server/missions/bootstrap-kit';
 import type {
   IssuanceAccount,
@@ -64,7 +63,6 @@ import type {
 } from '@/lib/missions/model';
 import { hasChanges, judgeEdit } from '@/lib/missions/mission-edit';
 import { previewDraft } from '@/lib/missions/preview';
-import { MS_PER_DAY } from '@vaubaan/shared/time';
 
 import { KeyReveal, revealedOf } from '../bootstrap-kit-view';
 import { FirstCallWait } from '../first-call-wait';
@@ -80,15 +78,12 @@ import {
   accountsOf,
   addAccount,
   draftOf,
-  EXPIRY_CHOICES,
-  expiryOf,
   initialFormState,
   issueSentence,
   issuesOfAccount,
   loadResolved,
   removeAccount,
   tickLabel,
-  type ExpiryChoice,
   type FormState,
 } from './form-state';
 import { editDraftOf, initialEditState, type EditSource } from './edit-state';
@@ -116,10 +111,6 @@ interface Created {
   readonly kit: BootstrapKit;
   readonly labels: number;
   readonly services: readonly string[];
-}
-
-function isChoice<T extends string>(choices: readonly { id: T }[], raw: string): raw is T {
-  return choices.some((c) => c.id === raw);
 }
 
 function startState(
@@ -170,7 +161,7 @@ export function MissionForm({
   );
 
   const preview = useMemo(
-    () => previewDraft({ accounts: context, now }, draftOf(state, now)),
+    () => previewDraft({ accounts: context, now }, draftOf(state)),
     [context, state, now],
   );
   // An edit is judged on what it moves, against the mission as it stands.
@@ -180,7 +171,7 @@ export function MissionForm({
         ? judgeEdit(
             { accounts: context, now },
             edit.snapshot,
-            editDraftOf(context, state, edit.snapshot, now, removedLost),
+            editDraftOf(context, state, edit.snapshot, removedLost),
           )
         : null,
     [context, state, now, edit, removedLost],
@@ -188,7 +179,6 @@ export function MissionForm({
   const changed = judgement ? hasChanges(judgement.changes) : false;
   const issues = serverIssues.length > 0 ? serverIssues : (judgement?.issues ?? preview.issues);
   const ready = judgement ? judgement.ok && changed : preview.ok;
-  const expiresAt = expiryOf(state, now);
   const shown = accountsOf(context, state);
 
   function patch(next: Partial<FormState>) {
@@ -201,7 +191,7 @@ export function MissionForm({
   }
 
   async function create() {
-    const answer = await run('/api/missions', draftOf(state, new Date()), {
+    const answer = await run('/api/missions', draftOf(state), {
       errorOf: refusalOf,
     });
     const { body } = answer;
@@ -225,7 +215,7 @@ export function MissionForm({
     const answer = await run(
       `/api/missions/${encodeURIComponent(edit.missionId)}/edit`,
       {
-        draft: editDraftOf(context, state, edit.snapshot, new Date(), removedLost),
+        draft: editDraftOf(context, state, edit.snapshot, removedLost),
         revision: edit.revision,
       },
       { errorOf: refusalOf },
@@ -259,7 +249,6 @@ export function MissionForm({
     const draft = {
       name: typeof proposal.name === 'string' ? proposal.name : state.name,
       accounts: proposal.accounts ?? [],
-      expires_at: proposal.expires_at ?? null,
     };
     const answer = await run('/api/missions/preview', draft, {
       errorOf: (refused) => problemsOf(refused.body) ?? refused.message,
@@ -274,14 +263,12 @@ export function MissionForm({
     setState({
       ...loaded,
       name: body.preview.name || state.name,
-      expiry: body.preview.expires_at ? 'custom' : 'never',
-      expiryCustom: body.preview.expires_at ? toLocalInput(body.preview.expires_at) : '',
     });
     setServerIssues([]);
     setProposalReport(body.preview);
   }
 
-  if (created) return <CreatedView created={created} expiresAt={expiresAt} now={now} />;
+  if (created) return <CreatedView created={created} />;
 
   const crumbs = edit
     ? [
@@ -323,10 +310,7 @@ export function MissionForm({
                 : `${lost.service_label} · ${lost.display_name}`,
             ),
           ),
-        ...changeSummary(context, opening, state, {
-          before: edit.snapshot.expires_at,
-          after: expiresAt,
-        }),
+        ...changeSummary(context, opening, state),
       ]
     : [];
   function toggleRemoved(accountId: string) {
@@ -399,40 +383,7 @@ export function MissionForm({
               autoFocus
             />
           </Field>
-          <Field label="Ends" htmlFor="mission-expiry">
-            <Select
-              id="mission-expiry"
-              value={state.expiry}
-              onChange={(e) => {
-                if (isChoice<ExpiryChoice>(EXPIRY_CHOICES, e.target.value)) {
-                  patch({ expiry: e.target.value });
-                }
-              }}
-            >
-              {EXPIRY_CHOICES.filter((x) => edit !== null || x.id !== 'keep').map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.id === 'keep'
-                    ? `${x.label} · ${expiresOn(state.keptExpiry ?? null, now)}`
-                    : x.days === null
-                      ? x.label
-                      : `${x.label} · ${shortDate(new Date(now.getTime() + x.days * MS_PER_DAY), now)}`}
-                </option>
-              ))}
-            </Select>
-          </Field>
         </div>
-        {state.expiry === 'custom' && (
-          <div className={styles.expiryDate}>
-            <Field label="Ends on" htmlFor="mission-expiry-date" shape="your local time">
-              <Input
-                id="mission-expiry-date"
-                type="datetime-local"
-                value={state.expiryCustom}
-                onChange={(e) => patch({ expiryCustom: e.target.value })}
-              />
-            </Field>
-          </div>
-        )}
 
         {!edit && (
           <div className={cardStyles.startRow}>
@@ -639,15 +590,7 @@ export function MissionForm({
 }
 
 /** Right after "Create mission": the key, once, and what the agent needs to start. */
-function CreatedView({
-  created,
-  expiresAt,
-  now,
-}: {
-  created: Created;
-  expiresAt: string | null;
-  now: Date;
-}) {
+function CreatedView({ created }: { created: Created }) {
   const missionPath = `${ROUTES.missions}/${created.missionId}`;
   return (
     <div data-testid="created">
@@ -656,7 +599,7 @@ function CreatedView({
         doc={DOC_PAGES.mission}
         crumbs={[{ label: 'Missions', href: ROUTES.missions }, { label: created.name }]}
         title={created.name}
-        lede={`Created just now · ${count(created.labels, TERMS.label)} on ${listed([...created.services], 3)} · ${expiresOn(expiresAt, now)}`}
+        lede={`Created just now · ${count(created.labels, TERMS.label)} on ${listed([...created.services], 3)} · ${MISSION_LASTS}`}
         secondary={[
           <ButtonLink key="open" href={missionPath}>
             {MISSION_ACTIONS.openMission}
@@ -692,13 +635,6 @@ function CreatedView({
       </p>
     </div>
   );
-}
-
-/** An ISO instant as the value of a `datetime-local` input (the viewer's time zone). */
-function toLocalInput(iso: string): string {
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return '';
-  return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
 function isCreatedBody(body: unknown): body is { mission: { id: string; name: string } } {

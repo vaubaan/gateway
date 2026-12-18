@@ -414,7 +414,6 @@ describe('several sign-in providers: OpenID Connect and GitHub on one instance',
           'github.create-pr': 'auto',
         }),
       ],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error('the mission was not issued');
 

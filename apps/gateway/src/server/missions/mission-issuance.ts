@@ -31,7 +31,6 @@ function issuedAuditOf(mission: MissionRecord, tokenPrefix: string): MissionIssu
       label_ids: [...c.labelIds],
     })),
     policy: mission.lines.map(policyEntryOf),
-    expires_at: mission.expiresAt,
     token_prefix: tokenPrefix,
   };
 }
@@ -70,7 +69,6 @@ export class MissionIssuance {
     const mission = await this.deps.store.missions.create({
       name: preview.name,
       creatorUserId: user.id,
-      expiresAt: draft.expires_at === null ? null : new Date(draft.expires_at).toISOString(),
       issuedByMissionId: options.issuedBy?.missionId ?? null,
       accounts: preview.resolved.map((c) => ({ accountId: c.account_id, labelIds: c.label_ids })),
     });
@@ -121,7 +119,7 @@ export class MissionIssuance {
         labels: sorting.labels.filter((l) => picked.has(l.id)).map((l) => l.name),
       };
     });
-    return { name: `${mission.name}${COPY_SUFFIX}`, accounts, expires_at: null };
+    return { name: `${mission.name}${COPY_SUFFIX}`, accounts };
   }
 
   /**
@@ -132,7 +130,7 @@ export class MissionIssuance {
   async duplicate(
     user: Subject,
     missionId: string,
-    overrides: Partial<Pick<MissionDraft, 'name' | 'expires_at'>> = {},
+    overrides: Partial<Pick<MissionDraft, 'name'>> = {},
     options: IssueOptions = {},
   ): Promise<IssueResult> {
     const draft = await this.draftFrom(user, missionId);

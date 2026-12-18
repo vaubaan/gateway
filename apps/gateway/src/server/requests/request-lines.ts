@@ -46,12 +46,12 @@ export function closedAt(summary: RequestSummary): Iso8601 {
 }
 
 /**
- * The mission a decision is checked against: the status and the expiry the store holds
+ * The mission a decision is checked against: the status the store holds
  * inside the decision's transaction; the policy (quota, gate) is the one `own()` read just
  * before it.
  */
 export function decidedMissionOf(read: MissionRecord, stored: StoredMissionFacts): BudgetMission {
-  return { ...budgetMissionOf(read), status: stored.status, expires_at: stored.expiresAt };
+  return { ...budgetMissionOf(read), status: stored.status };
 }
 
 /**
@@ -110,7 +110,6 @@ export function situationOf(
   return {
     now,
     mission_state: missionState,
-    expires_at: mission.expires_at,
     period_end: period.end,
     risk_id: riskId,
     quota: line ? (entryOfLine(mission, line)?.quota ?? null) : null,

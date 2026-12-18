@@ -46,7 +46,6 @@ const NOW = new Date('2026-10-13T09:00:00.000Z');
 const DRAFT: MissionDraft = {
   name: 'Tidy the staging space',
   accounts: [{ account_id: 'conn-acme', labels: ['staging'] }],
-  expires_at: null,
 };
 
 interface Call {
@@ -151,31 +150,6 @@ describe('VaubaanActs — every act is the person’s the calling mission acts f
     expect(issue?.args[2]).toEqual({ issuedBy: { missionId: ACTOR.missionId } });
   });
 
-  it('a mission issued through a mission never outlives it', async () => {
-    const end = '2026-12-01T00:00:00.000Z';
-    const { tools, calls } = rig({
-      missions: {
-        get: (_user, id) =>
-          Promise.resolve(
-            id === ACTOR.missionId ? ({ mission: { id, expiresAt: end } } as never) : null,
-          ),
-      },
-    });
-    for (const expires_at of [null, '2026-12-01T00:00:01.000Z']) {
-      expect(
-        await tools.issueMission(ACTOR, { ...DRAFT, expires_at }),
-        String(expires_at),
-      ).toMatchObject({
-        ok: false,
-        refusal: { code: 'outlives-calling-mission', mission_id: ACTOR.missionId, expires_at: end },
-      });
-    }
-    expect(calls.some((call) => call.method === 'issue' || call.method === 'preview')).toBe(false);
-    // Ending with it or before goes on to the authority check.
-    await tools.issueMission(ACTOR, { ...DRAFT, expires_at: end });
-    expect(calls.some((call) => call.method === 'preview')).toBe(true);
-  });
-
   it('a draft picking a label the account does not have is refused before anything is issued, with the issue', async () => {
     const { tools, calls } = rig();
     const outcome = await tools.issueMission(ACTOR, {
@@ -227,7 +201,6 @@ describe('VaubaanActs — every act is the person’s the calling mission acts f
   describe('rename and edit are the person’s own "Edit mission", in the calling mission’s name', () => {
     const NO_CHANGE: MissionChanges = {
       name: null,
-      expires_at: null,
       accounts_added: [],
       accounts_removed: [],
       labels: [],
@@ -370,7 +343,7 @@ describe('VaubaanActs — every act is the person’s the calling mission acts f
     });
 
     it.each(['revoked'] as const)(
-      'a %s mission is neither renamed nor edited: mission-inactive, the service is not reached',
+      'a %s mission is neither renamed nor edited: mission-revoked, the service is not reached',
       async (state) => {
         const { tools, calls } = rig({
           missions: { editView: async () => editViewOf('m1', state) },
@@ -381,7 +354,7 @@ describe('VaubaanActs — every act is the person’s the calling mission acts f
         ]) {
           expect(outcome).toMatchObject({
             ok: false,
-            refusal: { code: 'mission-inactive', mission_id: 'm1', state },
+            refusal: { code: 'mission-revoked', mission_id: 'm1', state },
           });
         }
         expect(calls.some((call) => call.method === 'edit')).toBe(false);
@@ -438,7 +411,7 @@ describe('VaubaanActs — every act is the person’s the calling mission acts f
           { code: 'instance-limit-reached', message: `${message} Nothing was changed.` },
         ],
         [{ ok: false, reason: 'not-found' }, { code: 'mission-not-found' }],
-        [{ ok: false, reason: 'inactive', state: 'revoked' }, { code: 'mission-inactive' }],
+        [{ ok: false, reason: 'inactive', state: 'revoked' }, { code: 'mission-revoked' }],
         [
           { ok: false, reason: 'invalid-edit', problems: ['draft.x'] },
           { code: 'invalid-arguments' },
@@ -615,7 +588,6 @@ describe('VaubaanActs — every act is the person’s the calling mission acts f
               mission_id: 'm1',
               name: 'N',
               accounts: [],
-              expires_at: null,
             }),
         ]) {
           expect(await act(), String(issuer)).toMatchObject({
@@ -767,13 +739,7 @@ describe('VaubaanActs — every act is the person’s the calling mission acts f
       // The recorded `issue` answers `refused`, although `preview` said the draft passes.
       const { tools, calls } = rig();
       const outcome = await tools.issueMission(ACTOR, within);
-      // `get`: the calling mission's end, which a mission issued here never outlives.
-      expect(calls.map((call) => call.method)).toEqual([
-        'issuanceContext',
-        'get',
-        'preview',
-        'issue',
-      ]);
+      expect(calls.map((call) => call.method)).toEqual(['issuanceContext', 'preview', 'issue']);
       expect(outcome).toMatchObject({
         ok: false,
         refusal: { code: 'draft-refused', issues: [], preview: { name: within.name } },
@@ -835,7 +801,7 @@ describe('VaubaanActs — every act is the person’s the calling mission acts f
       const outcome = await revokedMeanwhile.tools.rotateMissionToken(ACTOR, { mission_id: 'm1' });
       expect(outcome).toMatchObject({
         ok: false,
-        refusal: { code: 'mission-inactive', mission_id: 'm1', state: 'revoked' },
+        refusal: { code: 'mission-revoked', mission_id: 'm1', state: 'revoked' },
       });
     });
 
@@ -1018,7 +984,6 @@ describe('views', () => {
         creatorUserId: 'user-ada',
         status: 'revoked',
         periodAnchor: NOW.toISOString(),
-        expiresAt: null,
         issuedByMissionId: 'mission-other',
         issuedViaClientName: null,
         createdAt: NOW.toISOString(),

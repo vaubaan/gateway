@@ -49,7 +49,6 @@ export const DECISION_REPORT_KEYS = [
  */
 export const WIRE_REFUSAL_NAMES = {
   'account-unavailable': 'connection-unavailable',
-  'account-revoked': 'connection-revoked',
 } as const satisfies Partial<Record<RefusalCode, string>>;
 type WireName<C extends RefusalCode> = C extends keyof typeof WIRE_REFUSAL_NAMES
   ? (typeof WIRE_REFUSAL_NAMES)[C]

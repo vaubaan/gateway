@@ -27,14 +27,9 @@ export { GATES };
 
 export const GROUP_SOURCES = membersOf<GroupSource>({ idp: true, local: true });
 
-/**
- * What `missions.status` may hold. The table's CHECK still lists `orphaned`, a former state
- * that is never written (the triggers of migration 0007 refuse it): a row that carried it
- * would fail to parse.
- */
+/** What `missions.status` may hold: a mission is active until revoked (migration 0075). */
 export const MISSION_STATUSES = membersOf<MissionStatus>({
   active: true,
-  expired: true,
   revoked: true,
 });
 

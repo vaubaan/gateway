@@ -118,7 +118,6 @@ describe('the level field on a two-level account', () => {
     const issued = await rig!.root.missions.service.issue(rig!.ada, {
       name: 'Newsletter',
       accounts: [{ account_id: account.id, labels: ['lists'] }],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
     const mission = {

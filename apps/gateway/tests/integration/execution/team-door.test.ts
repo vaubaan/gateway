@@ -11,7 +11,7 @@
  *     a key is a name, not a person;
  *   - a key rotated or revoked on its own is refused 401 with the reason at the very next
  *     call while the others keep working;
- *   - the mission's own state still rules every key: revoked is `mission-inactive` for all
+ *   - the mission's own state still rules every key: revoked is `mission-revoked` for all
  *     of them; a deactivated creator stops none of them.
  */
 import { AUTH_FAILURE_MESSAGES, AUTH_REQUIRED_RPC_CODE } from '@vaubaan/gateway-core';
@@ -356,13 +356,12 @@ describe('execution door: one mission, several token holders', () => {
 
   // ── The mission still rules every holder ──────────────────────────────────
 
-  it('a revoked mission is `mission-inactive` for its keys', async () => {
+  it('a revoked mission is `mission-revoked` for its keys', async () => {
     await instance.root.missions.service.revoke(ada, mission.mission.id);
     for (const token of [adaToken, bobToken, ciToken]) {
       const answer = await instance.rpc(token, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
       expect(answer.body.error?.data).toMatchObject({
-        code: 'mission-inactive',
-        status: 'revoked',
+        code: 'mission-revoked',
       });
     }
   });

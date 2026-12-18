@@ -1,7 +1,8 @@
 /**
  * A revoked account removes only its part of a mission (ADR
  * a-lost-account-is-lost-for-its-part-of-a-mission; spec §2.3, §4.1, §7.8): the mission keeps serving through its other accounts, a call
- * through the revoked one is refused `account-revoked`, `tools/list` drops its
+ * through the revoked one is refused `resource-not-in-mission` (its labels left the mission;
+ * `account-revoked` is no refusal code, spec §4.1), `tools/list` drops its
  * tools, the mission page and the management door say which account is gone, and
  * the audit names the user who revoked. Nothing widens.
  *
@@ -76,7 +77,6 @@ describe('a revoked account removes only its part of a mission', () => {
         { account_id: instance.account.id, labels: ['staging'] },
         heldBy(instance.root.store, acme.id, 'all', rightsOfLines([line(ACME_READ)])),
       ],
-      expires_at: null,
     });
     if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
     return { mission: result.mission, token: result.token.secret, prefix: result.token.prefix };
@@ -103,18 +103,17 @@ describe('a revoked account removes only its part of a mission', () => {
     );
   }
 
-  it('the other account keeps serving; the revoked one is refused account-revoked', async () => {
+  it('the other account keeps serving; a call through the revoked one is outside the mission', async () => {
     const mission = await issueBoth();
     await instance.root.accounts.service.revoke(await actorOf(instance.ada), instance.account.id);
 
     const refused = await instance.call(mission, 'depot__read_item', { space: 'scratch' });
     expect(refused.error?.data).toMatchObject({
-      code: 'account-revoked',
-      cause: 'account-revoked',
-      final: true,
+      code: 'resource-not-in-mission',
+      cited_ref: 'scratch',
+      allowed_resources: [],
       account: { id: instance.account.id, name: 'Depot main' },
     });
-    expect(refused.error?.data?.hint).toMatch(/other accounts/);
     expect(instance.depot.calls).toHaveLength(0);
 
     const served = await instance.call(mission, 'acme__list_things', { space: 'main' });
@@ -209,11 +208,11 @@ describe('a revoked account removes only its part of a mission', () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
     await instance.root.accounts.service.revoke(ada, acme.id);
 
+    // The mission holds nothing any more: every call is refused, the mission stays active.
     const refused = await instance.call(mission, 'acme__list_things', { space: 'main' });
     expect(refused.error?.data).toMatchObject({
-      code: 'account-revoked',
-      cause: 'account-revoked',
-      final: true,
+      code: 'resource-not-in-mission',
+      allowed_resources: [],
     });
     expect(await adminEntries('mission-orphaned')).toEqual([]);
     expect((await instance.root.store.missions.getById(mission.mission.id))?.status).toBe('active');

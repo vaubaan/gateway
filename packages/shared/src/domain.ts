@@ -212,8 +212,9 @@ export type Period =
       readonly anchor_at: Iso8601;
     };
 
-/** `exhausted` is per risk, not a mission state (spec §2.3). */
-export type MissionStatus = 'active' | 'expired' | 'revoked';
+/** `exhausted` is per risk, not a mission state (spec §2.3). A mission has no end: it is
+ *  active until revoked (D3). */
+export type MissionStatus = 'active' | 'revoked';
 
 /** The resources a mission may touch on one account. */
 export interface MissionResourceSelection {
@@ -231,7 +232,6 @@ export interface Mission {
   /** Explicit enumeration ; never a reference to a macro-action. */
   readonly policy: MissionPolicy;
   readonly period: Period;
-  readonly expires_at: Iso8601 | null;
   /** Set when an agent issued the mission through another mission's `vaubaan` account. */
   readonly issued_by_mission_id: string | null;
   readonly created_at: Iso8601;
@@ -316,7 +316,7 @@ export interface Request {
 }
 
 /** What the creator may do with a claim. */
-export type ClaimResolution = 'reset-period' | 'extend-expiry' | 'refuse';
+export type ClaimResolution = 'reset-period' | 'refuse';
 
 /** The creator's grant for one exact action. Single-use, short-lived. */
 export interface Approval {

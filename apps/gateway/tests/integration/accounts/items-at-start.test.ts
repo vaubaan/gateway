@@ -133,7 +133,6 @@ async function startAfterUpdate(behaviour: Behaviour, timeoutMs?: number): Promi
   const issued = await instance.root.missions.service.issue(instance.ada, {
     name: 'Read the app',
     accounts: [everyBranch(instance, account.id)],
-    expires_at: null,
   });
   if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
   return {
@@ -287,7 +286,6 @@ describe('items at start: a GitHub account connected before 2026-11-16, which na
     const issued = await instance.root.missions.service.issue(instance.ada, {
       name: 'Read the app',
       accounts: [everyBranch(instance, account.id)],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
     const body = await instance.call(

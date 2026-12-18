@@ -80,7 +80,6 @@ describe('the arguments of an approval request are for the users of its account 
           ],
         },
       ],
-      expires_at: null,
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
     mission = issued.mission;

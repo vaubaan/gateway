@@ -40,7 +40,6 @@ export interface MissionSnapshotAccount {
 /** Everything an edit may move. */
 export interface MissionSnapshot {
   readonly name: string;
-  readonly expires_at: string | null;
   readonly accounts: readonly MissionSnapshotAccount[];
 }
 
@@ -51,7 +50,6 @@ export interface MissionSnapshot {
 /** What a revision is computed over: what the store holds, by id. */
 export interface RevisionInput {
   readonly name: string;
-  readonly expires_at: string | null;
   readonly accounts: readonly {
     readonly account_id: string;
     readonly label_ids: readonly string[];
@@ -59,10 +57,8 @@ export interface RevisionInput {
 }
 
 function canonical(state: RevisionInput): string {
-  const at = state.expires_at === null ? null : Date.parse(state.expires_at);
   return JSON.stringify([
     state.name,
-    at,
     [...state.accounts]
       .sort((a, b) => a.account_id.localeCompare(b.account_id))
       .map((c) => [c.account_id, [...c.label_ids].sort()]),
@@ -90,12 +86,11 @@ function hash53(text: string): string {
 
 /**
  * The revision of a mission's editable state: what an editor started from. The same name,
- * expiry instant, accounts and labels give the same revision, whatever their order.
+ * accounts and labels give the same revision, whatever their order.
  */
 export function missionRevision(snapshot: MissionSnapshot): string {
   return revisionOf({
     name: snapshot.name,
-    expires_at: snapshot.expires_at,
     accounts: snapshot.accounts.map((c) => ({
       account_id: c.account_id,
       label_ids: c.labels.map((l) => l.id),
@@ -107,7 +102,6 @@ export function missionRevision(snapshot: MissionSnapshot): string {
 export function draftOfSnapshot(snapshot: MissionSnapshot): MissionDraft {
   return {
     name: snapshot.name,
-    expires_at: snapshot.expires_at,
     accounts: snapshot.accounts.map((c) => ({
       account_id: c.account_id,
       labels: c.labels.map((l) => l.name),
@@ -134,15 +128,9 @@ export interface LabelChange extends AccountRef {
 /** Every section of a mission that moved, before and after. */
 export interface MissionChanges {
   readonly name: { readonly before: string; readonly after: string } | null;
-  readonly expires_at: { readonly before: string | null; readonly after: string | null } | null;
   readonly accounts_added: readonly AccountRef[];
   readonly accounts_removed: readonly AccountRef[];
   readonly labels: readonly LabelChange[];
-}
-
-function sameInstant(a: string | null, b: string | null): boolean {
-  if (a === null || b === null) return a === b;
-  return Date.parse(a) === Date.parse(b);
 }
 
 function refOf(c: MissionSnapshotAccount): AccountRef {
@@ -165,9 +153,6 @@ export function diffSnapshots(before: MissionSnapshot, after: MissionSnapshot): 
   }
   return {
     name: before.name === after.name ? null : { before: before.name, after: after.name },
-    expires_at: sameInstant(before.expires_at, after.expires_at)
-      ? null
-      : { before: before.expires_at, after: after.expires_at },
     accounts_added: after.accounts.filter((c) => !beforeById.has(c.account_id)).map(refOf),
     accounts_removed: before.accounts.filter((c) => !afterIds.has(c.account_id)).map(refOf),
     labels,
@@ -177,7 +162,6 @@ export function diffSnapshots(before: MissionSnapshot, after: MissionSnapshot): 
 export function hasChanges(changes: MissionChanges): boolean {
   return (
     changes.name !== null ||
-    changes.expires_at !== null ||
     changes.accounts_added.length > 0 ||
     changes.accounts_removed.length > 0 ||
     changes.labels.length > 0
@@ -219,7 +203,6 @@ export function judgeEdit(
   const beforeById = new Map(before.accounts.map((c) => [c.account_id, c]));
   const name = draft.name.trim();
   const nameChanged = name !== before.name;
-  const expiryChanged = !sameInstant(draft.expires_at, before.expires_at);
 
   // An account given with the labels it already picks, named, is kept as stored.
   const kept = new Set<number>();
@@ -255,7 +238,6 @@ export function judgeEdit(
       return !kept.has(issue.account_index);
     }
     if (issue.code === 'name-missing') return nameChanged;
-    if (issue.code === 'invalid-expiry') return expiryChanged;
     return true;
   });
   const notices = preview.notices.filter(
@@ -288,7 +270,6 @@ export function judgeEdit(
   });
   const after: MissionSnapshot = {
     name: nameChanged ? name : before.name,
-    expires_at: expiryChanged ? draft.expires_at : before.expires_at,
     accounts,
   };
   return {
@@ -313,8 +294,6 @@ export function changeSummaryOf(
   const removed = changes.labels.reduce((n, c) => n + c.removed.length, 0);
   return {
     name_changed: changes.name !== null,
-    expiry_changed: changes.expires_at !== null,
-    ...(changes.expires_at ? { expires_at: changes.expires_at.after } : {}),
     accounts_added: changes.accounts_added.length,
     accounts_removed: changes.accounts_removed.length,
     ...(added > 0 ? { labels_added: added } : {}),
@@ -334,7 +313,6 @@ export function changeSummaryOf(
 export interface MissionChangeAuditSide {
   readonly [key: string]: unknown;
   readonly name?: string;
-  readonly expires_at?: string | null;
   readonly accounts?: readonly string[];
   readonly labels?: readonly {
     readonly account_id: string;
@@ -364,10 +342,6 @@ export function auditOfChanges(
   if (changes.name) {
     b.name = changes.name.before;
     a.name = changes.name.after;
-  }
-  if (changes.expires_at) {
-    b.expires_at = changes.expires_at.before;
-    a.expires_at = changes.expires_at.after;
   }
   if (changes.accounts_added.length > 0 || changes.accounts_removed.length > 0) {
     b.accounts = before.accounts.map((c) => c.account_id);

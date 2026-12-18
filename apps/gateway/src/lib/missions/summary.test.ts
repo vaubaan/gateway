@@ -2,20 +2,13 @@ import { describe, expect, it } from 'vitest';
 
 import type { DraftAccount, IssuanceAccount } from './model';
 import { previewDraft } from './preview';
-import { expiryPhrase, periodPhrase, shortLabel } from './summary';
+import { MISSION_LASTS, periodPhrase, shortLabel } from './summary';
 import { ACME_LABELS, acmeAccount, acmeRight } from '../../../tests/support/missions/testing';
 
 const NOW = new Date('2026-10-13T09:00:00.000Z');
 
-function summaryOf(
-  accounts: readonly DraftAccount[],
-  expiresAt: string | null = null,
-  context: IssuanceAccount = acmeAccount(),
-) {
-  return previewDraft(
-    { accounts: [context], now: NOW },
-    { name: 'm', accounts, expires_at: expiresAt },
-  ).summary;
+function summaryOf(accounts: readonly DraftAccount[], context: IssuanceAccount = acmeAccount()) {
+  return previewDraft({ accounts: [context], now: NOW }, { name: 'm', accounts }).summary;
 }
 
 describe('summarize — the three lines of the creation screen', () => {
@@ -40,10 +33,10 @@ describe('summarize — the three lines of the creation screen', () => {
     );
   });
 
-  it('says in what quantities, from the labels’ rights: widest quota and its period, fastest rate, gates, expiry', () => {
-    const s = summaryOf([{ account_id: 'conn-acme' }], '2026-11-01T00:00:00.000Z');
+  it('says in what quantities, from the labels’ rights: widest quota and its period, fastest rate, gates, how long it lasts', () => {
+    const s = summaryOf([{ account_id: 'conn-acme' }]);
     expect(s.quantities).toBe(
-      'At most 100 actions per day on the widest right ("Read things") · fastest 60 per 60s · 2 rights ask a user of the account before each action · expires 2026-11-01 00:00 UTC.',
+      'At most 100 actions per day on the widest right ("Read things") · fastest 60 per 60s · 2 rights ask a user of the account before each action · lasts until revoked.',
     );
   });
 
@@ -57,11 +50,10 @@ describe('summarize — the three lines of the creation screen', () => {
     };
     const s = summaryOf(
       [{ account_id: 'conn-acme', labels: ['staging'] }],
-      null,
       acmeAccount({ labels: [staging] }),
     );
     expect(s.quantities).toBe(
-      'At most 500 actions per hour on the widest right ("Read things") · fastest 120 per 60s · no approval gate · never expires.',
+      'At most 500 actions per hour on the widest right ("Read things") · fastest 120 per 60s · no approval gate · lasts until revoked.',
     );
   });
 
@@ -69,18 +61,17 @@ describe('summarize — the three lines of the creation screen', () => {
     const closed = { ...ACME_LABELS[0]!, rights: [] };
     const s = summaryOf(
       [{ account_id: 'conn-acme', labels: ['staging'] }],
-      null,
       acmeAccount({ labels: [closed] }),
     );
     expect(s.can).toBe('Acme "Acme main": 0 risks on "staging" (1 thing).');
-    expect(s.quantities).toBe('No right opened yet on the labels picked · never expires.');
+    expect(s.quantities).toBe('No right opened yet on the labels picked · lasts until revoked.');
   });
 
   it('stays readable before anything is picked', () => {
     const s = summaryOf([]);
     expect(s.can).toBe('Nothing yet — include an account and pick its labels.');
     expect(s.cannot).toBe('Everything: no account is included.');
-    expect(s.quantities).toBe('No right opened yet on the labels picked · never expires.');
+    expect(s.quantities).toBe('No right opened yet on the labels picked · lasts until revoked.');
   });
 });
 
@@ -93,7 +84,7 @@ describe('shortLabel', () => {
   });
 });
 
-describe('period and expiry phrases', () => {
+describe('period and duration phrases', () => {
   it('names the usual periods and spells out the others', () => {
     expect(periodPhrase(3600)).toBe('per hour');
     expect(periodPhrase(86_400)).toBe('per day');
@@ -102,8 +93,7 @@ describe('period and expiry phrases', () => {
     expect(periodPhrase(7200)).toBe('every 2 hours');
     expect(periodPhrase(1800)).toBe('every 30 minutes');
   });
-  it('tolerates an expiry that is not a date', () => {
-    expect(expiryPhrase('nope')).toBe('expiry not set');
-    expect(expiryPhrase(null)).toBe('never expires');
+  it('says a mission lasts until revoked', () => {
+    expect(MISSION_LASTS).toBe('lasts until revoked');
   });
 });

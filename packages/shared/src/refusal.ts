@@ -27,13 +27,8 @@ export const REFUSAL_CODES = [
   'rate-limited',
   /** The account is `expired`: its owner reconnects it. */
   'account-unavailable',
-  /**
-   * The account no longer serves this mission: it was revoked, for good. The mission still
-   * serves its other accounts.
-   */
-  'account-revoked',
-  /** The mission is `expired` or `revoked`. */
-  'mission-inactive',
+  /** The mission was revoked; a mission has no end otherwise. */
+  'mission-revoked',
   /** A mission token on the management surface, or a delegated token on the execution surface. */
   'wrong-credential-kind',
   /**

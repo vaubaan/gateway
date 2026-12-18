@@ -367,7 +367,6 @@ async function issueSmallMission(
   const issued = await root.missions.service.issue(creator, {
     name,
     accounts: [{ account_id: githubAccountId, labels: [SMALL_LABEL, '*root'] }],
-    expires_at: null,
   });
   if (!issued.ok) throw new Error(`mission "${name}" was not issued`);
   return { mission_id: issued.mission.id, token: issued.token.secret };
@@ -449,7 +448,6 @@ async function issueDeveloperMission(
   const issued = await root.missions.service.issue(user, {
     name,
     accounts: [developerLabels(root, account.id)],
-    expires_at: null,
   });
   if (!issued.ok)
     throw new Error(`mission "${name}" was not issued from the developer trust levels`);
@@ -481,7 +479,6 @@ async function issueGitMission(
   const issued = await root.missions.service.issue(user, {
     name,
     accounts: [developerLabels(root, account.id)],
-    expires_at: null,
   });
   if (!issued.ok) throw new Error(`mission "${name}" was not issued`);
   return { mission_id: issued.mission.id, token: issued.token.secret };
@@ -823,7 +820,6 @@ async function main(): Promise<void> {
         const issued = await root.missions.service.issue(creator, {
           name,
           accounts: [developerLabels(root, account.id)],
-          expires_at: null,
         });
         if (!issued.ok) throw new Error(`mission "${name}" was not issued`);
         sendJson(res, 200, {
@@ -868,7 +864,6 @@ async function main(): Promise<void> {
         const issued = await root.missions.service.issue(creator, {
           name,
           accounts: [{ account_id: account.id, labels: ['feature', '*root'] }],
-          expires_at: null,
         });
         if (!issued.ok) throw new Error(`mission "${name}" was not issued`);
         sendJson(res, 200, {
@@ -910,7 +905,6 @@ async function main(): Promise<void> {
         const issued = await root.missions.service.issue(creator, {
           name,
           accounts: [{ account_id: first.id, labels: ['feature'] }],
-          expires_at: null,
         });
         if (!issued.ok) throw new Error(`mission "${name}" was not issued`);
         sendJson(res, 200, {
@@ -1017,7 +1011,6 @@ async function main(): Promise<void> {
               [`gmail[${body.label}].send-to`]: 'auto',
             }),
           ],
-          expires_at: null,
         });
         if (!issued.ok) {
           sendJson(res, 400, { error: JSON.stringify(issued) });
@@ -1059,7 +1052,6 @@ async function main(): Promise<void> {
               'supabase.read-data': { quota: 10, rateLimit: 5, rateWindowSeconds: 60 },
             }),
           ],
-          expires_at: null,
         });
         if (!issued.ok) throw new Error(`partial-loss mission refused: ${JSON.stringify(issued)}`);
         sendJson(res, 200, {

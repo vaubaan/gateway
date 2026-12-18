@@ -131,7 +131,6 @@ function approval(overrides: Partial<ApprovalView> = {}): ApprovalView {
       id: 'mission-billing',
       name: 'Ship the billing page',
       state: 'active',
-      expires_at: null,
       period_seconds: 86_400,
     },
     asker: CAROL,
@@ -190,12 +189,6 @@ function approval(overrides: Partial<ApprovalView> = {}): ApprovalView {
 
 const CLAIM_OPTIONS: readonly ClaimOption[] = [
   { resolution: 'reset-period', label: 'x', consequence: 'x', unavailable: null },
-  {
-    resolution: 'extend-expiry',
-    label: 'x',
-    consequence: 'x',
-    unavailable: { code: 'no-expiry', message: 'The mission never expires.' },
-  },
   { resolution: 'refuse', label: 'x', consequence: 'x', unavailable: null },
 ];
 
@@ -216,7 +209,6 @@ function claim(overrides: Partial<ClaimView> = {}): ClaimView {
       id: 'mission-audit',
       name: 'Nightly dependency audit',
       state: 'active',
-      expires_at: null,
       period_seconds: 86_400,
     },
     asker: NIGHTLY,
@@ -590,7 +582,7 @@ describe('the page of a limit that was reached', () => {
     expect(html).toContain('data-testid="answer-refuse"');
     // No chosen number of calls to give back.
     expect(html).not.toContain('data-testid="answer-extend-quota"');
-    // A mission with no end date has nothing to extend.
+    // A mission lasts until revoked: no end date to move.
     expect(html).not.toContain('data-testid="answer-extend-expiry"');
     expect(text(html)).toContain('Leave it until the reset');
     expect(text(html)).toContain('The limit stays at 5,000');

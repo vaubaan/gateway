@@ -1,11 +1,10 @@
 /**
  * What the creator may do with a claim — pure (spec §3.4).
  *
- * Three resolutions (`ClaimResolution` of `@vaubaan/shared`):
+ * Two resolutions (`ClaimResolution` of `@vaubaan/shared`):
  *
  *   reset-period    the counter of the claimed risk goes back to zero for the
  *                   mission's current period; the other risks keep what they consumed
- *   extend-expiry   the mission runs until a later date
  *   refuse          nothing changes; the risk stays exhausted until the next period
  *
  * A claim is about one risk and so is its answer (spec §3.4; ADR
@@ -22,23 +21,19 @@ import type { ClaimResolution, Iso8601, RiskId } from '@vaubaan/shared';
 
 export const CLAIM_RESOLUTIONS = [
   'reset-period',
-  'extend-expiry',
   'refuse',
 ] as const satisfies readonly ClaimResolution[];
 
 export type ClaimDecision =
-  | { readonly resolution: 'reset-period' }
-  | { readonly resolution: 'extend-expiry'; readonly expires_at: Iso8601 }
-  | { readonly resolution: 'refuse' };
+  { readonly resolution: 'reset-period' } | { readonly resolution: 'refuse' };
 
 /** Mission state as a claim sees it (`MissionState['kind']` of the budget). */
-export type ClaimMissionState = 'active' | 'expired' | 'revoked';
+export type ClaimMissionState = 'active' | 'revoked';
 
 /** Everything the choice depends on, read at decision time. */
 export interface ClaimSituation {
   readonly now: Date;
   readonly mission_state: ClaimMissionState;
-  readonly expires_at: Iso8601 | null;
   /** End of the current period; `null` for a one-off mission. */
   readonly period_end: Iso8601 | null;
   readonly risk_id: RiskId;
@@ -52,13 +47,8 @@ export interface ClaimSituation {
 
 export const CLAIM_PROBLEM_CODES = [
   'invalid-decision',
-  'invalid-expiry',
   'mission-closed',
-  'mission-expired',
   'risk-not-in-policy',
-  'no-expiry',
-  // A new end for an ended mission would pass the ceiling of active missions (spec §4.3 bis).
-  'limit-reached',
 ] as const;
 export type ClaimProblemCode = (typeof CLAIM_PROBLEM_CODES)[number];
 
@@ -74,13 +64,10 @@ export interface ClaimOption {
   readonly consequence: string;
   /** Why it cannot be chosen now; `null` when it can. */
   readonly unavailable: ClaimProblem | null;
-  /** `extend-expiry`: the new date must be strictly after this instant. */
-  readonly after?: Iso8601;
 }
 
 const LABELS: Readonly<Record<ClaimResolution, string>> = {
   'reset-period': 'Reset the counter',
-  'extend-expiry': 'Extend the expiry',
   refuse: 'Refuse',
 };
 
@@ -110,12 +97,6 @@ function closedProblem(situation: ClaimSituation): ClaimProblem | null {
 function budgetProblem(situation: ClaimSituation): ClaimProblem | null {
   const closed = closedProblem(situation);
   if (closed) return closed;
-  if (situation.mission_state === 'expired') {
-    return {
-      code: 'mission-expired',
-      message: 'The mission is expired: extend its expiry first, the executor will claim again.',
-    };
-  }
   if (situation.quota === null) {
     return {
       code: 'risk-not-in-policy',
@@ -133,23 +114,7 @@ function givenBack(consumed: number): string {
     : `the ${consumed} actions consumed on it are given back`;
 }
 
-function expiryProblem(situation: ClaimSituation): ClaimProblem | null {
-  const closed = closedProblem(situation);
-  if (closed) return closed;
-  if (situation.expires_at === null) {
-    return { code: 'no-expiry', message: 'The mission never expires; there is nothing to extend.' };
-  }
-  return null;
-}
-
-/** The instant a new expiry must come after: the later of now and the current expiry. */
-function expiryFloor(situation: ClaimSituation): Iso8601 {
-  const now = situation.now.getTime();
-  const current = situation.expires_at ? Date.parse(situation.expires_at) : now;
-  return new Date(Math.max(now, current)).toISOString();
-}
-
-/** The three actions, always in the same order, each with its one-line consequence. */
+/** The two actions, always in the same order, each with its one-line consequence. */
 export function claimOptions(situation: ClaimSituation): ClaimOption[] {
   const { risk_id: risk, period_end: periodEnd, consumed } = situation;
   const exhaustedUntil = untilPeriodEnd(periodEnd);
@@ -159,13 +124,6 @@ export function claimOptions(situation: ClaimSituation): ClaimOption[] {
       label: LABELS['reset-period'],
       consequence: `The counter of '${risk}' goes back to zero ${exhaustedUntil}: ${givenBack(consumed)}. The other risks of the mission keep what they consumed; the policy does not change.`,
       unavailable: budgetProblem(situation),
-    },
-    {
-      resolution: 'extend-expiry',
-      label: LABELS['extend-expiry'],
-      consequence: `The mission runs until the date you choose; '${risk}' stays exhausted ${exhaustedUntil}.`,
-      unavailable: expiryProblem(situation),
-      after: expiryFloor(situation),
     },
     {
       resolution: 'refuse',
@@ -186,22 +144,6 @@ export function checkClaimDecision(
       return null;
     case 'reset-period':
       return budgetProblem(situation);
-    case 'extend-expiry': {
-      const problem = expiryProblem(situation);
-      if (problem) return problem;
-      const target = Date.parse(decision.expires_at);
-      if (Number.isNaN(target)) {
-        return { code: 'invalid-expiry', message: 'The new expiry is not a date.' };
-      }
-      const floor = expiryFloor(situation);
-      if (target <= Date.parse(floor)) {
-        return {
-          code: 'invalid-expiry',
-          message: `The new expiry must be later than ${formatUtc(floor)}.`,
-        };
-      }
-      return null;
-    }
   }
 }
 
@@ -215,22 +157,11 @@ function invalid(code: ClaimProblemCode, message: string): ParsedClaimDecision {
 
 const FIELDS: Readonly<Record<ClaimResolution, readonly string[]>> = {
   'reset-period': [],
-  'extend-expiry': ['expires_at'],
   refuse: [],
 };
 
 function isResolution(value: unknown): value is ClaimResolution {
   return typeof value === 'string' && (CLAIM_RESOLUTIONS as readonly string[]).includes(value);
-}
-
-const LOCAL_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
-
-/**
- * A date-time with no offset (what a `datetime-local` field posts) is read as
- * UTC, whatever the time zone of the process: the page labels the field so.
- */
-function asUtc(value: string): string {
-  return LOCAL_DATE_TIME.test(value) ? `${value}Z` : value;
 }
 
 /**
@@ -261,13 +192,5 @@ export function parseClaimDecision(raw: unknown): ParsedClaimDecision {
       return { ok: true, decision: { resolution } };
     case 'refuse':
       return { ok: true, decision: { resolution } };
-    case 'extend-expiry': {
-      const value = input.expires_at;
-      const ms = typeof value === 'string' ? Date.parse(asUtc(value.trim())) : Number.NaN;
-      if (Number.isNaN(ms)) {
-        return invalid('invalid-expiry', '"expires_at" is an ISO-8601 date.');
-      }
-      return { ok: true, decision: { resolution, expires_at: new Date(ms).toISOString() } };
-    }
   }
 }
