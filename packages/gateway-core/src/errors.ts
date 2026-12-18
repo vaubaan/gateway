@@ -102,18 +102,27 @@ export interface ApprovalRequiredRefusal extends RefusalBase<'approval-required'
 export interface ResourceNotInMissionRefusal extends RefusalBase<'resource-not-in-mission'> {
   /** The ref the arguments cited. */
   readonly cited_ref: string;
-  readonly account: { readonly id: string; readonly name: string };
-  /** The resources the mission may touch on that account. */
+  /**
+   * The account of the mission holding the resource. Absent when the resource belongs to an
+   * account the mission does not hold: the agent learns nothing of accounts outside its mission
+   * (neither name nor id, nor the label); the request's page names them to the person.
+   */
+  readonly account?: { readonly id: string; readonly name: string };
+  /** The resources the mission may touch on that account (on the service, for an account outside it). */
   readonly allowed_resources: readonly ReachedResourceView[];
   /**
    * The request the refusal raised (spec §3.3 bis): "add this label" when the resource is in a
-   * label of the account the mission does not hold, "sort this resource" when it is in Unsorted;
+   * label the mission does not pick — whose yes brings its account when the mission does not
+   * hold it — "sort this resource" when it is in Unsorted;
    * `null` with its URL when the daily cap kept it from being raised.
    */
   readonly request_id?: string | null;
   /** Where a user of the account answers it; `null` when no request was raised. */
   readonly request_url?: string | null;
-  /** The name of the label the resource is in, when it is in one of the account's own labels. */
+  /**
+   * The name of the label the resource is in, when it is in one of the labels of an account of
+   * the mission; never for an account outside it.
+   */
   readonly label?: string;
 }
 

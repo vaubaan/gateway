@@ -54,11 +54,11 @@ The gateway answers with a code, the fields of that code and a hint for the agen
 - `approval-required`: the label asks first for this action. A validator approves, and the agent replays exactly the same call.
 - `budget-exhausted`: a limit of the label is reached for this mission. A validator gives more for the period or resets it; a limit for good is changed on the label.
 - `risk-not-accepted`: the label the call reached does not allow the action. The refusal raises a request to grant that action to the label; a user of the account sets its limit, period and ask, and the right reaches every mission that holds the label (the request lists them).
-- `resource-not-in-mission`: the resource is in a label the mission does not pick, or in Unsorted. The refusal raises a request to add that label, or to sort the resource; a yes to the first adds the label to the mission, as an edit would; a yes to the second writes a rule putting the resource in the label the user picks, which may still not be one the mission holds.
+- `resource-not-in-mission`: the resource is in a label the mission does not pick, or in Unsorted. The refusal raises a request to add that label, or to sort the resource; a yes to the first adds the label to the mission, as an edit would, and only a user of every account of the mission gives it; a yes to the second writes a rule putting the resource in the label the user picks, which may still not be one the mission holds.
 
 At most ten requests to sort a resource, add a label or grant an action per mission in 24 hours; past that, none is raised and the agent is told.
 
-- No account of a service the task needs: the agent tells you which service and why; a user of one of its accounts adds it to the mission.
+- A resource of an account the mission does not hold: the agent calls on it all the same. When one account of that service outside the mission holds it in a label, the refusal raises a request to add that label; a yes, by a user of that account who reaches the mission, brings the account into the mission with it, and whoever is not a user of it no longer reaches the mission. Otherwise the agent tells you which service and why.
 
 Every code, what the agent does and what you do: [refusals](/docs/reference/refusals). The kit's instructions give the agent the same list. Stopping a mission or revoking a key stops its calls at once; disconnecting an account stops the calls through it.
 

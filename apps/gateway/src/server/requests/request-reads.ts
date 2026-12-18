@@ -25,6 +25,7 @@ import {
 } from '../budget';
 import type { Subject } from '../authority';
 import { InvariantError } from '../store/errors';
+import { reaches } from '../store/reach';
 import { toIso } from '../store/clock';
 import type {
   AccountRecord,
@@ -197,7 +198,10 @@ export class RequestReads {
       await this.resourceName(request),
     );
     if (request.sort === 'add-label') {
-      return { outcome: 'ok', view: await this.labelView(request, mission, summary, now) };
+      return {
+        outcome: 'ok',
+        view: await this.labelView(user, request, mission, summary, now),
+      };
     }
     if (request.sort === 'grant-action' || request.sort === 'sort-resource') {
       return { outcome: 'ok', view: await this.sortingView(request, mission, summary, now) };
@@ -292,11 +296,21 @@ export class RequestReads {
   }
 
   /**
+   * Whether `user` reaches `mission` now (`reaches`: active, a user of each of its accounts):
+   * who may say yes to "add this label", which is an edit of the mission (spec §3.4).
+   */
+  async reachesMission(user: Subject, mission: MissionRecord): Promise<boolean> {
+    const record = await this.deps.store.users.getById(user.id);
+    return reaches(mission, record, new Set(await this.deps.bells.accountIdsOf(user)));
+  }
+
+  /**
    * The view of "add this label": the label, the reason the agent gave, the refused call in
    * clear while the request is open — its arguments sealed as an approval's are, opened only
    * here, for a user of the account.
    */
   private async labelView(
+    user: Subject,
     request: RequestRecord,
     mission: MissionRecord,
     summary: RequestSummary,
@@ -322,6 +336,8 @@ export class RequestReads {
       events: [],
       reason: request.reason,
       account: { id: request.accountId ?? '', name: account?.displayName ?? '' },
+      account_joins: !mission.accounts.some((a) => a.accountId === request.accountId),
+      can_grant: await this.reachesMission(user, mission),
       call: {
         tool,
         fingerprint: request.fingerprint ?? '',

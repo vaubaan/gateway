@@ -76,8 +76,25 @@ export function LabelBody({
         )}
       </CallBox>
       <p data-testid="label-note">{view.note}</p>
+      {view.account_joins && (
+        <p data-testid="label-account-joins">
+          {`The account “${view.account.name}” joins the mission with it: whoever is not a user of it no longer reaches the mission.`}
+        </p>
+      )}
       {view.request.state === 'open' && name && (
-        <YesOrNo requestId={view.request.id} yes={`Add “${name}” to the mission`} />
+        <>
+          {!view.can_grant && (
+            <p data-testid="label-cannot-grant">
+              Only a user of every account of the mission may add a label to it, and you are not a
+              user of all of them: you may refuse it.
+            </p>
+          )}
+          <YesOrNo
+            requestId={view.request.id}
+            yes={`Add “${name}” to the mission`}
+            yesDisabled={!view.can_grant}
+          />
+        </>
       )}
     </article>
   );
@@ -95,12 +112,21 @@ export function AgentSays({ reason }: { reason: string | null }) {
 }
 
 /** A user's two answers: the yes says what it does. */
-export function YesOrNo({ requestId, yes }: { requestId: string; yes: string }) {
+export function YesOrNo({
+  requestId,
+  yes,
+  yesDisabled = false,
+}: {
+  requestId: string;
+  yes: string;
+  /** The yes is shown but cannot be sent (the page says why). */
+  yesDisabled?: boolean;
+}) {
   return (
     <DecideBar>
       <form method="post" action={`/api/requests/${requestId}/decide`} data-testid="action-grant">
         <input type="hidden" name="resolution" value="grant" />
-        <Button type="submit" size="lg" variant="primary">
+        <Button type="submit" size="lg" variant="primary" disabled={yesDisabled}>
           {yes}
         </Button>
       </form>

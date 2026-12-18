@@ -62,6 +62,8 @@ export const APPROVAL_PROBLEM_CODES = [
   'edit-refused',
   /** "Grant this action": the limit, period or ask given cannot make a right. */
   'invalid-right',
+  /** "Add this label": the user answering does not reach the mission (a user of each of its accounts). */
+  'cannot-reach-mission',
   /** "Sort this resource": no label of the resource's type was picked. */
   'invalid-label',
   /** "Sort this resource": the resource left the account since. */

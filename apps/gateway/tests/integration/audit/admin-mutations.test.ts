@@ -1090,6 +1090,7 @@ const RULES: Readonly<Record<string, Rule>> = {
   'RequestReads.waiting': READ,
   'RequestReads.answered': READ,
   'RequestReads.view': READ,
+  'RequestReads.reachesMission': READ,
   'RequestReads.answerable': READ,
   'RequestReads.summaryOf': READ,
   'RequestService.decide': {

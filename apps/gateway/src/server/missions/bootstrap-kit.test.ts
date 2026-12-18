@@ -123,8 +123,9 @@ describe('buildBootstrapKit', () => {
     );
     expect(text).toContain('each restarts with its own period; the mission lasts until revoked');
     expect(text).toContain('the limits below are shared, they are not multiplied');
-    // An account the task needs and the mission lacks: the human is told, no tool asks for it.
+    // An account the mission lacks is asked for by calling on its resource; no tool asks for it.
     expect(text).toContain(ACCOUNT_REQUEST_LINE);
+    expect(ACCOUNT_REQUEST_LINE).toContain('calling on it');
     expect(ACCOUNT_REQUEST_LINE).toContain('tell the person');
     expect(ACCOUNT_REQUEST_LINE).not.toContain('vaubaan__request_account');
   });

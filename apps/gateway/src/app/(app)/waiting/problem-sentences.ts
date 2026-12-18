@@ -11,6 +11,8 @@ export const PROBLEM_SENTENCES: Readonly<Record<string, string>> = {
   'label-gone': 'The label was deleted since: there is nothing to add.',
   'edit-refused':
     'The mission cannot take this label now: its creator could not add it either (the account may need reconnecting, or the mission changed meanwhile). Nothing was changed.',
+  'cannot-reach-mission':
+    'Only a user of every account of the mission may add a label to it: you are not a user of all of them. You may refuse it; nothing was changed.',
   'no-expiry': 'The mission has no end date; there is nothing to extend.',
   'limit-reached':
     'This gateway already holds as many active missions as its ceiling allows: a new end would add one. End another mission first, or ask an administrator to raise the ceiling.',

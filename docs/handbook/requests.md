@@ -187,16 +187,39 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
   at the top, for a label of the resource's type; the label may still not be the mission's:
   the replay then raises `add-label`. A placement hold of that resource is released by the
   rule (`releasedByHand`); the placement asks themselves still open at first sight.
+- **A label of an account the mission does not hold** (spec §3.3 bis: asked for by calling on
+  its resource). `outsideAsk` in `label-ask.ts`, only when the call would be refused anyway:
+  the mission holds no account of the tool's service, or the stage passed with no resource and
+  the classifier refuses the call on the target account as the risk stage will (a call the
+  mission serves is never read against another account). It reads the accounts of **that
+  service** outside the mission (not revoked), never the instance's own resources; the
+  classifier is shown each account's live resources together with what the mission reaches,
+  so "the only resource" defaults never name one of them. Exactly one account must hold the
+  cited ref, in a user label (not Unsorted, not root): it raises `add-label` on that account
+  (its users answer, its lit bells ring). The refusal names neither that account (no
+  `account`: neither its name nor its id) nor the label (no `label`): it says the resource
+  belongs to an account the mission does not hold and carries the request's URL; the page of
+  the request names both to the person. Otherwise — another service, Unsorted there, two accounts holding it — nothing is raised
+  and the answer is the stages' own, byte for byte: the agent learns nothing of an account it
+  does not reach. Edges: `tests/integration/requests/outside-account.test.ts`.
+- **Who says yes to `add-label`**: a user of the label's account (`answerable`, as for any
+  request) who also **reaches the mission** (`RequestReads.reachesMission`, the store's
+  `reaches`: a user of each of its accounts). Anyone else of the account reads it and may
+  refuse; their yes is refused `cannot-reach-mission`, and the page shows the yes disabled
+  with one sentence (`LabelView.can_grant`). `account_joins` says the yes brings the account,
+  after which a user of the mission who is not a user of it no longer reaches the mission
+  (nothing written for that: reach is derived at every check).
 - A yes to a label request is never judged here: `decideLabelRequest` asks
-  `MissionService.judgeLabelGrant`, which runs the creator's own edit judgement (`judgeEdit`
-  under the creator's `issuanceContext`) on the mission plus that label. The store then writes
+  `MissionService.judgeLabelGrant`, which runs the edit judgement (`judgeEdit` under the
+  answering user's `issuanceContext`) on the mission plus that label (and its account). The store then writes
   it with the edit's own `writeAccounts`, inside the decide transaction, only while the
   mission's revision is the judged one, and stamps the version `permission-request`, authored
   by the user who answered. Audit act `label-request-granted`. The edges are
   `tests/integration/requests/label-request.test.ts`.
-- **No request for one more account.** The agent tells the human which service and why
-  (`ACCOUNT_REQUEST_LINE` in the kit); a user of one of its accounts adds it with an edit.
-  The audit act `account-request-granted` stays readable as history.
+- **No request for an account as such.** An account comes with a label of it, asked for by
+  calling on its resource (above); with no such request, the agent tells the human which
+  service and why (`ACCOUNT_REQUEST_LINE` in the kit). The audit act
+  `account-request-granted` stays readable as history.
 - An approval request has two answers: approve this call, or refuse. No answer opens a
   gate: the gate is the label's (ADR
   [each-label-carries-its-rights-a-mission-picks-labels](../decisions/each-label-carries-its-rights-a-mission-picks-labels.md)),

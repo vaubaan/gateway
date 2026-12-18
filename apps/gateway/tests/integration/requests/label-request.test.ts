@@ -15,7 +15,9 @@
  *               refused call then passes;
  *   5. no       a refusal changes nothing in the mission;
  *   6. who      only the account's users answer: an owner narrowed out, and the creator
- *               when not a user of the account, are refused.
+ *               when not a user of the account, are refused; a yes also needs a user who
+ *               reaches the mission (`outside-account.test.ts`, with a label of an account the
+ *               mission does not hold).
  *
  * The Depot rig: Ada's account, sorted here into `staging` (app-staging), `prod` (app-prod)
  * and `scratch` (scratch), each accepting reads. The mission picks `staging`.
@@ -237,6 +239,8 @@ describe('one more label: a user of the account adds the label a refused resourc
     await rig.root.store.accounts.syncDiscoveredResources(second.id, [
       { ref: 'beta', displayName: 'beta', serviceLabel: 'staging' },
     ]);
+    // Bob answers: a yes is an edit of the mission, given only by a user who reaches it.
+    await rig.root.store.accountUsers.add(second.id, bob.id);
     const other = sortAccount(rig.root.store, second.id, {
       labels: { beta: { when: ['identifier beta'], rights: reads } },
     });

@@ -1,10 +1,13 @@
 /**
  * Test helper for the requests a refusal raises on the Depot rig (spec §3.3 bis–3.6): the
  * execution instance with a fake messaging fetch (what the lit bells ring reaches a generic
- * address per user), a second user of the account, and missions picking labels by name.
+ * address per user), a second user of the account, missions picking labels by name, and more
+ * accounts of a service (the Depot's, or another plugin's).
  */
 import type { RpcBody } from '../execution/testing';
 import {
+  DEPOT,
+  depotSecret,
   executionInstance,
   type ExecutionInstance,
   type ExecutionInstanceOptions,
@@ -15,7 +18,9 @@ import {
   fakeResolver,
   type FakeMessagingFetch,
 } from '../notifications/testing';
-import type { UserRecord } from '../../../src/server/store/types';
+import { serializeSecret } from '../../../src/server/accounts';
+import { unsortedLevelsOf } from '../../../src/server/accounts/label-placement';
+import type { AccountRecord, UserRecord } from '../../../src/server/store/types';
 
 export interface RequestRig {
   readonly rig: ExecutionInstance;
@@ -29,6 +34,18 @@ export interface RequestRig {
   issued(labels: readonly string[], by?: UserRecord, name?: string): Promise<IssuedMission>;
   /** A generic address of `user`, at `https://hooks.example.com/<name>`. */
   addressOf(user: UserRecord, name: string): Promise<void>;
+  /** A user of the instance, by name (created once). */
+  user(name: string): Promise<UserRecord>;
+  /**
+   * Another account of `service` (default the Depot's) of `users`, the first creating it, with
+   * its Unsorted labels and these resources discovered.
+   */
+  account(input: {
+    readonly name: string;
+    readonly users: readonly UserRecord[];
+    readonly refs: readonly string[];
+    readonly service?: string;
+  }): Promise<AccountRecord>;
 }
 
 export async function requestRig(options: ExecutionInstanceOptions = {}): Promise<RequestRig> {
@@ -59,6 +76,28 @@ export async function requestRig(options: ExecutionInstanceOptions = {}): Promis
       });
       if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
       return { mission: result.mission, token: result.token.secret, prefix: result.token.prefix };
+    },
+    user,
+    async account({ name, users, refs, service = DEPOT }) {
+      const [first, ...others] = users;
+      if (first === undefined) throw new Error('an account has a user');
+      const store = rig.root.store;
+      const account = await store.accounts.create({
+        service,
+        firstUserId: first.id,
+        displayName: name,
+        credential: serializeSecret(depotSecret()),
+      });
+      for (const other of others) await store.accountUsers.add(account.id, other.id);
+      store.accountSorting.ensureUnsortedLabels(
+        account.id,
+        unsortedLevelsOf(rig.root.registry.get(service)?.plugin.paths),
+      );
+      await store.accounts.syncDiscoveredResources(
+        account.id,
+        refs.map((ref) => ({ ref, displayName: ref, serviceLabel: null })),
+      );
+      return account;
     },
     async addressOf(who, name) {
       const added = await rig.root.notifications.addresses.add(who, {

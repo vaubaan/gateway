@@ -151,7 +151,7 @@ const NEVER_WORK_AROUND =
 
 /** What the agent does when its task needs an account the mission does not hold (spec §3.3 bis). */
 export const ACCOUNT_REQUEST_LINE =
-  'No account of a service your task needs: tell the person which service and why; a user of one of its accounts may add it to the mission. Do not look for another way in.';
+  'A resource of an account the mission does not hold is asked for by calling on it: a refusal with a `request_url` asks to add its label, and its account with it. No such URL: tell the person which service and why. Do not look for another way in.';
 
 /**
  * What the agent does on each structured refusal (spec §4.1). Keyed by the

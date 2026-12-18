@@ -314,6 +314,14 @@ export interface LabelView {
   readonly reason: string | null;
   /** The account the label is of. */
   readonly account: { readonly id: string; readonly name: string };
+  /** The label's account is not in the mission yet: a yes brings it, and who reaches changes. */
+  readonly account_joins: boolean;
+  /**
+   * The reader may say yes: they reach the mission (a user of each of its accounts) besides
+   * being a user of the label's account. Any user of that account reads the request and may
+   * refuse it.
+   */
+  readonly can_grant: boolean;
   readonly call: RefusedCallView;
   /** What a yes does (spec §3.4). */
   readonly note: string;

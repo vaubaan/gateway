@@ -3,7 +3,10 @@
  * account adds it to the mission, or refuses. A yes is judged as that user's own edit
  * adding that label would be (`judgeLabelGrant`: the edit path's `judgeEdit`, under the
  * user's authority: a user adds only labels of accounts they are a user of), no more and
- * no less; it is written by the edit's own writer, with a version that user authored
+ * no less, and only from a user who reaches the mission (a user of each of its accounts:
+ * `cannot-reach-mission` otherwise; any user of the label's account may still refuse). A yes
+ * to a label of an account the mission does not hold brings that account too. It is written by
+ * the edit's own writer, with a version that user authored
  * (`permission-request`) and an audit entry. A refusal changes nothing in the mission. Either way the agent's call runs only when it is sent again.
  */
 import type { Subject } from '../authority';
@@ -47,6 +50,17 @@ export async function decideLabelRequest(
   }
 
   const { labelGrants } = deps;
+  if (decision.resolution === 'grant' && !(await reads.reachesMission(user, mission))) {
+    return {
+      ok: false,
+      reason: 'invalid',
+      problem: {
+        code: 'cannot-reach-mission',
+        message:
+          'Only a user of every account of the mission may add a label to it; you may refuse.',
+      },
+    };
+  }
   const grant =
     decision.resolution === 'grant'
       ? await labelGrants.judgeLabelGrant(user, mission.id, asked.accountId, asked.labelId)

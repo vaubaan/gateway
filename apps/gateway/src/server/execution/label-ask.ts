@@ -7,6 +7,14 @@
  *   in another label     a label of the account the mission does not hold: an "add this label"
  *                        request; a yes adds the label to the mission.
  *
+ * A resource of an account the mission does not hold is asked for the same way, by calling on
+ * it (`outsideAsk`): when the mission's accounts know nothing the call names and the call would
+ * be refused anyway, the accounts of the tool's own service outside the mission are read; when
+ * exactly one of them holds the cited resource, in one of its users' labels, "add this label" is
+ * raised for that label, whose yes brings the account with it. Otherwise nothing is raised and
+ * the answer is the one the call got before, word for word: the agent learns nothing of an
+ * account it does not reach.
+ *
  * Either goes to the users of that account, and the refusal carries its URL. An open one for
  * the same resource (sort) or label (add) is reused; past the daily cap none is raised and the
  * refusal says so.
@@ -22,6 +30,8 @@ import {
   requestCappedSentence,
   requestRaisedSentence,
   unsortedSentence,
+  type CallRequest,
+  type MissionContext,
   type Refusal,
   type ResourceNotInMissionRefusal,
   type ResourceResolution,
@@ -31,6 +41,7 @@ import {
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import { resourcesByLabel } from '../accounts/label-placement';
+import { accountPublicFields } from '../accounts/mapping';
 import { isSelfResource, type InstanceConfig, type SelfResource } from '../config';
 import { NO_NOTIFICATIONS, type NotificationEvents } from '../notifications/events';
 import { requestUrl } from '../requests/url';
@@ -38,13 +49,15 @@ import type { Store } from '../store';
 import type { Clock } from '../store/clock';
 import { DAILY_CAP, type RaisedRequest } from '../store/repositories/request-raise';
 import type { CreateRequestInput } from '../store/repositories/requests';
-import type { RequestSort } from '../store/types';
+import type { AccountRecord, AccountResourceRecord, RequestSort } from '../store/types';
+import { missionResourceOf } from './mission-context';
+import { citedRefs, classifyAccountOf, classifySafely, doorMismatch } from './resource-stage';
 
 export interface LabelAskDeps {
   readonly store: Pick<Store, 'accounts' | 'accountSorting' | 'requests'>;
   readonly selfResources: readonly Pick<SelfResource, 'service' | 'ref'>[];
-  /** The plugins: where a service reads its resources' rule fields. */
-  readonly registry: Pick<PluginRegistry, 'get'>;
+  /** The plugins: where a service reads its resources' rule fields, which reads a call. */
+  readonly registry: Pick<PluginRegistry, 'get' | 'serviceForTool'>;
   /** Where a request's URL points, and how long a request stays open. */
   readonly config: Pick<InstanceConfig, 'publicUrl' | 'requests'>;
   readonly clock: Clock;
@@ -58,9 +71,12 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
   return {
     async resolve(ctx, call) {
       const resolution = await stage.resolve(ctx, call);
-      if (resolution.ok || !('refusal' in resolution)) return resolution;
+      if (resolution.ok || !('refusal' in resolution)) {
+        return (await outsideAsk(deps, ctx, call, resolution)) ?? resolution;
+      }
       const { refusal } = resolution;
       if (refusal.code !== 'resource-not-in-mission') return resolution;
+      if (refusal.account === undefined) return resolution;
       const account = await deps.store.accounts.getById(refusal.account.id);
       if (!account) return resolution;
       const cited = refusal.cited_ref;
@@ -88,34 +104,11 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
       const holderId = [...placed].find(([, resources]) =>
         resources.some((r) => r.id === known.id),
       )?.[0];
-      const raise = async (
+      const raise = (
         sort: RequestSort,
         input: Pick<CreateRequestInput, 'labelId' | 'arguments'>,
-      ): Promise<RaisedRequest> => {
-        const now = deps.clock.now();
-        const raised = await deps.store.requests.raise({
-          missionId: ctx.mission.id,
-          sort,
-          accountId: account.id,
-          resourceId: known.id,
-          tool: call.tool,
-          fingerprint: fingerprintArguments(call.args),
-          ...input,
-          expiresAt: new Date(
-            now.getTime() + deps.config.requests.expirySeconds * 1000,
-          ).toISOString(),
-        });
-        // After the request is written; the users its bells ring hear of a new one only.
-        if (raised.status === 'raised' && raised.opened) {
-          (deps.notifications ?? NO_NOTIFICATIONS).requestOpened({
-            requestId: raised.record.id,
-            missionId: ctx.mission.id,
-            request: sort,
-            tool: call.tool,
-          });
-        }
-        return raised;
-      };
+      ): Promise<RaisedRequest> =>
+        raiseFor(deps, ctx, call, { sort, accountId: account.id, resourceId: known.id, ...input });
 
       if (holderId !== undefined && sorting.unsorted.some((u) => u.id === holderId)) {
         // In Unsorted: "sort this resource".
@@ -145,24 +138,174 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
       // In a label the mission does not hold: "add this label".
       const where = `Resource '${cited}' is in the label "${label.name}" of account '${name}', which this mission does not hold.`;
       const raised = await raise('add-label', { labelId: label.id, arguments: call.args });
-      if (raised.status === 'capped') return asked(refusal, where, null, label.name);
-      const url = requestUrl(deps.config.publicUrl, raised.record.id);
-      return asked(
-        refusal,
-        where,
-        {
-          id: raised.record.id,
-          url,
-          sentence: requestRaisedSentence({
-            asked: 'A request to add that label',
-            yes: 'a user of the account may add the label to the mission',
-            url,
-          }),
-        },
-        label.name,
-      );
+      return labelAsked(deps, refusal, where, raised, label.name, ADD_LABEL_YES);
     },
   };
+}
+
+/** Who may say yes to "add this label" (spec §3.4), as the refusal tells the agent. */
+const ADD_LABEL_YES =
+  'a user of the account who reaches the mission may add the label to the mission';
+const ADD_ACCOUNT_LABEL_YES =
+  'a user of the account holding it who reaches the mission may add that label to the mission, and the account with it';
+
+/** One request of the refused call, through the one raise path; rings when it was opened. */
+async function raiseFor(
+  deps: LabelAskDeps,
+  ctx: MissionContext,
+  call: CallRequest,
+  input: Pick<CreateRequestInput, 'sort' | 'accountId' | 'resourceId' | 'labelId' | 'arguments'>,
+): Promise<RaisedRequest> {
+  const now = deps.clock.now();
+  const raised = await deps.store.requests.raise({
+    missionId: ctx.mission.id,
+    tool: call.tool,
+    fingerprint: fingerprintArguments(call.args),
+    ...input,
+    expiresAt: new Date(now.getTime() + deps.config.requests.expirySeconds * 1000).toISOString(),
+  });
+  // After the request is written; the users its bells ring hear of a new one only.
+  if (raised.status === 'raised' && raised.opened) {
+    (deps.notifications ?? NO_NOTIFICATIONS).requestOpened({
+      requestId: raised.record.id,
+      missionId: ctx.mission.id,
+      request: input.sort,
+      tool: call.tool,
+    });
+  }
+  return raised;
+}
+
+/** The refusal of a call that raised "add this label" (or that the cap kept from it). */
+function labelAsked(
+  deps: Pick<LabelAskDeps, 'config'>,
+  refusal: ResourceNotInMissionRefusal,
+  where: string,
+  raised: RaisedRequest,
+  /** The label's name, for a label of an account of the mission; never for one outside it. */
+  label: string | undefined,
+  yes: string,
+): Refused {
+  if (raised.status === 'capped') return asked(refusal, where, null, label);
+  const url = requestUrl(deps.config.publicUrl, raised.record.id);
+  return asked(
+    refusal,
+    where,
+    {
+      id: raised.record.id,
+      url,
+      sentence: requestRaisedSentence({
+        asked:
+          label === undefined
+            ? 'A request to add the label it is in'
+            : 'A request to add that label',
+        yes,
+        url,
+      }),
+    },
+    label,
+  );
+}
+
+/**
+ * "Add this label" for a label of an account the mission does not hold (spec §3.3 bis: asked
+ * for by calling on its resource), or `null` when nothing is raised and the answer stays the
+ * one the stages gave. Only when the call would be refused anyway: the mission holds no account
+ * of the tool's service, or the stage found none of its resources and the classifier refuses
+ * the call on the target account as the risk stage will. Only the accounts of that service
+ * outside the mission, never the instance's own resources; exactly one of them must hold the
+ * cited resource, in a label of its users (never Unsorted nor root).
+ */
+async function outsideAsk(
+  deps: LabelAskDeps,
+  ctx: MissionContext,
+  call: CallRequest,
+  resolution: ResourceResolution,
+): Promise<Refused | null> {
+  const plugin = deps.registry.serviceForTool(call.tool)?.plugin;
+  if (plugin === undefined || doorMismatch(plugin, call) !== null) return null;
+  const held = ctx.accounts.filter((a) => a.service === plugin.id);
+  if (resolution.ok) {
+    const target = resolution.target;
+    if (target.resource !== null) return null;
+    const mine = ctx.resources.filter((r) => r.account_id === target.account.id);
+    if ('slices' in classifySafely(plugin, call, mine, target.account)) return null;
+  } else if ('refusal' in resolution || held.length > 0) {
+    return null;
+  }
+  const inMission = new Set(ctx.accounts.map((a) => a.id));
+  const reached = ctx.resources.filter((r) => r.service === plugin.id);
+  const outside = (await deps.store.accounts.list({ service: plugin.id }))
+    .filter((a) => a.status !== 'revoked' && !inMission.has(a.id))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const holders: {
+    account: AccountRecord;
+    discovered: AccountResourceRecord[];
+    known: AccountResourceRecord;
+  }[] = [];
+  for (const account of outside) {
+    const isSelf = (ref: string) => isSelfResource(deps.selfResources, account.service, ref);
+    const discovered = await deps.store.accounts.listResources(account.id);
+    const live = discovered.filter((r) => r.staleSince === null && !isSelf(r.ref));
+    if (live.length === 0) continue;
+    const own = live.map((r) => missionResourceOf(account, r));
+    // Shown with what the mission reaches: a classifier defaulting to "the only resource" is
+    // never read as naming one of this account's when the call names none.
+    let outcome;
+    try {
+      outcome = plugin.classify(
+        call.tool,
+        call.args,
+        [...reached, ...own],
+        classifyAccountOf({
+          public_fields: accountPublicFields(account),
+          settings: account.settings,
+        }),
+      );
+    } catch {
+      // expected: a classifier that throws reads nothing here; the stages already answered
+      continue;
+    }
+    if (!('slices' in outcome)) continue;
+    const [ref] = citedRefs(outcome.slices, new Set(own.map((r) => r.ref)));
+    const known = live.find((r) => r.ref === ref);
+    if (known !== undefined) holders.push({ account, discovered, known });
+  }
+  const [holder] = holders;
+  if (holder === undefined || holders.length > 1) return null;
+  const { account, discovered, known } = holder;
+  const sorting = deps.store.accountSorting.sortingOf(account.id);
+  const placed = resourcesByLabel(
+    deps.registry.get(account.service)?.plugin.paths ?? null,
+    sorting,
+    discovered,
+    (r) => isSelfResource(deps.selfResources, account.service, r.ref),
+  );
+  const holderId = [...placed].find(([, rs]) => rs.some((r) => r.id === known.id))?.[0];
+  const label = sorting.labels.find((l) => l.builtin === null && l.id === holderId);
+  if (!label) return null;
+  const raised = await raiseFor(deps, ctx, call, {
+    sort: 'add-label',
+    accountId: account.id,
+    resourceId: known.id,
+    labelId: label.id,
+    arguments: call.args,
+  });
+  // Nothing of the account outside the mission reaches the agent: neither its name nor its id,
+  // nor the label's name — the request's page names them to the person (spec §3.3 bis: the
+  // refusal carries the request's URL).
+  const where = `Resource '${known.ref}' belongs to an account this mission does not hold.`;
+  const refusal: ResourceNotInMissionRefusal = {
+    code: 'resource-not-in-mission',
+    cited_ref: known.ref,
+    allowed_resources: reached.map((r) => ({
+      ref: r.ref,
+      labels: r.labels ?? [],
+      display_name: r.displayName,
+    })),
+    hint: `${where} ${REACHER_MAY_ADD}`,
+  };
+  return labelAsked(deps, refusal, where, raised, undefined, ADD_ACCOUNT_LABEL_YES);
 }
 
 /**

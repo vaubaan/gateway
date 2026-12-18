@@ -107,7 +107,7 @@ export function classifyAccountOf(
   };
 }
 
-function classifySafely(
+export function classifySafely(
   plugin: ServicePlugin,
   call: CallRequest,
   resources: readonly MissionResource[],
