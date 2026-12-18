@@ -13,7 +13,7 @@
  * does not declare, exported without `definePlugin`, which now refuses it. It is set active
  * in the store as an earlier release left it: this release refuses to activate it.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -109,6 +109,10 @@ function buildFiles(
       ),
     ],
     ['risk-catalog.yaml', readFileSync(catalog)],
+    // An SDK 6 plugin reads its actions beside its module too, as `vaubaan-plugin build` ships them.
+    ...(existsSync(join(dirname(catalog), 'actions.yaml'))
+      ? [['actions.yaml', readFileSync(join(dirname(catalog), 'actions.yaml'))] as const]
+      : []),
   ]);
 }
 

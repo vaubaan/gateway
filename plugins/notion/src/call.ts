@@ -24,7 +24,14 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { notionId } from './ids.ts';
-import { PRIVATE_REF, SERVICE_ID, SPACE_ARGUMENT, TOOL, UPSTREAM_TOOL } from './identity.ts';
+import {
+  PRIVATE_REF,
+  SERVICE_ID,
+  SPACE_ARGUMENT,
+  TOOL,
+  UPSTREAM_TOOL,
+  WORKSPACE_TYPE,
+} from './identity.ts';
 import { dataSourceId, idOrUrl } from './place.ts';
 import {
   EXTRA,
@@ -122,9 +129,9 @@ export function undeclaredArgument(tool: string, args: Args): string | null {
 
 export const NO_NOTION_SPACE = 'no Notion space in this mission';
 
-/** The mission's Notion spaces, in mission order. */
+/** The mission's Notion spaces, in mission order: never the workspace, the root (SDK 6). */
 export function spacesOf(resources: readonly Resource[]): Resource[] {
-  return resources.filter((r) => r.service === SERVICE_ID);
+  return resources.filter((r) => r.service === SERVICE_ID && r.type !== WORKSPACE_TYPE);
 }
 
 /** A space ref : `private`, or a teamspace id in canonical form ; `null` otherwise. */

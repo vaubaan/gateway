@@ -7,7 +7,7 @@
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { PRIVATE_REF, SERVICE_ID, TOOL } from './identity.ts';
+import { PRIVATE_REF, SERVICE_ID, SPACE_TYPE, TOOL, WORKSPACE_TYPE } from './identity.ts';
 
 const id = (digit: string) =>
   `${digit.repeat(8)}-${digit.repeat(4)}-4${digit.repeat(3)}-8${digit.repeat(3)}-${digit.repeat(12)}`;
@@ -21,24 +21,37 @@ export const DB = id('5');
 export const DS = id('6');
 export const DISCUSSION = id('7');
 export const COMMENT = id('8');
+export const WORKSPACE = id('9');
+
+/** The workspace, the root discovery lists (SDK 6). */
+export const EXAMPLE_WORKSPACE: Resource = {
+  service: SERVICE_ID,
+  ref: WORKSPACE,
+  type: WORKSPACE_TYPE,
+  displayName: 'Acme',
+};
 
 /** The teamspace the samples run on unless they name others. */
 export const EXAMPLE_TEAMSPACE: Resource = {
   service: SERVICE_ID,
   ref: TEAMSPACE,
+  type: SPACE_TYPE,
+  parent: WORKSPACE,
   displayName: 'Engineering',
   metadata: { kind: 'teamspace', role: 'member' },
 };
 export const EXAMPLE_PRIVATE: Resource = {
   service: SERVICE_ID,
   ref: PRIVATE_REF,
+  type: SPACE_TYPE,
+  parent: WORKSPACE,
   displayName: 'Private',
   metadata: { kind: 'private' },
 };
-const both = [EXAMPLE_TEAMSPACE, EXAMPLE_PRIVATE];
+const both = [EXAMPLE_WORKSPACE, EXAMPLE_TEAMSPACE, EXAMPLE_PRIVATE];
 const source = `collection://${DS}`;
 
-export const notionExamples: ToolSamples = samplesOn([EXAMPLE_TEAMSPACE], {
+export const notionExamples: ToolSamples = samplesOn([EXAMPLE_WORKSPACE, EXAMPLE_TEAMSPACE], {
   [TOOL.listSpaces]: [{ args: {} }, { args: {}, resources: both }],
   [TOOL.search]: [
     { args: { query: 'roadmap' } },

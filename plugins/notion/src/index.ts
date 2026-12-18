@@ -8,17 +8,24 @@
  * Handbook : docs/handbook/services/notion.md ; guide : plugins/notion/README.md.
  *
  * Credential : `oauth2` against Notion's MCP authorization server, with a
- * client the gateway registers itself. Discovery yields one resource per
- * teamspace the person joined, and `private`. The YAML catalog is loaded
- * here, once, at import.
+ * client the gateway registers itself. Discovery yields the workspace (the
+ * root, SDK 6), one resource per teamspace the person joined, and `private`.
+ * The YAML catalog is loaded here, once, at import.
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyNotion } from './classify.ts';
 import { notionCredential } from './credential.ts';
 import { notionDataModel } from './data-model.ts';
+import { notionToolActions, partsOfNotion } from './parts.ts';
 import { notionPaths } from './paths.ts';
+import { notionResourceTypes } from './resource-types.ts';
 import { discoverNotionResources } from './discovery.ts';
 import { executeNotion } from './execute.ts';
 import { notionExamples } from './examples.ts';
@@ -29,6 +36,12 @@ import { notionToolTitles, notionTools } from './tools.ts';
 // A filesystem path next to this module (docs/handbook/plugin-sdk.md).
 export const notionCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const notionActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  notionResourceTypes,
+);
+
 export const notionPlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'Notion',
@@ -36,7 +49,7 @@ export const notionPlugin = definePlugin({
   iconColor: NOTION_ICON_COLOR,
   // A teamspace, or the person's Private space : the `space` entity.
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '1.0.0',
+  version: '2.0.0',
   description:
     "Notion through Notion's own MCP server, as the person who signs in: search, read and edit pages, databases and comments — one resource per teamspace, and one for the private pages.",
   summary:
@@ -53,6 +66,10 @@ export const notionPlugin = definePlugin({
   catalog: notionCatalog.catalog,
   credential: notionCredential,
   classify: classifyNotion,
+  resourceTypes: notionResourceTypes,
+  actions: notionActions,
+  toolActions: notionToolActions,
+  parts: partsOfNotion,
   // No service label on its paths : no env-scoped risk.
   execute: executeNotion,
   discoverResources: discoverNotionResources,
@@ -70,7 +87,13 @@ export {
   notionTools,
 };
 export { notionCredential } from './credential.ts';
-export { PRIVATE_NAME, PRIVATE_RESOURCE, joinedTeamspaces } from './discovery.ts';
+export {
+  PRIVATE_NAME,
+  WORKSPACE_DISPLAY_NAME,
+  joinedTeamspaces,
+  privateResource,
+  workspaceOf,
+} from './discovery.ts';
 export { notionId } from './ids.ts';
 export {
   EXCLUDED_TOOLS,
@@ -85,3 +108,5 @@ export {
   UPSTREAM_TOOL,
 } from './identity.ts';
 export { idOfUrl, placeIn, readFetched } from './place.ts';
+export { ACTION, notionToolActions, partsOfNotion } from './parts.ts';
+export { notionResourceTypes } from './resource-types.ts';

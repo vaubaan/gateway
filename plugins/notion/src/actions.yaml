@@ -1,0 +1,172 @@
+# Actions of the `notion` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+service: notion
+
+actions:
+  - id: notion.read-spaces
+    type: workspace
+    label: List the spaces of the mission
+    reason: >-
+      Id and name of each teamspace and private space of the mission. Answered by the
+      gateway from what it discovered: no space outside the mission is named, and nothing
+      is read at Notion.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 8, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: notion.read-docs
+    type: workspace
+    label: "Read Notion's MCP documentation"
+    reason: >-
+      The documentation Notion's MCP server serves (`notion://docs/<name>`), such as its
+      Markdown dialect. Notion's own text: nothing of the workspace.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: notion.read-content
+    type: space
+    label: Read pages, search them and read database descriptions
+    reason: >-
+      Page titles, properties and content of the mission's teamspaces or private pages,
+      search results within them, and the description of their databases. Content written
+      by people, which can carry instructions aimed at the agent. Which teamspace a page
+      is in comes from Notion's search, not a proof: a page just moved out may still be
+      read for a while.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 400, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: notion.query-databases
+    type: space
+    label: Query database entries in bulk
+    reason: >-
+      One query returns many entries with all their properties — a CRM, a hiring pipeline
+      or a task list in a few calls. Kept apart from reading one page so a mission can
+      read documents without exporting tables.
+    facts: { reversibility: reversible, blast: bulk, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 30, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: notion.read-comments
+    type: space
+    label: Read comments and discussions
+    reason: >-
+      Open discussions on pages, with the names of who wrote them. Often more candid than
+      the page itself.
+    facts: { reversibility: reversible, blast: single, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: notion.page-create
+    type: space
+    label: Create or duplicate a page
+    reason: >-
+      Adds a page, with its content, at the top of a teamspace or of the private pages,
+      under a page, or as a copy beside a page. Visible to everyone who can see where it
+      goes, under the person's name; removed by moving it to the trash. A mention in its
+      content may notify the person it names.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 30, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: notion.page-update
+    type: space
+    label: "Change a page's content or properties"
+    reason: >-
+      Rewrites what a page says, its title or its properties — a database entry's status,
+      owner or date too. The previous text is kept only in Notion's page history, whose
+      length depends on the plan. A mention in the new text may notify the person it
+      names.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 40, period_seconds: 86400 }
+    rate_ceiling: { calls: 15, window_seconds: 60 }
+
+  - id: notion.page-move
+    type: space
+    label: Move a page
+    reason: >-
+      Puts a page, and everything under it, under another parent of the mission — possibly
+      another teamspace. Who can open it changes with its new place: people gain or lose
+      access.
+    facts: { reversibility: reversible, blast: bulk, data: data, cost: free, visibility: team }
+    default_limit: { limit: 5, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: notion.page-trash
+    type: space
+    label: Move a page to the trash
+    reason: >-
+      The page and everything under it — sub-pages, inline databases — disappear for
+      everyone. It can be restored from Notion's trash for a while. Database entries are
+      pages too.
+    facts: { reversibility: costly, blast: bulk, data: data, cost: free, visibility: team }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: notion.page-restore
+    type: space
+    label: Bring a page back from the trash
+    reason: >-
+      A page someone moved to the trash — out of date, wrong or confidential — reappears
+      with everything under it for everyone who can see where it was. It can be moved to
+      the trash again, but whoever saw it in between has seen it.
+    facts: { reversibility: reversible, blast: bulk, data: data, cost: free, visibility: team }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: notion.database-create
+    type: space
+    label: Create a database
+    reason: >-
+      Adds a database, with its columns, under a page or at the top of the space.
+      Additive; removed by moving its page to the trash.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: notion.database-update
+    type: space
+    label: "Change a database's columns"
+    reason: >-
+      Renames, adds, changes or removes the columns of a database. A removed column takes
+      its values in every entry with it; views and automations that use it break.
+    facts: { reversibility: costly, blast: bulk, data: data, cost: free, visibility: team }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: notion.entry-create
+    type: space
+    label: Add an entry to a database
+    reason: >-
+      Creates a row in a database: a task, a contact, a ticket. Can start the database's
+      automations, which run on their own.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 30, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: notion.comment-create
+    type: space
+    label: Add a comment
+    reason: >-
+      Opens a discussion on a page, or replies to an open one, under the person's name.
+      Notifies the people it mentions.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 25, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: notion.comment-edit
+    type: space
+    label: Edit, delete or resolve a comment
+    reason: >-
+      Changes what a comment says, deletes it, or marks a discussion resolved or open
+      again. Another person's comment too, where Notion lets the person do it.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
