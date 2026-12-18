@@ -89,7 +89,6 @@ export { classifyGithub, githubCredential, githubDataModel, githubPaths, githubT
 export {
   ACTION,
   BRANCH_TYPE,
-  FORMER_RISKS,
   githubToolActions,
   gitPartsOf,
   partsOfCall,

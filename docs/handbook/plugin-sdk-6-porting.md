@@ -1,0 +1,133 @@
+---
+title: Porting a plugin to SDK 6
+tracks:
+  - packages/plugin-sdk/src/resource-types.ts
+  - packages/plugin-sdk/src/actions.ts
+  - packages/plugin-sdk/src/parts.ts
+  - packages/plugin-sdk/src/demo.ts
+  - packages/plugin-sdk/src/sdk6-declaration.ts
+  - packages/plugin-sdk/src/port-actions.ts
+  - packages/plugin-sdk/src/testing/use-cases.ts
+  - packages/plugin-sdk/src/testing/parts-coverage.ts
+  - packages/plugin-cli/src/port-actions.ts
+  - plugins/github/src/
+  - plugins/ssh/src/
+  - plugins/vaubaan/src/
+  - plugins/_template/src/
+  - packages/plugin-sdk/src/testing/porting-table.ts
+  - plugins/github/porting/
+last_reviewed: 2026-12-18
+---
+
+# Porting a plugin to SDK 6
+
+How to move a 5.x plugin to the SDK 6 contract (ADR
+[plugin-sdk-6-declares-resource-types-actions-and-parts](../decisions/plugin-sdk-6-declares-resource-types-actions-and-parts.md)).
+The contract is in the ADR and in the types of `packages/plugin-sdk/src/{resource-types,actions,parts,demo}.ts`;
+this page holds the order of the work, the choices that are not mechanical, and the traps.
+
+Four plugins are the worked examples, smallest first: `plugins/_template` (an account holding
+workspaces, one rule field, two default rules), `plugins/vaubaan` (everything on the root, one
+host action), `plugins/ssh` (a root with no action, every part on the host), `plugins/github`
+(the reference: a repository holding its branches, creations, a rule field read at discovery).
+
+## Order of the work
+
+1. **The tree** — `src/resource-types.ts`. One root, the account itself; its id is free
+   (`repository`, `login`, `account`), the host finds it with `rootTypeOf`. One type per thing
+   a person would sort by hand. An old `level` usually becomes a type; an old qualifying label
+   (`qualified_by`, an environment) becomes a **rule field** of the type, never a type of its
+   own unless the service names it as a thing.
+2. **The actions** — from the plugin folder:
+   `npx vaubaan-plugin port-actions --levels root=<root type>,<level>=<type>,…`. It writes
+   `src/actions.yaml` with the same ids and prints one `to settle:` line per thing it would not
+   guess. Settle each by hand; then review every default limit against the use cases (step 5).
+3. **The parts** — `src/parts.ts`: `parts(tool, args, resources, account?)` and `toolActions`.
+   Read the arguments with the plugin's existing reader (the one `execute` sends from), never a
+   second parser. Wire both into `definePlugin` beside the 5.x members, plus `hostActions` for
+   an action no tool carries.
+4. **The samples** — `src/examples.ts` stays the samples' home. `definePlugin` splits every sample
+   that is not `expectDenied` and fails on a part outside the declaration;
+   `assertPartsCoverage` fails until every action of every tool is reached by a sample of that tool.
+5. **Demo data and use cases** — `src/demo.ts`, default export `definePluginDemo({...})`.
+   Invented names (no real person, company or customer data), the service's words, a busy day an
+   agent really has. `assertUseCases(plugin, demo)` replays them and returns the volumes per action.
+6. **The test** — `tests/unit/sdk6.test.ts`: coverage, use cases under the default limits, the
+   porting table (`assertPortingTable`, see _Rights of merged ids_), and the
+   few splits a reviewer will ask about (see `plugins/github/tests/unit/sdk6.test.ts`).
+7. **Discovery** — give each resource its `type`, `parent` and the `fields` the rules read.
+
+Then `PENDING_SDK6` loses the plugin's id (the host switch adds that list), and its 5.x members
+go when 5.x is removed.
+
+## Choices that are not mechanical
+
+- **One action, whatever the name.** A 5.x risk that told resources apart by name patterns
+  (`feature-branch-write` vs `merge-protected`) merges into one action; the default rules sort
+  the names into labels instead. The merge goes in the porting table.
+- **A creation lives on the parent.** A call that makes a resource has its part on the parent
+  (`branch-create` on the repository) and returns `creates: { type, parent, name }`, read from the
+  same arguments.
+- **No catch-all.** The fallback risk is dropped. A call the plugin cannot split returns
+  `{ declined }`; a call it reads but splits into nothing makes the host answer `call-declined`.
+- **No "any".** A 5.x slice wrote an identifier it could not carry as `*`. A part carries the
+  name as the service spells it; the host compares it exactly.
+- **The rate.** `rate_ceiling` is the service's speed, never a user's right (D2); it answers
+  `rate-limited`. The default limit is what a busy day of the use cases stays under.
+- **Default rules** name only declared fields and closed values; `definePlugin` fails otherwise.
+  Default labels start with no rights.
+
+## Rights of merged ids
+
+Decided (P780, option C): the SDK 6 contract has no field for old ids. Each ported plugin
+delivers its **porting table**, `porting/action-ids.yaml` beside `src/` (no archive carries it,
+no gateway reads it). `port-actions` starts it with the fallback; the author adds the rest.
+
+- It lists every SDK 5 risk id that is no SDK 6 action id any more, with the action that takes
+  its place, or `tombe` when its rights drop (the fallback `<service>.uncategorized-write`, a risk
+  with no successor). An id kept as is is not listed: keep ids wherever the action is the same.
+- It lists base ids only. A qualified id a store holds (`stripe[live].charge-create`) is rewritten
+  through its base id (`stripe.charge-create`); the qualifier becomes a rule field or a type,
+  never part of an action id.
+- `assertPortingTable(new URL('../../', import.meta.url), plugin)` in the plugin's sdk6 test fails
+  on a key that is still an action, a value that is neither an action nor `tombe`, an id of
+  another service, and, while the plugin carries its 5.x catalog, an old risk id neither kept
+  nor listed.
+
+Once lot 8 is done, lot 7 writes **one SQL migration** of the release (range 0090–0095) that
+assembles every plugin's table:
+
+- each right on an old id moves to its new id; a right on a `tombe` id drops;
+- when one label ends with several rights on the same new id, it keeps the strictest: `ask`
+  when any of them asked, the smallest limit;
+- it stops on an id no table and no action knows, and ships its dry-run report.
+
+Lot 7's tables, as the pattern:
+
+| Plugin  | Old id                        | New id                |
+| ------- | ----------------------------- | --------------------- |
+| github  | `github.feature-branch-write` | `github.branch-write` |
+| github  | `github.merge-protected`      | `github.branch-write` |
+| github  | `github.uncategorized-write`  | tombe                 |
+| ssh     | `ssh.uncategorized-write`     | tombe                 |
+| vaubaan | `vaubaan.uncategorized-write` | tombe                 |
+
+`github.branch-create` is new: no old id reaches it, so no right moves to it. The template has
+no table: no gateway holds rights on it, and a plugin `init` makes has no old ids.
+
+## Traps
+
+- `port-actions` maps a risk in no macro-action to the root and says so. It copies `replaced_by`
+  as written: one that names a dropped or merged id fails `loadActionsYaml`; remove or repoint it.
+- `assertUseCases` wants the plugin typed as a splitting plugin: pass it as
+  `Parameters<typeof assertUseCases>[0]` only when its type does not already fit.
+- `definePlugin` accepts all four of `resourceTypes`, `actions`, `toolActions`, `parts`, or none:
+  wire them together.
+- A use case's call must pass the plugin's own reader: a required argument missing in the demo
+  is reported as `declined by the plugin`.
+- Prettier rewraps a long `facts:` line in `actions.yaml`; run it before the check.
+
+## Procedures
+
+- `npx vitest run plugins/<id>/tests/unit/sdk6.test.ts` while porting; `check:changed` before
+  each commit.
