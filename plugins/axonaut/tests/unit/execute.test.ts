@@ -6,13 +6,13 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { UpstreamProtocolError, toolPrefixFor } from '@vaubaan/plugin-sdk';
+import { ROOT_UNKNOWN, UpstreamProtocolError, toolPrefixFor } from '@vaubaan/plugin-sdk';
 import { mockFetch, refusalText } from '@vaubaan/plugin-sdk/testing';
 
 import { API_KEY_HEADER, AXONAUT_API_BASE } from '../../src/execute.ts';
 import { API_KEY_FIELD, SERVICE_ID, TOOL } from '../../src/identity.ts';
 import { axonautPlugin } from '../../src/index.ts';
-import { ACCOUNT, KEY, account, ctx, otherAccount } from './fixtures.ts';
+import { ACCOUNT, KEY, ctx, otherAccount } from './fixtures.ts';
 
 const API = AXONAUT_API_BASE;
 const run = (fetch: typeof globalThis.fetch, tool: string, args: Record<string, unknown>) =>
@@ -315,7 +315,7 @@ describe('failures and declines', () => {
     );
     expect(
       await refusalText(run(fetch, TOOL.getCompany, { account: '777', company_id: '1' })),
-    ).toBe("account '777' is not selected in this mission");
+    ).toBe("account: '777' is not the company file of this connection; leave account out.");
     expect(await refusalText(run(fetch, TOOL.updateTicket, { ticket_id: '19' }))).toMatch(
       /^nothing to update/,
     );
@@ -323,12 +323,8 @@ describe('failures and declines', () => {
     expect(await refusalText(run(fetch, unknown, { event_id: '1' }))).toBe(
       `unknown ${SERVICE_ID} tool '${unknown}'`,
     );
-    const ambiguous = axonautPlugin.execute(
-      ctx(fetch, [account, otherAccount]),
-      TOOL.listTasks,
-      {},
-    );
-    expect(await refusalText(ambiguous)).toMatch(/holds 2 Axonaut accounts/);
+    const rootless = axonautPlugin.execute(ctx(fetch, [otherAccount]), TOOL.listTasks, {});
+    expect(await refusalText(rootless)).toBe(ROOT_UNKNOWN);
     expect(fetch.calls).toHaveLength(0);
   });
 
@@ -346,13 +342,14 @@ describe('failures and declines', () => {
 });
 
 describe('discoverResources', () => {
-  test('one resource: the account of /me, never the key /me also answers', async () => {
+  test('the company file of /me, the root, with its Axonaut id, never the key /me also answers', async () => {
     const fetch = mockFetch([{ method: 'GET', url: `${API}/me`, body: ME }]);
     const resources = await axonautPlugin.discoverResources(ctx(fetch));
     expect(resources).toEqual([
       {
         service: SERVICE_ID,
         ref: ACCOUNT,
+        type: 'company-file',
         displayName: 'Acme SAS',
         metadata: { account_id: ACCOUNT, company_name: 'Acme SAS', user_email: 'claire@acme.fr' },
       },

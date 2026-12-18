@@ -7,7 +7,13 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { parseSlice, serializeSlice, toolPrefixFor, type Resource } from '@vaubaan/plugin-sdk';
+import {
+  ROOT_UNKNOWN,
+  parseSlice,
+  serializeSlice,
+  toolPrefixFor,
+  type Resource,
+} from '@vaubaan/plugin-sdk';
 import { risksTouchedBy } from '@vaubaan/plugin-sdk/testing';
 
 import { classifyAxonaut } from '../../src/classify.ts';
@@ -159,33 +165,27 @@ describe('writes', () => {
 });
 
 describe('the account', () => {
-  test('a named account must be one of the mission resources; absent, the single one', () => {
-    expect(slices(TOOL.getTask, { account: '777', task_id: '1' }, [account, otherAccount])).toEqual(
-      [`${SERVICE_ID}.account[777].task[1].R`],
-    );
+  test('the account is the root, the company file: absent, or named by its own id', () => {
     expect(slices(TOOL.getTask, { task_id: '1' })).toEqual([`${A}.task[1].R`]);
-    expect(denied(TOOL.getTask, { account: '777', task_id: '1' })).toBe(
-      "account '777' is not selected in this mission",
+    expect(slices(TOOL.getTask, { account: ACCOUNT, task_id: '1' })).toEqual([`${A}.task[1].R`]);
+    // Another id is refused, even when a resource carries it: the root alone is the account.
+    expect(denied(TOOL.getTask, { account: '777', task_id: '1' }, [account, otherAccount])).toBe(
+      "account: '777' is not the company file of this connection; leave account out.",
     );
-    // A resource of another service carrying the same ref does not count.
     const foreign: Resource = { service: 'other', ref: '777', displayName: 'Foreign' };
     expect(denied(TOOL.getTask, { account: '777', task_id: '1' }, [account, foreign])).toBe(
-      "account '777' is not selected in this mission",
+      "account: '777' is not the company file of this connection; leave account out.",
     );
   });
 
-  test('refuses an ambiguous, absent or malformed account', () => {
-    expect(denied(TOOL.listTasks, {}, [account, otherAccount])).toBe(
-      'account: argument missing and the mission holds 2 Axonaut accounts — name one',
-    );
-    expect(denied(TOOL.listTasks, {}, [])).toMatch(/holds no Axonaut account/);
+  test('refuses an unknown root or a malformed account', () => {
+    expect(denied(TOOL.listTasks, {}, [])).toBe(ROOT_UNKNOWN);
+    expect(denied(TOOL.listTasks, {}, [otherAccount])).toBe(ROOT_UNKNOWN);
     for (const hostile of ['..', '%2e%2e', '4242/..', '04242', '-1', '', 4.2, null, true]) {
       expect(denied(TOOL.listTasks, { account: hostile })).toBe('account: malformed Axonaut id');
     }
-    const dotted: Resource = { service: SERVICE_ID, ref: '..', displayName: 'Dots' };
-    expect(denied(TOOL.listTasks, {}, [dotted])).toBe(
-      'account: the mission resource is not an Axonaut account id',
-    );
+    const dotted: Resource = { ...account, ref: '..' };
+    expect(denied(TOOL.listTasks, {}, [dotted])).toBe(ROOT_UNKNOWN);
   });
 
   test('an id given as a JSON number is the same id', () => {

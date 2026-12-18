@@ -8,21 +8,22 @@
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { COMPANY_FILE_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 
 /** The account of the mission. */
 export const ACCOUNT = '4242';
 /** Another account of the account, outside the mission. */
 export const OTHER_ACCOUNT = '777';
-
+/** The user the key belongs to: the root of the account (SDK 6). */
 /** The account the samples run on unless they name other resources. */
 export const EXAMPLE_ACCOUNT: Resource = {
   service: SERVICE_ID,
   ref: ACCOUNT,
+  type: COMPANY_FILE_TYPE,
   displayName: 'Acme SAS',
   metadata: { account_id: ACCOUNT, company_name: 'Acme SAS' },
 };
-/** A second account, for the samples refused when the account is ambiguous. */
+/** An account of another connection, for the tests of a foreign `account` id. */
 export const EXAMPLE_OTHER_ACCOUNT: Resource = {
   service: SERVICE_ID,
   ref: OTHER_ACCOUNT,
@@ -39,11 +40,8 @@ export const axonautExamples: ToolSamples = samplesOn([EXAMPLE_ACCOUNT], {
   ],
   [TOOL.getCompany]: [
     { args: { account: ACCOUNT, company_id: '33' } },
-    {
-      args: { company_id: '33' },
-      resources: [EXAMPLE_ACCOUNT, EXAMPLE_OTHER_ACCOUNT],
-      expectDenied: true,
-    },
+    // Without its root, the company file, the account is unknown: reconnect it.
+    { args: { company_id: '33' }, resources: [], expectDenied: true },
   ],
   [TOOL.listContacts]: [{ args: { company_id: '33' } }],
   [TOOL.getContact]: [{ args: { contact_id: '81' } }],

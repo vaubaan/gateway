@@ -52,9 +52,9 @@ export interface ToolSpec {
   readonly required: readonly string[];
 }
 
-/** The resource argument of every tool. */
+/** The account argument of every tool: the connection's company file, the root, needs none. */
 export const ACCOUNT_FIELD: Field = id(
-  'Axonaut account id, one of the accounts of the mission; optional when the mission holds one.',
+  "Axonaut account id: optional, the connection's company file is the account; given, it must be that file's id.",
 );
 
 const PRIORITY = ['basse', 'normale', 'haute', 'urgente'] as const;

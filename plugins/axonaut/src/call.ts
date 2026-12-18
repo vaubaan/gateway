@@ -18,10 +18,18 @@
  * `outcome` leaf alone.
  */
 
-import { ANY_IDENT, type Resource, type Slice, type SliceSegment } from '@vaubaan/plugin-sdk';
+import {
+  ANY_IDENT,
+  ROOT_UNKNOWN,
+  rootResourceOf,
+  type Resource,
+  type Slice,
+  type SliceSegment,
+} from '@vaubaan/plugin-sdk';
 
 import { axonautId, readArguments, type ProductLine, type Values } from './fields.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
+import { axonautResourceTypes } from './resource-types.ts';
 import { TOOL_SPEC_BY_NAME } from './tools.ts';
 
 type Args = Readonly<Record<string, unknown>>;
@@ -51,39 +59,28 @@ export type CallReading = AxonautCall | { readonly denied: string };
 // ─── The account ─────────────────────────────────────────────────────────
 
 /**
- * The account a call targets:
- *
- *   - `args.account` given : a well-formed id AND one of the mission's
- *     Axonaut resources — anything else is refused, never replaced by the
- *     single resource;
- *   - absent : the mission's single Axonaut account, or a refusal when it
- *     holds none or several. A mission resource whose ref is not an Axonaut
- *     id is refused too.
+ * The account a call targets: the company file the key opens, the account's root (risk model
+ * §2.3), read with the SDK's `rootResourceOf` among the resources given, never deduced from
+ * another one; `ROOT_UNKNOWN` without it. `args.account`, when given, must be that file's id:
+ * anything else is refused, and the refusal names no resource.
  */
 export function resolveAccount(
   args: Args,
   resources: readonly Resource[],
 ): { readonly ref: string } | { readonly denied: string } {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
+  const root = rootResourceOf(resources, axonautResourceTypes);
+  const ref = root === undefined ? null : axonautId(root.ref);
+  if (ref === null) return { denied: ROOT_UNKNOWN };
   if (args.account !== undefined) {
     const explicit = axonautId(args.account);
     if (explicit === null) return { denied: 'account: malformed Axonaut id' };
-    return own.some((r) => r.ref === explicit)
-      ? { ref: explicit }
-      : { denied: `account '${explicit}' is not selected in this mission` };
+    if (explicit !== ref) {
+      return {
+        denied: `account: '${explicit}' is not the company file of this connection; leave account out.`,
+      };
+    }
   }
-  if (own.length !== 1) {
-    return {
-      denied:
-        own.length === 0
-          ? 'account: argument missing and the mission holds no Axonaut account'
-          : `account: argument missing and the mission holds ${own.length} Axonaut accounts — name one`,
-    };
-  }
-  const single = axonautId(own[0]!.ref);
-  return single === null
-    ? { denied: 'account: the mission resource is not an Axonaut account id' }
-    : { ref: single };
+  return { ref };
 }
 
 // ─── Slices ──────────────────────────────────────────────────────────────

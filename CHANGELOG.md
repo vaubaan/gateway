@@ -90,6 +90,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   all three. A call names its project, even when the mission has one. Every action keeps its id
   and its 5.x split; the catch-all `asana.uncategorized-write` is gone and its rights drop (porting table). Default limits come
   from five use cases on demo data, by the lot 8 rule of the margin (handbook asana).
+- **Axonaut plugin 2.0.0 declares SDK 6.** The company file the key opens is the root, the
+  account itself, holding every action; discovery lists it alone and a call needs no `account`. Every
+  action keeps its id and its 5.x split; the catch-all `axonaut.uncategorized-write` is gone
+  and its rights drop (porting table). Default limits come from eleven use cases on demo data,
+  by the lot 8 rule of the margin (handbook axonaut).
 
 ### Fixed
 
