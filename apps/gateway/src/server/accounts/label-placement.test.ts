@@ -43,37 +43,24 @@ const SORTING: AccountSorting = {
   ],
   rules: [
     {
-      id: 'r1',
+      // An exact rule into Unsorted, as migration 0078 writes one for a resource held out.
+      id: 'r0',
       position: 1,
-      labelId: 'L-news',
-      level: null,
+      labelId: null,
+      level: 'list',
       operator: 'or',
-      future: 'auto',
-      conditions: [{ field: 'name', glob: 'news-*', negated: false }],
+      conditions: [{ field: 'name', glob: 'news-held', negated: false }],
     },
     {
-      id: 'r2',
+      id: 'r1',
       position: 2,
       labelId: 'L-news',
       level: null,
       operator: 'or',
-      future: 'never',
-      conditions: [{ field: 'name', glob: 'held-*', negated: false }],
+      conditions: [{ field: 'name', glob: 'news-*', negated: false }],
     },
   ],
   rights: [],
-  holds: [
-    {
-      resourceId: 'r-held-1',
-      accountId: 'acc',
-      labelId: 'L-news',
-      ruleSentence: 'name held-*',
-      state: 'never',
-      createdAt: '2026-12-17T00:00:00.000Z',
-      decidedAt: null,
-      decidedByUserId: null,
-    },
-  ],
   unsorted: [
     { id: 'U-domain', accountId: 'acc', level: 'domain' },
     { id: 'U-list', accountId: 'acc', level: 'list' },
@@ -84,7 +71,7 @@ const byRef = (placed: Map<string, AccountResourceRecord[]>) =>
   Object.fromEntries([...placed].map(([label, list]) => [label, list.map((r) => r.ref)]));
 
 describe('resourcesByLabel', () => {
-  it('puts what no rule places, and what a rule holds out, in the Unsorted label of its type', () => {
+  it('puts what no rule places, and what an exact rule sends there, in the Unsorted label of its type', () => {
     const placed = resourcesByLabel(
       TWO_TYPES,
       SORTING,
@@ -92,14 +79,14 @@ describe('resourcesByLabel', () => {
         resource('news-fr', 'list'),
         resource('acme.com', 'domain'),
         resource('other', 'list'),
-        resource('held-1', 'list'),
+        resource('news-held', 'list'),
       ],
       () => false,
     );
     expect(byRef(placed)).toEqual({
       'L-news': ['news-fr'],
       'U-domain': ['acme.com'],
-      'U-list': ['other', 'held-1'],
+      'U-list': ['other', 'news-held'],
     });
   });
 
@@ -121,7 +108,6 @@ describe('resourcesByLabel', () => {
     const oneType: AccountSorting = {
       ...SORTING,
       rules: [],
-      holds: [],
       unsorted: [{ id: 'U-space', accountId: 'acc', level: 'space' }],
     };
     expect(

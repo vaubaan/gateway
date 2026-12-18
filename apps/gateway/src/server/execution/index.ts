@@ -79,7 +79,7 @@ export interface ExecutionModuleDeps {
   /** The `execute` of each plugin the host composes itself (`compose/vaubaan.ts`), by plugin id. */
   readonly hostExecutes?: ReadonlyMap<string, HostComposedExecute>;
   /** Told of a request a refusal raised outside the budget (spec §3.6); default: nobody. */
-  readonly notifications?: Pick<NotificationEvents, 'requestOpened' | 'placementAsked'>;
+  readonly notifications?: Pick<NotificationEvents, 'requestOpened'>;
   /** Wakes a `vaubaan__request` that waits when a request is answered; absent: a private one. */
   readonly requestWatch?: RequestWatch;
 }
@@ -180,7 +180,6 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
     store: deps.store,
     audit: deps.store.auditWriter,
     selfResources: deps.config.selfResources,
-    notifications: deps.notifications,
     logger,
     clock,
   });

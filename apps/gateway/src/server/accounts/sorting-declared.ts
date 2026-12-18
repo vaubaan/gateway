@@ -87,7 +87,6 @@ export function presetsOf(paths: PathsDeclaration | null): SortingPresetView[] {
     rules: preset.rules.map((rule) => ({
       label: rule.label,
       operator: rule.operator,
-      future: 'auto',
       conditions: rule.when.map((c) => ({ field: c.field, glob: c.glob, negated: c.not === true })),
     })),
   }));

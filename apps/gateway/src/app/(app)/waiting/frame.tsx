@@ -7,7 +7,6 @@ import { EmptyState, InboxFrame, PageHeader, SummaryLine } from '@/components/ui
 import { DOC_PAGES, PAGES, REQUEST_WORDS, ROUTES } from '@/lib/vocabulary';
 import type { GatewayRoot } from '@/server/compose';
 import { riskExplainer } from '@/lib/services/reference';
-import type { PlacementAsk } from '@/server/accounts/placement-asks';
 import type { RequestSummary, RequestView as View, WaitingItem } from '@/server/requests';
 import type { UserRecord } from '@/server/store/types';
 import type { Row } from '@/lib/vocabulary';
@@ -19,8 +18,6 @@ import { MS_PER_DAY } from '@vaubaan/shared/time';
 
 export interface InboxData {
   readonly items: readonly WaitingItem[];
-  /** New resources waiting for a user's yes (`PlacementAsks`), answered on their account. */
-  readonly placements: readonly PlacementAsk[];
   readonly answered: readonly RequestSummary[];
   readonly now: Date;
 }
@@ -30,7 +27,6 @@ export async function loadInbox(root: GatewayRoot, user: UserRecord): Promise<In
   const { service } = root.requests;
   return {
     items: await service.waiting(user),
-    placements: await root.accounts.placements.waitingFor(user),
     answered: await service.answered(user, new Date(now.getTime() - MS_PER_DAY)),
     now,
   };
@@ -75,15 +71,14 @@ export function WaitingFrame({
   decided?: boolean;
   problem?: string | null;
 }) {
-  const { items, placements, answered, now } = inbox;
+  const { items, answered, now } = inbox;
   return (
     <>
-      <WaitingHeader open={items.length + placements.length} />
+      <WaitingHeader open={items.length} />
       <InboxFrame
         list={
           <WaitingList
             items={items}
-            placements={placements}
             currentId={view.request.id}
             viewerId={viewerId}
             now={now}
@@ -108,26 +103,8 @@ export function WaitingFrame({
   );
 }
 
-/**
- * No request of a mission is open: the new resources waiting for a yes, when there are, each
- * answered on its account's rules page; else one sentence that says so, and where to go.
- */
-export function NothingWaits({ inbox, viewerId }: { inbox: InboxData; viewerId: string }) {
-  if (inbox.placements.length > 0) {
-    return (
-      <>
-        <WaitingHeader open={inbox.placements.length} />
-        <WaitingList
-          items={[]}
-          placements={inbox.placements}
-          currentId={null}
-          viewerId={viewerId}
-          now={inbox.now}
-          footer={answeredWords(inbox.answered)}
-        />
-      </>
-    );
-  }
+/** No request is open: one sentence that says so, and where to go. */
+export function NothingWaits({ inbox }: { inbox: InboxData }) {
   return (
     <>
       <WaitingHeader open={0} />

@@ -507,6 +507,24 @@ function labelLines(r: Reader): CountLine[] {
     hold('never'),
     hold('asked'),
     hold('refused'),
+    // What migration 0078 converts into exact rules into Unsorted (report 0078 counts the same),
+    // and the holds it stops on: their type has no Unsorted label. 0 before the release.
+    line(
+      'resources held out of their label (to exact rules into Unsorted by 0078)',
+      r.count(['resource_holds'], 'SELECT COUNT(*) AS n FROM resource_holds'),
+    ),
+    line(
+      'resources held out of their label with no Unsorted label of their type',
+      r.count(
+        ['resource_holds', ['labels', 'builtin'], ['account_resources', 'level']],
+        `SELECT COUNT(*) AS n FROM resource_holds h
+         JOIN account_resources r ON r.id = h.resource_id
+         JOIN labels l ON l.id = h.label_id
+         WHERE NOT EXISTS (SELECT 1 FROM labels u
+                           WHERE u.account_id = h.account_id AND u.builtin = 'unsorted'
+                             AND u.level = COALESCE(r.level, l.level))`,
+      ),
+    ),
   ];
 }
 

@@ -48,7 +48,6 @@ const SORTING: AccountSorting = {
       labelId: 'L-prod',
       level: null,
       operator: 'or',
-      future: 'auto',
       conditions: [
         { field: 'name', glob: 'main', negated: false },
         { field: 'name', glob: 'release/*', negated: false },
@@ -60,7 +59,6 @@ const SORTING: AccountSorting = {
       labelId: 'L-dev',
       level: null,
       operator: 'and',
-      future: 'auto',
       conditions: [{ field: 'name', glob: '*', negated: false }],
     },
   ],
@@ -93,7 +91,6 @@ const SORTING: AccountSorting = {
       rateWindowSeconds: 60,
     },
   ],
-  holds: [],
 };
 
 const DISCOVERED = [

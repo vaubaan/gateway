@@ -154,7 +154,7 @@ discovery; refresh such an account after the deploy.
 ### Unsorted, the label of what no rule places
 
 Every resource type of an account has a built-in label, Unsorted (risk model §4.7): a resource no
-rule places, or one a rule's `never` or `approval` holds out, is in the Unsorted label of its type
+rule places is in the Unsorted label of its type
 (`resourcesByLabel`), which carries no rights. A stale resource, or one of the instance's own
 hosting, is in no label at all, not even Unsorted. `sortingOf` reads the Unsorted rows apart
 (`AccountSorting.unsorted`, one per type) and keeps them out of `labels`: every reader that offers

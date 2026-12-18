@@ -6,12 +6,7 @@
  * it keep it; a new one has a local key until saved. Each label's rights are part of the draft
  * (`@/lib/labels/rights`), keyed like the label (the built-in ones by their stored name).
  */
-import {
-  exactConditionOf,
-  type RuleCondition,
-  type RuleFuture,
-  type RuleOperator,
-} from '@/lib/labels/sorting';
+import { exactConditionOf, type RuleCondition, type RuleOperator } from '@/lib/labels/sorting';
 import type { SortingPresetView, SortingView } from '@/server/accounts/sorting-service';
 
 import type { DraftRight } from '@/lib/labels/rights';
@@ -32,7 +27,6 @@ export interface DraftRule {
   /** On an account with two types, the type of the Unsorted a rule with no label sends to. */
   readonly level?: string | null;
   readonly operator: RuleOperator;
-  readonly future: RuleFuture;
   readonly conditions: readonly RuleCondition[];
 }
 
@@ -60,7 +54,6 @@ export function draftOf(view: SortingView): Draft {
       label: rule.label === null ? null : (keyOf.get(rule.label) ?? null),
       ...(rule.label === null && rule.level !== undefined ? { level: rule.level } : {}),
       operator: rule.operator,
-      future: rule.future,
       conditions: rule.conditions,
     })),
     rights: view.rights.flatMap(({ label, ...right }) => {
@@ -84,7 +77,6 @@ export function bodyOf(draft: Draft, revision: string, confirm = false) {
       label: rule.label === null ? null : (nameOf.get(rule.label) ?? null),
       ...(rule.label === null && rule.level != null ? { level: rule.level } : {}),
       operator: rule.operator,
-      future: rule.future,
       conditions: rule.conditions,
     })),
     rights: draft.rights.flatMap(({ label, ...right }) => {
@@ -165,7 +157,6 @@ export function withPreset(draft: Draft, preset: SortingPresetView, newKey: () =
     key: `rule:preset:${preset.id}:${index}`,
     label: rule.label === null ? null : keyOf(rule.label),
     operator: rule.operator,
-    future: rule.future,
     conditions: rule.conditions,
   }));
   return { ...draft, labels, rules };
@@ -174,8 +165,8 @@ export function withPreset(draft: Draft, preset: SortingPresetView, newKey: () =
 /**
  * The draft with one resource put in a label by hand (spec §4.2, "a resource ticked by hand is
  * saved as an exact-name rule"): an exact rule at the top of the list, so it catches that
- * resource alone whatever the rules below say. A name holding `*` cannot be matched exactly by
- * a glob, so the rule then tests the identifier. `label` is a label's key, `null` for no label.
+ * resource alone whatever the rules below say. A name a pattern cannot match exactly (empty,
+ * or holding `*` or `,`) makes the rule test the identifier (`exactConditionOf`). `label` is a label's key, `null` for no label.
  */
 export function withResourcePlaced(
   draft: Draft,
@@ -184,7 +175,7 @@ export function withResourcePlaced(
   key: string,
 ): Draft {
   const condition = exactConditionOf(resource);
-  const rule: DraftRule = { key, label, operator: 'or', future: 'auto', conditions: [condition] };
+  const rule: DraftRule = { key, label, operator: 'or', conditions: [condition] };
   return { ...draft, rules: [rule, ...draft.rules] };
 }
 
@@ -202,7 +193,7 @@ export function changeCount(draft: Draft, saved: Draft): number {
     saved.labels.filter((l) => !draftKeys.has(l.key)).length;
   // By label key, so a rename counts once, not once more for every rule and right it names.
   const ruleOf = (rule: DraftRule) =>
-    JSON.stringify([rule.label, rule.level ?? null, rule.operator, rule.future, rule.conditions]);
+    JSON.stringify([rule.label, rule.level ?? null, rule.operator, rule.conditions]);
   let rules = 0;
   for (let i = 0; i < Math.max(draft.rules.length, saved.rules.length); i += 1) {
     const [x, y] = [draft.rules[i], saved.rules[i]];

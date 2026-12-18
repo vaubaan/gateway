@@ -100,7 +100,6 @@ describe('one resource type per label', () => {
       label,
       ...(level === undefined ? {} : { level }),
       operator: 'or' as const,
-      future: 'auto' as const,
       conditions: EVERY_NAME,
     });
     const draft = (first: ReturnType<typeof rule>) => ({
@@ -139,7 +138,6 @@ describe('one resource type per label', () => {
         {
           label: 'domains',
           operator: 'or' as const,
-          future: 'auto' as const,
           conditions: EVERY_NAME,
         },
       ],
@@ -193,7 +191,6 @@ describe('one resource type per label', () => {
         {
           label: 'lists',
           operator: 'or' as const,
-          future: 'auto' as const,
           conditions: EVERY_NAME,
         },
       ],

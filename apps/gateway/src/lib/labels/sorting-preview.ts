@@ -8,14 +8,7 @@
  * preview it answers with it. A label is named by a key: its id when it exists, `new:<name>`
  * for one the edit creates.
  */
-import {
-  catchingRule,
-  placesByHand,
-  ruleMatches,
-  type FieldReader,
-  type RuleFuture,
-  type SortingRule,
-} from './sorting';
+import { catchingRule, ruleMatches, type FieldReader, type SortingRule } from './sorting';
 
 /** The key of a label the edit creates, before it has an id. */
 export function newLabelKey(name: string): string {
@@ -27,18 +20,10 @@ export interface PreviewResource {
   readonly ref: string;
   readonly name: string;
   readonly read: FieldReader;
-  /**
-   * A rule's `never` or `approval` holds it out of every label (risk model §4.7): it stays in
-   * no label, unless the edit puts it in one by hand (`placesByHand`).
-   */
-  readonly held?: { readonly displayName: string };
 }
 
-/** Rules as the preview reads them, with what becomes of later resources. */
-type PreviewRule = SortingRule & { readonly future?: RuleFuture };
-
 /** Rules whose `labelId` is a label key (an id, or `new:<name>`). */
-export type PreviewRules = readonly PreviewRule[];
+export type PreviewRules = readonly SortingRule[];
 
 export interface Placement {
   readonly ref: string;
@@ -78,26 +63,14 @@ export function sortingPreview(
   const placements = resources.map((resource): Placement => {
     const was = catchingRule(before, resource.read);
     const will = catchingRule(after, resource.read);
-    const kept = (rules: PreviewRules, index: number): string | null => {
-      const rule = rules[index];
-      if (rule === undefined) return null;
-      if (resource.held === undefined) return rule.labelId;
-      const byHand = placesByHand(
-        { ...rule, future: rule.future ?? 'auto' },
-        {
-          ref: resource.ref,
-          displayName: resource.held.displayName,
-        },
-      );
-      return byHand ? rule.labelId : null;
-    };
-    const afterLabel = kept(after, will);
+    const kept = (rules: PreviewRules, index: number): string | null =>
+      rules[index]?.labelId ?? null;
     return {
       ref: resource.ref,
       name: resource.name,
       before: kept(before, was),
-      after: afterLabel,
-      afterRule: afterLabel === null && resource.held !== undefined ? -1 : will,
+      after: kept(after, will),
+      afterRule: will,
     };
   });
   const moves = placements.filter((p) => p.before !== p.after);

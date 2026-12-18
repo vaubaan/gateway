@@ -153,7 +153,8 @@ export type AdminAct =
    *  `pattern`, `items`), `null` on the side where it did not exist. */
   | 'account-label-changed'
   | 'account-sorting-changed'
-  /** A user of the account put a held resource in its label, or said no (risk model §4.7). */
+  /** History: a user of the account put a held resource in its label, or said no (placement
+   *  retired with migration 0078). */
   | 'resource-placement-answered'
   /** The owner changed the account's settings (ADR
    *  account-settings-live-outside-the-key). Object: the account; `before` /

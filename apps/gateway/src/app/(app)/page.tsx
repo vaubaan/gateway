@@ -30,8 +30,7 @@ export default async function HomePage() {
   if (!session) return <NeedsUser />;
   const { root, user, principal } = session;
   const view = await readNow(nowDepsOf(root), { user });
-  const placements = await root.accounts.placements.waitingFor(user);
-  const waits = view.waiting.length + placements.length;
+  const waits = view.waiting.length;
 
   // Something waiting is answered first, whoever the person is.
   if (view.first_run && waits === 0) {
@@ -48,5 +47,5 @@ export default async function HomePage() {
           knownDigests: await root.notifications.devices.liveEndpointDigests(user),
         }
       : null;
-  return <NowView view={view} placements={placements} viewerId={user.id} push={push} />;
+  return <NowView view={view} viewerId={user.id} push={push} />;
 }

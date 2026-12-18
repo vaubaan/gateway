@@ -60,9 +60,8 @@ acceptance:
 
 ## Choose what becomes of a resource a rule will match later
 
-status: implemented
+status: deprecated
 requires: rule, resource, label, request
-anchors: apps/gateway/src/server/accounts/resource-holds.ts, apps/gateway/src/server/accounts/placement-asks.ts, apps/gateway/src/server/store/repositories/resource-holds.ts, apps/gateway/src/server/accounts/label-placement.ts, apps/gateway/src/server/execution/label-ask.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-editor.tsx, apps/gateway/tests/integration/accounts/future-resources.test.ts, apps/gateway/src/server/accounts/resource-holds.test.ts
 acceptance:
 
 - Each rule offers three choices for resources it matches later: auto, never, ask a user of the account.

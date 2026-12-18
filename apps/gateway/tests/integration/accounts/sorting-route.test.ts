@@ -166,7 +166,6 @@ describe('the sorting of an account over HTTP', () => {
       name: 'scratch',
       label: 'staging',
       rule: 1,
-      held: null,
     });
     expect(rig.root.store.accountSorting.pickedLabels(missionId, rig.account.id)).toEqual([
       ids.staging,
@@ -387,17 +386,6 @@ describe('the sorting of an account over HTTP', () => {
     );
     expect(sortingNow()).toEqual(before);
   });
-
-  it.each(['never', 'approval'])(
-    'stores a rule whose later resources would be "%s" and reads it back as stored',
-    async (future) => {
-      const body = edit();
-      const asked = { ...body, rules: [{ ...body.rules[0]!, future }, body.rules[1]!] };
-      expect((await send('preview', asked)).status).toBe(200);
-      expect((await send('put', asked)).status).toBe(200);
-      expect(sortingNow().rules[0]?.future).toBe(future);
-    },
-  );
 
   it('suggests a name for the catch-all "unlabelled" holding rights; loading writes nothing; saved, the mission keeps it', async () => {
     const named = (name: string) => ({

@@ -100,7 +100,6 @@ export function draftRules(
     return {
       labelId: rule.label === null ? null : (keyOf.get(rule.label) as string),
       operator: rule.operator,
-      future: rule.future,
       conditions: rule.conditions,
       ...(level === null ? {} : { level }),
     };
@@ -118,7 +117,6 @@ export function auditedSorting(sorting: AccountSorting) {
     rules: sorting.rules.map((r) => ({
       label: r.labelId === null ? null : (nameOf.get(r.labelId) ?? null),
       operator: r.operator,
-      future: r.future,
       conditions: r.conditions,
     })),
     rights: namedRights(sorting),

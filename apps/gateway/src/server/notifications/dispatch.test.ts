@@ -53,10 +53,6 @@ function setup() {
     ['r2', { id: 'r2', sort: 'approve-call', accountId: 'c2', decidedByUserId: 'bob' }],
     ['r0', { id: 'r0', sort: 'approve-call', accountId: null, decidedByUserId: null }],
   ]);
-  const holds = new Map<string, { state: string }>([
-    ['h1', { state: 'asked' }],
-    ['h2', { state: 'refused' }],
-  ]);
   const runner = createBackgroundRunner(logger);
   const events = createNotificationDispatch({
     notifier: {
@@ -74,8 +70,6 @@ function setup() {
       usersOf: async (id) => (accountUsers.get(id) ?? []).map((userId) => ({ userId })),
     },
     requests: { getById: async (id) => (requests.get(id) as RequestRecord | undefined) ?? null },
-    // A rule's "ask a user of the account" held h1 (asked) and h2 (already refused); h0 was never held.
-    holds: { get: (id) => holds.get(id) ?? null },
     // Who the team account rings: Bob, Cyd and a departed user. Ada created the missions.
     rungOf: async (account) => (account.id === 'c2' ? ['bob', 'cyd', 'gone'] : ['ada']),
     administrators: async () => ['cyd', 'gone'],
@@ -161,24 +155,6 @@ describe('notification dispatch', () => {
       request: 'reset-counter',
       state: 'expired',
     });
-    expect(await recipients()).toEqual([]);
-  });
-
-  it('tells every active user the account rings that a rule asks about a new resource, naming no resource; nobody once the hold is no longer asked', async () => {
-    const { events, sent, recipients } = setup();
-    events.placementAsked({ accountId: 'c2', resourceId: 'h1' });
-    expect(sent).toEqual([]); // nothing in the caller's turn
-    expect(await recipients()).toEqual(['bob', 'cyd']);
-    expect(sent[0]?.notification).toEqual({
-      kind: 'placement-asked',
-      instance: 'Acme',
-      account: 'team account',
-      path: '/accounts/c2#labels',
-    });
-    sent.length = 0;
-    events.placementAsked({ accountId: 'c2', resourceId: 'h2' });
-    events.placementAsked({ accountId: 'c2', resourceId: 'h0' });
-    events.placementAsked({ accountId: 'no-such-account', resourceId: 'h1' });
     expect(await recipients()).toEqual([]);
   });
 

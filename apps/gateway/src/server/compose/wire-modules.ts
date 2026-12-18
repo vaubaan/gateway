@@ -206,7 +206,6 @@ export async function wireModules(
       users: store.users,
       accountUsers: store.accountUsers,
       requests: store.requests,
-      holds: store.resourceHolds,
       // Read when a request opens or closes, long after the authority below is built.
       rungOf: (account) => authority.bells.rungOf(account),
       administrators: async () =>

@@ -17,7 +17,6 @@ import {
   until,
   usedOf,
 } from '@/lib/vocabulary';
-import type { PlacementAsk } from '@/server/accounts/placement-asks';
 import type { RequestAsker, RequestCall, RequestSummary, WaitingItem } from '@/server/requests';
 import { inboxRequestPath } from '@/server/requests/url';
 
@@ -204,14 +203,11 @@ export function WaitingDescription({ item, who, now }: { item: WaitingItem; who:
 /** The list of the inbox: one item per open request, the one beside it marked. */
 export function WaitingList({
   items,
-  placements = [],
   currentId,
   now,
   footer,
 }: {
   items: readonly WaitingItem[];
-  /** New resources a rule asked a user of the account about: answered on the account's rules page. */
-  placements?: readonly PlacementAsk[];
   currentId: string | null;
   viewerId: string;
   now: Date;
@@ -254,17 +250,6 @@ export function WaitingList({
           />
         );
       })}
-      {placements.map((ask) => (
-        <InboxItem
-          key={`${ask.account_id}:${ask.resource_ref}`}
-          href={ask.href}
-          who={<Avatar name={ask.account_name} kind="machine" size="sm" />}
-          title={REQUEST_WORDS.placementTitle(ask.resource_name, ask.label)}
-          context={REQUEST_WORDS.placementContext(ask.account_name, ask.rule)}
-          meta={agoSentence(ask.since, now)}
-          testId={`waiting-placement-${ask.resource_ref}`}
-        />
-      ))}
     </InboxList>
   );
 }

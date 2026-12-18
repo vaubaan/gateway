@@ -6,13 +6,6 @@
  */
 import { formatNumber } from './common';
 
-/** What becomes of a resource a rule matches later, as the editor offers it. */
-export const FUTURE_WORDS = {
-  auto: 'auto',
-  never: 'never',
-  approval: 'ask a user of the account',
-} as const;
-
 /** "Projects", from the plugin's noun. */
 function capitalized(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
@@ -35,11 +28,6 @@ export const SORTING_WORDS = {
   noMission: 'no mission',
   nothingIn: '—',
   andMore: (count: number): string => `and ${formatNumber(count)} more`,
-  newOnes: {
-    auto: 'new ones: go in at once',
-    never: 'new ones: stay out',
-    approval: 'new ones: wait for a user’s yes',
-  },
   addLabelAndRule: '+ New label and rule',
   reorder: 'Reorder rules',
   reorderTitle: 'The rules, in the order they are checked',
@@ -49,7 +37,6 @@ export const SORTING_WORDS = {
   byHand: (one: string): string => `Put one ${one} in a label by hand`,
   findOne: (one: string): string => `Which ${one}`,
   putIt: 'Put it in',
-  stillHeld: 'Waiting for a user’s yes:',
   /** What no rule places, type by type (`2 lists, 1 domain`): the Unsorted label of each. */
   unsorted: (
     parts: readonly { readonly count: number; readonly one: string; readonly other: string }[],
@@ -79,25 +66,8 @@ export const SORTING_WORDS = {
   newLabelName: 'Name of the new label',
   operator: { and: 'all of these (AND)', or: 'any of these (OR)' },
   not: 'not',
-  future: 'New ones it matches later',
-  /** A resource a rule's choice holds in Unsorted, and the rule that did. */
-  held: (state: 'never' | 'asked' | 'refused', rule: string): string =>
-    `${
-      state === 'never'
-        ? 'Unsorted: its rule keeps new ones out'
-        : state === 'asked'
-          ? 'Unsorted: waiting for a user of the account to put it in'
-          : 'Unsorted: a user of the account said no'
-    } (${rule})`,
-  heldYes: (label: string): string => (label === '' ? 'Put it in' : `Put it in ${label}`),
   /** A catch-all label of the migration's: the name made from what it holds, applied on save. */
   suggestedName: (name: string) => `Rename to ${name}`,
-  heldNo: 'Keep it out',
-  futureChoice: {
-    auto: 'go into its label at once',
-    never: 'stay in Unsorted',
-    approval: 'wait for a user of the account to put them in',
-  },
   noCondition: 'A rule with no condition catches nothing.',
   label: { noLabel: 'Unsorted' },
   addLabel: '+ New label',

@@ -40,7 +40,6 @@ import {
   type AccountSortingRepo,
 } from './repositories/account-sorting.ts';
 import { createResourceTreeRepo, type ResourceTreeRepo } from './repositories/resource-tree.ts';
-import { createResourceHoldsRepo, type ResourceHoldsRepo } from './repositories/resource-holds.ts';
 import {
   createSignInAccountsRepo,
   type SignInAccountsRepo,
@@ -122,8 +121,6 @@ export interface Store {
   readonly accountSorting: AccountSortingRepo;
   /** The resource tree's start steps 3 and 4: "open" folded into root, rights carried (0067). */
   readonly resourceTree: ResourceTreeRepo;
-  /** Resources a rule's `never` or `approval` holds out of its label (migration 0065). */
-  readonly resourceHolds: ResourceHoldsRepo;
   /** The users of each account, all equals (0070, spec §2.2). */
   readonly accountUsers: AccountUsersRepo;
   readonly missions: MissionsRepo;
@@ -204,7 +201,6 @@ export function openStore(options: StoreOptions): Store {
     labels: createLabelsRepo(ctx),
     accountSorting: createAccountSortingRepo(ctx),
     resourceTree: createResourceTreeRepo(ctx),
-    resourceHolds: createResourceHoldsRepo(ctx),
     accountUsers: createAccountUsersRepo(ctx),
     missions: createMissionsRepo(ctx),
     missionVersions: createMissionVersionsRepo(ctx),

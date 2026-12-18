@@ -44,12 +44,7 @@ import {
   type RulePreview,
   type UnsortedCount,
 } from '../../lib/labels/sorting-preview';
-import {
-  LEVEL_FIELD,
-  type RuleCondition,
-  type RuleFuture,
-  type RuleOperator,
-} from '../../lib/labels/sorting';
+import { LEVEL_FIELD, type RuleCondition, type RuleOperator } from '../../lib/labels/sorting';
 import { isSelfResource, type SelfResource } from '../config';
 import {
   draftLevelIssue,
@@ -86,8 +81,6 @@ import type { AuditWriter } from '@vaubaan/gateway-core';
 import { levelOfLabel, rootWordOf } from './level-scope';
 import { toIso, type Clock } from '../store/clock';
 import { fieldsOfResource, rulesOf, singleResourceOf } from './label-placement';
-import { heldResourceIds, releasedByHand } from './resource-holds';
-import type { HoldState } from '../store/repositories/resource-holds';
 
 /** Who edits an account's sorting: a user, by id (`Actor` and `Subject` both are). */
 export interface SortingActor {
@@ -99,7 +92,7 @@ export interface SortingActor {
  * synchronously, inside the caller's transaction when there is one (a request's decision), and
  * throws when the store refuses it (another user saved since, a label missions pick deleted, a
  * right outside the catalog: `refusalOf` reads which); `finish`, once that write committed,
- * releases the holds it placed by hand and writes the audit entry.
+ * writes the audit entry.
  */
 export interface PreparedSortingWrite {
   run(): AccountSorting;
@@ -107,12 +100,10 @@ export interface PreparedSortingWrite {
 }
 
 export interface SortingServiceDeps {
-  readonly store: Pick<Store, 'accounts' | 'accountSorting' | 'labels' | 'resourceHolds'>;
+  readonly store: Pick<Store, 'accounts' | 'accountSorting' | 'labels'>;
   readonly registry: PluginRegistry;
   /** The account when the actor is one of its active users (`AccountBells.isUser`), else `null`. */
   readonly owned: (actor: SortingActor, accountId: string) => Promise<AccountRecord | null>;
-  /** Whether the person answers the account's requests (a held resource's yes or no). */
-  readonly answers: (actor: SortingActor, account: AccountRecord) => Promise<boolean>;
   readonly audit: AuditWriter;
   readonly clock: Clock;
   /** The instance's own resources: in no label, never moved by an edit. */
@@ -133,7 +124,6 @@ export interface SortingDraftRule {
   /** On an account with two types, the type of the Unsorted a rule with no label sends to. */
   readonly level?: string | null;
   readonly operator: RuleOperator;
-  readonly future: RuleFuture;
   readonly conditions: readonly RuleCondition[];
 }
 
@@ -180,13 +170,6 @@ export interface SortingResourceView {
   readonly label: string | null;
   /** The position of the rule that caught it, from 1; `null`: none. */
   readonly rule: number | null;
-  /** The hold that keeps it in no label (risk model §4.7 "Future resources"); `null`: none. */
-  readonly held: {
-    readonly state: HoldState;
-    readonly rule: string;
-    /** The label the rule would have put it in. */
-    readonly label: string;
-  } | null;
 }
 
 /** A field a rule's condition may test, in the service's word. */
@@ -237,8 +220,6 @@ export interface SortingView {
   /** The account holds one resource its plugin declares single (`singleResourceOf`): a call
    *  naming nothing goes to that resource's label. */
   readonly single_resource: boolean;
-  /** The viewer answers the account's requests: the held resources' yes or no is theirs. */
-  readonly may_answer_held: boolean;
 }
 
 /** A preset as the page offers it: its rules as an edit writes them, label names created. */
@@ -295,13 +276,10 @@ export class AccountSortingService {
     const account = await this.deps.owned(actor, accountId);
     if (!account) return { ok: false, reason: 'not-found' };
     const sorting = this.deps.store.accountSorting.sortingOf(account.id);
-    const resources = await this.resourcesOf(account, sorting);
+    const resources = await this.resourcesOf(account);
     const rules = rulesOf(sorting, this.pathsOf(account));
     const preview = sortingPreview(rules, rules, resources);
     const nameOf = labelNames(sorting);
-    const listed = await this.deps.store.accounts.listResources(account.id);
-    const refOf = new Map(listed.map((r) => [r.id, r.ref]));
-    const holdOfRef = new Map(sorting.holds.map((h) => [refOf.get(h.resourceId) ?? '', h]));
     const pickers = this.missionsByLabel(sorting.labels.map((l) => l.id));
     const paths = this.pathsOf(account);
     const registered = this.deps.registry.get(account.service);
@@ -349,33 +327,21 @@ export class AccountSortingService {
           label: rule.labelId === null ? null : (nameOf.get(rule.labelId) ?? null),
           ...(rule.labelId === null && (paths?.grant.length ?? 0) > 1 ? { level: rule.level } : {}),
           operator: rule.operator,
-          future: rule.future,
           conditions: rule.conditions,
           ...(preview.rules[index] ?? { catches: 0, shadowed: false }),
         })),
-        resources: preview.placements.map((p) => {
-          const hold = holdOfRef.get(p.ref);
-          return {
-            ref: p.ref,
-            name: p.name,
-            label: p.after === null ? null : (nameOf.get(p.after) ?? null),
-            rule: p.afterRule === -1 ? null : p.afterRule + 1,
-            held: hold
-              ? {
-                  state: hold.state,
-                  rule: hold.ruleSentence,
-                  label: nameOf.get(hold.labelId) ?? '',
-                }
-              : null,
-          };
-        }),
+        resources: preview.placements.map((p) => ({
+          ref: p.ref,
+          name: p.name,
+          label: p.after === null ? null : (nameOf.get(p.after) ?? null),
+          rule: p.afterRule === -1 ? null : p.afterRule + 1,
+        })),
         unsorted: unsortedCounts(preview.placements, this.levelsOf(account, resources)),
         fields: fieldsOf(paths),
         rights: namedRights(sorting),
         catalog: this.catalogOf(account),
         presets: presetsOf(paths),
         single_resource: single,
-        may_answer_held: await this.deps.answers(actor, account),
       },
     };
   }
@@ -422,7 +388,6 @@ export class AccountSortingService {
         rules: sorting.rules.map((rule) => ({
           label: rule.labelId === null ? null : (nameOf.get(rule.labelId) ?? null),
           operator: rule.operator,
-          future: rule.future,
           conditions: rule.conditions,
         })),
         rights,
@@ -443,11 +408,10 @@ export class AccountSortingService {
     pickersBefore: ReadonlyMap<string, readonly MissionRef[]>,
   ): Promise<MissionRef[]> {
     const rulesNow = (s: AccountSorting) => rulesOf(s, this.pathsOf(account));
-    // Held as before the save: a hand placement this save made shows as a move into its label.
     const moved = sortingPreview(
       rulesNow(before),
       rulesNow(after),
-      await this.resourcesOf(account, before),
+      await this.resourcesOf(account),
     );
     const rightsOf = (s: AccountSorting, labelId: string) =>
       JSON.stringify(
@@ -491,7 +455,7 @@ export class AccountSortingService {
       throw err;
     }
     const before = rulesOf(sorting, this.pathsOf(account));
-    const resources = await this.resourcesOf(account, sorting);
+    const resources = await this.resourcesOf(account);
     const preview = sortingPreview(before, after.rules, resources);
     const levelOf = this.levelsOf(account, resources);
     const nameOfKey = new Map<string, string>(labelNames(sorting));
@@ -628,7 +592,7 @@ export class AccountSortingService {
     };
   }
 
-  /** After a write committed: the holds it placed by hand released, and its audit entry. */
+  /** After a write committed: its audit entry. */
   private async finished(
     actor: SortingActor,
     account: AccountRecord,
@@ -637,13 +601,6 @@ export class AccountSortingService {
     pickersBefore: ReadonlyMap<string, readonly MissionRef[]>,
     opened?: { readonly label: string; readonly level: TrustLevel },
   ): Promise<void> {
-    // A held resource a user put in a label by hand is held no more (`releasedByHand`).
-    const released = releasedByHand(
-      this.pathsOf(account),
-      after,
-      await this.deps.store.accounts.listResources(account.id),
-    );
-    if (released.length > 0) this.deps.store.resourceHolds.release(released);
     const keptIds = new Set(after.labels.map((l) => l.id));
     const removed = before.labels.filter((l) => !keptIds.has(l.id));
     const reached = await this.missionsReached(account, before, after, pickersBefore);
@@ -657,7 +614,6 @@ export class AccountSortingService {
       after: {
         sorting: auditedSorting(after),
         ...(removed.length > 0 ? { labels_deleted: removed.map((l) => l.name) } : {}),
-        ...(released.length > 0 ? { holds_released: released } : {}),
         missions_reached: reached,
         ...(opened ? { opened } : {}),
       },
@@ -681,13 +637,9 @@ export class AccountSortingService {
     return new Map(resources.map((r) => [r.ref, typed ? r.read(LEVEL_FIELD) : null]));
   }
 
-  /** The account's live resources, the instance's own left out, held as `sorting` holds them. */
-  private async resourcesOf(
-    account: AccountRecord,
-    sorting: AccountSorting,
-  ): Promise<PreviewResource[]> {
+  /** The account's live resources, the instance's own left out. */
+  private async resourcesOf(account: AccountRecord): Promise<PreviewResource[]> {
     const listed = await this.deps.store.accounts.listResources(account.id);
-    const held = heldResourceIds(sorting);
     return listed
       .filter(
         (r) =>
@@ -697,7 +649,6 @@ export class AccountSortingService {
         ref: r.ref,
         name: r.displayName,
         read: fieldsOfResource(this.pathsOf(account), r),
-        ...(held.has(r.id) ? { held: { displayName: r.displayName } } : {}),
       }));
   }
 

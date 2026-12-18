@@ -84,7 +84,13 @@ describe('migration 0074: rules into no label go to Unsorted', () => {
     db.close();
   });
 
-  const migrate = () => runMigrations(db, shipped, clock);
+  // Up to 0074 only: a later one reshapes the rows read here (0078 drops `label_rules.future`).
+  const migrate = () =>
+    runMigrations(
+      db,
+      shipped.filter((m) => m.version <= RULES_INTO_UNSORTED),
+      clock,
+    );
   const unsortedOf = (account: string, level: string) =>
     (
       db

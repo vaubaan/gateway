@@ -42,7 +42,6 @@ const VIEW = {
     {
       label: 'prod',
       operator: 'or',
-      future: 'auto',
       conditions: [{ field: 'name', glob: 'main', negated: false }],
       catches: 1,
       shadowed: false,
@@ -50,7 +49,6 @@ const VIEW = {
     {
       label: 'dev',
       operator: 'and',
-      future: 'never',
       conditions: [
         { field: 'name', glob: 'feat/*', negated: false },
         { field: 'name', glob: 'feat/legacy', negated: true },
@@ -81,7 +79,6 @@ describe('the sorting editor model', () => {
           {
             label: 'prod',
             operator: 'or',
-            future: 'auto',
             conditions: [
               { field: 'name', glob: 'main', negated: false },
               { field: 'name', glob: 'release/*', negated: false },
@@ -90,7 +87,6 @@ describe('the sorting editor model', () => {
           {
             label: 'work',
             operator: 'or',
-            future: 'auto',
             conditions: [{ field: 'name', glob: '*', negated: false }],
           },
         ],
@@ -171,21 +167,17 @@ describe('the sorting editor model', () => {
   it('reads a rule back as a sentence in the service words', () => {
     const [prod, dev] = draftOf(VIEW).rules;
     expect(sortingRuleSentence(prod!, 'prod', FIELDS, 'branches')).toBe(
-      'branches matching main → prod, new ones: auto',
+      'branches matching main → prod',
     );
-    // A stored "never" reads back as itself, and the draft keeps it for the next save.
-    expect(sortingRuleSentence(VIEW.rules[1]!, 'dev', FIELDS, 'branches')).toBe(
-      'branches matching feat/* and not feat/legacy → dev, new ones: never',
+    expect(sortingRuleSentence(dev!, 'dev', FIELDS, 'branches')).toBe(
+      'branches matching feat/* and not feat/legacy → dev',
     );
-    expect(dev!.future).toBe('never');
-    expect(bodyOf(draftOf(VIEW), 'r').rules[1]?.future).toBe('never');
     const typed = {
       operator: 'or' as const,
-      future: 'approval' as const,
       conditions: [{ field: 'type', glob: 'preview', negated: false }],
     };
     expect(sortingRuleSentence(typed, null, FIELDS, 'branches')).toBe(
-      'branches matching branch type is preview → Unsorted, new ones: ask a user of the account',
+      'branches matching branch type is preview → Unsorted',
     );
   });
 
@@ -226,13 +218,11 @@ describe('the sorting editor model', () => {
           {
             label: 'prod',
             operator: 'or',
-            future: 'auto',
             conditions: [{ field: 'level', glob: 'domain', negated: false }],
           },
           {
             label: 'lists',
             operator: 'or',
-            future: 'auto',
             conditions: [{ field: 'level', glob: 'list', negated: false }],
           },
         ],
@@ -259,7 +249,6 @@ describe('the sorting editor model', () => {
       key: 'k',
       label: 'L-prod',
       operator: 'or',
-      future: 'auto',
       conditions: [{ field: 'name', glob: 'feat/x', negated: false }],
     });
     expect(placed.rules.slice(1)).toEqual(saved.rules);

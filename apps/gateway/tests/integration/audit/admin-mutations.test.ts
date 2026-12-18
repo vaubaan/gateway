@@ -583,34 +583,6 @@ const RULES: Readonly<Record<string, Rule>> = {
   'SortingRequests.prepareSort': exempt(
     'the body of AccountSortingService.prepare for a "sort this resource" answer, classified there',
   ),
-  // A new resource a rule's "ask a user of the account" held out (placement-asks.ts, 0065).
-  'PlacementAsks.waitingFor': READ,
-  'PlacementAsks.answer': {
-    kind: 'mutation',
-    target: (root) => root.accounts.placements,
-    prepare: async (rig) => {
-      const account = await rig.connectByKey();
-      const sorting = rig.root.store.accountSorting.replaceSorting(account.id, {
-        labels: [{ name: 'blue', level: 'thing' }],
-        rules: [],
-        rights: [],
-      });
-      const [held] = await rig.root.store.accounts.upsertDiscoveredResources(account.id, [
-        { ref: 'held-one', displayName: 'held-one' },
-      ]);
-      rig.root.store.resourceHolds.write({
-        resourceId: held!.id,
-        accountId: account.id,
-        labelId: sorting.labels.find((l) => l.name === 'blue')!.id,
-        ruleSentence: 'items matching held-* → blue, new ones: ask a user of the account',
-        state: 'asked',
-      });
-      return account;
-    },
-    drive: (rig, account: AccountRecord) =>
-      rig.root.accounts.placements.answer(rig.alice.user, account.id, 'held-one', true),
-    writes: { act: 'resource-placement-answered', object: 'account', actor: 'alice' },
-  },
   // Gmail's correspondent labels (correspondents.ts, migrations 0048 and 0051).
   'AccountCorrespondents.view': READ,
   'AccountCorrespondents.create': {

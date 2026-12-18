@@ -15,7 +15,7 @@ import {
   type FieldReader,
   type SortingRule,
 } from '../../lib/labels/sorting';
-import type { AccountSorting, SortingRuleRecord } from '../store/repositories/account-sorting';
+import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { AccountResourceRecord } from '../store/types';
 
 /**
@@ -79,13 +79,12 @@ export function fieldsOfResource(
 export function rulesOf(
   sorting: Pick<AccountSorting, 'labels' | 'rules'>,
   sources: GrantSource,
-): (SortingRule & Pick<SortingRuleRecord, 'future'>)[] {
+): SortingRule[] {
   const twoTypes = (sources?.grant?.length ?? 0) > 1;
   return withLabelLevels(
     sorting.rules.map((rule) => ({
       labelId: rule.labelId,
       operator: rule.operator,
-      future: rule.future,
       conditions: rule.conditions,
       ...(twoTypes && rule.labelId === null && rule.level !== null ? { level: rule.level } : {}),
     })),
@@ -115,9 +114,8 @@ export function labelLevelsOf(
 /**
  * The live resources of an account by the label its rules put them in now (risk model §4.7): a
  * stale resource, or one of the instance's own hosting, is in no label at all; a resource no
- * rule places, or one a rule's `never` or `approval` holds out (`AccountSorting.holds`, written
- * when it was first seen), is in the Unsorted label of its type, which carries no rights and no
- * mission picks. The one placement the engine, issuance and the mission page read.
+ * rule places is in the Unsorted label of its type, which carries no rights and no mission
+ * picks. The one placement the engine, issuance and the mission page read.
  */
 export function resourcesByLabel(
   sources: FieldSources,
@@ -126,14 +124,11 @@ export function resourcesByLabel(
   isSelf: (r: AccountResourceRecord) => boolean,
 ): Map<string, AccountResourceRecord[]> {
   const rules = rulesOf(sorting, sources);
-  const held = new Set(sorting.holds.map((h) => h.resourceId));
   const unsortedOf = unsortedLabelsOf(sorting);
   const byLabel = new Map<string, AccountResourceRecord[]>();
   for (const resource of discovered) {
     if (resource.staleSince !== null || isSelf(resource)) continue;
-    const placed = held.has(resource.id)
-      ? null
-      : labelOfResource(rules, fieldsOfResource(sources, resource));
+    const placed = labelOfResource(rules, fieldsOfResource(sources, resource));
     const labelId = placed ?? unsortedOf(levelOfResource(sources, resource.level));
     if (labelId === null) continue;
     byLabel.set(labelId, [...(byLabel.get(labelId) ?? []), resource]);

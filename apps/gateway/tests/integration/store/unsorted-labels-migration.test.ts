@@ -59,7 +59,13 @@ describe('migration 0073 on a store the release before started', () => {
     db.close();
   });
 
-  const migrate = () => runMigrations(db, shipped, clock);
+  // Up to 0073 only: a later one reshapes the rows compared here (0078 drops `label_rules.future`).
+  const migrate = () =>
+    runMigrations(
+      db,
+      shipped.filter((m) => m.version <= 73),
+      clock,
+    );
 
   it('keeps every label id and every row pointing at one; root is stored as root', () => {
     const before = {

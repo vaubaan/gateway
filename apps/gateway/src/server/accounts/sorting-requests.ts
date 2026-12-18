@@ -214,7 +214,6 @@ export class SortingRequests {
     const rule = {
       label: target.name,
       operator: 'or' as const,
-      future: 'auto' as const,
       conditions: [exactConditionOf({ ref: facts.resource.ref, name: facts.resource.name })],
     };
     return this.deps.sorting.prepare(actor, accountId, { ...draft, rules: [rule, ...draft.rules] });
@@ -265,7 +264,6 @@ function draftOf(sorting: AccountSorting, revision: string): SortingDraft {
       label: rule.labelId === null ? null : (names.get(rule.labelId) ?? null),
       ...(rule.labelId === null ? { level: rule.level } : {}),
       operator: rule.operator,
-      future: rule.future,
       conditions: rule.conditions,
     })),
     rights: namedRights(sorting),

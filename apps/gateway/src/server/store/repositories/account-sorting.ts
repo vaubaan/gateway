@@ -12,10 +12,8 @@ import { createHash } from 'node:crypto';
 import { ROOT_LEVEL, type MissionStatus } from '@vaubaan/shared';
 
 import {
-  RULE_FUTURES,
   RULE_OPERATORS,
   type RuleCondition,
-  type RuleFuture,
   type RuleOperator,
 } from '../../../lib/labels/sorting.ts';
 import { assertRightsWithinCatalog } from '../catalog-index.ts';
@@ -23,7 +21,6 @@ import { withImmediateTransaction, type StoreDb } from '../db.ts';
 import { LabelHeldError, LabelWriteError, SortingStaleError, type LabelHolder } from '../errors.ts';
 import { nowIso, parseEnum, type RepoContext } from './context.ts';
 import { createVersionPrimitives } from './mission-versions.ts';
-import { createHoldReads, type ResourceHoldRecord } from './resource-holds.ts';
 
 /** The built-in label of every account: root, the account itself (ADR a-plugin-declares-its-resource-tree-from-root). */
 export const BUILTIN_LABELS = ['root'] as const;
@@ -64,7 +61,6 @@ export interface SortingRuleRecord {
    */
   readonly level: string | null;
   readonly operator: RuleOperator;
-  readonly future: RuleFuture;
   readonly conditions: readonly RuleCondition[];
 }
 
@@ -83,8 +79,6 @@ export interface AccountSorting {
   readonly labels: readonly SortingLabelRecord[];
   readonly rules: readonly SortingRuleRecord[];
   readonly rights: readonly LabelRightRecord[];
-  /** The resources a rule's `never` or `approval` holds out of its label (migration 0065). */
-  readonly holds: readonly ResourceHoldRecord[];
   /**
    * The built-in label Unsorted of each resource type of the account (risk model §4.7): it holds
    * what no rule places, carries no rights and is never offered to a mission, so it is kept out
@@ -129,7 +123,6 @@ export interface SortingInput {
     readonly label: string | null;
     readonly level?: string;
     readonly operator: RuleOperator;
-    readonly future?: RuleFuture;
     readonly conditions: readonly RuleCondition[];
   }[];
   /** Each label's rights, by label name (`*root` for the built-in one). */
@@ -157,7 +150,6 @@ export function sortingRevision(sorting: AccountSorting): string {
       r.position,
       r.labelId,
       r.operator,
-      r.future,
       r.conditions.map((c) => [c.field, c.glob, c.negated]),
     ]),
     rights: sorting.rights.map((g) => [
@@ -227,7 +219,6 @@ interface RuleRow {
   label_id: string;
   unsorted_level: string | null;
   operator: string;
-  future: string;
 }
 
 interface ConditionRow {
@@ -248,7 +239,6 @@ interface RightRow {
 }
 
 export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
-  const holdReads = createHoldReads(db);
   const labelsStmt = db.prepare<[string], LabelRow>(
     `SELECT id, account_id, name, builtin, level FROM labels
      WHERE account_id = ? AND (builtin IS NULL OR builtin = 'root') ORDER BY created_at, id`,
@@ -258,7 +248,7 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
      WHERE account_id = ? AND builtin = 'unsorted' ORDER BY level`,
   );
   const rulesStmt = db.prepare<[string], RuleRow>(
-    `SELECT r.id, r.position, r.label_id, r.operator, r.future,
+    `SELECT r.id, r.position, r.label_id, r.operator,
             CASE WHEN l.builtin = 'unsorted' THEN l.level END AS unsorted_level
        FROM label_rules r JOIN labels l ON l.id = r.label_id
      WHERE r.account_id = ? ORDER BY r.position, r.id`,
@@ -307,7 +297,6 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
           labelId: row.unsorted_level === null ? row.label_id : null,
           level: row.unsorted_level,
           operator: parseEnum(RULE_OPERATORS, row.operator, 'label_rules.operator'),
-          future: parseEnum(RULE_FUTURES, row.future, 'label_rules.future'),
           conditions: conditionsOf.get(row.id) ?? [],
         })),
         rights: rightsStmt.all(accountId).map((row) => ({
@@ -319,7 +308,6 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
           rateLimit: row.rate_limit,
           rateWindowSeconds: row.rate_window_seconds,
         })),
-        holds: holdReads.ofAccount(accountId),
         unsorted: unsortedStmt.all(accountId).map((row) => ({
           id: row.id,
           accountId: row.account_id,
@@ -389,9 +377,9 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
   const unsortedOfAccount = db.prepare<[string], { id: string; level: string }>(
     "SELECT id, level FROM labels WHERE account_id = ? AND builtin = 'unsorted'",
   );
-  const insertRule = db.prepare<[string, string, number, string, string, string, string]>(
-    `INSERT INTO label_rules (id, account_id, position, label_id, operator, future, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  const insertRule = db.prepare<[string, string, number, string, string, string]>(
+    `INSERT INTO label_rules (id, account_id, position, label_id, operator, created_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
   );
   const insertCondition = db.prepare<[string, number, string, string, number]>(
     `INSERT INTO label_rule_conditions (rule_id, position, field, glob, negated)
@@ -581,7 +569,6 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
             index + 1,
             rule.label === null ? unsortedFor(rule.level) : required(rule.label),
             rule.operator,
-            rule.future ?? 'auto',
             nowIso(ctx),
           );
           rule.conditions.forEach((c, i) =>

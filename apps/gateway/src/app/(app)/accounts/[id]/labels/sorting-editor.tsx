@@ -10,7 +10,7 @@
  *   fill it (the rules are checked top to bottom, so no rule has a number), with what it holds
  *   now and the missions that pick it. A row's "Edit" opens its name and its rules in place;
  *   "Reorder rules" lists every rule in its order, to drag or move. Under the table, what no
- *   rule places, a resource put in a label by hand, and the yes or no a held one waits for.
+ *   rule places, and a resource put in a label by hand.
  * - "What an agent may do on each label": a card per label (`label-rights.tsx`).
  *
  * Nothing is written until "Save": every change first reads back, from the server, which
@@ -161,25 +161,11 @@ export function SortingEditor({
     setError(answer.message);
   }
 
-  /** A user's yes or no for a resource a rule's "ask a user of the account" held out. */
-  async function answerHeld(ref: string, yes: boolean) {
-    setBusy(true);
-    setError(null);
-    const answer = await postJson(`${sortingUrl}/held`, { resource: ref, yes });
-    setBusy(false);
-    if (answer.ok) {
-      router.refresh();
-      return;
-    }
-    setError(answer.message);
-  }
-
   function newRule(label: string | null): DraftRule {
     return {
       key: newKey('rule'),
       label,
       operator: 'or',
-      future: 'auto',
       conditions: [{ field: view.fields[0]?.name ?? 'name', glob: '', negated: false }],
     };
   }
@@ -233,7 +219,6 @@ export function SortingEditor({
     return { count: u.count, one: type?.word ?? noun.one, other: type?.other ?? noun.other };
   };
   const unplaced = view.resources.filter((r) => r.label === null);
-  const asked = view.may_answer_held ? unplaced.filter((r) => r.held?.state === 'asked') : [];
   const catchesOf = (index: number) =>
     changed ? (preview?.rules[index] ?? null) : (view.rules[index] ?? null);
   const liveOf = (key: string | null) => {
@@ -367,9 +352,10 @@ export function SortingEditor({
                                 className={counted?.shadowed ? styles.ruleMetaBad : styles.ruleMeta}
                                 data-testid="rule-catches"
                               >
-                                {SORTING_WORDS.newOnes[rule.future]}
                                 {counted &&
-                                  ` · ${counted.shadowed ? SORTING_WORDS.shadowed : SORTING_WORDS.catches(counted.catches)}`}
+                                  (counted.shadowed
+                                    ? SORTING_WORDS.shadowed
+                                    : SORTING_WORDS.catches(counted.catches))}
                               </span>
                             </span>
                           );
@@ -532,37 +518,6 @@ export function SortingEditor({
                 : SORTING_WORDS.everyPlaced(noun.other)}
             </span>
           </div>
-          {asked.map((r) => (
-            <div
-              key={r.ref}
-              id={`held-${encodeURIComponent(r.ref)}`}
-              className={styles.held}
-              data-testid="sorted-resource"
-            >
-              <span className={styles.quiet}>{SORTING_WORDS.stillHeld}</span>
-              <span className={styles.strong}>{r.name}</span>
-              <span className={styles.quiet} data-testid="sorted-resource-place">
-                {r.held ? SORTING_WORDS.held(r.held.state, r.held.rule) : ''}
-              </span>
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={busy}
-                onClick={() => void answerHeld(r.ref, true)}
-                data-testid="held-yes"
-              >
-                {SORTING_WORDS.heldYes(r.held?.label ?? '')}
-              </Button>
-              <Button
-                size="sm"
-                disabled={busy}
-                onClick={() => void answerHeld(r.ref, false)}
-                data-testid="held-no"
-              >
-                {SORTING_WORDS.heldNo}
-              </Button>
-            </div>
-          ))}
           {reordering && (
             <Reorder
               draft={draft}

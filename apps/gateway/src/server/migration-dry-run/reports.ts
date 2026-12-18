@@ -16,6 +16,7 @@ import { REPORT_0073 } from './report-0073';
 import { REPORT_0074 } from './report-0074';
 import { REPORT_0075 } from './report-0075';
 import { REPORT_0077 } from './report-0077';
+import { REPORT_0078 } from './report-0078';
 import type { MigrationReport } from './report-lines';
 
 export {
@@ -36,4 +37,5 @@ export const MIGRATION_REPORTS: readonly MigrationReport[] = [
   REPORT_0074,
   REPORT_0075,
   REPORT_0077,
+  REPORT_0078,
 ];

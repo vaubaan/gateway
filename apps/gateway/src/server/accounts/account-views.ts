@@ -2,7 +2,6 @@
  * What the account service takes and returns: its inputs, results and the views the pages and
  * the API read (`service.ts` re-exports every one). Types only.
  */
-import type { SelfResource } from '../config';
 import type { CredentialKind } from '@vaubaan/shared';
 import type {
   AccountSetting,
@@ -31,7 +30,6 @@ import type { OAuth2Clients } from './oauth2-clients';
 import type { OAuthBrokers } from './oauth-broker';
 import type { StoredCredentialKind } from './mapping';
 import type { PendingConnectStore } from './pending';
-import type { NotificationEvents } from '../notifications/events';
 
 /**
  * The human behind a request: what an act on an account is checked against, as one of its
@@ -347,18 +345,8 @@ export interface AccountServiceDeps {
   /** The repositories the service reads and writes; never the raw handle. */
   readonly store: Pick<
     Store,
-    | 'accounts'
-    | 'accountUsers'
-    | 'users'
-    | 'missions'
-    | 'labels'
-    | 'accountSorting'
-    | 'resourceHolds'
+    'accounts' | 'accountUsers' | 'users' | 'missions' | 'labels' | 'accountSorting'
   >;
-  /** The instance's own resources: never held by a rule's choice (`resource-holds.ts`). */
-  readonly selfResources: readonly SelfResource[];
-  /** Who hears that a rule's "ask a user of the account" held a new resource; absent: nobody. */
-  readonly notifications?: Pick<NotificationEvents, 'placementAsked'>;
   readonly registry: PluginRegistry;
   /** The OAuth client of an `oauth2` service, registered by the gateway. */
   readonly clients: OAuth2Clients;

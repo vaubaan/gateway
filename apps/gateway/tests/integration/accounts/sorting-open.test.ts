@@ -140,10 +140,9 @@ describe('one label of an account opened at a trust level', () => {
       labels: now.value.labels
         .filter((l) => l.builtin === null)
         .map((l) => ({ id: l.id, name: l.name })),
-      rules: now.value.rules.map(({ label, operator, future, conditions }) => ({
+      rules: now.value.rules.map(({ label, operator, conditions }) => ({
         label,
         operator,
-        future,
         conditions,
       })),
       rights: now.value.rights.map((r) => (r === first ? { ...r, quota: r.quota + 1 } : r)),
@@ -203,7 +202,6 @@ describe('one label of an account opened at a trust level', () => {
       clock: { now: () => new Date() },
       selfResources: [],
       owned: async (_actor, id) => store.accounts.getById(id),
-      answers: async () => true,
     });
     const outcome = await service.openLabel(
       await rig.actor(rig.ada),

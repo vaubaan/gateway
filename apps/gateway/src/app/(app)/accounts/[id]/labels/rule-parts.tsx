@@ -9,7 +9,7 @@ import { useState } from 'react';
 
 import { Button, Checkbox, Input, Select } from '@/components/ui';
 import { SORTING_WORDS } from '@/lib/vocabulary';
-import { RULE_FUTURES, type RuleCondition, type RuleFuture } from '@/lib/labels/sorting';
+import type { RuleCondition } from '@/lib/labels/sorting';
 import { sortingRuleSentence } from '@/lib/labels/rule-sentence';
 import type { SortingView } from '@/server/accounts/sorting-service';
 
@@ -351,21 +351,6 @@ export function RuleForm({
         >
           {SORTING_WORDS.addCondition}
         </Button>
-        <span className={styles.quiet}>{SORTING_WORDS.future}:</span>
-        <Select
-          size="sm"
-          aria-label={SORTING_WORDS.future}
-          value={rule.future}
-          className={styles.select}
-          onChange={(e) => onChange({ future: e.target.value as RuleFuture })}
-          data-testid="rule-future"
-        >
-          {RULE_FUTURES.map((future) => (
-            <option key={future} value={future}>
-              {SORTING_WORDS.futureChoice[future]}
-            </option>
-          ))}
-        </Select>
       </div>
     </div>
   );

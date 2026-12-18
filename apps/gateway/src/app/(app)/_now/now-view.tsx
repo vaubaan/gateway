@@ -16,7 +16,6 @@ import Link from 'next/link';
 
 import {
   AnswerList,
-  Avatar,
   AnswerRow,
   AvatarStack,
   Button,
@@ -58,7 +57,6 @@ import {
   WAITING,
   waitingFor,
 } from '@/lib/vocabulary';
-import type { PlacementAsk } from '@/server/accounts/placement-asks';
 import type { NowView as View, RunningMission, StoppedMission } from '@/server/now';
 import { inboxRequestPath } from '@/server/requests/url';
 
@@ -82,22 +80,13 @@ function NewMission({ primary }: { primary: boolean }) {
 // What waits
 // ─────────────────────────────────────────────────────────────────────────────
 
-function WaitingSection({
-  view,
-  placements,
-  now,
-}: {
-  view: View;
-  placements: readonly PlacementAsk[];
-  viewerId: string;
-  now: Date;
-}) {
+function WaitingSection({ view, now }: { view: View; viewerId: string; now: Date }) {
   return (
     <Section
       first
       id="waiting"
       title={SECTIONS.waiting}
-      count={view.waiting.length + placements.length}
+      count={view.waiting.length}
       note={WAITING.onlyYou}
       testId="now-waiting"
     >
@@ -136,24 +125,6 @@ function WaitingSection({
             />
           );
         })}
-        {placements.map((ask, index) => (
-          <AnswerRow
-            key={`${ask.account_id}:${ask.resource_ref}`}
-            testId={`now-placement-${ask.resource_ref}`}
-            who={<Avatar name={ask.account_name} kind="machine" size="md" />}
-            title={REQUEST_WORDS.placementTitle(ask.resource_name, ask.label)}
-            age={ago(ask.since, now)}
-            description={REQUEST_WORDS.placementContext(ask.account_name, ask.rule)}
-            answers={
-              <ButtonLink
-                href={ask.href}
-                variant={view.waiting.length === 0 && index === 0 ? 'primary' : 'secondary'}
-              >
-                {REQUEST_WORDS.answer}
-              </ButtonLink>
-            }
-          />
-        ))}
       </AnswerList>
     </Section>
   );
@@ -333,13 +304,10 @@ function NotServedAccounts({ view }: { view: View }) {
 
 export function NowView({
   view,
-  placements = [],
   viewerId,
   push = null,
 }: {
   view: View;
-  /** New resources waiting for this person's yes as a user of the account (`PlacementAsks`). */
-  placements?: readonly PlacementAsk[];
   viewerId: string;
   /**
    * When something waits: the instance's public push key and the digests of the person's
@@ -348,7 +316,7 @@ export function NowView({
   push?: { readonly key: string | null; readonly knownDigests: readonly string[] } | null;
 }) {
   const now = new Date(view.at);
-  const somethingWaits = view.waiting.length + placements.length > 0;
+  const somethingWaits = view.waiting.length > 0;
   return (
     <>
       <PageHeader
@@ -361,7 +329,7 @@ export function NowView({
       <NotServedAccounts view={view} />
       {somethingWaits ? (
         <>
-          <WaitingSection view={view} placements={placements} viewerId={viewerId} now={now} />
+          <WaitingSection view={view} viewerId={viewerId} now={now} />
           {push?.key && <PushOffer publicKey={push.key} knownDigests={push.knownDigests} />}
           <RunningSection view={view} now={now} />
           <Section testId="now-totals">

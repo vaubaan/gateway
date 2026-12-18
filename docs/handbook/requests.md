@@ -74,11 +74,9 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
   decision: anyone but an active user of that account gets `forbidden`, existing
   or not; the bell plays no part. The inbox, the badge, "Waiting for you" and "Answered today" list
   by `AccountBells.accountIdsOf`. A row with no account (the old
-  model) is answered by nobody. They also list the resources a rule's "ask"
-  held (`accounts/placement-asks.ts`): no `requests` row and no page
-  of their own; each links to the account page, where the yes or no is
-  given ([accounts](accounts.md)). The hold rings the account's lit bells
-  like a request (`placement-asked`, [notifications](notifications.md)).
+  model) is answered by nobody. A resource's sorting is asked only by
+  `sort-resource`, raised at a refused call ([accounts](accounts.md): placement
+  and its holds were retired by migration 0078).
 - The `forbidden` view says one sentence and nothing else: a user of the account always gets the
   view, so whoever is refused is a stranger guessing ids.
 - Who answers is a user (`authorityOf` basis `user`): an account
@@ -106,7 +104,7 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
 - Only a yes to `add-label` changes a mission (it adds the label); a yes to `grant-action`
   changes a label's rights, a yes to `sort-resource` the account's rules: both are a sorting
   write of the user who answered (`AccountSortingService.prepare`, run **inside** the decide
-  transaction as a savepoint, then `finish` after commit: hold release and the
+  transaction as a savepoint, then `finish` after commit: the
   `account-sorting-changed` audit), so the first answer settles it and a sorting saved
   meanwhile refuses the yes (`sorting-changed`), never half-writes it. Audit acts
   `action-request-granted` / `sort-request-granted`. A no changes nothing. An edit of the

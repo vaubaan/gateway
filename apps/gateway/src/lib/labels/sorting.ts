@@ -23,10 +23,6 @@ export const LEVEL_FIELD = 'level';
 export const RULE_OPERATORS = ['and', 'or'] as const;
 export type RuleOperator = (typeof RULE_OPERATORS)[number];
 
-/** What becomes of a resource a rule matches later: placed, left in no label, or asked. */
-export const RULE_FUTURES = ['auto', 'never', 'approval'] as const;
-export type RuleFuture = (typeof RULE_FUTURES)[number];
-
 export interface RuleCondition {
   readonly field: string;
   /** One glob: `*` stands for any run of characters, every other character for itself. */
@@ -111,31 +107,15 @@ export function resourceFields(
 
 /**
  * The condition of an exact rule on one resource (spec §4.2, "a resource ticked by hand is saved
- * as an exact-name rule"): its name; a name holding `*` cannot be matched exactly by a glob, so
- * the rule then tests the identifier.
+ * as an exact-name rule"): its name; a name that is empty, or holds `*` or `,` (a pattern reads
+ * them as a wildcard and a separator), cannot be matched exactly, so the rule then tests the
+ * identifier. Migration 0078 writes the same rule for each resource a hold kept out.
  */
 export function exactConditionOf(resource: {
   readonly ref: string;
   readonly name: string;
 }): RuleCondition {
-  return resource.name.includes('*')
+  return resource.name === '' || resource.name.includes('*') || resource.name.includes(',')
     ? { field: IDENTIFIER_FIELD, glob: resource.ref, negated: false }
     : { field: NAME_FIELD, glob: resource.name, negated: false };
-}
-
-/**
- * Whether a rule is a user's hand placement of this one resource (spec §4.2, "a resource
- * ticked by hand is saved as an exact-name rule"): one condition, not negated, no `*`, naming
- * it exactly by name or identifier, into a label, new ones `auto`. Such a rule releases the
- * hold a rule's `never` or `approval` put on the resource (risk model §4.7).
- */
-export function placesByHand(
-  rule: Pick<SortingRule, 'labelId' | 'conditions'> & { readonly future: RuleFuture },
-  resource: { readonly ref: string; readonly displayName: string },
-): boolean {
-  const [only] = rule.conditions;
-  if (rule.labelId === null || rule.future !== 'auto' || rule.conditions.length !== 1) return false;
-  if (only === undefined || only.negated || only.glob.includes('*')) return false;
-  if (only.field === NAME_FIELD) return only.glob === resource.displayName;
-  return only.field === IDENTIFIER_FIELD && only.glob === resource.ref;
 }

@@ -67,7 +67,6 @@ const EXPECTED_TABLES = [
   'plugin_versions',
   'request_lines',
   'requests',
-  'resource_holds',
   'resource_tree_carries',
   'schema_migrations',
   'sign_in_accounts',

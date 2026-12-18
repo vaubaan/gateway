@@ -361,7 +361,6 @@ export function accountsHarness(options: HarnessOptions): AccountsHarness {
   });
   const service = new AccountService({
     store: test.store,
-    selfResources: [],
     registry,
     clients,
     brokers,

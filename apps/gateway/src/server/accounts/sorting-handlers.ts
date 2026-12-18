@@ -19,8 +19,7 @@
  * Reads need a web session; writes pass the origin check too (spec §6). A label leaves the
  * account by a PUT that leaves it out. Every check is the service's (`AccountSortingService`).
  */
-import type { PlacementAsks } from './placement-asks';
-import { RULE_FUTURES, RULE_OPERATORS } from '../../lib/labels/sorting';
+import { RULE_OPERATORS } from '../../lib/labels/sorting';
 import { TRUST_LEVELS } from '../../lib/missions/macro-actions';
 import { RIGHT_GATES } from '../store/repositories/account-sorting';
 import type { Authenticator } from '../auth/authenticator';
@@ -47,8 +46,6 @@ export interface SortingHandlerDeps {
   readonly publicUrl: URL;
   readonly authenticator: Authenticator;
   readonly sorting: AccountSortingService;
-  /** A user's answer for a held resource (`placement-asks.ts`). */
-  readonly placements: Pick<PlacementAsks, 'answer'>;
   readonly logger: Logger;
 }
 
@@ -57,7 +54,6 @@ export interface SortingHandlers {
   previewSorting(request: Request, accountId: string): Promise<Response>;
   putSorting(request: Request, accountId: string): Promise<Response>;
   openLabel(request: Request, accountId: string): Promise<Response>;
-  answerHeld(request: Request, accountId: string): Promise<Response>;
 }
 
 function json(status: number, body: unknown): Response {
@@ -101,8 +97,6 @@ function ruleOf(raw: unknown): SortingDraftRule | null {
   if (!isObject(raw) || !Array.isArray(raw.conditions)) return null;
   if (raw.label !== null && typeof raw.label !== 'string') return null;
   if (!oneOf(RULE_OPERATORS, raw.operator)) return null;
-  const future = raw.future ?? 'auto';
-  if (!oneOf(RULE_FUTURES, future)) return null;
   const conditions = raw.conditions.map((c) =>
     isObject(c) &&
     typeof c.field === 'string' &&
@@ -115,7 +109,6 @@ function ruleOf(raw: unknown): SortingDraftRule | null {
   return {
     label: raw.label,
     operator: raw.operator,
-    future,
     conditions: conditions as SortingDraftRule['conditions'],
   };
 }
@@ -251,43 +244,5 @@ export function createSortingHandlers(deps: SortingHandlerDeps): SortingHandlers
         ),
       );
     },
-
-    async answerHeld(request, accountId) {
-      const guard = await guardMutation(request, deps, 'user');
-      if (!guard.ok) return refusalResponse(guard, REFUSALS);
-      let raw: unknown;
-      try {
-        raw = await request.json();
-      } catch {
-        // expected: a body that is not JSON is a 400
-        return json(400, HELD_BODY);
-      }
-      if (!isObject(raw) || typeof raw.resource !== 'string' || typeof raw.yes !== 'boolean') {
-        return json(400, HELD_BODY);
-      }
-      const { resource, yes } = raw;
-      return answer(async () => {
-        const user = actorOf(guard.principal).user;
-        const result = await deps.placements.answer(user, accountId, resource, yes);
-        if (result.ok) return json(200, { placed: result.placed });
-        return json(HELD_STATUS[result.reason], {
-          error: result.reason,
-          message: HELD_WORDS[result.reason],
-        });
-      });
-    },
   };
 }
-
-const HELD_BODY = {
-  error: 'invalid',
-  message: 'Expected { "resource": "<identifier>", "yes": true | false }.',
-};
-
-const HELD_STATUS = { 'not-found': 404, 'not-a-user': 403, 'already-answered': 409 } as const;
-
-const HELD_WORDS = {
-  'not-found': 'No new resource of this account waits for an answer under that identifier.',
-  'not-a-user': "Only a user of the account answers what waits for the account's yes.",
-  'already-answered': 'This resource was answered already; the page shows where it is now.',
-} as const;

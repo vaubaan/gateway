@@ -14,9 +14,7 @@
  *   - a slice naming no resource (a creation, a list across labels, a repository-wide
  *     GitHub tool) goes to the built-in label root (`root`), the account itself;
  *   - an item the account does not know yet (a branch made since the last discovery) is
- *     placed by the rules (`places`), only by a rule whose new ones go in at once (`auto`);
- *   - a resource a rule's `never` or `approval` held out when it was first recorded is in
- *     no label (`resourcesByLabel`, `AccountSorting.holds`).
+ *     placed by the rules (`places`), as a discovered one would be.
  *
  * The mission reaches the live resources of the labels it picks: a stale one, or one of
  * the instance's own hosting, is left out; a hidden one stays. Root reaches no resource, and
@@ -88,7 +86,7 @@ export function labelHoldingsOf(input: {
                       : null,
               );
               const rule = sorting.rules[index];
-              return rule?.labelId === label.id && rule.future === 'auto';
+              return rule?.labelId === label.id;
             },
           }),
     });

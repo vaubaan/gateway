@@ -41,9 +41,6 @@ import {
  */
 export const FRESH_RESOURCE_STALE_GRACE_MS = 15 * 60 * 1000;
 
-/** What a discovery or a creating call does, in its transaction, with a row it inserted. */
-export type FirstSight = (resource: AccountResourceRecord) => void;
-
 export interface CreateAccountInput {
   readonly service: string;
   /** The person who connects it: its first user (spec §7.2). */
@@ -134,13 +131,10 @@ export interface AccountsRepo {
    *  - a ref the discovery no longer returns is marked stale (`staleSince`), unless it
    *    was first seen less than `FRESH_RESOURCE_STALE_GRACE_MS` ago; a stale ref that
    *    comes back is cleared (and counts as first seen again).
-   * `atFirstSight` runs, in the same transaction, on each row this call inserted (never on a
-   * known or a returning one): where a rule's `never` or `approval` holds it (migration 0065).
    */
   syncDiscoveredResources(
     accountId: string,
     resources: readonly DiscoveredResource[],
-    atFirstSight?: FirstSight,
   ): Promise<AccountResourceRecord[]>;
   /**
    * The resources a creating call made, read from its answer (ADR
@@ -149,12 +143,11 @@ export interface AccountsRepo {
    * discovery replaces them whole). Owner edits are kept as by `syncDiscoveredResources`;
    * no other row is touched, nothing is marked stale. A new row carries the service label
    * the answer gives, and every user label whose pattern it matches.
-   * Returns the rows of the given refs, in the given order. `atFirstSight` as above.
+   * Returns the rows of the given refs, in the given order.
    */
   upsertDiscoveredResources(
     accountId: string,
     resources: readonly DiscoveredResource[],
-    atFirstSight?: FirstSight,
   ): Promise<AccountResourceRecord[]>;
   /** Owner rename; `null` hands the name back to discovery (the current name stays until then). */
   setResourceDisplayName(
@@ -537,39 +530,33 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
       }
       return serviceGrantStmt.run(outcome, id).changes === 1 ? requireAccount(id) : null;
     },
-    async syncDiscoveredResources(accountId, resources, atFirstSight) {
+    async syncDiscoveredResources(accountId, resources) {
       requireAccount(accountId);
       const now = nowIso(ctx);
       const graceCutoff = toIso(new Date(Date.parse(now) - FRESH_RESOURCE_STALE_GRACE_MS));
-      const firstSeen: string[] = [];
       withImmediateTransaction(db, () => {
         const seen = new Set<string>();
         for (const r of resources) {
           if (seen.has(r.ref)) continue; // a plugin listing a ref twice: the first one wins
           seen.add(r.ref);
-          const inserted = discoveryWrites.merge(accountId, r, now, false);
-          if (inserted !== null) firstSeen.push(inserted);
+          discoveryWrites.merge(accountId, r, now, false);
         }
         for (const row of resourcesOf.all(accountId)) {
           if (!seen.has(row.ref)) discoveryWrites.markStale(now, row.id, graceCutoff);
         }
-        for (const id of firstSeen) atFirstSight?.(requireResource(id));
       });
       return labelledResources(accountId);
     },
-    async upsertDiscoveredResources(accountId, resources, atFirstSight) {
+    async upsertDiscoveredResources(accountId, resources) {
       requireAccount(accountId);
       const now = nowIso(ctx);
       const refs: string[] = [];
       withImmediateTransaction(db, () => {
-        const firstSeen: string[] = [];
         for (const r of resources) {
           if (refs.includes(r.ref)) continue; // the first one wins, as in a discovery
           refs.push(r.ref);
-          const inserted = discoveryWrites.merge(accountId, r, now, true);
-          if (inserted !== null) firstSeen.push(inserted);
+          discoveryWrites.merge(accountId, r, now, true);
         }
-        for (const id of firstSeen) atFirstSight?.(requireResource(id));
       });
       return refs.flatMap((ref) => {
         const row = resourceByRef.get(accountId, ref);

@@ -760,48 +760,6 @@ describe('the home, when something waits', () => {
   });
 });
 
-describe('a new resource waiting for a user of the account (risk model §4.7 "Future resources")', () => {
-  const ask = {
-    account_id: 'acc-gh',
-    account_name: 'acme/web',
-    resource_ref: 'acme/web:staging-api',
-    resource_name: 'staging-api',
-    label: 'staging',
-    rule: 'branches matching staging-* → staging, new ones: ask a user of the account',
-    since: '2026-10-13T10:02:00.000Z',
-    href: '/accounts/acc-gh/labels#held-acme%2Fweb%3Astaging-api',
-  };
-
-  it('is on Now, counted with what waits, the one primary answer leading to its account', () => {
-    const html = renderToStaticMarkup(
-      <NowView view={model()} placements={[ask]} viewerId={VIEWER} />,
-    );
-    expect(text(html)).toContain('Put staging-api in staging?');
-    expect(text(html)).toContain('acme/web · new, held by the rule');
-    expect(html).toContain(`href="${ask.href}"`);
-    expect(html).toContain('data-testid="now-placement-acme/web:staging-api"');
-    expect(html).not.toContain('data-testid="now-nothing"');
-    expect(html.match(/data-variant="primary"/g)).toHaveLength(1);
-  });
-
-  it('is in "Waiting for you", after the requests of missions', () => {
-    const html = renderToStaticMarkup(
-      <WaitingList
-        items={[waitingItem(claim())]}
-        placements={[ask]}
-        currentId={null}
-        viewerId={VIEWER}
-        now={NOW_AT}
-      />,
-    );
-    inOrder(text(html), [
-      text(renderToStaticMarkup(<>{shortTitleOf(waitingItem(claim()))}</>)),
-      'Put staging-api in staging?',
-    ]);
-    expect(html).toContain(`href="${ask.href}"`);
-  });
-});
-
 describe('the home, when nothing waits', () => {
   it('is one sentence and where to go; what runs is one click away', () => {
     const html = renderToStaticMarkup(

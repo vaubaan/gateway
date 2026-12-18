@@ -20,6 +20,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { loadMigrations } from '../../../src/server/store/migrate';
 import { DAILY_CAP } from '../../../src/server/store/repositories/request-raise';
 import { DEFAULT_SPACES, type IssuedMission } from '../../support/execution/testing';
 import { raisedBy, requestRig, type RequestRig } from '../../support/requests/rig';
@@ -30,6 +31,18 @@ const ON_SCRATCH = { space: 'scratch', item: 'notes' };
 const reads = { 'depot.read': 'auto' as const };
 const SPACES = [...DEFAULT_SPACES, { ref: 'notes', env: 'staging' }];
 const NOT_IN_MISSION = 'resource-not-in-mission';
+/** The table of migration 0065 that 0078 converts and drops. */
+const HOLDS_0065 = `CREATE TABLE resource_holds (
+  resource_id TEXT NOT NULL PRIMARY KEY REFERENCES account_resources (id) ON DELETE CASCADE,
+  account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+  label_id TEXT NOT NULL REFERENCES labels (id) ON DELETE CASCADE,
+  rule_sentence TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('never', 'asked', 'refused')),
+  created_at TEXT NOT NULL,
+  decided_at TEXT,
+  decided_by_user_id TEXT REFERENCES users (id)
+) STRICT;
+CREATE INDEX resource_holds_account ON resource_holds (account_id, state);`;
 
 describe('sort this resource: a user of the account puts a resource of Unsorted in a label', () => {
   let r: RequestRig;
@@ -177,7 +190,6 @@ describe('sort this resource: a user of the account puts a resource of Unsorted 
     const [first, ...rest] = rules();
     expect(first).toMatchObject({
       labelId: ids.staging,
-      future: 'auto',
       conditions: [{ field: 'name', glob: 'scratch', negated: false }],
     });
     expect(rest).toHaveLength(before);
@@ -226,17 +238,35 @@ describe('sort this resource: a user of the account puts a resource of Unsorted 
     expect((await r.rig.root.store.requests.getById(id))?.state).toBe('open');
   });
 
-  it('edge 4: a resource a rule’s ask held raises it too; the yes releases the hold', async () => {
-    r.rig.root.store.resourceHolds.write({
-      resourceId: scratch,
-      accountId: r.rig.account.id,
-      labelId: ids.staging,
-      ruleSentence: 'name is scratch',
-      state: 'asked',
+  it('edge 4: a resource held out of the mission’s label before migration 0078 raises it after it; the yes places it', async () => {
+    // Before 0078: the staging rule also matches scratch, and a rule's ask held it out.
+    const { db } = r.rig.root.store;
+    const staging = rules().find((rule) => rule.labelId === ids.staging)!;
+    db.prepare(
+      `INSERT INTO label_rule_conditions (rule_id, position, field, glob, negated)
+       VALUES (?, 2, 'identifier', 'scratch', 0)`,
+    ).run(staging.id);
+    db.exec(`ALTER TABLE label_rules ADD COLUMN future TEXT NOT NULL DEFAULT 'auto'`);
+    db.exec(HOLDS_0065);
+    db.prepare(
+      `INSERT INTO resource_holds (resource_id, account_id, label_id, rule_sentence, state, created_at)
+       VALUES (?, ?, ?, 'spaces matching app-staging or scratch → staging', 'asked', ?)`,
+    ).run(scratch, r.rig.account.id, ids.staging, new Date().toISOString());
+    db.exec(loadMigrations().find((m) => m.version === 78)!.sql);
+
+    // After it: an exact rule into Unsorted comes first, so the call is refused and asks.
+    expect(rules()[0]).toMatchObject({
+      labelId: null,
+      level: 'space',
+      conditions: [{ field: 'name', glob: 'scratch', negated: false }],
     });
     const id = await asked();
+    expect(await r.rig.root.store.requests.getById(id)).toMatchObject({
+      sort: 'sort-resource',
+      resourceId: scratch,
+    });
     await r.rig.root.requests.service.decide(r.bob, id, yes(ids.staging));
-    expect(r.rig.root.store.resourceHolds.get(scratch)).toBeNull();
+    expect(rules()[0]).toMatchObject({ labelId: ids.staging });
     expect((await read()).error).toBeUndefined();
   });
 

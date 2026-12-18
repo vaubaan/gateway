@@ -30,7 +30,6 @@ import { createCorrespondentHandlers, type CorrespondentHandlers } from './corre
 import { createSortingHandlers, type SortingHandlers } from './sorting-handlers';
 import { AccountSortingService } from './sorting-service';
 import { SortingRequests } from './sorting-requests';
-import { PlacementAsks } from './placement-asks';
 import { createBellHandlers, type BellHandlers } from './bell-handlers';
 import { OAuth2Clients } from './oauth2-clients';
 import { productionAttestationKit } from './attestation-kit';
@@ -63,7 +62,7 @@ export interface AccountsModuleDeps {
   /** The `limits.accounts` ceiling (`root.limits`); absent, none. */
   readonly ceilings?: CeilingCheck;
   /** Told when an account needs reconnecting (spec §4.2 bis); default: nobody. */
-  readonly notifications?: Pick<NotificationEvents, 'accountNeedsReconnecting' | 'placementAsked'>;
+  readonly notifications?: Pick<NotificationEvents, 'accountNeedsReconnecting'>;
   /** The automatic refresh's timers (tests drive them by hand). */
   readonly refreshTimers?: RefreshTimers;
   /** Tests: another deadline for each discovery of the start (`ITEMS_AT_START_TIMEOUT_MS`). */
@@ -85,8 +84,6 @@ export interface AccountsModule {
   readonly handlers: AccountHandlers & CorrespondentHandlers & BellHandlers & SortingHandlers;
   /** An account's labels, ordered rules and rights as its users preview and save them. */
   readonly sorting: AccountSortingService;
-  /** Resources a rule's `approval` held out, waiting for a user of the account (`placement-asks.ts`). */
-  readonly placements: PlacementAsks;
   /**
    * What the answers to "grant this action" and "sort this resource" read and write: an edit of
    * the account's sorting by the user who answers (`sorting-requests.ts`).
@@ -168,8 +165,6 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
   });
   const service = new AccountService({
     store: deps.store,
-    selfResources: deps.config.selfResources,
-    notifications: deps.notifications,
     registry: deps.registry,
     clients,
     brokers,
@@ -254,7 +249,6 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
       const account = await deps.store.accounts.getById(accountId);
       return account && (await deps.bells.isUser(actor.user, account)) ? account : null;
     },
-    answers: (actor, account) => deps.bells.isUser(actor.user, account),
   });
   const sortingRequests = new SortingRequests({
     store: deps.store,
@@ -262,17 +256,10 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     sorting,
     selfResources: deps.config.selfResources,
   });
-  const placements = new PlacementAsks({
-    store: deps.store,
-    bells: deps.bells,
-    audit: deps.store.auditWriter,
-    clock,
-  });
   const sortingHandlers = createSortingHandlers({
     publicUrl: deps.config.publicUrl,
     authenticator: deps.authenticator,
     sorting,
-    placements,
     logger,
   });
   const handlers = {
@@ -297,7 +284,6 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
   return {
     service,
     sorting,
-    placements,
     sortingRequests,
     credentials,
     notices,
