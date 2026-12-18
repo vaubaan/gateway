@@ -113,7 +113,9 @@ describe('the level field on a two-level account', () => {
     const saved = await sorting.view(ada, account.id);
     if (!saved.ok) throw new Error(JSON.stringify(saved));
     const labelOf = Object.fromEntries(saved.value.resources.map((r) => [r.name, r.label]));
+    // The account's root (SDK 6 discovery lists it first) is sorted like any resource.
     expect(labelOf).toEqual({
+      'Brevo account': null,
       'newsletter-acme.com': null,
       'newsletter-fr': 'lists',
       partners: null,

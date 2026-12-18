@@ -122,6 +122,7 @@ describe('one resource type per label', () => {
     });
     expect((await sorting.save(ada, account.id, draft(rule(null, 'list')))).ok).toBe(true);
     expect(await labelsOfResources(ada, account.id)).toEqual({
+      'Brevo account': null,
       'acme.com': 'domains',
       'newsletter-fr': null,
     });
@@ -152,6 +153,7 @@ describe('one resource type per label', () => {
     expect(preview.value.moves.map((m) => [m.name, m.to])).toEqual([['acme.com', 'domains']]);
     expect((await sorting.save(ada, account.id, draft)).ok).toBe(true);
     expect(await labelsOfResources(ada, account.id)).toEqual({
+      'Brevo account': null,
       'acme.com': 'domains',
       'newsletter-fr': null,
     });

@@ -47,6 +47,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   stands for) is the root, listing the ad accounts; each ad account sits under it with its
   ceilings as before. Six actions with the 5.x ids; demo data and six use cases size the default
   limits (handbook meta-ads). The fallback `meta-ads.uncategorized-write` drops.
+- **Brevo plugin 2.0.0: the SDK 6 declaration.** The account is the root; sending domains and
+  lists sit under it, and each domain's recipients under the domain, sorted by rules. A send is
+  `send-from` on its domain and `send-to` on each recipient; a campaign also answers for its
+  domain (`campaign-from`), and `send_campaign` takes a required `sender_domain`. The zone lists
+  become the labels Internal and Allowlist (`porting/zone-labels.yaml`); the external zone has
+  no label. Demo data and ten use cases size the default limits (handbook brevo).
 
 ## [2.0.0-alpha.52] - 2026-12-18
 

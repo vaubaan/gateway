@@ -116,13 +116,13 @@ acceptance:
 ## Hold a campaign to the label of its sending domain too
 
 status: proposed
-requires: label, resource, level, mission
+requires: label, resource, action, mission
 relieves: a-mission-on-production-i-know-nothing-about
 acceptance:
 
-- A Brevo campaign created on a list from an address on a sending domain is judged by the list's label and by the domain's label: it is refused, naming the domain's label, when that label does not allow sending from the domain, even if the list's label allows campaigns
-- A Resend broadcast created or updated with a `from` address is judged the same way, by its segment's label and by its sending domain's label
-- A mission whose domain label allows sending and whose list label allows campaigns creates the campaign as before, and each label's limit counts it once
+- A Brevo campaign created on a list from an address on a sending domain is a call of two parts: the campaign action on the list, and the send-from action on the sending domain. It is refused, naming the domain's label, when that label does not allow sending from the domain, even if the list's label allows campaigns
+- A Resend broadcast created or updated with a `from` address has the same two parts, on its segment and on its sending domain
+- A mission whose domain label allows sending and whose list label allows campaigns creates the campaign as before, and each label's limit counts its own part once
 
 ## Read what a macro-action holds in the service's Reference
 

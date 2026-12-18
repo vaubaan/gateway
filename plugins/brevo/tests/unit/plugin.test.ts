@@ -294,12 +294,12 @@ describe('lists, contacts and campaigns', () => {
         htmlContent: '<p>content here</p>',
       }),
     ).toEqual(['brevo.campaign-draft']);
-    expect(slices(TOOL.sendCampaign, { list_id: 12, campaign_id: 7 })).toEqual([
-      'brevo.list[12].campaign[7].send.W',
-    ]);
-    expect(touched(TOOL.sendCampaign, { list_id: 12, campaign_id: 7 })).toEqual([
-      'brevo.campaign-send',
-    ]);
+    expect(
+      slices(TOOL.sendCampaign, { list_id: 12, campaign_id: 7, sender_domain: 'mail.acme.com' }),
+    ).toEqual(['brevo.list[12].campaign[7].send.W']);
+    expect(
+      touched(TOOL.sendCampaign, { list_id: 12, campaign_id: 7, sender_domain: 'mail.acme.com' }),
+    ).toEqual(['brevo.campaign-send']);
   });
 
   test('a campaign targets one list exactly, or none', () => {
@@ -345,6 +345,7 @@ describe('executeBrevo with mockFetch', () => {
     const result = await brevoPlugin.execute(ctx(fetch), TOOL.sendCampaign, {
       list_id: 12,
       campaign_id: 7,
+      sender_domain: 'mail.acme.com',
     });
     expect(result.isError).toBe(true);
     expect(fetch.calls.map((c) => c.method)).toEqual(['GET']);
@@ -355,13 +356,14 @@ describe('executeBrevo with mockFetch', () => {
       {
         method: 'GET',
         url: `${BREVO_API_BASE}/emailCampaigns/7`,
-        body: { id: 7, recipients: { lists: [12] } },
+        body: { id: 7, sender: { email: 'news@mail.acme.com' }, recipients: { lists: [12] } },
       },
       { method: 'POST', url: `${BREVO_API_BASE}/emailCampaigns/7/sendNow`, status: 204 },
     ]);
     const result = await brevoPlugin.execute(ctx(fetch), TOOL.sendCampaign, {
       list_id: 12,
       campaign_id: 7,
+      sender_domain: 'mail.acme.com',
     });
     expect(result.isError).toBeUndefined();
     expect(fetch.calls).toHaveLength(2);
@@ -399,7 +401,7 @@ describe('executeBrevo with mockFetch', () => {
     expect(described.domains[0]!.internal_domains).toEqual(['acme.com']);
   });
 
-  test('discovery : one resource per domain, zone lists empty, and one per list', async () => {
+  test('discovery : the root, one resource per domain, zone lists empty, and one per list', async () => {
     const fetch = mockFetch([
       {
         url: `${BREVO_API_BASE}/senders/domains`,
@@ -411,9 +413,12 @@ describe('executeBrevo with mockFetch', () => {
       },
     ]);
     expect(await brevoPlugin.discoverResources(ctx(fetch))).toEqual([
+      { service: SERVICE_ID, ref: 'account', type: 'account', displayName: 'Brevo account' },
       {
         service: SERVICE_ID,
         ref: 'mail.acme.com',
+        type: 'sending-domain',
+        parent: 'account',
         displayName: 'mail.acme.com',
         level: 'domain',
         metadata: {
@@ -426,11 +431,31 @@ describe('executeBrevo with mockFetch', () => {
       {
         service: SERVICE_ID,
         ref: '12',
+        type: 'list',
+        parent: 'account',
         displayName: 'Newsletter',
         level: 'list',
         metadata: { kind: 'list' },
       },
     ]);
+  });
+
+  test('a campaign whose sender is off the named domain is not sent', async () => {
+    const fetch = mockFetch([
+      {
+        method: 'GET',
+        url: `${BREVO_API_BASE}/emailCampaigns/7`,
+        body: { id: 7, sender: { email: 'news@other.example' }, recipients: { lists: [12] } },
+      },
+    ]);
+    const result = await brevoPlugin.execute(ctx(fetch), TOOL.sendCampaign, {
+      list_id: 12,
+      campaign_id: 7,
+      sender_domain: 'mail.acme.com',
+    });
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toMatch(/does not send from mail\.acme\.com/);
+    expect(fetch.calls.map((c) => c.method)).toEqual(['GET']);
   });
 
   test('outside the mission, or with an unsafe id, nothing is sent', async () => {
