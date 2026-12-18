@@ -14,7 +14,7 @@
 # no user created (the base image's `node` user).
 
 # Bump the tag and the digest together, with the gateway's (deploy/docker/Dockerfile).
-FROM node:26.13.1-bookworm-slim@sha256:0042e17d232a87a2cd485be1da7900fca4d10a4ad11b29e9285da1d2e54798c9
+FROM node:26.15.1-bookworm-slim@sha256:7aca44a7e957ff8170d0ea1fcfdc4c5828cd31927abd829007d4e5b668ad207e
 
 # The broker needs node and nothing else: no package manager in the image.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-v* \

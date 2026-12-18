@@ -9,6 +9,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+## [2.0.0-alpha.52] - 2026-12-18
+
 ### Added
 
 - **`migration-dry-run.mjs`, a release's migrations rehearsed on a copy.** Run with the new
@@ -26,6 +28,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   the store does not have reads "absent" (handbook model-check).
 
 ### Changed
+
+- **Base image Node 26.15.1** (`node:26.15.1-bookworm-slim`, multi-architecture digest), for the
+  gateway, the desktop app's bundled Node and the OAuth broker (the broker ships it in its own
+  release).
 
 - **Meta Ads plugin 1.0.1: the token guide introduces the app before the token.** Meta generates a
   system user token only for an app of the business given to that system user; the guide never
@@ -5107,7 +5113,8 @@ permission Workflows …`, with nothing sent to GitHub (it used to be stored at 
   package with a review date, and an audit that printed nothing is a broken gate, not a
   pass.
 
-[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.51...HEAD
+[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.52...HEAD
+[2.0.0-alpha.52]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.51...v2.0.0-alpha.52
 [2.0.0-alpha.51]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.50...v2.0.0-alpha.51
 [2.0.0-alpha.50]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.49...v2.0.0-alpha.50
 [2.0.0-alpha.49]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.48...v2.0.0-alpha.49
