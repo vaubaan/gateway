@@ -20,17 +20,26 @@ account. Tools, slices and the catalog are tabled in the
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 axonaut account  · root, the account itself
-│  (no macro-action: every call names an item below)
-└─ company file  · ticked by a mission · your labels by name (`acme-*`) or by hand
-      ▸ Read
-      ▸ Work the CRM
-      ▸ Sell and invoice
-      ▸ Clean up
-      ▸ Anything else
+│  (no action: nothing reaches the axonaut account)
+└─ company file  · sorted by rules on name (`acme-*`) or by hand
+      ▸ Read the CRM
+      ▸ Read quotes, invoices and payments
+      ▸ Read projects, tasks and tickets
+      ▸ Read the product catalog
+      ▸ Create or modify companies, contacts and CRM events
+      ▸ Create or modify opportunities
+      ▸ Mark an opportunity won or lost
+      ▸ Create or modify tasks and tickets
+      ▸ Create a quotation
+      ▸ Mark a quotation accepted or refused
+      ▸ Create an invoice
+      ▸ Record a payment on an invoice
+      ▸ Delete a company, contact, opportunity or task
+      ▸ Uncategorized write
 ```
 
 <!-- resource-tree:end -->

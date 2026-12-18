@@ -15,23 +15,37 @@ and the catalog rationale are product rules: spec [`resend.md`](../../spec/resen
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 account  · root, the account itself
-│  ▸ Check the account
-│  ▸ Manage contacts
-│  ▸ Add domains and segments
-│  ▸ Anything else
-├─ domain  · ticked by a mission · your labels by identifier (`*.acme.com`) or by hand
-│     ▸ Send
-│     ▸ Check the domain
-│     ▸ Domains
-│     ▸ Anything else
-└─ segment  · ticked by a mission · your labels by name (`newsletter-*`) or by hand
-      ▸ Check segments
-      ▸ Campaign
-      ▸ Anything else
+│  ▸ Read email send status and metadata
+│  ▸ List the sending domains of the mission
+│  ▸ List the segments of the mission
+│  ▸ List the broadcasts of the mission
+│  ▸ Read the contacts of the account (PII)
+│  ▸ Create, update or delete contacts
+│  ▸ Add a sending domain
+│  ▸ Create a segment
+│  ▸ Uncategorized Resend write
+├─ domain  · sorted by rules on identifier (`*.acme.com`) or by hand
+│     ▸ Send a transactional email to internal recipients only
+│     ▸ Send a transactional email to pre-approved external recipients
+│     ▸ Send a transactional email to an arbitrary external recipient
+│     ▸ Send a batch of transactional emails (up to 100 per call)
+│     ▸ Read sending domains and DNS verification status
+│     ▸ Trigger DNS verification of a domain
+│     ▸ Update or remove a sending domain
+│     ▸ Uncategorized Resend write
+└─ segment  · sorted by rules on name (`newsletter-*`) or by hand
+      ▸ Read broadcast campaigns
+      ▸ Read segments and their members (PII)
+      ▸ Add or remove the members of a segment
+      ▸ Delete a segment
+      ▸ Create or update a broadcast (draft, not sent)
+      ▸ Send a broadcast to its segment (mass email delivery)
+      ▸ Delete a broadcast
+      ▸ Uncategorized Resend write
 ```
 
 <!-- resource-tree:end -->

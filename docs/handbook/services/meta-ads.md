@@ -15,16 +15,18 @@ model and its reasons are product rules: spec [`meta-ads.md`](../../spec/meta-ad
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 business  · root, the account itself
-│  ▸ List ad accounts
-└─ ad account  · ticked by a mission · your labels by name (`client-*`) or by hand
-   │  ▸ Read ads and results
-   │  ▸ Pause and adjust spend
-   │  ▸ Prepare and launch campaigns
-   │  ▸ Anything else
+│  ▸ List the ad accounts of the mission
+└─ ad account  · sorted by rules on name (`client-*`) or by hand
+   │  ▸ Read campaigns, ad sets, ads and results
+   │  ▸ Pause a campaign, an ad set or an ad
+   │  ▸ Change a daily budget or a bid, within the ceiling
+   │  ▸ Create a paused campaign
+   │  ▸ Activate a campaign, an ad set or an ad
+   │  ▸ Uncategorized write
    └─ campaign
       └─ ad set
          └─ ad

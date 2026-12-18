@@ -29,21 +29,25 @@ tested in this repository but has no catalog entry, so no gateway installs it.
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
-organization  · root, the account itself · also named on paths: store
-│  ▸ List secrets and variables
-├─ secret  · ticked by a mission · your labels by name (`DEPLOY_*`) or by hand
-│     ▸ Read secrets
-│     ▸ Secrets
-│     ▸ Secret reach
-│     ▸ Anything else
-└─ variable  · ticked by a mission · your labels by name (`DEPLOY_*`) or by hand
-      ▸ Read variables
-      ▸ Variables
-      ▸ Variable reach
-      ▸ Anything else
+organization  · root, the account itself
+│  ▸ List the organization's secret names
+│  ▸ List the organization's variables and their values
+├─ secret  · sorted by rules on name (`DEPLOY_*`) or by hand
+│     ▸ See which repositories read a secret
+│     ▸ Set an organization secret
+│     ▸ Delete an organization secret
+│     ▸ Name the repositories that read an organization secret
+│     ▸ Let every repository, or every private one, read an organization secret
+│     ▸ Uncategorized write
+└─ variable  · sorted by rules on name (`DEPLOY_*`) or by hand
+      ▸ Read a variable, and which repositories read it
+      ▸ Set an organization variable
+      ▸ Delete an organization variable
+      ▸ Choose which repositories read an organization variable
+      ▸ Uncategorized write
 ```
 
 <!-- resource-tree:end -->

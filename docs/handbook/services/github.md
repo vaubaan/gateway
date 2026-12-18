@@ -25,22 +25,47 @@ repository and a fine-grained personal access token made for it
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
-whole repository  · root, the account itself · also named on paths: repository
-│  ▸ Read the repository
-│  ▸ Search everywhere
-│  ▸ Discuss and triage
-│  ▸ Publish releases
-│  ▸ Administer the repository
-└─ branch  · ticked by a mission · your labels by name (`feat/*`) or by hand
-      ▸ Read
-      ▸ Propose
-      ▸ Ship
-      ▸ Run CI
-      ▸ Administer the branch
-      ▸ Anything else
+whole repository  · root, the account itself
+│  ▸ Read PRs, reviews, issues, comments, releases, workflows, runs and job logs, commit statuses, deployments, environments, secret names, variables
+│  ▸ Read commits by id, tags, the branch list; clone or fetch with git
+│  ▸ Global GitHub search (code / issues, beyond the mission resources)
+│  ▸ Open or edit a pull request
+│  ▸ Comment on an issue or PR, or reply to a code comment
+│  ▸ Add labels to an issue or PR
+│  ▸ Edit the title, body or type of an issue
+│  ▸ Create a release (potentially public publication)
+│  ▸ Delete a release
+│  ▸ Edit a release (notes, name, prerelease flag)
+│  ▸ Publish a draft release
+│  ▸ Upload a file to a release
+│  ▸ Delete a file of a release
+│  ▸ Push or delete a tag with git
+│  ▸ Push a tag with git through the gateway
+│  ▸ Move a tag with git (force-push)
+│  ▸ Set a repository secret
+│  ▸ Delete a repository secret
+│  ▸ Create or update a repository variable
+│  ▸ Delete a repository variable
+└─ branch  · sorted by rules on name (`feat/*`) or by hand
+      ▸ Read a branch: files, commits, protection, run artifacts
+      ▸ Create/modify branches under feature/*, fix/*, chore/*, …
+      ▸ Push with git through the gateway
+      ▸ Bulk multi-file push (push_files)
+      ▸ Propose a branch into another
+      ▸ Delete a branch with git
+      ▸ Force-push (rewrite the history of a branch)
+      ▸ Write on main / master / release-* (direct commit OR PR merge)
+      ▸ Start a workflow on a branch (workflow_dispatch)
+      ▸ Re-run a workflow run, or only its failed jobs
+      ▸ Cancel a workflow run
+      ▸ Delete an artifact of a workflow run
+      ▸ Approve or reject a run waiting on an environment
+      ▸ Modify branch protection
+      ▸ Modify a GitHub Actions workflow (.github/workflows/*.yml)
+      ▸ Uncategorized GitHub write (fallback)
 ```
 
 <!-- resource-tree:end -->

@@ -46,11 +46,13 @@ read in `src/tools.ts`, `src/classify.ts` and `src/risk-catalog.yaml`. Model: sp
   `catalog_version` and the plugin `version` (the guide's [versions](https://vaubaan.com/docs/plugins-guide/sign-and-deploy#versions)). A stricter
   classification, or an executor refusing what it forwarded, is breaking (major; minor before 1.0).
 - Each handbook opens on its plugin's **resource tree**, between `<!-- resource-tree:begin -->` and
-  `<!-- resource-tree:end -->`: rendered from `src/paths.ts` and the catalog's macro-actions by
+  `<!-- resource-tree:end -->`, in the model's twelve words: each line a resource type, ▸ the
+  actions on it. Rendered from `src/paths.ts` and the catalog by
   `npx tsx apps/website/scripts/resource-trees.ts` (`apps/website/src/content/resource-trees.ts`),
   never edited by hand; `resource-trees.test.ts` fails when a block no longer matches. A new
-  plugin's handbook gets its block from the same command. The levels above the first ticked one
-  are folded into root ("also named on paths").
+  plugin's handbook gets its block from the same command. On an SDK 5 declaration, the actions of
+  a type are the risks of the macro-actions at its level, and the levels above the first one a
+  mission picks labels of are folded into root.
 
 ## Index
 

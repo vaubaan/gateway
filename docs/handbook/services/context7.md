@@ -17,14 +17,14 @@ plugin: [services README](README.md).
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 teamspace  · root, the account itself
-│  (no macro-action: every call names an item below)
-└─ library index  · ticked by a mission · your labels by hand
-   │  ▸ Ask the docs
-   │  ▸ Anything else
+│  (no action: nothing reaches the teamspace)
+└─ library index  · sorted by by hand
+   │  ▸ Ask Context7 about library documentation
+   │  ▸ Uncategorized write
    └─ library
 ```
 

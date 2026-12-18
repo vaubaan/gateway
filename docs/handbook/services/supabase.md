@@ -20,18 +20,40 @@ plain risks now: keep production apart with a rule, or hold its label at Careful
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 account  · root, the account itself
-│  ▸ List projects
-└─ project  · ticked by a mission · service labels preview branch (given by the service); your labels by name (`*-staging`) or by hand
-      ▸ Query
-      ▸ Change data
-      ▸ Change the schema
-      ▸ Ship functions
-      ▸ Administer
-      ▸ Anything else
+│  ▸ List the mission's projects
+└─ project  · sorted by rules on name (`*-staging`) or by hand; rule field: preview branch (given by the service)
+      ▸ Read data and schema
+      ▸ List or download storage objects
+      ▸ Issue a signed URL
+      ▸ List or read Edge Functions (metadata and body)
+      ▸ List or read users
+      ▸ Read the schemas Supabase manages, through SQL
+      ▸ Bulk write on a table
+      ▸ Upload or delete one object
+      ▸ Bulk upload or delete of objects
+      ▸ Create, modify or delete one user
+      ▸ Bulk user manipulation
+      ▸ Set a user's password, email, phone or app metadata
+      ▸ Generate a magic link, recovery or invite
+      ▸ Apply a migration (DDL)
+      ▸ Change RLS (CREATE/ALTER/DROP POLICY)
+      ▸ Enable or disable a Postgres extension
+      ▸ Create, modify or delete a bucket
+      ▸ Create, modify or delete the code of an Edge Function
+      ▸ Deploy a new version of an Edge Function
+      ▸ Create, modify or delete a function secret
+      ▸ Create or modify Postgres roles
+      ▸ Change the project storage configuration
+      ▸ Configure a SAML / OIDC identity provider
+      ▸ Configure a third-party auth provider (Firebase, Auth0, …)
+      ▸ Change the project auth configuration
+      ▸ Delete a preview branch
+      ▸ Reset a preview branch
+      ▸ Uncategorized Supabase write
 ```
 
 <!-- resource-tree:end -->

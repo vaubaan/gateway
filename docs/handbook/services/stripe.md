@@ -15,18 +15,30 @@ discovery writes one resource per mode (`acct_…/test`, `acct_…/live`).
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
-account  · root, the account itself · also named on paths: account
-│  (no macro-action: every call names an item below)
-└─ mode  · ticked by a mission · service labels test, live (given by the service); your labels by hand
-   │  ▸ Look at the books
-   │  ▸ Set up
-   │  ▸ Bill
-   │  ▸ Move money out
-   │  ▸ Cancel and void
-   │  ▸ Anything else
+account  · root, the account itself
+│  (no action: nothing reaches the account)
+└─ mode  · sorted by by hand; rule field: test, live (given by the service)
+   │  ▸ Read catalog (products, prices, coupons, promotion codes)
+   │  ▸ Read billing history (subscriptions, invoices, charges, payment intents)
+   │  ▸ Read balance, ledger and events (cash position)
+   │  ▸ Read customer PII (email, name, address, phone)
+   │  ▸ Create / update products, prices, coupons, promotion codes
+   │  ▸ Read webhook endpoints (URL, events, status)
+   │  ▸ Create / update / delete a webhook endpoint configuration
+   │  ▸ Mint a webhook signing secret (create_webhook_endpoint)
+   │  ▸ Create a subscription (may charge immediately)
+   │  ▸ Update a subscription (plan, quantity, pause, metadata)
+   │  ▸ Create a draft invoice (no customer notification)
+   │  ▸ Finalize an invoice (locks it, notifies, attempts collection)
+   │  ▸ Create a refund (real money out of the merchant account)
+   │  ▸ Create a payout (moves the balance to the bank account on file)
+   │  ▸ Cancel a subscription (stops future charges)
+   │  ▸ Void a finalized invoice (cannot be undone)
+   │  ▸ Delete a customer (cancels its subscriptions, cannot be undone)
+   │  ▸ Uncategorized Stripe write
    └─ customer
 ```
 

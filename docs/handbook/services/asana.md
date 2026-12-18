@@ -20,16 +20,21 @@ project; no service label. Rules common to every plugin: [services README](READM
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 account  · root, the account itself
-│  ▸ List projects
-└─ project  · ticked by a mission · your labels by name (`client-*`) or by hand
-   │  ▸ Read
-   │  ▸ Work on tasks
-   │  ▸ Clean up
-   │  ▸ Anything else
+│  ▸ List the projects of the mission
+└─ project  · sorted by rules on name (`client-*`) or by hand
+   │  ▸ Read projects and sections
+   │  ▸ Read tasks
+   │  ▸ Read comments
+   │  ▸ Create tasks
+   │  ▸ Change tasks
+   │  ▸ Rewrite task names and descriptions
+   │  ▸ Comment on tasks
+   │  ▸ Delete tasks
+   │  ▸ Uncategorized write
    └─ section
       └─ task
 ```
