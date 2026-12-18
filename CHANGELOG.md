@@ -19,6 +19,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   account and type. It stops, applying nothing, on a store whose labels the start of
   v2.0.0-alpha.52 did not type; `migrate-labels` refuses a store past it. `model-check.mjs`
   counts what 0073 would stop on (handbook gateway-release-and-migration).
+- **A rule into Unsorted points at the Unsorted label of its type.** Migration 0074 makes every
+  rule's label required: a rule "into no label" now points at Unsorted, copied once per other type
+  on an account with two; on such an account the sorting page offers one Unsorted per type. It
+  stops, dropping nothing, on a rule in no label on an account with no resource and no label
+  (`model-check.mjs` on v2.0.0-alpha.52 counts them). `migration-dry-run.mjs` reports 0073 and 0074.
 
 ## [2.0.0-alpha.52] - 2026-12-18
 

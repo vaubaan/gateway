@@ -9,9 +9,9 @@ import { MemoryRateLimiter, MemorySessionStore } from './memory';
 import { DeferredCatalogIndex } from './registry';
 import { NO_TRUSTED_PROXY_WARNING } from './boot-checks';
 import { buildRoot, getRoot, resetRoot, type RootDeps } from './root';
+import { loadMigrations } from '../store/migrate';
 import { fakePlugin, memoryStoreDeps } from '../../../tests/support/compose/testing';
 import { REPOSITORY_PLUGINS } from '../../../tests/support/plugins/repository';
-import { loadMigrations } from '../store/migrate';
 
 const quiet: RootDeps = {
   loadConfig: () => loadInstanceConfig({ env: validEnv() }),

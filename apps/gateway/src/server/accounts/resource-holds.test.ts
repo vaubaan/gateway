@@ -39,6 +39,7 @@ function sorting(future: 'auto' | 'never' | 'approval', held: string[] = []): Ac
         id: 'rule-1',
         position: 1,
         labelId: 'L-apps',
+        level: null,
         operator: 'or',
         future,
         conditions: [{ field: 'name', glob: 'app-*', negated: false }],
@@ -47,6 +48,7 @@ function sorting(future: 'auto' | 'never' | 'approval', held: string[] = []): Ac
         id: 'rule-2',
         position: 2,
         labelId: null,
+        level: null,
         operator: 'or',
         future: 'never',
         conditions: [{ field: 'name', glob: 'tmp-*', negated: false }],
@@ -121,7 +123,10 @@ describe('a hand placement', () => {
     const held = sorting('never', ['app-new', 'app-two']);
     const placed: AccountSorting = {
       ...held,
-      rules: [{ id: 'hand', position: 1, operator: 'or', ...exact('app-new') }, ...held.rules],
+      rules: [
+        { id: 'hand', position: 1, operator: 'or', level: null, ...exact('app-new') },
+        ...held.rules,
+      ],
     };
     const all = [resource('app-new'), resource('app-two'), resource('app-staging')];
     expect(releasedByHand(null, held, all)).toEqual([]);

@@ -471,6 +471,7 @@ export function SortingEditor({
                             rule={rule}
                             draft={draft}
                             fields={view.fields}
+                            types={view.account.levels}
                             onChange={(change) => updateRule(rule.key, change)}
                             onNewLabel={(name) => updateRule(rule.key, { label: addLabel(name) })}
                             onRemove={() => setRules(draft.rules.filter((r) => r.key !== rule.key))}

@@ -62,6 +62,14 @@ export function draftLevelIssue(
       return `${label.name}: "${level}" is not a level a label holds on this account`;
     }
   }
+  // A rule into Unsorted sends to the Unsorted of one type: on two, it says which.
+  for (const rule of draft.rules) {
+    if (rule.label !== null || grant.length < 2) continue;
+    const level = rule.level ?? null;
+    if (level === null || !grant.includes(level)) {
+      return `a rule into Unsorted says which it holds, ${words.join(' or ')}`;
+    }
+  }
   return null;
 }
 

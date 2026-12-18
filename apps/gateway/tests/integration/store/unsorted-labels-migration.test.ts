@@ -19,7 +19,6 @@ const CHILDREN = [
   'label_rule_conditions',
   'label_rights',
   'mission_labels',
-  'mission_label_counters',
 ] as const;
 
 const rows = (db: StoreDb, sql: string) => db.prepare(sql).all();

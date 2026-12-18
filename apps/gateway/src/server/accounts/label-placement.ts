@@ -14,7 +14,7 @@ import {
   type FieldReader,
   type SortingRule,
 } from '../../lib/labels/sorting';
-import type { AccountSorting } from '../store/repositories/account-sorting';
+import type { AccountSorting, SortingRuleRecord } from '../store/repositories/account-sorting';
 import type { AccountResourceRecord } from '../store/types';
 
 /**
@@ -72,14 +72,21 @@ export function fieldsOfResource(
 
 /**
  * The rules of an account as the sorting function reads them, each with its label's resource
- * type on an account with two: a rule catches only resources of that type.
+ * type on an account with two: a rule catches only resources of that type; a rule into
+ * Unsorted (`labelId` null), only resources of its Unsorted label's type.
  */
-export function rulesOf(sorting: AccountSorting, sources: GrantSource): SortingRule[] {
+export function rulesOf(
+  sorting: Pick<AccountSorting, 'labels' | 'rules'>,
+  sources: GrantSource,
+): (SortingRule & Pick<SortingRuleRecord, 'future'>)[] {
+  const twoTypes = (sources?.grant?.length ?? 0) > 1;
   return withLabelLevels(
     sorting.rules.map((rule) => ({
       labelId: rule.labelId,
       operator: rule.operator,
+      future: rule.future,
       conditions: rule.conditions,
+      ...(twoTypes && rule.labelId === null && rule.level !== null ? { level: rule.level } : {}),
     })),
     labelLevelsOf(sorting, sources),
   );

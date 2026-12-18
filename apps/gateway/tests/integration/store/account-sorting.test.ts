@@ -85,6 +85,29 @@ describe("store: an account's labels, rules and rights", () => {
     );
   });
 
+  it('points a rule with no label at the Unsorted of its type, made when the type is new', () => {
+    const write = (rules: { label: string | null; level?: string }[]) =>
+      store.accountSorting.replaceSorting(accountId, {
+        labels: [
+          { name: 'prod', level: 'branch' },
+          { name: 'apps', level: 'repository' },
+        ],
+        rules: rules.map((r) => ({ ...r, operator: 'or', conditions: [conditionOf('name x*')] })),
+        rights: [],
+      });
+    expect(() => write([{ label: null }])).toThrow(LabelWriteError);
+    const sorting = write([{ label: null, level: 'repository' }, { label: 'prod' }]);
+    expect(sorting.unsorted.map((u) => u.level)).toEqual(['repository']);
+    expect(sorting.rules.map((r) => [r.labelId, r.level])).toEqual([
+      [null, 'repository'],
+      [sorting.labels.find((l) => l.name === 'prod')!.id, null],
+    ]);
+    // One Unsorted known: a rule into Unsorted that names no type sends to it.
+    const again = write([{ label: null }]);
+    expect(again.unsorted).toEqual(sorting.unsorted);
+    expect(again.rules.map((r) => r.level)).toEqual(['repository']);
+  });
+
   it('keeps the id of a label kept by name, and deletes a label left out', () => {
     const first = sortAccount(store, accountId, { level: 'branch', labels: { prod: {}, dev: {} } });
     const second = sortAccount(store, accountId, { level: 'branch', labels: { prod: {} } });

@@ -6,6 +6,8 @@ tracks:
   - apps/gateway/migrations/0057_labels_carry_rights.sql
   - apps/gateway/migrations/0066_drop_account_rules.sql
   - apps/gateway/migrations/0067_resource_tree_root.sql
+  - apps/gateway/migrations/0073_unsorted_and_typed_labels.sql
+  - apps/gateway/migrations/0074_rules_into_unsorted.sql
   - apps/gateway/src/server/resource-tree/
   - apps/gateway/src/server/store/repositories/resource-tree.ts
   - apps/gateway/src/server/accounts/input.ts
@@ -157,11 +159,22 @@ hosting, is in no label at all, not even Unsorted. `sortingOf` reads the Unsorte
 (`AccountSorting.unsorted`, one per type) and keeps them out of `labels`: every reader that offers
 or picks labels for a mission reads `labels` only, so Unsorted is never offered and a call on a
 resource in it stays refused `resource-not-in-mission` (the code of its own comes with the single
-request). The rows are stored with `labels.builtin = 'unsorted'` and their type in `labels.level`,
-written by the release that requires a type: its migration rebuilds `labels`, the trap of
-migration 0067 (root stored as `'account'`) is lifted there, and it stops while a label has no type
-or an "open" row remains. Until then `unsorted` is empty, and a resource no rule places is in no
-label, as before.
+request). The rows are stored with `labels.builtin = 'unsorted'` and their type in `labels.level`, written
+by migration 0073: it rebuilds `labels`, lifts the trap of migration 0067 (root stored as
+`'account'`), and stops while a label has no type or an "open" row remains.
+
+A rule may send what it matches to Unsorted, keeping it out of the later rules (risk model §4.7).
+Since migration 0074 such a rule is stored pointing at the Unsorted row of its type
+(`label_rules.label_id` is required); `label_rules` has no type column, the type is its label's.
+`sortingOf` hands it back as `labelId: null` with `level`, the Unsorted's type, so placement and
+the screens read it as before. A write names that type on an account with two (the editor offers
+one "Unsorted (lists)" choice per type; without it the draft is refused), and the store makes the
+Unsorted row of a type it does not have yet. 0074 points a rule "into no label" at the first type's
+Unsorted and puts a copy, conditions included, right below it for each other type. Trap: it cannot
+tell the type of an account that has no label and no resource with a type, so it stops by its
+guard `rule_in_no_label_on_an_account_with_no_resource_and_no_label` rather than drop the rule (a
+dropped exclusion widens a mission once resources come): model-check on R1 counts them, 0 before
+the deploy (handbook gateway-release-and-migration).
 
 ### Dry run before the deploy
 

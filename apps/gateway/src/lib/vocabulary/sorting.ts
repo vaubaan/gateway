@@ -73,6 +73,8 @@ export const SORTING_WORDS = {
   putIn: 'Put in',
   ruleForNoLabel: (other: string): string => `+ Write a rule for these ${other}`,
   noLabelChoice: 'Unsorted',
+  /** The Unsorted label of one type, on an account with two (`Unsorted (lists)`). */
+  unsortedOf: (other: string): string => `Unsorted (${other})`,
   newLabelChoice: 'a new label…',
   newLabelName: 'Name of the new label',
   operator: { and: 'all of these (AND)', or: 'any of these (OR)' },

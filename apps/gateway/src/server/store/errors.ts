@@ -113,6 +113,8 @@ export const LABEL_REFUSALS = [
   'service-label',
   /** An item given by hand is not one of the account's. */
   'unknown-item',
+  /** A rule into Unsorted names no type, on an account with several or none yet. */
+  'unsorted-type',
 ] as const;
 export type LabelRefusal = (typeof LABEL_REFUSALS)[number];
 

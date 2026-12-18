@@ -27,8 +27,8 @@ import { createEncryptor } from '../../../src/server/crypto';
 import { RestoreError, restoreStore } from '../../../src/server/restore/restore';
 import { openStore, SetCatalogIndex } from '../../../src/server/store';
 import { backupTo, openDb, openReadonlyDb } from '../../../src/server/store/db';
-import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 import { loadMigrations } from '../../../src/server/store/migrate';
+import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 
 const KEY = randomBytes(32).toString('base64');
 const OTHER_KEY = randomBytes(32).toString('base64');

@@ -24,6 +24,18 @@ interface Noun {
 const NEW_LABEL = '__new__';
 /** The "no label" choice of the by-hand picker. */
 const NO_LABEL = '__none__';
+const UNSORTED = '__unsorted__:';
+
+/** The select's value of the Unsorted of a type; `''` on an account of one type. */
+function unsortedValue(level: string | null | undefined): string {
+  return level == null ? '' : `${UNSORTED}${level}`;
+}
+
+/** The type an Unsorted value names: `null` for the one-type `''`; `undefined`: a label. */
+function typeOfUnsorted(value: string): string | null | undefined {
+  if (value === '') return null;
+  return value.startsWith(UNSORTED) ? value.slice(UNSORTED.length) : undefined;
+}
 
 /** Every rule in the order it is checked: dragged, or moved up and down. */
 export function Reorder({
@@ -162,6 +174,7 @@ export function RuleForm({
   rule,
   draft,
   fields,
+  types,
   onChange,
   onNewLabel,
   onRemove,
@@ -169,6 +182,8 @@ export function RuleForm({
   rule: DraftRule;
   draft: Draft;
   fields: SortingView['fields'];
+  /** The account's types when it has two (`SortingView.account.levels`): one Unsorted each. */
+  types: SortingView['account']['levels'];
   onChange: (change: Partial<DraftRule>) => void;
   onNewLabel: (name: string) => void;
   onRemove: () => void;
@@ -198,7 +213,7 @@ export function RuleForm({
         <Select
           size="sm"
           aria-label={SORTING_WORDS.putIn}
-          value={creating ? NEW_LABEL : (rule.label ?? '')}
+          value={creating ? NEW_LABEL : (rule.label ?? unsortedValue(rule.level))}
           className={styles.select}
           data-testid="rule-label"
           onChange={(e) => {
@@ -207,7 +222,12 @@ export function RuleForm({
               return;
             }
             setCreating(false);
-            onChange({ label: e.target.value === '' ? null : e.target.value });
+            const unsortedType = typeOfUnsorted(e.target.value);
+            onChange(
+              unsortedType === undefined
+                ? { label: e.target.value, level: undefined }
+                : { label: null, ...(unsortedType === null ? {} : { level: unsortedType }) },
+            );
           }}
         >
           {draft.labels.map((l) => (
@@ -215,7 +235,15 @@ export function RuleForm({
               {l.name || '…'}
             </option>
           ))}
-          <option value="">{SORTING_WORDS.noLabelChoice}</option>
+          {types.length > 1 ? (
+            types.map((t) => (
+              <option key={t.name} value={unsortedValue(t.name)}>
+                {SORTING_WORDS.unsortedOf(t.other)}
+              </option>
+            ))
+          ) : (
+            <option value="">{SORTING_WORDS.noLabelChoice}</option>
+          )}
           <option value={NEW_LABEL}>{SORTING_WORDS.newLabelChoice}</option>
         </Select>
         {creating && (

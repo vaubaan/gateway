@@ -91,6 +91,42 @@ describe('one resource type per label', () => {
     }
   });
 
+  it('sends with a rule into Unsorted only the resources of the type it names, and refuses one naming none', async () => {
+    const { account, ada } = await brevoAccount();
+    const sorting = rig!.root.accounts.sorting;
+    const view = await sorting.view(ada, account.id);
+    if (!view.ok) throw new Error(JSON.stringify(view));
+    const rule = (label: string | null, level?: string) => ({
+      label,
+      ...(level === undefined ? {} : { level }),
+      operator: 'or' as const,
+      future: 'auto' as const,
+      conditions: EVERY_NAME,
+    });
+    const draft = (first: ReturnType<typeof rule>) => ({
+      revision: view.value.revision,
+      labels: [
+        { name: 'lists', level: 'list' },
+        { name: 'domains', level: 'domain' },
+      ],
+      rules: [first, rule('lists'), rule('domains')],
+    });
+    const refused = await sorting.save(ada, account.id, draft(rule(null)));
+    expect(refused).toMatchObject({
+      ok: false,
+      reason: 'invalid',
+      message: 'a rule into Unsorted says which it holds, domain or list',
+    });
+    expect((await sorting.save(ada, account.id, draft(rule(null, 'list')))).ok).toBe(true);
+    expect(await labelsOfResources(ada, account.id)).toEqual({
+      'acme.com': 'domains',
+      'newsletter-fr': null,
+    });
+    const saved = await sorting.view(ada, account.id);
+    if (!saved.ok) throw new Error(JSON.stringify(saved));
+    expect(saved.value.rules[0]).toMatchObject({ label: null, level: 'list' });
+  });
+
   it('catches with a rule only the resources of its label type, on the page, the preview and the call', async () => {
     const { account, ada } = await brevoAccount();
     const sorting = rig!.root.accounts.sorting;

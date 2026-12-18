@@ -22,8 +22,10 @@ export interface DraftLabel {
 
 export interface DraftRule {
   readonly key: string;
-  /** The key of the label it puts resources in; `null`: no label. */
+  /** The key of the label it puts resources in; `null`: Unsorted. */
   readonly label: string | null;
+  /** On an account with two types, the type of the Unsorted a rule with no label sends to. */
+  readonly level?: string | null;
   readonly operator: RuleOperator;
   readonly future: RuleFuture;
   readonly conditions: readonly RuleCondition[];
@@ -51,6 +53,7 @@ export function draftOf(view: SortingView): Draft {
     rules: view.rules.map((rule, index) => ({
       key: `rule:${index}`,
       label: rule.label === null ? null : (keyOf.get(rule.label) ?? null),
+      ...(rule.label === null && rule.level !== undefined ? { level: rule.level } : {}),
       operator: rule.operator,
       future: rule.future,
       conditions: rule.conditions,
@@ -74,6 +77,7 @@ export function bodyOf(draft: Draft, revision: string, confirm = false) {
     })),
     rules: draft.rules.map((rule) => ({
       label: rule.label === null ? null : (nameOf.get(rule.label) ?? null),
+      ...(rule.label === null && rule.level != null ? { level: rule.level } : {}),
       operator: rule.operator,
       future: rule.future,
       conditions: rule.conditions,
@@ -195,7 +199,7 @@ export function changeCount(draft: Draft, saved: Draft): number {
     saved.labels.filter((l) => !draftKeys.has(l.key)).length;
   // By label key, so a rename counts once, not once more for every rule and right it names.
   const ruleOf = (rule: DraftRule) =>
-    JSON.stringify([rule.label, rule.operator, rule.future, rule.conditions]);
+    JSON.stringify([rule.label, rule.level ?? null, rule.operator, rule.future, rule.conditions]);
   let rules = 0;
   for (let i = 0; i < Math.max(draft.rules.length, saved.rules.length); i += 1) {
     const [x, y] = [draft.rules[i], saved.rules[i]];

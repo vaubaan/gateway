@@ -53,7 +53,6 @@ import {
 } from '../../lib/labels/sorting-preview';
 import {
   LEVEL_FIELD,
-  withLabelLevels,
   type RuleCondition,
   type RuleFuture,
   type RuleOperator,
@@ -84,7 +83,7 @@ import type { Actor } from './service';
 import type { AuditWriter } from '@vaubaan/gateway-core';
 import { levelOfLabel, levelScopeOf, rootWordOf } from './level-scope';
 import { toIso, type Clock } from '../store/clock';
-import { fieldsOfResource, labelLevelsOf, singleResourceOf } from './label-placement';
+import { fieldsOfResource, rulesOf, singleResourceOf } from './label-placement';
 import { heldResourceIds, releasedByHand } from './resource-holds';
 import type { HoldState } from '../store/repositories/resource-holds';
 
@@ -110,8 +109,10 @@ export interface SortingDraftLabel {
 }
 
 export interface SortingDraftRule {
-  /** A label's name (`*root` for the built-in one); `null`: no label. */
+  /** A label's name (`*root` for the built-in one); `null`: Unsorted. */
   readonly label: string | null;
+  /** On an account with two types, the type of the Unsorted a rule with no label sends to. */
+  readonly level?: string | null;
   readonly operator: RuleOperator;
   readonly future: RuleFuture;
   readonly conditions: readonly RuleCondition[];
@@ -278,15 +279,7 @@ export class AccountSortingService {
     if (!account) return { ok: false, reason: 'not-found' };
     const sorting = this.deps.store.accountSorting.sortingOf(account.id);
     const resources = await this.resourcesOf(account, sorting);
-    const rules = withLabelLevels(
-      sorting.rules.map((r) => ({
-        labelId: r.labelId,
-        operator: r.operator,
-        future: r.future,
-        conditions: r.conditions,
-      })),
-      labelLevelsOf(sorting, this.pathsOf(account)),
-    );
+    const rules = rulesOf(sorting, this.pathsOf(account));
     const preview = sortingPreview(rules, rules, resources);
     const nameOf = labelNames(sorting);
     const listed = await this.deps.store.accounts.listResources(account.id);
@@ -337,6 +330,7 @@ export class AccountSortingService {
         })),
         rules: sorting.rules.map((rule, index) => ({
           label: rule.labelId === null ? null : (nameOf.get(rule.labelId) ?? null),
+          ...(rule.labelId === null && (paths?.grant.length ?? 0) > 1 ? { level: rule.level } : {}),
           operator: rule.operator,
           future: rule.future,
           conditions: rule.conditions,
@@ -431,20 +425,11 @@ export class AccountSortingService {
     after: AccountSorting,
     pickersBefore: ReadonlyMap<string, readonly MissionRef[]>,
   ): Promise<MissionRef[]> {
-    const rulesOf = (s: AccountSorting) =>
-      withLabelLevels(
-        s.rules.map((r) => ({
-          labelId: r.labelId,
-          operator: r.operator,
-          future: r.future,
-          conditions: r.conditions,
-        })),
-        labelLevelsOf(s, this.pathsOf(account)),
-      );
+    const rulesNow = (s: AccountSorting) => rulesOf(s, this.pathsOf(account));
     // Held as before the save: a hand placement this save made shows as a move into its label.
     const moved = sortingPreview(
-      rulesOf(before),
-      rulesOf(after),
+      rulesNow(before),
+      rulesNow(after),
       await this.resourcesOf(account, before),
     );
     const rightsOf = (s: AccountSorting, labelId: string) =>
@@ -499,15 +484,7 @@ export class AccountSortingService {
       if (err instanceof DraftError) return { ok: false, reason: 'invalid', message: err.message };
       throw err;
     }
-    const before = withLabelLevels(
-      sorting.rules.map((r) => ({
-        labelId: r.labelId,
-        operator: r.operator,
-        future: r.future,
-        conditions: r.conditions,
-      })),
-      labelLevelsOf(sorting, this.pathsOf(account)),
-    );
+    const before = rulesOf(sorting, this.pathsOf(account));
     const resources = await this.resourcesOf(account, sorting);
     const preview = sortingPreview(before, after.rules, resources);
     const levelOf = this.levelsOf(account, resources);
@@ -575,7 +552,11 @@ export class AccountSortingService {
         name: l.name,
         level: writtenLevel(this.pathsOf(account), l.level ?? null),
       })),
-      rules: draft.rules,
+      rules: draft.rules.map(({ level, ...rule }) => {
+        if (rule.label !== null) return rule;
+        const type = writtenLevel(this.pathsOf(account), level ?? null);
+        return { ...rule, level: type };
+      }),
       rights: draft.rights ?? keptRights(before, draft),
       revision: draft.revision,
       ...(draft.confirm === true ? { confirmedBy: actor.user.id } : {}),
@@ -756,7 +737,8 @@ function draftRules(
     if (rule.label !== null && !keyOf.has(rule.label)) {
       throw new DraftError(`no label is named ${rule.label}`);
     }
-    const level = rule.label === null ? null : (levelOfName.get(rule.label) ?? null);
+    const level =
+      rule.label === null ? (rule.level ?? null) : (levelOfName.get(rule.label) ?? null);
     return {
       labelId: rule.label === null ? null : (keyOf.get(rule.label) as string),
       operator: rule.operator,

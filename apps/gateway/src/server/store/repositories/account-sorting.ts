@@ -56,7 +56,13 @@ export interface SortingRuleRecord {
   readonly id: string;
   /** From 1: the first rule that matches a resource places it. */
   readonly position: number;
+  /** The label it places a resource in; `null`: Unsorted, of `level`'s type. */
   readonly labelId: string | null;
+  /**
+   * The type of the Unsorted label a rule with no label sends to (migration 0074: it is stored
+   * as that label); `null` for a rule into a label.
+   */
+  readonly level: string | null;
   readonly operator: RuleOperator;
   readonly future: RuleFuture;
   readonly conditions: readonly RuleCondition[];
@@ -115,9 +121,13 @@ export interface SortingLabelInput {
 export interface SortingInput {
   /** The user labels, in order; the built-in ones always exist. */
   readonly labels: readonly SortingLabelInput[];
-  /** The rules, first match wins; `label: null` puts what it matches in no label. */
+  /**
+   * The rules, first match wins; `label: null` sends what it matches to Unsorted, of `level`'s
+   * type: absent, the account's one Unsorted label, or the one type its labels hold.
+   */
   readonly rules: readonly {
     readonly label: string | null;
+    readonly level?: string;
     readonly operator: RuleOperator;
     readonly future?: RuleFuture;
     readonly conditions: readonly RuleCondition[];
@@ -209,7 +219,8 @@ interface LabelRow {
 interface RuleRow {
   id: string;
   position: number;
-  label_id: string | null;
+  label_id: string;
+  unsorted_level: string | null;
   operator: string;
   future: string;
 }
@@ -242,8 +253,10 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
      WHERE account_id = ? AND builtin = 'unsorted' ORDER BY level`,
   );
   const rulesStmt = db.prepare<[string], RuleRow>(
-    `SELECT id, position, label_id, operator, future FROM label_rules
-     WHERE account_id = ? ORDER BY position, id`,
+    `SELECT r.id, r.position, r.label_id, r.operator, r.future,
+            CASE WHEN l.builtin = 'unsorted' THEN l.level END AS unsorted_level
+       FROM label_rules r JOIN labels l ON l.id = r.label_id
+     WHERE r.account_id = ? ORDER BY r.position, r.id`,
   );
   const conditionsStmt = db.prepare<[string], ConditionRow>(
     `SELECT c.rule_id, c.field, c.glob, c.negated FROM label_rule_conditions c
@@ -286,7 +299,8 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
         rules: rulesStmt.all(accountId).map((row) => ({
           id: row.id,
           position: row.position,
-          labelId: row.label_id,
+          labelId: row.unsorted_level === null ? row.label_id : null,
+          level: row.unsorted_level,
           operator: parseEnum(RULE_OPERATORS, row.operator, 'label_rules.operator'),
           future: parseEnum(RULE_FUTURES, row.future, 'label_rules.future'),
           conditions: conditionsOf.get(row.id) ?? [],
@@ -367,7 +381,10 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
      AND (risk_id = ? OR EXISTS (SELECT 1 FROM json_each(approvals.risk_ids_json) WHERE value = ?))`,
   );
   const deleteRules = db.prepare<[string]>('DELETE FROM label_rules WHERE account_id = ?');
-  const insertRule = db.prepare<[string, string, number, string | null, string, string, string]>(
+  const unsortedOfAccount = db.prepare<[string], { id: string; level: string }>(
+    "SELECT id, level FROM labels WHERE account_id = ? AND builtin = 'unsorted'",
+  );
+  const insertRule = db.prepare<[string, string, number, string, string, string, string]>(
     `INSERT INTO label_rules (id, account_id, position, label_id, operator, future, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?)`,
   );
@@ -508,6 +525,29 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
           }
           return id;
         };
+        // A rule with no label sends to the Unsorted label of its type, made if the type is new.
+        const unsorted = new Map(
+          unsortedOfAccount.all(accountId).map((row) => [row.level, row.id] as const),
+        );
+        const labelTypes = new Set(input.labels.map((l) => l.level));
+        const unsortedFor = (level: string | undefined): string => {
+          const type =
+            level ??
+            (unsorted.size === 1 ? [...unsorted.keys()][0] : undefined) ??
+            (unsorted.size === 0 && labelTypes.size === 1 ? [...labelTypes][0] : undefined);
+          if (type === undefined) {
+            throw new LabelWriteError(
+              'unsorted-type',
+              'a rule into Unsorted says which type it holds: the account has several, or none yet',
+            );
+          }
+          const known = unsorted.get(type);
+          if (known !== undefined) return known;
+          const id = ctx.newId();
+          insertLabel.run(id, accountId, `*unsorted:${type}`, 'unsorted', type, nowIso(ctx));
+          unsorted.set(type, id);
+          return id;
+        };
         deleteRules.run(accountId);
         input.rules.forEach((rule, index) => {
           const id = ctx.newId();
@@ -515,7 +555,7 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
             id,
             accountId,
             index + 1,
-            rule.label === null ? null : required(rule.label),
+            rule.label === null ? unsortedFor(rule.level) : required(rule.label),
             rule.operator,
             rule.future ?? 'auto',
             nowIso(ctx),

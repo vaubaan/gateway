@@ -46,6 +46,7 @@ const SORTING: AccountSorting = {
       id: 'r1',
       position: 1,
       labelId: 'L-prod',
+      level: null,
       operator: 'or',
       future: 'auto',
       conditions: [
@@ -57,6 +58,7 @@ const SORTING: AccountSorting = {
       id: 'r2',
       position: 2,
       labelId: 'L-dev',
+      level: null,
       operator: 'and',
       future: 'auto',
       conditions: [{ field: 'name', glob: '*', negated: false }],
