@@ -4,6 +4,7 @@ tracks:
   - plugins/notion/src/
   - plugins/notion/scripts/
   - plugins/notion/README.md
+  - plugins/notion/porting/
 last_reviewed: 2026-12-16
 ---
 
@@ -17,6 +18,8 @@ amendment 2026-12-03 of
 [one-place-to-authorize-services-token-first](../../decisions/one-place-to-authorize-services-token-first.md)).
 One resource per **space**: a teamspace the person joined, or `private`, their Private section.
 Rules common to every plugin: [services README](README.md).
+
+> The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in [SDK 6: tree, use cases and default limits](#sdk-6-tree-use-cases-and-default-limits).
 
 <!-- resource-tree:begin -->
 
@@ -49,6 +52,64 @@ workspace  · root, the account itself
 
 <!-- resource-tree:end -->
 
+## SDK 6: tree, use cases and default limits
+
+- **Tree** ([`src/resource-types.ts`](../../../plugins/notion/src/resource-types.ts)): the
+  workspace chosen at consent is the root; each joined teamspace and the private pages are the
+  spaces under it (`parent` = the workspace id). Discovery lists the workspace first: its ref is
+  the workspace id `notion-get-self` gives (a tool of Notion's MCP server no agent is given), as
+  a Notion id, its name the workspace's name, else `Notion workspace <id>`. The tool declares no
+  output schema; `workspaceOf` reads `workspace_id`, `workspaceId` or `workspace.id`. An answer
+  without an id stops discovery: no root is invented. `spacesOf` never returns the workspace,
+  so a `space` argument naming it is refused. Pages and databases are no type: they are found
+  by search, never listed, and the space is what a person sorts. ⚠ The live answer of
+  `notion-get-self` was not checked; its description promises "the workspace ID and name".
+- **Split** ([`src/parts.ts`](../../../plugins/notion/src/parts.ts), read by `readNotionCall`):
+  `list_spaces` and a fetch of `notion://docs/…` are one part on the root (`rootResourceOf`;
+  declined when discovery did not list it). Every other call gives one part per target of
+  `readNotionCall` on its space, the action its 5.x slice touched; a move is on the space it
+  leaves and on the one it enters; several pages of one call on one space are one part.
+- **Porting table** ([`porting/action-ids.yaml`](../../../plugins/notion/porting/action-ids.yaml)):
+  every action keeps its id; the fallback `notion.uncategorized-write` falls (`tombe`).
+- **Use cases** ([`src/demo.ts`](../../../plugins/notion/src/demo.ts), replayed by
+  `tests/unit/sdk6.test.ts`), on a heavy day of an agent working in a product team's wiki:
+  find its way (4 runs), research a topic across two teamspaces (25), answer from a tracker
+  (10), follow the discussions (12), close one (4), write meeting notes (6), keep a spec current
+  (10), log bugs (5), jot an idea or copy a template (4), set up a tracker (1), tidy up (3),
+  undo a trash (1).
+- **The rule of the margin** (lot 8, from risk model §4.6): default limit = the busy day of
+  the use cases × 2 (row 1), × 1.5 (row 2), × 1.25 (row 3), × 1 (row 4), rounded up in
+  1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300,
+  400, 500… The busy day is a heavy working day, not an average one, and every action is
+  reached by a use case. Templates then multiply by ×1, ×3, ×10 (Careful, Trusting,
+  Autonomous). The rate ceiling is the service's speed and does not follow this rule.
+
+| Action                                                                         | Row | Busy day | ×    | Default limit | Rate ceiling  |
+| ------------------------------------------------------------------------------ | --- | -------- | ---- | ------------- | ------------- |
+| List the spaces of the mission (`notion.read-spaces`)                          | 1   | 4        | 2    | 8 per day     | 10 per minute |
+| Read Notion's MCP documentation (`notion.read-docs`)                           | 1   | 10       | 2    | 20 per day    | 20 per minute |
+| Read pages, search them and read database descriptions (`notion.read-content`) | 1   | 195      | 2    | 400 per day   | 30 per minute |
+| Query database entries in bulk (`notion.query-databases`)                      | 2   | 20       | 1.5  | 30 per day    | 10 per minute |
+| Read comments and discussions (`notion.read-comments`)                         | 2   | 12       | 1.5  | 20 per day    | 10 per minute |
+| Create or duplicate a page (`notion.page-create`)                              | 1   | 14       | 2    | 30 per day    | 10 per minute |
+| Change a page's content or properties (`notion.page-update`)                   | 3   | 26       | 1.25 | 40 per day    | 15 per minute |
+| Move a page (`notion.page-move`)                                               | 2   | 3        | 1.5  | 5 per day     | 2 per minute  |
+| Move a page to the trash (`notion.page-trash`)                                 | 3   | 3        | 1.25 | 4 per day     | 2 per minute  |
+| Bring a page back from the trash (`notion.page-restore`)                       | 2   | 1        | 1.5  | 2 per day     | 2 per minute  |
+| Create a database (`notion.database-create`)                                   | 1   | 1        | 2    | 2 per day     | 2 per minute  |
+| Change a database's columns (`notion.database-update`)                         | 3   | 2        | 1.25 | 3 per day     | 2 per minute  |
+| Add an entry to a database (`notion.entry-create`)                             | 1   | 15       | 2    | 30 per day    | 10 per minute |
+| Add a comment (`notion.comment-create`)                                        | 1   | 12       | 2    | 25 per day    | 5 per minute  |
+| Edit, delete or resolve a comment (`notion.comment-edit`)                      | 3   | 8        | 1.25 | 10 per day    | 5 per minute  |
+
+- **Why these margins.** Reads, new pages, entries and comments are row 1: twice the day. A
+  database query (a whole table in one call, people's names), comments read and a move (it
+  changes who can open the pages) are row 2. An overwrite of a page (old text only in page
+  history), a trash, a change of columns (a removed column takes its values) and a comment
+  edit are row 3, held close to the day. The limits are far below the 5.x quotas (3000 reads
+  a day): those were never sized from a day of work; a mission that needs more raises its
+  label.
+
 ## Start here
 
 - [`src/place.ts`](../../../plugins/notion/src/place.ts) — the filter that keeps a call in its
@@ -69,8 +130,9 @@ workspace  · root, the account itself
   Private when its top ancestor (`<ancestor-path>` of `notion-fetch`, the page itself when empty)
   is in `notion-list-private-pages`; teamspace R when `notion-search` in R for its title returns
   its id. Anything else is refused, never inferred.
-- **The classifier never infers the space from an id**: every tool takes `space` (or the single
-  Notion space of the mission), and all slices are emitted under `space[S]`, except the two root
+- **The classifier never infers the space from an id**: every tool takes `space`, required even
+  when one space alone is given (SDK 6: `parts` reads the account's known spaces, and a refusal
+  names no space and counts none, sending to `list_spaces`), and all slices are emitted under `space[S]`, except the two root
   leaves below. The model is flat under the space.
 - **The tree (SDK 5.0, ADR
   [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):**

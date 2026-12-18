@@ -65,12 +65,14 @@ describe('what classify refuses, execute does not send', () => {
 
   test('the undashed spelling is named in the canonical form, in the slice and in what is placed', async () => {
     const bare = ENG_TOP.replaceAll('-', '');
-    const classified = classifyNotion(TOOL.duplicatePage, { page_id: bare }, [engineering]);
+    const classified = classifyNotion(TOOL.duplicatePage, { space: ENGINEERING, page_id: bare }, [
+      engineering,
+    ]);
     if ('denied' in classified) throw new Error(classified.denied);
     expect(classified.slices[0]?.path).toContainEqual({ kind: 'ident', value: ENG_TOP });
     expect(classified.slices[0]?.path).toContainEqual({ kind: 'ident', value: ENGINEERING });
     const fetch = worldFetch();
-    await executeNotion(context(fetch), TOOL.duplicatePage, { page_id: bare });
+    await executeNotion(context(fetch), TOOL.duplicatePage, { space: ENGINEERING, page_id: bare });
     expect(calledTools(fetch)).toEqual(['notion-fetch', 'notion-search', 'notion-duplicate-page']);
     expect(lastCall(fetch)?.arguments).toEqual({ page_id: ENG_TOP });
   });

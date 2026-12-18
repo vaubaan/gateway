@@ -50,6 +50,10 @@ export const NOTION_OAUTH = {
 /** The ref of the one resource that is not a teamspace : the person's private pages. */
 export const PRIVATE_REF = 'private';
 
+/** SDK 6 resource types: the workspace chosen at consent, and its teamspaces and private space. */
+export const WORKSPACE_TYPE = 'workspace';
+export const SPACE_TYPE = 'space';
+
 /** The gateway's argument naming the resource a call works in : a teamspace id, or `private`. */
 export const SPACE_ARGUMENT = 'space';
 
@@ -77,6 +81,7 @@ export const UPSTREAM_TOOL = {
   // Called by the plugin itself, never offered to agents.
   getTeams: 'notion-get-teams',
   listPrivatePages: 'notion-list-private-pages',
+  getSelf: 'notion-get-self',
 } as const;
 
 /** The gateway's name of an upstream tool : `notion-create-pages` → `notion__create_pages`. */
@@ -150,7 +155,8 @@ export const LEFT_OUT_UPSTREAM_TOOLS: Readonly<Record<string, string>> = {
   'notion-set-comment-reaction': 'adds emoji reactions : left out to keep the plugin small',
   'notion-get-groups': DIRECTORY,
   'notion-get-users': DIRECTORY,
-  'notion-get-self': "reads the connecting person's own profile ; no task needs it",
+  [UPSTREAM_TOOL.getSelf]:
+    "reads the connection's workspace and person ; discovery takes the workspace id there, the root's ref",
   'notion-query-multiple-data-sources':
     'queries several data sources at once : the gateway places one data source per call',
   'notion-query-meeting-notes': CALENDAR,

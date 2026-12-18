@@ -24,7 +24,14 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { notionId } from './ids.ts';
-import { PRIVATE_REF, SERVICE_ID, SPACE_ARGUMENT, TOOL, UPSTREAM_TOOL } from './identity.ts';
+import {
+  PRIVATE_REF,
+  SERVICE_ID,
+  SPACE_ARGUMENT,
+  TOOL,
+  UPSTREAM_TOOL,
+  WORKSPACE_TYPE,
+} from './identity.ts';
 import { dataSourceId, idOrUrl } from './place.ts';
 import {
   EXTRA,
@@ -120,11 +127,14 @@ export function undeclaredArgument(tool: string, args: Args): string | null {
   return undeclaredArgumentDenial(DECLARED_ARGUMENTS, tool, args);
 }
 
-export const NO_NOTION_SPACE = 'no Notion space in this mission';
+export const NO_NOTION_SPACE = 'list_spaces: no Notion space can be listed';
 
-/** The mission's Notion spaces, in mission order. */
+/** Where a refused call finds the spaces it may name (`list_spaces` keeps to the mission). */
+const PICK_SPACE = `${TOOL.listSpaces} lists the ones you can name.`;
+
+/** The mission's Notion spaces, in mission order: never the workspace, the root (SDK 6). */
 export function spacesOf(resources: readonly Resource[]): Resource[] {
-  return resources.filter((r) => r.service === SERVICE_ID);
+  return resources.filter((r) => r.service === SERVICE_ID && r.type !== WORKSPACE_TYPE);
 }
 
 /** A space ref : `private`, or a teamspace id in canonical form ; `null` otherwise. */
@@ -132,25 +142,25 @@ export function spaceRef(value: unknown): string | null {
   return value === PRIVATE_REF ? PRIVATE_REF : notionId(value);
 }
 
-/** The space a `space` argument names, when it is one of the mission's ; the refusal otherwise. */
+/**
+ * The space a `space` argument names, when it is one of those given (the account's known ones
+ * for `parts`, the mission's for `execute`); the refusal otherwise. An absent space is never
+ * deduced, even when one alone is given, and a refusal names no space and counts none.
+ */
 export function resolveSpace(
   name: string,
   value: unknown,
   resources: readonly Resource[],
 ): { readonly space: string } | { readonly denied: string } {
-  const spaces = spacesOf(resources);
   if (value === undefined) {
-    const [only] = spaces;
-    if (spaces.length === 1 && only !== undefined) return { space: only.ref };
-    if (spaces.length === 0) return { denied: NO_NOTION_SPACE };
-    return {
-      denied: `${name}: required — this mission has several Notion spaces (notion__list_spaces names them).`,
-    };
+    return { denied: `${name}: argument missing; name one with ${name}. ${PICK_SPACE}` };
   }
   const ref = spaceRef(value);
   if (ref === null) return { denied: `${name}: expected a teamspace id or "private".` };
-  if (!spaces.some((r) => r.ref === ref)) {
-    return { denied: `${name}: '${ref}' is not a Notion space of this mission.` };
+  if (!spacesOf(resources).some((r) => r.ref === ref)) {
+    return {
+      denied: `${name}: '${ref}' is not a known Notion space; name one with ${name}. ${PICK_SPACE}`,
+    };
   }
   return { space: ref };
 }

@@ -13,7 +13,7 @@
  * does not declare, exported without `definePlugin`, which now refuses it. It is set active
  * in the store as an earlier release left it: this release refuses to activate it.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -73,14 +73,19 @@ const acmeBeforeLabels = () =>
     `export default { ...plugin, version: '1.0.0', paths: { ...plugin.paths, serviceLabels: [] } };`,
   );
 
-/** notion 0.3.0 whose first risk is qualified by `prod`, which notion does not declare. */
+/**
+ * notion 0.3.0 whose first risk is qualified by `prod`, which notion does not declare. A build
+ * made before labels declares SDK 5: the SDK 6 members of today's notion are left out, since an
+ * SDK 6 plugin's catalog is read without its qualifiers.
+ */
 const notionBeforeLabels = () =>
   bundle(
     join(NOTION_SRC, 'index.ts'),
     'notionPlugin',
     [
-      `const [first, ...rest] = plugin.catalog.risks;`,
-      `export default { ...plugin, version: '0.3.0', catalog: { ...plugin.catalog,`,
+      `const { resourceTypes, actions, toolActions, parts, ...sdk5 } = plugin;`,
+      `const [first, ...rest] = sdk5.catalog.risks;`,
+      `export default { ...sdk5, version: '0.3.0', catalog: { ...sdk5.catalog,`,
       `  risks: [{ ...first, acceptable_in_envs: ['prod'] }, ...rest] } };`,
     ].join('\n'),
   );
@@ -109,6 +114,10 @@ function buildFiles(
       ),
     ],
     ['risk-catalog.yaml', readFileSync(catalog)],
+    // An SDK 6 plugin reads its actions beside its module too, as `vaubaan-plugin build` ships them.
+    ...(existsSync(join(dirname(catalog), 'actions.yaml'))
+      ? [['actions.yaml', readFileSync(join(dirname(catalog), 'actions.yaml'))] as const]
+      : []),
   ]);
 }
 

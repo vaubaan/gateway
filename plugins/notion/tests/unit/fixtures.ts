@@ -34,22 +34,30 @@ export const DB = id('9');
 export const DS = id('a');
 export const DISCUSSION = id('b');
 export const COMMENT = id('c');
+/** The workspace, the root (SDK 6). */
+export const WORKSPACE = id('d');
 
 export const engineering: Resource = {
   service: SERVICE_ID,
   ref: ENGINEERING,
+  type: 'space',
+  parent: WORKSPACE,
   displayName: 'Engineering',
   metadata: { kind: 'teamspace', role: 'member' },
 };
 export const sales: Resource = {
   service: SERVICE_ID,
   ref: SALES,
+  type: 'space',
+  parent: WORKSPACE,
   displayName: 'Sales',
   metadata: { kind: 'teamspace', role: 'member' },
 };
 export const privatePages: Resource = {
   service: SERVICE_ID,
   ref: PRIVATE_REF,
+  type: 'space',
+  parent: WORKSPACE,
   displayName: 'Private',
   metadata: { kind: 'private' },
 };
@@ -145,6 +153,8 @@ export function answerOf(name: string, args: Record<string, unknown>, other: Ans
       ).map((p) => ({ id: p.id, title: p.title, url: url(p.id), type: 'page' }));
       return structured({ results: hits, type: 'workspace_search' });
     }
+    case 'notion-get-self':
+      return structured({ workspace: { id: WORKSPACE, name: 'Acme' }, user: { id: id('0') } });
     case 'notion-get-teams':
       return structured({
         joinedTeams: [

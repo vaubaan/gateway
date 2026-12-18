@@ -26,12 +26,22 @@ import {
 
 const SOURCE = `collection://${DS}`;
 
+/**
+ * A call names its space (SDK 6: never deduced from the resources given): the first space
+ * given, unless the test names one or leaves it out with `space: undefined`.
+ */
+function named(tool: string, args: Record<string, unknown>, resources: readonly Resource[]) {
+  return tool === TOOL.listSpaces || 'space' in args || resources[0] === undefined
+    ? args
+    : { space: resources[0].ref, ...args };
+}
+
 function slices(
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = [engineering],
 ): string[] {
-  const out = classifyNotion(tool, args, resources);
+  const out = classifyNotion(tool, named(tool, args, resources), resources);
   if ('denied' in out) throw new Error(out.denied);
   return out.slices.map(serializeSlice);
 }
@@ -41,7 +51,7 @@ function denied(
   args: Record<string, unknown>,
   resources: readonly Resource[] = [engineering],
 ): string {
-  const out = classifyNotion(tool, args, resources);
+  const out = classifyNotion(tool, named(tool, args, resources), resources);
   if (!('denied' in out))
     throw new Error(`expected a refusal, got ${out.slices.map(serializeSlice).join(', ')}`);
   return out.denied;
@@ -49,25 +59,29 @@ function denied(
 
 const E = `notion.space[${ENGINEERING}]`;
 
+const PICK = 'notion__list_spaces lists the ones you can name.';
+
 describe('the space of a call', () => {
-  test('omitted : the single Notion space of the mission', () => {
-    expect(slices(TOOL.search, { query: 'roadmap' })).toEqual([`${E}.R`]);
-  });
-
-  test('omitted with several spaces : refused, naming list_spaces', () => {
-    expect(denied(TOOL.search, { query: 'x' }, [engineering, sales])).toMatch(
-      /several Notion spaces.*list_spaces/,
+  test('omitted : refused, even with one space given, naming no space and counting none', () => {
+    const missing = `space: argument missing; name one with space. ${PICK}`;
+    expect(denied(TOOL.search, { space: undefined, query: 'roadmap' })).toBe(missing);
+    expect(denied(TOOL.search, { space: undefined, query: 'x' }, [engineering, sales])).toBe(
+      missing,
     );
+    expect(denied(TOOL.search, { space: undefined, query: 'x' }, [])).toBe(missing);
   });
 
-  test('a space outside the mission, or not a space, is refused', () => {
-    expect(denied(TOOL.search, { space: SALES, query: 'x' })).toMatch(
-      /not a Notion space of this mission/,
+  test('named : its slice', () => {
+    expect(slices(TOOL.search, { space: ENGINEERING, query: 'roadmap' })).toEqual([`${E}.R`]);
+  });
+
+  test('a space not among those given, or not a space, is refused', () => {
+    expect(denied(TOOL.search, { space: SALES, query: 'x' })).toBe(
+      `space: '${SALES}' is not a known Notion space; name one with space. ${PICK}`,
     );
     expect(denied(TOOL.search, { space: 'Engineering', query: 'x' })).toMatch(
       /teamspace id or "private"/,
     );
-    expect(denied(TOOL.search, { query: 'x' }, [])).toBe('no Notion space in this mission');
   });
 
   test('a teamspace id without dashes names the same space', () => {
@@ -85,12 +99,14 @@ describe('the space of a call', () => {
 
   test('a fetch of Notion’s docs names no space : none needed, one given still checked', () => {
     const docs = { id: 'notion://docs/enhanced-markdown-spec' };
-    expect(slices(TOOL.fetch, docs, [engineering, privatePages])).toEqual(['notion.docs.R']);
+    expect(slices(TOOL.fetch, { ...docs, space: undefined }, [engineering, privatePages])).toEqual([
+      'notion.docs.R',
+    ]);
     expect(slices(TOOL.fetch, { ...docs, space: ENGINEERING }, [engineering])).toEqual([
       'notion.docs.R',
     ]);
     expect(denied(TOOL.fetch, { ...docs, space: SALES }, [engineering])).toMatch(
-      /not a Notion space of this mission/,
+      /is not a known Notion space/,
     );
   });
 });
@@ -275,7 +291,7 @@ describe('refusals of the reader', () => {
     const base = { page_or_database_ids: [ENG_DEEP] };
     expect(
       denied(TOOL.movePages, { ...base, new_parent: { page_id: ENG_TOP }, to_space: SALES }),
-    ).toMatch(/not a Notion space of this mission/);
+    ).toMatch(/is not a known Notion space/);
     expect(denied(TOOL.movePages, { ...base, new_parent: { type: 'workspace' } })).toMatch(
       /to_space must be "private"/,
     );
@@ -295,7 +311,7 @@ describe('refusals of the reader', () => {
   });
 
   test('what leaves for Notion : the teamspace written by the gateway, the gateway arguments kept back', () => {
-    const search = readNotionCall(TOOL.search, { query: 'x' }, [engineering]);
+    const search = readNotionCall(TOOL.search, { space: ENGINEERING, query: 'x' }, [engineering]);
     if (!('call' in search) || search.call.kind !== 'forward') throw new Error('expected a call');
     expect(search.call.arguments).toEqual({ query: 'x', teamspace_id: ENGINEERING });
     const privately = readNotionCall(TOOL.search, { space: PRIVATE_REF, query: 'x' }, [
@@ -307,7 +323,7 @@ describe('refusals of the reader', () => {
     expect(privately.call.filterResults).toBe(true);
     const query = readNotionCall(
       TOOL.queryDataSources,
-      { database: DB, data: { mode: 'rows', data_source_url: SOURCE } },
+      { space: ENGINEERING, database: DB, data: { mode: 'rows', data_source_url: SOURCE } },
       [engineering],
     );
     if (!('call' in query) || query.call.kind !== 'forward') throw new Error('expected a call');

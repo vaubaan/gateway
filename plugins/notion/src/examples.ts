@@ -7,7 +7,7 @@
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { PRIVATE_REF, SERVICE_ID, TOOL } from './identity.ts';
+import { PRIVATE_REF, SERVICE_ID, SPACE_TYPE, TOOL, WORKSPACE_TYPE } from './identity.ts';
 
 const id = (digit: string) =>
   `${digit.repeat(8)}-${digit.repeat(4)}-4${digit.repeat(3)}-8${digit.repeat(3)}-${digit.repeat(12)}`;
@@ -21,27 +21,40 @@ export const DB = id('5');
 export const DS = id('6');
 export const DISCUSSION = id('7');
 export const COMMENT = id('8');
+export const WORKSPACE = id('9');
+
+/** The workspace, the root discovery lists (SDK 6). */
+export const EXAMPLE_WORKSPACE: Resource = {
+  service: SERVICE_ID,
+  ref: WORKSPACE,
+  type: WORKSPACE_TYPE,
+  displayName: 'Acme',
+};
 
 /** The teamspace the samples run on unless they name others. */
 export const EXAMPLE_TEAMSPACE: Resource = {
   service: SERVICE_ID,
   ref: TEAMSPACE,
+  type: SPACE_TYPE,
+  parent: WORKSPACE,
   displayName: 'Engineering',
   metadata: { kind: 'teamspace', role: 'member' },
 };
 export const EXAMPLE_PRIVATE: Resource = {
   service: SERVICE_ID,
   ref: PRIVATE_REF,
+  type: SPACE_TYPE,
+  parent: WORKSPACE,
   displayName: 'Private',
   metadata: { kind: 'private' },
 };
-const both = [EXAMPLE_TEAMSPACE, EXAMPLE_PRIVATE];
+const both = [EXAMPLE_WORKSPACE, EXAMPLE_TEAMSPACE, EXAMPLE_PRIVATE];
 const source = `collection://${DS}`;
 
-export const notionExamples: ToolSamples = samplesOn([EXAMPLE_TEAMSPACE], {
+export const notionExamples: ToolSamples = samplesOn([EXAMPLE_WORKSPACE, EXAMPLE_TEAMSPACE], {
   [TOOL.listSpaces]: [{ args: {} }, { args: {}, resources: both }],
   [TOOL.search]: [
-    { args: { query: 'roadmap' } },
+    { args: { space: TEAMSPACE, query: 'roadmap' } },
     { args: { space: PRIVATE_REF, query: 'ideas' }, resources: both },
     { args: { space: OTHER_TEAMSPACE, query: 'roadmap' }, expectDenied: true },
     { args: { query: 'roadmap', teamspace_id: OTHER_TEAMSPACE }, expectDenied: true },
@@ -53,35 +66,62 @@ export const notionExamples: ToolSamples = samplesOn([EXAMPLE_TEAMSPACE], {
     { args: { id: 'notion://docs/enhanced-markdown-spec' }, resources: both },
   ],
   [TOOL.queryDataSources]: [
-    { args: { database: DB, data: { mode: 'rows', data_source_url: source, limit: 20 } } },
     {
       args: {
+        space: TEAMSPACE,
+        database: DB,
+        data: { mode: 'rows', data_source_url: source, limit: 20 },
+      },
+    },
+    {
+      args: {
+        space: TEAMSPACE,
         database: DB,
         data: { mode: 'sql', data_source_urls: [source], query: `SELECT * FROM "${source}"` },
       },
     },
   ],
   [TOOL.createPages]: [
-    { args: { parent: { page_id: PAGE }, pages: [{ properties: { title: 'Weekly notes' } }] } },
     {
       args: {
+        space: TEAMSPACE,
+        parent: { page_id: PAGE },
+        pages: [{ properties: { title: 'Weekly notes' } }],
+      },
+    },
+    {
+      args: {
+        space: TEAMSPACE,
         parent: { teamspace_id: TEAMSPACE },
         pages: [{ properties: { title: 'Onboarding' } }],
       },
     },
     {
-      args: { parent: { database_id: DB }, pages: [{ properties: { Name: 'Fix login' } }] },
+      args: {
+        space: TEAMSPACE,
+        parent: { database_id: DB },
+        pages: [{ properties: { Name: 'Fix login' } }],
+      },
     },
     { args: { space: PRIVATE_REF, pages: [{ properties: { title: 'Ideas' } }] }, resources: both },
     { args: { pages: [{ properties: { title: 'Ideas' } }] }, expectDenied: true },
   ],
   [TOOL.updatePage]: [
-    { args: { page_id: PAGE, command: 'update_properties', properties: { title: 'Renamed' } } },
+    {
+      args: {
+        space: TEAMSPACE,
+        page_id: PAGE,
+        command: 'update_properties',
+        properties: { title: 'Renamed' },
+      },
+    },
     { args: { page_id: PAGE, command: 'apply_template' }, expectDenied: true },
   ],
-  [TOOL.duplicatePage]: [{ args: { page_id: PAGE } }],
+  [TOOL.duplicatePage]: [{ args: { space: TEAMSPACE, page_id: PAGE } }],
   [TOOL.movePages]: [
-    { args: { page_or_database_ids: [PAGE], new_parent: { page_id: OTHER_PAGE } } },
+    {
+      args: { space: TEAMSPACE, page_or_database_ids: [PAGE], new_parent: { page_id: OTHER_PAGE } },
+    },
     {
       args: {
         space: TEAMSPACE,
@@ -100,22 +140,38 @@ export const notionExamples: ToolSamples = samplesOn([EXAMPLE_TEAMSPACE], {
       expectDenied: true,
     },
   ],
-  [TOOL.deletePages]: [{ args: { page_ids: [PAGE], user_confirmed: true } }],
-  [TOOL.restorePages]: [{ args: { page_ids: [PAGE] } }],
-  [TOOL.createDatabase]: [{ args: { parent: { page_id: PAGE }, title: 'Tasks' } }],
-  [TOOL.updateDataSource]: [
-    { args: { database: DB, data_source_id: source, statements: 'ADD COLUMN "Owner" PEOPLE' } },
+  [TOOL.deletePages]: [{ args: { space: TEAMSPACE, page_ids: [PAGE], user_confirmed: true } }],
+  [TOOL.restorePages]: [{ args: { space: TEAMSPACE, page_ids: [PAGE] } }],
+  [TOOL.createDatabase]: [
+    { args: { space: TEAMSPACE, parent: { page_id: PAGE }, title: 'Tasks' } },
   ],
-  [TOOL.getComments]: [{ args: { page_id: PAGE } }],
-  [TOOL.createComment]: [
-    { args: { page_id: PAGE, rich_text: [{ text: { content: 'Looks good' } }] } },
+  [TOOL.updateDataSource]: [
     {
-      args: { page_id: PAGE, discussion_id: DISCUSSION, rich_text: [{ text: { content: '+1' } }] },
+      args: {
+        space: TEAMSPACE,
+        database: DB,
+        data_source_id: source,
+        statements: 'ADD COLUMN "Owner" PEOPLE',
+      },
     },
   ],
-  [TOOL.updateComment]: [{ args: { page: PAGE, comment_id: COMMENT, markdown: 'Fixed typo' } }],
-  [TOOL.deleteComment]: [{ args: { page: PAGE, comment_id: COMMENT } }],
+  [TOOL.getComments]: [{ args: { space: TEAMSPACE, page_id: PAGE } }],
+  [TOOL.createComment]: [
+    { args: { space: TEAMSPACE, page_id: PAGE, rich_text: [{ text: { content: 'Looks good' } }] } },
+    {
+      args: {
+        space: TEAMSPACE,
+        page_id: PAGE,
+        discussion_id: DISCUSSION,
+        rich_text: [{ text: { content: '+1' } }],
+      },
+    },
+  ],
+  [TOOL.updateComment]: [
+    { args: { space: TEAMSPACE, page: PAGE, comment_id: COMMENT, markdown: 'Fixed typo' } },
+  ],
+  [TOOL.deleteComment]: [{ args: { space: TEAMSPACE, page: PAGE, comment_id: COMMENT } }],
   [TOOL.setDiscussionResolved]: [
-    { args: { page: PAGE, discussion_id: DISCUSSION, resolved: true } },
+    { args: { space: TEAMSPACE, page: PAGE, discussion_id: DISCUSSION, resolved: true } },
   ],
 });

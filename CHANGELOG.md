@@ -100,6 +100,13 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   rules place it. Every action keeps its id and its 5.x split; the catch-all
   `miro.uncategorized-write` is gone and its rights drop (porting table). Default limits come
   from six use cases on demo data, by the lot 8 rule of the margin (handbook miro).
+- **Notion plugin 2.0.0 declares SDK 6.** The workspace is the root, its teamspaces and the
+  private pages the spaces under it; discovery lists the workspace (its id from
+  `notion-get-self`) and every space. A call names its space, even when the mission has one.
+  Every action keeps its id and its 5.x split; the
+  catch-all `notion.uncategorized-write` is gone and its rights drop (porting table). Default
+  limits come from twelve use cases on demo data, by the lot 8 rule of the margin (handbook
+  notion).
 
 ### Fixed
 
