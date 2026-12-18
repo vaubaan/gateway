@@ -2,7 +2,7 @@
 title: Requests
 tracks:
   - apps/gateway/src/server/requests/
-  - apps/gateway/src/server/execution/request-wait.ts
+  - apps/gateway/src/server/execution/request-tool.ts
   - apps/gateway/src/server/store/repositories/working-hours.ts
   - packages/gateway-core/src/usual-answer.ts
   - apps/gateway/src/server/store/repositories/requests.ts
@@ -40,7 +40,7 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
 - [`claim.ts`](../../apps/gateway/src/server/requests/claim.ts), [`approval.ts`](../../apps/gateway/src/server/requests/approval.ts) — options and checks of each sort.
 - [`label-ask.ts`](../../apps/gateway/src/server/execution/label-ask.ts) — raises `add-label` on a `resource-not-in-mission` refusal.
 - [`bells.ts`](../../apps/gateway/src/server/authority/bells.ts) — who answers an account's requests (every active user) and whom they ring (`rungOf`: the users whose bell is lit; ADR [a-bell-per-account-and-user-rings-any-user-answers](../decisions/a-bell-per-account-and-user-rings-any-user-answers.md)).
-- [`request-wait.ts`](../../apps/gateway/src/server/execution/request-wait.ts), [`watch.ts`](../../apps/gateway/src/server/requests/watch.ts) — the agent reads or waits for a request's answer (ADR [bounded-wait-for-a-decision](../decisions/bounded-wait-for-a-decision.md)).
+- [`request-tool.ts`](../../apps/gateway/src/server/execution/request-tool.ts), [`watch.ts`](../../apps/gateway/src/server/requests/watch.ts) — `vaubaan__request`, the agent's one request tool: reads a request's state, stores its reason, or waits for the answer (ADR [bounded-wait-for-a-decision](../decisions/bounded-wait-for-a-decision.md)).
 
 ## Invariants
 
@@ -85,7 +85,11 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
 - **The agent's reason** is `requests.reason` (1 to 1000 characters), written by
   `RequestsRepo.setReason` only, the last replacing the one before; each write appends one
   `request-reason-added` audit entry (`after: { mission_id, replaced }`, never the text). No
-  raise path writes one: the agent gives it afterwards (step 4b).
+  raise path writes one: the agent gives it afterwards with `vaubaan__request` and a `reason`.
+  `setReason` writes only on an open request of the mission that has not expired, inside its
+  transaction, so a decision or the expiry landing just before the write leaves the request as
+  answered; otherwise the tool answers `reason_added: false`. A request of another mission reads `unknown-request` before
+  any write.
 - The approval view shows `shownArguments()` (`masked-arguments.ts`): the plugin's
   `secretArguments` masked first, then every string over `LONG_VALUE_CHARACTERS` (4096), at any
   depth, cut to `[<size>, sha256:<12 hex>] <first 200 characters>…`. Never applied to what is
@@ -144,7 +148,7 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
   wait's sleep is cut at `expiresAt`.
 - The usual answer time (`usual-answer.ts`) is read after the decision
   transaction, for an `approval-required` refusal and for an open request in
-  `vaubaan__request_status` / `vaubaan__wait_for_request`; a failure to read it
+  `vaubaan__request`; a failure to read it
   drops the hint, never the refusal. `answeredOf` keeps only grants and
   refusals of claims and approval requests: `mission-changed` closures write a
   `refused` row with the editor as `decided_by_user_id`, so they are filtered on

@@ -39,7 +39,7 @@ import { createUpstreamStage, type HostComposedExecute } from './upstream-stage'
 import type { PluginCallGate } from '../plugins/call-gate';
 import { createUsualAnswerReader } from '../requests/usual-answer';
 import { createRequestWatch, type RequestWatch } from '../requests/watch';
-import { RequestWait, requestStatusTool, waitForRequestTool } from './request-wait';
+import { RequestTool, requestTool } from './request-tool';
 
 export interface ExecutionModuleDeps {
   readonly config: Pick<
@@ -79,7 +79,7 @@ export interface ExecutionModuleDeps {
   readonly hostExecutes?: ReadonlyMap<string, HostComposedExecute>;
   /** Told of a request a refusal raised outside the budget (spec §3.6); default: nobody. */
   readonly notifications?: Pick<NotificationEvents, 'requestOpened' | 'placementAsked'>;
-  /** Wakes `vaubaan__wait_for_request` when a request is answered; absent: a private one. */
+  /** Wakes a `vaubaan__request` that waits when a request is answered; absent: a private one. */
   readonly requestWatch?: RequestWatch;
 }
 
@@ -177,7 +177,7 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
   });
 
   const tokens = new TokenVerifier({ missions: deps.missions.service });
-  const requestWait = new RequestWait({
+  const requestToolRunner = new RequestTool({
     store: deps.store,
     publicUrl: deps.config.publicUrl,
     clock,
@@ -193,16 +193,15 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
     hostToolAudit: deps.store.auditWriter,
     hostTools: [
       createConnectGuideTool({ registry: deps.registry, publicUrl: deps.config.publicUrl }),
-      { declaration: requestStatusTool, run: (ctx, args) => requestWait.status(ctx, args) },
       {
-        declaration: waitForRequestTool(deps.config.requests.waitMaxSeconds),
+        declaration: requestTool(deps.config.requests.waitMaxSeconds),
         run: (ctx, args, call) =>
-          requestWait.wait(ctx, args, {
+          requestToolRunner.run(ctx, args, {
             signal: call.signal,
             ...(call.progress
               ? {
                   heartbeat: (waited) =>
-                    call.progress?.(`still waiting for the mission creator (${waited} s)`) ??
+                    call.progress?.(`still waiting for an answer (${waited} s)`) ??
                     Promise.resolve(),
                 }
               : {}),

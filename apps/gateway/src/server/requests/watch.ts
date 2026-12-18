@@ -1,9 +1,9 @@
 /**
- * Who waits for a request (ADR bounded-wait-for-a-decision): `vaubaan__wait_for_request`
- * sleeps here between two reads of the store, and every act that moves a request out of
- * `open` wakes it through `requestAnswered` (the same call that tells the generic addresses),
- * so a grant reaches the agent at once in this process. A wait never trusts the wake alone:
- * it reads the store again on waking and at each heartbeat, which covers a decision taken by
+ * Who waits for a request (ADR bounded-wait-for-a-decision): a `vaubaan__request` given a
+ * `timeout_seconds` sleeps here between two reads of the store, and every act that moves a
+ * request out of `open` wakes it through `requestAnswered` (the same call that tells the generic
+ * addresses), so a grant reaches the agent at once in this process. A wait never trusts the wake
+ * alone: it reads the store again on waking and at each heartbeat, which covers a decision taken by
  * another process and an expiry no act announced (`effectiveState`).
  *
  * single-process only: the waiters live in memory; another process's decision is seen at the

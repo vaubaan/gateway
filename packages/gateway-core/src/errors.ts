@@ -211,7 +211,7 @@ const HAND_TO_HUMAN =
 
 /** How an agent learns the answer to the request a refusal opened, instead of replaying. */
 const LEARN_THE_ANSWER =
-  'To learn the answer, call `vaubaan__wait_for_request` with this URL and a `timeout_seconds`, or `vaubaan__request_status` to read it once.';
+  'To learn the answer, call `vaubaan__request` with this URL: with a `timeout_seconds` to wait for it, with a `reason` to tell the person why you need it, or alone to read it once.';
 
 /** Where each kind of bearer IS accepted (spec §4.1: the refusal names "the door that
  *  would accept it"). Keyed by kind, so a new kind fails to compile until it has its line. */

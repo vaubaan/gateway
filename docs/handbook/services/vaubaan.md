@@ -127,7 +127,7 @@ gateway account  · root, the account itself
   per gateway; a revoked account frees the slot.
 - The plugin is enabled and disabled like any plugin (`plugins.enabled`); a pin declaring a `host`
   account is refused at boot, and the bundle script skips the plugin (`vaubaan.bundleable: false`).
-- The host's `vaubaan__how_to_connect_account`, `vaubaan__request_status` and `vaubaan__wait_for_request` are answered by
+- The host's `vaubaan__how_to_connect_account` and `vaubaan__request` are answered by
   exact name before the registry (`hostTools` of the door); `checkHostToolNames` stops the boot on
   a plugin tool of the same name.
 

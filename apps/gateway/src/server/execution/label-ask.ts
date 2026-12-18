@@ -139,7 +139,7 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
           label: label.name,
           hint: withLastSentence(
             refusal,
-            `${where} A request to add that label was raised: give ${url} to the human; a user of the account may add the label to the mission. To learn the answer, call \`vaubaan__wait_for_request\` with this URL and a \`timeout_seconds\`. Send the call again after a yes; do not retry before.`,
+            `${where} A request to add that label was raised: give ${url} to the human; a user of the account may add the label to the mission. To learn the answer, call \`vaubaan__request\` with this URL and a \`timeout_seconds\` (add a \`reason\` to tell the person why you need the label). Send the call again after a yes; do not retry before.`,
           ).refusal.hint,
         },
       };

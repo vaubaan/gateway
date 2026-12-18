@@ -8,14 +8,16 @@ import { vaubaanPlugin } from '@vaubaan/plugin-vaubaan';
 import { describe, expect, it } from 'vitest';
 
 import { connectGuideTool } from '../execution/connect-guide';
+import { REQUEST_TOOL_NAME } from '../execution/request-tool';
 import { checkHostToolNames, HOST_TOOL_NAMES, hostToolNameProblems } from './registry';
 import { SHIPPED_PLUGINS } from './shipped-plugins';
 import { REPOSITORY_PLUGINS } from '../../../tests/support/plugins/repository';
 
 describe('host tool names', () => {
-  it('the host answers `vaubaan__how_to_connect_account`: agents call it by name, so a rename breaks it', () => {
-    expect(HOST_TOOL_NAMES).toEqual(['vaubaan__how_to_connect_account']);
+  it('the host answers `vaubaan__how_to_connect_account` and `vaubaan__request`: agents call them by name, so a rename breaks them', () => {
+    expect(HOST_TOOL_NAMES).toEqual(['vaubaan__how_to_connect_account', 'vaubaan__request']);
     expect(HOST_TOOL_NAMES).toContain(connectGuideTool.name);
+    expect(HOST_TOOL_NAMES).toContain(REQUEST_TOOL_NAME);
   });
 
   it('no shipped plugin takes a host tool name, the `vaubaan` plugin included', () => {

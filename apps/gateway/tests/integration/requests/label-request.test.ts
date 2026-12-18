@@ -179,6 +179,10 @@ describe('one more label: a user of the account adds the label a refused resourc
     expect(JSON.stringify(audit)).not.toContain('Second thought.');
     const seen = await rig.root.requests.service.view(bob, requestId);
     expect(seen).toMatchObject({ outcome: 'ok', view: { reason: 'Second thought.' } });
+    // Past its expiry the request takes no reason, whoever asks: nothing written, no audit line.
+    const late = new Date(Date.parse(last!.expiresAt) + 1).toISOString();
+    expect(await rig.root.store.requests.setReason(id, requestId, 'Too late.', late)).toBe(null);
+    expect(await rig.root.store.audit.list({ act: 'request-reason-added' })).toHaveLength(2);
   });
 
   it('the refused call is sealed into the request, read by a user of the account', async () => {

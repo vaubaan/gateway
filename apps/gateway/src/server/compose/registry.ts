@@ -30,6 +30,7 @@ import { baseRiskId, parseRiskId, type RiskId } from '@vaubaan/shared';
 
 import { ConfigError, type InstanceConfig } from '../config';
 import { connectGuideTool } from '../execution/connect-guide';
+import { REQUEST_TOOL_NAME } from '../execution/request-tool';
 import { KNOWN_CATALOG_VERSIONS } from '../plugins/catalog';
 import type { CatalogIndex } from '../store';
 
@@ -137,7 +138,7 @@ export function brokeredPluginProblems(
  * the registry (ADR platform-management-is-a-plugin-on-the-execution-door): they
  * share the prefix `vaubaan__` with the `vaubaan` plugin's tools.
  */
-export const HOST_TOOL_NAMES: readonly string[] = [connectGuideTool.name];
+export const HOST_TOOL_NAMES: readonly string[] = [connectGuideTool.name, REQUEST_TOOL_NAME];
 
 /**
  * The plugin tools named like a host tool: the door would answer the host's and

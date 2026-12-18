@@ -360,13 +360,16 @@ describe('/agent-bootstrap.md', () => {
 });
 
 describe('the short form handed in the MCP handshake (spec §4.4)', () => {
-  it('says what a mission is, its accounts, how to read a refusal, how to wait for a yes, and where the whole text is', () => {
+  it('says what a mission is, its accounts, how to read a refusal, how to follow a request, and where the whole text is', () => {
     const short = buildBootstrapKit(INPUT).agent_instructions_short;
     expect(short).toContain(`You are working on the Vaubaan mission "${INPUT.mission.name}"`);
     expect(short).toContain('A mission is what a person allows you to do');
     for (const account of INPUT.accounts) expect(short).toContain(account.display_name);
     expect(short).toContain('`approval-required`');
-    expect(short).toContain('`vaubaan__wait_for_request`');
+    expect(short).toContain('`vaubaan__request`');
+    expect(short).toContain('give it to the person as it is');
+    expect(short).toContain('a `reason` to tell the person why');
+    expect(short).toContain('a `timeout_seconds` to wait');
     expect(short).toContain(ACCOUNT_REQUEST_LINE);
     expect(short).toContain('Never work around a refusal');
     expect(short).toContain('/mcp/catalog');

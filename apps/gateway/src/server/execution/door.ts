@@ -111,7 +111,7 @@ const PROGRESS_NOTIFICATION = 'notifications/progress';
 
 /**
  * A tool the gateway answers itself, by exact name before the registry
- * (`vaubaan__how_to_connect_account`, `vaubaan__request_status`): no plugin,
+ * (`vaubaan__how_to_connect_account`, `vaubaan__request`): no plugin,
  * no decision stage, one audit entry carrying the arguments' fingerprint only.
  */
 export interface HostTool {

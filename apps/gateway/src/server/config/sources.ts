@@ -250,7 +250,7 @@ const KEY_TABLE = [
     format: 'duration',
     default: '24h',
   },
-  // The longest an agent's `vaubaan__wait_for_request` waits in one call (ADR
+  // The longest an agent's `vaubaan__request` waits in one call (ADR
   // bounded-wait-for-a-decision): a longer `timeout_seconds` waits this long.
   {
     path: 'requests.wait_max_seconds',

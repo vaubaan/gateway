@@ -175,9 +175,12 @@ according to the code:
 **No account of a service the task needs?** Tell the human which service and
 why: a user of one of its accounts may add it to the mission.
 
-**Waiting for an answer.** `vaubaan__wait_for_request` (with a
-`timeout_seconds`) or `vaubaan__request_status` reads a request you handed
-over; replay a call only once it is granted, with exactly the same arguments.
+**Following a request.** `vaubaan__request`, given the URL or id of a
+request you handed over, reads its state once; with a `reason`, it tells the
+person why you need it (shown as your text, the last one replacing the one
+before); with a `timeout_seconds`, it waits for the answer, capped by the
+instance. Replay a call only once it is granted, with exactly the same
+arguments.
 
 **Never work around a refusal.** No other tool, no other key, no direct
 access to the service, no splitting of an action to slip under a limit.

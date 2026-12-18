@@ -128,7 +128,7 @@ export interface RequestsRepo extends LabelRequestsRepo {
   /**
    * Stores the agent's reason on a request of its mission, the last replacing the one before,
    * and writes one `request-reason-added` audit entry. `null` when the request is not this
-   * mission's: nothing written.
+   * mission's, or no longer open (answered or expired): nothing written.
    */
   setReason(
     missionId: string,
@@ -494,8 +494,10 @@ export function createRequestsRepo(
     return prepareRequestArguments(ctx.encryptor, ctx.newId(), args);
   }
 
-  const reasonOf = db.prepare<[string, string], { reason: string | null }>(
-    'SELECT reason FROM requests WHERE mission_id = ? AND id = ?',
+  // Only an open request that has not expired takes a reason: a decision or the expiry that
+  // lands just before the write keeps the request as it was answered.
+  const reasonOf = db.prepare<[string, string, string], { reason: string | null }>(
+    "SELECT reason FROM requests WHERE mission_id = ? AND id = ? AND state = 'open' AND expires_at > ?",
   );
   const writeReason = db.prepare<[string, string, string]>(
     'UPDATE requests SET reason = ? WHERE mission_id = ? AND id = ?',
@@ -547,7 +549,7 @@ export function createRequestsRepo(
     },
     async setReason(missionId, requestId, reason, now) {
       const before = withImmediateTransaction(db, () => {
-        const row = reasonOf.get(missionId, requestId);
+        const row = reasonOf.get(missionId, requestId, now);
         if (!row) return null;
         writeReason.run(reason, missionId, requestId);
         return row;

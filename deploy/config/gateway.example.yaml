@@ -351,7 +351,7 @@
 # env: VAUBAAN_REQUEST_EXPIRY
 # requests:
 #   expiry: 24h
-#   # The longest one vaubaan__wait_for_request waits, in seconds (1 to 3600): an
+#   # The longest one vaubaan__request waits, in seconds (1 to 3600): an
 #   # agent asking for more waits this long. Keep it under the idle timeout of any
 #   # proxy in front of the instance. env: VAUBAAN_REQUEST_WAIT_MAX_SECONDS
 #   wait_max_seconds: 300

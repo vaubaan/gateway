@@ -347,7 +347,7 @@ export interface InstanceConfig {
   readonly retentionDays: number;
   readonly requests: {
     readonly expirySeconds: number;
-    /** `requests.wait_max_seconds`: the longest one `vaubaan__wait_for_request` waits. */
+    /** `requests.wait_max_seconds`: the longest one `vaubaan__request` waits. */
     readonly waitMaxSeconds: number;
   };
   readonly approvals: { readonly expirySeconds: number };

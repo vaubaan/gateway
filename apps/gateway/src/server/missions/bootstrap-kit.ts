@@ -163,9 +163,9 @@ export const REFUSAL_GUIDANCE: Readonly<Record<RefusalCode, string>> = {
   'budget-exhausted':
     'the limit of that permission is reached for the period. Stop that kind of action, hand `claim_url` to the human so a user of the account can raise the limit for the period, and continue with work that does not need it. Do not retry in a loop.',
   'approval-required':
-    'the account asks a user’s yes first for this action. Nothing was executed. Hand `approval_url` to the human, then call `vaubaan__wait_for_request` with that URL and a `timeout_seconds` (or `vaubaan__request_status` to read it once) instead of replaying: once granted, replay the call with exactly the same arguments before `approval_expires_at`; any change asks again. Refused or expired: do not replay.',
+    'the account asks a user’s yes first for this action. Nothing was executed. Hand `approval_url` to the human, then call `vaubaan__request` with that URL and a `timeout_seconds` to wait (alone, it reads the state once; with a `reason`, it tells the person why) instead of replaying: once granted, replay the call with exactly the same arguments before `approval_expires_at`; any change asks again. Refused or expired: do not replay.',
   'resource-not-in-mission':
-    'the resource the call cites is in a label the mission does not pick, or in no label, or its account was disconnected (its labels left the mission: `allowed_resources` is empty; keep using the other accounts). When the refusal carries a `request_url`, the resource is in a label of the account and a request to add that label was raised: only if your task needs it, give that URL to the human and wait for the answer with `vaubaan__wait_for_request`; a user of the account may add the label to the mission. A `request_url` of `null` means no request was raised (the mission reached its daily cap of requests): tell the human. Without one, use one of the refs listed above (`allowed_resources`), or tell the human: a user of the account sorts the resource first.',
+    'the resource the call cites is in a label the mission does not pick, or in no label, or its account was disconnected (its labels left the mission: `allowed_resources` is empty; keep using the other accounts). When the refusal carries a `request_url`, the resource is in a label of the account and a request to add that label was raised: only if your task needs it, give that URL to the human and wait for the answer with `vaubaan__request` and a `timeout_seconds` (a `reason` tells the person why you need the label); a user of the account may add the label to the mission. A `request_url` of `null` means no request was raised (the mission reached its daily cap of requests): tell the human. Without one, use one of the refs listed above (`allowed_resources`), or tell the human: a user of the account sorts the resource first.',
   'account-ambiguous':
     'the mission holds several accounts of this service and the call does not say which one: it names no resource, or resources of two accounts. `accounts` lists each one with the resources the mission reaches on it. Call again naming one resource of the account you mean, or add the argument `vaubaan_account` with its name or id (a list, a search or a creation names no resource); one call per account when you need several.',
   'rate-limited':
@@ -370,6 +370,7 @@ function agentInstructions(input: BootstrapKitInput, endpoint: string): string {
     ...refusals,
     '',
     `${NEVER_WORK_AROUND} When a refusal carries a URL, give that URL to the human as is.`,
+    'Asking does not hold your call open. Follow the request with `vaubaan__request` and that URL (or the request id): add a `reason` to tell the person why you need it (shown as your text; the last one replaces the one before), add a `timeout_seconds` to wait for the answer (capped by the instance), or call it alone to read the state once. It opens nothing; replay the call only once the request is granted.',
     '',
     '### When the key itself stops working',
     'An HTTP 401 whose `error.data.reason` is set means this key authenticated before and no longer does. It says nothing about the mission:',
@@ -442,7 +443,7 @@ function shortAccountLine(account: KitAccount): string {
 /**
  * The short form of the instruction block, handed to the agent in the MCP handshake
  * (spec §4.4): what a mission is, the accounts it holds, how to read a refusal, how to
- * wait for the creator's yes, and where the whole text is. Fixed sentences first; the
+ * follow a request (reason, wait), and where the whole text is. Fixed sentences first; the
  * accounts fill what is left under `SHORT_INSTRUCTIONS_MAX`, and those that do not fit
  * are counted and left to the catalog.
  */
@@ -459,14 +460,14 @@ export function shortInstructions(input: BootstrapKitInput, endpoint: string): s
     ACCOUNT_REQUEST_LINE,
     '',
     'When a call is refused, it changed nothing. The error carries a `code` and a `hint`: read the hint and do what it says.',
-    '- `approval-required`: the person asked to be asked first. Give them `approval_url`, then call `vaubaan__wait_for_request` with it and a `timeout_seconds`; once granted, send the same call again with exactly the same arguments.',
+    '- `approval-required`: the person asked to be asked first. Give them `approval_url`, then call `vaubaan__request` with it and a `timeout_seconds`; once granted, send the same call again with exactly the same arguments.',
     '- `risk-not-accepted`: the mission does not allow this action. If your task needs it, tell the person: a user of the label’s account can grant it; otherwise stop this action.',
-    '- `resource-not-in-mission` with a `request_url`: give it to the person and wait with `vaubaan__wait_for_request`.',
+    '- `resource-not-in-mission` with a `request_url`: give it to the person and wait with `vaubaan__request`.',
     '- `budget-exhausted`: a limit is reached. Give `claim_url` to the person and go on with what does not need it; do not retry in a loop.',
     '- `rate-limited`: wait `retry_after_seconds`, then retry once.',
     '- Any other code: follow its hint, and tell the person.',
     '',
-    `${NEVER_WORK_AROUND} When a refusal carries a URL, give it to the person as it is. Asking does not hold your call open: wait with \`vaubaan__wait_for_request\`, or go on with other work and read the answer with \`vaubaan__request_status\`.`,
+    `${NEVER_WORK_AROUND} When a refusal carries a URL, give it to the person as it is. Asking does not hold your call open: call \`vaubaan__request\` with that URL and a \`reason\` to tell the person why you need it, and with a \`timeout_seconds\` to wait for the answer; or go on with other work and call it alone later to read the answer.`,
   ];
   const fixed = [...head, ...tail].join('\n').length;
   const lines: string[] = [];

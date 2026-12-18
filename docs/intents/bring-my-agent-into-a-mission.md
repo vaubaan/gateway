@@ -57,7 +57,7 @@ spec: ../spec/vaubaan-gateway-04-surfaces.md#44-bootstrap-kit-after-issuance
 status: implemented
 relieves: relaying-my-yes-by-hand
 requires: request, approval
-anchors: apps/gateway/src/server/execution/request-wait.ts, apps/gateway/src/server/requests/watch.ts, apps/gateway/src/server/execution/request-wait.test.ts, apps/gateway/tests/integration/execution/approval-door.test.ts
+anchors: apps/gateway/src/server/execution/request-tool.ts, apps/gateway/src/server/requests/watch.ts, apps/gateway/src/server/execution/request-tool.test.ts, apps/gateway/tests/integration/execution/approval-door.test.ts
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
 
 ## Read what a refusal means
