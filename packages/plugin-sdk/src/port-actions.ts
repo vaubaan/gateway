@@ -179,6 +179,38 @@ export interface PortingTable {
   readonly service: string;
   /** Old id → new action id, or `tombe`. An id kept as is is not listed. */
   readonly formerIds: Readonly<Record<string, string>>;
+  /**
+   * `most_permissive`: action → the actions one of whose parts every call reaching it also has
+   * (`brevo.send-from: [brevo.send-to]`). The migration keeps, for such an action, the most
+   * permissive of the rights merging on one label instead of the strictest: the call's
+   * effective right stays its partner's. Only for the actions named here, never the default.
+   */
+  readonly mostPermissive?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * `grant_with`: a new action no old id reaches → the actions whose rights grant it
+   * (`brevo.campaign-from: [brevo.campaign-draft, brevo.campaign-send]`), which are also its
+   * partners. The migration gives it, at the most permissive of those rights, to the labels of
+   * its type a mission held beside one of them.
+   */
+  readonly grantWith?: Readonly<Record<string, readonly string[]>>;
+}
+
+/** Every action a call reaching `action` must also reach a part of, by the table. */
+export function pairedActionsOf(table: PortingTable): Readonly<Record<string, readonly string[]>> {
+  return { ...(table.mostPermissive ?? {}), ...(table.grantWith ?? {}) };
+}
+
+function idLists(value: unknown, key: string): Record<string, string[]> | undefined {
+  if (value === undefined) return undefined;
+  if (!isDoc(value)) throw new Error(`${key}: a mapping of action → list of actions`);
+  const out: Record<string, string[]> = {};
+  for (const [action, list] of Object.entries(value)) {
+    if (!Array.isArray(list) || list.length === 0 || !list.every((x) => typeof x === 'string')) {
+      throw new Error(`${key}.${action}: a non-empty list of actions`);
+    }
+    out[action] = list;
+  }
+  return out;
 }
 
 /** The text of a porting table. */
@@ -207,7 +239,14 @@ export function parsePortingTable(text: string): PortingTable {
     if (typeof to !== 'string') throw new Error(`former_ids.${from}: not an id nor ${TOMBE}`);
     formerIds[from] = to;
   }
-  return { service: doc.service, formerIds };
+  const mostPermissive = idLists(doc.most_permissive, 'most_permissive');
+  const grantWith = idLists(doc.grant_with, 'grant_with');
+  return {
+    service: doc.service,
+    formerIds,
+    ...(mostPermissive === undefined ? {} : { mostPermissive }),
+    ...(grantWith === undefined ? {} : { grantWith }),
+  };
 }
 
 /**
@@ -237,6 +276,34 @@ export function portingTableIssues(
   for (const id of formerRiskIds ?? []) {
     if (!actionIds.has(id) && table.formerIds[id] === undefined) {
       issues.push(`'${id}' is neither an action nor in the table: give its successor or ${TOMBE}`);
+    }
+  }
+  const targets = new Set(Object.values(table.formerIds));
+  const pairs = [
+    ['most_permissive', table.mostPermissive ?? {}],
+    ['grant_with', table.grantWith ?? {}],
+  ] as const;
+  for (const [key, map] of pairs) {
+    for (const [action, partners] of Object.entries(map)) {
+      if (!actionIds.has(action)) issues.push(`${key}: '${action}' is no action`);
+      for (const partner of partners) {
+        if (!actionIds.has(partner)) issues.push(`${key}.${action}: '${partner}' is no action`);
+        if (partner === action) issues.push(`${key}.${action}: not its own partner`);
+      }
+      const reached = targets.has(action) || (formerRiskIds ?? []).includes(action);
+      if (key === 'most_permissive' && !reached) {
+        issues.push(`most_permissive: no old id reaches '${action}': nothing merges on it`);
+      }
+      if (key === 'grant_with' && reached) {
+        issues.push(
+          `grant_with: an old id reaches '${action}': grant_with is for new actions only`,
+        );
+      }
+    }
+  }
+  for (const action of Object.keys(table.mostPermissive ?? {})) {
+    if (table.grantWith?.[action] !== undefined) {
+      issues.push(`'${action}' is both most_permissive and grant_with`);
     }
   }
   return issues;
