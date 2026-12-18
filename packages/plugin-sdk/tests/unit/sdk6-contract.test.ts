@@ -1,0 +1,339 @@
+/**
+ * The SDK 6 contract's checks: the tree of resource types, the actions, a call's parts, the
+ * demo data and the replay of the use cases (ADR
+ * plugin-sdk-6-declares-resource-types-actions-and-parts; risk model §2–§4, §15).
+ */
+import { describe, expect, it } from 'vitest';
+
+import {
+  actionIssues,
+  ActionsError,
+  demoIssues,
+  parseActionsYaml,
+  partIssues,
+  resourceTypeIssues,
+  ruleFieldNamesOf,
+  type ActionDeclaration,
+  type ResourceType,
+} from '../../src/index.ts';
+import {
+  assertUseCases,
+  replayUseCases,
+  volumesTable,
+  type SplittingPlugin,
+} from '../../src/testing/index.ts';
+
+const TYPES: readonly ResourceType[] = [
+  { id: 'repository', word: { one: 'repository', other: 'repositories' } },
+  {
+    id: 'branch',
+    word: { one: 'branch', other: 'branches' },
+    parent: 'repository',
+    refUnderParent: true,
+    fields: [{ name: 'protection', word: 'protection', values: ['protected', 'unprotected'] }],
+    defaultRules: [
+      {
+        label: 'protected',
+        operator: 'or',
+        when: [
+          { field: 'name', glob: 'main' },
+          { field: 'protection', glob: 'protected' },
+        ],
+      },
+      { label: 'work', operator: 'and', when: [{ field: 'name', glob: 'feat/*' }] },
+    ],
+  },
+];
+
+const FACTS = {
+  reversibility: 'reversible',
+  blast: 'single',
+  data: 'data',
+  cost: 'free',
+  visibility: 'internal',
+} as const;
+
+const ACTIONS: readonly ActionDeclaration[] = [
+  {
+    id: 'acme.read',
+    type: 'repository',
+    label: 'Read the repository',
+    reason: 'Reads.',
+    facts: FACTS,
+    defaultLimit: { limit: 200, periodSeconds: 86400 },
+  },
+  {
+    id: 'acme.create-branch',
+    type: 'repository',
+    label: 'Create a branch',
+    reason: 'Adds a branch.',
+    facts: FACTS,
+    defaultLimit: { limit: 20, periodSeconds: 86400 },
+  },
+  {
+    id: 'acme.write',
+    type: 'branch',
+    label: 'Write on a branch',
+    reason: 'Changes files.',
+    facts: { ...FACTS, reversibility: 'costly' },
+    defaultLimit: { limit: 50, periodSeconds: 86400 },
+    rateCeiling: { calls: 10, windowSeconds: 60 },
+  },
+];
+
+const plugin: SplittingPlugin = {
+  id: 'acme',
+  resourceTypes: TYPES,
+  actions: ACTIONS,
+  toolActions: {
+    acme__read: ['acme.read'],
+    acme__push: ['acme.write'],
+    acme__branch: ['acme.create-branch'],
+  },
+  tools: [{ name: 'acme__read' }, { name: 'acme__push' }, { name: 'acme__branch' }],
+  parts(tool, args) {
+    const repo = String(args.repo ?? '');
+    if (tool === 'acme__read')
+      return { parts: [{ type: 'repository', resource: repo, action: 'acme.read' }] };
+    if (tool === 'acme__push') {
+      return {
+        parts: [
+          { type: 'branch', resource: `${repo}:${String(args.branch)}`, action: 'acme.write' },
+        ],
+      };
+    }
+    if (tool === 'acme__branch') {
+      return {
+        parts: [{ type: 'repository', resource: repo, action: 'acme.create-branch' }],
+        creates: { type: 'branch', parent: repo, name: String(args.name) },
+      };
+    }
+    return { declined: `unknown tool ${tool}` };
+  },
+};
+
+const DEMO = {
+  resources: [
+    { type: 'repository', ref: 'acme/shop', name: 'shop' },
+    {
+      type: 'branch',
+      ref: 'acme/shop:main',
+      name: 'main',
+      parent: 'acme/shop',
+      fields: { protection: 'protected' },
+    },
+    { type: 'branch', ref: 'acme/shop:feat/login', name: 'feat/login', parent: 'acme/shop' },
+  ],
+  useCases: [
+    {
+      id: 'fix-a-bug',
+      title: 'Fix a bug on a feature branch',
+      runsPerBusyDay: 6,
+      calls: [
+        { tool: 'acme__read', args: { repo: 'acme/shop' } },
+        { tool: 'acme__push', args: { repo: 'acme/shop', branch: 'feat/login' } },
+        { tool: 'acme__push', args: { repo: 'acme/shop', branch: 'feat/login' } },
+      ],
+    },
+  ],
+};
+
+describe('the tree of resource types', () => {
+  it('accepts one root and one parent per other type, with fields and default rules that fit', () => {
+    expect(resourceTypeIssues(TYPES)).toEqual([]);
+    expect(ruleFieldNamesOf(TYPES, 'branch')).toEqual(['name', 'repository', 'protection']);
+  });
+
+  it('refuses no root, two roots, an unknown parent and a cycle', () => {
+    expect(resourceTypeIssues([])).toEqual(['resourceTypes: at least the root']);
+    const word = { one: 'x', other: 'xs' };
+    expect(
+      resourceTypeIssues([
+        { id: 'a', word },
+        { id: 'b', word },
+      ]).join(),
+    ).toContain('exactly one root');
+    expect(
+      resourceTypeIssues([
+        { id: 'a', word },
+        { id: 'b', word, parent: 'z' },
+      ]).join(),
+    ).toContain("'z' is no type");
+    const cycle = [
+      { id: 'r', word },
+      { id: 'a', word, parent: 'b' },
+      { id: 'b', word, parent: 'a' },
+    ];
+    expect(resourceTypeIssues(cycle).join()).toContain('its own ancestor');
+  });
+
+  it('refuses a default rule naming a field its type does not have, or a value off a closed field', () => {
+    const [root, branch] = TYPES as [ResourceType, ResourceType];
+    const bad: ResourceType = {
+      ...branch,
+      defaultRules: [
+        { label: 'x', operator: 'and', when: [{ field: 'visibility', glob: 'public' }] },
+        { label: 'y', operator: 'and', when: [{ field: 'protection', glob: 'locked' }] },
+      ],
+    };
+    const issues = resourceTypeIssues([root, bad]).join('\n');
+    expect(issues).toContain("'visibility' is not a rule field of this type");
+    expect(issues).toContain("'locked' is none of protected, unprotected");
+  });
+
+  it('refuses a declared field that takes the name or the parent', () => {
+    const [root, branch] = TYPES as [ResourceType, ResourceType];
+    const bad = { ...branch, fields: [{ name: 'repository', word: 'repository' }] };
+    expect(resourceTypeIssues([root, bad]).join()).toContain('never declared');
+  });
+});
+
+describe('the actions', () => {
+  it('accepts actions on declared types with their facts and limits', () => {
+    expect(actionIssues(ACTIONS, 'acme', TYPES)).toEqual([]);
+  });
+
+  it('refuses another service, an unknown type, a missing fact, an unknown axis and a bad limit', () => {
+    const issues = actionIssues(
+      [
+        { ...ACTIONS[0], id: 'other.read' },
+        { ...ACTIONS[0], id: 'acme.x', type: 'tag' },
+        { ...ACTIONS[0], id: 'acme.y', facts: { ...FACTS, cost: undefined, persistence: 'x' } },
+        { ...ACTIONS[0], id: 'acme.z', defaultLimit: { limit: 0, periodSeconds: 86400 } },
+        { ...ACTIONS[0], id: 'acme.*' },
+      ],
+      'acme',
+      TYPES,
+    ).join('\n');
+    expect(issues).toContain("starts with 'acme.'");
+    expect(issues).toContain("'tag' is no resource type");
+    expect(issues).toContain('facts.cost');
+    expect(issues).toContain('facts.persistence: no such fact');
+    expect(issues).toContain('defaultLimit');
+    expect(issues).toContain('no wildcard');
+  });
+
+  it('reads actions.yaml in snake case, and lists every finding at once', () => {
+    const yaml = [
+      'service: acme',
+      'actions:',
+      '  - id: acme.write',
+      '    type: branch',
+      '    label: Write on a branch',
+      '    reason: Changes files.',
+      '    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: internal }',
+      '    default_limit: { limit: 50, period_seconds: 86400 }',
+      '    rate_ceiling: { calls: 10, window_seconds: 60 }',
+    ].join('\n');
+    const { actions } = parseActionsYaml(yaml, TYPES);
+    expect(actions[0]).toMatchObject({
+      defaultLimit: { limit: 50, periodSeconds: 86400 },
+      rateCeiling: { calls: 10, windowSeconds: 60 },
+    });
+    expect(() => parseActionsYaml(`${yaml}\n    gate: auto\n    fallback: true`, TYPES)).toThrow(
+      ActionsError,
+    );
+    try {
+      parseActionsYaml(`${yaml}\n    gate: auto\n    fallback: true`, TYPES);
+    } catch (error) {
+      expect((error as ActionsError).issues).toEqual([
+        'actions[0].gate: unknown key',
+        'actions[0].fallback: unknown key',
+      ]);
+    }
+  });
+});
+
+describe("a call's parts", () => {
+  it('accepts declared parts and a creation with a part on its parent', () => {
+    expect(
+      partIssues(
+        plugin.parts('acme__branch', { repo: 'acme/shop', name: 'feat/x' }, []),
+        'acme__branch',
+        plugin,
+      ),
+    ).toEqual([]);
+  });
+
+  it('counts no part at all as the gap the host answers call-declined', () => {
+    expect(partIssues({ parts: [] }, 'acme__read', plugin)).toEqual([
+      'acme__read: no part (the host answers call-declined)',
+    ]);
+    expect(partIssues({ declined: 'unknown tool' }, 'acme__x', plugin)).toEqual([]);
+  });
+
+  it('refuses an action on another type, outside its tool, or a field its type does not have', () => {
+    const issues = partIssues(
+      {
+        parts: [
+          {
+            type: 'branch',
+            resource: 'acme/shop:main',
+            action: 'acme.read',
+            fields: { mode: 'live' },
+          },
+        ],
+      },
+      'acme__push',
+      plugin,
+    ).join('\n');
+    expect(issues).toContain("sits on 'repository', not 'branch'");
+    expect(issues).toContain('not in toolActions of acme__push');
+    expect(issues).toContain("'mode' is no rule field of 'branch'");
+  });
+});
+
+describe('the demo data and the use cases', () => {
+  it('replays every use case and counts the calls of a busy day per action', () => {
+    const volumes = assertUseCases(plugin, DEMO);
+    expect(volumes.map((v) => [v.action, v.busyDay])).toEqual([
+      ['acme.read', 6],
+      ['acme.create-branch', 0],
+      ['acme.write', 12],
+    ]);
+    expect(volumesTable(volumes)).toContain(
+      '| Write on a branch (`acme.write`) | 12 | 50 per day |',
+    );
+  });
+
+  it('fails without demo data or use cases', () => {
+    expect(() => assertUseCases(plugin, undefined)).toThrow('no demo data and no use cases');
+    const issues = replayUseCases(plugin, { resources: [], useCases: [] }).issues;
+    expect(issues).toContain('demo.resources: the demo data is missing');
+    expect(issues).toContain('demo.useCases: the use cases are missing');
+  });
+
+  it('fails when a call is declined, or a type has no resource, or a parent is not its type', () => {
+    const declined = {
+      ...DEMO,
+      useCases: [
+        {
+          ...DEMO.useCases[0]!,
+          calls: [
+            { tool: 'acme__read', args: {} },
+            { tool: 'acme__nope', args: {} },
+          ],
+        },
+      ],
+    };
+    expect(replayUseCases(plugin, declined).issues.join('\n')).toContain(
+      "'acme__nope' is no tool of the plugin",
+    );
+    const noBranch = demoIssues(
+      { resources: [DEMO.resources[0]], useCases: DEMO.useCases },
+      { resourceTypes: TYPES, tools: ['acme__read'] },
+    );
+    expect(noBranch.join('\n')).toContain("no branch (type 'branch')");
+    const orphan = demoIssues(
+      {
+        resources: [
+          DEMO.resources[0],
+          { type: 'branch', ref: 'x:main', name: 'main', parent: 'x' },
+        ],
+        useCases: DEMO.useCases,
+      },
+      { resourceTypes: TYPES, tools: ['acme__read', 'acme__push'] },
+    );
+    expect(orphan.join('\n')).toContain('parent: a repository listed before it');
+  });
+});
