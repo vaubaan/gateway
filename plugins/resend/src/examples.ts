@@ -4,19 +4,36 @@
  * kit and the site classifies when it builds (ADR
  * plugin-contract-and-credential-spec, amendment 2026-11-05).
  *
- * The mission holds a prod and a staging sending domain, each with its
- * recipient zones, and a prod and a staging segment : sends reach the
- * internal, allowlisted and outside zones.
+ * The mission holds the account (the SDK 6 root), a prod and a staging sending
+ * domain, each with its recipient zones, and a prod and a staging segment :
+ * sends reach the internal, allowlisted and outside zones.
  */
-import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
+import { ACCOUNT_ROOT_REF, samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import {
+  ACCOUNT_DISPLAY_NAME,
+  ACCOUNT_TYPE,
+  SEGMENT_TYPE,
+  SENDING_DOMAIN_TYPE,
+  SERVICE_ID,
+  TOOL,
+} from './identity.ts';
+
+/** The root, as discovery lists it (SDK 6). */
+export const EXAMPLE_ACCOUNT: Resource = {
+  service: SERVICE_ID,
+  ref: ACCOUNT_ROOT_REF,
+  type: ACCOUNT_TYPE,
+  displayName: ACCOUNT_DISPLAY_NAME,
+};
 
 export const EXAMPLE_PROD_DOMAIN: Resource = {
   service: SERVICE_ID,
   ref: 'notifications.acme.com',
   env: 'prod',
   level: 'domain',
+  type: SENDING_DOMAIN_TYPE,
+  parent: ACCOUNT_ROOT_REF,
   displayName: 'notifications.acme.com',
   metadata: {
     kind: 'domain',
@@ -32,6 +49,8 @@ export const EXAMPLE_STAGING_DOMAIN: Resource = {
   ref: 'staging.acme.dev',
   env: 'staging',
   level: 'domain',
+  type: SENDING_DOMAIN_TYPE,
+  parent: ACCOUNT_ROOT_REF,
   displayName: 'staging.acme.dev',
   metadata: {
     kind: 'domain',
@@ -46,6 +65,8 @@ export const EXAMPLE_NEWSLETTER: Resource = {
   ref: 'seg_news',
   env: 'prod',
   level: 'segment',
+  type: SEGMENT_TYPE,
+  parent: ACCOUNT_ROOT_REF,
   displayName: 'Newsletter',
   metadata: { kind: 'segment', segment_id: 'seg_news' },
 };
@@ -54,12 +75,15 @@ export const EXAMPLE_TEST_SEGMENT: Resource = {
   ref: 'seg_test',
   env: 'staging',
   level: 'segment',
+  type: SEGMENT_TYPE,
+  parent: ACCOUNT_ROOT_REF,
   displayName: 'QA list',
   metadata: { kind: 'segment', segment_id: 'seg_test' },
 };
 
 /** The mission every sample runs on. */
 export const EXAMPLE_MISSION: readonly Resource[] = [
+  EXAMPLE_ACCOUNT,
   EXAMPLE_PROD_DOMAIN,
   EXAMPLE_STAGING_DOMAIN,
   EXAMPLE_NEWSLETTER,
@@ -135,8 +159,14 @@ export const resendExamples: ToolSamples = samplesOn(EXAMPLE_MISSION, {
     { args: { ...seg, from: FROM, subject: 'News' } },
     { args: { ...seg, from: FROM, subject: 'News', send: true }, expectDenied: true },
   ],
-  [TOOL.updateBroadcast]: [{ args: { ...seg, id: 'brd_1', subject: 'News 2' } }],
-  [TOOL.sendBroadcast]: [{ args: { ...seg, id: 'brd_1' } }],
+  [TOOL.updateBroadcast]: [
+    { args: { ...seg, id: 'brd_1', subject: 'News 2' } },
+    { args: { ...seg, id: 'brd_1', from: FROM } },
+  ],
+  [TOOL.sendBroadcast]: [
+    { args: { ...seg, id: 'brd_1', sender_domain: 'notifications.acme.com' } },
+    { args: { ...seg, id: 'brd_1' }, expectDenied: true },
+  ],
   [TOOL.deleteBroadcast]: [{ args: { ...seg, id: 'brd_1' } }],
   [TOOL.describeZones]: [{ args: {} }],
 });

@@ -366,11 +366,19 @@ const WRITE_TOOLS: readonly McpToolDeclaration[] = [
     name: TOOL.sendBroadcast,
     description:
       'Send a broadcast to its segment now. Cardinal risk : mass delivery, irreversible. The broadcast ' +
-      'must belong to the named segment. Backed by POST /broadcasts/:id/send.',
+      'must belong to the named segment and send from the named domain. Backed by POST /broadcasts/:id/send.',
     inputSchema: {
       type: 'object',
-      properties: { ...SEGMENT_ARG, id: { type: 'string', description: 'The broadcast id.' } },
-      required: ['segment_id', 'id'],
+      properties: {
+        ...SEGMENT_ARG,
+        id: { type: 'string', description: 'The broadcast id.' },
+        sender_domain: {
+          type: 'string',
+          description:
+            'The sending domain of the broadcast, as listed in the mission: the domain of its from address.',
+        },
+      },
+      required: ['segment_id', 'id', 'sender_domain'],
     },
   },
   {

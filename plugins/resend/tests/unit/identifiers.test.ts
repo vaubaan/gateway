@@ -76,7 +76,9 @@ const mission: readonly Resource[] = [prodDomain, segment];
 const seg = { segment_id: 'seg_news' };
 
 /** A Resend that answers anything : a refusal shows as "no call", not as a mock error. */
-function permissiveFetch(body: unknown = { id: 'x', segment_id: 'seg_news' }): MockFetch {
+function permissiveFetch(
+  body: unknown = { id: 'x', segment_id: 'seg_news', from: FROM },
+): MockFetch {
   return mockFetch([{ url: () => true, body }]);
 }
 
@@ -169,7 +171,7 @@ describe('`id` of an email or a broadcast — a segment of the request path', ()
     ['resend__get_email', {}],
     ['resend__get_broadcast', seg],
     ['resend__update_broadcast', { ...seg, subject: 'New' }],
-    ['resend__send_broadcast', seg],
+    ['resend__send_broadcast', { ...seg, sender_domain: 'notifications.acme.com' }],
     ['resend__delete_broadcast', seg],
   ];
 

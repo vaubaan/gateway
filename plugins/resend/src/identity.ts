@@ -17,6 +17,21 @@ export const SERVICE_ID = 'resend';
 /** `resend__` : the prefix of every tool name. */
 export const TOOL_PREFIX = toolPrefixFor(SERVICE_ID);
 
+/**
+ * SDK 6 resource types: the account, the root, with its sending domains and segments under
+ * it, and the recipients of a send under the domain it leaves from. The sending domain's id
+ * is not `domain`, which is the recipient's rule field (lot 7). The root's ref is the SDK's
+ * `ACCOUNT_ROOT_REF`: Resend gives the account no id (no endpoint names it; the key's check
+ * names it by its domains).
+ */
+export const ACCOUNT_TYPE = 'account';
+export const SENDING_DOMAIN_TYPE = 'sending-domain';
+export const RECIPIENT_TYPE = 'recipient';
+export const SEGMENT_TYPE = 'segment';
+
+/** The root's name: Resend gives the account none. */
+export const ACCOUNT_DISPLAY_NAME = 'Resend account';
+
 /** The MCP tool names, `resend__<verb>_<noun>`, in the order `tools/list` gives them. */
 export const TOOL = {
   getEmail: `${TOOL_PREFIX}get_email`,

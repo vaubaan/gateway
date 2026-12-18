@@ -360,7 +360,11 @@ export function classifyResend(
       if (args.scheduled_at !== undefined) {
         return { denied: 'scheduled_at: scheduling is not supported in v1' };
       }
-      return broadcastSlice('W', args, resources, 'send');
+      const sent = broadcastSlice('W', args, resources, 'send');
+      if ('denied' in sent) return sent;
+      // The domain it sends from, which `execute` checks against the broadcast it reads.
+      const sender = resolveDomainArg(args.sender_domain, resources);
+      return 'denied' in sender ? { denied: `sender_domain: ${sender.denied}` } : sent;
     }
     case TOOL.deleteBroadcast:
       return broadcastSlice('W', args, resources, 'delete');

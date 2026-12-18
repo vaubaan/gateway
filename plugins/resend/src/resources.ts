@@ -27,7 +27,7 @@
 import { PATH_IDENT, pathIdent } from '@vaubaan/plugin-sdk';
 import type { Resource } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID } from './identity.ts';
+import { SEGMENT_TYPE, SENDING_DOMAIN_TYPE, SERVICE_ID } from './identity.ts';
 
 /** The SDK's path identifier grammar, re-exported for this plugin's modules. */
 export { PATH_IDENT, pathIdent };
@@ -100,9 +100,16 @@ export const EMPTY_ZONE_CONFIG: ZoneConfig = {
   allowlist_addresses: [],
 };
 
-/** The kind a resource carries ; `null` for a resource of another service or without the marker. */
+/**
+ * The kind of a resource: its SDK 6 type (a sending domain, a segment), or the 5.x `kind`
+ * marker of its metadata; `null` for the root, a resource of another service or one without
+ * either.
+ */
 export function kindOf(resource: Resource): ResendResourceKind | null {
   if (resource.service !== SERVICE_ID) return null;
+  if (resource.type === SENDING_DOMAIN_TYPE) return 'domain';
+  if (resource.type === SEGMENT_TYPE) return 'segment';
+  if (resource.type !== undefined) return null;
   const kind = resource.metadata?.kind;
   return kind === 'domain' || kind === 'segment' ? kind : null;
 }

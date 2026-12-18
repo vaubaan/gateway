@@ -3,6 +3,7 @@ title: Resend plugin
 tracks:
   - plugins/resend/src/
   - plugins/resend/README.md
+  - plugins/resend/porting/
 last_reviewed: 2026-12-16
 ---
 
@@ -10,6 +11,8 @@ last_reviewed: 2026-12-16
 
 `@vaubaan/plugin-resend`: sends, domains, contacts, segments and broadcasts. Zones, envelope headers
 and the catalog rationale are product rules: spec [`resend.md`](../../spec/resend.md).
+
+> The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in [SDK 6: tree, use cases and default limits](#sdk-6-tree-use-cases-and-default-limits).
 
 <!-- resource-tree:begin -->
 
@@ -49,6 +52,103 @@ account  · root, the account itself
 ```
 
 <!-- resource-tree:end -->
+
+## SDK 6: tree, use cases and default limits
+
+- **Tree** ([`src/resource-types.ts`](../../../plugins/resend/src/resource-types.ts)): the
+  account is the root; its sending domains (type `sending-domain`, word "domain", listed, ref =
+  the lower-cased domain) and its segments (listed, ref = the segment id) are under it; the
+  recipients are under the sending domain they are sent from (lot 7's `correspondentType`: named
+  by calls, never listed, ref qualified by the domain, `mail.shop.example:ada@acme.example`,
+  sorted by rules on `domain` or the address `name`, risk model §7.5). The sending domain's id
+  is not `domain`, which is the recipient's rule field. The account's ref is the SDK's
+  `ACCOUNT_ROOT_REF` (`account`): Resend gives the account no id — no endpoint names it, and the
+  key's check names it by its domains (`GET /domains`). Contacts, broadcasts and sent emails are
+  no type: contacts are the account's base (on the root), broadcasts sit on their segment, an
+  email's status on the root.
+- **`parts()`** ([`src/parts.ts`](../../../plugins/resend/src/parts.ts)) runs the 5.x classifier
+  first and declines what it denies (attachments, scheduling, envelope headers, a `from` on no
+  domain of the mission, a malformed address or id, more than 100 emails), so both layers refuse
+  the same calls while the 5.x catalog is carried.
+- **A send** is `send-from` on its sending domain (the domain of `from`) and `send-to` on each
+  distinct recipient, lower-cased and deduplicated over to, cc and bcc, its domain a rule field;
+  each must pass, and the call counts once per (label, action) (§10). Without the domain part a
+  mission holding `send-to` on internal would send from any domain of the account. A batch does
+  the same per email and adds `send-batch` on each of its sending domains (§2.1: a bulk act is
+  its own action, never a count inside a part). **`send-from` never goes without `send-to`**
+  (lot 7, pinned by the sdk6 test): it takes the most permissive of the 5.x zone rights at the
+  migration, which only the recipient part keeps from widening.
+- **A broadcast** names no recipient, so it never sends under `send-from`: it is held to its
+  segment and to `broadcast-from` on the domain it sends from (intent "Hold a campaign to the
+  label of its sending domain too", with brevo's `campaign-from`). Creating it, and updating it
+  with a `from`, carry that part. Sending it names the domain in a required argument,
+  `sender_domain`, because `send_broadcast` carries no `from` and `parts()` reads only the call:
+  `execute` reads the broadcast first and refuses with "broadcast N does not send from D: it is
+  not acted on" when its `from` is elsewhere. The 5.x classifier requires the argument too.
+- **Zone lists** (`internal_domains`, `allowlist_domains`, `allowlist_addresses` on each domain)
+  become, at the release, the recipient labels `internal` and `allowlist` of each domain, one
+  rule per entry naming the domain as parent, so one domain's list never opens another's sends
+  ([`porting/zone-labels.yaml`](../../../plugins/resend/porting/zone-labels.yaml), lot 7's
+  format, word for word brevo's; the 5.x zone rights go to `send-to`, the strictest when several
+  meet). The external zone has no label: its recipients stay Unsorted and carry no rights.
+  Discovery keeps writing the lists, and `describe_zones` answers them, while the 5.x catalog
+  reads them.
+- **Porting table** ([`porting/action-ids.yaml`](../../../plugins/resend/porting/action-ids.yaml)):
+  the three `send-email-<zone>` → `send-from` on the domain's label, declared `most_permissive`;
+  the 5.x replacements `read-audiences` → `read-segments`, `audience-write` → `segment-write`;
+  the fallback `resend.uncategorized-write` falls (`tombe`). Every other action keeps its id.
+  `send-to` is new: its rights come from `zone-labels.yaml`. `broadcast-from` is new too:
+  `grant_with` gives it to each domain label of a mission that held `broadcast-draft` or
+  `broadcast-send` on a segment, the strictest of those (in 5.x a broadcast's `from` had to be
+  on a domain of the mission), and it never goes without its segment part (sdk6 test).
+- **Use cases** ([`src/demo.ts`](../../../plugins/resend/src/demo.ts)), on a heavy day of an agent
+  running a shop's email: check a delivery (20 runs), alert the team (15), answer a customer with
+  support in copy (30), send a digest batch (2), look around (3), grow a segment (8), tidy
+  contacts (3), prepare a broadcast (2), send it (1), drop a draft (1), add a sending domain
+  (1), retire a domain and a segment (1).
+- **The rule of the margin** (risk model §4.6, the kit's `defaultLimitFrom`): default limit =
+  the busy day of the use cases × 2 (row 1), × 1.5 (row 2), × 1.25 (row 3), × 1 (row 4),
+  rounded up in 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100… The busy day
+  is a heavy working day, not an average one, and every action is reached by a use case; the
+  sdk6 test pins each limit to the kit's `suggestedLimit`. Templates then multiply by ×1, ×3,
+  ×10 (Careful, Trusting, Autonomous). The rate ceiling is the service's speed and does not
+  follow this rule.
+
+| Action                                                                   | Row | Busy day | ×    | Default limit |
+| ------------------------------------------------------------------------ | --- | -------- | ---- | ------------- |
+| Read email send status and metadata (`resend.read-email-status`)         | 1   | 20       | 2    | 40 per day    |
+| Read sending domains and DNS verification status (`resend.read-domains`) | 1   | 20       | 2    | 40 per day    |
+| List the sending domains of the mission (`resend.list-domains`)          | 1   | 3        | 2    | 6 per day     |
+| List the segments of the mission (`resend.list-segments`)                | 1   | 3        | 2    | 6 per day     |
+| List the broadcasts of the mission (`resend.list-broadcasts`)            | 1   | 3        | 2    | 6 per day     |
+| Read the contacts of the account (`resend.read-contacts`)                | 2   | 3        | 1.5  | 5 per day     |
+| Read segments and their members (`resend.read-segments`)                 | 2   | 10       | 1.5  | 15 per day    |
+| Read broadcast campaigns (`resend.read-broadcasts`)                      | 1   | 2        | 2    | 4 per day     |
+| Send from the domain (`resend.send-from`)                                | 3   | 47       | 1.25 | 60 per day    |
+| Send to the recipient (`resend.send-to`)                                 | 3   | 47       | 1.25 | 60 per day    |
+| Send a batch (`resend.send-batch`)                                       | 4   | 2        | 1    | 2 per day     |
+| Create, update or delete contacts (`resend.contact-write`)               | 3   | 14       | 1.25 | 20 per day    |
+| Add or remove the members of a segment (`resend.segment-member-write`)   | 3   | 19       | 1.25 | 25 per day    |
+| Create a segment (`resend.segment-create`)                               | 3   | 1        | 1.25 | 2 per day     |
+| Delete a segment (`resend.segment-write`)                                | 3   | 1        | 1.25 | 2 per day     |
+| Draft a broadcast (`resend.broadcast-draft`)                             | 1   | 4        | 2    | 8 per day     |
+| Send a broadcast (`resend.broadcast-send`)                               | 4   | 1        | 1    | 1 per day     |
+| Send a broadcast from the domain (`resend.broadcast-from`)               | 3   | 5        | 1.25 | 8 per day     |
+| Delete a broadcast (`resend.broadcast-delete`)                           | 3   | 1        | 1.25 | 2 per day     |
+| Add a sending domain (`resend.domain-create`)                            | 3   | 1        | 1.25 | 2 per day     |
+| Update or remove a sending domain (`resend.domain-write`)                | 3   | 2        | 1.25 | 3 per day     |
+| Trigger DNS verification (`resend.domain-verify`)                        | 1   | 2        | 2    | 4 per day     |
+
+The rate ceilings stay those of 5.x (`port-actions` copies them); `send-from` and `send-to`
+take the internal zone's (60 a minute), `broadcast-from` the draft's (20).
+
+- **Why these margins.** Reads and a draft are row 1: twice the day. Contacts and segment
+  members read are row 2 (personal data, the whole base). A transactional send (costly to undo:
+  an email cannot be recalled, but it reaches one inbox), changing contacts, members, segments
+  and domains, and deleting a broadcast, are row 3, held close to the day. A batch and a
+  broadcast sent are row 4 (bulk, irreversible): exactly the day. `broadcast-from` counts the
+  drafts that name a domain (4) and the broadcast sent (1). The limits are far below the 5.x
+  quotas: those were never sized from a day of work; a mission that needs more raises its label.
 
 ## Start here
 

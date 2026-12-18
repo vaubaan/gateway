@@ -24,6 +24,15 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   on an account with two; on such an account the sorting page offers one Unsorted per type. It
   stops, dropping nothing, on a rule in no label on an account with no resource and no label
   (`model-check.mjs` on v2.0.0-alpha.52 counts them). `migration-dry-run.mjs` reports 0073 and 0074.
+- **Resend plugin 2.0.0 declares SDK 6.** The account is the root, its sending domains
+  (`sending-domain`) and segments under it, and the recipients of a send under the domain it
+  leaves from, sorted by rules on the address and its domain: a send is `send-from` on its
+  domain and `send-to` on each distinct recipient, each of which must pass, and a batch adds
+  `send-batch` on each domain. The zone lists of each domain become its recipient labels
+  internal and allowlist (`porting/zone-labels.yaml`); the external zone has none. A broadcast is
+  held to its segment and to `broadcast-from` on its domain; sending one names that domain
+  (`sender_domain`, required), checked against the broadcast before it goes. Default limits come
+  from twelve use cases on demo data, by the rule of the margin (handbook resend).
 - **Upstash Redis plugin 6.0.0 declares SDK 6.** The account (named by its email, Upstash's
   only name for it) is the root and its databases the one type under it; discovery lists both,
   a new database is named on the account before it exists, and a database whose name holds

@@ -30,6 +30,8 @@ describe('resend createdResources', () => {
       {
         service: 'resend',
         ref: 'mail.acme.com',
+        type: 'sending-domain',
+        parent: 'account',
         displayName: 'Mail.Acme.com (not_started)',
         level: 'domain',
         metadata: {
@@ -61,6 +63,8 @@ describe('resend createdResources', () => {
       {
         service: 'resend',
         ref: '78261eea-8f8b-4381-83c6-79fa7120f1cf',
+        type: 'segment',
+        parent: 'account',
         displayName: 'Beta users',
         level: 'segment',
         metadata: { kind: 'segment', segment_id: '78261eea-8f8b-4381-83c6-79fa7120f1cf' },

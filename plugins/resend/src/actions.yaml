@@ -1,0 +1,262 @@
+# Actions of the `resend` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+service: resend
+
+actions:
+  - id: resend.read-email-status
+    type: account
+    label: Read email send status and metadata
+    reason: >-
+      Retrieve the status, subject, from/to and tags of a sent email. Metadata-level : GET
+      /emails/:id returns no body content. Low risk. An email whose from address is on no
+      domain of the mission is declined unread.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 40, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: resend.read-domains
+    type: sending-domain
+    label: Read sending domains and DNS verification status
+    reason: >-
+      Retrieve a sending domain of the mission with its DKIM / SPF / DMARC records.
+      Reveals the sending posture ; no secret (DNS records are public).
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 40, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: resend.list-domains
+    type: account
+    label: List the sending domains of the mission
+    reason: >-
+      Names and status of the mission's sending domains, and the recipient zones of each
+      (describe_zones). The list is filtered to the mission ; no DNS record is read.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: resend.list-segments
+    type: account
+    label: List the segments of the mission
+    reason: >-
+      Names of the mission's segments, filtered to the mission. No contact is read.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: resend.list-broadcasts
+    type: account
+    label: List the broadcasts of the mission
+    reason: >-
+      Name, subject and status of the broadcasts of the mission's segments, filtered to
+      them. No contact-level PII.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: resend.read-contacts
+    type: account
+    label: Read the contacts of the account (PII)
+    reason: >-
+      Read one contact, or list the account's whole contact base (a list with no segment).
+      Contacts are account-wide at Resend, outside any segment ; they carry PII (email,
+      first_name, last_name, custom properties) — GDPR-relevant, every read by an agent is
+      a minimisation question.
+    facts:
+      { reversibility: reversible, blast: account, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 5, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: resend.read-segments
+    type: segment
+    label: Read segments and their members (PII)
+    reason: >-
+      Retrieve a segment of the mission and list its members. Members carry PII (email,
+      first_name, last_name, custom properties) — GDPR-relevant, every read by an agent is
+      a minimisation question. Distinct from read-broadcasts so a campaign status can be
+      checked without unlocking the contact database.
+    facts:
+      { reversibility: reversible, blast: account, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 15, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: resend.read-broadcasts
+    type: segment
+    label: Read broadcast campaigns
+    reason: >-
+      Retrieve broadcast metadata (name, subject, status, schedule) of a segment of the
+      mission. No contact-level PII, aggregate campaign information only.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: resend.send-from
+    type: sending-domain
+    label: Send a transactional email from the domain
+    reason: >-
+      A send's part on the domain its `from` address is on, beside one `send-to` part per
+      recipient: who the email goes to is the recipients' labels, where it leaves from is
+      this one. A `from` on no domain of the mission is declined. A broadcast's draft and
+      its send carry it too, on the domain the broadcast sends from. A sent email cannot
+      be recalled.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 60, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: resend.send-to
+    type: recipient
+    label: Send a transactional email to the recipient
+    reason: >-
+      One part per distinct recipient of to, cc and bcc, lowercase, its domain a rule
+      field; each must pass. The owner sorts recipients by rules on their domain or their
+      address (internal, allowlist); a recipient no rule matches is Unsorted and carries no
+      rights, so an arbitrary address is refused until someone sorts it. The message
+      leaves the organisation when the recipient is outside it, and cannot be recalled.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 60, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: resend.send-batch
+    type: sending-domain
+    label: Send a batch of transactional emails (up to 100 per call)
+    reason: >-
+      POST /emails/batch sends up to 100 emails in one call. Bulk amplification: a part on
+      each sending domain of the batch, beside its `send-from` part and one `send-to` part
+      per distinct recipient across the batch, so every permission must be held. An action
+      of its own so the creator consents to bulk sending explicitly.
+    facts:
+      { reversibility: irreversible, blast: bulk, data: data, cost: moderate, visibility: team }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: resend.segment-create
+    type: account
+    label: Create a segment
+    reason: >-
+      A new, empty segment of the account. Low risk ; it lands in the label the owner's
+      rules place it in, possibly none.
+    facts: { reversibility: costly, blast: env, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: resend.segment-write
+    type: segment
+    label: Delete a segment
+    reason: >-
+      Structural change to the contact database : deleting a segment drops every
+      membership it held (the contacts survive).
+    facts: { reversibility: costly, blast: env, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: resend.contact-write
+    type: account
+    label: Create, update or delete contacts
+    reason: >-
+      Mutate the account's contact database : add subscribers, edit PII fields,
+      unsubscribe, delete. A deleted contact leaves every segment, in the mission or not.
+      Reversible for creates, not for deletes.
+    facts: { reversibility: costly, blast: env, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: resend.segment-member-write
+    type: segment
+    label: Add or remove the members of a segment
+    reason: >-
+      Move contacts in and out of a segment of the mission, which decides who its
+      broadcasts reach.
+    facts: { reversibility: costly, blast: env, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 25, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: resend.broadcast-draft
+    type: segment
+    label: Create or update a broadcast (draft, not sent)
+    reason: >-
+      Draft a campaign for a segment of the mission. No side effect until sent — the
+      classifier refuses a create carrying `send` or `scheduled_at`, which would bypass
+      broadcast-send. Reversible (delete the draft).
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 8, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: resend.broadcast-send
+    type: segment
+    label: Send a broadcast to its segment (mass email delivery)
+    reason: >-
+      Deliver a broadcast to every contact of the segment. Cardinal bulk action —
+      potentially thousands of real emails, irreversibly, at a cost that scales with the
+      segment. The plugin re-reads the broadcast upstream and refuses to send one that
+      targets another segment than the one named. The highest-risk operation of this
+      service.
+    facts:
+      { reversibility: irreversible, blast: bulk, data: data, cost: unbounded, visibility: public }
+    default_limit: { limit: 1, period_seconds: 86400 }
+    rate_ceiling: { calls: 1, window_seconds: 60 }
+
+  - id: resend.broadcast-from
+    type: sending-domain
+    label: Send a broadcast from the domain
+    reason: >-
+      A broadcast's part on the domain its `from` address is on, beside its part on the
+      segment: a draft that names a `from` (create, or an update that changes it) and a
+      send, through its required `sender_domain`, which `execute` checks against the
+      broadcast it reads. A broadcast names no recipient, so it never sends from the domain
+      under `send-from`; a campaign mails the whole segment and cannot be recalled.
+    facts: { reversibility: costly, blast: bulk, data: data, cost: free, visibility: public }
+    default_limit: { limit: 8, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: resend.broadcast-delete
+    type: segment
+    label: Delete a broadcast
+    reason: >-
+      Remove a broadcast of a segment of the mission. A sent broadcast loses its record
+      only (delivered emails are not recalled) ; a scheduled one is cancelled.
+    facts:
+      { reversibility: costly, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: resend.domain-create
+    type: account
+    label: Add a sending domain
+    reason: >-
+      Posture shift : a new domain widens what the account can send from once its DNS is
+      configured outside Resend. It lands in the label the owner's rules place it in,
+      possibly none. Suggested : ask first.
+    facts: { reversibility: costly, blast: account, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: resend.domain-write
+    type: sending-domain
+    label: Update or remove a sending domain
+    reason: >-
+      Posture shift : removing a domain breaks delivery for every sender on it ; tracking
+      and TLS settings change what recipients see. Suggested : ask first.
+    facts: { reversibility: costly, blast: account, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: resend.domain-verify
+    type: sending-domain
+    label: Trigger DNS verification of a domain
+    reason: >-
+      Idempotent request that asks Resend to re-check the DNS records of a domain of the
+      mission. No side effect beyond the attempt ; a step of the domain set-up posture
+      shift.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }

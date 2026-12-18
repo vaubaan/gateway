@@ -217,7 +217,7 @@ describe('classifyResend — the from domain is the resource', () => {
     expect(resolver.resolveEnv(send.slices[0]!)).toBe('staging');
     const broadcast = classifyResend(
       'resend__send_broadcast',
-      { segment_id: 'seg_news', id: 'brd_1' },
+      { segment_id: 'seg_news', id: 'brd_1', sender_domain: 'notifications.acme.com' },
       mission,
     );
     if ('denied' in broadcast) throw new Error(broadcast.denied);
@@ -414,9 +414,13 @@ describe('classifyResend — broadcasts', () => {
     expect(slices('resend__update_broadcast', { ...seg, id: 'brd_1', html: '<p/>' })).toEqual([
       'resend.segment[seg_news].broadcast[brd_1].W',
     ]);
-    expect(slices('resend__send_broadcast', { ...seg, id: 'brd_1' })).toEqual([
-      'resend.segment[seg_news].broadcast[brd_1].send.W',
-    ]);
+    expect(
+      slices('resend__send_broadcast', {
+        ...seg,
+        id: 'brd_1',
+        sender_domain: 'notifications.acme.com',
+      }),
+    ).toEqual(['resend.segment[seg_news].broadcast[brd_1].send.W']);
     expect(slices('resend__delete_broadcast', { ...seg, id: 'brd_1' })).toEqual([
       'resend.segment[seg_news].broadcast[brd_1].delete.W',
     ]);
@@ -815,24 +819,31 @@ describe('executeResend with mockFetch', () => {
     ).toMatch(/not sent from a sending domain of this mission/);
   });
 
-  test('send_broadcast re-reads the broadcast and refuses one of another segment', async () => {
+  test('send_broadcast re-reads the broadcast and refuses one of another segment or another sending domain', async () => {
     const fetch = mockFetch([
       {
         method: 'GET',
         url: `${RESEND_API_BASE}/broadcasts/brd_1`,
-        body: { id: 'brd_1', segment_id: 'seg_news', status: 'draft' },
+        body: { id: 'brd_1', segment_id: 'seg_news', status: 'draft', from: FROM },
       },
       { method: 'POST', url: `${RESEND_API_BASE}/broadcasts/brd_1/send`, body: { id: 'brd_1' } },
       {
         method: 'GET',
         url: `${RESEND_API_BASE}/broadcasts/brd_9`,
-        body: { id: 'brd_9', audience_id: 'seg_vip' },
+        body: { id: 'brd_9', audience_id: 'seg_vip', from: FROM },
+      },
+      {
+        method: 'GET',
+        url: `${RESEND_API_BASE}/broadcasts/brd_5`,
+        body: { id: 'brd_5', segment_id: 'seg_news', from: 'Acme <hi@staging.acme.dev>' },
       },
     ]);
     const ctx = ctxOf(fetch);
+    const sender = { sender_domain: 'notifications.acme.com' };
     const sent = await resendPlugin.execute(ctx, 'resend__send_broadcast', {
       segment_id: 'seg_news',
       id: 'brd_1',
+      ...sender,
     });
     expect(jsonOf(sent)).toEqual({ id: 'brd_1' });
     expect(fetch.calls[1]!.body).toBe('{}');
@@ -841,10 +852,20 @@ describe('executeResend with mockFetch', () => {
         resendPlugin.execute(ctx, 'resend__send_broadcast', {
           segment_id: 'seg_news',
           id: 'brd_9',
+          ...sender,
         }),
       ),
     ).toMatch("broadcast 'brd_9' targets segment 'seg_vip', not 'seg_news'");
-    expect(fetch.calls).toHaveLength(3);
+    expect(
+      await refusalText(
+        resendPlugin.execute(ctx, 'resend__send_broadcast', {
+          segment_id: 'seg_news',
+          id: 'brd_5',
+          ...sender,
+        }),
+      ),
+    ).toMatch('broadcast brd_5 does not send from notifications.acme.com: it is not acted on');
+    expect(fetch.calls).toHaveLength(4);
   });
 
   test('get, update and delete a broadcast go through the same check ; create carries the segment', async () => {
@@ -1034,9 +1055,12 @@ describe('discoverResendResources with mockFetch', () => {
     ]);
     const resources = await resendPlugin.discoverResources(account(fetch));
     expect(resources).toEqual([
+      { service: 'resend', ref: 'account', type: 'account', displayName: 'Resend account' },
       {
         service: 'resend',
         ref: 'notifications.acme.com',
+        type: 'sending-domain',
+        parent: 'account',
         displayName: 'Notifications.acme.com',
         level: 'domain',
         metadata: {
@@ -1052,6 +1076,8 @@ describe('discoverResendResources with mockFetch', () => {
       {
         service: 'resend',
         ref: 'staging.acme.dev',
+        type: 'sending-domain',
+        parent: 'account',
         displayName: 'staging.acme.dev (pending)',
         level: 'domain',
         metadata: {
@@ -1066,6 +1092,8 @@ describe('discoverResendResources with mockFetch', () => {
       {
         service: 'resend',
         ref: 'seg_news',
+        type: 'segment',
+        parent: 'account',
         displayName: 'Newsletter',
         level: 'segment',
         metadata: { kind: 'segment', segment_id: 'seg_news' },
@@ -1075,12 +1103,14 @@ describe('discoverResendResources with mockFetch', () => {
     expect(fetch.pending()).toEqual([]);
   });
 
-  test('an account with no domain and no segment yields no resource (the owner adds a domain first)', async () => {
+  test('an account with no domain and no segment yields its root alone (the owner adds a domain first)', async () => {
     const fetch = mockFetch([
       { url: /\/domains\?limit=100$/, body: { data: [], has_more: false } },
       { url: /\/segments\?limit=100$/, body: { data: [], has_more: false } },
     ]);
-    expect(await resendPlugin.discoverResources(account(fetch))).toEqual([]);
+    expect(await resendPlugin.discoverResources(account(fetch))).toEqual([
+      { service: 'resend', ref: 'account', type: 'account', displayName: 'Resend account' },
+    ]);
   });
 
   test('a restricted or invalid key surfaces as UpstreamAuthError', async () => {

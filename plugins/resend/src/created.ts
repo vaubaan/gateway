@@ -12,9 +12,14 @@
  * empty recipient zones ; a segment with its `segment_id`.
  */
 
-import { jsonObjectsOf, type McpToolResult, type Resource } from '@vaubaan/plugin-sdk';
+import {
+  ACCOUNT_ROOT_REF,
+  jsonObjectsOf,
+  type McpToolResult,
+  type Resource,
+} from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { SEGMENT_TYPE, SENDING_DOMAIN_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { domainName, pathIdent } from './resources.ts';
 
 /** `ServicePlugin.createdResources` : the domain or segment the call made, or `[]`. */
@@ -37,6 +42,8 @@ export function createdResendResources(
       {
         service: SERVICE_ID,
         ref,
+        type: SENDING_DOMAIN_TYPE,
+        parent: ACCOUNT_ROOT_REF,
         displayName: status === 'verified' || status === null ? name : `${name} (${status})`,
         level: 'domain',
         metadata: {
@@ -57,6 +64,8 @@ export function createdResendResources(
       {
         service: SERVICE_ID,
         ref: id,
+        type: SEGMENT_TYPE,
+        parent: ACCOUNT_ROOT_REF,
         displayName: name,
         level: 'segment',
         metadata: { kind: 'segment', segment_id: id },

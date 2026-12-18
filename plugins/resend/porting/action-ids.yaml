@@ -1,0 +1,24 @@
+# Porting table of the `resend` service: each SDK 5 risk id that is no SDK 6
+# action id any more, and the action that takes its place, or `tombe` when its rights drop.
+# An id kept as is is not listed. Read by the one migration of rights of the release, never
+# by a gateway (docs/handbook/plugin-sdk-6-porting.md, "Rights of merged ids").
+#
+# The zone sends: the right a domain's
+# label held on any zone moves to sending from that domain, the most permissive when several
+# meet; who the email may go to is the recipient labels of zone-labels.yaml, where the
+# external zone has no label: its recipients stay Unsorted and carry no rights.
+service: resend
+most_permissive:
+  resend.send-from: [resend.send-to]
+# A broadcast's domain part is new: the migration grants it to each domain label a mission
+# holds when it held a broadcast draft or send on a segment, the strictest of those rights (in
+# 5.x a broadcast's from had to be on a domain of the mission).
+grant_with:
+  resend.broadcast-from: [resend.broadcast-draft, resend.broadcast-send]
+former_ids:
+  resend.read-audiences: resend.read-segments
+  resend.audience-write: resend.segment-write
+  resend.send-email-internal: resend.send-from
+  resend.send-email-allowlist: resend.send-from
+  resend.send-email-external-unbounded: resend.send-from
+  resend.uncategorized-write: tombe
