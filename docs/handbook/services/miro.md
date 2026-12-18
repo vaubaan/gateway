@@ -19,18 +19,25 @@ One resource per board; no service label. Rules common to every plugin:
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 team  · root, the account itself
-│  ▸ List boards
-│  ▸ Create boards
-└─ board  · ticked by a mission · your labels by name (`workshop-*`) or by hand
-   │  ▸ Look at boards
-   │  ▸ Draw
-   │  ▸ Rework
-   │  ▸ Manage boards
-   │  ▸ Anything else
+│  ▸ List the boards of the mission
+│  ▸ Read Miro's format guides
+│  ▸ Create a board
+└─ board  · sorted by rules on name (`workshop-*`) or by hand
+   │  ▸ Read what is on a board
+   │  ▸ Read a board's details
+   │  ▸ See who can open a board
+   │  ▸ Add and edit content on a board
+   │  ▸ Add many items in one call
+   │  ▸ Record a narrated walkthrough
+   │  ▸ Delete items
+   │  ▸ Delete frames
+   │  ▸ Rename a board
+   │  ▸ Share a board, or change who can open it
+   │  ▸ Uncategorized Miro write
    └─ item
 ```
 

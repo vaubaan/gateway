@@ -22,24 +22,42 @@ labels, the calendar Google Calendar's. Rules common to every plugin:
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 microsoft account  · root, the account itself
-│  ▸ List calendars
-│  ▸ Find free time
-├─ mailbox  · ticked by a mission · your labels by name (`*@contoso.com`) or by hand
-│  │  ▸ Read mail
-│  │  ▸ Draft
-│  │  ▸ Send
-│  │  ▸ Tidy
-│  │  ▸ Anything else
+│  ▸ List the calendars of the account
+│  ▸ Read when people are free or busy
+├─ mailbox  · sorted by rules on name (`*@contoso.com`) or by hand
+│  │  ▸ Read the mailbox structure (folders, message lists, attachment lists)
+│  │  ▸ Read messages from automated / notification senders
+│  │  ▸ Read messages from internal-domain senders
+│  │  ▸ Read messages from known external contacts (allowlist)
+│  │  ▸ Read messages from unknown senders
+│  │  ▸ Read existing drafts
+│  │  ▸ Bulk read across the mailbox (non-discriminating search)
+│  │  ▸ Create a draft or a reply draft (any recipient)
+│  │  ▸ Create a draft addressed to the mailbox itself only (or to nobody yet)
+│  │  ▸ Create a draft addressed to internal recipients only
+│  │  ▸ Create a draft to pre-approved external contacts (allowlist)
+│  │  ▸ Send a message to the mailbox itself only
+│  │  ▸ Send a message to internal recipients only
+│  │  ▸ Send a message to pre-approved external contacts (allowlist)
+│  │  ▸ Send a message to any external recipient
+│  │  ▸ Move a message, mark it read or unread, flag it, set its categories
+│  │  ▸ Create a mail folder
+│  │  ▸ Uncategorized Outlook write
 │  └─ folder
-└─ calendar  · ticked by a mission · your labels by name (`Team*`) or by hand
-      ▸ Read the agenda
-      ▸ Schedule
-      ▸ Invite
-      ▸ Anything else
+└─ calendar  · sorted by rules on name (`Team*`) or by hand
+      ▸ Read events (subjects, times, places, attendees, bodies)
+      ▸ Create events
+      ▸ Change events (time, subject, body, place, attendees)
+      ▸ Delete events
+      ▸ Answer invitations (accept, tentative, decline)
+      ▸ Invite people of the company
+      ▸ Invite people outside the company
+      ▸ Let Exchange mail the attendees about a change or a cancellation
+      ▸ Uncategorized Outlook write
 ```
 
 <!-- resource-tree:end -->

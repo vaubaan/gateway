@@ -20,15 +20,17 @@ plugin: [services README](README.md).
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 microsoft account  · root, the account itself
-│  (no macro-action: every call names an item below)
-└─ drive or folder  · ticked by a mission · your labels by name (`*@contoso.com`) or by hand
-   │  ▸ Read files
-   │  ▸ Add files
-   │  ▸ Anything else
+│  (no action: nothing reaches the microsoft account)
+└─ drive or folder  · sorted by rules on name (`*@contoso.com`) or by hand
+   │  ▸ List folders and search files (names, types, dates, links)
+   │  ▸ Read what a file holds
+   │  ▸ Create a folder
+   │  ▸ Upload a file
+   │  ▸ Uncategorized write
    └─ folder
       └─ file
 ```

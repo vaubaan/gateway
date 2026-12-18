@@ -19,23 +19,29 @@ common to every plugin: [services README](README.md).
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
-The account holds one resource of its ticked level: a call naming none is a call on it.
+The account holds one mailbox: a call naming none is a call on it.
 
 ```text
-google account  · root, the account itself · also named on paths: account
-│  (no macro-action: every call names an item below)
-└─ mailbox  · ticked by a mission
-   │  ▸ Search the mail
-   │  ▸ Read
-   │  ▸ Draft to yourself
-   │  ▸ Draft
-   │  ▸ Send to yourself
-   │  ▸ Send
-   │  ▸ Tidy
-   │  ▸ Anything else
-   └─ correspondent  · your labels by identifier (`*@acme.com`) or by hand, qualifying permissions
+google account  · root, the account itself
+│  (no action: nothing reaches the google account)
+└─ mailbox
+   │  ▸ Read mailbox structure (labels, threads, message headers)
+   │  ▸ Read messages from automated / notification senders
+   │  ▸ Read existing drafts
+   │  ▸ Read mail under a Gmail label you marked sensitive
+   │  ▸ Bulk read across the mailbox (non-discriminating query)
+   │  ▸ Read messages from the correspondents of a label
+   │  ▸ Create a draft addressed to the mailbox itself only
+   │  ▸ Create a draft to the correspondents of a label
+   │  ▸ Send a message to the mailbox itself only
+   │  ▸ Send a message to the correspondents of a label
+   │  ▸ Apply / remove labels on a thread or message (single)
+   │  ▸ Create a user label
+   │  ▸ Bulk apply / remove labels across many threads
+   │  ▸ Uncategorized Gmail write
+   └─ correspondent  · sorted by rules on identifier (`*@acme.com`) or by hand
       └─ thread
          └─ message
 ```

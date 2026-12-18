@@ -44,18 +44,22 @@ or removes a plugin), and live in `server/vaubaan/plugin-acts.ts`.
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 gateway account  · root, the account itself
-│  ▸ Read my setup
-│  ▸ Prepare missions
-│  ▸ Rotate a key
-│  ▸ Install plugins
-│  ▸ Stop missions
-│  ▸ Connect accounts
-│  ▸ Anything else
-└─ account  · ticked by a mission · your labels by hand
+│  ▸ Read my accounts and the catalogs
+│  ▸ Read my missions
+│  ▸ Issue a mission in my name
+│  ▸ Rename one of my missions
+│  ▸ Change one of my missions
+│  ▸ Replace the key of a mission this mission issued
+│  ▸ Read the plugins of the instance
+│  ▸ Upload a plugin to the instance
+│  ▸ Stop one of my missions for good
+│  ▸ Connect an account in my name
+│  ▸ Uncategorized write
+└─ account  · sorted by by hand
    └─ mission
 ```
 

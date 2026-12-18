@@ -22,17 +22,27 @@ Rules common to every plugin: [services README](README.md).
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 workspace  · root, the account itself
-│  ▸ List spaces
-└─ teamspace or private space  · ticked by a mission · your labels by name (`client-*`) or by hand
-   │  ▸ Read
-   │  ▸ Comment
-   │  ▸ Write
-   │  ▸ Reorganize
-   │  ▸ Anything else
+│  ▸ List the spaces of the mission
+│  ▸ Read Notion's MCP documentation
+└─ teamspace or private space  · sorted by rules on name (`client-*`) or by hand
+   │  ▸ Read pages, search them and read database descriptions
+   │  ▸ Query database entries in bulk
+   │  ▸ Read comments and discussions
+   │  ▸ Add a comment
+   │  ▸ Edit, delete or resolve a comment
+   │  ▸ Create or duplicate a page
+   │  ▸ Change a page's content or properties
+   │  ▸ Create a database
+   │  ▸ Add an entry to a database
+   │  ▸ Move a page
+   │  ▸ Move a page to the trash
+   │  ▸ Bring a page back from the trash
+   │  ▸ Change a database's columns
+   │  ▸ Uncategorized Notion write
    └─ page
       └─ database
 ```

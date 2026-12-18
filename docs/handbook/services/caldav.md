@@ -17,16 +17,22 @@ before anything is sent (that is `google-calendar`). Rules common to every plugi
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 account  · root, the account itself
-│  (no macro-action: every call names an item below)
-└─ calendar  · ticked by a mission · your labels by name (`work-*`) or by hand
-   │  ▸ Read the agenda
-   │  ▸ Schedule
-   │  ▸ Invite
-   │  ▸ Anything else
+│  (no action: nothing reaches the account)
+└─ calendar  · sorted by rules on name (`work-*`) or by hand
+   │  ▸ List the calendars (names, descriptions)
+   │  ▸ Read events (times, titles, places, descriptions, attendees)
+   │  ▸ Read events over a wide time range (more than 31 days)
+   │  ▸ Create events
+   │  ▸ Change events (time, title, place, description, attendees)
+   │  ▸ Delete events
+   │  ▸ Invite, update or cancel attendees inside the company domains
+   │  ▸ Invite, update or cancel attendees on the allowlist
+   │  ▸ Invite, update or cancel attendees outside the company and the allowlist
+   │  ▸ Uncategorized CalDAV write
    └─ event
 ```
 

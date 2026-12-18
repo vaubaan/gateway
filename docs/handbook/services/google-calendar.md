@@ -20,17 +20,22 @@ common to every plugin: [services README](README.md).
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 google account  · root, the account itself
-│  ▸ List calendars
-│  ▸ Find free time
-└─ calendar  · ticked by a mission · your labels by name (`team-*`) or by hand
-   │  ▸ Read the agenda
-   │  ▸ Schedule
-   │  ▸ Invite
-   │  ▸ Anything else
+│  ▸ List the calendars of the mission
+│  ▸ Read when people are free or busy
+└─ calendar  · sorted by rules on name (`team-*`) or by hand
+   │  ▸ Read events (titles, times, places, guests, descriptions)
+   │  ▸ Create events
+   │  ▸ Change events (time, title, description, place, guests)
+   │  ▸ Delete events
+   │  ▸ Answer invitations (accept, maybe, decline)
+   │  ▸ Invite people of the company
+   │  ▸ Invite people outside the company
+   │  ▸ Let Google email the guests about a change or a cancellation
+   │  ▸ Uncategorized Google Calendar write
    └─ event
 ```
 

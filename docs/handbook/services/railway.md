@@ -16,19 +16,22 @@ tools. Resource: one environment of a Railway project (`environments.ts`), ref `
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
-workspace  · root, the account itself · also named on paths: project
-│  ▸ See the workspace
-│  ▸ Create projects
-│  ▸ Ask Railway's agent
-│  ▸ Anything else
-└─ environment  · ticked by a mission · your labels by name (`*/production`) or by hand
-   │  ▸ Watch
-   │  ▸ Deploy
-   │  ▸ Configure
-   │  ▸ Anything else
+workspace  · root, the account itself
+│  ▸ Read the account and the list of projects
+│  ▸ Create a new Railway project
+│  ▸ Invoke the Railway agent (conversational meta-tool)
+│  ▸ Uncategorized Railway write
+└─ environment  · sorted by rules on name (`*/production`) or by hand
+   │  ▸ Read services, deployments and statuses
+   │  ▸ Read the logs of a deployment
+   │  ▸ Redeploy a service or accept staged changes (deploy)
+   │  ▸ Read environment variables (including secrets)
+   │  ▸ Create, modify or delete an environment variable
+   │  ▸ Replace every environment variable in bulk (replace=true)
+   │  ▸ Uncategorized Railway write
    └─ service
       └─ deployment
 ```
