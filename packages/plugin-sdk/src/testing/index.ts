@@ -13,3 +13,4 @@ export * from './guide.ts';
 export * from './decide.ts';
 export * from './data-model.ts';
 export * from './levels.ts';
+export * from './use-cases.ts';

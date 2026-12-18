@@ -1,0 +1,320 @@
+/**
+ * `ServicePlugin.resourceTypes` — the tree of resource types a plugin declares (SDK 6.0).
+ *
+ * Spec : docs/spec/gateway-risk-model.md §2 (the resource tree, rule fields, default rules),
+ *        §6 (rule fields at call time).
+ * ADR  : docs/decisions/plugin-sdk-6-declares-resource-types-actions-and-parts.md.
+ *
+ * One type is the root, the account itself; every other has one parent. A type says, in the
+ * service's word, what its resources are called, which fields a rule may test on them, how
+ * they are found, and the default rules written when an account is connected. The plugin
+ * knows nothing of labels, users or missions (invariant 10): the default rules only name the
+ * labels they put resources in.
+ */
+
+import { isList, isRecord } from './guards.ts';
+import type { ServiceWord } from './paths.ts';
+
+/** A type id, a field name and each value of a closed field: lowercase, a letter first. */
+export const RESOURCE_TYPE_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
+
+/** A default label's name: the grammar of a user's label. */
+export const DEFAULT_LABEL_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+
+/** A narrative's length at most (risk model §4.6). */
+export const RESOURCE_TYPE_NARRATIVE_MAX_LENGTH = 600;
+
+/**
+ * The field every type has, which a plugin never declares: the resource's name, in the
+ * type's `nameWord`. A type with a parent also offers its parent's name under the parent
+ * type's id (`repository` is `shop` AND `name` is `main`, risk model §2.3).
+ */
+export const NAME_FIELD = 'name';
+
+/**
+ * A field a rule's condition may test on a resource of the type, beyond its name: a
+ * repository's visibility, a branch's protection, a payment platform's mode. Its value is
+ * read from the call where the plugin reads it there (`Part.fields`), otherwise from
+ * discovery (`Resource.fields`); a field the plugin could not read matches no condition,
+ * negated or not (risk model §6).
+ */
+export interface RuleField {
+  /** The key a condition names (`protection`, `mode`, `environment`). */
+  readonly name: string;
+  /** How a person reads it, lowercase (`protection`, `mode`). */
+  readonly word: string;
+  /**
+   * Every value it takes, when the service gives a closed set (`protected`, `unprotected`):
+   * a condition's glob is matched against one of them, and the editor offers them. Absent:
+   * free text (a correspondent's domain).
+   */
+  readonly values?: readonly string[];
+}
+
+/** One condition of a default rule: a field, one glob on it, `not` to negate it. */
+export interface RuleCondition {
+  /** `name`, the parent type's id, or one of the type's `fields`. */
+  readonly field: string;
+  /** `*` stands for any run of characters. */
+  readonly glob: string;
+  readonly not?: boolean;
+}
+
+/**
+ * One ordered rule a plugin ships for a type: the resources it matches go to `label`, the
+ * first rule that matches winning. Written when an account is connected, with every label
+ * it names created with no rights; edited like any other afterwards, and nothing links the
+ * account to it again (risk model §2.3).
+ */
+export interface DefaultRule {
+  /** The label it puts a resource in (`protected`, `work`). */
+  readonly label: string;
+  readonly operator: 'and' | 'or';
+  readonly when: readonly RuleCondition[];
+}
+
+/**
+ * How the resources of a type are found:
+ *   - `listed`: the plugin's discovery lists them with the account's key;
+ *   - `named`: calls name them and nothing lists them (a mailbox's correspondents); a part
+ *     names one, and the gateway places it by the rules on what the call gives.
+ */
+export type ResourceTypeFinding = 'listed' | 'named';
+
+/** One resource type of the plugin's tree. */
+export interface ResourceType {
+  /** Unique within the plugin (`repository`, `branch`). */
+  readonly id: string;
+  /** What the service calls one resource of it and several. */
+  readonly word: ServiceWord;
+  /** The type it hangs from; absent on the root only. */
+  readonly parent?: string;
+  /** The name field in the service's word (`path`, `domain`). Absent: `name`. */
+  readonly nameWord?: string;
+  /** Fields a rule may test beyond the name. */
+  readonly fields?: readonly RuleField[];
+  /** Absent: `listed`. The root is always the account itself, never `named`. */
+  readonly finding?: ResourceTypeFinding;
+  /**
+   * The identifier of a resource is unique only under its parent (a git branch under its
+   * repository): its ref is the parent's ref, `QUALIFIED_REF_SEPARATOR` and its own
+   * identifier (`acme/web:main`). Absent: its identifier alone is its ref.
+   */
+  readonly refUnderParent?: boolean;
+  /** The rules written for this type when an account is connected, in order. */
+  readonly defaultRules?: readonly DefaultRule[];
+  /**
+   * Two to four sentences in the service's words, at most 600 characters: what an agent does
+   * on this type and why its actions are cut the way they are. Shown on the plugin's page,
+   * never read by the decision.
+   */
+  readonly narrative?: string;
+}
+
+/** The root of a tree: the one type with no parent. `undefined` when there is none. Pure. */
+export function rootTypeOf(types: readonly ResourceType[]): ResourceType | undefined {
+  return types.find((type) => type.parent === undefined);
+}
+
+/** The type of an id. Pure. */
+export function resourceTypeOf(
+  types: readonly ResourceType[],
+  id: string,
+): ResourceType | undefined {
+  return types.find((type) => type.id === id);
+}
+
+/** The children of a type, in declaration order. Pure. */
+export function childTypesOf(types: readonly ResourceType[], id: string): ResourceType[] {
+  return types.filter((type) => type.parent === id);
+}
+
+/** The fields a rule of the type may test: the name, the parent's name, then its own. Pure. */
+export function ruleFieldNamesOf(types: readonly ResourceType[], id: string): string[] {
+  const type = resourceTypeOf(types, id);
+  if (!type) return [];
+  return [
+    NAME_FIELD,
+    ...(type.parent !== undefined ? [type.parent] : []),
+    ...(type.fields ?? []).map((field) => field.name),
+  ];
+}
+
+function wordIssues(word: unknown, at: string): string[] {
+  if (!isRecord(word)) return [`${at}: a word is { one, other }`];
+  const issues: string[] = [];
+  for (const key of ['one', 'other'] as const) {
+    const value = word[key];
+    if (typeof value !== 'string' || value === '' || value !== value.toLowerCase()) {
+      issues.push(`${at}.${key}: a lowercase word`);
+    }
+  }
+  return issues;
+}
+
+function fieldIssues(field: unknown, at: string, reserved: ReadonlySet<string>): string[] {
+  if (!isRecord(field)) return [`${at}: a rule field is { name, word, values? }`];
+  const issues: string[] = [];
+  const name = field.name;
+  if (typeof name !== 'string' || !RESOURCE_TYPE_ID_RE.test(name)) {
+    issues.push(`${at}.name: lowercase, a letter first, at most 32 characters`);
+  } else if (reserved.has(name)) {
+    issues.push(`${at}.name: '${name}' is the name or the parent's field, never declared`);
+  }
+  if (typeof field.word !== 'string' || field.word === '') issues.push(`${at}.word: required`);
+  if (field.values !== undefined) {
+    if (!isList(field.values) || field.values.length === 0) {
+      issues.push(`${at}.values: a non-empty list, or absent for free text`);
+    } else if (field.values.some((v) => typeof v !== 'string' || !RESOURCE_TYPE_ID_RE.test(v))) {
+      issues.push(`${at}.values: each lowercase, a letter first`);
+    }
+  }
+  return issues;
+}
+
+function defaultRuleIssues(
+  rule: unknown,
+  at: string,
+  fields: ReadonlyMap<string, RuleField | null>,
+): string[] {
+  if (!isRecord(rule)) return [`${at}: a default rule is { label, operator, when }`];
+  const issues: string[] = [];
+  if (typeof rule.label !== 'string' || !DEFAULT_LABEL_NAME_RE.test(rule.label)) {
+    issues.push(`${at}.label: a label's name (lowercase, at most 40 characters)`);
+  }
+  if (rule.operator !== 'and' && rule.operator !== 'or') {
+    issues.push(`${at}.operator: 'and' or 'or'`);
+  }
+  if (!isList(rule.when) || rule.when.length === 0) {
+    issues.push(`${at}.when: at least one condition`);
+    return issues;
+  }
+  rule.when.forEach((condition, i) => {
+    const where = `${at}.when[${i}]`;
+    if (!isRecord(condition)) {
+      issues.push(`${where}: a condition is { field, glob, not? }`);
+      return;
+    }
+    const name = condition.field;
+    if (typeof name !== 'string' || !fields.has(name)) {
+      issues.push(`${where}.field: '${String(name)}' is not a rule field of this type`);
+    }
+    if (typeof condition.glob !== 'string' || condition.glob === '') {
+      issues.push(`${where}.glob: required`);
+    } else if (typeof name === 'string') {
+      const field = fields.get(name);
+      const values = field?.values;
+      if (values && !condition.glob.includes('*') && !values.includes(condition.glob)) {
+        issues.push(`${where}.glob: '${condition.glob}' is none of ${values.join(', ')}`);
+      }
+    }
+    if (condition.not !== undefined && typeof condition.not !== 'boolean') {
+      issues.push(`${where}.not: a boolean`);
+    }
+  });
+  return issues;
+}
+
+/**
+ * Every finding of a tree, each with its location (risk model §15): no root or two, a type
+ * whose parent is unknown or which is its own ancestor, a duplicated id, a malformed word,
+ * field or default rule, a rule naming a field its type does not have, a narrative too
+ * long. Empty: the tree loads. Pure.
+ */
+export function resourceTypeIssues(types: unknown): string[] {
+  if (!isList(types) || types.length === 0) return ['resourceTypes: at least the root'];
+  const issues: string[] = [];
+  const ids = new Set<string>();
+  const parents = new Map<string, string | undefined>();
+  types.forEach((type, i) => {
+    const at = `resourceTypes[${i}]`;
+    if (!isRecord(type)) {
+      issues.push(`${at}: a resource type is an object`);
+      return;
+    }
+    const id = type.id;
+    if (typeof id !== 'string' || !RESOURCE_TYPE_ID_RE.test(id)) {
+      issues.push(`${at}.id: lowercase, a letter first, at most 32 characters`);
+      return;
+    }
+    if (ids.has(id)) issues.push(`${at}.id: '${id}' declared twice`);
+    ids.add(id);
+    parents.set(id, typeof type.parent === 'string' ? type.parent : undefined);
+  });
+  const roots = [...parents].filter(([, parent]) => parent === undefined).map(([id]) => id);
+  if (roots.length !== 1) {
+    issues.push(`resourceTypes: exactly one root (a type with no parent), found ${roots.length}`);
+  }
+  types.forEach((type, i) => {
+    if (!isRecord(type) || typeof type.id !== 'string') return;
+    const at = `resourceTypes[${i}] (${type.id})`;
+    issues.push(...wordIssues(type.word, `${at}.word`));
+    if (type.parent !== undefined) {
+      if (typeof type.parent !== 'string' || !ids.has(type.parent)) {
+        issues.push(`${at}.parent: '${String(type.parent)}' is no type of the plugin`);
+      } else {
+        const seen = new Set<string>([type.id]);
+        let up: string | undefined = type.parent;
+        while (up !== undefined) {
+          if (seen.has(up)) {
+            issues.push(`${at}.parent: the type is its own ancestor`);
+            break;
+          }
+          seen.add(up);
+          up = parents.get(up);
+        }
+      }
+    }
+    if (type.nameWord !== undefined && (typeof type.nameWord !== 'string' || !type.nameWord)) {
+      issues.push(`${at}.nameWord: a word, or absent for 'name'`);
+    }
+    if (type.finding !== undefined && type.finding !== 'listed' && type.finding !== 'named') {
+      issues.push(`${at}.finding: 'listed' or 'named'`);
+    }
+    if (type.parent === undefined && type.finding === 'named') {
+      issues.push(`${at}.finding: the root is the account itself, never named by calls`);
+    }
+    if (type.refUnderParent !== undefined && typeof type.refUnderParent !== 'boolean') {
+      issues.push(`${at}.refUnderParent: a boolean`);
+    }
+    if (type.parent === undefined && type.refUnderParent === true) {
+      issues.push(`${at}.refUnderParent: the root has no parent`);
+    }
+    const reserved = new Set<string>([
+      NAME_FIELD,
+      ...(typeof type.parent === 'string' ? [type.parent] : []),
+    ]);
+    const fields = new Map<string, RuleField | null>([...reserved].map((name) => [name, null]));
+    if (type.fields !== undefined) {
+      if (!isList(type.fields)) issues.push(`${at}.fields: a list`);
+      else {
+        type.fields.forEach((field, j) => {
+          const found = fieldIssues(field, `${at}.fields[${j}]`, reserved);
+          issues.push(...found);
+          if (found.length === 0 && isRecord(field) && typeof field.name === 'string') {
+            if (fields.has(field.name)) issues.push(`${at}.fields[${j}]: declared twice`);
+            fields.set(field.name, field as unknown as RuleField);
+          }
+        });
+      }
+    }
+    if (type.defaultRules !== undefined) {
+      if (!isList(type.defaultRules)) issues.push(`${at}.defaultRules: a list`);
+      else {
+        type.defaultRules.forEach((rule, j) => {
+          issues.push(...defaultRuleIssues(rule, `${at}.defaultRules[${j}]`, fields));
+        });
+      }
+    }
+    if (type.narrative !== undefined) {
+      if (
+        typeof type.narrative !== 'string' ||
+        type.narrative.trim() === '' ||
+        type.narrative.length > RESOURCE_TYPE_NARRATIVE_MAX_LENGTH
+      ) {
+        issues.push(`${at}.narrative: a sentence or more, at most 600 characters`);
+      }
+    }
+  });
+  return issues;
+}
