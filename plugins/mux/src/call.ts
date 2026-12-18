@@ -15,6 +15,8 @@ import {
   ANY_IDENT,
   declaredArgumentsOf,
   pathIdent,
+  ROOT_UNKNOWN,
+  rootResourceOf,
   undeclaredArgumentDenial,
   type Resource,
   type Slice,
@@ -22,6 +24,7 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { SERVICE_ID, TOOL } from './identity.ts';
+import { muxResourceTypes } from './resource-types.ts';
 import { muxTools } from './tools.ts';
 
 /** A request to Mux, relative to `https://api.mux.com`. */
@@ -90,32 +93,30 @@ const TIMEFRAME = /^[1-9][0-9]{0,3}:(?:minutes|hours|days)$/;
 // The environment
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const NO_ENVIRONMENT = 'environment: the mission holds no Mux environment';
-
 /**
- * The environment a call runs on : `args.environment` when given (one of the
- * mission's), else the mission's single one. A token reaches one environment,
- * so the account the gateway picks for that resource is the one called.
+ * The environment a call runs on: the account's root, the environment its token works in
+ * (`resource-types.ts`). A call runs on it without naming it; `args.environment`, when given,
+ * must be it. A refusal names and counts no environment.
  */
 export function resolveEnvironment(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): { readonly ref: string } | Denied {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
+  // The account's root: its one environment (the SDK's rootResourceOf, none when two).
+  const root = rootResourceOf(
+    resources.filter((r) => r.service === SERVICE_ID),
+    muxResourceTypes,
+  );
   if (args.environment !== undefined) {
     const ref = pathIdent(args.environment);
     if (ref === null) return { denied: 'environment: malformed Mux environment id' };
-    return own.some((r) => r.ref === ref)
+    return root?.ref === ref
       ? { ref }
-      : { denied: `environment '${ref}' is not a Mux environment of this mission` };
+      : {
+          denied: `environment: '${ref}' is not the environment of this account; leave environment out, the call runs on the account's own`,
+        };
   }
-  if (own.length === 1) return { ref: own[0]!.ref };
-  return {
-    denied:
-      own.length === 0
-        ? NO_ENVIRONMENT
-        : `environment: argument missing and the mission holds ${own.length} Mux environments — name one`,
-  };
+  return root === undefined ? { denied: ROOT_UNKNOWN } : { ref: root.ref };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

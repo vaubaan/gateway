@@ -43,3 +43,6 @@ export const TOOL = {
   deleteLiveStream: `${prefix}delete_live_stream`,
   getMetric: `${prefix}get_metric`,
 } as const;
+
+/** The root and only resource type: the environment the access token works in (SDK 6). */
+export const ENVIRONMENT_TYPE = 'environment';

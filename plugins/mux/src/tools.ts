@@ -3,8 +3,8 @@
  *
  * Handbook : docs/handbook/services/mux.md.
  *
- * Every tool takes `environment`, the Mux environment of the mission ; it may
- * be omitted when the mission holds exactly one. The schemas declare only
+ * Every tool runs on the account's environment, the one its token works in ;
+ * `environment`, optional, must be that one when given. The schemas declare only
  * what `call.ts` reads : an argument not declared here is refused.
  */
 
@@ -16,7 +16,7 @@ const environment = {
   environment: {
     type: 'string',
     description:
-      'Id of a Mux environment of the mission. May be omitted when the mission holds one environment.',
+      "Optional: the id of this account's Mux environment, the one its token works in. Leave it out: the call runs on it.",
   },
 };
 

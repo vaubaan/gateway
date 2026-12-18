@@ -28,6 +28,7 @@ import {
 
 import { readCall, type MuxRequest } from './call.ts';
 import { MUX_API_BASE, SERVICE_ID, TOKEN_ID_FIELD, TOKEN_SECRET_FIELD } from './identity.ts';
+import { ENVIRONMENT_TYPE } from './parts.ts';
 
 /** What replaces a stream key in every answer. */
 export const STREAM_KEY_WITHHELD = '[withheld: read the stream key in the Mux dashboard]';
@@ -108,6 +109,8 @@ export async function discoverMuxResources(ctx: AccountContext): Promise<readonl
     {
       service: SERVICE_ID,
       ref: me.environmentId,
+      // SDK 6: the environment is the root, the account itself (`resource-types.ts`).
+      type: ENVIRONMENT_TYPE,
       displayName: me.environmentName,
       metadata: { environmentType: me.environmentType },
     },

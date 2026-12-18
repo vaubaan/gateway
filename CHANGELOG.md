@@ -142,6 +142,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   held to its segment and to `broadcast-from` on its domain; sending one names that domain
   (`sender_domain`, required), checked against the broadcast before it goes. Default limits come
   from twelve use cases on demo data, by the rule of the margin (handbook resend).
+- **Mux plugin 2.0.0: the SDK 6 declaration.** The environment is the root and only resource
+  type; seven actions with the 5.x ids, a delete still carrying the write it ends; demo data and
+  eight use cases size the default limits (handbook mux). The fallback
+  `mux.uncategorized-write` drops (`porting/action-ids.yaml`). A call runs on the account's own
+  environment; one naming another is refused without naming the account's.
 
 ### Fixed
 

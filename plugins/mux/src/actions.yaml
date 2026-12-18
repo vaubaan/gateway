@@ -1,0 +1,82 @@
+# Actions of the `mux` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+service: mux
+
+actions:
+  - id: mux.read-video
+    type: environment
+    label: Read videos, uploads, live streams and playback metrics
+    reason: >-
+      Video metadata and Mux Data aggregates come back to the agent; stream keys are
+      withheld. Nothing changes at Mux.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 200, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: mux.asset-write
+    type: environment
+    label: Import a video from a URL, open an upload, or rename a video
+    reason: >-
+      Mux downloads the URL the agent names, from wherever it points, and bills the
+      encoding and storage of what it gets. The video is playable by nobody until a
+      playback id is added.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: moderate, visibility: team }
+    default_limit: { limit: 40, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: mux.asset-delete
+    type: environment
+    label: Delete a video
+    reason: >-
+      The video and its renditions are deleted at Mux; nothing restores them, and every
+      player naming it stops working.
+    facts:
+      { reversibility: irreversible, blast: single, data: data, cost: free, visibility: public }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: mux.playback-write
+    type: environment
+    label: Add or remove a playback id
+    reason: >-
+      Removing a playback id breaks every player and page that uses it until they are
+      given another one.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: mux.playback-public
+    type: environment
+    label: Make a video or live stream public
+    reason: >-
+      Anyone holding the playback URL can watch, with no token; removing the playback id
+      later does not recall what was watched or copied.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: public }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: mux.live-write
+    type: environment
+    label: Create, enable, disable a live stream, or reset its key
+    reason: >-
+      Disabling a stream ends a broadcast in progress, and resetting its key cuts off the
+      encoder using the old one; a running stream is billed.
+    facts: { reversibility: costly, blast: single, data: data, cost: moderate, visibility: public }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: mux.live-delete
+    type: environment
+    label: Delete a live stream
+    reason: >-
+      The stream, its key and its playback ids are gone; encoders and players configured
+      for it stop working. Its recordings stay as videos.
+    facts:
+      { reversibility: irreversible, blast: single, data: data, cost: free, visibility: public }
+    default_limit: { limit: 1, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }

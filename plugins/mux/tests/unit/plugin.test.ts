@@ -11,6 +11,7 @@ import {
   catalogPathIssues,
   catalogPathNextTo,
   parseSlice,
+  ROOT_UNKNOWN,
   serializeSlice,
   type ExecuteContext,
   type Resource,
@@ -203,15 +204,17 @@ describe('classifyMux', () => {
     expect(touched(TOOL.resetStreamKey, { live_stream_id: STREAM })).toEqual(['mux.live-write']);
   });
 
-  test('the environment : named, or the single one ; never one outside the mission', () => {
-    expect(slices(TOOL.listAssets, { environment: 'env-dev-1' }, [prod, dev])).toEqual([
+  test("the environment : the account's own, named or not ; never another, never one of two", () => {
+    expect(slices(TOOL.listAssets, { environment: 'env-dev-1' }, [dev])).toEqual([
       'mux.environment[env-dev-1].asset[*].R',
     ]);
+    expect(slices(TOOL.listAssets, {}, [dev])).toEqual(['mux.environment[env-dev-1].asset[*].R']);
     expect(classifyMux(TOOL.listAssets, { environment: 'env-dev-1' }, [prod])).toEqual({
-      denied: "environment 'env-dev-1' is not a Mux environment of this mission",
+      denied:
+        "environment: 'env-dev-1' is not the environment of this account; leave environment out, the call runs on the account's own",
     });
-    const ambiguous = classifyMux(TOOL.listAssets, {}, [prod, dev]);
-    expect('denied' in ambiguous && ambiguous.denied).toMatch(/holds 2 Mux environments/);
+    // Two environments are two accounts: a call is never sent to the one left over.
+    expect(classifyMux(TOOL.listAssets, {}, [prod, dev])).toEqual({ denied: ROOT_UNKNOWN });
   });
 
   test('an identifier outside its grammar is refused, never escaped', () => {
@@ -358,6 +361,7 @@ describe('executeMux with mockFetch', () => {
       {
         service: SERVICE_ID,
         ref: 'env-prod-1',
+        type: 'environment',
         displayName: 'Production',
         metadata: { environmentType: 'production' },
       },

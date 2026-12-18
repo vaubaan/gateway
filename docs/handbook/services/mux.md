@@ -3,13 +3,16 @@ title: Mux plugin
 tracks:
   - plugins/mux/src/
   - plugins/mux/README.md
-last_reviewed: 2026-12-16
+  - plugins/mux/porting/
+last_reviewed: 2026-12-18
 ---
 
 # Mux plugin — handbook
 
 `@vaubaan/plugin-mux`: Mux Video and Mux Data over `https://api.mux.com`. The model and its reasons
 are product rules: spec [`mux.md`](../../spec/mux.md).
+
+> 5.x tree, regenerated when 5.x is removed; the SDK 6 tree is under Invariants.
 
 <!-- resource-tree:begin -->
 
@@ -38,6 +41,11 @@ account  · root, the account itself
 
 - [`src/call.ts`](../../../plugins/mux/src/call.ts) — `readCall`, the one reader: tool, declared
   arguments, environment, grammars, then the slices **and** the request.
+- [`src/parts.ts`](../../../plugins/mux/src/parts.ts) — SDK 6: the parts of a call, read off the
+  same `readCall`; [`src/actions.yaml`](../../../plugins/mux/src/actions.yaml) and
+  [`src/resource-types.ts`](../../../plugins/mux/src/resource-types.ts) declare what they name.
+- [`src/demo.ts`](../../../plugins/mux/src/demo.ts) — the demo environment and the use cases the
+  default limits come from (below).
 - [`src/execute.ts`](../../../plugins/mux/src/execute.ts) — Basic auth, `withholdStreamKeys`, the
   array query syntax, `whoami` and discovery.
 - [`src/credential.ts`](../../../plugins/mux/src/credential.ts) — the two fields, the guide and
@@ -58,13 +66,47 @@ account  · root, the account itself
   `asset[**].W` would otherwise make every playback change touch `asset-write`.
 - **Layered deletions**: `asset[a].delete.W` touches `asset-write` and `asset-delete`;
   `live-stream[l].delete.W` (`delete` is the virtual last leaf there) `live-write` and
-  `live-delete`.
+  `live-delete`. In SDK 6 the same calls give both parts, and a public playback id gives
+  `playback-write` with `playback-public`: a label allowing only the harder act gains nothing
+  the port did not give it before.
 - An import URL is `https`, without credentials; Mux fetches it from its own network.
 - Requests are built field by field; undeclared arguments are refused by the shared reader.
-- **Nothing reaches the root** (SDK 5.0, ADR
-  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):
-  the root word is "account", and every call names the environment, so every group and the
-  fallback sit at `environment`. The root card shows only "nothing reaches the account".
+- **The environment is the root** (SDK 6, single-resource account, risk model §4.7): every
+  part is on it, and its default label holds everything. Discovery gives it the type
+  `environment`. A call runs on it without naming it; an `environment` argument must be it, and
+  a refusal names and counts no environment. The root is read with the SDK's `rootResourceOf`: a
+  resource without the type is none, and of two, neither (`ROOT_UNKNOWN`). The 5.x declaration (`paths.ts`, `risk-catalog.yaml`, `classify`) stays beside
+  it until the host switches; its `account` root reached nothing.
+- **Porting table** ([`porting/action-ids.yaml`](../../../plugins/mux/porting/action-ids.yaml)):
+  every id is kept but the fallback `mux.uncategorized-write`, which drops (`tombe`).
+
+## Use cases and default limits
+
+The test kit replays the use cases of `src/demo.ts` on one invented environment and counts the
+calls of a busy working day per action (`tests/unit/sdk6.test.ts`): a heavy day, not an average
+one, and every action reached by at least one use case. Each default limit is that day times
+the headroom of the action's row (risk model §4.6: about twice the day for a harmless read, tight
+for an act that cannot be repaired), rounded up to the next number of 1, 2, 3, 4, 5, 6, 8, 10, 12,
+15, 20, 25, 30, 40, 50, 60, 80, 100…: ×2 in row 1 (harmless), ×1.5 in row 2 (worth a look),
+×1.25 in row 3 (repairable at a price), ×1 in row 4 (cannot be repaired). The templates then
+multiply it by 1, 3 or 10 (Careful, Trusting, Autonomous), so a low default stays workable.
+
+Use cases (runs per busy day): publish a product video (10), upload from the browser (6), publish
+a teaser publicly (3), check playback health (8), run a live event (2), rotate a leaked stream key
+(1), remove an old video (4), retire a live stream (1).
+
+| Action                                                                           | Row | Busy day | Default limit |
+| -------------------------------------------------------------------------------- | --- | -------- | ------------- |
+| Read videos, uploads, live streams and playback metrics (`mux.read-video`)       | 1   | 89       | 200 per day   |
+| Import a video from a URL, open an upload, or rename a video (`mux.asset-write`) | 2   | 26       | 40 per day    |
+| Delete a video (`mux.asset-delete`)                                              | 4   | 4        | 4 per day     |
+| Add or remove a playback id (`mux.playback-write`)                               | 3   | 15       | 20 per day    |
+| Make a video or live stream public (`mux.playback-public`)                       | 3   | 3        | 4 per day     |
+| Create, enable, disable a live stream, or reset its key (`mux.live-write`)       | 3   | 8        | 10 per day    |
+| Delete a live stream (`mux.live-delete`)                                         | 4   | 1        | 1 per day     |
+
+The rate ceilings are the 5.x rate limits, unchanged: they protect Mux's API, never a user's
+right.
 
 ## Traps
 
@@ -82,7 +124,7 @@ account  · root, the account itself
 
 ## Debug
 
-- `environment 'x' is not a Mux environment of this mission` → select the account's environment,
-  or connect the token of the other environment as a second account.
+- `environment: 'x' is not the environment of this account` → leave `environment` out (a call
+  runs on the account's own), or connect the token of the other environment as a second account.
 - `this token has no Mux Video permission` at paste → generate a token with Mux Video.
 - A live stream's key is needed by a person → the Mux dashboard shows it; no tool returns it.

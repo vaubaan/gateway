@@ -6,12 +6,19 @@
  * Handbook : docs/handbook/services/mux.md.
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyMux } from './classify.ts';
 import { muxCredential } from './credential.ts';
 import { muxDataModel } from './data-model.ts';
+import { muxToolActions, partsOfMux } from './parts.ts';
 import { muxPaths } from './paths.ts';
+import { muxResourceTypes } from './resource-types.ts';
 import { muxExamples } from './examples.ts';
 import { discoverMuxResources, executeMux } from './execute.ts';
 import { MUX_ICON, MUX_ICON_COLOR } from './icon.ts';
@@ -22,13 +29,19 @@ import { muxToolTitles, muxTools } from './tools.ts';
 // (docs/handbook/plugin-sdk.md).
 export const muxCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
+// SDK 6: the actions sit next to this module too (`src/actions.yaml`).
+export const muxActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  muxResourceTypes,
+);
+
 export const muxPlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'Mux',
   icon: MUX_ICON,
   iconColor: MUX_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '1.0.0',
+  version: '2.0.0',
   description:
     'Mux video through its REST API: list and read videos and live streams, import a video from a URL, publish or withdraw it, delete it, run live streams, and read playback metrics. Stream keys are never shown.',
   summary:
@@ -44,6 +57,10 @@ export const muxPlugin = definePlugin({
   catalog: muxCatalog.catalog,
   credential: muxCredential,
   classify: classifyMux,
+  resourceTypes: muxResourceTypes,
+  actions: muxActions,
+  toolActions: muxToolActions,
+  parts: partsOfMux,
   // The environment of a call is the owner's label on the environment resource.
   execute: executeMux,
   discoverResources: discoverMuxResources,
@@ -69,5 +86,7 @@ export {
   whoami,
   withholdStreamKeys,
 } from './execute.ts';
+export { ACTION, ENVIRONMENT_TYPE, muxToolActions, partsOfMux } from './parts.ts';
+export { muxResourceTypes } from './resource-types.ts';
 export { EXAMPLE_DEVELOPMENT, EXAMPLE_PRODUCTION, muxExamples } from './examples.ts';
 export { MUX_API_BASE, SERVICE_ID, TOKEN_ID_FIELD, TOKEN_SECRET_FIELD, TOOL } from './identity.ts';

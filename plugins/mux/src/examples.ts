@@ -5,17 +5,19 @@
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { ENVIRONMENT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 
 export const EXAMPLE_PRODUCTION: Resource = {
   service: SERVICE_ID,
   ref: 'env-prod-1',
+  type: ENVIRONMENT_TYPE,
   env: 'prod',
   displayName: 'Production',
 };
 export const EXAMPLE_DEVELOPMENT: Resource = {
   service: SERVICE_ID,
   ref: 'env-dev-1',
+  type: ENVIRONMENT_TYPE,
   env: 'dev',
   displayName: 'Development',
 };
@@ -46,12 +48,17 @@ export const muxExamples: ToolSamples = samplesOn([EXAMPLE_PRODUCTION], {
   [TOOL.getDirectUpload]: [{ args: { upload_id: 'Up01abc' } }],
   [TOOL.listLiveStreams]: [{ args: { status: 'active' } }],
   [TOOL.getLiveStream]: [{ args: { live_stream_id: STREAM } }],
-  [TOOL.createLiveStream]: [{ args: { playback_policy: 'signed' } }, { args: {} }],
+  [TOOL.createLiveStream]: [
+    { args: { playback_policy: 'signed' } },
+    { args: { playback_policy: 'public' } },
+    { args: {} },
+  ],
   [TOOL.enableLiveStream]: [{ args: { live_stream_id: STREAM } }],
   [TOOL.disableLiveStream]: [
     {
+      // Naming the account's own environment is allowed, never needed.
       args: { environment: 'env-dev-1', live_stream_id: STREAM },
-      resources: [EXAMPLE_PRODUCTION, EXAMPLE_DEVELOPMENT],
+      resources: [EXAMPLE_DEVELOPMENT],
     },
   ],
   [TOOL.resetStreamKey]: [{ args: { live_stream_id: STREAM } }],
