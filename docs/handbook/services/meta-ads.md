@@ -3,6 +3,7 @@ title: Meta Ads plugin
 tracks:
   - plugins/meta-ads/src/
   - plugins/meta-ads/README.md
+  - plugins/meta-ads/porting/
 last_reviewed: 2026-12-19
 ---
 
@@ -10,6 +11,8 @@ last_reviewed: 2026-12-19
 
 `@vaubaan/plugin-meta-ads`: the Marketing API (Graph API v27.0) with a pasted System User token. The
 model and its reasons are product rules: spec [`meta-ads.md`](../../spec/meta-ads.md).
+
+> 5.x tree, regenerated when 5.x is removed; the SDK 6 tree is under Invariants.
 
 <!-- resource-tree:begin -->
 
@@ -42,6 +45,9 @@ business  · root, the account itself
   ids, the ceiling check, the slices, the request and the object to check first.
 - [`src/execute.ts`](../../../plugins/meta-ads/src/execute.ts) — the ownership check,
   `withholdToken`, the 190 → 401 mapping, discovery.
+- [`src/parts.ts`](../../../plugins/meta-ads/src/parts.ts) — SDK 6: the parts of a call, from the
+  slices of `readCall`; [`src/actions.yaml`](../../../plugins/meta-ads/src/actions.yaml) and
+  [`src/resource-types.ts`](../../../plugins/meta-ads/src/resource-types.ts) declare what they name.
 
 ## The ceilings
 
@@ -55,10 +61,13 @@ on the account page:
 
 One value, digits with at most two decimals. An empty, malformed or multi-value list counts as no
 ceiling: every budget (or bid) change on that account is refused. An amount above the ceiling is
-refused at classification, whatever the mission accepted, with a sentence such as `daily_budget:
-80 EUR is above the ceiling of ad account 123: 50 EUR/day, in major units of the account's
-currency`. The account page does not say the unit; the connect guide, this table, the field's help
-and the refusal do.
+refused at classification, whatever the mission accepted, with one sentence for an amount above
+the ceiling, an empty ceiling and an unknown currency: `daily_budget: 80 is not within the
+max_daily_budget ceiling of the ad account you named; its owner sets each ceiling on the account
+page, …`. It repeats the amount given and states no fact of the account (ref, ceiling, currency,
+whether one is set): `parts` reads every ad account of the business, the mission's and the
+others (handbook plugin-sdk-6-porting). The account page does not say the unit; the connect
+guide, this table, the field's help and the refusal do.
 
 ## Invariants
 
@@ -83,6 +92,39 @@ and the refusal do.
   `read-ad-accounts` ("List ad accounts", at root), split from `read-ads` with
   `carries_rights_of`; `read-ads` (`account[**].R`) no longer matches it. Every other group and the
   fallback sit at the ad account.
+- **A call names its ad account** (SDK 6): every tool but `list_ad_accounts` requires
+  `ad_account`, never deduced, even when one alone is known. A refusal names and counts no ad
+  account and sends to `list_ad_accounts`.
+- **SDK 6: the business is the root resource.** Discovery lists it first, ref = the system user's
+  id (`GET /me`, the one id Meta gives for what the token stands for), then each ad account with
+  `type: account` and `parent` = that id. `list_ad_accounts` is the one part on the root, declined
+  when discovery listed no root; the ad account type keeps the id `account`, worded "ad account".
+  The ceilings stay metadata of the ad account, read by `readCall` as before. The six actions keep
+  their 5.x ids; only the fallback `meta-ads.uncategorized-write` drops (`tombe`).
+
+## Use cases and default limits
+
+The test kit replays the use cases of [`src/demo.ts`](../../../plugins/meta-ads/src/demo.ts) on an invented business with two ad accounts, each with its currency and ceilings
+and counts the calls of a busy working day per action (`tests/unit/sdk6.test.ts`): a heavy day,
+not an average one, and every action reached by at least one use case. Each default limit is that
+day times the headroom of the action's row (risk model §4.6: about twice the day for a harmless
+read, tight for an act that cannot be repaired), rounded up to the next number of 1, 2, 3, 4, 5, 6,
+8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100…: ×2 in row 1 (harmless), ×1.5 in row 2 (worth a
+look), ×1.25 in row 3 (repairable at a price), ×1 in row 4 (cannot be repaired). The templates then
+multiply it by 1, 3 or 10 (Careful, Trusting, Autonomous), so a low default stays workable. The
+rate ceilings are the 5.x rate limits, unchanged: they protect the service's API, never a user's
+right.
+
+Use cases (runs per busy day): read yesterday’s results by campaign and by ad set (4), look at one ad set and its ads before deciding (8), pause an ad set whose cost per sale doubled (6), raise the daily budget of the best ad set and trim its bid, within the ceilings (4), create the winter sale campaign, paused, for review (2), switch on a campaign a person reviewed (2).
+
+| Action                                                                       | Row | Busy day | Default limit |
+| ---------------------------------------------------------------------------- | --- | -------- | ------------- |
+| List the ad accounts of the mission (`meta-ads.read-ad-accounts`)            | 1   | 4        | 8 per day     |
+| Read campaigns, ad sets, ads and results (`meta-ads.read-ads`)               | 1   | 56       | 120 per day   |
+| Pause a campaign, an ad set or an ad (`meta-ads.pause`)                      | 1   | 6        | 12 per day    |
+| Change a daily budget or a bid, within the ceiling (`meta-ads.budget-write`) | 3   | 8        | 10 per day    |
+| Create a paused campaign (`meta-ads.create-paused`)                          | 1   | 2        | 4 per day     |
+| Activate a campaign, an ad set or an ad (`meta-ads.activate`)                | 4   | 2        | 2 per day     |
 
 ## Traps
 
@@ -152,7 +194,8 @@ and the refusal do.
     -F 'execution_options=["validate_only"]'
   ```
 
-- `has no max_daily_budget ceiling` → set `["50"]` (your amount) on the ad account's page.
-- `… is above the ceiling …` → the mission cannot go higher; the owner raises the ceiling.
+- `… is not within the max_daily_budget ceiling …` → on the ad account's page, check the ceiling is
+  set (`["50"]`, your amount) and high enough, and the currency read (refresh the account's
+  resources); the mission cannot go higher than the ceiling.
 - `X does not belong to ad account Y` → the id is of another ad account; name that account (it must
   be in the mission).

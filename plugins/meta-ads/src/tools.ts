@@ -4,8 +4,8 @@
  * Spec     : docs/spec/meta-ads.md.
  * Handbook : docs/handbook/services/meta-ads.md.
  *
- * Every tool takes `ad_account`, the numeric id of a mission ad account (no
- * `act_`) ; it may be omitted when the mission holds one. Amounts are in major
+ * Every tool but `list_ad_accounts` takes `ad_account`, required, the numeric id of a
+ * mission ad account (no `act_`) : it is never deduced, even when the mission holds one. Amounts are in major
  * units of the account's currency (`25.5` is 25.50 EUR on a EUR account).
  */
 
@@ -17,7 +17,7 @@ const account = {
   ad_account: {
     type: 'string',
     description:
-      'Numeric id of an ad account of the mission, without act_. May be omitted when the mission holds one.',
+      'Numeric id of an ad account of the mission, without act_ (required, even when it holds one).',
   },
 };
 
@@ -44,7 +44,11 @@ function tool(
     inputSchema: {
       type: 'object',
       properties: { ...account, ...properties },
-      ...(required.length > 0 ? { required: [...required] } : {}),
+      ...(name === TOOL.listAdAccounts
+        ? required.length > 0
+          ? { required: [...required] }
+          : {}
+        : { required: ['ad_account', ...required] }),
     },
   };
 }

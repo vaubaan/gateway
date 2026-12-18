@@ -110,6 +110,12 @@ them all to place a part, risk model §3.1). So what it answers must not depend 
   what the agent gave and points to the plugin's list tool, which answers within the mission:
   `<arg>: argument missing; name one with <arg>. <list tool> lists the ones you can name.` and
   `<arg>: '<value given>' is not a known <type>; name one with <arg>. <list tool> lists …`.
+- **A refusal states no fact of a resource either, not only no name** (Refacto, 2026-12-21, after
+  lot 8c found Meta Ads giving an ad account's ceiling). A resource the agent names may be outside
+  the mission: no ceiling, currency or setting of it, nor whether one is set, goes into a refusal.
+  The agent's own value may be repeated. Cases a fact would tell apart share one text: Meta Ads
+  answers an amount above the ceiling, an empty ceiling and an unknown currency with the same
+  sentence (`plugins/meta-ads/src/call.ts`, `withinCeiling`).
 - **A resource the call leaves out is never deduced.** Not the account's only project, host or
   zone: that one may be outside the mission, and the refusal that follows would name a ref the
   agent never gave. One criterion decides whether an argument may be left out:

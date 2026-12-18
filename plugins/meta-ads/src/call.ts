@@ -151,58 +151,61 @@ function pageOf(args: Readonly<Record<string, unknown>>): { limit?: number; afte
   return { limit: limit, after: after };
 }
 
-/** The mission ad account a call names, or its single one. */
+/** Where a refused call finds the ad accounts it may name (`list_ad_accounts` keeps to the mission). */
+const PICK_AD_ACCOUNT = `${TOOL.listAdAccounts} lists the ones you can name.`;
+
+/**
+ * The ad account a call names : `args.ad_account`, a numeric id (`act_` optional) AND one of
+ * the ad accounts given (the account's known ones for `parts`, the mission's for `execute`).
+ * Anything else is refused, never substituted, and an absent ad account is never deduced,
+ * even when one alone is given. A refusal names no ad account and counts none: those `parts`
+ * reads may lie outside the mission.
+ */
 export function resolveAccount(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): { readonly resource: Resource } | Denied {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
-  if (args.ad_account !== undefined) {
-    const raw =
-      typeof args.ad_account === 'string' ? args.ad_account.replace(/^act_/, '') : args.ad_account;
-    const value = typeof raw === 'number' && Number.isSafeInteger(raw) ? String(raw) : raw;
-    if (typeof value !== 'string' || !ID.test(value))
-      return { denied: 'ad_account: expected the numeric id of an ad account' };
-    const found = own.find((r) => r.ref === value);
-    return found
-      ? { resource: found }
-      : { denied: `ad_account '${value}' is not an ad account of this mission` };
+  if (args.ad_account === undefined) {
+    return {
+      denied: `ad_account: argument missing; name one with ad_account. ${PICK_AD_ACCOUNT}`,
+    };
   }
-  if (own.length === 1) return { resource: own[0]! };
-  return {
-    denied:
-      own.length === 0
-        ? 'ad_account: the mission holds no Meta ad account'
-        : `ad_account: argument missing and the mission holds ${own.length} ad accounts — name one`,
-  };
+  const raw =
+    typeof args.ad_account === 'string' ? args.ad_account.replace(/^act_/, '') : args.ad_account;
+  const value = typeof raw === 'number' && Number.isSafeInteger(raw) ? String(raw) : raw;
+  if (typeof value !== 'string' || !ID.test(value))
+    return { denied: 'ad_account: expected the numeric id of an ad account' };
+  // An ad account, never the business (SDK 6 root); a resource with no type is one (SDK 5).
+  const found = resources.find(
+    (r) => r.service === SERVICE_ID && (r.type ?? 'account') === 'account' && r.ref === value,
+  );
+  return found
+    ? { resource: found }
+    : {
+        denied: `ad_account: '${value}' is not a known ad account; name one with ad_account. ${PICK_AD_ACCOUNT}`,
+      };
 }
 
 /**
- * An amount checked against the account's ceiling and converted to minor
- * units. The refusal names the ceiling and its currency (spec §4).
+ * An amount checked against the account's ceiling and converted to minor units. A refusal
+ * repeats the amount the agent gave and states no fact of the account: neither its ref, its
+ * ceiling, its currency, nor whether a ceiling is set (`parts` receives every resource of the
+ * account, the mission's and the others; handbook plugin-sdk-6-porting, "What a refusal of
+ * parts() says"). One text answers an amount above the ceiling, a ceiling not set and a
+ * currency not read, so none tells them apart.
  */
 function withinCeiling(resource: Resource, value: unknown, name: string, ceiling: Ceiling): string {
   const amount =
     amountOf(value) ??
     refuse(`${name}: expected a positive amount in major units, at most two decimals`);
-  const currency =
-    currencyOf(resource) ??
-    refuse(`ad account ${resource.ref}: its currency is unknown — refresh the account's resources`);
-  const offset =
-    offsetOf(currency) ??
-    refuse(`ad account ${resource.ref}: currency ${currency} is not in Meta's currency table`);
-  const unit = ceiling === CEILINGS.dailyBudget ? `${currency}/day` : currency;
-  const max = ceilingOf(resource, ceiling);
-  if (max === null) {
+  const outside = (): never =>
     refuse(
-      `${name}: ad account ${resource.ref} has no ${ceiling} ceiling; its owner sets one on the account page, as ["50"] for 50 ${unit}, in major units of the account's currency`,
+      `${name}: ${amount} is not within the ${ceiling} ceiling of the ad account you named; its owner sets each ceiling on the account page, in major units of the account's currency, read once the account's resources are refreshed`,
     );
-  }
-  if (amount > max) {
-    refuse(
-      `${name}: ${amount} ${currency} is above the ceiling of ad account ${resource.ref}: ${max} ${unit}, in major units of the account's currency`,
-    );
-  }
+  const currency = currencyOf(resource) ?? outside();
+  const offset = offsetOf(currency) ?? outside();
+  const max = ceilingOf(resource, ceiling) ?? outside();
+  if (amount > max) outside();
   return String(toMinor(amount, offset));
 }
 

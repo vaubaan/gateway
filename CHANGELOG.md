@@ -168,6 +168,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   `project_ref` like every other call, even when one project alone is known; a refusal names and
   counts no project and sends to `list_projects`. The service label `preview` drops: the field
   `type` carries it.
+- **Meta Ads plugin 2.0.0: the SDK 6 declaration.** The business (the system user the token
+  stands for) is the root, listing the ad accounts; each ad account sits under it with its
+  ceilings as before. Six actions with the 5.x ids; demo data and six use cases size the default
+  limits (handbook meta-ads). The fallback `meta-ads.uncategorized-write` drops. A call names
+  its `ad_account`, now required, even when one alone is known; a refusal names and counts no ad
+  account and sends to `list_ad_accounts`. A budget or bid refusal repeats the amount and states
+  no fact of the ad account (ref, ceiling, currency, whether one is set): one sentence answers an
+  amount above the ceiling, an empty ceiling and an unknown currency.
 
 ### Fixed
 

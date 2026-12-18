@@ -32,12 +32,13 @@ import defaultExport, {
   EXAMPLE_ACCOUNT,
   TOKEN_WITHHELD,
   amountOf,
-  classifyMetaAds,
   metaAdsCatalog,
-  metaAdsPlugin,
   offsetOf,
   withholdToken,
+  classifyMetaAds as classifyMetaAdsOf,
+  metaAdsPlugin as definedPlugin,
 } from '../../src/index.ts';
+import { classifyMetaAds, metaAdsPlugin } from './naming-ad-account.ts';
 
 const account = EXAMPLE_ACCOUNT;
 const A = '1234567890';
@@ -122,7 +123,7 @@ describe('meta-ads plugin — structural kit', () => {
   });
 
   test('the plugin is the default export, and its version is the package version', () => {
-    expect(defaultExport).toBe(metaAdsPlugin);
+    expect(defaultExport).toBe(definedPlugin);
     const manifest: unknown = JSON.parse(
       readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
     );
@@ -158,19 +159,24 @@ describe('the money axis', () => {
       expect(amountOf(bad), String(bad)).toBeNull();
   });
 
-  test('a budget within the ceiling touches budget-write ; above it is refused naming the ceiling and currency', () => {
+  // One text for an amount above the ceiling, a ceiling not set and a currency not read: it
+  // repeats the amount given and states no fact of the account (handbook plugin-sdk-6-porting).
+  const outside = (name: string, amount: number, ceiling: string) =>
+    `${name}: ${amount} is not within the ${ceiling} ceiling of the ad account you named; its owner sets each ceiling on the account page, in major units of the account's currency, read once the account's resources are refreshed`;
+
+  test('a budget within the ceiling touches budget-write ; above it is refused naming no fact of the account', () => {
     expect(touched(TOOL.setDailyBudget, { level: 'adset', id: ADSET, daily_budget: 50 })).toEqual([
       'meta-ads.budget-write',
     ]);
     expect(denied(TOOL.setDailyBudget, { level: 'adset', id: ADSET, daily_budget: 50.01 })).toBe(
-      `daily_budget: 50.01 EUR is above the ceiling of ad account ${A}: 50 EUR/day, in major units of the account's currency`,
+      outside('daily_budget', 50.01, 'max_daily_budget'),
     );
-    expect(denied(TOOL.setBid, { adset_id: ADSET, bid_amount: 3 })).toMatch(
-      /ceiling of ad account .*: 2 EUR, in major units/,
+    expect(denied(TOOL.setBid, { adset_id: ADSET, bid_amount: 3 })).toBe(
+      outside('bid_amount', 3, 'max_bid'),
     );
   });
 
-  test('an empty or malformed ceiling refuses every change of that kind', () => {
+  test('an empty or malformed ceiling refuses every change of that kind, in the same words', () => {
     for (const ceiling of [[], ['fifty'], ['10', '20'], undefined]) {
       const bare: Resource = {
         ...account,
@@ -178,17 +184,36 @@ describe('the money axis', () => {
       };
       expect(
         denied(TOOL.setDailyBudget, { level: 'campaign', id: '1', daily_budget: 1 }, [bare]),
-      ).toMatch(
-        /has no max_daily_budget ceiling; its owner sets one on the account page, as \["50"\] for 50 EUR\/day/,
-      );
+      ).toBe(outside('daily_budget', 1, 'max_daily_budget'));
     }
   });
 
-  test('an unknown currency is refused', () => {
-    const odd: Resource = { ...account, metadata: { currency: 'XXX', max_daily_budget: ['50'] } };
-    expect(
-      denied(TOOL.setDailyBudget, { level: 'adset', id: ADSET, daily_budget: 1 }, [odd]),
-    ).toMatch(/currency table/);
+  test('an unknown or missing currency is refused in the same words', () => {
+    for (const metadata of [
+      { currency: 'XXX', max_daily_budget: ['50'] },
+      { max_daily_budget: ['50'] },
+    ]) {
+      const odd: Resource = { ...account, metadata };
+      expect(
+        denied(TOOL.setDailyBudget, { level: 'adset', id: ADSET, daily_budget: 1 }, [odd]),
+      ).toBe(outside('daily_budget', 1, 'max_daily_budget'));
+    }
+  });
+
+  test('a refusal reads the same whatever the ad account named holds: no ceiling, currency or ref', () => {
+    // The decoy: an ad account outside the mission, named by the call, with a ceiling of its own.
+    // parts() receives every ad account of the business, so its refusal must give none of it.
+    const decoy: Resource = {
+      ...account,
+      ref: '9876543210',
+      displayName: 'Decoy',
+      metadata: { currency: 'JPY', max_daily_budget: ['7777'], max_bid: ['333'] },
+    };
+    const args = { ad_account: decoy.ref, level: 'adset', id: ADSET, daily_budget: 8000 };
+    const text = denied(TOOL.setDailyBudget, args, [account, decoy]);
+    expect(text).toBe(outside('daily_budget', 8000, 'max_daily_budget'));
+    for (const fact of ['9876543210', 'Decoy', 'JPY', '7777', '333'])
+      expect(text).not.toContain(fact);
   });
 });
 
@@ -238,14 +263,18 @@ describe('classifyMetaAds', () => {
     ).toEqual(['meta-ads.create-paused']);
   });
 
-  test('the ad account : named with or without act_, or the single one ; never one outside the mission', () => {
+  test('the ad account : named with or without act_, never deduced ; never one outside the mission', () => {
     expect(slices(TOOL.listCampaigns, { ad_account: `act_${A}` })).toEqual([
       `meta-ads.account[${A}].campaign[*].R`,
     ]);
     expect(denied(TOOL.listCampaigns, { ad_account: '999' })).toBe(
-      "ad_account '999' is not an ad account of this mission",
+      "ad_account: '999' is not a known ad account; name one with ad_account. meta_ads__list_ad_accounts lists the ones you can name.",
     );
-    expect(denied(TOOL.listCampaigns, {}, [])).toMatch(/holds no Meta ad account/);
+    // Never the one ad account of the case: the call names it.
+    expect(classifyMetaAdsOf(TOOL.listCampaigns, {}, [account])).toEqual({
+      denied:
+        'ad_account: argument missing; name one with ad_account. meta_ads__list_ad_accounts lists the ones you can name.',
+    });
   });
 
   test('an identifier outside its grammar is refused, never escaped', () => {
@@ -365,7 +394,7 @@ describe('executeMetaAds with mockFetch', () => {
     });
   });
 
-  test('discovery : one resource per assigned ad account, with its currency and empty ceilings', async () => {
+  test('discovery : the business, then one resource per assigned ad account, with its currency and empty ceilings', async () => {
     const fetch = mockFetch([
       {
         url: `${GRAPH_API_BASE}/me?fields=id,name`,
@@ -377,9 +406,12 @@ describe('executeMetaAds with mockFetch', () => {
       },
     ]);
     expect(await metaAdsPlugin.discoverResources(ctx(fetch))).toEqual([
+      { service: SERVICE_ID, ref: '61550000000000', type: 'business', displayName: 'gateway' },
       {
         service: SERVICE_ID,
         ref: A,
+        type: 'account',
+        parent: '61550000000000',
         displayName: 'Acme EU',
         metadata: { currency: 'EUR', max_daily_budget: [], max_bid: [] },
       },

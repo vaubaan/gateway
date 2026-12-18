@@ -65,7 +65,8 @@ with its name and currency; the owner may label it and fills its ceilings.
 
 ### 3.3 Mission scope
 
-- Every tool names an ad account of the mission (or none when the mission holds one).
+- Every tool but the ad account list names an ad account of the mission, even when the mission
+  holds one: an ad account is never deduced, and a refusal names and counts no ad account.
 - A campaign, ad set or ad named by id is read first; the call is declined unless it belongs to
   that ad account (§7).
 - Lists return only the mission account's objects.
@@ -75,9 +76,10 @@ with its name and currency; the owner may label it and fills its ceilings.
 - A budget or a bid is given in **major units** of the account's currency and converted with
   Meta's currency offset (100, or 1 for currencies without cents); an unknown currency is refused.
 - **An empty ceiling refuses every change of that kind**; a malformed ceiling counts as empty.
-- **An amount above the ceiling is refused at classification**, whatever the mission accepted; the
-  refusal names the ceiling and the currency ("ceiling 50 EUR/day, in major units of the account's
-  currency").
+- **An amount above the ceiling is refused at classification**, whatever the mission accepted. The
+  refusal repeats the amount given and states no fact of the account: not its ref, its ceiling, its
+  currency, nor whether a ceiling is set. One text answers an amount above the ceiling, an empty
+  ceiling and an unknown currency, since the ad account named may be outside the mission.
 - An activation commits whatever budget the object carries: it is the highest risk.
 - **Budget sharing is off unless the agent asks for it** when it creates a campaign: it moves
   money between ad sets of one campaign, never above what their budgets add up to, so it needs no

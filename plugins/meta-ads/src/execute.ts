@@ -32,6 +32,7 @@ import {
 import { readCall, type GraphRequest } from './call.ts';
 import { GRAPH_API_BASE, SERVICE_ID, TOKEN_FIELD } from './identity.ts';
 import { CEILINGS, ceilingOf, currencyOf } from './money.ts';
+import { AD_ACCOUNT_TYPE, BUSINESS_TYPE } from './parts.ts';
 
 /** What replaces the token wherever an answer would carry it. */
 export const TOKEN_WITHHELD = '[withheld]';
@@ -61,7 +62,7 @@ export async function executeMetaAds(
 /** The mission's ad accounts with the ceilings their owner set, from the resources. */
 export function missionAccounts(resources: readonly Resource[]) {
   return resources
-    .filter((r) => r.service === SERVICE_ID)
+    .filter((r) => r.service === SERVICE_ID && (r.type ?? AD_ACCOUNT_TYPE) === AD_ACCOUNT_TYPE)
     .map((r) => ({
       ad_account: r.ref,
       name: r.displayName,
@@ -109,7 +110,14 @@ export async function discoverMetaAdsResources(ctx: AccountContext): Promise<rea
     `/${id}/assigned_ad_accounts?fields=account_id,name,currency&limit=100`,
     isRecord,
   );
-  return (isList(answer.data) ? answer.data : []).flatMap((account) => {
+  // SDK 6: the root first, the business of the system user, known by the system user's id.
+  const root: Resource = {
+    service: SERVICE_ID,
+    ref: id,
+    type: BUSINESS_TYPE,
+    displayName: typeof me.name === 'string' && me.name !== '' ? me.name : id,
+  };
+  const accounts = (isList(answer.data) ? answer.data : []).flatMap((account): Resource[] => {
     if (
       !isRecord(account) ||
       typeof account.account_id !== 'string' ||
@@ -121,6 +129,8 @@ export async function discoverMetaAdsResources(ctx: AccountContext): Promise<rea
       {
         service: SERVICE_ID,
         ref: account.account_id,
+        type: AD_ACCOUNT_TYPE,
+        parent: id,
         displayName:
           typeof account.name === 'string' && account.name !== ''
             ? account.name
@@ -133,6 +143,7 @@ export async function discoverMetaAdsResources(ctx: AccountContext): Promise<rea
       },
     ];
   });
+  return [root, ...accounts];
 }
 
 function send(ctx: AccountContext, req: GraphRequest): Promise<unknown> {
