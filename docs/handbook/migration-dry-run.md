@@ -46,6 +46,9 @@ is: it holds no data of the gateway's users.
 - **Numbers only.** A report reads the copy through `count`, one number per `SELECT COUNT`. A
   failed migration is named with the runner's own sentence; an SQLite error is reduced to its code
   (a constraint message could quote a value).
+- **One migration at a time.** The pending migrations run in order, each report counted around
+  its own: a release that carries both a table's creation and a later change of it reports each
+  on the schema it meets.
 - **Only the SQL migrations run**, with the runner the gateway uses (foreign keys off for the files
   that declare it, ADR
   [migrations-rebuild-referenced-tables-with-foreign-keys-off](../decisions/migrations-rebuild-referenced-tables-with-foreign-keys-off.md)).
@@ -55,8 +58,9 @@ is: it holds no data of the gateway's users.
 ## Adding a report
 
 In the commit that adds a migration which moves people, tokens or requests: an entry in
-`MIGRATION_REPORTS` with its `version`, the counts `before` (on the gateway's schema, so on the
-old tables) and `after` (on the image's schema), and `stopped` returning a fixed sentence with
+`MIGRATION_REPORTS` with its `version`, the counts `before` (just before its migration runs, so
+on the tables it meets: an earlier migration of the same release has already run) and `after`
+(just after it, before the next one), and `stopped` returning a fixed sentence with
 numbers for each condition that must block the release — an access widened (a person reaching an
 account or a mission they did not reach), a working key lost. Its test seeds a store at the last
 migration before it, with distinctive names, and checks the verdict and that no name reaches the

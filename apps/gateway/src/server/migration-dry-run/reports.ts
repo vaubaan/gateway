@@ -21,9 +21,9 @@ export interface ReportLine {
 export interface MigrationReport {
   /** The migration it reports on (`NNNN` of its file). */
   readonly version: number;
-  /** Counted on the copy before any pending migration runs: the schema is the gateway's. */
+  /** Counted on the copy just before this migration runs: the schema it meets. */
   before(count: Count): readonly ReportLine[];
-  /** Counted once every pending migration ran: the schema is the image's. */
+  /** Counted just after this migration ran, before the next one. */
   after(count: Count): readonly ReportLine[];
   /**
    * Why this migration must not go on this gateway, read from the two counts (an access it

@@ -67,6 +67,34 @@ const GRANT_ALL = migration(
    WHERE d.person_id <> p.id;`,
 );
 const BROKEN = migration(3, 'broken', `INSERT INTO doors VALUES ('d-ghost', 'p-nobody');`);
+/** Creates `keys`, one per door: the table the next migration of the same release changes. */
+const KEYS = migration(
+  2,
+  'keys',
+  `CREATE TABLE keys (door_id TEXT NOT NULL PRIMARY KEY REFERENCES doors (id)) STRICT;
+   INSERT INTO keys SELECT id FROM doors;`,
+);
+/** Copies every key: its report reads `keys`, which only `KEYS` made. */
+const COPIES = migration(
+  3,
+  'key_copies',
+  `ALTER TABLE keys ADD COLUMN copies INTEGER NOT NULL DEFAULT 2;`,
+);
+const keysReport = (version: number): MigrationReport => ({
+  version,
+  before: (count) => [{ label: 'keys', value: count('SELECT COUNT(*) AS n FROM keys') }],
+  after: (count) => [
+    { label: 'keys', value: count('SELECT COUNT(*) AS n FROM keys') },
+    {
+      label: 'copies',
+      value: count(
+        `SELECT COALESCE(SUM(copies), 0) AS n FROM keys
+         WHERE EXISTS (SELECT 1 FROM pragma_table_info('keys') WHERE name = 'copies')`,
+      ),
+    },
+  ],
+  stopped: () => [],
+});
 
 const doors = (count: (sql: string) => number) => [
   { label: 'doors', value: count('SELECT COUNT(*) AS n FROM doors') },
@@ -122,6 +150,23 @@ describe('migration-dry-run.mjs', () => {
     expect(out).toContain('## 0002_people_without_names');
     // The rebuild with foreign keys off kept every door.
     expect(out).toContain('  before doors: 2\n  after  doors: 2');
+    expect(out).toContain('Verdict: may go on.');
+  });
+
+  it('counts each report around its own migration: one reads a table an earlier one of the release made', () => {
+    const code = runMigrationDryRunCli(['--db', path], io(), {
+      now: () => NOW,
+      migrations: [FIRST, KEYS, COPIES],
+      reports: [reportOf(2), keysReport(3)],
+    });
+    expect(err).toBe('');
+    expect(code).toBe(EXIT_OK);
+    expect(out).toContain('Schema 1 → 3');
+    // 0003's before is read once 0002 made `keys`, before 0003 ran.
+    expect(out).toContain(
+      '## 0003_key_copies\n  before keys: 2\n  after  keys: 2\n  after  copies: 4',
+    );
+    expect(out).toContain('## 0002_keys\n  before doors: 2\n  after  doors: 2');
     expect(out).toContain('Verdict: may go on.');
   });
 

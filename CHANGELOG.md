@@ -12,8 +12,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 ### Added
 
 - **`migration-dry-run.mjs`, a release's migrations rehearsed on a copy.** Run with the new
-  image on a copy of a gateway's store, it applies the pending migrations to a private copy,
-  prints each one's counts before and after, numbers only, and ends on "may go on" or
+  image on a copy of a gateway's store, it applies the pending migrations to a private copy one
+  at a time, prints each one's counts just before and after it, numbers only, and ends on "may go on" or
   "STOPPED" (exit 65) when a migration fails or would widen an access (handbook
   migration-dry-run).
 - **A migration may rebuild a table others reference.** A file that declares

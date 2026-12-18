@@ -155,7 +155,10 @@ export interface DryRunOutcome {
 const labelOf = (m: Pick<Migration, 'version' | 'name'>) =>
   `${String(m.version).padStart(4, '0')}_${m.name}`;
 
-/** Runs the pending migrations on `db` (the private copy) between the reports' two counts. */
+/**
+ * Runs the pending migrations on `db` (the private copy) one at a time, each report counted
+ * just before and just after its own migration: a report reads the schema its migration meets.
+ */
 export function dryRun(
   db: StoreDb,
   migrations: readonly Migration[],
@@ -163,34 +166,37 @@ export function dryRun(
 ): DryRunOutcome {
   const applied = new Set(listApplied(db).map((m) => m.version));
   const from = Math.max(0, ...applied);
-  const pending = migrations.filter((m) => !applied.has(m.version));
+  const pending = [...migrations]
+    .filter((m) => !applied.has(m.version))
+    .sort((a, b) => a.version - b.version);
   const count = countOn(db);
   const reportOf = new Map(reports.map((r) => [r.version, r]));
-  const before = new Map(
-    pending.flatMap((m) => {
-      const report = reportOf.get(m.version);
-      return report ? [[m.version, report.before(count)] as const] : [];
-    }),
-  );
-  try {
-    runMigrations(db, migrations, systemClock);
-  } catch (err) {
-    const reached = Math.max(0, ...listApplied(db).map((m) => m.version));
-    const failed = pending.find((m) => m.version > reached);
-    return {
-      from,
-      to: reached,
-      sections: [],
-      stopped: [`${failed ? labelOf(failed) : 'a migration'} failed: ${failureText(err)}`],
-    };
-  }
-  const sections = pending.map((m): MigrationSection => {
+  const sections: MigrationSection[] = [];
+  for (const m of pending) {
     const report = reportOf.get(m.version);
-    if (!report) return { label: labelOf(m), before: [], after: [], stopped: [] };
-    const was = before.get(m.version) ?? [];
-    const is = report.after(count);
-    return { label: labelOf(m), before: was, after: is, stopped: report.stopped(was, is) };
-  });
+    try {
+      const was = report ? report.before(count) : [];
+      runMigrations(
+        db,
+        migrations.filter((other) => other.version <= m.version),
+        systemClock,
+      );
+      const is = report ? report.after(count) : [];
+      sections.push({
+        label: labelOf(m),
+        before: was,
+        after: is,
+        stopped: report ? report.stopped(was, is) : [],
+      });
+    } catch (err) {
+      return {
+        from,
+        to: Math.max(from, ...listApplied(db).map((done) => done.version)),
+        sections,
+        stopped: [`${labelOf(m)} failed: ${failureText(err)}`],
+      };
+    }
+  }
   return {
     from,
     to: Math.max(from, ...pending.map((m) => m.version)),
