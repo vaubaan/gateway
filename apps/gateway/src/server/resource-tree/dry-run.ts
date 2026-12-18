@@ -151,7 +151,7 @@ export async function runResourceTreeCli(
           reversibilityOf: catalogReversibility(installedDirFor(path)),
         });
         if (labels.kind !== 'written') {
-          io.stdout(labels.kind === 'too-old' ? '' : labels.report);
+          io.stdout(labels.kind === 'too-old' || labels.kind === 'too-new' ? '' : labels.report);
           io.stderr(
             'resource-tree: the labels move this store never ran stops on the copy: read its report above; nothing was written to the store.\n',
           );

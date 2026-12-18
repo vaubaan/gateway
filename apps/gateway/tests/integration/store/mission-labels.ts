@@ -20,7 +20,7 @@ const written = new WeakMap<object, Map<string, Record<string, LabelSpec>>>();
 
 /** Writes a label of `accountId` with these lines as rights; returns its id. */
 export function labelWith(
-  store: Pick<Store, 'accountSorting'>,
+  store: Pick<Store, 'accountSorting' | 'db'>,
   accountId: string,
   lines: readonly LineInput[],
   options: { readonly periodSeconds?: number; readonly when?: readonly string[] } = {},

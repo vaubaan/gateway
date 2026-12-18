@@ -55,7 +55,7 @@ export function labelHoldingsOf(input: {
 }): LabelHoldings {
   const { accountId, sorting } = input;
   const picked = new Set(input.picks);
-  const rules = rulesOf(sorting);
+  const rules = rulesOf(sorting, input.sources);
   const placed = resourcesByLabel(input.sources, sorting, input.discovered, input.isSelf);
   const reachedBy = new Map([...placed].filter(([labelId]) => picked.has(labelId)));
   const holdings: MissionHolding[] = [];

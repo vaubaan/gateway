@@ -19,7 +19,7 @@ import type { GatewayRoot } from '../../../src/server/compose/root';
 import type { MissionDraft } from '../../../src/server/missions';
 import type { MissionRecord, UserRecord } from '../../../src/server/store/types';
 import { buildTestRoot, seedInstance, type SeededInstance } from '../missions/support';
-import { sortAccount, type LabelSpec } from '../../support/store/labels';
+import { levelOfService, sortAccount, type LabelSpec } from '../../support/store/labels';
 
 export const OPERATOR_EMAIL = 'ops@example.com';
 export const READ = 'github.read-code';
@@ -54,6 +54,7 @@ export function sortGithub(
 ): Record<string, string> {
   const rate = { rateLimit: 50, rateWindowSeconds: 60, periodSeconds: DAY_SECONDS };
   return sortAccount(root.store, accountId, {
+    ...levelOfService(root.registry, 'github'),
     labels: {
       work: {
         when: ['name *'],

@@ -12,6 +12,7 @@ import type { AccountRecord } from '../../../src/server/store/types';
 import {
   rightsAtTrustLevels,
   rightsOfLines,
+  levelOfService,
   sortAccount,
   type LabelSpec,
   type RightSpec,
@@ -60,6 +61,7 @@ export function sortInto(
     };
   }
   return sortAccount(root.store, account.id, {
+    ...levelOfService(root.registry, account.service),
     labels: spec,
     ...(accountRights ? { account: rightsOn(root, account, accountRights) } : {}),
     ...(confirmedBy !== undefined ? { confirmedBy } : {}),

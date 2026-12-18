@@ -46,7 +46,7 @@ export function holdAtFirstSight(
   isSelf: (r: AccountResourceRecord) => boolean,
 ): HoldInput | null {
   if (resource.staleSince !== null || isSelf(resource)) return null;
-  const index = catchingRule(rulesOf(sorting), fieldsOfResource(paths, resource));
+  const index = catchingRule(rulesOf(sorting, paths), fieldsOfResource(paths, resource));
   const rule = sorting.rules[index];
   if (!rule || rule.labelId === null || rule.future === 'auto') return null;
   const label = sorting.labels.find((l) => l.id === rule.labelId);
@@ -75,7 +75,7 @@ export function releasedByHand(
   resources: readonly AccountResourceRecord[],
 ): string[] {
   const held = heldResourceIds(sorting);
-  const rules = rulesOf(sorting);
+  const rules = rulesOf(sorting, paths);
   return resources.flatMap((resource) => {
     if (!held.has(resource.id)) return [];
     const rule = sorting.rules[catchingRule(rules, fieldsOfResource(paths, resource))];

@@ -22,7 +22,7 @@
  * swaps the model whole.
  *
  * Exit codes (sysexits): 0 done, 1 the check failed (nothing written) or an unexpected
- * failure, 64 usage, 65 the store predates migration 0057, 66 no store, 77 run as root,
+ * failure, 64 usage, 65 the store predates migration 0057 or has passed 0073, 66 no store, 77 run as root,
  * 78 not configured.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -49,6 +49,24 @@ export const EXIT_OK = 0;
 export const EXIT_FAILED = 1;
 export const EXIT_USAGE = 64;
 export const EXIT_DATA = 65;
+
+/**
+ * The migration that requires a label's type (0073): the move writes labels without one, so it
+ * runs only on a store before it, the path being the release before (R1), the move and its start,
+ * then this one.
+ */
+export const TYPED_LABELS_VERSION = 73;
+
+/**
+ * The release that writes every label's type at its start (R1): every store starts once on it
+ * before an image carrying migration 0073. Checked against the R1 tag before the release.
+ */
+export const RELEASE_BEFORE_TYPED_LABELS = 'v2.0.0-alpha.52';
+
+/** Why the move refuses a store at or past migration 0073. */
+export function tooNewSentence(version: number): string {
+  return `this store is at migration ${version}, past migration ${TYPED_LABELS_VERSION}, which requires every label's type: the move runs only before it. Deploy ${RELEASE_BEFORE_TYPED_LABELS} first, run the move there and start it once, then upgrade.`;
+}
 export const EXIT_NO_INPUT = 66;
 export const EXIT_NO_PERMISSION = 77;
 export const EXIT_CONFIG = 78;
@@ -157,6 +175,10 @@ export async function runMigrateLabelsCli(
     );
     return EXIT_DATA;
   }
+  if (run.kind === 'too-new') {
+    io.stderr(`migrate-labels: ${tooNewSentence(run.version)}\n`);
+    return EXIT_DATA;
+  }
   io.stdout(run.report);
   return run.kind === 'stopped' ? EXIT_FAILED : EXIT_OK;
 }
@@ -164,6 +186,8 @@ export async function runMigrateLabelsCli(
 /** What one run of the labels migration did: its report, printed by the CLI and the start. */
 export type LabelsRun =
   | { readonly kind: 'too-old'; readonly version: number }
+  /** The store has passed migration 0073: labels are typed, the move must have run before. */
+  | { readonly kind: 'too-new'; readonly version: number }
   /** The check failed: the report lists why under STOPPED; nothing was written. */
   | { readonly kind: 'stopped'; readonly report: string }
   | { readonly kind: 'dry-run'; readonly report: string }
@@ -191,6 +215,7 @@ export function runLabelsMigration(
   try {
     const version = schemaVersionOf(reader);
     if (version < LABELS_SCHEMA_VERSION) return { kind: 'too-old', version };
+    if (version >= TYPED_LABELS_VERSION) return { kind: 'too-new', version };
     plan = (options.plan ?? planMigration)(readSnapshot(reader), reversibilityOf);
   } finally {
     reader.close();

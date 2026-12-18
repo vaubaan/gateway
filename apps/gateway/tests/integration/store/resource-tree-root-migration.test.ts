@@ -39,7 +39,8 @@ const held = (db: StoreDb) =>
 describe('migration 0067 on a populated store', () => {
   const clock = new ManualClock();
   let db: StoreDb;
-  const shipped = loadMigrations();
+  // Migration 0067 on the stores of its time: 0073 requires what the start after it writes.
+  const shipped = loadMigrations().filter((m) => m.version < 73);
 
   beforeEach(() => {
     db = openDb({ path: MEMORY_PATH });

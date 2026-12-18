@@ -47,7 +47,7 @@ export function planAndReport(input: {
   const rootRightsOf = (accountId: string): RiskId[] => {
     const account = plan.accounts.find((a) => a.accountId === accountId);
     const rootId =
-      snapshot.labels.find((l) => l.accountId === accountId && l.builtin === 'account')?.id ??
+      snapshot.labels.find((l) => l.accountId === accountId && l.builtin === 'root')?.id ??
       account?.fold?.openId;
     const ids = new Set(snapshot.rights.filter((r) => r.labelId === rootId).map((r) => r.riskId));
     if (account?.fold) {

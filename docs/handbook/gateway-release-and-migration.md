@@ -12,7 +12,7 @@ tracks:
   - plugins/fly/src/tools.ts
   - plugins/fly/src/execute.ts
   - packages/plugin-sdk/src/version.ts
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-18
 ---
 
 # Gateway release and migration — handbook
@@ -32,7 +32,7 @@ What happens after the tag: who moves each hosted gateway to the new image, in w
 - **The dogfood is never reachable by a mission**: `vbn-dogfood` is its own self resource ([ADR](../decisions/self-resources-never-reachable-by-a-mission.md)), and the cloud project's mission is served by the dogfood. The operator updates it by hand. Do not propose an exception.
 - **Nothing happens on a gateway without the operator's go**, one gateway at a time, one go each.
 - **No downgrade**: an older image refuses a newer store; fix forward or restore.
-- **The start order** ([`root.ts`](../../apps/gateway/src/server/compose/root.ts)): `openStore` writes the pre-migration copy and runs the SQL migrations (:176), then the `atStoreOpen` hook (labels move, when its variable is set, :184), plugins loaded, `replaceOutgrownPlugins` (:222), `resourceTreeAtStart` (:262), `labelTypesAtStart` (:272); only then does it serve.
+- **The start order** ([`root.ts`](../../apps/gateway/src/server/compose/root.ts)): `openStore` writes the pre-migration copy and runs the SQL migrations (:176), then the `atStoreOpen` hook (labels move, when its variable is set, :184), plugins loaded, `replaceOutgrownPlugins` (:222), `resourceTreeAtStart` (:262); only then does it serve.
 
 ## Traps
 
@@ -42,7 +42,7 @@ What happens after the tag: who moves each hosted gateway to the new image, in w
 - **Never `cp` the SQLite file** (WAL): `backup.mjs` (`VACUUM INTO`) or a volume snapshot.
 - **Read the diff `fly machine update` prints**: only the image, and maybe the release's migration variable (removed after by a second update).
 - **Commands for the operator**: one per block, no `#` comment (zsh without interactive comments), never `--yes`.
-- **Before the release that requires a label's type** (lot 5 of the ideal model): its migration stops the start while a label has no type. The start of the release before writes one on every label whose plugin it loads ([labels-migration](labels-migration.md#one-resource-type-per-label)); an account whose plugin is not loaded keeps untyped labels. On each gateway, run `model-check.mjs` on a copy first: "labels without a type, on a plugin this release does not carry" must be 0 — else load that plugin, or delete the account, before deploying.
+- **R1 before R2: every store starts once on v2.0.0-alpha.52 before the release carrying migration 0073** (lot 5 of the ideal model). 0073 requires every label's type and no "open" row; only the start of v2.0.0-alpha.52 (R1) writes them (the labels move, then the fold of "open" and every label's type, [labels-migration](labels-migration.md#one-resource-type-per-label)). A store that skips it stops the start at 0073 with the constraint `every_label_has_a_type__start_v2_0_0_alpha_52_first` (or `no_open_label_left__…`), nothing applied: deploy v2.0.0-alpha.52, let it start once, then upgrade. Before the R2 deploy, on each gateway, run R1's `model-check.mjs` on a copy, after a start of R1: "labels without a type, on a plugin this release does not carry" and "built-in labels open" must read 0 — an account whose plugin R1 does not load keeps untyped labels: load that plugin, or delete the account, then start R1 again. R2's own `model-check.mjs` names the same counts "migration 0073 would stop: …". The version is `RELEASE_BEFORE_TYPED_LABELS` in `migrate-labels/cli.ts`, checked against the R1 tag.
 - **Rules in no label, before that same release**: lot 5's migration sends each rule that places in no label to the Unsorted of its type. On an account with no resource and no label, that type cannot be known, and the migration stops rather than delete the rule (deleting it would let what it held back fall into later rules). Between the two releases, `model-check.mjs` on the release before must show 0 "rules in no label on an account with no resource and no label" (a count lot 5 adds before the release before is tagged); else the operator settles each one with the account's users before deploying.
 - **Desktop**: each `v<version>` tag also builds the desktop app (`release.yml`, job `desktop`), which waits `START_TIMEOUT` = 60 s for the gateway (`main.rs:66`, `wait_healthy`). A first start with many migrations and outgrown plugins to download may exceed it: measure on a real store before tagging.
 

@@ -27,7 +27,7 @@ import {
   saveTestOidcSignInProvider,
 } from '../../support/auth/testing';
 import { memoryStoreDeps } from '../../support/compose/testing';
-import { sortAccount, type RightSpec } from '../../support/store/labels';
+import { levelOfService, sortAccount, type RightSpec } from '../../support/store/labels';
 import { validEnv } from '../../support/config/testing';
 import { FakeIdp } from '../auth/fake-idp';
 import { seedInstance, type SeededInstance } from '../missions/support';
@@ -349,6 +349,7 @@ export async function openVaubaanRig(options: InstanceOptions = {}): Promise<Vau
   const seeded = await seedInstance(instance.root);
   const { root } = instance;
   sortAccount(root.store, seeded.github.account.id, {
+    ...levelOfService(root.registry, seeded.github.account.service),
     labels: {
       code: { when: ['name acme/app', 'name acme/web'], rights: GITHUB_RIGHTS },
       infra: { when: ['name acme/infra'], rights: GITHUB_RIGHTS },

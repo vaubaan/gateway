@@ -16,6 +16,7 @@ import {
   type Store,
 } from '../../../src/server/store/index.ts';
 import { openTestStore, StubEncryptor, TEST_RISK_IDS } from '../../support/store/testing.ts';
+import { loadMigrations } from '../../../src/server/store/migrate.ts';
 
 const EXPECTED_TABLES = [
   'account_label_identifiers',
@@ -52,7 +53,6 @@ const EXPECTED_TABLES = [
   'mission_labels',
   'mission_log_counters',
   'mission_logs',
-  'mission_open_left_out',
   'mission_policy',
   'mission_resources',
   'mission_tokens',
@@ -119,7 +119,7 @@ describe('store schema v1', () => {
   it('creates every table of the plan on an in-memory database', () => {
     const { store } = openTestStore();
     opened.push(store);
-    expect(store.schemaVersion).toBe(72);
+    expect(store.schemaVersion).toBe(loadMigrations().at(-1)?.version);
     expect(tableNames(store)).toEqual(EXPECTED_TABLES);
   });
 
@@ -158,10 +158,10 @@ describe('store schema v1', () => {
     opened.splice(opened.indexOf(first), 1);
 
     const second = fileStore(path);
-    expect(second.schemaVersion).toBe(72);
+    expect(second.schemaVersion).toBe(loadMigrations().at(-1)?.version);
     expect(
       second.db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM schema_migrations').get()?.n,
-    ).toBe(72);
+    ).toBe(loadMigrations().length);
   });
 
   it('serializes two writers on the same file with BEGIN IMMEDIATE', async () => {

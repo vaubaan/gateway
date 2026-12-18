@@ -128,7 +128,7 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
     store.db.exec(UNDO_MISSION_LOGS);
     await store.close();
     store = openStore(options);
-    expect(store.schemaVersion).toBe(72);
+    expect(store.schemaVersion).toBe(loadMigrations().at(-1)?.version);
     // A request written before 0059 touches no account whose users would answer for it.
     expect(await store.requests.getById(request.id)).toEqual({ ...request, accountId: null });
     expect(await heldArguments(store, request.id)).toEqual({

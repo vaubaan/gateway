@@ -26,7 +26,40 @@ import {
   type RpcBody,
 } from '../../support/execution/testing';
 import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-actions';
-import { heldBy, rightsAtTrustLevels, sortAccount } from '../../support/store/labels';
+import { rightsAtTrustLevels, sortAccount, type RightSpec } from '../../support/store/labels';
+
+/**
+ * The refs in labels of their own type, a label holding one (secrets, variables), each with
+ * these rights, and root with them too; the draft account picking them.
+ */
+function heldByType(
+  store: Parameters<typeof sortAccount>[0],
+  accountId: string,
+  refs: readonly string[],
+  rights: Readonly<Record<string, RightSpec>>,
+): { readonly account_id: string; readonly labels: readonly string[] } {
+  const byType = (prefix: string) => refs.filter((ref) => ref.startsWith(prefix));
+  const labels: string[] = [];
+  for (const [level, prefix] of [
+    ['secret', 'secrets:'],
+    ['variable', 'variables:'],
+  ] as const) {
+    const mine = byType(prefix);
+    if (mine.length === 0) continue;
+    labels.push(`held-${level}`);
+  }
+  sortAccount(store, accountId, {
+    labels: Object.fromEntries(
+      labels.map((name) => {
+        const prefix = name === 'held-secret' ? 'secrets:' : 'variables:';
+        const when = byType(prefix).map((ref) => `identifier ${ref}`);
+        return [name, { when, rights, level: name.slice('held-'.length) }];
+      }),
+    ),
+    account: rights,
+  });
+  return { account_id: accountId, labels: [...labels, '*root'] };
+}
 
 const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
 const API = 'https://api.github.com/orgs/acme/actions';
@@ -110,18 +143,21 @@ async function openRig(
       displayName: 'NPM_TOKEN',
       serviceLabel: null,
       metadata: { kind: 'secret' },
+      level: 'secret',
     },
     {
       ref: 'secrets:DEPLOY_KEY',
       displayName: 'DEPLOY_KEY',
       serviceLabel: null,
       metadata: { kind: 'secret' },
+      level: 'secret',
     },
     {
       ref: 'variables:REGION',
       displayName: 'REGION',
       serviceLabel: null,
       metadata: { kind: 'variable' },
+      level: 'variable',
     },
   ]);
   const held = holding ?? { refs: ['secrets:NPM_TOKEN', 'variables:REGION'] };
@@ -135,12 +171,13 @@ async function openRig(
     'label' in held
       ? (() => {
           sortAccount(store, account.id, {
+            level: 'secret',
             labels: { [held.label]: { when: ['name DEPLOY_*'], rights } },
             account: rights,
           });
           return { account_id: account.id, labels: [held.label, '*root'] };
         })()
-      : heldBy(store, account.id, held.refs, rights);
+      : heldByType(store, account.id, held.refs, rights);
   const issued = await instance.root.missions.service.issue(instance.ada, {
     name: 'Keep acme in order',
     accounts: [picked],

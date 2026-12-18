@@ -8,9 +8,6 @@ tracks:
   - apps/gateway/migrations/0067_resource_tree_root.sql
   - apps/gateway/src/server/resource-tree/
   - apps/gateway/src/server/store/repositories/resource-tree.ts
-  - apps/gateway/src/server/accounts/label-types.ts
-  - apps/gateway/src/server/accounts/label-types-at-start.ts
-  - apps/gateway/src/server/store/repositories/label-types.ts
   - apps/gateway/src/server/accounts/input.ts
   - apps/gateway/src/lib/labels/sorting.ts
   - apps/gateway/src/lib/labels/catch-all-name.ts
@@ -132,37 +129,22 @@ tighten on the account page.
 
 On an account whose plugin grants two levels (Brevo, Resend, GitHub organisation, Outlook), a
 label holds one resource type and a rule catches only resources of its label's type (intent
-"Keep each label to one resource type"). Every start then gives a type to each owner's label
-saved without one (`label-types-at-start.ts`, after steps 3 and 4), from what its rules can
-catch: their conditions on `level`, or the type of the live resource a placement by hand names.
-A label whose rules can catch both types is **split**: it keeps the first type, and a twin
-`<name> (<word of the other type>)` gets a copy of each of its rules right below the rule copied,
-its rights, its pickers (each mission gets a version), what each mission already used through it
-in `mission_log_counters` (in the same transaction, so a mission's remaining limit is the same on
-each twin) and the holds of resources of that type, so every resource stays where it was and no
-mission loses or gains a call. Expect it
-on Outlook: the move put each mailbox's calendars in the mailbox's label (`level calendar`, see
-"What the next discovery turns resources into"), so that label splits into a mailbox label and
-its "(calendars)" twin. One audit entry per account (`account-sorting-changed`, `label_types`)
-and one line in the start log; a later start finds every label typed and writes nothing.
-The same step also writes down the type of every other label still without one, on every
-account, revoked ones included, with nothing else changed and no audit entry: the built-in label
-root holds `root`, and an owner's label on a plugin granting one level holds that level (it was
-already read so). It is the bridge to the release that makes the type required: that release's
-migration stops while a label has none. An account whose plugin no start has loaded keeps its
-owner's labels without a type; `model-check.mjs` counts them ("on a plugin this release does not
-carry") — see [gateway-release-and-migration](gateway-release-and-migration.md).
-The same bridge holds for resources: on a plugin granting one level, a resource stores that level
-when the plugin lists it with none, the level being the one its rules already read it at
-(`levelOfResource`): discovery and a creating call's answer write it (`usableResourcesOf`), and
-the step writes it on every resource already stored without one, stale ones and revoked accounts
-included, nothing else changed and no audit entry. The next release's migration then knows every
-account's types from the store alone, to make the Unsorted label of each and point the rules "into
-no label" at it. A rule "into no label" on an account with no resource and no owner's label names
-no type: that migration stops on it rather than drop it (an exclusion dropped would widen a
-mission once resources come); `model-check.mjs` counts them ("rules in no label on an account with
-no resource and no label"), 0 before that release.
-Trap: on a plugin granting two levels, a resource discovery has not given a type yet (listed before migration 0063 and not
+"Keep each label to one resource type"); on a plugin granting one, every resource is of that type
+and the rules do not read it (`labelLevelsOf`). Since migration 0073 every label stores its type
+(`labels.level NOT NULL`): root holds `root`, an owner's label one level of the grant, and a save
+without one is refused. The type of the labels saved before it was written by the start of
+v2.0.0-alpha.52 (R1): it typed each label from what its rules could catch, split in two, with a
+twin `<name> (<word of the other type>)` holding a copy of its rules, rights, pickers and what
+each mission had used through it, a label whose rules caught both, and wrote root's type
+and the one level of a one-level plugin. That step left with that release; 0073 stops while a
+label has no type or an "open" row remains, naming the release to start once first — see
+[gateway-release-and-migration](gateway-release-and-migration.md). `migrate-labels` refuses a
+store past 0073 (exit 65) for the same reason: the move runs on R1.
+Resources the same: on a plugin granting one level, a resource stores that level when the plugin
+lists it with none (`usableResourcesOf`, for discovery and a creating call's answer), the level its
+rules read it at (`levelOfResource`); R1's start wrote it on every resource stored without one, so
+0073 knows each account's types from the store alone.
+Trap: a resource discovery has not given a type yet (listed before migration 0063 and not
 listed since) is caught by no typed rule, so it sits in "no label" until the account's next
 discovery; refresh such an account after the deploy.
 

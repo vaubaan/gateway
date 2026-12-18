@@ -11,6 +11,7 @@ import { NO_TRUSTED_PROXY_WARNING } from './boot-checks';
 import { buildRoot, getRoot, resetRoot, type RootDeps } from './root';
 import { fakePlugin, memoryStoreDeps } from '../../../tests/support/compose/testing';
 import { REPOSITORY_PLUGINS } from '../../../tests/support/plugins/repository';
+import { loadMigrations } from '../store/migrate';
 
 const quiet: RootDeps = {
   loadConfig: () => loadInstanceConfig({ env: validEnv() }),
@@ -29,7 +30,7 @@ describe('buildRoot', () => {
     expect(root.configFile).toBeNull();
     expect(root.encryptor.currentKeyVersion).toBe(1);
     expect(root.store.kind).toBe('memory');
-    expect(root.store.schemaVersion).toBe(72);
+    expect(root.store.schemaVersion).toBe(loadMigrations().at(-1)?.version);
     expect(root.registry.size).toBe(REPOSITORY_PLUGINS.length);
     expect(root.registry.ids).toEqual(REPOSITORY_PLUGINS.map((p) => p.id));
     expect(new Set(root.registry.ids).size).toBe(root.registry.size);

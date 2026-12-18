@@ -18,7 +18,7 @@ import {
   serviceLabelOfItem,
   type LabelDefinition,
 } from '../../../lib/labels/labels.ts';
-import { BUILTIN_LABEL_NAMES, BUILTIN_LABELS, STORED_BUILTIN } from './account-sorting.ts';
+import { BUILTIN_LABEL_NAMES, BUILTIN_LABELS } from './account-sorting.ts';
 import { createDiscoveryWrites } from './discovered-resources.ts';
 import { createLabelReads } from './labels.ts';
 import { toIso } from '../clock.ts';
@@ -433,7 +433,7 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
             ctx.newId(),
             id,
             BUILTIN_LABEL_NAMES[builtin],
-            STORED_BUILTIN[builtin],
+            builtin,
             ROOT_LEVEL,
             now,
           );

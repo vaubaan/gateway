@@ -191,7 +191,7 @@ describe('one label of an account opened at a trust level', () => {
       store.accountSorting.replaceSorting(id, {
         labels: now.labels
           .filter((l) => l.builtin === null)
-          .map((l) => ({ id: l.id, name: l.name })),
+          .map((l) => ({ id: l.id, name: l.name, level: l.level })),
         rules: input.rules,
         rights: [...input.rights.filter((r) => r.label !== '*root'), { label: '*root', ...theirs }],
       });

@@ -285,7 +285,7 @@ export class AccountSortingService {
         future: r.future,
         conditions: r.conditions,
       })),
-      labelLevelsOf(sorting),
+      labelLevelsOf(sorting, this.pathsOf(account)),
     );
     const preview = sortingPreview(rules, rules, resources);
     const nameOf = labelNames(sorting);
@@ -439,7 +439,7 @@ export class AccountSortingService {
           future: r.future,
           conditions: r.conditions,
         })),
-        labelLevelsOf(s),
+        labelLevelsOf(s, this.pathsOf(account)),
       );
     // Held as before the save: a hand placement this save made shows as a move into its label.
     const moved = sortingPreview(
@@ -506,7 +506,7 @@ export class AccountSortingService {
         future: r.future,
         conditions: r.conditions,
       })),
-      labelLevelsOf(sorting),
+      labelLevelsOf(sorting, this.pathsOf(account)),
     );
     const resources = await this.resourcesOf(account, sorting);
     const preview = sortingPreview(before, after.rules, resources);
@@ -689,10 +689,12 @@ export class AccountSortingService {
 function writtenLevel(
   paths: Pick<PathsDeclaration, 'grant'> | null | undefined,
   drafted: string | null,
-): string | null {
+): string {
   const grant = paths?.grant ?? [];
-  if (grant.length > 1) return drafted;
-  return grant[0] ?? null;
+  const level = grant.length > 1 ? drafted : (grant[0] ?? null);
+  // draftLevelIssue refused the draft before: a label always gets its type.
+  if (level === null) throw new Error('a label is saved without its type');
+  return level;
 }
 
 function labelNames(sorting: AccountSorting): Map<string, string> {

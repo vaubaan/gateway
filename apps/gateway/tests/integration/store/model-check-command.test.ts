@@ -18,25 +18,12 @@ import {
   EXIT_OK,
   runModelCheckCli,
 } from '../../../src/server/model-check/cli';
-import type { ServiceTree } from '../../../src/server/resource-tree/plan';
 import { ManualClock } from '../../../src/server/store/clock';
 import { openDb } from '../../../src/server/store/db';
 import { loadMigrations, runMigrations } from '../../../src/server/store/migrate';
 
 const AT = '2026-12-01T08:00:00.000Z';
 const NOW = new Date('2026-12-17T12:00:00.000Z');
-
-const tree = (grant: string[]): ServiceTree => ({
-  grant,
-  levelsOf: new Map(),
-  carries: new Map(),
-  singleResource: false,
-});
-/** A two-level plugin, a one-level one; `zebra-private` is carried by no tree. */
-const TREES = new Map([
-  ['quokka-mail', tree(['domain', 'list'])],
-  ['quokka-tasks', tree(['project'])],
-]);
 
 /** Every value the seed writes that the report must never show. */
 const PRIVATE = [
@@ -150,6 +137,10 @@ function writeStore(path: string, upTo?: number): void {
     label('l-typed', 'a-mail', 'Typed already', 'domain');
     label('l-board', 'a-tasks', 'Sprint board', null);
     label('l-orphan', 'a-priv', 'Orphan label', null);
+    run(
+      "INSERT INTO labels (id, account_id, name, builtin, created_at) VALUES ('l-open', 'a-mail', '*open', 'open', ?)",
+      AT,
+    );
     let position = 0;
     const rule = (id: string, labelId: string | null, conditions: [string, string][]) => {
       run(
@@ -170,7 +161,7 @@ function writeStore(path: string, upTo?: number): void {
         ),
       );
     };
-    // Catches domains only: typed. Catches anything: split in two. One rule placing nowhere.
+    // Two rules placing in a label, one placing nowhere.
     rule('r-news', 'l-news', [
       ['level', 'domain'],
       ['name', 'news.*'],
@@ -280,7 +271,7 @@ function check(path: string, uid: number | null = 1000) {
   const code = runModelCheckCli(
     ['--db', path],
     { stdout: (t) => out.push(t), stderr: (t) => err.push(t), uid },
-    { now: () => NOW, trees: TREES },
+    { now: () => NOW },
   );
   const report = out.join('');
   /** The count on the line whose label is exactly `label`. */
@@ -342,10 +333,11 @@ describe('the model check', () => {
           'one-call approvals, holder of another form',
           'owner labels',
           'owner labels without a type',
-          'labels without a type, typed at the next start',
-          'labels without a type, split at the next start',
-          'labels without a type, on a plugin this release does not carry',
-          'built-in labels root (stored as account)',
+          'migration 0073 would stop: labels without a type',
+          'migration 0073 would stop: "open" labels',
+          'Unsorted labels, one per account and type',
+          'built-in labels root (stored as account, before 0073)',
+          'built-in labels root',
           'rules that place in no label',
           'rules in no label on an account with no resource and no label',
           'live resources without a type',
@@ -384,10 +376,11 @@ describe('the model check', () => {
       'one-call approvals, holder of another form': '0',
       'owner labels': '5',
       'owner labels without a type': '4',
-      'labels without a type, typed at the next start': '2',
-      'labels without a type, split at the next start': '1',
-      'labels without a type, on a plugin this release does not carry': '1',
-      'built-in labels root (stored as account)': '1',
+      'migration 0073 would stop: labels without a type': '5',
+      'migration 0073 would stop: "open" labels': '1',
+      'Unsorted labels, one per account and type': '1',
+      'built-in labels root (stored as account, before 0073)': '1',
+      'built-in labels root': '0',
       'rules that place in no label': '2',
       'rules in no label on an account with no resource and no label': '1',
       'live resources without a type': '1',
@@ -441,7 +434,7 @@ describe('the model check', () => {
       schema: value('highest schema migration applied'),
       runs: value('labels move runs recorded'),
       typeless: value('owner labels without a type'),
-      split: value('labels without a type, split at the next start'),
+      stop: value('migration 0073 would stop: labels without a type'),
       holder: value('one-call approvals, holder none'),
       tokens: value('active named tokens'),
       unowned: value('accounts unowned'),
@@ -450,7 +443,7 @@ describe('the model check', () => {
       schema: '10',
       runs: 'absent',
       typeless: 'absent',
-      split: 'absent',
+      stop: 'absent',
       holder: 'absent',
       tokens: '0',
       unowned: 'absent',

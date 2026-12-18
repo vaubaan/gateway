@@ -39,7 +39,7 @@ export function createResourceTreeRepo(ctx: RepoContext): ResourceTreeRepo {
         'INSERT OR IGNORE INTO mission_labels (mission_id, account_id, label_id) VALUES (?, ?, ?)',
       );
       const openBecomesRoot = db.prepare<[string]>(
-        "UPDATE labels SET name = '*root', builtin = 'account', level = 'root' WHERE id = ?",
+        "UPDATE labels SET name = '*root', builtin = 'root', level = 'root' WHERE id = ?",
       );
       const repointRequests = db.prepare<[string, string]>(
         'UPDATE requests SET label_id = ? WHERE label_id = ?',
@@ -83,8 +83,6 @@ export function createResourceTreeRepo(ctx: RepoContext): ResourceTreeRepo {
             deleteLabel.run(openId);
           }
         }
-        // "open" is gone: its unticks mean nothing any more.
-        db.prepare('DELETE FROM mission_open_left_out').run();
         for (const missionId of touched) {
           versions.recordSync(missionId, { cause: 'edit', author: { kind: 'gateway' } }, now);
         }
@@ -107,7 +105,7 @@ export function readTreeSnapshot(db: StoreDb): TreeSnapshot {
           id: string;
           account_id: string;
           name: string;
-          builtin: 'account' | 'open' | null;
+          builtin: 'root' | 'open' | 'unsorted' | null;
           level: string | null;
         }
       >('SELECT id, account_id, name, builtin, level FROM labels ORDER BY created_at, id')

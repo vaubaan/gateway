@@ -40,7 +40,12 @@ type Line = [risk: string, gate: 'auto' | 'approval', quota: number];
 function writeOldStore(path: string): void {
   const db = openDb({ path });
   try {
-    runMigrations(db, loadMigrations(), new ManualClock());
+    // The schema the move runs on: it refuses a store past 0073.
+    runMigrations(
+      db,
+      loadMigrations().filter((m) => m.version < 73),
+      new ManualClock(),
+    );
     const run = (sql: string, ...params: Value[]) => db.prepare(sql).run(...params);
     run(
       `INSERT INTO users (id, identity_key, subject, email, status, created_at)

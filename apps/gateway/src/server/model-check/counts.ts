@@ -8,10 +8,7 @@
  * A store at any release answers: a count whose table or column the store does not have (too
  * old, or already dropped) is `absent`, never an error.
  */
-import { planLabelTypes } from '../accounts/label-types';
-import type { SortingLabelRecord, SortingRuleRecord } from '../store/repositories/account-sorting';
 import type { StoreDb } from '../store/db';
-import type { ServiceTree } from '../resource-tree/plan';
 
 /** A count, or `absent` when the store lacks a table or column it reads. */
 export type Count = number | 'absent';
@@ -414,130 +411,43 @@ function p761Lines(r: Reader): CountLine[] {
   ];
 }
 
-interface LabelRow {
-  id: string;
-  account_id: string;
-  name: string;
-  level: string | null;
-  service: string;
-}
-interface RuleRow {
-  id: string;
-  account_id: string;
-  position: number;
-  label_id: string | null;
-  operator: 'and' | 'or';
-  future: 'auto' | 'never' | 'approval';
-}
-interface ConditionRow {
-  rule_id: string;
-  field: string;
-  glob: string;
-  negated: number;
-}
-interface ResourceRow {
-  account_id: string;
-  ref: string;
-  display_name: string;
-  level: string | null;
-}
-
 /**
- * The owner's labels without a resource type, by what the start of this release does with them
- * (`planLabelTypes`, on this release's plugin trees): typed (on a one-level plugin, only written
- * down), split in two, or waiting for a plugin this release does not carry. Revoked accounts
- * count too: the release that requires a type stops on any label without one.
+ * What migration 0073 stops on, and what it creates: it requires every label's type and no
+ * "open" row (both written by the start of the release before), then adds one Unsorted label
+ * per account and resource type. A store past 0073 reads 0 on the first two lines.
  */
-function untypedLabelLines(r: Reader, trees: ReadonlyMap<string, ServiceTree>): CountLine[] {
-  const labels = [
-    'typed at the next start',
-    'split at the next start',
-    'on a plugin this release does not carry',
+function migration0073Lines(r: Reader): CountLine[] {
+  return [
+    line(
+      'migration 0073 would stop: labels without a type',
+      r.count(
+        [['labels', 'level']],
+        `SELECT COUNT(*) AS n FROM labels
+         WHERE level IS NULL AND (builtin IS NULL OR builtin <> 'open')`,
+      ),
+    ),
+    line(
+      'migration 0073 would stop: "open" labels',
+      r.count(['labels'], "SELECT COUNT(*) AS n FROM labels WHERE builtin = 'open'"),
+    ),
+    line(
+      'Unsorted labels, one per account and type',
+      r.count(
+        [
+          ['labels', 'level'],
+          ['account_resources', 'level'],
+        ],
+        `SELECT COUNT(*) AS n FROM (
+           SELECT account_id, level FROM labels WHERE builtin IS NULL AND level IS NOT NULL
+           UNION
+           SELECT account_id, level FROM account_resources WHERE level IS NOT NULL
+         ) WHERE level <> 'root'`,
+      ),
+    ),
   ];
-  const need: Need = [
-    ['labels', 'level'],
-    ['account_resources', 'level'],
-    'label_rules',
-    'label_rule_conditions',
-  ];
-  if (!r.has(need)) return labels.map((l) => line(`labels without a type, ${l}`, 'absent'));
-  const untyped = r.rows<LabelRow>(
-    `SELECT l.id, l.account_id, l.name, l.level, a.service FROM labels l
-     JOIN accounts a ON a.id = l.account_id
-     WHERE l.builtin IS NULL`,
-  );
-  const byAccount = new Map<string, LabelRow[]>();
-  for (const label of untyped) {
-    byAccount.set(label.account_id, [...(byAccount.get(label.account_id) ?? []), label]);
-  }
-  const conditions = new Map<string, ConditionRow[]>();
-  for (const c of r.rows<ConditionRow>(
-    'SELECT rule_id, field, glob, negated FROM label_rule_conditions ORDER BY rule_id, position',
-  )) {
-    conditions.set(c.rule_id, [...(conditions.get(c.rule_id) ?? []), c]);
-  }
-  let typed = 0;
-  let split = 0;
-  let unknown = 0;
-  for (const [accountId, accountLabels] of byAccount) {
-    const service = accountLabels[0]?.service ?? '';
-    const tree = trees.get(service);
-    const grant = tree?.grant ?? [];
-    if (tree === undefined) {
-      unknown += accountLabels.filter((l) => l.level === null).length;
-      continue;
-    }
-    if (grant.length < 2) {
-      typed += accountLabels.filter((l) => l.level === null).length;
-      continue;
-    }
-    const sortingLabels: SortingLabelRecord[] = accountLabels.map((l) => ({
-      id: l.id,
-      accountId,
-      name: l.name,
-      builtin: null,
-      level: l.level,
-    }));
-    const rules: SortingRuleRecord[] = r
-      .rows<RuleRow>(
-        'SELECT id, account_id, position, label_id, operator, future FROM label_rules WHERE account_id = ? ORDER BY position',
-        accountId,
-      )
-      .map((rule) => ({
-        id: rule.id,
-        position: rule.position,
-        labelId: rule.label_id,
-        operator: rule.operator,
-        future: rule.future,
-        conditions: (conditions.get(rule.id) ?? []).map((c) => ({
-          field: c.field,
-          glob: c.glob,
-          negated: c.negated === 1,
-        })),
-      }));
-    const live = r
-      .rows<ResourceRow>(
-        'SELECT account_id, ref, display_name, level FROM account_resources WHERE account_id = ? AND stale_since IS NULL',
-        accountId,
-      )
-      .map((res) => ({ ref: res.ref, displayName: res.display_name, level: res.level }));
-    const plan = planLabelTypes({
-      accountId,
-      grant,
-      wordOf: (level) => level,
-      sorting: { labels: sortingLabels, rules },
-      live,
-    });
-    typed += plan?.typed.length ?? 0;
-    split += plan?.split.length ?? 0;
-  }
-  return [typed, split, unknown].map((n, i) =>
-    line(`labels without a type, ${labels[i] ?? ''}`, n),
-  );
 }
 
-/** Lot 5: Unsorted, one type per label, the built-in labels and the held resources. */
-function labelLines(r: Reader, trees: ReadonlyMap<string, ServiceTree>): CountLine[] {
+function labelLines(r: Reader): CountLine[] {
   const builtin = (b: string, word: string) =>
     line(
       `built-in labels ${word}`,
@@ -564,8 +474,9 @@ function labelLines(r: Reader, trees: ReadonlyMap<string, ServiceTree>): CountLi
         'SELECT COUNT(*) AS n FROM labels WHERE builtin IS NULL AND level IS NULL',
       ),
     ),
-    ...untypedLabelLines(r, trees),
-    builtin('account', 'root (stored as account)'),
+    ...migration0073Lines(r),
+    builtin('account', 'root (stored as account, before 0073)'),
+    builtin('root', 'root'),
     builtin('open', 'open'),
     line('rules', r.count(['label_rules'], 'SELECT COUNT(*) AS n FROM label_rules')),
     line(
@@ -655,10 +566,7 @@ function serviceLabelLines(r: Reader): CountLine[] {
   return [kind('service'), kind('user')];
 }
 
-export function countModel(
-  db: StoreDb,
-  input: { readonly now: Date; readonly trees: ReadonlyMap<string, ServiceTree> },
-): CountSection[] {
+export function countModel(db: StoreDb, input: { readonly now: Date }): CountSection[] {
   const r = new Reader(db);
   const now = input.now.toISOString();
   return [
@@ -667,7 +575,7 @@ export function countModel(
     { title: 'Lot 2 — who holds the accounts (D10)', lines: peopleLines(r) },
     { title: 'Lot 3 — members, tokens, one-call approvals', lines: accessLines(r, now) },
     { title: 'P761 — lit bells, members, missions stopped by their creator', lines: p761Lines(r) },
-    { title: 'Lot 5 — labels, types, Unsorted', lines: labelLines(r, input.trees) },
+    { title: 'Lot 5 — labels, types, Unsorted', lines: labelLines(r) },
     { title: 'Lot 6 — missions that expire, requests (D3)', lines: requestLines(r, now) },
     { title: 'Lot 7 — service labels', lines: serviceLabelLines(r) },
   ];

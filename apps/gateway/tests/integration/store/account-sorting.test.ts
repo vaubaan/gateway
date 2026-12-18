@@ -55,6 +55,7 @@ describe("store: an account's labels, rules and rights", () => {
 
   it('writes labels in order, rules first match wins, and each label its rights', () => {
     const ids = sortAccount(store, accountId, {
+      level: 'branch',
       labels: {
         prod: {
           when: ['name main', 'name release/*'],
@@ -85,8 +86,8 @@ describe("store: an account's labels, rules and rights", () => {
   });
 
   it('keeps the id of a label kept by name, and deletes a label left out', () => {
-    const first = sortAccount(store, accountId, { labels: { prod: {}, dev: {} } });
-    const second = sortAccount(store, accountId, { labels: { prod: {} } });
+    const first = sortAccount(store, accountId, { level: 'branch', labels: { prod: {}, dev: {} } });
+    const second = sortAccount(store, accountId, { level: 'branch', labels: { prod: {} } });
     expect(second.prod).toBe(first.prod);
     expect(second.dev).toBeUndefined();
     expect(second['*root']).toBe(first['*root']);
@@ -94,10 +95,11 @@ describe("store: an account's labels, rules and rights", () => {
 
   it('renames a label given with its id in place: same id, its rules and rights follow the new name', () => {
     const first = sortAccount(store, accountId, {
+      level: 'branch',
       labels: { prod: { when: ['name main'], rights: { 'github.contents.W': 'approval' } } },
     });
     const sorting = store.accountSorting.replaceSorting(accountId, {
-      labels: [{ id: first.prod, name: 'production' }],
+      labels: [{ id: first.prod, name: 'production', level: 'branch' }],
       rules: [{ label: 'production', operator: 'or', conditions: [conditionOf('name main')] }],
       rights: [
         {
@@ -119,11 +121,11 @@ describe("store: an account's labels, rules and rights", () => {
   });
 
   it('lets two labels swap names, each keeping its id', () => {
-    const first = sortAccount(store, accountId, { labels: { prod: {}, dev: {} } });
+    const first = sortAccount(store, accountId, { level: 'branch', labels: { prod: {}, dev: {} } });
     const sorting = store.accountSorting.replaceSorting(accountId, {
       labels: [
-        { id: first.prod, name: 'dev' },
-        { id: first.dev, name: 'prod' },
+        { id: first.prod, name: 'dev', level: 'branch' },
+        { id: first.dev, name: 'prod', level: 'branch' },
       ],
       rules: [],
       rights: [],
@@ -133,7 +135,10 @@ describe("store: an account's labels, rules and rights", () => {
   });
 
   it('refuses a label id of another account, an unknown one, a built-in one, or one given twice: nothing written', async () => {
-    const mine = sortAccount(store, accountId, { labels: { prod: { when: ['name main'] } } });
+    const mine = sortAccount(store, accountId, {
+      level: 'branch',
+      labels: { prod: { when: ['name main'] } },
+    });
     const otherAccount = (
       await store.accounts.create({
         service: 'github',
@@ -148,10 +153,14 @@ describe("store: an account's labels, rules and rights", () => {
         credential: null,
       })
     ).id;
-    const theirs = sortAccount(store, otherAccount, { labels: { secret: {} } });
+    const theirs = sortAccount(store, otherAccount, { level: 'branch', labels: { secret: {} } });
     const before = store.accountSorting.sortingOf(accountId);
     const write = (labels: { id?: string; name: string }[]) => () =>
-      store.accountSorting.replaceSorting(accountId, { labels, rules: [], rights: [] });
+      store.accountSorting.replaceSorting(accountId, {
+        labels: labels.map((label) => ({ ...label, level: 'branch' })),
+        rules: [],
+        rights: [],
+      });
     expect(write([{ id: theirs.secret, name: 'secret' }])).toThrow(LabelWriteError);
     expect(write([{ id: 'no-such-label', name: 'ghost' }])).toThrow(LabelWriteError);
     expect(write([{ id: mine['*root'], name: 'account-renamed' }])).toThrow(LabelWriteError);
@@ -170,15 +179,18 @@ describe("store: an account's labels, rules and rights", () => {
   });
 
   it('refuses a write computed on a revision saved over since: "preview again", nothing written', () => {
-    sortAccount(store, accountId, { labels: { prod: { when: ['name main'] } } });
+    sortAccount(store, accountId, { level: 'branch', labels: { prod: { when: ['name main'] } } });
     const previewed = store.accountSorting.revisionOf(accountId);
     // Another owner saves in between.
-    sortAccount(store, accountId, { labels: { prod: { when: ['name main', 'name release/*'] } } });
+    sortAccount(store, accountId, {
+      level: 'branch',
+      labels: { prod: { when: ['name main', 'name release/*'] } },
+    });
     const between = store.accountSorting.sortingOf(accountId);
     expect(store.accountSorting.revisionOf(accountId)).not.toBe(previewed);
     expect(() =>
       store.accountSorting.replaceSorting(accountId, {
-        labels: [{ name: 'prod' }],
+        labels: [{ name: 'prod', level: 'branch' }],
         rules: [],
         rights: [],
         revision: previewed,
@@ -187,7 +199,7 @@ describe("store: an account's labels, rules and rights", () => {
     expect(store.accountSorting.sortingOf(accountId)).toEqual(between);
     // On the current revision, the same write goes through.
     store.accountSorting.replaceSorting(accountId, {
-      labels: [{ name: 'prod' }],
+      labels: [{ name: 'prod', level: 'branch' }],
       rules: [],
       rights: [],
       revision: store.accountSorting.revisionOf(accountId),
@@ -221,20 +233,22 @@ describe("store: an account's labels, rules and rights", () => {
         ],
       }),
     ).toThrow(LabelWriteError);
-    expect(() => sortAccount(store, accountId, { labels: { '*mine': {} } })).toThrow(
-      LabelWriteError,
-    );
+    expect(() =>
+      sortAccount(store, accountId, { level: 'branch', labels: { '*mine': {} } }),
+    ).toThrow(LabelWriteError);
     // Nothing of a refused write stays.
     expect(store.accountSorting.sortingOf(accountId).labels).toHaveLength(1);
   });
 
   it('refuses a right on a risk the catalog does not know, inside the transaction: nothing written', () => {
     const before = sortAccount(store, accountId, {
+      level: 'branch',
       labels: { prod: { when: ['name main'], rights: { 'github.contents.W': 'approval' } } },
     });
     const sorting = store.accountSorting.sortingOf(accountId);
     expect(() =>
       sortAccount(store, accountId, {
+        level: 'branch',
         labels: {
           prod: { when: ['name main'], rights: { 'github.contents.W': 'auto' } },
           dev: { when: ['name *'], rights: { 'github.no-such-risk': 'auto' } },
@@ -250,6 +264,7 @@ describe("store: an account's labels, rules and rights", () => {
     const sorting = store.accountSorting.sortingOf(accountId);
     expect(() =>
       sortAccount(store, accountId, {
+        level: 'branch',
         labels: {},
         // 31 a minute, over the ceiling of 30.
         account: { 'github.actions.X': { rateLimit: 31, rateWindowSeconds: 60 } },
@@ -257,6 +272,7 @@ describe("store: an account's labels, rules and rights", () => {
     ).toThrow(InvariantError);
     expect(() =>
       sortAccount(store, accountId, {
+        level: 'branch',
         labels: {},
         // 1 a second is 60 a minute: over it too, whatever the window.
         account: { 'github.actions.X': { rateLimit: 1, rateWindowSeconds: 1 } },
@@ -265,6 +281,7 @@ describe("store: an account's labels, rules and rights", () => {
     expect(store.accountSorting.sortingOf(accountId)).toEqual(sorting);
 
     sortAccount(store, accountId, {
+      level: 'branch',
       labels: {},
       account: { 'github.actions.X': { rateLimit: 30, rateWindowSeconds: 60 } },
     });

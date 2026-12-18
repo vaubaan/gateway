@@ -51,16 +51,16 @@ it holds no data of the gateway's users.
 - **Any release answers.** Each count names the tables and columns it reads; one the store lacks
   (too old, or dropped by a lot) prints `absent`. The first line is the highest schema migration
   the store recorded, so a reader knows which absences to expect.
-- **Labels without a type are split as the start would split them**: `planLabelTypes` on this
-  release's plugin trees (`release-trees.json`). "typed at the next start" includes the labels of a
-  one-level plugin, whose type the start only writes down; "on a plugin this release does not
-  carry" are private or pinned plugins, and must be 0 before the release that requires a type
-  (lot 5), revoked accounts included.
+- **What migration 0073 stops on**: "migration 0073 would stop: labels without a type" and
+  "…: "open" labels" count, revoked accounts included, what the start of v2.0.0-alpha.52 (R1)
+  writes away; both must read 0 on R1 before the release carrying 0073 is deployed. "Unsorted
+  labels, one per account and type" is what 0073 creates (after it, what exists).
 - **"rules in no label on an account with no resource and no label"**: rules "into no label" whose
-  account has no owner's label and no resource with a level, so no type the next release's
-  migration could point them at; it stops on them rather than drop one. Read it after a start of
-  this release, which writes the level of a one-level plugin's resources: 0 before the next
-  release, else a user gives the account a label or a refresh lists its resources first.
+  account has no user label and no resource with a level, so no type migration 0074 could point
+  them at; it stops on them (guard `rule_in_no_label_on_an_account_with_no_resource_and_no_label`)
+  rather than drop one. Read it after a start of v2.0.0-alpha.52, which writes the level of a
+  one-level plugin's resources: 0 before the next release, else a user gives the account a label
+  or a refresh lists its resources first.
 
 - **P761 counts are measured against today's holders**: owner, members of the owner group, and
   whoever an active share reaches, active users of accounts not revoked (`HOLDERS` in `counts.ts`,

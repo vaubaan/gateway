@@ -1,8 +1,8 @@
 /**
  * Every mission key made before the lots towards the ideal model answers after them (P679;
  * pattern `tests/support/store/key-before-after.ts`). The store is written at migration 0068;
- * today's code starts on it (every later migration runs, none yet on main when this was
- * written), and each key of each sort reads the staging space as it did. A lot that adds a
+ * as every gateway, it starts once on R1, whose start types its labels (`startedOnceOnR1`);
+ * today's code starts on it (every later migration runs), and each key of each sort reads the staging space as it did. A lot that adds a
  * migration keeps this test green: it is the proof that no key handed to an agent breaks.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -19,6 +19,7 @@ import {
   EVERY_KEY_PASSES,
   keySecrets,
   readWith,
+  startedOnceOnR1,
   writeStoreWithEveryKey,
   type EveryKey,
 } from '../../support/store/key-before-after';
@@ -38,6 +39,7 @@ describe('a key of each sort, made before the lots, after them', () => {
     path = join(dir, 'gateway.sqlite');
     seeded = await writeStoreWithEveryKey(path);
     secrets = keySecrets(path);
+    startedOnceOnR1(path);
     root = await bootOn(path);
   }, 60_000);
 

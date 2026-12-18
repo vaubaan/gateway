@@ -154,7 +154,7 @@ acceptance:
 
 status: implemented
 requires: label, rule, resource, level
-anchors: apps/gateway/src/lib/labels/sorting.ts, apps/gateway/src/server/accounts/sorting-declared.ts, apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/src/server/accounts/sorting-handlers.ts, apps/gateway/src/server/accounts/label-placement.ts, apps/gateway/src/server/execution/label-holdings.ts, apps/gateway/src/server/accounts/label-types.ts, apps/gateway/src/server/accounts/label-types-at-start.ts, apps/gateway/src/server/store/repositories/label-types.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-model.ts, packages/plugin-sdk/src/rule-declaration.ts, apps/gateway/tests/integration/accounts/one-type-per-label.test.ts, apps/gateway/src/server/accounts/label-types.test.ts, apps/gateway/src/lib/labels/sorting.test.ts
+anchors: apps/gateway/src/lib/labels/sorting.ts, apps/gateway/src/server/accounts/sorting-declared.ts, apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/src/server/accounts/sorting-handlers.ts, apps/gateway/src/server/accounts/label-placement.ts, apps/gateway/src/server/execution/label-holdings.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-model.ts, packages/plugin-sdk/src/rule-declaration.ts, apps/gateway/tests/integration/accounts/one-type-per-label.test.ts, apps/gateway/src/lib/labels/sorting.test.ts
 spec: ../spec/gateway-risk-model.md
 
 ### Test a field of a resource's parent in a rule

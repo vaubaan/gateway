@@ -74,24 +74,30 @@ export function fieldsOfResource(
  * The rules of an account as the sorting function reads them, each with its label's resource
  * type on an account with two: a rule catches only resources of that type.
  */
-export function rulesOf(sorting: AccountSorting): SortingRule[] {
+export function rulesOf(sorting: AccountSorting, sources: GrantSource): SortingRule[] {
   return withLabelLevels(
     sorting.rules.map((rule) => ({
       labelId: rule.labelId,
       operator: rule.operator,
       conditions: rule.conditions,
     })),
-    labelLevelsOf(sorting),
+    labelLevelsOf(sorting, sources),
   );
 }
 
+/** Where a plugin says which levels a mission ticks: its `paths`, or none. */
+export type GrantSource = Partial<Pick<PathsDeclaration, 'grant'>> | null | undefined;
+
 /**
- * The resource type each owner's label of the sorting holds, by id; `null`: none written yet,
- * or the built-in label root, which no rule fills.
+ * The resource type each owner's label of the sorting holds, by id, on an account whose plugin
+ * grants two types: there a rule catches only resources of its label's type. `null` on a plugin
+ * granting one type, where every resource is of it, and for the built-in label root.
  */
 export function labelLevelsOf(
   sorting: Pick<AccountSorting, 'labels'>,
+  sources: GrantSource,
 ): (id: string) => string | null {
+  if ((sources?.grant?.length ?? 0) < 2) return () => null;
   const levels = new Map(
     sorting.labels.map((label) => [label.id, label.builtin === null ? label.level : null]),
   );
@@ -111,7 +117,7 @@ export function resourcesByLabel(
   discovered: readonly AccountResourceRecord[],
   isSelf: (r: AccountResourceRecord) => boolean,
 ): Map<string, AccountResourceRecord[]> {
-  const rules = rulesOf(sorting);
+  const rules = rulesOf(sorting, sources);
   const held = new Set(sorting.holds.map((h) => h.resourceId));
   const unsortedOf = unsortedLabelsOf(sorting);
   const byLabel = new Map<string, AccountResourceRecord[]>();

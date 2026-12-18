@@ -35,8 +35,8 @@ export interface TreeLabel {
   readonly id: string;
   readonly accountId: string;
   readonly name: string;
-  /** The stored `labels.builtin`: 'account' is root (migration 0067), 'open' is folded here. */
-  readonly builtin: 'account' | 'open' | null;
+  /** The stored `labels.builtin`: 'root'; 'open', folded here, is gone since migration 0073. */
+  readonly builtin: 'root' | 'open' | 'unsorted' | null;
   readonly level: string | null;
 }
 
@@ -225,7 +225,7 @@ function planAccount(
 ): AccountTreePlan {
   const labels = snapshot.labels.filter((l) => l.accountId === account.id);
   const open = labels.find((l) => l.builtin === 'open');
-  const rootRow = labels.find((l) => l.builtin === 'account');
+  const rootRow = labels.find((l) => l.builtin === 'root');
   const root = rootRow ?? open;
   const nameOf = new Map(labels.map((l) => [l.id, l.builtin === null ? l.name : 'root']));
   // The rights as they stand, label by label, the plan's changes written in as it goes.

@@ -39,7 +39,7 @@ function snapshot(over: Partial<TreeSnapshot> = {}): TreeSnapshot {
   return {
     accounts: [{ id: 'acc', service: 'github' }],
     labels: [
-      { id: 'root', accountId: 'acc', name: '*root', builtin: 'account', level: null },
+      { id: 'root', accountId: 'acc', name: '*root', builtin: 'root', level: null },
       { id: 'open', accountId: 'acc', name: '*open', builtin: 'open', level: null },
       { id: 'main', accountId: 'acc', name: 'main', builtin: null, level: null },
     ],

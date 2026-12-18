@@ -1,12 +1,11 @@
 /**
  * The labels migration run by the server's start (`VAUBAAN_MIGRATE_LABELS=run`, handbook
- * labels-migration, "Procedure"): on the store an alpha.47 gateway leaves, the start runs the
- * schema migrations then the command's own run, before anything is served, so the first call
- * of every key is answered. Once only; a stop fails the start with nothing written; unset,
- * nothing runs; and the commands that open the store in the same container (backup, reseal,
- * migrate-labels itself) or a root built elsewhere never run it, the variable set.
+ * labels-migration, "Procedure"), on the store an alpha.47 gateway leaves, with this image: its
+ * schema migrations take the store past 0073, which the move cannot run on, so the start fails
+ * naming the release to deploy first (R1), nothing written. Unset, nothing runs. The move
+ * itself is tested by the code of that release.
  */
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -14,25 +13,20 @@ import { githubPlugin } from '@vaubaan/plugin-github';
 import { createRegistry } from '@vaubaan/plugin-sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { runBackupCli } from '../../../src/server/backup/cli';
 import {
   bootOrExit,
   EXIT_BOOT_ERROR,
   startInstance,
   type BootDeps,
 } from '../../../src/server/compose/boot';
-import { migrateLabelsAtStart } from '../../../src/server/compose/labels-at-start';
 import {
-  buildRoot,
   getRoot,
   resetRoot,
   rootStarted,
   type GatewayRoot,
 } from '../../../src/server/compose/root';
 import { loadInstanceConfig } from '../../../src/server/config';
-import { runMigrateLabelsCli } from '../../../src/server/migrate-labels/cli';
-import { planMigration } from '../../../src/server/migrate-labels/plan';
-import { runResealCli } from '../../../src/server/reseal/cli';
+import { RELEASE_BEFORE_TYPED_LABELS } from '../../../src/server/migrate-labels/cli';
 import { openReadonlyDb } from '../../../src/server/store/db';
 import { memoryStoreDeps } from '../../support/compose/testing';
 import { DEPOT, depotPlugin, TEST_PUBLIC_URL, type RpcBody } from '../../support/execution/testing';
@@ -42,8 +36,6 @@ import {
   GITHUB_TOKEN,
   REPOSITORY,
   SPACE,
-  tokenRows,
-  unchangedByNaming,
   writeAlpha47Store,
   type Seeded,
 } from './alpha-47-store';
@@ -140,71 +132,20 @@ describe('the labels migration run by the start', () => {
     );
   };
 
-  it('runs after the schema migrations and before the first request: every key is answered at once, its row unchanged but for its name', async () => {
-    const before = tokenRows(path);
-    expect(await start(RUN)).toBe('ready');
-    // Recorded by the time the start says ready, before any request reaches it.
-    expect(runs()).toBe(1);
-    // Every key row as it was but for its name, 0071's (compared before the calls, which
-    // stamp `last_used_at`).
-    expect(unchangedByNaming(tokenRows(path))).toEqual(unchangedByNaming(before));
-    const root = await getRoot();
-    for (const key of seeded.live) {
-      expect({ key: key.id, answered: await read(root, key.bearer) }).toEqual({
-        key: key.id,
-        answered: true,
-      });
-    }
-
-    // The command's pre-labels copy, and its report in the start log and beside the store.
-    expect(beside('pre-labels-')).toHaveLength(1);
-    const reports = beside('labels-migration-');
-    expect(reports).toHaveLength(1);
-    const report = readFileSync(join(dir, reports[0] as string), 'utf8');
-    expect(report).toContain('Labels migration');
-    expect(report).toContain('Written: ');
-    expect(
-      log.some((l) => l.includes('labels migration run at start') && l.includes('LEFT OPEN')),
-    ).toBe(true);
-  });
-
-  it('runs once: a later start with the variable still set leaves the store alone', async () => {
-    await start(RUN);
-    const model = labelsModel();
-    await resetRoot();
-    await start(RUN);
-    expect(runs()).toBe(1);
-    expect(labelsModel()).toEqual(model);
-    expect(beside('labels-migration-')).toHaveLength(1);
-    expect(beside('pre-labels-')).toHaveLength(1);
-    expect(log.some((l) => l.includes('labels migration already recorded'))).toBe(true);
-  });
-
-  it('when the check stops: the start fails, the store keeps no labels model, nothing is served', async () => {
-    const stopping: typeof planMigration = (snapshot, reversibilityOf) => {
-      const plan = planMigration(snapshot, reversibilityOf);
-      return {
-        ...plan,
-        problems: [...plan.problems, 'Develop the app / Depot main: a line stops'],
-      };
-    };
+  it('refuses on a store past migration 0073: the start fails naming the release to deploy first, nothing written, nothing served', async () => {
     const exits: number[] = [];
     const stderr: string[] = [];
-    await bootOrExit(
-      { ...rootDeps(RUN), atStoreOpen: (root) => migrateLabelsAtStart(root, { plan: stopping }) },
-      { stderr: (t) => stderr.push(t), exit: (code) => exits.push(code) },
-    );
+    await bootOrExit(rootDeps(RUN), {
+      stderr: (t) => stderr.push(t),
+      exit: (code) => exits.push(code),
+    });
     expect(exits).toEqual([EXIT_BOOT_ERROR]);
-    expect(stderr.join('')).toContain('labels migration at start STOPPED');
+    expect(stderr.join('')).toContain(`Deploy ${RELEASE_BEFORE_TYPED_LABELS} first`);
     expect(rootStarted()).toBe(false);
     expect(runs()).toBe(0);
     expect(labelsModel()).toEqual([[], [], [], []]);
+    expect(beside('labels-migration-')).toEqual([]);
     expect(beside('pre-labels-')).toEqual([]);
-    // The report names why, in the log and beside the store.
-    const reports = beside('labels-migration-');
-    expect(reports).toHaveLength(1);
-    expect(readFileSync(join(dir, reports[0] as string), 'utf8')).toContain('a line stops');
-    expect(log.some((l) => l.includes('STOPPED') && l.includes('a line stops'))).toBe(true);
   });
 
   it('with the variable unset, the start runs nothing', async () => {
@@ -215,26 +156,5 @@ describe('the labels migration run by the start', () => {
     // The window the variable closes: until the command runs, the calls are refused.
     const root = await getRoot();
     expect(await read(root, (seeded.live[0] as { bearer: string }).bearer)).toBe(false);
-  });
-
-  it('never runs from the commands that open the store, nor from a root built elsewhere, the variable set', async () => {
-    // The schema migrations first, as the release's start (without the variable) leaves it.
-    await start({});
-    await resetRoot();
-    const io = () => ({ stdout: () => undefined, stderr: () => undefined, uid: 1000 });
-
-    expect(await runBackupCli(['taken.sqlite'], io(), { loadConfig: loadConfig(RUN) })).toBe(0);
-    await runResealCli([], io(), { loadConfig: loadConfig(RUN) });
-    expect(
-      await runMigrateLabelsCli(['--dry-run', '--db', path], io(), { loadConfig: loadConfig(RUN) }),
-    ).toBe(0);
-    const root = await buildRoot(rootDeps(RUN));
-    await root.close();
-
-    expect(runs()).toBe(0);
-    expect(labelsModel()).toEqual([[], [], [], []]);
-    expect(beside('labels-migration-')).toEqual([]);
-    expect(existsSync(join(dir, 'pre-labels-'))).toBe(false);
-    expect(beside('pre-labels-')).toEqual([]);
   });
 });

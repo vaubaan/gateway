@@ -9,6 +9,17 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Changed
+
+- **What no rule places is in the Unsorted label of its type.** Each resource type of an account
+  has a built-in label, Unsorted, with no rights, picked by no mission; the sorting page says
+  Unsorted where it said "no label", type by type. A rule may send what it matches to Unsorted.
+- **Every label stores its type; upgrade through v2.0.0-alpha.52 first.** Migration 0073 rebuilds
+  `labels`: root is stored as `root`, "open" is gone, the type is required, one Unsorted label per
+  account and type. It stops, applying nothing, on a store whose labels the start of
+  v2.0.0-alpha.52 did not type; `migrate-labels` refuses a store past it. `model-check.mjs`
+  counts what 0073 would stop on (handbook gateway-release-and-migration).
+
 ## [2.0.0-alpha.52] - 2026-12-18
 
 ### Added

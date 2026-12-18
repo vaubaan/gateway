@@ -28,6 +28,7 @@ import { RestoreError, restoreStore } from '../../../src/server/restore/restore'
 import { openStore, SetCatalogIndex } from '../../../src/server/store';
 import { backupTo, openDb, openReadonlyDb } from '../../../src/server/store/db';
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
+import { loadMigrations } from '../../../src/server/store/migrate';
 
 const KEY = randomBytes(32).toString('base64');
 const OTHER_KEY = randomBytes(32).toString('base64');
@@ -219,7 +220,7 @@ describe('restore of a store copy', () => {
     older.close();
     const report = await restore({ sha256: sha256Of(backup), dryRun: true });
     expect(report.schemaVersion).toBe(15);
-    expect(report.shippedSchemaVersion).toBe(72);
+    expect(report.shippedSchemaVersion).toBe(loadMigrations().at(-1)?.version);
   });
 
   it('refuses a copy whose key version this instance does not hold, or whose key does not fit', async () => {

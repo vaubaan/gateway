@@ -15,7 +15,7 @@
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { labelsMigrationRecorded, runLabelsMigration } from '../migrate-labels/cli';
+import { labelsMigrationRecorded, runLabelsMigration, tooNewSentence } from '../migrate-labels/cli';
 import { MEMORY_PATH, openReadonlyDb } from '../store/db';
 import type { GatewayRoot } from './root';
 
@@ -56,6 +56,9 @@ export function migrateLabelsAtStart(
   }
   const now = (deps.now ?? (() => new Date()))();
   const run = runLabelsMigration(path, { dryRun: false, now, plan: deps.plan });
+  if (run.kind === 'too-new') {
+    throw new LabelsMigrationStopped(`labels migration at start: ${tooNewSentence(run.version)}`);
+  }
   if (run.kind === 'too-old') {
     // Not reached from the start: its schema migrations ran just before.
     throw new LabelsMigrationStopped(

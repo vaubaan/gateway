@@ -48,6 +48,9 @@ export function draftLevelIssue(
 ): string | null {
   const grant = paths?.grant ?? [];
   const words = grantLevelsOf(paths).map((level) => level.word);
+  if (grant.length === 0 && draft.labels.length > 0) {
+    return 'this service declares no type a label holds: its labels cannot be saved';
+  }
   for (const label of draft.labels) {
     const level = label.level ?? null;
     if (level === null) {

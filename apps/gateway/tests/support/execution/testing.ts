@@ -31,7 +31,7 @@ import { validEnv } from '../config/testing';
 import { serializeSecret } from '../../../src/server/accounts';
 import { conditionHolds } from '../../../src/lib/labels/sorting';
 import { fieldsOfResource } from '../../../src/server/accounts/label-placement';
-import { conditionOf, sortAccount, type LabelSpec } from '../store/labels';
+import { conditionOf, levelOfService, sortAccount, type LabelSpec } from '../store/labels';
 import type {
   AccountRecord,
   AccountResourceRecord,
@@ -572,6 +572,7 @@ export async function executionInstance(
         accountRights = key;
       }
       sortAccount(root.store, account.id, {
+        ...levelOfService(root.registry, account.service),
         labels,
         ...(accountRights !== undefined
           ? { account: JSON.parse(accountRights) as typeof rights }

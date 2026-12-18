@@ -9,6 +9,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { TYPED_LABELS_VERSION } from '../../../src/server/migrate-labels/cli';
 import { EXIT_OK, runMigrationDryRunCli } from '../../../src/server/migration-dry-run/cli';
 import { ManualClock } from '../../../src/server/store/clock';
 import { openDb } from '../../../src/server/store/db';
@@ -39,7 +40,12 @@ describe('migration 0069, rehearsed on a copy', () => {
     const code = runMigrationDryRunCli(
       ['--db', path],
       { stdout: (t) => (out += t), stderr: (t) => (err += t), uid: 1000 },
-      { now: () => new Date('2026-12-18T09:00:00.000Z') },
+      {
+        now: () => new Date('2026-12-18T09:00:00.000Z'),
+        // The release's migrations up to typed labels: past them, a store that never started on
+        // v2.0.0-alpha.52 stops by 0073's guards (handbook gateway-release-and-migration).
+        migrations: loadMigrations().filter((m) => m.version < TYPED_LABELS_VERSION),
+      },
     );
     expect(err).toBe('');
     expect(code).toBe(EXIT_OK);

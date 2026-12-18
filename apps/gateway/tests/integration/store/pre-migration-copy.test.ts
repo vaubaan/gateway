@@ -18,6 +18,7 @@ import { StubEncryptor, TEST_RISK_IDS } from '../../support/store/testing';
 it('an upgrade leaves a copy the former image opens as its own store', () => {
   const shipped = loadMigrations();
   const latest = Math.max(...shipped.map((m) => m.version));
+  const previous = Math.max(...shipped.map((m) => m.version).filter((v) => v < latest));
   // The former image: every shipped migration but the latest.
   const formerDir = mkdtempSync(join(tmpdir(), 'former-image-migrations-'));
   for (const file of readdirSync(DEFAULT_MIGRATIONS_DIR)) {
@@ -41,13 +42,13 @@ it('an upgrade leaves a copy the former image opens as its own store', () => {
   expect(store.schemaVersion).toBe(latest);
   void store.close();
 
-  expect(copy).toMatchObject({ from: latest - 1, to: latest });
+  expect(copy).toMatchObject({ from: previous, to: latest });
   // What the former image checks at boot: nothing it does not know, nothing changed.
   const copied = openReadonlyDb(copy!.path);
   try {
     expect(compareWithShipped(copied, loadMigrations(formerDir))).toMatchObject({
       hasMigrationsTable: true,
-      version: latest - 1,
+      version: previous,
       unknown: [],
       changed: [],
     });

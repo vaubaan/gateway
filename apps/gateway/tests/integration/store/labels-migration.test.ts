@@ -313,7 +313,7 @@ describe('migration 0048: labels replace environments', () => {
       ]),
       clock: new ManualClock(),
     });
-    expect(store.schemaVersion).toBe(72);
+    expect(store.schemaVersion).toBe(loadMigrations().at(-1)?.version);
     return store;
   }
   const labelsOf = (s: Store, accountId: string) =>

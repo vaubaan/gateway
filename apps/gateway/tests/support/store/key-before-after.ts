@@ -22,6 +22,7 @@
  *
  *   const seeded = await writeStoreWithEveryKey(path);
  *   const secrets = keySecrets(path);            // prefix, hash, status of every key
+ *   startedOnceOnR1(path);                       // what the R1 start writes, before 0073
  *   const root = await bootOn(path);             // today's code: every later migration runs
  *   expect(await answers(root, seeded)).toEqual(EVERY_KEY_PASSES);
  *   expect(keySecrets(path)).toEqual(secrets);   // the secret part is never touched
@@ -231,6 +232,23 @@ export function keySecrets(path: string): unknown[] {
     return db
       .prepare('SELECT id, prefix, hash, hash_alg, status FROM mission_tokens ORDER BY id')
       .all();
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * What the start of the release before the typed labels (R1, `RELEASE_BEFORE_TYPED_LABELS`)
+ * writes on this store, which every gateway runs once before migration 0073: root's type, and
+ * the type of the Depot's labels, its one level. The store held no "open" row to fold.
+ */
+export function startedOnceOnR1(path: string): void {
+  const db = openDb({ path });
+  try {
+    db.exec(`
+      UPDATE labels SET level = 'root' WHERE builtin = 'account';
+      UPDATE labels SET level = 'space' WHERE builtin IS NULL AND level IS NULL;
+    `);
   } finally {
     db.close();
   }

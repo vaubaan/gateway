@@ -580,7 +580,7 @@ const RULES: Readonly<Record<string, Rule>> = {
     prepare: async (rig) => {
       const account = await rig.connectByKey();
       const sorting = rig.root.store.accountSorting.replaceSorting(account.id, {
-        labels: [{ name: 'blue' }],
+        labels: [{ name: 'blue', level: 'thing' }],
         rules: [],
         rights: [],
       });

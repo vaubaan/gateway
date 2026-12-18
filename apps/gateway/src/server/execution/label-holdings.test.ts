@@ -37,9 +37,9 @@ function resource(
 const SORTING: AccountSorting = {
   unsorted: [],
   labels: [
-    { id: 'L-account', accountId: 'gh', name: '*root', builtin: 'root', level: null },
-    { id: 'L-prod', accountId: 'gh', name: 'prod', builtin: null, level: null },
-    { id: 'L-dev', accountId: 'gh', name: 'dev', builtin: null, level: null },
+    { id: 'L-account', accountId: 'gh', name: '*root', builtin: 'root', level: 'root' },
+    { id: 'L-prod', accountId: 'gh', name: 'prod', builtin: null, level: 'branch' },
+    { id: 'L-dev', accountId: 'gh', name: 'dev', builtin: null, level: 'branch' },
   ],
   rules: [
     {
@@ -173,7 +173,7 @@ describe('labelHoldingsOf', () => {
     };
     const holdings = labelHoldingsOf({
       accountId: 'gh',
-      sources: null,
+      sources: { ruleFields: [], grant: ['secret', 'variable'] },
       sorting: typed,
       picks: ['L-prod', 'L-dev'],
       discovered: [],

@@ -10,8 +10,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { ConfigError, loadProcessConfig, type LoadedConfig } from '../config';
-import type { ServiceTree } from '../resource-tree/plan';
-import { releaseTrees } from '../resource-tree/release-trees';
 import { backupTo, MEMORY_PATH, openReadonlyDb } from '../store/db.ts';
 import { countModel, formatCounts } from './counts';
 
@@ -49,8 +47,6 @@ export interface ModelCheckIo {
 export interface ModelCheckDeps {
   readonly loadConfig?: () => LoadedConfig;
   readonly now?: () => Date;
-  /** Tests: the trees in place of this release's (`release-trees.json`). */
-  readonly trees?: ReadonlyMap<string, ServiceTree>;
 }
 
 function parseArgs(argv: readonly string[]): { db: string | null } | string {
@@ -116,7 +112,7 @@ export function runModelCheckCli(
     const db = openReadonlyDb(copy);
     let report: string;
     try {
-      report = formatCounts(countModel(db, { now, trees: deps.trees ?? releaseTrees() }));
+      report = formatCounts(countModel(db, { now }));
     } finally {
       db.close();
     }

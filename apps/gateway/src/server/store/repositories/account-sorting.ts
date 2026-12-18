@@ -29,16 +29,9 @@ import { createHoldReads, type ResourceHoldRecord } from './resource-holds.ts';
 export const BUILTIN_LABELS = ['root'] as const;
 export type BuiltinLabel = (typeof BUILTIN_LABELS)[number];
 
-/**
- * The stored `labels.builtin` of each built-in label: root keeps the value 'account' until the
- * 6.0 migration rebuilds the table (migration 0067). "open" rows are folded into root at start
- * (`foldOpenIntoRoot`) and never read here.
- */
-export const STORED_BUILTIN: Readonly<Record<BuiltinLabel, string>> = { root: 'account' };
-
-/** The built-in label a stored `labels.builtin` value is. */
+/** The built-in label a stored `labels.builtin` value is (migration 0073: root is 'root'). */
 export function builtinOfStored(stored: string): BuiltinLabel {
-  const found = BUILTIN_LABELS.find((b) => STORED_BUILTIN[b] === stored);
+  const found = BUILTIN_LABELS.find((b) => b === stored);
   if (found === undefined) throw new Error(`labels.builtin: unexpected stored value '${stored}'`);
   return found;
 }
@@ -54,10 +47,9 @@ export interface SortingLabelRecord {
   readonly builtin: BuiltinLabel | null;
   /**
    * The level of the plugin's tree the label holds resources of: `root` for the built-in label,
-   * the grant's one level or one of its two for an owner's label. `null` only on a label saved
-   * before its type was written, until the next start writes it (`labelTypesAtStart`).
+   * the grant's one level or one of its two for an owner's label (required, migration 0073).
    */
-  readonly level: string | null;
+  readonly level: string;
 }
 
 export interface SortingRuleRecord {
@@ -115,8 +107,8 @@ export const BUILTIN_LABEL_NAMES: Readonly<Record<BuiltinLabel, string>> = {
 export interface SortingLabelInput {
   readonly id?: string;
   readonly name: string;
-  /** Its level, on a plugin whose grant holds two levels (`SortingLabelRecord.level`). */
-  readonly level?: string | null;
+  /** The resource type it holds (`SortingLabelRecord.level`): required since migration 0073. */
+  readonly level: string;
 }
 
 /** An account's labels, rules and rights as a user writes them, labels named. */
@@ -211,7 +203,7 @@ interface LabelRow {
   account_id: string;
   name: string;
   builtin: string | null;
-  level: string | null;
+  level: string;
 }
 
 interface RuleRow {
@@ -243,12 +235,11 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
   const holdReads = createHoldReads(db);
   const labelsStmt = db.prepare<[string], LabelRow>(
     `SELECT id, account_id, name, builtin, level FROM labels
-     WHERE account_id = ? AND (builtin IS NULL OR builtin NOT IN ('open', 'unsorted'))
-     ORDER BY created_at, id`,
+     WHERE account_id = ? AND (builtin IS NULL OR builtin = 'root') ORDER BY created_at, id`,
   );
   const unsortedStmt = db.prepare<[string], { id: string; account_id: string; level: string }>(
     `SELECT id, account_id, level FROM labels
-     WHERE account_id = ? AND builtin = 'unsorted' AND level IS NOT NULL ORDER BY level`,
+     WHERE account_id = ? AND builtin = 'unsorted' ORDER BY level`,
   );
   const rulesStmt = db.prepare<[string], RuleRow>(
     `SELECT id, position, label_id, operator, future FROM label_rules
@@ -344,12 +335,12 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
     [string],
     { id: string; name: string; builtin: string | null; level: string | null }
   >(
-    "SELECT id, name, builtin, level FROM labels WHERE account_id = ? AND (builtin IS NULL OR builtin <> 'open')",
+    "SELECT id, name, builtin, level FROM labels WHERE account_id = ? AND (builtin IS NULL OR builtin = 'root')",
   );
   const insertLabel = db.prepare<[string, string, string, string | null, string | null, string]>(
     'INSERT INTO labels (id, account_id, name, builtin, level, created_at) VALUES (?, ?, ?, ?, ?, ?)',
   );
-  const setLevel = db.prepare<[string | null, string]>('UPDATE labels SET level = ? WHERE id = ?');
+  const setLevel = db.prepare<[string, string]>('UPDATE labels SET level = ? WHERE id = ?');
   const deleteLabel = db.prepare<[string]>('DELETE FROM labels WHERE id = ?');
   const renameLabel = db.prepare<[string, string]>('UPDATE labels SET name = ? WHERE id = ?');
   const pickersOf = db.prepare<[string], { mission_id: string; name: string }>(
@@ -395,12 +386,12 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
   function ensureBuiltins(accountId: string): void {
     const present = new Set(labelIdsStmt.all(accountId).map((row) => row.builtin));
     for (const builtin of BUILTIN_LABELS) {
-      if (present.has(STORED_BUILTIN[builtin])) continue;
+      if (present.has(builtin)) continue;
       insertLabel.run(
         ctx.newId(),
         accountId,
         BUILTIN_LABEL_NAMES[builtin],
-        STORED_BUILTIN[builtin],
+        builtin,
         ROOT_LEVEL,
         nowIso(ctx),
       );
@@ -452,7 +443,7 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
           }
         }
         const resolved = input.labels.map((label) => {
-          const level = label.level ?? null;
+          const level = label.level;
           if (label.id !== undefined) return { name: label.name, id: label.id, level };
           const byName = [...userLabels.values()].find(
             (row) => row.name === label.name && !claimed.has(row.id),
@@ -485,7 +476,7 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
         for (const row of leaving) deleteLabel.run(row.id);
         // Renames in two passes, so two labels may swap names under UNIQUE (account, name).
         const renamed = resolved.filter(
-          (label): label is { name: string; id: string; level: string | null } =>
+          (label): label is { name: string; id: string; level: string } =>
             label.id !== null && userLabels.get(label.id)?.name !== label.name,
         );
         for (const label of renamed) renameLabel.run(`~renaming~${label.id}`, label.id);

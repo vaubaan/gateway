@@ -7,7 +7,7 @@
 import type { AdminAuditEntry } from '@vaubaan/gateway-core';
 import type { MissionPolicyEntry } from '@vaubaan/shared';
 
-import { sortAccount, type LabelSpec } from '../../support/store/labels';
+import { levelOfService, sortAccount, type LabelSpec } from '../../support/store/labels';
 
 import type { Actor } from '../../../src/server/accounts';
 import {
@@ -104,7 +104,10 @@ export async function authorityRig(options: ExecutionInstanceOptions = {}): Prom
       Object.keys(labels).length === 0
         ? { when: ['identifier app-staging', 'identifier scratch'], rights }
         : { rights };
-    sortAccount(root.store, instance.account.id, { labels });
+    sortAccount(root.store, instance.account.id, {
+      ...levelOfService(root.registry, instance.account.service),
+      labels,
+    });
     return name;
   };
 

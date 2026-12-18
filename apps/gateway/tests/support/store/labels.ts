@@ -50,10 +50,17 @@ export interface LabelSpec {
   /** What becomes of a resource the rule matches later; default `auto`. */
   readonly future?: RuleFuture;
   readonly rights?: Readonly<Record<string, RightSpec>>;
+  /** The resource type it holds; default the spec's `level`. */
+  readonly level?: string;
 }
 
 export interface AccountLabelsSpec {
   readonly labels?: Readonly<Record<string, LabelSpec>>;
+  /**
+   * The resource type the labels hold (`labels.level`, required since migration 0073). Default:
+   * the one type the account already names (`knownType`).
+   */
+  readonly level?: string;
   /** The rights of the built-in label root (the key kept short: `account`). */
   readonly account?: Readonly<Record<string, RightSpec>>;
   /** The owner confirming the deletion of labels missions pick (`SortingInput.confirmedBy`). */
@@ -85,13 +92,16 @@ function rightsOf(label: string, rights: Readonly<Record<string, RightSpec>> = {
 
 /** Writes the account's labels, rules and rights; returns each label's id by name. */
 export function sortAccount(
-  store: Pick<Store, 'accountSorting'>,
+  store: Pick<Store, 'accountSorting' | 'db'>,
   accountId: string,
   spec: AccountLabelsSpec,
 ): Record<string, string> {
   const labels = Object.entries(spec.labels ?? {});
+  let fallback: string | undefined;
+  const levelOf = (label: LabelSpec) =>
+    label.level ?? spec.level ?? (fallback ??= knownType(store, accountId));
   const input: SortingInput = {
-    labels: labels.map(([name]) => ({ name })),
+    labels: labels.map(([name, label]) => ({ name, level: levelOf(label) })),
     rules: labels.flatMap(([name, label]) =>
       label.when && label.when.length > 0
         ? [
@@ -162,7 +172,7 @@ export function rightsAtTrustLevels(
  * the account's labels; returns the draft account.
  */
 export function heldBy(
-  store: Pick<Store, 'accountSorting'>,
+  store: Pick<Store, 'accountSorting' | 'db'>,
   accountId: string,
   refs: readonly string[] | 'all',
   rights: Readonly<Record<string, RightSpec>>,
@@ -185,10 +195,45 @@ export function heldBy(
  * record without naming a label are judged on it alone.
  */
 export function onlyLabel(
-  store: Pick<Store, 'accountSorting'>,
+  store: Pick<Store, 'accountSorting' | 'db'>,
   accountId: string,
   rights: Readonly<Record<string, RightSpec>>,
 ): string {
   sortAccount(store, accountId, { labels: { work: { when: ['name *'], rights } } });
   return 'work';
+}
+
+/**
+ * The type a fixture's labels hold when the test names none: the one type the account's labels,
+ * resources or Unsorted labels name, else `item`. On a plugin granting one type the rules do not
+ * read it (`labelLevelsOf`); a test on a plugin granting two says `level`.
+ */
+function knownType(store: Pick<Store, 'db'>, accountId: string): string {
+  const types = store.db
+    .prepare<[string, string], { level: string }>(
+      `SELECT level FROM labels WHERE account_id = ? AND (builtin IS NULL OR builtin = 'unsorted')
+       UNION SELECT level FROM account_resources WHERE account_id = ? AND level IS NOT NULL`,
+    )
+    .all(accountId, accountId)
+    .map((row) => row.level);
+  if (types.length > 1) {
+    throw new Error(`sortAccount: say the type its labels hold (\`level\`): ${types.join(', ')}`);
+  }
+  return types[0] ?? 'item';
+}
+
+/**
+ * The one type a service's plugin grants, as `AccountLabelsSpec.level`, read from a root's
+ * registry; nothing on a plugin granting none or two (the test says `level` then).
+ */
+export function levelOfService(
+  registry: {
+    get(
+      id: string,
+    ): { readonly plugin: { readonly paths?: { readonly grant: readonly string[] } } } | undefined;
+  },
+  service: string,
+): { readonly level?: string } {
+  const grant = registry.get(service)?.plugin.paths?.grant ?? [];
+  return grant.length === 1 && grant[0] !== undefined ? { level: grant[0] } : {};
 }
