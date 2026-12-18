@@ -20,9 +20,7 @@ import { pathIdent, type PartsOutcome, type Resource } from '@vaubaan/plugin-sdk
 
 import { MALFORMED_WIDGET_ID, resolveWorkspace } from './classify.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
-
-export const ACCOUNT_TYPE = 'account';
-export const WORKSPACE_TYPE = 'workspace';
+import { WORKSPACE_TYPE } from './resource-types.ts';
 
 export const ACTION = {
   read: `${SERVICE_ID}.read-widgets`,

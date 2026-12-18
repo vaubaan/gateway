@@ -10,7 +10,10 @@
  */
 import type { ResourceType } from '@vaubaan/plugin-sdk';
 
-import { BRANCH_TYPE, REPOSITORY_TYPE } from './parts.ts';
+/** The root: the one repository the account names. */
+export const REPOSITORY_TYPE = 'repository';
+/** Its branches, known as `owner/repo:branch`. */
+export const BRANCH_TYPE = 'branch';
 
 /** The rule field of a branch's protection at GitHub, and its two values. */
 export const PROTECTION_FIELD = 'protection';

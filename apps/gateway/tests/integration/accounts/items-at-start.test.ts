@@ -165,8 +165,13 @@ describe('items at start: the branches migration 0050 cleared', () => {
     started = await startAfterUpdate('answers');
     await started.root.accounts.itemsAtStart.idle();
 
-    const branches = await started.root.store.accounts.listResources(started.github.id);
-    expect(branches.map((b) => b.ref).sort()).toEqual(['acme/app:dev', 'acme/app:main']);
+    // The repository, the account's root (SDK 6), comes first, then its branches.
+    const resources = await started.root.store.accounts.listResources(started.github.id);
+    expect(resources.map((r) => r.ref).sort()).toEqual([
+      'acme/app',
+      'acme/app:dev',
+      'acme/app:main',
+    ]);
 
     const body = await started.call(started.mission, 'github__get_file_contents', README);
     expect(body.error).toBeUndefined();

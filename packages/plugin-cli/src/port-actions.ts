@@ -12,7 +12,7 @@ import {
   portActions,
   portingTableYaml,
   type PortedActions,
-} from '@vaubaan/plugin-sdk';
+} from '@vaubaan/plugin-sdk/port-actions';
 
 export class PortActionsError extends Error {}
 

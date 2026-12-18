@@ -52,7 +52,7 @@ export const githubPlugin = definePlugin({
   displayName: 'GitHub',
   icon: GITHUB_ICON,
   iconColor: GITHUB_ICON_COLOR,
-  version: '7.0.0',
+  version: '8.0.0',
   description:
     'Repositories, branches, files, pull requests, issues, releases and workflows a fine-grained token reaches.',
   summary:
@@ -86,16 +86,13 @@ export const githubPlugin = definePlugin({
 export default githubPlugin;
 
 export { classifyGithub, githubCredential, githubDataModel, githubPaths, githubTools };
+export { ACTION, githubToolActions, gitPartsOf, partsOfCall, partsOfGithub } from './parts.ts';
 export {
-  ACTION,
   BRANCH_TYPE,
-  githubToolActions,
-  gitPartsOf,
-  partsOfCall,
-  partsOfGithub,
+  githubResourceTypes,
+  PROTECTION_FIELD,
   REPOSITORY_TYPE,
-} from './parts.ts';
-export { githubResourceTypes, PROTECTION_FIELD } from './resource-types.ts';
+} from './resource-types.ts';
 export {
   expiryOf,
   GITHUB_REPOSITORY_FIELD,

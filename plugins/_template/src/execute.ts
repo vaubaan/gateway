@@ -29,6 +29,7 @@
  */
 
 import {
+  ACCOUNT_ROOT_REF,
   UpstreamProtocolError,
   anyJson,
   expectCredentialKind,
@@ -45,6 +46,7 @@ import {
 
 import { MALFORMED_WIDGET_ID, pathIdent, resolveWorkspace } from './classify.ts';
 import { API_KEY_FIELD, SERVICE_ID, TOOL } from './identity.ts';
+import { ACCOUNT_TYPE, PLANS, WORKSPACE_TYPE } from './resource-types.ts';
 
 /** Public API of the service. Replace with the real base URL in a copy of this template. */
 export const TEMPLATE_API_BASE = 'https://api.example.com/v1';
@@ -52,6 +54,7 @@ export const TEMPLATE_API_BASE = 'https://api.example.com/v1';
 interface WorkspaceDto {
   readonly id: string;
   readonly name: string;
+  readonly plan?: string;
 }
 
 export async function executeTemplate(
@@ -105,7 +108,24 @@ export async function discoverTemplateResources(ctx: AccountContext): Promise<re
       `${SERVICE_ID}: workspace id '${unusable.id}' is not a path-safe identifier`,
     );
   }
-  return workspaces.map((w) => ({ service: SERVICE_ID, ref: w.id, displayName: w.name }));
+  // The root first, then each workspace under it with the rule fields the service gives.
+  const root: Resource = {
+    service: SERVICE_ID,
+    ref: ACCOUNT_ROOT_REF,
+    displayName: 'Your account',
+    type: ACCOUNT_TYPE,
+  };
+  return [
+    root,
+    ...workspaces.map((w) => ({
+      service: SERVICE_ID,
+      ref: w.id,
+      displayName: w.name,
+      type: WORKSPACE_TYPE,
+      parent: ACCOUNT_ROOT_REF,
+      ...((PLANS as readonly string[]).includes(w.plan ?? '') ? { fields: { plan: w.plan! } } : {}),
+    })),
+  ];
 }
 
 function isWorkspaceDtoList(x: unknown): x is readonly WorkspaceDto[] {

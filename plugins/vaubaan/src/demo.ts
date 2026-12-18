@@ -6,7 +6,9 @@ import { definePluginDemo } from '@vaubaan/plugin-sdk';
 
 import { vaubaanExamples } from './examples.ts';
 import { TOOL } from './identity.ts';
-import { ACCOUNT_REF, ACCOUNT_TYPE } from './parts.ts';
+import { ACCOUNT_ROOT_REF } from '@vaubaan/plugin-sdk';
+
+import { ACCOUNT_TYPE } from './resource-types.ts';
 
 /** A call of a tool with the arguments of its first example. */
 function call(tool: string): { tool: string; args: Readonly<Record<string, unknown>> } {
@@ -16,7 +18,7 @@ function call(tool: string): { tool: string; args: Readonly<Record<string, unkno
 }
 
 export const vaubaanDemo = definePluginDemo({
-  resources: [{ type: ACCOUNT_TYPE, ref: ACCOUNT_REF, name: 'ada@example.com' }],
+  resources: [{ type: ACCOUNT_TYPE, ref: ACCOUNT_ROOT_REF, name: 'ada@example.com' }],
   useCases: [
     {
       id: 'prepare-a-mission',

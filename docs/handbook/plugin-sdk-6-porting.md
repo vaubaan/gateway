@@ -41,7 +41,7 @@ host action), `plugins/ssh` (a root with no action, every part on the host), `pl
 2. **The actions** — from the plugin folder:
    `npx vaubaan-plugin port-actions --levels root=<root type>,<level>=<type>,…`. It writes
    `src/actions.yaml` with the same ids and prints one `to settle:` line per thing it would not
-   guess. Settle each by hand; then review every default limit against the use cases (step 5).
+   guess. Settle each by hand; the default limits are set from the use cases (step 5).
 3. **The parts** — `src/parts.ts`: `parts(tool, args, resources, account?)` and `toolActions`.
    Read the arguments with the plugin's existing reader (the one `execute` sends from), never a
    second parser. Wire both into `definePlugin` beside the 5.x members, plus `hostActions` for
@@ -51,14 +51,47 @@ host action), `plugins/ssh` (a root with no action, every part on the host), `pl
    `assertPartsCoverage` fails until every action of every tool is reached by a sample of that tool.
 5. **Demo data and use cases** — `src/demo.ts`, default export `definePluginDemo({...})`.
    Invented names (no real person, company or customer data), the service's words, a busy day an
-   agent really has. `assertUseCases(plugin, demo)` replays them and returns the volumes per action.
-6. **The test** — `tests/unit/sdk6.test.ts`: coverage, use cases under the default limits, the
+   agent really has (a coding agent reads a dozen files around a bug: write the dozen calls).
+   `assertUseCases(plugin, demo)` replays them and returns the volumes per action. A discovery
+   fact the plugin reads to choose an action (a calendar's internal domains) goes in the demo
+   resource's `metadata`, which `demoResources` hands to `parts` as discovery would.
+   Then set each reached action's `default_limit` to its `suggestedLimit` (see _Default limits_).
+6. **The test** — `tests/unit/sdk6.test.ts`: coverage, each reached action's default limit equal
+   to its `suggestedLimit`, the
    porting table (`assertPortingTable`, see _Rights of merged ids_), and the
    few splits a reviewer will ask about (see `plugins/github/tests/unit/sdk6.test.ts`).
-7. **Discovery** — give each resource its `type`, `parent` and the `fields` the rules read.
+7. **Discovery** — list the root first, then give each resource its `type`, `parent` and the
+   `fields` the rules read (see _The root_).
+8. **The version** — the plugin's major goes up (`package.json` and `definePlugin`'s `version`),
+   as at the SDK 3, 4 and 5 switches.
 
 Then `PENDING_SDK6` loses the plugin's id (the host switch adds that list), and its 5.x members
 go when 5.x is removed.
+
+## The root
+
+- Discovery lists the root resource: its type is the root type, its ref the id the service gives
+  the account (a workspace gid, a Google address, a repository's `owner/repo`), or
+  `ACCOUNT_ROOT_REF` (`'account'`) when the service gives none (a key that spans several
+  organizations). A ref is unique within its account only.
+- Every other resource carries `parent`, the ref of its parent: the root or a type in between.
+  The host stores it.
+- `parts` takes the root's ref from its `resources` with `rootResourceOf(resources, types)`,
+  never from a constant of the module or a metadata, and answers `{ declined: ROOT_UNKNOWN }`
+  when it is missing. A form field (github's `repository`) may check that a call targets the
+  account; the part still names the root resource's ref.
+- A plugin that defaults to "the one resource" (one host, one workspace) leaves the root out of
+  that count; see `resolveHost` in `plugins/ssh/src/classify.ts`.
+- The demo data lists the root first and gives every other resource its `parent`.
+
+## Default limits
+
+Risk model §4.6, the rule for every port: an action's default limit is the busy day of its use
+cases times the headroom of its row (×2, ×1.5, ×1.25, ×1 for rows 1 to 4), rounded up to a round
+number (1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, …). The kit computes
+it: `defaultLimitFrom(busyDay, row)`, and each `ActionVolume` carries its `row` and
+`suggestedLimit`. An action no use case reaches keeps the limit `port-actions` gave it. The rule
+is only as good as the use cases: a busy day too small gives limits an agent hits by noon.
 
 ## Choices that are not mechanical
 
@@ -70,6 +103,10 @@ go when 5.x is removed.
   same arguments.
 - **No catch-all.** The fallback risk is dropped. A call the plugin cannot split returns
   `{ declined }`; a call it reads but splits into nothing makes the host answer `call-declined`.
+- **Fail closed on the parent.** A call that may touch resources the plugin cannot name (a
+  thread whose sender is unknown before it is read, a search with no single `from:`) has a part
+  of an action of its own on their parent (`gmail.read-any-sender` on the mailbox), never a part
+  on an invented resource (spec §3.1).
 - **No "any".** A 5.x slice wrote an identifier it could not carry as `*`. A part carries the
   name as the service spells it; the host compares it exactly.
 - **The rate.** `rate_ceiling` is the service's speed, never a user's right (D2); it answers
@@ -98,6 +135,7 @@ Once lot 8 is done, lot 7 writes **one SQL migration** of the release (range 009
 assembles every plugin's table:
 
 - each right on an old id moves to its new id; a right on a `tombe` id drops;
+- a right held through the 5.x `unlabelled` label drops: Unsorted carries no rights;
 - when one label ends with several rights on the same new id, it keeps the strictest: `ask`
   when any of them asked, the smallest limit;
 - it stops on an id no table and no action knows, and ships its dry-run report.

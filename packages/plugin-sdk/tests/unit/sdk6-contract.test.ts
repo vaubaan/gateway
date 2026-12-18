@@ -11,14 +11,19 @@ import {
   demoIssues,
   parseActionsYaml,
   partIssues,
+  ACCOUNT_ROOT_REF,
   resourceTypeIssues,
+  rootResourceOf,
   ruleFieldNamesOf,
   type ActionDeclaration,
   type ResourceType,
 } from '../../src/index.ts';
 import {
   assertUseCases,
+  defaultLimitFrom,
+  demoResources,
   replayUseCases,
+  roundUpLimit,
   volumesTable,
   type SplittingPlugin,
 } from '../../src/testing/index.ts';
@@ -335,5 +340,56 @@ describe('the demo data and the use cases', () => {
       { resourceTypes: TYPES, tools: ['acme__read', 'acme__push'] },
     );
     expect(orphan.join('\n')).toContain('parent: a repository listed before it');
+  });
+});
+
+describe('the root and the default limits', () => {
+  it('finds the root among the resources by its type, or nothing', () => {
+    const root = { ref: ACCOUNT_ROOT_REF, type: TYPES[0]!.id };
+    const child = { ref: 'x', type: 'branch', parent: ACCOUNT_ROOT_REF };
+    expect(rootResourceOf([child, root], TYPES)).toBe(root);
+    expect(rootResourceOf([child], TYPES)).toBeUndefined();
+  });
+
+  it('hands the demo metadata to parts as discovery would', () => {
+    const [resource] = demoResources(
+      { id: 'acme' },
+      {
+        resources: [
+          { type: 'repo', ref: 'r', name: 'r', metadata: { internal_domains: ['a.example'] } },
+        ],
+        useCases: [],
+      },
+    );
+    expect(resource?.metadata).toEqual({ internal_domains: ['a.example'] });
+  });
+
+  it('rounds up to 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, …', () => {
+    expect(
+      [0, 1, 1.2, 7, 9, 11, 13, 16, 21, 26, 31, 41, 51, 61, 81, 101, 1001].map(roundUpLimit),
+    ).toEqual([1, 1, 2, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 1200]);
+  });
+
+  it('sizes a default limit from a busy day: ×2, ×1.5, ×1.25, ×1 by row', () => {
+    expect([1, 2, 3, 4].map((row) => defaultLimitFrom(20, row as 1 | 2 | 3 | 4))).toEqual([
+      40, 30, 25, 20,
+    ]);
+    expect(defaultLimitFrom(127, 1)).toBe(300);
+    expect(defaultLimitFrom(0, 4)).toBe(1);
+  });
+
+  it('hands the demo account to every call of the use cases', () => {
+    const seen: unknown[] = [];
+    const spy: SplittingPlugin = {
+      ...plugin,
+      parts(tool, args, resources, account) {
+        seen.push(account);
+        return plugin.parts(tool, args, resources, account);
+      },
+    };
+    const account = { fields: {}, settings: { sensitive_labels: 'Payroll' } };
+    replayUseCases(spy, { ...DEMO, account });
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((a) => a === account)).toBe(true);
   });
 });

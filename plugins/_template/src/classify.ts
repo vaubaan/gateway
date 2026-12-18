@@ -26,6 +26,7 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { SERVICE_ID, TOOL } from './identity.ts';
+import { ACCOUNT_TYPE } from './resource-types.ts';
 
 /** The SDK's path identifier grammar, re-exported for this plugin's modules. */
 export { PATH_IDENT, pathIdent };
@@ -80,7 +81,8 @@ export function resolveWorkspace(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): { ref: string } | { denied: string } {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
+  // The workspaces: the account, the root discovery lists above them, is never a call's.
+  const own = resources.filter((r) => r.service === SERVICE_ID && r.type !== ACCOUNT_TYPE);
   if (args.workspace !== undefined) {
     const explicit = pathIdent(args.workspace);
     if (!explicit) return { denied: 'workspace: malformed ref' };
