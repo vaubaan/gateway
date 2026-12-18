@@ -616,23 +616,24 @@ function descriptorOf(tool: string): ToolDescriptor | undefined {
 
 const DECLARED_ARGUMENTS = declaredArgumentsOf(supabaseTools);
 
+/** Where a refused call finds the projects it may name (`list_projects` keeps to the mission). */
+const PICK_PROJECT = `${TOOL.listProjects} lists the ones you can name.`;
+
 /**
  * Which project the call targets — the **only** place that decides it, for
  * `classifySupabase` and for `executeSupabase` alike.
  *
- *   - `project_ref` present : it names one of the mission's Supabase
- *     resources, by its ref or by its exact name (the resource's display
- *     name) ; the answer is always the resource's ref, held to the ref
- *     grammar. A name two mission projects share is refused (name it by its
- *     ref) ; anything else, an array or an object included, is a denial —
- *     never coerced, never skipped ;
- *   - `project_ref` absent : the mission's single Supabase project ;
+ *   - `project_ref` names one of the Supabase projects given (the account's known ones for
+ *     `parts`, the mission's for `execute`), by its ref or by its exact name ; the answer is
+ *     always the resource's ref, held to the ref grammar. A name two projects share is
+ *     refused (name it by its ref) ; anything else, an array or an object included, is a
+ *     denial — never coerced, never skipped ;
+ *   - `project_ref` absent : refused, never deduced, even when one project alone is given ;
  *   - the camelCase `projectRef` is not an argument of any tool : a call
  *     carrying it is denied, so no second spelling can name another project.
  *
- * Every refusal about the project names the mission's projects
- * (`missionProjectsHint`) and the tool that lists them all
- * (`supabase__list_projects`, `missionProjects`).
+ * A refusal names no project and counts none (those `parts` reads may lie outside the
+ * mission) : it sends to `supabase__list_projects`, which keeps to the mission.
  */
 export function resolveProjectRef(
   args: Args,
@@ -641,37 +642,32 @@ export function resolveProjectRef(
   if (args.projectRef !== undefined) {
     return { denied: 'projectRef: unknown argument, name the project with project_ref.' };
   }
-  const own = resources.filter((r) => r.service === SERVICE_ID);
-  if (args.project_ref !== undefined) {
-    const given = args.project_ref;
-    const byRef = own.find((r) => r.ref === given);
-    if (byRef !== undefined) return refOf(byRef);
-    const byName = own.filter((r) => r.displayName === given);
-    if (byName.length === 1) return refOf(byName[0]!);
-    if (byName.length > 1) {
-      return {
-        denied: `project_ref: ${byName.length} Supabase projects of this mission are named '${String(given)}' — name one by its ref. ${missionProjectsHint(own)}`,
-      };
-    }
-    const explicit = projectRefIdent(given);
-    if (explicit === null) return { denied: missing('project_ref') };
+  if (args.project_ref === undefined) {
     return {
-      denied: `supabase project '${explicit}' is not a resource of this mission. ${missionProjectsHint(own)} A preview branch opened a moment ago becomes known once ${TOOL.listBranches} on its project has listed it.`,
+      denied: `project_ref: argument missing; name the project with project_ref, its ref or its name. ${PICK_PROJECT}`,
     };
   }
-  if (own.length === 1) return refOf(own[0]!);
+  const own = resources.filter(isProjectResource);
+  const given = args.project_ref;
+  const byRef = own.find((r) => r.ref === given);
+  if (byRef !== undefined) return refOf(byRef);
+  const byName = own.filter((r) => r.displayName === given);
+  if (byName.length === 1) return refOf(byName[0]!);
+  if (byName.length > 1) {
+    return {
+      denied: `project_ref: '${String(given)}' names more than one known Supabase project; name it by its ref. ${PICK_PROJECT}`,
+    };
+  }
+  const explicit = projectRefIdent(given);
+  if (explicit === null) return { denied: missing('project_ref') };
   return {
-    denied:
-      own.length === 0
-        ? 'project_ref: argument missing and the mission touches no Supabase project.'
-        : `ambiguous supabase target: the mission touches ${own.length} Supabase projects, specify project_ref (a ref or a name). ${missionProjectsHint(own)}`,
+    denied: `project_ref: '${explicit}' is not a known Supabase project; name one with project_ref. ${PICK_PROJECT} A preview branch opened a moment ago becomes known once ${TOOL.listBranches} on its project has listed it.`,
   };
 }
 
 /**
- * The tools that act on a preview branch itself : the resource they name must
- * be one discovery described as a branch, never a project. `execute` checks
- * it again against Supabase before deleting or resetting anything.
+ * The tools that act on a preview branch itself : the resource they name must be one discovery
+ * described as a branch, never a project. `execute` checks it again before acting.
  */
 const BRANCH_ONLY_TOOLS: ReadonlySet<string> = new Set([
   TOOL.getBranch,
@@ -703,17 +699,6 @@ function refOf(resource: Resource): { ref: string } | { denied: string } {
   return ref === null ? { denied: missing('project_ref') } : { ref };
 }
 
-/** Most projects a refusal names. */
-const HINT_MAX_PROJECTS = 10;
-
-/** The mission's projects, as a refusal names them : `name (ref)`. */
-function missionProjectsHint(own: readonly Resource[]): string {
-  if (own.length === 0) return 'The mission holds no Supabase project.';
-  const shown = own.slice(0, HINT_MAX_PROJECTS).map((r) => `${r.displayName} (${r.ref})`);
-  const more = own.length > HINT_MAX_PROJECTS ? `, and ${own.length - HINT_MAX_PROJECTS} more` : '';
-  return `Projects of this mission: ${shown.join(', ')}${more} — ${TOOL.listProjects} lists them.`;
-}
-
 /** One project of the mission, as `list_projects` answers it. */
 export interface MissionProject {
   readonly ref: string;
@@ -741,20 +726,16 @@ export function missionProjects(resources: readonly Resource[]): {
   projects: MissionProject[];
   note: string;
 } {
-  const projects = resources
-    .filter((r) => r.service === SERVICE_ID)
-    .map((r) => {
-      const parent = branchParentOf(r.ref, resources);
-      return {
-        ref: r.ref,
-        name: r.displayName,
-        region: r.metadata?.region ?? null,
-        url: projectUrl(r.ref),
-        ...(parent !== null
-          ? { branch_of: parent, git_branch: r.metadata?.git_branch ?? null }
-          : {}),
-      };
-    });
+  const projects = resources.filter(isProjectResource).map((r) => {
+    const parent = branchParentOf(r.ref, resources);
+    return {
+      ref: r.ref,
+      name: r.displayName,
+      region: r.metadata?.region ?? null,
+      url: projectUrl(r.ref),
+      ...(parent !== null ? { branch_of: parent, git_branch: r.metadata?.git_branch ?? null } : {}),
+    };
+  });
   return { projects, note: LIST_PROJECTS_NOTE };
 }
 
@@ -767,10 +748,15 @@ export function missionProjects(resources: readonly Resource[]): {
 function listProjectsOutcome(args: Args, resources: readonly Resource[]): ClassifyOutcome {
   const undeclared = undeclaredArgumentDenial(DECLARED_ARGUMENTS, TOOL.listProjects, args);
   if (undeclared !== null) return { denied: undeclared };
-  if (!resources.some((r) => r.service === SERVICE_ID)) {
+  if (!resources.some(isProjectResource)) {
     return { denied: 'The mission holds no Supabase project.' };
   }
   return { slices: [slice([n(PROJECTS_LIST)], 'R')] };
+}
+
+/** A project or a preview branch, never the account's root (SDK 6 lists it first). */
+function isProjectResource(r: Resource): boolean {
+  return r.service === SERVICE_ID && (r.type ?? 'project') === 'project';
 }
 
 /** The root leaf `list_projects` reads (`supabase.projects-list.R`). */

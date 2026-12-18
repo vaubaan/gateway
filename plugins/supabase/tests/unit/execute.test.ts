@@ -12,7 +12,8 @@ import { describe, expect, test } from 'vitest';
 import type { CredentialSecret, ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockRoute } from '@vaubaan/plugin-sdk/testing';
 
-import { SUPABASE_API_BASE, supabasePlugin } from '../../src/index.ts';
+import { SUPABASE_API_BASE } from '../../src/index.ts';
+import { supabasePlugin } from './naming-project.ts';
 import { resultJson, resultText, sentQuery } from './support.ts';
 
 const REF = 'tlqgxnezmthbpzhdwxgi';
@@ -594,13 +595,13 @@ describe('executeSupabase — the target project is resolved like the classifier
     }
   });
 
-  test('several projects and no project_ref is an error result, not a guess', async () => {
+  test('no project_ref is an error result, not a guess', async () => {
     const fetch = mockFetch([]);
     const ctx: ExecuteContext = { ...execCtx(fetch), resources: [project, other] };
     const result = await supabasePlugin.execute(ctx, 'supabase__get_project', {});
     expect(result.isError).toBe(true);
     expect(resultText(result)).toBe(
-      `ambiguous supabase target: the mission touches 2 Supabase projects, specify project_ref (a ref or a name). Projects of this mission: Acme / app-staging (${REF}), Acme / other (${OTHER_REF}) — supabase__list_projects lists them.`,
+      'project_ref: argument missing; name the project with project_ref, its ref or its name. supabase__list_projects lists the ones you can name.',
     );
     expect(fetch.calls).toHaveLength(0);
   });
@@ -633,7 +634,7 @@ describe('executeSupabase — the target project is resolved like the classifier
       project_ref: OTHER_REF,
     });
     expect(resultText(result)).toBe(
-      `supabase project '${OTHER_REF}' is not a resource of this mission. Projects of this mission: Acme / app-staging (${REF}) — supabase__list_projects lists them. A preview branch opened a moment ago becomes known once supabase__list_branches on its project has listed it.`,
+      `project_ref: '${OTHER_REF}' is not a known Supabase project; name one with project_ref. supabase__list_projects lists the ones you can name. A preview branch opened a moment ago becomes known once supabase__list_branches on its project has listed it.`,
     );
   });
 

@@ -10,7 +10,12 @@
  * the module is first imported (that is, at gateway boot).
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadCatalogFile,
+  loadActionsYaml,
+} from '@vaubaan/plugin-sdk';
 
 import { classifySupabase, SUPABASE_CLASSIFIED_TOOLS, SUPABASE_TOOL_PLANES } from './classify.ts';
 import { supabaseCredential } from './credential.ts';
@@ -22,17 +27,25 @@ import { SERVICE_ID, TOOL } from './identity.ts';
 import { supabaseToolTitles } from './tool-titles.ts';
 import { supabaseTools } from './tools.ts';
 import { supabaseExamples } from './examples.ts';
+import { partsOfSupabase, supabaseToolActions } from './parts.ts';
+import { supabaseResourceTypes } from './resource-types.ts';
 
 // The YAML sits next to this module ; `catalogPathNextTo` keeps the path a
 // filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
 export const supabaseCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
+
+// SDK 6: the actions sit next to this module too (`src/actions.yaml`).
+export const supabaseActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  supabaseResourceTypes,
+);
 
 export const supabasePlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'Supabase',
   icon: SUPABASE_ICON,
   iconColor: SUPABASE_ICON_COLOR,
-  version: '7.0.2',
+  version: '8.0.0',
   description:
     'Postgres, storage, auth and edge functions of Supabase projects, through the Management API.',
   summary:
@@ -48,6 +61,10 @@ export const supabasePlugin = definePlugin({
   catalog: supabaseCatalog.catalog,
   credential: supabaseCredential,
   classify: classifySupabase,
+  resourceTypes: supabaseResourceTypes,
+  actions: supabaseActions,
+  toolActions: supabaseToolActions,
+  parts: partsOfSupabase,
   execute: executeSupabase,
   discoverResources: discoverSupabaseResources,
   // A listing of preview branches reveals the branches opened since the last
@@ -79,4 +96,11 @@ export {
   redactFunctionSecrets,
 } from './redact.ts';
 export { supabaseBearerOf, verifySupabaseToken, SUPABASE_TOKEN_FIELD } from './credential.ts';
-export { EXAMPLE_PREVIEW_BRANCH, EXAMPLE_STAGING_PROJECT, supabaseExamples } from './examples.ts';
+export {
+  EXAMPLE_ACCOUNT,
+  EXAMPLE_PREVIEW_BRANCH,
+  EXAMPLE_STAGING_PROJECT,
+  supabaseExamples,
+} from './examples.ts';
+export * from './parts.ts';
+export { supabaseResourceTypes } from './resource-types.ts';

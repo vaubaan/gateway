@@ -18,7 +18,8 @@ import { describe, expect, test } from 'vitest';
 
 import { levelsOfSlice, parseSlice, type Resource, serializeSlice } from '@vaubaan/plugin-sdk';
 
-import { classifySupabase } from '../../src/classify.ts';
+import { classifySupabase as classifySupabaseOf } from '../../src/classify.ts';
+import { classifySupabase } from './naming-project.ts';
 import { supabasePaths } from '../../src/paths.ts';
 
 // ── fixtures ────────────────────────────────────────────────────────────
@@ -805,21 +806,17 @@ describe('classifySupabase — strict-fail', () => {
   test('project_ref outside the mission resources → denied', () => {
     const r = classifySupabase('supabase__get_project', { project_ref: 'rogue-ref' }, [staging]);
     expect(r).toEqual({
-      denied: `supabase project 'rogue-ref' is not a resource of this mission. Projects of this mission: ${STAGING_REF} (${STAGING_REF}) — supabase__list_projects lists them. A preview branch opened a moment ago becomes known once supabase__list_branches on its project has listed it.`,
+      denied: `project_ref: 'rogue-ref' is not a known Supabase project; name one with project_ref. supabase__list_projects lists the ones you can name. A preview branch opened a moment ago becomes known once supabase__list_branches on its project has listed it.`,
     });
   });
 
-  test('several resources without explicit project_ref → denied', () => {
-    const r = classifySupabase('supabase__get_project', {}, [staging, prod]);
-    expect(r).toEqual({
-      denied: `ambiguous supabase target: the mission touches 2 Supabase projects, specify project_ref (a ref or a name). Projects of this mission: ${STAGING_REF} (${STAGING_REF}), ${PROD_REF} (${PROD_REF}) — supabase__list_projects lists them.`,
-    });
-  });
-
-  test('no Supabase resource and no project_ref → denied, saying so', () => {
-    expect(classifySupabase('supabase__get_project', {}, [])).toEqual({
-      denied: 'project_ref: argument missing and the mission touches no Supabase project.',
-    });
+  test('no project_ref → denied, naming and counting no project, whatever the resources', () => {
+    const missing = {
+      denied: `project_ref: argument missing; name the project with project_ref, its ref or its name. supabase__list_projects lists the ones you can name.`,
+    };
+    for (const resources of [[], [staging], [staging, prod]]) {
+      expect(classifySupabaseOf('supabase__get_project', {}, resources)).toEqual(missing);
+    }
   });
 
   test('project_ref names a project by its exact name : the slice carries its ref', () => {
@@ -848,31 +845,16 @@ describe('classifySupabase — strict-fail', () => {
     const a = { ...staging, displayName: 'shop' };
     const b = { ...prod, displayName: 'shop' };
     expect(classifySupabase('supabase__get_project', { project_ref: 'shop' }, [a, b])).toEqual({
-      denied: `project_ref: 2 Supabase projects of this mission are named 'shop' — name one by its ref. Projects of this mission: shop (${STAGING_REF}), shop (${PROD_REF}) — supabase__list_projects lists them.`,
+      denied: `project_ref: 'shop' names more than one known Supabase project; name it by its ref. supabase__list_projects lists the ones you can name.`,
     });
-  });
-
-  test('a refusal names ten mission projects at most', () => {
-    const many = Array.from({ length: 12 }, (_, i) => mkResource(`proj${i}`));
-    const r = classifySupabase('supabase__get_project', {}, many);
-    expect('denied' in r && r.denied).toMatch(
-      /proj9 \(proj9\), and 2 more — supabase__list_projects lists them\.$/,
-    );
-    expect('denied' in r && r.denied).not.toContain('proj10');
   });
 
   test('a name never matches a resource of another service', () => {
     const vercel = { service: 'vercel', ref: 'prj_x', env: 'prod', displayName: 'shop' } as const;
     const r = classifySupabase('supabase__get_project', { project_ref: 'shop' }, [staging, vercel]);
     expect(r).toEqual({
-      denied: `supabase project 'shop' is not a resource of this mission. Projects of this mission: ${STAGING_REF} (${STAGING_REF}) — supabase__list_projects lists them. A preview branch opened a moment ago becomes known once supabase__list_branches on its project has listed it.`,
+      denied: `project_ref: 'shop' is not a known Supabase project; name one with project_ref. supabase__list_projects lists the ones you can name. A preview branch opened a moment ago becomes known once supabase__list_branches on its project has listed it.`,
     });
-  });
-
-  test('single resource without project_ref → resolves from the resource', () => {
-    expect(classifySerialized('supabase__get_project', {}, [staging])).toEqual([
-      `supabase.project[${STAGING_REF}].project-settings.R`,
-    ]);
   });
 
   test('a non-string project_ref is refused, whatever else the call carries', () => {

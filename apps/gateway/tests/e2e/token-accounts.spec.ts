@@ -115,8 +115,10 @@ test('Supabase: the token is the way, guided, checked, never shown back', async 
   await expect(page.getByTestId('account-facts')).toContainText('no expiry known');
   expect(await page.content()).not.toContain(token);
   await expect(page.getByText('abcdefghijklmnopqrst')).toBeVisible();
-  // Its rights: the first card opened at Careful, one group unfolded, kept for design review.
-  const rights = page.locator('[data-testid^="label-rights-"]').first();
+  // supabase is SDK 6: its default rules put each project in main or preview at connection
+  // (the first card, preview, opens unfolded). Its rights: main's card, which holds the
+  // project, opened at Careful, one group unfolded, kept for design review.
+  const rights = page.getByTestId('label-rights-main');
   await rights.getByTestId('rights-toggle').click();
   await rights.getByTestId('set-all-careful').click();
   await rights

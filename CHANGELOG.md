@@ -159,6 +159,15 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   stripe). The fallback `stripe.uncategorized-write` drops. A call names its mode (`account`,
   now required), even when one alone is known; a refusal names and counts no mode. The 5.x
   service labels `live` and `test` become the labels of each mode (`porting/qualifiers.yaml`).
+- **Supabase plugin 8.0.0: the SDK 6 declaration.** The account is the root, listing the
+  mission's projects; each project and preview branch sits under it with the rule field `type`
+  (`main`, `preview`). The ids get one dot (`supabase.auth.read-users` becomes
+  `supabase.auth-read-users`, porting table); `supabase.row-write-one`,
+  `supabase.auth.bulk-user-write` and the fallback drop, as no tool reached them. Demo data and
+  thirteen use cases size the default limits (handbook supabase). `get_project` names its
+  `project_ref` like every other call, even when one project alone is known; a refusal names and
+  counts no project and sends to `list_projects`. The service label `preview` drops: the field
+  `type` carries it.
 
 ### Fixed
 

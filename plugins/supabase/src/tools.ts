@@ -7,9 +7,8 @@
  *
  * Naming : `supabase__<verb>_<noun>`, each name written once in
  * `identity.ts` (`TOOL`). Every tool takes the project ref
- * explicitly as `project_ref` (the resource ref the mission catalog lists) ;
- * the classifier falls back to the mission's single Supabase project when
- * the argument is absent.
+ * explicitly as `project_ref` (the resource ref the mission catalog lists),
+ * required : the project is never deduced, even when the mission holds one.
  */
 
 import type { McpToolDeclaration } from '@vaubaan/plugin-sdk';

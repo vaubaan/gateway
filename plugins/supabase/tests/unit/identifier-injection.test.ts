@@ -17,8 +17,9 @@ import { describe, expect, test } from 'vitest';
 import { serializeSlice, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockRoute } from '@vaubaan/plugin-sdk/testing';
 
-import { classifySupabase } from '../../src/classify.ts';
-import { supabasePlugin, SUPABASE_API_BASE } from '../../src/index.ts';
+import { classifySupabase } from './naming-project.ts';
+import { SUPABASE_API_BASE } from '../../src/index.ts';
+import { supabasePlugin } from './naming-project.ts';
 import { resultText, sentQuery } from './support.ts';
 
 const REF = 'tlqgxnezmthbpzhdwxgi';

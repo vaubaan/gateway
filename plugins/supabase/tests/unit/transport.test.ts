@@ -261,10 +261,13 @@ describe('discovery and the check at paste', () => {
         body: [{ ref: REF, name: ['app'], organization_id: 'o', region: 7 }],
       },
     ]);
-    expect(await supabasePlugin.discoverResources(connCtx(fetch))).toEqual([
+    expect((await supabasePlugin.discoverResources(connCtx(fetch))).slice(1)).toEqual([
       {
         service: SERVICE_ID,
         ref: REF,
+        type: 'project',
+        parent: 'account',
+        fields: { type: 'main' },
         displayName: `o / ${REF}`,
         metadata: { organization: 'o', organization_name: 'o' },
       },
@@ -279,10 +282,13 @@ describe('discovery and the check at paste', () => {
         body: [{ ref: REF, name: 'app', organization_slug: 'acme', region: 'eu-west-3' }],
       },
     ]);
-    expect(await supabasePlugin.discoverResources(connCtx(fetch))).toEqual([
+    expect((await supabasePlugin.discoverResources(connCtx(fetch))).slice(1)).toEqual([
       {
         service: SERVICE_ID,
         ref: REF,
+        type: 'project',
+        parent: 'account',
+        fields: { type: 'main' },
         displayName: 'app',
         metadata: { organization: 'acme', region: 'eu-west-3' },
       },

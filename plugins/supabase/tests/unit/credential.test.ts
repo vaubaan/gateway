@@ -178,7 +178,7 @@ describe('supabase token — discovery and execution', () => {
       { method: 'GET', url: `${SUPABASE_API_BASE}/projects/${REF}`, body: { ref: REF } },
     ]);
     const resources = await supabasePlugin.discoverResources(ctx(fetch));
-    expect(resources.map((r) => r.ref)).toEqual([REF]);
+    expect(resources.map((r) => r.ref)).toEqual(['account', REF]);
     const exec: ExecuteContext = { ...ctx(fetch), resources };
     const result = await supabasePlugin.execute(exec, 'supabase__get_project', {
       project_ref: REF,

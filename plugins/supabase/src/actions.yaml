@@ -1,0 +1,336 @@
+# Actions of the `supabase` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+service: supabase
+
+actions:
+  - id: supabase.read-data
+    type: project
+    label: Read data and schema
+    reason: >-
+      SELECT and schema inspection, including `execute_sql`, which runs on the Management
+      API read-only endpoint. Can leak PII held in application tables. Deliberately broad
+      : every Supabase read fires it, and the more specific read permissions
+      (`read-managed-schemas`, `auth.read-users`, `storage.signed-url-read`,
+      `functions.read`) co-fire to harden the policy. Alone, it lets `execute_sql` run
+      only a plain query that names no schema Supabase manages.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 300, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: supabase.list-projects
+    type: account
+    label: "List the mission's projects"
+    reason: >-
+      `list_projects` answers the projects of this account the mission holds, with their
+      names, regions and preview branches, from the gateway's own records : no request
+      reaches Supabase, and no project outside the mission is named.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 30, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: supabase.read-managed-schemas
+    type: project
+    label: Read the schemas Supabase manages, through SQL
+    reason: >-
+      `execute_sql` on what Supabase keeps for itself : `auth` (users, identities,
+      sessions, refresh tokens), `vault` (secrets and their decrypted view), `storage`
+      internals, `pgsodium` keys, `net` and `cron` queues, and the catalog relations that
+      hold password hashes or other sessions' queries. Decided by what the SQL names, not
+      by what the database role may read. Also touched by any query the classifier cannot
+      read with confidence : a statement that is not a plain query, a function outside the
+      list it knows to be inert, dollar quoting, prefixed strings.
+    facts:
+      { reversibility: reversible, blast: account, data: secret, cost: free, visibility: internal }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: supabase.bulk-row-write
+    type: project
+    label: Bulk write on a table
+    reason: >-
+      Mass INSERT, UPDATE/DELETE without or with a wide WHERE, TRUNCATE, DROP TABLE or
+      COLUMN inside a migration. No automatic rollback, high blast. Once refused on prod
+      by the catalog : a mission holding a production project should leave it out or keep
+      it under approval.
+    facts: { reversibility: costly, blast: bulk, data: data, cost: moderate, visibility: internal }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: supabase.migration-write
+    type: project
+    label: Apply a migration (DDL)
+    reason: >-
+      CREATE/ALTER TABLE or INDEX. Costly to revert (manual down migration) and can break
+      the applications that read the schema. Touched by every migration ; a migration that
+      also writes rows, drops a table or a column, changes RLS, privileges or extensions
+      needs the matching permission too, and one the classifier cannot read (function
+      body, dynamic SQL) touches all of them. Matches the schema/table-level write
+      strictly (no row segment), so a row write never fires it by accident.
+    facts: { reversibility: costly, blast: env, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 15, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: supabase.policy-write
+    type: project
+    label: Change RLS (CREATE/ALTER/DROP POLICY)
+    reason: >-
+      Critical posture shift : opens or closes data access for every role. One mistake is
+      a public data leak.
+    facts: { reversibility: costly, blast: account, data: data, cost: free, visibility: public }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: supabase.db-role-write
+    type: project
+    label: Create or modify Postgres roles
+    reason: >-
+      Credential posture : CREATE / ALTER / DROP ROLE, GRANT, REVOKE, default privileges.
+      Reached through `apply_migration`.
+    facts:
+      {
+        reversibility: reversible,
+        blast: account,
+        data: metadata,
+        cost: free,
+        visibility: internal,
+      }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: supabase.extension-write
+    type: project
+    label: Enable or disable a Postgres extension
+    reason: >-
+      Shifts the available SQL surface. Some extensions (`pg_net`, `http`) open outbound
+      exfiltration. Reached through `apply_migration`.
+    facts:
+      {
+        reversibility: reversible,
+        blast: account,
+        data: metadata,
+        cost: free,
+        visibility: internal,
+      }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: supabase.branch-delete
+    type: project
+    label: Delete a preview branch
+    reason: >-
+      `delete_branch` : the branch's database, storage and functions are gone. A preview
+      branch is disposable by design (the GitHub integration creates it again when the
+      pull request is reopened, under a new ref), but what was written there is lost. Only
+      on the branch itself, never on a project or its default branch.
+    facts: { reversibility: irreversible, blast: env, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: supabase.branch-reset
+    type: project
+    label: Reset a preview branch
+    reason: >-
+      `reset_branch` : Supabase rebuilds the branch's database from the project's
+      migrations ; the data it held is lost. Repairs a branch whose setup failed without
+      closing the pull request. Only on the branch itself.
+    facts: { reversibility: costly, blast: env, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: supabase.storage-object-read
+    type: project
+    label: List or download storage objects
+    reason: >-
+      Reads user files, which may be PII (identity documents, photos, exports). Served
+      through the service key regardless of bucket ACL.
+    facts: { reversibility: reversible, blast: single, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 25, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: supabase.storage-object-write-one
+    type: project
+    label: Upload or delete one object
+    reason: >-
+      Mutation of one precise path. Reversible when the agent keeps a copy before
+      overwriting.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: supabase.storage-bulk-object-write
+    type: project
+    label: Bulk upload or delete of objects
+    reason: >-
+      Prefix-wide or glob deletes, bucket cascade. Supabase Storage has no versioning by
+      default : a bulk delete is irreversible. Once refused on prod by the catalog : a
+      mission holding a production project should leave it out.
+    facts:
+      { reversibility: irreversible, blast: bulk, data: pii, cost: moderate, visibility: internal }
+    default_limit: { limit: 1, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: supabase.storage-signed-url-read
+    type: project
+    label: Issue a signed URL
+    reason: >-
+      A read on the bucket that may exfiltrate the object to an external recipient through
+      a temporary signed URL. Distinct from a plain list/download : the recipient is
+      chosen by the agent.
+    facts: { reversibility: reversible, blast: single, data: pii, cost: free, visibility: public }
+    default_limit: { limit: 12, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: supabase.bucket-write
+    type: project
+    label: Create, modify or delete a bucket
+    reason: >-
+      Posture shift : a public bucket leaks misclassified private objects ; a delete
+      cascades irreversibly over the objects. Matches the bucket-level write strictly (no
+      object segment).
+    facts: { reversibility: irreversible, blast: env, data: pii, cost: free, visibility: public }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: supabase.storage-config-write
+    type: project
+    label: Change the project storage configuration
+    reason: >-
+      Quotas, transformations, CDN. Affects the whole project and every application
+      consuming storage.
+    facts:
+      { reversibility: reversible, blast: env, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: supabase.auth-read-users
+    type: project
+    label: List or read users
+    reason: >-
+      PII : emails, providers, last sign-in, user metadata ; the volume can be large.
+      Through the auth admin API only : a SELECT on `auth.users` through `execute_sql` is
+      `read-managed-schemas`.
+    facts: { reversibility: reversible, blast: bulk, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 25, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: supabase.auth-user-write-one
+    type: project
+    label: Create, modify or delete one user
+    reason: >-
+      Affects one identity. Reversible (re-create) except delete, which cascades on the
+      rows the user owns (FK ON DELETE CASCADE).
+    facts: { reversibility: costly, blast: single, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 12, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: supabase.auth-user-credential-write
+    type: project
+    label: "Set a user's password, email, phone or app metadata"
+    reason: >-
+      Whoever sets a user's password, or an email or phone they then confirm, signs in as
+      that user: an account takeover, as a sign-in link is. app_metadata is what row-level
+      security policies and custom claims usually read to grant roles.
+    facts: { reversibility: costly, blast: single, data: secret, cost: free, visibility: internal }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: supabase.auth-generate-link
+    type: project
+    label: Generate a magic link, recovery or invite
+    reason: >-
+      The returned URL signs in as that user. If it leaks (logs, audit, wrong recipient),
+      account takeover.
+    facts:
+      { reversibility: reversible, blast: single, data: secret, cost: free, visibility: internal }
+    default_limit: { limit: 5, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: supabase.sso-provider-write
+    type: project
+    label: Configure a SAML / OIDC identity provider
+    reason: >-
+      Federated identity posture. A wrong configuration lets anyone with an account on
+      that IdP sign in.
+    facts:
+      {
+        reversibility: reversible,
+        blast: account,
+        data: metadata,
+        cost: free,
+        visibility: internal,
+      }
+    default_limit: { limit: 5, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: supabase.third-party-auth-write
+    type: project
+    label: 'Configure a third-party auth provider (Firebase, Auth0, …)'
+    reason: >-
+      Same as SSO : identity posture, federates an external JWT issuer for authentication.
+    facts:
+      {
+        reversibility: reversible,
+        blast: account,
+        data: metadata,
+        cost: free,
+        visibility: internal,
+      }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: supabase.auth-config-write
+    type: project
+    label: Change the project auth configuration
+    reason: >-
+      JWT secret, expiries, redirect allow-list, signup policy. The smallest mistake opens
+      or breaks authentication for everyone.
+    facts: { reversibility: costly, blast: account, data: secret, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: supabase.functions-read
+    type: project
+    label: List or read Edge Functions (metadata and body)
+    reason: >-
+      The body may contain inline secrets when the author hard-coded a key (a frequent
+      anti-pattern).
+    facts:
+      { reversibility: reversible, blast: single, data: secret, cost: free, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: supabase.functions-body-write
+    type: project
+    label: Create, modify or delete the code of an Edge Function
+    reason: >-
+      Changing the code injects custom behaviour into every invocation. Reversible when
+      the source is in git. Bounded to `edge-function[*]` strictly so child writes such as
+      `function-deployment` do not fire it.
+    facts: { reversibility: costly, blast: env, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 15, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: supabase.functions-deploy
+    type: project
+    label: Deploy a new version of an Edge Function
+    reason: >-
+      Switches the runtime to the new version. On prod, an immediate change of public
+      behaviour.
+    facts: { reversibility: costly, blast: env, data: data, cost: moderate, visibility: public }
+    default_limit: { limit: 5, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: supabase.function-secret-write
+    type: project
+    label: Create, modify or delete a function secret
+    reason: >-
+      Secrets consumed by Edge Functions at runtime. A delete can break the function
+      immediately ; a create or update can poison it.
+    facts: { reversibility: costly, blast: env, data: secret, cost: free, visibility: internal }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
