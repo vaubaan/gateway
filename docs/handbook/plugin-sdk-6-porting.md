@@ -105,7 +105,10 @@ The people a call names (a mail's recipients and sender, an event's guests, a se
 recipients) are resources of a type built by `correspondentType({ parent })`: named by calls,
 never listed, its name the address, `domain` a rule field, no default rule. Users sort them by
 rules on `domain` or on the address; an address no rule matches is Unsorted and carries no
-rights. `correspondentParts(type, action, values)` gives one part per distinct address with
+rights. When lists of the parent decide who it may reach and the parent is not the root (a
+sending domain, one of several mailboxes), make the type `underParent` and pass the parent's
+ref to `correspondentParts`: the same address under two parents is two resources, and a rule
+names the parent. `correspondentParts(type, action, values)` gives one part per distinct address with
 its domain, and declines a call with a value that is no address. A call that cannot name its
 people has a part of its own action on the parent instead (`read-any-sender` on the mailbox).
 The host counts a call once per label and action, never once per address (spec §10), and sets
@@ -115,9 +118,14 @@ A 5.x zone list (internal domains, allowlist) becomes a label of that type: the 
 `porting/zone-labels.yaml` beside its porting table (format in
 `packages/plugin-sdk/src/zone-labels.ts`: per label, the type, where the list is (`metadata`
 of the parent resource or an account `setting`), its key, the rule field each entry fills, and
-the 5.x zone risks whose rights it takes). `assertZoneLabels(dir, plugin)` checks it against
-the types, the actions, the porting table and the 5.x catalog. An external zone has no label:
-its risks `tombe` in the porting table.
+the action of the type the rights go to, the 5.x zone risks whose rights it takes). One entry
+per list and per action; entries naming the same label add up. The former ids go to that
+action directly; the porting table says what becomes of the old right on the label that held
+it (the mailbox's, the sending domain's): `tombe`, or an action of the parent type.
+`assertZoneLabels(dir, plugin)` checks it against the types, the actions, the porting table
+and the 5.x catalog. An external zone has no label:
+its risks `tombe` in the porting table, and so does a zone whose members no list names (5.x
+`automated`): mapping it into another label would hand that label rights it never held.
 
 ## Choices that are not mechanical
 
@@ -163,13 +171,30 @@ assembles every plugin's table:
 - each right on an old id moves to its new id; a right on a `tombe` id drops;
 - a right held through the 5.x `unlabelled` label drops: Unsorted carries no rights;
 - when one label ends with several rights on the same new id, it keeps the strictest: `ask`
-  when any of them asked, the smallest limit;
+  when any of them asked, the smallest limit, and no right when one of the old ids held none
+  (merging never widens);
 - each `porting/zone-labels.yaml` label is created on every account with one rule per entry
-  of its list and the rights of its former zone risks, the strictest when several meet;
+  of its list (a string is a list of one entry; two entries naming one label add up) and the
+  rights of its former zone risks, the strictest when several meet;
 - a mission gets such a label only when that opens nothing the 5.x refused it (a mission that
   held the internal zone on one mailbox and the allowlist on another); otherwise the label is
   left out and the dry-run report names the mission, for a person to complete;
 - it stops on an id no table and no action knows, and ships its dry-run report.
+
+Two exceptions to "the strictest", each only for the actions a table names, never the default.
+Both are safe for one reason: a call is allowed only when each of its parts is, so an action
+every call reaches beside a partner never decides alone; the partner's right, kept strictest,
+does. `assertPortingTable(dir, plugin, demo)` fails on any sample or use-case call that
+reaches such an action without one of its partners: a call with no named recipient (a
+campaign to a segment) needs its own action, strictest.
+
+- `most_permissive: { brevo.send-from: [brevo.send-to] }`: several old zone rights merging on
+  one sending domain's label give `send-from` their most permissive, since denying it would
+  stop every send while `send-to` keeps each zone's own ask and limit.
+- `grant_with: { brevo.campaign-from: [brevo.campaign-draft, brevo.campaign-send] }`: an action
+  no old id reaches is given, at the most permissive of those rights, to the labels of its type
+  a mission held beside one of them; only domains the mission already held open, narrower than
+  5.x. Only for an action with no old id.
 
 Lot 7's tables, as the pattern:
 
