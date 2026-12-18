@@ -462,7 +462,7 @@ describe('discoverResources', () => {
       },
     ]);
     expect(await githubProjectsPlugin.discoverResources(ctx(fetch))).toEqual([
-      { service: SERVICE_ID, ref: 'Acme/12', displayName: 'Roadmap' },
+      { service: SERVICE_ID, ref: 'Acme/12', displayName: 'Roadmap', type: 'project' },
     ]);
   });
 

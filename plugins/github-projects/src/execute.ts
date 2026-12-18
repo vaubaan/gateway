@@ -31,6 +31,7 @@ import { GITHUB_API_BASE, githubApiHeaders } from './api.ts';
 import { isDenied, orgLogin, readProjectCall, type Page, type ProjectCall } from './call.ts';
 import { fetchAccountProject, githubProjectsTokenOf } from './credential.ts';
 import { SERVICE_ID } from './identity.ts';
+import { PROJECT_TYPE } from './parts.ts';
 
 export async function executeGithubProjects(
   ctx: ExecuteContext,
@@ -235,5 +236,8 @@ export async function discoverGithubProjectsResources(
   if (owner === null || number === null || title === null) {
     throw new UpstreamProtocolError(`${SERVICE_ID} GET project: unexpected answer`);
   }
-  return [{ service: SERVICE_ID, ref: `${owner}/${number}`, displayName: title }];
+  // SDK 6: the project is the root, the account itself.
+  return [
+    { service: SERVICE_ID, ref: `${owner}/${number}`, displayName: title, type: PROJECT_TYPE },
+  ];
 }

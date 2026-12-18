@@ -49,6 +49,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 - **The OAuth broker on the rebuilt Node 26.15.1 base** (`@vaubaan/oauth-broker` 0.6.1):
   `node:26.15.1-bookworm-slim` at its new multi-architecture digest, as the gateway since
   2.0.0-alpha.54. Its provider table is unchanged.
+- **GitHub Projects (plugin 2.0.0) declares SDK 6.** The project is the root resource and every
+  call is one part on it; the actions keep their ids, the catch-all
+  `github-projects.uncategorized-write` drops (its porting table), and changing a card is one
+  action whatever its fields. Its demo board and six use cases size the default limits (handbook
+  github-projects).
 
 ### Fixed
 

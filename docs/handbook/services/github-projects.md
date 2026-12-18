@@ -3,7 +3,7 @@ title: GitHub Projects plugin
 tracks:
   - plugins/github-projects/src/
   - plugins/github-projects/README.md
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-18
 ---
 
 # GitHub Projects plugin — handbook
@@ -40,6 +40,8 @@ organization  · root, the account itself
 ```
 
 <!-- resource-tree:end -->
+
+This tree is still the 5.x one, read from `src/paths.ts` and `src/risk-catalog.yaml`: the generator regenerates it from `resourceTypes` when 5.x is removed (lot 7, step 10). Until then the SDK 6 tree is in [SDK 6: parts, use cases and default limits](#sdk-6-parts-use-cases-and-default-limits).
 
 ## Start here
 
@@ -88,6 +90,50 @@ Every group and "Anything else" sit at the project, the grant level (1.0.0, SDK 
 project. The root, the **organization**, holds no group, and its card reads "nothing reaches the
 organization" (P715 §1.2). `shape` (fields and views) stays at the project although it changes
 the board as a whole (P715 §4): the project is the grant, and its label carries those rights.
+
+## SDK 6: parts, use cases and default limits
+
+The plugin declares SDK 6 beside its 5.x classifier, which goes when 5.x is removed
+([porting guide](../plugin-sdk-6-porting.md)). The tree is one type, **`project`**, the root:
+the account is one project, the item, field and view ids are things a call changes inside it,
+never resources someone sorts. Each call is one part on the project
+([`src/parts.ts`](../../../plugins/github-projects/src/parts.ts)), read by `readProjectCall`, the
+reader `execute` sends from. The actions keep their 5.x ids; the catch-all
+`github-projects.uncategorized-write` drops (`porting/action-ids.yaml`). What changes for a right:
+writing a card is `item-write` whatever its fields: SDK 5 could narrow a mission to one field
+(`value[<Status id>]`), a right cannot.
+
+Use cases ([`src/demo.ts`](../../../plugins/github-projects/src/demo.ts), invented Nordwind
+roadmap board), one agent on one board on a heavy working day, not an average one:
+
+| Use case                                                      | Calls per run                      | Runs |
+| ------------------------------------------------------------- | ---------------------------------- | ---- |
+| Add a new issue to the board and set its status and iteration | list fields, add item, update item | 10   |
+| Move the card of a pull request as it opens, then merges      | list items, get item, update item  | 20   |
+| Read the current iteration's view for the stand-up            | get project, list view items       | 2    |
+| Write a draft card for a follow-up found while working        | add draft                          | 5    |
+| Remove a duplicate card from the board                        | get item, delete item              | 2    |
+| Add a field and a board view for a new kind of work           | create field, create view          | 1    |
+
+**The rule of the default limits** (common to lot 8, from the risk model
+[§4.6](../../spec/gateway-risk-model.md#46-rows-templates-and-default-limits)): the busy day of
+the use cases (calls with a part of the action), times ×2 in row 1, ×1.5 in row 2, ×1.25 in
+row 3, ×1 in row 4, rounded up to the next number of 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25,
+30, 40, 50, 60, 80, 100, … The templates then multiply it by ×1, ×3 and ×10 (Careful,
+Trusting, Autonomous), so a low default stays livable. The rate ceilings are GitHub's speed,
+unchanged.
+
+| Action        | Row | Busy day | Headroom | Default limit |
+| ------------- | --- | -------- | -------- | ------------- |
+| `read`        | 1   | 56       | ×2       | 120 per day   |
+| `item-add`    | 1   | 15       | ×2       | 30 per day    |
+| `item-write`  | 1   | 30       | ×2       | 60 per day    |
+| `item-delete` | 4   | 2        | ×1       | 2 per day     |
+| `board-shape` | 1   | 2        | ×2       | 4 per day     |
+
+`item-delete` is row 4 (a removed draft is gone with its text): no headroom, a duplicate sweep
+of more than two cards asks for more. `board-shape` stays row 1 although nothing removes a field
+through the API: creating one destroys nothing.
 
 ## Invariants
 
