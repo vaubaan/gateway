@@ -6,13 +6,20 @@
  * Handbook : docs/handbook/services/github-projects.md.
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
 import { EXCLUDED_LIST_PROJECTS } from './call.ts';
 import { classifyGithubProjects } from './classify.ts';
 import { githubProjectsCredential } from './credential.ts';
 import { githubProjectsDataModel } from './data-model.ts';
+import { githubProjectsToolActions, partsOfGithubProjects } from './parts.ts';
 import { githubProjectsPaths } from './paths.ts';
+import { githubProjectsResourceTypes } from './resource-types.ts';
 import { discoverGithubProjectsResources, executeGithubProjects } from './execute.ts';
 import { githubProjectsExamples } from './examples.ts';
 import { GITHUB_PROJECTS_ICON, GITHUB_PROJECTS_ICON_COLOR } from './icon.ts';
@@ -21,12 +28,18 @@ import { githubProjectsToolTitles, githubProjectsTools } from './tools.ts';
 
 export const githubProjectsCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const githubProjectsActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  githubProjectsResourceTypes,
+);
+
 export const githubProjectsPlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'GitHub Projects',
   icon: GITHUB_PROJECTS_ICON,
   iconColor: GITHUB_PROJECTS_ICON_COLOR,
-  version: '1.0.0',
+  version: '2.0.0',
   description: "An organization's GitHub Projects board: its fields, views and items.",
   summary:
     "One account is one project of a GitHub organization, opened with a fine-grained personal access token; it is the account's one resource. A mission reads the board, adds cards, changes their fields, removes them, or creates fields and views. No environment: projects carry none.",
@@ -42,6 +55,10 @@ export const githubProjectsPlugin = definePlugin({
   catalog: githubProjectsCatalog.catalog,
   credential: githubProjectsCredential,
   classify: classifyGithubProjects,
+  resourceTypes: githubProjectsResourceTypes,
+  actions: githubProjectsActions,
+  toolActions: githubProjectsToolActions,
+  parts: partsOfGithubProjects,
   execute: executeGithubProjects,
   discoverResources: discoverGithubProjectsResources,
 });
@@ -55,6 +72,8 @@ export {
   githubProjectsTools,
 };
 export * from './call.ts';
+export { ACTION, githubProjectsToolActions, partsOfGithubProjects, PROJECT_TYPE } from './parts.ts';
+export { githubProjectsResourceTypes } from './resource-types.ts';
 export * from './credential.ts';
 export { GITHUB_API_BASE } from './api.ts';
 export { cursorOf, discoverGithubProjectsResources, executeGithubProjects } from './execute.ts';

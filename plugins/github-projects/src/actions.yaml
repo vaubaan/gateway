@@ -1,0 +1,62 @@
+# Actions of the `github-projects` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+# Lot 8: the project is the root and every action sits on it; the catch-all
+# `github-projects.uncategorized-write` drops (porting/action-ids.yaml).
+service: github-projects
+
+actions:
+  - id: github-projects.read
+    type: project
+    label: Read the project, its fields, views and items
+    reason: >-
+      Nothing is modified. Item titles and bodies come from issues and pull requests
+      anyone in the organization may write, and land in the agent's context (OWASP LLM01).
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 120, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: github-projects.item-add
+    type: project
+    label: Add an issue, a pull request or a draft to the project
+    reason: >-
+      A new card everyone who sees the board sees, removed again in one click. An added
+      issue can come from any repository the token reads.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 30, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: github-projects.item-write
+    type: project
+    label: "Change an item's fields (status, iteration, dates…)"
+    reason: >-
+      Moves a card or changes what the team reads on it; the previous value can be set
+      back. One action whatever the fields written: SDK 5 could narrow a mission to one
+      field, a right names the action on the project.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 60, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: github-projects.item-delete
+    type: project
+    label: Remove an item from the project
+    reason: >-
+      A removed issue or pull request loses every field value it held on the board; a
+      removed draft is deleted with its text. Neither can be restored.
+    facts: { reversibility: irreversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: github-projects.board-shape
+    type: project
+    label: Create a field or a view
+    reason: >-
+      A new column or saved view everyone on the board sees. Creating one destroys
+      nothing; GitHub offers no API to remove it, so it is removed by hand on the board.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: team }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }

@@ -11,6 +11,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **GitHub Projects (plugin 2.0.0) declares SDK 6.** The project is the root resource and every
+  call is one part on it; the actions keep their ids, the catch-all
+  `github-projects.uncategorized-write` drops (its porting table), and changing a card is one
+  action whatever its fields. Its demo board and six use cases size the default limits (handbook
+  github-projects).
+
 - **What no rule places is in the Unsorted label of its type.** Each resource type of an account
   has a built-in label, Unsorted, with no rights, picked by no mission; the sorting page says
   Unsorted where it said "no label", type by type. A rule may send what it matches to Unsorted.
