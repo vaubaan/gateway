@@ -11,9 +11,8 @@
  *
  * Conventions :
  *   - the database ref comes from `databaseId` (or `database_id`), the id or
- *     the exact name of a resource of the mission, and the slice names its
- *     id ; absent, it falls back to the mission's single Upstash database,
- *     and is refused when the mission holds several ;
+ *     the exact name of a resource given, and the slice names its id ;
+ *     absent, a data tool is refused, even when one database alone is given ;
  *   - two account-level tools need no database (`list_databases`,
  *     `create_database`) but still refuse a foreign `databaseId` ;
  *     `list_databases` answers the mission's databases alone (`execute`),
@@ -24,7 +23,7 @@
  *     `resourceEnvResolver` maps to the label — no plugin hook needed ;
  *   - the database ref is a segment of the Management API path : it goes
  *     through `pathIdent` (one path segment, no dot, no separator), whether
- *     it comes from the argument or from the mission's single database, and
+ *     it comes from its id or from its name, and
  *     `execute` resolves it with the same `resolveDatabase` ;
  *   - keys are embedded as idents when slice-safe and replaced by `[*]`
  *     otherwise (glob patterns, multi-key DEL) — the catalog patterns match
@@ -62,7 +61,7 @@ import {
   pathIdent,
 } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { ACCOUNT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { ACCOUNT_TOOL_NAMES, DATA_TOOL_NAMES, MANAGEMENT_TOOL_NAMES } from './tools.ts';
 
 /** The SDK's path identifier grammar, re-exported for this plugin's modules. */
@@ -547,7 +546,7 @@ export function classifyRedisCommands(commands: readonly unknown[]): RedisComman
 }
 
 /** The classes of the `command` argument of `execute` : one command, or a body of commands. */
-function classesOfExecute(command: unknown): readonly RedisCommandClass[] {
+export function classesOfExecute(command: unknown): readonly RedisCommandClass[] {
   if (Array.isArray(command) && command.length > 0 && command.every((c) => Array.isArray(c))) {
     return classifyRedisCommands(command);
   }
@@ -623,46 +622,38 @@ export function databaseArg(args: Readonly<Record<string, unknown>>): unknown {
 const MALFORMED_DATABASE = 'databaseId: malformed database ref';
 
 /**
- * Resolve the database a call touches, for `classify` and `execute` alike.
- * The explicit argument wins and must name one of the mission's Upstash
- * databases, by its id or by its name (the resource's display name, Upstash's
- * `database_name`, matched exactly) : the answer is always the resource's id,
- * a `pathIdent`, whichever branch found it — it is a segment of the
- * Management API path, and the name is never sent. A name two mission
- * databases share is refused, asking for the id. Absent, the mission's single
- * database applies ; anything else is a refusal that names the mission's
- * databases, so the agent can pick one.
+ * Resolve the database a call touches, for `classify`, `parts` and `execute` alike, among
+ * the resources given: the account's known ones for `parts`, the mission's for `execute`.
+ * The explicit argument wins and must name one of them, by its id or by its name (the
+ * resource's display name, Upstash's `database_name`, matched exactly) : the answer is always
+ * the resource's id, a `pathIdent`, whichever branch found it — it is a segment of the
+ * Management API path, and the name is never sent. A name two databases share is refused,
+ * asking for the id. Absent, the database is never deduced, even when one alone is given ;
+ * every refusal says to name one with `databaseId`. A refusal names no database: those given to `parts`
+ * may lie outside the mission, and `list_databases` lists the ones the mission reaches.
  */
 export function resolveDatabase(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
   required: boolean,
 ): { ref: string | null } | { denied: string } {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
+  // The account, the root (SDK 6), is never a database.
+  const own = resources.filter((r) => r.service === SERVICE_ID && r.type !== ACCOUNT_TYPE);
   const given = databaseArg(args);
-  if (given !== undefined) {
-    const byRef = own.find((r) => r.ref === given);
-    if (byRef !== undefined) return refOf(byRef);
-    const byName = own.filter((r) => r.displayName === given);
-    if (byName.length === 1) return refOf(byName[0]!);
-    if (byName.length > 1) {
-      return {
-        denied: `databaseId: ${byName.length} Upstash databases of this mission are named '${String(given)}' — name one by its id. ${missionDatabasesHint(own)}`,
-      };
-    }
-    const explicit = pathIdent(given);
-    if (explicit === null) return { denied: MALFORMED_DATABASE };
-    return {
-      denied: `upstash-redis database '${explicit}' is not a resource of this mission. ${missionDatabasesHint(own)}`,
-    };
+  if (given === undefined) {
+    return required
+      ? { denied: `databaseId: argument missing; name one with databaseId. ${PICK_HINT}` }
+      : { ref: null };
   }
-  if (!required) return { ref: null };
-  if (own.length === 1) return refOf(own[0]!);
+  const byRef = own.find((r) => r.ref === given);
+  if (byRef !== undefined) return refOf(byRef);
+  const byName = own.filter((r) => r.displayName === given);
+  if (byName.length === 1) return refOf(byName[0]!);
+  const explicit = pathIdent(given);
+  if (explicit === null) return { denied: MALFORMED_DATABASE };
+  // Unknown and shared names get one sentence: how many databases bear a name is not told.
   return {
-    denied:
-      own.length === 0
-        ? 'databaseId: argument missing and the mission touches no Upstash database'
-        : `databaseId: argument missing and the mission touches ${own.length} Upstash databases — name one by its id or its name. ${missionDatabasesHint(own)}`,
+    denied: `databaseId: '${explicit}' is not a known Upstash database id or unique name; name one with databaseId by its id. ${PICK_HINT}`,
   };
 }
 
@@ -672,17 +663,8 @@ function refOf(resource: Resource): { ref: string } | { denied: string } {
   return ref === null ? { denied: MALFORMED_DATABASE } : { ref };
 }
 
-/** Most databases a refusal names ; `list_databases` lists them all. */
-const HINT_MAX_DATABASES = 10;
-
-/** The mission's databases, as a refusal names them : `name (id)`. */
-function missionDatabasesHint(own: readonly Resource[]): string {
-  if (own.length === 0) return 'The mission holds no Upstash database of this account.';
-  const shown = own.slice(0, HINT_MAX_DATABASES).map((r) => `${r.displayName} (${r.ref})`);
-  const more =
-    own.length > HINT_MAX_DATABASES ? `, and ${own.length - HINT_MAX_DATABASES} more` : '';
-  return `Databases of this mission: ${shown.join(', ')}${more} — ${TOOL.listDatabases} lists them.`;
-}
+/** Where a refused call finds the databases it may name (`list_databases` keeps to the mission). */
+const PICK_HINT = `${TOOL.listDatabases} lists the ones you can name.`;
 
 /**
  * Classify an Upstash Redis tool call into the slice(s) it touches.

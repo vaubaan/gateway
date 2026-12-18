@@ -10,21 +10,32 @@
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { ACCOUNT_TYPE, DATABASE_TYPE, SERVICE_ID, TOOL } from './identity.ts';
+
+/** The account, the root discovery lists (SDK 6): Upstash names it by its email. */
+export const EXAMPLE_ACCOUNT: Resource = {
+  service: SERVICE_ID,
+  ref: 'ops@example.com',
+  type: ACCOUNT_TYPE,
+  displayName: 'ops@example.com',
+};
 
 /** The one database the samples run on, labelled staging. */
 export const EXAMPLE_DATABASE: Resource = {
   service: SERVICE_ID,
   ref: 'db-abc-123',
+  type: DATABASE_TYPE,
+  parent: EXAMPLE_ACCOUNT.ref,
   env: 'staging',
   displayName: 'app-cache',
 };
 
 const d = { databaseId: EXAMPLE_DATABASE.ref };
 
-export const upstashRedisExamples: ToolSamples = samplesOn([EXAMPLE_DATABASE], {
+export const upstashRedisExamples: ToolSamples = samplesOn([EXAMPLE_ACCOUNT, EXAMPLE_DATABASE], {
   [TOOL.listDatabases]: [{ args: {} }],
-  [TOOL.getDatabase]: [{ args: d }, { args: {} }],
+  // Without databaseId a call is refused, even with one database given (never deduced).
+  [TOOL.getDatabase]: [{ args: d }, { args: {}, expectDenied: true }],
   [TOOL.getDatabaseStats]: [{ args: d }],
   [TOOL.createDatabase]: [{ args: { name: 'new-cache', region: 'eu-west-1' } }],
   [TOOL.deleteDatabase]: [{ args: d }],
@@ -39,9 +50,9 @@ export const upstashRedisExamples: ToolSamples = samplesOn([EXAMPLE_DATABASE], {
     { args: { ...d, command: ['EVAL', 'return 1', '0'] } },
     { args: { ...d, command: [['MULTI'], ['SET', 'k', 'v'], ['DEL', 'j'], ['EXEC']] } },
     { args: { ...d, command: [] } },
-    { args: { command: ['PING'] } },
+    { args: { command: ['PING'] }, expectDenied: true },
   ],
-  [TOOL.get]: [{ args: { ...d, key: 'session:1' } }, { args: { key: 'k' } }],
+  [TOOL.get]: [{ args: { ...d, key: 'session:1' } }, { args: { key: 'k' }, expectDenied: true }],
   [TOOL.set]: [{ args: { ...d, key: 'k', value: 'v', ex: 60 } }],
   [TOOL.del]: [{ args: { ...d, keys: ['k1'] } }, { args: { ...d, keys: ['k1', 'k2'] } }],
   [TOOL.keys]: [{ args: { ...d, pattern: 'user:*' } }],

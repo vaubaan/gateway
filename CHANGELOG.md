@@ -107,6 +107,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   catch-all `notion.uncategorized-write` is gone and its rights drop (porting table). Default
   limits come from twelve use cases on demo data, by the lot 8 rule of the margin (handbook
   notion).
+- **Upstash Redis plugin 6.0.0 declares SDK 6.** The account (named by its email, Upstash's
+  only name for it) is the root and its databases the one type under it; discovery lists both,
+  a new database is named on the account before it exists, and a database whose name holds
+  `prod` is labelled production by default. A data call names its database, even when the
+  mission has one. Every action keeps its id and its 5.x split; the
+  catch-all `upstash-redis.uncategorized-write` is gone and its rights drop (porting table).
+  Default limits come from eight use cases on demo data, by the lot 8 rule of the margin
+  (handbook upstash-redis).
 
 ### Fixed
 

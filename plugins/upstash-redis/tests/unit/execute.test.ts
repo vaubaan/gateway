@@ -19,6 +19,7 @@ import {
 import { mockFetch, type MockRoute } from '@vaubaan/plugin-sdk/testing';
 
 import { upstashRedisPlugin, UPSTASH_MANAGEMENT_API } from '../../src/index.ts';
+import { named } from './named.ts';
 
 const DATABASE_ID = 'db-abc-123';
 const REST_URL = 'https://us1-app-cache.upstash.io';
@@ -40,13 +41,17 @@ const ctx = (fetch: typeof globalThis.fetch): ExecuteContext => ({
   resources: [database],
 });
 
+/** `execute`, the call naming the first database given when it names none (`named`). */
+const run = (c: ExecuteContext, tool: string, args: Record<string, unknown>) =>
+  upstashRedisPlugin.execute(c, tool, named(tool, args, c.resources));
+
 const textOf = (result: { content: readonly unknown[] }) =>
   JSON.parse((result.content[0] as { text: string }).text) as unknown;
 
 /** Run one management tool against a single-route mock ; returns the recorded call and the result. */
 async function runManagement(route: MockRoute, tool: string, args: Record<string, unknown>) {
   const fetch = mockFetch([{ ...route, times: 1 }]);
-  const result = await upstashRedisPlugin.execute(ctx(fetch), tool, args);
+  const result = await run(ctx(fetch), tool, args);
   expect(result.isError).toBeUndefined();
   expect(fetch.calls).toHaveLength(1);
   return { call: fetch.calls[0]!, result };
@@ -63,7 +68,7 @@ async function commandOf(tool: string, args: Record<string, unknown>, answer: un
     },
     { method: 'POST', url: REST_URL, body: { result: answer }, times: 1 },
   ]);
-  const result = await upstashRedisPlugin.execute(ctx(fetch), tool, args);
+  const result = await run(ctx(fetch), tool, args);
   expect(result.isError).toBeUndefined();
   expect(fetch.pending()).toEqual([]);
   expect(textOf(result)).toEqual({ result: answer });
@@ -149,7 +154,7 @@ describe('executeUpstashRedis — management tools', () => {
     const fetch = mockFetch([
       { url: `${UPSTASH_MANAGEMENT_API}/redis/stats/${DATABASE_ID}`, body: '<html>', times: 1 },
     ]);
-    const attempt = upstashRedisPlugin.execute(ctx(fetch), 'upstash_redis__get_database_stats', {
+    const attempt = run(ctx(fetch), 'upstash_redis__get_database_stats', {
       databaseId: DATABASE_ID,
     });
     await expect(attempt).rejects.toBeInstanceOf(UpstreamProtocolError);
@@ -212,7 +217,7 @@ describe('executeUpstashRedis — data tools build the Redis command', () => {
       undefined,
     ]) {
       const fetch = mockFetch([]);
-      const result = await upstashRedisPlugin.execute(ctx(fetch), 'upstash_redis__execute', {
+      const result = await run(ctx(fetch), 'upstash_redis__execute', {
         command,
       });
       expect(result.isError, JSON.stringify(command)).toBe(true);
@@ -235,7 +240,7 @@ describe('executeUpstashRedis — data tools build the Redis command', () => {
         },
       ]);
       // The service's answer is unusable: an upstream failure, thrown for the host to record.
-      const attempt = upstashRedisPlugin.execute(ctx(fetch), 'upstash_redis__get', { key: 'k' });
+      const attempt = run(ctx(fetch), 'upstash_redis__get', { key: 'k' });
       await expect(attempt).rejects.toBeInstanceOf(UpstreamProtocolError);
       await expect(attempt).rejects.toThrow(/REST endpoint\/token/);
       expect(fetch.calls).toHaveLength(1);
@@ -251,7 +256,7 @@ describe('executeUpstashRedis — data tools build the Redis command', () => {
         times: 1,
       },
     ]);
-    const attempt = upstashRedisPlugin.execute(ctx(fetch), 'upstash_redis__get', { key: 'k' });
+    const attempt = run(ctx(fetch), 'upstash_redis__get', { key: 'k' });
     await expect(attempt).rejects.toBeInstanceOf(UpstreamProtocolError);
     await expect(attempt).rejects.toThrow(/unexpected answer/);
     expect(fetch.calls).toHaveLength(1);
@@ -271,7 +276,7 @@ describe('executeUpstashRedis — data tools build the Redis command', () => {
 
   test('a command Redis refuses (HTTP 400 { error }) is thrown with its status and text, never an isError result', async () => {
     const fetch = restAnswering({ status: 400, body: { error: 'ERR unknown command' } });
-    const attempt = upstashRedisPlugin.execute(ctx(fetch), 'upstash_redis__execute', {
+    const attempt = run(ctx(fetch), 'upstash_redis__execute', {
       command: ['NOPE'],
     });
     await expect(attempt).rejects.toBeInstanceOf(UpstreamHttpError);
@@ -288,13 +293,9 @@ describe('executeUpstashRedis — data tools build the Redis command', () => {
   ])(
     'a REST answer that is %s is an upstream protocol failure, never text for the agent',
     async (_what, body) => {
-      const attempt = upstashRedisPlugin.execute(
-        ctx(restAnswering({ body })),
-        'upstash_redis__execute',
-        {
-          command: ['PING'],
-        },
-      );
+      const attempt = run(ctx(restAnswering({ body })), 'upstash_redis__execute', {
+        command: ['PING'],
+      });
       await expect(attempt).rejects.toBeInstanceOf(UpstreamProtocolError);
       await expect(attempt).rejects.toThrow(/^Upstash Data API: /);
     },
@@ -330,7 +331,7 @@ describe('executeUpstashRedis — data tools build the Redis command', () => {
           times: 1,
         },
       ]);
-      const attempt = upstashRedisPlugin.execute(ctx(fetch), 'upstash_redis__get', { key: 'k' });
+      const attempt = run(ctx(fetch), 'upstash_redis__get', { key: 'k' });
       await expect(attempt).rejects.toThrow(/not an Upstash REST endpoint/);
       // The answer of the Management API was read; nothing else left the gateway.
       expect(fetch.calls).toHaveLength(1);
@@ -355,7 +356,7 @@ describe('executeUpstashRedis — data tools build the Redis command', () => {
       },
       { method: 'POST', url: REST_URL, body: { result: 'v' }, times: 1 },
     ]);
-    const result = await upstashRedisPlugin.execute(ctx(fetch), 'upstash_redis__get', { key: 'k' });
+    const result = await run(ctx(fetch), 'upstash_redis__get', { key: 'k' });
     expect(result.isError).toBeUndefined();
     expect(fetch.pending()).toEqual([]);
     expect(fetch.calls[1]!.url).toBe(REST_URL);

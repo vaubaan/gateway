@@ -26,6 +26,7 @@ import {
 } from '@vaubaan/plugin-sdk/testing';
 
 import { upstashRedisPlugin } from '../../src/index.ts';
+import { named } from './named.ts';
 
 /** Typed as the contract, so the plugin is read the way the gateway reads it. */
 const plugin: ServicePlugin = upstashRedisPlugin;
@@ -85,7 +86,7 @@ function decide(
   args: Record<string, unknown>,
 ): RiskDecision {
   const resources = [resource];
-  const outcome = plugin.classify(tool, args, resources);
+  const outcome = plugin.classify(tool, named(tool, args, resources), resources);
   if ('denied' in outcome) throw new Error(`classifier denied: ${outcome.denied}`);
   return evaluateCall({
     executed_slices: outcome.slices,

@@ -360,6 +360,7 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     'upstash-redis.read-data': demoRight(500),
   };
   sortAccount(root.store, redis.id, {
+    level: 'database',
     labels: {
       prod: { when: [`identifier ${prodCache.database_id}`], rights: cacheReads },
       staging: {
@@ -517,8 +518,16 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
       'github__add_issue_comment',
       { ...repository, issue_number: 77, body: 'Fixed by #132.' },
     ],
-    ['coder', 'upstash_redis__get', { key: 'feature:billing-page' }],
-    ['coder', 'upstash_redis__set', { key: 'feature:billing-page', value: 'on' }],
+    [
+      'coder',
+      'upstash_redis__get',
+      { databaseId: stagingCache.database_id, key: 'feature:billing-page' },
+    ],
+    [
+      'coder',
+      'upstash_redis__set',
+      { databaseId: stagingCache.database_id, key: 'feature:billing-page', value: 'on' },
+    ],
   ];
   for (const [label, tool, args] of work) {
     const refusal = await seeder.call(active, label, tool, args);

@@ -121,10 +121,11 @@ describe('classifyUpstashRedis — data reads', () => {
     ]);
   });
 
-  test('data read without explicit databaseId uses the single database of the mission', () => {
-    expect(classify('upstash_redis__get', { key: 'mykey' })).toEqual([
-      'upstash-redis.database[db-abc-123].key-space[mykey].R',
-    ]);
+  test('data read without explicit databaseId is refused, even with one database given', () => {
+    expect(classifyUpstashRedis('upstash_redis__get', { key: 'mykey' }, [database])).toEqual({
+      denied:
+        'databaseId: argument missing; name one with databaseId. upstash_redis__list_databases lists the ones you can name.',
+    });
   });
 });
 
@@ -257,8 +258,8 @@ describe('classifyUpstashRedis — denials', () => {
     );
     expect(result).toEqual({
       denied:
-        "upstash-redis database 'db-unbound' is not a resource of this mission. " +
-        'Databases of this mission: db-abc-123 (db-abc-123) — upstash_redis__list_databases lists them.',
+        "databaseId: 'db-unbound' is not a known Upstash database id or unique name; name one with databaseId by its id. " +
+        'upstash_redis__list_databases lists the ones you can name.',
     });
   });
 });

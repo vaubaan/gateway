@@ -22,6 +22,7 @@ import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 
 import { classifyUpstashRedis, pathIdent, resolveDatabase } from '../../src/classify.ts';
 import { upstashRedisPlugin, UPSTASH_MANAGEMENT_API } from '../../src/index.ts';
+import { named } from './named.ts';
 
 const HOSTILE: readonly string[] = [
   '..',
@@ -73,12 +74,16 @@ function ctx(fetch: MockFetch, resources: readonly Resource[] = [database]): Exe
   };
 }
 
+/** `execute`, the call naming the first database given when it names none (`named`). */
+const run = (c: ExecuteContext, tool: string, args: Record<string, unknown>) =>
+  upstashRedisPlugin.execute(c, tool, named(tool, args, c.resources));
+
 function classify(
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = [database],
 ): string[] | { denied: string } {
-  const outcome = classifyUpstashRedis(tool, args, resources);
+  const outcome = classifyUpstashRedis(tool, named(tool, args, resources), resources);
   return 'denied' in outcome ? outcome : outcome.slices.map((s) => serializeSlice(s));
 }
 
@@ -104,7 +109,7 @@ async function expectRefused(
   const label = `${tool} ${JSON.stringify(args).slice(0, 80)}`;
   expect(classify(tool, args, resources), label).toEqual({ denied: reason });
   const fetch = permissiveFetch();
-  const result = await upstashRedisPlugin.execute(ctx(fetch, resources), tool, args);
+  const result = await run(ctx(fetch, resources), tool, args);
   expect(result.isError, label).toBe(true);
   expect((result.content[0] as { text: string }).text, label).toContain(reason);
   expect(fetch.calls, label).toHaveLength(0);
@@ -121,7 +126,7 @@ describe('the grammar of a database ref', () => {
   test('resolveDatabase never returns a ref that is not one path segment', () => {
     for (const ref of HOSTILE) {
       const poisoned: Resource = { ...database, ref };
-      for (const args of [{}, { databaseId: ref }, { database_id: ref }]) {
+      for (const args of [{ databaseId: ref }, { database_id: ref }]) {
         expect(resolveDatabase(args, [poisoned], true)).toEqual({
           denied: 'databaseId: malformed database ref',
         });
@@ -150,9 +155,12 @@ describe('the database — a segment of the Management API path', () => {
     test(`${tool} : a hostile ref is refused even when the mission database carries it`, async () => {
       for (const ref of ['..', '.', 'a/../b', `${DATABASE_ID}/..`, '%2e%2e', 'a.b']) {
         const poisoned: Resource = { ...database, ref };
-        for (const args of [rest, { ...rest, databaseId: ref }]) {
-          await expectRefused(tool, args, 'databaseId: malformed database ref', [poisoned]);
-        }
+        await expectRefused(
+          tool,
+          { ...rest, databaseId: ref },
+          'databaseId: malformed database ref',
+          [poisoned],
+        );
       }
     });
 
@@ -160,8 +168,8 @@ describe('the database — a segment of the Management API path', () => {
       await expectRefused(
         tool,
         { ...rest, databaseId: 'db-other' },
-        "upstash-redis database 'db-other' is not a resource of this mission. " +
-          `Databases of this mission: app-cache (${DATABASE_ID}) — upstash_redis__list_databases lists them.`,
+        "databaseId: 'db-other' is not a known Upstash database id or unique name; name one with databaseId by its id. " +
+          'upstash_redis__list_databases lists the ones you can name.',
       );
     });
 
@@ -172,7 +180,7 @@ describe('the database — a segment of the Management API path', () => {
         Array.isArray(slices) && slices.every((s) => s.includes(`database[${DATABASE_ID}]`)),
       ).toBe(true);
       const fetch = permissiveFetch();
-      const result = await upstashRedisPlugin.execute(ctx(fetch), tool, args);
+      const result = await run(ctx(fetch), tool, args);
       expect(result.isError).toBeUndefined();
       const management = fetch.calls.filter((c) => c.url.startsWith(UPSTASH_MANAGEMENT_API));
       expect(management).toHaveLength(1);
@@ -222,7 +230,7 @@ describe('Redis keys and command words — the JSON body, never a URL', () => {
   test('any string is a key : it is sent as one element of the command array', async () => {
     for (const key of KEYS) {
       const fetch = permissiveFetch();
-      const result = await upstashRedisPlugin.execute(ctx(fetch), 'upstash_redis__get', { key });
+      const result = await run(ctx(fetch), 'upstash_redis__get', { key });
       expect(result.isError).toBeUndefined();
       expect(fetch.calls.map((c) => `${c.method} ${c.url}`)).toEqual([
         `GET ${UPSTASH_MANAGEMENT_API}/redis/database/${DATABASE_ID}`,
@@ -240,7 +248,7 @@ describe('Redis keys and command words — the JSON body, never a URL', () => {
         ['MGET', key, '..', '/'],
       ]) {
         const fetch = permissiveFetch();
-        await upstashRedisPlugin.execute(ctx(fetch), 'upstash_redis__execute', { command });
+        await run(ctx(fetch), 'upstash_redis__execute', { command });
         expect(fetch.calls[1]!.url).toBe(REST_URL);
         expect(fetch.calls[1]!.json).toEqual(command);
       }
@@ -260,7 +268,7 @@ describe('Redis keys and command words — the JSON body, never a URL', () => {
         `upstash-redis.database[${DATABASE_ID}].key-space[*].execute.W`,
       ]);
       const fetch = permissiveFetch();
-      await upstashRedisPlugin.execute(ctx(fetch), 'upstash_redis__execute', { command: [verb] });
+      await run(ctx(fetch), 'upstash_redis__execute', { command: [verb] });
       expect(fetch.calls[1]!.url).toBe(REST_URL);
       expect(fetch.calls[1]!.json).toEqual([verb]);
     }
@@ -272,7 +280,7 @@ describe('Redis keys and command words — the JSON body, never a URL', () => {
         `upstash-redis.database[${DATABASE_ID}].key-space.flush.W`,
       ]);
       const fetch = permissiveFetch();
-      await upstashRedisPlugin.execute(ctx(fetch), 'upstash_redis__execute', { command: [verb] });
+      await run(ctx(fetch), 'upstash_redis__execute', { command: [verb] });
       expect(fetch.calls[1]!.json).toEqual([verb]);
     }
   });
@@ -303,7 +311,7 @@ describe('Redis keys and command words — the JSON body, never a URL', () => {
       `${root}[*].R`,
     ]);
     const fetch = permissiveFetch();
-    await upstashRedisPlugin.execute(ctx(fetch), 'upstash_redis__keys', {
+    await run(ctx(fetch), 'upstash_redis__keys', {
       pattern: '*',
       key: 'harmless',
     });

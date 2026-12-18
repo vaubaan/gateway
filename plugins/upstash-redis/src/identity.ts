@@ -19,6 +19,10 @@ export const SERVICE_ID = 'upstash-redis';
 export const TOOL_PREFIX = toolPrefixFor(SERVICE_ID);
 
 /** The MCP tool names : 6 management tools (Management API), then 15 data tools (REST endpoint). */
+/** SDK 6 resource types: the Upstash account, the root, and its Redis databases. */
+export const ACCOUNT_TYPE = 'account';
+export const DATABASE_TYPE = 'database';
+
 export const TOOL = {
   listDatabases: `${TOOL_PREFIX}list_databases`,
   getDatabase: `${TOOL_PREFIX}get_database`,

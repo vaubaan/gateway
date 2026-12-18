@@ -1,0 +1,154 @@
+# Actions of the `upstash-redis` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+service: upstash-redis
+
+actions:
+  - id: upstash-redis.read-database-list
+    type: account
+    label: List the databases of the mission (Management API)
+    reason: >-
+      The account's databases this mission holds, with their configuration. The Management
+      API answer is filtered to the mission's databases, and `execute` strips the REST
+      tokens. Metadata only.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: upstash-redis.read-database-metadata
+    type: database
+    label: Read database details / stats (Management API reads)
+    reason: >-
+      The configuration, endpoints and usage statistics of a database of the mission.
+      Surface of attack is negligible : metadata only, no data or credential leaks
+      (`execute` strips the REST tokens from the Management API answers). This permission
+      is the always-on baseline ; every read of a database needs it.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 250, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: upstash-redis.read-data
+    type: database
+    label: Read Redis data (GET, KEYS, SCAN, HGETALL, LRANGE, SMEMBERS, TTL, DBSIZE)
+    reason: >-
+      Read operations on the key-value data stored in a database. May expose application
+      secrets if stored in Redis (session tokens, cached credentials). Standard posture
+      for a coding agent in debug mode.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 250, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: upstash-redis.write-data
+    type: database
+    label: 'Write Redis data (SET, HSET, LPUSH, SADD — without a time to live)'
+    reason: >-
+      Create, overwrite or modify individual keys, through the dedicated tools or the
+      generic `execute` tool. An overwrite replaces the previous value, which is lost
+      unless it is kept elsewhere ; a RENAME replaces the destination key. Affects
+      application state if the app reads from Redis at runtime. The deletion commands
+      (DEL, UNLINK, the POP and REM families), every command that sets a time to live
+      (EXPIRE, SETEX, SET … EX) or moves data out of a key (RENAME, LMOVE, SMOVE), FLUSH
+      and arbitrary commands need it next to their own, more severe permission, so a
+      mission holding `write-data` alone cannot run them : it can write and overwrite
+      values that stay, nothing else.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 100, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: upstash-redis.delete-data
+    type: database
+    label: 'Delete keys, fields, members or entries — now, or by a time to live or a move (DEL, UNLINK, HDEL, LPOP, EXPIRE, SET … EX, RENAME)'
+    reason: >-
+      Targeted removal of data : whole keys (DEL, UNLINK, GETDEL), parts of a value (HDEL,
+      LPOP, SREM, ZREM, XTRIM…), any time to live given to a key or a field (EXPIRE,
+      PEXPIRE, SETEX, SET with EX or PX, the absolute expiries) — the data is gone when it
+      elapses, and one second is a deletion in all but name —, and the moves (RENAME,
+      LMOVE, SMOVE, RPOPLPUSH), which take a key or an element out of its source. Through
+      the dedicated `del`, `expire` and `set` tools or the generic `execute` tool. Costly
+      to reverse if the data is not backed up elsewhere. May break application state. A
+      cache write with a time to live therefore needs this permission next to
+      `write-data`.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 25, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: upstash-redis.flush-database
+    type: database
+    label: 'FLUSHDB / FLUSHALL — mass data deletion via the execute tool'
+    reason: >-
+      FLUSHDB / FLUSHALL wipes all keys in the database. Irreversible without a backup.
+      Only reachable via the generic `execute` tool (not exposed as a dedicated tool).
+    facts:
+      { reversibility: irreversible, blast: account, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 1, period_seconds: 86400 }
+    rate_ceiling: { calls: 1, window_seconds: 60 }
+
+  - id: upstash-redis.execute-arbitrary
+    type: database
+    label: 'Generic execute — scripts, administration and any uncategorized Redis command'
+    reason: >-
+      The `execute` tool can run any Redis command. A command that is not a known read,
+      write, deletion or flush falls into this catch-all : scripts and functions (EVAL,
+      FCALL), server administration (CONFIG, ACL), transaction control, and any command
+      the gateway does not know or cannot read. A script can delete or flush the database,
+      so holding this permission allows everything a Redis command can do.
+    facts: { reversibility: costly, blast: env, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: upstash-redis.create-database
+    type: account
+    label: Create a new database (Management API)
+    reason: >-
+      Creates a new Redis database in the Upstash account. Reversible (can delete it). May
+      incur costs if the account has a paid plan. Account-rooted : the new database is not
+      a mission resource yet.
+    facts:
+      {
+        reversibility: reversible,
+        blast: account,
+        data: metadata,
+        cost: moderate,
+        visibility: internal,
+      }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: upstash-redis.delete-database
+    type: database
+    label: Delete an entire database (Management API)
+    reason: >-
+      Permanently deletes a Redis database and all its data. Irreversible without a
+      backup. Equivalent to dropping a production data store.
+    facts:
+      { reversibility: irreversible, blast: account, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 1, period_seconds: 86400 }
+    rate_ceiling: { calls: 1, window_seconds: 60 }
+
+  - id: upstash-redis.modify-database
+    type: database
+    label: Rename database (Management API)
+    reason: >-
+      Modifies database metadata (currently: rename). Rename can break any downstream
+      reference that uses the old name. Classified as credentials touch because it affects
+      the database identity.
+    facts: { reversibility: costly, blast: single, data: secret, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 1, window_seconds: 60 }
+
+  - id: upstash-redis.read-stats
+    type: database
+    label: Read usage statistics
+    reason: >-
+      Read-only access to database usage statistics (commands processed, memory usage,
+      throughput). No data or credential exposure.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }

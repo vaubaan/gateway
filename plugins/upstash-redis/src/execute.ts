@@ -32,9 +32,8 @@
  *     it was classified as ;
  *   - the database a call runs on is resolved by the classifier's own
  *     `resolveDatabase` : a resource of the mission, named by its id or its
- *     exact name, whose ref is one path segment (`pathIdent`), or the
- *     mission's single database when a data
- *     tool names none ; anything else is refused before any network call.
+ *     exact name, whose ref is one path segment (`pathIdent`), never deduced
+ *     when a data tool names none ; anything else is refused before any network call.
  *     The resolved ref is what is interpolated into the Management API
  *     path — the argument is not read a second time ;
  *   - a Redis command (verb, keys, values) is sent as a JSON array in the
@@ -73,7 +72,7 @@ import {
   upstashAuth,
   type UpstashAuth,
 } from './credential.ts';
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { ACCOUNT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { ACCOUNT_TOOL_NAMES, MANAGEMENT_TOOL_NAMES } from './tools.ts';
 
 /** Databases kept by `discoverResources` (the list endpoint is unpaged upstream). */
@@ -126,8 +125,8 @@ export async function executeUpstashRedis(
 
   return declining(async () => {
     if (MANAGEMENT_TOOL_NAMES.has(tool)) {
-      // A management tool acts on the database the call names : the mission's
-      // single database is not a default for it (its schema requires the id).
+      // A management tool acts on the database the call names : none is deduced
+      // (its schema requires the id).
       const named = databaseArg(args) === undefined ? null : ref;
       return toToolResult(await executeManagementTool(call, tool, args, named, ctx.resources));
     }
@@ -139,8 +138,8 @@ export async function executeUpstashRedis(
 }
 
 /**
- * Resources reachable with this credential : one `Resource` per Redis
- * database of the account (`GET /v2/redis/databases`, unpaged upstream,
+ * Resources reachable with this credential : the account, the root (SDK 6),
+ * then one `Resource` per Redis database of the account (`GET /v2/redis/databases`, unpaged upstream,
  * capped at `MAX_DISCOVERED_DATABASES` with a logger warning). The owner
  * labels them on the account page ; a mission holds those labels, and a call
  * reaches the database its `database[<id>]` segment names.
@@ -162,7 +161,20 @@ export async function discoverUpstashRedisResources(
       cap: MAX_DISCOVERED_DATABASES,
     });
   }
-  return all.slice(0, MAX_DISCOVERED_DATABASES).map((d) => databaseResource(d.database_id, d));
+  // The account first, the root (SDK 6): Upstash names it by its email, the Basic auth user
+  // the key was just accepted with; it has no other id.
+  const account: Resource = {
+    service: SERVICE_ID,
+    ref: call.auth.email,
+    type: ACCOUNT_TYPE,
+    displayName: call.auth.email,
+  };
+  return [
+    account,
+    ...all
+      .slice(0, MAX_DISCOVERED_DATABASES)
+      .map((d) => databaseResource(d.database_id, d, account.ref)),
+  ];
 }
 
 /** A database the Management API describes : its other fields are read one by one, untrusted. */
@@ -286,7 +298,9 @@ export function missionDatabases(
   listed: readonly unknown[],
   resources: readonly Resource[],
 ): { databases: unknown[]; note: string } {
-  const own = new Set(resources.filter((r) => r.service === SERVICE_ID).map((r) => r.ref));
+  const own = new Set(
+    resources.filter((r) => r.service === SERVICE_ID && r.type !== ACCOUNT_TYPE).map((r) => r.ref),
+  );
   const databases = listed
     .filter((d) => isNamedDatabase(d) && own.has(d.database_id))
     .map(redactDatabases);

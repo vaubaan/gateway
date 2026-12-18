@@ -25,6 +25,7 @@ import {
   TRANSACTION_CONTROL,
   type RedisCommandClass,
 } from '../../src/index.ts';
+import { named } from './named.ts';
 
 const database: Resource = { service: 'upstash-redis', ref: 'db-1', displayName: 'db-1' };
 
@@ -36,7 +37,11 @@ const FLUSH = `${KS}.flush.W`;
 const ARBITRARY = `${KS}[*].execute.W`;
 
 function execute(command: unknown): string[] {
-  const out = classifyUpstashRedis('upstash_redis__execute', { command }, [database]);
+  const out = classifyUpstashRedis(
+    'upstash_redis__execute',
+    named('upstash_redis__execute', { command }, [database]),
+    [database],
+  );
   if ('denied' in out) throw new Error(`unexpected denial: ${out.denied}`);
   return out.slices.map(serializeSlice);
 }
@@ -338,7 +343,7 @@ describe('execute — a pipeline or a MULTI / EXEC body costs the union of its c
 
 describe('the dedicated tools cost what the same command costs through execute', () => {
   const slicesOf = (tool: string, args: Record<string, unknown>) => {
-    const out = classifyUpstashRedis(tool, args, [database]);
+    const out = classifyUpstashRedis(tool, named(tool, args, [database]), [database]);
     if ('denied' in out) throw new Error(out.denied);
     return out.slices.map(serializeSlice);
   };
