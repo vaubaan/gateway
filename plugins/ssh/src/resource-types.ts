@@ -7,7 +7,10 @@
  */
 import type { ResourceType } from '@vaubaan/plugin-sdk';
 
-import { HOST_TYPE, LOGIN_TYPE } from './parts.ts';
+/** The root type: the SSH login the key opens, `user@host:port`. */
+export const LOGIN_TYPE = 'login';
+/** The one type a call acts on: the host the login reaches. */
+export const HOST_TYPE = 'host';
 
 export const sshResourceTypes: readonly ResourceType[] = [
   { id: LOGIN_TYPE, word: { one: 'login', other: 'logins' } },

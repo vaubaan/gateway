@@ -12,6 +12,7 @@
  * its limits come from. The kit fails when the demo data or the use cases are missing.
  */
 
+import { rowOf } from '@vaubaan/policy-engine';
 import type { McpToolDeclaration, Resource } from '@vaubaan/shared';
 
 import type { ActionDeclaration } from '../actions.ts';
@@ -42,6 +43,10 @@ export interface ActionVolume {
   readonly busyDay: number;
   readonly defaultLimit: number;
   readonly periodSeconds: number;
+  /** The action's row, read from its facts (risk model §4.6). */
+  readonly row: 1 | 2 | 3 | 4;
+  /** The default limit the busy day calls for (`defaultLimitFrom`); `undefined` when no use case reaches it. */
+  readonly suggestedLimit: number | undefined;
   /** The use cases that reach it, by id. */
   readonly useCases: readonly string[];
 }
@@ -62,6 +67,7 @@ export function demoResources(plugin: Pick<SplittingPlugin, 'id'>, demo: PluginD
     type: resource.type,
     ...(resource.parent !== undefined ? { parent: resource.parent } : {}),
     ...(resource.fields !== undefined ? { fields: resource.fields } : {}),
+    ...(resource.metadata !== undefined ? { metadata: resource.metadata } : {}),
   }));
 }
 
@@ -77,7 +83,7 @@ export function replayUseCases(plugin: SplittingPlugin, demo: PluginDemo): UseCa
         const at = `use case ${useCase.id}, call ${i} (${call.tool})`;
         let outcome: PartsOutcome;
         try {
-          outcome = plugin.parts(call.tool, call.args, resources);
+          outcome = plugin.parts(call.tool, call.args, resources, demo.account);
         } catch (error) {
           issues.push(`${at}: parts threw ${error instanceof Error ? error.name : 'an error'}`);
           return;
@@ -100,6 +106,11 @@ export function replayUseCases(plugin: SplittingPlugin, demo: PluginDemo): UseCa
     action: action.id,
     label: action.label,
     busyDay: counts.get(action.id)?.busyDay ?? 0,
+    row: rowOf(action.facts),
+    suggestedLimit:
+      counts.get(action.id) === undefined
+        ? undefined
+        : defaultLimitFrom(counts.get(action.id)?.busyDay ?? 0, rowOf(action.facts)),
     defaultLimit: action.defaultLimit.limit,
     periodSeconds: action.defaultLimit.periodSeconds,
     useCases: [...(counts.get(action.id)?.useCases ?? [])],
@@ -141,4 +152,34 @@ export function volumesTable(volumes: readonly ActionVolume[]): string {
         `| ${v.label} (\`${v.action}\`) | ${v.busyDay} | ${v.defaultLimit} per ${period(v.periodSeconds)} |`,
     ),
   ].join('\n');
+}
+
+/** The headroom over a busy day, by row: twice for a harmless act, none for one that cannot be repaired. */
+export const LIMIT_HEADROOM: Readonly<Record<1 | 2 | 3 | 4, number>> = {
+  1: 2,
+  2: 1.5,
+  3: 1.25,
+  4: 1,
+};
+
+/** The steps of a round number in each power of ten: 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, … */
+const ROUND_STEPS = [10, 12, 15, 20, 25, 30, 40, 50, 60, 80] as const;
+const SMALL_ROUND = [1, 2, 3, 4, 5, 6, 8] as const;
+
+/** The smallest round number at or above `value` (at least 1). Pure. */
+export function roundUpLimit(value: number): number {
+  if (value <= 1) return 1;
+  for (const step of SMALL_ROUND) if (value <= step) return step;
+  for (let scale = 1; ; scale *= 10) {
+    for (const step of ROUND_STEPS) if (value <= step * scale) return step * scale;
+  }
+}
+
+/**
+ * An action's default limit from the calls of a busy day of its use cases (risk model §4.6,
+ * rule validated for lot 8): the day times the row's headroom (×2, ×1.5, ×1.25, ×1 for rows
+ * 1 to 4), rounded up to a round number. Pure.
+ */
+export function defaultLimitFrom(busyDay: number, row: 1 | 2 | 3 | 4): number {
+  return roundUpLimit(busyDay * LIMIT_HEADROOM[row]);
 }

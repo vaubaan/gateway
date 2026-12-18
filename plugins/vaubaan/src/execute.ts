@@ -17,9 +17,10 @@
  * `internal-error`, whose message never carries the details.
  */
 
-import type { McpToolResult, Resource } from '@vaubaan/plugin-sdk';
+import { ACCOUNT_ROOT_REF, type McpToolResult, type Resource } from '@vaubaan/plugin-sdk';
 
 import { actOf, SERVICE_ID } from './identity.ts';
+import { ACCOUNT_TYPE } from './resource-types.ts';
 import type { VaubaanAnswer, VaubaanHostExecute, VaubaanPorts } from './ports.ts';
 
 /** Thrown by the plugin's own `execute`: only the host that composed it runs a call. */
@@ -37,10 +38,21 @@ export async function executeOutsideTheHost(): Promise<McpToolResult> {
   throw new HostOnlyPluginError();
 }
 
-/** A Vaubaan account lists no resource: the account itself is what a mission reaches. */
+/**
+ * A Vaubaan account lists one resource, its root: the account itself, what a mission reaches.
+ * The gateway gives it no id of its own, so its ref is `ACCOUNT_ROOT_REF`.
+ */
 export async function discoverVaubaanResources(): Promise<readonly Resource[]> {
-  return [];
+  return [VAUBAAN_ROOT];
 }
+
+/** The one resource of every Vaubaan account: its root. */
+export const VAUBAAN_ROOT: Resource = {
+  service: SERVICE_ID,
+  ref: ACCOUNT_ROOT_REF,
+  displayName: 'Your gateway account',
+  type: ACCOUNT_TYPE,
+};
 
 /** An answer as MCP carries it: structured content, and the same as text. */
 export function toolResultOf(answer: VaubaanAnswer): McpToolResult {

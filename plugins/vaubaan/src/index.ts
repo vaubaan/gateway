@@ -50,7 +50,7 @@ export const vaubaanPlugin = definePlugin({
   icon: VAUBAAN_ICON,
   iconColor: VAUBAAN_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '1.0.0',
+  version: '2.0.0',
   description:
     'Let an agent prepare missions for other agents: read your accounts and the catalogs, preview, issue, rename, change, rotate and revoke missions in your name.',
   summary:
@@ -93,14 +93,12 @@ export { vaubaanDataModel } from './data-model.ts';
 export { vaubaanPaths } from './paths.ts';
 export {
   ACCOUNT_CONNECT_ACTION,
-  ACCOUNT_REF,
-  ACCOUNT_TYPE,
   ACTION_OF_ACT,
   partsOfAccountImport,
   partsOfVaubaan,
   vaubaanToolActions,
 } from './parts.ts';
-export { vaubaanResourceTypes } from './resource-types.ts';
+export { ACCOUNT_TYPE, vaubaanResourceTypes } from './resource-types.ts';
 export { EXAMPLE_DRAFT, EXAMPLE_MISSION_ID, vaubaanExamples } from './examples.ts';
 export {
   createVaubaanExecute,

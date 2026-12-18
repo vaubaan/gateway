@@ -35,10 +35,11 @@ describe('github in SDK 6', () => {
     expect(() => assertPartsCoverage(githubPlugin)).not.toThrow();
   });
 
-  it('replays its use cases on its demo data, under its default limits', () => {
+  it('replays its use cases on its demo data, each default limit the busy day with its row headroom', () => {
     const volumes = assertUseCases(githubPlugin, githubDemo);
-    for (const volume of volumes.filter((v) => v.busyDay > 0)) {
-      expect(volume.busyDay, volume.action).toBeLessThanOrEqual(volume.defaultLimit);
+    // Risk model §4.6: a busy day of the use cases, ×2 to ×1 by row, rounded up (defaultLimitFrom).
+    for (const volume of volumes.filter((v) => v.suggestedLimit !== undefined)) {
+      expect(volume.defaultLimit, volume.action).toBe(volume.suggestedLimit);
     }
   });
 

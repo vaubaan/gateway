@@ -25,6 +25,7 @@ import {
 import { resolveExecArgs } from './classify.ts';
 import { sshTarget, type SshTarget } from './credential.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
+import { HOST_TYPE, LOGIN_TYPE } from './resource-types.ts';
 import { DEFAULT_TIMEOUT_S, MAX_TIMEOUT_S } from './tools.ts';
 import { ssh2Transport, type ExecResult, type SshTransport } from './transport.ts';
 
@@ -76,12 +77,27 @@ export function createSshRuntime(options: SshRuntimeOptions = {}): SshRuntime {
         ...(ctx.signal ? { signal: ctx.signal } : {}),
         ...(ctx.logger ? { logger: ctx.logger } : {}),
       });
-      return [hostResource(target, probe)];
+      return [loginResource(target), hostResource(target, probe)];
     },
   };
 }
 
-/** The host as a `Resource` : ref = host, labelled later by the owner. */
+/** The login the key opens, the account's root: `user@host:port`, as its hosts' parent. */
+export function loginRefOf(target: SshTarget): string {
+  return `${target.user}@${target.host}:${target.port}`;
+}
+
+/** The root as a `Resource`: the login, which no call acts on. */
+export function loginResource(target: SshTarget): Resource {
+  return {
+    service: SERVICE_ID,
+    ref: loginRefOf(target),
+    displayName: loginRefOf(target),
+    type: LOGIN_TYPE,
+  };
+}
+
+/** The host as a `Resource` : ref = host, under its login, labelled later by the owner. */
 export function hostResource(target: SshTarget, probe?: ExecResult): Resource {
   const uname = probe && probe.exit_code === 0 ? probe.stdout.trim() : '';
   const [hostname, kernel, release, machine] = uname.split(/\s+/);
@@ -89,6 +105,8 @@ export function hostResource(target: SshTarget, probe?: ExecResult): Resource {
     service: SERVICE_ID,
     ref: target.host,
     displayName: `${target.user}@${target.host}:${target.port}`,
+    type: HOST_TYPE,
+    parent: loginRefOf(target),
     metadata: {
       user: target.user,
       port: target.port,

@@ -6,7 +6,7 @@ import { definePluginDemo } from '@vaubaan/plugin-sdk';
 
 import { EXAMPLE_HOST } from './examples.ts';
 import { TOOL } from './identity.ts';
-import { HOST_TYPE, LOGIN_TYPE } from './parts.ts';
+import { HOST_TYPE, LOGIN_TYPE } from './resource-types.ts';
 
 const LOGIN = `deploy@${EXAMPLE_HOST}:22`;
 const exec = (cmd: string) => ({ tool: TOOL.exec, args: { host: EXAMPLE_HOST, cmd } });

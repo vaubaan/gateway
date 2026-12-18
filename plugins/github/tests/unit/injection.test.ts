@@ -791,7 +791,11 @@ describe('identifier positions — the account', () => {
     const resources = await githubPlugin.discoverResources(
       accountCtx(fetch, { credential: repoCredential, logger }),
     );
-    expect(resources.map((r) => r.ref)).toEqual(['acme/app:main', 'acme/app:feature/x']);
+    expect(resources.map((r) => r.ref)).toEqual([
+      'acme/app',
+      'acme/app:main',
+      'acme/app:feature/x',
+    ]);
     expect(warnings).toHaveLength(3);
   });
 });

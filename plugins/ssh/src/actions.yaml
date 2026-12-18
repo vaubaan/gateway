@@ -16,7 +16,7 @@ actions:
       read-only options, alone or piped together. No mutation. Logs and files may still
       contain secrets, which is why `exec-read-secret-files` exists next to it.
     facts: { reversibility: reversible, blast: env, data: data, cost: free, visibility: internal }
-    default_limit: { limit: 2000, period_seconds: 86400 }
+    default_limit: { limit: 200, period_seconds: 86400 }
     rate_ceiling: { calls: 60, window_seconds: 60 }
 
   - id: ssh.exec-read-secret-files
@@ -31,7 +31,7 @@ actions:
       classify), and emits an extra slice, so a mission must hold this permission on top
       of `exec-read` to read them. Exfiltration of host credentials.
     facts: { reversibility: reversible, blast: env, data: secret, cost: free, visibility: internal }
-    default_limit: { limit: 50, period_seconds: 86400 }
+    default_limit: { limit: 5, period_seconds: 86400 }
     rate_ceiling: { calls: 5, window_seconds: 60 }
 
   - id: ssh.exec-write
@@ -52,7 +52,7 @@ actions:
         cost: unbounded,
         visibility: internal,
       }
-    default_limit: { limit: 200, period_seconds: 86400 }
+    default_limit: { limit: 60, period_seconds: 86400 }
     rate_ceiling: { calls: 10, window_seconds: 60 }
 
   - id: ssh.exec-destructive
@@ -70,7 +70,7 @@ actions:
         cost: unbounded,
         visibility: internal,
       }
-    default_limit: { limit: 10, period_seconds: 86400 }
+    default_limit: { limit: 1, period_seconds: 86400 }
     rate_ceiling: { calls: 2, window_seconds: 60 }
 
   - id: ssh.exec-package-install
@@ -82,7 +82,7 @@ actions:
       installs, `pipx`. Changes what runs on the host for every service ; supply-chain
       exposure. Emitted together with `exec-write`.
     facts: { reversibility: costly, blast: env, data: data, cost: moderate, visibility: internal }
-    default_limit: { limit: 10, period_seconds: 86400 }
+    default_limit: { limit: 2, period_seconds: 86400 }
     rate_ceiling: { calls: 2, window_seconds: 60 }
 
   - id: ssh.exec-service-control
@@ -93,7 +93,7 @@ actions:
       `pm2`, `supervisorctl`, `nginx -s`, `kill` / `pkill`. Availability impact,
       reversible by starting again. Emitted together with `exec-write`.
     facts: { reversibility: reversible, blast: env, data: data, cost: moderate, visibility: public }
-    default_limit: { limit: 20, period_seconds: 86400 }
+    default_limit: { limit: 5, period_seconds: 86400 }
     rate_ceiling: { calls: 5, window_seconds: 60 }
 
   - id: ssh.exec-sudo
@@ -106,5 +106,5 @@ actions:
       admits under `sudo` (`sudo journalctl`, `sudo systemctl status`, `sudo ss -tlnp`)
       stay reads.
     facts: { reversibility: costly, blast: env, data: secret, cost: moderate, visibility: internal }
-    default_limit: { limit: 20, period_seconds: 86400 }
+    default_limit: { limit: 2, period_seconds: 86400 }
     rate_ceiling: { calls: 2, window_seconds: 60 }

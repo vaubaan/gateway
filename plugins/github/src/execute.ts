@@ -37,9 +37,8 @@ import { executeGit } from './git-remote.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import { readJobLogs } from './job-logs.ts';
 import { dispatchGithubTool, type OctokitLike } from './octokit-dispatch.ts';
-import { BRANCH_TYPE } from './parts.ts';
 import { DEFAULT_BRANCH_MARK } from './paths.ts';
-import { PROTECTION_FIELD } from './resource-types.ts';
+import { BRANCH_TYPE, PROTECTION_FIELD, REPOSITORY_TYPE } from './resource-types.ts';
 import { isMissingPermissionRefusal, missingPermissionSentence } from './permissions.ts';
 import { branchRefOf, githubScopeOf, NOT_ONE_REPOSITORY } from './scope.ts';
 
@@ -151,7 +150,10 @@ export async function discoverGithubResources(ctx: AccountContext): Promise<read
     typeof repository.default_branch === 'string' ? repository.default_branch : null;
   const headers = githubApiHeaders(githubTokenOf(ctx));
   const base = `${GITHUB_API_BASE}/repos/${encodeURIComponent(named.owner)}/${encodeURIComponent(named.repo)}/branches`;
-  const out: Resource[] = [];
+  // The root first: the repository the account names, the parent of every branch.
+  const out: Resource[] = [
+    { service: SERVICE_ID, ref: named.ref, displayName: named.ref, type: REPOSITORY_TYPE },
+  ];
   for (let page = 1; page <= DISCOVERY_MAX_PAGES; page++) {
     const url = `${base}?per_page=${DISCOVERY_PAGE_SIZE}&page=${page}`;
     const branches = await httpJson(ctx, { url, headers }, isList);

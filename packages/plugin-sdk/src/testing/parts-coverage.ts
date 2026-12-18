@@ -7,6 +7,7 @@
 
 import type { ServicePlugin } from '../plugin.ts';
 import { declaredToolNames } from '../define-plugin.ts';
+import { samplePartsAccount } from '../samples.ts';
 import { sdk6Issues } from '../sdk6-declaration.ts';
 
 /** Every finding; empty when the split is covered. Pure. */
@@ -25,7 +26,12 @@ export function partsCoverageIssues(plugin: ServicePlugin): string[] {
     const reached = new Set<string>();
     for (const sample of samples) {
       if (sample.expectDenied === true) continue;
-      const outcome = plugin.parts(tool, sample.args, sample.resources ?? []);
+      const outcome = plugin.parts(
+        tool,
+        sample.args,
+        sample.resources ?? [],
+        samplePartsAccount(sample),
+      );
       if ('parts' in outcome) for (const part of outcome.parts) reached.add(part.action);
     }
     for (const action of plugin.toolActions[tool] ?? []) {

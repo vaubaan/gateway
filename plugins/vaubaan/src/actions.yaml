@@ -15,7 +15,7 @@ actions:
       Names and ids only: no key or secret of an account is ever shown.
     facts:
       { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
-    default_limit: { limit: 500, period_seconds: 86400 }
+    default_limit: { limit: 25, period_seconds: 86400 }
     rate_ceiling: { calls: 60, window_seconds: 60 }
 
   - id: vaubaan.read-missions
@@ -26,7 +26,7 @@ actions:
       limit, their state and who prepared them. A key is shown by its masked prefix only.
     facts:
       { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
-    default_limit: { limit: 500, period_seconds: 86400 }
+    default_limit: { limit: 40, period_seconds: 86400 }
     rate_ceiling: { calls: 60, window_seconds: 60 }
 
   - id: vaubaan.mission-issue
@@ -38,7 +38,7 @@ actions:
       can be revoked at any time; it never carries a Vaubaan account.
     facts:
       { reversibility: reversible, blast: single, data: secret, cost: free, visibility: internal }
-    default_limit: { limit: 10, period_seconds: 86400 }
+    default_limit: { limit: 5, period_seconds: 86400 }
     rate_ceiling: { calls: 5, window_seconds: 60 }
 
   - id: vaubaan.mission-rename
@@ -50,7 +50,7 @@ actions:
       are untouched. A mission cannot rename itself here.
     facts:
       { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
-    default_limit: { limit: 20, period_seconds: 86400 }
+    default_limit: { limit: 2, period_seconds: 86400 }
     rate_ceiling: { calls: 5, window_seconds: 60 }
 
   - id: vaubaan.mission-edit
@@ -65,7 +65,7 @@ actions:
       account.
     facts:
       { reversibility: reversible, blast: account, data: metadata, cost: free, visibility: team }
-    default_limit: { limit: 10, period_seconds: 86400 }
+    default_limit: { limit: 3, period_seconds: 86400 }
     rate_ceiling: { calls: 5, window_seconds: 60 }
 
   - id: vaubaan.mission-key-rotate
@@ -77,7 +77,7 @@ actions:
       its limits are unchanged.
     facts:
       { reversibility: reversible, blast: single, data: secret, cost: free, visibility: internal }
-    default_limit: { limit: 5, period_seconds: 86400 }
+    default_limit: { limit: 2, period_seconds: 86400 }
     rate_ceiling: { calls: 2, window_seconds: 60 }
 
   - id: vaubaan.mission-revoke
@@ -88,7 +88,7 @@ actions:
       be restarted. The work goes on only after a new mission is issued and its key handed
       over. A mission cannot stop itself here.
     facts: { reversibility: costly, blast: single, data: metadata, cost: free, visibility: team }
-    default_limit: { limit: 10, period_seconds: 86400 }
+    default_limit: { limit: 2, period_seconds: 86400 }
     rate_ceiling: { calls: 5, window_seconds: 60 }
 
   - id: vaubaan.plugin-read
@@ -100,7 +100,7 @@ actions:
       administrator created.
     facts:
       { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
-    default_limit: { limit: 200, period_seconds: 86400 }
+    default_limit: { limit: 2, period_seconds: 86400 }
     rate_ceiling: { calls: 30, window_seconds: 60 }
 
   - id: vaubaan.plugin-upload
@@ -113,7 +113,7 @@ actions:
       Only for a mission an administrator created.
     facts:
       { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: team }
-    default_limit: { limit: 10, period_seconds: 86400 }
+    default_limit: { limit: 2, period_seconds: 86400 }
     rate_ceiling: { calls: 2, window_seconds: 60 }
 
   - id: vaubaan.account-connect

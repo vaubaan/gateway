@@ -116,6 +116,29 @@ export function rootTypeOf(types: readonly ResourceType[]): ResourceType | undef
   return types.find((type) => type.parent === undefined);
 }
 
+/**
+ * The root's ref when the service gives the account no id of its own (a key that spans
+ * several organizations): the same everywhere. A ref is unique within its account only.
+ */
+export const ACCOUNT_ROOT_REF = 'account';
+
+/**
+ * The account's root resource among the resources discovery listed (and the host hands
+ * `parts`): the one of the root type. `undefined` when it is missing: `parts` then declines
+ * (the account is reconnected). A part on the root names its ref, never a constant of the
+ * plugin's module. Pure.
+ */
+export function rootResourceOf<R extends { readonly type?: string }>(
+  resources: readonly R[],
+  types: readonly ResourceType[],
+): R | undefined {
+  const root = rootTypeOf(types);
+  return root === undefined ? undefined : resources.find((resource) => resource.type === root.id);
+}
+
+/** What `parts` answers when the account's root is not among the resources. */
+export const ROOT_UNKNOWN = "the account's root is unknown: reconnect the account";
+
 /** The type of an id. Pure. */
 export function resourceTypeOf(
   types: readonly ResourceType[],

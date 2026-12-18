@@ -317,12 +317,33 @@ describe('executeTemplate with mockFetch', () => {
     ).rejects.toMatchObject({ name: 'UpstreamHttpError', status: 503 });
   });
 
-  test('discoverResources maps workspaces to resources', async () => {
+  test('discoverResources lists the account, then each workspace under it', async () => {
     const fetch = mockFetch([
-      { url: `${TEMPLATE_API_BASE}/workspaces`, body: [{ id: 'ws-1', name: 'One' }] },
+      {
+        url: `${TEMPLATE_API_BASE}/workspaces`,
+        body: [
+          { id: 'ws-1', name: 'One', plan: 'team' },
+          { id: 'ws-2', name: 'Two' },
+        ],
+      },
     ]);
     expect(await templatePlugin.discoverResources(ctx(fetch))).toEqual([
-      { service: SERVICE_ID, ref: 'ws-1', displayName: 'One' },
+      { service: SERVICE_ID, ref: 'account', displayName: 'Your account', type: 'account' },
+      {
+        service: SERVICE_ID,
+        ref: 'ws-1',
+        displayName: 'One',
+        type: 'workspace',
+        parent: 'account',
+        fields: { plan: 'team' },
+      },
+      {
+        service: SERVICE_ID,
+        ref: 'ws-2',
+        displayName: 'Two',
+        type: 'workspace',
+        parent: 'account',
+      },
     ]);
   });
 

@@ -3,12 +3,13 @@
  * plugin-sdk-6-declares-resource-types-actions-and-parts).
  *
  * One type, the root: the person's own account on this gateway (risk model §4.7,
- * single-resource accounts). It lists nothing, so every action is a root action and the
- * default label holds everything.
+ * single-resource accounts). Discovery lists it alone, under `ACCOUNT_ROOT_REF` (the gateway
+ * gives the account no other id), so every action is a root action.
  */
 import type { ResourceType } from '@vaubaan/plugin-sdk';
 
-import { ACCOUNT_TYPE } from './parts.ts';
+/** The root type: the person's own account on this gateway. */
+export const ACCOUNT_TYPE = 'account';
 
 export const vaubaanResourceTypes: readonly ResourceType[] = [
   {

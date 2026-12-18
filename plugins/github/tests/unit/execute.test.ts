@@ -710,6 +710,8 @@ describe('discoverResources — the branches of the one repository, paged', () =
       },
     ]);
     expect(await githubPlugin.discoverResources(ctx(fetch))).toEqual([
+      // The root first: the repository, the parent of every branch.
+      { service: 'github', ref: 'acme/app', displayName: 'acme/app', type: 'repository' },
       {
         service: 'github',
         ref: 'acme/app:main',
@@ -740,7 +742,7 @@ describe('discoverResources — the branches of the one repository, paged', () =
       { method: 'GET', url: pageUrl(2), body: [{ name: 'last' }], times: 1 },
     ]);
     const resources = await githubPlugin.discoverResources(ctx(fetch));
-    expect(resources).toHaveLength(DISCOVERY_PAGE_SIZE + 1);
+    expect(resources).toHaveLength(DISCOVERY_PAGE_SIZE + 2);
     expect(resources.at(-1)!.ref).toBe('acme/app:last');
     expect(fetch.pending()).toEqual([]);
   });
@@ -750,7 +752,9 @@ describe('discoverResources — the branches of the one repository, paged', () =
       { method: 'GET', url: repoUrl, body: repository },
       { method: 'GET', url: pageUrl(1), body: [{ name: 'refs/heads/x' }, { name: 7 }, 'main'] },
     ]);
-    expect(await githubPlugin.discoverResources(ctx(fetch))).toEqual([]);
+    expect((await githubPlugin.discoverResources(ctx(fetch))).map((r) => r.ref)).toEqual([
+      'acme/app',
+    ]);
   });
 
   test('an answer that is not a list is GitHub failing, not a repository without branches', async () => {
