@@ -24,6 +24,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   on an account with two; on such an account the sorting page offers one Unsorted per type. It
   stops, dropping nothing, on a rule in no label on an account with no resource and no label
   (`model-check.mjs` on v2.0.0-alpha.52 counts them). `migration-dry-run.mjs` reports 0073 and 0074.
+- **Context7 plugin 2.0.0 declares SDK 6.** The teamspace is the root and its library index the
+  one resource type under it; both tools are one action on the index,
+  `context7.query-docs`, its id kept. The catch-all `context7.uncategorized-write` is gone and
+  its rights drop (porting table). Demo data and two use cases size the default limit (handbook
+  context7).
 
 ## [2.0.0-alpha.52] - 2026-12-18
 

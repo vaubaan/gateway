@@ -15,12 +15,19 @@
  * module is first imported (that is, at gateway boot).
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyContext7 } from './classify.ts';
 import { CONTEXT7_MANUAL_REVOCATION, context7CredentialSpec } from './credential.ts';
 import { context7DataModel } from './data-model.ts';
+import { context7ToolActions, partsOfContext7 } from './parts.ts';
 import { context7Paths } from './paths.ts';
+import { context7ResourceTypes } from './resource-types.ts';
 import { context7Examples } from './examples.ts';
 import { discoverContext7Resources, executeContext7 } from './execute.ts';
 import { CONTEXT7_ICON, CONTEXT7_ICON_COLOR } from './icon.ts';
@@ -31,13 +38,19 @@ import { context7ToolTitles, context7Tools } from './tools.ts';
 // alone (docs/handbook/plugin-sdk.md).
 export const context7Catalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const context7Actions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  context7ResourceTypes,
+);
+
 export const context7Plugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'Context7',
   icon: CONTEXT7_ICON,
   iconColor: CONTEXT7_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '1.0.0',
+  version: '2.0.0',
   description:
     'Look up current library documentation with Context7, through the official Context7 MCP server.',
   summary:
@@ -52,6 +65,10 @@ export const context7Plugin = definePlugin({
   catalog: context7Catalog.catalog,
   credential: context7CredentialSpec,
   classify: classifyContext7,
+  resourceTypes: context7ResourceTypes,
+  actions: context7Actions,
+  toolActions: context7ToolActions,
+  parts: partsOfContext7,
   // No `envOf` : Context7 has no environment, and no risk is env-scoped.
   execute: executeContext7,
   discoverResources: discoverContext7Resources,
@@ -64,6 +81,14 @@ export default context7Plugin;
 export { classifyContext7, context7DataModel, context7Paths, context7Tools };
 export { context7Examples, EXAMPLE_INDEX } from './examples.ts';
 export {
+  ACTION,
+  context7ToolActions,
+  INDEX_TYPE,
+  partsOfContext7,
+  TEAMSPACE_TYPE,
+} from './parts.ts';
+export { context7ResourceTypes } from './resource-types.ts';
+export {
   MALFORMED_LIBRARY_ID,
   MAX_TEXT_LENGTH,
   NO_CONTEXT7_INDEX,
@@ -75,7 +100,12 @@ export {
   resolveIndex,
 } from './classify.ts';
 export { CONTEXT7_DASHBOARD, context7CredentialSpec, verifyContext7Key } from './credential.ts';
-export { INDEX_DISPLAY_NAME, discoverContext7Resources, executeContext7 } from './execute.ts';
+export {
+  INDEX_DISPLAY_NAME,
+  TEAMSPACE_DISPLAY_NAME,
+  discoverContext7Resources,
+  executeContext7,
+} from './execute.ts';
 export {
   API_KEY_FIELD,
   CONTEXT7_MCP_SERVER,

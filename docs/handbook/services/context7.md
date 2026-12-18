@@ -2,7 +2,8 @@
 title: Context7 plugin
 tracks:
   - plugins/context7/src/
-last_reviewed: 2026-12-16
+  - plugins/context7/porting/
+last_reviewed: 2026-12-18
 ---
 
 # Context7 plugin — handbook
@@ -12,6 +13,8 @@ last_reviewed: 2026-12-16
 `https://mcp.context7.com/mcp` for the tools, the REST API (`https://context7.com/api`) for the
 rest ([rewrap-official-mcps](../../decisions/rewrap-official-mcps.md)). Rules common to every
 plugin: [services README](README.md).
+
+> The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in [SDK 6: tree, use cases and default limits](#sdk-6-tree-use-cases-and-default-limits).
 
 <!-- resource-tree:begin -->
 
@@ -56,6 +59,36 @@ teamspace  · root, the account itself
   the root word is "teamspace". The docs lookup stays at the index, not at root, though the
   index is the account's only resource: it carries the teamspace's private sources (P715). The
   group and the fallback sit at `index`; the root card shows "nothing reaches the teamspace".
+
+## SDK 6: tree, use cases and default limits
+
+- **Tree** ([`src/resource-types.ts`](../../../plugins/context7/src/resource-types.ts)): the
+  teamspace is the root, its library index the one type under it. Discovery lists both: the
+  teamspace with the SDK's `ACCOUNT_ROOT_REF` (`account`: no Context7 answer names it), then
+  the index `docs` with `parent: account`. A library is no type: nobody sorts libraries by hand. Both
+  tools are one part on the index, action `context7.query-docs`
+  ([`src/parts.ts`](../../../plugins/context7/src/parts.ts), read by `readCall`); nothing
+  reaches the teamspace. `resolveIndex` skips the teamspace, so the root beside the index is
+  never "two resources".
+- **Porting table** ([`porting/action-ids.yaml`](../../../plugins/context7/porting/action-ids.yaml)):
+  `context7.query-docs` keeps its id; the fallback `context7.uncategorized-write` falls (`tombe`).
+- **Use cases** ([`src/demo.ts`](../../../plugins/context7/src/demo.ts), replayed by
+  `tests/unit/sdk6.test.ts`): checking an API while coding (resolve, two lookups, 50 runs on a
+  heavy coding day) and reading migration notes before an upgrade (resolve, three lookups,
+  3 runs).
+- **The rule of the margin** (lot 8, from risk model §4.6): default limit = the busy day of
+  the use cases × 2 (row 1), × 1.5 (row 2), × 1.25 (row 3), × 1 (row 4), rounded up in
+  1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300,
+  400, 500… The busy day is a heavy working day, not an average one. Templates then multiply
+  by ×1, ×3, ×10. The rate ceiling is the service's speed and does not follow this rule.
+
+| Action                                                           | Row | Busy day | ×   | Default limit | Rate ceiling  |
+| ---------------------------------------------------------------- | --- | -------- | --- | ------------- | ------------- |
+| Ask Context7 about library documentation (`context7.query-docs`) | 1   | 162      | 2   | 400 per day   | 20 per minute |
+
+- **Why this margin.** A read changes nothing at the service and costs nothing within the
+  plan: row 1, twice the day. What really bounds a key is its monthly Context7 quota, which
+  the executor reports as a 429 once it is provably spent.
 
 ## Traps
 

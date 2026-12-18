@@ -62,3 +62,8 @@ export const TOOL = {
  * account, so two accounts each have their own.
  */
 export const INDEX_REF = 'docs';
+
+/** The SDK 6 root type: the teamspace the key belongs to. */
+export const TEAMSPACE_TYPE = 'teamspace';
+/** The SDK 6 type of the one listed resource: the library index. */
+export const INDEX_TYPE = 'index';

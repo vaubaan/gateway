@@ -452,7 +452,7 @@ describe('discoverResources and verify — GET /v2/usage', () => {
     return rest;
   };
 
-  test('one resource, the library index, with the plan', async () => {
+  test('the teamspace, then the library index under it with the plan', async () => {
     for (const plan of ['free', 'pro', 'enterprise', 'payg']) {
       const fetch = mockFetch([
         usageAnswers(200, { plan, member: { requests: 1, includedInPlan: 1000 } }),
@@ -460,7 +460,15 @@ describe('discoverResources and verify — GET /v2/usage', () => {
       expect(await context7Plugin.discoverResources(account(fetch))).toEqual([
         {
           service: SERVICE_ID,
+          ref: 'account',
+          type: 'teamspace',
+          displayName: 'Context7 teamspace',
+        },
+        {
+          service: SERVICE_ID,
           ref: 'docs',
+          type: 'index',
+          parent: 'account',
           displayName: 'Context7 library index',
           metadata: { plan },
         },

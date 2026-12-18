@@ -31,7 +31,7 @@ import {
   type SliceSegment,
 } from '@vaubaan/plugin-sdk';
 
-import { INDEX_REF, SERVICE_ID, TOOL, UPSTREAM_TOOL } from './identity.ts';
+import { INDEX_REF, SERVICE_ID, TEAMSPACE_TYPE, TOOL, UPSTREAM_TOOL } from './identity.ts';
 import { context7Tools } from './tools.ts';
 
 /** Context7's own limit on `libraryId`, `query` and the other texts of `GET /v2/context` (REST reference). */
@@ -142,7 +142,8 @@ export function readCall(
 export function resolveIndex(
   resources: readonly Resource[],
 ): { readonly ref: string } | { readonly denied: string } {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
+  // The teamspace, the root discovery lists beside the index (SDK 6), is no index.
+  const own = resources.filter((r) => r.service === SERVICE_ID && r.type !== TEAMSPACE_TYPE);
   if (own.length === 0) return { denied: NO_CONTEXT7_INDEX };
   if (own.length > 1) {
     return { denied: `the mission holds ${own.length} Context7 resources — one is expected` };
