@@ -49,7 +49,7 @@ describe('requests repository', () => {
     ).id;
     const account = await store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: creator },
+      firstUserId: creator,
       displayName: 'gh',
       credential: null,
     });
@@ -244,7 +244,7 @@ describe('approvals repository', () => {
     ).id;
     const account = await store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: creator },
+      firstUserId: creator,
       displayName: 'gh',
       credential: null,
     });
@@ -457,7 +457,7 @@ describe('the account a request touches (migration 0059, spec §3.6)', () => {
   const accountWithLabel = async (owner: string, name: string) => {
     const account = await store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: owner },
+      firstUserId: owner,
       displayName: name,
       credential: null,
     });

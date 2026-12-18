@@ -284,7 +284,7 @@ describe('audit repository', () => {
     const scope = {
       missionCreatorUserId: null,
       missionMemberUserId: null,
-      accountOwners: [],
+      accountUserId: null,
       allAdmin: true,
       allCalls: false,
     };

@@ -80,7 +80,6 @@ test('the pages of a user whose names are long hold them, at every width', async
     '/missions/new',
     '/accounts',
     account,
-    `${account}/share`,
     '/accounts/new',
     '/activity',
     '/activity/record',

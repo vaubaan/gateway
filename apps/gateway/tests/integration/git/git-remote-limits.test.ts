@@ -169,7 +169,7 @@ describe('a token account (fine-grained personal access token)', () => {
     const { store } = rig.root;
     // Another GitHub account of Ada: the same repository, a token instead of the App.
     const tokenAccount = await createGithubAccount(store, {
-      owner: { kind: 'user', id: rig.ada.id },
+      firstUserId: rig.ada.id,
       displayName: 'acme-token',
       token: pat,
       repository: REPOSITORY,

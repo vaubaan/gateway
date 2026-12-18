@@ -86,7 +86,7 @@ async function githubInstance(env: Record<string, string> = {}): Promise<GithubI
   });
   const { store } = instance.root;
   const github = await createGithubAccount(store, {
-    owner: { kind: 'user', id: instance.ada.id },
+    firstUserId: instance.ada.id,
     displayName: 'acme-org',
     token: ACCOUNT_TOKEN,
     repository: 'acme/app',

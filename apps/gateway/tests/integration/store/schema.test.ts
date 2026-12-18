@@ -22,6 +22,7 @@ const EXPECTED_TABLES = [
   'account_label_items',
   'account_labels',
   'account_resources',
+  'account_users',
   'account_validators',
   'accounts',
   'administrators',
@@ -74,7 +75,6 @@ const EXPECTED_TABLES = [
   'resource_holds',
   'resource_tree_carries',
   'schema_migrations',
-  'shares',
   'sign_in_accounts',
   'user_second_factor_secrets',
   'user_second_factors',
@@ -121,7 +121,7 @@ describe('store schema v1', () => {
   it('creates every table of the plan on an in-memory database', () => {
     const { store } = openTestStore();
     opened.push(store);
-    expect(store.schemaVersion).toBe(69);
+    expect(store.schemaVersion).toBe(70);
     expect(tableNames(store)).toEqual(EXPECTED_TABLES);
   });
 
@@ -160,10 +160,10 @@ describe('store schema v1', () => {
     opened.splice(opened.indexOf(first), 1);
 
     const second = fileStore(path);
-    expect(second.schemaVersion).toBe(69);
+    expect(second.schemaVersion).toBe(70);
     expect(
       second.db.prepare<[], { n: number }>('SELECT COUNT(*) AS n FROM schema_migrations').get()?.n,
-    ).toBe(69);
+    ).toBe(70);
   });
 
   it('serializes two writers on the same file with BEGIN IMMEDIATE', async () => {

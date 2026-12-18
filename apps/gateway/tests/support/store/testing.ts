@@ -12,7 +12,6 @@ import { InvariantError } from '../../../src/server/store/errors.ts';
 import { openMemoryStore, type Store } from '../../../src/server/store/index.ts';
 import type {
   ApprovalRecord,
-  GroupRecord,
   MissionPolicyEntry,
   MissionRecord,
   RequestRecord,
@@ -141,26 +140,19 @@ export async function refuseRequest(
 }
 
 /**
- * Makes an account `unowned` the way production does (spec §2.3): its owner becomes a
- * group without member, then the sweep that follows every membership removal marks it.
- * Returns that group, so a test can let a member join afterwards. The sweep is global:
- * every other active account whose owner group is empty becomes `unowned` too.
+ * Leaves an account without user the way production does (spec §2.3): each of its users is
+ * deactivated. Nothing is written on the account: "without user" is derived.
  */
-export async function makeUnowned(
-  store: Pick<Store, 'accounts' | 'groups'>,
+export async function makeWithoutUser(
+  store: Pick<Store, 'accountUsers' | 'users'>,
   accountId: string,
-): Promise<GroupRecord> {
-  const group = await store.groups.createLocal(`ownerless-${accountId}`);
-  if (!group) throw new InvariantError(`group ownerless-${accountId} already exists`);
-  await store.accounts.transferOwner(accountId, { kind: 'group', id: group.id });
-  await store.accounts.markOwnerlessUnowned();
-  const account = await store.accounts.getById(accountId);
-  if (account?.status !== 'unowned') {
-    throw new InvariantError(
-      `account ${accountId} is '${account?.status}', not unowned: only an active account becomes unowned`,
-    );
+): Promise<void> {
+  for (const user of await store.accountUsers.usersOf(accountId)) {
+    await store.users.markRemoved(user.userId);
   }
-  return group;
+  if (!(await store.accountUsers.withoutUser()).includes(accountId)) {
+    throw new InvariantError(`account ${accountId} still has an active user`);
+  }
 }
 
 /**

@@ -1,9 +1,9 @@
 ---
 title: How a permission is decided
-description: How Vaubaan Gateway turns an agent's call into named permissions, sorts each by how hard it is to repair, and lets the trust level an account's owners give each label decide which run freely, ask first or are left out — worked on a developer's and a consultant's accounts.
+description: How Vaubaan Gateway turns an agent's call into named permissions, sorts each by how hard it is to repair, and lets the trust level an account's users give each label decide which run freely, ask first or are left out — worked on a developer's and a consultant's accounts.
 ---
 
-A permission is one named thing an agent may do at one service, such as `github.create-pr` or `gmail[partners].send-to`; Vaubaan Gateway decides every call by the permissions it needs. An account's owners sort what it holds into labels and give each label its rights: which permissions it allows, which run freely and which ask first. A mission picks labels; it never carries a permission of its own.
+A permission is one named thing an agent may do at one service, such as `github.create-pr` or `gmail[partners].send-to`; Vaubaan Gateway decides every call by the permissions it needs. An account's users sort what it holds into labels and give each label its rights: which permissions it allows, which run freely and which ask first. A mission picks labels; it never carries a permission of its own.
 
 This page explains how that works, on two projects used across these docs:
 
@@ -51,7 +51,7 @@ Nobody ticks forty permissions one by one. Each catalog groups its permissions i
 
 The gateway adds **Anything else** to a service whose catalog has a fallback: the writes no named permission covers (`github.uncategorized-write`), which nobody reviewed. A mission holding it is a sign a permission is missing from the catalog.
 
-An owner ticks macro-actions on a label, on the account's rules page. The label stores the permissions they expand to, written out one by one: a catalog that later adds a permission does not grow a label, nor any mission picking it.
+A user of the account ticks macro-actions on a label, on the account's rules page. The label stores the permissions they expand to, written out one by one: a catalog that later adds a permission does not grow a label, nor any mission picking it.
 
 ## A trust level decides, row by row
 
@@ -71,13 +71,13 @@ The trust level only pre-fills. Every line of a label stays editable on the acco
 
 ## Labels: trust per label, permissions per service label
 
-Trust is set **per label**, by the account's owners. The developer's rules put the Supabase projects in `staging` and `prod`: "Change the schema" at Autonomous on `staging`, at Careful on `prod`, and one mission picks both. `supabase.migration-write` is one permission; each label carries its own line, gate and limit, and a call is judged by the label of the project it names.
+Trust is set **per label**, by the account's users. The developer's rules put the Supabase projects in `staging` and `prod`: "Change the schema" at Autonomous on `staging`, at Careful on `prod`, and one mission picks both. `supabase.migration-write` is one permission; each label carries its own line, gate and limit, and a call is judged by the label of the project it names.
 
 A permission itself depends on a label only where the **service** has that word with an effect: Vercel's environments (`vercel[prod].deploy`, `vercel[preview].deploy`) and Stripe's modes (`stripe[live].refund-create`, `stripe[test].refund-create`) are two permissions each, and a mission holding the test one is refused with `risk-not-accepted` on live. A catalog never depends on your own words, which it cannot know, with one exception: Gmail's correspondents. You label them yourself, by address pattern (`*@acme.com`) or by hand, and reading, drafting and sending are held per label: `gmail[partners].send-to`, and `gmail[unlabelled].send-to` for anyone not labelled. A mail to two labels needs the permission of each. GitHub's, Notion's and Google Calendar's permissions depend on no label. Labelling resources: [labels and rules](/docs/accounts#labels).
 
 ## Limits
 
-Every line of a label has a limit per period and a rate per minute: the macro-action's base limits, multiplied by its trust level. Each mission picking the label counts its own calls against them, however many teammates and keys work on it. A reached limit refuses the call with `budget-exhausted` and a link where a validator gives more for the period; a limit for good is changed on the label by its owners. A rate reached refuses the call with `rate-limited`, and the agent waits. Every refusal and what to do: [refusals](/docs/reference/refusals).
+Every line of a label has a limit per period and a rate per minute: the macro-action's base limits, multiplied by its trust level. Each mission picking the label counts its own calls against them, however many teammates and keys work on it. A reached limit refuses the call with `budget-exhausted` and a link where a validator gives more for the period; a limit for good is changed on the label by the account's users. A rate reached refuses the call with `rate-limited`, and the agent waits. Every refusal and what to do: [refusals](/docs/reference/refusals).
 
 ## Where the model is written
 

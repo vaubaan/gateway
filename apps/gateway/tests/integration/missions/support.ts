@@ -79,12 +79,12 @@ export async function seedInstance(
   const { store } = root;
   const ada = await store.users.upsertFromIdp({ ...ADA, issuer });
   const bob = await store.users.upsertFromIdp({ ...BOB, issuer });
-  const owner = { kind: 'user', id: ada.id } as const;
+  const firstUserId = ada.id;
   const github = options.github
-    ? await seedGithubRepository(store, owner, options.github)
+    ? await seedGithubRepository(store, firstUserId, options.github)
     : await seedAccount(store, {
         service: 'github',
-        owner,
+        firstUserId,
         displayName: 'acme-org',
         resources: [
           { ref: 'acme/app', displayName: 'acme/app' },
@@ -94,7 +94,7 @@ export async function seedInstance(
       });
   const supabase = await seedAccount(store, {
     service: 'supabase',
-    owner,
+    firstUserId,
     displayName: 'Acme Supabase',
     resources: [
       { ref: 'stgprojectref', displayName: 'app-staging', env: 'staging' },
@@ -103,7 +103,7 @@ export async function seedInstance(
   });
   const vercel = await seedAccount(store, {
     service: 'vercel',
-    owner,
+    firstUserId,
     displayName: 'Acme Vercel',
     resources: [
       { ref: 'prj_app', displayName: 'app' },
@@ -112,7 +112,7 @@ export async function seedInstance(
   });
   const gmail = await seedAccount(store, {
     service: 'gmail',
-    owner,
+    firstUserId,
     displayName: 'ops mailbox',
     resources: [],
   });
@@ -130,12 +130,12 @@ export interface SeedGithubRepository {
 
 async function seedGithubRepository(
   store: GatewayRoot['store'],
-  owner: { readonly kind: 'user'; readonly id: string },
+  firstUserId: string,
   input: SeedGithubRepository,
 ): Promise<SeededAccount> {
   const { account } = await seedAccount(store, {
     service: 'github',
-    owner,
+    firstUserId,
     displayName: 'acme-org',
     resources: [],
   });

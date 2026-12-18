@@ -28,9 +28,9 @@
  *     through `MissionService.verifyToken`, `small-mission` (a mission of Ada
  *     with a two-action quota and its token), `developer-mission` (a mission
  *     composed from the GitHub plugin's macro-actions at their trust levels
- *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `validators-scenario` (an owner's account shared with a co-owner and a mission on it, for the validators spec), `label-request-scenario` (the same cast, the account sorted into two labels and the validators narrowed to the co-owner, for the label request spec), `account-request-scenario` (the same cast, a mission on one of the owner's two GitHub accounts, the other shared with the co-owner, for the account request spec), `share-scenario` (an owner with a
- *     GitHub account of their own, a beneficiary and the operator, for
- *     the share spec), `labels-scenario` (the labels spec's owner and her GitHub
+ *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `validators-scenario` (an account with two users and a mission of the first on it, for the validators spec), `label-request-scenario` (the same cast, the account sorted into two labels and the validators narrowed to the added user, for the label request spec), `account-request-scenario` (the same cast, a mission on one of the first user's two GitHub accounts, the other with the added user, for the account request spec), `users-scenario` (a user with a
+ *     GitHub account, the people she adds and the operator, for
+ *     the users spec), `labels-scenario` (the labels spec's user and her GitHub
  *     account), `gmail-account` (a Gmail mailbox of hers, for the correspondent labels), `gmail-mission` (a mission of hers whose permission names one of them), `github-account` (a GitHub account of Ada's on the mocked repository,
  *     no label yet), `account-labels` (an account's labels and their rights, set below
  *     the screens, for the specs that start from a sorted account), `permission-scenario` (an account of Ada's
@@ -81,16 +81,17 @@ import {
   CONTROL_PREFIX,
   controlPort,
   E2E_APPROVER_USER,
-  E2E_VALIDATOR_COOWNER,
-  E2E_VALIDATOR_OWNER,
+  E2E_VALIDATOR_ADDED,
+  E2E_VALIDATOR_CREATOR,
   E2E_AUDIT_USER,
   E2E_GIT,
   E2E_LAYOUT_USER,
   E2E_OPERATOR,
   E2E_REFRESH_USER,
   E2E_LABELS_USER,
-  E2E_SHARE_OWNER,
-  E2E_SHARE_TARGET,
+  E2E_ACCOUNT_USER,
+  E2E_ADDED_USER,
+  E2E_LAST_USER,
   GITHUB_SIGN_IN_BASE,
   GITHUB_SIGN_IN_CLIENT,
   IDP_ISSUER,
@@ -317,14 +318,14 @@ function mockedGithub(): MockFetch {
 /* ------------------------------------------------------------------------ */
 /* Fixtures                                                                  */
 /* ------------------------------------------------------------------------ */
-/** A GitHub account of `ownerId` on the mocked GitHub's repository, its branches listed. */
+/** A GitHub account of `userId` on the mocked GitHub's repository, its branches listed. */
 async function seedGithub(
   root: GatewayRoot,
-  ownerId: string,
+  userId: string,
   displayName: string,
 ): Promise<AccountRecord> {
   return createGithubAccount(root.store, {
-    owner: { kind: 'user', id: ownerId },
+    firstUserId: userId,
     displayName,
     token: MOCK_GITHUB.token,
     repository: MOCK_GITHUB.repository,
@@ -470,7 +471,7 @@ async function issueGitMission(
     displayName: E2E_APPROVER_USER.name,
   });
   const account = await createGithubAccount(root.store, {
-    owner: { kind: 'user', id: user.id },
+    firstUserId: user.id,
     displayName: 'acme-git',
     token: E2E_GIT.token,
     repository: E2E_GIT.repository,
@@ -521,7 +522,7 @@ async function main(): Promise<void> {
   const root = await getRoot(
     testRootDeps({
       publicUrl: PUBLIC_URL,
-      // The admin rule names the operator of the share spec. No spec reaches the
+      // The admin rule names the operator of the users spec. No spec reaches the
       // published versions feed: the check is off (Administration › Plugins says so).
       // The hourly refresh waits half a day: no tick refreshes the seeded accounts
       // (their credentials are not the mocked services'); a page still refreshes a
@@ -749,7 +750,7 @@ async function main(): Promise<void> {
         return;
       }
       if (url.pathname === `${CONTROL_PREFIX}/account-labels` && req.method === 'POST') {
-        // What an owner sets on an account's labels until the account screen edits rights and
+        // What a user sets on an account's labels until the account screen edits rights and
         // offers presets (Lot 6): its labels, their rules, and the rights the plugin's
         // macro-actions give at these levels; `account`: the built-in label's.
         const body = JSON.parse(await readBody(req)) as AccountLabelsBody;
@@ -803,11 +804,11 @@ async function main(): Promise<void> {
         return;
       }
       if (url.pathname === `${CONTROL_PREFIX}/validators-scenario` && req.method === 'POST') {
-        // The validators spec: Emmy's GitHub account, shared with Rosalind, and a mission of
-        // Emmy's at the developer trust levels on it. Both own the account: both validate.
+        // The validators spec: Emmy's GitHub account, Rosalind added as a user, and a mission of
+        // Emmy's at the developer trust levels on it. Both are its users: both validate.
         const { name } = JSON.parse(await readBody(req)) as { name: string };
-        const [owner, coOwner] = await Promise.all(
-          [E2E_VALIDATOR_OWNER, E2E_VALIDATOR_COOWNER].map((user) =>
+        const [creator, added] = await Promise.all(
+          [E2E_VALIDATOR_CREATOR, E2E_VALIDATOR_ADDED].map((user) =>
             root.store.users.upsertFromIdp({
               issuer: IDP_ISSUER,
               subject: user.sub,
@@ -816,12 +817,10 @@ async function main(): Promise<void> {
             }),
           ),
         );
-        if (!owner || !coOwner) throw new Error('the validators cast was not created');
-        const account = await seedGithub(root, owner.id, `${name} account`);
-        await root.shares.service.share({ user: owner, groups: [] }, account.id, {
-          target: { kind: 'user', email: coOwner.email },
-        });
-        const issued = await root.missions.service.issue(owner, {
+        if (!creator || !added) throw new Error('the validators cast was not created');
+        const account = await seedGithub(root, creator.id, `${name} account`);
+        await root.accounts.service.addUser({ user: creator }, account.id, added.email);
+        const issued = await root.missions.service.issue(creator, {
           name,
           accounts: [developerLabels(root, account.id)],
           expires_at: null,
@@ -835,12 +834,12 @@ async function main(): Promise<void> {
         return;
       }
       if (url.pathname === `${CONTROL_PREFIX}/label-request-scenario` && req.method === 'POST') {
-        // The label request spec: Emmy's GitHub account shared with Rosalind, sorted into
+        // The label request spec: Emmy's GitHub account, Rosalind added as a user, sorted into
         // `feature` (feature/billing) and `release` (release-1), each accepting reads; the
         // validators are Rosalind alone. Emmy's mission picks `feature`.
         const { name } = JSON.parse(await readBody(req)) as { name: string };
-        const [owner, coOwner] = await Promise.all(
-          [E2E_VALIDATOR_OWNER, E2E_VALIDATOR_COOWNER].map((user) =>
+        const [creator, added] = await Promise.all(
+          [E2E_VALIDATOR_CREATOR, E2E_VALIDATOR_ADDED].map((user) =>
             root.store.users.upsertFromIdp({
               issuer: IDP_ISSUER,
               subject: user.sub,
@@ -849,11 +848,9 @@ async function main(): Promise<void> {
             }),
           ),
         );
-        if (!owner || !coOwner) throw new Error('the label request cast was not created');
-        const account = await seedGithub(root, owner.id, `${name} account`);
-        await root.shares.service.share({ user: owner, groups: [] }, account.id, {
-          target: { kind: 'user', email: coOwner.email },
-        });
+        if (!creator || !added) throw new Error('the label request cast was not created');
+        const account = await seedGithub(root, creator.id, `${name} account`);
+        await root.accounts.service.addUser({ user: creator }, account.id, added.email);
         const github = root.registry.get('github');
         if (!github) throw new Error('the github plugin is not registered');
         const reads = rightsAtTrustLevels(github.plugin.catalog, { read: 'autonomous' });
@@ -864,11 +861,11 @@ async function main(): Promise<void> {
           },
           account: reads,
         });
-        const narrowed = await root.authority.validators.setValidators(owner, account, [
-          coOwner.id,
+        const narrowed = await root.authority.validators.setValidators(creator, account, [
+          added.id,
         ]);
         if (!narrowed.ok) throw new Error('the validators were not narrowed');
-        const issued = await root.missions.service.issue(owner, {
+        const issued = await root.missions.service.issue(creator, {
           name,
           accounts: [{ account_id: account.id, labels: ['feature', '*root'] }],
           expires_at: null,
@@ -883,11 +880,11 @@ async function main(): Promise<void> {
       }
       if (url.pathname === `${CONTROL_PREFIX}/account-request-scenario` && req.method === 'POST') {
         // The account request spec: Emmy's mission holds her first GitHub account; her second
-        // one, shared with Rosalind and sorted into `release`, is not in it. Rosalind owns a
-        // third, Emmy cannot use it.
+        // one, Rosalind added as a user and sorted into `release`, is not in it. Rosalind is the
+        // only user of a third, Emmy cannot use it.
         const { name } = JSON.parse(await readBody(req)) as { name: string };
-        const [owner, coOwner] = await Promise.all(
-          [E2E_VALIDATOR_OWNER, E2E_VALIDATOR_COOWNER].map((user) =>
+        const [creator, added] = await Promise.all(
+          [E2E_VALIDATOR_CREATOR, E2E_VALIDATOR_ADDED].map((user) =>
             root.store.users.upsertFromIdp({
               issuer: IDP_ISSUER,
               subject: user.sub,
@@ -896,23 +893,21 @@ async function main(): Promise<void> {
             }),
           ),
         );
-        if (!owner || !coOwner) throw new Error('the account request cast was not created');
+        if (!creator || !added) throw new Error('the account request cast was not created');
         const github = root.registry.get('github');
         if (!github) throw new Error('the github plugin is not registered');
         const reads = rightsAtTrustLevels(github.plugin.catalog, { read: 'autonomous' });
-        const first = await seedGithub(root, owner.id, `${name} main`);
+        const first = await seedGithub(root, creator.id, `${name} main`);
         sortAccount(root.store, first.id, {
           labels: { feature: { when: ['name feature/billing'], rights: reads } },
         });
-        const second = await seedGithub(root, owner.id, `${name} second`);
+        const second = await seedGithub(root, creator.id, `${name} second`);
         sortAccount(root.store, second.id, {
           labels: { release: { when: ['name release-1'], rights: reads } },
         });
-        await root.shares.service.share({ user: owner, groups: [] }, second.id, {
-          target: { kind: 'user', email: coOwner.email },
-        });
-        await seedGithub(root, coOwner.id, `${name} Rosalind's own`);
-        const issued = await root.missions.service.issue(owner, {
+        await root.accounts.service.addUser({ user: creator }, second.id, added.email);
+        await seedGithub(root, added.id, `${name} Rosalind's own`);
+        const issued = await root.missions.service.issue(creator, {
           name,
           accounts: [{ account_id: first.id, labels: ['feature'] }],
           expires_at: null,
@@ -925,12 +920,12 @@ async function main(): Promise<void> {
         });
         return;
       }
-      if (url.pathname === `${CONTROL_PREFIX}/share-scenario` && req.method === 'POST') {
-        // The cast of the share spec, known to the instance as after a first sign-in,
-        // and a GitHub account the owner holds in their own name.
+      if (url.pathname === `${CONTROL_PREFIX}/users-scenario` && req.method === 'POST') {
+        // The cast of the users spec, known to the instance as after a first sign-in,
+        // and a GitHub account Ines is the only user of.
         const { name } = JSON.parse(await readBody(req)) as { name: string };
-        const [owner] = await Promise.all(
-          [E2E_SHARE_OWNER, E2E_SHARE_TARGET, E2E_OPERATOR].map((user) =>
+        const [ines] = await Promise.all(
+          [E2E_ACCOUNT_USER, E2E_ADDED_USER, E2E_LAST_USER, E2E_OPERATOR].map((user) =>
             root.store.users.upsertFromIdp({
               issuer: IDP_ISSUER,
               subject: user.sub,
@@ -939,14 +934,14 @@ async function main(): Promise<void> {
             }),
           ),
         );
-        if (!owner) throw new Error('the share owner was not created');
-        const account = await seedGithub(root, owner.id, name);
+        if (!ines) throw new Error('the first user of the users spec was not created');
+        const account = await seedGithub(root, ines.id, name);
         sendJson(res, 200, { account_id: account.id });
         return;
       }
       if (url.pathname === `${CONTROL_PREFIX}/permission-scenario` && req.method === 'POST') {
         // The permission spec's own GitHub account of Ada's (the mocked GitHub's token), and a
-        // small mission on it: what the spec's owner then sets on its labels touches no
+        // small mission on it: what the spec's user then sets on its labels touches no
         // account another spec reads.
         const { name } = JSON.parse(await readBody(req)) as { name: string };
         const account = await seedGithub(root, seeded.ada.id, name);
@@ -955,24 +950,24 @@ async function main(): Promise<void> {
         return;
       }
       if (url.pathname === `${CONTROL_PREFIX}/labels-scenario` && req.method === 'POST') {
-        // The labels spec's owner, known as after a first sign-in, with a GitHub account of
+        // The labels spec's user, known as after a first sign-in, with a GitHub account of
         // her own on the mocked GitHub's repositories.
         const { name } = JSON.parse(await readBody(req)) as { name: string };
-        const owner = await root.store.users.upsertFromIdp({
+        const user = await root.store.users.upsertFromIdp({
           issuer: IDP_ISSUER,
           subject: E2E_LABELS_USER.sub,
           email: E2E_LABELS_USER.email,
           displayName: E2E_LABELS_USER.name,
         });
-        const account = await seedGithub(root, owner.id, name);
+        const account = await seedGithub(root, user.id, name);
         sendJson(res, 200, { account_id: account.id });
         return;
       }
       if (url.pathname === `${CONTROL_PREFIX}/gmail-account` && req.method === 'POST') {
-        // A Gmail mailbox of the labels spec's owner: its correspondents qualify permissions,
+        // A Gmail mailbox of the labels spec's user: its correspondents qualify permissions,
         // labelled in the account page's Correspondents section (`correspondents-section.tsx`).
         const { name } = JSON.parse(await readBody(req)) as { name: string };
-        const owner = await root.store.users.upsertFromIdp({
+        const user = await root.store.users.upsertFromIdp({
           issuer: IDP_ISSUER,
           subject: E2E_LABELS_USER.sub,
           email: E2E_LABELS_USER.email,
@@ -980,7 +975,7 @@ async function main(): Promise<void> {
         });
         const account = await seedAccount(root.store, {
           service: 'gmail',
-          owner: { kind: 'user', id: owner.id },
+          firstUserId: user.id,
           displayName: name,
           resources: [],
         });
@@ -988,20 +983,20 @@ async function main(): Promise<void> {
         return;
       }
       if (url.pathname === `${CONTROL_PREFIX}/gmail-mission` && req.method === 'POST') {
-        // A mission of the labels spec's owner on her mailbox whose permission line names a
+        // A mission of the labels spec's user on her mailbox whose permission line names a
         // correspondent label (`gmail[<label>].send-to`).
         const body = JSON.parse(await readBody(req)) as {
           account_id: string;
           label: string;
           name: string;
         };
-        const owner = await root.store.users.upsertFromIdp({
+        const user = await root.store.users.upsertFromIdp({
           issuer: IDP_ISSUER,
           subject: E2E_LABELS_USER.sub,
           email: E2E_LABELS_USER.email,
           displayName: E2E_LABELS_USER.name,
         });
-        const issued = await root.missions.service.issue(owner, {
+        const issued = await root.missions.service.issue(user, {
           name: body.name,
           accounts: [
             heldBy(root.store, body.account_id, 'all', {
@@ -1018,26 +1013,26 @@ async function main(): Promise<void> {
         return;
       }
       if (url.pathname === `${CONTROL_PREFIX}/partial-loss-scenario` && req.method === 'POST') {
-        // The share owner holds a GitHub account (the mocked GitHub's token) and a
+        // Ines, of the users spec, uses a GitHub account (the mocked GitHub's token) and a
         // Supabase one, and has a mission on both: disconnecting the first must leave
         // the mission running on the second.
         const { name } = JSON.parse(await readBody(req)) as { name: string };
-        const owner = await root.store.users.upsertFromIdp({
+        const user = await root.store.users.upsertFromIdp({
           issuer: IDP_ISSUER,
-          subject: E2E_SHARE_OWNER.sub,
-          email: E2E_SHARE_OWNER.email,
-          displayName: E2E_SHARE_OWNER.name,
+          subject: E2E_ACCOUNT_USER.sub,
+          email: E2E_ACCOUNT_USER.email,
+          displayName: E2E_ACCOUNT_USER.name,
         });
-        const github = await seedGithub(root, owner.id, name);
+        const github = await seedGithub(root, user.id, name);
         const { account: supabase } = await seedAccount(root.store, {
           service: 'supabase',
-          owner: { kind: 'user', id: owner.id },
+          firstUserId: user.id,
           displayName: `${name} Supabase`,
           resources: [{ ref: MOCK_SUPABASE_PROJECT, displayName: 'app', env: null }],
         });
         const githubPlugin = root.registry.get('github');
         if (!githubPlugin) throw new Error('the github plugin is not registered');
-        const issued = await root.missions.service.issue(owner, {
+        const issued = await root.missions.service.issue(user, {
           name: `Both accounts of ${name}`,
           accounts: [
             heldBy(
@@ -1064,14 +1059,14 @@ async function main(): Promise<void> {
       if (url.pathname === `${CONTROL_PREFIX}/stale-account` && req.method === 'POST') {
         // The auto-refresh spec: Katherine's GitHub account, last refreshed two hours
         // ago, knowing one branch of the two its repository now has.
-        const owner = await root.store.users.upsertFromIdp({
+        const user = await root.store.users.upsertFromIdp({
           issuer: IDP_ISSUER,
           subject: E2E_REFRESH_USER.sub,
           email: E2E_REFRESH_USER.email,
           displayName: E2E_REFRESH_USER.name,
         });
         const account = await createGithubAccount(root.store, {
-          owner: { kind: 'user', id: owner.id },
+          firstUserId: user.id,
           displayName: MOCK_GITHUB_REFRESH.account,
           token: MOCK_GITHUB_REFRESH.token,
           repository: MOCK_GITHUB_REFRESH.repository,
@@ -1112,7 +1107,7 @@ async function main(): Promise<void> {
         });
         const account = await seedAccount(root.store, {
           service: 'github',
-          owner: { kind: 'user', id: user.id },
+          firstUserId: user.id,
           displayName: 'grace-org',
           resources: [{ ref: 'grace/app' }],
         });
@@ -1144,7 +1139,7 @@ async function main(): Promise<void> {
         });
         const account = await seedAccount(root.store, {
           service: 'github',
-          owner: { kind: 'user', id: user.id },
+          firstUserId: user.id,
           displayName: LONG_DATA.account,
           resources: [{ ref: LONG_DATA.repository }],
         });

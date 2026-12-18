@@ -474,7 +474,7 @@ export async function executionInstance(
   });
   const account = await root.store.accounts.create({
     service: DEPOT,
-    owner: { kind: 'user', id: ada.id },
+    firstUserId: ada.id,
     displayName: 'Depot main',
     credential: serializeSecret(depotSecret()),
   });

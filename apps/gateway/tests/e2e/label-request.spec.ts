@@ -2,7 +2,7 @@
  * One more label, answered in a browser (spec §3.3 bis; intent "Answer a request for one more
  * label"), against an ephemeral instance with a simulated IdP and a mocked GitHub.
  *
- * Emmy's GitHub account, shared with Rosalind, is sorted into `feature` (feature/billing) and
+ * Emmy's GitHub account, Rosalind added as a user, is sorted into `feature` (feature/billing) and
  * `release` (release-1), each accepting reads; the validators are Rosalind alone. Emmy's
  * mission picks `feature`.
  *
@@ -18,7 +18,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { connectAgent, type Agent } from './agent';
 import { routeToInstance, seedLabelRequestScenario, signInAs } from './browser';
-import { E2E_VALIDATOR_COOWNER, E2E_VALIDATOR_OWNER, MOCK_GITHUB } from './instance';
+import { E2E_VALIDATOR_ADDED, E2E_VALIDATOR_CREATOR, MOCK_GITHUB } from './instance';
 
 const MISSION = 'Read the release notes';
 const SENTENCE = 'Only the validators of the account this request touches answer it.';
@@ -39,7 +39,7 @@ test.afterEach(async () => {
   agent = null;
 });
 
-test('an agent asks for one more label; the creator narrowed out cannot answer; a co-owner adds it and the same key is served', async ({
+test('an agent asks for one more label; the creator narrowed out cannot answer; another user adds it and the same key is served', async ({
   browser,
   request,
 }) => {
@@ -58,7 +58,7 @@ test('an agent asks for one more label; the creator narrowed out cannot answer; 
   const { request_url: url } = JSON.parse(asked.text) as { request_url: string };
 
   // ── Emmy created the mission but is no validator: one sentence ──────────
-  await signInAs(request, E2E_VALIDATOR_OWNER);
+  await signInAs(request, E2E_VALIDATOR_CREATOR);
   const emmy = await freshPage(browser);
   await emmy.goto('/auth/login?return_to=/missions');
   // The sign-in redirects land first: a visit racing them is not Emmy's yet.
@@ -72,8 +72,8 @@ test('an agent asks for one more label; the creator narrowed out cannot answer; 
   await expect(emmy.getByRole('button', { name: /Add “release”/ })).toHaveCount(0);
   for (const detail of [REASON, 'release-1']) expect(await emmy.content()).not.toContain(detail);
 
-  // ── Rosalind, a co-owner, adds the label ────────────────────────────────
-  await signInAs(request, E2E_VALIDATOR_COOWNER);
+  // ── Rosalind, a user, adds the label ────────────────────────────────────
+  await signInAs(request, E2E_VALIDATOR_ADDED);
   const rosalind = await freshPage(browser);
   await rosalind.goto('/auth/login?return_to=/missions');
   await expect(rosalind).toHaveURL(/\/missions$/);

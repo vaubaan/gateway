@@ -402,7 +402,7 @@ describe('several sign-in providers: OpenID Connect and GitHub on one instance',
     if (!ada) throw new Error('Ada was not created');
     const seeded = await seedAccount(root.store, {
       service: 'github',
-      owner: { kind: 'user', id: ada.id },
+      firstUserId: ada.id,
       displayName: 'ada-org',
       resources: [{ ref: 'ada/app' }],
     });

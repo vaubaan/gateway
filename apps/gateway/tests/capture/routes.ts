@@ -71,7 +71,6 @@ export const ROUTES: readonly RoutePattern[] = [
     states: each('install_problem', ['archive-invalid']),
   },
   { pattern: '/accounts/:id', audience: 'signed-in', limit: EACH },
-  { pattern: '/accounts/:id/share', audience: 'signed-in', limit: SOME },
   { pattern: '/activity', audience: 'signed-in', limit: 1, seed: '/activity' },
   {
     pattern: '/activity/record',

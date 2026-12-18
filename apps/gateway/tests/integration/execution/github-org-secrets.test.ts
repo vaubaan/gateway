@@ -95,7 +95,7 @@ async function openRig(
   const store = instance.root.store;
   const account = await store.accounts.create({
     service: 'github-org',
-    owner: { kind: 'user', id: instance.ada.id },
+    firstUserId: instance.ada.id,
     displayName: 'acme',
     credential: serializeSecret({
       kind: 'api-key',

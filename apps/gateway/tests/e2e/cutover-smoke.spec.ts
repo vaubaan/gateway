@@ -4,7 +4,7 @@
  * an ephemeral instance, with the simulated IdP and a mocked GitHub.
  *
  *   sign in through the IdP → connect GitHub through the company's App →
- *   the owner gives the account's labels their rights → issue a mission picking one label
+ *   the user gives the account's labels their rights → issue a mission picking one label
  *   → an MCP client lists
  *   the tools and calls one over HTTP on `/mcp` with the mission token → a
  *   quota runs out → the refusal's claim URL → the creator grants → the replay
@@ -121,16 +121,16 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await page.getByTestId('connect-labels').getByRole('link', { name: 'Connect' }).click();
   await expect(page.getByRole('heading', { name: ACCOUNT, level: 1 })).toBeVisible();
   const accountId = /\/accounts\/([^/?#]+)/.exec(new URL(page.url()).pathname)?.[1] ?? '';
-  // The normal state is not labelled; the header says whose it is.
-  await expect(page.getByText('you own it').first()).toBeVisible();
+  // The normal state is not labelled; the header says who uses it.
+  await expect(page.getByText('used by you', { exact: false }).first()).toBeVisible();
   // The account's one repository: its branches are its items; what else the token reads
   // is not listed.
   const resourceRows = page.getByTestId('account-items');
   await expect(resourceRows.getByRole('row', { name: /feature\/billing/ })).toBeVisible();
   await expect(resourceRows.getByRole('row', { name: new RegExp(LEFT_OUT) })).toHaveCount(0);
-  // No mission uses it yet, and nobody else holds it.
+  // No mission uses it yet, and nobody else uses it.
   await expect(page.getByTestId('account-missions')).toContainText('No mission uses this account');
-  await expect(page.getByTestId('who-has-access').getByRole('row')).toHaveCount(2);
+  await expect(page.getByTestId('users-table').getByRole('row')).toHaveCount(2);
   await snap(page, 'cutover-account');
   const connected = { calls: (await upstreamLog(request)).calls.slice(callsBefore) };
   expect(connected.calls.some((call) => call.url.endsWith('/user'))).toBe(true);
@@ -142,7 +142,7 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   expect(connected.calls.some((call) => call.url.includes('/user/repos'))).toBe(false);
   expect(await page.content()).not.toContain(MOCK_GITHUB.token);
 
-  // ── 3. The owner sorts the account; a mission picks one label ─────────────
+  // ── 3. The user sorts the account; a mission picks one label ──────────────
   // The default branch alone in `main`, every other in `branches`; both at Read Trusting and
   // Propose Careful. Root, the whole repository, at Read the repository Trusting and Discuss
   // Careful, with a limit small enough to be reached in this test on read-repository.
@@ -413,7 +413,7 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
     'everything else it may do keeps working',
   );
   await expect(creator.getByTestId('answer-extend-expiry')).toHaveCount(0);
-  // A limit for good is the label's, set by its owners on the account's rules page.
+  // A limit for good is the label's, set by its users on the account's rules page.
   await expect(creator.getByTestId('claim-change-limit')).toContainText(
     "changes the rights of the label on the account's rules page",
   );

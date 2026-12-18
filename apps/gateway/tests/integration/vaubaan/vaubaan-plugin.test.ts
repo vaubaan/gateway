@@ -66,11 +66,13 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
   });
   afterEach(() => rig.close());
 
-  /** Ada shares her GitHub account with Bob: the whole account. */
-  async function shareWithBob() {
-    return rig.root.shares.service.share(await rig.actor(rig.seeded.ada), github, {
-      target: { kind: 'user', email: rig.seeded.bob.email },
-    });
+  /** Ada adds Bob as a user of her GitHub account: the whole account. */
+  async function addBob() {
+    return rig.root.accounts.service.addUser(
+      await rig.actor(rig.seeded.ada),
+      github,
+      rig.seeded.bob.email,
+    );
   }
 
   /** What the execution door answers `tools/list` with this mission token: `ok`, or the refusal. */
@@ -115,9 +117,11 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
     expect(second.account.id).toBe(first.account.id);
     expect(first.account).toMatchObject({
       service: 'vaubaan',
-      owner: { kind: 'user', id: rig.seeded.ada.id },
       metadata: { credential_kind: 'host' },
     });
+    expect(await rig.root.store.accountUsers.isUser(first.account.id, rig.seeded.ada.id)).toBe(
+      true,
+    );
     expect(await rig.root.accounts.service.get(actor, first.account.id)).toMatchObject({
       resources: [],
     });
@@ -130,8 +134,9 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
     );
     const ids = started.map((s) => (s.kind === 'connected' ? s.account.id : s.kind));
     expect(new Set(ids).size).toBe(1);
+    const bobs = new Set(await rig.root.store.accountUsers.accountIdsOf(rig.seeded.bob.id));
     const held = (await rig.root.store.accounts.list({ service: 'vaubaan' })).filter(
-      (a) => a.owner.id === rig.seeded.bob.id && a.status !== 'revoked',
+      (a) => bobs.has(a.id) && a.status !== 'revoked',
     );
     expect(held.map((a) => a.id)).toEqual([ids[0]]);
     const created = (await rig.adminEntries('account-created')).filter(
@@ -140,22 +145,20 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
     expect(created).toHaveLength(1);
   });
 
-  it('nobody can be given access to a Vaubaan account, nor can it be transferred', async () => {
+  it('nobody can be added as a user of a Vaubaan account', async () => {
     const actor = await rig.actor(rig.seeded.ada);
     const started = await rig.root.accounts.service.start(actor, 'vaubaan');
     if (started.kind !== 'connected') throw new Error('one click');
-    const context = await rig.root.shares.service.contextFor(actor, started.account.id);
-    expect(context.unshareable).toBe('account-personal');
     await expect(
-      rig.root.shares.service.share(actor, started.account.id, {
-        target: { kind: 'user', email: rig.seeded.bob.email },
-      }),
+      rig.root.accounts.service.addUser(actor, started.account.id, rig.seeded.bob.email),
     ).rejects.toMatchObject({ code: 'account-personal' });
-    expect(rig.root.accounts.service.transferTargets(actor, started.account)).toEqual([]);
+    expect(
+      (await rig.root.store.accountUsers.usersOf(started.account.id)).map((u) => u.userId),
+    ).toEqual([rig.seeded.ada.id]);
   });
 
   describe('reading the accounts and their labels', () => {
-    it('an owner sees their accounts, the Vaubaan account among them, each with its labels', async () => {
+    it('a user sees their accounts, the Vaubaan account among them, each with its labels', async () => {
       const agent = await rig.agentOf(ADA);
       const { data } = await agent.call<AccountsAnswer>('list_my_accounts');
       expect(data.accounts.map((c) => c.service).sort()).toEqual([
@@ -166,7 +169,6 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
         'vercel',
       ]);
       const gh = data.accounts.find((c) => c.account_id === github)!;
-      expect(gh.basis).toBe('owner');
       expect(gh.labels.map((l) => l.name)).toEqual(['*root', 'code', 'infra']);
       const code = gh.labels.find((l) => l.name === 'code')!;
       expect(code.resources.map((r) => r.ref).sort()).toEqual(['acme/app', 'acme/web']);
@@ -176,18 +178,17 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       await agent.close();
     });
 
-    it('a beneficiary sees the shared account whole, labels and rights, and nothing else of the owner', async () => {
-      await shareWithBob();
+    it('an added user sees the account whole, labels and rights, and nothing else of the first user', async () => {
+      await addBob();
       const agent = await rig.agentOf(BOB);
       const { data } = await agent.call<AccountsAnswer>('list_my_accounts');
       expect(data.accounts.map((c) => c.service).sort()).toEqual(['github', 'vaubaan']);
       const gh = data.accounts.find((c) => c.service === 'github')!;
       const ada = await rig.agentOf(ADA);
-      const owned = (await ada.call<AccountsAnswer>('list_my_accounts')).data.accounts.find(
+      const adas = (await ada.call<AccountsAnswer>('list_my_accounts')).data.accounts.find(
         (c) => c.account_id === github,
       )!;
-      expect(gh.basis).toBe('share');
-      expect(gh.labels).toEqual(owned.labels);
+      expect(gh.labels).toEqual(adas.labels);
       await ada.close();
       await agent.close();
     });
@@ -222,7 +223,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
     });
 
     it('issues within the authority: the user is the creator, the issuing mission is recorded and audited, the key is revealed once', async () => {
-      await shareWithBob();
+      await addBob();
       const agent = await rig.agentOf(BOB);
       const issued = await issue(agent, draftOn(github, ['code']));
 
@@ -292,7 +293,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
     });
 
     it('refuses a draft on an account the user does not hold, whole — and issues nothing', async () => {
-      // Bob holds nothing of Ada's account: it is not shared with him.
+      // Bob holds nothing of Ada's account: he is no user of it.
       const agent = await rig.agentOf(BOB);
       const before = (await rig.root.store.missions.listForCreator(rig.seeded.bob.id)).length;
       const answer = await agent.call<Refused>('issue_mission', draftOn(github, ['code']));
@@ -367,7 +368,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
     });
 
     it('edits from the stored draft, previewed first; a draft that cannot pass is refused whole', async () => {
-      await shareWithBob();
+      await addBob();
       const agent = await rig.agentOf(BOB);
       const issued = await issue(agent, draftOn(github, ['code']));
       const id = issued.mission.mission_id;

@@ -7,7 +7,6 @@
  * endpoints on RFC 2606 hosts. `accountsHarness()` assembles the
  * module over the `:memory:` store, in-memory ports and a `mockFetch`.
  */
-import { createGroupNames } from '../../../src/server/groups/group-names';
 import {
   createRegistry,
   definePlugin,
@@ -37,7 +36,7 @@ import { MemoryRateLimiter, MemorySessionStore } from '../../../src/server/compo
 import { silentLogger, type Logger } from '../../../src/server/logging';
 import type { ConfigRepo } from '../../../src/server/store/repositories/config';
 import { openTestStore, type TestStore } from '../store/testing';
-import type { GroupRecord, UserRecord } from '../../../src/server/store/types';
+import type { UserRecord } from '../../../src/server/store/types';
 import { CredentialBroker } from '../../../src/server/accounts/credentials';
 import type { OAuthBrokerConfig } from '../../../src/server/config/types';
 import { OAuth2Clients, registeredClientKey } from '../../../src/server/accounts/oauth2-clients';
@@ -361,7 +360,6 @@ export function accountsHarness(options: HarnessOptions): AccountsHarness {
     clock: test.clock,
   });
   const service = new AccountService({
-    isOwner: (actor, account) => authority.validators.isOwner(actor.user, account),
     store: test.store,
     selfResources: [],
     registry,
@@ -376,7 +374,6 @@ export function accountsHarness(options: HarnessOptions): AccountsHarness {
     fetch: outbound,
     clock: test.clock,
     logger: options.logger ?? silentLogger,
-    groupNames: createGroupNames({ signInProviders: async () => [], clock: test.clock }),
   });
   return {
     ...test,
@@ -396,13 +393,11 @@ export function accountsHarness(options: HarnessOptions): AccountsHarness {
         subject: email,
         email,
       });
-      const groups: GroupRecord[] = [];
       for (const name of groupNames) {
         const group = await test.store.groups.getOrCreate(name, 'idp', 'idp');
         await test.store.groups.addMember(group.id, user.id);
-        groups.push(group);
       }
-      return { user, groups };
+      return { user };
     },
     async seedClient(serviceId, clientId, clientSecret) {
       await seedRegisteredClient(test.store.config, {

@@ -47,6 +47,6 @@ Owner decision before publication (gateway audit F7): the provider id `idp` stop
 everywhere, and the binding of `unbound <subject>` rows at the first sign-in through it goes with
 it. Such a row belongs to an account a build before 2.0.0-alpha.1 created and nobody has signed in
 to since; binding it to the configured issuer at boot stays rejected (above). It is left as it is:
-the boot names how many remain, its person signs in as somebody new, and an owner transfers what
-the old account held. The stored single-provider settings (`idp.*`) become the saved provider `idp`
+the boot names how many remain, its person signs in as somebody new, and a user of each account the
+old one held adds them. The stored single-provider settings (`idp.*`) become the saved provider `idp`
 at boot (`auth/single-provider-upgrade.ts`), whose users keep their issuer.

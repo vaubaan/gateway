@@ -32,7 +32,7 @@ describe('a mission with two accounts of one service', () => {
     instance = await executionInstance({ spaces: [{ ref: 'alpha', env: 'staging' }] });
     second = await instance.root.store.accounts.create({
       service: DEPOT,
-      owner: { kind: 'user', id: instance.ada.id },
+      firstUserId: instance.ada.id,
       displayName: 'Depot second',
       credential: serializeSecret(depotSecret(SECOND_KEY)),
     });

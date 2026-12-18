@@ -8,7 +8,7 @@ date: 2026-10-13
 
 ## Context
 
-Authority is recomputed from current membership, never from a snapshot (spec §10). A stored, final
+Authority is recomputed from who uses each account now, never from a snapshot (spec §10). A stored, final
 `orphaned` turned transient losses into permanent outages: an IdP omitting one group at one sign-in
 (Entra ID's overage above 200 groups) closed missions for good, with new tokens and budgets from
 zero for every project holding them. Orphaning a whole mission for one revoked connection stopped
@@ -18,10 +18,10 @@ the untouched accounts too.
 
 `orphaned` is computed on every read and stored nowhere (`MissionGrounds`): a mission is orphaned
 when its creator is removed or no longer covers it. Each connection is a part of the mission, lost
-on its own (`connection-revoked`, `connection-missing` final; `access-withdrawn` until a share or
-membership grounds it again); the mission is orphaned as a whole only when every part is lost or a
-share is narrowed under one.
-Amended by [a-share-gives-the-whole-connection](a-share-gives-the-whole-connection.md) (2026-12-07): no share is narrowed any more.
+on its own (`connection-revoked`, `connection-missing` final; `access-withdrawn` until its creator is a
+user of the account again); the mission is orphaned as a whole only when every part is lost.
+An account left without user is derived the same way, never stored
+([an-account-has-users-all-equals-and-without-user-is-derived](an-account-has-users-all-equals-and-without-user-is-derived.md)).
 
 ## Consequences
 

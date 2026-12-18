@@ -3,7 +3,7 @@ title: Concepts
 description: The words of Vaubaan Gateway — instance, account, resource, label, mission, key, permission, macro-action, trust level, limit, ask me first, validator, activity — and where to read how they work together.
 ---
 
-A mission is what a person allows an agent to do through Vaubaan Gateway: which accounts it may touch and, on each, which labels. An account's owners sort what it holds into labels and give each label its rights: which permissions it allows, the limits of each, and which actions ask first. The other words of the interface follow from these two.
+A mission is what a person allows an agent to do through Vaubaan Gateway: which accounts it may touch and, on each, which labels. An account's users sort what it holds into labels and give each label its rights: which permissions it allows, the limits of each, and which actions ask first. The other words of the interface follow from these two.
 
 ## Instance
 
@@ -11,7 +11,7 @@ One running Vaubaan Gateway: one process, one embedded database, on your machine
 
 ## Account
 
-Your account at one service — a GitHub organisation through your company's GitHub App, a Supabase organisation, a Stripe account, an SSH host. A person connects it once; its credential stays on the instance. The person who connected it owns it and can share it, whole, with a teammate or a team, who become owners of it too.
+Your account at one service — a GitHub organisation through your company's GitHub App, a Supabase organisation, a Stripe account, an SSH host. A person connects it once; its credential stays on the instance. The person who connected it is its first user and can add teammates as users: every user holds it whole, as equals.
 
 ## Resource
 
@@ -19,7 +19,7 @@ What an account holds at the level its service grants: a repository's branches, 
 
 ## Label
 
-A group of an account's resources, named by its owners (`staging`, `prod`, `customer-a`), filled by an ordered list of rules: the first rule that matches a resource puts it there. What no rule catches is in "no label", which grants nothing. Each label carries its rights: the permissions it allows, at a trust level per macro-action, each with its limits and whether it asks first. Built in beside them, "account" holds the calls that name no single resource; "open" is for the tools that touch no data of the account, and holds none yet. [Labels and rules](/docs/accounts#labels).
+A group of an account's resources, named by its users (`staging`, `prod`, `customer-a`), filled by an ordered list of rules: the first rule that matches a resource puts it there. What no rule catches is in "no label", which grants nothing. Each label carries its rights: the permissions it allows, at a trust level per macro-action, each with its limits and whether it asks first. Built in beside them, "account" holds the calls that name no single resource; "open" is for the tools that touch no data of the account, and holds none yet. [Labels and rules](/docs/accounts#labels).
 
 ## Mission
 
@@ -35,7 +35,7 @@ A named risk from a service's catalog, such as `github.merge-protected` or `verc
 
 ## Macro-action
 
-One thing to do with a service, in its own words — "Read", "Propose", "Ship" — grouping the permissions it needs, each with a base limit. Every permission belongs to one macro-action; "Anything else" holds the uncategorized writes. An owner ticks macro-actions on a label; the label stores the explicit list of permissions they expand to.
+One thing to do with a service, in its own words — "Read", "Propose", "Ship" — grouping the permissions it needs, each with a base limit. Every permission belongs to one macro-action; "Anything else" holds the uncategorized writes. A user of the account ticks macro-actions on a label; the label stores the explicit list of permissions they expand to.
 
 ## Trust level
 
@@ -51,7 +51,7 @@ A permission a label marks "ask me first" makes each use wait for a validator of
 
 ## Validator
 
-Who answers the requests of an account: an approval, a limit reached, one call no label allows, a label or an account an agent asks for. By default every owner of the account; its owners may name fewer.
+Who answers the requests of an account: an approval, a limit reached, one call no label allows, a label or an account an agent asks for. By default every user of the account; its users may name fewer.
 
 ## Activity
 
@@ -60,7 +60,7 @@ The record of every call, allowed or refused, with the permissions it needed, wh
 ## The other words
 
 - **Teammate**: a person added to a mission, with their own key; the mission counts their calls with every other key's.
-- **Vaubaan account**: a person's own account on the gateway, one click, no secret, never shared; a mission on it lets an agent prepare missions in that person's name ([platform management](/docs/missions/platform-management)).
+- **Vaubaan account**: a person's own account on the gateway, one click, no secret, you are its one user; a mission on it lets an agent prepare missions in that person's name ([platform management](/docs/missions/platform-management)).
 - **Company app**: your company's own app at a service (a GitHub App, a Supabase OAuth app), registered by an administrator once per instance.
 - **Administrator**: a person matching the instance's admin rule; configures the instance, never answers another person's requests.
 

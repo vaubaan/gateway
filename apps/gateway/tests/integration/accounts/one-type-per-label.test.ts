@@ -49,7 +49,7 @@ describe('one resource type per label', () => {
     rig = await executionInstance({ plugins: [brevoPlugin], deps: { serviceFetch: upstream } });
     const account = await rig.root.store.accounts.create({
       service: 'brevo',
-      owner: { kind: 'user', id: rig.ada.id },
+      firstUserId: rig.ada.id,
       displayName: 'newsletters',
       credential: serializeSecret({
         kind: 'api-key',

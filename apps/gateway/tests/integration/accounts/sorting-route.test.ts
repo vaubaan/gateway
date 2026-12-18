@@ -20,8 +20,8 @@
  *     back as itself (what each does: `future-resources.test.ts`);
  *   - a catch-all label the migration named "unlabelled" that holds rights carries a suggested
  *     name; opening the page writes nothing; saved, the label keeps its id and its missions;
- *   - "an owner" is `AccountValidators.isOwner`, the predicate that names validators: a
- *     co-owner through a share previews and saves; a stranger reads "not found".
+ *   - "a user" is `AccountValidators.isUser`, the predicate that names validators: a user
+ *     added later previews and saves; a stranger reads "not found".
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -313,7 +313,7 @@ describe('the sorting of an account over HTTP', () => {
   it('refuses a label id of another account or an unknown one: never adopted, nothing written', async () => {
     const other = await rig.root.store.accounts.create({
       service: rig.account.service,
-      owner: { kind: 'user', id: rig.ada.id },
+      firstUserId: rig.ada.id,
       displayName: 'Depot other',
       credential: null,
     });
@@ -370,9 +370,7 @@ describe('the sorting of an account over HTTP', () => {
 
   it('lets a co-owner through a share preview and save, as setValidators does; a stranger reads "not found"', async () => {
     const ada = await rig.actor(rig.ada);
-    await rig.root.shares.service.share(ada, rig.account.id, {
-      target: { kind: 'user', email: 'bob@example.com' },
-    });
+    await rig.root.accounts.service.addUser(ada, rig.account.id, 'bob@example.com');
     expect((await get(rig.bob)).status).toBe(200);
     expect((await send('preview', edit(), rig.bob)).status).toBe(200);
     expect((await send('put', edit(), rig.bob)).status).toBe(200);

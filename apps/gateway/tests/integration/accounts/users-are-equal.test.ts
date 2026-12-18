@@ -1,13 +1,11 @@
 /**
- * Who is an owner on the account's screens (supervisor, 2026-12-14). A co-owner through a
- * share is one of the account's owners (`AccountValidators.isOwner`), as for the validators
- * and the sorting: they open the account page and reach its rules from it, refresh it, name
- * its resources, rename it, change its settings and "Check now" on a mission. The account's
- * identity and key stay with its holder (`requireAccountHolder`: the owner, or a member of
- * the owning group): a co-owner cannot disconnect it, transfer it or reconnect it, and reads
- * "not found" there, nothing changed. A stranger reads "not found" everywhere.
+ * The users of an account are equals (spec §2.2; ADR the-ideal-model-is-the-reference-target):
+ * one added later opens the account page and its rules, refreshes it, names its resources,
+ * renames it, changes its settings, checks it from a mission, adds a user, reconnects and
+ * disconnects it, as its first user does. A stranger reads "not found" everywhere, nothing
+ * changed.
  *
- * The Depot rig: Ada owns the account and shares it with Bob; Dan has no access.
+ * The Depot rig: Ada connected the account and added Bob; Dan is no user of it.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -15,7 +13,7 @@ import type { Actor } from '../../../src/server/accounts';
 import type { UserRecord } from '../../../src/server/store/types';
 import { authorityRig, READ, type AuthorityRig } from '../authority/support';
 
-describe('a share co-owner on the account screens', () => {
+describe('every user of an account, on its screens', () => {
   let rig: AuthorityRig;
   let bob: Actor;
   let dan: Actor;
@@ -23,9 +21,11 @@ describe('a share co-owner on the account screens', () => {
 
   beforeEach(async () => {
     rig = await authorityRig();
-    await rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
-      target: { kind: 'user', email: 'bob@example.com' },
-    });
+    await rig.root.accounts.service.addUser(
+      await rig.actor(rig.ada),
+      rig.account.id,
+      'bob@example.com',
+    );
     bob = await rig.actor(rig.bob);
     danUser = await rig.root.store.users.upsertFromIdp({
       issuer: 'http://idp.test',
@@ -44,7 +44,7 @@ describe('a share co-owner on the account screens', () => {
   it('opens the account page and reaches its rules from it; a stranger reads "not found"', async () => {
     const detail = await service().get(bob, rig.account.id);
     expect(detail.account.id).toBe(rig.account.id);
-    // The page's "Rules and labels" leads to the sorting, which a co-owner reads.
+    // The page's "Rules and labels" leads to the sorting, which every user reads.
     expect(await rig.root.accounts.sorting.view(bob, rig.account.id)).toMatchObject({ ok: true });
     await expect(service().get(dan, rig.account.id)).rejects.toMatchObject(notFound);
   });
@@ -58,7 +58,7 @@ describe('a share co-owner on the account screens', () => {
     expect(await service().rename(bob, rig.account.id, 'Depot by Bob')).toMatchObject({
       displayName: 'Depot by Bob',
     });
-    // Depot declares no setting: past the owner check, the input is what is refused.
+    // Depot declares no setting: past the user check, the input is what is refused.
     await expect(service().setSettings(bob, rig.account.id, {})).rejects.toMatchObject({
       code: 'invalid-input',
     });
@@ -79,44 +79,37 @@ describe('a share co-owner on the account screens', () => {
     }
   });
 
-  it('stays a holder through a share, never the owner, now that the account page opens for them', async () => {
-    // The account page and the sharing read the same `basis`: widening the page kept it.
-    expect((await rig.root.shares.service.contextFor(bob, rig.account.id)).basis).toBe('share');
-    expect(
-      (await rig.root.shares.service.contextFor(await rig.actor(rig.ada), rig.account.id)).basis,
-    ).toBe('owner');
-  });
-
-  it('shares it on, as its owner does (spec §7.3); a stranger cannot', async () => {
+  it('adds a user, as the first one does; a stranger cannot', async () => {
     await rig.root.store.users.upsertFromIdp({
       issuer: 'http://idp.test',
       subject: 'idp|eve',
       email: 'eve@example.com',
     });
-    const onward = await rig.root.shares.service.share(bob, rig.account.id, {
-      target: { kind: 'user', email: 'eve@example.com' },
-    });
-    expect(onward).toMatchObject({ created: true, basis: 'share' });
-    await expect(
-      rig.root.shares.service.share(dan, rig.account.id, {
-        target: { kind: 'user', email: 'dan@example.com' },
-      }),
-    ).rejects.toMatchObject(notFound);
-    const active = (await rig.root.store.shares.listForAccount(rig.account.id)).filter(
-      (share) => share.status === 'active',
-    );
-    expect(active).toHaveLength(2);
-  });
-
-  it('cannot disconnect, transfer or reconnect it: "not found", nothing changed', async () => {
-    const before = await rig.root.store.accounts.getById(rig.account.id);
-    await expect(service().revoke(bob, rig.account.id)).rejects.toMatchObject(notFound);
-    await expect(service().transfer(bob, rig.account.id, 'any-group')).rejects.toMatchObject(
+    await service().addUser(bob, rig.account.id, 'eve@example.com');
+    await expect(service().addUser(dan, rig.account.id, 'dan@example.com')).rejects.toMatchObject(
       notFound,
     );
+    expect((await service().usersOf(rig.account)).map((u) => u.email)).toEqual([
+      'ada@example.com',
+      'bob@example.com',
+      'eve@example.com',
+    ]);
+  });
+
+  it('a stranger cannot disconnect or reconnect it: "not found", nothing changed', async () => {
+    const before = await rig.root.store.accounts.getById(rig.account.id);
+    await expect(service().revoke(dan, rig.account.id)).rejects.toMatchObject(notFound);
     await expect(
-      service().start(bob, rig.account.service, { reconnectId: rig.account.id }),
+      service().start(dan, rig.account.service, { reconnectId: rig.account.id }),
     ).rejects.toMatchObject(notFound);
     expect(await rig.root.store.accounts.getById(rig.account.id)).toEqual(before);
+  });
+
+  it('reconnects and disconnects it, as the first one does', async () => {
+    await expect(
+      service().start(bob, rig.account.service, { reconnectId: rig.account.id }),
+    ).resolves.toBeTruthy();
+    await service().revoke(bob, rig.account.id);
+    expect((await rig.root.store.accounts.getById(rig.account.id))?.status).toBe('revoked');
   });
 });

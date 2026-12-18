@@ -38,12 +38,11 @@ acceptance:
 The names of Entra ID groups are untested against a real tenant: a Graph refusal leaves them shown
 as "name not readable", and the sign-in goes on.
 
-### Share an account with a teammate
+### Add a teammate as a user of an account
 
 status: implemented
 requires: account
-creates: share
-anchors: apps/gateway/src/server/shares/service.ts, apps/gateway/src/app/(app)/accounts/[id]/share/share-dialog.tsx, apps/gateway/src/app/(app)/accounts/[id]/share/page.tsx, apps/gateway/src/app/(app)/accounts/page.tsx, apps/gateway/tests/integration/authority/share-and-orphan.test.ts
+anchors: apps/gateway/src/server/accounts/ownership.ts, apps/gateway/src/server/store/repositories/account-users.ts, apps/gateway/src/app/(app)/accounts/[id]/account-view.tsx, apps/gateway/src/app/(app)/accounts/page.tsx, apps/gateway/tests/integration/authority/users-and-orphan.test.ts
 delivers: each-mission-gets-less, nobody-holds-a-token
 spec: ../spec/vaubaan-gateway-07-workflows.md#73-add-a-user-to-an-account
 
@@ -51,7 +50,7 @@ spec: ../spec/vaubaan-gateway-07-workflows.md#73-add-a-user-to-an-account
 
 status: implemented
 requires: account
-anchors: apps/gateway/src/server/missions/mission-closing.ts, apps/gateway/src/app/(app)/accounts/[id]/account-view.tsx, apps/gateway/src/app/(app)/accounts/[id]/account-missions.tsx, apps/gateway/tests/integration/authority/missions-on-account.test.ts, apps/gateway/tests/e2e/share-and-orphan.spec.ts
+anchors: apps/gateway/src/server/missions/mission-closing.ts, apps/gateway/src/app/(app)/accounts/[id]/account-view.tsx, apps/gateway/src/app/(app)/accounts/[id]/account-missions.tsx, apps/gateway/tests/integration/authority/missions-on-account.test.ts, apps/gateway/tests/e2e/users-and-orphan.spec.ts
 relieves: a-mission-on-production-i-know-nothing-about
 delivers: every-mission-on-my-account-named
 spec: ../spec/vaubaan-gateway-02-domain.md#22-definitions

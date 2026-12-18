@@ -10,8 +10,8 @@
  * - from there the person is never stuck: the account's page offers "New mission",
  *   which opens the blank form with that account's card, as "+ Add an account" would
  *   (every label ticked, no name); the home offers "New mission" too;
- * - what a label allows is its owners': until the account screen edits rights (Lot 6),
- *   the owner's step is a control endpoint, after the connection;
+ * - what a label allows is its users': until the account screen edits rights (Lot 6),
+ *   the user's step is a control endpoint, after the connection;
  * - an account the person cannot use opens the blank form with nothing picked;
  * - the screens crossed are exactly the ones of the path.
  *
@@ -94,7 +94,7 @@ test('from a first account, connected like any other, to the first governed call
   await expect(missions).toContainText('No mission uses this account yet.');
   const accountId = /\/accounts\/([^/?#]+)/.exec(new URL(page.url()).pathname)?.[1] ?? null;
   expect(accountId).toBeTruthy();
-  // The owner sorts the account: every branch in "code", read at Careful, and the built-in
+  // The user sorts the account: every branch in "code", read at Careful, and the built-in
   // root (the whole repository: the branch list) read at Careful.
   await setAccountLabels(request, accountId ?? '', {
     labels: { code: { when: ['name *'], levels: { read: 'careful' } } },

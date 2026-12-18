@@ -10,7 +10,7 @@
  * way the Accounts feature will, for the integration and browser tests.
  */
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
-import type { Principal, RiskCatalog } from '@vaubaan/shared';
+import type { RiskCatalog } from '@vaubaan/shared';
 
 import type { Store } from '../../../src/server/store';
 import type { AccountRecord, AccountResourceRecord } from '../../../src/server/store/types';
@@ -237,7 +237,6 @@ export function acmeAccount(overrides: Partial<IssuanceAccount> = {}): IssuanceA
     display_name: 'Acme main',
     status: 'active',
     label_on_call: false,
-    basis: 'owner',
     labels: ACME_LABELS,
     resources: ACME_RESOURCES,
     risks: enumerateCatalog(ACME_CATALOG),
@@ -261,14 +260,15 @@ export async function seedAccount(
   store: Pick<Store, 'accounts' | 'labels'>,
   input: {
     readonly service: string;
-    readonly owner: Principal;
+    /** Its first user. */
+    readonly firstUserId: string;
     readonly displayName: string;
     readonly resources: readonly SeedResource[];
   },
 ): Promise<SeededAccount> {
   const account = await store.accounts.create({
     service: input.service,
-    owner: input.owner,
+    firstUserId: input.firstUserId,
     displayName: input.displayName,
     credential: JSON.stringify({ kind: 'test', note: 'never sent upstream' }),
   });

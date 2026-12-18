@@ -12,7 +12,7 @@
  * issues anything. A freshly connected Vaubaan account grants nothing: the person opens its
  * built-in root label at Careful on the account's rules page (reads run freely, every write asks
  * first), saves, then creates the mission. Or, straight from the account page, the form says in
- * one line that root allows nothing yet and opens it at Careful on her click: an owner's
+ * one line that root allows nothing yet and opens it at Careful on her click: a user's
  * act, audited like any edit of the rules. That Settings no longer lists Connected apps is a component test
  * (`tests/unit/app/settings-pages.test.tsx`).
  */
@@ -39,12 +39,13 @@ test('connect Vaubaan in one click, create the platform mission, and its key rea
   await expect(page.getByRole('textbox')).toHaveCount(0);
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
 
-  // The account page: hers alone, no "Share", the platform mission offered.
+  // The account page: hers alone, no other user to add, the platform mission offered.
   await expect(page).toHaveURL(/\/accounts\/[^/]+$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Vaubaan$/);
   await expect(page.getByTestId('account-personal')).toContainText('yours alone');
-  await expect(page.getByRole('link', { name: 'Share', exact: true })).toHaveCount(0);
-  // The owner opens the account's root label at Careful on its page (reads run freely,
+  await expect(page.getByTestId('add-user-form')).toHaveCount(0);
+  await expect(page.getByTestId('leave-account')).toHaveCount(0);
+  // She opens the account's root label at Careful on its page (reads run freely,
   // every write asks first), and saves.
   const accountId = new URL(page.url()).pathname.split('/').pop() ?? '';
   const rights = page.getByTestId('label-rights-root');
@@ -88,7 +89,7 @@ test('connect Vaubaan in one click, create the platform mission, and its key rea
   }
 });
 
-test("the platform form opens a closed root label at Careful, in one line, on the owner's click", async ({
+test('the platform form opens a closed root label at Careful, in one line, on her click', async ({
   page,
   request,
 }) => {

@@ -60,7 +60,7 @@ it holds no data of the gateway's users.
   account has no owner's label and no resource with a level, so no type the next release's
   migration could point them at; it stops on them rather than drop one. Read it after a start of
   this release, which writes the level of a one-level plugin's resources: 0 before the next
-  release, else an owner gives the account a label or a refresh lists its resources first.
+  release, else a user gives the account a label or a refresh lists its resources first.
 
 - **P761 counts are measured against today's holders**: owner, members of the owner group, and
   whoever an active share reaches, active users of accounts not revoked (`HOLDERS` in `counts.ts`,

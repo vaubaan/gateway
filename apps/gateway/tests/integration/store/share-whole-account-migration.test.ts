@@ -1,8 +1,8 @@
 /**
- * Migration 0046 — a share gives the whole account (ADR
- * a-share-gives-the-whole-connection). The list of risks each share carried goes with
- * its table: a share restricted before the migration covers the whole account after
- * it, and a mission accepting a risk outside the old list is grounded.
+ * Migration 0046 — a share gives the whole account. The list of risks each share carried
+ * goes with its table: a share restricted before the migration covers the whole account
+ * after it; migration 0070 then makes its beneficiary a user of the account, and a mission
+ * accepting a risk outside the old list is grounded.
  */
 import { PluginRegistry } from '@vaubaan/plugin-sdk';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -65,7 +65,7 @@ describe('a share restricted before migration 0046', () => {
     }
   }
 
-  it('is widened: the table goes, and the beneficiary holds the whole catalog', async () => {
+  it('is widened, then its beneficiary is a user: the whole catalog, as its owner', async () => {
     store = openStore({
       path: MEMORY_PATH,
       image: imageAt45(),
@@ -82,19 +82,16 @@ describe('a share restricted before migration 0046', () => {
         .all(),
     ).toEqual([]);
 
-    const [share] = await store.shares.listForAccount('acme-1');
-    expect(share).toMatchObject({
-      id: 's1',
-      status: 'active',
-      target: { kind: 'user', id: 'bob' },
-    });
+    expect((await store.accountUsers.usersOf('acme-1')).map((u) => u.userId).sort()).toEqual([
+      'ada',
+      'bob',
+    ]);
 
     const authority = new AccountAuthorityService({
       registry,
       users: store.users,
-      groups: store.groups,
       accounts: store.accounts,
-      shares: store.shares,
+      accountUsers: store.accountUsers,
     });
     const account = await store.accounts.getById('acme-1');
     if (!account) throw new Error('the account is gone');
@@ -102,7 +99,7 @@ describe('a share restricted before migration 0046', () => {
       authority.authorityOf({ id: 'ada' }, account),
       authority.authorityOf({ id: 'bob' }, account),
     ]);
-    expect(bob).toEqual({ ...owner, basis: 'share' });
+    expect(bob).toEqual({ ...owner, basis: 'user' });
     expect(bob.riskIds).toContain(WRITE_PROD);
 
     // A mission of Bob's accepting a risk outside the old restriction is grounded.

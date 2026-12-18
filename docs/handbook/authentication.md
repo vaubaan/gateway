@@ -171,8 +171,8 @@ Untested against a real tenant: that the sign-in's Graph token can read the grou
 how Entra treats consented permissions; if Graph refuses, the sign-in goes on and the groups show
 "name not readable". Remove this line once a real tenant has confirmed it.
 
-Entra ID's `groups` claim carries object ids, so an Entra group's `name` (what the claims, the
-shares and the admin rule match on) is a GUID. Its name is read by default, at each member's
+Entra ID's `groups` claim carries object ids, so an Entra group's `name` (what the claims and the
+admin rule match on) is a GUID. Its name is read by default, at each member's
 sign-in through a sign-in provider whose issuer is an Entra tenant (`entraTenantOf`), with the
 permissions the app registration already has. Nothing to configure on the gateway.
 

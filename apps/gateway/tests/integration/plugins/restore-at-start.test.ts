@@ -67,7 +67,7 @@ describe('a plugin the accounts need, restored at a start', () => {
     });
     await before.store.accounts.create({
       service: 'notion',
-      owner: { kind: 'user', id: ada.id },
+      firstUserId: ada.id,
       displayName: 'Acme workspace',
       credential: null,
     });

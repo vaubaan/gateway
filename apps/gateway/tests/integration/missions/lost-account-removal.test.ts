@@ -1,6 +1,6 @@
 /**
  * A lost account stays on its mission until the creator removes it (ADR
- * orphaned-missions-and-ownerless-connections, amendment 2026-11-16; handbook missions):
+ * orphaned-missions-are-derived-and-lost-per-account, amendment 2026-11-16; handbook missions):
  * nothing removes or hides it on its own, "Remove from mission" is an ordinary edit that
  * leaves a version, and a restore never brings a lost account back nor takes one out.
  *
@@ -34,7 +34,7 @@ describe('a lost account on its mission', () => {
     const { root, ada } = instance;
     acme = await root.store.accounts.create({
       service: 'acme',
-      owner: { kind: 'user', id: ada.id },
+      firstUserId: ada.id,
       displayName: 'Acme main',
       credential: serializeSecret({ kind: 'api-key', fields: { api_key: 'k' }, metadata: {} }),
     });
@@ -72,10 +72,7 @@ describe('a lost account on its mission', () => {
   const service = () => instance.root.missions.service;
   const disconnectDepot = async () => {
     const { ada, root } = instance;
-    await root.accounts.service.revoke(
-      { user: ada, groups: await root.store.groups.groupsOf(ada.id) },
-      instance.account.id,
-    );
+    await root.accounts.service.revoke({ user: ada }, instance.account.id);
   };
   const accountIds = async () =>
     (await instance.root.store.missions.getById(mission.mission.id))?.accounts.map(

@@ -81,10 +81,10 @@ async function rig(): Promise<Rig> {
     deps: { serviceFetch: upstream.fetch },
   });
   const { store } = instance.root;
-  const owner = { kind: 'user' as const, id: instance.ada.id };
+  const firstUserId = instance.ada.id;
   // Connected before 2026-11-16: names no repository, kept the repositories of its key.
   const before = await createGithubAccountNamingNoRepository(store, {
-    owner,
+    firstUserId,
     displayName: 'before',
     token: TOKEN,
   });
@@ -94,7 +94,7 @@ async function rig(): Promise<Rig> {
   );
   // Reconnected naming acme/app: the repository rows of its old key are still there.
   const multi = await createGithubAccount(store, {
-    owner,
+    firstUserId,
     displayName: 'multi',
     token: TOKEN,
     repository: 'acme/app',
@@ -104,9 +104,9 @@ async function rig(): Promise<Rig> {
     { ref: branchRef('acme/app', 'main'), displayName: 'main', serviceLabel: null },
     ...['acme/app', 'acme/old'].map((ref) => ({ ref, displayName: ref, serviceLabel: null })),
   ]);
-  // Connected after 2026-11-16: its branches only, one label of the owner by pattern.
+  // Connected after 2026-11-16: its branches only, one label of its user by pattern.
   const post = await createGithubAccount(store, {
-    owner,
+    firstUserId,
     displayName: 'post',
     token: TOKEN,
     repository: 'acme/post',
@@ -202,7 +202,7 @@ describe('the update to alpha.41: items no longer found and the unlabelled items
 
     // Accounts › the account › Reconnect: Repository filled in once, the token left blank (the
     // stored one is checked again).
-    await r.root.accounts.service.start({ user: r.ada, groups: [] }, 'github', {
+    await r.root.accounts.service.start({ user: r.ada }, 'github', {
       reconnectId: r.before.id,
       fields: { token: '', repository: 'acme/a' },
     });
@@ -273,7 +273,7 @@ describe('a repair that fails at the start', () => {
             displayName: 'Ada',
           });
           multi = await createGithubAccount(store, {
-            owner: { kind: 'user', id: ada.id },
+            firstUserId: ada.id,
             displayName: 'multi',
             token: TOKEN,
             repository: 'acme/app',
@@ -348,7 +348,7 @@ describe('a GitHub outage never cleans an item nor touches a holding', () => {
       try {
         const { store } = instance.root;
         const post = await createGithubAccount(store, {
-          owner: { kind: 'user', id: instance.ada.id },
+          firstUserId: instance.ada.id,
           displayName: 'post',
           token: TOKEN,
           repository: 'acme/post',
@@ -385,7 +385,7 @@ describe('a GitHub outage never cleans an item nor touches a holding', () => {
     try {
       const { store } = instance.root;
       const post = await createGithubAccount(store, {
-        owner: { kind: 'user', id: instance.ada.id },
+        firstUserId: instance.ada.id,
         displayName: 'post',
         token: TOKEN,
         repository: 'acme/post',

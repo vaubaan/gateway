@@ -58,11 +58,13 @@ describe('the schema persists authorities as explicit rows', () => {
     expect(sql).toMatch(/PRIMARY KEY \([^)]*risk_id[^)]*\)/);
   });
 
-  it('a share persists no risk at all: it gives the whole account', () => {
+  it('an account user persists no risk at all: each holds the whole account', () => {
     expect(tableSql('share_restrictions')).toBe('');
+    expect(tableSql('shares')).toBe('');
     expect(
       columns().filter(
-        ({ table_name, column_name }) => table_name === 'shares' && /risk/i.test(column_name),
+        ({ table_name, column_name }) =>
+          table_name === 'account_users' && /risk/i.test(column_name),
       ),
     ).toEqual([]);
   });

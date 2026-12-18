@@ -65,8 +65,9 @@ acceptance:
 
 ### Give access to people, never to a group
 
-status: proposed
+status: implemented
 requires: user, group, account
+anchors: apps/gateway/migrations/0070_account_users.sql, apps/gateway/src/server/authority/authority-service.ts, apps/gateway/src/server/authority/membership.ts, apps/gateway/tests/integration/authority/handlers.test.ts
 acceptance:
 
 - Only people are users of an account; no account, share or access check names a group

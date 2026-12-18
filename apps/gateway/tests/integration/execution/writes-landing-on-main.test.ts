@@ -41,7 +41,7 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
     ]);
     rig = await executionInstance({ plugins: [githubPlugin], deps: { serviceFetch: upstream } });
     const github = await createGithubAccount(rig.root.store, {
-      owner: { kind: 'user', id: rig.ada.id },
+      firstUserId: rig.ada.id,
       displayName: 'acme-org',
       token: PAT,
       repository: 'acme/app',

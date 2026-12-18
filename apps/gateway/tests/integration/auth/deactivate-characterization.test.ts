@@ -1,21 +1,16 @@
 /**
- * Characterization of today's behaviour: `UserAdminService.deactivate` and what it leaves
- * behind, read from the store after the call. It pins what deactivate-user.test.ts and
- * missions-on-account.test.ts do not: accounts owned through a group, shares to and from
- * the deactivated user, the tokens of missions they created or joined, the named
- * validators, and the fact that nothing they hold blocks the deactivation.
+ * Characterization of `UserAdminService.deactivate` and what it leaves behind, read from the
+ * store after the call. It pins what deactivate-user.test.ts and missions-on-account.test.ts
+ * do not: the accounts the user used, alone or with others, their groups, the tokens of
+ * missions they created or joined, the named validators, and the fact that nothing they
+ * hold blocks the deactivation.
  *
- * These assertions describe the code as it is, not the target. The refactor lots are
- * expected to change some of them on purpose:
- *
- *   - lot 2 (who owns accounts): `accounts.owner_*` and `shares` give way to
- *     `account_users`; the stored `unowned` status disappears, and with it the `unowned`
- *     count of the deactivation and every `status: 'unowned'` read below. D10: an account
- *     left without users is listed for the administrator, and deactivating never blocks —
- *     the last test must keep passing in spirit;
- *   - lot 3 (mission access): `mission_members` disappears (the "stays a member" reads),
- *     and a token survives its author's deactivation (the "refused at the door" reads on
- *     the deactivated user's own mission).
+ * Lot 2 (account users) is in: a deactivated user keeps their row on each account and
+ * counts as no user; an account left with no active user is "without user", derived, and
+ * listed for the administrator (D10: deactivating never blocks). Lot 3 (mission access) is
+ * expected to change on purpose: `mission_members` disappears (the "stays a member" reads),
+ * and a token survives its author's deactivation (the "refused at the door" reads on the
+ * deactivated user's own mission).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -29,10 +24,8 @@ describe('deactivating a user, as it behaves today', () => {
 
   const operator = () => ({ actorId: rig.operator.id, userId: rig.operator.id });
   const deactivateBob = () => rig.root.users.service.deactivate(operator(), rig.bob.id);
-  const shareTo = async (email: string) =>
-    rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
-      target: { kind: 'user', email },
-    });
+  const addUser = async (email: string) =>
+    rig.root.accounts.service.addUser(await rig.actor(rig.ada), rig.account.id, email);
   const accountStatus = async (id: string) => (await rig.root.store.accounts.getById(id))?.status;
   const tokenStatus = async (missionId: string, prefix: string) =>
     (await rig.root.store.missions.listTokens(missionId)).find((t) => t.prefix === prefix)?.status;
@@ -47,13 +40,15 @@ describe('deactivating a user, as it behaves today', () => {
     if (status !== 200) return `http-${status}`;
     return (body.error?.data?.code as string | undefined) ?? (body.result ? 'ok' : 'no-result');
   };
-  const otherDepotAccount = (owner: { kind: 'user' | 'group'; id: string }, name: string) =>
+  const otherDepotAccount = (firstUserId: string, name: string) =>
     rig.root.store.accounts.create({
       service: DEPOT,
-      owner,
+      firstUserId,
       displayName: name,
       credential: null,
     });
+  const usersOf = async (accountId: string) =>
+    (await rig.root.store.accountUsers.usersOf(accountId)).map((u) => [u.userId, u.active]);
 
   beforeEach(async () => {
     rig = await authorityRig();
@@ -68,55 +63,57 @@ describe('deactivating a user, as it behaves today', () => {
     await rig.close();
   });
 
-  it('turns the account its only owner held into `unowned`, which keeps serving the missions others hold on it through a share', async () => {
-    // Bob owns the Depot account; he shared it to Ada, who works on it.
-    await rig.root.store.accounts.transferOwner(rig.account.id, { kind: 'user', id: rig.bob.id });
-    await rig.root.store.shares.create({
-      accountId: rig.account.id,
-      target: { kind: 'user', id: rig.ada.id },
-      createdByUserId: rig.bob.id,
-    });
-    const adas = await rig.issueFor(rig.ada, [READ], 'Ada reads Bob’s depot');
+  it('leaves an account Bob used alone without user: still active, his row kept, listed for the administrator', async () => {
+    const bobs = await otherDepotAccount(rig.bob.id, 'bob depot');
+
+    const done = await deactivateBob();
+
+    expect(done.withoutUser).toBe(1);
+    expect(await accountStatus(bobs.id)).toBe('active');
+    expect(await usersOf(bobs.id)).toEqual([[rig.bob.id, false]]);
+    expect((await rig.root.accounts.service.listWithoutUser()).map((v) => v.account.id)).toEqual([
+      bobs.id,
+    ]);
+  });
+
+  it('leaves an account Bob used with Ada to Ada: her missions on it go on serving', async () => {
+    await addUser(rig.bob.email);
+    const adas = await rig.issueFor(rig.ada, [READ], 'Ada reads');
     expect(await doorSays(adas)).toBe('ok');
 
     const done = await deactivateBob();
 
-    expect(done.unowned).toBe(1);
-    expect(await accountStatus(rig.account.id)).toBe('unowned');
-    // The share Bob gave stands, and Ada's mission still serves (lot 2: account_users).
-    const shares = await rig.root.store.shares.listForAccount(rig.account.id);
-    expect(shares.map((s) => s.status)).toEqual(['active']);
+    expect(done.withoutUser).toBe(0);
+    expect(await usersOf(rig.account.id)).toEqual([
+      [rig.ada.id, true],
+      [rig.bob.id, false],
+    ]);
     expect(await rig.statusOf(adas)).toBe('active');
     expect(await doorSays(adas)).toBe('ok');
   });
 
-  it('turns a group-owned account `unowned` only when the group empties — and sweeps every ownerless account of the instance into its count', async () => {
+  it('removes him from his groups, which held no account: no other account is counted', async () => {
     const solo = (await rig.root.store.groups.createLocal('solo'))!;
     await rig.root.store.groups.addMember(solo.id, rig.bob.id);
     const pair = (await rig.root.store.groups.createLocal('pair'))!;
     await rig.root.store.groups.addMember(pair.id, rig.bob.id);
     await rig.root.store.groups.addMember(pair.id, carol.id);
-    // A group with no member at all: its account was created `active` and nobody swept it yet.
-    const empty = (await rig.root.store.groups.createLocal('empty'))!;
-    const bySolo = await otherDepotAccount({ kind: 'group', id: solo.id }, 'solo depot');
-    const byPair = await otherDepotAccount({ kind: 'group', id: pair.id }, 'pair depot');
-    const byEmpty = await otherDepotAccount({ kind: 'group', id: empty.id }, 'empty depot');
-    expect(await accountStatus(byEmpty.id)).toBe('active');
+    // An account left without user before, which owes nothing to Bob.
+    const carols = await otherDepotAccount(carol.id, 'carol depot');
+    await rig.root.store.users.markRemoved(carol.id);
 
     const done = await deactivateBob();
 
     expect([...done.groupsLeft].sort()).toEqual(['pair', 'solo']);
-    expect(await accountStatus(bySolo.id)).toBe('unowned');
-    expect(await accountStatus(byPair.id)).toBe('active');
-    // The sweep is instance-wide: the account of the empty group, which owes nothing to
-    // Bob, is marked too and counted in Bob's `unowned` (lot 2: the count disappears).
-    expect(await accountStatus(byEmpty.id)).toBe('unowned');
-    expect(done.unowned).toBe(2);
+    expect(done.withoutUser).toBe(0);
+    expect((await rig.root.accounts.service.listWithoutUser()).map((v) => v.account.id)).toEqual([
+      carols.id,
+    ]);
     expect(await accountStatus(rig.account.id)).toBe('active');
   });
 
-  it('leaves an active share to the deactivated user active in the store; his mission on it reads orphaned and its key is refused at the door, still `active` in the store', async () => {
-    const { share } = await shareTo(rig.bob.email);
+  it('keeps the deactivated user among the users; his mission on the account reads orphaned and its key is refused at the door, still `active` in the store', async () => {
+    await addUser(rig.bob.email);
     const bobs = await rig.issueFor(rig.bob, [READ], 'Bob reads');
     const named = await rig.root.missions.team.createNamedToken(rig.bob, bobs.mission.id, 'ci');
     if (!named.ok) throw new Error(`named token refused: ${JSON.stringify(named)}`);
@@ -125,10 +122,11 @@ describe('deactivating a user, as it behaves today', () => {
 
     const done = await deactivateBob();
 
-    expect(done).toMatchObject({ orphaned: 1, unowned: 0, memberTokensRevoked: 0 });
-    expect(
-      (await rig.root.store.shares.get({ shareId: share.id, accountId: rig.account.id }))?.status,
-    ).toBe('active');
+    expect(done).toMatchObject({ orphaned: 1, withoutUser: 0, memberTokensRevoked: 0 });
+    expect(await usersOf(rig.account.id)).toEqual([
+      [rig.ada.id, true],
+      [rig.bob.id, false],
+    ]);
     expect(await accountStatus(rig.account.id)).toBe('active');
     // The mission: stored `active`, derived `orphaned` for want of its creator.
     expect(await rig.storedStatusOf(bobs)).toBe('active');
@@ -173,8 +171,8 @@ describe('deactivating a user, as it behaves today', () => {
     expect(await tokenStatus(adas.mission.id, named.token.prefix)).toBe('active');
   });
 
-  it('keeps the account_validators row naming the deactivated user; the account falls back to every owner', async () => {
-    await shareTo(rig.bob.email);
+  it('keeps the account_validators row naming the deactivated user; the account falls back to every user', async () => {
+    await addUser(rig.bob.email);
     const set = await rig.root.authority.validators.setValidators(rig.ada, rig.account, [
       rig.bob.id,
     ]);
@@ -186,7 +184,7 @@ describe('deactivating a user, as it behaves today', () => {
     expect(await rig.root.store.accountValidators.namedOf(rig.account.id)).toEqual([rig.bob.id]);
     const account = (await rig.root.store.accounts.getById(rig.account.id))!;
     expect(await rig.root.authority.validators.viewOf(account)).toEqual({
-      owners: [rig.ada.id],
+      users: [rig.ada.id],
       validators: [rig.ada.id],
       named: false,
     });
@@ -194,19 +192,14 @@ describe('deactivating a user, as it behaves today', () => {
     expect(await rig.adminEntries('account-validators-set')).toHaveLength(1);
   });
 
-  it('is never blocked by what the user still holds: sole owner of an account in use, sole named validator, sole member of an owning group, creator, member', async () => {
-    // D10 (lot 2): deactivation never blocks; the account left without users is listed
-    // for the administrator.
-    await rig.root.store.accounts.transferOwner(rig.account.id, { kind: 'user', id: rig.bob.id });
-    await rig.root.store.shares.create({
-      accountId: rig.account.id,
-      target: { kind: 'user', id: rig.ada.id },
-      createdByUserId: rig.bob.id,
-    });
-    await rig.root.authority.validators.setValidators(rig.bob, rig.account, [rig.bob.id]);
+  it('is never blocked by what the user still holds: last user of an account in use, sole named validator, sole member of a group, creator, member', async () => {
+    // D10: deactivation never blocks; the account left without user is listed for the
+    // administrator.
+    const bobsDepot = await otherDepotAccount(rig.bob.id, 'bob depot');
+    await rig.root.authority.validators.setValidators(rig.bob, bobsDepot, [rig.bob.id]);
     const solo = (await rig.root.store.groups.createLocal('solo'))!;
     await rig.root.store.groups.addMember(solo.id, rig.bob.id);
-    const bySolo = await otherDepotAccount({ kind: 'group', id: solo.id }, 'solo depot');
+    await addUser(rig.bob.email);
     const adas = await rig.issueFor(rig.ada, [READ], 'Ada reads');
     const bobs = await rig.issueFor(rig.bob, [READ], 'Bob reads');
     await rig.root.missions.team.addMember(rig.ada, adas.mission.id, { email: rig.bob.email });
@@ -219,11 +212,11 @@ describe('deactivating a user, as it behaves today', () => {
       groupsLeft: ['solo'],
       memberTokensRevoked: 1,
       orphaned: 1,
-      unowned: 2,
+      withoutUser: 1,
     });
-    expect(
-      (await rig.root.accounts.service.listOwnerless()).map((v) => v.account.id).sort(),
-    ).toEqual([rig.account.id, bySolo.id].sort());
+    expect((await rig.root.accounts.service.listWithoutUser()).map((v) => v.account.id)).toEqual([
+      bobsDepot.id,
+    ]);
     expect(await rig.statusOf(bobs)).toBe('orphaned');
     expect(await rig.statusOf(adas)).toBe('active');
   });

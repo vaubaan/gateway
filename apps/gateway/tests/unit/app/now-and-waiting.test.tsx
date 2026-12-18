@@ -699,7 +699,6 @@ function model(overrides: Partial<NowModel> = {}): NowModel {
       accounts_to_reconnect: 0,
     },
     first_run: false,
-    shared_accounts: [],
     not_served_accounts: [],
     shared_missions: [],
     ...overrides,
@@ -894,19 +893,19 @@ describe('the first run', () => {
     expect(html).not.toContain('href="/missions/new"');
   });
 
-  it('with an account someone shared, the next step is the mission', () => {
+  it('with an account someone added them to, the next step is the mission', () => {
     const html = renderToStaticMarkup(
       <FirstRun
         view={model({
           first_run: true,
-          shared_accounts: [
-            {
-              account_id: 'c1',
-              name: 'acme',
-              service: 'GitHub',
-              owner: 'Bob',
-            },
-          ],
+          totals: {
+            missions: 0,
+            stopped: 0,
+            calls_last_day: 0,
+            refused_last_hour: 0,
+            accounts: 1,
+            accounts_to_reconnect: 0,
+          },
           shared_missions: [
             {
               id: 'm1',
@@ -924,7 +923,7 @@ describe('the first run', () => {
     );
     expect(text(html)).toContain('Welcome');
     expect(text(html)).toContain('An account you can use');
-    expect(text(html)).toContain('Bob shared GitHub · acme with you.');
+    expect(text(html)).toContain('You use 1 account.');
     expect(html.match(/data-variant="primary"/g)).toHaveLength(1);
     expect(html).toMatch(
       /data-variant="primary"[^>]*href="\/missions\/new"|href="\/missions\/new"[^>]*data-variant="primary"/,

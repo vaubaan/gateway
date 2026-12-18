@@ -1,32 +1,31 @@
 ---
 title: Accounts
-description: The accounts of an instance — yours and the ones shared with you, an account's page, its rules and labels and each label's rights, its validators, sharing an account, and accounts left without an owner.
+description: The accounts of an instance — the ones you are a user of, an account's page, its rules and labels and each label's rights, its validators, its users, and accounts left without user.
 ---
 
 An account is a cloud account connected once to the instance; agents reach it only through a mission key. How to connect one is [Connect a service](/docs/services), and each service's guide is on its [plugin page](/plugins). An agent of a mission holding your Vaubaan account can also connect one with its key, in your name, as far as the rights of your Vaubaan account's "account" label allow ([platform management](/docs/missions/platform-management#connect-an-account-with-its-key)).
 
-## Yours and shared with you
+## Your accounts
 
-**Accounts** lists two groups. **Yours**: the accounts you own, alone or with a team. **Shared with you**: the accounts a colleague shared with you, each whole: you are one of its owners, as they are. A disconnected account leaves the list for a closed section under it: the activity and the missions that ran on it still name it.
+**Accounts** lists the accounts you are a user of, in one list: whoever connected it, every user holds it as you do. A disconnected account leaves the list for a closed section under it: the activity and the missions that ran on it still name it.
 
 ## An account
 
-Accounts → an account opens on what the service calls it ("team acme", "repository acme-org/web"), then its rules and labels, who has access, its validators, its resources and the missions that use it. Every owner opens it, a colleague who shared it with you included.
+Accounts → an account opens on what the service calls it ("team acme", "repository acme-org/web"), then its rules and labels, its users, its validators, its resources and the missions that use it. Every user of the account opens it.
 
 - **Resources** are what the service lists for the account (repositories, branches, projects, zones…), each with the label a rule put it in and that rule. They are checked again by **Refresh**, after a call that creates one, and on their own when the page is opened and they are older than a few minutes. A resource can be hidden from new missions; one no longer found stays named where a mission used it.
-- **Validators** are the people who answer this account's requests: all its owners, or the ones named.
+- **Validators** are the people who answer this account's requests: all its users, or the ones named.
 - **Reconnect** replaces the credential (a new token, a new sign-in) without touching the missions; the page warns before an expiry the service reports.
-- **Transfer ownership** gives the account to a team.
 - **Disconnect** stops every mission on the account at once, with the reason in each refusal. It deletes nothing at the service: revoke the key there too.
 
-Reconnect, Transfer ownership and Disconnect touch the account's identity and key: only its owner, or a member of its owning team, sees them.
+Every user does each of these, renames the account and edits its rules, labels, rights and validators: no user has more than another.
 
 ## Labels
 
-An account's owners sort what it holds into **labels**, by an ordered list of **rules**: the first rule that matches a resource puts it in its label. A rule tests the plugin's fields with a pattern (`feat/*`), one operator over its conditions, and `!` to leave a name out: "branches matching `feat/*` and not `feat/legacy` → dev". Each rule reads back as a sentence with what it catches; a rule that catches nothing because an earlier one takes it all is flagged. An account with no rule yet opens on its plugin's presets ("main and release branches in production, the rest in development"), which you pick, see and change before saving.
+An account's users sort what it holds into **labels**, by an ordered list of **rules**: the first rule that matches a resource puts it in its label. A rule tests the plugin's fields with a pattern (`feat/*`), one operator over its conditions, and `!` to leave a name out: "branches matching `feat/*` and not `feat/legacy` → dev". Each rule reads back as a sentence with what it catches; a rule that catches nothing because an earlier one takes it all is flagged. An account with no rule yet opens on its plugin's presets ("main and release branches in production, the rest in development"), which you pick, see and change before saving.
 
 - **No label** holds every resource no rule catches. It grants nothing, not even a read: the page counts them first, with a button that opens the rule to catch them. Any resource can also be put in a label by hand from the list: the page writes a rule for that name alone at the top of the list.
-- **Account** is built in: the calls that name no single resource (creating one, account-wide calls, lists across labels). It allows nothing until its owners open it.
+- **Account** is built in: the calls that name no single resource (creating one, account-wide calls, lists across labels). It allows nothing until its users open it.
 - **Open** is built in too, for the tools that touch no data of the account (the service's documentation, "who am I"). It holds no tool yet: the plugins do not mark them so far.
 - **Future resources**: a resource found later by discovery, or created through the gateway, is placed by the rules like any other, from the next call: into the label of the rule that catches it, at once.
 
@@ -36,10 +35,18 @@ A rule changed in place, or a label renamed, keeps the label: every mission pick
 
 Some labels belong to the **service** rather than to you: Vercel's `production`, `preview` and `development`, Stripe's `test` and `live`. The gateway reads them, nobody edits them, and they are the only labels a permission itself can depend on (`stripe[live].refund-create`, `vercel[prod].deploy`): the [plugin page](/plugins) of the service says which. Gmail's correspondents are the one exception: you label them yourself, by address pattern or by hand, on the account's rules page.
 
-## Share an account
+## Users of an account
 
-An owner opens **Share** on the account and picks a person by address, or a team. The account is shared whole: the person becomes one of its owners. They open its page, change its rules, labels, rights and validators, create missions on it, and may share it on in turn: there is no second level of rights. Reconnecting, transferring and disconnecting stay with the account's owner or its owning team. A share stands on its own: removing someone's share leaves the shares they gave. To give someone less than a whole account, connect a narrower one (a scoped or test-mode key). When the share would bring stopped missions back, the dialog names them first and the person sharing confirms. Sharing again to someone who already holds the account changes nothing. **Who has access** lists each person and team; **Remove** takes the account back and stops the missions that relied on it, with the reason in every refusal.
+Every user of an account is equal: each uses it in their missions and manages it, its key, its labels and its users included. There is no second level of rights, and a team gives nothing on an account: only people are its users. To give someone less than a whole account, connect a narrower one (a scoped or test-mode key).
 
-## Without an owner
+- **Add a user**, in the account page's **Users** section, by the person's email: they must have signed in once. Each mission still holds only what is written in it.
+- **Remove** takes the account from another user; **Leave** takes it from you. Either stops the missions that user created and that relied on the account, with the reason in every refusal; the dialog lists them before you confirm.
+- **The last user** cannot leave nor be removed: add someone first.
 
-When every owner of an account has left, the account keeps serving its missions, but nobody can reconnect it or share it until an administrator names an owner. Administrators see these accounts at the end of **Accounts**, only when one exists.
+A deactivated user stays listed on the account but counts as none. A mission whose creator is no longer a user of one of its accounts shows **No access**; adding its creator back as a user makes it serve again.
+
+Your [Vaubaan account](/docs/missions/platform-management) has one user, you, and takes no other.
+
+## Without user
+
+An account whose every user left or was deactivated is **without user**: every call through it is refused with `account-unavailable` until an administrator gives it a user. Deactivating a person is never blocked by the accounts they hold. Administrators find these accounts on the administration page under **Accounts without user**, only when one exists, and **Give a user** by email; nothing else of the account is reachable to them, neither its key nor its labels nor its missions.

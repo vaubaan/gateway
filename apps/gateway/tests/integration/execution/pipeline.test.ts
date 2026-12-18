@@ -442,7 +442,7 @@ describe('execution door: the call pipeline', () => {
       expect(instance.depot.calls).toHaveLength(1);
     });
 
-    it('account-unavailable: an expired account, its name and the owner to contact', async () => {
+    it('account-unavailable: an expired account, its name and the users to contact', async () => {
       const mission = await instance.issue({ policy: [line(READ)] });
       await instance.root.store.accounts.markExpired(instance.account.id);
 
@@ -451,7 +451,7 @@ describe('execution door: the call pipeline', () => {
       const refusal = refusalOf(body, 'account-unavailable');
       expect(refusal.account).toEqual({ id: instance.account.id, name: 'Depot main' });
       expect(refusal.status).toBe('expired');
-      expect(refusal.owner).toEqual({ kind: 'user', display: 'ada@example.com' });
+      expect(refusal.users).toEqual(['ada@example.com']);
       expect(refusal.hint).toContain('ada@example.com');
       expect(instance.depot.calls).toHaveLength(0);
       expect(await consumed(mission, READ)).toBe(0);
@@ -695,7 +695,7 @@ describe('execution door: the call pipeline', () => {
 
       const refusal = refusalOf(first, 'account-unavailable');
       expect(refusal.status).toBe('expired');
-      expect(refusal.owner).toEqual({ kind: 'user', display: 'ada@example.com' });
+      expect(refusal.users).toEqual(['ada@example.com']);
       const account = await instance.root.store.accounts.getById(instance.account.id);
       expect(account?.status).toBe('expired');
       // The decision stood: allowed and counted, with the failure on the entry.

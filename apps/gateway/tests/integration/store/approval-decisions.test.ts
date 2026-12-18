@@ -47,7 +47,7 @@ describe('store: the approval gate', () => {
     ).id;
     const account = await store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: creator },
+      firstUserId: creator,
       displayName: 'gh',
       credential: null,
     });

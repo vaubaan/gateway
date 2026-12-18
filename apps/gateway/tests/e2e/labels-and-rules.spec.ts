@@ -1,6 +1,6 @@
 /**
  * An account's rules edited in place in a browser (risk model §4.7, "A label edited in
- * place"; intent "Sort what my account holds into labels"). Hedwige owns a GitHub account on
+ * place"; intent "Sort what my account holds into labels"). Hedwige uses a GitHub account on
  * the mocked GitHub (`labels-scenario`: main, feature/billing, release-1), sorted by one rule,
  * `main` → stable, whose label accepts reads; her mission picks stable.
  *
@@ -19,12 +19,12 @@
  *   found by name (an exact rule on top); a rule moved down by keyboard and one dragged change
  *   where a branch is, the preview names the move, and the agent's next call follows;
  * - a catch-all label the migration named "unlabelled" offers a name made from what it holds;
- *   opening the page writes nothing, the owner saves it, and the mission keeps its pick;
+ *   opening the page writes nothing, the user saves it, and the mission keeps its pick;
  * - on a Gmail mailbox, the correspondent labels (which qualify permissions, never a rule) are
  *   saved in the account page's Correspondents section; one a mission's permission line names
  *   keeps its name, its pattern still changes.
  *
- * The edges (a stale revision, a foreign label id, a picked label deleted, who is an owner) are
+ * The edges (a stale revision, a foreign label id, a picked label deleted, who is a user) are
  * `tests/integration/accounts/sorting-route.test.ts`.
  */
 import { expect, test, type Page } from '@playwright/test';

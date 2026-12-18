@@ -35,7 +35,7 @@ describe("store: an account's labels, rules and rights", () => {
     accountId = (
       await store.accounts.create({
         service: 'github',
-        owner: { kind: 'user', id: owner },
+        firstUserId: owner,
         displayName: 'acme/web',
         credential: null,
       })
@@ -137,16 +137,13 @@ describe("store: an account's labels, rules and rights", () => {
     const otherAccount = (
       await store.accounts.create({
         service: 'github',
-        owner: {
-          kind: 'user',
-          id: (
-            await store.users.upsertFromIdp({
-              issuer: 'http://idp.test',
-              subject: 'p',
-              email: 'p@x',
-            })
-          ).id,
-        },
+        firstUserId: (
+          await store.users.upsertFromIdp({
+            issuer: 'http://idp.test',
+            subject: 'p',
+            email: 'p@x',
+          })
+        ).id,
         displayName: 'acme/other',
         credential: null,
       })

@@ -43,7 +43,7 @@ describe('retention of the mission log history', () => {
     accountId = (
       await t.store.accounts.create({
         service: 'github',
-        owner: { kind: 'user', id: userId },
+        firstUserId: userId,
         displayName: 'gh',
         credential: null,
       })
@@ -325,7 +325,7 @@ describe('the retention sweeper purges the mission log history with the audit', 
       });
       const account = await root.store.accounts.create({
         service: 'github',
-        owner: { kind: 'user', id: user.id },
+        firstUserId: user.id,
         displayName: 'gh',
         credential: null,
       });

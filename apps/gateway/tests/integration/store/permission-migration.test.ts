@@ -77,7 +77,7 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
     const account = await store.accounts.create({
       service: 'github',
       displayName: 'GitHub',
-      owner: { kind: 'user', id: user.id },
+      firstUserId: user.id,
       credential: null,
     });
     const mission = await store.missions.create({
@@ -125,7 +125,7 @@ it('upgrades existing requests and approvals without losing encrypted arguments 
     store.db.exec(UNDO_MISSION_LOGS);
     await store.close();
     store = openStore(options);
-    expect(store.schemaVersion).toBe(69);
+    expect(store.schemaVersion).toBe(70);
     // A request written before 0059 touches no account its validators would answer for.
     expect(await store.requests.getById(request.id)).toEqual({ ...request, accountId: null });
     expect(await heldArguments(store, request.id)).toEqual({

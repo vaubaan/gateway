@@ -14,7 +14,7 @@ import type {
   RecordCallRefused,
   RecordCallResult,
 } from '../../../src/server/budget/index.ts';
-import { alwaysGrounded, ownersAnswer } from '../../support/authority/testing.ts';
+import { alwaysGrounded, usersAnswer } from '../../support/authority/testing.ts';
 import { createLogger } from '../../../src/server/logging/index.ts';
 import {
   RequestService,
@@ -50,7 +50,7 @@ describe('RequestService', () => {
       // No plugin registered: labels fall back to the risk ids.
       registry: { get: () => undefined },
       grounds: alwaysGrounded,
-      validators: ownersAnswer(f.store),
+      validators: usersAnswer(f.store),
       publicUrl: PUBLIC_URL,
       approvalValiditySeconds: APPROVAL_VALIDITY_SECONDS,
       clock: f.clock,
@@ -169,13 +169,10 @@ describe('RequestService', () => {
       expect(await requests.view(bob, 'no-such-request')).toEqual(FORBIDDEN);
     });
 
-    it('a co-owner of the account through its owner group reads it and answers it', async () => {
+    it('another user of the account reads it and answers it', async () => {
       const id = await exhaust();
       const bob = await otherUser('bob@x');
-      const group = await f.store.groups.getOrCreate('platform', 'idp', 'idp');
-      await f.store.groups.addMember(group.id, bob.id);
-      await f.store.groups.addMember(group.id, f.creatorId);
-      await f.store.accounts.transferOwner(f.accountId, { kind: 'group', id: group.id });
+      await f.store.accountUsers.add(f.accountId, bob.id);
       expect((await requests.view(bob, id)).outcome).toBe('ok');
       expect((await requests.view(creator(), id)).outcome).toBe('ok');
       expect(await requests.decide(bob, id, { resolution: 'refuse' })).toMatchObject({ ok: true });

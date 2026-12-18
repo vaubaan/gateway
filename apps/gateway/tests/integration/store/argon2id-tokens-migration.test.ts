@@ -42,7 +42,7 @@ it('revokes the active argon2id tokens, and only them', async () => {
     const account = await store.accounts.create({
       service: 'github',
       displayName: 'GitHub',
-      owner: { kind: 'user', id: user.id },
+      firstUserId: user.id,
       credential: null,
     });
     const mission = await store.missions.create({

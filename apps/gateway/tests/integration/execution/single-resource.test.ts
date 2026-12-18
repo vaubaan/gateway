@@ -106,7 +106,7 @@ describe('an account of one resource', () => {
     // A request for one more account of the service: a second account of one space.
     const second = await r.root.store.accounts.create({
       service: DEPOT,
-      owner: { kind: 'user', id: r.ada.id },
+      firstUserId: r.ada.id,
       displayName: 'Depot second',
       credential: serializeSecret(depotSecret('sk-depot-second')),
     });

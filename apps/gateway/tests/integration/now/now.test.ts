@@ -40,8 +40,7 @@ describe('the home and the inbox: read models', () => {
     await rig.root.close();
   });
 
-  const now = (user: UserRecord): Promise<NowView> =>
-    readNow(nowDepsOf(rig.root), { user, groups: [] });
+  const now = (user: UserRecord): Promise<NowView> => readNow(nowDepsOf(rig.root), { user });
 
   async function withBobAsMember(mission: MissionRecord): Promise<void> {
     const added = await rig.root.missions.team.addMember(ada, mission.id, { email: bob.email });

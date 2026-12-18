@@ -38,7 +38,7 @@ describe('created resources in the store', () => {
     const create = (service: string) =>
       store.accounts.create({
         service,
-        owner: { kind: 'user', id: creator },
+        firstUserId: creator,
         displayName: service,
         credential: null,
       });

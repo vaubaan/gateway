@@ -2,7 +2,7 @@
  * Issuance tells the mission editor which label has nothing to allow (intent "Leave unticked
  * in a new mission a label that grants nothing"): a label whose level the plugin gives no
  * permission, as Stripe's root, where every call names what it touches. GitHub's root offers
- * its groups, whether its owners opened them or not.
+ * its groups, whether its users opened them or not.
  */
 import { githubPlugin } from '@vaubaan/plugin-github';
 import { serializeSecret } from '../../../src/server/accounts';
@@ -24,14 +24,14 @@ describe('a label with nothing to allow, as issuance reads it', () => {
   it("marks Stripe's root as offering nothing, and GitHub's root, closed, as offering its groups", async () => {
     rig = await executionInstance({ plugins: [githubPlugin, stripePlugin] });
     const github = await createGithubAccount(rig.root.store, {
-      owner: { kind: 'user', id: rig.ada.id },
+      firstUserId: rig.ada.id,
       displayName: 'acme-org',
       token: PAT,
       repository: 'acme/app',
     });
     const stripe = await rig.root.store.accounts.create({
       service: 'stripe',
-      owner: { kind: 'user', id: rig.ada.id },
+      firstUserId: rig.ada.id,
       displayName: 'Acme billing',
       credential: serializeSecret({
         kind: 'api-key',
@@ -52,7 +52,7 @@ describe('a label with nothing to allow, as issuance reads it', () => {
     rig = await executionInstance({ plugins: [stripePlugin] });
     const stripe = await rig.root.store.accounts.create({
       service: 'stripe',
-      owner: { kind: 'user', id: rig.ada.id },
+      firstUserId: rig.ada.id,
       displayName: 'Acme billing',
       credential: serializeSecret({
         kind: 'api-key',
@@ -76,7 +76,7 @@ describe('a label with nothing to allow, as issuance reads it', () => {
         code: 'account-allows-nothing',
         account_id: stripe.id,
         message:
-          'Nothing on account "Acme billing" can be allowed until its owners sort its resources into labels.',
+          'Nothing on account "Acme billing" can be allowed until its users sort its resources into labels.',
       }),
     );
     const issued = await rig.root.missions.service.issue(rig.ada, draft);
@@ -88,7 +88,7 @@ describe('a label with nothing to allow, as issuance reads it', () => {
     rig = await executionInstance({ plugins: [stripePlugin] });
     const stripe = await rig.root.store.accounts.create({
       service: 'stripe',
-      owner: { kind: 'user', id: rig.ada.id },
+      firstUserId: rig.ada.id,
       displayName: 'Acme billing',
       credential: serializeSecret({
         kind: 'api-key',

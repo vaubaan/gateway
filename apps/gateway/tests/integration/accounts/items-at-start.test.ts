@@ -117,7 +117,7 @@ async function startAfterUpdate(behaviour: Behaviour, timeoutMs?: number): Promi
           displayName: 'Ada',
         });
         github = await createGithubAccount(store, {
-          owner: { kind: 'user', id: ada.id },
+          firstUserId: ada.id,
           displayName: 'acme-app',
           token: TOKEN,
           repository: REPOSITORY,
@@ -191,7 +191,7 @@ describe('items at start: the branches migration 0050 cleared', () => {
 
     const body = await started.call(started.mission, 'github__get_file_contents', README);
     expect(errorOf(body)).toContain(
-      "The branches of acme/app could not be read after the gateway's update: GitHub refused the account's key. Its owner reconnects the account from Accounts, then refreshes from the account page.",
+      "The branches of acme/app could not be read after the gateway's update: GitHub refused the account's key. A user reconnects the account from Accounts, then refreshes from the account page.",
     );
     expect(started.upstream.paths.some((p) => p.includes('/contents/'))).toBe(false);
   });
@@ -265,7 +265,7 @@ describe('items at start: a GitHub account connected before 2026-11-16, which na
             displayName: 'Ada',
           });
           github = await createGithubAccountNamingNoRepository(store, {
-            owner: { kind: 'user', id: ada.id },
+            firstUserId: ada.id,
             displayName: 'acme',
             token: TOKEN,
           });

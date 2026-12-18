@@ -1,10 +1,10 @@
 /**
- * Structural: a mission token, a share and a request's held arguments are read
- * and changed only with their parent (security audit 2026-10-31, L8).
+ * Structural: a mission token, an account's user and a request's held arguments
+ * are read and changed only with their parent (security audit 2026-10-31, L8).
  *
  * Every service checks ownership before it touches one of them, and a check
  * forgotten once would be an IDOR. The repositories therefore take a key that
- * carries the parent — `(missionId, tokenId)`, `(accountId, shareId)`,
+ * carries the parent — `(missionId, tokenId)`, `(accountId, userId)`,
  * `(missionId, requestId)` — and offer no bare-id variant: a lookup by id
  * alone does not compile (the type assertions below run in `tsc`), and the
  * source of the three repositories holds no statement that selects or updates
@@ -21,7 +21,7 @@ import type {
   MissionTokenKey,
 } from '../../../src/server/store/repositories/missions';
 import type { RequestKey, RequestsRepo } from '../../../src/server/store/repositories/requests';
-import type { ShareKey, SharesRepo } from '../../../src/server/store/repositories/shares';
+import type { AccountUsersRepo } from '../../../src/server/store/repositories/account-users';
 
 const REPOSITORIES = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -29,17 +29,17 @@ const REPOSITORIES = resolve(
 );
 
 describe('lookups keyed by their parent', () => {
-  it('a token, a share and held arguments take a key with their parent, never an id alone', () => {
+  it('a token, an account user and held arguments take a key with their parent, never an id alone', () => {
     expectTypeOf<Parameters<MissionsRepo['getToken']>[0]>().toEqualTypeOf<MissionTokenKey>();
     expectTypeOf<Parameters<MissionsRepo['revokeToken']>[0]>().toEqualTypeOf<MissionTokenKey>();
     expectTypeOf<Parameters<MissionsRepo['markTokenUsed']>[0]>().toEqualTypeOf<MissionTokenKey>();
-    expectTypeOf<Parameters<SharesRepo['get']>[0]>().toEqualTypeOf<ShareKey>();
-    expectTypeOf<Parameters<SharesRepo['revoke']>[0]>().toEqualTypeOf<ShareKey>();
+    // An account's user is named by the account and the person, together.
+    expectTypeOf<Parameters<AccountUsersRepo['isUser']>>().toEqualTypeOf<[string, string]>();
+    expectTypeOf<Parameters<AccountUsersRepo['remove']>>().toEqualTypeOf<[string, string]>();
     expectTypeOf<Parameters<RequestsRepo['getArguments']>[0]>().toEqualTypeOf<RequestKey>();
-    expectTypeOf<SharesRepo>().not.toHaveProperty('getById');
+    expectTypeOf<AccountUsersRepo>().not.toHaveProperty('getById');
     // `string` is not a key: a bare id does not compile.
     expectTypeOf<string>().not.toExtend<MissionTokenKey>();
-    expectTypeOf<string>().not.toExtend<ShareKey>();
     expectTypeOf<string>().not.toExtend<RequestKey>();
   });
 
@@ -51,9 +51,10 @@ describe('lookups keyed by their parent', () => {
         /UPDATE mission_tokens SET status = 'revoked', retired_at = \?\s+WHERE mission_id = \? AND id = \? AND status = 'active'/,
         /UPDATE mission_tokens SET last_used_at = \?\s+WHERE mission_id = \? AND id = \?/,
       ],
-      'shares.ts': [
-        /FROM shares WHERE account_id = \? AND id = \?/,
-        /UPDATE shares SET status = 'revoked', revoked_at = \?\s+WHERE account_id = \? AND id = \? AND status = 'active'/,
+      'account-users.ts': [
+        /FROM account_users au\s+WHERE au\.account_id = \? AND au\.user_id = \?/,
+        /DELETE FROM account_users WHERE account_id = \? AND user_id = \?/,
+        /FROM account_users WHERE account_id = \? AND user_id = \?/,
       ],
       'requests.ts': [/FROM requests WHERE mission_id = \? AND id = \?/],
     };

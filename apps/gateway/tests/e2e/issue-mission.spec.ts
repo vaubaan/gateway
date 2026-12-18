@@ -3,7 +3,7 @@
  * IdP (spec §7.4, §4.2, §4.4).
  *
  * The signed-in person owns a GitHub, a Supabase, a Vercel and a Gmail account,
- * each sorted by its owner into labels with their rights. The first test creates a
+ * each sorted by its user into labels with their rights. The first test creates a
  * mission card by card — "+ Add an account", a card per account with every label
  * ticked, labels unticked, a summary bar that stays in view — then reads the mission
  * page (the screen frozen, with the use of each label), follows the key through its
@@ -58,7 +58,7 @@ async function accountIdOf(page: Page, name: string): Promise<string> {
 }
 
 /**
- * The owner sorts Acme Supabase by its projects' names, `*-staging` and `*-prod`, each with its
+ * The user sorts Acme Supabase by its projects' names, `*-staging` and `*-prod`, each with its
  * rights: Supabase declares no environment field (`type` only), so a rule names the project.
  */
 async function sortSupabase(page: Page, request: APIRequestContext): Promise<void> {
@@ -78,7 +78,7 @@ test('create a mission card by card on one page, then replace its key and stop i
   request,
 }) => {
   await signIn(page);
-  // The owner's step, before the browser: each account sorted into labels, each label with
+  // The user's step, before the browser: each account sorted into labels, each label with
   // its rights (the plugin's macro-actions at a level), a limit set by hand on read-code.
   const githubId = await seedOwnGithub(request, 'shop-org');
   // Each label decides its level (github 7.0.0): the branches' code, pushes and merges on
@@ -333,7 +333,7 @@ test('create a mission card by card on one page, then replace its key and stop i
 
 test('start from an agent’s proposal, then duplicate the mission', async ({ page, request }) => {
   await signIn(page);
-  // The owner's step: the default branch alone in `main`, the others in `branches`.
+  // The user's step: the default branch alone in `main`, the others in `branches`.
   const githubId = await seedOwnGithub(request, 'pricing-org');
   await setAccountLabels(request, githubId, {
     labels: {

@@ -55,11 +55,11 @@ function writeDogfoodLike(path: string): void {
     );
     let minute = 0;
     const stamp = () => `2026-12-01T08:${String((minute += 1)).padStart(2, '0')}:00.000Z`;
-    const account = (id: string, service: string, name: string, metadata: string | null = null) =>
+    const account = (id: string, service: string, name: string, metadata: string | null = null) => {
       run(
-        `INSERT INTO accounts (id, service, owner_kind, owner_user_id, display_name, status,
-           metadata_json, created_at, updated_at)
-         VALUES (?, ?, 'user', 'ada', ?, 'active', ?, ?, ?)`,
+        `INSERT INTO accounts (id, service, display_name, status, metadata_json, created_at,
+           updated_at)
+         VALUES (?, ?, ?, 'active', ?, ?, ?)`,
         id,
         service,
         name,
@@ -67,6 +67,8 @@ function writeDogfoodLike(path: string): void {
         stamp(),
         AT,
       );
+      run("INSERT INTO account_users (account_id, user_id, added_at) VALUES (?, 'ada', ?)", id, AT);
+    };
     const item = (id: string, accountId: string, ref: string, name: string, stale = false) =>
       run(
         `INSERT INTO account_resources (id, account_id, ref, display_name, discovered_at, stale_since)

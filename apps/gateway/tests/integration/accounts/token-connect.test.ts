@@ -317,10 +317,7 @@ describe('a GitHub account connected with a token', () => {
 
     // Removing it asks GitHub nothing and says where to delete the token.
     const calls = github.calls.length;
-    const revoked = await root.accounts.service.revoke(
-      { user: alice.user, groups: [] },
-      account!.id,
-    );
+    const revoked = await root.accounts.service.revoke({ user: alice.user }, account!.id);
     expect(revoked.serviceGrant).toBe('manual');
     expect(github.calls).toHaveLength(calls);
     expect(root.accounts.service.serviceGrantOf(revoked).grant.byHand).toMatch(
@@ -344,7 +341,7 @@ describe('a GitHub account connected with a token', () => {
     };
 
     // The page fills the repository and says a token is stored; the person leaves it blank.
-    const detail = await root.accounts.service.get({ user: alice.user, groups: [] }, account!.id);
+    const detail = await root.accounts.service.get({ user: alice.user }, account!.id);
     expect(detail.fields).toEqual({ repository: 'acme/app' });
     const calls = github.calls.length;
     const kept = await root.accounts.handlers.connect(

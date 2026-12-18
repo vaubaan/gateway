@@ -71,7 +71,7 @@ async function openRig(): Promise<Rig> {
   });
   const { store, missions } = instance.root;
   const github = await createGithubAccount(store, {
-    owner: { kind: 'user', id: instance.ada.id },
+    firstUserId: instance.ada.id,
     displayName: 'acme-org',
     token: PAT,
     repository: 'acme/app',

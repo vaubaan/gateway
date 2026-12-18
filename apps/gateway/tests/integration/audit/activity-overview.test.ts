@@ -93,7 +93,7 @@ describe('the Overview of Activity', () => {
     const { ada, bob } = rig.seeded;
     const bobs = await seedAccount(rig.root.store, {
       service: 'github',
-      owner: { kind: 'user', id: bob.id },
+      firstUserId: bob.id,
       displayName: 'bob-org',
       resources: [],
     });

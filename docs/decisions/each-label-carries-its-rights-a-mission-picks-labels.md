@@ -25,7 +25,7 @@ role («Maintain production», «Build new features outside finance»): it picks
 within them, has no end unless one is set, and sets nothing about risk or quotas; it keeps its own
 counters against the labels' quotas, which restart each period, and its safety over time lies in
 its per-holder tokens, each of which may expire, be replaced or be revoked. Every request a mission raises is
-answered by a validator of the account it touches: by default any of its owners, one yes enough.
+answered by a validator of the account it touches: by default any of its users, one yes enough.
 
 ## Consequences
 
@@ -42,8 +42,8 @@ answered by a validator of the account it touches: by default any of its owners,
   resource given by hand is an exact-name rule. Each resource shows the rule that caught it, and a
   rule shadowed by earlier ones is flagged.
   Each rule says what becomes of a resource it matches later: `auto`, `never` (it stays in "no
-  label") or `approval` (a validator is asked to put it there). Any owner edits labels, rules and
-  rights; the change applies from the next call to every mission and is audited. A mission picks
+  label") or `approval` (a validator is asked to put it there). Any user of the account edits labels,
+  rules and rights; the change applies from the next call to every mission and is audited. A mission picks
   a label by its identity, never its name: editing its rules in place or renaming it keeps every
   mission that picks it, and only deleting it takes it out of them (amendment 2026-12-14).
   The ordered rule list is the centre of the account page, before labels and rights.
@@ -59,8 +59,8 @@ answered by a validator of the account it touches: by default any of its owners,
   single call with those arguments (the single-use approval, the label unchanged); a rule change.
   An action a label sets to ask first is answered the same way, call by call: approve this call
   or refuse. The answer "open the gate for the rest of the period" is gone, since a gate is the
-  label's and a request never changes a label's rights; an owner sets the action to auto instead.
-  Owners may narrow an account's validators to some of them; a share makes its holder an owner,
+  label's and a request never changes a label's rights; a user sets the action to auto instead.
+  Users may narrow an account's validators to some of them; adding a user gives the whole account,
   all or nothing.
 - **A resource is created where the rules place it.** Before a creating call, the gateway runs
   the requested name through the rules. If it lands in a label the mission holds, the creation

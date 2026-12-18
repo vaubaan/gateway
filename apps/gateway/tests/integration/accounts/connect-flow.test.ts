@@ -247,12 +247,12 @@ describe('accounts: registered client, connect, resources, revoke', () => {
 
     // ── The account row is encrypted ─────────────────────────────────────
     const row = root.store.db
-      .prepare<
-        [string],
-        { credential_blob: Buffer; key_version: number; status: string; owner_user_id: string }
-      >('SELECT credential_blob, key_version, status, owner_user_id FROM accounts WHERE id = ?')
+      .prepare<[string], { credential_blob: Buffer; key_version: number; status: string }>(
+        'SELECT credential_blob, key_version, status FROM accounts WHERE id = ?',
+      )
       .get(accountId)!;
-    expect(row).toMatchObject({ status: 'active', owner_user_id: alice.userId, key_version: 1 });
+    expect(row).toMatchObject({ status: 'active', key_version: 1 });
+    expect(await root.store.accountUsers.isUser(accountId, alice.userId!)).toBe(true);
     expect(row.credential_blob[0]).toBe(0x01); // AEAD blob version byte
     expect(row.credential_blob.includes(Buffer.from(ACCESS_TOKEN))).toBe(false);
     expect(row.credential_blob.includes(Buffer.from('accessToken'))).toBe(false);

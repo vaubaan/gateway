@@ -83,7 +83,7 @@ describe('accounts refresh themselves', () => {
       email: 'alice@example.com',
       displayName: 'Alice',
     });
-    alice = { user, groups: [] };
+    alice = { user };
   });
   afterEach(async () => {
     await root.close();
@@ -211,7 +211,7 @@ describe('accounts refresh themselves', () => {
       email: 'bob@example.com',
       displayName: 'Bob',
     });
-    const bobs = (await root.accounts.service.start({ user: bob, groups: [] }, SERVICE, {
+    const bobs = (await root.accounts.service.start({ user: bob }, SERVICE, {
       displayName: 'Bob’s',
       fields: { token: 'key-bob-0123456789' },
     })) as { account: AccountRecord };

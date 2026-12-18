@@ -4,7 +4,7 @@
  * enumerates the service methods").
  *
  * The public methods of every class under `server/{accounts,
- * missions,auth,requests,telemetry,instance,authority,shares,groups,users,vaubaan}` are
+ * missions,auth,requests,telemetry,instance,authority,groups,users,vaubaan}` are
  * read from the source with the TypeScript
  * parser and each must be classified below as a read, a mutation or an
  * exemption with its reason. A method added tomorrow fails the first test
@@ -65,7 +65,6 @@ const SCANNED = [
   'telemetry',
   'instance',
   'authority',
-  'shares',
   'groups',
   'users',
   'vaubaan',
@@ -138,15 +137,15 @@ interface Rig {
   claim(): Promise<string>;
   /** An open approval request on a mission of Alice: a call refused on a risk she gated. */
   approvalRequest(): Promise<string>;
-  /** A user who signed in once: the target of a share, a member to add. */
+  /** A user who signed in once: a user to add, a member to add. */
   bob(): Promise<UserRecord>;
   /**
-   * A mission of Alice on an account owned by a local group she belongs to: her
-   * authority there is that membership, which a test removes or returns.
+   * A mission of Alice on her account, which Bob uses too: her authority there is her place
+   * among its users, which a test removes or returns.
    */
-  groupGrounded(): Promise<{ mission: MissionRecord; group: GroupRecord }>;
-  /** An account of Alice, transferred to a local group that then lost its only member. */
-  ownerless(): Promise<AccountRecord>;
+  sharedGrounded(): Promise<{ mission: MissionRecord; accountId: string }>;
+  /** An account whose only user, Bob, was deactivated: without user. */
+  withoutUser(): Promise<AccountRecord>;
   /**
    * Alice's platform management mission on her Vaubaan account, as the `vaubaan`
    * plugin's ports receive its calls (ADR platform-management-is-a-plugin-on-the-execution-door).
@@ -205,7 +204,7 @@ async function openRig(): Promise<Rig> {
     subject: 'idp|alice',
     email: 'alice@example.com',
   });
-  const alice: Actor = { user: aliceUser, groups: [] };
+  const alice: Actor = { user: aliceUser };
 
   const rig: Rig = {
     root,
@@ -320,27 +319,24 @@ async function openRig(): Promise<Rig> {
         email: 'bob@example.com',
       });
     },
-    async groupGrounded() {
+    async sharedGrounded() {
       const mission = await rig.issue();
       const [carried] = mission.accounts;
       if (!carried) throw new Error('expected an account');
-      const group = await root.store.groups.getOrCreate('mission-owners', 'local', null);
-      await root.store.groups.addMember(group.id, aliceUser.id);
-      await root.store.accounts.transferOwner(carried.accountId, {
-        kind: 'group',
-        id: group.id,
-      });
-      return { mission, group };
+      const bob = await rig.bob();
+      await root.store.accountUsers.add(carried.accountId, bob.id);
+      return { mission, accountId: carried.accountId };
     },
-    async ownerless() {
-      const account = await rig.connectByKey();
-      const group = await root.store.groups.getOrCreate('key-admins', 'local', null);
-      await root.store.groups.addMember(group.id, aliceUser.id);
-      await root.store.accounts.transferOwner(account.id, { kind: 'group', id: group.id });
-      await root.store.groups.removeMember(group.id, aliceUser.id);
-      const [unowned] = await root.store.accounts.markOwnerlessUnowned();
-      if (!unowned) throw new Error('expected the account to lose its owner');
-      return unowned;
+    async withoutUser() {
+      const bob = await rig.bob();
+      const account = await root.store.accounts.create({
+        service: 'keyco',
+        firstUserId: bob.id,
+        displayName: 'Key account',
+        credential: null,
+      });
+      await root.store.users.markRemoved(bob.id);
+      return account;
     },
     async platformCaller() {
       const started = await root.accounts.service.start(alice, 'vaubaan');
@@ -412,7 +408,7 @@ interface Mailbox {
 async function mailbox(rig: Rig, labelled = true): Promise<Mailbox> {
   const account = await rig.root.store.accounts.create({
     service: 'gmail',
-    owner: { kind: 'user', id: rig.alice.user.id },
+    firstUserId: rig.alice.user.id,
     displayName: 'Alice mailbox',
     credential: JSON.stringify({ kind: 'test', note: 'never sent upstream' }),
   });
@@ -530,10 +526,8 @@ const RULES: Readonly<Record<string, Rule>> = {
       ),
     writes: { act: 'account-created', object: 'account', actor: 'alice' },
   },
-  'AccountService.requireAccountHolder': READ,
-  'AccountService.isAccountHolder': READ,
-  'AccountService.requireOwner': READ,
-  'AccountService.isOwner': READ,
+  'AccountService.requireUser': READ,
+  'AccountService.isUser': READ,
   'AccountService.nowIso': exempt('reads the clock, writes nothing'),
   // The bodies of AccountService's discovery acts (discovery.ts), each classified on the service.
   'AccountDiscovery.discover': exempt('the body of AccountService.discover, classified there'),
@@ -566,9 +560,10 @@ const RULES: Readonly<Record<string, Rule>> = {
   'AccountReads.service': exempt('the body of AccountService.service, classified there'),
   'AccountReads.listFor': exempt('the body of AccountService.listFor, classified there'),
   'AccountReads.get': exempt('the body of AccountService.get, classified there'),
-  'AccountReads.listOwnerless': exempt(
-    'the body of AccountService.listOwnerless, classified there',
+  'AccountReads.listWithoutUser': exempt(
+    'the body of AccountService.listWithoutUser, classified there',
   ),
+  'AccountReads.usersOf': exempt('the body of AccountService.usersOf, classified there'),
   'AccountReads.serviceGrantOf': exempt(
     'the body of AccountService.serviceGrantOf, classified there',
   ),
@@ -657,14 +652,10 @@ const RULES: Readonly<Record<string, Rule>> = {
   },
   // The bodies of AccountService's ownership acts (ownership.ts), each classified on the service.
   'AccountOwnership.revoke': exempt('the body of AccountService.revoke, classified there'),
-  'AccountOwnership.transferTargets': exempt(
-    'the body of AccountService.transferTargets, classified there',
-  ),
-  'AccountOwnership.transfer': exempt('the body of AccountService.transfer, classified there'),
-  'AccountOwnership.reassign': exempt('the body of AccountService.reassign, classified there'),
-  'AccountOwnership.reassignTargets': exempt(
-    'the body of AccountService.reassignTargets, classified there',
-  ),
+  'AccountOwnership.addUser': exempt('the body of AccountService.addUser, classified there'),
+  'AccountOwnership.removeUser': exempt('the body of AccountService.removeUser, classified there'),
+  'AccountOwnership.leave': exempt('the body of AccountService.leave, classified there'),
+  'AccountOwnership.giveUser': exempt('the body of AccountService.giveUser, classified there'),
   'AccountService.discover': {
     kind: 'mutation',
     target: accounts,
@@ -770,37 +761,52 @@ const RULES: Readonly<Record<string, Rule>> = {
     drive: (rig, account: AccountRecord) => rig.root.accounts.service.revoke(rig.alice, account.id),
     writes: { act: 'account-revoked', object: 'account', actor: 'alice' },
   },
-  'AccountService.transferTargets': READ,
   'AccountService.serviceGrantOf': READ,
-  'AccountService.listOwnerless': READ,
-  'AccountService.reassignTargets': READ,
-  'AccountService.transfer': {
+  'AccountService.listWithoutUser': READ,
+  'AccountService.usersOf': READ,
+  'AccountService.addUser': {
     kind: 'mutation',
     target: accounts,
     prepare: async (rig) => {
-      const account = await rig.connectByKey();
-      const group = await rig.root.store.groups.getOrCreate('key-admins', 'local', null);
-      await rig.root.store.groups.addMember(group.id, rig.alice.user.id);
-      return { account, group };
+      await rig.bob();
+      return rig.connectByKey();
     },
-    drive: (rig, prepared: { account: AccountRecord; group: GroupRecord }) =>
-      rig.root.accounts.service.transfer(
-        { user: rig.alice.user, groups: [prepared.group] },
-        prepared.account.id,
-        prepared.group.id,
-      ),
-    writes: { act: 'account-transferred', object: 'account', actor: 'alice' },
+    drive: (rig, account: AccountRecord) =>
+      rig.root.accounts.service.addUser(rig.alice, account.id, 'bob@example.com'),
+    writes: { act: 'account-user-added', object: 'account', actor: 'alice' },
   },
-  'AccountService.reassign': {
+  'AccountService.removeUser': {
     kind: 'mutation',
     target: accounts,
-    prepare: (rig) => rig.ownerless(),
+    prepare: async (rig) => {
+      const bob = await rig.bob();
+      const account = await rig.connectByKey();
+      await rig.root.store.accountUsers.add(account.id, bob.id);
+      return { account, bob };
+    },
+    drive: (rig, { account, bob }: { account: AccountRecord; bob: UserRecord }) =>
+      rig.root.accounts.service.removeUser(rig.alice, account.id, bob.id),
+    writes: { act: 'account-user-removed', object: 'account', actor: 'alice' },
+  },
+  'AccountService.leave': {
+    kind: 'mutation',
+    target: accounts,
+    prepare: async (rig) => {
+      const bob = await rig.bob();
+      const account = await rig.connectByKey();
+      await rig.root.store.accountUsers.add(account.id, bob.id);
+      return account;
+    },
+    drive: (rig, account: AccountRecord) => rig.root.accounts.service.leave(rig.alice, account.id),
+    writes: { act: 'account-user-removed', object: 'account', actor: 'alice' },
+  },
+  'AccountService.giveUser': {
+    kind: 'mutation',
+    target: accounts,
+    prepare: (rig) => rig.withoutUser(),
     drive: (rig, account: AccountRecord) =>
-      rig.root.accounts.service.reassign(rig.operator.id, account.id, {
-        kind: 'user',
-        email: rig.alice.user.email,
-      }),
-    writes: { act: 'account-reassigned', object: 'account', actor: 'operator' },
+      rig.root.accounts.service.giveUser(rig.operator.id, account.id, rig.alice.user.email),
+    writes: { act: 'account-user-added', object: 'account', actor: 'operator' },
   },
   'CredentialBroker.resolve': READ,
   'CredentialBroker.contextOf': READ,
@@ -839,8 +845,6 @@ const RULES: Readonly<Record<string, Rule>> = {
   'PendingConnectStore.take': exempt(SESSION_STATE),
   'NoticeStore.put': exempt(SESSION_STATE),
   'NoticeStore.take': exempt(SESSION_STATE),
-  'PendingShareStore.put': exempt(SESSION_STATE),
-  'PendingShareStore.read': exempt(SESSION_STATE),
 
   // ── missions ──────────────────────────────────────────────────────────────
   'MissionService.issuanceContext': READ,
@@ -1092,11 +1096,11 @@ const RULES: Readonly<Record<string, Rule>> = {
   'AccountAuthorityService.authorityOf': READ,
   'AccountAuthorityService.accountsOf': READ,
   'AccountAuthorityService.gapsOf': READ,
-  'AccountValidators.ownersOf': READ,
+  'AccountValidators.usersOf': READ,
   'AccountValidators.viewOf': READ,
   'AccountValidators.validatorsOf': READ,
   'AccountValidators.isValidator': READ,
-  'AccountValidators.isOwner': READ,
+  'AccountValidators.isUser': READ,
   'AccountValidators.accountsAnsweredBy': READ,
   'AccountValidators.accountsUsableBy': READ,
   'AccountValidators.setValidators': {
@@ -1114,7 +1118,6 @@ const RULES: Readonly<Record<string, Rule>> = {
   'MissionGrounds.inspect': READ,
   'MissionGrounds.derive': READ,
   // What a share would restore, asked before it is made: nothing is written.
-  'MissionGrounds.forecastShare': READ,
   'MissionGrounds.watchAccount': {
     kind: 'mutation',
     target: (root) => root.authority.grounds,
@@ -1131,11 +1134,11 @@ const RULES: Readonly<Record<string, Rule>> = {
   'MissionGrounds.watchCreator': {
     kind: 'mutation',
     target: (root) => root.authority.grounds,
-    prepare: (rig) => rig.groupGrounded(),
-    // The act: the operator removes the creator from the group that grounded the mission.
-    drive: async (rig, { group }: { group: GroupRecord }) => {
+    prepare: (rig) => rig.sharedGrounded(),
+    // The act: the creator is removed from the users of the account that grounded the mission.
+    drive: async (rig, { accountId }: { accountId: string }) => {
       const watch = await rig.root.authority.grounds.watchCreator(rig.alice.user.id);
-      await rig.root.store.groups.removeMember(group.id, rig.alice.user.id);
+      await rig.root.store.accountUsers.remove(accountId, rig.alice.user.id);
       await watch.settle(rig.operator.id);
     },
     writes: { act: 'mission-orphaned', object: 'mission', actor: 'operator' },
@@ -1143,53 +1146,19 @@ const RULES: Readonly<Record<string, Rule>> = {
   'MembershipSettler.watch': {
     kind: 'mutation',
     target: (root) => root.authority.membership,
-    // The mission is orphaned first, behind the services' back…
+    // The creator is deactivated first, behind the services' back…
     prepare: async (rig) => {
-      const grounded = await rig.groupGrounded();
-      await rig.root.store.groups.removeMember(grounded.group.id, rig.alice.user.id);
+      const grounded = await rig.sharedGrounded();
+      await rig.root.store.users.markRemoved(rig.alice.user.id);
       return grounded;
     },
-    // …and the act returns the membership. Authority back → `mission-restored`.
-    drive: async (rig, { group }: { group: GroupRecord }) => {
+    // …and the act brings her back. Authority back → `mission-restored`.
+    drive: async (rig) => {
       const watch = await rig.root.authority.membership.watch(rig.alice.user.id);
-      await rig.root.store.groups.addMember(group.id, rig.alice.user.id);
+      await rig.root.store.users.reactivate(rig.alice.user.id);
       await watch.settle(rig.operator.id);
     },
     writes: { act: 'mission-restored', object: 'mission', actor: 'operator' },
-  },
-
-  // ── shares ────────────────────────────────────────────────────────────────
-  'ShareService.contextFor': READ,
-  'ShareService.received': READ,
-  'ShareService.holders': READ,
-  'ShareService.forecast': READ,
-  'ShareService.share': {
-    kind: 'mutation',
-    target: (root) => root.shares.service,
-    prepare: async (rig) => {
-      await rig.bob();
-      return rig.connectByKey();
-    },
-    drive: (rig, account: AccountRecord) =>
-      rig.root.shares.service.share(rig.alice, account.id, {
-        target: { kind: 'user', email: 'bob@example.com' },
-      }),
-    writes: { act: 'share-created', object: 'share', actor: 'alice' },
-  },
-  'ShareService.revoke': {
-    kind: 'mutation',
-    target: (root) => root.shares.service,
-    prepare: async (rig) => {
-      await rig.bob();
-      const account = await rig.connectByKey();
-      const { share } = await rig.root.shares.service.share(rig.alice, account.id, {
-        target: { kind: 'user', email: 'bob@example.com' },
-      });
-      return { shareId: share.id, accountId: account.id };
-    },
-    drive: (rig, { shareId, accountId }: { shareId: string; accountId: string }) =>
-      rig.root.shares.service.revoke(rig.alice, shareId, accountId),
-    writes: { act: 'share-revoked', object: 'share', actor: 'alice' },
   },
 
   // ── local groups (the caller authorizes: operator only) ───────────────────
@@ -2116,7 +2085,7 @@ describe('every administrative mutation writes an admin audit entry', () => {
     await root.store.accounts.revoke(account.id);
     const reconnectable = await root.store.accounts.create({
       service: 'keyco',
-      owner: { kind: 'user', id: alice.user.id },
+      firstUserId: alice.user.id,
       displayName: 'No credential',
       credential: null,
     });

@@ -227,7 +227,7 @@ describe('holdings through the execution door', () => {
     const { root, ada } = instance;
     twin = await root.store.accounts.create({
       service: TWIN,
-      owner: { kind: 'user', id: ada.id },
+      firstUserId: ada.id,
       displayName: 'Twin main',
       credential: serializeSecret(depotSecret()),
     });

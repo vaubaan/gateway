@@ -159,7 +159,7 @@ describe('token holders (migration 0010)', () => {
     ).id;
     const account = await t.store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: ada },
+      firstUserId: ada,
       displayName: 'gh',
       credential: null,
     });
@@ -340,7 +340,7 @@ describe('token holders (migration 0010)', () => {
     const scope = {
       missionCreatorUserId: ada,
       missionMemberUserId: null,
-      accountOwners: [],
+      accountUserId: null,
       allAdmin: false,
       allCalls: false,
     };

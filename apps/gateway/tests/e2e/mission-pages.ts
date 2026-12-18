@@ -34,7 +34,7 @@ export function labelTick(page: Page, card: string, word: string): Locator {
 
 /**
  * Keeps ticked on a card exactly the labels `pick` names (every label when it names none).
- * A label's rights are its owners': a card only picks.
+ * A label's rights are its users': a card only picks.
  */
 export async function pickLabels(page: Page, card: string, pick: CardPick = {}): Promise<void> {
   const ticks = cardOf(page, card).getByRole('checkbox', { name: /^Label .* of / });

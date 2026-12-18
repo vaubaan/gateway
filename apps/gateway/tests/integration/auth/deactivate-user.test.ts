@@ -6,13 +6,13 @@
  * everything: a web session, a platform management mission on their Vaubaan
  * account with an agent holding its key, a mission that agent issued, a member
  * key on a colleague's mission, a local-group membership, an account of their
- * own.
+ * own, of which he is the only user.
  *
  * What must hold afterwards, each read where the product reads it:
  * the session is nobody, the sign-in is refused, both missions — the platform
  * one included — are refused at the execution door without a word written on
- * them, the member key is revoked, the account is the operator's to
- * reassign — and every one of these has its entry.
+ * them, the member key is revoked, the account left without user is the
+ * operator's to give a user — and every one of these has its entry.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -55,11 +55,11 @@ describe('deactivating a user: sessions end, member keys are revoked, missions f
     rig = await openVaubaanRig();
     ops = await rig.browser().signIn(OPS);
     bob = rig.seeded.bob;
-    // Ada shares her GitHub account with Bob: the authority his mission rests on.
-    await rig.root.shares.service.share(
+    // Ada adds Bob as a user of her GitHub account: the authority his mission rests on.
+    await rig.root.accounts.service.addUser(
       await rig.actor(rig.seeded.ada),
       rig.seeded.github.account.id,
-      { target: { kind: 'user', email: bob.email } },
+      bob.email,
     );
     // A web session, a platform mission with its agent, a mission that agent issued.
     bobBrowser = rig.browser();
@@ -72,12 +72,12 @@ describe('deactivating a user: sessions end, member keys are revoked, missions f
     if (issued.isError) throw new Error(`issue refused: ${issued.text}`);
     missionId = issued.data.mission.mission_id;
     missionToken = issued.data.token.secret;
-    // A local group, and an account Bob owns in his own name.
+    // A local group, and an account Bob is the only user of.
     const team = await rig.root.groups.service.create(ops.id, 'reviewers');
     await rig.root.groups.service.addMember(ops.id, team.id, bob.email);
     const own = await rig.root.store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: bob.id },
+      firstUserId: bob.id,
       displayName: 'Bob’s GitHub',
       credential: null,
     });
@@ -134,7 +134,7 @@ describe('deactivating a user: sessions end, member keys are revoked, missions f
       memberTokensRevoked: 1,
       // The platform mission and the mission its agent issued.
       orphaned: 2,
-      unowned: 1,
+      withoutUser: 1,
     });
 
     // ── The human session is nobody, and its row is gone at the first look ──
@@ -148,19 +148,21 @@ describe('deactivating a user: sessions end, member keys are revoked, missions f
     expect(await executionSays(missionToken)).toBe('mission-inactive');
     expect((await rig.root.store.missions.getById(missionId))?.status).toBe('active');
 
-    // ── Groups and ownership ──
+    // ── Groups and accounts ──
     expect(await rig.root.store.groups.groupsOf(bob.id)).toEqual([]);
-    expect((await rig.root.store.accounts.getById(ownAccountId))?.status).toBe('unowned');
-    expect((await rig.root.accounts.service.listOwnerless()).map((v) => v.account.id)).toEqual([
+    expect((await rig.root.store.accounts.getById(ownAccountId))?.status).toBe('active');
+    expect((await rig.root.accounts.service.listWithoutUser()).map((v) => v.account.id)).toEqual([
       ownAccountId,
     ]);
 
-    // ── Nobody shares to them any more ──
+    // ── Nobody adds them as a user any more ──
     await expect(
-      rig.root.shares.service.share(await rig.actor(rig.seeded.ada), rig.seeded.github.account.id, {
-        target: { kind: 'user', email: bob.email },
-      }),
-    ).rejects.toMatchObject({ code: 'target-unknown' });
+      rig.root.accounts.service.addUser(
+        await rig.actor(rig.seeded.ada),
+        rig.seeded.github.account.id,
+        bob.email,
+      ),
+    ).rejects.toMatchObject({ code: 'user-unknown' });
 
     // ── Every effect has its entry, in the operator's name ──
     expect(await rig.adminEntries('user-deactivated')).toMatchObject([
@@ -204,7 +206,7 @@ describe('deactivating a user: sessions end, member keys are revoked, missions f
     const back = await rig.root.users.service.reactivate(operator(), bob.id);
     expect(back).toMatchObject({ user: { id: bob.id, status: 'active' }, restored: 2 });
 
-    // The share still stands: the mission serves again, same token; so does the platform one.
+    // He is still a user of Ada's account: the mission serves again, same token; so does the platform one.
     expect(await executionSays(missionToken)).toBe('ok');
     expect(await executionSays(agent.token)).toBe('ok');
     expect((await rig.adminEntries('mission-restored')).map((e) => e.object.id).sort()).toEqual(
@@ -218,20 +220,13 @@ describe('deactivating a user: sessions end, member keys are revoked, missions f
     expect(await sessionOf(bobBrowser)).toBeNull();
     // …the member key stays revoked…
     expect(await memberTokenStatus()).not.toBe('active');
-    // …the local group and the account he owned do not come back by themselves.
+    // …the local group does not come back by itself.
     expect(await rig.root.store.groups.groupsOf(bob.id)).toEqual([]);
-    expect((await rig.root.store.accounts.getById(ownAccountId))?.status).toBe('unowned');
 
-    // Reactivated, he is the owner of his account again as far as authority goes
-    // (a mission on it would be grounded), but the account is ownerless: no owner
-    // act passes until the operator reassigns it.
+    // Reactivated, he counts as a user of his account again: it is no longer without user.
+    expect(await rig.root.store.accountUsers.withoutUser()).not.toContain(ownAccountId);
     const own = (await rig.root.store.accounts.getById(ownAccountId))!;
-    expect((await rig.root.missions.authority.authorityOf(bob, own)).basis).toBe('owner');
-    await expect(
-      rig.root.shares.service.share(await rig.actor(bob), ownAccountId, {
-        target: { kind: 'user', email: ADA.email },
-      }),
-    ).rejects.toMatchObject({ code: 'account-unowned' });
+    expect((await rig.root.missions.authority.authorityOf(bob, own)).basis).toBe('user');
 
     // A new sign-in is a new session.
     await nextMillisecond();
@@ -240,16 +235,12 @@ describe('deactivating a user: sessions end, member keys are revoked, missions f
     expect((await sessionOf(browser))?.kind).toBe('user');
   });
 
-  it('a deactivated owner’s account is the operator’s to reassign', async () => {
+  it('an account a deactivation left without user is the operator’s to give a user', async () => {
     await rig.root.users.service.deactivate(operator(), bob.id);
-    const reassigned = await rig.root.accounts.service.reassign(ops.id, ownAccountId, {
-      kind: 'user',
-      email: ADA.email,
-    });
-    expect(reassigned).toMatchObject({
-      status: 'active',
-      owner: { kind: 'user', id: rig.seeded.ada.id },
-    });
+    const given = await rig.root.accounts.service.giveUser(ops.id, ownAccountId, ADA.email);
+    expect(given).toMatchObject({ id: ownAccountId, status: 'active' });
+    expect(await rig.root.store.accountUsers.isUser(ownAccountId, rig.seeded.ada.id)).toBe(true);
+    expect(await rig.root.store.accountUsers.withoutUser()).not.toContain(ownAccountId);
   });
 
   it('refuses what makes no sense, and writes nothing then', async () => {
@@ -290,7 +281,7 @@ describe('deactivating a user: sessions end, member keys are revoked, missions f
     // The user is deactivated and everything else was closed.
     expect((await rig.root.store.users.getById(bob.id))?.status).toBe('removed');
     expect(await rig.root.store.groups.groupsOf(bob.id)).toEqual([]);
-    expect((await rig.root.store.accounts.getById(ownAccountId))?.status).toBe('unowned');
+    expect(await rig.root.store.accountUsers.withoutUser()).toContain(ownAccountId);
     expect(await rig.adminEntries('user-deactivated')).toMatchObject([
       { after: { status: 'removed', groups_left: ['reviewers'], member_tokens_revoked: 0 } },
     ]);

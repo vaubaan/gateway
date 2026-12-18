@@ -48,7 +48,7 @@ describe('store rows with a value outside a closed set', () => {
     accountId = (
       await store.accounts.create({
         service: 'github',
-        owner: { kind: 'user', id: userId },
+        firstUserId: userId,
         displayName: 'gh',
         credential: null,
       })
@@ -108,19 +108,6 @@ describe('store rows with a value outside a closed set', () => {
     const group = await store.groups.getOrCreate('platform', 'idp', 'idp');
     corrupt('groups', 'source', 'id', group.id);
     await expectLoudFailure(() => store.groups.getById(group.id), 'groups.source');
-  });
-
-  it('refuses an unknown shares.status', async () => {
-    const share = await store.shares.create({
-      accountId,
-      target: { kind: 'user', id: userId },
-      createdByUserId: userId,
-    });
-    corrupt('shares', 'status', 'id', share.id);
-    await expectLoudFailure(
-      () => store.shares.get({ accountId: share.accountId, shareId: share.id }),
-      'shares.status',
-    );
   });
 
   it('refuses an unknown missions.status', async () => {

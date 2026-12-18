@@ -60,7 +60,7 @@ describe('audit search: visibility, filters, paging', () => {
   async function bobsMission(name = 'Bob own'): Promise<MissionRecord> {
     const bobs = await seedAccount(rig.root.store, {
       service: 'github',
-      owner: { kind: 'user', id: rig.seeded.bob.id },
+      firstUserId: rig.seeded.bob.id,
       displayName: 'bob-org',
       resources: [],
     });
@@ -120,11 +120,11 @@ describe('audit search: visibility, filters, paging', () => {
     expect(await search(userViewer(rig.seeded.bob))).toEqual([]);
   });
 
-  it('the owner of an account sees the calls made through it by a mission they did not create', async () => {
+  it('a user of an account sees the calls made through it by a mission they did not create', async () => {
     // What a share will allow: Ada's mission calls through Bob's account.
     const bobs = await seedAccount(rig.root.store, {
       service: 'github',
-      owner: { kind: 'user', id: rig.seeded.bob.id },
+      firstUserId: rig.seeded.bob.id,
       displayName: 'bob-org',
       resources: [],
     });
@@ -141,19 +141,18 @@ describe('audit search: visibility, filters, paging', () => {
     expect(bob[0]?.resource_ref).toBe('bob/app');
   });
 
-  it('a member of the owning group sees the account, a non-member does not', async () => {
-    const group = await rig.root.store.groups.getOrCreate('platform', 'idp', 'idp');
-    await rig.root.store.groups.addMember(group.id, rig.seeded.bob.id);
+  it('a user of the account sees its calls, somebody who is not does not', async () => {
     const shared = await seedAccount(rig.root.store, {
       service: 'github',
-      owner: { kind: 'group', id: group.id },
+      firstUserId: rig.seeded.ada.id,
       displayName: 'platform-org',
       resources: [],
     });
     await seedCall(rig, mission, { accountId: shared.account.id });
 
-    expect(calls(await search(userViewer(rig.seeded.bob, false, [group.id])))).toHaveLength(1);
     expect(await search(userViewer(rig.seeded.bob))).toEqual([]);
+    await rig.root.store.accountUsers.add(shared.account.id, rig.seeded.bob.id);
+    expect(calls(await search(userViewer(rig.seeded.bob)))).toHaveLength(1);
   });
 
   // ── Members (spec §4.2 "Audit": the missions shared with me) ──────────────
@@ -254,7 +253,7 @@ describe('audit search: visibility, filters, paging', () => {
   it('administrative entries: an operator sees them all, a user only those on their missions and accounts', async () => {
     await configChange();
     await rig.root.accounts.service.updateResource(
-      { user: rig.seeded.ada, groups: [] },
+      { user: rig.seeded.ada },
       rig.seeded.github.account.id,
       rig.seeded.github.resources[0]!.id,
       { hidden: true },
@@ -283,24 +282,23 @@ describe('audit search: visibility, filters, paging', () => {
     expect(calls(await search(BOOTSTRAP))).toEqual([]);
   });
 
-  it('every dimension of the scope at once: created, member of, owned through a group — and nothing else', async () => {
-    // Bob created one mission, is a member of Ada's, and owns through a group an
-    // account a third mission of Ada's calls through. A fourth mission is nobody's of his.
+  it('every dimension of the scope at once: created, member of, user of the account — and nothing else', async () => {
+    // Bob created one mission, is a member of Ada's, and is a user of an account a third
+    // mission of Ada's calls through. A fourth mission is nobody's of his.
     const created = await bobsMission('Created by Bob');
     await rig.root.missions.team.addMember(rig.seeded.ada, mission.id, {
       email: rig.seeded.bob.email,
     });
-    const group = await rig.root.store.groups.getOrCreate('platform', 'idp', 'idp');
-    await rig.root.store.groups.addMember(group.id, rig.seeded.bob.id);
-    const groupOwned = await seedAccount(rig.root.store, {
+    const used = await seedAccount(rig.root.store, {
       service: 'github',
-      owner: { kind: 'group', id: group.id },
+      firstUserId: rig.seeded.ada.id,
       displayName: 'platform-org',
       resources: [],
     });
+    await rig.root.store.accountUsers.add(used.account.id, rig.seeded.bob.id);
     const through = await issueMission(rig, rig.seeded.ada, {
       ...githubDraft(rig),
-      name: 'Through the group account',
+      name: 'Through the account',
     });
     const unrelated = await issueMission(rig, rig.seeded.ada, {
       ...githubDraft(rig),
@@ -310,16 +308,16 @@ describe('audit search: visibility, filters, paging', () => {
     await seedCall(rig, mission, { tool: 'github__list_branches' });
     await seedCall(rig, through, {
       tool: 'github__get_commit',
-      accountId: groupOwned.account.id,
+      accountId: used.account.id,
     });
     await seedCall(rig, unrelated, { tool: 'github__list_tags' });
 
-    const bob = userViewer(rig.seeded.bob, false, [group.id]);
+    const bob = userViewer(rig.seeded.bob);
     const seen = calls(await search(bob));
     expect(seen.map((c) => c.mission.name).sort()).toEqual([
       'Created by Bob',
       'Ship the billing page',
-      'Through the group account',
+      'Through the account',
     ]);
     // The fingerprint follows the standing, entry by entry.
     const shown: Record<string, boolean> = Object.fromEntries(
@@ -328,10 +326,11 @@ describe('audit search: visibility, filters, paging', () => {
     expect(shown).toEqual({
       'Created by Bob': true, // creator
       'Ship the billing page': false, // member only
-      'Through the group account': true, // owner of the account, through the group
+      'Through the account': true, // user of the account
     });
     expect(JSON.stringify(await search(bob))).not.toContain('Unrelated');
-    // Without the group, the account's calls are gone; the two others stay.
+    // Once he is no user of it, the account's calls are gone; the two others stay.
+    await rig.root.store.accountUsers.remove(used.account.id, rig.seeded.bob.id);
     expect(
       calls(await search(userViewer(rig.seeded.bob)))
         .map((c) => c.mission.name)
@@ -367,7 +366,7 @@ describe('audit search: visibility, filters, paging', () => {
       expect(page).not.toContain(entry.arguments_hash);
     });
 
-    it('who also answers for a call is shown its fingerprint, like any creator or owner', async () => {
+    it('who also answers for a call is shown its fingerprint, like any creator or user of the account', async () => {
       // Being an operator takes nothing away: the standing is decided call by call.
       expect(standingOn(asOperator(), { creatorUserId: rig.operator.id }, null)).toBe(
         'responsible',
@@ -409,16 +408,6 @@ describe('audit search: visibility, filters, paging', () => {
     const account = rig.seeded.github.account;
     const group = await store.groups.createLocal('Platform');
     if (!group) throw new Error('expected a group');
-    const toUser = await store.shares.create({
-      accountId: account.id,
-      target: { kind: 'user', id: rig.seeded.bob.id },
-      createdByUserId: rig.seeded.ada.id,
-    });
-    const toGroup = await store.shares.create({
-      accountId: account.id,
-      target: { kind: 'group', id: group.id },
-      createdByUserId: rig.seeded.ada.id,
-    });
     for (let i = 0; i < 2; i++) await seedCall(rig, mission, { risks: [PR] });
     const claim = await seedCall(rig, mission, { risks: [PR] });
     const approval = await seedCall(rig, mission, {
@@ -433,8 +422,9 @@ describe('audit search: visibility, filters, paging', () => {
     const objects: readonly (readonly [AdminAct, AdminObjectType, string])[] = [
       ['mission-rotated', 'mission', mission.id],
       ['resource-edited', 'account', account.id],
-      ['share-created', 'share', toUser.id],
-      ['share-revoked', 'share', toGroup.id],
+      ['account-user-added', 'account', account.id],
+      // History before account users (migration 0070): the share is gone, its entry stays.
+      ['share-revoked', 'share', 'share-of-the-old-model'],
       ['group-created', 'group', group.id],
       // History: the clients and delegations of the retired management door are gone
       // with their tables (migration 0035); their entries keep the id, with no label.
@@ -463,7 +453,7 @@ describe('audit search: visibility, filters, paging', () => {
         act,
         object: { type, id },
         before: null,
-        // A share entry names its account, as the share service writes it.
+        // A history share entry names its account, as the share service wrote it.
         after: type === 'share' ? { account_id: account.id } : null,
         delegated_client_id: null,
       });
@@ -478,8 +468,8 @@ describe('audit search: visibility, filters, paging', () => {
     expect(labels).toEqual([
       ['mission', 'Ship the billing page'],
       ['account', account.displayName],
-      ['share', `${account.displayName} → bob@example.com`],
-      ['share', `${account.displayName} → Platform`],
+      ['account', account.displayName],
+      ['share', null],
       ['group', 'Platform'],
       ['oauth-client', null],
       ['delegation', null],

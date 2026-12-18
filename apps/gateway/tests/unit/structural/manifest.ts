@@ -139,8 +139,9 @@ export const INVARIANTS: readonly Invariant[] = [
   {
     id: 'enumerations-persisted',
     statement:
-      'Every accepted-risk list is one row per explicit RiskId of the loaded catalog: never a wildcard, never a preset reference. A share persists no risk: it gives the whole account.',
-    source: 'spec §3.1 "Enumeration", §10; pivot ADR D3; ADR a-share-gives-the-whole-connection',
+      'Every accepted-risk list is one row per explicit RiskId of the loaded catalog: never a wildcard, never a preset reference. An account’s users carry no risk: each holds the whole account.',
+    source:
+      'spec §3.1 "Enumeration", §10; pivot ADR D3; ADR an-account-has-users-all-equals-and-without-user-is-derived',
     specBullet: 'every persisted `accepted_risks` is an enumerated',
     proofs: [
       {
@@ -148,7 +149,7 @@ export const INVARIANTS: readonly Invariant[] = [
         tests: [
           'mission_policy: one row per risk, and the column refuses "" and any wildcard',
           'mission_policy refuses the risk id %j at the database, behind every repository',
-          'a share persists no risk at all: it gives the whole account',
+          'an account user persists no risk at all: each holds the whole account',
           'no table has a column that could hold a preset',
         ],
       },
@@ -318,14 +319,14 @@ export const INVARIANTS: readonly Invariant[] = [
   {
     id: 'authority-never-snapshotted',
     statement:
-      'A user’s authority is recomputed from the store at every question — issuance, the owner check, the execution door, the admin rule — and `orphaned` is derived from it at every read, never stored.',
-    source: 'spec §2.3, §10; ADR orphaned-missions-and-ownerless-connections',
+      'A user’s authority is recomputed from the store at every question — issuance, the user check, the execution door, the admin rule — and `orphaned` is derived from it at every read, never stored.',
+    source: 'spec §2.3, §10; ADR orphaned-missions-are-derived-and-lost-per-account',
     specBullet: 'authority on an account is recomputed',
     proofs: [
       {
         file: `${STRUCTURAL}/authority-not-snapshotted.test.ts`,
         tests: [
-          'issuance follows the membership on the very next question',
+          'issuance follows the account users on the very next question',
           'the web session of the last sign-in does not keep an authority alive',
           'the execution door re-reads the creator’s authority on every request',
           'no production source writes the status',
@@ -337,7 +338,7 @@ export const INVARIANTS: readonly Invariant[] = [
         tests: ['`missions.status` cannot hold `orphaned`: the state is derived, never stored'],
       },
       {
-        file: `${INTEGRATION}/store/ownership-and-orphans.test.ts`,
+        file: `${INTEGRATION}/store/account-users-and-orphans.test.ts`,
         tests: ['missions: `orphaned` is never stored (migration 0007)'],
       },
       {
@@ -1101,13 +1102,13 @@ export const INVARIANTS: readonly Invariant[] = [
   {
     id: 'lookups-keyed-by-parent',
     statement:
-      'A mission token, a share and the arguments a request holds are read and changed only with their parent (mission, account, mission): no repository method takes their id alone.',
+      'A mission token, an account user and the arguments a request holds are read and changed only with their parent (mission, account, mission): no repository method takes their id alone.',
     source: 'Security audit 2026-10-31, L8; handbook store',
     proofs: [
       {
         file: `${STRUCTURAL}/keyed-lookups.test.ts`,
         tests: [
-          'a token, a share and held arguments take a key with their parent, never an id alone',
+          'a token, an account user and held arguments take a key with their parent, never an id alone',
           'the repositories name the parent in every statement that reads or changes one by its id',
         ],
       },

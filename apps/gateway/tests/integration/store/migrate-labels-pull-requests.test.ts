@@ -50,12 +50,12 @@ function writeOldStore(path: string): void {
     let minute = 0;
     const stamp = () => `2026-12-01T08:${String((minute += 1)).padStart(2, '0')}:00.000Z`;
     run(
-      `INSERT INTO accounts (id, service, owner_kind, owner_user_id, display_name, status,
-         created_at, updated_at)
-       VALUES ('gh', 'github', 'user', 'ada', 'vaubaan-gateway', 'active', ?, ?)`,
+      `INSERT INTO accounts (id, service, display_name, status, created_at, updated_at)
+       VALUES ('gh', 'github', 'vaubaan-gateway', 'active', ?, ?)`,
       stamp(),
       AT,
     );
+    run("INSERT INTO account_users (account_id, user_id, added_at) VALUES ('gh', 'ada', ?)", AT);
     // Discovery marks the default branch (GitHub's `DEFAULT_BRANCH_MARK`).
     for (const name of ['main', 'release/1', 'feat/x', 'feat/y', 'docs/a', 'wip/z']) {
       run(

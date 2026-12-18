@@ -67,8 +67,7 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
     a preset reference;
   - every risk catalog groups each of its risks but the fallback in exactly one macro-action, and no
     risk catalog ships presets;
-  - a user's authority on an account is recomputed from their current group membership, never from
-    a snapshot;
+  - a user's authority on an account is recomputed from its current users, never from a snapshot;
   - the git remote admits with the execution door's own admission.
 - **Structural, in the target**: each joins the list above, with its invariant, in the change that
   makes it true, and takes the place of the as-built bullet it replaces; until then the list above
@@ -78,5 +77,5 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
   - every plugin declares one root, one parent per other type, each action on exactly one type;
     its test kit replays its use cases on its demo data;
   - access to a mission is derived from the users of its accounts, never stored (replaces the
-    group membership bullet).
+    account users bullet).
 - **Out of scope**: integration tests against real services.

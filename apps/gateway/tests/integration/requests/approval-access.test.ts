@@ -1,8 +1,8 @@
 /**
  * Who reads the arguments of an approval request (spec §3.5 "the arguments in clear",
  * §3.6 "a request reaches only the validators of the account it touches", §6): the
- * validators of its account — every owner by default, here Ada and Carol through the
- * group that owns it — and nobody else: not an operator, not another user, not an owner
+ * validators of its account — every user by default, here Ada and Carol — and nobody
+ * else: not an operator, not another person, not a user
  * the others narrowed out (who reads who answered, and nothing more), not the bootstrap
  * operator, not the executor holding the mission token. Over the real composition root
  * and its HTTP handlers.
@@ -41,20 +41,19 @@ describe('the arguments of an approval request are for the validators of its acc
   beforeEach(async () => {
     rig = await openAuditRig();
     const { root, seeded } = rig;
-    // An account owned by a group: Ada and Carol both own it.
+    // An account Ada and Carol are both users of.
     carol = await root.store.users.upsertFromIdp({
       issuer: 'http://idp.test',
       subject: 'idp|carol',
       email: 'carol@example.com',
     });
-    const team = await root.store.groups.getOrCreate('platform', 'local', null);
-    await root.store.groups.setMembers(team.id, [seeded.ada.id, carol.id]);
     const account = await seedAccount(root.store, {
       service: 'github',
-      owner: { kind: 'group', id: team.id },
+      firstUserId: seeded.ada.id,
       displayName: 'team-org',
       resources: [{ ref: 'team/app', displayName: 'team/app' }],
     });
+    await root.store.accountUsers.add(account.account.id, carol.id);
     accountRecord = account.account;
     const issued = await root.missions.service.issue(seeded.ada, {
       name: MISSION_NAME,
@@ -159,7 +158,7 @@ describe('the arguments of an approval request are for the validators of its acc
     expect(opened.headers.get('location')).toBe(`/waiting/${requestId}`);
   });
 
-  it('a co-owner through the owner group reads it and answers it: the request is not the creator’s', async () => {
+  it('another user of the account reads it and answers it: the request is not the creator’s', async () => {
     const view = await rig.root.requests.service.view(carol, requestId);
     if (view.outcome !== 'ok' || view.view.kind !== 'approval') throw new Error('expected a view');
     expect(view.view.call.arguments).toEqual(ARGS);
@@ -176,12 +175,12 @@ describe('the arguments of an approval request are for the validators of its acc
     expect(await rig.root.requests.service.inbox(rig.seeded.ada)).toEqual([]);
   });
 
-  it('an owner narrowed out of the validators reads one sentence, then who answered, and decides nothing', async () => {
+  it('a user narrowed out of the validators reads one sentence, then who answered, and decides nothing', async () => {
     const named = await rig.root.authority.validators.setValidators(rig.seeded.ada, accountRecord, [
       carol.id,
     ]);
     expect(named.ok).toBe(true);
-    // Ada created the mission and still owns the account: neither makes her a validator.
+    // Ada created the mission and is still a user of the account: neither makes her a validator.
     expect(await rig.root.requests.service.view(rig.seeded.ada, requestId)).toEqual({
       outcome: 'forbidden',
       answered_by: null,

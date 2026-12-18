@@ -18,9 +18,7 @@ describe('PUT /api/accounts/<id>/validators and the account page form', () => {
   beforeEach(async () => {
     rig = await authorityRig();
     const ada = await rig.actor(rig.ada);
-    await rig.root.shares.service.share(ada, rig.account.id, {
-      target: { kind: 'user', email: 'bob@example.com' },
-    });
+    await rig.root.accounts.service.addUser(ada, rig.account.id, 'bob@example.com');
   });
   afterEach(async () => {
     await rig.close();
@@ -64,7 +62,7 @@ describe('PUT /api/accounts/<id>/validators and the account page form', () => {
     expect(await response.json()).toEqual({ validators: [rig.bob.id] });
     expect(await named()).toEqual([rig.bob.id]);
 
-    const again = await put(rig.bob, { all_owners: true });
+    const again = await put(rig.bob, { all_users: true });
     expect(await again.json()).toEqual({ validators: null });
     expect(await named()).toEqual([]);
     expect((await rig.adminEntries('account-validators-set')).map((e) => e.user_id)).toEqual([
@@ -78,8 +76,8 @@ describe('PUT /api/accounts/<id>/validators and the account page form', () => {
     for (const body of [
       { user_ids: [dan.id] },
       { user_ids: [] },
-      { user_ids: [rig.ada.id], all_owners: true },
-      { all_owners: false },
+      { user_ids: [rig.ada.id], all_users: true },
+      { all_users: false },
       ['not', 'an', 'object'],
     ]) {
       const response = await put(rig.ada, body);
@@ -99,7 +97,7 @@ describe('PUT /api/accounts/<id>/validators and the account page form', () => {
       new Request(url(), {
         method: 'PUT',
         headers: await sessionHeaders(rig.root, rig.ada, { 'content-type': 'application/json' }),
-        body: JSON.stringify({ all_owners: true }),
+        body: JSON.stringify({ all_users: true }),
       }),
       'no-such-account',
     );

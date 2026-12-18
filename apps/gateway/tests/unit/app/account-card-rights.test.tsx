@@ -1,7 +1,7 @@
 /**
  * A label's row on an account card (spec §4.2): nothing in it is editable but the pick; its
  * rights are counted in badges, and "Details" unfolds them below the row, read-only, grouped
- * per macro-action and folded, with a link to the account's page where its owners change
+ * per macro-action and folded, with a link to the account's page where its users change
  * them. Rendered to static markup, no browser.
  */
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -39,7 +39,7 @@ describe('a label’s row', () => {
       renderToStaticMarkup(<AccountCard account={account} labels={[empty]} icon={null} />),
       empty.name,
     );
-    expect(row).toContain('grants nothing yet: its owners set what it allows');
+    expect(row).toContain('grants nothing yet: its users set what it allows');
     expect(row).not.toContain('label-badges');
   });
 
@@ -50,7 +50,7 @@ describe('a label’s row', () => {
       empty.name,
     );
     expect(text(row)).toContain('nothing to allow here');
-    expect(row).not.toContain('its owners set what it allows');
+    expect(row).not.toContain('its users set what it allows');
   });
 
   it('hides "Details" on a label with nothing to allow, and keeps it on the others', () => {
@@ -68,7 +68,7 @@ describe('a label’s row', () => {
       <AccountCard account={account} labels={[empty]} icon={null} ticked={[]} />,
     );
     expect(html).toContain(
-      'Nothing on this account can be allowed until its owners sort its resources into labels.',
+      'Nothing on this account can be allowed until its users sort its resources into labels.',
     );
     expect(
       renderToStaticMarkup(<AccountCard account={account} labels={[empty, prod]} icon={null} />),

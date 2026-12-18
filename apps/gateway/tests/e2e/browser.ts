@@ -243,23 +243,23 @@ export async function issueDeveloperMission(
 }
 
 /**
- * A GitHub account owned by the share spec's owner (a token of the mocked GitHub,
- * so calls go through), with the owner, the beneficiary and the operator known
+ * A GitHub account whose one user is the users spec's Ines (a token of the mocked GitHub,
+ * so calls go through), with Ines, the people she adds and the operator known
  * to the instance as if each had signed in once.
  */
-export async function seedShareScenario(
+export async function seedUsersScenario(
   request: APIRequestContext,
   accountName: string,
 ): Promise<{ account_id: string }> {
-  const response = await request.post(controlUrl('/share-scenario'), {
+  const response = await request.post(controlUrl('/users-scenario'), {
     data: { name: accountName },
   });
-  if (!response.ok()) throw new Error(`share-scenario answered ${response.status()}`);
+  if (!response.ok()) throw new Error(`users-scenario answered ${response.status()}`);
   return (await response.json()) as { account_id: string };
 }
 
 /**
- * The validators spec's cast: Emmy's GitHub account shared with Rosalind, a mission of
+ * The validators spec's cast: Emmy's GitHub account, Rosalind added as a user, a mission of
  * Emmy's on it at the developer trust levels, and its token.
  */
 export async function seedValidatorsScenario(
@@ -357,7 +357,7 @@ export async function seedLongData(request: APIRequestContext): Promise<LongData
 export type MacroLevels = Readonly<Record<string, 'careful' | 'trusting' | 'autonomous'>>;
 
 /**
- * What an account's owner sets on its labels, until the account screen edits rights and offers
+ * What an account's users set on its labels, until the account screen edits rights and offers
  * presets (Lot 6): each label's rules (`when`, first match wins) and its rights as the plugin's
  * macro-actions give them at `levels`; `account` gives the built-in label "account" its rights.
  */
@@ -369,7 +369,7 @@ export async function setAccountLabels(
       Record<string, { readonly when: readonly string[]; readonly levels: MacroLevels }>
     >;
     readonly account?: MacroLevels;
-    /** A quota the owner sets by hand on a right, on every label above and on "account". */
+    /** A quota a user sets by hand on a right, on every label above and on "account". */
     readonly quotas?: Readonly<Record<string, number>>;
   },
 ): Promise<void> {
@@ -394,7 +394,7 @@ export async function seedOwnGithub(request: APIRequestContext, name: string): P
 /**
  * A GitHub account of Ada's of its own (the mocked GitHub's token), sorted into the label
  * `small` like her main one, and a small mission on it named `name`; its token. For a spec
- * whose owner then changes that account's labels.
+ * whose user then changes that account's labels.
  */
 export async function seedPermissionScenario(
   request: APIRequestContext,

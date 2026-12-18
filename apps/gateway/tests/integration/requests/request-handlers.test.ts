@@ -171,22 +171,16 @@ describe('requests: exhaust and claim over HTTP', () => {
     expect(await unknown.text()).toBe(await theirs.text());
   });
 
-  it('a co-owner of the account answers it; an owner narrowed out of the validators reads one sentence', async () => {
+  it('another user of the account answers it; a user narrowed out of the validators reads one sentence', async () => {
     const claim = await exhaust();
-    const group = await root.store.groups.getOrCreate('platform', 'idp', 'idp');
-    await root.store.groups.addMember(group.id, seeded.ada.id);
-    await root.store.groups.addMember(group.id, seeded.bob.id);
-    await root.store.accounts.transferOwner(seeded.github.account.id, {
-      kind: 'group',
-      id: group.id,
-    });
+    await root.store.accountUsers.add(seeded.github.account.id, seeded.bob.id);
     const account = await root.store.accounts.getById(seeded.github.account.id);
     if (!account) throw new Error('account gone');
     expect(
       (await root.authority.validators.setValidators(seeded.ada, account, [seeded.bob.id])).ok,
     ).toBe(true);
 
-    // Ada created the mission and owns the account: the others named Bob alone.
+    // Ada created the mission and is a user of the account: the users named Bob alone.
     const ada = await sessionHeaders(root, seeded.ada);
     expect((await root.requests.handlers.open(get(claim.url, ada), claim.id)).status).toBe(403);
     const refused = await root.requests.handlers.decide(

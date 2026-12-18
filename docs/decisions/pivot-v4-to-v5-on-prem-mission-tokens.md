@@ -19,10 +19,11 @@ services.
 
 One instance is one company: a Docker image (one Node process, SQLite on a volume, secrets sealed
 under an instance master key), people signing in through the company's IdP, connections owned by
-users and shared as explicit risk lists. Agents act with mission tokens: a named goal whose
+users and shared as explicit risk lists (now: accounts with equal users, each holding the whole
+account). Agents act with mission tokens: a named goal whose
 accepted risks each carry a budget (quota per period, rate limit) and a gate (`auto` or
 `approval`), with anything beyond answered by the creator alone. Apache-2.0, in English.
-Amended by [a-share-gives-the-whole-connection](a-share-gives-the-whole-connection.md) (2026-12-07): a share now carries no risk list.
+Amended by [an-account-has-users-all-equals-and-without-user-is-derived](an-account-has-users-all-equals-and-without-user-is-derived.md) (2026-12-17): an account has users, all equals; no share.
 
 ## Consequences
 

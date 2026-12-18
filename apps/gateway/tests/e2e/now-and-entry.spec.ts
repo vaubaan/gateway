@@ -13,7 +13,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { routeToInstance, signInAs } from './browser';
 import { PUBLIC_URL } from './instance';
 
-/** Somebody no other spec signs in as: they own nothing and created nothing. */
+/** Somebody no other spec signs in as: they use no account and created nothing. */
 const NEWCOMER = { sub: 'idp|nora', email: 'nora@example.com', name: 'Nora Lindqvist' } as const;
 
 /** Keeps a screenshot of a step when `E2E_V5_SCREENSHOT_DIR` names a folder (design review). */

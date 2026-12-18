@@ -1,14 +1,14 @@
 /**
  * Structural test (spec §10): "a user's authority on an account is
- * recomputed from their current group membership, never from a snapshot."
+ * recomputed from the account's current users, never from a snapshot."
  *
  * Two halves. Statically, the authority module keeps nothing between two
  * questions: its classes hold their dependencies and no other state, and
  * they reach neither a cache nor the web session (whose `login.groups` is
  * the claim list of the last sign-in, kept for display). Behaviourally, one
- * long-lived instance is asked the same question around membership changes
- * made straight in the store, at the three places an authority is used:
- * issuance, the Share dialog's owner check, and the execution door.
+ * long-lived instance is asked the same question around changes of the
+ * account's users made straight in the store, at the three places an authority
+ * is used: issuance, the account's user check, and the execution door.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -73,29 +73,23 @@ describe('authority is recomputed, never snapshotted', () => {
     });
   });
 
-  describe('one long-lived instance, membership changed in the store between two questions', () => {
+  describe('one long-lived instance, the account users changed in the store between two questions', () => {
     let rig: AuthorityRig;
-    let teamId: string;
 
     beforeEach(async () => {
       rig = await authorityRig();
-      const team = await rig.root.store.groups.getOrCreate('team', 'idp', 'idp');
-      teamId = team.id;
-      await rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
-        target: { kind: 'group', groupId: teamId },
-      });
     });
     afterEach(async () => {
       await rig.close();
     });
 
-    const join_ = () => rig.root.store.groups.addMember(teamId, rig.bob.id);
-    const leave = () => rig.root.store.groups.removeMember(teamId, rig.bob.id);
+    const join_ = () => rig.root.store.accountUsers.add(rig.account.id, rig.bob.id);
+    const leave = () => rig.root.store.accountUsers.remove(rig.account.id, rig.bob.id);
     // The accounts the issuance offers Bob: held, its labels all his to pick.
     const held = async () =>
       (await rig.root.missions.service.issuanceContext(rig.bob)).map((c) => c.id);
 
-    it('issuance follows the membership on the very next question', async () => {
+    it('issuance follows the account users on the very next question', async () => {
       expect(await held()).toEqual([]);
       await join_();
       expect(await held()).toEqual([rig.account.id]);
@@ -108,37 +102,33 @@ describe('authority is recomputed, never snapshotted', () => {
 
     it('the web session of the last sign-in does not keep an authority alive', async () => {
       await join_();
-      // The session remembers the claims of the sign-in: the group is still listed there.
       const session = await rig.root.auth.sessions.create({
         kind: 'user',
         userId: rig.bob.id,
-        login: { email: rig.bob.email, groups: ['team'] },
+        login: { email: rig.bob.email, groups: [] },
       });
       const headers = new Headers({ cookie: session.setCookie.split(';')[0] ?? '' });
-      const groupsNow = async () => {
-        const principal = await rig.root.auth.authenticator.authenticate(headers);
-        return principal?.kind === 'user' ? principal.groups.map((g) => g.name) : null;
-      };
-      expect(await groupsNow()).toEqual(['team']);
+      const signedIn = async () =>
+        (await rig.root.auth.authenticator.authenticate(headers))?.kind === 'user';
+      expect(await signedIn()).toBe(true);
+      expect(await held()).toEqual([rig.account.id]);
       await leave();
-      expect(await groupsNow()).toEqual([]);
+      // The session still stands; the account is no longer his.
+      expect(await signedIn()).toBe(true);
       expect(await held()).toEqual([]);
     });
 
-    it('ownership through a group follows the membership too', async () => {
-      const owners = await rig.root.store.groups.getOrCreate('owners', 'local', null);
-      await rig.root.store.groups.addMember(owners.id, rig.ada.id);
-      await rig.root.accounts.service.transfer(await rig.actor(rig.ada), rig.account.id, owners.id);
-      const canShare = async () =>
-        rig.root.shares.service
-          .contextFor(await rig.actor(rig.bob), rig.account.id)
+    it('managing the account follows its users too', async () => {
+      const canManage = async () =>
+        rig.root.accounts.service
+          .requireUser(await rig.actor(rig.bob), rig.account.id)
           .then(() => true)
           .catch(() => false);
-      expect(await canShare()).toBe(false);
-      await rig.root.store.groups.addMember(owners.id, rig.bob.id);
-      expect(await canShare()).toBe(true);
-      await rig.root.store.groups.removeMember(owners.id, rig.bob.id);
-      expect(await canShare()).toBe(false);
+      expect(await canManage()).toBe(false);
+      await join_();
+      expect(await canManage()).toBe(true);
+      await leave();
+      expect(await canManage()).toBe(false);
     });
 
     it('the execution door re-reads the creator’s authority on every request', async () => {
@@ -153,7 +143,7 @@ describe('authority is recomputed, never snapshotted', () => {
       });
     });
 
-    it('`orphaned` itself is no snapshot: the verdict follows the membership in both directions and is written nowhere', async () => {
+    it('`orphaned` itself is no snapshot: the verdict follows the account users in both directions and is written nowhere', async () => {
       await join_();
       const mission = await rig.issueFor(rig.bob, [READ]);
       expect((await rig.read(mission)).result).toBeDefined();

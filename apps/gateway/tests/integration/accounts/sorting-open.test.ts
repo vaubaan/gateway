@@ -9,9 +9,9 @@
  *     labels' rights kept; audited as `account-sorting-changed`, the label and level named;
  *   - a label that already has rights is refused (`label-already-open`), nothing written: an
  *     owner's lines are never overwritten;
- *   - the write is the save's, on the revision read with the sorting: another owner's save
+ *   - the write is the save's, on the revision read with the sorting: another user's save
  *     landing before it is refused "preview again", their lines kept;
- *   - "an owner" is `AccountValidators.isOwner`: a co-owner through a share opens; a stranger
+ *   - "a user" is `AccountValidators.isUser`: a user added later opens; a stranger
  *     reads "not found", nothing written;
  *   - the integration path of `prefillOfTrustLevels` (risk model §4.6): the lines stored are
  *     exactly those the mission form's prefill writes at that trust level, and a mission
@@ -227,9 +227,11 @@ describe('one label of an account opened at a trust level', () => {
     expect((await open({ label: '*root', level: 'careful' }, rig.bob)).status).toBe(404);
     expect(sortingNow()).toEqual(before);
 
-    await rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
-      target: { kind: 'user', email: 'bob@example.com' },
-    });
+    await rig.root.accounts.service.addUser(
+      await rig.actor(rig.ada),
+      rig.account.id,
+      'bob@example.com',
+    );
     expect((await open({ label: '*root', level: 'careful' }, rig.bob)).status).toBe(200);
     expect((await rig.adminEntries('account-sorting-changed'))[0]?.user_id).toBe(rig.bob.id);
   });

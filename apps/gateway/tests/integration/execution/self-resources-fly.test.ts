@@ -44,7 +44,7 @@ async function openRig(apps: readonly string[]): Promise<Rig> {
   });
   const account = await instance.root.store.accounts.create({
     service: 'fly',
-    owner: { kind: 'user', id: instance.ada.id },
+    firstUserId: instance.ada.id,
     displayName: 'Fly acme',
     credential: serializeSecret({
       kind: 'api-key',

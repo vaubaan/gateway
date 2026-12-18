@@ -41,6 +41,19 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   (`extend-quota`) is gone from the request page and from `POST /api/requests/<id>/decide`;
   "Reset the counter" gives back what the mission used on that permission in the period.
   Answers given before stay in the request's history and the audit.
+- **An account has users, all equals; owners, shares and transfer are gone.** Every user of an
+  account reconnects, disconnects, renames and sorts it, names its validators, adds a user by
+  email from its page (Users), removes one or leaves; the last active user cannot leave or be
+  removed. Groups give nothing on an account any more: they name administrators and teams.
+  Migration 0070 makes each account's owner, the members of its owner group and whoever an
+  active share reached (directly or through a group) its users, unfolds the groups named as
+  validators into their members, and drops `shares` and the status `unowned`; its dry run
+  (`migration-dry-run.mjs`) counts the pairs before and after and stops when they differ. A
+  deactivated user stays listed but counts as none; an account with no active user left is
+  "without user": its calls are refused `account-unavailable` (status `without-user`, `users`
+  instead of `owner`) and an administrator gives it a user from the admin page. A mission whose
+  creator is no longer a user reads "No access". ADR
+  an-account-has-users-all-equals-and-without-user-is-derived; the ADR on shares is removed.
 - **A label holds one resource type.** On an account with two (Brevo's domains and lists,
   Resend's domains and segments, a GitHub organisation's secrets and variables, Outlook's
   mailboxes and calendars), a label is saved only with its type, and a rule catches only

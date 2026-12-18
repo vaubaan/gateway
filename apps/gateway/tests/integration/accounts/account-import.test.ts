@@ -202,7 +202,7 @@ describe('an agent connects an account by its key', () => {
     expect(answer.account).toMatchObject({
       service: DEPOT,
       display_name: 'Depot from the agent',
-      owner_user_id: rig.ada.id,
+      users: [rig.ada.id],
     });
     const actor = { user: rig.ada, groups: [] };
     expect(await rig.root.accounts.service.get(actor, answer.account.id)).toBeTruthy();

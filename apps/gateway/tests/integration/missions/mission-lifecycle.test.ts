@@ -187,7 +187,7 @@ describe('missions: issue, rotate, revoke', () => {
     expect(detail?.kit?.agent_instructions).toContain('acme/new');
     expect(detail?.kit?.agent_instructions).not.toContain('`acme/web`');
 
-    // The owner's page of the account says it; a copy picks the same label.
+    // A user's page of the account says it; a copy picks the same label.
     const onAccount = await missions.onAccount(seeded.ada, accountId);
     expect(onAccount.find((m) => m.id === mission.id)?.labels).toEqual(['work']);
     const copy = await missions.duplicate(seeded.ada, mission.id);
@@ -229,7 +229,7 @@ describe('missions: issue, rotate, revoke', () => {
       ['acme/web', false, true],
     ]);
 
-    // Hiding is the owner's listing preference: the label still reaches acme/infra.
+    // Hiding is a user's listing preference: the label still reaches acme/infra.
     const { mission } = await issued();
     const detail = await missions.get(seeded.ada, mission.id);
     expect(detail?.accounts[0]?.resources.map((r) => r.ref).sort()).toEqual([
@@ -325,15 +325,10 @@ describe('missions: issue, rotate, revoke', () => {
     expect(await missions.issuanceContext(seeded.bob)).toEqual([]);
   });
 
-  it('lets a member of the owner group issue, and stops when they leave it', async () => {
-    const group = await root.store.groups.getOrCreate('github-admins', 'local', null);
-    await root.store.groups.addMember(group.id, seeded.bob.id);
-    await root.store.accounts.transferOwner(seeded.github.account.id, {
-      kind: 'group',
-      id: group.id,
-    });
+  it('lets a user added to the account issue, and stops once removed from it', async () => {
+    await root.store.accountUsers.add(seeded.github.account.id, seeded.bob.id);
     expect((await missions.issue(seeded.bob, githubDraft())).ok).toBe(true);
-    await root.store.groups.removeMember(group.id, seeded.bob.id);
+    await root.store.accountUsers.remove(seeded.github.account.id, seeded.bob.id);
     expect((await missions.issue(seeded.bob, githubDraft())).ok).toBe(false);
   });
 
@@ -408,10 +403,9 @@ describe('missions: issue, rotate, revoke', () => {
       ok: false,
       reason: 'not-found',
     });
-    await root.store.accounts.transferOwner(seeded.github.account.id, {
-      kind: 'user',
-      id: seeded.bob.id,
-    });
+    // Bob becomes the account's only user: Ada no longer holds it.
+    await root.store.accountUsers.add(seeded.github.account.id, seeded.bob.id);
+    await root.store.accountUsers.remove(seeded.github.account.id, seeded.ada.id);
     const refused = await missions.duplicate(seeded.ada, source.mission.id);
     if (refused.ok || refused.reason !== 'refused') throw new Error('expected a refusal');
     expect(refused.preview.issues.map((i) => i.code)).toEqual(['account-unknown']);
@@ -597,10 +591,9 @@ describe('missions: issuance context', () => {
 
   it('an item with no service label can be held: only a service label qualifies a risk, and Supabase names none', async () => {
     const { service } = root.missions;
-    const owner = { kind: 'user', id: seeded.bob.id } as const;
     const { account } = await seedAccount(root.store, {
       service: 'supabase',
-      owner,
+      firstUserId: seeded.bob.id,
       displayName: 'supabase (bob)',
       resources: [{ ref: 'unlabelled' }, { ref: 'stg' }],
     });

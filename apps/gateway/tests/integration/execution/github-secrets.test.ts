@@ -77,7 +77,7 @@ async function openRig(trustLevels: Readonly<Record<string, string>>): Promise<R
     deps: { serviceFetch: upstream, logWrite: (_level, text) => logs.push(text) },
   });
   const github = await createGithubAccount(instance.root.store, {
-    owner: { kind: 'user', id: instance.ada.id },
+    firstUserId: instance.ada.id,
     displayName: 'acme-org',
     token: PAT,
     repository: 'acme/app',

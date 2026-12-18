@@ -3,7 +3,7 @@ title: Discover resources and execute calls
 description: discoverResources lists what an account reaches; execute performs an allowed call through the SDK's transport, throws the service's failures typed and declines with ExecutorRefusal; written in src/execute.ts.
 ---
 
-Discovery lists the resources an account reaches, once when the account is connected and whenever its owner refreshes it; execution performs one call the gateway already allowed and counted, with the credential it hands over for that call.
+Discovery lists the resources an account reaches, once when the account is connected and whenever one of its users refreshes it; execution performs one call the gateway already allowed and counted, with the credential it hands over for that call.
 
 ## Discover resources
 
@@ -13,7 +13,7 @@ return workspaces.map((w) => ({ service: SERVICE_ID, ref: w.id, displayName: w.n
 
 - `ref` is the identifier your tools take as their resource argument and your classifier compares with: the service's stable id, never a name that can change.
 - `metadata` (optional, strings) carries non-secret facts the classifier needs later, such as an account id or a zone name.
-- Do not set `env` unless the service itself tells production from test (Stripe's live and test modes): the environment is the owner's label.
+- Do not set `env` unless the service itself tells production from test (Stripe's live and test modes): the environment is a label the account's users set.
 - **The service's answer is untrusted.** Read it through a type guard, never a cast: the third argument of `httpJson`, or `readShape(value, guard, what)` for a value you hold already. A payload the guard refuses is the service's failure (`UpstreamProtocolError`), never a `TypeError` deep in your code. Pass every id it carries through the grammar of its kind before it becomes a `ref`.
 - Follow the service's pagination up to a ceiling, a named constant of the plugin ("at most 500 zones").
 

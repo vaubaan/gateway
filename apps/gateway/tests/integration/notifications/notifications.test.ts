@@ -174,11 +174,13 @@ describe('notifications', () => {
     }
     const requestsSent = () =>
       web.sent.map((s) => ({ kind: s.json.kind, request: s.json.request }));
-    /** Bob co-owns the account through a share: a validator too, who answers here. */
-    async function shareToBob(): Promise<void> {
-      await root.shares.service.share({ user: seeded.ada, groups: [] }, seeded.github.account.id, {
-        target: { kind: 'user', email: seeded.bob.email },
-      });
+    /** Bob is added as a user of the account: a validator too, who answers here. */
+    async function addBob(): Promise<void> {
+      await root.accounts.service.addUser(
+        { user: seeded.ada },
+        seeded.github.account.id,
+        seeded.bob.email,
+      );
     }
     async function openRequest(pull: number): Promise<string> {
       const result = await refusedMerge({ owner: 'acme', repo: 'app', pull_number: pull });
@@ -187,10 +189,10 @@ describe('notifications', () => {
       return result.request_id;
     }
 
-    it('tells the generic address of its opening, then of a co-owner’s grant, by id; the phone only of the opening', async () => {
+    it('tells the generic address of its opening, then of another user’s grant, by id; the phone only of the opening', async () => {
       await addGeneric();
       await addDevice(seeded.ada);
-      await shareToBob();
+      await addBob();
       const id = await openRequest(1);
       expect(
         await root.requests.service.decide(seeded.bob, id, { resolution: 'grant' }),
@@ -216,7 +218,7 @@ describe('notifications', () => {
 
     it('tells it of a refusal, and of an expiry', async () => {
       await addGeneric();
-      await shareToBob();
+      await addBob();
       const refused = await openRequest(2);
       await root.requests.service.decide(seeded.bob, refused, { resolution: 'refuse' });
       const lapsed = await openRequest(3);
@@ -254,10 +256,12 @@ describe('notifications', () => {
   });
 
   it('tells the creator whose mission another person orphaned, not the one who did it', async () => {
-    // Bob creates a mission on Ada's account through a share; Ada's own mission is on it too.
-    await root.shares.service.share({ user: seeded.ada, groups: [] }, seeded.github.account.id, {
-      target: { kind: 'user', email: seeded.bob.email },
-    });
+    // Bob, a user of Ada's account, creates a mission on it; Ada's own mission is on it too.
+    await root.accounts.service.addUser(
+      { user: seeded.ada },
+      seeded.github.account.id,
+      seeded.bob.email,
+    );
     const bobs = await root.store.missions.create({
       name: 'Bob reads',
       creatorUserId: seeded.bob.id,
@@ -276,7 +280,7 @@ describe('notifications', () => {
     });
     await addDevice(seeded.ada, 'ada-phone');
     await addDevice(seeded.bob, 'bob-phone');
-    await root.accounts.service.revoke({ user: seeded.ada, groups: [] }, seeded.github.account.id);
+    await root.accounts.service.revoke({ user: seeded.ada }, seeded.github.account.id);
     await root.notifications.idle();
     expect(push.sent.map((s) => s.endpoint)).toEqual([
       'https://fcm.googleapis.com/fcm/send/bob-phone',

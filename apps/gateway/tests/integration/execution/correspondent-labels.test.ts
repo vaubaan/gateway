@@ -204,10 +204,10 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
       deps: { buildRegistry: async () => createRegistry([postPlugin()]) },
     });
     const { root, ada } = instance;
-    owner = { user: ada, groups: [] };
+    owner = { user: ada };
     post = await root.store.accounts.create({
       service: POST,
-      owner: { kind: 'user', id: ada.id },
+      firstUserId: ada.id,
       displayName: 'Post main',
       credential: serializeSecret(depotSecret()),
     });
@@ -257,7 +257,7 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
       subject: 'idp|stranger',
       email: 'stranger@example.com',
     });
-    await expect(labels.view({ user: stranger, groups: [] }, post.id)).rejects.toMatchObject({
+    await expect(labels.view({ user: stranger }, post.id)).rejects.toMatchObject({
       code: 'not-found',
     });
   });
@@ -269,9 +269,7 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
       subject: 'idp|bob-coowner',
       email: 'bob-coowner@example.com',
     });
-    await root.shares.service.share(owner, post.id, {
-      target: { kind: 'user', email: 'bob-coowner@example.com' },
-    });
+    await root.accounts.service.addUser(owner, post.id, 'bob-coowner@example.com');
     const coOwner = { user: bob, groups: [] };
     // The same predicate as the account page: a co-owner opens both.
     await expect(root.accounts.service.get(coOwner, post.id)).resolves.toBeTruthy();

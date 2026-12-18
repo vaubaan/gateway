@@ -5,7 +5,7 @@
  *
  *   VAUBAAN_BENCH=1 npx vitest run apps/gateway/tests/integration/authority/door-latency.bench.test.ts
  *
- * It prints the mean cost of `MissionGrounds.inspect` for the three shapes a
+ * It prints the mean cost of `MissionGrounds.inspect` for the two shapes a
  * mission can be grounded in, next to the mean of a whole `tools/call`
  * through the door on the same instance (`:memory:` store, echo plugin).
  */
@@ -13,7 +13,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { line, type IssuedMission } from '../../support/execution/testing';
 import { authorityRig, READ, type AuthorityRig } from './support';
-import { heldBy, rightsOfLines } from '../../support/store/labels';
 
 const SETTLE_ITERATIONS = 20_000;
 const CALL_ITERATIONS = 2_000;
@@ -35,49 +34,22 @@ describe.skipIf(!process.env.VAUBAAN_BENCH)('latency of the authority re-check',
 
   beforeAll(async () => {
     rig = await authorityRig({ env: UNLIMITED });
-    const { store, shares, groups } = rig.root;
 
-    // 1. The creator owns the account in their own name.
+    // 1. The creator is the account's first user.
     shapes.push({
-      name: 'owner (user)',
-      mission: await rig.issueFor(rig.ada, [READ], 'Owner', roomy),
-    });
-
-    // 2. The creator holds a share made to one of their five groups.
-    for (const name of ['g1', 'g2', 'g3', 'g4', 'readers']) {
-      const group = await store.groups.getOrCreate(name, 'idp', 'idp');
-      await store.groups.addMember(group.id, rig.bob.id);
-    }
-    const readers = (await store.groups.getByName('readers'))!;
-    await shares.service.share(await rig.actor(rig.ada), rig.account.id, {
-      target: { kind: 'group', groupId: readers.id },
-    });
-    shapes.push({
-      name: 'share (via a group)',
-      mission: await rig.issueFor(rig.bob, [READ], 'Shared', roomy),
+      name: 'first user',
+      mission: await rig.issueFor(rig.ada, [READ], 'First user', roomy),
     });
 
-    // 3. The creator owns a second account through a group.
-    const owners = await groups.service.create(rig.operator.id, 'owners');
-    await groups.service.addMember(rig.operator.id, owners.id, 'ops@example.com');
-    const second = await store.accounts.create({
-      service: rig.account.service,
-      owner: { kind: 'group', id: owners.id },
-      displayName: 'Depot of the group',
-      credential: await store.accounts.getCredential(rig.account.id),
-    });
-    await store.accounts.syncDiscoveredResources(second.id, [
-      { ref: 'scratch', displayName: 'scratch' },
-    ]);
-    const issued = await rig.root.missions.service.issue(rig.operator, {
-      name: 'Group owner',
-      accounts: [heldBy(store, second.id, 'all', rightsOfLines([roomy(READ)]))],
-      expires_at: null,
-    });
-    if (!issued.ok) throw new Error('issue refused');
+    // 2. The creator was added as a user of the account.
+    await rig.root.accounts.service.addUser(
+      await rig.actor(rig.ada),
+      rig.account.id,
+      rig.bob.email,
+    );
     shapes.push({
-      name: 'owner (group)',
-      mission: { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix },
+      name: 'added user',
+      mission: await rig.issueFor(rig.bob, [READ], 'Added user', roomy),
     });
   }, 60_000);
   afterAll(async () => {

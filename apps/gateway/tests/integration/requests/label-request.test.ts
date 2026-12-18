@@ -82,11 +82,7 @@ describe('one more label: a validator adds the label a refused resource is in', 
       email: 'bob@example.com',
       displayName: 'Bob',
     });
-    await rig.root.store.shares.create({
-      accountId: rig.account.id,
-      target: { kind: 'user', id: bob.id },
-      createdByUserId: rig.ada.id,
-    });
+    await rig.root.store.accountUsers.add(rig.account.id, bob.id);
   });
   afterEach(async () => {
     await rig.close();
@@ -154,7 +150,7 @@ describe('one more label: a validator adds the label a refused resource is in', 
     expect(left).toBe(0);
   });
 
-  it('edge 2: a resource in no label stays refused, with nothing to ask; the agent is told an owner sorts it', async () => {
+  it('edge 2: a resource in no label stays refused, with nothing to ask; the agent is told a user sorts it', async () => {
     sortAccount(rig.root.store, rig.account.id, {
       labels: {
         staging: { when: ['identifier app-staging'], rights: reads },
@@ -168,7 +164,7 @@ describe('one more label: a validator adds the label a refused resource is in', 
     expect(refused.error?.data?.refusal_id).toBeUndefined();
     expect(String(refused.error?.data?.hint)).toContain('is in no label of account');
     expect(String(refused.error?.data?.hint)).toContain(
-      'an owner of the account sorts it into a label',
+      'a user of the account sorts it into a label',
     );
     expect(rig.depot.calls.length).toBe(before);
     const recorded = rig.root.store.db
@@ -210,7 +206,7 @@ describe('one more label: a validator adds the label a refused resource is in', 
     // A second account, so the creator may drop the Depot one (a mission keeps one account).
     const second = await rig.root.store.accounts.create({
       service: DEPOT,
-      owner: { kind: 'user', id: rig.ada.id },
+      firstUserId: rig.ada.id,
       displayName: 'Depot second',
       credential: serializeSecret(depotSecret('sk-depot-second-account')),
     });
@@ -352,11 +348,7 @@ describe('one more label: a validator adds the label a refused resource is in', 
       email: 'carol@example.com',
       displayName: 'Carol',
     });
-    await rig.root.store.shares.create({
-      accountId: rig.account.id,
-      target: { kind: 'user', id: carol.id },
-      createdByUserId: rig.ada.id,
-    });
+    await rig.root.store.accountUsers.add(rig.account.id, carol.id);
     // Carol's mission; the validators are Bob alone: Ada (an owner) and Carol (the creator) are not.
     const hers = await issued(rig, carol, ['staging']);
     const set = await rig.root.authority.validators.setValidators(rig.ada, rig.account, [bob.id]);

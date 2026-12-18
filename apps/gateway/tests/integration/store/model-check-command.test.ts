@@ -59,12 +59,16 @@ const PRIVATE = [
 
 type Value = string | number | null;
 
+/** The schema of the stores the check runs on: the last one before account users (0070). */
+const RELEASED_SCHEMA = 68;
+const releasedMigrations = () => loadMigrations().filter((m) => m.version <= RELEASED_SCHEMA);
+
 function writeStore(path: string, upTo?: number): void {
   const db = openDb({ path });
   try {
     runMigrations(
       db,
-      loadMigrations().filter((m) => upTo === undefined || m.version <= upTo),
+      releasedMigrations().filter((m) => upTo === undefined || m.version <= upTo),
       new ManualClock(),
     );
     if (upTo !== undefined) return;
@@ -309,7 +313,7 @@ describe('the model check', () => {
     const { code, err, value } = check(path);
     expect(err).toBe('');
     expect(code).toBe(EXIT_OK);
-    const latest = Math.max(...loadMigrations().map((m) => m.version));
+    const latest = Math.max(...releasedMigrations().map((m) => m.version));
     expect(
       Object.fromEntries(
         [
@@ -469,7 +473,7 @@ describe('the model check, questions of P761', () => {
     path = join(dir, 'store.sqlite');
     const db = openDb({ path });
     try {
-      runMigrations(db, loadMigrations(), new ManualClock());
+      runMigrations(db, releasedMigrations(), new ManualClock());
       const run = (sql: string, ...params: Value[]) => db.prepare(sql).run(...params);
       for (const [id, status] of [
         ['ada', 'active'],

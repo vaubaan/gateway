@@ -66,7 +66,7 @@ async function openRig(
     deps: { serviceFetch: upstream },
   });
   const github = await createGithubAccount(instance.root.store, {
-    owner: { kind: 'user', id: instance.ada.id },
+    firstUserId: instance.ada.id,
     displayName: 'acme-org',
     token: PAT,
     repository: 'acme/app',

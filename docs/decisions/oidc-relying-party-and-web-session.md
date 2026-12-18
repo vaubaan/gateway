@@ -26,6 +26,7 @@ request, never a stored flag; the first sign-in matching it revokes the bootstra
   display, never authority.
 - Every mutation checks `Origin` against `public_url`; there are no CSRF tokens.
 - IdP group memberships are replaced at every sign-in; local groups are never written by a claim.
+  A group gives nothing on an account or a mission: groups name administrators and teams only.
 - No IdP token is stored; RP-initiated logout and several IdPs at once are out of scope. Traps
   (callback from `public_url`, conditional `groups` scope) are in the
   [authentication handbook](../handbook/authentication.md).

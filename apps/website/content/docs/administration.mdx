@@ -7,7 +7,7 @@ Settings → Administration, for the people who administer the instance, in the 
 
 ## Setup
 
-What the gateway needs before colleagues use it, as a checklist that says what is done and what is left: a sign-in provider, administrators, the accounts without owner, the apps that wait for a decision, telemetry, the instance's name. Then who administers it and what the mounted configuration holds. The one field is the instance's **name**, shown under the brand and in every tab; it is read-only when the configuration sets `instance_name`.
+What the gateway needs before colleagues use it, as a checklist that says what is done and what is left: a sign-in provider, administrators, the accounts without user, the apps that wait for a decision, telemetry, the instance's name. Then who administers it and what the mounted configuration holds. When an account has no active user left, the page lists it under **Accounts without user**: **Give a user** by email, the one thing an administrator does on an account ([without user](/docs/accounts#without-user)). The one field is the instance's **name**, shown under the brand and in every tab; it is read-only when the configuration sets `instance_name`.
 
 ## Sign-in
 
@@ -15,11 +15,11 @@ The sign-in providers people sign in through: your company's OpenID Connect dire
 
 ## People
 
-Everyone who has signed in, with the sign-in provider they came through; the gateway keeps no directory. **Make administrator** and **No longer administrator** name who administers it; nothing may leave the instance without an administrator who can sign in. **Deactivate** offboards a person without the identity provider: no sign-in, no session, no key, their connected apps disconnected, and their missions stop for want of an owner — the page lists what it stops before you confirm. Under the list, the **invitations**: the addresses allowed to sign in on a sign-in provider that admits by invitation.
+Everyone who has signed in, with the sign-in provider they came through; the gateway keeps no directory. **Make administrator** and **No longer administrator** name who administers it; nothing may leave the instance without an administrator who can sign in. **Deactivate** offboards a person without the identity provider: no sign-in, no session, no key, their connected apps disconnected, and the missions they created stop; an account they were the last user of goes to **Accounts without user** — the page lists what it stops before you confirm. Nothing on their accounts blocks it. Under the list, the **invitations**: the addresses allowed to sign in on a sign-in provider that admits by invitation.
 
 ## Teams
 
-A team owns accounts or receives an access; it never creates a mission. Teams your identity provider sends are filled at each sign-in and read-only here; **local teams** are kept by the administrator, for an identity provider that sends none.
+A team names people: it gives nothing on an account or a mission, and never creates one; the administrators' team gives the administration. Teams your identity provider sends are filled at each sign-in and read-only here; **local teams** are kept by the administrator, for an identity provider that sends none.
 
 ## Encryption
 

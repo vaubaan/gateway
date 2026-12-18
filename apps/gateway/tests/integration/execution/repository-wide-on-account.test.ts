@@ -30,7 +30,7 @@ describe('a repository-wide call on a mission that picks only root', () => {
     ]);
     rig = await executionInstance({ plugins: [githubPlugin], deps: { serviceFetch: upstream } });
     const github = await createGithubAccount(rig.root.store, {
-      owner: { kind: 'user', id: rig.ada.id },
+      firstUserId: rig.ada.id,
       displayName: 'acme-org',
       token: PAT,
       repository: 'acme/app',

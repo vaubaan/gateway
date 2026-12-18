@@ -228,7 +228,7 @@ describe('execution door: a resource the mission creates is recorded where the r
     ).toBeUndefined();
   });
 
-  it('a new row carries the labels whose pattern it matches; a known one keeps its owner edits and its service label', async () => {
+  it('a new row carries the labels whose pattern it matches; a known one keeps its user edits and its service label', async () => {
     const { accounts } = instance.root.store;
     const scratch = instance.resources.find((r) => r.ref === 'scratch')!;
     await accounts.setResourceDisplayName(scratch.id, 'My scratch');
@@ -246,7 +246,7 @@ describe('execution door: a resource the mission creates is recorded where the r
       serviceLabel: null,
     });
 
-    // The plugin answers a space the account already lists: owner edits stay.
+    // The plugin answers a space the account already lists: user edits stay.
     createsSpace('scratch', 'Scratch upstream');
     await instance.call(mission, 'depot__create_space', { space: 'scratch' });
     expect(await rowOf('scratch')).toMatchObject({

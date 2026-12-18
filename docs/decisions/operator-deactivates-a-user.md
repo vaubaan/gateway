@@ -25,15 +25,22 @@ restores the status only.
 - Offboarding takes effect at the next request of every credential the user held, without the IdP.
 - The user's missions are not written: they read `orphaned` by the derived rule and serve again if
   a reactivated creator's authority still stands.
-- A connection whose owner user is not active is ownerless and goes to the operator to reassign.
-- Deactivation is partly irreversible (delegations, local groups, reassigned connections do not
-  return); an operator cannot deactivate themselves.
+- Deactivation is never refused for the accounts the user holds: they stay a user of each, counted
+  as none; an account left with no active user is without user, listed for an administrator, who
+  gives it a user ([an-account-has-users-all-equals-and-without-user-is-derived](an-account-has-users-all-equals-and-without-user-is-derived.md)).
+- Deactivation is partly irreversible (delegations and local groups do not return); a reactivated
+  user is a user of their accounts again with nothing to restore. An operator cannot deactivate
+  themselves.
 
 ## Rejected alternatives
 
 ### Rely on the IdP alone
 
 Leaves sessions, delegations and missions running after offboarding.
+
+### Refuse to deactivate the last active user of an account
+
+Leaves a departing person able to act until someone else is found; the account is listed instead.
 
 ### Revoke the user's missions
 

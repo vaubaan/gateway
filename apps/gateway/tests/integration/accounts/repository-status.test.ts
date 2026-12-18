@@ -1,12 +1,12 @@
 /**
  * Account statuses at the repository (spec §2.3): `revoked` is terminal
- * whatever writer is called, and an `unowned` account keeps serving (its
- * refreshed credential is persisted) while it cannot be reconnected.
+ * whatever writer is called, and an account without user keeps serving (its
+ * refreshed credential is persisted, its status stays `active`).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { Store } from '../../../src/server/store/index.ts';
-import { makeUnowned, openTestStore, type TestStore } from '../../support/store/testing.ts';
+import { makeWithoutUser, openTestStore, type TestStore } from '../../support/store/testing.ts';
 
 describe('account statuses at the repository', () => {
   let t: TestStore;
@@ -23,7 +23,7 @@ describe('account statuses at the repository', () => {
     });
     const account = await store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: owner.id },
+      firstUserId: owner.id,
       displayName: 'GitHub',
       credential: 'token-1',
     });
@@ -48,11 +48,9 @@ describe('account statuses at the repository', () => {
 
     it('no status writer moves a revoked account', async () => {
       expect(await store.accounts.markExpired(accountId)).toBe(false);
-      await expect(makeUnowned(store, accountId)).rejects.toThrow(/revoked/);
-      expect(await store.accounts.getById(accountId)).toMatchObject({
-        status: 'revoked',
-        owner: { kind: 'user' },
-      });
+      expect(await store.accounts.getById(accountId)).toMatchObject({ status: 'revoked' });
+      // A revoked account is never counted without user.
+      expect(await store.accountUsers.withoutUser()).toEqual([]);
     });
 
     it('revoking again stays idempotent and keeps the first revocation date', async () => {
@@ -64,9 +62,9 @@ describe('account statuses at the repository', () => {
     });
   });
 
-  describe('unowned keeps serving and cannot be reconnected', () => {
+  describe('an account without user keeps serving', () => {
     beforeEach(async () => {
-      await makeUnowned(store, accountId);
+      await makeWithoutUser(store, accountId);
     });
 
     it('persists a refreshed credential and leaves the status alone', async () => {
@@ -75,15 +73,9 @@ describe('account statuses at the repository', () => {
       ).toBe(true);
       expect(await store.accounts.getCredential(accountId)).toBe('token-2');
       expect(await store.accounts.getById(accountId)).toMatchObject({
-        status: 'unowned',
+        status: 'active',
         credentialExpiresAt: '2027-01-01T00:00:00.000Z',
       });
-    });
-
-    it('refuses a reconnection: nothing is written and the status stays unowned', async () => {
-      expect(await store.accounts.reconnect(accountId, 'token-2')).toBe(false);
-      expect(await store.accounts.getCredential(accountId)).toBe('token-1');
-      expect((await store.accounts.getById(accountId))?.status).toBe('unowned');
     });
 
     it('can still be revoked', async () => {

@@ -330,7 +330,7 @@ describe('mission log view', () => {
     expect(v.events[0]).toHaveProperty('credits', { [PR]: 2 });
     // The decisions are in the audit of the mission.
     const audit = await rig.root.audit.query.search(
-      { kind: 'user', user: rig.seeded.ada, groups: [], isOperator: false },
+      { kind: 'user', user: rig.seeded.ada, isOperator: false },
       { ...NO_FILTER, missionId: mission.id, kind: 'admin' },
     );
     expect(audit.entries.flatMap((e) => (e.kind === 'admin' ? [e.act] : []))).toEqual([

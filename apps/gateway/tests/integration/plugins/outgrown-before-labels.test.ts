@@ -174,7 +174,7 @@ describe('a plugin build made before labels', () => {
     });
     const account = await root.store.accounts.create({
       service,
-      owner: { kind: 'user', id: ada.id },
+      firstUserId: ada.id,
       displayName: 'Acme space',
       credential: null,
     });

@@ -19,7 +19,7 @@ explicit permissions and limits, the execution door, the audit and the Reference
 
 The gateway's own management surface is a provider plugin, `vaubaan`, with a risk catalog,
 macro-actions, a data model and a Reference page like every service. A person connects "Vaubaan" in
-one click (a host-held account with no secret, owned by that person, never shareable), issues a
+one click (a host-held account with no secret, whose one user is that person, who never adds another), issues a
 mission on it, and an agent calls the `vaubaan__*` tools on `/mcp` with a mission token. The
 plugin's `execute` is composed by the host from the same mission-service ports the former door
 held, never through the SDK. `/mcp/manage`, the authorization server, client registrations and

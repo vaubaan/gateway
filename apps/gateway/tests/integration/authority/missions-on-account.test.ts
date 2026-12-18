@@ -1,20 +1,17 @@
 /**
- * What the page of an account lists under "Missions using this account" and
- * "Who has access": two read-only views, for an owner of the account only.
+ * What the page of an account lists under "Missions using this account" and "Users": two
+ * read-only views, for a user of the account only.
  *
- *   - `MissionService.onAccount`: every mission that carries the account,
- *     whoever issued it, with its derived state — and nothing to anyone who does
- *     not own the account now;
- *   - `ShareService.holders`: the owner and every active share, each with the
- *     people behind it.
+ *   - `MissionService.onAccount`: every mission that carries the account, whoever issued it,
+ *     with its derived state — and nothing to anyone who is not a user of the account now;
+ *   - `AccountService.usersOf`: every user of the account, a deactivated one said so.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { line } from '../../support/execution/testing';
-import { isShareError } from '../../../src/server/shares';
 import { authorityRig, READ, WRITE_STAGING, type AuthorityRig } from './support';
 
-describe('what an owner reads about an account', () => {
+describe('what a user reads about an account', () => {
   let rig: AuthorityRig;
 
   beforeEach(async () => {
@@ -24,16 +21,14 @@ describe('what an owner reads about an account', () => {
     await rig.close();
   });
 
-  const shareToBob = async () =>
-    rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
-      target: { kind: 'user', email: 'bob@example.com' },
-    });
+  const addBob = async () =>
+    rig.root.accounts.service.addUser(await rig.actor(rig.ada), rig.account.id, 'bob@example.com');
   const onAccount = (user: { id: string }) =>
     rig.root.missions.service.onAccount(user, rig.account.id);
 
   describe('MissionService.onAccount', () => {
     it('lists the missions of everyone on the account, newest first, with what each uses here', async () => {
-      await shareToBob();
+      await addBob();
       const mine = await rig.issueFor(rig.ada, [READ, WRITE_STAGING], 'Ada writes', (riskId) =>
         riskId === WRITE_STAGING ? { ...line(riskId), gate: 'approval' } : line(riskId),
       );
@@ -52,7 +47,7 @@ describe('what an owner reads about an account', () => {
         orphan_cause: null,
         readable: true,
       });
-      // Bob's mission: named, but its own page is not the owner's to open.
+      // Bob's mission: named, but its own page is not Ada's to open.
       expect(byId.get(theirs.mission.id)).toMatchObject({
         name: 'Bob reads',
         creator: { id: rig.bob.id, label: 'bob@example.com' },
@@ -71,10 +66,14 @@ describe('what an owner reads about an account', () => {
       }
     });
 
-    it('says a mission stopped for want of an owner, and why; a closed one reads stopped', async () => {
-      const { share } = await shareToBob();
+    it('says a mission stopped because its creator is no user any more; a closed one reads stopped', async () => {
+      await addBob();
       const mission = await rig.issueFor(rig.bob, [READ], 'Bob reads');
-      await rig.root.shares.service.revoke(await rig.actor(rig.ada), share.id, share.accountId);
+      await rig.root.accounts.service.removeUser(
+        await rig.actor(rig.ada),
+        rig.account.id,
+        rig.bob.id,
+      );
 
       expect(await onAccount(rig.ada)).toMatchObject([
         { id: mission.mission.id, state: 'orphaned', orphan_cause: 'authority-lost' },
@@ -86,114 +85,49 @@ describe('what an owner reads about an account', () => {
       ]);
     });
 
-    it('answers nothing to whoever does not own the account now', async () => {
-      await shareToBob();
+    it('answers every user, and nothing to whoever is no user of the account now', async () => {
+      await addBob();
       await rig.issueFor(rig.bob, [READ]);
       await rig.issueFor(rig.ada, [READ]);
 
-      // Not to someone who holds an access, not to an administrator, not for an unknown id.
-      expect(await onAccount(rig.bob)).toEqual([]);
+      expect(await onAccount(rig.bob)).toHaveLength(2);
+      // Not to an administrator, not to a group member, not for an unknown id.
+      const team = await rig.root.groups.service.create(rig.operator.id, 'depot-team');
+      await rig.root.groups.service.addMember(rig.operator.id, team.id, rig.operator.email);
       expect(await onAccount(rig.operator)).toEqual([]);
       expect(await rig.root.missions.service.onAccount(rig.ada, 'nope')).toEqual([]);
-    });
 
-    it('follows the ownership: a member of the owning group reads it, a former member does not', async () => {
-      const team = await rig.root.groups.service.create(rig.operator.id, 'depot-owners');
-      await rig.root.groups.service.addMember(rig.operator.id, team.id, rig.ada.email);
-      await rig.root.groups.service.addMember(rig.operator.id, team.id, rig.operator.email);
-      await rig.root.accounts.service.transfer(await rig.actor(rig.ada), rig.account.id, team.id);
-      await rig.issueFor(rig.ada, [READ], 'Ada reads');
-
-      expect(await onAccount(rig.operator)).toMatchObject([{ name: 'Ada reads' }]);
-      await rig.root.groups.service.removeMember(rig.operator.id, team.id, rig.operator.id);
-      expect(await onAccount(rig.operator)).toEqual([]);
+      // A user removed reads nothing any more.
+      await rig.root.accounts.service.removeUser(
+        await rig.actor(rig.ada),
+        rig.account.id,
+        rig.bob.id,
+      );
+      expect(await onAccount(rig.bob)).toEqual([]);
     });
   });
 
-  describe('ShareService.holders', () => {
-    const holders = async (user: typeof rig.ada) =>
-      rig.root.shares.service.holders(await rig.actor(user), rig.account.id);
+  describe('AccountService.usersOf', () => {
+    const usersOf = () => rig.root.accounts.service.usersOf(rig.account);
 
-    it('names the owner and each active share with the people behind it', async () => {
-      const team = await rig.root.groups.service.create(rig.operator.id, 'finance');
-      await rig.root.groups.service.addMember(rig.operator.id, team.id, rig.operator.email);
-      await shareToBob();
-      await rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
-        target: { kind: 'group', groupId: team.id },
-      });
-
-      const view = await holders(rig.ada);
-      expect(view.owner).toMatchObject({
-        kind: 'user',
-        id: rig.ada.id,
-        email: rig.ada.email,
-        you: true,
-        inactive: false,
-        people: [{ id: rig.ada.id, you: true }],
-      });
-      expect(view.shares).toHaveLength(2);
-      const [first, second] = view.shares;
-      expect(first).toMatchObject({
-        targetLabel: 'bob@example.com',
-        holder: {
-          kind: 'user',
-          name: 'Bob',
-          email: 'bob@example.com',
-          you: false,
-          people: [{ id: rig.bob.id, name: 'Bob', you: false }],
-        },
-        share: { target: { kind: 'user', id: rig.bob.id } },
-      });
-      expect(first?.givenBy).toBe(rig.ada.displayName ?? rig.ada.email);
-      expect(second).toMatchObject({
-        holder: {
-          kind: 'group',
-          name: 'finance',
-          email: null,
-          you: false,
-          people: [{ id: rig.operator.id, name: 'Ops' }],
-        },
-        share: { target: { kind: 'group', id: team.id } },
-      });
+    it('names every user in the order they were added, with their email', async () => {
+      await addBob();
+      expect(await usersOf()).toMatchObject([
+        { user_id: rig.ada.id, email: rig.ada.email, active: true },
+        { user_id: rig.bob.id, email: 'bob@example.com', active: true },
+      ]);
     });
 
-    it('lists the members of the owning group, and leaves a revoked share out', async () => {
-      const team = await rig.root.groups.service.create(rig.operator.id, 'depot-owners');
-      await rig.root.groups.service.addMember(rig.operator.id, team.id, rig.ada.email);
-      await rig.root.groups.service.addMember(rig.operator.id, team.id, rig.operator.email);
-      const { share } = await shareToBob();
-      await rig.root.accounts.service.transfer(await rig.actor(rig.ada), rig.account.id, team.id);
-      await rig.root.shares.service.revoke(await rig.actor(rig.ada), share.id, share.accountId);
-
-      const view = await holders(rig.ada);
-      expect(view.owner).toMatchObject({ kind: 'group', name: 'depot-owners', you: true });
-      expect(view.owner.people.map((person) => [person.id, person.you]).sort()).toEqual(
-        [
-          [rig.ada.id, true],
-          [rig.operator.id, false],
-        ].sort(),
-      );
-      expect(view.shares).toEqual([]);
-    });
-
-    it('says a person who was deactivated', async () => {
-      await shareToBob();
+    it('says a user who was deactivated, and keeps them listed', async () => {
+      await addBob();
       await rig.root.users.service.deactivate(
         { actorId: rig.operator.id, userId: rig.operator.id },
         rig.bob.id,
       );
-      const view = await holders(rig.ada);
-      expect(view.shares[0]?.holder).toMatchObject({ kind: 'user', inactive: true });
-    });
-
-    it('is read by whoever holds the account; anyone else reads "not found"', async () => {
-      await shareToBob();
-      expect((await holders(rig.bob)).shares).toHaveLength(1);
-      const refusal = await holders(rig.operator).then(
-        () => null,
-        (err: unknown) => err,
-      );
-      expect(isShareError(refusal, 'not-found')).toBe(true);
+      expect(await usersOf()).toMatchObject([
+        { user_id: rig.ada.id, active: true },
+        { user_id: rig.bob.id, active: false },
+      ]);
     });
   });
 });

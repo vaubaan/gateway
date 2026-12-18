@@ -143,7 +143,7 @@ describe('a gateway update that outgrows a plugin', () => {
     });
     const account = await root.store.accounts.create({
       service: 'acme',
-      owner: { kind: 'user', id: ada.id },
+      firstUserId: ada.id,
       displayName: 'Acme space',
       credential: null,
     });

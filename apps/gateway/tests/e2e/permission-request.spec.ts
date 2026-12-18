@@ -2,7 +2,7 @@
  * One action for one call, answered in a browser (spec §3.3 bis): the request page says what
  * the agent wants and why, shows the refused call in clear, and a validator of the account
  * approves it. The identical replay runs once; the same call again asks again; the label is
- * unchanged. For good, an owner gives a label of the account the right and the creator picks
+ * unchanged. For good, a user gives a label of the account the right and the creator picks
  * that label on the mission's edit: the same key is served at its next call. The edges of the
  * one-call yes (holder, fingerprint, concurrency, expiry, self resources, sealing) are
  * `tests/integration/requests/one-call-permission.test.ts`.
@@ -20,7 +20,7 @@ test.afterEach(async () => {
   agent = null;
 });
 
-test('an agent asks for one call; a validator approves it once; an owner then gives a label the right, the creator picks it, and the same agent key is served', async ({
+test('an agent asks for one call; a validator approves it once; a user then gives a label the right, the creator picks it, and the same agent key is served', async ({
   browser,
   request,
 }) => {
@@ -71,7 +71,7 @@ test('an agent asks for one call; a validator approves it once; an owner then gi
   if (again.outcome !== 'refused') throw new Error('a one-call yes served twice');
   expect(again.refusal.code).toBe('risk-not-accepted');
 
-  // An owner of the account puts the branch in a label of its own that may write there, before
+  // A user of the account puts the branch in a label of its own that may write there, before
   // the label every other branch is in (first match wins).
   await setAccountLabels(request, issued.account_id, {
     labels: {

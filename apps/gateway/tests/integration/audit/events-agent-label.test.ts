@@ -41,7 +41,7 @@ describe('events.agent_label', () => {
     });
     const account = await t.store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: user.id },
+      firstUserId: user.id,
       displayName: 'gh',
       credential: null,
     });

@@ -68,7 +68,7 @@ describe('one more account: the agent asks by service, a validator adds one', ()
   async function depotAccount(owner: UserRecord, name: string, space: string) {
     const account = await rig.root.store.accounts.create({
       service: DEPOT,
-      owner: { kind: 'user', id: owner.id },
+      firstUserId: owner.id,
       displayName: name,
       credential: serializeSecret(depotSecret(`sk-depot-${space}`)),
     });
@@ -108,16 +108,8 @@ describe('one more account: the agent asks by service, a validator adds one', ()
     sortAccount(rig.root.store, carols.id, {
       labels: { gamma: { when: ['identifier gamma'], rights: reads } },
     });
-    await rig.root.store.shares.create({
-      accountId: second.id,
-      target: { kind: 'user', id: bob.id },
-      createdByUserId: rig.ada.id,
-    });
-    await rig.root.store.shares.create({
-      accountId: rig.account.id,
-      target: { kind: 'user', id: dan.id },
-      createdByUserId: rig.ada.id,
-    });
+    await rig.root.store.accountUsers.add(second.id, bob.id);
+    await rig.root.store.accountUsers.add(rig.account.id, dan.id);
   });
   afterEach(async () => {
     await rig.close();

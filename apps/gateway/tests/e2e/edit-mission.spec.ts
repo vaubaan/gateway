@@ -1,6 +1,6 @@
 /**
  * "Edit mission" in a browser (spec §3.2 "Editing a mission", §4.2, §7.4 bis; ADR
- * mission-editable-after-issuance). The owner sorted an account's repository into two labels:
+ * mission-editable-after-issuance). The user sorted an account's repository into two labels:
  * `main` (the default branch) and `branches` (every other one). The executor holds the key
  * of a mission picking both; the creator opens the mission, edits it on the creation screen
  * prefilled with it — a new name, the label `main` unticked on its card —, reads the bar
@@ -43,7 +43,7 @@ test('the creator edits a running mission, the same key sees it at its next call
   const context = await browser.newContext();
   await routeToInstance(context);
   const page = await context.newPage();
-  // The owner sorts the account: the default branch alone in `main`, the others in
+  // The user sorts the account: the default branch alone in `main`, the others in
   // `branches`, both reading freely.
   const accountId = await seedOwnGithub(request, 'billing-org');
   await setAccountLabels(request, accountId, {

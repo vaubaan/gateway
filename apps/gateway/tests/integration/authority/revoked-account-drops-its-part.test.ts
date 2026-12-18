@@ -1,10 +1,10 @@
 /**
  * A revoked account removes only its part of a mission (ADR
- * orphaned-missions-and-ownerless-connections, amendment 2026-10-21; spec §2.3,
+ * orphaned-missions-are-derived-and-lost-per-account, amendment 2026-10-21; spec §2.3,
  * §4.1, §7.8): the mission keeps serving through its other accounts, a call
  * through the revoked one is refused `account-revoked`, `tools/list` drops its
  * tools, the mission page and the management door say which account is gone, and
- * the audit names the owner who revoked. Nothing widens.
+ * the audit names the user who revoked. Nothing widens.
  *
  * Real composition root on the `:memory:` store, two services: the Depot fixture
  * and Acme (`fakePlugin`).
@@ -40,7 +40,7 @@ describe('a revoked account removes only its part of a mission', () => {
     const { root, ada } = instance;
     acme = await root.store.accounts.create({
       service: 'acme',
-      owner: { kind: 'user', id: ada.id },
+      firstUserId: ada.id,
       displayName: 'Acme main',
       credential: serializeSecret({ kind: 'api-key', fields: { api_key: 'k' }, metadata: {} }),
     });
@@ -164,7 +164,7 @@ describe('a revoked account removes only its part of a mission', () => {
     ]);
   });
 
-  it('the audit names the owner who revoked and which mission lost which account', async () => {
+  it('the audit names the user who revoked and which mission lost which account', async () => {
     const mission = await issueBoth();
     await instance.root.accounts.service.revoke(await actorOf(instance.ada), instance.account.id);
     expect(await adminEntries('mission-orphaned')).toEqual([]);
@@ -218,21 +218,14 @@ describe('a revoked account removes only its part of a mission', () => {
     ]);
   });
 
-  it('a share withdrawn on one account takes that part only, and gives it back when shared again', async () => {
-    const owner = await actorOf(instance.ada);
+  it('a user removed from one account loses that part only, and gets it back when added again', async () => {
+    const ada = await actorOf(instance.ada);
     for (const account of [instance.account, acme]) {
-      await instance.root.shares.service.share(owner, account.id, {
-        target: { kind: 'user', email: 'bob@example.com' },
-      });
+      await instance.root.accounts.service.addUser(ada, account.id, 'bob@example.com');
     }
     const mission = await issueBoth(bob);
-    const [depotShare] = await instance.root.store.shares.listForAccount(instance.account.id);
-    const withdrawn = await instance.root.shares.service.revoke(
-      owner,
-      depotShare!.id,
-      depotShare!.accountId,
-    );
-    expect(withdrawn).toMatchObject({ orphaned: 0, partsLost: 1 });
+    await instance.root.accounts.service.removeUser(ada, instance.account.id, bob.id);
+    expect(await adminEntries('mission-orphaned')).toEqual([]);
 
     const refused = await instance.call(mission, 'depot__read_item', { space: 'scratch' });
     expect(refused.error?.data).toMatchObject({
@@ -244,10 +237,7 @@ describe('a revoked account removes only its part of a mission', () => {
       (await instance.call(mission, 'acme__list_things', { space: 'main' })).error,
     ).toBeUndefined();
 
-    const again = await instance.root.shares.service.share(owner, instance.account.id, {
-      target: { kind: 'user', email: 'bob@example.com' },
-    });
-    expect(again.restored).toBe(1);
+    await instance.root.accounts.service.addUser(ada, instance.account.id, 'bob@example.com');
     expect(
       (await instance.call(mission, 'depot__read_item', { space: 'scratch' })).error,
     ).toBeUndefined();

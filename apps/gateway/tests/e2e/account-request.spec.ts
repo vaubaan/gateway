@@ -2,8 +2,8 @@
  * One more account, answered in a browser (spec §3.3 bis; intent "Answer a request for one
  * more account"), against an ephemeral instance with a simulated IdP and a mocked GitHub.
  *
- * Emmy's mission holds her first GitHub account; her second, shared with Rosalind and sorted
- * into `release`, is not in it; Rosalind's own GitHub account Emmy cannot use.
+ * Emmy's mission holds her first GitHub account; her second, Rosalind added as a user and
+ * sorted into `release`, is not in it; Rosalind's own GitHub account Emmy cannot use.
  *
  *   the agent asks for one more `github` account and reads "request sent" → Rosalind finds
  *   it on her home, reads the one account it may add (never her own), picks `release` and
@@ -17,7 +17,7 @@ import { expect, test } from '@playwright/test';
 
 import { connectAgent, type Agent } from './agent';
 import { routeToInstance, seedAccountRequestScenario, signInAs } from './browser';
-import { E2E_VALIDATOR_COOWNER } from './instance';
+import { E2E_VALIDATOR_ADDED } from './instance';
 
 const MISSION = 'Ship the release';
 const REASON = 'The release branch lives on the second account.';
@@ -29,7 +29,7 @@ test.afterEach(async () => {
   agent = null;
 });
 
-test('an agent asks for one more account by service; a co-owner picks its label and adds it', async ({
+test('an agent asks for one more account by service; another user picks its label and adds it', async ({
   browser,
   request,
 }) => {
@@ -43,7 +43,7 @@ test('an agent asks for one more account by service; a co-owner picks its label 
   expect(JSON.parse(asked.text)).toMatchObject({ status: 'request sent' });
   expect(asked.text).not.toContain('request_id');
 
-  await signInAs(request, E2E_VALIDATOR_COOWNER);
+  await signInAs(request, E2E_VALIDATOR_ADDED);
   const context = await browser.newContext();
   await routeToInstance(context);
   const rosalind = await context.newPage();

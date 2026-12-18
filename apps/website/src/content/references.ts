@@ -217,7 +217,7 @@ const EXAMPLES: Readonly<Record<RefusalCode, Refusal>> = {
   'account-unavailable': refuse.accountUnavailable({
     account: { id: 'acc_03', name: 'me@example.com' },
     status: 'expired',
-    owner: { kind: 'user', display: 'me@example.com' },
+    users: ['me@example.com'],
   }),
   'account-revoked': refuse.accountRevoked({ account: EXAMPLE_ACCOUNT, cause: 'access-withdrawn' }),
   'mission-inactive': refuse.missionInactive({ status: 'expired', reason: 'its end date passed' }),

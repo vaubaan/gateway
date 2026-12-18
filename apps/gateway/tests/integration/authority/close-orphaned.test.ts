@@ -1,13 +1,13 @@
 /**
- * Closing an orphaned mission (spec §2.3: "the creator, or an owner of the
+ * Closing an orphaned mission (spec §2.3: "the creator, or a user of the
  * account, may close it").
  *
- *   - an owner of an account the mission carries revokes it while it is orphaned,
+ *   - a user of an account the mission carries revokes it while it is orphaned,
  *     and only then: a mission that serves is its creator's alone, and reads
  *     "not found" to everyone else;
  *   - the entry names who closed it and on what ground;
- *   - a closed mission is revoked: no share brings it back;
- *   - a delegated client never acts as an owner.
+ *   - a closed mission is revoked: adding its creator back as a user brings nothing back;
+ *   - a delegated client never acts as a user of the account.
  */
 import { REFUSAL_RPC_CODE } from '@vaubaan/gateway-core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -28,16 +28,16 @@ describe('closing an orphaned mission', () => {
     await rig.close();
   });
 
-  const shareToBob = async () =>
-    rig.root.shares.service.share(await rig.actor(rig.ada), rig.account.id, {
-      target: { kind: 'user', email: 'bob@example.com' },
-    });
+  const addBob = async () =>
+    rig.root.accounts.service.addUser(await rig.actor(rig.ada), rig.account.id, 'bob@example.com');
+  const removeBob = async () =>
+    rig.root.accounts.service.removeUser(await rig.actor(rig.ada), rig.account.id, rig.bob.id);
 
-  /** Bob's mission on Ada's account, orphaned by the revocation of the share. */
+  /** Bob's mission on Ada's account, orphaned once Bob is no longer a user of it. */
   async function orphaned() {
-    const { share } = await shareToBob();
+    await addBob();
     const mission = await rig.issueFor(rig.bob, [READ], 'Bob reads');
-    await rig.root.shares.service.revoke(await rig.actor(rig.ada), share.id, share.accountId);
+    await removeBob();
     expect(await rig.statusOf(mission)).toBe('orphaned');
     return mission;
   }
@@ -45,7 +45,7 @@ describe('closing an orphaned mission', () => {
   const revoke = (user: UserRecord, missionId: string) =>
     rig.root.missions.service.revoke(user, missionId);
 
-  it('an owner of the account closes it: revoked, every token stopped, the entry says who and why', async () => {
+  it('a user of the account closes it: revoked, every token stopped, the entry says who and why', async () => {
     const mission = await orphaned();
 
     const result = await revoke(rig.ada, mission.mission.id);
@@ -65,29 +65,24 @@ describe('closing an orphaned mission', () => {
       after: {
         status: 'revoked',
         tokens_revoked: 1,
-        closed_as: 'account-owner',
+        closed_as: 'account-user',
         account_id: rig.account.id,
       },
       delegated_client_id: null,
     });
   });
 
-  it('a closed mission never comes back: a share made again restores nothing', async () => {
+  it('a closed mission never comes back: adding its creator again restores nothing', async () => {
     const mission = await orphaned();
     await revoke(rig.ada, mission.mission.id);
 
-    const forecast = await rig.root.shares.service.forecast(
-      await rig.actor(rig.ada),
-      rig.account.id,
-      { target: { kind: 'user', email: 'bob@example.com' } },
-    );
-    expect(forecast.restores).toEqual([]);
-    expect(await shareToBob()).toMatchObject({ restored: 0 });
+    await addBob();
     expect(await rig.statusOf(mission)).toBe('revoked');
+    expect(await rig.adminEntries('mission-restored')).toEqual([]);
   });
 
-  it('an owner cannot close a mission that serves, and learns nothing about it', async () => {
-    await shareToBob();
+  it('a user cannot close a mission that serves, and learns nothing about it', async () => {
+    await addBob();
     const mission = await rig.issueFor(rig.bob, [READ]);
 
     expect(await revoke(rig.ada, mission.mission.id)).toEqual({ ok: false, reason: 'not-found' });
@@ -96,7 +91,7 @@ describe('closing an orphaned mission', () => {
     expect(await rig.adminEntries('mission-revoked')).toEqual([]);
   });
 
-  it('someone who owns none of its accounts reads "not found", orphaned or not', async () => {
+  it('someone who is no user of its accounts reads "not found", orphaned or not', async () => {
     const mission = await orphaned();
     expect(await revoke(rig.operator, mission.mission.id)).toEqual({
       ok: false,
@@ -114,19 +109,24 @@ describe('closing an orphaned mission', () => {
     expect(entry?.after).toEqual({ status: 'revoked', tokens_revoked: 1 });
   });
 
-  it('every member of the group that owns the account may close it; a former member may not', async () => {
-    const team = await rig.root.groups.service.create(rig.operator.id, 'depot-owners');
-    await rig.root.groups.service.addMember(rig.operator.id, team.id, rig.ada.email);
-    await rig.root.groups.service.addMember(rig.operator.id, team.id, rig.operator.email);
-    await rig.root.accounts.service.transfer(await rig.actor(rig.ada), rig.account.id, team.id);
+  it('every user of the account may close it; a former user may not', async () => {
+    await rig.root.accounts.service.addUser(
+      await rig.actor(rig.ada),
+      rig.account.id,
+      rig.operator.email,
+    );
     const mission = await orphaned();
 
-    await rig.root.groups.service.removeMember(rig.operator.id, team.id, rig.ada.id);
+    await rig.root.accounts.service.removeUser(
+      await rig.actor(rig.operator),
+      rig.account.id,
+      rig.ada.id,
+    );
     expect(await revoke(rig.ada, mission.mission.id)).toEqual({ ok: false, reason: 'not-found' });
     expect(await revoke(rig.operator, mission.mission.id)).toMatchObject({ ok: true });
     expect((await rig.adminEntries('mission-revoked'))[0]).toMatchObject({
       user_id: rig.operator.id,
-      after: { closed_as: 'account-owner' },
+      after: { closed_as: 'account-user' },
     });
   });
 
@@ -140,7 +140,7 @@ describe('closing an orphaned mission', () => {
     expect(await rig.adminEntries('mission-revoked')).toHaveLength(1);
   });
 
-  it('a mission acting through the `vaubaan` plugin acts for its creator only, never as an owner of the account', async () => {
+  it('a mission acting through the `vaubaan` plugin acts for its creator only, never as a user of the account', async () => {
     const mission = await orphaned();
     const result = await rig.root.missions.service.revoke(rig.ada, mission.mission.id, {
       issuedBy: { missionId: 'mission-calling' },
@@ -150,7 +150,7 @@ describe('closing an orphaned mission', () => {
   });
 
   it('closes the missions a revoked account left orphaned', async () => {
-    await shareToBob();
+    await addBob();
     const mission = await rig.issueFor(rig.bob, [READ, WRITE_STAGING]);
     await rig.root.accounts.service.revoke(await rig.actor(rig.ada), rig.account.id);
     expect(await rig.statusOf(mission)).toBe('orphaned');
@@ -168,17 +168,12 @@ describe('closing an orphaned mission', () => {
   });
 
   describe('what the account page lists', () => {
-    it('the orphaned missions of the account, to its owners only, and none that serves', async () => {
-      await shareToBob();
+    it('the orphaned missions of the account, to its users only, and none that serves', async () => {
+      await addBob();
       const serving = await rig.issueFor(rig.bob, [READ], 'Serving');
       expect(await rig.root.missions.service.orphanedOn(rig.ada, rig.account.id)).toEqual([]);
 
-      const [share] = await rig.root.store.shares.listForAccount(rig.account.id);
-      await rig.root.shares.service.revoke(
-        await rig.actor(rig.ada),
-        share?.id ?? '',
-        share?.accountId ?? '',
-      );
+      await removeBob();
       expect(await rig.root.missions.service.orphanedOn(rig.ada, rig.account.id)).toEqual([
         {
           id: serving.mission.id,
@@ -210,7 +205,7 @@ describe('closing an orphaned mission', () => {
       );
     }
 
-    it('answers the owner of the account 200 on an orphaned mission, and 404 on one that serves', async () => {
+    it('answers a user of the account 200 on an orphaned mission, and 404 on one that serves', async () => {
       const mission = await orphaned();
       const closed = await post(rig.ada, mission.mission.id);
       expect(closed.status).toBe(200);
@@ -219,7 +214,7 @@ describe('closing an orphaned mission', () => {
         prepared_revoked: [],
       });
 
-      await shareToBob();
+      await addBob();
       const serving = await rig.issueFor(rig.bob, [READ], 'Serving');
       const refused = await post(rig.ada, serving.mission.id);
       expect(refused.status).toBe(404);

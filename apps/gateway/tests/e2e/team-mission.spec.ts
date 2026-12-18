@@ -16,8 +16,8 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { connectAgent, type Agent } from './agent';
-import { routeToInstance, seedShareScenario, setAccountLabels, signInAs } from './browser';
-import { E2E_SHARE_OWNER, E2E_SHARE_TARGET, localOrigin } from './instance';
+import { routeToInstance, seedUsersScenario, setAccountLabels, signInAs } from './browser';
+import { E2E_ACCOUNT_USER, E2E_ADDED_USER, localOrigin } from './instance';
 import {
   addAccount,
   cardOf,
@@ -34,7 +34,7 @@ const READ_CODE = 'github.read-code';
 const MISSION = 'Ship the docs together';
 const ACCOUNT = 'team-org';
 const CI = 'CI runner';
-type User = typeof E2E_SHARE_OWNER | typeof E2E_SHARE_TARGET;
+type User = typeof E2E_ACCOUNT_USER | typeof E2E_ADDED_USER;
 
 /** Keeps a screenshot of a step when `E2E_V5_SCREENSHOT_DIR` names a folder (design review). */
 async function snap(page: Page, name: string): Promise<void> {
@@ -116,14 +116,14 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   browser,
   request,
 }) => {
-  const { account_id: accountId } = await seedShareScenario(request, ACCOUNT);
-  // Ines, the account's owner, sorts every branch into a label that may read them.
+  const { account_id: accountId } = await seedUsersScenario(request, ACCOUNT);
+  // Ines, the account's user, sorts every branch into a label that may read them.
   await setAccountLabels(request, accountId, {
     labels: { docs: { when: ['name *'], levels: { read: 'careful' } } },
   });
 
   // ── Ines creates the mission ────────────────────────────────────────────
-  const ines = await browserOf(browser, request, E2E_SHARE_OWNER, '/missions/new');
+  const ines = await browserOf(browser, request, E2E_ACCOUNT_USER, '/missions/new');
   await ines.getByLabel('Mission name').fill(MISSION);
   // The label that reads the branches, and not the account itself.
   await addAccount(ines, `GitHub · ${ACCOUNT}`, { labels: ['docs'] });
@@ -148,20 +148,20 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
     await expect(ines.getByRole('menuitem', { name })).toHaveCount(0);
   }
   await ines.keyboard.press('Escape');
-  await expect(personRow(ines, E2E_SHARE_OWNER.email)).toContainText('you · creator');
+  await expect(personRow(ines, E2E_ACCOUNT_USER.email)).toContainText('you · creator');
   await team.getByRole('button', { name: 'Add keys' }).click();
   const addKeys = ines.getByTestId('add-keys-dialog');
   await expect(addKeys.getByRole('radio', { name: /A teammate/ })).toBeChecked();
   await expect(addKeys).toContainText('They generate their own key, which you never see');
   await snap(ines, 'team-add-keys');
-  await addKeys.getByTestId('member-candidate').selectOption(E2E_SHARE_TARGET.email);
+  await addKeys.getByTestId('member-candidate').selectOption(E2E_ADDED_USER.email);
   await addKeys.getByRole('button', { name: 'Add to the mission' }).click();
-  const joanRow = personRow(ines, E2E_SHARE_TARGET.email);
+  const joanRow = personRow(ines, E2E_ADDED_USER.email);
   await expect(joanRow).toContainText('no key yet');
   // Once on the mission she is no longer offered.
   await team.getByRole('button', { name: 'Add keys' }).click();
   await expect(
-    addKeys.getByTestId('member-candidate').getByRole('option', { name: E2E_SHARE_TARGET.email }),
+    addKeys.getByTestId('member-candidate').getByRole('option', { name: E2E_ADDED_USER.email }),
   ).toHaveCount(0);
   await addKeys.getByRole('button', { name: 'Cancel' }).click();
 
@@ -205,10 +205,10 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   await ines.mouse.move(0, 0);
   for (const button of [
     revokeMachine,
-    personRow(ines, E2E_SHARE_TARGET.email).getByRole('button', {
-      name: `Remove ${E2E_SHARE_TARGET.email}`,
+    personRow(ines, E2E_ADDED_USER.email).getByRole('button', {
+      name: `Remove ${E2E_ADDED_USER.email}`,
     }),
-    personRow(ines, E2E_SHARE_OWNER.email).getByRole('button', { name: 'Replace my key' }),
+    personRow(ines, E2E_ACCOUNT_USER.email).getByRole('button', { name: 'Replace my key' }),
   ]) {
     await expect(button).toBeVisible();
     expect(await drawn(button)).toBe(1);
@@ -217,7 +217,7 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   }
   // A cell is as wide as the page allows, not a 60 px column: the sentence of a row
   // ("no key yet", "2 calls in total · last call …") reads on one or two lines.
-  const callsCell = personRow(ines, E2E_SHARE_TARGET.email).locator('td[data-column="calls"]');
+  const callsCell = personRow(ines, E2E_ADDED_USER.email).locator('td[data-column="calls"]');
   expect((await callsCell.boundingBox())?.width).toBeGreaterThan(300);
   expect(await ines.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   // A dialog is never taller than the screen: its buttons stay in view.
@@ -240,17 +240,17 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   await ines.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
 
   // ── Joan finds it shared with her, reads it, and generates her own key ──
-  const joan = await browserOf(browser, request, E2E_SHARE_TARGET, '/missions');
+  const joan = await browserOf(browser, request, E2E_ADDED_USER, '/missions');
   const shared = joan.getByTestId('missions-shared');
   const sharedRow = shared.getByRole('row').filter({ hasText: MISSION });
-  await expect(sharedRow).toContainText(E2E_SHARE_OWNER.email);
+  await expect(sharedRow).toContainText(E2E_ACCOUNT_USER.email);
   await joan.getByRole('button', { name: 'Show details' }).click();
   await expect(sharedRow).toContainText('no key yet');
   await expect(joan.getByTestId('missions-created').getByText(MISSION)).toHaveCount(0);
   await snap(joan, 'missions-shared-with-you');
   await sharedRow.getByRole('link', { name: MISSION }).click();
 
-  await expect(joan.getByTestId('shared-with-me')).toContainText(E2E_SHARE_OWNER.email);
+  await expect(joan.getByTestId('shared-with-me')).toContainText(E2E_ACCOUNT_USER.email);
   await expect(joan.getByTestId('shared-with-me')).toContainText('with your own key');
   // She sees what she may do and nothing that would be refused: none of the creator's acts.
   await expect(joan.getByRole('button', { name: 'Add keys' })).toHaveCount(0);
@@ -261,7 +261,7 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   await expect(joan.getByRole('menuitem', { name: 'Leave the mission' })).toBeVisible();
   await joan.keyboard.press('Escape');
   await expect(
-    personRow(joan, E2E_SHARE_TARGET.email).getByRole('button', { name: 'Generate my key' }),
+    personRow(joan, E2E_ADDED_USER.email).getByRole('button', { name: 'Generate my key' }),
   ).toBeVisible();
   await expect(joan.getByRole('button', { name: /^Remove / })).toHaveCount(0);
   await expect(joan.getByRole('button', { name: /^Revoke the / })).toHaveCount(0);
@@ -274,14 +274,14 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   await expect(joan.getByTestId('edit-mission')).toHaveCount(0);
   await expect(joan.getByRole('switch')).toHaveCount(0);
   await expect(machineRow(joan, CI)).toBeVisible();
-  await expect(personRow(joan, E2E_SHARE_TARGET.email)).toContainText('no key yet');
+  await expect(personRow(joan, E2E_ADDED_USER.email)).toContainText('no key yet');
 
   // Her one act is the page's primary action.
   await joan.getByRole('button', { name: 'Generate my key' }).first().click();
   const joanToken = await keyOfDialog(joan, `Your key for “${MISSION}”`);
   await expect(joan.getByRole('button', { name: 'Generate my key' })).toHaveCount(0);
   await joan.getByTestId('team-section').getByRole('button', { name: 'Show details' }).click();
-  await expect(personRow(joan, E2E_SHARE_TARGET.email)).toContainText(
+  await expect(personRow(joan, E2E_ADDED_USER.email)).toContainText(
     `vbn_live_${joanToken.slice(9, 17)}_…`,
   );
   // The kit is hers, with her key masked.
@@ -315,14 +315,14 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   // ── Three holders, one mission: each call is attributed ─────────────────
   expect(await whoseToken(joanToken)).toEqual({
     mission: MISSION,
-    creator: E2E_SHARE_OWNER.email,
+    creator: E2E_ACCOUNT_USER.email,
     kind: 'member',
-    holder: E2E_SHARE_TARGET.email,
+    holder: E2E_ADDED_USER.email,
   });
   expect(await whoseToken(ciToken)).toMatchObject({ kind: 'named', holder: CI });
   expect(await whoseToken(inesToken)).toMatchObject({
     kind: 'member',
-    holder: E2E_SHARE_OWNER.email,
+    holder: E2E_ACCOUNT_USER.email,
   });
   const read = { owner: 'acme', repo: 'app', path: 'README.md' };
   for (const [token, label, times] of [
@@ -341,7 +341,7 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
 
   // ── Ines reads who called: the mission page, its activity, the record ───
   await ines.reload();
-  const joanKeyRow = personRow(ines, E2E_SHARE_TARGET.email);
+  const joanKeyRow = personRow(ines, E2E_ADDED_USER.email);
   await expect(joanKeyRow).not.toContainText('no key yet');
   // A mission has no period of its own now (each right of a label has its own): counts are in total.
   await expect(joanKeyRow).toContainText('2 calls in total');
@@ -356,7 +356,7 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   // The record names the holder and, separately, the label each caller declared.
   const record = ines.getByTestId('audit-table');
   await expect(record.getByRole('row').filter({ hasText: 'joan-laptop' }).first()).toContainText(
-    E2E_SHARE_TARGET.email,
+    E2E_ADDED_USER.email,
   );
   const missionId = new URL(ines.url()).searchParams.get('mission') ?? '';
   await ines.goto(`/missions/${missionId}/activity`);
@@ -367,9 +367,9 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   await expect(perHolder).toContainText('Counts, not limits');
   const counted = (holder: string) =>
     perHolder.getByRole('row').filter({ hasText: holder }).locator('td');
-  await expect(counted(E2E_SHARE_TARGET.email).nth(1)).toHaveText('2');
-  await expect(counted(E2E_SHARE_TARGET.email).nth(2)).toHaveText('0');
-  await expect(counted(E2E_SHARE_OWNER.email).nth(1)).toHaveText('1');
+  await expect(counted(E2E_ADDED_USER.email).nth(1)).toHaveText('2');
+  await expect(counted(E2E_ADDED_USER.email).nth(2)).toHaveText('0');
+  await expect(counted(E2E_ACCOUNT_USER.email).nth(1)).toHaveText('1');
   await expect(counted(CI).first()).toContainText('machine key');
   // One set of limits: four reads were counted on the one permission, whoever made them.
   await ines
@@ -382,15 +382,15 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   await snap(ines, 'activity-per-holder');
   await perHolder
     .getByRole('row')
-    .filter({ hasText: E2E_SHARE_TARGET.email })
+    .filter({ hasText: E2E_ADDED_USER.email })
     .getByRole('link', { name: 'in the record' })
     .click();
   // The Record of the mission, filtered on the holder's key.
   await expect(ines).toHaveURL(/\/activity\/record\?mission=[^&]+&holder=member%3A/);
   await expect(record.getByTestId('audit-holder')).toHaveCount(2);
   await expect(record.getByTestId('audit-holder')).toContainText([
-    E2E_SHARE_TARGET.email,
-    E2E_SHARE_TARGET.email,
+    E2E_ADDED_USER.email,
+    E2E_ADDED_USER.email,
   ]);
   // One form for a time, whatever the browser's locale (en-US here): "01:48:59" over
   // "14 Oct", never "10/14/2026, 1:48:59 AM".
@@ -414,11 +414,11 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   const audit = ines.getByTestId('audit-table');
   // A machine key is said in words, and drawn as a dashed square, not as a person.
   await expect(audit.getByTestId('audit-holder')).toHaveText([/CI runner\s*·\s*machine key/]);
-  await ines.getByLabel(/^Who/).fill(E2E_SHARE_TARGET.email);
+  await ines.getByLabel(/^Who/).fill(E2E_ADDED_USER.email);
   await ines.getByLabel(/^Who/).press('Enter');
   await expect(audit.getByTestId('audit-holder')).toHaveText([
-    new RegExp(E2E_SHARE_TARGET.email.replace('.', '\\.')),
-    new RegExp(E2E_SHARE_TARGET.email.replace('.', '\\.')),
+    new RegExp(E2E_ADDED_USER.email.replace('.', '\\.')),
+    new RegExp(E2E_ADDED_USER.email.replace('.', '\\.')),
   ]);
   await snap(ines, 'audit-by-holder');
 
@@ -428,7 +428,7 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   await joan.getByRole('link', { name: 'Everything this mission did' }).click();
   await expect(joan.getByRole('heading', { name: 'Activity', level: 1 })).toBeVisible();
   const memberAudit = joan.getByTestId('audit-table');
-  await expect(memberAudit).toContainText(E2E_SHARE_OWNER.email);
+  await expect(memberAudit).toContainText(E2E_ACCOUNT_USER.email);
   await expect(memberAudit.getByTestId('audit-holder').first()).toBeVisible();
   await expect(memberAudit).toContainText(CI);
   // The detail of a call says its arguments were never stored, and that their fingerprint
@@ -440,7 +440,7 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
     .getByTestId('entry-detail-link')
     .click();
   await expect(joan.getByTestId('arguments-hash-hidden')).toContainText(
-    'shown to the creator of the mission and to the owners of the account only',
+    'shown to the creator of the mission and to the users of the account only',
   );
   await expect(joan.getByTestId('arguments-hash')).toHaveCount(0);
   expect(await joan.content()).not.toMatch(/\b[0-9a-f]{64}\b/);
@@ -457,10 +457,10 @@ test('a creator adds a teammate and a machine key; each holder is attributed; a 
   // Ines removes Joan: she types the address; Joan's key is refused at once, and the
   // mission is gone for her.
   await ines.goto(missionUrl);
-  await ines.getByRole('button', { name: `Remove ${E2E_SHARE_TARGET.email}` }).click();
+  await ines.getByRole('button', { name: `Remove ${E2E_ADDED_USER.email}` }).click();
   await expect(ines.getByRole('dialog')).toContainText('Their key stops working at once');
-  await confirmByTyping(ines, E2E_SHARE_TARGET.email, 'Remove from the mission');
-  await expect(personRow(ines, E2E_SHARE_TARGET.email)).toHaveCount(0);
+  await confirmByTyping(ines, E2E_ADDED_USER.email, 'Remove from the mission');
+  await expect(personRow(ines, E2E_ADDED_USER.email)).toHaveCount(0);
   expect(await doorSays(joanToken)).toEqual({ status: 401, reason: 'holder-removed' });
   expect(await doorSays(inesToken)).toEqual({ status: 200, reason: null });
   expect(await doorSays(ciToken)).toEqual({ status: 200, reason: null });

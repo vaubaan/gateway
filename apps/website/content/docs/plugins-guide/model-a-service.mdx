@@ -27,7 +27,7 @@ export const acmePaths: PathsDeclaration = {
 
 - **`levels`**: entities of the model, from the top down, each in the service's own word, singular and plural.
 - **`grant`**: the levels a mission ticks; usually the resource.
-- **`userLabels`**: where the owner labels items their own way (`staging`, `customer`), by a pattern on the identifier or the name, by hand, or both. Every plugin declares at least one.
+- **`userLabels`**: where the account's users label items their own way (`staging`, `customer`), by a pattern on the identifier or the name, by hand, or both. Every plugin declares at least one.
 - **`serviceLabels`**: only words the service really has, with an effect there. `readFrom: 'path'` when the identifier on the path is the label (Vercel's `env[prod]`, [execute](/docs/plugins-guide/execute#environment-in-the-call)); `readFrom: 'discovery'` when your discovery gives it (a Supabase preview branch). Most services have none: never invent one.
 - **`ruleCanName`** and **`suggest`**: the levels a rule may name, and labels or rules shown to the person as suggestions, never applied.
 

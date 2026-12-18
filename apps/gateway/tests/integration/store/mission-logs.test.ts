@@ -50,7 +50,7 @@ describe('mission logs repository', () => {
     ).id;
     const account = await store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: creator },
+      firstUserId: creator,
       displayName: 'gh',
       credential: null,
     });
@@ -161,7 +161,7 @@ describe('mission logs repository', () => {
       ).id;
       const account = await a.accounts.create({
         service: 'github',
-        owner: { kind: 'user', id: user },
+        firstUserId: user,
         displayName: 'gh',
         credential: null,
       });

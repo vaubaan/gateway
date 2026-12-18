@@ -1,7 +1,7 @@
 /**
- * The HTTP acts of the feature, as a browser form posts them: share and
- * revoke a share, transfer an account, the operator's local groups and
- * reassignment. Each answers a redirect whose `?notice=<id>` names a one-time
+ * The HTTP acts of the feature, as a browser form posts them: add, remove and leave the
+ * users of an account, the operator's local groups, and the user the operator gives to an
+ * account left without one. Each answers a redirect whose `?notice=<id>` names a one-time
  * notice — never text in the URL.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -9,13 +9,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SESSION_COOKIE } from '../../../src/server/auth';
 import { NOTICE_PARAM } from '../../../src/server/accounts';
 import type { Notice } from '../../../src/server/notices';
-import { SHARE_FIELDS } from '../../../src/server/shares';
 import type { UserRecord } from '../../../src/server/store/types';
 import { authorityRig, READ, type AuthorityRig } from './support';
 
 const PUBLIC_URL = 'https://gateway.example.com';
 
-describe('share, transfer, groups and reassignment over HTTP', () => {
+describe('account users, groups and the user given by the operator, over HTTP', () => {
   let rig: AuthorityRig;
 
   beforeEach(async () => {
@@ -61,152 +60,139 @@ describe('share, transfer, groups and reassignment over HTTP', () => {
     return { path: url.pathname, notice: await rig.root.accounts.notices.take(sessionId, id) };
   }
 
-  const sharesPath = () => `/accounts/${rig.account.id}/shares`;
+  const users = async () =>
+    (await rig.root.store.accountUsers.usersOf(rig.account.id)).map((u) => u.userId);
 
-  describe('POST /accounts/<id>/shares', () => {
-    it('shares the whole account with a person: the form names who, nothing else', async () => {
+  describe('POST /accounts/<id>/users', () => {
+    it('adds a person by email: they use the account as its first user does', async () => {
       const ada = await sessionOf(rig.ada);
-      const response = await rig.root.shares.handlers.share(
-        form(sharesPath(), ada, [
-          [SHARE_FIELDS.targetKind, 'user'],
-          [SHARE_FIELDS.email, 'bob@example.com'],
-        ]),
+      const response = await rig.root.accounts.handlers.addUser(
+        form(`/accounts/${rig.account.id}/users`, ada, [['email', 'bob@example.com']]),
         rig.account.id,
       );
       const { path, notice } = await landing(response, ada);
       expect(path).toBe(`/accounts/${rig.account.id}`);
-      expect(notice).toMatchObject({ tone: 'success', title: 'Account shared' });
-      expect(notice?.lines[0]).toContain(
-        'bob@example.com may now use this account in their missions, and share it on, as you do.',
-      );
-      const shares = await rig.root.store.shares.listForAccount(rig.account.id);
-      expect(shares.map((share) => [share.target, share.status])).toEqual([
-        [{ kind: 'user', id: rig.bob.id }, 'active'],
-      ]);
-    });
-
-    it('shares on from someone it is shared with, and lands them on "Shared with you"', async () => {
-      const share = (session: string, email: string) =>
-        rig.root.shares.handlers.share(
-          form(sharesPath(), session, [
-            [SHARE_FIELDS.targetKind, 'user'],
-            [SHARE_FIELDS.email, email],
-          ]),
-          rig.account.id,
-        );
-      await share(await sessionOf(rig.ada), 'bob@example.com');
+      expect(notice).toMatchObject({
+        tone: 'success',
+        title: 'bob@example.com is a user of this account',
+      });
+      expect(await users()).toEqual([rig.ada.id, rig.bob.id]);
+      expect((await rig.adminEntries('account-user-added')).at(-1)).toMatchObject({
+        user_id: rig.ada.id,
+        object: { type: 'account', id: rig.account.id },
+      });
+      // Bob, a user now, adds someone in turn.
       const bob = await sessionOf(rig.bob);
-      const response = await share(bob, 'ops@example.com');
-      const location = new URL(response.headers.get('location') ?? '', PUBLIC_URL);
-      expect(location.hash).toBe('#shared-with-you');
-      const { path, notice } = await landing(response, bob);
-      expect(path).toBe('/accounts');
-      expect(notice).toMatchObject({ tone: 'success', title: 'Account shared' });
-      const shares = await rig.root.store.shares.listForAccount(rig.account.id);
-      expect(shares.map((share) => [share.target.id, share.createdByUserId])).toEqual(
-        expect.arrayContaining([[rig.operator.id, rig.bob.id]]),
-      );
-    });
-
-    it('shares with a team; sharing again with it changes nothing and says so', async () => {
-      const ada = await sessionOf(rig.ada);
-      const team = await rig.root.groups.service.create(rig.operator.id, 'team');
-      const post = () =>
-        rig.root.shares.handlers.share(
-          form(sharesPath(), ada, [
-            [SHARE_FIELDS.targetKind, 'group'],
-            [SHARE_FIELDS.group, team.id],
-          ]),
+      const again = await landing(
+        await rig.root.accounts.handlers.addUser(
+          form(`/accounts/${rig.account.id}/users`, bob, [['email', 'ops@example.com']]),
           rig.account.id,
-        );
-      expect((await landing(await post(), ada)).notice?.title).toBe('Account shared');
-      const again = await landing(await post(), ada);
-      expect(again.notice).toMatchObject({ tone: 'info', title: 'Already shared' });
-      expect(again.notice?.lines).toEqual([
-        'The team team already holds this account. Nothing changed.',
-      ]);
-      expect(await rig.root.store.shares.listForAccount(rig.account.id)).toHaveLength(1);
-      expect(await rig.adminEntries('share-created')).toHaveLength(1);
+        ),
+        bob,
+      );
+      expect(again.notice?.tone).toBe('success');
+      expect(await users()).toEqual([rig.ada.id, rig.bob.id, rig.operator.id]);
     });
 
-    it('refuses a target nobody knows and lands back on the dialog', async () => {
+    it('refuses an email nobody signed in with, and lands back on the users', async () => {
       const ada = await sessionOf(rig.ada);
-      const response = await rig.root.shares.handlers.share(
-        form(sharesPath(), ada, [
-          [SHARE_FIELDS.targetKind, 'user'],
-          [SHARE_FIELDS.email, 'ghost@example.com'],
-        ]),
-        rig.account.id,
+      const { path, notice } = await landing(
+        await rig.root.accounts.handlers.addUser(
+          form(`/accounts/${rig.account.id}/users`, ada, [['email', 'nobody@example.com']]),
+          rig.account.id,
+        ),
+        ada,
       );
-      const { path, notice } = await landing(response, ada);
-      expect(path).toBe(`/accounts/${rig.account.id}/share`);
-      expect(notice).toMatchObject({ tone: 'danger', title: 'Not shared' });
-      expect(notice?.lines.join(' ')).toContain('Nobody matches');
-      expect(await rig.root.store.shares.listForAccount(rig.account.id)).toEqual([]);
+      expect(path).toBe(`/accounts/${rig.account.id}`);
+      expect(notice).toMatchObject({ tone: 'danger', title: 'Not added' });
+      expect(await users()).toEqual([rig.ada.id]);
     });
 
-    it('tells someone who does not own the account that it does not exist', async () => {
+    it('tells someone who is not a user that the account does not exist', async () => {
       const bob = await sessionOf(rig.bob);
-      const response = await rig.root.shares.handlers.share(
-        form(sharesPath(), bob, [
-          [SHARE_FIELDS.targetKind, 'user'],
-          [SHARE_FIELDS.email, 'ops@example.com'],
-        ]),
-        rig.account.id,
+      const { path, notice } = await landing(
+        await rig.root.accounts.handlers.addUser(
+          form(`/accounts/${rig.account.id}/users`, bob, [['email', 'bob@example.com']]),
+          rig.account.id,
+        ),
+        bob,
       );
-      const { path, notice } = await landing(response, bob);
       expect(path).toBe('/accounts');
-      expect(notice?.tone).toBe('danger');
-      expect(await rig.root.store.shares.listForAccount(rig.account.id)).toEqual([]);
+      expect(notice).toMatchObject({ tone: 'danger', title: 'Not added' });
+      expect(await users()).toEqual([rig.ada.id]);
     });
   });
 
-  it('POST …/shares/<id>/revoke tells how many missions were orphaned', async () => {
-    const ada = await sessionOf(rig.ada);
-    const { share } = await rig.root.shares.service.share(
-      await rig.actor(rig.ada),
-      rig.account.id,
-      { target: { kind: 'user', email: 'bob@example.com' } },
-    );
-    await rig.issueFor(rig.bob, [READ]);
-    const response = await rig.root.shares.handlers.revoke(
-      form(`${sharesPath()}/${share.id}/revoke`, ada, []),
-      rig.account.id,
-      share.id,
-    );
-    const { path, notice } = await landing(response, ada);
-    expect(path).toBe(`/accounts/${rig.account.id}`);
-    expect(notice).toMatchObject({ tone: 'success', title: 'Share removed' });
-    expect(notice?.lines.join(' ')).toContain('1 mission that depended on it is stopped');
-  });
-
-  it('POST /accounts/<id>/transfer moves the ownership to a group of the owner, and to no other', async () => {
-    const ada = await sessionOf(rig.ada);
-    const mine = await rig.root.groups.service.create(rig.operator.id, 'mine');
-    const theirs = await rig.root.groups.service.create(rig.operator.id, 'theirs');
-    await rig.root.groups.service.addMember(rig.operator.id, mine.id, 'ada@example.com');
-    const post = (groupId: string) =>
-      rig.root.accounts.handlers.transfer(
-        form(`/accounts/${rig.account.id}/transfer`, ada, [['group_id', groupId]]),
+  describe('removing a user and leaving', () => {
+    it('removes another user; their missions on the account stop', async () => {
+      await rig.root.accounts.service.addUser(
+        await rig.actor(rig.ada),
         rig.account.id,
+        'bob@example.com',
       );
+      const mission = await rig.issueFor(rig.bob, [READ]);
+      const ada = await sessionOf(rig.ada);
+      const { path, notice } = await landing(
+        await rig.root.accounts.handlers.removeUser(
+          form(`/accounts/${rig.account.id}/users/${rig.bob.id}/remove`, ada, []),
+          rig.account.id,
+          rig.bob.id,
+        ),
+        ada,
+      );
+      expect(path).toBe(`/accounts/${rig.account.id}`);
+      expect(notice).toMatchObject({ tone: 'success', title: 'User removed' });
+      expect(await users()).toEqual([rig.ada.id]);
+      expect(await rig.statusOf(mission)).toBe('orphaned');
+    });
 
-    const refused = await landing(await post(theirs.id), ada);
-    expect(refused.notice).toMatchObject({ tone: 'danger', title: 'Not transferred' });
-    expect(refused.notice?.lines[0]).toContain('a team you belong to');
+    it('refuses to remove or let leave the last user, and changes nothing', async () => {
+      const ada = await sessionOf(rig.ada);
+      const removed = await landing(
+        await rig.root.accounts.handlers.removeUser(
+          form(`/accounts/${rig.account.id}/users/${rig.ada.id}/remove`, ada, []),
+          rig.account.id,
+          rig.ada.id,
+        ),
+        ada,
+      );
+      expect(removed.notice).toMatchObject({ tone: 'danger', title: 'Not removed' });
+      expect(removed.notice?.lines[0]).toContain('last user');
+      const left = await landing(
+        await rig.root.accounts.handlers.leave(
+          form(`/accounts/${rig.account.id}/leave`, ada, []),
+          rig.account.id,
+        ),
+        ada,
+      );
+      expect(left.notice).toMatchObject({ tone: 'danger', title: 'Not left' });
+      expect(await users()).toEqual([rig.ada.id]);
+    });
 
-    const done = await landing(await post(mine.id), ada);
-    expect(done.notice).toMatchObject({ tone: 'success', title: 'Transferred to the mine team' });
-    expect((await rig.root.store.accounts.getById(rig.account.id))?.owner).toEqual({
-      kind: 'group',
-      id: mine.id,
+    it('lets a user leave while another stays, and lands them on their accounts', async () => {
+      await rig.root.accounts.service.addUser(
+        await rig.actor(rig.ada),
+        rig.account.id,
+        'bob@example.com',
+      );
+      const ada = await sessionOf(rig.ada);
+      const { path, notice } = await landing(
+        await rig.root.accounts.handlers.leave(
+          form(`/accounts/${rig.account.id}/leave`, ada, []),
+          rig.account.id,
+        ),
+        ada,
+      );
+      expect(path).toBe('/accounts');
+      expect(notice).toMatchObject({ tone: 'success', title: 'You left the account' });
+      expect(await users()).toEqual([rig.bob.id]);
     });
   });
 
   describe('Administration', () => {
-    it('creates a local group, adds and removes a member, and reassigns the account it left ownerless', async () => {
+    it('creates a local group, adds and removes a member: a group gives nothing on an account', async () => {
       const ops = await sessionOf(rig.operator);
-      const { groups, accounts } = rig.root;
+      const { groups } = rig.root;
 
       const created = await landing(
         await groups.handlers.create(form('/admin/groups/create', ops, [['name', 'depot-admins']])),
@@ -220,46 +206,55 @@ describe('share, transfer, groups and reassignment over HTTP', () => {
 
       const added = await landing(
         await groups.handlers.addMember(
-          form(`/admin/groups/${group.id}/members`, ops, [['email', 'ada@example.com']]),
+          form(`/admin/groups/${group.id}/members`, ops, [['email', 'bob@example.com']]),
           group.id,
         ),
         ops,
       );
-      expect(added.notice?.title).toBe('ada@example.com added to “depot-admins”');
+      expect(added.notice?.title).toBe('bob@example.com added to “depot-admins”');
+      expect(await rig.root.accounts.service.isUser(await rig.actor(rig.bob), rig.account)).toBe(
+        false,
+      );
 
-      await accounts.service.transfer(await rig.actor(rig.ada), rig.account.id, group.id);
       const removed = await landing(
         await groups.handlers.removeMember(
-          form(`/admin/groups/${group.id}/members/${rig.ada.id}/remove`, ops, []),
+          form(`/admin/groups/${group.id}/members/${rig.bob.id}/remove`, ops, []),
           group.id,
-          rig.ada.id,
+          rig.bob.id,
         ),
         ops,
       );
-      expect(removed.notice).toMatchObject({
-        tone: 'warning',
-        title: 'ada@example.com removed from “depot-admins”',
-      });
-      expect(removed.notice?.lines.join(' ')).toContain('1 account has no owner left');
+      expect(removed.notice?.title).toBe('bob@example.com removed from “depot-admins”');
+    });
 
-      const reassigned = await landing(
-        await accounts.handlers.reassign(
-          form(`/admin/accounts/${rig.account.id}/reassign`, ops, [
-            ['owner_kind', 'user'],
-            ['owner_email', 'bob@example.com'],
-          ]),
+    it('gives a user to an account left without one, and to no other', async () => {
+      const ops = await sessionOf(rig.operator);
+      const give = (email: string) =>
+        rig.root.accounts.handlers.giveUser(
+          form(`/admin/accounts/${rig.account.id}/give-user`, ops, [['email', email]]),
           rig.account.id,
-        ),
-        ops,
+        );
+
+      const refused = await landing(await give('bob@example.com'), ops);
+      expect(refused).toMatchObject({
+        path: '/admin',
+        notice: { tone: 'danger', title: 'No user given' },
+      });
+      expect(await users()).toEqual([rig.ada.id]);
+
+      await rig.root.users.service.deactivate(
+        { actorId: rig.operator.id, userId: rig.operator.id },
+        rig.ada.id,
       );
-      expect(reassigned).toMatchObject({
-        path: '/accounts',
-        notice: { tone: 'success', title: 'Depot main has a new owner' },
+      expect(await rig.root.accounts.service.listWithoutUser()).toHaveLength(1);
+      const given = await landing(await give('bob@example.com'), ops);
+      expect(given).toMatchObject({
+        path: '/admin',
+        notice: { tone: 'success', title: 'Depot main has a user again' },
       });
-      expect(await rig.root.store.accounts.getById(rig.account.id)).toMatchObject({
-        status: 'active',
-        owner: { kind: 'user', id: rig.bob.id },
-      });
+      expect(await rig.root.store.accountUsers.isUser(rig.account.id, rig.bob.id)).toBe(true);
+      expect(await rig.root.accounts.service.listWithoutUser()).toEqual([]);
+      expect((await rig.adminEntries('account-user-added')).at(-1)?.user_id).toBe(rig.operator.id);
     });
 
     it('lets the bootstrap operator keep groups too, audited under the bootstrap actor', async () => {
@@ -271,7 +266,7 @@ describe('share, transfer, groups and reassignment over HTTP', () => {
       expect((await rig.adminEntries('group-created'))[0]?.user_id).toBe('bootstrap');
     });
 
-    it('refuses a plain user on every operator act, and reassigns nothing that has an owner', async () => {
+    it('refuses a plain user on every operator act', async () => {
       const bob = await sessionOf(rig.bob);
       const { groups, accounts } = rig.root;
       const refusals = [
@@ -282,34 +277,14 @@ describe('share, transfer, groups and reassignment over HTTP', () => {
           'x',
           'y',
         ),
-        await accounts.handlers.reassign(
-          form(`/admin/accounts/${rig.account.id}/reassign`, bob, [
-            ['owner_kind', 'user'],
-            ['owner_email', 'bob@example.com'],
-          ]),
+        await accounts.handlers.giveUser(
+          form(`/admin/accounts/${rig.account.id}/give-user`, bob, [['email', 'bob@example.com']]),
           rig.account.id,
         ),
       ];
       expect(refusals.map((r) => r.status)).toEqual([403, 403, 403, 403]);
       expect(await rig.root.store.groups.list()).toEqual([]);
-
-      // The operator themselves cannot take an account that has an owner.
-      const ops = await sessionOf(rig.operator);
-      const owned = await landing(
-        await accounts.handlers.reassign(
-          form(`/admin/accounts/${rig.account.id}/reassign`, ops, [
-            ['owner_kind', 'user'],
-            ['owner_email', 'ops@example.com'],
-          ]),
-          rig.account.id,
-        ),
-        ops,
-      );
-      expect(owned.notice).toMatchObject({ tone: 'danger', title: 'No owner named' });
-      expect((await rig.root.store.accounts.getById(rig.account.id))?.owner).toEqual({
-        kind: 'user',
-        id: rig.ada.id,
-      });
+      expect(await users()).toEqual([rig.ada.id]);
     });
   });
 });

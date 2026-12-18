@@ -18,7 +18,7 @@ tracks:
   - apps/gateway/src/server/execution/account-request.ts
   - apps/gateway/src/server/notifications/dispatch.ts
   - apps/gateway/src/app/(app)/waiting/
-last_reviewed: 2026-12-14
+last_reviewed: 2026-12-17
 ---
 
 # Requests — handbook
@@ -36,7 +36,7 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
 - [`requests.ts`](../../apps/gateway/src/server/store/repositories/requests.ts) — the decision transactions.
 - [`claim.ts`](../../apps/gateway/src/server/requests/claim.ts), [`approval.ts`](../../apps/gateway/src/server/requests/approval.ts) — options and checks of each kind.
 - [`permission-request.ts`](../../apps/gateway/src/server/execution/permission-request.ts) — the `vaubaan__request_permission` tool.
-- [`validators.ts`](../../apps/gateway/src/server/authority/validators.ts) — who answers an account's requests: every owner, or the owners they named (`account_validators`).
+- [`validators.ts`](../../apps/gateway/src/server/authority/validators.ts) — who answers an account's requests: every user, or the users they named (`account_validators`).
 - [`request-wait.ts`](../../apps/gateway/src/server/execution/request-wait.ts), [`watch.ts`](../../apps/gateway/src/server/requests/watch.ts) — the agent reads or waits for a request's answer (ADR [bounded-wait-for-a-decision](../decisions/bounded-wait-for-a-decision.md)).
 
 ## Invariants
@@ -65,10 +65,10 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
   of their own; each links to the account page, where the yes or no is
   given ([accounts](accounts.md)). The hold notifies the account's validators
   like a request (`placement-asked`, [notifications](notifications.md)).
-- The `forbidden` view carries `answered_by` for an owner of the account only,
+- The `forbidden` view carries `answered_by` for a user of the account only,
   once the request is decided; for anyone else it is `null`, so the page leaks
   nothing to a stranger guessing ids.
-- A validator is an owner (`authorityOf` basis `owner` or `share`): an account
+- A validator is a user (`authorityOf` basis `user`): an account
   whose plugin is not registered has no authority, so no validator.
 - `approvalView()` and the permission branch of `view()` are the only callers of
   `RequestsRepo.getArguments`, after `answerable()`; the arguments are in no summary,
@@ -118,7 +118,7 @@ Spec §3.3 bis, ADR [permission-request-asked-by-the-agent](../decisions/permiss
 
 - **Who answers**: the validators of the account the call touches (`answerable()`), as for
   every request; the mission's creator only when they are one.
-- **A lasting answer** is not given here: the page's note says an owner edits the label. The
+- **A lasting answer** is not given here: the page's note says a user of the account edits the label. The
   page has no "Edit mission" link: a validator is not always the mission's creator, and a
   mission picks labels, it never holds a right of its own.
 - **How long a yes lasts**: `approvalValiditySeconds`, as any approval; the request itself
@@ -182,7 +182,7 @@ Spec §3.3 bis, ADR [permission-request-asked-by-the-agent](../decisions/permiss
   wraps the resource stage: on `resource-not-in-mission` for a mission account it checks the
   instance's own resources **first** (no reference, their own sentence), then reads the label
   the cited resource is in through `resourcesByLabel`, as the engine does; "no label" gets the
-  "an owner sorts it" hint and no reference; a resource a rule's choice holds in
+  "a user of the account sorts it" hint and no reference; a resource a rule's choice holds in
   no label (`AccountSorting.holds`) gets a sentence naming the rule and whether a
   validator was asked (`heldSentence`), and no reference. A label request is stored as kind `permission`
   with `requests.label_id` set (the kind CHECK is not rebuilt): `toRecord` reads it as kind
@@ -215,15 +215,15 @@ Spec §3.3 bis, ADR [permission-request-asked-by-the-agent](../decisions/permiss
 - An approval request has two answers: approve this call, or refuse. No answer opens a
   gate: the gate is the label's (ADR
   [each-label-carries-its-rights-a-mission-picks-labels](../decisions/each-label-carries-its-rights-a-mission-picks-labels.md)),
-  set to auto by an owner of the account.
+  set to auto by a user of the account.
 - Pages word options from `resolution` and problem codes, never from the
   server's `label` / `consequence` strings.
 
 ## Debug
 
 - **403 on `/r/…` for the right person** → not a validator of the request's
-  account: the owners named others (`account_validators`), the share is no
-  longer active, or `requests.account_id` is NULL (a request of the old
+  account: the users named others (`account_validators`), they are no longer
+  a user of it, or `requests.account_id` is NULL (a request of the old
   model); or a bootstrap session. Creating the mission is not enough.
 - **429 on `/r/…` for everybody** → `trusted_proxies` empty.
 - **`invalid-expiry` on a later date than shown** → another decision extended
@@ -236,4 +236,4 @@ Spec §3.3 bis, ADR [permission-request-asked-by-the-agent](../decisions/permiss
 - **`countersAgreeWithAudit` mismatch** → read the period's `reset` /
   `extension` event and its `details.credits`.
 - **A gate reads `approval` but calls pass** → the label's right reads `auto` now: an
-  owner changed it (the audit holds the change).
+  user changed it (the audit holds the change).

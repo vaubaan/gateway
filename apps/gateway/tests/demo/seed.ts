@@ -1,25 +1,26 @@
 /**
  * What the demo instance contains on first load, created the way its users
  * would have created it: through the real sign-in, the real connect flows
- * (against the simulated services), the mission, share and group services,
+ * (against the simulated services), the mission, account-user and group services,
  * the OAuth authorization server, and tool calls through the execution door.
  * Nothing is written to the store directly, so every state shown is one the
  * application itself can reach:
  *
  *   Alice (operator)  five accounts — a GitHub organisation, a second one
- *                     transferred to the local group "GitHub admins", Upstash
+ *                     she uses with Carol, Upstash
  *                     Redis (databases labelled prod / staging), Resend (its
  *                     staging domain labelled by hand, the production one
- *                     not), Cloudflare DNS; a share of
- *                     the first GitHub account to Bob; missions in every
+ *                     not), Cloudflare DNS; Bob added as a user of
+ *                     the first GitHub account; missions in every
  *                     state: active with a session of calls under two agent
  *                     labels, quota spent with an open claim, an open approval
  *                     request, expired, revoked, prepared by her platform agent
  *                     (her Vaubaan account and its platform management mission);
  *                     a fresh mission with a small limit for the tour.
- *   Bob               the share received and a mission issued within it.
- *   Carol             member of "GitHub admins"; a Stripe account of her own
- *                     (test and live), shared with Alice.
+ *   Bob               a user of Alice's GitHub account and a mission issued within it.
+ *   Carol             member of "GitHub admins"; a user of Alice's second GitHub
+ *                     account; a Stripe account of her own (test and live), Alice
+ *                     added as its user.
  *
  * Everything runs in the process, on the root's host-agnostic handlers
  * (`Request → Response`): no browser and no HTTP round trip to the pages.
@@ -88,7 +89,7 @@ export interface SeedSummary {
     readonly tool: string;
     readonly arguments: Record<string, unknown>;
   };
-  /** The GitHub account Alice shares to Bob, for the share steps of the tour. */
+  /** The GitHub account Alice adds Bob to, for the account-user steps of the tour. */
   readonly sharedAccount: { readonly id: string; readonly name: string };
   /**
    * The team on the active mission (spec §7.9 bis): Bob is a member and has
@@ -168,9 +169,9 @@ class Seeder {
     return { person, user: principal.user, cookie };
   }
 
-  /** The user with their current groups, as a page builds it. */
+  /** The user, as a page builds the actor. */
   async actor(user: UserRecord): Promise<Actor> {
-    return { user, groups: await this.ctx.root.store.groups.groupsOf(user.id) };
+    return { user };
   }
 
   /** Pastes one of the simulated GitHub's fine-grained tokens. */
@@ -342,10 +343,10 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     platform,
     'Acme platform terraform',
   );
-  await root.accounts.service.transfer(
+  await root.accounts.service.addUser(
     await seeder.actor(alice.user),
     platformGithub.id,
-    admins.id,
+    carol.user.email,
   );
 
   const redis = await seeder.connectWithKey(alice.user, 'upstash-redis', 'Acme cache', {
@@ -368,7 +369,7 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     },
   });
 
-  // The production sending domain keeps no label: a label is the owner's to give.
+  // The production sending domain keeps no label: a label is a user's to give.
   const resend = await seeder.connectWithKey(alice.user, 'resend', 'Acme transactional mail', {
     api_key: 're_demo_AcmeTransactionalMail',
   });
@@ -380,23 +381,19 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     api_token: 'demo-cloudflare-token-0123456789',
   });
 
-  // ── Carol: a Stripe account of her own, shared with Alice ──────────────────
+  // ── Carol: a Stripe account of her own, Alice added as a user ──────────────────
   const stripe = await seeder.connectWithKey(carol.user, 'stripe', 'Acme billing', {
     test_key: 'sk_test_demoAcmeBilling',
     live_key: 'sk_live_demoAcmeBilling',
   });
-  await root.shares.service.share(await seeder.actor(carol.user), stripe.id, {
-    target: { kind: 'user', email: alice.user.email },
-  });
+  await root.accounts.service.addUser(await seeder.actor(carol.user), stripe.id, alice.user.email);
 
-  // ── Alice's GitHub account, shared with Bob ────────────────────────────────
-  await root.shares.service.share(await seeder.actor(alice.user), github.id, {
-    target: { kind: 'user', email: bob.user.email },
-  });
+  // ── Alice's GitHub account, Bob added as a user ────────────────────────────────
+  await root.accounts.service.addUser(await seeder.actor(alice.user), github.id, bob.user.email);
 
   // ── Alice sorts her GitHub accounts into labels, each with its rights ──────
   // A mission picks labels; it reaches the branches the account's rules put in them, with
-  // the rights the owner gave each (ADR each-label-carries-its-rights-a-mission-picks-labels).
+  // the rights a user gave each (ADR each-label-carries-its-rights-a-mission-picks-labels).
   const [owner = '', repo = ''] = product.repository.split('/');
   const repository = { owner, repo };
   const [webOwner = '', webRepo = ''] = webToken.repository.split('/');
@@ -588,7 +585,7 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     expires_at: null,
   });
 
-  // ── Bob: a mission within the share he received ───────────────────────────
+  // ── Bob: a mission within the account he was added to ───────────────────────────
   const bobMission = await seeder.issue(bob.user, {
     name: 'Review the app pull requests',
     accounts: [pick(github, 'main', '*root')],

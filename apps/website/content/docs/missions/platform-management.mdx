@@ -3,7 +3,7 @@ title: Platform management
 description: Let an agent prepare missions in your name with the key of a mission on your Vaubaan account; it creates missions within your authority, asks you first by default, and never acts on itself.
 ---
 
-An agent can prepare missions for other agents the way it does any other work: through a mission. Your **Vaubaan account** is your own place on the gateway — one click to connect, no secret, never shared — and a mission on it lets an agent call the `vaubaan__*` tools on the same endpoint as every service, `https://your-domain/mcp`, with that mission's key.
+An agent can prepare missions for other agents the way it does any other work: through a mission. Your **Vaubaan account** is your own place on the gateway — one click to connect, no secret, and you are its one user — and a mission on it lets an agent call the `vaubaan__*` tools on the same endpoint as every service, `https://your-domain/mcp`, with that mission's key.
 
 ## Set it up
 
@@ -15,7 +15,7 @@ At Careful the agent reads your accounts, the catalogs and your missions freely,
 
 ## What the agent can do there
 
-In this order: list the accounts you may put in a mission, with their labels and each label's rights (per macro-action, at the trust level its owners gave it); preview a draft until it is valid; then issue the mission. The answer carries the mission key, shown once, and the kit for the agent that will do the work.
+In this order: list the accounts you may put in a mission, with their labels and each label's rights (per macro-action, at the trust level its users gave it); preview a draft until it is valid; then issue the mission. The answer carries the mission key, shown once, and the kit for the agent that will do the work.
 
 - A draft names accounts and, on each, the labels it picks (all by default), and an optional end. It never carries a permission, a gate, a limit or a trust level: those are the labels', and a draft carrying one is refused.
 - A label or an account you may not use is refused, with what is not covered.
@@ -33,6 +33,6 @@ An agent of a mission holding your Vaubaan account can connect a plugin account 
 
 ## What it cannot do
 
-Answer a request (more of a limit, an approval), open a gate, extend a limit, reset a period, reconnect, share or remove an account, connect one that signs in rather than taking a key, or call another service's tool. A mission it issues never holds a Vaubaan account, nor ends after it; it never changes, replaces the key of nor stops its own mission, nor any mission it did not issue. When you stop it in the interface, you choose whether the missions it issued stop with it. Only your own key or a machine key you made calls these tools; a teammate's is refused. Those answers stay with you, in the interface.
+Answer a request (more of a limit, an approval), open a gate, extend a limit, reset a period, reconnect an account, add or remove its users, connect one that signs in rather than taking a key, or call another service's tool. A mission it issues never holds a Vaubaan account, nor ends after it; it never changes, replaces the key of nor stops its own mission, nor any mission it did not issue. When you stop it in the interface, you choose whether the missions it issued stop with it. Only your own key or a machine key you made calls these tools; a teammate's is refused. Those answers stay with you, in the interface.
 
 Before 2026-11-14 agents used a second endpoint, `/mcp/manage`, authorized through OAuth; it now answers 404 with a hint, and an instance that still sets the `oauth.*` configuration keys does not start until they are removed. More: the [Vaubaan plugin handbook](https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/vaubaan.md).

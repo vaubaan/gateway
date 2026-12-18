@@ -3,7 +3,7 @@
  * §4.1 bis; ADR platform-management-is-a-plugin-on-the-execution-door):
  * starting from the ports and the `execute` the real composition root bound,
  * no service, module or repository of the instance is reachable — not the ones
- * that answer requests, move budgets, touch accounts, shares and groups or
+ * that answer requests, move budgets, touch accounts, their users and groups or
  * execute tools, and not the mission service itself (which can edit a gate).
  * The plugin holds ports made of closures (`compose/vaubaan.ts`).
  *
@@ -81,14 +81,13 @@ describe('vaubaan plugin — hard deny, on the object graph of the real root', (
       'root.execution.pipeline',
       'root.accounts.service',
       'root.accounts.credentials',
-      'root.shares.service',
       'root.groups.service',
       'root.authority.grounds',
       'root.missions.service',
       'root.store.requests',
       'root.store.missionLogs',
       'root.store.accounts',
-      'root.store.shares',
+      'root.store.accountUsers',
       'root.store.groups',
       'root.store.missions',
       'root.registry',

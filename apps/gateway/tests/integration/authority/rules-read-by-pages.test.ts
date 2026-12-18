@@ -5,20 +5,21 @@
  * the view it already loads. These tests tie the two ends: what the reader
  * says and what the act then answers, on the same state.
  *
- *   - a revoked or unowned account takes no owner act
- *       `ownerActRefusal` → `ShareContext.unshareable`, `transferTargets`
+ *   - a revoked or Vaubaan account takes no user added and no reconnection
+ *       `userActRefusal` → the account page
+ *   - the last active user is neither removed nor lets themselves leave
+ *       `AccountView.users` → the account page's "last user" hint
  *   - a revoked or orphaned mission is not edited
  *       `editBlockedBy` → `MissionEditView.blocked`
- *   - a group without member is not named owner
- *       `AccountService.reassignTargets`
+ *   - an administrator gives a user only to an account left without one
+ *       `AccountService.listWithoutUser` → the administration page
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { ownerActRefusal } from '../../../src/server/accounts';
+import { userActRefusal } from '../../../src/server/accounts';
 import { editBlockedBy } from '../../../src/server/missions/edit-blocked';
-import { unshareableReason } from '../../../src/server/shares';
 import { MISSION_STATUSES } from '../../../src/server/store/repositories/enums';
-import type { AccountRecord, GroupRecord } from '../../../src/server/store/types';
+import type { AccountRecord } from '../../../src/server/store/types';
 import { authorityRig, READ, type AuthorityRig } from './support';
 
 type AccountStatus = AccountRecord['status'];
@@ -28,35 +29,22 @@ const EVERY_ACCOUNT_STATUS: Readonly<Record<AccountStatus, true>> = {
   active: true,
   expired: true,
   revoked: true,
-  unowned: true,
 };
 const ACCOUNT_STATUSES = Object.keys(EVERY_ACCOUNT_STATUS) as AccountStatus[];
 
 describe('the predicates, on every status', () => {
-  it('an account takes no owner act once revoked or unowned, and only then', () => {
+  it('an account takes no user added and no reconnection once revoked, and only then', () => {
     const refused = Object.fromEntries(
-      ACCOUNT_STATUSES.map((status) => [status, ownerActRefusal({ status, metadata: null })]),
+      ACCOUNT_STATUSES.map((status) => [status, userActRefusal({ status, metadata: null })]),
     );
-    expect(refused).toEqual({
-      active: null,
-      expired: null,
-      revoked: 'account-revoked',
-      unowned: 'account-unowned',
-    });
-    // The share codes are the account's own.
-    for (const status of ACCOUNT_STATUSES) {
-      expect(unshareableReason({ status, metadata: null })).toBe(
-        ownerActRefusal({ status, metadata: null }),
-      );
-    }
+    expect(refused).toEqual({ active: null, expired: null, revoked: 'account-revoked' });
   });
 
-  it('a host account (the Vaubaan account) takes no owner act while it serves: it is its person’s own', () => {
+  it('a host account (the Vaubaan account) takes no other user while it serves: it is its person’s own', () => {
     const host = { credential_kind: 'host' };
-    expect(ownerActRefusal({ status: 'active', metadata: host })).toBe('account-personal');
-    expect(unshareableReason({ status: 'active', metadata: host })).toBe('account-personal');
+    expect(userActRefusal({ status: 'active', metadata: host })).toBe('account-personal');
     // Revoked is final first.
-    expect(ownerActRefusal({ status: 'revoked', metadata: host })).toBe('account-revoked');
+    expect(userActRefusal({ status: 'revoked', metadata: host })).toBe('account-revoked');
   });
 
   it('the gates of a mission are not edited once it is revoked or orphaned, and only then', () => {
@@ -76,12 +64,9 @@ describe('the predicates, on every status', () => {
 
 describe('what the page reads is what the act answers', () => {
   let rig: AuthorityRig;
-  let admins: GroupRecord;
 
   beforeEach(async () => {
     rig = await authorityRig();
-    admins = await rig.root.groups.service.create(rig.operator.id, 'depot-admins');
-    await rig.root.groups.service.addMember(rig.operator.id, admins.id, 'ada@example.com');
   });
   afterEach(async () => {
     await rig.close();
@@ -89,87 +74,67 @@ describe('what the page reads is what the act answers', () => {
 
   const ada = () => rig.actor(rig.ada);
   const account = async () => (await rig.root.store.accounts.getById(rig.account.id))!;
-  const toBob = { target: { kind: 'user', email: 'bob@example.com' }, riskIds: [READ] } as const;
+  const addBob = async () =>
+    rig.root.accounts.service.addUser(await ada(), rig.account.id, 'bob@example.com');
+  const removeBob = async () =>
+    rig.root.accounts.service.removeUser(await ada(), rig.account.id, rig.bob.id);
 
-  it('an owned account: shareable, and transferable to the groups of its owner', async () => {
-    const { accounts, shares } = rig.root;
-    expect((await shares.service.contextFor(await ada(), rig.account.id)).unshareable).toBeNull();
-    expect(accounts.service.transferTargets(await ada(), await account()).map((g) => g.id)).toEqual(
-      [admins.id],
+  it('an active account: a user is added; a revoked one: the page names the refusal the act answers', async () => {
+    expect(userActRefusal(await account())).toBeNull();
+    await expect(addBob()).resolves.toBeDefined();
+    await rig.root.accounts.service.revoke(await ada(), rig.account.id);
+    const refusal = userActRefusal(await account());
+    expect(refusal).toBe('account-revoked');
+    await expect(
+      rig.root.accounts.service.addUser(await ada(), rig.account.id, 'ops@example.com'),
+    ).rejects.toMatchObject({ code: refusal });
+  });
+
+  it('the last active user, as the page counts them, is the one the act refuses to remove', async () => {
+    const lastUser = async () =>
+      (await rig.root.accounts.service.usersOf(await account())).filter((u) => u.active).length <=
+      1;
+    expect(await lastUser()).toBe(true);
+    await expect(
+      rig.root.accounts.service.leave(await ada(), rig.account.id),
+    ).rejects.toMatchObject({ code: 'last-user' });
+
+    // Bob added, then deactivated: he is listed, yet Ada is the last active user again.
+    await addBob();
+    expect(await lastUser()).toBe(false);
+    await rig.root.users.service.deactivate(
+      { actorId: rig.operator.id, userId: rig.operator.id },
+      rig.bob.id,
     );
-    await expect(shares.service.share(await ada(), rig.account.id, toBob)).resolves.toBeDefined();
+    expect(await lastUser()).toBe(true);
     await expect(
-      accounts.service.transfer(await ada(), rig.account.id, admins.id),
-    ).resolves.toMatchObject({ owner: { kind: 'group', id: admins.id } });
+      rig.root.accounts.service.leave(await ada(), rig.account.id),
+    ).rejects.toMatchObject({ code: 'last-user' });
   });
 
-  it('an unowned account: the context names the refusal of share, and no transfer target is offered', async () => {
-    const { accounts, groups, shares } = rig.root;
-    const others = await groups.service.create(rig.operator.id, 'others');
-    await groups.service.addMember(rig.operator.id, others.id, 'ada@example.com');
-    await accounts.service.transfer(await ada(), rig.account.id, admins.id);
-    await groups.service.removeMember(rig.operator.id, admins.id, rig.ada.id);
-    // Ada joins the emptied owner group again: she reads the account, which stays unowned.
-    await groups.service.addMember(rig.operator.id, admins.id, 'ada@example.com');
-    expect((await account()).status).toBe('unowned');
-
-    const context = await shares.service.contextFor(await ada(), rig.account.id);
-    expect(context.unshareable).toBe('account-unowned');
-    await expect(shares.service.share(await ada(), rig.account.id, toBob)).rejects.toMatchObject({
-      code: context.unshareable,
-    });
-    // She belongs to another group, yet it is not offered: `transfer` would refuse it.
-    expect(accounts.service.transferTargets(await ada(), await account())).toEqual([]);
+  it('the accounts listed without user are the ones the administrator may give a user to', async () => {
+    const { accounts } = rig.root;
+    expect(await accounts.service.listWithoutUser()).toEqual([]);
     await expect(
-      accounts.service.transfer(await ada(), rig.account.id, others.id),
-    ).rejects.toMatchObject({ code: 'account-unowned' });
-  });
+      accounts.service.giveUser(rig.operator.id, rig.account.id, 'bob@example.com'),
+    ).rejects.toMatchObject({ code: 'not-without-user' });
 
-  it('a revoked account: the same, with the revoked code', async () => {
-    const { accounts, shares } = rig.root;
-    await accounts.service.revoke(await ada(), rig.account.id);
-
-    const context = await shares.service.contextFor(await ada(), rig.account.id);
-    expect(context.unshareable).toBe('account-revoked');
-    await expect(shares.service.share(await ada(), rig.account.id, toBob)).rejects.toMatchObject({
-      code: context.unshareable,
-    });
-    expect(accounts.service.transferTargets(await ada(), await account())).toEqual([]);
+    await rig.root.users.service.deactivate(
+      { actorId: rig.operator.id, userId: rig.operator.id },
+      rig.ada.id,
+    );
+    expect((await accounts.service.listWithoutUser()).map((v) => v.account.id)).toEqual([
+      rig.account.id,
+    ]);
     await expect(
-      accounts.service.transfer(await ada(), rig.account.id, admins.id),
-    ).rejects.toMatchObject({ code: 'account-revoked' });
-  });
-
-  it('reassignTargets lists the groups reassign accepts: the ones that have a member', async () => {
-    const { accounts, groups } = rig.root;
-    const empty = await groups.service.create(rig.operator.id, 'empty');
-    const staffed = await groups.service.create(rig.operator.id, 'staffed');
-    await groups.service.addMember(rig.operator.id, staffed.id, 'bob@example.com');
-    await accounts.service.transfer(await ada(), rig.account.id, admins.id);
-    await groups.service.removeMember(rig.operator.id, admins.id, rig.ada.id);
-
-    // `depot-admins` just emptied: it is not offered either.
-    const targets = await accounts.service.reassignTargets();
-    expect(targets.map((g) => g.name)).toEqual(['staffed']);
-    for (const refused of [empty, admins]) {
-      await expect(
-        accounts.service.reassign(rig.operator.id, rig.account.id, {
-          kind: 'group',
-          groupId: refused.id,
-        }),
-      ).rejects.toMatchObject({ code: 'owner-group-empty' });
-    }
-    await expect(
-      accounts.service.reassign(rig.operator.id, rig.account.id, {
-        kind: 'group',
-        groupId: targets[0]!.id,
-      }),
-    ).resolves.toMatchObject({ status: 'active', owner: { kind: 'group', id: staffed.id } });
+      accounts.service.giveUser(rig.operator.id, rig.account.id, 'bob@example.com'),
+    ).resolves.toBeDefined();
+    expect(await accounts.service.listWithoutUser()).toEqual([]);
   });
 
   it('the edit view’s blocked follows edit: on while the mission is orphaned, off with the authority back, on for good once revoked', async () => {
-    const { missions, shares } = rig.root;
-    const { share } = await shares.service.share(await ada(), rig.account.id, toBob);
+    const { missions } = rig.root;
+    await addBob();
     const issued = await rig.issueFor(rig.bob, [READ]);
     const blocked = async () =>
       (await missions.service.editView(rig.bob, issued.mission.id))?.blocked;
@@ -188,11 +153,11 @@ describe('what the page reads is what the act answers', () => {
     expect(await blocked()).toBeNull();
     expect(await edit()).toMatchObject({ ok: true });
 
-    await shares.service.revoke(await ada(), share.id, share.accountId);
+    await removeBob();
     expect(await blocked()).toBe('orphaned');
     expect(await edit()).toEqual({ ok: false, reason: 'inactive', state: 'orphaned' });
 
-    await shares.service.share(await ada(), rig.account.id, toBob);
+    await addBob();
     expect(await blocked()).toBeNull();
     expect(await edit()).toMatchObject({ ok: true });
 

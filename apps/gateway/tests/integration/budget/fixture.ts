@@ -79,7 +79,7 @@ export async function openBudgetFixture(
   const accountId = (
     await store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: creatorId },
+      firstUserId: creatorId,
       displayName: 'gh',
       credential: null,
     })

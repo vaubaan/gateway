@@ -99,7 +99,7 @@ describe('audit retention sweeper', () => {
     ).id;
     const account = await t.store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: userId },
+      firstUserId: userId,
       displayName: 'gh',
       credential: null,
     });

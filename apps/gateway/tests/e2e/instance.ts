@@ -64,7 +64,7 @@ export function controlUrl(path: string): string {
  * names the user it needs in its own `beforeEach` (`signInAs`) and none relies
  * on what another one left behind.
  *
- * Ada owns the seeded accounts (GitHub, Supabase, Vercel, Gmail).
+ * Ada is the user of the seeded accounts (GitHub, Supabase, Vercel, Gmail).
  */
 /** The one project the mocked Vercel token is scoped to (`token-accounts.spec`). */
 export const MOCK_VERCEL_PROJECT = 'prj_e2esite';
@@ -99,19 +99,26 @@ export const E2E_FIRST_CALL_USER = {
 } as const;
 
 /**
- * The share spec's cast: Ines owns a GitHub account of her own, Joan receives a share
- * of it, and the operator (the instance's admin rule names their email) keeps the local
- * groups. None of them appears in another spec.
+ * The users spec's cast: Ines connected a GitHub account, Joan is added as one of its
+ * users, Kay is added then deactivated, which leaves an account without user, and the
+ * operator (the instance's admin rule names their email) gives it a user again. Ines and
+ * Joan also meet in the team mission spec; Kay appears in no other spec.
  */
-export const E2E_SHARE_OWNER = {
+export const E2E_ACCOUNT_USER = {
   sub: 'idp|ines',
   email: 'ines@example.com',
   name: 'Ines',
 } as const;
-export const E2E_SHARE_TARGET = {
+export const E2E_ADDED_USER = {
   sub: 'idp|joan',
   email: 'joan@example.com',
   name: 'Joan',
+} as const;
+/** Deactivated by the users spec: what she leaves behind touches no other spec. */
+export const E2E_LAST_USER = {
+  sub: 'idp|kay',
+  email: 'kay@example.com',
+  name: 'Kay',
 } as const;
 export const E2E_OPERATOR = { sub: 'idp|ops', email: 'ops@example.com', name: 'Ops' } as const;
 /**
@@ -165,14 +172,14 @@ export const E2E_REFRESH_USER = {
   email: 'katherine@example.com',
   name: 'Katherine',
 } as const;
-/** The validators spec's owner: she created its mission and connected its account. */
-export const E2E_VALIDATOR_OWNER = {
+/** The validators spec's first user: she created its mission and connected its account. */
+export const E2E_VALIDATOR_CREATOR = {
   sub: 'idp|emmy',
   email: 'emmy@example.com',
   name: 'Emmy',
 } as const;
-/** The validators spec's co-owner, through a share of Emmy's account. */
-export const E2E_VALIDATOR_COOWNER = {
+/** The validators spec's other user, added to Emmy's account. */
+export const E2E_VALIDATOR_ADDED = {
   sub: 'idp|rosalind',
   email: 'rosalind@example.com',
   name: 'Rosalind',

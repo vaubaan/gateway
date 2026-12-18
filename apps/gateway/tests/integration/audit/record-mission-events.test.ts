@@ -161,7 +161,7 @@ describe('the Record, one log for every mission', () => {
   it('the owner of an account reads the calls through it, not the events of the mission that carries it', async () => {
     const bobs = await seedAccount(rig.root.store, {
       service: 'github',
-      owner: { kind: 'user', id: rig.seeded.bob.id },
+      firstUserId: rig.seeded.bob.id,
       displayName: 'bob-org',
       resources: [],
     });

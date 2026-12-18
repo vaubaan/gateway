@@ -10,11 +10,11 @@ A mission is created by a person, in the interface or by an agent holding their 
 In the interface: Missions → New mission, on one screen. A mission is a long-lived role ("Maintain production", "Build new features outside finance"): accounts, and on each the labels it picks.
 
 1. **Name it** after the role.
-2. **Add an account** for each account the role needs: one you own or one shared with you. It comes with every label ticked but "no label"; each label reads what it holds today and, read-only, its rights in one line per macro-action: the trust level its owners gave it, or "set by hand", and what asks first. **Untick** what the role leaves out ("outside finance": the payment account not added, or its `finance` label unticked).
+2. **Add an account** for each account the role needs: one you are a user of. It comes with every label ticked but "no label"; each label reads what it holds today and, read-only, its rights in one line per macro-action: the trust level its users gave it, or "set by hand", and what asks first. **Untick** what the role leaves out ("outside finance": the payment account not added, or its `finance` label unticked).
 3. **No end** by default; **Set an end** reveals a date, for a truly one-off role.
 4. **Create mission**: it asks nothing more. The accounts and labels are checked again on arrival, a refusal shown beside the accounts; then the key, shown once, with the kit.
 
-Nothing about permissions, gates or limits is set here: those are each label's, set by the account's owners on its [rules page](/docs/accounts#labels). A mission reaches, at each call, the resources the account's rules then put in the labels it picks: one found later or relabelled into a label is reached from the next call, one relabelled out no longer is, and the mission itself does not change. A label edited in place stays picked; a label deleted by its owners leaves the missions that picked it.
+Nothing about permissions, gates or limits is set here: those are each label's, set by the account's users on its [rules page](/docs/accounts#labels). A mission reaches, at each call, the resources the account's rules then put in the labels it picks: one found later or relabelled into a label is reached from the next call, one relabelled out no longer is, and the mission itself does not change. A label edited in place stays picked; a label deleted by a user leaves the missions that picked it.
 
 ## Give the key to the agent
 
@@ -47,12 +47,12 @@ The creator can add teammates; each generates their own key, shown to them alone
 
 ## When a call is refused
 
-The gateway answers with a code, the fields of that code and a hint for the agent; it never holds a call waiting. Most refusals need nothing from you. What does reaches the **validators** of the account it touches (its owners, or the ones they named), under **Waiting for you**:
+The gateway answers with a code, the fields of that code and a hint for the agent; it never holds a call waiting. Most refusals need nothing from you. What does reaches the **validators** of the account it touches (its users, or the ones named), under **Waiting for you**:
 
 - `approval-required`: the label asks first for this action. A validator approves, and the agent replays exactly the same call.
 - `budget-exhausted`: a limit of the label is reached for this mission. A validator gives more for the period or resets it; a limit for good is changed on the label.
-- `risk-not-accepted`: no label of the mission allows the action. The agent may ask for that one call (`vaubaan__request_permission`, with the refusal's `refusal_id` and a reason); a validator's yes lets it run once, exactly as sent. The label does not change: to allow the action for good, an owner edits the label.
-- `resource-not-in-mission`: the resource is in a label the mission does not pick. The agent may ask for that label; a validator's yes adds it to the mission, as its creator could. A resource in "no label" can be asked for by nobody: an owner first writes the rule that sorts it.
+- `risk-not-accepted`: no label of the mission allows the action. The agent may ask for that one call (`vaubaan__request_permission`, with the refusal's `refusal_id` and a reason); a validator's yes lets it run once, exactly as sent. The label does not change: to allow the action for good, a user of the account edits the label.
+- `resource-not-in-mission`: the resource is in a label the mission does not pick. The agent may ask for that label; a validator's yes adds it to the mission, as its creator could. A resource in "no label" can be asked for by nobody: a user of the account first writes the rule that sorts it.
 - No account of a service the task needs: the agent may ask for one (`vaubaan__request_account`). The validators of the accounts of that service its creator may use see the request; a yes adds the account they pick, with the label they pick.
 
 Every code, what the agent does and what you do: [refusals](/docs/reference/refusals). The kit's instructions give the agent the same list. Stopping a mission or removing an access stops every call at once.
@@ -67,7 +67,7 @@ The creator, and only the creator, opens **Edit mission** on the mission page: t
 
 ## History and restoring a version
 
-Every change of a mission's configuration — its creation, an edit, a label or an account added by an answered request, a label deleted by an owner, an end moved by an answered request, a restore — is a numbered version in the mission's **History**, newest first: who made it, when, why, and what changed from the version before. Versions are kept as long as the mission; the audit's retention does not remove them.
+Every change of a mission's configuration — its creation, an edit, a label or an account added by an answered request, a label deleted by a user, an end moved by an answered request, a restore — is a numbered version in the mission's **History**, newest first: who made it, when, why, and what changed from the version before. Versions are kept as long as the mission; the audit's retention does not remove them.
 
 On a past version, **Restore this version** (the creator only) brings that configuration back at once, as a new version: nothing is rewritten, and restoring another version undoes it. It is checked as an edit, against what you may use today: an account you lost and a label deleted since are left out, and the page says which. An end date already past keeps the current one. Keys, teammates and what the period used are not part of a version: a restore replaces no key and resets no limit.
 

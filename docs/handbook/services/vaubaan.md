@@ -10,7 +10,7 @@ tracks:
   - apps/gateway/src/server/execution/connect-guide.ts
   - apps/gateway/src/server/account-import/
   - apps/gateway/src/server/services/tool-titles.ts
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-17
 ---
 
 # Vaubaan plugin — handbook
@@ -115,13 +115,12 @@ gateway account  · root, the account itself
   by `npm run vaubaan:schemas` in `apps/gateway`; `acts.test.ts` fails until it matches.
 - A `host` account carries no resource (`discoverResources` answers `[]`): every call lands in its
   built-in `*account` label, the one a mission on it picks.
-- **A host account takes no owner act**: never shared, transferred or reassigned, nothing to
-  reconnect (`ownerActRefusal` → `account-personal`); it is not marked `unowned` when its person
-  is deactivated (the derived rule stops its missions) and is not listed among the ownerless
-  accounts. Connecting again hands back the person's active account: one per person.
+- **A host account has one user, its person**: it takes no other user and nothing to reconnect
+  (`userActRefusal` → `account-personal`); when its person is deactivated the derived rule stops
+  its missions, and it is never listed among the accounts without user. Connecting again hands back the person's active account: one per person.
 - **One Vaubaan account per person is held by the store**, not by the connect alone: the partial
-  unique index `accounts_one_host_per_person` (migration 0040) on `(service, owner_user_id)` of
-  the accounts not revoked whose `metadata.credential_kind` is `host`. Whatever path writes one,
+  trigger `account_users_host_one_person` (migration 0070) on the users of the accounts not
+  revoked whose `metadata.credential_kind` is `host`. Whatever path writes one,
   a second is refused (`HostAccountTakenError`); `connectHost` reads that refusal as "already
   connected" and hands back the account that won, so two connects at once answer the same
   account and only one `account-created` entry is written. The scope is per person, never one
@@ -234,7 +233,7 @@ refusal, as for any service. `acts.test.ts` holds this table to `VAUBAAN_REFUSAL
 - `/mcp/manage` answers 404 with a JSON hint (`retired-door.ts`), needing no root; an MCP client
   configured for it says so to its person.
 - `account-connect` runs only where the Vaubaan account's label grants it: the route refuses
-  `risk-not-accepted` until an owner opens it on that label (no default grant).
+  `risk-not-accepted` until a user of the account opens it on that label (no default grant).
 - The import route never echoes its body (it holds the key): a body its schema refuses answers the
   paths and messages of the issues only. `account-import.test.ts` searches the answers, the logs and
   the database for the key.
@@ -257,7 +256,7 @@ after any disconnect (its card says so, calls through it are refused `account-re
 platform management mission that held only that account serves nothing until its creator edits it
 onto the kept account or issues a new one. Each revocation is one `account-revoked` audit entry by
 the actor `migration` ("A gateway upgrade", `MIGRATION_ACTOR_ID`), whose `after` names
-`kept_account_id` and the `mission_ids` that held the revoked account; the owner reads it in the
+`kept_account_id` and the `mission_ids` that held the revoked account; a user reads it in the
 account's activity. To find them: Activity, actor "A gateway upgrade".
 
 ## Migration from the management door

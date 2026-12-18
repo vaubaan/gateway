@@ -7,7 +7,7 @@ tracks:
   - apps/gateway/src/server/restore/
   - apps/gateway/src/server/backup/
   - apps/gateway/src/server/crypto/backup-file.ts
-last_reviewed: 2026-11-25
+last_reviewed: 2026-12-17
 ---
 
 # Store — handbook
@@ -41,9 +41,9 @@ repositories. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2, §3, §6,
   (`corrupt-rows.test.ts`). Some columns have no schema `CHECK` (`audit.act`…): the list is their
   only guard.
 - Check-then-act writes are one conditional `UPDATE` whose `changes` decides; no writer sets a
-  credential, status or owner without a condition.
-- A mission token, a share and a request's held arguments are reached with their parent only
-  (`MissionTokenKey`, `ShareKey`, `RequestKey`): no repository method takes their id alone, and one
+  credential, status or user without a condition.
+- A mission token, an account user and a request's held arguments are reached with their parent
+  only (`MissionTokenKey`, `(account_id, user_id)`, `RequestKey`): no repository method takes their id alone, and one
   of another parent reads as missing (**[inv: lookups-keyed-by-parent]**).
 - Single writers: mission logs, counters and events only through `repositories/mission-logs.ts`; a
   request is decided only by `decideClaim` / `decideApproval`, a counter lowered only in a claim.
@@ -58,9 +58,9 @@ repositories. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2, §3, §6,
   reaches it, and `VACUUM INTO` carries it in every backup. It holds no secret (no sealed column),
   so the restore check has nothing to open in it. One writer, `recordSync`
   ([missions](missions.md), Invariants).
-- One `host` account not revoked per person and service: the partial unique index
-  `accounts_one_host_per_person` (0040) on `json_extract(metadata_json, '$.credential_kind')`;
-  `AccountsRepo.create` turns its violation into `HostAccountTakenError`. 0040 revoked the
+- One `host` account not revoked per person and service, and one user on it: the trigger
+  `account_users_host_one_person` (0070, which replaced the index of 0040 on the owner column);
+  `AccountsRepo.create` turns its refusal into `HostAccountTakenError`. 0040 revoked the
   duplicates of earlier builds first (audited by the actor `migration`;
   [services/vaubaan](services/vaubaan.md)).
 - Audit tables are immutable by trigger; `purgeOlderThan` is the only path that opens the delete

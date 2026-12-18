@@ -54,7 +54,7 @@ describe('missions repository', () => {
     account = (
       await store.accounts.create({
         service: 'github',
-        owner: { kind: 'user', id: creator },
+        firstUserId: creator,
         displayName: 'gh',
         credential: null,
       })
@@ -63,7 +63,7 @@ describe('missions repository', () => {
     otherAccount = (
       await store.accounts.create({
         service: 'supabase',
-        owner: { kind: 'user', id: creator },
+        firstUserId: creator,
         displayName: 'sb',
         credential: null,
       })

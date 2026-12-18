@@ -175,7 +175,7 @@ export async function openGitRig(options: GitRigOptions = {}): Promise<GitRig> {
     branches: readonly string[],
   ): Promise<AccountRecord> => {
     const account = await createGithubAccount(store, {
-      owner: { kind: 'user', id: instance.ada.id },
+      firstUserId: instance.ada.id,
       displayName: `${repository} (${token.slice(-6)})`,
       token,
       repository,

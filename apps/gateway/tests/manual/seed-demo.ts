@@ -38,7 +38,7 @@ async function main(): Promise<void> {
     });
     const account = await store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: user.id },
+      firstUserId: user.id,
       displayName: 'acme-org',
       credential: serializeSecret({
         kind: 'api-key',

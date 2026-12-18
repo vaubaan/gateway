@@ -637,7 +637,7 @@ describe('missions: members and per-holder tokens', () => {
         await team.team(ada, mission.id),
         await root.audit.missionLogs.get(ada, mission.id),
         await root.audit.query.search(
-          { kind: 'user', user: ada, groups: [], isOperator: true },
+          { kind: 'user', user: ada, isOperator: true },
           {
             missionId: null,
             user: null,

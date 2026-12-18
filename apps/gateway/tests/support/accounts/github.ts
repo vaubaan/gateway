@@ -9,7 +9,8 @@ import type { Store } from '../../../src/server/store';
 import type { AccountRecord } from '../../../src/server/store/types';
 
 export interface GithubAccountInput {
-  readonly owner: Parameters<Store['accounts']['create']>[0]['owner'];
+  /** Its first user. */
+  readonly firstUserId: string;
   readonly displayName: string;
   readonly token: string;
   /** `owner/repo`. */
@@ -30,7 +31,7 @@ export async function createGithubAccount(
 ): Promise<AccountRecord> {
   const account = await store.accounts.create({
     service: 'github',
-    owner: input.owner,
+    firstUserId: input.firstUserId,
     displayName: input.displayName,
     credential: serializeSecret({
       kind: 'api-key',
@@ -52,11 +53,11 @@ export async function createGithubAccount(
  */
 export async function createGithubAccountNamingNoRepository(
   store: Pick<Store, 'accounts'>,
-  input: Pick<GithubAccountInput, 'owner' | 'displayName' | 'token'>,
+  input: Pick<GithubAccountInput, 'firstUserId' | 'displayName' | 'token'>,
 ): Promise<AccountRecord> {
   return store.accounts.create({
     service: 'github',
-    owner: input.owner,
+    firstUserId: input.firstUserId,
     displayName: input.displayName,
     credential: serializeSecret({ kind: 'api-key', fields: { token: input.token }, metadata: {} }),
     metadata: { fields: {} },

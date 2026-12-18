@@ -339,49 +339,44 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
   'accounts.handlers.putValidators': json('user', 200, (rig, headers) =>
     rig.root.accounts.handlers.putValidators(
       post(`/api/accounts/${rig.seeded.github.account.id}/validators`, headers, {
-        all_owners: true,
+        all_users: true,
       }),
       rig.seeded.github.account.id,
     ),
   ),
   'accounts.handlers.postValidatorsForm': form('user', 303, (rig, headers) =>
     rig.root.accounts.handlers.postValidatorsForm(
-      post(`/accounts/${rig.seeded.github.account.id}/validators`, headers, { all_owners: '1' }),
+      post(`/accounts/${rig.seeded.github.account.id}/validators`, headers, { all_users: '1' }),
       rig.seeded.github.account.id,
     ),
   ),
-  'accounts.handlers.transfer': form('user', 303, (rig, headers) =>
-    rig.root.accounts.handlers.transfer(
-      post(`/accounts/${rig.seeded.github.account.id}/transfer`, headers, {
-        group_id: 'no-such-group',
+  'accounts.handlers.addUser': form('user', 303, (rig, headers) =>
+    rig.root.accounts.handlers.addUser(
+      post(`/accounts/${rig.seeded.github.account.id}/users`, headers, {
+        email: 'nobody@example.com',
       }),
       rig.seeded.github.account.id,
     ),
   ),
-  'accounts.handlers.reassign': form('operator', 303, (rig, headers) =>
-    rig.root.accounts.handlers.reassign(
-      post(`/admin/accounts/${rig.seeded.github.account.id}/reassign`, headers, {
-        owner_kind: 'user',
-        owner_email: OPERATOR_EMAIL,
-      }),
-      rig.seeded.github.account.id,
-    ),
-  ),
-  'shares.handlers.share': form('user', 303, (rig, headers) =>
-    rig.root.shares.handlers.share(
-      post(`/accounts/${rig.seeded.github.account.id}/shares`, headers, {
-        target_kind: 'user',
-        target_email: OPERATOR_EMAIL,
-        risk: PR,
-      }),
-      rig.seeded.github.account.id,
-    ),
-  ),
-  'shares.handlers.revoke': form('user', 303, (rig, headers) =>
-    rig.root.shares.handlers.revoke(
-      post(`/accounts/${rig.seeded.github.account.id}/shares/none/revoke`, headers, {}),
+  'accounts.handlers.removeUser': form('user', 303, (rig, headers) =>
+    rig.root.accounts.handlers.removeUser(
+      post(`/accounts/${rig.seeded.github.account.id}/users/none/remove`, headers, {}),
       rig.seeded.github.account.id,
       'none',
+    ),
+  ),
+  'accounts.handlers.leave': form('user', 303, (rig, headers) =>
+    rig.root.accounts.handlers.leave(
+      post(`/accounts/${rig.seeded.github.account.id}/leave`, headers, {}),
+      rig.seeded.github.account.id,
+    ),
+  ),
+  'accounts.handlers.giveUser': form('operator', 303, (rig, headers) =>
+    rig.root.accounts.handlers.giveUser(
+      post(`/admin/accounts/${rig.seeded.github.account.id}/give-user`, headers, {
+        email: OPERATOR_EMAIL,
+      }),
+      rig.seeded.github.account.id,
     ),
   ),
   'groups.handlers.create': form('operator', 303, (rig, headers) =>
@@ -825,7 +820,6 @@ export const SURFACES = [
   'telemetry',
   'instance',
   'masterKey',
-  'shares',
   'groups',
   'users',
   'notifications',

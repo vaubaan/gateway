@@ -183,7 +183,7 @@ describe(
         scope: {
           missionCreatorUserId: null,
           missionMemberUserId: null,
-          accountOwners: [],
+          accountUserId: null,
           allAdmin: true,
           allCalls: false,
         },
@@ -441,7 +441,7 @@ describe(
           scope: {
             missionCreatorUserId: null,
             missionMemberUserId: null,
-            accountOwners: [],
+            accountUserId: null,
             allAdmin: true,
             allCalls: false,
           },

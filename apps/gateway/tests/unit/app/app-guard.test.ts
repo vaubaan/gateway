@@ -95,11 +95,10 @@ const AUTHENTICATING_HANDLERS: readonly string[] = [
   'accounts.handlers.rename',
   // Who answers the account's requests (`validator-handlers.ts`): `guardMutation` first.
   'accounts.handlers.postValidatorsForm',
-  // `transfer` (accounts) and the share acts (`src/server/shares/handlers.ts`): `guardMutation`
-  // first, like the others.
-  'accounts.handlers.transfer',
-  'shares.handlers.share',
-  'shares.handlers.revoke',
+  // The acts on the account's users (`handlers.ts`): `guardMutation` first, like the others.
+  'accounts.handlers.addUser',
+  'accounts.handlers.removeUser',
+  'accounts.handlers.leave',
   'oauth.handlers.revokeDelegation',
   // Settings → Security (`src/server/auth/local-handlers.ts`): `guardMutation` with the role
   // `user`, then the sign-in account behind the session (ADR local-accounts-sign-in-provider).
@@ -211,7 +210,7 @@ describe('the human surface authenticates in every page and route', () => {
       const actor = await outcomeOf(currentActor);
       expect(actor).toMatchObject({
         kind: 'returned',
-        value: { actor: { user: { email: 'ada@example.com' }, groups: [] } },
+        value: { actor: { user: { email: 'ada@example.com' } } },
       });
       expect(returnedRoot(actor)).toBe(root);
     });

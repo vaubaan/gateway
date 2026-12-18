@@ -99,7 +99,6 @@ describe('the capture opens the console pages and nothing else', () => {
   it('prefers a literal segment to a parameter', () => {
     expect(matchRoute('/missions/new')?.pattern).toBe('/missions/new');
     expect(matchRoute('/accounts/new/github')?.pattern).toBe('/accounts/new/:service');
-    expect(matchRoute('/accounts/abc/share')?.pattern).toBe('/accounts/:id/share');
   });
 
   it('keeps only the search parameters that make a distinct screen', () => {

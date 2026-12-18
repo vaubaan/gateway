@@ -208,13 +208,8 @@ export async function seedCall(
   return { result, entry };
 }
 
-export const userViewer = (user: UserRecord, isOperator = false, groupIds: string[] = []) =>
-  ({
-    kind: 'user',
-    user,
-    groups: groupIds.map((id) => ({ id })),
-    isOperator,
-  }) as const;
+export const userViewer = (user: UserRecord, isOperator = false) =>
+  ({ kind: 'user', user, isOperator }) as const;
 
 export const NO_FILTER = {
   missionId: null,

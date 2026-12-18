@@ -20,10 +20,7 @@ import {
   activityLede,
   ago,
   asksFirst,
-  besidesOwners,
   count,
-  holderWords,
-  ownedBy,
   ROW_WORDS,
   REASON_WORDS,
   REFUSAL_WORDS,
@@ -36,13 +33,13 @@ import {
   MISSION_STATES,
   NAV,
   NAV_ORDER,
-  ownership,
   qualifiers,
   reachedLimit,
   roomLeft,
   ROUTES,
   TERMS,
   usage,
+  usedBy,
   waitingFor,
   WHY_LABELS,
   WHY_ORDER,
@@ -193,9 +190,6 @@ describe('the vocabulary', () => {
   it('says roles and keys in sentences', () => {
     expect(qualifiers(['you', 'creator'])).toBe('· you · creator');
     expect(qualifiers([null, false, undefined])).toBe('');
-    expect(ownership({ you: true })).toBe('you own it');
-    expect(ownership({ you: true, team: 'Platform' })).toBe('you own it with Platform');
-    expect(ownership({ you: false, name: 'Bob' })).toBe('Bob owns it');
     expect(keyOf({ name: 'Carol' })).toBe('Carol’s key');
     expect(keyOf({ name: 'Alice', you: true })).toBe('your key');
     expect(keyOf({ name: 'nightly', machine: true })).toBe('the machine key nightly');
@@ -234,27 +228,24 @@ describe('the vocabulary', () => {
 });
 
 describe('the words of the accounts, reference, activity and settings pages', () => {
-  it('says who owns an account, and who else holds it', () => {
-    expect(ownedBy({ team: false, name: 'Bob', you: true })).toBe('you own it');
-    expect(ownedBy({ team: false, name: 'Bob', you: false })).toBe('owned by Bob');
+  it('says who uses an account, you first', () => {
+    expect(usedBy([])).toBe('no user left');
+    expect(usedBy([{ name: 'Bob', you: true }])).toBe('used by you');
+    expect(usedBy([{ name: 'Bob', you: false }])).toBe('used by Bob');
     expect(
-      ownedBy({
-        team: true,
-        name: 'Platform',
-        you: true,
-        people: [
-          { name: 'Bob', you: false },
-          { name: 'Alice', you: true },
-        ],
-      }),
-    ).toBe('owned by the Platform team (Bob, you)');
-    expect(ownedBy({ team: true, name: 'Platform', you: false })).toBe(
-      'owned by the Platform team',
-    );
-    expect(besidesOwners(0)).toBe('nobody else');
-    expect(besidesOwners(3)).toBe('3 besides owners');
-    expect(holderWords('group GitHub admins')).toBe('the GitHub admins team');
-    expect(holderWords('bob@example.com')).toBe('bob@example.com');
+      usedBy([
+        { name: 'Bob', you: false },
+        { name: 'Alice', you: true },
+      ]),
+    ).toBe('used by you and Bob');
+    expect(
+      usedBy([
+        { name: 'Bob', you: false },
+        { name: 'Carol', you: false },
+        { name: 'Dan', you: false },
+        { name: 'Alice', you: true },
+      ]),
+    ).toBe('used by you, Bob and 2 others');
   });
 
   it('writes a short date without the year when it is this year', () => {

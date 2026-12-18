@@ -141,6 +141,13 @@ function form(path: string, cookie: string | null, fields: Record<string, string
   });
 }
 
+/** The accounts `userId` is a user of. */
+async function accountsOf(root: GatewayRoot, userId: string) {
+  const ids = await root.store.accountUsers.accountIdsOf(userId);
+  const accounts = await Promise.all(ids.map((id) => root.store.accounts.getById(id)));
+  return accounts.filter((account) => account !== null);
+}
+
 function get(url: string, cookie: string | null = null): Request {
   return new Request(url, { headers: cookie ? { cookie } : {} });
 }
@@ -219,13 +226,13 @@ describe('connecting Google Calendar and Outlook with no client of my own', () =
     );
     await finish(callback);
 
-    const [account] = await root.store.accounts.listOwnedBy([{ kind: 'user', id: me.id }]);
+    const [account] = await accountsOf(root, me.id);
     expect(account?.service).toBe('calco');
     const resolved = await root.accounts.credentials.resolve(account?.id ?? '');
     expect(resolved.brokerGrant).toEqual({ broker: INSTALLED_BROKER, refreshToken: 'refresh-1' });
     expect(resolved.credential).toMatchObject({ accessToken: 'access-1', refreshToken: null });
     // The account page says how it signed in: Vaubaan's client on this computer.
-    const detail = await root.accounts.service.get({ user: me, groups: [] }, account?.id ?? '');
+    const detail = await root.accounts.service.get({ user: me }, account?.id ?? '');
     expect(detail.oauth_broker).toMatchObject({ name: INSTALLED_BROKER, installed: true });
     const exchange = providers.calls.find((c) => c.url === GOOGLE_TOKEN);
     expect(exchange?.form.get('client_secret')).toBe('google-secret');
@@ -253,7 +260,7 @@ describe('connecting Google Calendar and Outlook with no client of my own', () =
     const body = (await taken.json()) as { status: string; location: string };
     expect(body.status).toBe('done');
     await finish(body.location);
-    const accounts = await root.store.accounts.listOwnedBy([{ kind: 'user', id: me.id }]);
+    const accounts = await accountsOf(root, me.id);
     expect(accounts.map((a) => a.service)).toEqual(['outmo']);
     // The Microsoft public client sends no secret.
     const exchange = providers.calls.find((c) => c.url === MICROSOFT_TOKEN);
@@ -265,7 +272,7 @@ describe('connecting Google Calendar and Outlook with no client of my own', () =
     const onward = await backOnLoopback(providers.consent(consent.href));
     const done = await root.accounts.handlers.loopbackConnectDone(get(onward, session));
     await finish(done.headers.get('location') ?? '');
-    const [account] = await root.store.accounts.listOwnedBy([{ kind: 'user', id: me.id }]);
+    const [account] = await accountsOf(root, me.id);
     const id = account?.id ?? '';
 
     const first = await root.accounts.credentials.refresh(id);
@@ -284,8 +291,8 @@ describe('connecting Google Calendar and Outlook with no client of my own', () =
     const onward = await backOnLoopback(providers.consent(consent.href));
     const done = await root.accounts.handlers.loopbackConnectDone(get(onward, session));
     await finish(done.headers.get('location') ?? '');
-    const [account] = await root.store.accounts.listOwnedBy([{ kind: 'user', id: me.id }]);
-    await root.accounts.service.revoke({ user: me, groups: [] }, account?.id ?? '');
+    const [account] = await accountsOf(root, me.id);
+    await root.accounts.service.revoke({ user: me }, account?.id ?? '');
     const revocation = providers.calls.find((c) => c.url === GOOGLE_REVOKE);
     expect(revocation?.form.get('token')).toBe('refresh-1');
   });

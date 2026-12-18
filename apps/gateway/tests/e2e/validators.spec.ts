@@ -2,10 +2,10 @@
  * "Who answers requests" in a browser (spec §3.6; intent "Choose who answers the requests on
  * my account"), against an ephemeral instance with a simulated IdP and a mocked GitHub.
  *
- * Emmy connected a GitHub account and shared it with Rosalind: both own it, so both answer
- * its requests. Emmy's mission at the developer trust levels gates writing a workflow file.
+ * Emmy connected a GitHub account and added Rosalind as a user: both are its users, so both
+ * answer its requests. Emmy's mission at the developer trust levels gates writing a workflow file.
  *
- *   a gated call asks → Rosalind, a co-owner who did not create the mission, approves it →
+ *   a gated call asks → Rosalind, a user who did not create the mission, approves it →
  *   the identical replay runs → Emmy names Rosalind alone on the account page → the same
  *   call asks again → Emmy, narrowed out, reads one sentence and nothing of the request, and
  *   has nothing waiting → Rosalind refuses → Emmy reads who answered, and still nothing more.
@@ -14,7 +14,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { connectAgent, type Agent, type CallOutcome } from './agent';
 import { routeToInstance, seedValidatorsScenario, signInAs, upstreamLog } from './browser';
-import { E2E_VALIDATOR_COOWNER, E2E_VALIDATOR_OWNER, MOCK_GITHUB } from './instance';
+import { E2E_VALIDATOR_ADDED, E2E_VALIDATOR_CREATOR, MOCK_GITHUB } from './instance';
 
 const MISSION = 'Ship the billing pipeline';
 const TOOL = 'github__create_or_update_file';
@@ -50,7 +50,7 @@ test.afterEach(async () => {
   agent = null;
 });
 
-test('a co-owner answers a request of a mission she did not create; an owner narrowed out reads one sentence', async ({
+test('a user answers a request of a mission she did not create; a user narrowed out reads one sentence', async ({
   browser,
   request,
 }) => {
@@ -61,9 +61,9 @@ test('a co-owner answers a request of a mission she did not create; an owner nar
     (await upstreamLog(request)).calls.filter((call) => call.method === 'PUT').length;
   const writesBefore = await writes();
 
-  // ── Rosalind, a co-owner, approves the first call ───────────────────────
+  // ── Rosalind, a user, approves the first call ───────────────────────────
   const firstUrl = approvalUrlOf(await write());
-  await signInAs(request, E2E_VALIDATOR_COOWNER);
+  await signInAs(request, E2E_VALIDATOR_ADDED);
   const rosalind = await freshPage(browser);
   await rosalind.goto(firstUrl);
   await expect(rosalind).toHaveURL(/\/waiting\/[0-9a-f-]{36}$/);
@@ -77,23 +77,23 @@ test('a co-owner answers a request of a mission she did not create; an owner nar
   expect(await writes()).toBe(writesBefore + 1);
 
   // ── Emmy names Rosalind alone ───────────────────────────────────────────
-  await signInAs(request, E2E_VALIDATOR_OWNER);
+  await signInAs(request, E2E_VALIDATOR_CREATOR);
   const emmy = await freshPage(browser);
   await emmy.goto(`/auth/login?return_to=/accounts/${seeded.account_id}`);
   await expect(emmy).toHaveURL(new RegExp(`/accounts/${seeded.account_id}`));
   const section = emmy.getByTestId('account-validators');
-  await expect(section).toContainText('Every owner receives and may answer');
+  await expect(section).toContainText('Every user receives and may answer');
   await expect(section.getByTestId('validator-choice')).toHaveCount(2);
-  await section.getByLabel(E2E_VALIDATOR_OWNER.name).uncheck();
+  await section.getByLabel(E2E_VALIDATOR_CREATOR.name).uncheck();
   await section.getByRole('button', { name: 'Save' }).click();
   await expect(emmy.getByTestId('account-validators')).toContainText(
-    'Only the owners ticked receive and answer',
+    'Only the users ticked receive and answer',
   );
   await expect(
-    emmy.getByTestId('account-validators').getByLabel(E2E_VALIDATOR_OWNER.name),
+    emmy.getByTestId('account-validators').getByLabel(E2E_VALIDATOR_CREATOR.name),
   ).not.toBeChecked();
   await expect(
-    emmy.getByTestId('account-validators').getByLabel(E2E_VALIDATOR_COOWNER.name),
+    emmy.getByTestId('account-validators').getByLabel(E2E_VALIDATOR_ADDED.name),
   ).toBeChecked();
 
   // ── The same call asks again: Emmy is narrowed out ──────────────────────
@@ -116,7 +116,7 @@ test('a co-owner answers a request of a mission she did not create; an owner nar
   await rosalind.getByRole('button', { name: 'Refuse' }).click();
   await expect(rosalind.getByTestId('request-state')).toHaveText('refused');
   await emmy.goto(page);
-  await expect(emmy.getByTestId('request-answered-by')).toContainText(E2E_VALIDATOR_COOWNER.name);
+  await expect(emmy.getByTestId('request-answered-by')).toContainText(E2E_VALIDATOR_ADDED.name);
   for (const detail of [MARKER, TOOL]) expect(await emmy.content()).not.toContain(detail);
   expect(await writes()).toBe(writesBefore + 1);
 });

@@ -1,41 +1,34 @@
 /**
- * Accounts (encrypted credentials, resources) and shares (an account and a target,
- * nothing else). Spec §2.2, §6.
+ * Accounts: encrypted credentials, their first user, resources. Spec §2.2, §6. Their users
+ * are tested in `account-users-and-orphans.test.ts`.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { NotFoundError, type Store } from '../../../src/server/store/index.ts';
-import {
-  makeUnowned,
-  openTestStore,
-  withServiceLabels,
-  type TestStore,
-} from '../../support/store/testing.ts';
+import { type Store } from '../../../src/server/store/index.ts';
+import { openTestStore, withServiceLabels, type TestStore } from '../../support/store/testing.ts';
 
 describe('accounts repository', () => {
   let t: TestStore;
   let store: Store;
-  let owner: string;
-  let group: string;
+  let ada: string;
 
   beforeEach(async () => {
     t = openTestStore();
     store = t.store;
-    owner = (
+    ada = (
       await store.users.upsertFromIdp({
         issuer: 'http://idp.test',
-        subject: 'o',
-        email: 'o@x',
+        subject: 'a',
+        email: 'ada@x',
       })
     ).id;
-    group = (await store.groups.getOrCreate('github-admins', 'idp', 'idp')).id;
   });
   afterEach(() => store.close());
 
-  it('creates a user-owned account and seals the credential with the account id', async () => {
+  it('creates an account with its first user and seals the credential with the account id', async () => {
     const c = await store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: owner },
+      firstUserId: ada,
       displayName: 'GitHub (acme)',
       credential: 'ghp_secret',
       credentialExpiresAt: '2027-01-01T00:00:00.000Z',
@@ -43,19 +36,21 @@ describe('accounts repository', () => {
     });
     expect(c).toMatchObject({
       service: 'github',
-      owner: { kind: 'user', id: owner },
       status: 'active',
       keyVersion: 1,
       credentialExpiresAt: '2027-01-01T00:00:00.000Z',
       metadata: { installation_id: 42 },
     });
     expect(t.encryptor.sealCalls).toEqual([{ associatedData: c.id }]);
+    expect(await store.accountUsers.usersOf(c.id)).toMatchObject([
+      { userId: ada, addedAt: c.createdAt, active: true },
+    ]);
     expect(await store.accounts.getCredential(c.id)).toBe('ghp_secret');
 
     // The blob is bound to the account id: moving it to another row fails to open.
     const other = await store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: owner },
+      firstUserId: ada,
       displayName: 'other',
       credential: null,
     });
@@ -73,7 +68,7 @@ describe('accounts repository', () => {
   it('never exposes the ciphertext on the record', async () => {
     const c = await store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: owner },
+      firstUserId: ada,
       displayName: 'x',
       credential: 'ghp_plain_secret_value',
     });
@@ -82,34 +77,22 @@ describe('accounts repository', () => {
     expect(JSON.stringify(c)).not.toContain('credential_blob');
   });
 
-  it('supports group ownership, transfer and the unowned state', async () => {
+  it('revokes for good, never to be revoked twice', async () => {
     const c = await store.accounts.create({
       service: 'github',
-      owner: { kind: 'group', id: group },
+      firstUserId: ada,
       displayName: 'x',
       credential: null,
-    });
-    expect(c.owner).toEqual({ kind: 'group', id: group });
-    const transferred = await store.accounts.transferOwner(c.id, { kind: 'user', id: owner });
-    expect(transferred.owner).toEqual({ kind: 'user', id: owner });
-    // `unowned` the way production reaches it: an owner group without member, then the sweep.
-    const emptied = await makeUnowned(store, c.id);
-    expect(await store.accounts.getById(c.id)).toMatchObject({
-      status: 'unowned',
-      owner: { kind: 'group', id: emptied.id },
     });
     const revoked = await store.accounts.revoke(c.id);
     expect(revoked.status).toBe('revoked');
     expect(revoked.revokedAt).toBe(t.clock.now().toISOString());
-    await expect(store.accounts.transferOwner(c.id, { kind: 'group', id: group })).rejects.toThrow(
-      /revoked/,
-    );
   });
 
   it('reconnection replaces the credential and reactivates an expired account', async () => {
     const c = await store.accounts.create({
       service: 'vercel',
-      owner: { kind: 'user', id: owner },
+      firstUserId: ada,
       displayName: 'x',
       credential: 'old',
     });
@@ -120,17 +103,17 @@ describe('accounts repository', () => {
     expect(await store.accounts.getCredential(c.id)).toBe('new');
   });
 
-  it('lists by service, status and owning principals', async () => {
+  it('lists by service and status', async () => {
     const mine = await store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: owner },
+      firstUserId: ada,
       displayName: 'mine',
       credential: null,
     });
     const theirs = await store.accounts.create({
       service: 'supabase',
-      owner: { kind: 'group', id: group },
-      displayName: 'group',
+      firstUserId: ada,
+      displayName: 'other',
       credential: null,
     });
     expect((await store.accounts.list({ service: 'github' })).map((c) => c.id)).toEqual([mine.id]);
@@ -138,21 +121,12 @@ describe('accounts repository', () => {
       mine.id,
       theirs.id,
     ]);
-    expect(
-      (
-        await store.accounts.listOwnedBy([
-          { kind: 'user', id: owner },
-          { kind: 'group', id: group },
-        ])
-      ).map((c) => c.id),
-    ).toEqual([mine.id, theirs.id]);
-    expect(await store.accounts.listOwnedBy([])).toEqual([]);
   });
 
   it('syncs discovered resources by ref, keeping ids, the labels given by hand and by discovery', async () => {
     const c = await store.accounts.create({
       service: 'supabase',
-      owner: { kind: 'user', id: owner },
+      firstUserId: ada,
       displayName: 'x',
       credential: null,
     });
@@ -192,7 +166,7 @@ describe('accounts repository', () => {
   it('a label given by discovery sticks only when the account has that service label; a discovery that gives none takes it away', async () => {
     const c = await store.accounts.create({
       service: 'stripe',
-      owner: { kind: 'user', id: owner },
+      firstUserId: ada,
       displayName: 'x',
       credential: null,
     });
@@ -215,10 +189,10 @@ describe('accounts repository', () => {
     expect(again.map((r) => r.labels)).toEqual([[], [], []]);
   });
 
-  it('merges a discovery without touching owner edits, and never deletes', async () => {
+  it('merges a discovery without touching a user’s edits, and never deletes', async () => {
     const c = await store.accounts.create({
       service: 'resend',
-      owner: { kind: 'user', id: owner },
+      firstUserId: ada,
       displayName: 'x',
       credential: null,
     });
@@ -293,7 +267,7 @@ describe('accounts repository', () => {
     expect(third.find((r) => r.id === live.id)).toMatchObject({ labels: ['live'] });
     expect(third.find((r) => r.id === gone.id)).toMatchObject({ staleSince: null, hidden: true });
 
-    // Handing the name back to discovery, and clearing the owner metadata.
+    // Handing the name back to discovery, and clearing the user's metadata.
     await store.accounts.setResourceDisplayName(domain.id, null);
     await store.accounts.setResourceOwnerMetadata(domain.id, null);
     const fourth = await store.accounts.syncDiscoveredResources(c.id, [
@@ -314,10 +288,10 @@ describe('accounts repository', () => {
     );
   });
 
-  it('follows the plugin’s hidden hint until the owner hides or shows the resource', async () => {
+  it('follows the plugin’s hidden hint until a user hides or shows the resource', async () => {
     const c = await store.accounts.create({
       service: 'github',
-      owner: { kind: 'user', id: owner },
+      firstUserId: ada,
       displayName: 'x',
       credential: null,
     });
@@ -335,7 +309,7 @@ describe('accounts repository', () => {
       'acme/site': [true, false],
       'octo/docs': [true, false],
     });
-    // The owner shows one hinted resource: discovery never hides it again.
+    // The ada shows one hinted resource: discovery never hides it again.
     const site = first.find((r) => r.ref === 'acme/site')!;
     await store.accounts.setResourceHidden(site.id, false);
     await store.accounts.syncDiscoveredResources(c.id, [
@@ -343,7 +317,7 @@ describe('accounts repository', () => {
       { ref: 'acme/site', displayName: 'acme/site', hidden: true },
       { ref: 'octo/docs', displayName: 'octo/docs' },
     ]);
-    // An untouched row follows the hint both ways; the owner's choice stays.
+    // An untouched row follows the hint both ways; the user’s choice stays.
     expect(await hiddenOf()).toEqual({
       'acme/app': [true, false],
       'acme/site': [false, true],
@@ -359,7 +333,7 @@ describe('accounts repository', () => {
   it('refreshes, expires, reconnects and revokes without ever resurrecting a revoked account', async () => {
     const c = await store.accounts.create({
       service: 'supabase',
-      owner: { kind: 'user', id: owner },
+      firstUserId: ada,
       displayName: 'x',
       credential: 'token-1',
     });
@@ -374,10 +348,10 @@ describe('accounts repository', () => {
 
     expect(await store.accounts.markExpired(c.id)).toBe(true);
     expect(await store.accounts.markExpired(c.id)).toBe(false);
-    // An expired account is not refreshed behind the owner's back…
+    // An expired account is not refreshed behind its users' back…
     expect(await store.accounts.refreshCredential(c.id, 'token-3')).toBe(false);
     expect(await store.accounts.getCredential(c.id)).toBe('token-2');
-    // …the owner reconnects it.
+    // …a user reconnects it.
     expect(await store.accounts.reconnect(c.id, 'token-4')).toBe(true);
     expect(await store.accounts.getById(c.id)).toMatchObject({ status: 'active' });
 
@@ -394,106 +368,5 @@ describe('accounts repository', () => {
     expect(await store.accounts.markExpired(c.id)).toBe(false);
     expect((await store.accounts.getById(c.id))?.status).toBe('revoked');
     await expect(store.accounts.revoke('missing')).rejects.toThrow(/not found/);
-  });
-});
-
-describe('shares repository', () => {
-  let store: Store;
-  let owner: string;
-  let target: string;
-  let group: string;
-  let account: string;
-
-  beforeEach(async () => {
-    store = openTestStore().store;
-    owner = (
-      await store.users.upsertFromIdp({
-        issuer: 'http://idp.test',
-        subject: 'o',
-        email: 'o@x',
-      })
-    ).id;
-    target = (
-      await store.users.upsertFromIdp({
-        issuer: 'http://idp.test',
-        subject: 't',
-        email: 't@x',
-      })
-    ).id;
-    group = (await store.groups.getOrCreate('devs', 'idp', 'idp')).id;
-    account = (
-      await store.accounts.create({
-        service: 'github',
-        owner: { kind: 'user', id: owner },
-        displayName: 'gh',
-        credential: null,
-      })
-    ).id;
-  });
-  afterEach(() => store.close());
-
-  it('stores the account and the target, and makes a share once per target', async () => {
-    const input = {
-      accountId: account,
-      target: { kind: 'user' as const, id: target },
-      createdByUserId: owner,
-    };
-    const first = await store.shares.createUnlessHeld(input);
-    expect(first.created).toBe(true);
-    expect(first.share).toMatchObject({
-      accountId: account,
-      target: input.target,
-      status: 'active',
-    });
-    const again = await store.shares.createUnlessHeld(input);
-    expect(again).toEqual({ share: first.share, created: false });
-    // Another target is another share; a revoked one is made anew.
-    const toGroup = await store.shares.createUnlessHeld({
-      ...input,
-      target: { kind: 'group', id: group },
-    });
-    expect(toGroup.created).toBe(true);
-    await store.shares.revoke({ accountId: account, shareId: first.share.id });
-    const remade = await store.shares.createUnlessHeld(input);
-    expect(remade.created).toBe(true);
-    expect(remade.share.id).not.toBe(first.share.id);
-    expect(await store.shares.listForAccount(account)).toHaveLength(3);
-  });
-
-  it('lists active shares for a user and their groups, and revokes', async () => {
-    const direct = await store.shares.create({
-      accountId: account,
-      target: { kind: 'user', id: target },
-      createdByUserId: owner,
-    });
-    const viaGroup = await store.shares.create({
-      accountId: account,
-      target: { kind: 'group', id: group },
-      createdByUserId: owner,
-    });
-    const principals = [
-      { kind: 'user' as const, id: target },
-      { kind: 'group' as const, id: group },
-    ];
-    expect((await store.shares.listActiveForTargets(principals)).map((s) => s.id)).toEqual([
-      direct.id,
-      viaGroup.id,
-    ]);
-    // Named with another account, the share is not there: nothing is written.
-    await expect(
-      store.shares.revoke({ accountId: 'another-account', shareId: direct.id }),
-    ).rejects.toThrow(NotFoundError);
-    expect(await store.shares.get({ accountId: 'another-account', shareId: direct.id })).toBeNull();
-    const revoked = await store.shares.revoke({ accountId: account, shareId: direct.id });
-    expect(revoked.status).toBe('revoked');
-    expect(revoked.revokedAt).not.toBeNull();
-    expect((await store.shares.listActiveForTargets(principals)).map((s) => s.id)).toEqual([
-      viaGroup.id,
-    ]);
-    expect(await store.shares.listForAccount(account)).toHaveLength(2);
-    await expect(store.shares.revoke({ accountId: account, shareId: direct.id })).rejects.toThrow(
-      /already revoked/,
-    );
-    expect(await store.shares.get({ accountId: account, shareId: 'missing' })).toBeNull();
   });
 });

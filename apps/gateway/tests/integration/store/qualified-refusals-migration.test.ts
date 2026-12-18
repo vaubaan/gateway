@@ -174,7 +174,7 @@ describe('migration 0053: refusals recorded before 0048 name its unqualified ris
       ]),
       clock: new ManualClock(NOW),
     });
-    expect(store.schemaVersion).toBe(69);
+    expect(store.schemaVersion).toBe(70);
     return store;
   }
   const refusalOf = (s: Store, id: string) => ({
@@ -273,7 +273,7 @@ describe('migration 0053 through the door: a Supabase refusal of before, asked a
       const { root, ada } = rig;
       const account = await root.store.accounts.create({
         service: 'supabase',
-        owner: { kind: 'user', id: ada.id },
+        firstUserId: ada.id,
         displayName: 'Acme Supabase',
         credential: serializeSecret({
           kind: 'api-key',

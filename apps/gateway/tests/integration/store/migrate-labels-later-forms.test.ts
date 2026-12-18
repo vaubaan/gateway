@@ -54,15 +54,15 @@ function writeOldStore(path: string): void {
       ['ol', 'outlook', 'Outlook Ada'],
     ] as const) {
       run(
-        `INSERT INTO accounts (id, service, owner_kind, owner_user_id, display_name, status,
-           created_at, updated_at)
-         VALUES (?, ?, 'user', 'ada', ?, 'active', ?, ?)`,
+        `INSERT INTO accounts (id, service, display_name, status, created_at, updated_at)
+         VALUES (?, ?, ?, 'active', ?, ?)`,
         id,
         service,
         name,
         stamp(),
         AT,
       );
+      run("INSERT INTO account_users (account_id, user_id, added_at) VALUES (?, 'ada', ?)", id, AT);
     }
     const item = (id: string, accountId: string, ref: string, name: string, meta?: object) =>
       run(
