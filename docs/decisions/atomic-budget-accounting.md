@@ -11,26 +11,27 @@ date: 2026-10-13
 Spec §6 requires the budget decision and its decrement to be one operation (two concurrent calls
 on the last credit: one allow, one refusal), and §3.3 forbids a restart forgetting a consumed
 credit. The audit is the truth of what happened and the counters of what is left, held together
-by the structural check that they agree. A claim (spec §3.4) must be able to give room back
-without editing the mission's policy.
+by the structural check that they agree. A granted "reset the counter" (spec §3.4) must give room
+back without editing the label's rights.
 
 ## Decision
 
-Quota state is `session_counters(session_id, risk_id, period_start, consumed)` only, read, decided
-and incremented inside one `BEGIN IMMEDIATE` transaction; the credit is consumed at decision time,
-before the upstream call, and never refunded. Rate windows live in memory and periods roll over on
-read from `(anchor, length, now)`. A granted claim lowers the claimed risk's counter for the current
-period (reset: to zero; extension: by `1 <= amount <= consumed`) and records the credit on its
-session event, so the check is `counted + credited == audited`.
+Limit state is the mission log's counters, one per mission, label, action and period
+(`mission_log_counters`), read, decided and incremented inside one `BEGIN IMMEDIATE` transaction;
+the credit is consumed at decision time, before the upstream call, and never refunded. Rate windows
+live in memory and periods roll over on read from `(anchor, length, now)`. A granted "reset the
+counter" sets that one counter of the mission to zero for the current period (no amount to choose)
+and records the credit on its mission log event, so the check is `counted + credited == audited`.
 
 ## Consequences
 
 - Every allowed call costs one write transaction; a hosted deployment swaps the rate limiter
   (Redis) and the store, nothing else.
 - A call touching N risks decrements N counters; a refusal on any dimension of any risk refuses the
-  whole call before any increment. Dimensions are checked quota, then rate, then gate, so nobody
-  is asked to approve a call the budget would refuse.
-- A claim never touches `mission_policy` and never grants anything on a risk it does not name;
+  whole call before any increment. The limit is checked before the ask, so nobody is asked to
+  approve a call the limit would refuse; the plugin's rate ceiling answers `rate-limited`, outside
+  the decision, and counts nothing.
+- A reset never touches the label's rights and never grants anything on a line it does not name;
   purging `events` mid-period breaks the structural check.
 - `consumed` is not the count of allowed calls: read the audit, or add the events' credits.
 

@@ -36,7 +36,7 @@ the tool.
   `account-created` entry naming the mission), never a copy; a failure stores nothing.
 - No `vaubaan` tool connects or reaches the risk; the plugin only declares it, and
   `hard-deny.test.ts` is unchanged. The explaining tool is the gateway's own, next to
-  `vaubaan__request_permission`, and takes a service id, never a field's value.
+  `vaubaan__request`, and takes a service id, never a field's value.
 - The route is a door of its own on the shared pipeline, as the git remote is: its resource stage is
   the mission's Vaubaan account, its classification one fixed slice, its upstream the connect.
 - Connecting only: reconnecting, sharing, transferring and revoking stay in the interface.

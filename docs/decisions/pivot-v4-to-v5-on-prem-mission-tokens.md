@@ -22,7 +22,9 @@ under an instance master key), people signing in through the company's IdP, conn
 users and shared as explicit risk lists (now: accounts with equal users, each holding the whole
 account). Agents act with mission tokens: a named goal whose
 accepted risks each carry a budget (quota per period, rate limit) and a gate (`auto` or
-`approval`), with anything beyond answered by the creator alone. Apache-2.0, in English.
+`approval`), with anything beyond answered by the creator alone (now: a mission picks labels whose
+rights carry a limit and an ask, and anything beyond is one request answered by any user of the
+account). Apache-2.0, in English.
 Amended by [an-account-has-users-all-equals-and-without-user-is-derived](an-account-has-users-all-equals-and-without-user-is-derived.md) (2026-12-17): an account has users, all equals; no share.
 
 ## Consequences

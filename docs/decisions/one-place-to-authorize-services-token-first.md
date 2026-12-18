@@ -252,13 +252,13 @@ needs nothing: its path names the repository.
 
 - One key per repository and one mission per piece of work hold together: the 2026-11-16
   consequence "an agent working on two repositories needs two missions" no longer holds.
-- Each account keeps its own resources, sets and counters; nothing is shared between two accounts
+- Each account keeps its own resources, labels and counters; nothing is shared between two accounts
   of one service.
 - A new refusal code, `account-ambiguous`, documented for agents like every other.
 - `vaubaan_account` is reserved: a plugin tool never declares an argument of that name, since the
   door takes it out of every call.
-- The store keys a mission's policy lines, counters and gate openings by set, whose account is
-  known; what found an account by its service (the resource stage, the attribution of old lines by
+- A mission's counters are keyed by label, whose account is known (amended 2026-12-18: the policy
+  lines and gate openings by set are gone with labels carrying their rights); what found an account by its service (the resource stage, the attribution of old lines by
   the risk's service prefix) finds it by resource.
 
 ### Rejected alternatives

@@ -23,7 +23,7 @@ Each label carries its authorization: which actions, `auto` or `approval` for ea
 with its period per action. Unsorted, the built-in label of each resource type, holds what no
 rule places and grants nothing, not even a read; a rule may send what it matches there. A mission is a long-lived
 role («Maintain production», «Build new features outside finance»): it picks accounts, then labels
-within them, has no end unless one is set, and sets nothing about risk or quotas; it keeps its own
+within them, has no end until it is revoked, and sets nothing about risk or quotas; it keeps its own
 counters against the labels' quotas, which restart each period, and its safety over time lies in
 its per-holder tokens, each of which may expire, be replaced or be revoked. Every request a mission raises is
 answered by any user of the account it touches, one yes enough.
@@ -42,8 +42,8 @@ answered by any user of the account it touches, one yes enough.
   are written with these fields. A
   resource given by hand is an exact-name rule. Each resource shows the rule that caught it, and a
   rule shadowed by earlier ones is flagged.
-  Each rule says what becomes of a resource it matches later: `auto`, `never` (it stays in
-  Unsorted) or `approval` (a user of the account is asked to put it there). Any user of the account edits
+  A rule places what it matches, now and later; nothing holds a resource for a user's yes
+  (amendment 2026-12-18). Any user of the account edits
   labels, rules and rights; the change applies from the next call to every mission and is audited. A mission picks
   a label by its identity, never its name: editing its rules in place or renaming it keeps every
   mission that picks it, and only deleting it takes it out of them (amendment 2026-12-14).
@@ -55,12 +55,12 @@ answered by any user of the account it touches, one yes enough.
   nothing until an owner opens rights, except where the migration's optimistic choices open them.
 - What a call says below the labelled resource qualifies an action inside the label's rights: a
   service label (`vercel[prod].deploy`, Stripe's mode), Gmail's correspondents. The built-in label, **root**, closed by default, holds creation, account-wide calls and the tools touching no account data, shown under the plugin's word for the account; on GitHub, one account is one repository, labels sort branches and repository-wide tools are in root, "whole repository". Each action group sits at root or at one grant level, as its plugin declares ([a-plugin-declares-its-resource-tree-from-root](a-plugin-declares-its-resource-tree-from-root.md)). A fresh account allows nothing until a label exists.
-- A mission gets more only by asking the account's users: one more label or account, yes or no; a
-  temporary quota raise on its own counter (a claim); one action its label does not grant, for a
-  single call with those arguments (the single-use approval, the label unchanged); a rule change.
-  An action a label sets to ask first is answered the same way, call by call: approve this call
-  or refuse. The answer "open the gate for the rest of the period" is gone, since a gate is the
-  label's and a request never changes a label's rights; a user sets the action to auto instead.
+- A mission gets more only through the request its refusal raises, answered by a user of the
+  account: sort this resource (a rule), add this label (its account with it), grant this action
+  (on the label, for every mission holding it), reset the counter (this mission's, for the
+  period), approve this call (once)
+  ([a-refused-call-raises-one-request-of-five-sorts](a-refused-call-raises-one-request-of-five-sorts.md)).
+  No answer opens a gate for a period: a user sets the action to auto instead.
   Each user chooses whether the account's requests ring them (their bell); adding a user gives the whole account,
   all or nothing.
 - **A resource is created where the rules place it.** Before a creating call, the gateway runs
@@ -69,8 +69,8 @@ answered by any user of the account it touches, one yes enough.
   the mission does not hold, or in Unsorted, no user is asked: the gateway warns that
   once created the resource is out of the mission's reach, and the agent confirms by resending the
   same call with an explicit confirmation flag. The resource then lives where the rules put it: to
-  keep working on it, the agent asks for that label or proposes a rule change that includes the
-  name, which the same warning reminds it of and which stays optional. In every case the creating
+  keep working on it, the agent calls on it, and the refusal raises the request (add this label,
+  or sort this resource), which the same warning reminds it of. In every case the creating
   action itself stays subject to the rights and quota of the label it falls under (root for a
   creation that names no resource); the confirmation only acknowledges the loss of reach, it
   grants nothing. There is no sandbox or welcome label. A resource whose name the service picks

@@ -9,8 +9,7 @@ date: 2026-11-15
 ## Context
 
 A mission is edited after issuance without limit ([mission-editable-after-issuance](mission-editable-after-issuance.md)),
-and changes also through accepted permission requests, resources it creates, future resources and
-answered claims. The audit keeps an entry per act, but in shapes that differ per act and only
+and changes also through granted "add this label" requests and resources it creates. The audit keeps an entry per act, but in shapes that differ per act and only
 for the retention period (90 days by default). The owner asked (2026-11-14) for versions of a
 mission's configuration with rollback, kept as long as the mission.
 

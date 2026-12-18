@@ -60,10 +60,10 @@ the new name, the gateway runs it through the account's rules: in a label the mi
 creation goes through and the resource is born there; in a label the mission does not hold, or in
 Unsorted, the gateway warns that the mission will lose reach of it and the agent confirms by
 resending the same call with an explicit confirmation flag, no user of the account asked; the resource
-then lives where the rules put it, and the agent asks for that label or proposes a rule change
-(optional, recalled by the warning) to keep working on it. The creating action stays subject to
+then lives where the rules put it, and to keep working on it the agent calls on it: the refusal
+raises "add this label" or "sort this resource" (recalled by the warning). The creating action stays subject to
 the rights and quota of the label it falls under; the confirmation grants nothing. There is no sandbox or welcome label. A resource whose name the service picks is placed by the rules as
-soon as the creating call returns, following the matching rule's choice for future resources
-(`auto`, `never`, `approval`); one no rule matches, or that `never` or `approval` holds out, is
+soon as the creating call returns, by the rule that matches it (since 2026-12-18 a rule has no
+choice for future resources, and nothing holds a resource for a user's yes); one no rule matches is
 in the Unsorted label of its type, which carries no rights, and its calls are refused, naming it. The declaration of
 creating tools and the discovery after them are unchanged.

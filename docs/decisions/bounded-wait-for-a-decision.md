@@ -12,14 +12,15 @@ author: Renaud Pelissier
 A call refused `approval-required` (or any refusal that opens a request) is answered at once and
 nothing is held (spec §1). The agent then learnt the answer only by replaying the call: each replay
 is a refused call in the audit, counts against the mission's surface rate, cannot tell "still
-waiting" from "refused" (a replay after a refusal opens a new request and rings the creator again),
+waiting" from "refused" (a replay after a refusal opens a new request and rings again),
 and a grant is usable ten minutes only. The operator wants the agent to be told instead (decision
 P589, 2026-12-13).
 
 ## Decision
 
-Two host tools on the execution door, answered by the gateway with no plugin and no budget: one
-reads the state of a request of the calling mission; the other waits for it, for a delay the agent
+One host tool on the execution door, `vaubaan__request`, answered by the gateway with no plugin and
+no budget (two tools until 2026-12-18): given a request of the calling mission, it reads its state,
+adds the agent's reason, or waits for it, for a delay the agent
 chooses (`timeout_seconds`) capped by `requests.wait_max_seconds`, and answers the state as soon as
 the request leaves `open` — or at the deadline, still open, so that the agent chooses to wait again
 or to change course. While it waits it sends a progress heartbeat to a caller that asked for one.
@@ -32,7 +33,7 @@ call to a service.
   within one heartbeat interval otherwise (the wait reads the store again at each beat).
 - A wait holds an HTTP request open: a proxy idle timeout shorter than the heartbeat cuts a caller
   that asked for none; the ceiling bounds what a wait holds.
-- Both tools leave one `allowed` audit entry per call and never a refused call; reading another
+- The tool leaves one `allowed` audit entry per call and never a refused call; reading another
   mission's request answers "unknown".
 - The spec §1 line "No call held waiting" now reads "on its own decision".
 

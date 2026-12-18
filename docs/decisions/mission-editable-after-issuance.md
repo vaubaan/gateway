@@ -23,12 +23,12 @@ moves.
 
 - `MissionDraft` is the one shape for creation, preview, duplication and edit; `judgeEdit` is the
   one place saying which creation issues bind an edit.
-- "Edit mission" is the one hand edit of a live mission, permissions included: no separate
-  permissions page; `changePermissions` only answers an agent's permission request.
+- "Edit mission" is the one hand edit of a live mission: no separate page; a granted "add this
+  label" is judged as the answering user's edit of the mission.
 - Used stays used: a lowered quota under the counters exhausts the permission; a permission removed
   and re-added in the same period finds its counter.
 - An edit carries the `revision` it started from and applies in one transaction; open claims and
-  approvals on removed permissions are closed with it.
+  requests on removed labels are closed with it.
 - No agent credential edits a mission: neither the execution door nor the management door is
   handed the method.
 
@@ -73,6 +73,7 @@ them seeing it: an edit never moves what the user did not see).
 ## Amendment 2026-12-13 (accepted): rights on the account's labels
 
 Amended by [each-label-carries-its-rights-a-mission-picks-labels](each-label-carries-its-rights-a-mission-picks-labels.md).
-A mission's edit covers its name, expiry, accounts and the labels picked within each:
+A mission's edit covers its name, accounts and the labels picked within each (no expiry since
+2026-12-18: a mission lasts until revoked):
 there are no permissions, quotas, rate limits or gates on a mission to edit any more; they are
 edited on the label by any user of the account and apply to every mission holding it from the next call.

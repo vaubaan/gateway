@@ -61,7 +61,7 @@ the credential, so it is in the trusted computing base whatever the way it was d
 
 - A mission is untouched by any of this: its policy copies the risk ids at issuance, a catalog id
   is never renamed or removed, so a loaded version only ever narrows what a call may do, and a
-  narrowing is a refusal with a permission request, never a wider blast radius.
+  narrowing is a refusal raising its request ("grant this action"), never a wider blast radius.
 - A plugin bundle is one esbuild output; a plugin whose dependency needs a native addon is bundled
   only (`bundleable: false`) until that changes.
 - `release-prepare` writes the released versions the site serves; advisories are a committed file

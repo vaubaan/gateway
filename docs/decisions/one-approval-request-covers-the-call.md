@@ -46,6 +46,9 @@ The list bounds the grant to what the creator saw.
 
 Amended by [each-label-carries-its-rights-a-mission-picks-labels](each-label-carries-its-rights-a-mission-picks-labels.md).
 The request is answered by any user of the account, rung by their bell
-([a-bell-per-account-and-user-rings-any-user-answers](a-bell-per-account-and-user-rings-any-user-answers.md)). The same single-use approval, bound to the arguments' fingerprint, also grants one call
-an action its label does not accept. "Open the gate for the rest of the period" is removed: a gate
+([a-bell-per-account-and-user-rings-any-user-answers](a-bell-per-account-and-user-rings-any-user-answers.md)).
+Since 2026-12-18 an action its label does not accept is no longer approved for one call: the
+refusal raises "grant this action", answered on the label
+([a-refused-call-raises-one-request-of-five-sorts](a-refused-call-raises-one-request-of-five-sorts.md)).
+"Open the gate for the rest of the period" is removed: a gate
 changes only by a user's edit of the label.

@@ -22,7 +22,7 @@ The subscriber is still the person's generic address: no application registratio
 generic address gets a signing secret, shown once when it is added and sealed like the address, and
 every message to it is signed in the Standard Webhooks scheme (`webhook-id`, `webhook-timestamp`,
 `webhook-signature`, HMAC-SHA256 over the exact body). Its body carries the message's id and, for a
-request, the request's id, kind and state. A request granted, refused or expired is a notification
+request, the request's id, sort (one of the five) and state. A request granted, refused or expired is a notification
 kind of its own that reaches the generic addresses only; no answer is ever taken from a tool.
 
 ## Consequences

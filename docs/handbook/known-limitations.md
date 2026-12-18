@@ -35,6 +35,7 @@ in the change that removes it.
 ## Not enforced, or more coarsely than expected
 
 - **Scope caps are not enforced**: a catalog declares only the rate ceiling; a mission bounds a permission with quota, rate and gate. → [ADR](../decisions/scope-caps-amplification-axis.md)
+- **A call the plugin splits into no part is not answered `call-declined`** (spec risk model §8): it is still decided on the plugin's fallback entry, which goes with the SDK 6 contract (ADR [fallback-risk-only-when-uncategorized](../decisions/fallback-risk-only-when-uncategorized.md)). → [execution-door](execution-door.md)
 - **`tools/list` is per service, not per tool**: a tool whose own permission is missing is listed, then refused `risk-not-accepted`. → [execution-door](execution-door.md)
 - **Railway: no logs of a named deployment, no continued agent conversation**: `deploymentId` and `threadId` cannot be bound to the mission's project, so both are refused. → [railway](services/railway.md)
 - **Railway: `railway-agent` cannot be bound**: Railway's own agent acts with the whole credential; the gateway requires four risks but cannot see what it does (threat model A18). → [railway](services/railway.md)

@@ -112,7 +112,7 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
 
 ## Permission requests: one call, approved once
 
-Spec §3.3 bis, ADR [permission-request-asked-by-the-agent](../decisions/permission-request-asked-by-the-agent.md).
+Spec §3.3 bis, ADR [a-refused-call-raises-one-request-of-five-sorts](../decisions/a-refused-call-raises-one-request-of-five-sorts.md).
 
 - **Who answers**: the users of the account the call touches (`answerable()`), as for
   every request; the mission's creator only when they are one.

@@ -34,9 +34,9 @@ itself, the user's own, a sibling platform mission, another mission's — with
 - Spec §6 keeps two credentials: the mission token opens `/mcp` and git, the human session the
   interface. "An executor cannot modify its mission" survives as the rule above, checked in the
   host ports at every call against the stored `issued_by_mission_id`, whatever the selection says,
-  like `isSelfResource`. An edit keeps the issuance's bound: a prepared mission never ends after
-  the mission that prepared it.
-- The host's tools share the prefix `vaubaan__`: `request_permission` stays host-owned, routed by
+  like `isSelfResource`. No mission has an end (amendment 2026-12-18 below), so none outlives
+  another.
+- The host's tools share the prefix `vaubaan__`: `request` stays host-owned, routed by
   exact name before the registry, and the registry refuses a plugin tool whose name a host tool holds.
 - The SDK gains one credential kind, `host`: no fields, no paste, no verify; only the host creates
   such an account, and a plugin declaring it loads only when the host composes it (bundled, never pinned).
@@ -103,3 +103,10 @@ With no active user on that account (its person deactivated), a call is refused
 `account-unavailable` and nothing is touched; reactivated, the same key works again. A key is a
 name: every key of the platform mission acts alike. Rejected: the creator of the platform mission
 (a person who left would keep acting through it, and one who never used the account could).
+
+## Amendment 2026-12-18: missions without an end, one request tool
+
+A mission has no end: it lasts until revoked, so the bound "a prepared mission never ends after the
+one that prepared it" and the refusal `outlives-calling-mission` go. The one host tool an agent
+follows a request with is `vaubaan__request`
+([a-refused-call-raises-one-request-of-five-sorts](a-refused-call-raises-one-request-of-five-sorts.md)).

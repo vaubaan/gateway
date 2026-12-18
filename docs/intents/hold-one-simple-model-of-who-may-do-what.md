@@ -93,8 +93,12 @@ relieves: an-agent-that-keeps-hitting-walls
 acceptance:
 
 - A refused call raises at most one request, whose sort follows from the failed condition: sort this resource, add this label, grant this action, reset the counter, approve this call
-- The agent asks with one tool; claim, permission request, placement, account request and rule proposal are retired
-- Any user of the account answers; one answer settles the request
+- The gateway raises the request with the refusal, which carries its URL and id; an open request of the same mission, sort and subject is reused, and the agent never chooses the sort
+- The agent follows its request with one tool, `vaubaan__request`: it reads the state, adds its reason, or waits for the answer; claim, permission request, placement, account request and rule proposal are retired
+- Any user of the account answers; one answer settles the request, and the users of the account whose bell is lit are rung
+- Sort this resource writes a rule that places the resource in a label of its type, the user picking which; grant this action gives the label the right, with its limit, period and ask, for every mission that holds it, and shows those missions first
+- At most ten new requests of the sorts sort this resource, add this label and grant this action per mission per rolling 24 hours; a refusal past that raises none and says so
+- An answer never runs the call: the agent sends it again
 
 ### Keep a plugin's ceiling outside the five refusals
 
@@ -114,6 +118,8 @@ acceptance:
 
 - A mission has no expiry; a token may have one
 - No request extends a mission
+- A mission expired before the release is revoked by the migration, never made active again
+- A refused call of a revoked mission is answered `mission-revoked`
 
 ## Sort and allow with one kind of label
 
