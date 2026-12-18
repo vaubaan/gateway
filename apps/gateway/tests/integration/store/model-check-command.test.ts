@@ -348,6 +348,15 @@ describe('the model check', () => {
           'open requests, claim',
           'open requests, permission',
           'open requests, approval',
+          'claims (to reset-counter)',
+          'open claims (to reset-counter)',
+          'approval requests (to approve-call)',
+          'requests for a label (to add-label)',
+          'requests for an account (deleted)',
+          'open requests for an account (deleted)',
+          'one-call permission requests (to grant-action, open ones closed)',
+          'open one-call permission requests (to grant-action, open ones closed)',
+          'one-call yeses bound to a token name, unused (expired by 0077)',
         ].map((l) => [l, value(l)]),
       ),
     ).toEqual({
@@ -391,6 +400,15 @@ describe('the model check', () => {
       'open requests, claim': '1',
       'open requests, permission': '1',
       'open requests, approval': '0',
+      'claims (to reset-counter)': '1',
+      'open claims (to reset-counter)': '1',
+      'approval requests (to approve-call)': '3',
+      'requests for a label (to add-label)': '0',
+      'requests for an account (deleted)': '0',
+      'open requests for an account (deleted)': '0',
+      'one-call permission requests (to grant-action, open ones closed)': '1',
+      'open one-call permission requests (to grant-action, open ones closed)': '1',
+      'one-call yeses bound to a token name, unused (expired by 0077)': '1',
     });
   });
 

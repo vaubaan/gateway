@@ -549,6 +549,51 @@ function requestLines(r: Reader, now: string): CountLine[] {
     open('claim'),
     open('approval'),
     open('permission'),
+    // What migration 0077 converts, closes or deletes (report 0077 counts the same).
+    ...(
+      [
+        ['claims (to reset-counter)', "kind = 'claim'"],
+        ['approval requests (to approve-call)', "kind = 'approval'"],
+        ['requests for a label (to add-label)', "kind = 'permission' AND label_id IS NOT NULL"],
+        [
+          'requests for an account (deleted)',
+          "kind = 'permission' AND label_id IS NULL AND service IS NOT NULL",
+        ],
+        [
+          'one-call permission requests (to grant-action, open ones closed)',
+          "kind = 'permission' AND label_id IS NULL AND service IS NULL",
+        ],
+      ] as const
+    ).flatMap(([label, where]) => [
+      line(
+        label,
+        r.count(
+          [
+            ['requests', 'kind'],
+            ['requests', 'service'],
+          ],
+          `SELECT COUNT(*) AS n FROM requests WHERE ${where}`,
+        ),
+      ),
+      line(
+        `open ${label}`,
+        r.count(
+          [
+            ['requests', 'kind'],
+            ['requests', 'service'],
+          ],
+          `SELECT COUNT(*) AS n FROM requests WHERE ${where} AND state = 'open'`,
+        ),
+      ),
+    ]),
+    line(
+      'one-call yeses bound to a token name, unused (expired by 0077)',
+      r.count(
+        [['approvals', 'holder']],
+        'SELECT COUNT(*) AS n FROM approvals WHERE holder IS NOT NULL AND consumed_at IS NULL AND expires_at > ?',
+        now,
+      ),
+    ),
     line(
       'rows in permission_refusals',
       r.count(['permission_refusals'], 'SELECT COUNT(*) AS n FROM permission_refusals'),

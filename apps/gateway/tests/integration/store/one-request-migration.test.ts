@@ -300,6 +300,38 @@ describe('migration 0077: one request, of five sorts', () => {
     expect(section.stopped).toEqual([]);
   });
 
+  it('in a dry run, counts what it closes and deletes for the operator to read', () => {
+    const outcome = dryRun(db, shipped, MIGRATION_REPORTS);
+    const section = outcome.sections.find((s) => s.label.startsWith('0077'))!;
+    expect(valueOf(section.before, 'open requests for an account (deleted)')).toBe(1);
+    expect(valueOf(section.before, 'one-call permission requests')).toBe(2);
+    expect(valueOf(section.before, 'open one-call permission requests (closed)')).toBe(1);
+    expect(valueOf(section.before, 'one-call yeses bound to a token name, unused (expired)')).toBe(
+      1,
+    );
+    expect(valueOf(section.before, 'approvals')).toBe(2);
+    expect(valueOf(section.after, 'approvals')).toBe(2);
+  });
+
+  it('in a dry run, stops when a one-call permission request or an approval does not match', () => {
+    const report = MIGRATION_REPORTS.find((r) => r.version === ONE_REQUEST)!;
+    const before = [
+      { label: 'one-call permission requests', value: 2 },
+      { label: 'approvals', value: 3 },
+      { label: 'approvals of requests for an account (deleted)', value: 1 },
+    ];
+    const after = [
+      { label: 'requests grant-action', value: 1 },
+      { label: 'open requests grant-action', value: 1 },
+      { label: 'approvals', value: 1 },
+    ];
+    expect(report.stopped(before, after)).toEqual([
+      'one-call permission requests: 2 before, 1 grant-action after',
+      'open requests grant-action: 1 after, 0 expected',
+      'approvals: 3 before, 1 after, 2 expected',
+    ]);
+  });
+
   it('in a dry run, stops when an open claim would close', () => {
     const report = MIGRATION_REPORTS.find((r) => r.version === ONE_REQUEST)!;
     const before = [
