@@ -9,13 +9,12 @@
 > differ, the kit wins.
 >
 > **Two sets of words.** The interface people use says _account_,
-> _permission_, _limit_, _key_, _teammate_. The protocol you speak keeps its
-> names, and so do the fields, codes, tool names and variables on this page:
-> `accounts` (accounts), `risk_id` / `RiskId` (a permission, by its id),
-> `quota` and `rate_limit` (limits), `gate` (`auto`: runs freely; `approval`:
-> asks first), `token` (a key), `member` (a teammate), `named` (a machine
-> key). When you talk to a human, use the first set; when you read or write
-> JSON, the second.
+> _permission_, _limit_, _key_. The protocol you speak keeps its names, and so
+> do the fields, codes, tool names and variables on this page: `accounts`
+> (accounts), `risk_id` / `RiskId` (a permission, by its id), `quota` and
+> `rate_limit` (limits), `gate` (`auto`: runs freely; `approval`: asks first),
+> `token` (a key). When you talk to a human, use the first set; when you read
+> or write JSON, the second.
 
 ---
 
@@ -23,11 +22,9 @@
 
 A **mission key** (`vbn_live_<prefix>_<secret>`), normally in the
 environment variable `VAUBAAN_MISSION_TOKEN`. It identifies exactly one
-**mission** — a named objective a human created — and exactly one **holder**:
-the person who generated the key for themselves (a _teammate_ on the mission;
-`member` in the protocol), or a machine the mission creator named (a _machine
-key_; `named` in the protocol). Every call you make is recorded under that
-holder's name. A mission carries:
+**mission** — a named objective a human created — and carries a **name** the
+person who made it chose (`nightly`, `key of ana@example.com`). Every call you
+make is recorded under that name. A mission carries:
 
 - **accounts** — the company's accounts at the cloud services you may reach
   (GitHub, Supabase, Vercel…), connected by the company, never by you;
@@ -111,17 +108,17 @@ Sub-agents use the **same** MCP configuration and the **same** key. Every
 allowed call counts against the same limits: multiplying agents does not
 multiply them. A refused call counts for nothing.
 
-**Other holders.** Several people, and machines the creator named, may work on
-one mission, each with their own key. They share the labels it picks and its
-**one** count against those labels' limits: what another holder uses is used
-for you too. What an agent asks — more room after a limit, a yes before an
+**Other keys.** A mission may have several keys, each under its own name,
+made by any person who reaches it (a user of every account it holds). They
+share the labels it picks and its **one** count against those labels' limits:
+what another key uses is used for you too. What an agent asks — more room after a limit, a yes before an
 action — is answered by a validator of the account it touches (one of its
-users), whoever holds the key that asked.
+users), whatever key asked.
 
 **Handing the mission to sub-agents.** An orchestrator gives each sub-agent
 the MCP configuration of §2 as is: same endpoint, same
-`VAUBAAN_MISSION_TOKEN`. A key belongs to its holder, not to an agent: there
-is no key per agent and nothing to request for a new one.
+`VAUBAAN_MISSION_TOKEN`. A key is a name, not an agent: there is no key per
+agent and nothing to request for a new one.
 
 **Agent labels.** So that the activity of the mission tells who did what,
 each agent names itself:
@@ -145,12 +142,12 @@ A label is 1 to 64 characters: letters, digits and `.` `_` `-` `:` `/` `@`
 `+`, starting with a letter or a digit. Anything else is ignored: the call is
 served, unlabelled. A label is attribution only: it changes nothing about
 what is allowed or counted, it reserves no share of the limits, and it is not
-an identity — never put a secret in it. The identity of a call is the holder
+an identity — never put a secret in it. The identity of a call is the name
 of its key, which nothing you send can change.
 
 `GET <instance URL>/mcp/catalog`, with the same `Authorization` header,
-returns whose key you are using (`token.holder`: an email, or the name of a
-machine key) and who created the mission (`mission.creator`), the tools of the
+returns the name of the key you are using (`token.holder`) and who created
+the mission (`mission.creator`, information only), the tools of the
 instance and which ones your mission can call, the resource refs and
 labels you may cite, and what is left of each permission's limit
 in the current period.
@@ -170,8 +167,8 @@ according to the code:
 | `account-ambiguous`       | The mission holds several accounts of the call's service, and the call names no resource or resources of two of them.                 | `accounts` lists each one with its resources. Call again naming one resource of the account you mean, or add `vaubaan_account` (its name or id); one call per account.                                                                                                                 |
 | `rate-limited`            | Too many actions on a permission in a short window.                                                                                   | Wait `retry_after_seconds`, retry once. Nothing was counted against the limit.                                                                                                                                                                                                         |
 | `account-unavailable`     | The account behind the call needs reconnecting, or no user is left on it (`status: without-user`).                                    | Nothing you can do fixes it. Tell one of the account's users (`users`), or the human when none is left.                                                                                                                                                                                |
-| `account-revoked`         | The account behind the call no longer serves this mission: removed (`final: true`) or its creator lost access (`final: false`).       | Keep using the mission's other accounts. Do not retry through that one; tell the human, who can have a mission issued for its replacement.                                                                                                                                             |
-| `mission-inactive`        | The mission is expired, without the authority it rests on (`orphaned`) or stopped (`revoked`).                                        | Stop calling with this key and report to the human.                                                                                                                                                                                                                                    |
+| `account-revoked`         | The account behind the call no longer serves this mission: it was disconnected, for good.                                             | Keep using the mission's other accounts. Do not retry through that one; tell the human, who can have a label of its replacement added.                                                                                                                                                 |
+| `mission-inactive`        | The mission is expired or stopped (`revoked`).                                                                                        | Stop calling with this key and report to the human.                                                                                                                                                                                                                                    |
 | `wrong-credential-kind`   | The key was presented on the wrong door.                                                                                              | A mission key only opens the execution endpoint (`/mcp`).                                                                                                                                                                                                                              |
 | `tool-unavailable`        | The account behind the call cannot run this tool, whatever the mission allows. Nothing was consumed.                                  | Use another account of the mission that runs it, else tell the human which account the tool needs (`hint`).                                                                                                                                                                            |
 | `call-declined`           | The plugin declined the call itself (`reason`): an argument, a target, a guard; the service did not fail.                             | Change what the reason names and call again, or stop this action.                                                                                                                                                                                                                      |
@@ -191,22 +188,16 @@ When a refusal carries a URL (`claim_url`, `approval_url`), give that URL to
 the human as is: only a validator of the account it touches, signed in to the
 instance, can answer it. They also find it under "Waiting for you".
 
-A request opened before a mission was orphaned can be answered only until
-it expires. After that, your next refused call opens a new one: hand the new
-URL to the human.
-
 **When the key itself stops working.** An HTTP 401 whose `error.data.reason`
 is set means this key authenticated before and no longer does. It is not a
 refusal and says nothing about the mission, which may be running for its other
-holders:
+keys:
 
-| Reason               | What happened                                                    | What you do                                          |
-| -------------------- | ---------------------------------------------------------------- | ---------------------------------------------------- |
-| `token-rotated`      | The holder replaced this key.                                    | Ask the human who gave you this key for the new one. |
-| `token-revoked`      | The holder, or the mission creator, revoked it.                  | Stop, and tell the human.                            |
-| `holder-removed`     | The holder was removed from the mission.                         | Stop, and tell the human.                            |
-| `holder-deactivated` | The holder is no longer active on this instance.                 | Stop, and tell the human.                            |
-| `token-expired`      | The key reached the expiry chosen for it; the message says when. | Ask the human who gave you this key for a new one.   |
+| Reason          | What happened                                                    | What you do                                          |
+| --------------- | ---------------------------------------------------------------- | ---------------------------------------------------- |
+| `token-rotated` | Someone who reaches the mission replaced this key.               | Ask the human who gave you this key for the new one. |
+| `token-revoked` | Someone who reaches the mission revoked it.                      | Stop, and tell the human.                            |
+| `token-expired` | The key reached the expiry chosen for it; the message says when. | Ask the human who gave you this key for a new one.   |
 
 Never look for another key to continue.
 
@@ -258,9 +249,9 @@ that mission accepts:
 
 | Tool                            | What it does                                                                                  |
 | ------------------------------- | --------------------------------------------------------------------------------------------- |
-| `vaubaan__list_my_accounts`     | the accounts the person owns or was given access to: their labels, what each holds and allows |
+| `vaubaan__list_my_accounts`     | the accounts the person is a user of: their labels, what each holds and allows                |
 | `vaubaan__get_catalog`          | one service's permissions as explicit ids: what each right of a label means                   |
-| `vaubaan__list_my_missions`     | the person's missions: state, labels, what is left of each limit, who prepared each           |
+| `vaubaan__list_my_missions`     | the missions the person reaches: state, labels, what is left of each limit, who prepared each |
 | `vaubaan__preview_mission`      | checks a draft (the format of §6): what each picked label reaches and allows                  |
 | `vaubaan__issue_mission`        | creates the mission; returns its key once, and the setup kit                                  |
 | `vaubaan__rotate_mission_token` | replaces the key of a mission this mission issued; the previous key stops working at once     |
@@ -276,9 +267,10 @@ How to compose a draft that passes the first time:
 
 What these tools change and what they do not:
 
-- the **person is the creator** of every mission created there. It appears
-  under their name, marked as prepared by your mission, in their Missions and
-  in Activity;
+- the **person** is the one user of the Vaubaan account. They are the creator
+  of every mission created there (information only: a mission is reached by
+  every user of all its accounts). It appears marked as prepared by your
+  mission, in Missions and in Activity;
 - at Careful, the default of the platform management mission, issuing,
   replacing a key and stopping a mission ask the person first
   (`approval-required`, §5): hand them the URL and wait;

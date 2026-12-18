@@ -11,7 +11,7 @@
  * labels (root holds no resource).
  */
 import {
-  CREATOR_MAY_ADD,
+  REACHER_MAY_ADD,
   fingerprintArguments,
   tokenAttributionOf,
   type Refusal,
@@ -133,10 +133,10 @@ function withHint(refusal: Refusal, hint: string): ResourceResolution & { refusa
   return { ok: false, refusal: { ...refusal, hint } };
 }
 
-/** The stage's hint, its context kept, its last sentence (`CREATOR_MAY_ADD`) replaced. */
+/** The stage's hint, its context kept, its last sentence (`REACHER_MAY_ADD`) replaced. */
 function withLastSentence(refusal: Refusal, sentence: string) {
-  const kept = refusal.hint.includes(CREATOR_MAY_ADD)
-    ? refusal.hint.replace(CREATOR_MAY_ADD, sentence)
+  const kept = refusal.hint.includes(REACHER_MAY_ADD)
+    ? refusal.hint.replace(REACHER_MAY_ADD, sentence)
     : `${refusal.hint} ${sentence}`;
   return withHint(refusal, kept);
 }

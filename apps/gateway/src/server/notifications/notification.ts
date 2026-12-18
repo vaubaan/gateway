@@ -21,7 +21,6 @@ export const NOTIFICATION_KINDS = [
   'request-answered',
   'placement-asked',
   'account-needs-reconnecting',
-  'mission-orphaned',
   'mission-account-lost',
   'mission-revoked',
   'backup-failed',
@@ -78,7 +77,6 @@ export type NotificationBody = { readonly path: string } & (
       readonly account: string;
     }
   | { readonly kind: 'account-needs-reconnecting'; readonly account: string }
-  | { readonly kind: 'mission-orphaned'; readonly mission: string }
   | { readonly kind: 'mission-account-lost'; readonly mission: string }
   | { readonly kind: 'mission-revoked'; readonly mission: string }
   | { readonly kind: 'backup-failed' }
@@ -150,8 +148,6 @@ function bodyOf(notification: Notification): string {
       return `${line(notification.account)}: a rule asks whether a new resource goes into its label. Open it to answer.`;
     case 'account-needs-reconnecting':
       return `${line(notification.account)} stopped serving: the service refused its credential. Reconnect it.`;
-    case 'mission-orphaned':
-      return `${line(notification.mission)} stopped: you no longer hold what it accepted.`;
     case 'mission-account-lost':
       return `An account no longer serves ${line(notification.mission)}: calls through it are refused.`;
     case 'mission-revoked':

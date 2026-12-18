@@ -27,19 +27,12 @@ export { GATES };
 
 export const GROUP_SOURCES = membersOf<GroupSource>({ idp: true, local: true });
 
-export const MISSION_STATUSES = membersOf<MissionStatus>({
-  active: true,
-  expired: true,
-  orphaned: true,
-  revoked: true,
-});
-
 /**
- * What `missions.status` may hold. `orphaned` is derived from the creator's current
- * authority on every read (`MissionGrounds`), never stored: a row that carried it would
- * fail to parse, and the triggers of migration 0007 refuse the write.
+ * What `missions.status` may hold. The table's CHECK still lists `orphaned`, a former state
+ * that is never written (the triggers of migration 0007 refuse it): a row that carried it
+ * would fail to parse.
  */
-export const STORED_MISSION_STATUSES = membersOf<Exclude<MissionStatus, 'orphaned'>>({
+export const MISSION_STATUSES = membersOf<MissionStatus>({
   active: true,
   expired: true,
   revoked: true,

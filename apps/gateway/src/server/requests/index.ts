@@ -10,7 +10,6 @@
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import type { Authenticator } from '../auth';
-import type { MissionGrounds } from '../authority';
 import type { RequestServiceDeps, RequestValidators } from './request-shapes';
 import type { RateLimiter } from '../compose/ports';
 import type { InstanceConfig } from '../config';
@@ -44,8 +43,6 @@ export interface RequestsModuleDeps {
   >;
   readonly store: Store;
   readonly registry: PluginRegistry;
-  /** Derives `orphaned` on every mission read (handbook authority). */
-  readonly grounds: Pick<MissionGrounds, 'derive'>;
   /** Who answers the requests of each account (spec §3.6). */
   readonly validators: RequestValidators;
   readonly authenticator: Authenticator;
@@ -67,7 +64,6 @@ export function createRequestsModule(deps: RequestsModuleDeps): RequestsModule {
   const service = new RequestService({
     store: deps.store,
     registry: deps.registry,
-    grounds: deps.grounds,
     validators: deps.validators,
     publicUrl: deps.config.publicUrl,
     approvalValiditySeconds: deps.config.approvals.expirySeconds,

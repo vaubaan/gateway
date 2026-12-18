@@ -165,14 +165,7 @@ export function addSeconds(instant: Date, seconds: number): Iso8601 {
 /** What a call event carries whether the call is allowed or refused. */
 export type CallDetails = Pick<
   CallAllowedEventDetails,
-  | 'tool'
-  | 'fingerprint'
-  | 'risk_ids'
-  | 'holding_ids'
-  | 'agent_label'
-  | 'token_id'
-  | 'token_kind'
-  | 'holder'
+  'tool' | 'fingerprint' | 'risk_ids' | 'holding_ids' | 'agent_label' | 'token_id' | 'holder'
 >;
 
 export function callDetails(input: RecordCallInput, fingerprint: string): CallDetails {
@@ -183,7 +176,6 @@ export function callDetails(input: RecordCallInput, fingerprint: string): CallDe
     holding_ids: setsOf(input),
     agent_label: input.agent_label ?? null,
     token_id: input.token?.token_id ?? null,
-    token_kind: input.token?.token_kind ?? null,
     holder: input.token?.holder ?? null,
   };
 }

@@ -46,22 +46,12 @@ export function closedAt(summary: RequestSummary): Iso8601 {
 }
 
 /**
- * The mission a decision is checked against: the status and the expiry the store
- * holds inside the decision's transaction, under the `orphaned` verdict `own()`
- * derived just before it. The derivation reads the creator's authority through
- * asynchronous repositories and cannot run in the synchronous callback, so the verdict
- * stays a read of that instant; the policy (quota, gate) is the one `own()` read too.
+ * The mission a decision is checked against: the status and the expiry the store holds
+ * inside the decision's transaction; the policy (quota, gate) is the one `own()` read just
+ * before it.
  */
-export function decidedMissionOf(
-  derived: MissionRecord,
-  stored: StoredMissionFacts,
-): BudgetMission {
-  const orphaned = derived.status === 'orphaned' && stored.status === 'active';
-  return {
-    ...budgetMissionOf(derived),
-    status: orphaned ? 'orphaned' : stored.status,
-    expires_at: stored.expiresAt,
-  };
+export function decidedMissionOf(read: MissionRecord, stored: StoredMissionFacts): BudgetMission {
+  return { ...budgetMissionOf(read), status: stored.status, expires_at: stored.expiresAt };
 }
 
 /**

@@ -65,9 +65,6 @@ export function ActivityTable({
       cell: (event) => (
         <span data-testid="event-holder">
           {event.holder?.label ?? event.actor_email ?? '—'}
-          {event.holder?.kind === 'named' && (
-            <span className={styles.quietText}> · machine key</span>
-          )}
           {event.agent_label && (
             <>
               {' '}

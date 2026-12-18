@@ -22,7 +22,7 @@ import {
   toJson,
   type RepoContext,
 } from './context.ts';
-import { REQUEST_KINDS, REQUEST_STATES, STORED_MISSION_STATUSES } from './enums.ts';
+import { REQUEST_KINDS, REQUEST_STATES, MISSION_STATUSES } from './enums.ts';
 import { policyLineKey, type PolicyLineKey } from '@vaubaan/shared';
 
 import { createMissionLogPrimitives, type EventScope } from './mission-logs.ts';
@@ -548,7 +548,7 @@ export function createRequestsRepo(ctx: RepoContext): RequestsRepo {
   function missionFactsSync(missionId: string): StoredMissionFacts {
     const row = requireRow(missionFacts.get(missionId), 'mission', missionId);
     return {
-      status: parseEnum(STORED_MISSION_STATUSES, row.status, 'missions.status'),
+      status: parseEnum(MISSION_STATUSES, row.status, 'missions.status'),
       expiresAt: row.expires_at,
     };
   }

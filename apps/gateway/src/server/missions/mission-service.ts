@@ -7,10 +7,10 @@
  * the `AuthorityService` what the creator may accept, and leaves the decision
  * to the pure `previewDraft`. A mission is persisted as an explicit
  * enumeration: explicit resource ids (even for "all"), explicit policy
- * entries (never a macro-action or trust level), and the creator's own token, whose
- * secret is returned once. Members and the other tokens of a mission are the
- * `MissionTeamService`'s (`team-service.ts`); this service says who may read a
- * mission (`access`) and what a presented token is worth (`verifyToken`).
+ * entries (never a macro-action or trust level), and a first named token, whose
+ * secret is returned once. The other tokens of a mission are the `MissionTokenService`'s
+ * (`token-service.ts`); this service says who reaches a mission (`access`) and what a
+ * presented token is worth (`verifyToken`).
  *
  * One rule for what a mission reaches on an account, shared with the
  * execution door (`execution/mission-context.ts`): exactly the resource ids
@@ -47,7 +47,6 @@ export type {
   RotateResult,
   RevokeOptions,
   RevokeResult,
-  OrphanedOnAccount,
   MissionOnAccount,
   MissionEditView,
   EditPreviewResult,
@@ -55,16 +54,16 @@ export type {
   VerifiedToken,
   TokenRetirement,
   TokenVerification,
-  MissionRole,
   MissionAccess,
   MissionLostAccount,
-  MissionOrphanReason,
   MissionOverview,
   MissionDetailLabel,
   MissionDetailAccount,
   MissionDetailRisk,
   MissionDetail,
   MissionIssuedAudit,
+  MissedAccount,
+  UnreachedMission,
 } from './mission-views';
 import type {
   MissionServiceDeps,
@@ -73,7 +72,6 @@ import type {
   RotateResult,
   RevokeOptions,
   RevokeResult,
-  OrphanedOnAccount,
   MissionOnAccount,
   MissionEditView,
   EditPreviewResult,
@@ -83,6 +81,7 @@ import type {
   MissionOverview,
   MissionDetailAccount,
   MissionDetail,
+  UnreachedMission,
 } from './mission-views';
 
 export class MissionService {
@@ -134,13 +133,14 @@ export class MissionService {
     return this.#edits.edit(user, missionId, raw, options);
   }
 
-  /** A validator's yes to a request for one more label, judged as the creator's edit. */
+  /** A validator's yes to a request for one more label, judged as that validator's edit. */
   judgeLabelGrant(
+    decider: Subject,
     missionId: string,
     accountId: string,
     labelId: string,
   ): Promise<LabelGrantJudgement> {
-    return this.#edits.judgeLabelGrant(missionId, accountId, labelId);
+    return this.#edits.judgeLabelGrant(decider, missionId, accountId, labelId);
   }
 
   /** The mission's versions, newest first; `null` when the user cannot read the mission. */
@@ -191,7 +191,7 @@ export class MissionService {
   // Token: rotate, verify: mission-tokens.ts
   // ───────────────────────────────────────────────────────────────────────────
 
-  /** A new token for the creator; their previous one stops working. */
+  /** The user's own key of the mission ("key of <email>") replaced, or made when none works. */
   rotate(user: Subject, missionId: string, options: IssueOptions = {}): Promise<RotateResult> {
     return this.#tokens.rotate(user, missionId, options);
   }
@@ -205,12 +205,7 @@ export class MissionService {
   // Revoke, and the missions on an account: mission-closing.ts
   // ───────────────────────────────────────────────────────────────────────────
 
-  /** The orphaned missions that carry an account, for someone who owns it now. */
-  orphanedOn(user: Subject, accountId: string): Promise<OrphanedOnAccount[]> {
-    return this.#closing.orphanedOn(user, accountId);
-  }
-
-  /** Every mission that carries an account, newest first, for someone who owns it now. */
+  /** Every mission that carries an account, newest first, for a user of that account now. */
   onAccount(user: Subject, accountId: string): Promise<MissionOnAccount[]> {
     return this.#closing.onAccount(user, accountId);
   }
@@ -234,7 +229,12 @@ export class MissionService {
     return this.#reads.list(user);
   }
 
-  /** One mission, for its creator or for a current member. */
+  /** The missions the user does not reach on an account of theirs, with what they miss. */
+  unreached(user: Subject): Promise<UnreachedMission[]> {
+    return this.#reads.unreached(user);
+  }
+
+  /** One mission, for a user who reaches it. */
   get(user: Subject, missionId: string): Promise<MissionDetail | null> {
     return this.#reads.get(user, missionId);
   }
@@ -247,7 +247,7 @@ export class MissionService {
   }
 
   // ───────────────────────────────────────────────────────────────────────────
-  // Shared reads, for the team service and the execution door: mission-lookups.ts
+  // Shared reads, for the token service and the execution door: mission-lookups.ts
   // ───────────────────────────────────────────────────────────────────────────
 
   /** The state to report when the store refused a token insert (`MissionLookups`). */
@@ -260,7 +260,7 @@ export class MissionService {
     return this.#lookups.stateOf(mission);
   }
 
-  /** Who may READ a mission, and as what: its creator, or a current member. */
+  /** The mission, for a user who reaches it (`reaches`); `null` for anyone else. */
   access(user: Subject, missionId: string): Promise<MissionAccess | null> {
     return this.#lookups.access(user, missionId);
   }

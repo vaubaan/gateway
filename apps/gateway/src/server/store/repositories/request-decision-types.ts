@@ -18,11 +18,10 @@ import type {
 /**
  * The fields of the request's mission a decision is checked against, as the store
  * holds them inside the decision's transaction: a rule checked on them and the write
- * that follows see the same row. `status` is the stored one, never `orphaned` (that
- * verdict is derived by the caller, before the transaction).
+ * that follows see the same row.
  */
 export interface StoredMissionFacts {
-  readonly status: Exclude<MissionStatus, 'orphaned'>;
+  readonly status: MissionStatus;
   readonly expiresAt: Iso | null;
 }
 

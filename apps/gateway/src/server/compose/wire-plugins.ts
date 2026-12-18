@@ -47,7 +47,7 @@ import {
 import type { InstalledAdmission } from '../plugins/installed';
 import { admissionProblem, trustOf } from '../plugins/trust';
 import type { UpdatesComparison } from '../updates';
-import type { MissionRecord, Store } from '../store';
+import type { Store } from '../store';
 import { systemClock } from '../store/clock';
 import type { PluginVersionRecord } from '../store/repositories/plugin-versions';
 import { startInstalledPlugins } from './installed-plugins';
@@ -350,20 +350,14 @@ export async function buildPlugins(
   return { ...loaded, installedDir: installed.dir, outgrownInstalled: installed.outgrown };
 }
 
-/**
- * The active missions on an account of `service`, by name, for the activation page. The
- * stored status says `active` for an orphaned mission: each record is derived through the
- * mission grounds first (spec §2.3).
- */
+/** The active missions on an account of `service`, by name, for the activation page. */
 export async function missionsOnService(
   store: Store,
-  grounds: { derive(mission: MissionRecord): Promise<MissionRecord> },
   service: string,
 ): Promise<readonly { id: string; name: string }[]> {
   const byId = new Map<string, string>();
   for (const account of await store.accounts.list({ service })) {
-    for (const stored of await store.missions.listForAccount(account.id)) {
-      const mission = await grounds.derive(stored);
+    for (const mission of await store.missions.listForAccount(account.id)) {
       if (mission.status === 'active') byId.set(mission.id, mission.name);
     }
   }

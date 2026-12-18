@@ -135,9 +135,9 @@ describe('buildBootstrapKit', () => {
     expect(text).toContain('### Sub-agents and agent labels');
     // The same configuration and the same token, never one per agent.
     expect(text).toContain('hands its sub-agents this MCP configuration as is');
-    // A token belongs to a holder, not to an agent.
+    // A key is a name, not an agent.
     expect(text).toContain('there is no key per agent');
-    expect(text).toContain('A key belongs to its holder');
+    expect(text).toContain('A key is a name given on the mission');
     // Both carriers of the agent label the execution door reads, and which one wins.
     expect(text).toContain('`X-Vaubaan-Agent: <label>`');
     expect(text).toContain('`_meta.agent` wins');
@@ -156,8 +156,10 @@ describe('buildBootstrapKit', () => {
     expect(REFUSAL_GUIDANCE['budget-exhausted']).toContain('hand `claim_url` to the human');
     expect(REFUSAL_GUIDANCE['approval-required']).toContain('Hand `approval_url` to the human');
     expect(REFUSAL_GUIDANCE['mission-inactive']).toContain(
-      'A request opened before the mission lost its access can be answered only until it expires; after that, your next refused call opens a new one.',
+      'a stopped mission needs a new one, an expired one more time',
     );
+    expect(REFUSAL_GUIDANCE['mission-inactive']).not.toMatch(/orphan|without access/);
+    expect(REFUSAL_GUIDANCE['account-revoked']).not.toMatch(/creator|final: false/);
     expect(kit.agent_instructions).toContain('Never work around a refusal');
     expect(kit.agent_instructions).toContain('give that URL to the human as is');
   });
@@ -165,7 +167,7 @@ describe('buildBootstrapKit', () => {
   it('3 — says whose token it is, that the budget is one for every holder, and who answers requests', () => {
     const text = kit.agent_instructions;
     expect(text).toContain('### Whose key this is');
-    expect(text).toContain('This key belongs to one holder');
+    expect(text).toContain('This key has a name');
     expect(text).toContain('`GET https://gateway.acme.example/mcp/catalog`');
     expect(text).toContain('`token.holder`');
     expect(text).toContain('`mission.creator`');
@@ -335,8 +337,9 @@ describe('/agent-bootstrap.md', () => {
     expect(page).toContain('reserves no share of the limits');
   });
 
-  it('says that a key has one holder, that the limits are one set, and what a stopped key means', () => {
-    expect(page).toContain('exactly one **holder**');
+  it('says that a key is a name, that the limits are one set, and what a stopped key means', () => {
+    expect(page).toContain('carries a **name**');
+    expect(page).not.toMatch(/orphan|teammate|`member`/);
     expect(page).toContain('## 4. One set of limits, however many agents or keys');
     expect(page).toContain('`token.holder`');
     expect(page).toContain('`mission.creator`');

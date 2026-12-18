@@ -12,7 +12,7 @@ export const ACCOUNT_PAGES = {
   users:
     'Every user uses this account in their missions and manages it as you do: its key, its labels, its users.',
   missions:
-    'Removing a user, or disconnecting, stops their missions with the reason in every refusal.',
+    'Disconnecting stops this account in every mission using it: they keep running on their other accounts. A user removed no longer reaches them; their keys keep working.',
   empty: 'No account yet. Connect one: agents then reach it only through a mission key.',
 } as const;
 
@@ -23,7 +23,6 @@ export const ACCOUNT_ACTIONS = {
   addUser: 'Add a user',
   removeUser: 'Remove',
   leave: 'Leave',
-  closeMission: 'Close',
   connect: 'Connect',
   save: 'Save',
   rename: 'Rename',
@@ -81,25 +80,16 @@ export function usedBy(users: readonly { readonly name: string; readonly you: bo
   return `used by ${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
 }
 
-/** Why a mission stopped. Keyed by `OrphanCause`. */
-export const ORPHAN_WORDS = {
-  'creator-removed': 'its creator was deactivated',
-  'account-missing': 'an account it uses no longer exists',
-  'account-revoked': 'an account it uses was disconnected',
-  'authority-lost': 'its creator no longer holds the accounts it uses',
-} as const;
-
 /** Why an account no longer serves a mission that still runs. Keyed by `PartLossCause`. */
 export const PART_LOSS_WORDS = {
   'account-revoked': 'no longer uses this account: it was disconnected',
   'account-missing': 'no longer uses this account: it no longer exists',
-  'access-withdrawn': 'no longer uses this account: its creator lost access to it',
 } as const;
 
 /**
  * The card of an account that no longer serves a mission (ADR
- * decisions/orphaned-missions-are-derived-and-lost-per-account.md, amendment 2026-11-16): red, folded
- * on the mission page and in "Edit mission", where the creator removes it.
+ * decisions/a-lost-account-is-lost-for-its-part-of-a-mission.md): red, folded on the mission
+ * page and in "Edit mission", where a user who reaches the mission removes it.
  */
 export const LOST_ACCOUNT_WORDS = {
   showDetails: 'Show the details',

@@ -19,7 +19,7 @@ import {
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import type { AuthModule } from '../auth';
-import type { AccountValidators, MissionGrounds } from '../authority';
+import type { AccountValidators } from '../authority';
 import { createBudgetStage, type MissionLogService } from '../budget';
 import type { BuildInfo } from '../compose/root';
 import type { RateLimiter } from '../compose/ports';
@@ -66,8 +66,6 @@ export interface ExecutionModuleDeps {
   readonly accounts: Pick<AccountsModule, 'credentials' | 'discoveryAfterCall' | 'itemsAtStart'>;
   /** Who answers each account's requests: the usual answer time reads their hours. */
   readonly validators: Pick<AccountValidators, 'validatorsOf'>;
-  /** Re-checks the creator's authority on every request (handbook authority, Start here). */
-  readonly grounds: Pick<MissionGrounds, 'inspect'>;
   /** The budget's mission log service (quota, rate windows, gate) — one per process. */
   readonly budget: MissionLogService;
   readonly cache: CacheClient;
@@ -159,6 +157,8 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
     budget: createBudgetStage({ service: deps.budget, missions: deps.store.missions }),
     upstream: createUpstreamStage({
       hostExecutes: deps.hostExecutes,
+      personOf: async (accountId) =>
+        (await deps.store.accountUsers.usersOf(accountId)).find((u) => u.active)?.userId ?? null,
       credentials: deps.accounts.credentials,
       credentialCache,
       logger,
@@ -243,7 +243,6 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
     registry: deps.registry,
     tokens,
     tokenUse: deps.store.missions,
-    grounds: deps.grounds,
     webSessions: deps.auth.sessions,
     budget: deps.budget,
     pipeline,

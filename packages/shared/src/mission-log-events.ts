@@ -14,10 +14,8 @@
  */
 import {
   isGate,
-  isMissionTokenKind,
   type Gate,
   type Iso8601,
-  type MissionTokenKind,
   type RequestKind,
   type MissionLogEventKind,
 } from './domain.ts';
@@ -38,12 +36,14 @@ interface CallEventDetails {
   /** Free-form agent label copied from the call; attribution only. */
   readonly agent_label: string | null;
   /**
-   * The token the call presented and its holder (spec §8). Authenticated, unlike
-   * the label. Absent on an event stored before tokens had a holder.
+   * The token the call presented (spec §8). Authenticated, unlike the label. Absent on an
+   * event stored before tokens had a holder.
    */
   readonly token_id?: string | null;
-  readonly token_kind?: MissionTokenKind | null;
-  /** The member's user id (`member`) or the token's name (`named`). */
+  /**
+   * The token's name; on an event stored before migration 0071, the user id of a member's
+   * token as it was kept then.
+   */
   readonly holder?: string | null;
 }
 
@@ -227,14 +227,12 @@ export interface MissionChangedEventDetails {
 }
 
 /**
- * A token of the mission was issued: a member generated or rotated theirs, or
- * the creator created a named one. `token_prefix` is the new token's.
+ * A token of the mission was issued: a new name, or a token replaced under its name.
+ * `token_prefix` is the new token's.
  */
 export interface RotationEventDetails {
   readonly token_prefix: string;
-  /** Absent on an event stored before tokens had a holder. */
-  readonly token_kind?: MissionTokenKind | null;
-  /** The member's user id (`member`) or the token's name (`named`). */
+  /** The token's name; absent on an event stored before tokens had a holder. */
   readonly holder?: string | null;
   /** The prefix of the holder's token this one replaced; `null` for a first token. */
   readonly replaced_prefix?: string | null;
@@ -248,7 +246,7 @@ export interface RevocationEventDetails {
   readonly tokens_revoked: number;
   /** Set when one token was revoked on its own. */
   readonly token_prefix?: string | null;
-  readonly token_kind?: MissionTokenKind | null;
+  /** The token's name. */
   readonly holder?: string | null;
 }
 
@@ -338,12 +336,8 @@ function isOptionalText(value: unknown): value is string | null | undefined {
   return value === undefined || isTextOrNull(value);
 }
 
-function isOptionalTokenKind(value: unknown): value is MissionTokenKind | null | undefined {
-  return value === undefined || value === null || isMissionTokenKind(value);
-}
-
 function hasOptionalHolder(d: Fields): boolean {
-  return isOptionalTokenKind(d.token_kind) && isOptionalText(d.holder);
+  return isOptionalText(d.holder);
 }
 
 function isCallDetails(d: Fields): boolean {

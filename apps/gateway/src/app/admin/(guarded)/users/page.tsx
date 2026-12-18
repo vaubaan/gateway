@@ -4,8 +4,8 @@
  * operator-deactivates-a-user). The gateway stores no directory: a person is
  * listed once they have signed in. Deactivating is offboarding without the
  * identity provider: no sign-in, no session, no key, connected apps
- * disconnected; their missions stop for want of a user. The act is asked
- * first, with what it stops.
+ * disconnected; they reach no mission any more, and the missions and their keys keep
+ * working (A3). The act is asked first, with what it stops.
  *
  * Each person says the sign-in provider they signed in through: one person
  * signing in through two sign-in providers is two people here, and the gateway never
@@ -325,15 +325,15 @@ export default async function PeoplePage({ searchParams }: { searchParams: PageS
                     consequence={
                       <>
                         At once, without waiting for the identity provider: they can no longer sign
-                        in, their open sessions end, every key they hold is refused, the apps they
-                        connected lose their access, and they leave every team. The missions they
-                        created stop — every call is refused — and an account they were the last
-                        user of is listed under “{SETTINGS_PAGES.withoutUser.title}”, for you to
-                        give it a user. Nothing on their accounts waits for you to deactivate them.
+                        in, their open sessions end, the apps they connected lose their access, and
+                        they leave every team. They no longer reach any mission; the missions and
+                        the keys made on them keep working. An account they were the last user of is
+                        listed under “{SETTINGS_PAGES.withoutUser.title}”, for you to give it a
+                        user. Nothing on their accounts waits for you to deactivate them.
                       </>
                     }
                     confirmLabel={SETTINGS_ACTIONS.deactivate}
-                    hint="You can reactivate them later; their missions then run again."
+                    hint="You can reactivate them later; they then reach their missions again."
                     testId={`deactivate-${view.user.id}`}
                   />
                 </>

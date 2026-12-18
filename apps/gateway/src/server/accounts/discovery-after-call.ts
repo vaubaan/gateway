@@ -65,7 +65,7 @@ export interface AnsweredCall {
 
 /** A scheduled discovery: why, and who is behind it. */
 export interface ScheduledCause extends DiscoveryAfterCallCause {
-  /** The audit's actor: the member holding the key, or the creator for a named key. */
+  /** The audit's actor: the mission's creator, as information (`callerUserId`). */
   readonly userId: string;
   /**
    * The refs the call created, already recorded on the account (ADR
@@ -253,7 +253,12 @@ function isErrorResult(result: unknown): boolean {
   );
 }
 
-/** The human behind the call's key: the member holding it, or the creator for a named key. */
+/**
+ * The human an entry a call leads to is written in the name of: the mission's creator (a token
+ * is a name, held by no person). Pure information, for the trail's "by": never a right, never
+ * read to refuse anything — a call keeps working when the creator lost access or was
+ * deactivated (A3).
+ */
 export function callerUserId(ctx: MissionContext): string {
-  return ctx.token.holder.kind === 'member' ? ctx.token.holder.user_id : ctx.mission.creator_id;
+  return ctx.mission.creator_id;
 }

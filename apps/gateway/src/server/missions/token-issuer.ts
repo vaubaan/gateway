@@ -1,18 +1,17 @@
 /**
- * Minting one mission token for one holder — the step shared by issuance, the
- * creator's rotation and the team service (member tokens, named tokens).
+ * Minting one named mission token — the step shared by issuance, rotation and the
+ * token service.
  *
  * The secret exists in the return value only: the store receives the prefix
  * and the SHA-256 digest (`token.ts`), so no row, no audit entry and no log
- * line can give a token back — not to its holder, and not to the creator of
- * the mission either (spec §0: "the creator never sees its secret").
+ * line can give a token back (spec §0: its secret is shown once).
  *
  * This module writes no audit entry: its callers do, each with the act that
  * names what happened (`mission-issued`, `mission-rotated`,
  * `mission-token-issued`).
  */
 import type { MissionsRepo } from '../store';
-import type { MissionTokenRecord, TokenHolderRecord } from '../store/types';
+import type { MissionTokenRecord } from '../store/types';
 import type { TokenMinter } from './token';
 
 const MAX_MINT_ATTEMPTS = 5;
@@ -23,12 +22,12 @@ export interface TokenIssuerDeps {
 }
 
 export interface IssuedSecret {
-  /** The Bearer. This is the only time it exists outside the holder's hands. */
+  /** The Bearer. This is the only time it exists outside the hands it is given to. */
   readonly secret: string;
   readonly prefix: string;
   /** The stored row: never the secret. */
   readonly token: MissionTokenRecord;
-  /** The holder's previous active token, retired by this one; `null` for a first token. */
+  /** The token of the same name it replaced, retired by this one; `null` for a new name. */
   readonly replaced: MissionTokenRecord | null;
 }
 
@@ -36,9 +35,9 @@ export async function issueTokenTo(
   deps: TokenIssuerDeps,
   input: {
     readonly missionId: string;
-    readonly holder: TokenHolderRecord;
+    readonly name: string;
     readonly createdBy: string;
-    /** A named token of the same name this one replaces, in the same transaction. */
+    /** The token of the same name this one replaces, in the same transaction. */
     readonly replacing?: string;
     /** The token's own expiry, chosen by whoever generates it; absent or `null`: never. */
     readonly expiresAt?: string | null;
@@ -53,7 +52,7 @@ export async function issueTokenTo(
       prefix: minted.prefix,
       hash: minted.hash,
       hashAlg: minted.hashAlg,
-      holder: input.holder,
+      name: input.name,
       createdBy: input.createdBy,
       ...(input.replacing === undefined ? {} : { replacing: input.replacing }),
       expiresAt: input.expiresAt ?? null,

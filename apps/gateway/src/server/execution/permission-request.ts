@@ -7,6 +7,7 @@ import type { Clock } from '../store/clock';
 import { requestUrl } from '../requests/url';
 import { effectiveState } from '../requests/state';
 import { NO_NOTIFICATIONS, type NotificationEvents } from '../notifications/events';
+import { callerUserId } from '../accounts/discovery-after-call';
 
 export const permissionRequestTool: ListToolsResult['tools'][number] = {
   name: 'vaubaan__request_permission',
@@ -56,12 +57,13 @@ export async function requestPermission(
   if (!asked.ok) return result({ error: asked.reason }, true);
   const request = await store.requests.getById(asked.requestId);
   if (!request) return result({ error: 'invalid-refusal' }, true);
+  // `user_id`: the mission's creator, the trail's "by" for an act no person made (information
+  // only, never a right: `callerUserId`).
   if (asked.created)
     await store.auditWriter.write({
       kind: 'admin',
       ts: clock.now().toISOString(),
-      user_id:
-        ctx.token.holder.kind === 'member' ? ctx.token.holder.user_id : ctx.mission.creator_id,
+      user_id: callerUserId(ctx),
       act: 'permission-requested',
       object: { type: 'request', id: request.id },
       before: null,
@@ -73,7 +75,7 @@ export async function requestPermission(
         tool: request.tool,
       },
     });
-  // After the request and its audit entry are written; the creator hears of a new one only.
+  // After the request and its audit entry are written; its validators hear of a new one only.
   if (asked.created) {
     notifications.requestOpened({
       requestId: request.id,

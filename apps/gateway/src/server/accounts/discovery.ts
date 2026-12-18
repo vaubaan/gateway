@@ -169,8 +169,9 @@ export class AccountDiscovery {
 
   /**
    * "Check now" on a mission card: runs the discovery of one account of the mission; what
-   * the mission reaches follows at its next call, its labels resolved then. The
-   * mission's creator, or a user of the account, may ask; anyone else, a mission
+   * the mission reaches follows at its next call, its labels resolved then. A user of
+   * the account may ask (whoever reaches the mission is one); anyone else, its creator
+   * included once no longer a user of it, a mission
    * without that account, or a missing one reads `not-found`. Rate-limited per user
    * (`CHECK_NOW_RATE_LIMIT`); audited as a `resources-discovered` entry, cause `check-now`.
    */
@@ -185,7 +186,7 @@ export class AccountDiscovery {
       !mission ||
       !account ||
       !mission.accounts.some((c) => c.accountId === accountId) ||
-      (mission.creatorUserId !== actor.user.id && !(await this.host.isUser(actor, account)))
+      !(await this.host.isUser(actor, account))
     ) {
       throw new ConnectError('not-found');
     }

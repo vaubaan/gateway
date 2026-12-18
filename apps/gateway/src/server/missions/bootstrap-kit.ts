@@ -174,9 +174,9 @@ export const REFUSAL_GUIDANCE: Readonly<Record<RefusalCode, string>> = {
   'account-unavailable':
     'the account behind this call needs reconnecting (its credential expired), or no user is left on it (`status: without-user`, `users` empty). Nothing you can do fixes it: tell one of the account’s users (`users`), or the human when none is left.',
   'account-revoked':
-    'the account behind this call no longer serves this mission: it was removed (`final: true`, it never comes back), or the mission creator lost access to it (`final: false`, it serves again if the access is given back). The mission still works on its other accounts: keep using them. Do not retry through that account; tell the human, so the mission creator can issue a mission for the account that replaces it.',
+    'the account behind this call no longer serves this mission: it was disconnected, and it never comes back. The mission still works on its other accounts: keep using them. Do not retry through that account; tell the human, so a person who reaches the mission can add a label of the account that replaces it.',
   'mission-inactive':
-    'the mission is expired, without access (`orphaned`: none of its accounts serves it any more) or stopped (`revoked`). Stop calling with this key and report to the human: a stopped mission needs a new one, an expired one more time, and one without access works again with this same key once its creator may allow its permissions again. A request opened before the mission lost its access can be answered only until it expires; after that, your next refused call opens a new one.',
+    'the mission is expired or stopped (`revoked`). Stop calling with this key and report to the human: a stopped mission needs a new one, an expired one more time.',
   'wrong-credential-kind':
     'this key was presented on the wrong door. A mission key only opens the execution endpoint above; do not send it anywhere else.',
   'tool-unavailable':
@@ -193,13 +193,9 @@ export const REFUSAL_GUIDANCE: Readonly<Record<RefusalCode, string>> = {
  */
 export const TOKEN_STOPPED_GUIDANCE: Readonly<Record<AuthFailureReason, string>> = {
   'token-rotated':
-    'the holder of this key replaced it. Ask the human who gave you this key for the new one; do not look for another key.',
+    'this key was replaced by a new one of the same name. Ask the human who gave you this key for the new one; do not look for another key.',
   'token-revoked':
-    'this key was revoked by its holder or by the mission creator. The mission may still be running for others. Stop, and tell the human.',
-  'holder-removed':
-    'the holder of this key was removed from the mission. Stop, and tell the human.',
-  'holder-deactivated':
-    'the holder of this key is no longer active on this gateway. Stop, and tell the human.',
+    'this key was revoked by a user of the mission. The mission may still be running for others. Stop, and tell the human.',
   'token-expired':
     'this key reached the expiry chosen for it (the message says when). Ask the human who gave you this key for a new one; do not look for another key.',
 };
@@ -273,10 +269,10 @@ function agentLabelGuidance(): string[] {
   const punctuation = [...AGENT_LABEL_PUNCTUATION].map((c) => `\`${c}\``).join(' ');
   return [
     '### Sub-agents and agent labels',
-    `- An orchestrator hands its sub-agents this MCP configuration as is: same endpoint, same \`${MISSION_TOKEN_ENV}\`. A key belongs to its holder (a person, or a machine the mission creator named), not to an agent: there is no key per agent, and nothing to request for a new one.`,
+    `- An orchestrator hands its sub-agents this MCP configuration as is: same endpoint, same \`${MISSION_TOKEN_ENV}\`. A key is a name given on the mission (a person's key, a machine's), not an agent: there is no key per agent, and nothing to request for a new one.`,
     `- So that the activity tells who did what, each agent names itself with a label. A sub-agent started with its own copy of the configuration adds the header \`${AGENT_LABEL_HEADER}: <label>\` next to \`Authorization\`. An orchestrator that sends the calls itself on behalf of several agents sets \`_meta.${AGENT_LABEL_META_KEY}\` on each \`tools/call\` instead; on a call that carries both, \`_meta.${AGENT_LABEL_META_KEY}\` wins.`,
     `- A label is 1 to ${AGENT_LABEL_MAX_LENGTH} characters: letters, digits and ${punctuation}, starting with a letter or a digit (\`planner\`, \`sub-agent-2\`, \`team/reviewer\`). Anything else is ignored: the call is served, unlabelled.`,
-    '- A label is attribution only. It changes nothing about what is allowed or counted, it reserves no share of the limits, and it is not an identity: never put a secret in it. The identity of a call is the holder of its key, which you cannot change.',
+    '- A label is attribution only. It changes nothing about what is allowed or counted, it reserves no share of the limits, and it is not an identity: never put a secret in it. The identity of a call is the name of its key, which you cannot change.',
   ];
 }
 
@@ -355,7 +351,7 @@ function agentInstructions(input: BootstrapKitInput, endpoint: string): string {
     `You reach the company's cloud accounts only through the Vaubaan Gateway MCP server \`${MCP_SERVER_NAME}\` (${endpoint}), authenticated by the mission key in \`${MISSION_TOKEN_ENV}\`. You hold no credential of those services and must not look for one. Sub-agents use the same MCP configuration and the same key: the limits below are shared, they are not multiplied.`,
     '',
     '### Whose key this is',
-    `- This key belongs to one holder, and every call you make with it is recorded under that holder's name in the activity of the mission. \`GET ${endpoint}/catalog\` tells you who (\`token.holder\`) and who created the mission (\`mission.creator\`).`,
+    `- This key has a name, and every call you make with it is recorded under that name in the activity of the mission. \`GET ${endpoint}/catalog\` tells you which (\`token.holder\`) and who created the mission (\`mission.creator\`).`,
     '- Other people or machines may work on this mission with their own keys. The limits are one for all of them: what they use is used for you too.',
     '- What you ask (more room after a limit, a yes before an action) is answered by a validator of the account it touches, one of its users, whoever holds the key that asked.',
     '',

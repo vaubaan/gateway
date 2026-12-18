@@ -697,15 +697,10 @@ export function createUserAdminHandlers(deps: UserAdminHandlerDeps): UserAdminHa
         await deps.administrators.assertNoLockout({ withoutUser: userId });
         const done = await deps.users.deactivate(actor, userId);
         const lines = [
-          'They can no longer sign in, their open sessions are over, and they hold nothing on any account.',
+          'They can no longer sign in, their open sessions are over, and they hold nothing on any account. The missions on their accounts and every key keep working for the other users.',
         ];
         if (done.groupsLeft.length > 0) {
           lines.push(`Removed from ${done.groupsLeft.map((name) => `“${name}”`).join(', ')}.`);
-        }
-        if (done.orphaned > 0) {
-          lines.push(
-            `${done.orphaned} of their missions ${plural(done.orphaned, 'is', 'are')} stopped: every call is refused.`,
-          );
         }
         if (done.withoutUser > 0) {
           lines.push(
@@ -739,7 +734,7 @@ export function createUserAdminHandlers(deps: UserAdminHandlerDeps): UserAdminHa
           tone: 'success',
           title: `${user.email} signed out everywhere`,
           lines: [
-            'Every browser they were signed in with must sign in again. Their keys, connected apps and missions are unchanged: to stop those, deactivate them.',
+            'Every browser they were signed in with must sign in again. Their keys, connected apps and missions are unchanged.',
           ],
         };
       });
@@ -749,13 +744,8 @@ export function createUserAdminHandlers(deps: UserAdminHandlerDeps): UserAdminHa
       return act(request, 'Not reactivated', async (actor) => {
         const done = await deps.users.reactivate(actor, userId);
         const lines = [
-          'They can sign in again. Their teams from the identity provider return at that sign-in; local teams, connected apps and accounts given to someone else do not come back by themselves.',
+          'They can sign in again, and reach again the missions of the accounts they are still a user of. Their teams from the identity provider return at that sign-in; local teams and connected apps do not come back by themselves.',
         ];
-        if (done.restored > 0) {
-          lines.push(
-            `${done.restored} of their missions ${plural(done.restored, 'is', 'are')} covered again and ${plural(done.restored, 'serves', 'serve')} calls from now on.`,
-          );
-        }
         return { tone: 'success', title: `${done.user.email} reactivated`, lines };
       });
     },

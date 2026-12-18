@@ -462,7 +462,7 @@ describe('token verifier', () => {
   const token: VerifiedToken = {
     id: 'tok-1',
     prefix: 'AbCd1234',
-    holder: { kind: 'member', user_id: 'usr-bob', display: 'bob@example.com' },
+    name: 'key of bob@example.com',
   };
   const mission = { id: 'mis-1', status: 'active' } as MissionRecord;
   const verified: TokenVerification = { outcome: 'verified', token, mission };
@@ -484,20 +484,12 @@ describe('token verifier', () => {
 
     standing = { outcome: 'retired', reason: 'revoked', token, mission };
     expect(await verifier.verify(BEARER)).toMatchObject({ outcome: 'retired', reason: 'revoked' });
-    standing = { outcome: 'retired', reason: 'holder-removed', token, mission };
-    expect(await verifier.verify(BEARER)).toMatchObject({
-      outcome: 'retired',
-      reason: 'holder-removed',
-    });
-    standing = { outcome: 'retired', reason: 'holder-deactivated', token, mission };
-    expect(await verifier.verify(BEARER)).toMatchObject({
-      outcome: 'retired',
-      reason: 'holder-deactivated',
-    });
-    // The member is back (added again, reactivated): the same token serves, by the same read.
+    standing = { outcome: 'retired', reason: 'rotated', token, mission };
+    expect(await verifier.verify(BEARER)).toMatchObject({ outcome: 'retired', reason: 'rotated' });
+    // The standing changes back: the same token serves, by the same read.
     standing = verified;
     expect((await verifier.verify(BEARER)).outcome).toBe('verified');
-    expect(verifyToken).toHaveBeenCalledTimes(6);
+    expect(verifyToken).toHaveBeenCalledTimes(5);
   });
 
   it('does not look anything up for a bearer that is not a mission token', async () => {

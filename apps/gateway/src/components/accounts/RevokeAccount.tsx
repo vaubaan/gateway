@@ -46,7 +46,7 @@ export function RevokeAccount({
               The stored credential is erased, and{' '}
               {running === 0
                 ? 'no mission uses this account today'
-                : `the ${count(running, TERMS.mission)} that ${running === 1 ? 'uses' : 'use'} this account ${running === 1 ? 'loses' : 'lose'} it for good: one that uses only this account stops, one that uses others keeps running on them`}
+                : `the ${count(running, TERMS.mission)} that ${running === 1 ? 'uses' : 'use'} this account ${running === 1 ? 'loses' : 'lose'} it for good: one that uses only this account refuses every call, one that uses others keeps running on them`}
               . This cannot be undone: to use the service again you connect a new account, and
               create new missions on it.
               <br />

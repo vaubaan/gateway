@@ -43,8 +43,7 @@ export class AccountOwnership {
   /**
    * Terminal. The sealed credential is erased, and the missions that carry
    * the account lose their part on it for good: they keep serving through
-   * their other accounts, and one with no other part left is `orphaned`
-   * and stays so — a revoked account never comes back (spec §2.3, §7.8).
+   * their other accounts — a revoked account never comes back (spec §2.3, §7.8).
    *
    * The grant at the service is withdrawn too when the service documents
    * how (`CredentialBroker.withdrawAtService`). In this order, on purpose:

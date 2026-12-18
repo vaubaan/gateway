@@ -107,7 +107,7 @@ describe('the links of the Overview', () => {
         mission: 'mis_1',
         from,
         account: 'acc_1',
-        holder: { kind: 'named', key: 'ci', label: 'ci' },
+        holder: { key: 'ci', label: 'ci' },
         decision: 'refused',
       }),
       'http://gateway.test',
@@ -117,7 +117,7 @@ describe('the links of the Overview', () => {
       mission: 'mis_1',
       kind: 'call',
       account: 'acc_1',
-      holder: 'named:ci',
+      holder: 'ci',
       decision: 'refused',
       from,
     });

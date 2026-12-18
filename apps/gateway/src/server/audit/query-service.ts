@@ -2,8 +2,8 @@
  * `AuditQueryService` — what the Audit page reads (spec §4.2 "Audit", §8).
  *
  * Visibility (docs/spec/vaubaan-gateway.md): a user sees the
- * entries about the missions they created, about the missions they are a
- * member of, and about the accounts they are a user of now; an operator
+ * entries about the missions they reach (a user of every account each holds) and about
+ * the accounts they are a user of now; an operator
  * sees every entry, calls included. The scope is applied in the store's
  * query, before filters and paging, so a filter can only narrow it.
  *
@@ -11,9 +11,9 @@
  * "no secret in logs"), and the views built here are explicit field lists, so
  * nothing else of a record reaches the page. The fingerprint itself is the
  * one trace of the arguments, and it can be guessed for low-entropy ones: it
- * is shown to whoever answers for the call — the creator of its mission, an
- * user of its account — and to nobody who reads the entry only as a
- * member or as an operator (`standingOn`).
+ * is shown to whoever answers for the call — a user who reaches its mission, a
+ * user of its account — and to nobody who reads the entry only as an
+ * operator (`standingOn`).
  */
 import type { GroupNames } from '../groups/group-names';
 import {
@@ -36,13 +36,14 @@ import {
   type AuditDecision,
   type CallPathStep,
 } from '@vaubaan/gateway-core';
-import type { MissionTokenKind, RefusalCode, RiskId } from '@vaubaan/shared';
+import type { RefusalCode, RiskId } from '@vaubaan/shared';
 
 import type { AuditCursor, AuditRecord, AuditScope, AuditSearch, Store } from '../store';
 import type { AccountRecord, MissionRecord } from '../store/types';
 import type { AuditFilters } from './filters';
 import { keysetOf, pageOf, type PagePosition } from './paging';
-import { parseHolderParam } from './mission-log-view';
+import { reaches } from '../store/reach';
+import { personalKeyName } from '../../lib/missions/token-name';
 
 export const AUDIT_PAGE_SIZE = 50;
 
@@ -72,10 +73,9 @@ export interface AuditAccountRef {
 
 /** The token a call presented and who it belongs to (spec §8). */
 export interface AuditTokenRef {
-  readonly kind: MissionTokenKind;
-  /** The member's user id, or the token's name: what the entry stores. */
+  /** What the entry stores: the token's name (a member token's user id before migration 0071). */
   readonly key: string;
-  /** What a page shows: the member's email (their id when the user is gone), or the name. */
+  /** What a page shows: the holder as stored. */
   readonly label: string;
 }
 
@@ -94,7 +94,7 @@ export interface AuditCallView {
   /**
    * The only trace of the arguments: the canonical sha256 fingerprint (64 hex
    * characters). `null` when this viewer is not shown it: they read the entry
-   * as a member of the mission or as an operator (spec §4.2 "never arguments").
+   * as a user who reaches the mission or as an operator (spec §4.2 "never arguments").
    */
   readonly arguments_hash: string | null;
   readonly decision: AuditDecision;
@@ -173,16 +173,14 @@ export function scopeOf(viewer: AuditViewer): AuditScope {
     // administrative entries and no call: it is a shared token, not a person, and it
     // exists before the first user does — there is no call for it to read.
     return {
-      missionCreatorUserId: null,
-      missionMemberUserId: null,
+      missionReacherUserId: null,
       accountUserId: null,
       allAdmin: true,
       allCalls: false,
     };
   }
   return {
-    missionCreatorUserId: viewer.user.id,
-    missionMemberUserId: viewer.user.id,
+    missionReacherUserId: viewer.user.id,
     accountUserId: viewer.user.id,
     allAdmin: viewer.isOperator,
     allCalls: viewer.isOperator,
@@ -191,20 +189,21 @@ export function scopeOf(viewer: AuditViewer): AuditScope {
 
 /**
  * What a viewer is to the mission and the account of an entry they were
- * given: `responsible` when they created the mission or are a user of the account —
- * they answer for the call —, `reader` otherwise (a member of the mission, an
- * operator). A reader is shown everything but the argument fingerprint.
+ * given: `responsible` when they reach the mission or are a user of the account —
+ * they answer for the call —, `reader` otherwise (an operator). A reader is shown
+ * everything but the argument fingerprint.
  */
 export type AuditStanding = 'responsible' | 'reader';
 
 export function standingOn(
   viewer: AuditViewer,
-  mission: { readonly creatorUserId: string } | null,
+  /** Whether the viewer reaches the entry's mission now; `false` with no mission. */
+  reachesMission: boolean,
   /** The account's active users, by id. */
   accountUsers: readonly string[] | null,
 ): AuditStanding {
   if (viewer.kind !== 'user') return 'reader';
-  if (mission !== null && mission.creatorUserId === viewer.user.id) return 'responsible';
+  if (reachesMission) return 'responsible';
   if (accountUsers?.includes(viewer.user.id)) return 'responsible';
   return 'reader';
 }
@@ -276,15 +275,13 @@ export class AuditQueryService {
 
   /**
    * The missions and accounts the viewer can filter on: the missions they
-   * created or are a member of, the accounts they are a user of. An operator reads
+   * reach, the accounts they are a user of. An operator reads
    * every entry but is offered their own here: the list is a convenience, and
    * any mission id can be typed in the address.
    */
   async filterOptions(viewer: AuditViewer): Promise<AuditFilterOptions> {
     if (viewer.kind === 'bootstrap') return { missions: [], accounts: [] };
-    const created = await this.deps.store.missions.listForCreator(viewer.user.id);
-    const shared = await this.deps.store.missions.listForMember(viewer.user.id);
-    const missions = [...created, ...shared];
+    const missions = await this.deps.store.missions.listReachedBy(viewer.user.id);
     const accounts: AccountRecord[] = [];
     for (const id of await this.deps.store.accountUsers.accountIdsOf(viewer.user.id)) {
       const account = await this.deps.store.accounts.getById(id);
@@ -372,20 +369,16 @@ async function userIdsOf(users: UserLookup, typed: string): Promise<string[]> {
 }
 
 /**
- * The holder filter as typed, as the Record reads it. The exact
- * form (`member:<user id>`, `named:<name>`) is taken as it is. Otherwise an
- * email names a member — a token name never contains `@` (`parseTokenName`) —
- * and anything else the name of a named token. An unknown email yields
- * nothing, like a known member with no call.
+ * The holder filter as typed, as the Record reads it: a token's name. An email also names
+ * the user ids a member's token was stored with before migration 0071, and the name
+ * `key of <email>` that token took.
  */
 export async function holdersOf(
   users: UserLookup,
   typed: string,
 ): Promise<NonNullable<AuditSearch['tokenHolders']>> {
-  const exact = parseHolderParam(typed);
-  if (exact) return { kind: exact.kind, holders: [exact.key] };
-  if (typed.includes('@')) return { kind: 'member', holders: await userIdsOf(users, typed) };
-  return { kind: 'named', holders: [typed] };
+  if (!typed.includes('@')) return [typed];
+  return [typed, personalKeyName(typed), ...(await userIdsOf(users, typed))];
 }
 
 /** Names behind the ids of one page, looked up once each. */
@@ -516,7 +509,7 @@ async function standingOf(
   if (record.kind === 'call') {
     return standingOn(
       viewer,
-      await names.missionRecord(record.mission_id),
+      await reachesOf(viewer, record.mission_id, names),
       record.account_id ? await names.accountUsers(record.account_id) : null,
     );
   }
@@ -525,9 +518,25 @@ async function standingOf(
     type === 'mission' ? id : type === 'request' ? await names.missionOfRequest(id) : null;
   return standingOn(
     viewer,
-    missionId === null ? null : await names.missionRecord(missionId),
+    missionId === null ? false : await reachesOf(viewer, missionId, names),
     type === 'account' ? await names.accountUsers(id) : null,
   );
+}
+
+/** Whether the viewer reaches the mission now (`reaches`): read from its accounts' users. */
+async function reachesOf(
+  viewer: AuditViewer,
+  missionId: string,
+  names: NameCache,
+): Promise<boolean> {
+  if (viewer.kind !== 'user') return false;
+  const mission = await names.missionRecord(missionId);
+  if (!mission) return false;
+  const accountIds = new Set<string>();
+  for (const { accountId } of mission.accounts) {
+    if ((await names.accountUsers(accountId)).includes(viewer.user.id)) accountIds.add(accountId);
+  }
+  return reaches(mission, { id: viewer.user.id, status: 'active' }, accountIds);
 }
 
 async function toView(
@@ -542,7 +551,7 @@ async function toView(
       id: record.id,
       ts: record.ts,
       mission: await names.mission(record.mission_id),
-      token: await tokenRef(record, names),
+      token: tokenRef(record),
       account: record.account_id ? await names.account(record.account_id) : null,
       resource_ref: record.resource_ref,
       where: record.where ?? null,
@@ -581,14 +590,9 @@ async function toView(
   };
 }
 
-async function tokenRef(
-  record: Extract<AuditRecord, { kind: 'call' }>,
-  names: NameCache,
-): Promise<AuditTokenRef | null> {
-  const { token_kind: kind, token_holder: key } = record;
-  if (kind === null || key === null) return null;
-  if (kind === 'named') return { kind, key, label: key };
-  return { kind, key, label: (await names.email(key)) ?? key };
+function tokenRef(record: Extract<AuditRecord, { kind: 'call' }>): AuditTokenRef | null {
+  const key = record.token_holder;
+  return key === null ? null : { key, label: key };
 }
 
 async function objectLabel(

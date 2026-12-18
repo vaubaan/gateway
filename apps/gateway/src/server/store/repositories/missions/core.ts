@@ -1,7 +1,7 @@
 import { InvariantError, NotFoundError, StoreError } from '../../errors.ts';
 import type { MissionAccountInput, MissionRecord, MissionVersionStamp } from '../../types.ts';
 import { parseEnum, type RepoContext } from '../context.ts';
-import { STORED_MISSION_STATUSES } from '../enums.ts';
+import { MISSION_STATUSES } from '../enums.ts';
 import type { Statement } from 'better-sqlite3';
 
 import { createMissionLogPrimitives, type MissionLogPrimitives } from '../mission-logs.ts';
@@ -100,7 +100,7 @@ export function createMissionCore(ctx: RepoContext): MissionCore {
       id: row.id,
       name: row.name,
       creatorUserId: row.creator_user_id,
-      status: parseEnum(STORED_MISSION_STATUSES, row.status, 'missions.status'),
+      status: parseEnum(MISSION_STATUSES, row.status, 'missions.status'),
       periodAnchor: row.period_anchor,
       expiresAt: row.expires_at,
       issuedByMissionId: row.issued_by_mission_id,

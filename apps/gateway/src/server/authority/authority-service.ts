@@ -53,33 +53,6 @@ export interface AuthorityService {
   accountsOf(user: Subject): Promise<AccountRecord[]>;
 }
 
-/** "Do these ids of this account still fall within the user's authority?" */
-export interface AuthorityQuestion {
-  readonly account: AccountRecord;
-  readonly riskIds: readonly RiskId[];
-}
-
-/** One account on which the user holds nothing any more: every id asked is uncovered. */
-export interface AuthorityGap {
-  readonly accountId: string;
-  /** The ids asked, in the order asked. */
-  readonly uncovered: readonly RiskId[];
-}
-
-export interface AuthorityGaps {
-  /** The user is unknown or was removed from the IdP: they hold nothing anywhere. */
-  readonly subjectRemoved: boolean;
-  readonly gaps: readonly AuthorityGap[];
-}
-
-/**
- * The re-check of an authority that was already granted (the execution door
- * asks it on every request, for the creator of the presented mission).
- */
-export interface AuthorityRecheck {
-  gapsOf(user: Subject, questions: readonly AuthorityQuestion[]): Promise<AuthorityGaps>;
-}
-
 export interface AccountAuthorityDeps {
   readonly registry: PluginRegistry;
   readonly users: Pick<UsersRepo, 'getById'>;
@@ -89,7 +62,7 @@ export interface AccountAuthorityDeps {
   readonly labels?: Pick<LabelReads, 'labelsOf'>;
 }
 
-export class AccountAuthorityService implements AuthorityService, AuthorityRecheck {
+export class AccountAuthorityService implements AuthorityService {
   constructor(private readonly deps: AccountAuthorityDeps) {}
 
   async authorityOf(user: Subject, account: AccountRecord): Promise<AccountAuthority> {
@@ -113,26 +86,6 @@ export class AccountAuthorityService implements AuthorityService, AuthorityReche
       if (account) accounts.push(account);
     }
     return accounts;
-  }
-
-  /**
-   * The cheap path of the hot call: one read of the user's status, then one per account. No
-   * catalog is enumerated: the question is whether the authority that grounded these ids
-   * vanished, not whether the catalog still lists them. An account is held whole or not at all.
-   */
-  async gapsOf(user: Subject, questions: readonly AuthorityQuestion[]): Promise<AuthorityGaps> {
-    if (!(await this.isActive(user))) {
-      return {
-        subjectRemoved: true,
-        gaps: questions.map((q) => ({ accountId: q.account.id, uncovered: q.riskIds })),
-      };
-    }
-    const gaps: AuthorityGap[] = [];
-    for (const { account, riskIds } of questions) {
-      if (await this.deps.accountUsers.isUser(account.id, user.id)) continue;
-      gaps.push({ accountId: account.id, uncovered: riskIds });
-    }
-    return { subjectRemoved: false, gaps };
   }
 
   private async isActive(user: Subject): Promise<boolean> {

@@ -46,6 +46,7 @@ import {
   REQUEST_WORDS,
   roomLeft,
   TERMS,
+  theKey,
   until,
   usedOf,
   type Row,
@@ -188,11 +189,7 @@ function unavailableWords(
   missionState: View['mission']['state'],
   fallback: string,
 ): string {
-  if (code === 'mission-closed') {
-    return missionState === 'orphaned'
-      ? 'the access behind the mission is missing'
-      : 'the mission was stopped';
-  }
+  if (code === 'mission-closed') return 'the mission was stopped';
   if (code === 'mission-expired') return 'the mission has ended';
   if (code === 'risk-not-in-policy') return 'the mission no longer includes this permission';
   if (code === 'no-expiry') return 'the mission has no end date';
@@ -304,7 +301,6 @@ function ApprovalOutcome({ view, now }: { view: ApprovalView; now: Date }) {
 
 function ApprovalBody({
   view,
-  viewerId,
   now,
   rows,
   decided,
@@ -312,14 +308,14 @@ function ApprovalBody({
 }: RequestViewProps & { view: ApprovalView }) {
   const { request, mission, call, gates } = view;
   const period = periodNow(mission.period_seconds);
-  const who = whoOf(view.asker, viewerId);
+  const who = whoOf(view.asker);
   return (
     <>
       <RequestStatement
         testId="request-statement"
         verb={
           <>
-            <Asking asker={view.asker} viewerId={viewerId} /> on{' '}
+            <Asking asker={view.asker} /> on{' '}
             <b>
               <Link href={missionPath(mission.id)}>{mission.name}</Link>
             </b>{' '}
@@ -446,9 +442,9 @@ function ApprovalBody({
           url={request.url}
         />
         <Hint>
-          {who.you || !who.holder ? 'Your agent' : `${who.holder}’s agent`} handed out this link; a
-          validator of the account answers it. Too many of these? A user of the account can set this
-          permission to “{GATE_WORDS.free}” in the label that gives it — its limits stay.
+          {who.holder ? `The agent with ${theKey(who.holder)}` : 'Your agent'} handed out this link;
+          a validator of the account answers it. Too many of these? A user of the account can set
+          this permission to “{GATE_WORDS.free}” in the label that gives it — its limits stay.
         </Hint>
       </Context>
     </>
@@ -571,13 +567,7 @@ const OTHER_COLUMNS: readonly Column<RiskBudgetLine>[] = [
   },
 ];
 
-function ClaimBody({
-  view,
-  viewerId,
-  now,
-  decided,
-  problem,
-}: RequestViewProps & { view: ClaimView }) {
+function ClaimBody({ view, now, decided, problem }: RequestViewProps & { view: ClaimView }) {
   const { request, mission, risk, period, asker } = view;
   const periodWord = periodNow(mission.period_seconds);
   const refused = asker?.refused_calls ?? 0;
@@ -587,7 +577,7 @@ function ClaimBody({
         testId="request-statement"
         verb={
           <>
-            <Asking asker={asker} viewerId={viewerId} /> on{' '}
+            <Asking asker={asker} /> on{' '}
             <b>
               <Link href={missionPath(mission.id)}>{mission.name}</Link>
             </b>{' '}
@@ -726,7 +716,7 @@ export function RequestView(props: RequestViewProps) {
     return (
       <AccountBody
         view={view}
-        asking={<Asking asker={view.asker} viewerId={props.viewerId} />}
+        asking={<Asking asker={view.asker} />}
         state={<StateMark request={view.request} />}
         notices={<Notices {...props} view={view} />}
       />
@@ -737,7 +727,7 @@ export function RequestView(props: RequestViewProps) {
     return (
       <LabelBody
         view={view}
-        asking={<Asking asker={view.asker} viewerId={props.viewerId} />}
+        asking={<Asking asker={view.asker} />}
         state={<StateMark request={view.request} />}
         notices={<Notices {...props} view={view} />}
         args={argumentsOf(view.call.arguments)}

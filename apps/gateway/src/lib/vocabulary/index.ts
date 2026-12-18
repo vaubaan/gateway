@@ -60,7 +60,7 @@ export {
   perPeriod,
   limitsReset,
   KEY_WORDS,
-  keyOf,
+  theKey,
   possessive,
   ROLE_WORDS,
   qualifiers,
@@ -82,7 +82,6 @@ export {
   ACCOUNT_ACTIONS,
   ACCOUNT_WORDS,
   usedBy,
-  ORPHAN_WORDS,
   PART_LOSS_WORDS,
   LOST_ACCOUNT_WORDS,
 } from './accounts';

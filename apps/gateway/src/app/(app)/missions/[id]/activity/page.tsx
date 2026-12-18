@@ -14,8 +14,8 @@
  * page says so where it lists them. Both tables count calls; neither is a
  * limit: a mission has one set of limits, however many keys or agents.
  *
- * The creator and the teammates of the mission read this page (spec §11.2
- * "What a member sees"); only the creator is given the links that answer.
+ * Whoever reaches the mission reads this page (spec §2.2); only a validator of the account
+ * a request touches is given the link that answers it.
  */
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -44,7 +44,6 @@ import {
   DOC_PAGES,
   agoSentence,
   count,
-  KEY_WORDS,
   periodWord,
   ROUTES,
   SECTIONS,
@@ -70,16 +69,10 @@ type HolderActivity = MissionLogView['holder_activity'][number];
 type LabelActivity = MissionLogView['label_activity'][number];
 type PeriodRow = MissionLogView['periods'][number];
 
-/** A person by their email, a machine key by its name; `null`: not attributed. */
+/** A key by its name; `null`: not attributed. */
 function HolderName({ holder }: { holder: MissionLogHolderView | null }) {
   if (!holder) return <span className={styles.quietText}>not attributed (an earlier version)</span>;
-  return (
-    <KeyHolder
-      name={holder.label}
-      kind={holder.kind === 'member' ? 'person' : 'machine'}
-      qualifier={holder.kind === 'named' ? `· ${KEY_WORDS.machineKey}` : undefined}
-    />
-  );
+  return <KeyHolder name={holder.label} kind="machine" />;
 }
 
 export default async function MissionLogPage({ params }: Props) {

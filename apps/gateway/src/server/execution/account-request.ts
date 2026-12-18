@@ -20,6 +20,7 @@ import { NO_NOTIFICATIONS, type NotificationEvents } from '../notifications/even
 import type { Store } from '../store';
 import type { Clock } from '../store/clock';
 import { holderKeyOf } from '../store/repositories/approvals';
+import { callerUserId } from '../accounts/discovery-after-call';
 
 export const accountRequestTool: ListToolsResult['tools'][number] = {
   name: 'vaubaan__request_account',
@@ -93,8 +94,8 @@ export async function requestAccount(
     await store.auditWriter.write({
       kind: 'admin',
       ts: clock.now().toISOString(),
-      user_id:
-        ctx.token.holder.kind === 'member' ? ctx.token.holder.user_id : ctx.mission.creator_id,
+      // The trail's "by" for an act no person made: information only (`callerUserId`).
+      user_id: callerUserId(ctx),
       act: 'permission-requested',
       object: { type: 'request', id: asked.requestId },
       before: null,

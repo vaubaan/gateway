@@ -1,14 +1,13 @@
 import {
   DAY,
   HOUR,
-  KEY_WORDS,
   MINUTE,
   TERMS,
   WAITING,
   capitalize,
   count,
   formatNumber,
-  possessive,
+  theKey,
 } from './common';
 
 // Now, "Waiting for you" and the answer pages.
@@ -98,27 +97,16 @@ export function delay(seconds: number): string {
 }
 
 /**
- * Who asks, in the fewest words — the agent first, then whose key it used:
- * "codex, with Carol’s key", "codex, with your key", "An agent with the
- * machine key nightly", "An agent" when the record names nobody. Never "You ·
- * codex": the person is not the one asking, their key is what the agent
- * holds. The label of the agent is what it said about itself.
+ * Who asks, in the fewest words — the agent first, then the key it used, by its
+ * name: "codex, with the key nightly", "An agent with the key of ada@acme.test",
+ * "An agent" when the record names nobody. A key is a name, not a person. The label
+ * of the agent is what it said about itself.
  */
 export function asker(who: {
   readonly holder: string | null;
-  readonly machine: boolean;
-  readonly you: boolean;
   readonly agent: string | null;
 }): string {
-  const key = who.machine
-    ? who.holder
-      ? `the ${KEY_WORDS.machineKey} ${who.holder}`
-      : `a ${KEY_WORDS.machineKey}`
-    : who.you
-      ? KEY_WORDS.yourKey
-      : who.holder
-        ? `${possessive(who.holder)} key`
-        : null;
+  const key = who.holder ? theKey(who.holder) : null;
   if (!key) return who.agent ?? 'An agent';
   return who.agent ? `${who.agent}, with ${key}` : `An agent with ${key}`;
 }

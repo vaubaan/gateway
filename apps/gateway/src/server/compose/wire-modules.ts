@@ -102,7 +102,7 @@ export interface RootModules {
   readonly auth: AuthModule;
   /** Connect flows, resources, credential broker with the generic OAuth refresh. */
   readonly accounts: AccountsModule;
-  /** Authority: the users of an account, mission grounds (`orphaned`, derived), membership settlement. */
+  /** Authority: the users of an account, the accounts a mission lost (derived), validators. */
   readonly authority: AuthorityModule;
   /** Local groups kept by the operator. */
   readonly groups: GroupsModule;
@@ -238,8 +238,8 @@ export async function wireModules(
       requestWatch.answered(event.requestId);
     },
   };
-  // Authority reads the store only, so it is built first: the sign-in settles what a
-  // changed membership did, and every module below checks, derives or watches through it.
+  // Authority reads the store only, so it is built first: every module below checks,
+  // derives or watches through it.
   const authority = createAuthorityModule({
     store,
     registry,
@@ -331,7 +331,6 @@ export async function wireModules(
     config,
     store,
     registry,
-    grounds: authority.grounds,
     validators: authority.validators,
     authenticator: auth.authenticator,
     rateLimiter,
@@ -424,8 +423,6 @@ export async function wireModules(
     secondFactors: auth.secondFactors,
     masterKey: masterKey.service,
     store,
-    membership: authority.membership,
-    memberTokens: missions.team,
     accounts,
     authenticator: auth.authenticator,
     sessions: auth.sessions,
@@ -461,7 +458,6 @@ export async function wireModules(
     auth,
     missions,
     accounts,
-    grounds: authority.grounds,
     validators: authority.validators,
     budget,
     cache,

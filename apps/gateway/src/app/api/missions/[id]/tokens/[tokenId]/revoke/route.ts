@@ -1,6 +1,6 @@
 /**
- * `POST /api/missions/<id>/tokens/<tokenId>/revoke` — its holder, or the creator, revokes
- * one token; the others keep working. Origin-checked.
+ * `POST /api/missions/<id>/tokens/<tokenId>/revoke` — a user who reaches the mission
+ * revokes one token; the others keep working. Origin-checked.
  */
 import { getRoot } from '@/server/compose';
 

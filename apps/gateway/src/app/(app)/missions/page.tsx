@@ -1,14 +1,19 @@
 /**
- * `/missions` — the missions I created and the ones shared with me as a
- * teammate (spec §4.2): what each one is for, its state in words, what it
+ * `/missions` — the missions I reach (spec §4.2; `reaches`: I am an active user of every
+ * account each one holds), in one list: what each one is for, its state in words, what it
  * allows, when it ends. A mission that waits for my answer says so on its
  * row. A mission an app prepared for me through the management door names the
  * app (spec §2.4, §7.10).
  *
  * Under each mission's name, when it was created, relative ("created 2 h
  * ago", the instant in its `title`): two missions with the same name — an
- * import reissued — are told apart at a glance. Four columns by default; my
- * key is a detail, behind the page's "Show details".
+ * import reissued — are told apart at a glance; another person's mission names its
+ * creator, as information. Four columns by default; its first key is a detail, behind
+ * the page's "Show details".
+ *
+ * After them, greyed, the missions I cannot reach (`unreached`): I am a user of one of their
+ * accounts, not of all. Each names the accounts I miss, and nothing more: no link, no right,
+ * no key; its page reads "not found" to me.
  *
  * Stopped missions (stopped or expired: they serve nothing) are behind a filter,
  * like closed pull requests: "Running" by default, "Stopped" one click away, each
@@ -39,6 +44,7 @@ import {
   formatNumber,
   issuerName,
   MISSION_LIST_FILTERS,
+  MISSION_STATES,
   expiresOn,
   KEY_WORDS,
   MISSION_WORDS,
@@ -48,7 +54,7 @@ import {
   SECTIONS,
   TERMS,
 } from '@/lib/vocabulary';
-import { maskedToken, type MissionOverview } from '@/server/missions';
+import { maskedToken, type MissionOverview, type UnreachedMission } from '@/server/missions';
 
 import { missionMark, type MissionMark } from './mission-view';
 import styles from './missions.styles';
@@ -59,7 +65,7 @@ interface ListedMission extends MissionOverview {
   readonly mark: MissionMark;
 }
 
-function columnsFor(shared: boolean, now: Date): Column<ListedMission>[] {
+function columnsFor(me: string, now: Date): Column<ListedMission>[] {
   return [
     {
       id: 'mission',
@@ -70,7 +76,7 @@ function columnsFor(shared: boolean, now: Date): Column<ListedMission>[] {
             {mission.name}
           </Link>
           <span className={styles.sub}>
-            {shared && `by ${creator.email ?? 'someone who left'} · `}
+            {mission.creatorUserId !== me && `by ${creator.email ?? 'someone who left'} · `}
             <RelativeTime
               at={mission.createdAt}
               now={now}
@@ -110,7 +116,7 @@ function columnsFor(shared: boolean, now: Date): Column<ListedMission>[] {
     },
     {
       id: 'key',
-      header: 'Your key',
+      header: 'Key',
       detail: true,
       nowrap: true,
       cell: ({ token, state }) =>
@@ -130,14 +136,14 @@ function columnsFor(shared: boolean, now: Date): Column<ListedMission>[] {
 
 function MissionTable({
   missions,
-  shared,
+  me,
   now,
   caption,
   testId,
 }: {
   missions: readonly ListedMission[];
-  /** Missions of other creators: the creator is named under the mission. */
-  shared: boolean;
+  /** The reader: a mission another person created names its creator under it. */
+  me: string;
   now: Date;
   caption: string;
   testId: string;
@@ -145,7 +151,7 @@ function MissionTable({
   return (
     <DataTable
       caption={caption}
-      columns={columnsFor(shared, now)}
+      columns={columnsFor(me, now)}
       rows={missions}
       rowKey={({ mission }) => mission.id}
       rowTone={({ mark }) => (mark.over ? 'quiet' : (mark.tone ?? undefined))}
@@ -153,6 +159,30 @@ function MissionTable({
     />
   );
 }
+
+const UNREACHED_COLUMNS: Column<UnreachedMission>[] = [
+  {
+    id: 'mission',
+    header: 'Mission',
+    // No link: its page is not theirs to read.
+    cell: ({ name }) => <span className={styles.quietText}>{name}</span>,
+  },
+  {
+    id: 'state',
+    header: 'State',
+    nowrap: true,
+    cell: ({ state }) => MISSION_STATES[state].label,
+  },
+  {
+    id: 'missed',
+    header: 'Accounts you miss',
+    cell: ({ id, missed }) => (
+      <span data-testid={`missed-${id}`}>
+        {missed.map((a) => `${a.display_name} (${a.service_label})`).join(', ')}
+      </span>
+    ),
+  },
+];
 
 interface Props {
   searchParams: Promise<{ state?: string | string[] }>;
@@ -162,8 +192,9 @@ export default async function MissionsPage({ searchParams }: Props) {
   const session = await currentUser();
   if (!session) return <NeedsUser />;
   const now = new Date();
-  const [missions, inbox] = await Promise.all([
+  const [missions, unreached, inbox] = await Promise.all([
     session.root.missions.service.list(session.user),
+    session.root.missions.service.unreached(session.user),
     session.root.requests.service.inbox(session.user),
   ]);
   // What waits for me, per mission: the row says it, the mission page answers it.
@@ -175,7 +206,7 @@ export default async function MissionsPage({ searchParams }: Props) {
     ...overview,
     mark: missionMark(
       overview.state,
-      overview.role === 'creator' ? (waiting.get(overview.mission.id) ?? 0) : 0,
+      waiting.get(overview.mission.id) ?? 0,
       null,
       overview.lost.length,
     ),
@@ -183,8 +214,8 @@ export default async function MissionsPage({ searchParams }: Props) {
   const stopped = (await searchParams).state === 'stopped';
   const stoppedCount = listed.filter((m) => m.mark.over).length;
   const shown = listed.filter((m) => m.mark.over === stopped);
-  const created = shown.filter((m) => m.role === 'creator');
-  const shared = shown.filter((m) => m.role === 'member');
+  const created = shown;
+  const unreachedShown = unreached.filter((m) => (m.state !== 'active') === stopped);
   const filter = (
     <Segmented
       label={MISSION_LIST_FILTERS.label}
@@ -209,7 +240,7 @@ export default async function MissionsPage({ searchParams }: Props) {
     </ButtonLink>
   );
 
-  if (listed.length === 0) {
+  if (listed.length === 0 && unreached.length === 0) {
     return (
       <>
         <PageHeader
@@ -256,30 +287,30 @@ export default async function MissionsPage({ searchParams }: Props) {
         ) : (
           <MissionTable
             missions={created}
-            shared={false}
+            me={session.user.id}
             now={now}
-            caption="Missions you created"
+            caption="Missions you reach"
             testId="missions-created-table"
           />
         )}
       </Section>
-      <Section title={SECTIONS.sharedWithYou} count={shared.length} testId="missions-shared">
-        {shared.length === 0 ? (
-          <p className={styles.quiet}>
-            {stopped
-              ? MISSION_LIST_FILTERS.noneStopped
-              : `${MISSION_WORDS.noneShared} ${MISSION_WORDS.noneSharedHow}`}
-          </p>
-        ) : (
-          <MissionTable
-            missions={shared}
-            shared
-            now={now}
-            caption="Missions shared with you"
-            testId="missions-shared-table"
+      {unreachedShown.length > 0 && (
+        <Section
+          title={SECTIONS.unreached}
+          count={unreachedShown.length}
+          note={MISSION_WORDS.unreachedNote}
+          testId="missions-unreached"
+        >
+          <DataTable
+            caption={SECTIONS.unreached}
+            columns={UNREACHED_COLUMNS}
+            rows={unreachedShown}
+            rowKey={({ id }) => id}
+            rowTone={() => 'quiet'}
+            testId="missions-unreached-table"
           />
-        )}
-      </Section>
+        </Section>
+      )}
     </DetailScope>
   );
 }

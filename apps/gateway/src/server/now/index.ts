@@ -35,7 +35,6 @@ export {
   type NowView,
   type RunningMission,
   type NotServedAccount,
-  type SharedMission,
   type StoppedMission,
 } from './now-reader';
 export { readSetup, type SetupDeps, type SetupView } from './setup';

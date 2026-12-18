@@ -5,7 +5,6 @@
  */
 import Link from 'next/link';
 
-import { CloseOrphanedMission } from '@/components/accounts/CloseOrphanedMission';
 import { Disclosure, Hint, LabelTag, Row, Rows, Section, StatusMark } from '@/components/ui';
 import {
   ACCOUNT_PAGES,
@@ -13,7 +12,6 @@ import {
   formatNumber,
   LABEL_WORDS,
   MISSION_STATES,
-  ORPHAN_WORDS,
   PART_LOSS_WORDS,
   ROUTES,
   shortDate,
@@ -58,11 +56,7 @@ function missionFacts(
 ): React.ReactNode {
   const picked = pickedLabels(mission.labels, held);
   const notes = [mission.creator.id === youId ? 'you' : mission.creator.label];
-  if (mission.state === 'orphaned' && mission.orphan_cause) {
-    notes.push(ORPHAN_WORDS[mission.orphan_cause]);
-  } else if (mission.part_lost) {
-    notes.push(PART_LOSS_WORDS[mission.part_lost]);
-  }
+  if (mission.part_lost) notes.push(PART_LOSS_WORDS[mission.part_lost]);
   if (mission.state === 'expired' && mission.expires_at) {
     notes.push(`expired ${shortDate(mission.expires_at, now)}`);
   }
@@ -92,10 +86,9 @@ function MissionRow({
   youId: string;
   now: Date;
 }) {
-  const stopped = mission.state === 'orphaned';
   const ended = mission.state === 'expired' || mission.state === 'revoked';
   // Still running on its other accounts, not on this one.
-  const lostHere = !stopped && !ended && mission.part_lost !== null;
+  const lostHere = !ended && mission.part_lost !== null;
   return (
     <Row
       title={mission.name}
@@ -103,11 +96,7 @@ function MissionRow({
       description={missionFacts(mission, held, youId, now)}
       muted={ended}
       aside={
-        stopped ? (
-          <StatusMark tone={MISSION_STATES.orphaned.tone}>
-            {MISSION_STATES.orphaned.label}
-          </StatusMark>
-        ) : lostHere ? (
+        lostHere ? (
           <StatusMark tone={MISSION_STATES.accountLost.tone}>
             {MISSION_STATES.accountLost.label}
           </StatusMark>
@@ -118,13 +107,11 @@ function MissionRow({
         ) : undefined
       }
       end={
-        stopped ? (
-          <CloseOrphanedMission missionId={mission.id} name={mission.name} />
-        ) : ended ? (
-          MISSION_STATES[mission.state === 'expired' ? 'expired' : 'revoked'].label
-        ) : undefined
+        ended
+          ? MISSION_STATES[mission.state === 'expired' ? 'expired' : 'revoked'].label
+          : undefined
       }
-      testId={stopped ? `orphaned-${mission.id}` : `mission-${mission.id}`}
+      testId={`mission-${mission.id}`}
     />
   );
 }
@@ -143,9 +130,7 @@ export function MissionsSection({
   /** The account "New mission" opens the form on; `null` when it cannot join one (revoked). */
   accountId: string | null;
 }) {
-  const live = missions.filter(
-    (mission) => mission.state === 'active' || mission.state === 'orphaned',
-  );
+  const live = missions.filter((mission) => mission.state === 'active');
   const ended = missions.filter(
     (mission) => mission.state === 'expired' || mission.state === 'revoked',
   );

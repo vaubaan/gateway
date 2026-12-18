@@ -13,8 +13,8 @@
  * (`@vaubaan/shared`); this module does not interpret details, with one exception: the
  * `agent_label` column of a call event is a copy of `details.agent_label`, made at
  * insert (`agentLabelColumn`) so the timeline of one label is an indexed read; the
- * `token_kind` / `token_holder` columns are the same kind of copy (`holderColumns`,
- * migration 0010) for the timeline of one token holder. The details stay the source:
+ * `token_holder` column is the same kind of copy (`holderColumns`, migrations 0010 and
+ * 0071) for the timeline of one token. The details stay the source:
  * the columns are never returned in an `EventRecord`.
  *
  * This file is the only writer of `mission_logs`, `mission_log_counters` and `events`. The
@@ -23,14 +23,7 @@
  * each other; each only calls the other's functions once the store is being built.
  */
 
-import {
-  isMissionTokenKind,
-  GATES,
-  policyLineKey,
-  type Gate,
-  type MissionTokenKind,
-  type PolicyLineKey,
-} from '@vaubaan/shared';
+import { GATES, policyLineKey, type Gate, type PolicyLineKey } from '@vaubaan/shared';
 
 import { withImmediateTransaction } from '../db.ts';
 import { NotFoundError } from '../errors.ts';
@@ -202,24 +195,16 @@ export interface RecentEventsOptions {
    * the calls that carried none), or only those made with a token of this holder.
    * Same order and keyset as the unfiltered timeline.
    */
-  readonly calls?: { readonly agentLabel: string | null } | { readonly holder: EventHolder };
+  readonly calls?: { readonly agentLabel: string | null } | { readonly holder: string };
 }
 
 /**
- * The missions a reader sums on Activity's Overview: those one user created or is a
- * current member of, or every mission (an operator). An empty scope matches nothing.
+ * The missions a reader sums on Activity's Overview: those one user reaches now, or every
+ * mission (an operator). An empty scope matches nothing.
  */
 export interface EventScope {
-  readonly missionCreatorUserId: string | null;
-  /** A member row with `removed_at` set grants nothing. */
-  readonly missionMemberUserId: string | null;
+  readonly missionReacherUserId: string | null;
   readonly allMissions: boolean;
-}
-
-/** A token holder as the events keep it: the kind, and the user id or the token name. */
-export interface EventHolder {
-  readonly kind: MissionTokenKind;
-  readonly holder: string;
 }
 
 /** The event kinds that carry an agent label (`CallEventDetails`, `@vaubaan/shared`). */
@@ -238,16 +223,15 @@ export function agentLabelColumn(event: UntypedNewEvent): string | null {
 }
 
 /**
- * The `token_kind` / `token_holder` columns of an event about to be stored: what its
- * writer put in `details.token_kind` and `details.holder`, on a call event; `null`
- * otherwise (and for a call written before tokens had a holder).
+ * The `token_holder` column of an event about to be stored: what its writer put in
+ * `details.holder` (the token's name), on a call event; `null` otherwise. The `token_kind`
+ * column is history: written NULL since migration 0071.
  */
-export function holderColumns(event: UntypedNewEvent): EventHolder | null {
+export function holderColumns(event: UntypedNewEvent): string | null {
   if (!(CALL_EVENT_KINDS as readonly string[]).includes(event.kind)) return null;
-  const details: { readonly token_kind?: unknown; readonly holder?: unknown } = event.details ?? {};
-  const { token_kind: kind, holder } = details;
-  if (!isMissionTokenKind(kind) || typeof holder !== 'string' || holder === '') return null;
-  return { kind, holder };
+  const details: { readonly holder?: unknown } = event.details ?? {};
+  const { holder } = details;
+  return typeof holder === 'string' && holder !== '' ? holder : null;
 }
 
 export interface ListEventsOptions {
@@ -397,8 +381,8 @@ export function createMissionLogPrimitives(ctx: RepoContext): MissionLogPrimitiv
         event.actorUserId ?? null,
         toJson(event.details),
         agentLabelColumn(event),
-        holder?.kind ?? null,
-        holder?.holder ?? null,
+        null,
+        holder,
       );
       return eventToRecord(requireRow(eventById.get(id), 'event', id));
     },
@@ -470,14 +454,14 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
     `${CALLS} AND agent_label IS NULL ${KEYSET} ${NEWEST_FIRST}`,
   );
 
-  // The calls made with a token of one holder (index `events_mission_log_holder_ts`).
-  const callsOfHolder = db.prepare<[string, string, string, number], EventRow>(
-    `${CALLS} AND token_kind = ? AND token_holder = ? ${NEWEST_FIRST}`,
+  // The calls made with a token of one name (index `events_mission_log_token_holder_ts`).
+  const callsOfHolder = db.prepare<[string, string, number], EventRow>(
+    `${CALLS} AND token_holder = ? ${NEWEST_FIRST}`,
   );
   const callsOfHolderBefore = db.prepare<
-    [string, string, string, string, string, string, number],
+    [string, string, string, string, string, number],
     EventRow
-  >(`${CALLS} AND token_kind = ? AND token_holder = ? ${KEYSET} ${NEWEST_FIRST}`);
+  >(`${CALLS} AND token_holder = ? ${KEYSET} ${NEWEST_FIRST}`);
 
   function getOrCreateSync(missionId: string, now: Iso): MissionLogRecord {
     // Checked first: with foreign keys on, the insert would otherwise surface a driver
@@ -574,18 +558,10 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
         : eventsRecent.all(missionLogId, limit);
     }
     if ('holder' in calls) {
-      const { kind, holder } = calls.holder;
+      const { holder } = calls;
       return before
-        ? callsOfHolderBefore.all(
-            missionLogId,
-            kind,
-            holder,
-            before.ts,
-            before.ts,
-            before.id,
-            limit,
-          )
-        : callsOfHolder.all(missionLogId, kind, holder, limit);
+        ? callsOfHolderBefore.all(missionLogId, holder, before.ts, before.ts, before.id, limit)
+        : callsOfHolder.all(missionLogId, holder, limit);
     }
     const label = calls.agentLabel;
     if (label === null) {

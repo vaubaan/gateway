@@ -60,7 +60,6 @@ describe('notification payload', () => {
         account: 'acme-org',
         path: '/accounts/c',
       },
-      { kind: 'mission-orphaned', instance: INSTANCE, mission: 'M', path: '/missions/d' },
       { kind: 'mission-account-lost', instance: INSTANCE, mission: 'M', path: '/missions/f' },
       { kind: 'mission-revoked', instance: INSTANCE, mission: 'M', path: '/missions/e' },
       { kind: 'backup-failed', instance: INSTANCE, path: '/admin/encryption' },
@@ -114,13 +113,13 @@ describe('notification payload', () => {
   it('keeps a name to one short line', () => {
     const long = `Mission\nwith ${'x'.repeat(200)}`;
     const { body } = buildPayload({
-      kind: 'mission-orphaned',
+      kind: 'mission-revoked',
       instance: INSTANCE,
       mission: long,
       path: '/missions/a',
     });
     expect(body).not.toContain('\n');
-    expect(body.split(' stopped')[0]?.length).toBe(NAME_MAX);
+    expect(body.split(' was stopped')[0]?.length).toBe(NAME_MAX);
   });
 
   it('serializes to the four fields the service worker reads, and nothing more', () => {

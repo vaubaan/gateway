@@ -1,8 +1,8 @@
 /**
  * The answer to a request for one more account (spec §3.3 bis). A validator of one of the
  * accounts the request reaches now (`account-asks.ts`) says yes on that account with a label
- * of it they pick, or no. A yes is judged as the creator's own edit adding that account with
- * that label would be (`judgeLabelGrant`: `judgeEdit` under the creator's authority), and
+ * of it they pick, or no. A yes is judged as the validator's own edit adding that account
+ * with that label would be (`judgeLabelGrant`: `judgeEdit` under the validator's authority), and
  * written by the edit's own writer with a version the validator authored and an audit entry.
  * "No label" is not a label, and the instance's own resources are in none: neither can be
  * picked. A no changes nothing in the mission.
@@ -81,7 +81,7 @@ export async function decideAccountRequest(
 
   let grant = null;
   if (decision.resolution === 'grant') {
-    // A mission revoked, orphaned or expired since the ask takes no account: refused as a yes
+    // A mission revoked or expired since the ask takes no account: refused as a yes
     // to a label request is (`checkApprovalDecision`), before anything is judged or written.
     const ended = checkApprovalDecision(
       {
@@ -105,7 +105,7 @@ export async function decideAccountRequest(
     if (!label) {
       return invalid('Pick one of the account’s labels: the mission is given that label.');
     }
-    grant = await deps.labelGrants.judgeLabelGrant(mission.id, decision.account_id, label.id);
+    grant = await deps.labelGrants.judgeLabelGrant(user, mission.id, decision.account_id, label.id);
     if (!grant.ok) {
       return {
         ok: false,

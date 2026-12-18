@@ -6,23 +6,22 @@
  * Read-only. It composes reads that already decide who sees what, and adds no
  * rule of its own:
  *
- *   - missions      `MissionService.list` — the ones the person created, and the
- *                   ones shared with them as a member;
+ *   - missions      `MissionService.list` — the ones the person reaches (a user of
+ *                   every account each holds);
  *   - what waits    `RequestService.waiting` — the creator's open requests;
  *   - accounts      `AccountService.listFor`: the accounts the person is a user of;
- *   - counts        the audit's per-holder activity of each of those missions
- *                   (a member reads the mission log of a mission shared with them,
- *                   spec §0 "Mission member").
+ *   - counts        the audit's per-key activity of each of those missions (whoever
+ *                   reaches a mission reads its mission log, spec §2.2).
  *
  * Cost: a handful of indexed reads per mission the person can read. The home
  * of one person lists their missions, not the instance's; nothing here scans
  * a table.
  */
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
-import type { Iso8601, MissionTokenKind, RiskId } from '@vaubaan/shared';
+import type { Iso8601, RiskId } from '@vaubaan/shared';
 
 import type { Actor, AccountService } from '../accounts';
-import type { MissionOverview, MissionRole, MissionService } from '../missions';
+import type { MissionOverview, MissionService } from '../missions';
 import { riskExplainer } from '../../lib/services/reference';
 import { issuerName } from '../../lib/vocabulary';
 import type { RequestService, WaitingItem } from '../requests';
@@ -50,24 +49,19 @@ export interface NowDeps {
   readonly clock: Clock;
 }
 
-/** Who holds a key of a mission: a person, or a machine key by its name. */
+/** A key of a mission, by its name. */
 export interface NowHolder {
-  readonly kind: MissionTokenKind;
-  /** A person's display name, else their email; a machine key's name. */
   readonly label: string;
-  /** The reader's own key. */
-  readonly you: boolean;
 }
 
 export interface RunningMission {
   readonly id: string;
   readonly name: string;
-  readonly role: MissionRole;
-  /** Who created it, for a mission shared with the reader; `null` on their own. */
+  /** Who created it (information), when not the reader; `null` on their own. */
   readonly creator: string | null;
   /** The services of its accounts, by display name, each once. */
   readonly services: readonly string[];
-  /** The keys that work now, the reader's first. */
+  /** The keys that work now, oldest first. */
   readonly holders: readonly NowHolder[];
   /** The connected app that created it for the reader; `null` otherwise. */
   readonly issued_via: string | null;
@@ -75,7 +69,7 @@ export interface RunningMission {
   readonly nearest: LimitLine | null;
   /** How many permissions are at their limit now. */
   readonly limits_reached: number;
-  /** Open requests on it, waiting for its creator. */
+  /** Open requests on it, waiting for a validator. */
   readonly open_requests: number;
   /** The last thing recorded on it — a call, an answer, a change; `null` before the first call. */
   readonly last_activity_at: Iso8601 | null;
@@ -87,8 +81,7 @@ export interface RunningMission {
 export interface StoppedMission {
   readonly id: string;
   readonly name: string;
-  readonly role: MissionRole;
-  readonly state: 'expired' | 'revoked' | 'orphaned';
+  readonly state: 'expired' | 'revoked';
   /** When it expired or was stopped; `null` when the mission does not say. */
   readonly since: Iso8601 | null;
 }
@@ -101,16 +94,6 @@ export interface NotServedAccount {
   readonly service: string;
   /** One sentence naming the plugin and why it is not loaded. */
   readonly reason: string;
-}
-
-/** A mission shared with the reader, and whether they hold a key of it yet. */
-export interface SharedMission {
-  readonly id: string;
-  readonly name: string;
-  readonly creator: string;
-  readonly services: readonly string[];
-  readonly has_key: boolean;
-  readonly running: boolean;
 }
 
 export interface NowView {
@@ -131,14 +114,13 @@ export interface NowView {
     /** Among them, the ones whose credential must be renewed. */
     readonly accounts_to_reconnect: number;
   };
-  /** The reader created no mission yet: the home explains the model and the steps. */
+  /** The reader reaches no mission yet: the home explains the model and the steps. */
   readonly first_run: boolean;
   /**
    * The reader's accounts no plugin serves at this start, each with why: a plugin the
    * gateway's SDK outgrew and the catalog could not replace, or a refused pin.
    */
   readonly not_served_accounts: readonly NotServedAccount[];
-  readonly shared_missions: readonly SharedMission[];
 }
 
 /** The name a page prints for a person: what the identity provider said, else the email. */
@@ -183,31 +165,16 @@ export async function readNow(deps: NowDeps, actor: Actor): Promise<NowView> {
   async function holdersOf(missionId: string): Promise<NowHolder[]> {
     const holders: NowHolder[] = [];
     for (const token of await store.missions.listTokens(missionId)) {
-      if (token.status !== 'active') continue;
-      holders.push(
-        token.holder.kind === 'member'
-          ? {
-              kind: 'member',
-              label: await personLabel(token.holder.userId),
-              you: token.holder.userId === actor.user.id,
-            }
-          : { kind: 'named', label: token.holder.name, you: false },
-      );
+      if (token.status === 'active') holders.push({ label: token.name });
     }
-    return holders.sort((a, b) => Number(b.you) - Number(a.you));
+    return holders;
   }
 
   const waiting = await deps.requests.waiting(actor.user);
-  const waitingOn = new Map<string, number>();
-  for (const item of waiting) {
-    const id = item.request.mission.id;
-    waitingOn.set(id, (waitingOn.get(id) ?? 0) + 1);
-  }
 
-  /** A member does not read the requests; they may know that the mission waits. */
-  async function openRequestsOf(overview: MissionOverview): Promise<number> {
-    if (overview.role === 'creator') return waitingOn.get(overview.mission.id) ?? 0;
-    const requests = await store.requests.listForMission(overview.mission.id);
+  /** The open requests of a mission, whoever answers them. */
+  async function openRequestsOf(missionId: string): Promise<number> {
+    const requests = await store.requests.listForMission(missionId);
     return requests.filter((request) => effectiveState(request, now) === 'open').length;
   }
 
@@ -217,23 +184,12 @@ export async function readNow(deps: NowDeps, actor: Actor): Promise<NowView> {
   const overviews = await deps.missions.list(actor.user);
   const running: RunningMission[] = [];
   const stopped: StoppedMission[] = [];
-  const sharedMissions: SharedMission[] = [];
   let callsLastDay = 0;
   let refusedLastHour = 0;
 
   for (const overview of overviews) {
-    const { mission, state, role } = overview;
+    const { mission, state } = overview;
     const services = await servicesOf(overview);
-    if (role === 'member') {
-      sharedMissions.push({
-        id: mission.id,
-        name: mission.name,
-        creator: await personLabel(mission.creatorUserId),
-        services,
-        has_key: overview.token !== null,
-        running: state.kind === 'active',
-      });
-    }
 
     const day = await store.audit.tokenHolderActivity(mission.id, { since: dayAgo, until: null });
     const calls = day.reduce((sum, holder) => sum + holder.allowed + holder.refused, 0);
@@ -250,7 +206,6 @@ export async function readNow(deps: NowDeps, actor: Actor): Promise<NowView> {
       stopped.push({
         id: mission.id,
         name: mission.name,
-        role,
         state: state.kind,
         since: state.kind === 'expired' ? state.expires_at : mission.closedAt,
       });
@@ -264,14 +219,14 @@ export async function readNow(deps: NowDeps, actor: Actor): Promise<NowView> {
     running.push({
       id: mission.id,
       name: mission.name,
-      role,
-      creator: role === 'member' ? await personLabel(mission.creatorUserId) : null,
+      creator:
+        mission.creatorUserId === actor.user.id ? null : await personLabel(mission.creatorUserId),
       services,
       holders: await holdersOf(mission.id),
       issued_via: overview.issued_via ? issuerName(overview.issued_via) : null,
       nearest: nearestLimit(mission.lines, state.remaining, labelOf),
       limits_reached: state.exhausted.length,
-      open_requests: await openRequestsOf(overview),
+      open_requests: await openRequestsOf(mission.id),
       last_activity_at: last?.ts ?? null,
       created_at: mission.createdAt,
       calls_last_day: calls,
@@ -308,8 +263,7 @@ export async function readNow(deps: NowDeps, actor: Actor): Promise<NowView> {
       accounts: owned.length,
       accounts_to_reconnect: owned.filter((view) => view.account.status === 'expired').length,
     },
-    first_run: !overviews.some((overview) => overview.role === 'creator'),
+    first_run: overviews.length === 0,
     not_served_accounts: notServed,
-    shared_missions: sharedMissions,
   };
 }

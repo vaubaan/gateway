@@ -268,10 +268,10 @@ function Fact({ value, note }: { value: React.ReactNode; note?: React.ReactNode 
 function missionsFact(missions: readonly MissionOnAccount[]): React.ReactNode {
   const running = missions.filter((mission) => mission.state === 'active');
   const atLimit = running.filter((mission) => mission.exhausted > 0).length;
-  const orphaned = missions.filter((mission) => mission.state === 'orphaned').length;
+  const lostHere = running.filter((mission) => mission.part_lost !== null).length;
   const notes = [
     atLimit > 0 ? `${formatNumber(atLimit)} at its limit` : null,
-    orphaned > 0 ? `${formatNumber(orphaned)} stopped` : null,
+    lostHere > 0 ? `${formatNumber(lostHere)} no longer using it` : null,
   ].filter(Boolean);
   return <Fact value={formatNumber(running.length)} note={notes.join(' · ') || undefined} />;
 }

@@ -153,10 +153,10 @@ export interface AccountUnavailableRefusal extends RefusalBase<'account-unavaila
 
 export interface AccountRevokedRefusal extends RefusalBase<'account-revoked'> {
   readonly account: { readonly id: string; readonly name: string };
-  /** `account-revoked`: removed by its owner; `access-withdrawn`: the mission's creator lost it. */
+  /** `account-revoked`: removed by one of its users, for good. */
   readonly cause: AccountLoss;
-  /** True when nothing brings it back: a new mission is needed for another account. */
-  readonly final: boolean;
+  /** Always true: nothing brings it back, a new mission is needed for another account. */
+  readonly final: true;
 }
 
 export interface MissionInactiveRefusal extends RefusalBase<'mission-inactive'> {
@@ -227,9 +227,7 @@ const LEARN_THE_ANSWER =
 /** What the agent can expect next for each inactive mission status. Keyed
  *  by status so a new status fails to compile until it has its sentence. */
 const INACTIVE_MISSION_NEXT_STEP: Readonly<Record<Exclude<MissionStatus, 'active'>, string>> = {
-  expired: 'Only the mission creator can extend it.',
-  orphaned:
-    'The authority behind it is missing. It serves calls again, with this same token, if that authority comes back (a share made again, the creator back in their group); a revoked account never comes back. A request opened before the mission was orphaned can be granted only until it expires; after that, your next refused call opens a new one. Report to the human rather than retrying in a loop.',
+  expired: 'A person who reaches the mission can extend it.',
   revoked: 'A new mission must be issued.',
 };
 
@@ -244,8 +242,8 @@ const ACCEPTED_AT: Readonly<Record<BearerKind, string>> = {
  * The last sentence of a `resource-not-in-mission` hint: the gateway replaces it when it
  * knows more (the label the resource is in, or that it is in none: `label-ask.ts`).
  */
-export const CREATOR_MAY_ADD =
-  "If your task needs another, tell the human: the mission's creator may give the mission the label that holds it (your key stays the same and your next call reaches it).";
+export const REACHER_MAY_ADD =
+  'If your task needs another, tell the human: a person who reaches the mission may give it the label that holds it (your key stays the same and your next call reaches it).';
 
 export const refuse = {
   riskNotAccepted(input: {
@@ -338,7 +336,7 @@ export const refuse = {
       cited_ref: input.cited_ref,
       account: { id: input.account.id, name: input.account.name },
       allowed_resources: input.allowed_resources,
-      hint: `Resource '${input.cited_ref}' is not part of this mission on account '${input.account.name}'. The mission may touch: ${allowed}.${labels} A resource this mission creates through the gateway lands where the account's rules place it. For one created elsewhere, use one of these refs. ${CREATOR_MAY_ADD}`,
+      hint: `Resource '${input.cited_ref}' is not part of this mission on account '${input.account.name}'. The mission may touch: ${allowed}.${labels} A resource this mission creates through the gateway lands where the account's rules place it. For one created elsewhere, use one of these refs. ${REACHER_MAY_ADD}`,
     };
   },
 
@@ -408,19 +406,12 @@ export const refuse = {
     cause: AccountLoss;
   }): AccountRevokedRefusal {
     const name = input.account.name;
-    const final = input.cause === 'account-revoked';
-    const why = final
-      ? `Account '${name}' was removed from this gateway by its owner; it never comes back to this mission.`
-      : `The creator of this mission no longer has access to account '${name}' (its owner withdrew it, or the creator left the team that held it). Calls through it are refused while it is so; this same token works on it again if the access is given back.`;
-    const next = final
-      ? 'To use that service again, ask the mission creator to issue a new mission for the account that replaces it.'
-      : 'Ask the mission creator to get the access back, or to issue a new mission for another account.';
     return {
       code: 'account-revoked',
       account: { id: input.account.id, name },
       cause: input.cause,
-      final,
-      hint: `${why} The mission still serves its other accounts: keep using them. ${next} Do not retry calls through '${name}'.`,
+      final: true,
+      hint: `Account '${name}' was removed from this gateway by one of its users; it never comes back to this mission. The mission still serves its other accounts: keep using them. To use that service again, ask a person who reaches this mission to add a label of the account that replaces it. Do not retry calls through '${name}'.`,
     };
   },
 
@@ -551,22 +542,18 @@ export class GatewayError extends Error {
 
 /**
  * Why a mission token whose secret was proven no longer authenticates (spec §0
- * "Mission token": a token is rotated or revoked on its own, and a member
- * token stops working when the member is removed or deactivated). These are
- * NOT refusal codes: the mission may well be serving its other holders, and a
+ * "Mission token": a token is replaced or revoked on its own, or reaches its own
+ * expiry; it never stops because the person who made it left). These are
+ * NOT refusal codes: the mission may well be serving its other tokens, and a
  * refusal presupposes a credential that authenticates. The door answers 401
  * and states the reason in the error's `data`, so the agent can tell the human
  * what happened instead of reporting "unknown bearer".
  */
 export const AUTH_FAILURE_REASONS = [
-  /** The holder generated a newer token: this one was replaced. */
+  /** A newer token of the same name replaced this one. */
   'token-rotated',
-  /** The token was revoked, by its holder or by the mission creator. */
+  /** The token was revoked by a user who reaches the mission, or with the mission. */
   'token-revoked',
-  /** The token's holder is no longer a member of the mission. */
-  'holder-removed',
-  /** The token's holder was deactivated on this instance. */
-  'holder-deactivated',
   /** The token's own expiry, chosen when it was generated or replaced, has passed. */
   'token-expired',
 ] as const;
@@ -580,13 +567,9 @@ const TOKEN_EXPIRED_NEXT =
  *  compile until it has its sentence. */
 export const AUTH_FAILURE_MESSAGES: Readonly<Record<AuthFailureReason, string>> = {
   'token-rotated':
-    'this mission token was replaced by a newer one of the same holder. Use the newer token; if you do not have it, ask the human who gave you this one.',
+    'this mission token was replaced by a newer one of the same name. Use the newer token; if you do not have it, ask the human who gave you this one.',
   'token-revoked':
     'this mission token was revoked. The mission may still be running for its other holders; ask the human who gave you this token for a new one.',
-  'holder-removed':
-    'the holder of this mission token is no longer a member of the mission. Stop calling with this token and report to the human.',
-  'holder-deactivated':
-    'the holder of this mission token was deactivated on this instance. Stop calling with this token and report to the human.',
   'token-expired': `this mission token expired. ${TOKEN_EXPIRED_NEXT}`,
 };
 

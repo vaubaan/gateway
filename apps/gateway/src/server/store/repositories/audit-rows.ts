@@ -105,7 +105,8 @@ export function callParams(id: string, e: CallAuditEntry, acceptedSetId: string)
     kind: 'call',
     mission_id: e.mission_id,
     token_id: e.token_id,
-    token_kind: e.token_kind,
+    // History column: entries written since migration 0071 keep the token's name only.
+    token_kind: null,
     token_holder: e.token_holder,
     mission_log_id: e.mission_log_id,
     account_id: e.account_id,

@@ -18,7 +18,7 @@
  * it) is not reached, and neither is one of the instance's own (`isSelf`, SEC 2026-10-15
  * H1). A hidden resource stays reached: hiding is a listing preference of a user.
  *
- * Pure, and in the store on purpose, like `membershipOf`: three readers call it — the
+ * Pure, and in the store on purpose, like `reaches`: three readers call it — the
  * execution door (`loadMissionContext`), the mission page (`MissionService.get`) and
  * the bootstrap kit — so the agent is never told it may touch what the door refuses,
  * and a change of the rule cannot be made in one of them and forgotten in another.

@@ -15,14 +15,13 @@
  * `GET /mcp/catalog` is the agent's source of discovery for upstream refs: the
  * whole tool surface of the instance with a `callable` flag, the accounts
  * and resources the mission may touch with their labels, what
- * is left of the budget per accepted risk in the current period, and whose
- * token the caller is using (`token`): an agent can then say "I am using
- * Xavier's token on mission X" (spec §0 "Mission token": the holder is
+ * is left of the budget per accepted risk in the current period, and which
+ * token the caller is using (`token`): an agent can then say "I am using the
+ * key CI runner on mission X" (spec §0 "Mission token": the name is
  * authenticated).
  */
 import {
   ACCOUNT_ARGUMENT,
-  tokenHolderLabel,
   type AccountLoss,
   type MissionAccount,
   type MissionContext,
@@ -30,21 +29,15 @@ import {
 import { topRefOf, type PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import { unavailableReason } from './resource-stage';
-import type {
-  AccountStatus,
-  Gate,
-  McpToolDeclaration,
-  MissionTokenKind,
-  RiskId,
-} from '@vaubaan/shared';
+import type { AccountStatus, Gate, McpToolDeclaration, RiskId } from '@vaubaan/shared';
 import { lineKeyOf } from '@vaubaan/shared/domain';
 import { parseRiskId } from '@vaubaan/shared/risk-id';
 
 import type { CurrentPeriod, MissionState } from '../budget';
 
 /**
- * Services for which the mission holds an account that still serves it (not lost:
- * revoked, or the creator's access withdrawn) and accepts at least one risk.
+ * Services for which the mission holds an account that still serves it (not lost: revoked)
+ * and accepts at least one risk.
  */
 export function callableServices(ctx: MissionContext): Set<string> {
   const accepted = new Set<string>();
@@ -140,9 +133,8 @@ export interface CatalogAccount {
   readonly name: string;
   readonly status: AccountStatus;
   /**
-   * Set when the account no longer serves this mission: `account-revoked` (for
-   * good) or `access-withdrawn` (the creator's access; it may come back). Its tools
-   * are not callable. Absent: it serves.
+   * Set when the account no longer serves this mission: `account-revoked` (for good). Its
+   * tools are not callable. Absent: it serves.
    */
   readonly lost?: AccountLoss;
   readonly resources: readonly CatalogResource[];
@@ -161,11 +153,9 @@ export interface CatalogBudgetLine {
   readonly resets_at: string | null;
 }
 
-/** Whose token authenticated the request. */
+/** Which token authenticated the request. */
 export interface CatalogToken {
-  /** `member`: a person who generated it for themselves; `named`: a machine the creator named. */
-  readonly kind: MissionTokenKind;
-  /** The member's email, or the token's name. */
+  /** The token's name. */
   readonly holder: string;
   /** Public prefix of the token, as the mission log and the audit show it. */
   readonly prefix: string;
@@ -227,8 +217,7 @@ export function buildCatalog(
       period: period ? { start: period.start, end: period.end } : null,
     },
     token: {
-      kind: ctx.token.holder.kind,
-      holder: tokenHolderLabel(ctx.token.holder),
+      holder: ctx.token.name,
       prefix: ctx.token.prefix,
     },
     tools,

@@ -1,9 +1,8 @@
 /**
  * `/missions/<id>/edit` — "Edit mission" (spec §3.2 "Editing a mission", §4.2,
  * §7.4 bis; ADR mission-editable-after-issuance): the creation form prefilled
- * from the mission, in edit mode. The creator only — anyone else reads "not
- * found", as for every act on a mission. A revoked or orphaned mission says why
- * it is not edited.
+ * from the mission, in edit mode. Whoever reaches the mission — anyone else reads "not
+ * found", as for every act on a mission. A revoked mission says why it is not edited.
  */
 import { notFound } from 'next/navigation';
 
@@ -13,7 +12,7 @@ import { ButtonLink, Callout, PageHeader } from '@/components/ui';
 import { DOC_PAGES, MISSION_ACTIONS, ROUTES } from '@/lib/vocabulary';
 import { currentUser } from '@/lib/auth/session';
 import { serviceIconOf } from '@vaubaan/plugin-sdk';
-import { explainLostAccount } from '@/server/missions/orphan-reason';
+import { explainLostAccount } from '@/server/missions/lost-account';
 
 import type { ServiceMarkIcon } from '@/components/ui';
 
@@ -73,7 +72,7 @@ export default async function EditMissionPage({ params }: Props) {
     const stored = view.snapshot.accounts.find((c) => c.account_id === part.account_id);
     const plugin = stored ? session.root.registry.get(stored.service)?.plugin : undefined;
     const name = part.cause === 'account-missing' ? null : (stored?.display_name ?? null);
-    const words = explainLostAccount(part, name, true);
+    const words = explainLostAccount(part, name);
     return {
       account_id: part.account_id,
       service_label: plugin?.displayName ?? stored?.service ?? 'An account',

@@ -13,21 +13,18 @@ export interface ApprovedCall {
   readonly tool: string;
   readonly fingerprint: string;
   /**
-   * The holder of the token that calls (`holderKeyOf`). A one-call yes is for its holder
-   * only; absent, only an approval for any holder matches.
+   * The name of the token that calls (`holderKeyOf`). A one-call yes is for the token name
+   * that asked only; absent, only an approval for any token matches.
    */
   readonly holder?: string | null;
 }
 
 /**
- * How a token's holder is keyed on a permission request and on the one-call yes it brings:
- * `member:<user id>` or `named:<name>`.
+ * How a token is keyed on a permission request and on the one-call yes it brings: its name
+ * (unique among the mission's working tokens; migration 0071).
  */
-export function holderKeyOf(token: {
-  readonly token_kind: string;
-  readonly holder: string;
-}): string {
-  return `${token.token_kind}:${token.holder}`;
+export function holderKeyOf(token: { readonly holder: string }): string {
+  return token.holder;
 }
 
 export interface CreateApprovalInput extends ApprovedCall {

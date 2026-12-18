@@ -40,8 +40,8 @@ export default async function NewMissionPage({ searchParams }: Props) {
   const context = await service.issuanceContext(session.user);
   // The picker shows what is stored at once; the stale accounts refresh themselves.
   const stale = await session.root.accounts.refresher.staleIds(context.map((c) => c.id));
-  // "Start from a mission…" offers what the reader created: a mission shared with them is not theirs to copy.
-  const mine = (await service.list(session.user)).filter((m) => m.role === 'creator');
+  // "Start from a mission…" offers every mission the reader reaches.
+  const mine = await service.list(session.user);
 
   // Per service: its mark, on the cards and in "+ Add an account".
   const icons: Record<string, ServiceMarkIcon | null> = {};

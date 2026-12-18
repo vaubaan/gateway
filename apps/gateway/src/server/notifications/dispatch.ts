@@ -8,7 +8,6 @@
  *   request answered              → the other validators, "by another validator"
  *                                   (generic addresses only)
  *   account needs reconnecting    → each of its active users
- *   mission orphaned by another   → its creator
  *   account lost by another       → the mission's creator
  *   mission revoked by another    → its creator
  *   backup failed                 → every administrator
@@ -99,7 +98,7 @@ export function createNotificationDispatch(deps: DispatchDeps): NotificationEven
   /** The creator of the mission, unless the act was theirs: they know it already. */
   async function missionNotice(
     missionId: string,
-    kind: 'mission-orphaned' | 'mission-account-lost' | 'mission-revoked',
+    kind: 'mission-account-lost' | 'mission-revoked',
     actorId: string,
   ): Promise<{ to: string[]; draft: NotificationBody } | null> {
     const mission = await deps.missions.getById(missionId);
@@ -204,9 +203,6 @@ export function createNotificationDispatch(deps: DispatchDeps): NotificationEven
           },
         };
       });
-    },
-    missionOrphaned(missionId, actorId) {
-      send('mission-orphaned', () => missionNotice(missionId, 'mission-orphaned', actorId));
     },
     missionAccountLost(missionId, actorId) {
       send('mission-account-lost', () => missionNotice(missionId, 'mission-account-lost', actorId));

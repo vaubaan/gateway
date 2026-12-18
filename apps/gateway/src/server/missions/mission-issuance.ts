@@ -1,5 +1,5 @@
 /**
- * A mission is previewed, issued with its creator's own token, drafted again from an
+ * A mission is previewed, issued with a first named token (`key of <email>`), drafted again from an
  * existing one and duplicated (spec §3.1, §3.2, §7.4). A mission picks accounts and labels;
  * the rights are the labels'. The mission service delegates these acts here; the shared reads
  * are `MissionLookups'`.
@@ -12,6 +12,7 @@ import type { MissionDraft, MissionPreview } from '../../lib/missions/model';
 import { previewDraft } from '../../lib/missions/preview';
 import { mintMissionToken, type TokenMinter } from './token';
 import { issueTokenTo, type IssuedSecret } from './token-issuer';
+import { personalKeyName } from '../../lib/missions/token-name';
 import type { MissionLookups } from './mission-lookups';
 import type {
   MissionServiceDeps,
@@ -73,8 +74,8 @@ export class MissionIssuance {
       issuedByMissionId: options.issuedBy?.missionId ?? null,
       accounts: preview.resolved.map((c) => ({ accountId: c.account_id, labelIds: c.label_ids })),
     });
-    // The creator is a member by construction: the mission is born with their own token.
-    const token = await this.issueCreatorToken(mission);
+    // The mission is born with one named token, the key of whoever issued it.
+    const token = await this.issueFirstToken(mission);
 
     await this.deps.store.auditWriter.write({
       kind: 'admin',
@@ -107,10 +108,10 @@ export class MissionIssuance {
   /**
    * The draft that re-issues an existing mission of the user: the same accounts and the
    * labels still on them, no expiry carried over (a past date would refuse the copy).
-   * `null` when the mission is not theirs.
+   * `null` when the user does not reach it.
    */
   async draftFrom(user: Subject, missionId: string): Promise<MissionDraft | null> {
-    const mission = await this.lookups.ownMission(user, missionId);
+    const mission = await this.lookups.reachedMission(user, missionId);
     if (!mission) return null;
     const accounts = mission.accounts.map((c) => {
       const sorting = this.deps.store.accountSorting.sortingOf(c.accountId);
@@ -139,16 +140,14 @@ export class MissionIssuance {
     return this.issue(user, { ...draft, ...overrides }, options);
   }
 
-  /**
-   * Mints and stores the creator's own member token; their previous active one,
-   * if any, becomes `rotated`. The tokens of the other holders are untouched.
-   */
-  private issueCreatorToken(mission: MissionRecord): Promise<IssuedSecret> {
+  /** Mints and stores the mission's first token, named after its creator (`personalKeyName`). */
+  private async issueFirstToken(mission: MissionRecord): Promise<IssuedSecret> {
+    const creator = await this.deps.store.users.getById(mission.creatorUserId);
     return issueTokenTo(
       { missions: this.deps.store.missions, mint: this.mint },
       {
         missionId: mission.id,
-        holder: { kind: 'member', userId: mission.creatorUserId },
+        name: personalKeyName(creator?.email ?? mission.creatorUserId),
         createdBy: mission.creatorUserId,
       },
     );

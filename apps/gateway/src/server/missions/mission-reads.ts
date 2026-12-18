@@ -4,8 +4,8 @@
  * delegates these reads here.
  */
 import type { Subject } from '../authority';
-import { isFinalLoss } from '../authority';
 import type { MissionState } from '../budget';
+import { accountsMissed } from '../store/reach';
 import type { MissionRecord, MissionTokenRecord } from '../store/types';
 import type { MissionIssuer } from '../../lib/missions/model';
 import type { MissionLookups } from './mission-lookups';
@@ -14,6 +14,7 @@ import type {
   MissionAccess,
   MissionOverview,
   MissionDetail,
+  UnreachedMission,
 } from './mission-views';
 
 export class MissionReads {
@@ -27,34 +28,22 @@ export class MissionReads {
   // ───────────────────────────────────────────────────────────────────────────
 
   /**
-   * The missions the user can read, newest first: the ones they created
-   * (`role: 'creator'`) and the ones shared with them as a member
-   * (`role: 'member'`, spec §4.2 "Missions").
+   * The missions the user reaches (an active user of every account each holds, spec §2.2),
+   * newest first (spec §4.2 "Missions").
    */
   async list(user: Subject): Promise<MissionOverview[]> {
-    const created = await this.deps.store.missions.listForCreator(user.id);
-    const shared = (await this.isActiveUser(user.id))
-      ? await this.deps.store.missions.listForMember(user.id)
-      : [];
-    const issuers = await this.issuersOf(created);
+    const reached = await this.deps.store.missions.listReachedBy(user.id);
+    const issuers = await this.issuersOf(reached);
     const overviews: MissionOverview[] = [];
-    for (const [role, missions] of [
-      ['creator', created],
-      ['member', shared],
-    ] as const) {
-      for (const mission of missions) {
-        // The listing's SQL selects the current member rows; the rule has the last word.
-        if (role === 'member' && (await this.lookups.membershipOf(mission, user.id)) !== 'member') {
-          continue;
-        }
-        overviews.push(
-          await this.overviewOf(
-            { ...(await this.deps.grounds.inspect(mission)), role },
-            user,
-            issuers.get(mission.id) ?? null,
-          ),
-        );
-      }
+    for (const mission of reached) {
+      // The listing's SQL reads the rule; the rule has the last word.
+      if (!(await this.lookups.reaches(user, mission))) continue;
+      overviews.push(
+        await this.overviewOf(
+          await this.deps.grounds.inspect(mission),
+          issuers.get(mission.id) ?? null,
+        ),
+      );
     }
     // Newest first: the mission just issued is the one the creator looks for.
     return overviews.sort((a, b) =>
@@ -67,18 +56,54 @@ export class MissionReads {
   }
 
   /**
-   * One mission, for its creator or for a current member (spec §0: a member "can read it").
-   * A member reads the same labels, rights and counters, and the kit with their own
-   * token's prefix; they edit nothing (every mutation of this service answers `not-found`
-   * to anyone but the creator). The rights are the labels', read now: they are changed on
-   * the account, never on the mission.
+   * The missions the user does not reach although they are a user of at least one of their
+   * accounts, newest first, each with the accounts they miss (spec §4.2 "Missions": "missions
+   * I cannot reach"). An inactive user reads none.
+   */
+  async unreached(user: Subject): Promise<UnreachedMission[]> {
+    const record = await this.deps.store.users.getById(user.id);
+    if (record?.status !== 'active') return [];
+    const mine = new Set(await this.deps.store.accountUsers.accountIdsOf(user.id));
+    const listed: UnreachedMission[] = [];
+    for (const mission of await this.deps.store.missions.listPartlyReachedBy(user.id)) {
+      const missedIds = accountsMissed(mission, mine);
+      // The listing's SQL reads the rule; the rule has the last word.
+      if (missedIds.length === 0 || missedIds.length === mission.accounts.length) continue;
+      const missed = [];
+      for (const id of missedIds) {
+        const account = await this.deps.store.accounts.getById(id);
+        missed.push({
+          id,
+          display_name: account?.displayName ?? 'unknown account',
+          service_label: account
+            ? (this.deps.registry.get(account.service)?.plugin.displayName ?? account.service)
+            : '',
+        });
+      }
+      listed.push({
+        id: mission.id,
+        name: mission.name,
+        state: (await this.lookups.stateOf(mission)).kind,
+        missed,
+        created_at: mission.createdAt,
+      });
+    }
+    return listed.sort((a, b) =>
+      a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0,
+    );
+  }
+
+  /**
+   * One mission, for a user who reaches it: its labels, rights and counters, and the kit
+   * with the masked prefix of its oldest working token. The rights are the labels', read
+   * now: they are changed on the account, never on the mission.
    */
   async get(user: Subject, missionId: string): Promise<MissionDetail | null> {
     const inspected = await this.lookups.access(user, missionId);
     if (!inspected) return null;
     const { mission } = inspected;
     const issuers = await this.issuersOf([mission]);
-    const overview = await this.overviewOf(inspected, user, issuers.get(mission.id) ?? null);
+    const overview = await this.overviewOf(inspected, issuers.get(mission.id) ?? null);
     const accounts = await this.lookups.detailAccounts(mission, inspected.lost, overview.state);
     return {
       ...overview,
@@ -91,27 +116,16 @@ export class MissionReads {
   }
 
   private async overviewOf(
-    { mission, orphan, lost, role }: MissionAccess,
-    reader: Subject,
+    { mission, lost }: MissionAccess,
     issuedVia: MissionIssuer | null,
   ): Promise<MissionOverview> {
-    const token = await this.ownToken(mission.id, reader.id);
+    const token = await this.firstWorkingToken(mission.id);
     const creator = await this.deps.store.users.getById(mission.creatorUserId);
     return {
       mission,
-      role,
       creator: { id: mission.creatorUserId, email: creator?.email ?? null },
       state: await this.lookups.stateOf(mission),
-      orphan: orphan && {
-        cause: orphan.cause,
-        account_id: orphan.accountId,
-        uncovered: [...orphan.uncovered],
-      },
-      lost: lost.map((part) => ({
-        account_id: part.accountId,
-        cause: part.cause,
-        final: isFinalLoss(part.cause),
-      })),
+      lost: lost.map((part) => ({ account_id: part.accountId, cause: part.cause })),
       token: token ? { prefix: token.prefix, created_at: token.createdAt } : null,
       issued_via: issuedVia,
     };
@@ -140,28 +154,18 @@ export class MissionReads {
 
   /**
    * A stored mission as it stands now, for a reader the caller already scoped (the
-   * Overview of Activity reads the missions of a reader's scope): its derived status
-   * (`orphaned` while its authority is missing) and its state with the period's
-   * remaining budget. Reads only; no authority check of the reader here.
+   * Overview of Activity reads the missions of a reader's scope): its state with the
+   * period's remaining budget. Reads only; no authority check of the reader here.
    */
   async standing(
-    stored: MissionRecord,
+    mission: MissionRecord,
   ): Promise<{ readonly mission: MissionRecord; readonly state: MissionState }> {
-    const { mission } = await this.deps.grounds.inspect(stored);
     return { mission, state: await this.lookups.stateOf(mission) };
   }
 
-  /** The active member token this user holds on the mission, if any. */
-  private async ownToken(missionId: string, userId: string): Promise<MissionTokenRecord | null> {
+  /** The mission's oldest active token, if any: the one its kit shows masked. */
+  private async firstWorkingToken(missionId: string): Promise<MissionTokenRecord | null> {
     const tokens = await this.deps.store.missions.listTokens(missionId);
-    return (
-      tokens.find(
-        (t) => t.status === 'active' && t.holder.kind === 'member' && t.holder.userId === userId,
-      ) ?? null
-    );
-  }
-
-  private async isActiveUser(userId: string): Promise<boolean> {
-    return (await this.deps.store.users.getById(userId))?.status === 'active';
+    return tokens.find((t) => t.status === 'active') ?? null;
   }
 }

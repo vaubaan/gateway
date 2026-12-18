@@ -672,20 +672,15 @@ function CreatedView({
       <Section title="Working with others?">
         <Rows>
           <Row
-            title="Add a teammate"
-            description="They sign in and generate their own key; every call they make is in their name. Same accounts, same labels."
-            end={
-              <ButtonLink href={`${missionPath}?add=teammate#keys`} size="sm">
-                {ACTIONS.addTeammate}
-              </ButtonLink>
-            }
+            title="Who else reaches it"
+            description="Every person who is a user of all its accounts sees this mission, changes it and makes keys on its page. Nobody is added to a mission: add them to the accounts."
           />
           <Row
-            title="Add a machine key"
-            description="For CI or a shared machine that has no account. Named by you, revoked on its own."
+            title="Add a key"
+            description="For another agent, CI or a shared machine: a name you choose, revoked on its own. Its calls are recorded under that name."
             end={
-              <ButtonLink href={`${missionPath}?add=machine#keys`} size="sm">
-                {ACTIONS.newMachineKey}
+              <ButtonLink href={`${missionPath}?add=key#keys`} size="sm">
+                {ACTIONS.addKeys}
               </ButtonLink>
             }
           />

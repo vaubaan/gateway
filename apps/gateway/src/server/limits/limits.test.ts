@@ -83,9 +83,9 @@ describe('which missions count as active, and which edit adds one', () => {
   const past = '2026-10-30T00:00:00.000Z';
   const future = '2026-11-30T00:00:00.000Z';
 
-  it('active and orphaned missions count until their end; expired and revoked ones do not', () => {
+  it('active missions count until their end; expired and revoked ones do not', () => {
     expect(countsAsActiveMission({ status: 'active', expiresAt: null }, NOW)).toBe(true);
-    expect(countsAsActiveMission({ status: 'orphaned', expiresAt: future }, NOW)).toBe(true);
+    expect(countsAsActiveMission({ status: 'active', expiresAt: future }, NOW)).toBe(true);
     expect(countsAsActiveMission({ status: 'active', expiresAt: past }, NOW)).toBe(false);
     expect(countsAsActiveMission({ status: 'expired', expiresAt: past }, NOW)).toBe(false);
     expect(countsAsActiveMission({ status: 'revoked', expiresAt: null }, NOW)).toBe(false);

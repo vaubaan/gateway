@@ -42,15 +42,11 @@ export function Who({ entry }: { entry: AuditEntryView }) {
       </span>
     );
   }
-  const machine = entry.token.kind === 'named';
   return (
     <span className={styles.who} data-testid="audit-holder">
-      <Avatar name={entry.token.label} kind={machine ? 'machine' : 'person'} size="xs" />
+      <Avatar name={entry.token.label} kind="machine" size="xs" />
       <span className={styles.whoText}>
-        <span>
-          {entry.token.label}
-          {machine && <span className={styles.quiet}> · {ACTIVITY_WORDS.machineKey}</span>}
-        </span>
+        <span>{entry.token.label}</span>
         {entry.agent_label && <AgentLabel>{entry.agent_label}</AgentLabel>}
       </span>
     </span>

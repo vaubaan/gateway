@@ -6,8 +6,8 @@
  * holder, the use of each permission in the mission's current period; and,
  * across those missions, what expires soon.
  *
- * Scope: `eventScopeOf` — the missions the reader created or is a current
- * member of, every mission for an operator, none for the bootstrap token. A user of an account reads its calls in the Record, not the
+ * Scope: `eventScopeOf` — the missions the reader reaches (a user of every account each
+ * holds), every mission for an operator, none for the bootstrap token. A user of an account reads its calls in the Record, not the
  * missions that carry it (handbook audit.md). The scope is applied in SQL by
  * each read, never by filtering rows here.
  *
@@ -32,7 +32,6 @@ import {
   type CredentialKind,
   type Gate,
   type MissionStatus,
-  type MissionTokenKind,
   type RiskId,
 } from '@vaubaan/shared';
 import { MS_PER_DAY } from '@vaubaan/shared/time';
@@ -42,6 +41,7 @@ import type { MissionState } from '../budget';
 import type { MissionService } from '../missions';
 import type { AccountRecord, CallTotalsRow, EventScope, MissionRecord, Store } from '../store';
 import type { Clock } from '../store/clock';
+import { reaches } from '../store/reach';
 import type { AuditViewer } from './query-service';
 import { HolderNames, type MissionLogHolderView } from './mission-log-view';
 
@@ -107,11 +107,11 @@ export interface OverviewHolder extends OverviewCounts {
 export interface OverviewMission {
   readonly id: string;
   readonly name: string;
-  /** The derived status (`orphaned` while its authority is missing). */
+  /** The stored status. */
   readonly status: MissionStatus;
   readonly state: MissionState['kind'];
-  /** The reader created it: the only one who edits it and answers its requests. */
-  readonly created_by_viewer: boolean;
+  /** The reader reaches it (a user of every account it holds): they edit and extend it. */
+  readonly reached_by_viewer: boolean;
   readonly expires_at: string | null;
   /** The mission's current budget period; `null` when it is not active. */
   readonly period: { readonly start: string; readonly end: string | null } | null;
@@ -131,7 +131,7 @@ export type OverviewExpiry =
       readonly mission_id: string;
       readonly mission_name: string;
       readonly expires_at: string;
-      /** The reader can extend it (its creator). */
+      /** The reader can extend it (they reach it). */
       readonly fixable: boolean;
     }
   | {
@@ -187,18 +187,15 @@ function add(a: OverviewCounts, row: CallTotalsRow): OverviewCounts {
 }
 
 /** The key holder of a row, as a map key; `''` for the calls before keys had a holder. */
-function holderKey(kind: MissionTokenKind | null, holder: string | null): string {
-  return kind === null || holder === null ? '' : `${kind}:${holder}`;
+function holderKey(holder: string | null): string {
+  return holder ?? '';
 }
 
 /** The sums of one mission: in total, per account, per holder. */
 export interface MissionTotals {
   readonly total: OverviewCounts;
   readonly byAccount: ReadonlyMap<string, OverviewCounts>;
-  readonly byHolder: ReadonlyMap<
-    string,
-    { readonly kind: MissionTokenKind | null; readonly holder: string | null } & OverviewCounts
-  >;
+  readonly byHolder: ReadonlyMap<string, { readonly holder: string | null } & OverviewCounts>;
 }
 
 /**
@@ -211,10 +208,7 @@ export function totalsByMission(rows: readonly CallTotalsRow[]): Map<string, Mis
     {
       total: OverviewCounts;
       byAccount: Map<string, OverviewCounts>;
-      byHolder: Map<
-        string,
-        { kind: MissionTokenKind | null; holder: string | null } & OverviewCounts
-      >;
+      byHolder: Map<string, { holder: string | null } & OverviewCounts>;
     }
   >();
   for (const row of rows) {
@@ -230,13 +224,9 @@ export function totalsByMission(rows: readonly CallTotalsRow[]): Map<string, Mis
         add(mission.byAccount.get(row.accountId) ?? NO_COUNTS, row),
       );
     }
-    const key = holderKey(row.kind, row.holder);
-    const before = mission.byHolder.get(key) ?? {
-      kind: row.kind,
-      holder: row.holder,
-      ...NO_COUNTS,
-    };
-    mission.byHolder.set(key, { kind: before.kind, holder: before.holder, ...add(before, row) });
+    const key = holderKey(row.holder);
+    const before = mission.byHolder.get(key) ?? { holder: row.holder, ...NO_COUNTS };
+    mission.byHolder.set(key, { holder: before.holder, ...add(before, row) });
   }
   return out;
 }
@@ -274,6 +264,18 @@ function byActivity(a: OverviewMission, b: OverviewMission): number {
 
 export class ActivityOverviewService {
   constructor(private readonly deps: ActivityOverviewDeps) {}
+
+  /** Whether the reader reaches the mission now (`reaches`), read from its accounts' users. */
+  private async reachedBy(viewer: AuditViewer, mission: MissionRecord): Promise<boolean> {
+    if (viewer.kind !== 'user') return false;
+    const accountIds = new Set<string>();
+    for (const { accountId } of mission.accounts) {
+      if (await this.deps.store.accountUsers.isUser(accountId, viewer.user.id)) {
+        accountIds.add(accountId);
+      }
+    }
+    return reaches(mission, { id: viewer.user.id, status: 'active' }, accountIds);
+  }
 
   async overview(viewer: AuditViewer, period: OverviewPeriod): Promise<ActivityOverview> {
     const { store } = this.deps;
@@ -317,10 +319,7 @@ export class ActivityOverviewService {
       const holders: OverviewHolder[] = [];
       for (const h of sums?.byHolder.values() ?? []) {
         holders.push({
-          holder:
-            h.kind !== null && h.holder !== null
-              ? await names.view({ kind: h.kind, key: h.holder })
-              : null,
+          holder: h.holder !== null ? names.view({ key: h.holder }) : null,
           allowed: h.allowed,
           refused: h.refused,
           request_bytes: h.request_bytes,
@@ -337,7 +336,7 @@ export class ActivityOverviewService {
         name: mission.name,
         status: mission.status,
         state: state.kind,
-        created_by_viewer: viewer.kind === 'user' && viewer.user.id === mission.creatorUserId,
+        reached_by_viewer: await this.reachedBy(viewer, mission),
         expires_at: mission.expiresAt,
         period:
           state.kind === 'active' ? { start: state.period.start, end: state.period.end } : null,
@@ -386,7 +385,7 @@ export class ActivityOverviewService {
           mission_id: mission.id,
           mission_name: mission.name,
           expires_at: mission.expires_at,
-          fixable: mission.created_by_viewer,
+          fixable: mission.reached_by_viewer,
         });
       }
       for (const { id } of mission.accounts) {
@@ -434,14 +433,8 @@ export class ActivityOverviewService {
   }
 }
 
-/** The missions a viewer reads here: those they created or are a member of; all for an operator. */
+/** The missions a viewer reads here: those they reach; all for an operator. */
 export function eventScopeOf(viewer: AuditViewer): EventScope {
-  if (viewer.kind === 'bootstrap') {
-    return { missionCreatorUserId: null, missionMemberUserId: null, allMissions: false };
-  }
-  return {
-    missionCreatorUserId: viewer.user.id,
-    missionMemberUserId: viewer.user.id,
-    allMissions: viewer.isOperator,
-  };
+  if (viewer.kind === 'bootstrap') return { missionReacherUserId: null, allMissions: false };
+  return { missionReacherUserId: viewer.user.id, allMissions: viewer.isOperator };
 }

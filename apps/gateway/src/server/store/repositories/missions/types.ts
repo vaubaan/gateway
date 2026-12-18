@@ -2,12 +2,10 @@ import type {
   Iso,
   MissionAccountInput,
   MissionIssuerRecord,
-  MissionMemberRecord,
   MissionRecord,
   MissionStatus,
   MissionTokenRecord,
   NewEvent,
-  TokenHolderRecord,
 } from '../../types.ts';
 import type { EventScope } from '../mission-logs.ts';
 
@@ -28,47 +26,26 @@ export interface IssueTokenInput {
   readonly prefix: string;
   readonly hash: string;
   readonly hashAlg: string;
-  /** Who the token belongs to. */
-  readonly holder: TokenHolderRecord;
-  /** The user who generates or creates it. */
+  /** The token's name: unique among the mission's active tokens. */
+  readonly name: string;
+  /** The user who makes it: information, never a right. */
   readonly createdBy: string;
   /** When it stops working; absent or `null`: never. */
   readonly expiresAt?: Iso | null;
   /**
-   * A named token this one replaces (the creator's "Replace key" on a machine key):
-   * its id. The old token is retired (`rotated`) and the new one inserted under the
-   * same name in ONE transaction, so there is no instant at which the name is free
-   * or two keys of it work. The holder must be that token's name.
+   * The token this one replaces ("Replace key"): its id. The old token is retired
+   * (`rotated`) and the new one inserted under the same name in ONE transaction, so there
+   * is no instant at which the name is free or two keys of it work. `name` must be that
+   * token's name.
    */
   readonly replacing?: string;
 }
 
-export interface AddedMember {
-  readonly member: MissionMemberRecord;
-  /** A working token that predated the membership, revoked with it; normally `null`. */
-  readonly tokenRevoked: MissionTokenRecord | null;
-}
-
 export interface IssuedToken {
   readonly token: MissionTokenRecord;
-  /** The holder's previous active token, now `rotated`; `null` for a first token. */
+  /** The token of the same name it replaced, now `rotated`; `null` for a new name. */
   readonly replaced: MissionTokenRecord | null;
 }
-
-export interface AddMemberInput {
-  readonly missionId: string;
-  readonly userId: string;
-  readonly addedBy: string;
-}
-
-export interface RemovedMember {
-  readonly member: MissionMemberRecord;
-  /** The member's active token, revoked in the same transaction; `null` when they had none. */
-  readonly tokenRevoked: MissionTokenRecord | null;
-}
-
-/** What the `missions.status` column may hold: every `MissionStatus` but the derived one. */
-export type StoredMissionStatus = Exclude<MissionStatus, 'orphaned'>;
 
 /**
  * One token, named by its mission and its id together: no repository method reads or
@@ -90,10 +67,10 @@ export interface MissionsRepo {
    */
   cleanGoneItems(accountId: string, topRef: string): Promise<{ readonly removed: number }>;
   /**
-   * The creator's edit of the mission (ADR mission-editable-after-issuance, amendment
-   * 2026-12-13): its name, expiry, accounts and the labels picked on each. In one
-   * `BEGIN IMMEDIATE` transaction: the mission is read again, and nothing is written
-   * (`null`) unless `actorUserId` is its creator, its stored status is not `revoked` and
+   * An edit of the mission (ADR mission-editable-after-issuance, amendment 2026-12-13): its
+   * name, expiry, accounts and the labels picked on each. In one `BEGIN IMMEDIATE`
+   * transaction: the mission is read again, and nothing is written (`null`) unless
+   * `actorUserId` reaches it (`missionsReachedBy`), its stored status is not `revoked` and
    * `unchanged(mission)` holds. An expiry moved into the future (or removed) brings a
    * mission stored `expired` back to `active`. Open claims about a label the mission no
    * longer picks are closed (`refused`, `mission-changed`); when the mission has a mission
@@ -110,15 +87,22 @@ export interface MissionsRepo {
   listForCreator(userId: string): Promise<MissionRecord[]>;
   /**
    * How many missions are active at `now`: stored `active` and not past their
-   * expiry. Orphaned ones are derived elsewhere and still counted here: the
-   * figure is the instance profile's bucket (spec §9), not an authority check.
+   * expiry. The figure is the instance profile's bucket (spec §9), not an authority check.
    */
   countActive(now: Iso): Promise<number>;
-  /** The missions this user is a current member of (never the ones they created). */
-  listForMember(userId: string): Promise<MissionRecord[]>;
+  /**
+   * The missions this user reaches now (`missionsReachedBy`: an active user of every account
+   * the mission holds; its creator for a mission holding none), oldest first.
+   */
+  listReachedBy(userId: string): Promise<MissionRecord[]>;
+  /**
+   * The missions this user does not reach although they are a user of at least one of the
+   * accounts it holds: what they would see greyed out, with the accounts they miss.
+   */
+  listPartlyReachedBy(userId: string): Promise<MissionRecord[]>;
   listForAccount(accountId: string): Promise<MissionRecord[]>;
   /**
-   * The missions of a reader's scope (`EventScope`: created, current member of, or all)
+   * The missions of a reader's scope (`EventScope`: the ones they reach, or all)
    * that Activity's Overview shows: stored `active`, or with a call entry at or after
    * `calledSince`. Oldest first.
    */
@@ -130,19 +114,16 @@ export interface MissionsRepo {
    */
   issuersOf(missionIds: readonly string[]): Promise<Map<string, MissionIssuerRecord>>;
   /**
-   * `orphaned` is not a stored status (spec §2.3: derived from the creator's current
-   * authority, never stored as a verdict): the type refuses it here, and the trigger of
-   * migration 0007 refuses it in the table.
+   * `orphaned`, a former state, is never written: the type refuses it here, and the trigger
+   * of migration 0007 refuses it in the table.
    */
-  setStatus(id: string, status: StoredMissionStatus): Promise<MissionRecord>;
+  setStatus(id: string, status: MissionStatus): Promise<MissionRecord>;
   /**
-   * Issues a token to one holder. A member's previous active token becomes `rotated`
-   * in the same transaction (at most one active token per member of a mission); the
-   * tokens of the other holders are untouched. A named token whose name an active
-   * token of the mission already carries is refused
-   * (`TokenNotIssuableError('name-taken')`): a name identifies one token. So is a
-   * token on a mission whose stored status is not `active`, or for a holder who is
-   * not on the mission: both are read again inside the transaction.
+   * Issues a named token. A name an active token of the mission already carries is refused
+   * (`TokenNotIssuableError('name-taken')`) unless that token is the one `replacing` names,
+   * which becomes `rotated` in the same transaction; the other tokens are untouched. A token
+   * on a mission whose stored status is not `active` is refused too, read again inside the
+   * transaction.
    */
   issueToken(input: IssueTokenInput): Promise<IssuedToken>;
   findTokenByPrefix(
@@ -160,37 +141,11 @@ export interface MissionsRepo {
    */
   revokeToken(key: MissionTokenKey): Promise<MissionTokenRecord | null>;
   /**
-   * Revokes every active member token this user holds on a mission they did not
-   * create — the tokens of a deactivated member. Their tokens on their own missions
-   * are left alone: those missions read `orphaned` by the derived rule and serve
-   * again, same token, if the user is reactivated. Returns the revoked rows.
-   */
-  revokeMemberTokensOf(userId: string): Promise<MissionTokenRecord[]>;
-  /**
    * Records that the door authenticated a call with this token. Written at most once
    * per `granularitySeconds`: the column says "about when", not "exactly when", so a
    * busy agent does not turn every call into a write. Returns whether a row was written.
    */
   markTokenUsed(key: MissionTokenKey, granularitySeconds: number): Promise<boolean>;
-
-  /**
-   * Gives a user access to the mission. Adding a removed member again clears
-   * `removed_at` (their old token stays revoked). The creator is never a row: adding
-   * them is refused (`InvariantError`). A member starts with no token: a working
-   * member token of that user found on the mission is revoked in the same
-   * transaction and returned (`tokenRevoked`), `null` when there was none.
-   */
-  addMember(input: AddMemberInput): Promise<AddedMember>;
-  /**
-   * Removes a current member and revokes their active token, in one transaction: there
-   * is no instant at which a removed member still holds a working token. `null` when
-   * the user is not a current member.
-   */
-  removeMember(missionId: string, userId: string): Promise<RemovedMember | null>;
-  /** The member's row, removed or not; `null` when the user was never a member. */
-  getMember(missionId: string, userId: string): Promise<MissionMemberRecord | null>;
-  /** The current members, in the order they were added. Never the creator. */
-  listMembers(missionId: string): Promise<MissionMemberRecord[]>;
 }
 
 /** What `MissionsRepo.edit` makes of a mission. */

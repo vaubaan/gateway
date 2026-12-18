@@ -19,7 +19,7 @@ import {
   StatusMark,
   type ArgItem,
 } from '@/components/ui';
-import { keyOf, REQUEST_STATES, REQUEST_WORDS, ROUTES, WAITING } from '@/lib/vocabulary';
+import { REQUEST_STATES, REQUEST_WORDS, ROUTES, theKey, WAITING } from '@/lib/vocabulary';
 import type { MissionLogEventLine, RequestAsker, RequestView as View } from '@/server/requests';
 
 import { eventWords } from './event-words';
@@ -35,14 +35,10 @@ export function missionPath(id: string): string {
   return `${ROUTES.missions}/${id}`;
 }
 
-/** "codex using Carol’s key", "An agent using the machine key nightly", "An agent". */
-export function Asking({ asker, viewerId }: { asker: RequestAsker | null; viewerId: string }) {
-  const who = whoOf(asker, viewerId);
-  const key = who.holder
-    ? keyOf({ name: who.holder, you: who.you, machine: who.machine })
-    : who.machine
-      ? 'a machine key'
-      : null;
+/** "codex using the key nightly", "An agent using the key of ada@example.com", "An agent". */
+export function Asking({ asker }: { asker: RequestAsker | null }) {
+  const who = whoOf(asker);
+  const key = who.holder ? theKey(who.holder) : null;
   return (
     <>
       {who.agent ? <AgentLabel>{who.agent}</AgentLabel> : 'An agent'}
@@ -107,14 +103,6 @@ export function Notices({
           <Callout tone="bad" title="This mission cannot run" testId="request-mission-closed">
             {closedMission === 'revoked' &&
               'The mission was stopped: every call is refused whatever you answer. You can only dismiss this request.'}
-            {closedMission === 'orphaned' && (
-              <>
-                The access behind the mission is missing, so every call is refused whatever you
-                answer. If that access comes back before this request expires (
-                <LocalDate ts={request.expires_at} />
-                ), it can be answered then.
-              </>
-            )}
             {closedMission === 'expired' &&
               'The mission has ended: every call is refused until it is extended.'}
           </Callout>

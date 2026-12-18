@@ -4,7 +4,6 @@
  * delegates these five acts here; the lookups they share are `MissionLookups` (`MissionEditHost`).
  */
 import type { Subject } from '../authority';
-import { isFinalLoss } from '../authority';
 import { revivesEndedMission } from '../limits';
 import { toIso } from '../store/clock';
 import type { MissionAccountInput, MissionRecord, MissionVersionRecord } from '../store/types';
@@ -76,13 +75,13 @@ function revisionOfRecord(mission: MissionRecord): string {
   });
 }
 
-/** What the edits read of the mission lookups: the lookups every act of a creator shares. */
+/** What the edits read of the mission lookups: the lookups every edit shares. */
 export type MissionEditHost = Pick<
   MissionLookups,
-  'issuanceContext' | 'ownMission' | 'ownInspected' | 'access' | 'activeMissionCeiling'
+  'issuanceContext' | 'reachedMission' | 'access' | 'activeMissionCeiling'
 >;
 
-/** `MissionEdits.judgeLabelGrant`: the creator's edit a validator's yes would make. */
+/** `MissionEdits.judgeLabelGrant`: the edit a validator's yes would make, as their own. */
 export type LabelGrantJudgement =
   | {
       readonly ok: true;
@@ -126,11 +125,11 @@ export class MissionEdits {
   }
 
   /**
-   * What the creator's edit form starts from: the mission as a snapshot and as a
-   * draft, and its revision. `null` ("not found") for anyone but the creator.
+   * What the edit form starts from: the mission as a snapshot and as a draft, and its
+   * revision. `null` ("not found") for anyone who does not reach it.
    */
   async editView(user: Subject, missionId: string): Promise<MissionEditView | null> {
-    const inspected = await this.host.ownInspected(user, missionId);
+    const inspected = await this.host.access(user, missionId);
     if (!inspected) return null;
     const { mission, lost } = inspected;
     const snapshot = await this.snapshotOf(mission);
@@ -140,17 +139,13 @@ export class MissionEdits {
       draft: draftOfSnapshot(snapshot),
       revision: revisionOfRecord(mission),
       blocked: editBlockedBy(mission),
-      lost: lost.map((part) => ({
-        account_id: part.accountId,
-        cause: part.cause,
-        final: isFinalLoss(part.cause),
-      })),
+      lost: lost.map((part) => ({ account_id: part.accountId, cause: part.cause })),
     };
   }
 
   /** The judgement of an edit against the mission as it stands. */
   private async judged(user: Subject, missionId: string, raw: unknown) {
-    const mission = await this.host.ownMission(user, missionId);
+    const mission = await this.host.reachedMission(user, missionId);
     if (!mission) return { ok: false as const, reason: 'not-found' as const };
     const blocked = editBlockedBy(mission);
     if (blocked) return { ok: false as const, reason: 'inactive' as const, state: blocked };
@@ -172,21 +167,20 @@ export class MissionEdits {
   }
 
   /**
-   * A validator's yes to a request for one more label (spec §3.3 bis), judged as the
-   * creator's own edit would be: the mission as it stands plus that label (and its account,
-   * should the mission not hold it), through `judgeEdit` under the creator's authority now.
-   * No check of its own: what the creator could not add, a yes does not add. Writes nothing;
-   * the request's decision writes `accounts` while `unchanged` holds.
+   * A validator's yes to a request for one more label (spec §3.3 bis), judged as that
+   * validator's own edit would be: the mission as it stands plus that label (and its account,
+   * should the mission not hold it), through `judgeEdit` under the DECIDER's authority now.
+   * A user adds only labels of accounts they are a user of (spec §2.2): what the decider
+   * could not add, a yes does not add. The creator plays no part. Writes nothing; the
+   * request's decision writes `accounts` while `unchanged` holds.
    */
   async judgeLabelGrant(
+    decider: Subject,
     missionId: string,
     accountId: string,
     labelId: string,
   ): Promise<LabelGrantJudgement> {
-    const stored = await this.deps.store.missions.getById(missionId);
-    if (!stored) return { ok: false, code: 'edit-refused', message: 'The mission is gone.' };
-    const creator = { id: stored.creatorUserId };
-    const mission = await this.host.ownMission(creator, missionId);
+    const mission = await this.deps.store.missions.getById(missionId);
     if (!mission) return { ok: false, code: 'edit-refused', message: 'The mission is gone.' };
     if (editBlockedBy(mission)) {
       return { ok: false, code: 'edit-refused', message: 'The mission cannot be edited any more.' };
@@ -199,7 +193,7 @@ export class MissionEdits {
     }
     const snapshot = await this.snapshotOf(mission);
     const draft = draftOfSnapshot(snapshot);
-    const context = await this.host.issuanceContext(creator);
+    const context = await this.host.issuanceContext(decider);
     // The labels the account offers now: a pick it no longer offers ("account" on an account
     // of one resource, picked before) goes with the yes rather than refusing it.
     const offered = new Set(
@@ -247,24 +241,21 @@ export class MissionEdits {
   }
 
   /**
-   * The creator edits the mission after issuance — its name, end, accounts and the labels
-   * picked on each (ADR mission-editable-after-issuance): `{ draft, revision }`, the edited
-   * draft and the revision of the mission it was made from. Creator only — anyone
-   * else is "not found". Through the `vaubaan` plugin (`options.issuedBy`) the
-   * calling mission acts for its creator: the version it leaves names that mission
-   * as its author and the audit entry carries `via_mission_id` (ADR
-   * platform-management-is-a-plugin-on-the-execution-door, amendment 2026-11-16).
-   * Revoked and orphaned missions are not edited; an expired one is.
+   * A user who reaches the mission edits it after issuance — its name, end, accounts and
+   * the labels picked on each (ADR mission-editable-after-issuance): `{ draft, revision }`,
+   * the edited draft and the revision of the mission it was made from. Anyone who does not
+   * reach it gets "not found". Through the `vaubaan` plugin (`options.issuedBy`) the calling
+   * mission acts for the person behind it: the version it leaves names that mission as its
+   * author and the audit entry carries `via_mission_id` (ADR
+   * platform-management-is-a-plugin-on-the-execution-door, amendment 2026-11-16). A revoked
+   * mission is not edited; an expired one is.
    *
-   * Judged by issuance's own check on what moves (`judgeEdit`): the creation's preview
-   * under the creator's authority now, its issues kept when they are about something
-   * the edit moves. Applied at once, in one store transaction (`MissionsRepo.edit`),
-   * to the same token, session and counters; claims about a label no longer picked are closed.
-   * One `mission-changed` audit entry; an edit that moves nothing writes nothing.
-   *
-   * Between the authority check and the write, the creator's authority may go: the
-   * mission then reads `orphaned` and serves nothing, as an issuance racing the same
-   * revocation would.
+   * Judged by issuance's own check on what moves (`judgeEdit`): the creation's preview under
+   * the EDITOR's authority now (a user adds only labels of accounts they are a user of,
+   * spec §2.2), its issues kept when they are about something the edit moves. Applied at
+   * once, in one store transaction (`MissionsRepo.edit`), to the same token, session and
+   * counters; claims about a label no longer picked are closed. One `mission-changed` audit
+   * entry; an edit that moves nothing writes nothing.
    */
   async edit(
     user: Subject,
@@ -377,10 +368,9 @@ export class MissionEdits {
   // ───────────────────────────────────────────────────────────────────────────
 
   /**
-   * The versions of the mission's configuration, newest first, worded: to its creator
-   * and its current members (`access`); `null` ("not found") to anyone else.
-   * `restorable` says whether this reader may restore a past version now — the rule of
-   * an edit: the creator, on a mission neither revoked nor orphaned.
+   * The versions of the mission's configuration, newest first, worded: to a user who
+   * reaches it (`access`); `null` ("not found") to anyone else. `restorable` says whether
+   * a past version may be restored now — the rule of an edit: a mission not revoked.
    */
   async history(user: Subject, missionId: string): Promise<MissionHistoryView | null> {
     const access = await this.host.access(user, missionId);
@@ -388,7 +378,7 @@ export class MissionEdits {
     const records = await this.deps.store.missionVersions.list(missionId);
     const words = await this.historyWords(records);
     return historyViewOf(records, words, {
-      restorable: access.role === 'creator' && editBlockedBy(access.mission) === null,
+      restorable: editBlockedBy(access.mission) === null,
     });
   }
 
@@ -403,7 +393,7 @@ export class MissionEdits {
    * (`version: null`).
    */
   async restore(user: Subject, missionId: string, number: number): Promise<RestoreResult> {
-    const mission = await this.host.ownMission(user, missionId);
+    const mission = await this.host.reachedMission(user, missionId);
     if (!mission) return { ok: false, reason: 'not-found' };
     const blocked = editBlockedBy(mission);
     if (blocked) return { ok: false, reason: 'inactive', state: blocked };

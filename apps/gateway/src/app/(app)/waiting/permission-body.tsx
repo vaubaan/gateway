@@ -36,7 +36,6 @@ import styles from './waiting.styles';
 
 export function PermissionBody({
   view,
-  viewerId,
   decided,
   problem,
 }: {
@@ -53,7 +52,7 @@ export function PermissionBody({
         testId="request-statement"
         verb={
           <>
-            <Asking asker={view.asker} viewerId={viewerId} /> on{' '}
+            <Asking asker={view.asker} /> on{' '}
             <b>
               <Link href={missionPath(mission.id)}>{mission.name}</Link>
             </b>{' '}

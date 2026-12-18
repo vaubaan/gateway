@@ -1,6 +1,7 @@
 import { withImmediateTransaction } from '../../db.ts';
 import { NotFoundError } from '../../errors.ts';
 import type { MissionIssuerRecord } from '../../types.ts';
+import { missionsReachedBy } from '../../reach.ts';
 import { nowIso, type RepoContext } from '../context.ts';
 import { missionScopePiece } from '../audit-sql.ts';
 import type { MissionCore } from './core.ts';
@@ -18,7 +19,8 @@ export function createMissionLifecycle(
   | 'getById'
   | 'countActive'
   | 'listForCreator'
-  | 'listForMember'
+  | 'listReachedBy'
+  | 'listPartlyReachedBy'
   | 'listForAccount'
   | 'listInScope'
   | 'setStatus'
@@ -32,12 +34,17 @@ export function createMissionLifecycle(
   const byCreator = db.prepare<[string], MissionRow>(
     `SELECT ${COLUMNS} FROM missions WHERE creator_user_id = ? ORDER BY created_at`,
   );
-  const byMember = db.prepare<[string], MissionRow>(
-    `SELECT m.id, m.name, m.creator_user_id, m.status, m.period_anchor, m.period_seconds,
-       m.expires_at, m.issued_by_mission_id, m.issued_via_client_name, m.created_at,
-       m.updated_at, m.closed_at
-     FROM missions m JOIN mission_members mm ON mm.mission_id = m.id
-     WHERE mm.user_id = ? AND mm.removed_at IS NULL ORDER BY m.created_at`,
+  const reached = missionsReachedBy('');
+  const byReacher = db.prepare<[string, string, string], MissionRow>(
+    `SELECT ${COLUMNS} FROM missions WHERE id IN (${reached.sql}) ORDER BY created_at`,
+  );
+  // A user of at least one of its accounts, who does not reach it.
+  const byPartReacher = db.prepare<[string, string, string, string], MissionRow>(
+    `SELECT ${COLUMNS} FROM missions
+     WHERE id IN (SELECT ma.mission_id FROM mission_accounts ma
+                  JOIN account_users au ON au.account_id = ma.account_id WHERE au.user_id = ?)
+       AND id NOT IN (${reached.sql})
+     ORDER BY created_at`,
   );
   const byAccount = db.prepare<[string], MissionRow>(
     `SELECT m.id, m.name, m.creator_user_id, m.status, m.period_anchor, m.period_seconds,
@@ -133,8 +140,11 @@ export function createMissionLifecycle(
     async listForCreator(userId) {
       return byCreator.all(userId).map(toRecord);
     },
-    async listForMember(userId) {
-      return byMember.all(userId).map(toRecord);
+    async listReachedBy(userId) {
+      return byReacher.all(userId, userId, userId).map(toRecord);
+    },
+    async listPartlyReachedBy(userId) {
+      return byPartReacher.all(userId, userId, userId, userId).map(toRecord);
     },
     async listForAccount(accountId) {
       return byAccount.all(accountId).map(toRecord);

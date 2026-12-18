@@ -1,4 +1,5 @@
 import { withImmediateTransaction } from '../../db.ts';
+import { missionsReachedBy } from '../../reach.ts';
 import type { Iso, NewEvent } from '../../types.ts';
 import { nowIso, type RepoContext } from '../context.ts';
 import { requestRiskIdsOf, storedLinesOf } from '../requests.ts';
@@ -9,6 +10,11 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
   const { db } = ctx;
   const { setExpiry, touch, missionLogs, versions, byPerson, requireMission, writeAccounts } = core;
   const renameStmt = db.prepare<[string, string]>('UPDATE missions SET name = ? WHERE id = ?');
+  const reached = missionsReachedBy('');
+  // Whether the actor reaches the mission, read inside the edit's transaction.
+  const reachesStmt = db.prepare<[string, string, string, string], { found: number }>(
+    `SELECT 1 AS found WHERE ? IN (${reached.sql})`,
+  );
   // Every expression of an UPDATE reads the row as it was: `closed_at` sees the old status.
   const reviveStmt = db.prepare<[string | null, string]>(
     `UPDATE missions SET expires_at = ?,
@@ -67,8 +73,9 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
       const now = nowIso(ctx);
       return withImmediateTransaction(db, () => {
         const before = requireMission(id);
+        const actor = input.actorUserId;
         if (
-          before.creatorUserId !== input.actorUserId ||
+          !reachesStmt.get(id, actor, actor, actor) ||
           before.status === 'revoked' ||
           !input.unchanged(before)
         ) {

@@ -115,7 +115,7 @@ export type RestoreResult =
       readonly dropped: readonly string[];
     }
   | { readonly ok: false; readonly reason: 'not-found' }
-  | { readonly ok: false; readonly reason: 'inactive'; readonly state: 'revoked' | 'orphaned' }
+  | { readonly ok: false; readonly reason: 'inactive'; readonly state: 'revoked' }
   | { readonly ok: false; readonly reason: 'invalid-edit'; readonly problems: readonly string[] }
   /** The mission changed while the restore was written: nothing was written. */
   | { readonly ok: false; readonly reason: 'conflict' }

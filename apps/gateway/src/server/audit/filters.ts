@@ -45,9 +45,9 @@ export interface AuditFilters {
   /** The calls that carried no agent label (`unlabelled=1`). Never with `agentLabel`. */
   readonly unlabelled: boolean;
   /**
-   * The holder of the token a call presented, as typed: a member's email, the
-   * name of a named token, or the exact form `member:<user id>` /
-   * `named:<name>` the mission log page links with. Authenticated, unlike the label.
+   * The holder of the token a call presented, as typed: the token's name (on an entry
+   * stored before migration 0071, a former member's email, or the exact form
+   * `member:<user id>` / `named:<name>`). Authenticated, unlike the label.
    */
   readonly tokenHolder: string | null;
   readonly kind: AuditKind | null;

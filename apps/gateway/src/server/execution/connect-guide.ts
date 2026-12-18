@@ -125,17 +125,6 @@ export function createConnectGuideTool(deps: {
           true,
         );
       }
-      const holder = ctx.token.holder;
-      if (holder.kind === 'member' && holder.user_id !== ctx.mission.creator_id) {
-        return result(
-          {
-            error: 'teammate-key-not-allowed',
-            message:
-              'This key belongs to a teammate of the mission, not to its creator: it cannot connect an account in their name.',
-          },
-          true,
-        );
-      }
       if (!holdsVaubaanAccount(ctx)) {
         return result(
           {

@@ -36,12 +36,10 @@ describe('askedBy', () => {
     const asked = askedBy(
       [
         refusedCall('2026-10-13T10:05:00.000Z', {
-          token_kind: 'named',
           holder: 'nightly',
           agent_label: 'replay',
         }),
         refusedCall('2026-10-13T10:00:00.000Z', {
-          token_kind: 'member',
           holder: 'user-carol',
           agent_label: 'codex',
         }),
@@ -49,7 +47,6 @@ describe('askedBy', () => {
       REQUEST,
     );
     expect(asked).toEqual({
-      token_kind: 'member',
       holder: 'user-carol',
       agent_label: 'codex',
       tool: 'github__get_file_contents',
@@ -74,7 +71,6 @@ describe('askedBy', () => {
     expect(
       askedBy([refusedCall('2026-10-13T09:00:00.000Z', { agent_label: 'old' })], REQUEST),
     ).toEqual({
-      token_kind: null,
       holder: null,
       agent_label: 'old',
       tool: 'github__get_file_contents',

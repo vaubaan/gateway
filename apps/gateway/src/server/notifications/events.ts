@@ -45,14 +45,9 @@ export interface NotificationEvents {
   /** An account turned `expired`: its credential was rejected and could not be refreshed. */
   accountNeedsReconnecting(accountId: string): void;
   /**
-   * A mission became orphaned through the act of `actorId` (its derived verdict changed); its
-   * creator is told when it was somebody else's act.
-   */
-  missionOrphaned(missionId: string, actorId: string): void;
-  /**
-   * An account of a mission stopped serving it through the act of `actorId` (disconnected,
-   * an access withdrawn) while the mission keeps running on its others; its creator is told
-   * when it was somebody else's act.
+   * An account of a mission stopped serving it through the act of `actorId` (disconnected)
+   * while the mission keeps running on its others; its creator is told when it was somebody
+   * else's act.
    */
   missionAccountLost(missionId: string, actorId: string): void;
   /** A mission was revoked by `actorId`; its creator is told when it was somebody else. */
@@ -73,7 +68,6 @@ export const NO_NOTIFICATIONS: NotificationEvents = {
   requestAnswered: ignore,
   placementAsked: ignore,
   accountNeedsReconnecting: ignore,
-  missionOrphaned: ignore,
   missionAccountLost: ignore,
   missionRevoked: ignore,
   backupFailed: ignore,

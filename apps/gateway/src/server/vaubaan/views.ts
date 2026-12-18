@@ -8,17 +8,14 @@
  * which its users set; the catalog says what each right means. Nothing here is a right an
  * agent may write.
  *
- * A mission's state is the mission service's: `orphaned` is derived there from the creator's
- * current authority at every read (spec §2.3), with the reason in `MissionOverview.orphan`.
- * Nothing here reads a stored status, and no mission rule is restated: whether an orphaned
- * mission can serve again is `explainOrphan`, the function the interface uses.
+ * A mission's state and the accounts it lost are the mission service's (spec §2.3), read at
+ * every call: no mission rule is restated here.
  */
 import { policyLineKey, type Budget, type Gate, type RiskId } from '@vaubaan/shared';
 
 import {
   TRUST_LEVEL_BUDGET_FACTOR,
   TRUST_LEVEL_GATES,
-  explainOrphan,
   macroActionOfRisk,
   TRUST_LEVELS,
   type IssuanceAccount,
@@ -254,36 +251,9 @@ export function catalogView(catalog: ServiceCatalog, account: IssuanceAccount | 
 
 export type MissionStateName = MissionOverview['state']['kind'];
 
-/** Why a mission is orphaned right now, and whether the authority can come back. */
-export interface OrphanView {
-  /** `creator-removed`, `account-missing`, `account-revoked` or `authority-lost`. */
-  readonly cause: NonNullable<MissionOverview['orphan']>['cause'];
-  /** The account the cause was met on; `null` when the user themselves is gone. */
-  readonly account_id: string | null;
-  /** The accepted risks the user's current authority no longer covers. */
-  readonly uncovered: readonly RiskId[];
-  /**
-   * True when the mission serves calls again as soon as the authority returns
-   * (the share is made again, the user is back in a user group), with its
-   * mission log and counters intact. A revoked or deleted account never comes back.
-   */
-  readonly can_come_back: boolean;
-}
-
-function orphanView(orphan: NonNullable<MissionOverview['orphan']>): OrphanView {
-  return {
-    cause: orphan.cause,
-    account_id: orphan.account_id,
-    uncovered: orphan.uncovered,
-    // The mission module's answer (`explainOrphan`), not a second list of causes.
-    can_come_back: explainOrphan(orphan, []).reversible,
-  };
-}
-
 export interface LostAccountView {
   readonly account_id: string;
   readonly cause: MissionOverview['lost'][number]['cause'];
-  readonly final: boolean;
 }
 
 /** One right of a label the mission picks, with what is left of it. */
@@ -318,23 +288,13 @@ export interface MissionViewer {
 export interface MissionView {
   readonly mission_id: string;
   readonly name: string;
-  /**
-   * What the user is to this mission: `creator` — they issued it, they alone change it —
-   * or `member` — its creator shared it with them: they read it and use it as it is, with
-   * their own token.
-   */
-  readonly role: 'creator' | 'member';
-  /** Email of the mission's creator; `null` when unknown. The user's own for `creator`. */
+  /** Email of the person who created it (information, never a right); `null` when unknown. */
   readonly creator_email: string | null;
   readonly state: MissionStateName;
-  /** Set while the mission is orphaned: every call is refused until the authority returns. */
-  readonly orphan: OrphanView | null;
   /**
-   * The accounts that no longer serve this mission, while it may serve through its
-   * others: `cause` `account-revoked` (removed by a user) or `account-missing`
-   * never come back (`final: true`); `access-withdrawn` (the user's access to it was
-   * withdrawn) serves again if the access returns. Calls through them are refused
-   * `account-revoked`. Empty when every account serves.
+   * The accounts that no longer serve this mission, for good, while it serves through its
+   * others: `cause` `account-revoked` (disconnected by a user) or `account-missing`. Calls
+   * through them are refused `account-revoked`. Empty when every account serves.
    */
   readonly lost_accounts: readonly LostAccountView[];
   readonly created_at: string;
@@ -342,8 +302,8 @@ export interface MissionView {
   /** `null` when the user issued it themselves in the interface. */
   readonly issued_via: IssuedViaView | null;
   /**
-   * Masked prefix of the user's own active token of this mission; `null` when they have
-   * none (a member who has not generated theirs). The secret is never shown again.
+   * Masked prefix of the mission's oldest working token; `null` when none works. The secret
+   * is never shown again.
    */
   readonly token_prefix: string | null;
   /** Each account with the labels the mission picks there, by id. */
@@ -367,14 +327,11 @@ export function missionView(
   return {
     mission_id: mission.id,
     name: mission.name,
-    role: overview.role,
     creator_email: overview.creator.email,
     state: state.kind,
-    orphan: overview.orphan ? orphanView(overview.orphan) : null,
     lost_accounts: overview.lost.map((part) => ({
       account_id: part.account_id,
       cause: part.cause,
-      final: part.final,
     })),
     created_at: mission.createdAt,
     expires_at: mission.expiresAt,

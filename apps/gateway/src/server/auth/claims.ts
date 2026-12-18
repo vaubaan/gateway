@@ -19,7 +19,7 @@
  * claims), or `hasgroups: true` in the implicit flow. Reading that as "no
  * groups" would silently strip the user of every group they hold — ownership
  * of the accounts their groups own, the shares made to them, the admin rule
- * — and orphan their missions. The instance does not follow the pointer (it
+ * — and the missions they reach. The instance does not follow the pointer (it
  * would need a Graph API permission of its own), so the sign-in is refused
  * with a message for the operator; nothing is written.
  */

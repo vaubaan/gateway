@@ -41,16 +41,15 @@ export class InvariantError extends StoreError {
 
 export const TOKEN_NOT_ISSUABLE_REASONS = [
   'mission-not-active',
-  'holder-not-a-member',
   'name-taken',
-  /** The named token a replacement names is not a working token of this mission. */
+  /** The token a replacement names is not a working token of this mission. */
   'token-not-replaceable',
 ] as const;
 export type TokenNotIssuableReason = (typeof TOKEN_NOT_ISSUABLE_REASONS)[number];
 
 /**
- * A mission token was about to be inserted for a mission that no longer serves, for a
- * holder who is no longer on it, or under a name a working token already carries. Its
+ * A mission token was about to be inserted for a mission that no longer serves, or under a
+ * name a working token already carries, or to replace a token no longer working. Its
  * own class, apart from `InvariantError` (which a corrupt row raises too): the services
  * answer each reason in its own words.
  */

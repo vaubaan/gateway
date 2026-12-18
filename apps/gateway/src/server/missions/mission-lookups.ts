@@ -1,6 +1,6 @@
 /**
  * The reads every act on a mission shares: the issuance context and the catalogs, who
- * owns or may read a mission, its state at this instant, the accounts, labels and resources
+ * reaches a mission, its state at this instant, the accounts, labels and resources
  * it reaches, and its bootstrap kit. The mission service and its use-case modules
  * (`mission-issuance.ts`, `mission-tokens.ts`, `mission-closing.ts`, `mission-reads.ts`,
  * `mission-edits.ts`) read them here; this module imports none of them.
@@ -9,7 +9,7 @@ import { readsLabelsOnPath, topRefOf } from '@vaubaan/plugin-sdk';
 import { hasQualifiedEntries } from '@vaubaan/policy-engine';
 import type { MacroAction, RiskCatalog } from '@vaubaan/shared';
 
-import type { Subject, InspectedMission, LostPart } from '../authority';
+import type { Subject, LostPart } from '../authority';
 import {
   budgetMissionOf,
   isStale,
@@ -21,14 +21,9 @@ import {
 import { isSelfResource } from '../config';
 import { accountSummaryOf, lastDiscoveryAt } from '../accounts/mapping';
 import { resourcesByLabel } from '../accounts/label-placement';
-import { membershipOf, type Membership } from '../store/membership';
+import { reaches } from '../store/reach';
 import type { SortingLabelRecord } from '../store/repositories/account-sorting';
-import type {
-  AccountRecord,
-  AccountResourceRecord,
-  MissionRecord,
-  UserRecord,
-} from '../store/types';
+import type { AccountRecord, AccountResourceRecord, MissionRecord } from '../store/types';
 import {
   buildBootstrapKit,
   type BootstrapKit,
@@ -272,7 +267,7 @@ export class MissionLookups {
   async stateAfterRefusal(missionId: string): Promise<Exclude<MissionState['kind'], 'active'>> {
     const mission = await this.deps.store.missions.getById(missionId);
     if (!mission) return 'revoked';
-    const state = await this.stateOf((await this.deps.grounds.inspect(mission)).mission);
+    const state = await this.stateOf(mission);
     return state.kind === 'active' ? 'revoked' : state.kind;
   }
 
@@ -282,51 +277,33 @@ export class MissionLookups {
   }
 
   // ───────────────────────────────────────────────────────────────────────────
-  // Who may read or change a mission
+  // Who reaches a mission
   // ───────────────────────────────────────────────────────────────────────────
 
   /**
-   * Who may READ a mission, and as what: its creator, or a current member who
-   * is an active user. One answer (`null`) for "does not exist", "not yours"
-   * and "no longer shared with you". Every mutation of the mission itself goes
-   * through `ownMission` instead, which knows the creator only.
+   * A mission as a user who reaches it reads it (`reaches`: an active user of every account
+   * it holds): they see it, edit it, make and revoke its tokens, revoke it. One answer
+   * (`null`) for "does not exist" and "not reached". The creator is no right.
    */
   async access(user: Subject, missionId: string): Promise<MissionAccess | null> {
     const mission = await this.deps.store.missions.getById(missionId);
-    if (!mission) return null;
-    const membership = await this.membershipOf(mission, user.id);
-    if (membership !== 'creator' && membership !== 'member') return null;
-    return { ...(await this.deps.grounds.inspect(mission)), role: membership };
-  }
-
-  /**
-   * What `userId` is to the mission right now (`membershipOf`, the store's one
-   * statement of the rule). The creator costs no read; anyone else costs their
-   * user row (unless the caller already holds it) and their member row.
-   */
-  async membershipOf(
-    mission: MissionRecord,
-    userId: string,
-    known?: UserRecord | null,
-  ): Promise<Membership> {
-    if (mission.creatorUserId === userId) return membershipOf(mission, userId, null, null);
-    const user = known === undefined ? await this.deps.store.users.getById(userId) : known;
-    const row = await this.deps.store.missions.getMember(mission.id, userId);
-    return membershipOf(mission, userId, user, row);
-  }
-
-  /**
-   * One answer for "does not exist" and "not yours". The mission is returned as
-   * it stands now: `orphaned` when the creator's authority is missing.
-   */
-  async ownMission(user: Subject, missionId: string): Promise<MissionRecord | null> {
-    return (await this.ownInspected(user, missionId))?.mission ?? null;
-  }
-
-  async ownInspected(user: Subject, missionId: string): Promise<InspectedMission | null> {
-    const mission = await this.deps.store.missions.getById(missionId);
-    if (!mission || mission.creatorUserId !== user.id) return null;
+    if (!mission || !(await this.reaches(user, mission))) return null;
     return this.deps.grounds.inspect(mission);
+  }
+
+  /** Whether `user` reaches `mission` right now: their row and their accounts, read now. */
+  async reaches(user: Subject, mission: MissionRecord): Promise<boolean> {
+    const record = await this.deps.store.users.getById(user.id);
+    if (record?.status !== 'active') return false;
+    const accountIds = new Set(await this.deps.store.accountUsers.accountIdsOf(user.id));
+    return reaches(mission, record, accountIds);
+  }
+
+  /**
+   * One answer for "does not exist" and "not reached".
+   */
+  async reachedMission(user: Subject, missionId: string): Promise<MissionRecord | null> {
+    return (await this.access(user, missionId))?.mission ?? null;
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -413,8 +390,8 @@ export class MissionLookups {
 
   /**
    * The bootstrap kit of the mission around one token: its secret (shown once, to the
-   * holder who just generated it) or its masked prefix. The same kit for every holder but
-   * for that token: same labels, same rights, same counters (spec §0 "Mission member").
+   * person who just made it) or its masked prefix. The same kit for every token but for
+   * that token: same labels, same rights, same counters (spec §0 "Mission token").
    */
   async kitOf(
     mission: MissionRecord,

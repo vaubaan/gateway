@@ -8,7 +8,7 @@
  * `EXPIRING_SOON_DAYS`, each with where it is fixed.
  *
  * Who reads what is the service's (`ActivityOverviewService`): the missions
- * the reader created or is a member of, all for an administrator. Every number
+ * the reader reaches, all for an administrator. Every number
  * links to the Record filtered on it (`overview-model.ts`): the Overview is the
  * entry, the Record the detail.
  */
@@ -194,11 +194,10 @@ function MissionBlock({
 }) {
   const { totals } = mission;
   const missionPath = `${ROUTES.missions}/${encodeURIComponent(mission.id)}`;
-  const state = mission.status === 'orphaned' ? 'orphaned' : mission.state;
-  const word = MISSION_STATES[state];
-  // Waiting requests are answered by the creator on their page; a teammate reads them in the Record.
+  const word = MISSION_STATES[mission.state];
+  // Waiting requests are answered by a validator on their page; anyone else reads them in the Record.
   const missionRecord = missionRecordHref(mission.id);
-  const waitingHref = mission.created_by_viewer ? ROUTES.waiting : missionRecord;
+  const waitingHref = mission.reached_by_viewer ? ROUTES.waiting : missionRecord;
   const accounts = mission.accounts;
   const usePeriod = periodWord(mission.period_seconds);
   return (
@@ -214,7 +213,7 @@ function MissionBlock({
         {word.tone ? (
           <StatusMark tone={word.tone}>{word.label}</StatusMark>
         ) : (
-          state !== 'active' && <span className={styles.quiet}>{word.label}</span>
+          mission.state !== 'active' && <span className={styles.quiet}>{word.label}</span>
         )}
       </header>
 
@@ -340,13 +339,10 @@ function MissionBlock({
                 const calls = holder.allowed + holder.refused;
                 return (
                   <Row
-                    key={holder.holder ? `${holder.holder.kind}:${holder.holder.key}` : 'none'}
+                    key={holder.holder ? holder.holder.key : 'none'}
                     title={
                       holder.holder ? (
-                        <KeyHolder
-                          name={holder.holder.label}
-                          kind={holder.holder.kind === 'named' ? 'machine' : 'person'}
-                        />
+                        <KeyHolder name={holder.holder.label} kind="machine" />
                       ) : (
                         <span className={styles.quiet}>{OVERVIEW_WORDS.notAttributed}</span>
                       )

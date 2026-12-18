@@ -2,14 +2,12 @@
  * What the mission service takes and returns: its options, results and the views the pages
  * and the API read (`mission-service.ts` re-exports every one). Types only.
  */
-import type { TokenHolder } from '@vaubaan/gateway-core';
 import type { PluginRegistry, ServiceWord } from '@vaubaan/plugin-sdk';
-import type { Iso8601, MissionPolicyEntry, RiskId } from '@vaubaan/shared';
+import type { Iso8601, MissionPolicyEntry } from '@vaubaan/shared';
 import type {
   AuthorityService,
   InspectedMission,
   MissionGrounds,
-  OrphanCause,
   PartLossCause,
 } from '../authority';
 import type { MissionState, MissionLogService } from '../budget';
@@ -42,6 +40,7 @@ export interface MissionServiceDeps {
     | 'accounts'
     | 'missionLogs'
     | 'users'
+    | 'accountUsers'
     | 'auditWriter'
     | 'requests'
     | 'labels'
@@ -50,9 +49,8 @@ export interface MissionServiceDeps {
   readonly registry: PluginRegistry;
   readonly authority: AuthorityService;
   /**
-   * `orphaned` is derived, never stored (spec §2.3): every mission this service
-   * loads is read through `grounds.inspect`, so the pages, the gate edit, the
-   * rotation and the mission log view all see the state of this instant.
+   * The accounts a mission lost, derived and never stored (spec §2.3): the pages and the
+   * edit form read them through `grounds.inspect`, at this instant.
    */
   readonly grounds: Pick<MissionGrounds, 'inspect'>;
   /** `InstanceConfig.publicUrl` — the instance URL of the bootstrap kit. */
@@ -154,21 +152,34 @@ export type RevokeResult =
     }
   | { readonly ok: false; readonly reason: 'not-found' };
 
-/** An orphaned mission as a user of one of its accounts reads it. */
-export interface OrphanedOnAccount {
-  readonly id: string;
-  readonly name: string;
-  /** Who issued it: the only other person who can close it. */
-  readonly creator_label: string;
-  readonly cause: OrphanCause;
-}
-
 /**
  * A mission as a user of one of its accounts reads it on the page of that
  * account ("Missions using this account"). A user already reads the audit
  * entries of their account, mission names included (spec §8); this is the same
  * disclosure as a list. Nothing of another account of the mission is in it.
  */
+/** An account a user misses to reach a mission: they are no user of it. */
+export interface MissedAccount {
+  readonly id: string;
+  readonly display_name: string;
+  readonly service_label: string;
+}
+
+/**
+ * A mission the user does not reach although they are a user of at least one of its accounts
+ * (spec §4.2 "Missions"): what the Missions page shows greyed, with the accounts they miss.
+ * Nothing in it is editable and nothing of what it may do is told: its name, its state and
+ * the accounts missing, only.
+ */
+export interface UnreachedMission {
+  readonly id: string;
+  readonly name: string;
+  readonly state: MissionState['kind'];
+  /** The accounts of the mission the user is no user of, in the mission's order. */
+  readonly missed: readonly MissedAccount[];
+  readonly created_at: Iso8601;
+}
+
 export interface MissionOnAccount {
   readonly id: string;
   readonly name: string;
@@ -179,21 +190,19 @@ export interface MissionOnAccount {
   /** Rights whose quota is spent for their current period; `0` unless `active`. */
   readonly exhausted: number;
   readonly expires_at: Iso8601 | null;
-  /** Why it reads `orphaned`; `null` otherwise. */
-  readonly orphan_cause: OrphanCause | null;
   /**
-   * Set when THIS account no longer serves the mission (revoked, or the creator's
-   * access withdrawn) while the mission may still serve through its others.
+   * Set when THIS account no longer serves the mission (revoked) while the mission may
+   * still serve through its others.
    */
   readonly part_lost: PartLossCause | null;
   /** The labels it picks on THIS account, as a person reads them. */
   readonly labels: readonly string[];
-  /** Whether the reader may open the mission's own page: its creator, a current member. */
+  /** Whether the reader may open the mission's own page: they reach it (spec §2.2). */
   readonly readable: boolean;
   readonly created_at: Iso8601;
 }
 
-/** What the creator's edit form starts from (`MissionService.editView`). */
+/** What the edit form starts from (`MissionService.editView`). */
 export interface MissionEditView {
   readonly mission: MissionRecord;
   /** The mission as it stands, everything an edit may move. */
@@ -203,10 +212,10 @@ export interface MissionEditView {
   /** What the edit must carry back (`MissionService.edit`'s `revision`). */
   readonly revision: string;
   /** Why the mission cannot be edited now; `null` when it can. */
-  readonly blocked: 'revoked' | 'orphaned' | null;
+  readonly blocked: 'revoked' | null;
   /**
    * The accounts of the mission that no longer serve it: the form shows each as a red
-   * card the creator may remove ("Remove from mission"); nothing else removes it.
+   * card a user who reaches it may remove ("Remove from mission"); nothing else removes it.
    */
   readonly lost: readonly MissionLostAccount[];
 }
@@ -224,7 +233,7 @@ export type EditPreviewResult =
     }
   | { readonly ok: false; readonly reason: 'not-found' }
   | { readonly ok: false; readonly reason: 'invalid-edit'; readonly problems: readonly string[] }
-  | { readonly ok: false; readonly reason: 'inactive'; readonly state: 'revoked' | 'orphaned' };
+  | { readonly ok: false; readonly reason: 'inactive'; readonly state: 'revoked' };
 
 export type EditResult =
   | {
@@ -236,7 +245,7 @@ export type EditResult =
     }
   | { readonly ok: false; readonly reason: 'not-found' }
   | { readonly ok: false; readonly reason: 'invalid-edit'; readonly problems: readonly string[] }
-  | { readonly ok: false; readonly reason: 'inactive'; readonly state: 'revoked' | 'orphaned' }
+  | { readonly ok: false; readonly reason: 'inactive'; readonly state: 'revoked' }
   /** The mission changed since the editor read it: nothing was written. */
   | { readonly ok: false; readonly reason: 'conflict' }
   /** What issuance would refuse, about what the edit moves. */
@@ -251,23 +260,20 @@ export type EditResult =
 
 /**
  * The public part of a verified token: what the execution door needs — the row,
- * the prefix and who it belongs to — never the hash.
+ * the prefix and its name — never the hash.
  */
 export interface VerifiedToken {
   readonly id: string;
   readonly prefix: string;
-  readonly holder: TokenHolder;
+  readonly name: string;
 }
 
 /**
- * Why a token whose secret matched does not authenticate: `rotated` and
- * `revoked` are the stored status; `holder-removed` and `holder-deactivated`
- * are derived at every verification from the member's row and the user's
- * status, so a member token stops at the very next call (spec §0); `expired`
- * is the token's own `expires_at` reached (`isKeyExpired`).
+ * Why a token whose secret matched does not authenticate: `rotated` and `revoked` are the
+ * stored status; `expired` is the token's own `expires_at` reached (`isKeyExpired`). A token
+ * never stops because the user who made it left (spec §0 "Mission token").
  */
-export type TokenRetirement =
-  'rotated' | 'revoked' | 'holder-removed' | 'holder-deactivated' | 'expired';
+export type TokenRetirement = 'rotated' | 'revoked' | 'expired';
 
 /**
  * A presented Bearer, resolved. `retired` still names the mission: the
@@ -296,51 +302,29 @@ export type TokenVerification =
     }
   | { readonly outcome: 'unknown' };
 
-/** What a user is to a mission they can read (spec §0 "Mission member"). */
-export type MissionRole = 'creator' | 'member';
-
-/** A mission as one user may read it: derived state, and their role on it. */
-export interface MissionAccess extends InspectedMission {
-  readonly role: MissionRole;
-}
+/** A mission as a user who reaches it reads it (`reaches`), with the accounts it lost. */
+export type MissionAccess = InspectedMission;
 
 /**
- * An account of a mission that no longer serves it (ADR
- * orphaned-missions-are-derived-and-lost-per-account, amendment 2026-10-21): the mission
- * keeps serving through its other accounts, and nothing is ever added back in
- * its place.
+ * An account of a mission that no longer serves it, for good (ADR
+ * a-lost-account-is-lost-for-its-part-of-a-mission): the mission keeps serving through its
+ * other accounts, and nothing is ever added back in its place.
  */
 export interface MissionLostAccount {
   readonly account_id: string;
   readonly cause: PartLossCause;
-  /** True when it never comes back (revoked or gone); false while the access may return. */
-  readonly final: boolean;
-}
-
-/** Why a mission reads `orphaned` right now (handbook authority, Invariants). */
-export interface MissionOrphanReason {
-  readonly cause: OrphanCause;
-  /** The account the cause was met on; `null` when the creator is gone. */
-  readonly account_id: string | null;
-  /** The rights the creator no longer covers; empty since a mission carries no right of its own. */
-  readonly uncovered: readonly RiskId[];
 }
 
 export interface MissionOverview {
-  /** `status` is derived: `orphaned` while the creator's authority is missing. */
   readonly mission: MissionRecord;
-  /** What the reader is to this mission: its creator, or a member it is shared with. */
-  readonly role: MissionRole;
-  /** Who created it; `email` is `null` when the user row is gone. */
+  /** Who created it (information, never a right); `email` is `null` when the user row is gone. */
   readonly creator: { readonly id: string; readonly email: string | null };
   readonly state: MissionState;
-  /** Set while the mission is orphaned; `null` as soon as the authority is back. */
-  readonly orphan: MissionOrphanReason | null;
   /** The accounts that no longer serve it, in the mission's order; empty when all serve. */
   readonly lost: readonly MissionLostAccount[];
   /**
-   * The public part of the reader's own active token of this mission; `null`
-   * when they have none (a member who has not generated theirs, a revoked token).
+   * The public part of the mission's oldest working token, which its kit shows masked;
+   * `null` when none works (every token revoked, or the mission stopped).
    */
   readonly token: { readonly prefix: string; readonly created_at: string } | null;
   /** Who prepared it for its creator; `null` for a mission issued in the interface. */

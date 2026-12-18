@@ -655,7 +655,7 @@ export class AccountSortingService {
 
   /**
    * The active missions picking each label: what a change reaches and what "Picked by" names.
-   * A revoked, expired or orphaned mission still holds its picks, but a change reaches none.
+   * A revoked or expired mission still holds its picks, but a change reaches none.
    */
   private missionsByLabel(labelIds: readonly string[]): Map<string, MissionRef[]> {
     const byLabel = new Map<string, MissionRef[]>();

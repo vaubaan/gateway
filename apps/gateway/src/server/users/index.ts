@@ -12,12 +12,10 @@ import type { SignInAccountsService } from '../auth/sign-in-accounts';
 import type { LinkMailer } from '../auth/local-handlers';
 import type { SessionService } from '../auth/session-service';
 import type { SignInProvidersService } from '../auth/sign-in-providers';
-import type { MembershipSettler } from '../authority';
 import type { InstanceConfig } from '../config/types';
 import type { AccountsModule } from '../accounts';
 import type { CeilingCheck } from '../limits';
 import type { Logger } from '../logging';
-import type { MissionTeamService } from '../missions';
 import type { Store } from '../store';
 import { systemClock, type Clock } from '../store/clock';
 import { createUserAdminHandlers, type UserAdminHandlers } from './handlers';
@@ -35,8 +33,6 @@ export interface UsersModuleDeps {
   /** Whether the generated master key still waits for its handover. */
   readonly masterKey: { state(): Promise<{ readonly handoverPending: boolean }> };
   readonly store: Store;
-  readonly membership: Pick<MembershipSettler, 'watch'>;
-  readonly memberTokens: Pick<MissionTeamService, 'revokeTokensOfDeactivated'>;
   readonly accounts: Pick<AccountsModule, 'notices'>;
   readonly authenticator: Authenticator;
   /** The web sessions: "sign out everywhere" clears the cookie of the browser it comes from. */
@@ -63,8 +59,6 @@ export function createUsersModule(deps: UsersModuleDeps): UsersModule {
   const logger = deps.logger.child({ component: 'users' });
   const service = new UserAdminService({
     store: deps.store,
-    membership: deps.membership,
-    memberTokens: deps.memberTokens,
     audit: deps.store.auditWriter,
     clock: deps.clock ?? systemClock,
     logger,

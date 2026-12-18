@@ -6,6 +6,7 @@
 import type { AdminAct } from '@vaubaan/gateway-core';
 import type { RefusalCode } from '@vaubaan/shared';
 
+import { missionsReachedBy } from '../reach.ts';
 import { placeholders } from './context.ts';
 import type { EventScope } from './mission-logs.ts';
 
@@ -31,24 +32,22 @@ export function anyOf(pieces: readonly SqlPiece[]): SqlPiece {
 export const NOTHING: SqlPiece = { sql: '1 = 0', params: [] };
 export const EVERYTHING: SqlPiece = { sql: '1 = 1', params: [] };
 
+/** The missions a user reaches (`missionsReachedBy`), as a piece; `null`: none. */
+export function reachedPiece(userId: string | null): SqlPiece {
+  if (userId === null) return { sql: 'SELECT id FROM missions WHERE 1 = 0', params: [] };
+  const reached = missionsReachedBy(userId);
+  return { sql: reached.sql, params: [...reached.params] };
+}
+
 /**
- * `<column> IN` the missions of a reader's scope (`EventScope`): created by the user,
- * of which they are a current member, or every mission. An empty scope matches nothing.
+ * `<column> IN` the missions of a reader's scope (`EventScope`): the missions the user
+ * reaches now, or every mission. An empty scope matches nothing.
  */
 export function missionScopePiece(column: string, scope: EventScope): SqlPiece {
   const pieces: SqlPiece[] = [];
   if (scope.allMissions) pieces.push(EVERYTHING);
-  if (scope.missionCreatorUserId !== null) {
-    pieces.push({
-      sql: `${column} IN (SELECT id FROM missions WHERE creator_user_id = ?)`,
-      params: [scope.missionCreatorUserId],
-    });
-  }
-  if (scope.missionMemberUserId !== null) {
-    pieces.push({
-      sql: `${column} IN (SELECT mission_id FROM mission_members WHERE user_id = ? AND removed_at IS NULL)`,
-      params: [scope.missionMemberUserId],
-    });
+  if (scope.missionReacherUserId !== null) {
+    pieces.push(inSet(column, reachedPiece(scope.missionReacherUserId)));
   }
   return pieces.length === 0 ? NOTHING : anyOf(pieces);
 }
@@ -69,6 +68,7 @@ export const MISSION_EVENT_ACTS: readonly AdminAct[] = [
   'mission-rotated',
   'mission-token-issued',
   'mission-token-revoked',
+  // History: entries of the members a mission had before migration 0071.
   'mission-member-removed',
   'mission-member-left',
   'mission-revoked',

@@ -82,7 +82,7 @@ describe('checkApprovalDecision', () => {
   });
 
   it('a refusal is always possible', () => {
-    for (const state of ['revoked', 'orphaned', 'expired'] as const) {
+    for (const state of ['revoked', 'expired'] as const) {
       expect(
         checkApprovalDecision(situation({ mission_state: state }), { resolution: 'refuse' }),
       ).toBeNull();
@@ -92,21 +92,12 @@ describe('checkApprovalDecision', () => {
 
   it.each([
     ['revoked', 'mission-closed'],
-    ['orphaned', 'mission-closed'],
     ['expired', 'mission-expired'],
   ] as const)('a %s mission takes no grant (%s)', (state, code) => {
     const s = situation({ mission_state: state });
     expect(checkApprovalDecision(s, { resolution: 'grant' })?.code).toBe(code);
     expect(optionOf(s, 'grant').unavailable?.code).toBe(code);
     expect(optionOf(s, 'refuse').unavailable).toBeNull();
-  });
-
-  it('an orphaned mission: the sentence states until when the request can still be granted', () => {
-    const s = situation({ mission_state: 'orphaned' });
-    const message = checkApprovalDecision(s, { resolution: 'grant' })?.message;
-    expect(message).toContain('until it expires (2026-10-14 09:00 UTC)');
-    expect(message).toContain('next refused call opens a new one');
-    expect(optionOf(s, 'grant').unavailable?.message).toBe(message);
   });
 
   it('a risk that left the labels picked takes no grant', () => {

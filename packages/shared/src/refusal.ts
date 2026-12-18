@@ -28,11 +28,11 @@ export const REFUSAL_CODES = [
   /** The account is `expired`: its owner reconnects it. */
   'account-unavailable',
   /**
-   * The account no longer serves this mission: it was revoked (for good), or the
-   * creator's access to it was withdrawn. The mission still serves its other accounts.
+   * The account no longer serves this mission: it was revoked, for good. The mission still
+   * serves its other accounts.
    */
   'account-revoked',
-  /** The mission is `expired`, `orphaned` or `revoked`. */
+  /** The mission is `expired` or `revoked`. */
   'mission-inactive',
   /** A mission token on the management surface, or a delegated token on the execution surface. */
   'wrong-credential-kind',

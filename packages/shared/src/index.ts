@@ -107,9 +107,7 @@ export {
   GATES,
   isCredentialKind,
   isGate,
-  isMissionTokenKind,
   lineKeyOf,
-  MISSION_TOKEN_KINDS,
   policyLineKey,
 } from './domain.ts';
 export type {
@@ -127,7 +125,6 @@ export type {
   MissionPolicy,
   MissionPolicyEntry,
   MissionStatus,
-  MissionTokenKind,
   Period,
   PolicyLineKey,
   Principal,

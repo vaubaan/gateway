@@ -18,7 +18,7 @@ const WRITE_STAGING = 'acme[staging].thing-write';
 const WRITE_PROD = 'acme[prod].thing-write';
 const OTHER_READ = 'other.read-things';
 
-describe('MissionGrounds — the `orphaned` derivation', () => {
+describe('MissionGrounds — the accounts a mission lost, derived', () => {
   let store: Store;
   let clock: ManualClock;
   let authority: AuthorityModule;
@@ -59,13 +59,8 @@ describe('MissionGrounds — the `orphaned` derivation', () => {
       credential: null,
     });
 
-  /** Adds `u` as a user of the account; what `unshare` takes back. */
-  const share = async (account: AccountRecord, u: UserRecord) => {
-    await store.accountUsers.add(account.id, u.id);
-    return { accountId: account.id, userId: u.id };
-  };
-  const unshare = (granted: { accountId: string; userId: string }) =>
-    store.accountUsers.remove(granted.accountId, granted.userId);
+  /** Adds `u` as a user of the account. */
+  const share = (account: AccountRecord, u: UserRecord) => store.accountUsers.add(account.id, u.id);
 
   const mission = (
     creator: UserRecord,
@@ -94,174 +89,98 @@ describe('MissionGrounds — the `orphaned` derivation', () => {
       (entry): entry is Extract<typeof entry, { kind: 'admin' }> => entry.kind === 'admin',
     );
 
-  const reread = async (m: MissionRecord) => (await store.missions.getById(m.id))!;
-
   describe('check', () => {
-    it('is grounded for the first user, whatever was accepted', async () => {
+    it('loses nothing on accounts that are there, whoever created the mission', async () => {
       const account = await connect(ada);
       const m = await mission(ada, [account], [READ, WRITE_PROD]);
-      expect(await authority.grounds.check(m)).toEqual({ grounded: true, lost: [] });
+      expect(await authority.grounds.check(m)).toEqual([]);
     });
 
-    it('is grounded for a user added later while they stay one, whatever was accepted', async () => {
+    it('never reads who reaches the mission: the creator removed or deactivated loses nothing (A3)', async () => {
       const account = await connect(ada);
       await share(account, bob);
       const m = await mission(bob, [account], [WRITE_STAGING, READ]);
-      expect(await authority.grounds.check(m)).toEqual({ grounded: true, lost: [] });
+      await store.accountUsers.remove(account.id, bob.id);
+      expect(await authority.grounds.check(m)).toEqual([]);
+      await store.users.markRemoved(bob.id);
+      expect(await authority.grounds.check(m)).toEqual([]);
+      await store.accounts.markExpired(account.id);
+      expect(await authority.grounds.check(m)).toEqual([]);
     });
 
-    it('authority-lost: the creator removed from the users of the account', async () => {
-      const account = await connect(ada);
-      const granted = await share(account, bob);
-      const m = await mission(bob, [account], [READ]);
-      expect(await authority.grounds.check(m)).toEqual({ grounded: true, lost: [] });
-      await unshare(granted);
-      expect(await authority.grounds.check(m)).toMatchObject({
-        grounded: false,
-        cause: 'authority-lost',
-        uncovered: [READ],
-      });
-    });
-
-    it('account-revoked: even for a user', async () => {
+    it("account-revoked: the account's part is lost, with the rights it carried", async () => {
       const account = await connect(ada);
       const m = await mission(ada, [account], [READ]);
       await store.accounts.revoke(account.id);
-      expect(await authority.grounds.check(m)).toEqual({
-        grounded: false,
-        cause: 'account-revoked',
-        accountId: account.id,
-        uncovered: [],
-        lost: [{ accountId: account.id, cause: 'account-revoked', uncovered: [READ] }],
-      });
-    });
-
-    it('stays grounded on an expired account, and when another user is deactivated', async () => {
-      const account = await connect(ada);
-      await share(account, bob);
-      const m = await mission(bob, [account], [READ]);
-
-      await store.users.markRemoved(ada.id);
-      expect(await authority.grounds.check(m)).toEqual({ grounded: true, lost: [] });
-
-      await store.accounts.markExpired(account.id);
-      expect(await authority.grounds.check(m)).toEqual({ grounded: true, lost: [] });
+      expect(await authority.grounds.check(m)).toEqual([
+        { accountId: account.id, cause: 'account-revoked', uncovered: [READ] },
+      ]);
     });
 
     it('account-missing: an account of the mission is no longer in the store', async () => {
       const account = await connect(ada);
       const m = await mission(ada, [account], [READ]);
       const grounds = new MissionGrounds({
-        authority: authority.service,
         missions: store.missions,
         accounts: { getById: async () => null },
         audit: store.audit,
         clock,
         logger: silentLogger,
       });
-      expect(await grounds.check(m)).toEqual({
-        grounded: false,
-        cause: 'account-missing',
-        accountId: account.id,
-        uncovered: [],
-        lost: [{ accountId: account.id, cause: 'account-missing', uncovered: [] }],
-      });
-      expect((await grounds.inspect(m)).orphan?.cause).toBe('account-missing');
+      expect(await grounds.check(m)).toEqual([
+        { accountId: account.id, cause: 'account-missing', uncovered: [] },
+      ]);
     });
 
-    it('creator-removed: the creator vanished from the IdP', async () => {
-      const account = await connect(ada);
-      const m = await mission(ada, [account], [READ]);
-      await store.users.markRemoved(ada.id);
-      expect(await authority.grounds.check(m)).toEqual({
-        grounded: false,
-        cause: 'creator-removed',
-        accountId: null,
-        uncovered: [],
-        lost: [],
-      });
-    });
-
-    it('checks each account against its own partition of the accepted risks', async () => {
+    it("takes each account with its own partition of the rights, in the mission's order", async () => {
       const acme = await connect(ada);
       const other = await connect(ada, 'other');
-      await share(acme, bob);
-      await share(other, bob);
-      const m = await mission(bob, [acme, other], [READ, OTHER_READ]);
+      const m = await mission(ada, [acme, other], [READ, OTHER_READ]);
       expect(partitionOf(m, acme.id)).toEqual([READ]);
       expect(partitionOf(m, other.id)).toEqual([OTHER_READ]);
-      expect(await authority.grounds.check(m)).toEqual({ grounded: true, lost: [] });
-
-      // A share of one account never covers the risks of another: its revocation
-      // takes that account's part, and the other part still serves.
-      await unshare({ accountId: other.id, userId: bob.id });
-      expect(await authority.grounds.check(m)).toEqual({
-        grounded: true,
-        lost: [{ accountId: other.id, cause: 'access-withdrawn', uncovered: [OTHER_READ] }],
-      });
+      await store.accounts.revoke(other.id);
+      await store.accounts.revoke(acme.id);
+      expect(await authority.grounds.check(m)).toEqual([
+        { accountId: acme.id, cause: 'account-revoked', uncovered: [READ] },
+        { accountId: other.id, cause: 'account-revoked', uncovered: [OTHER_READ] },
+      ]);
     });
   });
 
-  describe('a lost account takes its part only (amendment 2026-10-21)', () => {
-    it('a revoked account of a multi-account mission is lost; the mission still serves', async () => {
+  describe('inspect — what every reader sees', () => {
+    it('a revoked account takes its part only: the mission stays active and serves the others', async () => {
       const acme = await connect(ada);
       const other = await connect(ada, 'other');
       const m = await mission(ada, [acme, other], [READ, OTHER_READ]);
       await store.accounts.revoke(acme.id);
-
-      expect(await authority.grounds.check(m)).toEqual({
-        grounded: true,
-        lost: [{ accountId: acme.id, cause: 'account-revoked', uncovered: [READ] }],
-      });
       const inspected = await authority.grounds.inspect(m);
-      expect(inspected.mission.status).toBe('active');
-      expect(inspected.orphan).toBeNull();
+      expect(inspected.mission).toBe(m);
       expect(inspected.lost.map((p) => p.accountId)).toEqual([acme.id]);
     });
 
-    it('a mission whose every account is revoked is orphaned, for good', async () => {
+    it('a mission whose every account is revoked stays active: never a whole-mission verdict', async () => {
       const acme = await connect(ada);
       const other = await connect(ada, 'other');
       const m = await mission(ada, [acme, other], [READ, OTHER_READ]);
       await store.accounts.revoke(acme.id);
       await store.accounts.revoke(other.id);
-      expect(await authority.grounds.check(m)).toMatchObject({
-        grounded: false,
-        cause: 'account-revoked',
-        accountId: acme.id,
-      });
+      const inspected = await authority.grounds.inspect(m);
+      expect(inspected.mission.status).toBe('active');
+      expect(inspected.lost).toHaveLength(2);
+      expect((await store.missions.getById(m.id))?.status).toBe('active');
     });
 
-    it('a mission whose last part is a withdrawn access is orphaned, and may come back', async () => {
-      const acme = await connect(ada);
-      const other = await connect(ada, 'other');
-      await share(acme, bob);
-      const granted = await share(other, bob);
-      const m = await mission(bob, [acme, other], [READ, OTHER_READ]);
-      await store.accounts.revoke(acme.id);
-      await unshare(granted);
-      expect(await authority.grounds.check(m)).toMatchObject({
-        grounded: false,
-        cause: 'authority-lost',
-        accountId: other.id,
-        uncovered: [OTHER_READ],
-      });
+    it('never checks a mission the store does not hold as active', async () => {
+      const account = await connect(ada);
+      const m = await mission(ada, [account], [READ]);
+      const revoked = await store.missions.setStatus(m.id, 'revoked');
+      await store.accounts.revoke(account.id);
+      expect(await authority.grounds.inspect(revoked)).toEqual({ mission: revoked, lost: [] });
     });
+  });
 
-    it('a removed creator orphans the whole mission, whatever still serves', async () => {
-      const acme = await connect(ada);
-      const other = await connect(ada, 'other');
-      const m = await mission(ada, [acme, other], [READ, OTHER_READ]);
-      await store.accounts.revoke(acme.id);
-      await store.users.markRemoved(ada.id);
-      expect(await authority.grounds.check(m)).toMatchObject({
-        grounded: false,
-        cause: 'creator-removed',
-        lost: [{ accountId: acme.id, cause: 'account-revoked' }],
-      });
-    });
-
-    it('the revocation is audited as the account the mission lost, naming the user who revoked', async () => {
+  describe('watchAccount — around a revocation', () => {
+    it('audits the account each mission lost, naming the user who revoked, and stores nothing', async () => {
       const acme = await connect(ada);
       const other = await connect(ada, 'other');
       const m = await mission(ada, [acme, other], [READ, OTHER_READ]);
@@ -270,12 +189,7 @@ describe('MissionGrounds — the `orphaned` derivation', () => {
       await store.accounts.revoke(acme.id);
       const shift = await watch.settle(ada.id);
 
-      expect(shift).toEqual({
-        orphaned: [],
-        restored: [],
-        partsLost: [expect.objectContaining({ id: m.id })],
-        partsRestored: [],
-      });
+      expect(shift).toEqual({ partsLost: [expect.objectContaining({ id: m.id })] });
       expect(await adminTrail()).toEqual([
         expect.objectContaining({
           user_id: ada.id,
@@ -289,6 +203,16 @@ describe('MissionGrounds — the `orphaned` derivation', () => {
           },
         }),
       ]);
+      expect((await store.missions.getById(m.id))?.status).toBe('active');
+    });
+
+    it('a single-account mission loses its account the same way: no mission-orphaned is written', async () => {
+      const account = await connect(ada);
+      await mission(ada, [account], [READ]);
+      const watch = await authority.grounds.watchAccount(account.id);
+      await store.accounts.revoke(account.id);
+      await watch.settle(ada.id);
+      expect((await adminTrail()).map((e) => e.act)).toEqual(['mission-account-lost']);
     });
 
     it('tells the notifications of each mission that lost an account, naming the actor, once', async () => {
@@ -302,363 +226,40 @@ describe('MissionGrounds — the `orphaned` derivation', () => {
         logger: silentLogger,
         clock,
         notifications: {
-          missionOrphaned: () => undefined,
           missionAccountLost: (missionId, actorId) => told.push([missionId, actorId]),
         },
       });
       const acme = await connect(ada);
       const other = await connect(ada, 'other');
-      await share(acme, bob);
-      const granted = await share(other, bob);
-      const m = await mission(bob, [acme, other], [READ, OTHER_READ]);
+      const m = await mission(ada, [acme, other], [READ, OTHER_READ]);
 
       const revoking = await notified.grounds.watchAccount(other.id);
-      await unshare(granted);
+      const twice = await notified.grounds.watchAccount(other.id);
+      await store.accounts.revoke(other.id);
       await revoking.settle(ada.id);
       // Settled again by a second watch of the same act: recorded once, told once.
-      const again = await notified.grounds.watchAccount(other.id);
-      await again.settle(ada.id);
+      await twice.settle(bob.id);
 
       expect(told).toEqual([[m.id, ada.id]]);
-    });
-
-    it('a withdrawn access comes back with the user added again; a later revocation is a new loss', async () => {
-      const acme = await connect(ada);
-      const other = await connect(ada, 'other');
-      await share(acme, bob);
-      const granted = await share(other, bob);
-      const m = await mission(bob, [acme, other], [READ, OTHER_READ]);
-
-      const revoking = await authority.grounds.watchAccount(other.id);
-      await unshare(granted);
-      expect((await revoking.settle(ada.id)).partsLost.map((x) => x.id)).toEqual([m.id]);
-
-      const sharing = await authority.grounds.watchAccount(other.id);
-      await share(other, bob);
-      expect((await sharing.settle(ada.id)).partsRestored.map((x) => x.id)).toEqual([m.id]);
-      expect(await authority.grounds.check(m)).toEqual({ grounded: true, lost: [] });
-
-      const disconnecting = await authority.grounds.watchAccount(other.id);
-      await store.accounts.revoke(other.id);
-      expect((await disconnecting.settle(ada.id)).partsLost.map((x) => x.id)).toEqual([m.id]);
-
       expect((await adminTrail()).map((e) => [e.act, e.user_id])).toEqual([
         ['mission-account-lost', ada.id],
-        ['mission-account-restored', ada.id],
-        ['mission-account-lost', ada.id],
       ]);
     });
-  });
 
-  describe('inspect / derive — what every reader sees', () => {
-    it('returns a grounded mission untouched, with no reason', async () => {
+    it('writes nothing when the act took no account, and leaves out a mission revoked during it', async () => {
       const account = await connect(ada);
-      const m = await mission(ada, [account], [READ]);
-      expect(await authority.grounds.inspect(m)).toEqual({ mission: m, orphan: null, lost: [] });
-      expect(await authority.grounds.derive(m)).toBe(m);
-    });
+      const revokedMeanwhile = await mission(ada, [account], [READ]);
+      const untouched = await connect(ada, 'other');
+      await mission(ada, [untouched], [OTHER_READ]);
 
-    it('reads an ungrounded mission orphaned with the reason, and writes nothing: no status, no admin entry', async () => {
-      const account = await connect(ada);
-      const granted = await share(account, bob);
-      const m = await mission(bob, [account], [READ]);
-      await unshare(granted);
+      const quiet = await authority.grounds.watchAccount(untouched.id);
+      expect(await quiet.settle(ada.id)).toEqual({ partsLost: [] });
 
-      const inspected = await authority.grounds.inspect(m);
-      expect(inspected.mission).toEqual({ ...m, status: 'orphaned' });
-      expect(inspected.orphan).toEqual({
-        cause: 'authority-lost',
-        accountId: account.id,
-        uncovered: [READ],
-      });
-      // No human is behind a read: the store still holds `active`, untouched.
-      expect(await reread(m)).toEqual(m);
-      expect(await adminTrail()).toEqual([]);
-    });
-
-    it('is reversible: the same mission reads active again once the authority is back', async () => {
-      const account = await connect(ada);
-      const granted = await share(account, bob);
-      const m = await mission(bob, [account], [READ]);
-      await unshare(granted);
-      expect((await authority.grounds.derive(m)).status).toBe('orphaned');
-
-      await share(account, bob);
-      expect(await authority.grounds.derive(await reread(m))).toEqual(m);
-      expect(await adminTrail()).toEqual([]);
-    });
-
-    it('stays orphaned on a revoked account whatever is shared afterwards', async () => {
-      const account = await connect(ada);
-      await share(account, bob);
-      const m = await mission(bob, [account], [READ]);
+      const watch = await authority.grounds.watchAccount(account.id);
       await store.accounts.revoke(account.id);
-      await share(account, bob);
-      expect((await authority.grounds.inspect(m)).orphan?.cause).toBe('account-revoked');
-    });
-
-    it('never checks a mission the store does not hold as active', async () => {
-      const account = await connect(ada);
-      const m = await mission(ada, [account], [READ]);
-      const revoked = await store.missions.setStatus(m.id, 'revoked');
-      await store.accounts.revoke(account.id);
-      expect(await authority.grounds.inspect(revoked)).toEqual({
-        mission: revoked,
-        orphan: null,
-        lost: [],
-      });
-      const expired = await store.missions.setStatus(m.id, 'expired');
-      expect(await authority.grounds.derive(expired)).toBe(expired);
-    });
-  });
-
-  describe('watches — around the human act that removed or returned an authority', () => {
-    it('watchAccount audits the missions the act orphaned, naming the actor, and stores nothing', async () => {
-      const account = await connect(ada);
-      const elsewhere = await connect(ada);
-      const granted = await share(account, bob);
-      await share(elsewhere, bob);
-      const lost = await mission(bob, [account], [READ]);
-      const adas = await mission(ada, [account], [READ]);
-      await mission(bob, [elsewhere], [READ]);
-
-      const watch = await authority.grounds.watchAccount(account.id);
-      await unshare(granted);
-      const shift = await watch.settle(ada.id);
-
-      expect(shift.orphaned.map((m) => m.id)).toEqual([lost.id]);
-      expect(shift.orphaned[0]?.status).toBe('orphaned');
-      expect(shift.restored).toEqual([]);
-      expect((await reread(lost)).status).toBe('active');
-      expect((await authority.grounds.derive(await reread(adas))).status).toBe('active');
-      expect(await adminTrail()).toEqual([
-        expect.objectContaining({
-          user_id: ada.id,
-          act: 'mission-orphaned',
-          object: { type: 'mission', id: lost.id },
-          before: { status: 'active' },
-          after: {
-            status: 'orphaned',
-            cause: 'authority-lost',
-            account_id: account.id,
-            uncovered: [READ],
-            lost: [{ account_id: account.id, cause: 'access-withdrawn' }],
-          },
-        }),
-      ]);
-    });
-
-    it('watchAccount audits the missions the act restored, with the cause they were orphaned for', async () => {
-      const account = await connect(ada);
-      const granted = await share(account, bob);
-      const m = await mission(bob, [account], [READ]);
-      await unshare(granted);
-
-      const watch = await authority.grounds.watchAccount(account.id);
-      await share(account, bob);
-      const shift = await watch.settle(ada.id);
-
-      expect(shift.orphaned).toEqual([]);
-      expect(shift.restored.map((x) => x.id)).toEqual([m.id]);
-      expect(shift.restored[0]?.status).toBe('active');
-      expect(await adminTrail()).toEqual([
-        expect.objectContaining({
-          user_id: ada.id,
-          act: 'mission-restored',
-          object: { type: 'mission', id: m.id },
-          before: {
-            status: 'orphaned',
-            cause: 'authority-lost',
-            account_id: account.id,
-            uncovered: [READ],
-            lost: [{ account_id: account.id, cause: 'access-withdrawn' }],
-          },
-          after: { status: 'active' },
-        }),
-      ]);
-    });
-
-    it('writes nothing when the act changed no verdict, or changed it back', async () => {
-      const account = await connect(ada);
-      const granted = await share(account, bob);
-      await mission(bob, [account], [READ]);
-
-      const idle = await authority.grounds.watchAccount(account.id);
-      expect(await idle.settle(ada.id)).toEqual({
-        orphaned: [],
-        restored: [],
-        partsLost: [],
-        partsRestored: [],
-      });
-
-      const replaced = await authority.grounds.watchAccount(account.id);
-      await unshare(granted);
-      await share(account, bob);
-      expect(await replaced.settle(ada.id)).toEqual({
-        orphaned: [],
-        restored: [],
-        partsLost: [],
-        partsRestored: [],
-      });
-      expect(await adminTrail()).toEqual([]);
-    });
-
-    it('leaves out a mission revoked during the act, and one that was not active before it', async () => {
-      const account = await connect(ada);
-      const granted = await share(account, bob);
-      const revokedMeanwhile = await mission(bob, [account], [READ]);
-      const alreadyRevoked = await mission(bob, [account], [READ]);
-      await store.missions.setStatus(alreadyRevoked.id, 'revoked');
-
-      const watch = await authority.grounds.watchAccount(account.id);
-      await unshare(granted);
       await store.missions.setStatus(revokedMeanwhile.id, 'revoked');
-      expect(await watch.settle(ada.id)).toEqual({
-        orphaned: [],
-        restored: [],
-        partsLost: [],
-        partsRestored: [],
-      });
+      expect(await watch.settle(ada.id)).toEqual({ partsLost: [] });
       expect(await adminTrail()).toEqual([]);
-    });
-
-    it('watchCreator follows the missions of that user only, in both directions', async () => {
-      const account = await connect(ada);
-      await share(account, bob);
-      const bobs = await mission(bob, [account], [READ]);
-      await mission(ada, [account], [READ]);
-
-      const leaving = await authority.grounds.watchCreator(bob.id);
-      await store.users.markRemoved(bob.id);
-      expect((await leaving.settle('operator')).orphaned.map((m) => m.id)).toEqual([bobs.id]);
-
-      const returning = await authority.grounds.watchCreator(bob.id);
-      await store.users.reactivate(bob.id);
-      expect((await returning.settle('operator')).restored.map((m) => m.id)).toEqual([bobs.id]);
-
-      expect(
-        (await adminTrail()).map((entry) => [entry.act, entry.user_id, entry.object.id]),
-      ).toEqual([
-        ['mission-orphaned', 'operator', bobs.id],
-        ['mission-restored', 'operator', bobs.id],
-      ]);
-    });
-  });
-
-  describe('two acts under way at once — one change, one entry', () => {
-    it('two watches taken before two acts record one mission-orphaned, naming the act that settled first', async () => {
-      const account = await connect(ada);
-      const granted = await share(account, bob);
-      const m = await mission(bob, [account], [READ]);
-
-      // Both watches see the mission grounded: Ada removing Bob, and Bob's sign-in.
-      const revocation = await authority.grounds.watchAccount(account.id);
-      const signIn = await authority.grounds.watchCreator(bob.id);
-      clock.advance(1_000);
-      await unshare(granted);
-      const first = await revocation.settle(ada.id);
-      clock.advance(1_000);
-      // The sign-in changed nothing that mattered; it settles second.
-      const second = await signIn.settle(bob.id);
-
-      expect(first.orphaned.map((x) => x.id)).toEqual([m.id]);
-      expect(second).toEqual({ orphaned: [], restored: [], partsLost: [], partsRestored: [] });
-      expect((await adminTrail()).map((e) => [e.act, e.user_id, e.object.id])).toEqual([
-        ['mission-orphaned', ada.id, m.id],
-      ]);
-    });
-
-    it('two watches taken before two acts record one mission-restored', async () => {
-      const account = await connect(ada);
-      const other = await connect(ada);
-      const m = await mission(bob, [account], [READ]);
-
-      const sharing = await authority.grounds.watchAccount(account.id);
-      const joining = await authority.grounds.watchCreator(bob.id);
-      await share(account, bob);
-      await share(other, bob);
-      const first = await sharing.settle(ada.id);
-      const second = await joining.settle('operator');
-
-      expect(first.restored.map((x) => x.id)).toEqual([m.id]);
-      expect(second).toEqual({ orphaned: [], restored: [], partsLost: [], partsRestored: [] });
-      expect((await adminTrail()).map((e) => [e.act, e.user_id])).toEqual([
-        ['mission-restored', ada.id],
-      ]);
-    });
-
-    it('an equal entry older than the watch does not hold a new change back', async () => {
-      const account = await connect(ada);
-      const granted = await share(account, bob);
-      const m = await mission(bob, [account], [READ]);
-
-      const revoking = await authority.grounds.watchAccount(account.id);
-      await unshare(granted);
-      await revoking.settle(ada.id);
-      // The authority comes back by a path nothing watched: no `mission-restored`.
-      clock.advance(60_000);
-      const again = await share(account, bob);
-      clock.advance(60_000);
-
-      const second = await authority.grounds.watchAccount(account.id);
-      await unshare(again);
-      expect((await second.settle(ada.id)).orphaned.map((x) => x.id)).toEqual([m.id]);
-      expect((await adminTrail()).map((e) => e.act)).toEqual([
-        'mission-orphaned',
-        'mission-orphaned',
-      ]);
-    });
-
-    it('the mirror case writes nothing: a change undone before the settlement leaves no entry of this act', async () => {
-      const account = await connect(ada);
-      const granted = await share(account, bob);
-      await mission(bob, [account], [READ]);
-
-      const revoking = await authority.grounds.watchAccount(account.id);
-      await unshare(granted);
-      // Another act, complete before this one settles, restores the mission.
-      const restoring = await authority.grounds.watchAccount(account.id);
-      await share(account, bob);
-      await restoring.settle('operator');
-      expect(await revoking.settle(ada.id)).toEqual({
-        orphaned: [],
-        restored: [],
-        partsLost: [],
-        partsRestored: [],
-      });
-      // Known limit (single-process only): a `mission-restored` with no `mission-orphaned`.
-      expect((await adminTrail()).map((e) => e.act)).toEqual(['mission-restored']);
-    });
-  });
-
-  describe('MembershipSettler.watch', () => {
-    it('reports the missions a deactivation orphans and a reactivation grounds again', async () => {
-      const account = await connect(ada);
-      await share(account, bob);
-      const m = await mission(bob, [account], [READ]);
-
-      const leaving = await authority.membership.watch(bob.id);
-      await store.users.markRemoved(bob.id);
-      const lost = await leaving.settle('operator');
-      expect(lost.orphaned.map((x) => x.id)).toEqual([m.id]);
-      expect(lost.restored).toEqual([]);
-
-      const returning = await authority.membership.watch(bob.id);
-      await store.users.reactivate(bob.id);
-      const back = await returning.settle('operator');
-      expect(back.restored.map((x) => x.id)).toEqual([m.id]);
-      expect(back.orphaned).toEqual([]);
-    });
-
-    it('a group membership changes nothing: a group gives nothing on an account', async () => {
-      const group = await store.groups.getOrCreate('admins', 'local', null);
-      await store.groups.addMember(group.id, bob.id);
-      const account = await connect(ada);
-      await share(account, bob);
-      await mission(bob, [account], [READ]);
-      const watch = await authority.membership.watch(bob.id);
-      await store.groups.removeMember(group.id, bob.id);
-      expect(await watch.settle('operator')).toMatchObject({ orphaned: [], restored: [] });
     });
   });
 });

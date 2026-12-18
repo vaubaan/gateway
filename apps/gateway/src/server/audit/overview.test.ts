@@ -6,8 +6,7 @@ import { parseOverviewPeriod, sinceOf, totalsByMission } from './overview';
 const row = (over: Partial<CallTotalsRow>): CallTotalsRow => ({
   missionId: 'mis_1',
   accountId: 'acc_1',
-  kind: 'member',
-  holder: 'usr_ada',
+  holder: 'key of ada@example.com',
   allowed: 0,
   refused: 0,
   requestBytes: 0,
@@ -20,7 +19,7 @@ describe('totalsByMission', () => {
     const totals = totalsByMission([
       row({ allowed: 3, refused: 1, requestBytes: 100, responseBytes: 1_000 }),
       row({ accountId: 'acc_2', allowed: 2, requestBytes: 10, responseBytes: 20 }),
-      row({ kind: 'named', holder: 'ci', allowed: 4, responseBytes: 5 }),
+      row({ holder: 'ci', allowed: 4, responseBytes: 5 }),
       row({ missionId: 'mis_2', allowed: 7 }),
     ]);
     const one = totals.get('mis_1');
@@ -37,9 +36,8 @@ describe('totalsByMission', () => {
       response_bytes: 1_005,
     });
     expect(one?.byAccount.get('acc_2')?.allowed).toBe(2);
-    expect(one?.byHolder.get('member:usr_ada')).toMatchObject({ allowed: 5, refused: 1 });
-    expect(one?.byHolder.get('named:ci')).toMatchObject({
-      kind: 'named',
+    expect(one?.byHolder.get('key of ada@example.com')).toMatchObject({ allowed: 5, refused: 1 });
+    expect(one?.byHolder.get('ci')).toMatchObject({
       holder: 'ci',
       allowed: 4,
     });
@@ -54,11 +52,11 @@ describe('totalsByMission', () => {
 
   it('gathers the calls written before keys had a holder under one entry', () => {
     const one = totalsByMission([
-      row({ kind: null, holder: null, allowed: 1 }),
-      row({ kind: null, holder: null, allowed: 2 }),
+      row({ holder: null, allowed: 1 }),
+      row({ holder: null, allowed: 2 }),
     ]).get('mis_1');
     expect([...(one?.byHolder.values() ?? [])]).toEqual([
-      { kind: null, holder: null, allowed: 3, refused: 0, request_bytes: 0, response_bytes: 0 },
+      { holder: null, allowed: 3, refused: 0, request_bytes: 0, response_bytes: 0 },
     ]);
   });
 });

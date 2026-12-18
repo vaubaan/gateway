@@ -21,7 +21,7 @@
  */
 import type { Gate, Iso8601, RiskId } from '@vaubaan/shared';
 
-import { orphanedProblem, type ClaimMissionState } from './claim';
+import type { ClaimMissionState } from './claim';
 import { SECONDS_PER_MINUTE } from '@vaubaan/shared/time';
 
 export const APPROVAL_RESOLUTIONS = ['grant', 'refuse'] as const;
@@ -103,13 +103,10 @@ export function formatDelay(seconds: number): string {
 /** Why nothing but a refusal can be recorded; `null` when the mission still runs the risk. */
 function missionProblem(situation: ApprovalSituation): ApprovalProblem | null {
   const state = situation.mission_state;
-  if (state === 'revoked' || state === 'orphaned') {
+  if (state === 'revoked') {
     return {
       code: 'mission-closed',
-      message:
-        state === 'orphaned'
-          ? orphanedProblem(situation.request_expires_at)
-          : `The mission is ${state}: every call is refused whatever you approve.`,
+      message: `The mission is ${state}: every call is refused whatever you approve.`,
     };
   }
   if (state === 'expired') {

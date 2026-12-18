@@ -81,7 +81,6 @@ export const TERMS = {
   namedToken: { one: 'machine key', many: 'machine keys' },
   request: { one: 'request', many: 'requests' },
   service: { one: 'service', many: 'services' },
-  member: { one: 'teammate', many: 'teammates' },
   operator: { one: 'administrator', many: 'administrators' },
   group: { one: 'team', many: 'teams' },
   user: { one: 'person', many: 'people' },
@@ -154,10 +153,8 @@ export const ACTIONS = {
   connectAccount: 'Connect an account',
   replaceKey: 'Replace key',
   revokeKey: 'Revoke',
-  newMachineKey: 'New machine key',
-  /** The one entry of a mission's keys: a teammate, or a machine key. */
+  /** The one entry of a mission's keys: a key under a new name. */
   addKeys: 'Add keys',
-  addTeammate: 'Add teammate',
   setupKit: 'Setup kit',
   editPermissions: 'Edit permissions',
   approve: 'Approve',
@@ -181,8 +178,9 @@ export const SECTIONS = {
   waiting: 'Waiting for you',
   running: 'Running now',
   users: 'Users',
-  sharedWithYou: 'Shared with you',
   yours: 'Yours',
+  /** Missions on an account of mine that I do not reach: I miss one of their accounts. */
+  unreached: 'Missions you cannot reach',
   keys: 'Keys',
   permissionsAndUsage: 'Permissions and usage',
   notifications: 'Notifications',
@@ -249,28 +247,24 @@ export function limitsReset(every: 'day' | 'week' | 'month' | null): string {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Keys and their holders. A person knows one word: key.
+// Keys. A person knows one word: key; a key is a name, not a person.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const KEY_WORDS = {
-  yourKey: 'your key',
-  machineKey: 'machine key',
   shownOnce: 'Shown once.',
   notGenerated: 'no key yet',
   /** A mission that was stopped: its keys are not "not made yet", they were revoked. */
   revoked: 'keys revoked',
   /** A mission that ended before the reader made a key. */
   noneMade: 'no key was made',
-  /** The two choices of "Add keys". */
-  forTeammate: 'A teammate',
-  forMachine: 'A machine key',
 } as const;
 
-/** "Carol's key", "your key", "the machine key nightly". */
-export function keyOf(holder: { name: string; you?: boolean; machine?: boolean }): string {
-  if (holder.machine) return `the machine key ${holder.name}`;
-  if (holder.you) return KEY_WORDS.yourKey;
-  return `${possessive(holder.name)} key`;
+/**
+ * A key in a sentence, by its name: "the key nightly"; a mission's first key, named
+ * "key of <email>", reads "the key of ada@acme.test", never "the key key of".
+ */
+export function theKey(name: string): string {
+  return name.startsWith('key of ') ? `the ${name}` : `the key ${name}`;
 }
 
 export function possessive(name: string): string {
@@ -318,8 +312,7 @@ export const MISSION_STATES = {
   waiting: { label: 'Waiting for you', tone: 'warn' },
   expired: { label: 'expired', tone: null },
   revoked: { label: 'stopped', tone: null },
-  orphaned: { label: 'No access', tone: 'bad' },
-  /** Running, with an account that no longer serves it (revoked, or access withdrawn). */
+  /** Running, with an account that no longer serves it (disconnected). */
   accountLost: { label: 'Lost an account', tone: 'warn' },
 } as const satisfies Record<string, StateWord>;
 

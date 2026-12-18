@@ -55,12 +55,12 @@ const REVOCATION_LINE = 'The mission was revoked';
 const TOKEN_REVOKED_LINE = 'One token of the mission was revoked';
 
 /**
- * A `rotation` event is a token issued to one holder: a rotation when it replaced
- * their previous one, a first token otherwise. An event stored before tokens had a
- * holder (no `token_kind`) was always a rotation.
+ * A `rotation` event is a token issued under a name: a rotation when it replaced the
+ * previous token of that name, a new token otherwise. An event stored before tokens had a
+ * holder (no `holder`) was always a rotation.
  */
 function describeRotation(details: RotationEventDetails): string {
-  const first = details.token_kind && !details.replaced_prefix;
+  const first = Boolean(details.holder) && !details.replaced_prefix;
   return first ? TOKEN_ISSUED_LINE : ROTATION_LINE;
 }
 

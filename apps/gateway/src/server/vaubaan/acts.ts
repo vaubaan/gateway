@@ -1,7 +1,8 @@
 /**
  * `VaubaanActs` — the nine acts of the `vaubaan` plugin (spec §4.1 bis), each a
- * thin, typed projection of the mission service with the **calling mission's
- * creator as the actor**:
+ * thin, typed projection of the mission service with **the person the calling mission acts
+ * for as the actor**: the one user of the Vaubaan account it holds (a Vaubaan account is its
+ * person's own), never the mission's creator as such (information, not a right):
  *
  *   read      `listMyAccounts`, `getCatalog`, `listMyMissions`
  *   preview   `previewMission` — of an issuance, or of an edit; writes nothing
@@ -9,12 +10,12 @@
  *             `rotateMissionToken`, `revokeMission`
  *
  * Authority is never decided here. `previewDraft` (missions) says what a draft
- * may accept from the user's *current* authority — as owner, or through a share
- * of the whole account — and `issue` re-checks it; this class passes the user's id and the
- * calling mission along and words the answers. A mission issued here has the
- * user as creator, records the issuing mission (`issued_via`) and leaves a
- * `mission-issued` entry naming it; `rotate` and `revoke` leave theirs the same
- * way. A rename or an edit is the creator's "Edit mission" (`MissionService.edit`):
+ * may accept from the user's *current* authority — the accounts they are a user of — and
+ * `issue` re-checks it; this class passes the user's id and the calling mission along and
+ * words the answers. A mission issued here has the user as creator, records the issuing
+ * mission (`issued_via`) and leaves a `mission-issued` entry naming it; `rotate` and
+ * `revoke` leave theirs the same way. A rename or an edit is the user's "Edit mission"
+ * (`MissionService.edit`):
  * one version in the History, authored by the calling mission, one
  * `mission-changed` entry naming it.
  *
@@ -91,8 +92,8 @@ export interface AccountsAnswer {
 }
 
 /**
- * One mission read by its id: for its creator, also the mission as a draft — the
- * starting point of `edit_mission` — or `null` for a mission they are only a member of.
+ * One mission read by its id, with the mission as a draft — the starting point of
+ * `edit_mission` — for whoever reaches it; `null` for a revoked one.
  */
 export type MissionReadView = MissionDetailView & { readonly draft: MissionDraft | null };
 
@@ -274,10 +275,9 @@ export class VaubaanActs {
   }
 
   /**
-   * The user's missions, newest first: the labels each picks, their rights, state
-   * and what is left of each quota. With `mission_id`, that mission with each
-   * label's resources. The missions the user created and the ones
-   * shared with them as a member, each marked with its `role`.
+   * The missions the user reaches, newest first: the labels each picks, their rights, state
+   * and what is left of each quota. With `mission_id`, that mission with each label's
+   * resources and its draft.
    */
   async listMyMissions(
     caller: VaubaanCaller,
@@ -291,11 +291,8 @@ export class VaubaanActs {
     if (input.mission_id !== undefined) {
       const detail = await this.deps.missions.get(user, input.mission_id);
       if (!detail) return refused(missionNotFound(input.mission_id));
-      // The draft an edit starts from: the creator's alone, like the edit itself.
-      const edit =
-        detail.role === 'creator'
-          ? await this.deps.missions.editView(user, detail.mission.id)
-          : null;
+      // The draft an edit starts from: for whoever reaches the mission, like the edit itself.
+      const edit = await this.deps.missions.editView(user, detail.mission.id);
       return done({
         missions: [
           { ...missionDetailView(detail, viewer, maskedToken), draft: edit?.draft ?? null },
@@ -339,7 +336,7 @@ export class VaubaanActs {
       revision: target.data.revision,
     });
     if (result.reason === 'not-found') return refused(missionNotFound(missionId));
-    if (result.reason === 'inactive') return refused(inactive(id, result.state, null, 'edited'));
+    if (result.reason === 'inactive') return refused(inactive(id, result.state, 'edited'));
     if (result.reason === 'invalid-edit') return refused(invalidEdit(result.problems));
     return done({
       mission_id: id,
@@ -482,24 +479,24 @@ export class VaubaanActs {
   }
 
   /**
-   * The mission the calling mission may rename or edit: one the user created and
-   * the calling mission prepared — never the calling mission, the human's own, a
-   * sibling platform mission's or another mission's — neither revoked nor orphaned
-   * (an expired one is: a new end revives it, within the instance's ceiling).
+   * The mission the calling mission may rename or edit: one the person behind it reaches
+   * and the calling mission prepared — never the calling mission, the human's own, a
+   * sibling platform mission's or another mission's — not revoked (an expired one is: a
+   * new end revives it, within the instance's ceiling).
    */
   async #editable(
     caller: VaubaanCaller,
     missionId: string,
     verb: 'renamed' | 'edited',
   ): Promise<ActOutcome<MissionEditView>> {
-    // `null` for a mission of another user and for one the user is only a member of.
+    // `null` for a mission the person behind the call does not reach.
     const view = await this.deps.missions.editView({ id: caller.userId }, missionId);
     if (!view) return refused(missionNotFound(missionId));
     if (view.mission.id === caller.missionId) return refused(selfRefusal(view.mission.id, verb));
     if (view.mission.issuedByMissionId !== caller.missionId) {
       return refused(notIssuedHere(view.mission.id, verb));
     }
-    if (view.blocked) return refused(inactive(view.mission.id, view.blocked, null, verb));
+    if (view.blocked) return refused(inactive(view.mission.id, view.blocked, verb));
     return done(view);
   }
 
@@ -530,7 +527,7 @@ export class VaubaanActs {
       case 'not-found':
         return refused(missionNotFound(id));
       case 'inactive':
-        return refused(inactive(id, result.state, null, 'edited'));
+        return refused(inactive(id, result.state, 'edited'));
       case 'invalid-edit':
         return refused(invalidEdit(result.problems));
       case 'conflict':
@@ -548,9 +545,7 @@ export class VaubaanActs {
    * another mission's, an app's — is refused: the answer carries the new token,
    * and an agent must not come to hold the token of a mission nobody issued to
    * it. The calling mission itself is refused first. Only a mission that serves
-   * calls is rotated: a revoked, expired or orphaned one is refused — orphaned
-   * as the user's authority stands now (the mission service derives it at
-   * every read).
+   * calls is rotated: a revoked or expired one is refused.
    */
   async rotateMissionToken(
     caller: VaubaanCaller,
@@ -558,8 +553,7 @@ export class VaubaanActs {
   ): Promise<ActOutcome<RotatedTokenAnswer>> {
     const user = { id: caller.userId };
     const detail = await this.deps.missions.get(user, input.mission_id);
-    // A mission the user is only a member of is read here, never changed.
-    if (!detail || detail.role !== 'creator') return refused(missionNotFound(input.mission_id));
+    if (!detail) return refused(missionNotFound(input.mission_id));
     if (detail.mission.id === caller.missionId) {
       this.log('rotate_mission_token', caller, 'self-not-allowed', detail.mission.id);
       return refused(selfRefusal(detail.mission.id, 'rotated'));
@@ -570,14 +564,7 @@ export class VaubaanActs {
     }
     if (detail.state.kind !== 'active') {
       this.log('rotate_mission_token', caller, 'mission-inactive', detail.mission.id);
-      return refused(
-        inactive(
-          detail.mission.id,
-          detail.state.kind,
-          missionView(detail, { missionId: caller.missionId }, maskedToken).orphan,
-          'rotated',
-        ),
-      );
+      return refused(inactive(detail.mission.id, detail.state.kind, 'rotated'));
     }
     const result = await this.deps.missions.rotate(user, detail.mission.id, {
       issuedBy: { missionId: caller.missionId },
@@ -586,7 +573,7 @@ export class VaubaanActs {
       if (result.reason === 'not-found') return refused(missionNotFound(input.mission_id));
       if (result.reason === 'not-issued-by-mission')
         return refused(notIssuedHere(input.mission_id, 'rotated'));
-      return refused(inactive(input.mission_id, result.state, null, 'rotated'));
+      return refused(inactive(input.mission_id, result.state, 'rotated'));
     }
     this.log('rotate_mission_token', caller, 'rotated', result.mission.id);
     return done({
@@ -598,8 +585,7 @@ export class VaubaanActs {
 
   /**
    * Ends one of the missions the calling mission prepared: every call is refused
-   * from now on. Terminal; idempotent. An orphaned mission is revoked like any
-   * other: this is how it is closed for good. Never the calling mission itself,
+   * from now on. Terminal; idempotent. Never the calling mission itself,
    * nor a mission it did not prepare; never what the revoked mission prepared
    * (it carries no Vaubaan account, so it prepares none).
    */
@@ -609,8 +595,7 @@ export class VaubaanActs {
   ): Promise<ActOutcome<RevokedMissionAnswer>> {
     const user = { id: caller.userId };
     const detail = await this.deps.missions.get(user, input.mission_id);
-    // A mission the user is only a member of is read here, never changed.
-    if (!detail || detail.role !== 'creator') return refused(missionNotFound(input.mission_id));
+    if (!detail) return refused(missionNotFound(input.mission_id));
     if (detail.mission.id === caller.missionId) {
       this.log('revoke_mission', caller, 'self-not-allowed', detail.mission.id);
       return refused(selfRefusal(detail.mission.id, 'revoked'));

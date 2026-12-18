@@ -7,7 +7,7 @@
  *                    never an agent or a mission token
  *   accounts      connected accounts not revoked, every user together; an expired
  *                    one, or one left without user, counts until it is revoked
- *   active missions  neither revoked nor past their end, orphaned ones included
+ *   active missions  neither revoked nor past their end
  */
 import type { Store } from '../store';
 
@@ -39,15 +39,14 @@ export function storeCounts(store: CountedStore): InstanceCounts {
 
 /** A mission as the count of active missions reads it: its status and its end. */
 export interface CountedMission {
-  /** The stored status, or the derived `orphaned` (stored `active`). */
+  /** The stored status. */
   readonly status: string;
   readonly expiresAt: string | null;
 }
 
 /** Whether the mission counts among the active ones at `now` (`MissionsRepo.countActive`). */
 export function countsAsActiveMission(mission: CountedMission, now: Date): boolean {
-  const live = mission.status === 'active' || mission.status === 'orphaned';
-  return live && endsAfter(mission.expiresAt, now);
+  return mission.status === 'active' && endsAfter(mission.expiresAt, now);
 }
 
 /**

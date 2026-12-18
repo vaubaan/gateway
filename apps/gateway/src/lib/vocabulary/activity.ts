@@ -125,7 +125,7 @@ export const ACTIVITY_WORDS = {
   unlabelled: 'Calls without a label',
   argumentsNeverStored: 'never stored',
   fingerprintHidden:
-    'never stored · their fingerprint is shown to the creator of the mission and to the users of the account only',
+    'never stored · their fingerprint is shown to the people who reach the mission and to the users of the account only',
 } as const;
 
 /** "kept 90 days" — the lede of the record names its retention. */

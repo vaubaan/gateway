@@ -63,7 +63,7 @@ export interface LabelDecisionContext {
   /**
    * Makes the mission's accounts and picks `accounts` (the mission edit's own writer,
    * `writeAccounts`), then records its version: cause `permission-request`, authored by the
-   * validator. `accounts` is what the creator's edit judgement allowed (`judgeLabelGrant`).
+   * validator. `accounts` is what the validator's own edit judgement allowed (`judgeLabelGrant`).
    */
   writeAccounts(accounts: readonly MissionAccountInput[]): void;
   recordEvent(

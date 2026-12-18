@@ -32,7 +32,7 @@ export type ClaimDecision =
   | { readonly resolution: 'refuse' };
 
 /** Mission state as a claim sees it (`MissionState['kind']` of the budget). */
-export type ClaimMissionState = 'active' | 'expired' | 'orphaned' | 'revoked';
+export type ClaimMissionState = 'active' | 'expired' | 'revoked';
 
 /** Everything the choice depends on, read at decision time. */
 export interface ClaimSituation {
@@ -95,25 +95,12 @@ function untilPeriodEnd(periodEnd: Iso8601 | null): string {
     : 'for the rest of this one-off mission';
 }
 
-/**
- * `orphaned` is derived from the creator's authority at the instant of the decision
- * (spec §2.3): the same request can be decided once that authority is back. The
- * request's own clock does not stop meanwhile (handbook requests, Traps, "A request of
- * an orphaned mission still expires"), so the sentence states the limit.
- */
-export function orphanedProblem(requestExpiresAt: Iso8601): string {
-  return `The mission is orphaned: the authority behind it is missing, so every call is refused whatever you decide. The request can be granted once that authority is back, until it expires (${formatUtc(requestExpiresAt)}); after that, the executor's next refused call opens a new one.`;
-}
-
 function closedProblem(situation: ClaimSituation): ClaimProblem | null {
   const state = situation.mission_state;
-  if (state === 'revoked' || state === 'orphaned') {
+  if (state === 'revoked') {
     return {
       code: 'mission-closed',
-      message:
-        state === 'orphaned'
-          ? orphanedProblem(situation.request_expires_at)
-          : `The mission is ${state}: every call is refused whatever its budget.`,
+      message: `The mission is ${state}: every call is refused whatever its budget.`,
     };
   }
   return null;

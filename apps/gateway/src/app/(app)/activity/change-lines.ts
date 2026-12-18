@@ -106,7 +106,7 @@ const SAID_BY: Readonly<Record<string, string>> = {
  * For any other object the stored word is printed as it is.
  */
 const STATE_WORDS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  mission: { active: 'running', revoked: 'stopped', expired: 'ended', orphaned: 'cannot run' },
+  mission: { active: 'running', revoked: 'stopped', expired: 'ended' },
   account: {
     active: 'connected',
     revoked: 'disconnected',

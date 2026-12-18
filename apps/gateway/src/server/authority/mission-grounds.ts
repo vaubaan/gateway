@@ -1,58 +1,28 @@
 /**
- * Mission grounds — is the authority a mission was issued under there, now?
- * (spec §2.3 "orphaned", §7.8).
+ * Mission grounds — which accounts of a mission still serve it, now? (spec §2.3, §7.8).
  *
- * Each account a mission carries is a PART of it, grounded on its own
- * (ADR orphaned-missions-are-derived-and-lost-per-account, amendment 2026-10-21).
- * A part is LOST when the authority of that one account is gone:
+ * Each account a mission carries is a PART of it, grounded on its own (ADR
+ * a-lost-account-is-lost-for-its-part-of-a-mission). A part is LOST when that one account is
+ * gone, for good:
  *
- *   account-revoked   the account was revoked (final)
- *   account-missing   the account no longer exists (final)
- *   access-withdrawn     the creator holds nothing on it any more: the share
- *                        that grounded it was revoked, or they left the group
- *                        that owned or received it (comes back with the access)
+ *   account-revoked   the account was revoked
+ *   account-missing   the account no longer exists
  *
- * The mission keeps serving through its other parts; a call that needs a lost
- * part is refused `account-revoked`. The whole mission is ORPHANED when:
+ * The mission keeps serving through its other parts; a call that needs a lost part is
+ * refused `account-revoked`. No verdict ever stops the whole mission: a mission whose every
+ * part is lost stays `active`, and each of its calls is refused for its account. Who reaches
+ * a mission plays no part here (`store/reach.ts`): a token keeps working whoever made it.
  *
- *   creator-removed      the creator is unknown or was removed from the IdP
- *   authority-lost       every part is lost and one of them may come back
- *                        (an access withdrawn)
- *   account-revoked   every part is lost for good (revoked accounts)
- *   account-missing   idem, the first lost part being a missing account
+ * Two ways in:
  *
- * `orphaned` is that verdict and nothing else: it is **derived on every
- * read, never stored**. The store keeps `active` for an orphaned mission, and
- * a migration trigger refuses the value. When the authority comes back (the
- * share is made again, the creator is back in the group at the next sign-in,
- * the operator reassigns the account), the same mission serves calls
- * again, with the same token, the same mission log and the same counters; so does
- * a part whose access was withdrawn. A revoked account never comes back:
- * its part stays lost, and a mission with nothing else stays orphaned.
- *
- * Three ways in:
- *
- *   check(mission)       the verdict, from the store, right now
- *   inspect / derive     the mission as every reader must see it: `orphaned`
- *                        in place of `active` when the verdict says so. The
- *                        execution door asks on every request; the mission
- *                        and request services ask on every load. Nothing is
- *                        written, and no administrative entry either: no
- *                        human is behind a read.
- *   watch*(…)            the services, around a human act that may remove or
- *                        return an authority (a user added to or removed from an
- *                        account, an account revoked, a user deactivated or
- *                        reactivated): the verdicts are
- *                        taken before the act and again by `settle(actorId)`
- *                        after it, and each mission whose verdict changed
- *                        gets one entry naming that human: `mission-orphaned`
- *                        or `mission-restored` for the whole mission,
- *                        `mission-account-lost` or
- *                        `mission-account-restored` for a part of one that
- *                        keeps serving. The entry is written through
- *                        `AuditRepo.appendUnlessLatest`: a change another act
- *                        already recorded while this one was under way is
- *                        not recorded a second time.
+ *   check / inspect      the lost parts, from the store, right now. The execution door asks
+ *                        on every request; the mission services ask on every load. Nothing is
+ *                        written: no human is behind a read.
+ *   watchAccount(…)      the accounts service, around a revocation: the lost parts are taken
+ *                        before the act and again by `settle(actorId)` after it, and each
+ *                        mission that lost a part gets one `mission-account-lost` entry naming
+ *                        that human, written through `AuditRepo.appendUnlessLatest`: a loss
+ *                        another act already recorded meanwhile is not recorded twice.
  */
 import type { RiskId } from '@vaubaan/shared';
 
@@ -63,18 +33,9 @@ import type { MissionsRepo } from '../store/repositories/missions';
 import { toIso, type Clock } from '../store/clock';
 import type { MissionRecord } from '../store/types';
 import type { NotificationEvents } from '../notifications/events';
-import type { AuthorityQuestion, AuthorityRecheck } from './authority-service';
 
-export const ORPHAN_CAUSES = [
-  'creator-removed',
-  'account-missing',
-  'account-revoked',
-  'authority-lost',
-] as const;
-export type OrphanCause = (typeof ORPHAN_CAUSES)[number];
-
-/** Why one account of a mission no longer serves it. */
-export const PART_LOSS_CAUSES = ['account-revoked', 'account-missing', 'access-withdrawn'] as const;
+/** Why one account of a mission no longer serves it. Both are final. */
+export const PART_LOSS_CAUSES = ['account-revoked', 'account-missing'] as const;
 export type PartLossCause = (typeof PART_LOSS_CAUSES)[number];
 
 /** An account of a mission that serves it no more (its part of the mission is lost). */
@@ -85,74 +46,40 @@ export interface LostPart {
   readonly uncovered: readonly RiskId[];
 }
 
-/** True when nothing brings the part back: the account was revoked or is gone. */
-export function isFinalLoss(cause: PartLossCause): boolean {
-  return cause !== 'access-withdrawn';
-}
-
-/** Why a mission is orphaned right now. */
-export interface OrphanReason {
-  readonly cause: OrphanCause;
-  /** The first account the cause was met on; `null` when the creator is gone. */
-  readonly accountId: string | null;
-  /** The accepted risks of the parts that may come back (empty unless `authority-lost`). */
-  readonly uncovered: readonly RiskId[];
-}
-
-/** `lost`: the parts that serve no more, in the mission's order of accounts. */
-export type GroundsVerdict =
-  | { readonly grounded: true; readonly lost: readonly LostPart[] }
-  | ({ readonly grounded: false; readonly lost: readonly LostPart[] } & OrphanReason);
-
-/** A mission as a reader sees it, with the reason when it reads `orphaned`. */
+/** A mission as a reader sees it, with the accounts that serve it no more. */
 export interface InspectedMission {
-  /** `status` is `orphaned` when the stored one is `active` and the grounds are gone. */
   readonly mission: MissionRecord;
-  readonly orphan: OrphanReason | null;
-  /** The accounts whose part is lost; the mission may still serve through the others. */
+  /** The accounts whose part is lost, in the mission's order; it serves through the others. */
   readonly lost: readonly LostPart[];
 }
 
-/** What a human act did to the missions that were watched around it. */
+/** What a revocation did to the missions that were watched around it. */
 export interface GroundsShift {
-  /** Grounded before the act, orphaned after it. */
-  readonly orphaned: readonly MissionRecord[];
-  /** Orphaned before the act, grounded after it. */
-  readonly restored: readonly MissionRecord[];
-  /** Grounded before and after, with an account lost by the act: they serve with the others. */
+  /** The missions that lost an account by the act: they serve with the others. */
   readonly partsLost: readonly MissionRecord[];
-  /** Grounded before and after, with a lost account that serves again since the act. */
-  readonly partsRestored: readonly MissionRecord[];
 }
 
-/** The verdicts taken before a human act; `settle` compares them with the ones after it. */
+/** The lost parts taken before a human act; `settle` compares them with the ones after it. */
 export interface GroundsWatch {
   /** `actorId` is the human behind the act: every entry written names them. */
   settle(actorId: string): Promise<GroundsShift>;
 }
 
 export interface MissionGroundsDeps {
-  readonly authority: AuthorityRecheck;
-  readonly missions: Pick<MissionsRepo, 'listForAccount' | 'listForCreator'>;
+  readonly missions: Pick<MissionsRepo, 'listForAccount'>;
   readonly accounts: Pick<AccountsRepo, 'getById'>;
   /** The trail itself, not the `AuditWriter`: the write is conditional on its latest entry. */
   readonly audit: Pick<AuditRepo, 'appendUnlessLatest'>;
   readonly clock: Clock;
   readonly logger: Logger;
-  /**
-   * Told of each mission this act orphaned, and of each that lost an account and keeps
-   * serving, once its entry is written (spec §4.2 bis).
-   */
-  readonly notifications?: Pick<NotificationEvents, 'missionOrphaned' | 'missionAccountLost'>;
+  /** Told of each mission that lost an account, once its entry is written (spec §4.2 bis). */
+  readonly notifications?: Pick<NotificationEvents, 'missionAccountLost'>;
 }
 
-/** The two acts that alternate on a mission; the idempotent write compares within them. */
-const GROUNDS_ACTS = ['mission-orphaned', 'mission-restored'] as const;
-/** The same for one part of a mission that keeps serving. */
+/** The part acts; the idempotent write compares within them (the second one is history). */
 const PART_ACTS = ['mission-account-lost', 'mission-account-restored'] as const;
-type GroundsAct = (typeof GROUNDS_ACTS)[number] | (typeof PART_ACTS)[number];
 
-const NO_SHIFT: GroundsShift = { orphaned: [], restored: [], partsLost: [], partsRestored: [] };
+const NO_SHIFT: GroundsShift = { partsLost: [] };
 
 /**
  * The rights a mission holds on one account: those of the labels it picks there (ADR
@@ -171,186 +98,78 @@ export function partitionOf(
 export class MissionGrounds {
   constructor(private readonly deps: MissionGroundsDeps) {}
 
-  /** The verdict right now. Reads only; nothing is remembered between two calls. */
-  async check(mission: MissionRecord): Promise<GroundsVerdict> {
-    const lost = new Map<string, LostPart>();
-    const questions: AuthorityQuestion[] = [];
+  /** The lost parts right now, in the mission's order of accounts. Reads only. */
+  async check(mission: MissionRecord): Promise<LostPart[]> {
+    const lost: LostPart[] = [];
     for (const selection of mission.accounts) {
       const account = await this.deps.accounts.getById(selection.accountId);
       if (!account) {
-        lost.set(selection.accountId, {
-          accountId: selection.accountId,
-          cause: 'account-missing',
-          uncovered: [],
-        });
-        continue;
-      }
-      const riskIds = partitionOf(mission, account.id);
-      if (account.status === 'revoked') {
-        lost.set(account.id, {
+        lost.push({ accountId: selection.accountId, cause: 'account-missing', uncovered: [] });
+      } else if (account.status === 'revoked') {
+        lost.push({
           accountId: account.id,
           cause: 'account-revoked',
-          uncovered: riskIds,
+          uncovered: partitionOf(mission, account.id),
         });
-        continue;
       }
-      questions.push({ account, riskIds });
     }
-    const inOrder = (): LostPart[] =>
-      mission.accounts.flatMap((c) => {
-        const part = lost.get(c.accountId);
-        return part ? [part] : [];
-      });
-    // Nothing left to ask about: whatever the creator holds, no part serves.
-    if (questions.length === 0) return lost.size > 0 ? wholeLoss(inOrder()) : grounded([]);
-
-    const { subjectRemoved, gaps } = await this.deps.authority.gapsOf(
-      { id: mission.creatorUserId },
-      questions,
-    );
-    if (subjectRemoved) return ungrounded('creator-removed', null, [], inOrder());
-    // A gap is an account the creator holds nothing on any more. Its part is lost
-    // like a revoked one, but it comes back with the access.
-    for (const gap of gaps) {
-      lost.set(gap.accountId, {
-        accountId: gap.accountId,
-        cause: 'access-withdrawn',
-        uncovered: gap.uncovered,
-      });
-    }
-    // A part serves while its account is not lost and the mission picks a label there.
-    const picking = new Set(
-      mission.accounts.filter((c) => c.labelIds.length > 0).map((c) => c.accountId),
-    );
-    const serving = questions.some((q) => picking.has(q.account.id) && !lost.has(q.account.id));
-    if (lost.size > 0 && !serving) return wholeLoss(inOrder());
-    return grounded(inOrder());
+    return lost;
   }
 
   /**
-   * The mission as a reader must see it, with the reason when it is orphaned.
-   * Only a mission the store holds as `active` is checked: `revoked` and
-   * `expired` are stored facts no authority changes, returned without a read.
+   * The mission with its lost parts. Only a mission the store holds as `active` is checked:
+   * `revoked` and `expired` are stored facts, returned without a read.
    */
   async inspect(mission: MissionRecord): Promise<InspectedMission> {
-    if (mission.status !== 'active') return { mission, orphan: null, lost: [] };
-    const verdict = await this.check(mission);
-    if (verdict.grounded) return { mission, orphan: null, lost: verdict.lost };
-    const { cause, accountId, uncovered, lost } = verdict;
-    return {
-      mission: { ...mission, status: 'orphaned' },
-      orphan: { cause, accountId, uncovered },
-      lost,
-    };
+    if (mission.status !== 'active') return { mission, lost: [] };
+    return { mission, lost: await this.check(mission) };
   }
 
-  /** `inspect` without the reason. */
-  async derive(mission: MissionRecord): Promise<MissionRecord> {
-    return (await this.inspect(mission)).mission;
-  }
-
-  /** Before an act on one account (its users, its revocation). */
+  /** Before an account is revoked: the missions that carry it. */
   async watchAccount(accountId: string): Promise<GroundsWatch> {
-    return this.watch(() => this.deps.missions.listForAccount(accountId));
-  }
-
-  /** Before a user is deactivated or reactivated: the missions that user created. */
-  async watchCreator(userId: string): Promise<GroundsWatch> {
-    return this.watch(() => this.deps.missions.listForCreator(userId));
-  }
-
-  // single-process only: watch → act → settle is not one transaction. Two acts under
-  // way at once that both see one change record it once (`AuditRepo.appendUnlessLatest`
-  // holds the second entry back). The mirror case remains: when another act undoes the
-  // change before this one settles, this watch sees the same verdict before and after
-  // and writes nothing, so the trail can hold a `mission-restored` with no
-  // `mission-orphaned` before it (or the reverse). Not reachable while every store call
-  // is synchronous in one process; with a second process or an asynchronous driver,
-  // replace with a store transaction spanning the watch, the act and the settlement
-  // (a `Store.transaction(fn)` unit of work the services would run their act in).
-  private async watch(list: () => Promise<MissionRecord[]>): Promise<GroundsWatch> {
+    const list = () => this.deps.missions.listForAccount(accountId);
     const since = toIso(this.deps.clock.now());
-    const before = await this.verdictsOf(await list());
+    const before = new Map<string, LostPart[]>();
+    for (const mission of await list()) {
+      if (mission.status === 'active') before.set(mission.id, await this.check(mission));
+    }
     return {
       settle: async (actorId) => {
         if (before.size === 0) return NO_SHIFT;
-        const orphaned: MissionRecord[] = [];
-        const restored: MissionRecord[] = [];
         const partsLost: MissionRecord[] = [];
-        const partsRestored: MissionRecord[] = [];
         // Listed again: a mission revoked during the act is no longer `active`,
         // and one issued during it was not watched.
         for (const mission of await list()) {
           const was = before.get(mission.id);
           if (!was || mission.status !== 'active') continue;
           const now = await this.check(mission);
-          if (was.grounded !== now.grounded) {
-            const act: GroundsAct = now.grounded ? 'mission-restored' : 'mission-orphaned';
-            const entry = { before: stateOf(was), after: stateOf(now) };
-            // Counted only when this act's entry was written: a change another act
-            // recorded since the watch was taken is theirs, in the trail and in the notice.
-            if (!(await this.record(mission, act, GROUNDS_ACTS, actorId, entry, since))) continue;
-            if (now.grounded) restored.push(mission);
-            else {
-              orphaned.push({ ...mission, status: 'orphaned' });
-              this.deps.notifications?.missionOrphaned(mission.id, actorId);
-            }
-            continue;
-          }
-          // Orphaned before and after: nothing serves either way, the parts are not followed.
-          if (!now.grounded) continue;
-          const newlyLost = now.lost.filter((part) => !sameLoss(was.lost, part));
-          const back = was.lost.filter((part) => !isLostOn(now, part.accountId));
-          if (newlyLost.length > 0) {
-            const entry = {
-              before: { status: 'active', lost: partsOf(was.lost) },
-              after: { status: 'active', lost: partsOf(now.lost), newly_lost: partsOf(newlyLost) },
-            };
-            const act = 'mission-account-lost';
-            if (await this.record(mission, act, PART_ACTS, actorId, entry, since)) {
-              partsLost.push(mission);
-              this.deps.notifications?.missionAccountLost(mission.id, actorId);
-            }
-          }
-          if (back.length > 0) {
-            const entry = {
-              before: { status: 'active', lost: partsOf(was.lost) },
-              after: { status: 'active', lost: partsOf(now.lost), restored: partsOf(back) },
-            };
-            const act = 'mission-account-restored';
-            if (await this.record(mission, act, PART_ACTS, actorId, entry, since)) {
-              partsRestored.push(mission);
-            }
+          const newlyLost = now.filter((part) => !sameLoss(was, part));
+          if (newlyLost.length === 0) continue;
+          const entry = {
+            before: { status: 'active', lost: partsOf(was) },
+            after: { status: 'active', lost: partsOf(now), newly_lost: partsOf(newlyLost) },
+          };
+          if (await this.record(mission, actorId, entry, since)) {
+            partsLost.push(mission);
+            this.deps.notifications?.missionAccountLost(mission.id, actorId);
           }
         }
-        return { orphaned, restored, partsLost, partsRestored };
+        return { partsLost };
       },
     };
   }
 
-  /** The verdict of each mission the store holds as `active`, by mission id. */
-  private async verdictsOf(
-    missions: readonly MissionRecord[],
-  ): Promise<Map<string, GroundsVerdict>> {
-    const verdicts = new Map<string, GroundsVerdict>();
-    for (const mission of missions) {
-      if (mission.status !== 'active') continue;
-      verdicts.set(mission.id, await this.check(mission));
-    }
-    return verdicts;
-  }
-
+  // single-process only: watch → act → settle is not one transaction. Two acts under way at
+  // once that both see one loss record it once (`AuditRepo.appendUnlessLatest` holds the
+  // second entry back). With a second process or an asynchronous driver, replace with a store
+  // transaction spanning the watch, the act and the settlement.
   /**
-   * Writes the entry unless the mission's latest entry among `among` is the same act and
-   * was written since `watchedSince`: then another act recorded this very change.
-   * An equal entry from before the watch is an earlier change (the one in between
-   * went unrecorded, or was purged), and does not hold this one back. Returns
-   * whether the entry was written.
+   * Writes the entry unless the mission's latest part entry is the same act and was written
+   * since `watchedSince`: then another act recorded this very loss. Returns whether the entry
+   * was written.
    */
   private async record(
     mission: MissionRecord,
-    act: GroundsAct,
-    among: readonly GroundsAct[],
     actorId: string,
     entry: { readonly before: Record<string, unknown>; readonly after: Record<string, unknown> },
     watchedSince: string,
@@ -360,15 +179,15 @@ export class MissionGrounds {
         kind: 'admin',
         ts: toIso(this.deps.clock.now()),
         user_id: actorId,
-        act,
+        act: 'mission-account-lost',
         object: { type: 'mission', id: mission.id },
         before: entry.before,
         after: entry.after,
       },
-      { among, since: watchedSince },
+      { among: PART_ACTS, since: watchedSince },
     );
     if (written === null) return false;
-    this.deps.logger.warn(LOG_LINE[act], {
+    this.deps.logger.warn('mission lost an account', {
       mission_id: mission.id,
       actor_id: actorId,
       before: entry.before,
@@ -378,73 +197,11 @@ export class MissionGrounds {
   }
 }
 
-const LOG_LINE: Readonly<Record<GroundsAct, string>> = {
-  'mission-orphaned': 'mission orphaned',
-  'mission-restored': 'mission restored',
-  'mission-account-lost': 'mission lost an account',
-  'mission-account-restored': 'mission account serves again',
-};
-
-function grounded(lost: readonly LostPart[]): GroundsVerdict {
-  return { grounded: true, lost };
-}
-
-/**
- * Every part is lost: orphaned. While one of them may come back (an access withdrawn),
- * the cause is `authority-lost` and names it; otherwise the first loss, which is final.
- */
-function wholeLoss(lost: readonly LostPart[]): GroundsVerdict {
-  const withdrawn = lost.filter((part) => !isFinalLoss(part.cause));
-  const [first] = withdrawn;
-  if (first) {
-    return ungrounded(
-      'authority-lost',
-      first.accountId,
-      withdrawn.flatMap((part) => part.uncovered),
-      lost,
-    );
-  }
-  const [final] = lost;
-  if (!final) return grounded([]);
-  const cause: OrphanCause =
-    final.cause === 'account-missing' ? 'account-missing' : 'account-revoked';
-  return ungrounded(cause, final.accountId, [], lost);
-}
-
-function isLostOn(verdict: GroundsVerdict, accountId: string): boolean {
-  return verdict.lost.some((part) => part.accountId === accountId);
-}
-
-/** The same account lost for the same cause: an access withdrawn, then revoked, is a new loss. */
+/** The same account lost for the same cause. */
 function sameLoss(parts: readonly LostPart[], part: LostPart): boolean {
   return parts.some((p) => p.accountId === part.accountId && p.cause === part.cause);
 }
 
 function partsOf(parts: readonly LostPart[]): Record<string, unknown>[] {
   return parts.map((part) => ({ account_id: part.accountId, cause: part.cause }));
-}
-
-function ungrounded(
-  cause: OrphanCause,
-  accountId: string | null,
-  uncovered: readonly RiskId[],
-  lost: readonly LostPart[],
-): GroundsVerdict {
-  return { grounded: false, cause, accountId, uncovered, lost };
-}
-
-function reasonFields(verdict: GroundsVerdict): Record<string, unknown> {
-  const parts = verdict.lost.length > 0 ? { lost: partsOf(verdict.lost) } : {};
-  if (verdict.grounded) return parts;
-  return {
-    cause: verdict.cause,
-    account_id: verdict.accountId,
-    uncovered: verdict.uncovered,
-    ...parts,
-  };
-}
-
-/** One side of an audit entry: the derived state, with the reason when orphaned. */
-function stateOf(verdict: GroundsVerdict): Record<string, unknown> {
-  return { status: verdict.grounded ? 'active' : 'orphaned', ...reasonFields(verdict) };
 }

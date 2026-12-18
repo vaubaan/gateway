@@ -180,9 +180,7 @@ const INACTIVE_MISSION_REASON: Readonly<
   Record<Exclude<MissionStatus, 'active'>, (expires_at: string | null) => string>
 > = {
   expired: (expires_at) => `the mission expired at ${expires_at ?? 'an unknown time'}`,
-  orphaned: () =>
-    'the authority behind the mission is missing right now (every account it uses revoked or withdrawn, a share narrowed under it, creator gone)',
-  revoked: () => 'the mission was revoked by its creator',
+  revoked: () => 'the mission was revoked',
 };
 
 /** `mission-inactive` when the mission's status or expiry says so. */
@@ -211,8 +209,8 @@ export function checkMissionActive(ctx: MissionContext, now: Date): Refusal | nu
   return null;
 }
 
-/** `account-revoked` when the account's part of the mission is lost (revoked, or
- *  the creator's access withdrawn: the mission serves through its other accounts);
+/** `account-revoked` when the account's part of the mission is lost (revoked: the mission
+ *  serves through its other accounts);
  *  `account-unavailable` when the account is `expired`, or without user: no active user is
  *  left on it (spec §2.3). */
 export function checkAccountAvailable(account: MissionAccount): Refusal | null {
@@ -556,7 +554,7 @@ function isOutcome(
 }
 
 export function callAuditBase(ctx: MissionContext, call: CallRequest, now: Date): CallAuditEntry {
-  // Who called is the token's holder, read from the authenticated context:
+  // Who called is the token's name, read from the authenticated context:
   // nothing the caller sends can change it (the agent label is the declared part).
   const attribution = tokenAttributionOf(ctx.token);
   return {
@@ -564,7 +562,6 @@ export function callAuditBase(ctx: MissionContext, call: CallRequest, now: Date)
     ts: now.toISOString(),
     mission_id: ctx.mission.id,
     token_id: attribution.token_id,
-    token_kind: attribution.token_kind,
     token_holder: attribution.holder,
     mission_log_id: ctx.missionLog?.id ?? null,
     account_id: null,

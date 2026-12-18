@@ -1,6 +1,6 @@
 /**
- * `POST /api/missions/<id>/revoke` — the creator; or, while the mission is orphaned,
- * a user of one of its accounts (spec §2.3). Origin-checked.
+ * `POST /api/missions/<id>/revoke` — any user who reaches the mission (spec §2.2, §2.3).
+ * Origin-checked.
  */
 import { getRoot } from '@/server/compose';
 

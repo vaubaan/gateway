@@ -6,17 +6,10 @@
 import type { ServicePage } from './service-pages';
 import type { RequestAction } from './catalog-words';
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
-import type {
-  Gate,
-  Iso8601,
-  MissionTokenKind,
-  RequestKind,
-  RequestStatus,
-  RiskId,
-} from '@vaubaan/shared';
+import type { Gate, Iso8601, RequestKind, RequestStatus, RiskId } from '@vaubaan/shared';
 
 import type { CurrentPeriod, MissionState, MissionLogService } from '../budget';
-import type { AccountValidators, MissionGrounds } from '../authority';
+import type { AccountValidators } from '../authority';
 import type { CeilingCheck } from '../limits';
 import type { Logger } from '../logging';
 import type { SelfResource } from '../config';
@@ -62,13 +55,11 @@ export interface RequestServiceDeps {
     | 'accountSorting'
   >;
   /**
-   * Judges a validator's yes to a request for one more label as the creator's own edit
+   * Judges a validator's yes to a request for one more label as that validator's own edit
    * (`MissionService.judgeLabelGrant`): the requests never judge a mission edit themselves.
    * Absent, a request for a label is not answered here (`unsupported-kind`).
    */
   readonly labelGrants?: Pick<MissionService, 'judgeLabelGrant'>;
-  /** Derives `orphaned` on every mission read (handbook authority). */
-  readonly grounds: Pick<MissionGrounds, 'derive'>;
   /**
    * Who answers the requests of each account (spec §3.6): a request is read, answered and
    * listed by the validators of the account it touches, and nobody else.
@@ -175,13 +166,9 @@ export interface RiskBudgetLine {
  * mission log's `call-refused` events (`asker.ts`); the holder is named for a page.
  */
 export interface RequestAsker {
-  /** `null` on a call recorded before tokens had a holder. */
-  readonly token_kind: MissionTokenKind | null;
-  /** The member's user id; `null` for a named token, and when the holder is unknown. */
-  readonly user_id: string | null;
   /**
-   * A member's display name, else their email, else their id; a named token's
-   * name; `null` when the event names no holder.
+   * The token's name, as stored (a member token's user id on a call recorded before
+   * migration 0071); `null` when the event names no holder.
    */
   readonly holder: string | null;
   readonly agent_label: string | null;

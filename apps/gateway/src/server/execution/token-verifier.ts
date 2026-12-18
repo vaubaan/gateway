@@ -5,10 +5,10 @@
  * A mission token is stored as the SHA-256 digest of the Bearer (ADR
  * mission-token-sha256-digest). Verifying one is a lookup by prefix and a
  * constant-time comparison: there is nothing to cache and nothing to protect
- * from a flood, so every call asks the mission service, which reads the row,
- * its mission and — for a member token — the holder's status and membership
- * from the store. A rotation, a revocation, a member removed or a holder
- * deactivated takes effect on the very next call because nothing is remembered.
+ * from a flood, so every call asks the mission service, which reads the row and
+ * its mission from the store. A rotation, a revocation or an expiry takes effect on
+ * the very next call because nothing is remembered. No person's status is read: a
+ * token keeps working whoever made it (A3).
  */
 import { prefixOfBearer, type MissionService, type TokenVerification } from '../missions';
 

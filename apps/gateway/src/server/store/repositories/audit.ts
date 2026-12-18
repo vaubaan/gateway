@@ -19,12 +19,7 @@ import type {
   AuditEntry,
   CallAuditEntry,
 } from '@vaubaan/gateway-core';
-import {
-  isMissionTokenKind,
-  isRefusalCode,
-  type MissionTokenKind,
-  type RefusalCode,
-} from '@vaubaan/shared';
+import { isRefusalCode, type RefusalCode } from '@vaubaan/shared';
 import { withImmediateTransaction } from '../db.ts';
 import { acceptedSetOf, parseSlices, parseWhere, type AcceptedSet } from './audit-json.ts';
 import {
@@ -46,6 +41,7 @@ import {
   kindPiece,
   missionScopePiece,
   NOTHING,
+  reachedPiece,
   type AuditSearchKind,
   type SqlPiece,
 } from './audit-sql.ts';
@@ -106,19 +102,16 @@ export interface AuditFilter {
 
 /**
  * Whose audit a search may return (spec §4.2 "Audit", §6): the entries about the
- * missions one user created and about the accounts some principals own, plus —
- * for an operator — every administrative entry. A search always carries a scope;
- * an empty one (no creator, no member, no owner, `allAdmin` and `allCalls` false)
- * matches nothing.
+ * missions one user reaches and about the accounts they are a user of, plus — for an
+ * operator — every administrative entry. A search always carries a scope; an empty one
+ * (no reacher, no account user, `allAdmin` and `allCalls` false) matches nothing.
  */
 export interface AuditScope {
-  /** Entries about the missions this user created (calls, acts on them, their requests). */
-  readonly missionCreatorUserId: string | null;
   /**
-   * Entries about the missions this user is a member of right now (calls, acts on
-   * them, their requests): a removed member reads none of them, past ones included.
+   * Entries about the missions this user reaches now (calls, acts on them, their requests):
+   * a user who no longer reaches a mission reads none of them, past ones included.
    */
-  readonly missionMemberUserId: string | null;
+  readonly missionReacherUserId: string | null;
   /** Entries about the accounts this user is a user of now (calls through them, acts on them). */
   readonly accountUserId: string | null;
   /** Every administrative entry, whatever its object. */
@@ -160,13 +153,11 @@ export interface AuditSearch {
   /** Exact agent label (call entries only). Attribution, as declared by the caller. */
   readonly agentLabel?: string;
   /**
-   * Calls made with a token of these holders (call entries only): a kind, and the
-   * user ids (`member`) or the token names (`named`). An empty list matches nothing.
+   * Calls made with a token of these holders (call entries only): token names, or the user
+   * id an entry written before migration 0071 kept for a member's token. An empty list
+   * matches nothing.
    */
-  readonly tokenHolders?: {
-    readonly kind: MissionTokenKind;
-    readonly holders: readonly string[];
-  };
+  readonly tokenHolders?: readonly string[];
   /** The calls that carried no agent label. Not with `agentLabel`. */
   readonly unlabelled?: boolean;
   /** `mission`: the administrative acts and refusals that are a mission's events (`audit-sql.ts`). */
@@ -208,13 +199,12 @@ export interface AgentLabelActivity {
 
 /**
  * A mission's calls made with the tokens of one holder over a span of time — or, for
- * `kind: null`, the calls written before tokens had a holder. Counts of audit entries:
+ * `holder: null`, the calls written before tokens had a holder. Counts of audit entries:
  * who called, authenticated by the token; never a budget (one budget per mission,
  * however many tokens, spec §3.2).
  */
 export interface TokenHolderActivity {
-  readonly kind: MissionTokenKind | null;
-  /** A user id (`member`) or a token name (`named`); `null` with `kind: null`. */
+  /** A token name; on an entry written before migration 0071, a member token's user id. */
   readonly holder: string | null;
   readonly allowed: number;
   readonly refused: number;
@@ -224,13 +214,12 @@ export interface TokenHolderActivity {
 /**
  * The call entries of one mission, account and key holder over a span (Activity's
  * Overview): counted by decision, their bytes summed. Counts of audit entries, never a
- * budget. `kind: null` gathers the calls written before tokens had a holder.
+ * budget. `holder: null` gathers the calls written before tokens had a holder.
  */
 export interface CallTotalsRow {
   readonly missionId: string;
   /** `null` for a call refused before its account was resolved. */
   readonly accountId: string | null;
-  readonly kind: MissionTokenKind | null;
   readonly holder: string | null;
   readonly allowed: number;
   readonly refused: number;
@@ -252,7 +241,7 @@ export interface CallTotalsQuery {
  * at or after `since`.
  */
 export interface LatestActGuard {
-  /** The acts that alternate on the object (`mission-orphaned` / `mission-restored`). */
+  /** The acts that alternate on the object (`mission-account-lost` / `mission-account-restored`). */
   readonly among: readonly AdminAct[];
   /**
    * An equal act older than this does not hold the entry back: it records an earlier
@@ -344,7 +333,6 @@ export interface CallDecisionCounts {
 interface CallTotalsDbRow {
   mission_id: string;
   account_id: string | null;
-  token_kind: string | null;
   token_holder: string | null;
   allowed: number;
   refused: number;
@@ -358,8 +346,8 @@ const REQUESTS_OF_MISSION = 'SELECT id FROM requests WHERE mission_id';
  * The visibility rule, as one predicate over `audit` (spec §4.2 "Audit", §8;
  * docs/spec/vaubaan-gateway.md). An entry is in the scope when:
  *
- *   call   — the scope holds every call, or its mission is one the viewer created
- *            or is a current member of, or its account is one they are a user of;
+ *   call   — the scope holds every call, or its mission is one the viewer reaches now,
+ *            or its account is one they are a user of;
  *   admin  — the scope holds every administrative entry, or its object is such a
  *            mission, a request of such a mission, or an account they are a user of.
  *
@@ -368,21 +356,7 @@ const REQUESTS_OF_MISSION = 'SELECT id FROM requests WHERE mission_id';
  * a dimension cannot shift the placeholders of another.
  */
 function scopePredicate(scope: AuditScope): SqlPiece {
-  const created: SqlPiece =
-    scope.missionCreatorUserId === null
-      ? { sql: 'SELECT id FROM missions WHERE 1 = 0', params: [] }
-      : {
-          sql: 'SELECT id FROM missions WHERE creator_user_id = ?',
-          params: [scope.missionCreatorUserId],
-        };
-  // A member row with `removed_at` set is a past membership: it grants nothing.
-  const memberOf: SqlPiece =
-    scope.missionMemberUserId === null
-      ? { sql: 'SELECT mission_id FROM mission_members WHERE 1 = 0', params: [] }
-      : {
-          sql: 'SELECT mission_id FROM mission_members WHERE user_id = ? AND removed_at IS NULL',
-          params: [scope.missionMemberUserId],
-        };
+  const reached = reachedPiece(scope.missionReacherUserId);
   const ownAccounts: SqlPiece =
     scope.accountUserId === null
       ? { sql: 'SELECT account_id FROM account_users WHERE 1 = 0', params: [] }
@@ -401,16 +375,13 @@ function scopePredicate(scope: AuditScope): SqlPiece {
 
   const calls = anyOf([
     scope.allCalls ? EVERYTHING : NOTHING,
-    inSet('mission_id', created),
-    inSet('mission_id', memberOf),
+    inSet('mission_id', reached),
     inSet('account_id', ownAccounts),
   ]);
   const admin = anyOf([
     scope.allAdmin ? EVERYTHING : NOTHING,
-    about('mission', created),
-    about('mission', memberOf),
-    about('request', requestsOf(created)),
-    about('request', requestsOf(memberOf)),
+    about('mission', reached),
+    about('request', requestsOf(reached)),
     about('account', ownAccounts),
   ]);
   return {
@@ -469,14 +440,10 @@ function searchStatement(query: AuditSearch): { sql: string; params: (string | n
   if (query.agentLabel) add("kind = 'call' AND agent_label = ?", query.agentLabel);
   else if (query.unlabelled) add("kind = 'call' AND agent_label IS NULL");
   if (query.tokenHolders) {
-    const { kind, holders } = query.tokenHolders;
+    const holders = query.tokenHolders;
     if (holders.length === 0) add('1 = 0');
     else {
-      add(
-        `kind = 'call' AND token_kind = ? AND token_holder IN (${placeholders(holders.length)})`,
-        kind,
-        ...holders,
-      );
+      add(`kind = 'call' AND token_holder IN (${placeholders(holders.length)})`, ...holders);
     }
   }
   if (query.kind) {
@@ -608,24 +575,23 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
   );
 
   interface HolderActivityRow {
-    token_kind: string | null;
     token_holder: string | null;
     allowed: number;
     refused: number;
     last_seen: string;
   }
   // Same shape and same two-statement reason as the label activity above.
-  const HOLDER_ACTIVITY = `SELECT token_kind, token_holder,
+  const HOLDER_ACTIVITY = `SELECT token_holder,
             SUM(CASE WHEN decision = 'allowed' THEN 1 ELSE 0 END) AS allowed,
             SUM(CASE WHEN decision = 'refused' THEN 1 ELSE 0 END) AS refused,
             MAX(ts) AS last_seen
      FROM audit
      WHERE kind = 'call' AND mission_id = ? AND ts >= ?`;
   const holderActivityOpen = db.prepare<[string, string], HolderActivityRow>(
-    `${HOLDER_ACTIVITY} GROUP BY token_kind, token_holder`,
+    `${HOLDER_ACTIVITY} GROUP BY token_holder`,
   );
   const holderActivityUntil = db.prepare<[string, string, string], HolderActivityRow>(
-    `${HOLDER_ACTIVITY} AND ts < ? GROUP BY token_kind, token_holder`,
+    `${HOLDER_ACTIVITY} AND ts < ? GROUP BY token_holder`,
   );
 
   const latestCallOf = db.prepare<[string, string, string], AuditRow>(
@@ -701,18 +667,13 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
     if (refusalCode !== null && !isRefusalCode(refusalCode)) {
       throw new InvariantError(`audit.refusal_code: unexpected value '${refusalCode}'`);
     }
-    const tokenKind = row.token_kind;
-    if (tokenKind !== null && !isMissionTokenKind(tokenKind)) {
-      throw new InvariantError(`audit.token_kind: unexpected value '${tokenKind}'`);
-    }
     return {
       id: row.id,
       kind: 'call',
       ts: row.ts,
       mission_id: requireColumn(row.mission_id, 'audit.mission_id'),
       token_id: row.token_id,
-      token_kind: tokenKind,
-      token_holder: tokenKind === null ? null : row.token_holder,
+      token_holder: row.token_holder,
       mission_log_id: row.mission_log_id,
       account_id: row.account_id,
       resource_ref: row.resource_ref,
@@ -913,16 +874,12 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
           ? holderActivityOpen.all(missionId, span.since)
           : holderActivityUntil.all(missionId, span.since, span.until);
       return rows
-        .map((r) => {
-          const kind = isMissionTokenKind(r.token_kind) ? r.token_kind : null;
-          return {
-            kind,
-            holder: kind === null ? null : r.token_holder,
-            allowed: r.allowed,
-            refused: r.refused,
-            lastSeenAt: r.last_seen,
-          };
-        })
+        .map((r) => ({
+          holder: r.token_holder,
+          allowed: r.allowed,
+          refused: r.refused,
+          lastSeenAt: r.last_seen,
+        }))
         .sort(
           (a, b) =>
             b.allowed + b.refused - (a.allowed + a.refused) ||
@@ -938,29 +895,25 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
       // too, where the driver returns SUM as text (map with `Number()` at the port).
       const rows = db
         .prepare<(string | number)[], CallTotalsDbRow>(
-          `SELECT mission_id, account_id, token_kind, token_holder,
+          `SELECT mission_id, account_id, token_holder,
                   SUM(CASE WHEN decision = 'allowed' THEN 1 ELSE 0 END) AS allowed,
                   SUM(CASE WHEN decision = 'refused' THEN 1 ELSE 0 END) AS refused,
                   COALESCE(SUM(request_bytes), 0) AS request_bytes,
                   COALESCE(SUM(response_bytes), 0) AS response_bytes
            FROM audit
            WHERE kind = 'call' AND ts >= ? AND ${scoped.sql}
-           GROUP BY mission_id, account_id, token_kind, token_holder`,
+           GROUP BY mission_id, account_id, token_holder`,
         )
         .all(query.since, ...scoped.params);
-      return rows.map((r) => {
-        const kind = isMissionTokenKind(r.token_kind) ? r.token_kind : null;
-        return {
-          missionId: r.mission_id,
-          accountId: r.account_id,
-          kind,
-          holder: kind === null ? null : r.token_holder,
-          allowed: r.allowed,
-          refused: r.refused,
-          requestBytes: r.request_bytes,
-          responseBytes: r.response_bytes,
-        };
-      });
+      return rows.map((r) => ({
+        missionId: r.mission_id,
+        accountId: r.account_id,
+        holder: r.token_holder,
+        allowed: r.allowed,
+        refused: r.refused,
+        requestBytes: r.request_bytes,
+        responseBytes: r.response_bytes,
+      }));
     },
     async countCallsSince(since) {
       let allowed = 0;

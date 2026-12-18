@@ -13,7 +13,7 @@
  * contract between the two and must stay stable.
  */
 
-import type { AuditDecision, MissionTokenKind, RefusalCode, RiskId, Slice } from '@vaubaan/shared';
+import type { AuditDecision, RefusalCode, RiskId, Slice } from '@vaubaan/shared';
 
 export type { AuditDecision } from '@vaubaan/shared';
 
@@ -27,13 +27,12 @@ export interface CallAuditEntry {
   readonly ts: string;
   readonly mission_id: string;
   /**
-   * The token the call presented and its holder (spec §8 "the token used and
-   * its holder"): the token row, its kind, and the member's user id (`member`)
-   * or the token's name (`named`). Authenticated, unlike `agent_label`. All
-   * three are null only on an entry written before tokens had a holder.
+   * The token the call presented (spec §8 "the token used and its holder"): the token row
+   * and its name. Authenticated, unlike `agent_label`. Both are null only on an entry written
+   * before tokens had a holder; an entry written before migration 0071 keeps the user id of a
+   * member's token as `token_holder`, as stored.
    */
   readonly token_id: string | null;
-  readonly token_kind: MissionTokenKind | null;
   readonly token_holder: string | null;
   /** Null when the call was refused before the mission log was touched. */
   readonly mission_log_id: string | null;
@@ -181,48 +180,37 @@ export type AdminAct =
    *  account; `before` carries `user_id` and `email`. */
   | 'account-user-removed'
   | 'mission-issued'
-  /** A holder replaced their own token of the mission; the previous one stops
-   *  working. `before` / `after` carry the prefixes, the kind and the holder. */
+  /** A token of the mission was replaced; the previous one stops working. `before` /
+   *  `after` carry the prefixes and the token's name. */
   | 'mission-rotated'
   | 'mission-revoked'
-  /** The creator gave a user access to the mission (spec §0 "Mission member").
-   *  Object: the mission; `after` names the member. */
+  /** History. A user was given access to a mission as its member (members are gone: a
+   *  mission is reached through the users of its accounts). Object: the mission. */
   | 'mission-member-added'
-  /** The creator removed a member; their token, if any, is revoked with them. */
+  /** History. A member was removed from a mission. */
   | 'mission-member-removed'
-  /** A member left the mission by themselves; their token, if any, is revoked with it. */
+  /** History. A member left a mission by themselves. */
   | 'mission-member-left'
-  /** A token of the mission was issued: a member generated their first one, or
-   *  the creator created a named token. Never the secret. */
+  /** A named token of the mission was made by a user who reaches it. Never the secret. */
   | 'mission-token-issued'
-  /** One token was revoked on its own: by its holder, by the creator, or by an
-   *  operator deactivating its holder (`after.reason`). */
+  /** One token was revoked on its own by a user who reaches the mission (`after.reason`). */
   | 'mission-token-revoked'
   | 'mission-closed'
-  /** The authority behind a mission went missing (spec §2.3 "orphaned", a state
-   *  derived on every read and never stored). The entry names the human whose
-   *  act removed it (the owner who revoked a share or an account, the operator
-   *  who edited a group, the user whose sign-in changed their groups); `after`
-   *  carries the cause and the uncovered risks. */
+  /** History. The whole mission stopped serving because the authority behind it went
+   *  missing (the former "orphaned" state, gone: a mission only loses accounts). */
   | 'mission-orphaned'
-  /** The authority behind an orphaned mission came back: it serves calls again,
-   *  mission log and counters intact. The entry names the human whose act returned
-   *  it (the owner who shared again, the operator who reassigned the account
-   *  or added a group member, the user whose sign-in carried the group again);
-   *  `before` carries the cause the mission was orphaned for. */
+  /** History. The authority behind a formerly orphaned mission came back. */
   | 'mission-restored'
   /** An account of a mission that keeps serving through its others stopped serving it
-   *  (ADR orphaned-missions-are-derived-and-lost-per-account, amendment 2026-10-21): it was
-   *  revoked, or the creator's access to it was withdrawn. The entry names the human
-   *  whose act did it; `after.newly_lost` lists the accounts and their cause. */
+   *  (ADR a-lost-account-is-lost-for-its-part-of-a-mission): it was revoked. The entry
+   *  names the human whose act did it; `after.newly_lost` lists the accounts and their cause. */
   | 'mission-account-lost'
-  /** An account whose access had been withdrawn serves a mission again (a share made
-   *  again, a membership back). `after.restored` lists the accounts. */
+  /** History. An account whose access had been withdrawn served a mission again. */
   | 'mission-account-restored'
   | 'budget-extended'
   | 'period-reset'
   | 'expiry-extended'
-  /** The creator changed the limits of accepted risks on the mission itself (quota per
+  /** A user who reaches the mission changed the limits of accepted risks on the mission itself (quota per
    *  period, calls per rate window): `before` and `after` list each changed risk. */
   | 'permissions-changed'
   /** Resources joined the mission's selection. `after.cause` says how:
@@ -241,7 +229,7 @@ export type AdminAct =
   | 'mission-resource-left'
   | 'permission-requested'
   | 'limits-changed'
-  /** The creator edited the mission (ADR mission-editable-after-issuance): `before` and
+  /** A user who reaches the mission edited it (ADR mission-editable-after-issuance): `before` and
    *  `after` hold the sections that moved — `name`, `expires_at`, `accounts`,
    *  `resources`, `permissions` — each in full; `after.requests_closed` lists the
    *  requests the edit made moot. */
@@ -269,7 +257,8 @@ export type AdminAct =
   /** History. An operator barred an OAuth client; its delegations are revoked with it. */
   | 'oauth-client-disabled'
   /** An operator deactivated a user: no sign-in, no session, no authority; their
-   *  group memberships are removed (`after` lists them). Their missions get their own `mission-orphaned` entries. Object: the user. */
+   *  group memberships are removed (`after` lists them). Missions and tokens are untouched.
+   *  Object: the user. */
   | 'user-deactivated'
   /** An operator let a deactivated user sign in again. Object: the user. */
   | 'user-reactivated'
@@ -465,8 +454,8 @@ export const STARTUP_ACTOR_LABEL = 'The gateway’s start';
 export interface AdminAuditEntry {
   readonly kind: 'admin';
   readonly ts: string;
-  /** The human behind the act: a user id (an agent acting through the
-   *  `vaubaan` plugin acts on behalf of its mission's creator), or
+  /** The human behind the act: a user id (an agent acting through the `vaubaan` plugin
+   *  acts on behalf of the person whose Vaubaan account its mission holds), or
    *  `BOOTSTRAP_ACTOR_ID` for the bootstrap operator. */
   readonly user_id: string;
   readonly act: AdminAct;

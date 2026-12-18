@@ -10,19 +10,18 @@
  *                 answers no CORS preflight: agents are not browsers)
  *   bearer        `Authorization: Bearer <mission token>`; missing or unknown →
  *                 401; a token that authenticated once and no longer does —
- *                 rotated, revoked on its own, its member removed or
- *                 deactivated — → 401 whose `data.reason` says which
- *                 (`AUTH_FAILURE_REASONS`, gateway-core): the mission may be
- *                 serving its other holders, so this is not `mission-inactive`;
+ *                 rotated, revoked on its own, past its expiry — → 401 whose
+ *                 `data.reason` says which (`AUTH_FAILURE_REASONS`, gateway-core):
+ *                 the mission may be serving its other tokens, so this is not
+ *                 `mission-inactive`;
  *                 a web session or a delegated token → 403
  *                 `wrong-credential-kind` (spec §6 "none crosses over").
- *                 A verified token names its holder: every call is attributed
- *                 to them in the audit and the mission log (spec §8)
- *   grounds       the creator's authority over the mission, re-read from the
- *                 store on every request (spec §2.3 "orphaned", §10): a mission
- *                 whose grounds are gone reads `orphaned` for this request and
- *                 the call is refused `mission-inactive`; nothing is stored,
- *                 so the same token serves again once the authority is back
+ *                 A verified token names itself: every call is attributed to
+ *                 its name in the audit and the mission log (spec §8)
+ *   context       the mission re-read from the store on every request (spec §10):
+ *                 a revoked account's part is lost, its calls refused
+ *                 `account-revoked`; no person's access is read, a token keeps
+ *                 working whoever made it (A3)
  *   surface rate  requests per minute per mission (spec §6) → 429
  *   protocol      the MCP SDK (`@modelcontextprotocol/server`, v2): 2026-07-28
  *                 requests through `createMcpHandler` (stateless, JSON, upgraded
@@ -73,7 +72,6 @@ import {
   refusalToRpcError,
   rpcError,
   splitAccountArgument,
-  tokenHolderLabel,
   type CallPipeline,
   type CallRequest,
   type ClientOrigin,
@@ -423,9 +421,8 @@ export class ExecutionDoor {
         this.deps.logger.info('tools/call', {
           mission_id: ctx.mission.id,
           token_prefix: ctx.token.prefix,
-          token_kind: ctx.token.holder.kind,
-          // The holder as the instance names them (an email, or the token's name).
-          holder_label: tokenHolderLabel(ctx.token.holder),
+          // The token as the instance names it.
+          holder_label: ctx.token.name,
           tool: name,
           outcome: outcome.kind,
           refusal_code: outcome.audit.refusal_code,

@@ -98,14 +98,13 @@ const HTTP_STATUS_MAX = 599;
 
 /**
  * Who makes a call, as a host-composed `execute` receives it (never a plugin
- * loaded through the SDK): the calling mission, its creator — in whose name a
- * host-composed plugin acts — and the person holding the key, `null` for a
- * machine key.
+ * loaded through the SDK): the calling mission and the person it acts for — the one
+ * user of the account the call goes through (a Vaubaan account is its person's own),
+ * never the mission's creator (information, not a right).
  */
 export interface HostCaller {
   readonly missionId: string;
   readonly userId: string;
-  readonly holderUserId: string | null;
 }
 
 /**
@@ -125,6 +124,11 @@ export interface UpstreamStageDeps {
    * (today `vaubaan`): run instead of `plugin.execute`, with the caller added.
    */
   readonly hostExecutes?: ReadonlyMap<string, HostComposedExecute>;
+  /**
+   * The person a host-composed call acts for: the one active user of the account it goes
+   * through; `null` when none is left (the door refuses such an account before this stage).
+   */
+  readonly personOf?: (accountId: string) => Promise<string | null>;
   readonly credentials: Pick<CredentialBroker, 'resolve' | 'refresh' | 'contextOf'>;
   readonly credentialCache: AccountCredentialCache;
   readonly logger: Logger;
@@ -322,6 +326,14 @@ export function createUpstreamStage(deps: UpstreamStageDeps): UpstreamStage {
     { readonly plugin: ResolvedCredential['plugin']; readonly startedAt: number }
   >();
 
+  /** The person a host-composed call acts for (`HostCaller.userId`). */
+  async function actingFor(accountId: string): Promise<string> {
+    const person = (await deps.personOf?.(accountId)) ?? null;
+    // Unreachable through the door: an account without user is refused `account-unavailable`.
+    if (person === null) throw new Error(`account ${accountId} has no active user to act for`);
+    return person;
+  }
+
   /** The one telemetry hook. A sink never fails a call. */
   function report(call: CallRequest, outcome: PluginOutcome): void {
     const entry = reached.get(call);
@@ -357,19 +369,13 @@ export function createUpstreamStage(deps: UpstreamStageDeps): UpstreamStage {
         : {}),
     };
     const hostExecute = deps.hostExecutes?.get(resolved.plugin.id);
-    const { holder } = ctx.token;
     const answer = hostExecute
-      ? hostExecute(
-          {
-            ...context,
-            caller: {
-              missionId: ctx.mission.id,
-              userId: ctx.mission.creator_id,
-              holderUserId: holder.kind === 'member' ? holder.user_id : null,
-            },
-          },
-          call.tool,
-          call.args,
+      ? actingFor(target.account.id).then((userId) =>
+          hostExecute(
+            { ...context, caller: { missionId: ctx.mission.id, userId } },
+            call.tool,
+            call.args,
+          ),
         )
       : resolved.plugin.execute(context, call.tool, call.args);
     return untilStopped(answer, limits);

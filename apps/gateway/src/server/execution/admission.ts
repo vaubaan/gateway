@@ -11,9 +11,9 @@
  *                 that authenticated once and no longer does → unauthenticated
  *                 with its reason (`AUTH_FAILURE_REASONS`); a web session →
  *                 `wrong-credential-kind`
- *   grounds       the creator's authority, re-read on every request; a mission
- *                 whose grounds are gone reads `orphaned` for this request, and
- *                 an account whose part is lost is marked `lost` in it
+ *   context       the mission as the store holds it, re-read on every request; an
+ *                 account revoked since issuance is marked `lost` in it (its calls
+ *                 are refused `account-revoked`, the mission serves through the others)
  *   surface rate  requests per minute per mission, one window for both doors
  *
  * Each door renders a denial in its own protocol: JSON-RPC for MCP, HTTP and
@@ -35,7 +35,6 @@ import {
 } from '@vaubaan/gateway-core';
 
 import type { SessionService as WebSessionService } from '../auth';
-import type { MissionGrounds } from '../authority';
 import type { RateLimiter } from '../compose/ports';
 import type { InstanceConfig } from '../config';
 import type { Logger } from '../logging';
@@ -68,7 +67,6 @@ export interface MissionAdmissionDeps {
   >;
   readonly tokens: TokenVerifier;
   readonly tokenUse: TokenUseRecorder;
-  readonly grounds: Pick<MissionGrounds, 'inspect'>;
   readonly webSessions: Pick<WebSessionService, 'read' | 'readById'>;
   readonly rateLimiter: RateLimiter;
   readonly logger: Logger;
@@ -84,8 +82,6 @@ export interface MissionAdmissionDeps {
 const AUTH_FAILURE_OF: Readonly<Record<TokenRetirement, AuthFailureReason>> = {
   rotated: 'token-rotated',
   revoked: 'token-revoked',
-  'holder-removed': 'holder-removed',
-  'holder-deactivated': 'holder-deactivated',
   expired: 'token-expired',
 };
 
@@ -205,14 +201,10 @@ export class MissionAdmission {
           if (verified.outcome === 'retired') {
             // A token retired by the revocation of its MISSION still identifies that
             // mission, so the caller is told `mission-inactive`. Every other retired
-            // token no longer authenticates, and the 401 says why: replaced by its
-            // holder, revoked on its own, its member removed, its holder deactivated,
-            // past its own expiry (the 401 names when).
-            // In those cases the mission may be serving its other holders, so
+            // token no longer authenticates, and the 401 says why: replaced, revoked on
+            // its own, past its own expiry (the 401 names when).
+            // In those cases the mission may be serving its other tokens, so
             // `mission-inactive` would be a lie about the mission.
-            // The status read here is the STORED one, on purpose: the question is
-            // whether the store still holds the mission active, asked before the
-            // derivation (`grounds.inspect`) below.
             const withItsMission =
               verified.reason === 'revoked' && verified.mission.status !== 'active';
             if (!withItsMission) {
@@ -220,7 +212,6 @@ export class MissionAdmission {
               this.deps.logger.warn('retired mission token presented at the execution surface', {
                 mission_id: verified.mission.id,
                 token_prefix: verified.token.prefix,
-                token_kind: verified.token.holder.kind,
                 reason,
               });
               throw verified.reason === 'expired'
@@ -228,29 +219,16 @@ export class MissionAdmission {
                 : AuthError.tokenStopped(reason);
             }
           }
-          // Authority is never snapshotted in a mission, and `orphaned` is never
-          // stored: the creator's authority is re-read here, and the mission is
-          // orphaned for this request exactly when it does not ground it now.
-          const { mission, orphan, lost } = await this.deps.grounds.inspect(verified.mission);
-          if (orphan) {
-            // No administrative entry: no human is behind this read. The refused
-            // call itself is audited by the pipeline (`mission-inactive`).
-            this.deps.logger.info('mission orphaned at the execution surface', {
-              mission_id: mission.id,
-              cause: orphan.cause,
-              account_id: orphan.accountId,
-              uncovered: orphan.uncovered,
-            });
-          }
-          // A lost account (revoked, or the creator's access withdrawn) is marked in
-          // the context: its calls are refused `account-revoked`, its tools unlisted,
-          // and the mission serves through its other accounts.
+          // No person's access is re-read here: a token keeps working whoever made it
+          // (A3). A revoked account is marked lost in the context: its calls are
+          // refused `account-revoked`, its tools unlisted, and the mission serves
+          // through its other accounts.
+          const mission = verified.mission;
           const context = await loadMissionContext(
             this.deps.store,
             mission,
             verified.token,
             this.deps.config.selfResources,
-            lost,
             (service) => this.deps.registry?.get(service)?.plugin.paths ?? null,
           );
           this.missionsByContext.set(context, mission);

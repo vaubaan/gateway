@@ -42,9 +42,9 @@ export interface UsersRepo {
    */
   countActive(): Promise<number>;
   /**
-   * Deactivation: the user is `removed`. They hold no authority from then on, so their
-   * missions read `orphaned` (derived, `MissionGrounds`), and every session they had
-   * open is ended (`sessions_ended_at`). Idempotent on the status; the instants move.
+   * Deactivation: the user is `removed`. They hold no authority and reach no mission from
+   * then on (the missions themselves and their tokens are untouched), and every session they
+   * had open is ended (`sessions_ended_at`). Idempotent on the status; the instants move.
    */
   markRemoved(id: string): Promise<UserRecord>;
   /**

@@ -14,25 +14,21 @@
  *   sessions      every web session of the user is over at their next request
  *                 (`users.sessions_ended_at`), and stays over after a
  *                 reactivation
- *   member tokens the tokens they generated on missions shared with them are
- *                 revoked (`mission-token-revoked`, reason `holder-deactivated`);
- *                 the execution door refuses them from the deactivation itself,
- *                 since it reads the holder's status on every call. They stay
- *                 members: a reactivated user generates a new token
+ *   tokens        nothing is written on them: a key is a name, not a person, and
+ *                 a mission's keys keep working while somebody reaches it
  *   memberships   removed from every group, local and IdP-sourced
  *   accounts      nothing is written on them: the user stays a user of each but
  *                 counts as none while deactivated; an account they were the last
  *                 active user of is "without user", derived, and an administrator
  *                 gives it a user (spec §2.3). Never blocked by it (D10)
- *   missions      nothing is written on them: they follow the derived rule and
- *                 read `orphaned` (`creator-removed`), each with its
- *                 `mission-orphaned` entry in the operator's name
+ *   missions      nothing happens to them: a mission is reached through the users
+ *                 of its accounts (spec §2.2), and its tokens keep working whoever
+ *                 made them (A3)
  *
  * Reactivation first closes again whatever a half-failed deactivation left open
  * (`closeHeldBy`: nothing to do when the deactivation completed, and a failure
- * there stops the reactivation), then restores the status and nothing else: the
- * missions whose authority still stands (an account they are still a user of) serve
- * again by the same derived rule, with their `mission-restored` entry, and an account
+ * there stops the reactivation), then restores the status and nothing else: the user
+ * reaches again the missions whose accounts they are still a user of, and an account
  * they were the last active user of has a user again; IdP groups return at the next
  * sign-in; local groups do not come back by themselves.
  *
@@ -41,10 +37,8 @@
  */
 import type { AuditWriter } from '@vaubaan/gateway-core';
 
-import type { MembershipSettlement, MembershipSettler } from '../authority';
 import type { CeilingCheck } from '../limits';
 import type { Logger } from '../logging';
-import type { MissionTeamService } from '../missions';
 import type { Store } from '../store';
 import { toIso, type Clock } from '../store/clock';
 import type { GroupRecord, UserRecord } from '../store/types';
@@ -68,25 +62,16 @@ export interface Deactivation {
   readonly user: UserRecord;
   /** Names of the groups the user was removed from. */
   readonly groupsLeft: readonly string[];
-  /** Tokens the user held as a member of other people's missions, now revoked. */
-  readonly memberTokensRevoked: number;
-  /** Missions of the user that read `orphaned` from now on. */
-  readonly orphaned: number;
   /** Accounts no active user is left on with this deactivation: an administrator gives them one. */
   readonly withoutUser: number;
 }
 
 export interface Reactivation {
   readonly user: UserRecord;
-  /** Orphaned missions of the user that serve again. */
-  readonly restored: number;
 }
 
 export interface UserAdminServiceDeps {
   readonly store: Pick<Store, 'users' | 'groups' | 'accountUsers'>;
-  readonly membership: Pick<MembershipSettler, 'watch'>;
-  /** Revokes the tokens the user holds as a member of missions they did not create. */
-  readonly memberTokens: Pick<MissionTeamService, 'revokeTokensOfDeactivated'>;
   readonly audit: AuditWriter;
   readonly clock: Clock;
   readonly logger: Logger;
@@ -139,19 +124,17 @@ export class UserAdminService {
   }
 
   async deactivate(actor: UserAdminActor, userId: string): Promise<Deactivation> {
-    const { store, membership, memberTokens } = this.deps;
+    const { store } = this.deps;
     const user = await store.users.getById(userId);
     if (!user) throw new UserAdminError('not-found');
     if (user.status !== 'active') throw new UserAdminError('already-deactivated');
     if (actor.userId === user.id) throw new UserAdminError('cannot-deactivate-self');
 
-    const watch = await membership.watch(user.id);
     const removed = await store.users.markRemoved(user.id);
     // From here on the user holds nothing. What follows closes what they still held.
     // Each step is attempted whatever happened to the one before — a failure to
-    // revoke a member token must not leave the memberships, nor a failed entry the
-    // settlement — and the first failure reaches the caller once all have run:
-    // the missions' entries must not depend on another write succeeding.
+    // leave the groups must not leave a failed entry — and the first failure
+    // reaches the caller once all have run.
     const failures: unknown[] = [];
     const attempt = async <T>(fallback: T, step: () => Promise<T>): Promise<T> => {
       try {
@@ -164,11 +147,6 @@ export class UserAdminService {
     const groupsLeft = await attempt<string[]>([], async () =>
       (await store.groups.removeAllMemberships(user.id)).map((group) => group.name),
     );
-    // The door already refuses these tokens (it reads the holder's status on every
-    // call, and the status was written above); revoking them makes it durable.
-    const memberTokensRevoked = await attempt(0, () =>
-      memberTokens.revokeTokensOfDeactivated(actor.actorId, user.id),
-    );
     await attempt(undefined, () =>
       this.deps.audit.write({
         kind: 'admin',
@@ -177,15 +155,8 @@ export class UserAdminService {
         act: 'user-deactivated',
         object: { type: 'user', id: user.id },
         before: { status: 'active', email: user.email },
-        after: {
-          status: 'removed',
-          groups_left: groupsLeft,
-          member_tokens_revoked: memberTokensRevoked,
-        },
+        after: { status: 'removed', groups_left: groupsLeft },
       }),
-    );
-    const settlement = await attempt<MembershipSettlement>({ orphaned: [], restored: [] }, () =>
-      watch.settle(actor.actorId),
     );
     const withoutUser = await attempt(0, async () => {
       const left = new Set(await store.accountUsers.withoutUser());
@@ -204,31 +175,25 @@ export class UserAdminService {
       user_id: user.id,
       actor_id: actor.actorId,
       groups_left: groupsLeft.length,
-      member_tokens_revoked: memberTokensRevoked,
-      missions_orphaned: settlement.orphaned.length,
       accounts_without_user: withoutUser,
     });
     return {
       user: removed,
       groupsLeft,
-      memberTokensRevoked,
-      orphaned: settlement.orphaned.length,
       withoutUser,
     };
   }
 
   /**
-   * Closes what a user holds that outlives their status: the member tokens they
-   * hold on other people's missions, their group memberships. Idempotent; throws on the first step that fails.
+   * Closes what a user holds that outlives their status: their group memberships.
+   * Idempotent; throws on the first step that fails.
    */
-  private async closeHeldBy(actor: UserAdminActor, userId: string): Promise<void> {
-    const { store, memberTokens } = this.deps;
-    await memberTokens.revokeTokensOfDeactivated(actor.actorId, userId);
-    await store.groups.removeAllMemberships(userId);
+  private async closeHeldBy(userId: string): Promise<void> {
+    await this.deps.store.groups.removeAllMemberships(userId);
   }
 
   async reactivate(actor: UserAdminActor, userId: string): Promise<Reactivation> {
-    const { store, membership } = this.deps;
+    const { store } = this.deps;
     const user = await store.users.getById(userId);
     if (!user) throw new UserAdminError('not-found');
     if (user.status === 'active') throw new UserAdminError('not-deactivated');
@@ -236,35 +201,25 @@ export class UserAdminService {
     await this.refuseNewUser();
 
     // A deactivation whose closing steps half-failed left things open that only the
-    // user's status keeps dead (a member token, a membership).
+    // user's status keeps dead (a group membership).
     // They are closed again here, BEFORE the status returns: each step is a no-op when
     // the deactivation completed, and a step that fails stops the reactivation — the
     // user stays deactivated and the operator tries again.
-    await this.closeHeldBy(actor, user.id);
-    const watch = await membership.watch(user.id);
+    await this.closeHeldBy(user.id);
     const restoredUser = await store.users.reactivate(user.id);
     // Another operator reactivated them between the read and the write: their entry stands.
     if (!restoredUser) throw new UserAdminError('not-deactivated');
-    let settlement: MembershipSettlement;
-    try {
-      await this.deps.audit.write({
-        kind: 'admin',
-        ts: toIso(this.deps.clock.now()),
-        user_id: actor.actorId,
-        act: 'user-reactivated',
-        object: { type: 'user', id: user.id },
-        before: { status: 'removed', removed_at: user.removedAt },
-        after: { status: 'active', email: user.email },
-      });
-    } finally {
-      settlement = await watch.settle(actor.actorId);
-    }
-    this.deps.logger.info('user reactivated', {
-      user_id: user.id,
-      actor_id: actor.actorId,
-      missions_restored: settlement.restored.length,
+    await this.deps.audit.write({
+      kind: 'admin',
+      ts: toIso(this.deps.clock.now()),
+      user_id: actor.actorId,
+      act: 'user-reactivated',
+      object: { type: 'user', id: user.id },
+      before: { status: 'removed', removed_at: user.removedAt },
+      after: { status: 'active', email: user.email },
     });
-    return { user: restoredUser, restored: settlement.restored.length };
+    this.deps.logger.info('user reactivated', { user_id: user.id, actor_id: actor.actorId });
+    return { user: restoredUser };
   }
   /**
    * "Sign out everywhere": every web session of the user ends at its next request

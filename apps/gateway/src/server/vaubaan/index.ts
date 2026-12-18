@@ -42,23 +42,7 @@ function invalidArguments(error: z.ZodError): VaubaanAnswer {
   };
 }
 
-/**
- * A teammate's key never acts in the creator's name: the acts reach the
- * creator's whole authority, wider than the mission a teammate was added to.
- */
-function teammateKeyRefusal(): VaubaanAnswer {
-  return {
-    ok: false,
-    refusal: {
-      code: 'teammate-key-not-allowed',
-      message:
-        'This key belongs to a teammate of the mission, not to its creator. Nothing was done.',
-      hint: 'The Vaubaan tools act in the name of the mission’s creator: only the creator’s own key or a machine key the creator made may call them. Ask the creator to do it.',
-    },
-  };
-}
-
-/** One port: check the key's holder, read the arguments, then act. */
+/** One port: read the arguments, then act. */
 function portOf<S extends z.ZodType>(
   schema: S,
   act: (caller: VaubaanCaller, input: z.infer<S>) => Promise<ActOutcome<unknown>>,
@@ -67,9 +51,6 @@ function portOf<S extends z.ZodType>(
     caller: VaubaanCaller,
     args: Readonly<Record<string, unknown>>,
   ): Promise<VaubaanAnswer> => {
-    if (caller.holderUserId !== null && caller.holderUserId !== caller.userId) {
-      return teammateKeyRefusal();
-    }
     const parsed = schema.safeParse(args);
     if (!parsed.success) return invalidArguments(parsed.error);
     const outcome = await act(caller, parsed.data);
@@ -171,6 +152,5 @@ export {
   type AccountView,
   type MissionDetailView,
   type MissionView,
-  type OrphanView,
   type PreviewView,
 } from './views';

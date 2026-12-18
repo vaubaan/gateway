@@ -71,7 +71,7 @@
               "maxLength": 300
             },
             "labels": {
-              "description": "The labels of the account the mission picks, by name (`list_my_accounts`): it reaches the resources the account’s rules put in them, with the rights their owners gave each. `*root` is the built-in label for the tools of the account as a whole (creations, lists across resources, repository-wide tools). Absent: every label of the account; pick fewer when the task needs less.",
+              "description": "The labels of the account the mission picks, by name (`list_my_accounts`): it reaches the resources the account’s rules put in them, with the rights the account’s users gave each. `*root` is the built-in label for the tools of the account as a whole (creations, lists across resources, repository-wide tools). Absent: every label of the account; pick fewer when the task needs less.",
               "maxItems": 64,
               "type": "array",
               "items": { "type": "string", "minLength": 1, "maxLength": 64 }
@@ -122,7 +122,7 @@
               "maxLength": 300
             },
             "labels": {
-              "description": "The labels of the account the mission picks, by name (`list_my_accounts`): it reaches the resources the account’s rules put in them, with the rights their owners gave each. `*root` is the built-in label for the tools of the account as a whole (creations, lists across resources, repository-wide tools). Absent: every label of the account; pick fewer when the task needs less.",
+              "description": "The labels of the account the mission picks, by name (`list_my_accounts`): it reaches the resources the account’s rules put in them, with the rights the account’s users gave each. `*root` is the built-in label for the tools of the account as a whole (creations, lists across resources, repository-wide tools). Absent: every label of the account; pick fewer when the task needs less.",
               "maxItems": 64,
               "type": "array",
               "items": { "type": "string", "minLength": 1, "maxLength": 64 }
@@ -187,7 +187,7 @@
               "maxLength": 300
             },
             "labels": {
-              "description": "The labels of the account the mission picks, by name (`list_my_accounts`): it reaches the resources the account’s rules put in them, with the rights their owners gave each. `*root` is the built-in label for the tools of the account as a whole (creations, lists across resources, repository-wide tools). Absent: every label of the account; pick fewer when the task needs less.",
+              "description": "The labels of the account the mission picks, by name (`list_my_accounts`): it reaches the resources the account’s rules put in them, with the rights the account’s users gave each. `*root` is the built-in label for the tools of the account as a whole (creations, lists across resources, repository-wide tools). Absent: every label of the account; pick fewer when the task needs less.",
               "maxItems": 64,
               "type": "array",
               "items": { "type": "string", "minLength": 1, "maxLength": 64 }

@@ -6,7 +6,7 @@
 
 // The public API, named: what the other packages and the applications import.
 // A name missing here is internal to the package (structural test: no `export *`).
-export { acceptedRisksOf, REFUSAL_CODES, tokenAttributionOf, tokenHolderLabel } from './types.ts';
+export { acceptedRisksOf, REFUSAL_CODES, tokenAttributionOf } from './types.ts';
 export type {
   AuthenticatedToken,
   BearerKind,
@@ -16,7 +16,6 @@ export type {
   MissionContext,
   MissionResource,
   MissionHolding,
-  TokenHolder,
 } from './types.ts';
 export {
   AUTH_FAILURE_MESSAGES,
@@ -24,7 +23,7 @@ export {
   AUTH_REQUIRED_HTTP_STATUS,
   AUTH_REQUIRED_RPC_CODE,
   AuthError,
-  CREATOR_MAY_ADD,
+  REACHER_MAY_ADD,
   isRefusal,
   isUnavailableAccountStatus,
   REFUSAL_RPC_CODE,

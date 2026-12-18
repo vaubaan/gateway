@@ -236,7 +236,7 @@ export interface LimitsConfig {
   readonly users: number | null;
   /** Connected accounts not revoked, every user together. */
   readonly accounts: number | null;
-  /** Missions neither revoked nor past their end, orphaned ones included. */
+  /** Missions neither revoked nor past their end. */
   readonly activeMissions: number | null;
 }
 

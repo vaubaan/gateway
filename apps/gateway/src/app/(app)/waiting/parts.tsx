@@ -23,33 +23,22 @@ import { inboxRequestPath } from '@/server/requests/url';
 
 /** Who asks, as a page names them. */
 export interface Who {
-  /** What the mark is drawn from: the holder's name, else the agent's label, else "agent". */
+  /** What the mark is drawn from: the key's name, else the agent's label, else "agent". */
   readonly name: string;
-  readonly machine: boolean;
-  readonly you: boolean;
-  /** "codex, with Carol’s key", "codex, with your key", "An agent with the machine key nightly", "An agent". */
+  /** "codex, with the key nightly", "An agent". */
   readonly words: string;
   readonly holder: string | null;
   readonly agent: string | null;
 }
 
-export function whoOf(asked: RequestAsker | null, viewerId: string): Who {
-  const machine = asked?.token_kind === 'named';
-  const you = asked?.user_id === viewerId;
+export function whoOf(asked: RequestAsker | null): Who {
   const holder = asked?.holder ?? null;
   const agent = asked?.agent_label ?? null;
-  return {
-    name: holder ?? agent ?? 'agent',
-    machine,
-    you,
-    holder,
-    agent,
-    words: asker({ holder, machine, you, agent }),
-  };
+  return { name: holder ?? agent ?? 'agent', holder, agent, words: asker({ holder, agent }) };
 }
 
 export function WhoMark({ who, size = 'md' }: { who: Who; size?: 'xs' | 'sm' | 'md' }) {
-  return <Avatar name={who.name} kind={who.machine ? 'machine' : 'person'} size={size} />;
+  return <Avatar name={who.name} kind="machine" size={size} />;
 }
 
 /** The permissions a request is about, in words: "Merge to a protected branch", "A and 1 more". */
@@ -216,7 +205,6 @@ export function WaitingList({
   items,
   placements = [],
   currentId,
-  viewerId,
   now,
   footer,
 }: {
@@ -231,7 +219,7 @@ export function WaitingList({
   return (
     <InboxList label="Open requests" footer={footer} testId="waiting-list">
       {items.map((item) => {
-        const who = whoOf(item.asker, viewerId);
+        const who = whoOf(item.asker);
         const { request } = item;
         const reset = resetWords(item.period.end, now);
         return (

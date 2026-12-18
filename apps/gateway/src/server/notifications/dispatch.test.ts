@@ -202,16 +202,11 @@ describe('notification dispatch', () => {
     expect(sent[0]?.notification.path).toBe('/accounts/c2');
   });
 
-  it('tells the creator of a mission revoked or orphaned by someone else, never by themselves', async () => {
-    const { events, recipients, sent } = setup();
+  it('tells the creator of a mission revoked by someone else, never by themselves', async () => {
+    const { events, recipients } = setup();
     events.missionRevoked('m1', 'ada');
     expect(await recipients()).toEqual([]);
     events.missionRevoked('m1', 'bob');
-    expect(await recipients()).toEqual(['ada']);
-    sent.length = 0;
-    events.missionOrphaned('m1', 'ada');
-    expect(await recipients()).toEqual([]);
-    events.missionOrphaned('m1', 'bob');
     expect(await recipients()).toEqual(['ada']);
   });
 
@@ -240,8 +235,8 @@ describe('notification dispatch', () => {
 
   it('tells a deactivated person nothing, and survives what is not there', async () => {
     const { events, recipients } = setup();
-    events.missionOrphaned('m2', 'bob');
-    events.missionOrphaned('no-such-mission', 'bob');
+    events.missionRevoked('m2', 'bob');
+    events.missionRevoked('no-such-mission', 'bob');
     events.accountNeedsReconnecting('no-such-account');
     expect(await recipients()).toEqual([]);
   });

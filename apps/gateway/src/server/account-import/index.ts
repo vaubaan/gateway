@@ -7,8 +7,9 @@
  *
  *   admission   the execution door's own (`MissionAdmission`): the same mission key
  *               as `/mcp`, the same 401 reasons, the same per-mission rate limit
- *   mission     active, holding its creator's Vaubaan account; the creator's own key
- *               or a machine key, never a teammate's
+ *   mission     active, holding a Vaubaan account; any of its keys. The account is
+ *               connected in the name of that Vaubaan account's person (its one user),
+ *               never of the mission's creator (information, not a right)
  *   decision    one call `vaubaan.account-import` on the execution door's stages, as
  *               the git remote's (ADR amendment 2026-12-01): the risk
  *               `vaubaan.account-connect` judged against the mission's Vaubaan
@@ -80,7 +81,7 @@ export interface AccountImportDeps {
   readonly stages: ExecutionStages;
   readonly accounts: Pick<AccountService, 'start'>;
   readonly registry: Pick<PluginRegistry, 'get'>;
-  readonly store: Pick<Store, 'users' | 'groups'>;
+  readonly store: Pick<Store, 'users' | 'groups' | 'accountUsers'>;
   readonly publicUrl: URL;
   readonly logger: Logger;
   readonly clock?: Clock;
@@ -223,20 +224,11 @@ export function createAccountImportModule(deps: AccountImportDeps): AccountImpor
     const { ctx } = admitted;
     const inactive = checkMissionActive(ctx, clock.now());
     if (isRefusal(inactive)) return refusal(403, inactive.code, inactive.hint);
-    const holder = ctx.token.holder;
-    if (holder.kind === 'member' && holder.user_id !== ctx.mission.creator_id) {
-      return refusal(
-        403,
-        'teammate-key-not-allowed',
-        'This key belongs to a teammate of the mission, not to its creator. Nothing was done.',
-        'An account connected here belongs to the mission’s creator: only their own key or a machine key they made may do it.',
-      );
-    }
     if (!holdsVaubaanAccount(ctx)) {
       return refusal(
         403,
         'vaubaan-account-required',
-        'This mission does not hold its creator’s Vaubaan account. Nothing was done.',
+        'This mission does not hold a Vaubaan account. Nothing was done.',
         'Use the key of the mission that holds the Vaubaan account, the one whose key calls `vaubaan__how_to_connect_account`.',
       );
     }
@@ -278,8 +270,19 @@ export function createAccountImportModule(deps: AccountImportDeps): AccountImpor
       );
     }
 
-    const user = await deps.store.users.getById(ctx.mission.creator_id);
-    if (!user) return refusal(403, 'mission-inactive', 'The mission’s creator no longer exists.');
+    // The person of the mission's Vaubaan account: the one user it has, active (an account
+    // without user is refused `account-unavailable` by the stages below).
+    const host = ctx.accounts.find((a) => a.service === VAUBAAN_SERVICE && a.lost === undefined);
+    const users = host ? await deps.store.accountUsers.usersOf(host.id) : [];
+    const personId = users.find((u) => u.active)?.userId;
+    const user = personId ? await deps.store.users.getById(personId) : null;
+    if (!user) {
+      return refusal(
+        403,
+        'account-unavailable',
+        'The Vaubaan account of this mission has no active user. Nothing was done.',
+      );
+    }
     const actor = { user, groups: await deps.store.groups.groupsOf(user.id) };
 
     // The call the mission is judged on: what is connected, never the key.

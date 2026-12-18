@@ -27,17 +27,10 @@ const registry: Pick<PluginRegistry, 'serviceForTool'> = {
     tool.startsWith('yard__') ? ({ plugin } as ReturnType<PluginRegistry['serviceForTool']>) : null,
 };
 
-function context(holder: 'member' | 'named' = 'member'): MissionContext {
+function context(name = 'key of m@example.com'): MissionContext {
   return {
     mission: { id: 'mis_1', creator_id: 'usr_creator' },
-    token: {
-      id: 'tok_1',
-      prefix: 'vbn_x',
-      holder:
-        holder === 'member'
-          ? { kind: 'member', user_id: 'usr_member', display: 'm@example.com' }
-          : { kind: 'named', name: 'ci' },
-    },
+    token: { id: 'tok_1', prefix: 'vbn_x', name },
     accounts: [{ id: 'con_1', service: 'yard' }],
   } as unknown as MissionContext;
 }
@@ -103,14 +96,14 @@ function rig(
 const created = { tool: CREATE, accountId: 'con_1', result: { content: [] } };
 
 describe('DiscoveryAfterCall', () => {
-  it('schedules after a successful call of a declared tool, with the member as the actor', async () => {
+  it('schedules after a successful call of a declared tool, with the creator as the actor', async () => {
     const r = rig(async () => ok(1));
     expect(r.scheduler.afterCall(context(), created)).toBe(true);
     await r.scheduler.idle();
     expect(r.runs).toHaveLength(1);
     expect(r.audits).toEqual([
       {
-        cause: { missionId: 'mis_1', tool: CREATE, userId: 'usr_member' },
+        cause: { missionId: 'mis_1', tool: CREATE, userId: 'usr_creator' },
         attempts: 1,
         added: 1,
       },
@@ -171,9 +164,9 @@ describe('DiscoveryAfterCall', () => {
     expect(r.runs.map((c) => c.missionId)).toEqual(['mis_1', 'mis_2']);
   });
 
-  it('names the creator as the actor of a call made with a named key', async () => {
+  it('names the creator as the actor whatever the key’s name: a key is a name, not a person', async () => {
     const r = rig(async () => ok(1));
-    r.scheduler.afterCall(context('named'), created);
+    r.scheduler.afterCall(context('ci'), created);
     await r.scheduler.idle();
     expect(r.audits[0]?.cause.userId).toBe('usr_creator');
   });

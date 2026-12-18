@@ -3,11 +3,11 @@
  * needs it:
  *
  *   1. what it is and the state it is in (the header: "Edit mission", the setup kit,
- *      and in "···" the acts on the mission itself: activity, duplicate, leave, stop);
+ *      and in "···" the acts on the mission itself: activity, duplicate, stop);
  *   2. what waits for an answer on this mission, with a link to answer — the
- *      one filled box of the page — or, for a teammate, whose answer it waits for;
- *   3. keys: who holds one, with what each key did in the current period, and
- *      every act on a key ("Add keys", generate, replace, revoke) — before the
+ *      one filled box of the page — or whose answer it waits for;
+ *   3. keys: one row per name, with what each key did in the current period, and
+ *      every act on a key ("Add a key", replace, revoke) — before the
  *      permissions, because it is short and they are long;
  *   4. the creation screen read-only: its name and end, then one card per account with
  *      the labels it picks, each with one more column, the mission's use of the label (the
@@ -15,7 +15,7 @@
  *   5. activity: a line of counts, the last calls one click away, the whole
  *      record on the mission's activity page;
  *   6. history: the versions of its configuration, newest first, each restorable by
- *      the creator (spec §4.2 "History").
+ *      anyone who reaches the mission (spec §4.2 "History").
  *
  * The header says when the mission was created, relative ("created 2 h ago",
  * the instant in its `title`), and a details line under it its short id (the
@@ -23,10 +23,9 @@
  * same name — an import reissued — are told apart, and matched with what a
  * report or the audit names.
  *
- * The creator and the teammates of a mission read this page (spec §0 "Mission
- * member"). Each sees the acts the server would take from them and no other:
- * a teammate generates, replaces and revokes their own key; the creator adds
- * and removes people, makes machine keys, edits and stops the mission.
+ * Whoever reaches the mission reads this page (`reaches`: an active user of every account
+ * it holds), and every one of them may do the same acts: make, replace and revoke keys,
+ * edit and stop the mission. Who created it is information only.
  */
 import type { RequestKind } from '@vaubaan/shared';
 import Link from 'next/link';
@@ -35,7 +34,6 @@ import { notFound } from 'next/navigation';
 import { NeedsUser } from '@/components/auth/NeedsUser';
 import { RelativeTime } from '@/components/RelativeTime';
 import {
-  AnswerList,
   AnswerRow,
   Avatar,
   ButtonLink,
@@ -74,7 +72,7 @@ import {
 import { serviceIconOf } from '@vaubaan/plugin-sdk';
 import { missionCardSection } from '@/server/missions/card-section';
 import { shortId } from '@/server/missions/short-id';
-import { explainLostAccount, explainOrphan } from '@/server/missions/orphan-reason';
+import { explainLostAccount } from '@/server/missions/lost-account';
 import { toolTitleOf } from '@/server/services/tool-titles';
 import type { RequestCall } from '@/server/requests';
 import { inboxRequestPath } from '@/server/requests/url';
@@ -91,13 +89,7 @@ import { ActivityTable } from './activity-table';
 import { missionRecordHref } from './activity/record-links';
 import { CheckNow } from './check-now';
 import { HistoryList } from './history-list';
-import {
-  ActButton,
-  GenerateKeyButton,
-  MissionActsProvider,
-  MissionMenu,
-  type KeyChoice,
-} from './mission-actions';
+import { ActButton, MissionActsProvider, MissionMenu } from './mission-actions';
 import { TeamSection, type HolderCalls } from './team-section';
 
 export const dynamic = 'force-dynamic';
@@ -107,7 +99,7 @@ const LAST_EVENTS = 8;
 
 interface Props {
   params: Promise<{ id: string }>;
-  /** `add`: "Add keys" opens with the page on that choice (`teammate`, `machine`). */
+  /** `add`: "Add a key" opens with the page. */
   searchParams: Promise<{ edited?: string | string[]; add?: string | string[] }>;
 }
 
@@ -130,19 +122,17 @@ export default async function MissionPage({ params, searchParams }: Props) {
   const { root, user } = session;
   const detail = await root.missions.service.get(user, id);
   if (!detail) notFound();
-  const { mission, state, orphan, issued_via: issuedVia } = detail;
-  const isCreator = detail.role === 'creator';
+  const { mission, state, issued_via: issuedVia } = detail;
+  // Information only: whoever reaches the mission does the same acts on it.
+  const isCreator = mission.creatorUserId === user.id;
   const query = await searchParams;
   // Back from "Edit mission": the edit is saved (ADR mission-editable-after-issuance).
-  const justEdited = isCreator && query.edited === '1';
+  const justEdited = query.edited === '1';
   const now = new Date();
-  // From the post-issuance page: "Add teammate" and "New machine key" land on the open dialog.
-  const addOnOpen: KeyChoice | null =
-    isCreator && state.kind !== 'revoked' && (query.add === 'teammate' || query.add === 'machine')
-      ? query.add
-      : null;
+  // From the post-issuance page: "New key" lands on the open dialog.
+  const addOnOpen = state.kind !== 'revoked' && query.add !== undefined;
   const [team, activity, inbox, history] = await Promise.all([
-    root.missions.team.team(user, id),
+    root.missions.tokens.tokens(user, id),
     root.audit.missionLogs.get(user, id),
     root.requests.service.inbox(user),
     root.missions.service.history(user, id),
@@ -171,8 +161,8 @@ export default async function MissionPage({ params, searchParams }: Props) {
         id: request.id,
         kind: request.kind,
         labels: [labelOf.get(request.risk_id) ?? request.risk_id],
-        // A teammate reads the same head as the creator: the tool and the resource are
-        // on the call's line of the activity they may read; never the arguments.
+        // The tool and the resource are on the call's line of the activity the reader
+        // may read; never the arguments.
         call: request.tool
           ? {
               tool: request.tool,
@@ -191,13 +181,12 @@ export default async function MissionPage({ params, searchParams }: Props) {
     mine.length > 0 ? null : 'a validator',
     detail.lost.length,
   );
-  const orphanExplanation = orphan && explainOrphan(orphan, detail.accounts);
   // An account that no longer serves the mission says so in its own card, red and folded,
-  // until the creator removes it in Edit mission (no banner, nothing removed on its own).
+  // until someone who reaches the mission removes it in Edit mission (nothing removed on its own).
   const lostViews = new Map(
     detail.lost.map((part): [string, LostAccountView] => {
       const account = detail.accounts.find((c) => c.id === part.account_id);
-      const words = explainLostAccount(part, account?.display_name ?? null, isCreator);
+      const words = explainLostAccount(part, account?.display_name ?? null);
       return [
         part.account_id,
         {
@@ -222,7 +211,6 @@ export default async function MissionPage({ params, searchParams }: Props) {
     entry.holder
       ? [
           {
-            kind: entry.holder.kind,
             key: entry.holder.key,
             allowed: entry.allowed,
             refused: entry.refused,
@@ -239,10 +227,9 @@ export default async function MissionPage({ params, searchParams }: Props) {
     .at(-1);
   // Everything it did: the Activity's Record, filtered on this mission.
   const activityPath = missionRecordHref(mission.id);
-  const stoppable = isCreator && state.kind !== 'revoked';
-  // A stopped or orphaned mission is not edited (the edit page says why).
-  const editable = isCreator && state.kind !== 'revoked' && state.kind !== 'orphaned';
-  const needsMyKey = team.issuable && !team.my_token;
+  const stoppable = state.kind !== 'revoked';
+  // A stopped mission is not edited (the edit page says why).
+  const editable = state.kind !== 'revoked';
 
   const [first, ...others] = waiting;
   const answersOf = (request: Waiting) =>
@@ -280,7 +267,7 @@ export default async function MissionPage({ params, searchParams }: Props) {
   const whoAsks = (request: Waiting) => {
     const holder = askerOf(request)?.holder;
     return holder ? (
-      <Avatar name={holder.label} kind={holder.kind === 'named' ? 'machine' : 'person'} size="md" />
+      <Avatar name={holder.label} kind="machine" size="md" />
     ) : (
       <Avatar name="agent" kind="machine" size="md" />
     );
@@ -315,7 +302,7 @@ export default async function MissionPage({ params, searchParams }: Props) {
             accountId={account.id}
             lastCheckedAt={account.last_checked_at}
             now={now.toISOString()}
-            canCheck={isCreator && state.kind !== 'revoked'}
+            canCheck={state.kind !== 'revoked'}
           />
         )
       }
@@ -330,7 +317,7 @@ export default async function MissionPage({ params, searchParams }: Props) {
       </ButtonLink>,
     );
   }
-  if (team.my_token) {
+  if (detail.kit) {
     secondary.push(
       <ActButton key="kit" act="kit">
         {ACTIONS.setupKit}
@@ -361,7 +348,6 @@ export default async function MissionPage({ params, searchParams }: Props) {
             <span title={mission.expiresAt ?? undefined}>{expiresOn(mission.expiresAt, now)}</span>
           </>
         }
-        primary={needsMyKey ? <GenerateKeyButton /> : undefined}
         secondary={
           secondary.length === 2
             ? [secondary[0], secondary[1]]
@@ -369,7 +355,7 @@ export default async function MissionPage({ params, searchParams }: Props) {
               ? [secondary[0]]
               : undefined
         }
-        more={<MissionMenu missionId={mission.id} duplicable={isCreator} stoppable={stoppable} />}
+        more={<MissionMenu missionId={mission.id} stoppable={stoppable} />}
       />
 
       <p className={styles.details} data-testid="mission-details">
@@ -385,18 +371,11 @@ export default async function MissionPage({ params, searchParams }: Props) {
         </Callout>
       )}
 
-      {!isCreator && (
-        <p className={styles.headNote} data-testid="shared-with-me">
-          {MISSION_WORDS.teammateRule} What its agents ask is answered by{' '}
-          {detail.creator.email ?? 'its creator'} alone.
-        </p>
-      )}
-
       {issuedVia && (
         <p className={styles.headNote} data-testid="issued-via">
           {issuedVia.mission_id !== null && issuedVia.mission_name !== null ? (
             <>
-              Prepared for you by the agent of mission{' '}
+              Prepared by the agent of mission{' '}
               <Link href={`${ROUTES.missions}/${issuedVia.mission_id}`}>
                 {issuedVia.mission_name}
               </Link>
@@ -404,30 +383,15 @@ export default async function MissionPage({ params, searchParams }: Props) {
             </>
           ) : (
             <>
-              Prepared for you by {issuerName(issuedVia)}, an app connected before connected apps
-              were retired. The name is what the app said about itself; it is not verified.
+              Prepared by {issuerName(issuedVia)}, an app connected before connected apps were
+              retired. The name is what the app said about itself; it is not verified.
             </>
           )}{' '}
-          You are the creator of this mission. What its agents ask is answered by the validators of
-          the account it touches.
+          What its agents ask is answered by the validators of the accounts it touches.
         </p>
       )}
 
-      {orphanExplanation && (
-        <div className={styles.block}>
-          <Callout
-            tone={orphanExplanation.reversible ? 'warn' : 'bad'}
-            title={orphanExplanation.title}
-            testId="orphan-callout"
-          >
-            {orphanExplanation.lines.map((line) => (
-              <p key={line}>{line}</p>
-            ))}
-          </Callout>
-        </div>
-      )}
-
-      {first && !orphanExplanation && (
+      {first && (
         <div className={styles.block}>
           <AnswerRow
             boxed
@@ -451,32 +415,13 @@ export default async function MissionPage({ params, searchParams }: Props) {
           )}
         </div>
       )}
-      {first && orphanExplanation && (
-        <div className={styles.block}>
-          <AnswerList label={SECTIONS.waiting} testId="mission-waiting">
-            {waiting.map((request) => (
-              <AnswerRow
-                key={request.id}
-                who={whoAsks(request)}
-                title={titleOf(request)}
-                description={descriptionOf(request)}
-                answers={answersOf(request)}
-              />
-            ))}
-          </AnswerList>
-        </div>
-      )}
-
       <TeamSection
         team={team}
         calls={calls}
         period={period}
-        me={user.id}
         now={now.toISOString()}
         addKeys={
-          isCreator && state.kind !== 'revoked' ? (
-            <ActButton act="add-keys">{ACTIONS.addKeys}</ActButton>
-          ) : null
+          state.kind !== 'revoked' ? <ActButton act="add-keys">{ACTIONS.addKeys}</ActButton> : null
         }
       />
 

@@ -85,7 +85,6 @@ function NewMission({ primary }: { primary: boolean }) {
 function WaitingSection({
   view,
   placements,
-  viewerId,
   now,
 }: {
   view: View;
@@ -105,7 +104,7 @@ function WaitingSection({
       <AnswerList>
         {view.waiting.map((item, index) => {
           const { request } = item;
-          const who = whoOf(item.asker, viewerId);
+          const who = whoOf(item.asker);
           const href = inboxRequestPath(request.id);
           // One primary action on the page: the oldest request.
           const variant = index === 0 ? 'primary' : 'secondary';
@@ -167,17 +166,9 @@ function WaitingSection({
 function holdersOf(mission: RunningMission): { members: StackMember[]; words: string } {
   const members = mission.holders.map((holder) => ({
     name: holder.label,
-    kind: holder.kind === 'named' ? ('machine' as const) : ('person' as const),
+    kind: 'machine' as const,
   }));
-  const words = mission.holders
-    .map((holder) =>
-      holder.you
-        ? 'you'
-        : holder.kind === 'named'
-          ? `${KEY_WORDS.machineKey} ${holder.label}`
-          : holder.label,
-    )
-    .join(', ');
+  const words = mission.holders.map((holder) => holder.label).join(', ');
   return { members, words };
 }
 
@@ -248,7 +239,6 @@ function RunningRow({ mission, now }: { mission: RunningMission; now: Date }) {
 const STOPPED_WORDS: Readonly<Record<StoppedMission['state'], string>> = {
   expired: 'ended',
   revoked: 'was stopped',
-  orphaned: 'lost the access behind it',
 };
 
 function NotRunning({ view }: { view: View }) {
@@ -261,7 +251,7 @@ function NotRunning({ view }: { view: View }) {
         <span key={mission.id} data-testid={`now-stopped-${mission.id}`}>
           {index > 0 && ' · '}
           <Link href={missionPath(mission.id)}>{mission.name}</Link> {STOPPED_WORDS[mission.state]}
-          {mission.since && mission.state !== 'orphaned' && (
+          {mission.since && (
             <>
               {' '}
               <LocalDate ts={mission.since} dateOnly />

@@ -1,6 +1,6 @@
 /**
- * `POST /api/missions/<id>/tokens/<tokenId>/replace` — the creator replaces a
- * machine key in one act; the new secret is in this answer only.
+ * `POST /api/missions/<id>/tokens/<tokenId>/replace` — a user who reaches the mission
+ * replaces a key under its name in one act; the new secret is in this answer only.
  */
 import { getRoot } from '@/server/compose';
 
@@ -12,5 +12,5 @@ export async function POST(
   context: { params: Promise<{ id: string; tokenId: string }> },
 ): Promise<Response> {
   const { id, tokenId } = await context.params;
-  return (await getRoot()).missions.handlers.replaceNamedToken(request, id, tokenId);
+  return (await getRoot()).missions.handlers.replaceToken(request, id, tokenId);
 }

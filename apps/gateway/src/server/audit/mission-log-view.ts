@@ -3,10 +3,9 @@
  * "Mission log — event timeline, counters per risk and per period, gate
  * per risk, open requests"; §3.3 the mission log and the remaining budget).
  *
- * Read-only. The mission's creator, and its members (spec §11.2 "What a member
- * sees": the whole mission log; arguments are never shown, and requests stay the
- * creator's): "does not exist" and "not yours" are the same answer, as on the
- * mission detail page. Open requests are listed by link to a validator's view
+ * Read-only. A user who reaches the mission (`reaches`) reads the whole mission log;
+ * arguments are never shown: "does not exist" and "not reached" are the same answer, as on
+ * the mission detail page. Open requests are listed by link to a validator's view
  * of the request (`/waiting/<id>`): their arguments stay there, and anyone who
  * is not a validator of the account a request touches is given no link
  * (`path: null`, spec §3.6). An event shows the fields named below and nothing
@@ -33,24 +32,22 @@
  *     one label, or the unlabelled ones, on the `audit.agent_label` column.
  *
  * Token holders (spec §8 "the token used and its holder"). Unlike a label, the
- * holder of a call is authenticated: it is the member, or the named token,
- * whose token the call presented. The same two reads exist per holder —
- * `holder_activity` (calls of the current period per holder, NOT a budget: all
- * the tokens of a mission draw from one) and a Record filter on the
- * `audit.token_kind` / `audit.token_holder` columns. A call
- * stored before tokens had a holder is listed as unattributed.
+ * holder of a call is authenticated: it is the name of the token the call presented. The
+ * same two reads exist per holder — `holder_activity` (calls of the current period per
+ * holder, NOT a budget: all the tokens of a mission draw from one) and a Record filter on
+ * the `audit.token_holder` column. A call stored before tokens had a holder is listed as
+ * unattributed; one stored before migration 0071 with a member's token keeps the user id it
+ * was stored with, shown as stored.
  *
  * The whole history, paged and filtered, is the Activity's Record; this view
  * keeps the latest events, which the mission page shows.
  */
 import {
-  isMissionTokenKind,
   lineKeyOf,
   parseEventDetails,
   policyLineKey,
   type Gate,
   type MissionPolicyEntry,
-  type MissionTokenKind,
   type PolicyLineKey,
   type RequestClosedState,
   type RequestKind,
@@ -60,7 +57,7 @@ import {
 
 import type { AccountValidators, Subject } from '../authority';
 import type { MissionState } from '../budget';
-import type { MissionDetail, MissionRole, MissionService, Row } from '../missions';
+import type { MissionDetail, MissionService, Row } from '../missions';
 import { missionChangeClauses } from '../../lib/missions/change-words';
 import { isDecidable } from '../requests/state';
 import { inboxRequestPath } from '../requests/url';
@@ -76,31 +73,24 @@ export const LATEST_EVENTS = 100;
 /** How many past periods the counters table shows, newest first. */
 export const PAST_PERIODS_SHOWN = 7;
 
-/** A token holder as the store keeps it: the kind, and the user id or the token name. */
+/** A token holder as the store keeps it: the token's name (as stored). */
 export interface MissionLogHolderRef {
-  readonly kind: MissionTokenKind;
   readonly key: string;
 }
 
-/** A holder with what a page shows: the member's email, or the token's name. */
+/** A holder with what a page shows: the token's name, as stored. */
 export interface MissionLogHolderView extends MissionLogHolderRef {
   readonly label: string;
 }
 
-const HOLDER_PARAM_SEPARATOR = ':';
-
-/** `member:<user id>` / `named:<name>`: a holder in a query string. */
+/** A holder in a query string: the token's name. */
 export function holderParam(holder: MissionLogHolderRef): string {
-  return `${holder.kind}${HOLDER_PARAM_SEPARATOR}${holder.key}`;
+  return holder.key;
 }
 
 /** The holder a query-string value names; `null` when it names none. */
 export function parseHolderParam(value: string): MissionLogHolderRef | null {
-  const at = value.indexOf(HOLDER_PARAM_SEPARATOR);
-  if (at <= 0) return null;
-  const kind = value.slice(0, at);
-  const key = value.slice(at + 1);
-  return isMissionTokenKind(kind) && key.length > 0 ? { kind, key } : null;
+  return value.length > 0 ? { key: value } : null;
 }
 
 const MS_PER_SECOND = 1000;
@@ -203,8 +193,8 @@ export interface MissionLogOpenRequest {
   readonly created_at: string;
   readonly expires_at: string;
   /**
-   * Where the creator reads and answers it (`/waiting/<id>`); `null` for a
-   * member, who sees that a request is waiting and cannot answer it.
+   * Where a validator reads and answers it (`/waiting/<id>`); `null` for anyone else,
+   * who sees that a request is waiting and cannot answer it.
    */
   readonly path: string | null;
   /** An approval request: the tool of the call, as the activity already shows it. `null` for a claim. */
@@ -238,8 +228,6 @@ export interface MissionLogHolderActivity {
 
 export interface MissionLogView {
   readonly mission: { readonly id: string; readonly name: string };
-  /** What the reader is to the mission; a member answers no request. */
-  readonly viewer_role: MissionRole;
   readonly state: MissionState;
   /** `null` until the first call: the mission log is born with it (spec §3.3). */
   readonly missionLog: { readonly id: string; readonly created_at: string } | null;
@@ -295,7 +283,7 @@ export class MissionLogViewService {
       : [];
     const names = new HolderNames(store.users);
     const holderActivity: MissionLogHolderActivity[] = [];
-    for (const row of byHolder) holderActivity.push(await holderActivityView(row, names));
+    for (const row of byHolder) holderActivity.push(holderActivityView(row, names));
     holderActivity.sort(byActivityThenLabel);
     // A request is linked for a validator of the account it touches, creator or not.
     const answered = new Set(await this.deps.validators.accountsAnsweredBy(user));
@@ -303,7 +291,6 @@ export class MissionLogViewService {
 
     return {
       mission: { id: detail.mission.id, name: detail.mission.name },
-      viewer_role: detail.role,
       state: detail.state,
       missionLog: missionLog ? { id: missionLog.id, created_at: missionLog.createdAt } : null,
       risks: riskRows(detail, counters),
@@ -347,7 +334,7 @@ export class MissionLogViewService {
     for (const event of events) {
       const actorEmail = event.actorUserId ? await names.email(event.actorUserId) : null;
       const ref = holderRefOfEvent(event);
-      views.push(eventView(event, actorEmail, ref && (await names.view(ref))));
+      views.push(eventView(event, actorEmail, ref && names.view(ref)));
     }
     return views;
   }
@@ -366,10 +353,9 @@ export class HolderNames {
     return this.emails.get(userId) ?? null;
   }
 
-  /** A member is shown by their email (their id when the user row is gone); a named token by its name. */
-  async view(ref: MissionLogHolderRef): Promise<MissionLogHolderView> {
-    if (ref.kind === 'named') return { ...ref, label: ref.key };
-    return { ...ref, label: (await this.email(ref.key)) ?? ref.key };
+  /** A holder is shown as stored: the token's name. */
+  view(ref: MissionLogHolderRef): MissionLogHolderView {
+    return { ...ref, label: ref.key };
   }
 }
 
@@ -385,8 +371,8 @@ function holderRefOf(parsed: MissionLogEventDetails | null): MissionLogHolderRef
     case 'call-refused':
     case 'rotation':
     case 'revocation': {
-      const { token_kind: kind, holder } = parsed.details;
-      return kind && holder ? { kind, key: holder } : null;
+      const { holder } = parsed.details;
+      return holder ? { key: holder } : null;
     }
     default:
       return null;
@@ -401,15 +387,12 @@ function byActivityThenLabel(a: MissionLogHolderActivity, b: MissionLogHolderAct
   return a.holder.label.localeCompare(b.holder.label);
 }
 
-async function holderActivityView(
+function holderActivityView(
   activity: TokenHolderActivity,
   names: HolderNames,
-): Promise<MissionLogHolderActivity> {
+): MissionLogHolderActivity {
   return {
-    holder:
-      activity.kind !== null && activity.holder !== null
-        ? await names.view({ kind: activity.kind, key: activity.holder })
-        : null,
+    holder: activity.holder !== null ? names.view({ key: activity.holder }) : null,
     allowed: activity.allowed,
     refused: activity.refused,
     last_seen_at: activity.lastSeenAt,

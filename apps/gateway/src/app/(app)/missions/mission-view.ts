@@ -49,8 +49,6 @@ export function missionMark(
       return { ...MISSION_STATES.revoked, over: true };
     case 'expired':
       return { ...MISSION_STATES.expired, over: true };
-    case 'orphaned':
-      return { ...MISSION_STATES.orphaned, over: false };
     case 'active':
       break;
   }

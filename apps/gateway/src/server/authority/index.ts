@@ -1,8 +1,7 @@
 /**
- * Authority (spec §3.1, §2.3 "orphaned"): what a user may accept on an account (as one of
- * its users: the whole account), whether a mission is grounded right now (`orphaned` is that
- * answer, derived on every read and never stored), and what a user's deactivation settles. Built
- * once by the composition root as `root.authority`.
+ * Authority (spec §3.1, §2.3): what a user may accept on an account (as one of its users: the
+ * whole account), and which accounts of a mission serve it no more (derived on every read,
+ * never stored). Built once by the composition root as `root.authority`.
  * Handbook: docs/handbook/authority.md.
  */
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
@@ -11,7 +10,6 @@ import type { Logger } from '../logging';
 import type { Store } from '../store';
 import { systemClock, type Clock } from '../store/clock';
 import { AccountAuthorityService } from './authority-service';
-import { MembershipSettler } from './membership';
 import { MissionGrounds } from './mission-grounds';
 import { AccountValidators } from './validators';
 import type { NotificationEvents } from '../notifications/events';
@@ -32,14 +30,13 @@ export interface AuthorityModuleDeps {
   readonly registry: PluginRegistry;
   readonly logger: Logger;
   readonly clock?: Clock;
-  /** Told of each mission an act orphaned or took an account from (spec §4.2 bis); default: nobody. */
-  readonly notifications?: Pick<NotificationEvents, 'missionOrphaned' | 'missionAccountLost'>;
+  /** Told of each mission a revocation took an account from (spec §4.2 bis); default: nobody. */
+  readonly notifications?: Pick<NotificationEvents, 'missionAccountLost'>;
 }
 
 export interface AuthorityModule {
   readonly service: AccountAuthorityService;
   readonly grounds: MissionGrounds;
-  readonly membership: MembershipSettler;
   /** Who answers each account's requests (spec §3.6). */
   readonly validators: AccountValidators;
 }
@@ -54,7 +51,6 @@ export function createAuthorityModule(deps: AuthorityModuleDeps): AuthorityModul
     labels: deps.store.labels,
   });
   const grounds = new MissionGrounds({
-    authority: service,
     missions: deps.store.missions,
     accounts: deps.store.accounts,
     audit: deps.store.audit,
@@ -62,22 +58,17 @@ export function createAuthorityModule(deps: AuthorityModuleDeps): AuthorityModul
     logger,
     notifications: deps.notifications,
   });
-  const membership = new MembershipSettler({ grounds });
   const validators = new AccountValidators({
     store: deps.store,
     authority: service,
     clock: deps.clock ?? systemClock,
   });
-  return { service, grounds, membership, validators };
+  return { service, grounds, validators };
 }
 
 export {
   AccountAuthorityService,
   type AuthorityBasis,
-  type AuthorityGap,
-  type AuthorityGaps,
-  type AuthorityQuestion,
-  type AuthorityRecheck,
   type AuthorityService,
   type Subject,
   type AccountAuthority,
@@ -88,28 +79,17 @@ export {
   fullCatalogRiskIds,
   uncoveredRisks,
 } from '../../lib/authority/catalog-authority';
-export {
-  MembershipSettler,
-  type MembershipSettlement,
-  type MembershipSettlerDeps,
-  type MembershipWatch,
-} from './membership';
 export { findActiveUserByEmail, principalLabel, type UserLookup } from './principals';
 export {
   MissionGrounds,
-  ORPHAN_CAUSES,
   PART_LOSS_CAUSES,
-  isFinalLoss,
   partitionOf,
   type GroundsShift,
-  type GroundsVerdict,
   type GroundsWatch,
   type InspectedMission,
   type LostPart,
   type PartLossCause,
   type MissionGroundsDeps,
-  type OrphanCause,
-  type OrphanReason,
 } from './mission-grounds';
 export {
   AccountValidators,

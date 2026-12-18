@@ -21,16 +21,7 @@ import {
   StepMark,
 } from '@/components/ui';
 import { ADMIN_PAGES } from '@/components/shell/settings-nav';
-import {
-  DOC_PAGES,
-  ACTIONS,
-  count,
-  FIRST_RUN,
-  PAGES,
-  ROUTES,
-  SECTIONS,
-  TERMS,
-} from '@/lib/vocabulary';
+import { DOC_PAGES, ACTIONS, count, FIRST_RUN, PAGES, ROUTES, TERMS } from '@/lib/vocabulary';
 import type { NowView, SetupView } from '@/server/now';
 
 import styles from './now.styles';
@@ -172,40 +163,6 @@ export function FirstRun({
           />
         </Rows>
       </Section>
-
-      {view.shared_missions.length > 0 && (
-        <Section
-          title={SECTIONS.sharedWithYou}
-          count={view.shared_missions.length}
-          testId="now-shared-missions"
-        >
-          <Rows>
-            {view.shared_missions.map((mission) => (
-              <Row
-                key={mission.id}
-                title={mission.name}
-                href={`${ROUTES.missions}/${mission.id}`}
-                muted={!mission.running}
-                description={
-                  <>
-                    {mission.creator} added you
-                    {mission.services.length > 0 && ` · ${mission.services.join(' · ')}`}.{' '}
-                    {mission.has_key
-                      ? 'You hold a key of it.'
-                      : `Generate your own key to work on it; ${mission.creator} never sees it.`}
-                    {!mission.running && ' It is not running now.'}
-                  </>
-                }
-                end={
-                  <ButtonLink href={`${ROUTES.missions}/${mission.id}`} size="sm">
-                    {mission.has_key ? FIRST_RUN.openMission : FIRST_RUN.getMyKey}
-                  </ButtonLink>
-                }
-              />
-            ))}
-          </Rows>
-        </Section>
-      )}
     </>
   );
 }

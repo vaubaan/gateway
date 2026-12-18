@@ -56,8 +56,7 @@ export function fullCatalogRiskIds(catalog: RiskCatalog): RiskId[] {
 /**
  * The ids of `requested` an authority does not cover, in request order (spec §3.1
  * "Monotonicity"). The one spelling of "asked minus held": issuance sorts a draft's
- * lines with it (`missions/preview.ts`) and the re-check of a mission's grounds
- * names what a share no longer covers with it (`AuthorityRecheck.gapsOf`).
+ * lines with it (`missions/preview.ts`).
  */
 export function uncoveredRisks(
   authority: { readonly riskIds: readonly RiskId[] },

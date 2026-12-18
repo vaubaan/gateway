@@ -48,7 +48,7 @@ export function PermissionsUsage({
     )
     .filter((group) => group.entries.length > 0);
   const grouped = new Set(groups.flatMap((group) => group.entries));
-  const orphans = policy.filter((entry) => !grouped.has(entry));
+  const ungrouped = policy.filter((entry) => !grouped.has(entry));
 
   const rowOf = (entry: (typeof policy)[number]) => {
     const risk = explain(entry.risk_id);
@@ -96,9 +96,9 @@ export function PermissionsUsage({
           {entries.map((entry) => rowOf(entry))}
         </PermissionGroup>
       ))}
-      {orphans.length > 0 && (
+      {ungrouped.length > 0 && (
         <PermissionGroup title="Other" note="no label of this mission carries them">
-          {orphans.map((entry) => rowOf(entry))}
+          {ungrouped.map((entry) => rowOf(entry))}
         </PermissionGroup>
       )}
     </PermissionTable>

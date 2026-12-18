@@ -6,15 +6,16 @@
  *   POST /api/missions/preview        what a draft would yield (writes nothing)
  *   POST /api/missions                issue; the token secret is in this response only
  *   POST /api/missions/:id/rotate     new token, same mission
- *   POST /api/missions/:id/revoke     the mission refuses everything from now on (the
- *                                     creator; or, while it is orphaned, a user of one
- *                                     of its accounts)
+ *   POST /api/missions/:id/revoke     the mission refuses everything from now on
  *   POST /api/missions/:id/edit       `{ draft, revision }`: the mission edited after
- *                                     issuance (creator only; ADR mission-editable-after-issuance)
+ *                                     issuance (ADR mission-editable-after-issuance)
  *   POST /api/missions/:id/edit/preview  the same body: what the edit would change, or why
  *                                     it would be refused (writes nothing)
  *   POST /api/missions/:id/versions/:number/restore  a past version of the configuration
- *                                     back, as a new version (creator only; spec §4.2 "History")
+ *                                     back, as a new version (spec §4.2 "History")
+ *
+ * Every act on a mission is open to whoever reaches it (spec §2.2) and to nobody else, who
+ * reads "not found"; the creator is information, never a right.
  *
  * Every one is a mutation or reveals a secret: valid user session, origin
  * check, `Cache-Control: no-store` (spec §6). A mission always has an

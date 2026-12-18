@@ -3,7 +3,7 @@
  * sentence and hint an agent reads for it. Split from `acts.ts`, which decides when to refuse.
  */
 import type { LimitReachedResult, MissionChanges, PreviewIssue } from '../missions';
-import type { MissionStateName, OrphanView, PreviewView } from './views';
+import type { MissionStateName, PreviewView } from './views';
 
 /**
  * Every code an act refuses with. `acts.test.ts` holds this list to the table
@@ -15,7 +15,6 @@ export const VAUBAAN_REFUSAL_CODES = [
   'vaubaan-account-not-allowed',
   'outlives-calling-mission',
   'self-not-allowed',
-  'teammate-key-not-allowed',
   'mission-not-found',
   'mission-inactive',
   'mission-not-issued-here',
@@ -146,7 +145,7 @@ export function invalidEdit(problems: readonly string[]): ActRefusal {
 }
 
 const NOT_FOUND_HINT =
-  'Call `vaubaan__list_my_missions` for the ids of the user’s missions. A mission of another user reads the same as one that does not exist, and so does, for a tool that changes a mission, one the user is only a member of (`role: member`): its creator alone changes it.';
+  'Call `vaubaan__list_my_missions` for the ids of the missions the user reaches. A mission they do not reach (they are not a user of every account it holds) reads the same as one that does not exist.';
 
 export function missionNotFound(missionId: string): ActRefusal {
   return {
@@ -169,24 +168,18 @@ export function notIssuedHere(missionId: string, act: MissionVerb): ActRefusal {
 export function inactive(
   missionId: string,
   state: MissionStateName,
-  orphan: OrphanView | null,
   verb: 'renamed' | 'edited' | 'rotated',
 ): ActRefusal {
   const why: Readonly<Record<MissionStateName, string>> = {
     active: 'is active',
     revoked: 'was revoked',
     expired: 'has expired',
-    orphaned: 'is orphaned: the authority it was issued under is gone',
   };
   return {
     code: 'mission-inactive',
     message: `Mission "${missionId}" ${why[state]}; ${verb === 'rotated' ? 'its token is not rotated' : `it is not ${verb}`}.`,
-    hint:
-      state === 'orphaned'
-        ? 'The mission serves calls again, with the same token, when the authority returns (a user of the account adds its creator back, in the interface): you cannot restore it here. To close it for good use `vaubaan__revoke_mission`; to work now, issue a new mission within what `vaubaan__list_my_accounts` shows.'
-        : 'Issue a new mission with `vaubaan__issue_mission`.',
+    hint: 'Issue a new mission with `vaubaan__issue_mission`.',
     mission_id: missionId,
     state,
-    ...(orphan ? { orphan } : {}),
   };
 }

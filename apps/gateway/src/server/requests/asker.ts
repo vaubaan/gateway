@@ -13,7 +13,7 @@
  * points to the same request: the first event is who asked, the count is how
  * many calls were stopped since.
  */
-import { parseEventDetails, type MissionTokenKind } from '@vaubaan/shared';
+import { parseEventDetails } from '@vaubaan/shared';
 
 import type { MissionLogEventLike } from './events';
 
@@ -21,9 +21,10 @@ import type { MissionLogEventLike } from './events';
 export const REFUSED_CALL_KIND = 'call-refused';
 
 export interface AskedBy {
-  /** `null` on an event stored before tokens had a holder. */
-  readonly token_kind: MissionTokenKind | null;
-  /** The member's user id (`member`) or the token's name (`named`), as the event keeps it. */
+  /**
+   * The token's name, as the event keeps it (a member token's user id on an event stored
+   * before migration 0071); `null` on an event stored before tokens had a holder.
+   */
   readonly holder: string | null;
   /** What the agent said about itself; never verified. */
   readonly agent_label: string | null;
@@ -51,7 +52,6 @@ export function askedBy(events: readonly MissionLogEventLike[], requestId: strin
       first = {
         ts: event.ts,
         asked: {
-          token_kind: parsed.details.token_kind ?? null,
           holder: parsed.details.holder ?? null,
           agent_label: parsed.details.agent_label,
           tool: parsed.details.tool || null,

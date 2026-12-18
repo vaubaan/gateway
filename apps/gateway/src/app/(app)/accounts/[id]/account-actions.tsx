@@ -13,11 +13,15 @@ import { ACCOUNT_ACTIONS, count, TERMS } from '@/lib/vocabulary';
 
 import styles from '../accounts.styles';
 
-/** What a removal or a departure does to the missions of the person who goes. */
+/**
+ * What a removal or a departure does to the missions of the person who goes: nothing to the
+ * missions nor their keys (A3); the person no longer reaches them.
+ */
 function missionsConsequence(who: string, missions: number): string {
+  const you = who === 'You';
   return missions === 0
-    ? `none of ${who === 'You' ? 'your' : 'their'} missions uses it today.`
-    : `the ${count(missions, TERMS.mission)} ${who === 'You' ? 'you' : 'they'} created on it ${missions === 1 ? 'loses its' : 'lose their'} part on it at once: every call through it is refused, with the reason.`;
+    ? `none of ${you ? 'your' : 'their'} missions uses it today.`
+    : `the ${count(missions, TERMS.mission)} ${you ? 'you' : 'they'} created on it ${missions === 1 ? 'keeps' : 'keep'} running with ${missions === 1 ? 'its' : 'their'} keys, out of ${you ? 'your' : 'their'} reach.`;
 }
 
 export function RemoveUser({
@@ -42,8 +46,7 @@ export function RemoveUser({
       consequence={
         <>
           {who} can no longer use this account in their missions;{' '}
-          {missionsConsequence(who, missions)} Adding them again brings a stopped mission back, with
-          the key its agent holds.
+          {missionsConsequence(who, missions)} Adding them again gives them those missions back.
         </>
       }
       confirmLabel="Remove the user"

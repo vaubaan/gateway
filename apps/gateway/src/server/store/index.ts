@@ -294,7 +294,7 @@ export {
   journalMode,
 } from './db.ts';
 export type { StoreDb } from './db.ts';
-export { MEMBERSHIPS, isOnMission, membershipOf, type Membership } from './membership.ts';
+export { accountsMissed, missionsReachedBy, reaches } from './reach.ts';
 export { reachedResources, reachedResourcesByHolding } from './mission-reach.ts';
 export { TOKEN_NOT_ISSUABLE_REASONS, TokenNotIssuableError } from './errors.ts';
 export type { LabelRefusal, TokenNotIssuableReason } from './errors.ts';
@@ -381,12 +381,10 @@ export type {
   RemoveUserOutcome,
 } from './repositories/account-users.ts';
 export type {
-  AddMemberInput,
   CreateMissionInput,
   IssuedToken,
   IssueTokenInput,
   MissionsRepo,
-  RemovedMember,
 } from './repositories/missions/index.ts';
 export type {
   DecideContext,
@@ -394,7 +392,6 @@ export type {
   DecideResult,
   DecisionOutcome,
   ListEventsOptions,
-  EventHolder,
   EventScope,
   MissionLogsRepo,
   StoredLimits,

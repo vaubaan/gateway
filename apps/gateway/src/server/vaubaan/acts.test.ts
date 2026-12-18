@@ -1,6 +1,7 @@
 /**
  * `VaubaanActs` and the ports on recorded mission services: every act is
- * performed **as the calling mission's creator**, the five mutations carry the
+ * performed **as the person the calling mission acts for** (`VaubaanCaller.userId`), the
+ * five mutations carry the
  * calling mission, the self rule holds whatever the mission service would
  * allow, and nothing is decided here that the mission service did not decide.
  * The behaviour against the real services, authority and store, through the
@@ -10,7 +11,6 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import type { RiskId } from '@vaubaan/shared';
 import { describe, expect, it } from 'vitest';
 
 import { silentLogger } from '../logging';
@@ -22,7 +22,6 @@ import type {
   MissionOverview,
   MissionPreview,
 } from '../missions';
-import { explainOrphan } from '../missions/orphan-reason';
 import { macroActionsOf } from '../../lib/missions/macro-actions';
 import { previewDraft } from '../../lib/missions/preview';
 import {
@@ -41,11 +40,7 @@ import type { VaubaanCatalog, VaubaanMissions, VaubaanPlugins } from './ports';
 import { catalogView, accountView, missionView, previewView } from './views';
 
 /** The calling mission, Ada's, called with her own key. */
-const ACTOR: VaubaanCaller = {
-  missionId: 'mission-caller',
-  userId: 'user-ada',
-  holderUserId: 'user-ada',
-};
+const ACTOR: VaubaanCaller = { missionId: 'mission-caller', userId: 'user-ada' };
 const NOW = new Date('2026-10-13T09:00:00.000Z');
 
 const DRAFT: MissionDraft = {
@@ -129,8 +124,8 @@ function rig(
   return { tools, ports, calls, account };
 }
 
-describe('VaubaanActs — every act is the calling mission’s creator’s', () => {
-  it('each act calls the mission service with the calling mission’s creator, never another', async () => {
+describe('VaubaanActs — every act is the person’s the calling mission acts for', () => {
+  it('each act calls the mission service with the person the calling mission acts for, never another', async () => {
     const { tools, calls } = rig();
     await tools.listMyAccounts(ACTOR);
     await tools.getCatalog(ACTOR, { service: 'acme', account_id: 'conn-acme' });
@@ -162,9 +157,7 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
       missions: {
         get: (_user, id) =>
           Promise.resolve(
-            id === ACTOR.missionId
-              ? ({ role: 'creator', mission: { id, expiresAt: end } } as never)
-              : null,
+            id === ACTOR.missionId ? ({ mission: { id, expiresAt: end } } as never) : null,
           ),
       },
     });
@@ -231,7 +224,7 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
     ).toBe(false);
   });
 
-  describe('rename and edit are the creator’s own "Edit mission", in the calling mission’s name', () => {
+  describe('rename and edit are the person’s own "Edit mission", in the calling mission’s name', () => {
     const NO_CHANGE: MissionChanges = {
       name: null,
       expires_at: null,
@@ -240,7 +233,7 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
       labels: [],
     };
     const STORED: MissionDraft = { ...DRAFT, name: 'Old name' };
-    /** The creator's edit form of mission `id`, prepared by the calling mission unless told. */
+    /** The edit form of mission `id`, prepared by the calling mission unless told. */
     const editViewOf = (
       id = 'm1',
       blocked: MissionEditView['blocked'] = null,
@@ -376,7 +369,7 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
       expect(calls.some((call) => call.method === 'edit')).toBe(false);
     });
 
-    it.each(['revoked', 'orphaned'] as const)(
+    it.each(['revoked'] as const)(
       'a %s mission is neither renamed nor edited: mission-inactive, the service is not reached',
       async (state) => {
         const { tools, calls } = rig({
@@ -462,7 +455,7 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
       }
     });
 
-    it('preview with `mission_id` is the creator’s preview of an edit: what moves, its issues; nothing written', async () => {
+    it('preview with `mission_id` is the person’s preview of an edit: what moves, its issues; nothing written', async () => {
       const { tools, calls } = rig({
         missions: {
           editView: async () => editViewOf(),
@@ -496,8 +489,8 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
       expect(calls.some((call) => call.method === 'edit' || call.method === 'preview')).toBe(false);
     });
 
-    it('a mission read by its id carries its draft for its creator, none for a member', async () => {
-      const detail = (role: 'creator' | 'member') =>
+    it('a mission read by its id carries its draft for whoever reaches it', async () => {
+      const detail = () =>
         ({
           mission: {
             id: 'm1',
@@ -514,25 +507,18 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
             remaining: {},
             exhausted: [],
           },
-          role,
-          creator: { id: 'user-ada', email: 'ada@example.com' },
-          orphan: null,
+          creator: { id: 'user-grace', email: 'grace@example.com' },
           lost: [],
           token: null,
           issued_via: null,
           accounts: [],
           policy: [],
         }) as unknown as MissionDetail;
-      for (const [role, draft] of [
-        ['creator', STORED],
-        ['member', null],
-      ] as const) {
-        const { tools } = rig({
-          missions: { get: async () => detail(role), editView: async () => editViewOf() },
-        });
-        const outcome = await tools.listMyMissions(ACTOR, { mission_id: 'm1' });
-        expect(outcome.ok && outcome.data.missions[0]).toMatchObject({ draft });
-      }
+      const { tools } = rig({
+        missions: { get: async () => detail(), editView: async () => editViewOf() },
+      });
+      const outcome = await tools.listMyMissions(ACTOR, { mission_id: 'm1' });
+      expect(outcome.ok && outcome.data.missions[0]).toMatchObject({ draft: STORED });
     });
   });
 
@@ -556,9 +542,7 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
           remaining: {},
           exhausted: [],
         },
-        role: 'creator',
         creator: { id: 'user-ada', email: 'ada@example.com' },
-        orphan: null,
         lost: [],
         token: null,
         issued_via:
@@ -650,34 +634,18 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
       expect(calls.some((call) => call.method === 'revoke')).toBe(true);
     });
 
-    it('a mission the user is only a member of is read, never changed: rotate and revoke answer not-found and reach no service', async () => {
-      // Shared with the user by its creator: `get` returns it, with `role: 'member'`.
-      const shared = (): MissionDetail => ({
+    it('a mission another person created is changed like the user’s own when the user reaches it: revoke reaches the service', async () => {
+      // Created by Grace; `get` returns it: the user reaches it.
+      const theirs = (): MissionDetail => ({
         ...activeIssuedBy(ACTOR.missionId),
-        role: 'member',
         creator: { id: 'user-grace', email: 'grace@example.com' },
       });
-      const { tools, calls } = rig({ missions: { get: async () => shared() } });
-      for (const act of [
-        () => tools.rotateMissionToken(ACTOR, { mission_id: 'm1' }),
-        () => tools.revokeMission(ACTOR, { mission_id: 'm1' }),
-      ]) {
-        expect(await act()).toMatchObject({
-          ok: false,
-          refusal: { code: 'mission-not-found', mission_id: 'm1' },
-        });
-      }
-      expect(calls.some((call) => call.method === 'rotate' || call.method === 'revoke')).toBe(
-        false,
-      );
-      // It is listed, marked as such, with its creator.
-      expect(missionView(shared(), ACTOR, (prefix) => prefix)).toMatchObject({
-        role: 'member',
+      const { tools, calls } = rig({ missions: { get: async () => theirs() } });
+      await tools.revokeMission(ACTOR, { mission_id: 'm1' });
+      expect(calls.some((call) => call.method === 'revoke')).toBe(true);
+      // It is listed with its creator, as information.
+      expect(missionView(theirs(), ACTOR, (prefix) => prefix)).toMatchObject({
         creator_email: 'grace@example.com',
-      });
-      expect(missionView(activeIssuedBy(null), ACTOR, (prefix) => prefix)).toMatchObject({
-        role: 'creator',
-        creator_email: 'ada@example.com',
       });
     });
 
@@ -715,9 +683,7 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
           remaining: {},
           exhausted: [],
         },
-        role: 'creator',
         creator: { id: 'user-ada', email: 'ada@example.com' },
-        orphan: null,
         lost: [],
         token: null,
         issued_via: null,
@@ -762,20 +728,6 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
       expect(calls.map((call) => call.method)).toEqual(['issuanceContext', 'issuanceContext']);
     });
 
-    it('a teammate’s key is refused at the port; the creator’s own key and a machine key pass', async () => {
-      const { ports, calls } = rig();
-      const teammate = await ports.listMyAccounts({ ...ACTOR, holderUserId: 'user-grace' }, {});
-      expect(teammate).toMatchObject({
-        ok: false,
-        refusal: { code: 'teammate-key-not-allowed' },
-      });
-      expect(calls).toEqual([]);
-      expect(await ports.listMyAccounts(ACTOR, {})).toMatchObject({ ok: true });
-      expect(await ports.listMyAccounts({ ...ACTOR, holderUserId: null }, {})).toMatchObject({
-        ok: true,
-      });
-    });
-
     it('arguments are read by the port: an unknown key is `invalid-arguments`, naming where', async () => {
       const { ports, calls } = rig();
       const outcome = await ports.revokeMission(ACTOR, { mission_id: 'm1', force: true });
@@ -804,9 +756,7 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
         remaining: {},
         exhausted: [],
       },
-      role: 'creator',
       creator: { id: 'user-ada', email: 'ada@example.com' },
-      orphan: null,
       token: null,
       issued_via: { mission_id: ACTOR.missionId, mission_name: 'Caller', client_name: null },
       accounts: [],
@@ -887,7 +837,6 @@ describe('VaubaanActs — every act is the calling mission’s creator’s', () 
         ok: false,
         refusal: { code: 'mission-inactive', mission_id: 'm1', state: 'revoked' },
       });
-      if (!outcome.ok) expect(outcome.refusal).not.toHaveProperty('orphan');
     });
 
     it('revoke answers not-found for a mission `get` saw: mission-not-found', async () => {
@@ -1005,41 +954,6 @@ describe('views', () => {
     expect(accountView(acmeAccount({ labels: [closed] })).labels[0]?.rights).toEqual([]);
   });
 
-  it('whether an orphaned mission can come back is the mission module’s answer, for every cause', () => {
-    const overview = (cause: string): MissionOverview =>
-      ({
-        mission: {
-          id: 'm1',
-          name: 'M',
-          expiresAt: null,
-          createdAt: NOW.toISOString(),
-          accounts: [],
-          holdings: [],
-          lines: [],
-        },
-        role: 'creator',
-        creator: { id: 'user-ada', email: 'ada@example.com' },
-        state: { kind: 'orphaned' },
-        orphan: { cause, account_id: 'conn-acme', uncovered: ['acme.read'] },
-        lost: [],
-        token: null,
-        issued_via: null,
-      }) as unknown as MissionOverview;
-    const causes = [
-      'creator-removed',
-      'account-missing',
-      'account-revoked',
-      'authority-lost',
-    ] as const;
-    const answers = causes.map((cause) => {
-      const view = missionView(overview(cause), ACTOR, (prefix) => prefix);
-      const orphan = { cause, account_id: 'conn-acme', uncovered: ['acme.read' as RiskId] };
-      expect(view.orphan?.can_come_back, cause).toBe(explainOrphan(orphan, []).reversible);
-      return view.orphan?.can_come_back;
-    });
-    expect(answers).toEqual([true, false, false, true]);
-  });
-
   it('the catalog is explicit ids; with an account, each id lists the labels that grant it', () => {
     const plain = catalogView(CATALOG, null);
     expect(plain.account_id).toBeNull();
@@ -1102,7 +1016,7 @@ describe('views', () => {
         id: 'm1',
         name: 'M',
         creatorUserId: 'user-ada',
-        status: 'orphaned',
+        status: 'revoked',
         periodAnchor: NOW.toISOString(),
         expiresAt: null,
         issuedByMissionId: 'mission-other',
@@ -1124,20 +1038,17 @@ describe('views', () => {
           },
         ],
       },
-      role: 'creator',
       creator: { id: 'user-ada', email: 'ada@example.com' },
-      state: { kind: 'orphaned' },
-      orphan: { cause: 'account-revoked', account_id: 'conn-acme', uncovered: [] },
-      lost: [{ account_id: 'conn-acme', cause: 'account-revoked', final: true }],
+      state: { kind: 'revoked' },
+      lost: [{ account_id: 'conn-acme', cause: 'account-revoked' }],
       token: { prefix: 'AbCd1234', created_at: NOW.toISOString() },
       issued_via: { mission_id: 'mission-other', mission_name: 'Other', client_name: null },
     } as MissionOverview;
     const view = missionView(overview, ACTOR, (prefix) => `masked:${prefix}`);
     expect(view).toMatchObject({
       mission_id: 'm1',
-      state: 'orphaned',
-      orphan: { cause: 'account-revoked', can_come_back: false },
-      lost_accounts: [{ account_id: 'conn-acme', cause: 'account-revoked', final: true }],
+      state: 'revoked',
+      lost_accounts: [{ account_id: 'conn-acme', cause: 'account-revoked' }],
       issued_via: {
         mission_id: 'mission-other',
         mission_name: 'Other',
@@ -1202,8 +1113,11 @@ describe('tool definitions and results', () => {
     expect(text.issue_mission).toContain('The creator is the user, not you');
     expect(text.issue_mission).toContain('shown this once');
     expect(text.issue_mission).toContain('the validators of each account answer the requests');
-    expect(text.rotate_mission_token).toContain('orphaned mission is not rotated');
-    expect(text.revoke_mission).toContain('orphaned mission can be revoked');
+    // No mission is ever orphaned, and no person is a member of one: neither word is said.
+    for (const tool of vaubaanTools) {
+      expect(tool.description, tool.name).not.toMatch(/orphan|member/i);
+    }
+    expect(text.list_my_missions).toContain('the missions on accounts they are a user of');
     for (const tool of vaubaanTools) {
       expect(tool.description.length, tool.name).toBeLessThan(1600);
     }

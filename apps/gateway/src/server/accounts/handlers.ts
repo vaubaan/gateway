@@ -288,7 +288,9 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
     return redirectWithNotice(principal, ACCOUNTS_PATH, {
       tone: 'success',
       title: 'You left the account',
-      lines: ['It stays with its other users. The missions you created lose their part on it.'],
+      lines: [
+        'It stays with its other users. You no longer reach the missions that hold it; they and their keys keep working.',
+      ],
     });
   }
 
@@ -511,7 +513,7 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
           tone: grant.actionNeeded ? 'warning' : 'success',
           title: 'Account disconnected',
           lines: [
-            'The stored credential was erased. The missions that used this account no longer reach it, for good: one that used other accounts keeps running on them, one that used only this account is stopped. A disconnected account never comes back; a mission for the account that replaces it is a new mission.',
+            'The stored credential was erased. The missions that used this account no longer reach it, for good: one that used other accounts keeps running on them, one that used only this account can do nothing more. A disconnected account never comes back; a mission for the account that replaces it is a new mission.',
             `${grant.title}. ${grant.text}`,
           ],
         });
@@ -559,7 +561,7 @@ export function createAccountHandlers(deps: AccountHandlerDeps): AccountHandlers
           tone: 'success',
           title: 'User removed',
           lines: [
-            'They no longer use this account: the missions they created lose their part on it.',
+            'They no longer use this account, and no longer reach the missions that hold it. Those missions and their keys keep working.',
           ],
         });
       } catch (err) {

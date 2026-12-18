@@ -20,7 +20,6 @@ import type {
   Iso8601,
   MissionChangedEventDetails,
   MissionStatus,
-  MissionTokenKind,
   Principal,
   RequestKind,
   RequestStatus,
@@ -320,15 +319,6 @@ export interface MissionIssuerRecord {
 export const MISSION_TOKEN_STATUSES = ['active', 'rotated', 'revoked'] as const;
 export type MissionTokenStatus = (typeof MISSION_TOKEN_STATUSES)[number];
 
-/**
- * Who a token belongs to (spec §0 "Mission token"): the member who generated it, or
- * the name its creator gave it. The two columns of the row (`holder_user_id`, `name`)
- * as one value, so a holder is never half of each.
- */
-export type TokenHolderRecord =
-  | { readonly kind: 'member'; readonly userId: string }
-  | { readonly kind: 'named'; readonly name: string };
-
 export interface MissionTokenRecord {
   readonly id: string;
   readonly missionId: string;
@@ -337,9 +327,12 @@ export interface MissionTokenRecord {
   readonly hash: string;
   readonly hashAlg: string;
   readonly status: MissionTokenStatus;
-  readonly kind: MissionTokenKind;
-  readonly holder: TokenHolderRecord;
-  /** The user who generated (member token) or created (named token) it. */
+  /**
+   * What the token is called (spec §0 "Mission token": a token is a name, a mission and an
+   * optional expiry): unique among the mission's active tokens, kept by a replacement.
+   */
+  readonly name: string;
+  /** The user who made it: information, never a right (migration 0071). */
   readonly createdBy: string;
   readonly createdAt: Iso;
   readonly retiredAt: Iso | null;
@@ -347,19 +340,6 @@ export interface MissionTokenRecord {
   readonly lastUsedAt: Iso | null;
   /** When the token stops working; `null`: never (migration 0057). */
   readonly expiresAt: Iso | null;
-}
-
-/**
- * A user the creator gave access to a mission (spec §0 "Mission member"). The creator
- * is a member by construction and has no row. One row per (mission, user): a removed
- * member keeps theirs with `removedAt` set, and adding them again clears it.
- */
-export interface MissionMemberRecord {
-  readonly missionId: string;
-  readonly userId: string;
-  readonly addedBy: string;
-  readonly addedAt: Iso;
-  readonly removedAt: Iso | null;
 }
 
 // --- mission logs -----------------------------------------------------------------------
@@ -481,8 +461,8 @@ export interface ApprovalRecord {
   readonly tool: string;
   readonly fingerprint: string;
   /**
-   * The token holder a one-call yes is for (`member:<user id>`, `named:<name>`; migration
-   * 0059); null for the yes to an approval request, which any holder of the mission replays.
+   * The token name a one-call yes is for (migrations 0059, 0071); null for the yes to an
+   * approval request, which any token of the mission replays.
    */
   readonly holder: string | null;
   readonly createdAt: Iso;

@@ -7,8 +7,8 @@
  *
  * Three planes, one root each:
  *
- *   accounts   the accounts the person may build a mission from (their own and
- *              the ones shared with them), with their resources, and one verb
+ *   accounts   the accounts the person may build a mission from (those they are a
+ *              user of), with their resources, and one verb
  *              leaf: `connect` (an account connected by its key, which only the
  *              host's import route reaches, never a tool);
  *   catalogs   the risk catalog of a service the gateway ships;
@@ -37,7 +37,7 @@ export const vaubaanDataModel: DataModel = {
           parent: null,
           cardinalities: ['one', 'unbounded'],
           description:
-            'An account the person owns or that is shared with them: its permissions, resources and macro-actions.',
+            'An account the person is a user of: its permissions, resources and macro-actions.',
         },
       ],
     },
@@ -93,13 +93,13 @@ export const vaubaanDataModel: DataModel = {
     },
     {
       slug: 'missions',
-      description: "The person's missions.",
+      description: 'The missions the person reaches.',
       entities: [
         {
           name: 'mission',
           parent: null,
           cardinalities: ['one', 'unbounded'],
-          description: 'A mission the person created, or one shared with them as a member.',
+          description: 'A mission the person reaches: they are a user of every account it holds.',
         },
         {
           name: 'issue',

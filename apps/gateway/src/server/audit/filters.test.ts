@@ -185,29 +185,19 @@ describe('cursor', () => {
 });
 
 describe('a token holder in a query string', () => {
-  it('round-trips a member and a named token', () => {
+  it('round-trips a token name', () => {
     for (const holder of [
-      { kind: 'member', key: '01a135f1-6564-71f6-b1e2-3a4cd1988ce5' },
-      { kind: 'named', key: 'CI runner' },
-      { kind: 'named', key: 'build-box_2.eu' },
+      { key: 'key of ada@example.com' },
+      { key: 'CI runner' },
+      { key: 'build-box_2.eu' },
     ] as const) {
       expect(parseHolderParam(holderParam(holder))).toEqual(holder);
     }
-    expect(holderParam({ kind: 'named', key: 'CI runner' })).toBe('named:CI runner');
+    expect(holderParam({ key: 'CI runner' })).toBe('CI runner');
   });
 
-  it('names nobody for anything else', () => {
-    for (const value of [
-      '',
-      'member',
-      'member:',
-      ':x',
-      'robot:x',
-      'bob@example.com',
-      'CI runner',
-    ]) {
-      expect(parseHolderParam(value), value).toBeNull();
-    }
+  it('names nobody for an empty value', () => {
+    expect(parseHolderParam('')).toBeNull();
   });
 });
 
@@ -227,8 +217,7 @@ describe('scopeOf — the visibility rule', () => {
 
   it('a user: the missions they created or are a member of, the accounts they are a user of', () => {
     expect(scopeOf({ kind: 'user', user, isOperator: false })).toEqual({
-      missionCreatorUserId: 'u-1',
-      missionMemberUserId: 'u-1',
+      missionReacherUserId: 'u-1',
       accountUserId: 'u-1',
       allAdmin: false,
       allCalls: false,
@@ -237,8 +226,7 @@ describe('scopeOf — the visibility rule', () => {
 
   it('an operator: the same, and every entry — administrative acts and calls', () => {
     expect(scopeOf({ kind: 'user', user, isOperator: true })).toEqual({
-      missionCreatorUserId: 'u-1',
-      missionMemberUserId: 'u-1',
+      missionReacherUserId: 'u-1',
       accountUserId: 'u-1',
       allAdmin: true,
       allCalls: true,
@@ -247,8 +235,7 @@ describe('scopeOf — the visibility rule', () => {
 
   it('the bootstrap operator: administrative entries only, never a call', () => {
     expect(scopeOf({ kind: 'bootstrap' })).toEqual({
-      missionCreatorUserId: null,
-      missionMemberUserId: null,
+      missionReacherUserId: null,
       accountUserId: null,
       allAdmin: true,
       allCalls: false,
@@ -258,20 +245,19 @@ describe('scopeOf — the visibility rule', () => {
 
 describe('standingOn — who is shown the argument fingerprint', () => {
   const ada: AuditViewer = { kind: 'user', user: { id: 'ada' }, isOperator: false };
-  const mission = { creatorUserId: 'ada' };
-  const theirs = { creatorUserId: 'bob' };
+  const mission = true;
+  const theirs = false;
   const used = ['bob', 'ada'];
   const others = ['bob'];
 
-  it('the creator of the mission and a user of the account answer for the call', () => {
+  it('a user who reaches the mission and a user of the account answer for the call', () => {
     expect(standingOn(ada, mission, null)).toBe('responsible');
     expect(standingOn(ada, theirs, used)).toBe('responsible');
   });
 
-  it('anybody else who was given the entry is a reader: a member, an operator, the bootstrap', () => {
+  it('anybody else who was given the entry is a reader: an operator, the bootstrap', () => {
     expect(standingOn(ada, theirs, null)).toBe('reader');
     expect(standingOn(ada, theirs, others)).toBe('reader');
-    expect(standingOn(ada, null, null)).toBe('reader');
     expect(standingOn({ ...ada, isOperator: true }, theirs, others)).toBe('reader');
     expect(standingOn({ kind: 'bootstrap' }, mission, used)).toBe('reader');
   });

@@ -466,20 +466,15 @@ export class RequestReads {
 
   /**
    * Who asked: the first refused call of the mission log that pointed to this request,
-   * its holder named. Reads the refused calls recorded since the request was dropped
+   * named by its token. Reads the refused calls recorded since the request was dropped
    * (a replay is refused again and points to the same request).
    */
   private async askerOf(request: RequestRecord): Promise<RequestAsker | null> {
     if (request.kind === 'permission' || request.kind === 'label') {
       const details = await this.deps.store.requests.permissionDetails(request.id);
       if (!details) return null;
-      const member = details.holder.startsWith('member:');
-      const id = details.holder.slice(member ? 7 : 6);
-      const user = member ? await this.deps.store.users.getById(id) : null;
       return {
-        token_kind: member ? 'member' : 'named',
-        user_id: member ? id : null,
-        holder: user?.email ?? id,
+        holder: details.holder,
         agent_label: null,
         tool: request.tool,
         refused_calls: 1,
@@ -492,12 +487,8 @@ export class RequestReads {
     });
     const asked = askedBy(events, request.id);
     if (!asked) return null;
-    const member = asked.token_kind === 'member' && asked.holder !== null;
-    const user = member && asked.holder ? await this.deps.store.users.getById(asked.holder) : null;
     return {
-      token_kind: asked.token_kind,
-      user_id: member ? asked.holder : null,
-      holder: user ? (user.displayName ?? user.email) : asked.holder,
+      holder: asked.holder,
       agent_label: asked.agent_label,
       tool: asked.tool,
       refused_calls: asked.refused_calls,
@@ -512,11 +503,9 @@ export class RequestReads {
   async answerable(user: Subject, requestId: string): Promise<OwnedRequest | null> {
     const request = await this.answerableRequest(user, requestId);
     if (!request) return null;
-    const stored = await this.deps.store.missions.getById(request.missionId);
-    if (!stored) return null;
-    // `orphaned` is derived, never stored: the view and every decision read the
-    // mission as the creator's authority makes it at this instant.
-    return { request, mission: await this.deps.grounds.derive(stored) };
+    const mission = await this.deps.store.missions.getById(request.missionId);
+    if (!mission) return null;
+    return { request, mission };
   }
 
   /** The request when `user` answers it: for one more account, one of the accounts it reaches. */

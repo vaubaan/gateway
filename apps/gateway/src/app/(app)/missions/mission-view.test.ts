@@ -44,11 +44,7 @@ describe('the state of a mission, in words', () => {
       label: 'Limit reached',
       tone: 'bad',
     });
-    expect(missionMark({ kind: 'orphaned' }, 0)).toMatchObject({
-      label: 'No access',
-      tone: 'bad',
-      over: false,
-    });
+    expect(missionMark({ kind: 'revoked' }, 0)).toMatchObject({ label: 'stopped', over: true });
   });
 
   it('says a request waits before it says anything else about a running mission', () => {

@@ -11,7 +11,6 @@ export const MISSION_ACTIONS = {
   stop: 'Stop the mission',
   duplicate: 'Duplicate',
   activity: 'Activity',
-  generateKey: 'Generate my key',
   revokeMyKey: 'Revoke my key',
   removeTeammate: 'Remove',
   openMission: 'Open the mission',
@@ -69,14 +68,9 @@ export const MISSION_WORDS = {
     'Tick the labels this mission may work on. What it may do there is set on each account’s labels. Same key, same mission log, same counters: the next call of every holder sees the edited mission.',
   nothingChangedYet: 'Nothing changed yet.',
   edited: 'Saved. The next call of every holder sees the edited mission, with the same key.',
-  yours: 'Created by you',
-  sharedWithYou: 'Shared with you',
   noneYet: 'No mission yet.',
-  noneShared: 'No mission is shared with you.',
-  noneSharedHow:
-    'The creator of a mission adds teammates on its page; a teammate works on it with their own key.',
-  teammateRule:
-    'You work on it as it is, with your own key: same permissions and limits as everyone on it.',
+  unreachedNote:
+    'You are a user of some of their accounts, not all: you do not see what they may do, and nothing here is yours to change. A user of an account you miss can add you to it.',
   sameForEveryone: 'One key each, same permissions and limits; every call is signed by its key.',
   keyShownOnce:
     'Shown once. Lost it? Replace it from the mission page; the mission does not change.',
@@ -87,7 +81,8 @@ export const MISSION_WORDS = {
   wholeAccount: 'the whole account, including resources found later',
   /** A holding of a label, now and later (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths). */
   futureResources: 'items given the same label later',
-  peopleLater: 'Just you for now; teammates and machine keys are added after creating.',
+  peopleLater:
+    'Everyone who is a user of all its accounts reaches it; keys are added after creating.',
   railTitle: 'What this mission will be able to do',
   /** The details line of a mission page: what a report or the audit names it by. */
   missionId: 'Mission id',

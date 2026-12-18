@@ -25,8 +25,7 @@
  * "list" tool that filters its answer to the mission (`fly__list_apps`,
  * `cloudflare_dns__list_zones`) sees the same lists.
  *
- * An account whose part of the mission is lost (revoked, or the creator's
- * access to it withdrawn: `MissionGrounds`) stays in `accounts`, marked
+ * An account whose part of the mission is lost (revoked) stays in `accounts`, marked
  * `lost`: the pipeline refuses its calls `account-revoked` and `tools/list`
  * leaves its tools out, while the mission serves through the others.
  *
@@ -51,7 +50,6 @@ import {
   accountPublicFields,
   accountSummaryOf,
 } from '../accounts/mapping';
-import type { LostPart } from '../authority';
 import type { Store } from '../store';
 import { singleResourceOf } from '../accounts/label-placement';
 import { labelHoldingsOf } from './label-holdings';
@@ -120,8 +118,6 @@ export async function loadMissionContext(
   token: AuthenticatedToken,
   /** The instance's own resources: never part of a mission's context. */
   selfResources: readonly SelfResource[],
-  /** The accounts whose part of the mission is lost (`MissionGrounds.inspect`). */
-  lost: readonly LostPart[] = [],
   /** A service's plugin declaration: its qualifying levels and its rule fields' sources. */
   pathsOf: (service: string) => PathsDeclaration | null = () => null,
 ): Promise<MissionContext> {
@@ -129,7 +125,6 @@ export async function loadMissionContext(
   const resources: MissionResource[] = [];
   const holdings: MissionHolding[] = [];
   const policy: MissionPolicyEntry[] = [];
-  const lostOn = new Map(lost.map((part) => [part.accountId, part.cause] as const));
 
   for (const selection of mission.accounts) {
     const account = await store.accounts.getById(selection.accountId);
@@ -148,7 +143,6 @@ export async function loadMissionContext(
       discovered,
       isSelf,
     });
-    const loss = lostOn.get(account.id);
     accounts.push({
       ...accountSummaryOf(account),
       users: await activeUserEmailsOf(store, account.id),
@@ -163,12 +157,8 @@ export async function loadMissionContext(
       holds_labels: true,
       sorted_by_labels: true,
       ...singleOf(singleResourceOf(pathsOf(account.service), discovered, isSelf)),
-      // A revoked account is lost whatever the grounds said: its status is final.
-      ...(loss === 'access-withdrawn'
-        ? { lost: 'access-withdrawn' as const }
-        : loss || account.status === 'revoked'
-          ? { lost: 'account-revoked' as const }
-          : {}),
+      // A revoked account's part of the mission is lost: its status is final.
+      ...(account.status === 'revoked' ? { lost: 'account-revoked' as const } : {}),
     });
     holdings.push(...held.holdings);
     policy.push(...held.policy);
@@ -185,7 +175,7 @@ export async function loadMissionContext(
       expires_at: mission.expiresAt,
       period: periodOf(),
     },
-    token: { id: token.id, prefix: token.prefix, holder: token.holder },
+    token: { id: token.id, prefix: token.prefix, name: token.name },
     accounts,
     resources,
     holdings: holdings,

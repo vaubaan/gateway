@@ -12,14 +12,12 @@
  * none of that is reachable from here, whatever the arguments say. The host
  * builds the ports as plain objects of closures and checks, at every call,
  * that the caller never renames, edits, rotates or revokes itself
- * (`self-not-allowed`), that a mission issued or edited here carries no Vaubaan
- * account (`vaubaan-account-not-allowed`) and
- * that the key is the creator's own or a machine key
- * (`teammate-key-not-allowed`).
+ * (`self-not-allowed`) and that a mission issued or edited here carries no Vaubaan
+ * account (`vaubaan-account-not-allowed`).
  *
  * The answers are the JSON the management door published (snake_case, an
  * agent reads them); the host writes them, so the mission module's own rules
- * — what a label reaches, why a mission is orphaned — are never restated
+ * — what a label reaches, which accounts a mission lost — are never restated
  * in a plugin.
  */
 
@@ -27,18 +25,16 @@ import type { ExecuteContext, McpToolResult } from '@vaubaan/plugin-sdk';
 
 import type { VaubaanActName } from './identity.ts';
 
-/** Who calls: the mission whose key made the call, and its creator. */
+/** Who calls: the mission whose key made the call, and the person it acts for. */
 export interface VaubaanCaller {
   /** The calling mission. It never renames, edits, rotates or revokes itself here. */
   readonly missionId: string;
-  /** Its creator: every act is done in their name, within their authority and never beyond. */
-  readonly userId: string;
   /**
-   * The person holding the key that made the call; `null` for a machine key
-   * (named token), which the creator made. A teammate's key is refused: a
-   * teammate never acts in the creator's name beyond the mission's own calls.
+   * The person of the Vaubaan account the mission holds (its one user): every act is done in
+   * their name, within the missions they reach and the accounts they are a user of, never
+   * beyond. Not the mission's creator as such: the creator is information, never a right.
    */
-  readonly holderUserId: string | null;
+  readonly userId: string;
 }
 
 /** A "no", in the shape of the execution door's refusals: a code, a sentence, what to do. */

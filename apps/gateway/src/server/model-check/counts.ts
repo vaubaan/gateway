@@ -323,9 +323,10 @@ const HOLDERS_NEED: Need = [
 ];
 
 /**
- * P761, the questions the move leaves to the operator: who keeps a lit bell (lot 4), the members
- * of a mission who are not users of all its accounts, and the missions orphaned today, which a
- * token outliving its author would serve again (lot 3).
+ * P761, the questions the move leaves to the operator, read on a store from before it: who keeps
+ * a lit bell (lot 4), the members of a mission who are not users of all its accounts, and the
+ * missions an old version refused whole because of their creator ("orphaned", a state gone since
+ * lot 3), which a token outliving its author serves again after the move.
  */
 function p761Lines(r: Reader): CountLine[] {
   const withHolders = (label: string, sql: string, need: Need = HOLDERS_NEED) =>
@@ -336,7 +337,7 @@ function p761Lines(r: Reader): CountLine[] {
       JOIN missions m ON m.id = mm.mission_id AND m.status = 'active'
       JOIN users u ON u.id = mm.user_id AND u.status = 'active'
       WHERE mm.removed_at IS NULL AND m.creator_user_id <> mm.user_id`;
-  const creatorOrphaned = `SELECT m.id FROM missions m
+  const creatorInactive = `SELECT m.id FROM missions m
       LEFT JOIN users c ON c.id = m.creator_user_id
       WHERE m.status = 'active' AND COALESCE(c.status, '') <> 'active'`;
   const creatorLacking = `SELECT m.id FROM missions m
@@ -391,17 +392,17 @@ function p761Lines(r: Reader): CountLine[] {
       [...HOLDERS_NEED, 'mission_members'],
     ),
     withHolders(
-      'active missions orphaned today, creator not active',
-      `SELECT COUNT(*) AS n FROM (${creatorOrphaned})`,
+      'active missions stopped by an old version, creator not active',
+      `SELECT COUNT(*) AS n FROM (${creatorInactive})`,
     ),
     withHolders(
       'active tokens of those missions, creator not active',
       `SELECT COUNT(*) AS n FROM mission_tokens t
-       WHERE t.status = 'active' AND t.mission_id IN (${creatorOrphaned})`,
+       WHERE t.status = 'active' AND t.mission_id IN (${creatorInactive})`,
       tokenNeed,
     ),
     withHolders(
-      'active missions orphaned today, creator lacks one of its accounts',
+      'active missions stopped by an old version, creator lacks one of its accounts',
       `SELECT COUNT(*) AS n FROM (${creatorLacking})`,
     ),
     withHolders(
@@ -665,7 +666,7 @@ export function countModel(
     { title: 'Lot 1 — tables only the labels move reads', lines: oldTableLines(r) },
     { title: 'Lot 2 — who holds the accounts (D10)', lines: peopleLines(r) },
     { title: 'Lot 3 — members, tokens, one-call approvals', lines: accessLines(r, now) },
-    { title: 'P761 — lit bells, members, missions orphaned today', lines: p761Lines(r) },
+    { title: 'P761 — lit bells, members, missions stopped by their creator', lines: p761Lines(r) },
     { title: 'Lot 5 — labels, types, Unsorted', lines: labelLines(r, input.trees) },
     { title: 'Lot 6 — missions that expire, requests (D3)', lines: requestLines(r, now) },
     { title: 'Lot 7 — service labels', lines: serviceLabelLines(r) },

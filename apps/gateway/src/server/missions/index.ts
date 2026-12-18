@@ -1,7 +1,7 @@
 /**
  * Missions: authority-bounded issuance, macro-actions at a trust level, resource
- * selection, token mint / rotate / revoke, bootstrap kit; and the members and
- * per-holder tokens of a mission (`team`).
+ * selection, token mint / rotate / revoke, bootstrap kit; and the named tokens of a
+ * mission (`tokens`).
  *
  * Server-only barrel (`node:crypto` through `token.ts`). Client components import
  * the pure files directly — `model`, `catalog-view`, `preview`, `summary` —
@@ -20,18 +20,18 @@ import type { Store } from '../store';
 import { systemClock, type Clock } from '../store/clock';
 import { createMissionHandlers, type MissionHandlers } from './handlers';
 import { MissionService } from './mission-service';
-import { createTeamHandlers, type TeamHandlers } from './team-handlers';
-import { MissionTeamService } from './team-service';
+import { createTokenHandlers, type TokenHandlers } from './token-handlers';
+import { MissionTokenService } from './token-service';
 import type { TokenMinter } from './token';
 import type { NotificationEvents } from '../notifications/events';
 
 export interface MissionsModule {
   readonly authority: AuthorityService;
   readonly service: MissionService;
-  /** Members and tokens of a mission (spec §7.9 bis). */
-  readonly team: MissionTeamService;
-  /** The handlers of `/api/missions/**`: the mission's own and its team's, one table. */
-  readonly handlers: MissionHandlers & TeamHandlers;
+  /** The named tokens of a mission (spec §7.9 bis). */
+  readonly tokens: MissionTokenService;
+  /** The handlers of `/api/missions/**`: the mission's own and its tokens', one table. */
+  readonly handlers: MissionHandlers & TokenHandlers;
 }
 
 export interface MissionsModuleDeps {
@@ -44,7 +44,7 @@ export interface MissionsModuleDeps {
   readonly version?: string;
   /** Defaults to a `AccountAuthorityService` over the store; the root injects its own. */
   readonly authority?: AuthorityService;
-  /** Derives `orphaned` on every mission read (handbook authority). */
+  /** The accounts a mission lost, derived at every read (handbook authority). */
   readonly grounds: Pick<MissionGrounds, 'inspect'>;
   readonly clock?: Clock;
   readonly mint?: TokenMinter;
@@ -80,11 +80,11 @@ export function createMissionsModule(deps: MissionsModuleDeps): MissionsModule {
     ceilings: deps.ceilings,
     notifications: deps.notifications,
   });
-  const team = new MissionTeamService({
+  const tokens = new MissionTokenService({
     store: deps.store,
     missions: service,
     clock: deps.clock ?? systemClock,
-    logger: deps.logger.child({ component: 'mission-team' }),
+    logger: deps.logger.child({ component: 'mission-tokens' }),
     mint: deps.mint,
   });
   const handlers = {
@@ -93,10 +93,10 @@ export function createMissionsModule(deps: MissionsModuleDeps): MissionsModule {
       authenticator: deps.authenticator,
       service,
     }),
-    ...createTeamHandlers({
+    ...createTokenHandlers({
       publicUrl: deps.config.publicUrl,
       authenticator: deps.authenticator,
-      team,
+      tokens,
       version: deps.version ?? '0.0.0',
       // The audit keeps every call with the token it presented, a refusal before the
       // mission log was touched included; oldest first.
@@ -114,7 +114,7 @@ export function createMissionsModule(deps: MissionsModuleDeps): MissionsModule {
       },
     }),
   };
-  return { authority, service, team, handlers };
+  return { authority, service, tokens, handlers };
 }
 
 export {
@@ -162,36 +162,31 @@ export {
   type MissionDetailRisk,
   type MissionEditView,
   type MissionIssuedAudit,
-  type MissionOrphanReason,
   type MissionOverview,
-  type MissionRole,
   type MissionServiceDeps,
+  type MissedAccount,
   type RevealedToken,
   type RevokeResult,
   type RotateResult,
   type TokenRetirement,
   type TokenVerification,
+  type UnreachedMission,
   type VerifiedToken,
 } from './mission-service';
-export { tokenHolderOf } from './mission-tokens';
-export { createTeamHandlers, type TeamHandlers } from './team-handlers';
+export { createTokenHandlers, type TokenHandlers } from './token-handlers';
 export {
-  MissionTeamService,
-  type AddMemberResult,
+  MissionTokenService,
   type IssuedTokenResult,
-  type LeaveResult,
-  type MissionTeam,
-  type MissionTeamDeps,
+  type MissionTokens,
+  type MissionTokenServiceDeps,
   type NamedTokenResult,
-  type RemoveMemberResult,
-  type ReplaceNamedTokenResult,
+  type ReplaceTokenResult,
   type RevokeTokenResult,
-  type TeamHolderView,
-  type TeamMemberView,
-  type TeamTokenView,
-} from './team-service';
+  type TokenView,
+} from './token-service';
 export {
   parseTokenName,
+  personalKeyName,
   TOKEN_NAME_MAX_LENGTH,
   TOKEN_NAME_RULE,
 } from '../../lib/missions/token-name';
@@ -199,7 +194,7 @@ export type * from '../../lib/missions/model';
 export { PREVIEW_ISSUE_CODES, PREVIEW_NOTICE_CODES } from '../../lib/missions/model';
 export { previewAccount, previewDraft, MISSION_NAME_MAX_LENGTH } from '../../lib/missions/preview';
 export { hasChanges, type MissionChanges } from '../../lib/missions/mission-edit';
-export { explainOrphan, type OrphanExplanation } from './orphan-reason';
+export { explainLostAccount, type LostExplanation } from './lost-account';
 export { summarize } from '../../lib/missions/summary';
 export {
   maskedToken,

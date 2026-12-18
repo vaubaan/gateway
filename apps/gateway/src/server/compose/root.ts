@@ -298,8 +298,7 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
       opened,
     );
     late.notifySignerAdded = (name) => modules.notifications.events.pluginSignerAdded(name);
-    late.activeMissionsOf = (pluginId) =>
-      missionsOnService(store, modules.authority.grounds, pluginId);
+    late.activeMissionsOf = (pluginId) => missionsOnService(store, pluginId);
     // Nothing about the instance leaves with the request; off unless `updates.check`.
     const updates = createUpdatesModule({
       config: config.updates,

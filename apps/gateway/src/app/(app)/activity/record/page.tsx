@@ -258,9 +258,7 @@ function CallDetail({ entry, explain }: { entry: AuditCallView; explain: Explain
         {
           term: 'Key',
           value: entry.token
-            ? `${entry.token.label}${entry.token.kind === 'named' ? ` · ${ACTIVITY_WORDS.machineKey}` : ''}${
-                entry.agent_label ? ` · agent label “${entry.agent_label}”` : ''
-              }`
+            ? `${entry.token.label}${entry.agent_label ? ` · agent label “${entry.agent_label}”` : ''}`
             : ACTIVITY_WORDS.notAttributed,
         },
         {

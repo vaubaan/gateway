@@ -1,5 +1,6 @@
 /**
- * `POST /api/missions/<id>/rotate` — creator only, origin-checked.
+ * `POST /api/missions/<id>/rotate` — a user who reaches the mission replaces their own key
+ * (`key of <email>`), origin-checked.
  */
 import { getRoot } from '@/server/compose';
 

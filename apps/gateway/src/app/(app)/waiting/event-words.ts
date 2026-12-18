@@ -156,7 +156,7 @@ function worded(parsed: MissionLogEventDetails): EventWords {
         ...PLAIN,
         tone: 'neutral',
         text:
-          parsed.details.token_kind && !parsed.details.replaced_prefix
+          parsed.details.holder && !parsed.details.replaced_prefix
             ? 'A key was created'
             : 'A key was replaced',
       };
