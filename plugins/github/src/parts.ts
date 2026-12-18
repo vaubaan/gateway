@@ -80,18 +80,6 @@ export const ACTION = {
   branchDelete: a('branch-delete'),
 } as const;
 
-/**
- * The SDK 5 risks an action of SDK 6 takes the place of, where the ids differ (lot 7, Q6:
- * kept for the migration of the rights a gateway holds, whichever way it is decided).
- *   - `branch-write` ← `feature-branch-write` and `merge-protected`, and the branch writes
- *     the catch-all took: one write whatever the branch's name; the labels tell them apart.
- *   - `branch-create` is new, on the repository: a creation was a write on the new branch.
- *   - `uncategorized-write`, the catch-all, has no successor (risk model §4.3).
- */
-export const FORMER_RISKS: Readonly<Record<string, readonly string[]>> = {
-  [ACTION.branchWrite]: [a('feature-branch-write'), a('merge-protected')],
-};
-
 interface Parts {
   readonly root: string;
   readonly out: Part[];

@@ -75,3 +75,11 @@ vaubaan-plugin submit [--owners <user or org/team>,…] [--dry-run]
 ```
 
 The catalog's declaration of the project's `HEAD`, `catalog/<id>.yaml` (id, repository, path, version, commit, owners), opened as a pull request on `vaubaan/gateway-plugins` through the GitHub command line `gh`. `HEAD` must be committed and pushed to a public GitHub repository. `--owners` defaults to the repository's owner; `--dry-run` prints the declaration and changes nothing ([submit to the catalog](/docs/plugins-guide/submit)).
+
+## port-actions
+
+```
+vaubaan-plugin port-actions --levels <level>=<resource type>,… [--force yes]
+```
+
+Moves a plugin's risk catalog to the SDK 6 contract, from the plugin's folder: writes `src/actions.yaml` from `src/risk-catalog.yaml`, with the same ids, each on the resource type its level maps to (`--levels root=repository,branch=branch`), and starts the porting table `porting/action-ids.yaml`, where the catch-all's id is marked `tombe`. It guesses nothing the new contract has no place for: it prints one `to settle:` line per item. It writes over neither file unless `--force yes`.
