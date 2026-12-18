@@ -1,0 +1,77 @@
+# Actions of the `meta-ads` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+service: meta-ads
+
+actions:
+  - id: meta-ads.read-ad-accounts
+    type: business
+    label: List the ad accounts of the mission
+    reason: >-
+      Id, name, currency and the owner's ceilings of each ad account of the mission.
+      Answered by the gateway from what it discovered: no ad account outside the mission
+      is named, and nothing is read at Meta.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 8, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: meta-ads.read-ads
+    type: account
+    label: Read campaigns, ad sets, ads and results
+    reason: >-
+      Names, statuses, budgets and spend of the ad account come back to the agent. Nothing
+      changes.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 120, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: meta-ads.pause
+    type: account
+    label: Pause a campaign, an ad set or an ad
+    reason: >-
+      Spending stops and the ads stop showing; resuming them is an activation, under its
+      own permission.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 12, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: meta-ads.budget-write
+    type: account
+    label: Change a daily budget or a bid, within the ceiling
+    reason: >-
+      Money is committed, up to the ceiling the owner set on the ad account; what is spent
+      before it is changed back is spent.
+    facts: { reversibility: costly, blast: single, data: data, cost: moderate, visibility: team }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: meta-ads.create-paused
+    type: account
+    label: Create a paused campaign
+    reason: >-
+      A campaign is created paused: it spends nothing until it is activated.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: meta-ads.activate
+    type: account
+    label: Activate a campaign, an ad set or an ad
+    reason: >-
+      Spending starts at once, at whatever budget the object carries, and the ads show
+      publicly; money spent is not refunded.
+    facts:
+      {
+        reversibility: irreversible,
+        blast: single,
+        data: data,
+        cost: unbounded,
+        visibility: public,
+      }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }

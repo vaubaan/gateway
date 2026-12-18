@@ -7,9 +7,16 @@
  * Handbook : docs/handbook/services/meta-ads.md.
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadCatalogFile,
+  loadActionsYaml,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyMetaAds } from './classify.ts';
+import { partsOfMetaAds, metaAdsToolActions } from './parts.ts';
+import { metaAdsResourceTypes } from './resource-types.ts';
 import { metaAdsCredential } from './credential.ts';
 import { metaAdsDataModel } from './data-model.ts';
 import { metaAdsPaths } from './paths.ts';
@@ -23,13 +30,19 @@ import { metaAdsToolTitles, metaAdsTools } from './tools.ts';
 // (docs/handbook/plugin-sdk.md).
 export const metaAdsCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
+// SDK 6: the actions sit next to this module too (`src/actions.yaml`).
+export const metaAdsActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  metaAdsResourceTypes,
+);
+
 export const metaAdsPlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'Meta Ads',
   icon: META_ADS_ICON,
   iconColor: META_ADS_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '1.0.1',
+  version: '2.0.0',
   description:
     'Meta ads through the Marketing API: read campaigns, ad sets, ads and results, pause, change a daily budget or a bid within the ceiling the owner sets, create paused campaigns, and activate.',
   summary:
@@ -45,6 +58,10 @@ export const metaAdsPlugin = definePlugin({
   catalog: metaAdsCatalog.catalog,
   credential: metaAdsCredential,
   classify: classifyMetaAds,
+  resourceTypes: metaAdsResourceTypes,
+  actions: metaAdsActions,
+  toolActions: metaAdsToolActions,
+  parts: partsOfMetaAds,
   // The environment of a call is the owner's label on the ad account resource.
   execute: executeMetaAds,
   discoverResources: discoverMetaAdsResources,
@@ -69,6 +86,8 @@ export {
   request,
   withholdToken,
 } from './execute.ts';
-export { EXAMPLE_ACCOUNT, metaAdsExamples } from './examples.ts';
+export { EXAMPLE_ACCOUNT, EXAMPLE_BUSINESS, metaAdsExamples } from './examples.ts';
 export { GRAPH_API_BASE, GRAPH_VERSION, SERVICE_ID, TOKEN_FIELD, TOOL } from './identity.ts';
 export { CEILINGS, amountOf, ceilingOf, offsetOf, toMinor } from './money.ts';
+export * from './parts.ts';
+export { metaAdsResourceTypes } from './resource-types.ts';

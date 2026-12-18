@@ -317,7 +317,7 @@ describe('executeMetaAds with mockFetch', () => {
     });
   });
 
-  test('discovery : one resource per assigned ad account, with its currency and empty ceilings', async () => {
+  test('discovery : the business, then one resource per assigned ad account, with its currency and empty ceilings', async () => {
     const fetch = mockFetch([
       {
         url: `${GRAPH_API_BASE}/me?fields=id,name`,
@@ -329,9 +329,12 @@ describe('executeMetaAds with mockFetch', () => {
       },
     ]);
     expect(await metaAdsPlugin.discoverResources(ctx(fetch))).toEqual([
+      { service: SERVICE_ID, ref: '61550000000000', type: 'business', displayName: 'gateway' },
       {
         service: SERVICE_ID,
         ref: A,
+        type: 'account',
+        parent: '61550000000000',
         displayName: 'Acme EU',
         metadata: { currency: 'EUR', max_daily_budget: [], max_bid: [] },
       },

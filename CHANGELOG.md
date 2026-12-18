@@ -43,6 +43,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   `supabase.auth-read-users`, porting table); `supabase.row-write-one`,
   `supabase.auth.bulk-user-write` and the fallback drop, as no tool reached them. Demo data and
   thirteen use cases size the default limits (handbook supabase).
+- **Meta Ads plugin 2.0.0: the SDK 6 declaration.** The business (the system user the token
+  stands for) is the root, listing the ad accounts; each ad account sits under it with its
+  ceilings as before. Six actions with the 5.x ids; demo data and six use cases size the default
+  limits (handbook meta-ads). The fallback `meta-ads.uncategorized-write` drops.
 
 ## [2.0.0-alpha.52] - 2026-12-18
 

@@ -156,7 +156,10 @@ export function resolveAccount(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): { readonly resource: Resource } | Denied {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
+  // An ad account, never the business, the root SDK 6 discovery lists first.
+  const own = resources.filter(
+    (r) => r.service === SERVICE_ID && (r.type ?? 'account') === 'account',
+  );
   if (args.ad_account !== undefined) {
     const raw =
       typeof args.ad_account === 'string' ? args.ad_account.replace(/^act_/, '') : args.ad_account;

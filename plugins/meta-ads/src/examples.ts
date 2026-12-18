@@ -7,16 +7,26 @@ import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk'
 
 import { SERVICE_ID, TOOL } from './identity.ts';
 
+/** The business, the root SDK 6 discovery lists first (known by its system user's id). */
+export const EXAMPLE_BUSINESS: Resource = {
+  service: SERVICE_ID,
+  ref: '61550000000001',
+  type: 'business',
+  displayName: 'Acme',
+};
+
 /** An ad account whose owner set its ceilings : 50 EUR a day, 2 EUR a bid. */
 export const EXAMPLE_ACCOUNT: Resource = {
   service: SERVICE_ID,
   ref: '1234567890',
+  type: 'account',
+  parent: '61550000000001',
   env: 'prod',
   displayName: 'Acme EU',
   metadata: { currency: 'EUR', max_daily_budget: ['50'], max_bid: ['2'] },
 };
 
-export const metaAdsExamples: ToolSamples = samplesOn([EXAMPLE_ACCOUNT], {
+export const metaAdsExamples: ToolSamples = samplesOn([EXAMPLE_BUSINESS, EXAMPLE_ACCOUNT], {
   [TOOL.listAdAccounts]: [{ args: {} }],
   [TOOL.listCampaigns]: [{ args: {} }, { args: { ad_account: 'act_1234567890', limit: 10 } }],
   [TOOL.getCampaign]: [{ args: { campaign_id: '120200000000000001' } }],
