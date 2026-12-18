@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assertPartsCoverage,
   assertPortingTable,
+  assertFieldsDescribeResources,
   assertUseCases,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
@@ -33,6 +34,10 @@ describe('github in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(githubPlugin)).not.toThrow();
+  });
+
+  it('gives each resource one value of each of its fields: no field should be a type', () => {
+    assertFieldsDescribeResources(githubPlugin, githubDemo);
   });
 
   it('replays its use cases on its demo data, each default limit the busy day with its row headroom', () => {

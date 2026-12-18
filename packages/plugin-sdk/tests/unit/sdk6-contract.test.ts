@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   actionIssues,
+  correspondentType,
   ActionsError,
   demoIssues,
   parseActionsYaml,
@@ -184,6 +185,37 @@ describe('the tree of resource types', () => {
     const issues = resourceTypeIssues([root, bad]).join('\n');
     expect(issues).toContain("'visibility' is not a rule field of this type");
     expect(issues).toContain("'locked' is none of protected, unprotected");
+  });
+
+  it("reads a default rule's value from the account: the mailbox's own address to self", () => {
+    const mailbox: ResourceType = { id: 'mailbox', word: { one: 'mailbox', other: 'mailboxes' } };
+    const self = {
+      ...correspondentType({ parent: 'mailbox' }),
+      defaultRules: [
+        {
+          label: 'self',
+          operator: 'and' as const,
+          when: [{ field: 'name', from: { metadata: 'account_email' } }],
+        },
+      ],
+    };
+    expect(resourceTypeIssues([mailbox, self])).toEqual([]);
+    const both = {
+      ...self,
+      defaultRules: [
+        {
+          label: 'self',
+          operator: 'and' as const,
+          when: [{ field: 'name', glob: 'a@b.example', from: { metadata: 'account_email' } }],
+        },
+        { label: 'x', operator: 'and' as const, when: [{ field: 'name', from: { metadata: '' } }] },
+        { label: 'y', operator: 'and' as const, when: [{ field: 'name' }] },
+      ],
+    };
+    const issues = resourceTypeIssues([mailbox, both]).join('\n');
+    expect(issues).toContain('glob or from, not both');
+    expect(issues).toContain("from: { metadata: <a key of the parent's metadata> }");
+    expect(issues).toContain('glob: required (or from)');
   });
 
   it('refuses a declared field that takes the name or the parent', () => {
