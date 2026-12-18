@@ -29,12 +29,7 @@ import {
 import { addAccount, cardOf, createMission, labelTick, openCreatedMission } from './mission-pages';
 
 /** The gateway's own tools, listed beside a plugin's. */
-const GATEWAY_TOOLS = [
-  'vaubaan__request_account',
-  'vaubaan__request_permission',
-  'vaubaan__request_status',
-  'vaubaan__wait_for_request',
-];
+const GATEWAY_TOOLS = ['vaubaan__request_status', 'vaubaan__wait_for_request'];
 const ACCOUNT = 'Cutover org';
 const MISSION = 'Cutover — acme/app';
 /** Listing the branches reads the repository as a whole: root's right (github 7.0.0). */
@@ -229,7 +224,7 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   const listed = await kitToolsList(token);
   expect(listed.status).toBe(200);
   expect(listed.tools).toContain('github__list_branches');
-  expect(listed.tools).toContain('vaubaan__request_permission');
+  expect(listed.tools).toContain('vaubaan__request_status');
   expect(
     listed.tools.every((name) => name.startsWith('github__') || GATEWAY_TOOLS.includes(name)),
   ).toBe(true);

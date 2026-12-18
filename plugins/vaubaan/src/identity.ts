@@ -7,7 +7,7 @@
  * (`rename_mission`, `edit_mission`), prefixed `vaubaan__`, so an
  * agent instruction written for the door still names the right tool (ADR
  * platform-management-is-a-plugin-on-the-execution-door). The prefix is shared
- * with the host's own tools (`vaubaan__request_permission`): the host routes
+ * with the host's own tools (`vaubaan__request_status`): the host routes
  * those by exact name before the registry, and refuses a plugin tool that takes
  * one of their names.
  */

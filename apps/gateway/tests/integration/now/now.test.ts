@@ -66,7 +66,7 @@ describe('the home and the inbox: read models', () => {
       expect(others).toEqual([]);
       expect(item?.request).toMatchObject({
         id: refused.result.request_id,
-        kind: 'claim',
+        sort: 'reset-counter',
         state: 'open',
         mission: { id: mission.id, name: mission.name },
       });
@@ -94,7 +94,7 @@ describe('the home and the inbox: read models', () => {
         token: ci,
       });
       const [item] = await rig.root.requests.service.waiting(ada);
-      expect(item?.request.kind).toBe('approval');
+      expect(item?.request.sort).toBe('approve-call');
       expect(item?.asker).toMatchObject({
         holder: 'nightly',
         agent_label: null,
@@ -122,7 +122,7 @@ describe('the home and the inbox: read models', () => {
       const pr = { tool: 'github__create_pull_request', risks: [PR] } as const;
       for (let i = 0; i < 3; i++) await seedCall(rig, mission, pr);
       const [item] = await rig.root.requests.service.waiting(ada);
-      expect(item?.request).toMatchObject({ kind: 'claim', call: null });
+      expect(item?.request).toMatchObject({ sort: 'reset-counter', call: null });
     });
 
     it('is the users’ of the account: Bob reads it too, once one; an administrator gets nothing', async () => {
@@ -153,7 +153,7 @@ describe('the home and the inbox: read models', () => {
         agent_label: 'coder',
       });
       expect(claim.view.mission.period_seconds).toBeNull();
-      if (claim.view.kind !== 'claim') throw new Error('expected the claim view');
+      if (claim.view.sort !== 'reset-counter') throw new Error('expected the claim view');
       expect(lengthOf(claim.view.period)).toBe(86_400);
     });
   });

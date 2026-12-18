@@ -50,7 +50,7 @@ import {
   type MissionPolicyEntry,
   type PolicyLineKey,
   type RequestClosedState,
-  type RequestKind,
+  type RequestSort,
   type RiskId,
   type MissionLogEventDetails,
 } from '@vaubaan/shared';
@@ -135,10 +135,10 @@ export interface MissionLogEventView {
   readonly remaining: Readonly<Record<RiskId, number>> | null;
   readonly request_id: string | null;
   /**
-   * The kind of the request `request_id` names. A refused call does not store
-   * it: it follows from the refusal code (`requestKindOfRefusal`).
+   * The sort of the request `request_id` names. A refused call does not store
+   * it: it follows from the refusal code (`requestSortOfRefusal`).
    */
-  readonly request_kind: RequestKind | null;
+  readonly request_sort: RequestSort | null;
   /** How a `request` event closed (refused, expired); `null` for the dropped one. */
   readonly request_state: RequestClosedState | null;
   /** How many approvals an allowed call consumed. */
@@ -188,8 +188,8 @@ export interface MissionLogEventView {
 
 export interface MissionLogOpenRequest {
   readonly id: string;
-  readonly kind: RequestRecord['kind'];
-  readonly risk_id: RiskId;
+  readonly sort: RequestRecord['sort'];
+  readonly risk_id: RiskId | null;
   readonly created_at: string;
   readonly expires_at: string;
   /**
@@ -301,14 +301,14 @@ export class MissionLogViewService {
           .filter((r) => isDecidable(r, now))
           .map(async (r) => ({
             id: r.id,
-            kind: r.kind,
+            sort: r.sort,
             risk_id: r.riskId,
             created_at: r.createdAt,
             expires_at: r.expiresAt,
             path: answers(r) ? inboxRequestPath(r.id) : null,
-            tool: r.kind === 'claim' ? null : r.tool,
+            tool: r.sort === 'reset-counter' ? null : r.tool,
             resource_ref:
-              r.kind !== 'claim' && r.tool && r.fingerprint
+              r.sort === 'approve-call' && r.tool && r.fingerprint
                 ? ((
                     await store.audit.latestCall({
                       missionId,
@@ -489,7 +489,7 @@ const NO_DETAIL = {
   agent_label: null,
   remaining: null,
   request_id: null,
-  request_kind: null,
+  request_sort: null,
   request_state: null,
   approvals_consumed: 0,
   limits: null,
@@ -530,15 +530,15 @@ function detailFields(parsed: MissionLogEventDetails | null): EventDetailFields 
         agent_label: parsed.details.agent_label || null,
         refusal_code: parsed.details.refusal_code,
         request_id: parsed.details.request_id,
-        request_kind: parsed.details.request_id
-          ? requestKindOfRefusal(parsed.details.refusal_code)
+        request_sort: parsed.details.request_id
+          ? requestSortOfRefusal(parsed.details.refusal_code)
           : null,
       };
     case 'request':
       return {
         ...NO_DETAIL,
         request_id: parsed.details.request_id,
-        request_kind: parsed.details.request_kind,
+        request_sort: parsed.details.request_sort,
         request_state: 'state' in parsed.details ? parsed.details.state : null,
         request_reason: 'state' in parsed.details ? (parsed.details.reason ?? null) : null,
         tool: 'tool' in parsed.details ? parsed.details.tool || null : null,
@@ -567,7 +567,7 @@ function detailFields(parsed: MissionLogEventDetails | null): EventDetailFields 
       return {
         ...NO_DETAIL,
         request_id: parsed.details.request_id,
-        request_kind: 'approval',
+        request_sort: 'approve-call',
         tool: parsed.details.tool || null,
         expires_at: parsed.details.expires_at,
       };
@@ -604,9 +604,10 @@ function detailFields(parsed: MissionLogEventDetails | null): EventDetailFields 
  * `budget-exhausted` and an approval request on `approval-required`
  * (`MissionLogService.requestFor`, `server/budget`); no other refusal carries a request.
  */
-function requestKindOfRefusal(code: string): RequestKind | null {
-  if (code === 'budget-exhausted') return 'claim';
-  if (code === 'approval-required') return 'approval';
+function requestSortOfRefusal(code: string): RequestSort | null {
+  if (code === 'budget-exhausted') return 'reset-counter';
+  if (code === 'approval-required') return 'approve-call';
+  if (code === 'resource-not-in-mission') return 'add-label';
   return null;
 }
 

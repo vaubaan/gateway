@@ -265,7 +265,7 @@ describe('An organization secret through the door', () => {
     const url = String(refusal.approval_url);
     const requestId = url.slice(url.lastIndexOf('/') + 1);
     const viewed = await rig.root.requests.service.view(rig.ada, requestId);
-    if (viewed.outcome !== 'ok' || viewed.view.kind !== 'approval')
+    if (viewed.outcome !== 'ok' || viewed.view.sort !== 'approve-call')
       throw new Error('expected an approval view');
     expect(String((viewed.view.call.arguments as { value: unknown }).value)).toMatch(
       /^\[secret · sha256:[0-9a-f]{12}\]$/,

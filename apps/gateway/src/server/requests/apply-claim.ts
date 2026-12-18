@@ -47,7 +47,8 @@ export function applyClaim(ctx: ClaimDecisionContext, input: ApplyInput): Applie
   const riskId = ctx.request.riskId;
   // A claim is about one line (risk model §4.7): its risk in the set whose budget was spent.
   const line = ctx.request.lines.find((l) => l.riskId === riskId);
-  if (!line) throw new InvariantError(`claim ${ctx.request.id} names no holding`);
+  if (riskId === null || !line)
+    throw new InvariantError(`claim ${ctx.request.id} names no holding`);
   const holdingId = line.holdingId;
   const base = { request_id: ctx.request.id };
   const span = { period_start: period.start, period_end: period.end };
@@ -77,7 +78,7 @@ export function applyClaim(ctx: ClaimDecisionContext, input: ApplyInput): Applie
         kind: 'request',
         riskId,
         actorUserId: user.id,
-        details: { ...base, request_kind: ctx.request.kind, state: 'refused' },
+        details: { ...base, request_sort: ctx.request.sort, state: 'refused' },
       });
       return {
         state: 'refused',

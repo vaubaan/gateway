@@ -263,6 +263,7 @@ export const ACT_WORDS = {
   'mission-resource-joined': 'added a resource found later to a mission',
   'mission-resource-left': 'took a relabelled resource out of a mission',
   'permission-requested': 'requested missing permissions',
+  'request-reason-added': 'gave the reason of a request',
   'limits-changed': 'changed the limits of a mission',
   'mission-changed': 'changed a mission',
   'mission-member-left': 'left a mission',

@@ -20,7 +20,13 @@ import {
   type ArgItem,
 } from '@/components/ui';
 import { REQUEST_STATES, REQUEST_WORDS, ROUTES, theKey, WAITING } from '@/lib/vocabulary';
-import type { MissionLogEventLine, RequestAsker, RequestView as View } from '@/server/requests';
+import type {
+  ApprovalView,
+  ClaimView,
+  MissionLogEventLine,
+  RequestAsker,
+  RequestView as View,
+} from '@/server/requests';
 
 import { eventWords } from './event-words';
 import { LocalTime } from './local-time';
@@ -56,7 +62,7 @@ export function StateMark({ request }: { request: View['request'] }) {
   if (request.state === 'open') return null;
   // A limit that was reached is answered or left, not approved.
   const label =
-    request.kind === 'claim' && request.state !== 'expired'
+    request.sort === 'reset-counter' && request.state !== 'expired'
       ? request.state === 'granted'
         ? REQUEST_WORDS.limitAnswered
         : REQUEST_WORDS.limitLeft
@@ -142,7 +148,13 @@ function EventLine({ event }: { event: MissionLogEventLine }) {
   );
 }
 
-export function Context({ view, children }: { view: View; children: React.ReactNode }) {
+export function Context({
+  view,
+  children,
+}: {
+  view: ClaimView | ApprovalView;
+  children: React.ReactNode;
+}) {
   const events = view.events.slice(0, EVENTS_SHOWN);
   return (
     <ContextColumns>

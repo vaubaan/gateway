@@ -125,7 +125,7 @@ describe('opening a pull request from feat/x into main', () => {
     return out;
   }
 
-  /** The refusal names `label` as the one the mission lacks, with the reference to ask for it. */
+  /** The refusal names `label` as the one the mission lacks, with the request it raised to add it. */
   function expectLacking(body: RpcBody, label: string, branch: string): void {
     expect(body.error?.data?.code).toBe('resource-not-in-mission');
     expect(body.error?.data?.cited_ref).toBe(`acme/app:${branch}`);
@@ -133,7 +133,7 @@ describe('opening a pull request from feat/x into main', () => {
     expect(String(body.error?.data?.hint)).toContain(
       `is in the label "${label}" of account 'acme-org', which this mission does not hold`,
     );
-    expect(body.error?.data?.refusal_id).toEqual(expect.any(String));
+    expect(body.error?.data?.request_id).toEqual(expect.any(String));
   }
 
   it("edge 1: with root, main's label and feat/x's label, it passes and reaches GitHub once", async () => {
@@ -187,7 +187,7 @@ describe('opening a pull request from feat/x into main', () => {
     const body = await open('wip/y');
     expect(body.error?.data?.code).toBe('resource-not-in-mission');
     expect(body.error?.data?.cited_ref).toBe('acme/app:wip/y');
-    expect(body.error?.data?.refusal_id).toBeUndefined();
+    expect(body.error?.data?.request_id).toBeUndefined();
     expect(upstream.calls).toEqual([]);
   });
 

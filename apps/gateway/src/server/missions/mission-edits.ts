@@ -340,7 +340,7 @@ export class MissionEdits {
       this.deps.notifications?.requestAnswered({
         requestId: request.id,
         missionId: mission.id,
-        request: request.kind,
+        request: request.sort,
         state: 'refused',
       });
     }

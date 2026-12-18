@@ -117,7 +117,7 @@ function WaitingSection({
               age={ago(request.created_at, now)}
               description={<WaitingDescription item={item} who={who} now={now} />}
               answers={
-                request.kind === 'approval' ? (
+                request.sort === 'approve-call' ? (
                   <>
                     <ButtonLink href={href} variant={variant}>
                       {REQUEST_WORDS.review}

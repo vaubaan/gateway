@@ -27,7 +27,7 @@
  * it holds), and every one of them may do the same acts: make, replace and revoke keys,
  * edit and stop the mission. Who created it is information only.
  */
-import type { RequestKind } from '@vaubaan/shared';
+import type { RequestSort } from '@vaubaan/shared';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
@@ -105,7 +105,7 @@ interface Props {
 /** What waits on this mission, as the banner shows it. */
 interface Waiting {
   readonly id: string;
-  readonly kind: RequestKind;
+  readonly sort: RequestSort;
   readonly labels: readonly string[];
   /** An approval: what the agent wants to do, as the banner heads it. */
   readonly call: RequestCall | null;
@@ -145,8 +145,11 @@ export default async function MissionPage({ params, searchParams }: Props) {
     .filter((request) => request.mission.id === mission.id)
     .map((request) => ({
       id: request.id,
-      kind: request.kind,
-      labels: request.risks.map((risk) => risk.label),
+      sort: request.sort,
+      labels:
+        request.sort === 'add-label'
+          ? [`the label “${request.label?.name ?? 'since deleted'}”`]
+          : request.risks.map((risk) => risk.label),
       call: request.call,
       created_at: request.created_at,
       path: inboxRequestPath(request.id),
@@ -158,8 +161,11 @@ export default async function MissionPage({ params, searchParams }: Props) {
       .filter((request) => !answerable.has(request.id))
       .map((request) => ({
         id: request.id,
-        kind: request.kind,
-        labels: [labelOf.get(request.risk_id) ?? request.risk_id],
+        sort: request.sort,
+        labels:
+          request.risk_id === null
+            ? ['one more label']
+            : [labelOf.get(request.risk_id) ?? request.risk_id],
         // The tool and the resource are on the call's line of the activity the reader
         // may read; never the arguments.
         call: request.tool
@@ -239,7 +245,7 @@ export default async function MissionPage({ params, searchParams }: Props) {
     ) : undefined;
   const titleOf = (request: Waiting) => (
     <>
-      {request.kind === 'claim' ? (
+      {request.sort === 'reset-counter' ? (
         `${listed([...request.labels], 2)} reached its limit`
       ) : request.call ? (
         <CallHeadline call={request.call} />
@@ -247,14 +253,14 @@ export default async function MissionPage({ params, searchParams }: Props) {
         listed([...request.labels], 2)
       )}{' '}
       ·{' '}
-      {request.kind === 'claim' && request.path
+      {request.sort === 'reset-counter' && request.path
         ? 'asks you for more room'
         : waitingFor(request.path !== null)}
     </>
   );
   const descriptionOf = (request: Waiting) => (
     <>
-      {request.kind === 'approval' && <>needs “{listed([...request.labels], 2)}” · </>}
+      {request.sort === 'approve-call' && <>needs “{listed([...request.labels], 2)}” · </>}
       {askerOf(request)?.agent_label && `${askerOf(request)?.agent_label} · `}
       asked {agoSentence(request.created_at, now)}
       {request.path === null && ' · a user of its account answers'}

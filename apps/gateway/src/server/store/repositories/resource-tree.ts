@@ -44,9 +44,6 @@ export function createResourceTreeRepo(ctx: RepoContext): ResourceTreeRepo {
       const repointRequests = db.prepare<[string, string]>(
         'UPDATE requests SET label_id = ? WHERE label_id = ?',
       );
-      const repointRefusals = db.prepare<[string, string]>(
-        'UPDATE permission_refusals SET label_id = ? WHERE label_id = ?',
-      );
       const deleteLabel = db.prepare<[string]>('DELETE FROM labels WHERE id = ?');
       const recordRan = db.prepare<[string, string, string]>(
         'INSERT OR IGNORE INTO resource_tree_carries (service, risk_id, ran_at) VALUES (?, ?, ?)',
@@ -78,7 +75,6 @@ export function createResourceTreeRepo(ctx: RepoContext): ResourceTreeRepo {
           if (account.fold !== null && account.fold.rootId !== null) {
             const { openId, rootId } = account.fold;
             repointRequests.run(rootId, openId);
-            repointRefusals.run(rootId, openId);
             // A quota restarted widens, never narrows.
             deleteLabel.run(openId);
           }

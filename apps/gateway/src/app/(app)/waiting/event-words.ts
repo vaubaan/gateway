@@ -97,10 +97,12 @@ function worded(parsed: MissionLogEventDetails): EventWords {
         ...PLAIN,
         tone: 'warn',
         text:
-          details.request_kind === 'approval'
+          details.request_sort === 'approve-call'
             ? 'Asked you before running'
-            : 'Asked you for more room after a limit was reached',
-        tool: details.request_kind === 'approval' ? details.tool || null : null,
+            : details.request_sort === 'add-label'
+              ? 'Asked you for one more label'
+              : 'Asked you for more room after a limit was reached',
+        tool: details.request_sort === 'approve-call' ? details.tool || null : null,
       };
     }
     case 'reset':

@@ -347,7 +347,9 @@ describe('requests: exhaust and claim over HTTP', () => {
       );
       expect(mine.status).toBe(200);
       expect(await mine.json()).toMatchObject({
-        requests: [{ id: claim.id, kind: 'claim', state: 'open', risk_id: RISK, url: claim.url }],
+        requests: [
+          { id: claim.id, sort: 'reset-counter', state: 'open', risk_id: RISK, url: claim.url },
+        ],
       });
 
       const theirs = await root.requests.handlers.inbox(

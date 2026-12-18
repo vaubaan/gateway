@@ -274,7 +274,7 @@ async function openRig(): Promise<Rig> {
       const request = await root.store.requests.create({
         missionId: mission.id,
         missionLogId: decided.missionLog.id,
-        kind: 'claim',
+        sort: 'reset-counter',
         riskId,
         // The right is on two labels the mission picks: the claim names the one spent.
         lines: [{ holdingId: mission.lines[0]!.holdingId, riskId }],

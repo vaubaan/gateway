@@ -7,18 +7,15 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { ManualClock } from '../../../src/server/store/clock.ts';
-import { MEMORY_PATH, openDb } from '../../../src/server/store/db.ts';
-import { openStore, SetCatalogIndex, type Store } from '../../../src/server/store/index.ts';
+import { MEMORY_PATH, openDb, type StoreDb } from '../../../src/server/store/db.ts';
 import { loadMigrations, runMigrations } from '../../../src/server/store/migrate.ts';
-import { StubEncryptor } from '../../support/store/testing.ts';
 
 const AT = '2026-12-08T08:55:00.000Z';
-const NOW = '2026-12-08T09:00:00.000Z';
 const EXPIRES = '2026-12-08T09:10:00.000Z';
 
 type Value = string | number | null;
 
-/** A store at 0050 with Gmail and GitHub refusals, upgraded to the end: its image. */
+/** A store at 0050 with Gmail and GitHub refusals, upgraded to 0076 (0077 drops them): its image. */
 function image(): Buffer {
   const db = openDb({ path: MEMORY_PATH });
   try {
@@ -134,7 +131,12 @@ function image(): Buffer {
     mission('m-gh', 'gh', 'github');
     refusal('r-gh', 'gh', 'm-gh', ['github.repo-read']);
 
-    runMigrations(db, migrations, new ManualClock());
+    // Up to the last schema that holds the refusals: 0077 drops them (one request of five sorts).
+    runMigrations(
+      db,
+      migrations.filter((m) => m.version < 77),
+      new ManualClock(),
+    );
     return db.serialize();
   } finally {
     db.close();
@@ -143,40 +145,27 @@ function image(): Buffer {
 
 describe('migration 0052: Gmail refusals on the correspondent labels', () => {
   let bytes: Buffer;
-  let store: Store | null = null;
+  let store: StoreDb | null = null;
 
   beforeAll(() => {
     bytes = image();
   });
-  afterEach(async () => {
-    await store?.close();
+  afterEach(() => {
+    store?.close();
     store = null;
   });
 
-  function upgraded(): Store {
-    store = openStore({
-      path: MEMORY_PATH,
-      image: bytes,
-      encryptor: new StubEncryptor(),
-      catalog: new SetCatalogIndex([
-        'gmail.send-to-zone-self',
-        'gmail[internal].send-to',
-        'gmail[unlabelled].send-to',
-        'gmail[unlabelled].read-from',
-        'github.repo-read',
-      ]),
-      clock: new ManualClock(NOW),
-    });
-    expect(store.schemaVersion).toBe(loadMigrations().at(-1)?.version);
+  function upgraded(): StoreDb {
+    store = openDb({ path: MEMORY_PATH, image: bytes });
     return store;
   }
-  const refusalOf = (s: Store, id: string) => ({
-    risks: s.db
+  const refusalOf = (s: StoreDb, id: string) => ({
+    risks: s
       .prepare<[string], { risk_ids_json: string }>(
         'SELECT risk_ids_json FROM permission_refusals WHERE id = ?',
       )
       .get(id)?.risk_ids_json,
-    lines: s.db
+    lines: s
       .prepare<[string], { holding_id: string; risk_id: string }>(
         `SELECT holding_id, risk_id FROM permission_refusal_lines WHERE refusal_id = ?
          ORDER BY risk_id`,
@@ -210,34 +199,5 @@ describe('migration 0052: Gmail refusals on the correspondent labels', () => {
       risks: '["github.repo-read"]',
       lines: [{ holding_id: 'h-gh', risk_id: 'github.repo-read' }],
     });
-  });
-
-  it('asks the permission of a migrated refusal on its new line', async () => {
-    const s = upgraded();
-    const asked = await s.requests.askPermission({
-      refusalId: 'r-mapped',
-      missionId: 'm-gm',
-      tokenId: 't-gm',
-      reason: 'to answer a customer',
-      expirySeconds: 3600,
-    });
-    expect(asked).toMatchObject({ ok: true, created: true });
-    const request = asked.ok ? await s.requests.getById(asked.requestId) : null;
-    expect(request?.riskIds).toEqual(['gmail.send-to-zone-self', 'gmail[unlabelled].send-to']);
-    expect(request?.lines.map((line) => line.riskId)).toEqual([
-      'gmail.send-to-zone-self',
-      'gmail[unlabelled].send-to',
-    ]);
-  });
-
-  it('joins the permission request already open on the same line', async () => {
-    const asked = await upgraded().requests.askPermission({
-      refusalId: 'r-join',
-      missionId: 'm-gm',
-      tokenId: 't-gm',
-      reason: 'to write to the team',
-      expirySeconds: 3600,
-    });
-    expect(asked).toEqual({ ok: true, requestId: 'q-open', created: false });
   });
 });

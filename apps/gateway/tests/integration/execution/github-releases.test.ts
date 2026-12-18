@@ -220,7 +220,7 @@ describe('Publish a release with its files through the door: reads and acts at r
     const url = String(refusal.approval_url);
     const requestId = url.slice(url.lastIndexOf('/') + 1);
     const viewed = await rig.root.requests.service.view(rig.ada, requestId);
-    if (viewed.outcome !== 'ok' || viewed.view.kind !== 'approval') {
+    if (viewed.outcome !== 'ok' || viewed.view.sort !== 'approve-call') {
       throw new Error('expected the view of an approval request');
     }
     const sha = createHash('sha256').update(content).digest('hex');

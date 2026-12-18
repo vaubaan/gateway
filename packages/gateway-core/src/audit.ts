@@ -230,7 +230,11 @@ export type AdminAct =
   /** History, before labels (migration 0048): a resource left a set whose environment it
    *  no longer carried. Same `after` as `mission-resource-joined`. Object: the mission. */
   | 'mission-resource-left'
+  /** History: an agent asked for a permission or an account (tools retired with migration 0077). */
   | 'permission-requested'
+  /** The agent gave the reason of a request its refusal raised, replacing the one before.
+   *  Object: the request; `after` carries `mission_id` and `replaced`. Never the text. */
+  | 'request-reason-added'
   | 'limits-changed'
   /** A user who reaches the mission edited it (ADR mission-editable-after-issuance): `before` and
    *  `after` hold the sections that moved — `name`, `expires_at`, `accounts`,

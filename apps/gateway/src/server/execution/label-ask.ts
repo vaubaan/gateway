@@ -1,10 +1,11 @@
 /**
- * One more label (spec §3.3 bis): a call refused `resource-not-in-mission` because the
- * resource it cites is, right now, in a label of the account the mission did not pick carries
- * a reference the agent asks for that label with (`vaubaan__request_permission`). The
- * request goes to the users of that account; a yes adds the label to the mission.
+ * One more label (spec §3.3 bis, §3.4): a call refused `resource-not-in-mission` because the
+ * resource it cites is, right now, in a label of the account the mission does not hold raises
+ * an "add this label" request, whose URL the refusal carries. The request goes to the users of
+ * that account; a yes adds the label to the mission. An open one for the same label is reused;
+ * past the daily cap none is raised and the refusal says so.
  *
- * Wraps the resource stage: the stage decides, this adds the reference. Nothing can be asked
+ * Wraps the resource stage: the stage decides, this raises the request. Nothing can be asked
  * for a resource in "no label" (no rule of the account places it), for one of the instance's
  * own resources (in no label, `resourcesByLabel`), for a stale one, for one a rule's choice
  * holds in no label (its sentence names the rule and whether a user of the account was asked), nor for the built-in
@@ -13,7 +14,6 @@
 import {
   REACHER_MAY_ADD,
   fingerprintArguments,
-  tokenAttributionOf,
   type Refusal,
   type ResourceResolution,
   type ResourceStage,
@@ -22,9 +22,12 @@ import {
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import { resourcesByLabel } from '../accounts/label-placement';
-import { isSelfResource, type SelfResource } from '../config';
+import { isSelfResource, type InstanceConfig, type SelfResource } from '../config';
+import { NO_NOTIFICATIONS, type NotificationEvents } from '../notifications/events';
+import { requestUrl } from '../requests/url';
 import type { Store } from '../store';
-import { holderKeyOf } from '../store/repositories/approvals';
+import type { Clock } from '../store/clock';
+import { DAILY_CAP } from '../store/repositories/request-raise';
 import type { HoldState } from '../store/repositories/resource-holds';
 
 export interface LabelAskDeps {
@@ -32,6 +35,11 @@ export interface LabelAskDeps {
   readonly selfResources: readonly Pick<SelfResource, 'service' | 'ref'>[];
   /** The plugins: where a service reads its resources' rule fields. */
   readonly registry: Pick<PluginRegistry, 'get'>;
+  /** Where a request's URL points, and how long a request stays open. */
+  readonly config: Pick<InstanceConfig, 'publicUrl' | 'requests'>;
+  readonly clock: Clock;
+  /** Rings the lit bells of the account when a request is opened; default: nobody. */
+  readonly notifications?: Pick<NotificationEvents, 'requestOpened'>;
 }
 
 export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): ResourceStage {
@@ -81,26 +89,57 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
       }
       const picked = new Set(deps.store.accountSorting.pickedLabels(ctx.mission.id, account.id));
       if (picked.has(label.id)) return resolution;
-      const reference = await deps.store.requests.recordPermissionRefusal({
+      const now = deps.clock.now();
+      const raised = await deps.store.requests.raise({
         missionId: ctx.mission.id,
-        tokenId: ctx.token.id,
-        holder: holderKeyOf(tokenAttributionOf(ctx.token)),
+        sort: 'add-label',
+        accountId: account.id,
+        labelId: label.id,
+        resourceId: known.id,
         tool: call.tool,
         fingerprint: fingerprintArguments(call.args),
-        riskIds: [],
-        lines: [],
         arguments: call.args,
-        labelId: label.id,
+        expiresAt: new Date(
+          now.getTime() + deps.config.requests.expirySeconds * 1000,
+        ).toISOString(),
       });
+      const where = `Resource '${cited}' is in the label "${label.name}" of account '${name}', which this mission does not hold.`;
+      if (raised.status === 'capped') {
+        return {
+          ok: false,
+          refusal: {
+            ...refusal,
+            request_id: null,
+            request_url: null,
+            label: label.name,
+            hint: withLastSentence(
+              refusal,
+              `${where} No request was raised: this mission already raised ${DAILY_CAP} requests to sort a resource, add a label or grant an action in the last 24 hours. Tell the human; do not retry in a loop.`,
+            ).refusal.hint,
+          },
+        };
+      }
+      const { record } = raised;
+      // After the request is written; the users its bells ring hear of a new one only.
+      if (raised.opened) {
+        (deps.notifications ?? NO_NOTIFICATIONS).requestOpened({
+          requestId: record.id,
+          missionId: ctx.mission.id,
+          request: 'add-label',
+          tool: call.tool,
+        });
+      }
+      const url = requestUrl(deps.config.publicUrl, record.id);
       return {
         ok: false,
         refusal: {
           ...refusal,
-          refusal_id: reference,
+          request_id: record.id,
+          request_url: url,
           label: label.name,
           hint: withLastSentence(
             refusal,
-            `Resource '${cited}' is in the label "${label.name}" of account '${name}', which this mission does not hold. Only if your assigned task requires it, call vaubaan__request_permission with refusal_id=${reference} and a reason, then give its URL to the human: a user of the account may add that label to the mission. Do not retry without their answer.`,
+            `${where} A request to add that label was raised: give ${url} to the human; a user of the account may add the label to the mission. To learn the answer, call \`vaubaan__wait_for_request\` with this URL and a \`timeout_seconds\`. Send the call again after a yes; do not retry before.`,
           ).refusal.hint,
         },
       };

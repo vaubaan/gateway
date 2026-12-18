@@ -20,7 +20,7 @@ describe('notification payload', () => {
     const payload = buildPayload({
       kind: 'request-opened',
       instance: INSTANCE,
-      request: 'approval',
+      request: 'approve-call',
       requestId: 'req-1',
       mission: 'Release train',
       tool: 'Merge a pull request',
@@ -39,7 +39,7 @@ describe('notification payload', () => {
       {
         kind: 'request-opened',
         instance: INSTANCE,
-        request: 'claim',
+        request: 'reset-counter',
         requestId: 'req-1',
         mission: 'M',
         tool: null,
@@ -48,7 +48,7 @@ describe('notification payload', () => {
       {
         kind: 'request-opened',
         instance: INSTANCE,
-        request: 'permission',
+        request: 'add-label',
         requestId: 'req-1',
         mission: 'M',
         tool: 't',
@@ -67,7 +67,7 @@ describe('notification payload', () => {
       {
         kind: 'request-answered',
         instance: INSTANCE,
-        request: 'approval',
+        request: 'approve-call',
         requestId: 'req-1',
         state: 'granted',
         byAnotherUser: true,
@@ -77,7 +77,7 @@ describe('notification payload', () => {
       {
         kind: 'request-answered',
         instance: INSTANCE,
-        request: 'claim',
+        request: 'reset-counter',
         requestId: 'req-2',
         state: 'expired',
         byAnotherUser: false,
@@ -94,7 +94,7 @@ describe('notification payload', () => {
     const { body } = buildPayload({
       kind: 'request-answered',
       instance: INSTANCE,
-      request: 'approval',
+      request: 'approve-call',
       requestId: 'req-1',
       state: 'refused',
       byAnotherUser: true,

@@ -23,6 +23,7 @@ export {
   AUTH_REQUIRED_HTTP_STATUS,
   AUTH_REQUIRED_RPC_CODE,
   AuthError,
+  LABEL_USERS_GRANT,
   REACHER_MAY_ADD,
   isRefusal,
   isUnavailableAccountStatus,
@@ -111,4 +112,3 @@ export type {
 } from './pipeline.ts';
 export { jsonBytes, jsonMeter, requestBytesOf } from './bytes.ts';
 export type { CallBytes, CallMeter } from './bytes.ts';
-export type { MissingLine } from './one-call-permission.ts';

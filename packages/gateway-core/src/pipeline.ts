@@ -58,6 +58,7 @@ import {
   AuthError,
   isRefusal,
   isUnavailableAccountStatus,
+  LABEL_USERS_GRANT,
   refuse,
   type Refusal,
 } from './errors.ts';
@@ -68,13 +69,7 @@ import {
   UPSTREAM_ERROR_SUMMARY_MAX_LENGTH,
   upstreamErrorClassName,
 } from './upstream-errors.ts';
-import {
-  askableRisks,
-  coveredOnceCall,
-  judgedFields,
-  missingLinesOf,
-  type MissingLine,
-} from './one-call-permission.ts';
+import { judgedFields } from './judged-fields.ts';
 import {
   tokenAttributionOf,
   type BearerKind,
@@ -334,8 +329,6 @@ export interface BudgetInput {
   readonly holding_ids?: readonly string[];
   /** The risks each holding was judged on, gated and charged there only (§4.7). */
   readonly holding_risks?: Readonly<Record<string, readonly RiskId[]>>;
-  /** Missing risks a one-call yes covers (spec §3.3 bis): consumed with the charge, never charged. */
-  readonly covered_once?: readonly RiskId[];
   readonly now: Date;
 }
 
@@ -435,19 +428,6 @@ export function stageFailureReason(stage: DecisionStage, thrown: unknown): strin
 const HOST_BUILT = Symbol('host-built reason');
 
 export interface CallPipelineDeps {
-  readonly permissionRefusal?: (
-    ctx: MissionContext,
-    call: CallRequest,
-    missing: readonly RiskId[],
-    /** Each missing risk in each holding it is missing from (risk model §4.7). */
-    lines: readonly MissingLine[],
-  ) => Promise<string>;
-  /** A usable one-call yes covering `missing` (spec §3.3 bis); read only, the budget consumes it. */
-  readonly oneCallPermission?: (
-    ctx: MissionContext,
-    call: CallRequest,
-    missing: readonly RiskId[],
-  ) => Promise<boolean>;
   readonly resources: ResourceStage;
   readonly risks: RiskStage;
   readonly budget: BudgetStage;
@@ -498,10 +478,7 @@ interface TargetedCall {
 }
 
 /** A call the risk stage allowed, with its audit entry so far. */
-interface ClassifiedCall extends Pick<
-  BudgetInput,
-  'holding_ids' | 'holding_risks' | 'covered_once'
-> {
+interface ClassifiedCall extends Pick<BudgetInput, 'holding_ids' | 'holding_risks'> {
   readonly risks_touched: readonly RiskId[];
   readonly entry: CallAuditEntry;
 }
@@ -720,28 +697,12 @@ export class CallPipeline {
       case 'classify-denied':
         return this.rejected(entry, verdict.reason, auditReason(verdict.reason, call.args));
       case 'deny': {
-        // A user's yes to this one call (spec §3.3 bis; `one-call-permission.ts`).
-        const missing = askableRisks(verdict);
-        if (this.deps.oneCallPermission && missing.length > 0) {
-          const once = await this.attempt('risk', call, entry, () =>
-            this.deps.oneCallPermission!(ctx, call, missing),
-          );
-          if (!once.ok) return once.outcome;
-          if (once.value) return coveredOnceCall(verdict, missing, entry);
-        }
+        // No request yet ("grant this action" comes with its grant): a label's users grant it.
         const refusal = refuse.riskNotAccepted({
           missing_risks: verdict.missing_risks,
           executed_slices: verdict.executed_slices,
           hint: verdict.hint,
         });
-        let reference: string | undefined;
-        if (this.deps.permissionRefusal && verdict.missing_risks.length > 0) {
-          const saved = await this.attempt('risk', call, entry, () =>
-            this.deps.permissionRefusal!(ctx, call, verdict.missing_risks, missingLinesOf(verdict)),
-          );
-          if (!saved.ok) return saved.outcome;
-          reference = saved.value;
-        }
         return this.refused(
           {
             ...entry,
@@ -749,12 +710,8 @@ export class CallPipeline {
             risks_touched: verdict.risks_touched,
             ...judgedFields(verdict),
           },
-          reference
-            ? {
-                ...refusal,
-                refusal_id: reference,
-                hint: `${refusal.hint} Only if your assigned task requires this call, call vaubaan__request_permission with refusal_id=${reference} and a reason, then give its URL to the human. A yes lets this exact call run once: send it again with exactly the same arguments. Do not retry without their answer.`,
-              }
+          verdict.missing_risks.length > 0
+            ? { ...refusal, hint: `${refusal.hint} ${LABEL_USERS_GRANT}` }
             : refusal,
         );
       }

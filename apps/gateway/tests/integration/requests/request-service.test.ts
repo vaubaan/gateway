@@ -81,7 +81,7 @@ describe('RequestService', () => {
 
   async function claimView(requestId: string): Promise<ClaimView> {
     const result = await requests.view(creator(), requestId);
-    if (result.outcome !== 'ok' || result.view.kind !== 'claim')
+    if (result.outcome !== 'ok' || result.view.sort !== 'reset-counter')
       throw new Error('expected a claim');
     return result.view;
   }
@@ -132,7 +132,7 @@ describe('RequestService', () => {
       expect(inbox).toHaveLength(1);
       expect(inbox[0]).toMatchObject({
         id: refusal.request_id,
-        kind: 'claim',
+        sort: 'reset-counter',
         state: 'open',
         risk_id: WRITE,
         url: refusal.refusal.code === 'budget-exhausted' ? refusal.refusal.claim_url : '',
@@ -273,7 +273,7 @@ describe('RequestService', () => {
     it('one decide entry point per kind: a decision of the other kind decides nothing', async () => {
       const approval = await f.store.requests.create({
         missionId: f.mission.id,
-        kind: 'approval',
+        sort: 'approve-call',
         riskId: MERGE,
         tool: 'github__merge',
         fingerprint: 'f'.repeat(64),
@@ -287,8 +287,8 @@ describe('RequestService', () => {
       // …and the claim entry point refuses an approval request, as the store's primitive does.
       expect(await requests.decideClaim(creator(), approval.id, { resolution: 'refuse' })).toEqual({
         ok: false,
-        reason: 'unsupported-kind',
-        kind: 'approval',
+        reason: 'unsupported-sort',
+        sort: 'approve-call',
       });
       await expect(
         f.store.requests.decideClaim(approval.id, f.creatorId, () => ({
@@ -310,8 +310,8 @@ describe('RequestService', () => {
       });
       expect(await requests.decideApproval(creator(), claim, { resolution: 'grant' })).toEqual({
         ok: false,
-        reason: 'unsupported-kind',
-        kind: 'claim',
+        reason: 'unsupported-sort',
+        sort: 'reset-counter',
       });
       await expect(
         f.store.requests.decideApproval(claim, f.creatorId, () => ({
@@ -323,9 +323,9 @@ describe('RequestService', () => {
 
       // Both are in the inbox; the summary of the approval request names its tool.
       const inbox = await requests.inbox(creator());
-      expect(inbox.map((r) => [r.kind, r.tool]).sort()).toEqual([
-        ['approval', 'github__merge'],
-        ['claim', null],
+      expect(inbox.map((r) => [r.sort, r.tool]).sort()).toEqual([
+        ['approve-call', 'github__merge'],
+        ['reset-counter', null],
       ]);
     });
   });
@@ -507,7 +507,7 @@ describe('RequestService', () => {
       const approval = await f.store.requests.create({
         missionId: f.mission.id,
         missionLogId: null,
-        kind: 'approval',
+        sort: 'approve-call',
         riskId: MERGE,
         tool: 'github__merge',
         fingerprint: 'f'.repeat(64),
@@ -676,7 +676,7 @@ describe('RequestService', () => {
       const events = await f.store.missionLogs.listEvents(missionLog!.id, { kinds: ['request'] });
       expect(events.at(-1)).toMatchObject({
         riskId: WRITE,
-        details: { request_id: first, request_kind: 'claim', state: 'expired' },
+        details: { request_id: first, request_sort: 'reset-counter', state: 'expired' },
       });
     });
 
@@ -705,7 +705,7 @@ describe('RequestService', () => {
     it('erases the sealed arguments of an expired approval request', async () => {
       const approval = await f.store.requests.create({
         missionId: f.mission.id,
-        kind: 'approval',
+        sort: 'approve-call',
         riskId: MERGE,
         tool: 'github__merge',
         fingerprint: 'f'.repeat(64),

@@ -36,7 +36,7 @@ import {
   type AuditDecision,
   type CallPathStep,
 } from '@vaubaan/gateway-core';
-import type { RefusalCode, RiskId } from '@vaubaan/shared';
+import type { RefusalCode, RequestSort, RiskId } from '@vaubaan/shared';
 
 import type { AuditCursor, AuditRecord, AuditScope, AuditSearch, Store } from '../store';
 import type { AccountRecord, MissionRecord } from '../store/types';
@@ -474,14 +474,7 @@ class NameCache {
     return memo(this.labels, `request:${id}`, async () => {
       const request = await this.store.requests.getById(id);
       if (!request) return null;
-      const what =
-        request.kind === 'permission'
-          ? 'one call of'
-          : request.kind === 'label'
-            ? 'a label for'
-            : request.kind === 'approval'
-              ? 'a call of'
-              : 'the limit of';
+      const what = REQUEST_WHAT[request.sort];
       const mission = (await this.mission(request.missionId)).name;
       return `${what} ${mission ?? request.missionId}`;
     });
@@ -648,3 +641,12 @@ async function actorView(userId: string, names: NameCache): Promise<AuditAdminVi
   const email = await names.email(userId);
   return { id: userId, email, label: email ?? userId };
 }
+
+/** What a person answered, by the request's sort, in the words of the pages. */
+const REQUEST_WHAT: Readonly<Record<RequestSort, string>> = {
+  'sort-resource': 'a resource for',
+  'add-label': 'a label for',
+  'grant-action': 'an action for',
+  'reset-counter': 'the limit of',
+  'approve-call': 'a call of',
+};

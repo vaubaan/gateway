@@ -151,7 +151,7 @@ const NEVER_WORK_AROUND =
 
 /** What the agent does when its task needs an account the mission does not hold (spec §3.3 bis). */
 export const ACCOUNT_REQUEST_LINE =
-  'No account of a service your task needs: call `vaubaan__request_account` with the service and a reason, give nothing to the person, and go on. The answer is always "request sent".';
+  'No account of a service your task needs: tell the person which service and why; a user of one of its accounts may add it to the mission. Do not look for another way in.';
 
 /**
  * What the agent does on each structured refusal (spec §4.1). Keyed by the
@@ -159,13 +159,13 @@ export const ACCOUNT_REQUEST_LINE =
  */
 export const REFUSAL_GUIDANCE: Readonly<Record<RefusalCode, string>> = {
   'risk-not-accepted':
-    'the mission does not hold the permission for this action. Do not look for another way to obtain the same effect. If the assigned task requires these permissions, call `vaubaan__request_permission` with the returned `refusal_id` and a reason, then give `request_url` to the human and wait. A user’s yes lets that exact call run once: send it again unchanged after the answer. Otherwise stop this action.',
+    'the mission does not hold the permission for this action. Do not look for another way to obtain the same effect. If the assigned task requires it, tell the human: a user of the label’s account can grant the action to the label; send the call again once they have. Otherwise stop this action.',
   'budget-exhausted':
     'the limit of that permission is reached for the period. Stop that kind of action, hand `claim_url` to the human so a user of the account can raise the limit for the period, and continue with work that does not need it. Do not retry in a loop.',
   'approval-required':
     'the account asks a user’s yes first for this action. Nothing was executed. Hand `approval_url` to the human, then call `vaubaan__wait_for_request` with that URL and a `timeout_seconds` (or `vaubaan__request_status` to read it once) instead of replaying: once granted, replay the call with exactly the same arguments before `approval_expires_at`; any change asks again. Refused or expired: do not replay.',
   'resource-not-in-mission':
-    'the resource the call cites is in a label the mission does not pick, or in no label, or its account was disconnected (its labels left the mission: `allowed_resources` is empty; keep using the other accounts). When the refusal carries a `refusal_id`, the resource is in a label of the account: only if your task needs it, call `vaubaan__request_permission` with it and a reason, and give its URL to the human; a user of the account may add that label to the mission. Without one, use one of the refs listed above (`allowed_resources`), or tell the human: a user of the account sorts the resource first.',
+    'the resource the call cites is in a label the mission does not pick, or in no label, or its account was disconnected (its labels left the mission: `allowed_resources` is empty; keep using the other accounts). When the refusal carries a `request_url`, the resource is in a label of the account and a request to add that label was raised: only if your task needs it, give that URL to the human and wait for the answer with `vaubaan__wait_for_request`; a user of the account may add the label to the mission. A `request_url` of `null` means no request was raised (the mission reached its daily cap of requests): tell the human. Without one, use one of the refs listed above (`allowed_resources`), or tell the human: a user of the account sorts the resource first.',
   'account-ambiguous':
     'the mission holds several accounts of this service and the call does not say which one: it names no resource, or resources of two accounts. `accounts` lists each one with the resources the mission reaches on it. Call again naming one resource of the account you mean, or add the argument `vaubaan_account` with its name or id (a list, a search or a creation names no resource); one call per account when you need several.',
   'rate-limited':
@@ -460,7 +460,8 @@ export function shortInstructions(input: BootstrapKitInput, endpoint: string): s
     '',
     'When a call is refused, it changed nothing. The error carries a `code` and a `hint`: read the hint and do what it says.',
     '- `approval-required`: the person asked to be asked first. Give them `approval_url`, then call `vaubaan__wait_for_request` with it and a `timeout_seconds`; once granted, send the same call again with exactly the same arguments.',
-    '- `risk-not-accepted`: the mission does not allow this action. If your task needs it, call `vaubaan__request_permission` with the `refusal_id` and a reason, give `request_url` to the person and wait; otherwise stop this action.',
+    '- `risk-not-accepted`: the mission does not allow this action. If your task needs it, tell the person: a user of the label’s account can grant it; otherwise stop this action.',
+    '- `resource-not-in-mission` with a `request_url`: give it to the person and wait with `vaubaan__wait_for_request`.',
     '- `budget-exhausted`: a limit is reached. Give `claim_url` to the person and go on with what does not need it; do not retry in a loop.',
     '- `rate-limited`: wait `retry_after_seconds`, then retry once.',
     '- Any other code: follow its hint, and tell the person.',

@@ -8,12 +8,12 @@
  * Every module takes this port optionally and defaults to `NO_NOTIFICATIONS`, so a test
  * of one module needs no notifier, and nothing in a module depends on a notification.
  */
-import type { AnsweredState, RequestNotificationKind } from './notification';
+import type { AnsweredState, RequestNotificationSort } from './notification';
 
 export interface RequestOpenedEvent {
   readonly requestId: string;
   readonly missionId: string;
-  readonly request: RequestNotificationKind;
+  readonly request: RequestNotificationSort;
   /** The tool the request is about, as the protocol names it; `null` when none. */
   readonly tool: string | null;
 }
@@ -21,7 +21,7 @@ export interface RequestOpenedEvent {
 export interface RequestAnsweredEvent {
   readonly requestId: string;
   readonly missionId: string;
-  readonly request: RequestNotificationKind;
+  readonly request: RequestNotificationSort;
   readonly state: AnsweredState;
 }
 

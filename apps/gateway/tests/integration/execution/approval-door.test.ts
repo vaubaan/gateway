@@ -180,7 +180,7 @@ describe('approve an action through the execution door (GitHub macro-actions at 
 
     // ── What the creator reads: tool, arguments, slices, the risks and their budget ──
     const viewed = await rig.root.requests.service.view(rig.ada, requestId);
-    if (viewed.outcome !== 'ok' || viewed.view.kind !== 'approval') {
+    if (viewed.outcome !== 'ok' || viewed.view.sort !== 'approve-call') {
       throw new Error('expected the view of an approval request');
     }
     const { call } = viewed.view;
@@ -250,7 +250,7 @@ describe('approve an action through the execution door (GitHub macro-actions at 
     expect(inbox.map((r) => r.id)).toEqual([requestId]);
     expect(inbox[0]?.risks.map((r) => r.risk_id).sort()).toEqual([UNGATED, GATED].sort());
     const viewed = await rig.root.requests.service.view(rig.ada, requestId);
-    if (viewed.outcome !== 'ok' || viewed.view.kind !== 'approval') {
+    if (viewed.outcome !== 'ok' || viewed.view.sort !== 'approve-call') {
       throw new Error('expected the view of an approval request');
     }
     expect(viewed.view.gates.map((g) => g.policy)).toEqual(['approval', 'approval']);
@@ -383,7 +383,7 @@ describe('approve an action through the execution door (GitHub macro-actions at 
       const byUrl = await host('vaubaan__request_status', { request: refusal.approval_url });
       expect(byUrl.json).toMatchObject({
         request_id: requestIdOf(refusal),
-        kind: 'approval',
+        sort: 'approve-call',
         state: 'open',
         request_url: refusal.approval_url,
       });
@@ -425,7 +425,7 @@ describe('approve an action through the execution door (GitHub macro-actions at 
       });
       const answered = await waiting;
       expect(Date.now() - started).toBeLessThan(1500);
-      expect(answered.json).toMatchObject({ state: 'granted', kind: 'approval' });
+      expect(answered.json).toMatchObject({ state: 'granted', sort: 'approve-call' });
       expect(Date.parse(String(answered.json.approval_expires_at))).toBeGreaterThan(Date.now());
       expect(String(answered.json.hint)).toMatch(/exactly the same arguments/);
       // The replay it tells the agent to make passes.

@@ -16,7 +16,7 @@ import {
   isGate,
   type Gate,
   type Iso8601,
-  type RequestKind,
+  type RequestSort,
   type MissionLogEventKind,
 } from './domain.ts';
 import { isRefusalCode, type RefusalCode } from './refusal.ts';
@@ -63,7 +63,7 @@ export interface CallRefusedEventDetails extends CallEventDetails {
 /** A claim or an approval request dropped in the creator's inbox. */
 export interface RequestDroppedEventDetails {
   readonly request_id: string;
-  readonly request_kind: RequestKind;
+  readonly request_sort: RequestSort;
   readonly tool: string;
   readonly fingerprint: string;
   /**
@@ -80,7 +80,7 @@ export type RequestClosedState = (typeof REQUEST_CLOSED_STATES)[number];
 /** A request the creator refused, or that expired unanswered. */
 export interface RequestClosedEventDetails {
   readonly request_id: string;
-  readonly request_kind: RequestKind;
+  readonly request_sort: RequestSort;
   readonly state: RequestClosedState;
   /**
    * Why it closed when nobody answered it as such: `mission-changed`, an edit of the
@@ -319,8 +319,16 @@ function isCountsByRisk(value: unknown): value is Readonly<Record<RiskId, number
   return isFields(value) && Object.values(value).every(isCount);
 }
 
-function isRequestKind(value: unknown): value is RequestKind {
-  return value === 'claim' || value === 'approval' || value === 'permission' || value === 'label';
+const REQUEST_SORTS: readonly RequestSort[] = [
+  'sort-resource',
+  'add-label',
+  'grant-action',
+  'reset-counter',
+  'approve-call',
+];
+
+function isRequestSort(value: unknown): value is RequestSort {
+  return isText(value) && (REQUEST_SORTS as readonly string[]).includes(value);
 }
 
 function isRequestClosedState(value: unknown): value is RequestClosedState {
@@ -367,7 +375,7 @@ function isCallRefused(d: Fields): d is Fields & CallRefusedEventDetails {
 }
 
 function isRequest(d: Fields): d is Fields & RequestEventDetails {
-  if (!isText(d.request_id) || !isRequestKind(d.request_kind)) return false;
+  if (!isText(d.request_id) || !isRequestSort(d.request_sort)) return false;
   // A closed request says how it closed; a dropped one names the call that asked.
   if (d.state !== undefined) return isRequestClosedState(d.state) && isOptionalText(d.reason);
   return isText(d.tool) && isText(d.fingerprint) && isOptionalTextList(d.risk_ids);

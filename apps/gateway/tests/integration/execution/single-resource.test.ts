@@ -1,7 +1,7 @@
 /**
  * An account of one resource (`paths.singleResource`: a Gmail mailbox; risk model
  * "Single-resource accounts"): a call naming no resource is a call on that resource, decided on
- * its label. Root is still shown, on the rules page, in the mission form and in a request, and a
+ * its label. Root is still shown, on the rules page and in the mission form, and a
  * mission may pick it (ADR a-plugin-declares-its-resource-tree-from-root): it decides nothing
  * the resource's label decides. Only while the account holds exactly one resource that is not
  * the instance's own: a second one, or an instance-hosting one, brings the general rule back
@@ -11,14 +11,8 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { serializeSecret } from '../../../src/server/accounts';
 import { FRESH_RESOURCE_STALE_GRACE_MS } from '../../../src/server/store/repositories/accounts';
-import {
-  DEPOT,
-  depotSecret,
-  executionInstance,
-  type ExecutionInstance,
-} from '../../support/execution/testing';
+import { DEPOT, executionInstance, type ExecutionInstance } from '../../support/execution/testing';
 import { sortAccount } from '../../support/store/labels';
 
 const ACCOUNT = '*root';
@@ -93,7 +87,7 @@ describe('an account of one resource', () => {
     expect(r.depot.calls.map((c) => c.tool)).toEqual(['depot__whoami']);
   });
 
-  it('edge 2: root is shown on the rules page, the form and a request, and may be picked', async () => {
+  it('edge 2: root is shown on the rules page and the form, and may be picked', async () => {
     const r = await start();
     sort(r, { [READ]: 'auto' });
     const page = await rulesPage(r);
@@ -101,35 +95,6 @@ describe('an account of one resource', () => {
     expect(page.labels.map((l) => l.name)).toContain(ACCOUNT);
     expect(await formLabels(r)).toEqual([ACCOUNT, 'inbox']);
     expect(await issue(r, ['inbox', ACCOUNT])).toMatchObject({ ok: true });
-
-    // A request for one more account of the service: a second account of one space.
-    const second = await r.root.store.accounts.create({
-      service: DEPOT,
-      firstUserId: r.ada.id,
-      displayName: 'Depot second',
-      credential: serializeSecret(depotSecret('sk-depot-second')),
-    });
-    await r.root.store.accounts.syncDiscoveredResources(second.id, [
-      { ref: 'inbox', displayName: 'inbox', serviceLabel: 'prod' },
-    ]);
-    const secondIds = sort(r, { [READ]: 'auto' }, second.id);
-    const mission = await issued(r, ['inbox']);
-    await r.call(mission, 'vaubaan__request_account', { service: DEPOT, reason: 'Two boxes.' });
-    const [request] = (await r.root.store.requests.listForMission(mission.mission.id)).filter(
-      (q) => q.kind === 'account',
-    );
-    const view = await r.root.requests.service.view(r.ada, request!.id);
-    if (view.outcome !== 'ok' || view.view.kind !== 'account')
-      throw new Error(JSON.stringify(view));
-    const offered = view.view.accounts.find((a) => a.id === second.id)?.labels.map((l) => l.name);
-    expect(offered).toEqual([ACCOUNT, 'inbox']);
-    const granted = await r.root.requests.service.decide(r.ada, request!.id, {
-      resolution: 'grant',
-      account_id: second.id,
-      label_id: secondIds[ACCOUNT],
-    });
-    expect(granted).toMatchObject({ ok: true });
-    expect((await r.root.store.missions.getById(mission.mission.id))!.accounts).toHaveLength(2);
   });
 
   it("edge 3: the instance's own resource is never the account's one resource", async () => {

@@ -2,7 +2,7 @@ import { withImmediateTransaction } from '../../db.ts';
 import { missionsReachedBy } from '../../reach.ts';
 import type { Iso, NewEvent } from '../../types.ts';
 import { nowIso, type RepoContext } from '../context.ts';
-import { requestRiskIdsOf, storedLinesOf } from '../requests.ts';
+import { requestRiskIdsOf, storedLinesOf } from '../request-rows.ts';
 import type { MissionCore } from './core.ts';
 import type { MissionsRepo } from './types.ts';
 
@@ -17,10 +17,10 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
   );
   const openRequestsStmt = db.prepare<
     [string],
-    { id: string; kind: string; risk_id: string; risk_ids_json: string | null }
+    { id: string; sort: string; risk_id: string; risk_ids_json: string | null }
   >(
-    `SELECT id, kind, risk_id, risk_ids_json FROM requests
-     WHERE mission_id = ? AND state = 'open' AND kind IN ('claim', 'approval')`,
+    `SELECT id, sort, risk_id, risk_ids_json FROM requests
+     WHERE mission_id = ? AND state = 'open' AND sort IN ('reset-counter', 'approve-call')`,
   );
   const closeRequestStmt = db.prepare<[string, string, string, string]>(
     `UPDATE requests SET state = 'refused', decided_at = ?, decided_by_user_id = ?,
@@ -35,8 +35,8 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
     actorUserId: string,
     now: Iso,
     record: (event: NewEvent) => void,
-  ): { id: string; kind: 'claim' | 'approval' }[] {
-    const closed: { id: string; kind: 'claim' | 'approval' }[] = [];
+  ): { id: string; sort: 'reset-counter' | 'approve-call' }[] {
+    const closed: { id: string; sort: 'reset-counter' | 'approve-call' }[] = [];
     if (dropped.size === 0) return closed;
     for (const row of openRequestsStmt.all(missionId)) {
       const lines = storedLinesOf(ctx, row.id);
@@ -44,15 +44,15 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
       if (moot.length === 0) continue;
       const decision = JSON.stringify({ resolution: 'mission-changed', removed: moot });
       if (closeRequestStmt.run(now, actorUserId, decision, row.id).changes === 0) continue;
-      const kind = row.kind === 'claim' ? 'claim' : 'approval';
-      closed.push({ id: row.id, kind });
+      const sort = row.sort === 'reset-counter' ? 'reset-counter' : 'approve-call';
+      closed.push({ id: row.id, sort });
       record({
         kind: 'request',
         riskId: requestRiskIdsOf(row, lines)[0] ?? row.risk_id,
         holdingId: lines[0]?.holdingId ?? null,
         details: {
           request_id: row.id,
-          request_kind: kind,
+          request_sort: sort,
           state: 'refused',
           reason: 'mission-changed',
         },

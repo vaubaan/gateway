@@ -111,7 +111,7 @@ describe('MissionLogService.recordCall', () => {
     expect(inbox).toHaveLength(1);
     expect(inbox[0]).toMatchObject({
       id: result.request_id,
-      kind: 'claim',
+      sort: 'reset-counter',
       riskId: WRITE,
       state: 'open',
       missionLogId: result.mission_log_id,
@@ -255,7 +255,7 @@ describe('MissionLogService.recordCall', () => {
       });
       const request = await f.store.requests.getById(result.request_id as string);
       expect(request).toMatchObject({
-        kind: 'approval',
+        sort: 'approve-call',
         tool,
         fingerprint: fingerprintArguments(args),
         hasArguments: true,
@@ -323,8 +323,8 @@ describe('MissionLogService.recordCall', () => {
       const third = refused(await call([MERGE], { args: { pr: 3 }, tool, now: next() }));
       expect(third.refusal).toMatchObject({ code: 'budget-exhausted', risk_id: MERGE });
       expect(
-        (await f.store.requests.listOpenForAccounts([f.accountId])).map((r) => r.kind),
-      ).toEqual(['claim']);
+        (await f.store.requests.listOpenForAccounts([f.accountId])).map((r) => r.sort),
+      ).toEqual(['reset-counter']);
     });
   });
 

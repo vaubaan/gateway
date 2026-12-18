@@ -1,21 +1,14 @@
 /**
  * Migration 0053 — a permission refusal recorded before 0048 names the unqualified risk
- * 0048 wrote (`supabase[prod].auth.user-write-one` → `supabase.auth.user-write-one`), so
- * handed to `request_permission` after the update it opens a request that can be granted.
- * The store at schema 52 is written in SQL, 0048 applied at MIGRATED_AT; each test is one
- * default the migration lists, the last one the whole path through the door.
+ * 0048 wrote (`supabase[prod].auth.user-write-one` → `supabase.auth.user-write-one`).
+ * The store at schema 52 is written in SQL, 0048 applied at MIGRATED_AT, then migrated up to
+ * 0076 (0077 drops the refusals); each test is one default the migration lists.
  */
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
-import { supabasePlugin } from '@vaubaan/plugin-supabase';
 
-import { serializeSecret } from '../../../src/server/accounts';
 import { ManualClock } from '../../../src/server/store/clock.ts';
-import { MEMORY_PATH, openDb } from '../../../src/server/store/db.ts';
-import { openStore, SetCatalogIndex, type Store } from '../../../src/server/store/index.ts';
+import { MEMORY_PATH, openDb, type StoreDb } from '../../../src/server/store/db.ts';
 import { loadMigrations, runMigrations } from '../../../src/server/store/migrate.ts';
-import { executionInstance, line, type RpcBody } from '../../support/execution/testing';
-import { rightsOfLines, sortAccount } from '../../support/store/labels.ts';
-import { StubEncryptor } from '../../support/store/testing.ts';
 
 const AT = '2026-12-08T08:55:00.000Z';
 const MIGRATED_AT = '2026-12-08T08:58:00.000Z';
@@ -25,7 +18,7 @@ const EXPIRES = '2026-12-08T09:10:00.000Z';
 
 type Value = string | number | null;
 
-/** A store at 0052 with refusals recorded before and after 0048, upgraded: its image. */
+/** A store at 0052 with refusals recorded before and after 0048, upgraded to 0076: its image. */
 function image(): Buffer {
   const db = openDb({ path: MEMORY_PATH });
   try {
@@ -139,7 +132,12 @@ function image(): Buffer {
     mission('depot', 'depot');
     refusal('r-since', 'depot', ['depot[staging].write'], LATER);
 
-    runMigrations(db, migrations, new ManualClock(NOW));
+    // Up to the last schema that holds the refusals: 0077 drops them (one request of five sorts).
+    runMigrations(
+      db,
+      migrations.filter((m) => m.version < 77),
+      new ManualClock(NOW),
+    );
     return db.serialize();
   } finally {
     db.close();
@@ -148,42 +146,27 @@ function image(): Buffer {
 
 describe('migration 0053: refusals recorded before 0048 name its unqualified risks', () => {
   let bytes: Buffer;
-  let store: Store | null = null;
+  let store: StoreDb | null = null;
 
   beforeAll(() => {
     bytes = image();
   });
-  afterEach(async () => {
-    await store?.close();
+  afterEach(() => {
+    store?.close();
     store = null;
   });
 
-  function upgraded(): Store {
-    store = openStore({
-      path: MEMORY_PATH,
-      image: bytes,
-      encryptor: new StubEncryptor(),
-      catalog: new SetCatalogIndex([
-        'supabase.read-data',
-        'supabase.auth.user-write-one',
-        'supabase.migration-write',
-        'fly.deploy',
-        'vercel[prod].deploy',
-        'gmail[unlabelled].send-to',
-        'depot[staging].write',
-      ]),
-      clock: new ManualClock(NOW),
-    });
-    expect(store.schemaVersion).toBe(loadMigrations().at(-1)?.version);
+  function upgraded(): StoreDb {
+    store = openDb({ path: MEMORY_PATH, image: bytes });
     return store;
   }
-  const refusalOf = (s: Store, id: string) => ({
-    risks: s.db
+  const refusalOf = (s: StoreDb, id: string) => ({
+    risks: s
       .prepare<[string], { risk_ids_json: string }>(
         'SELECT risk_ids_json FROM permission_refusals WHERE id = ?',
       )
       .get(id)?.risk_ids_json,
-    lines: s.db
+    lines: s
       .prepare<[string], { risk_id: string }>(
         'SELECT risk_id FROM permission_refusal_lines WHERE refusal_id = ? ORDER BY risk_id',
       )
@@ -219,132 +202,5 @@ describe('migration 0053: refusals recorded before 0048 name its unqualified ris
       risks: '["depot[staging].write"]',
       lines: ['depot[staging].write'],
     });
-  });
-
-  it('asks the permission of a migrated refusal on its unqualified line', async () => {
-    const s = upgraded();
-    const asked = await s.requests.askPermission({
-      refusalId: 'r-supa',
-      missionId: 'm-supa',
-      tokenId: 't-supa',
-      reason: 'to add a user',
-      expirySeconds: 3600,
-    });
-    expect(asked).toMatchObject({ ok: true, created: true });
-    const request = asked.ok ? await s.requests.getById(asked.requestId) : null;
-    expect(request?.lines.map((l) => l.riskId)).toEqual([
-      'supabase.auth.user-write-one',
-      'supabase.read-data',
-    ]);
-  });
-
-  it('joins the permission request opened before 0048 on the same line', async () => {
-    const asked = await upgraded().requests.askPermission({
-      refusalId: 'r-join',
-      missionId: 'm-supa',
-      tokenId: 't-supa',
-      reason: 'to migrate',
-      expirySeconds: 3600,
-    });
-    expect(asked).toEqual({ ok: true, requestId: 'q-open', created: false });
-  });
-});
-
-describe('migration 0053 through the door: a Supabase refusal of before, asked and granted', () => {
-  it('grants the request and the call reaches the service', async () => {
-    const upstream: string[] = [];
-    const rig = await executionInstance({
-      plugins: [supabasePlugin],
-      deps: {
-        serviceFetch: async (input: RequestInfo | URL) => {
-          const url = String(input instanceof Request ? input.url : input);
-          upstream.push(url);
-          const body = url.endsWith('/api-keys')
-            ? [{ name: 'service_role', api_key: 'demo-fake-service-role-key' }]
-            : { id: 'u-1', email: 'demo@example.com' };
-          return new Response(JSON.stringify(body), {
-            status: 200,
-            headers: { 'content-type': 'application/json' },
-          });
-        },
-      },
-    });
-    try {
-      const { root, ada } = rig;
-      const account = await root.store.accounts.create({
-        service: 'supabase',
-        firstUserId: ada.id,
-        displayName: 'Acme Supabase',
-        credential: serializeSecret({
-          kind: 'api-key',
-          fields: { access_token: 'sbp_demo_fake' },
-          metadata: {},
-        }),
-      });
-      await root.store.accounts.syncDiscoveredResources(account.id, [
-        { ref: 'prdprojectref', displayName: 'app-prod', serviceLabel: null },
-      ]);
-      // The project is in the label `prod`, which reads data (ADR
-      // each-label-carries-its-rights-a-mission-picks-labels).
-      const prod = (lines: Parameters<typeof rightsOfLines>[0]) =>
-        sortAccount(root.store, account.id, {
-          labels: { prod: { when: ['identifier prdprojectref'], rights: rightsOfLines(lines) } },
-        });
-      prod([line('supabase.read-data')]);
-      const issued = await root.missions.service.issue(ada, {
-        name: 'Supabase prod',
-        accounts: [{ account_id: account.id, labels: ['prod'] }],
-      });
-      if (!issued.ok) throw new Error(JSON.stringify(issued));
-      const mission = {
-        mission: issued.mission,
-        token: issued.token.secret,
-        prefix: issued.token.prefix,
-      };
-      const createUser = () =>
-        rig.call(mission, 'supabase__create_user', {
-          project_ref: 'prdprojectref',
-          email: 'demo@example.com',
-        });
-      const refused = await createUser();
-      expect(refused.error?.data?.code).toBe('risk-not-accepted');
-      const refusalId = String(refused.error?.data?.refusal_id);
-
-      // The refusal as a store recorded it before 0048, then 0053 over it.
-      const { db } = root.store;
-      db.prepare(
-        `UPDATE permission_refusal_lines SET risk_id = 'supabase[prod].auth.user-write-one'
-         WHERE refusal_id = ?`,
-      ).run(refusalId);
-      db.prepare(
-        `UPDATE permission_refusals
-         SET risk_ids_json = '["supabase[prod].auth.user-write-one"]',
-             created_at = '2026-01-01T00:00:00.000Z'
-         WHERE id = ?`,
-      ).run(refusalId);
-      const migration = loadMigrations().find((m) => m.version === 53);
-      if (!migration) throw new Error('migration 0053 missing');
-      db.exec(migration.sql);
-
-      const asked: RpcBody = await rig.call(mission, 'vaubaan__request_permission', {
-        refusal_id: refusalId,
-        reason: 'to add the demo user',
-      });
-      const text = (asked.result?.content as { text: string }[] | undefined)?.[0]?.text ?? '{}';
-      const requestId = String((JSON.parse(text) as { request_id?: string }).request_id);
-      const request = await root.store.requests.getById(requestId);
-      expect(request?.lines.map((l) => l.riskId)).toEqual(['supabase.auth.user-write-one']);
-
-      // The risk the request names is one a label grants: an owner opens it on `prod`, and
-      // the agent's call passes (the lasting answer; a yes for one call is permissions.test.ts).
-      prod([line('supabase.read-data'), ...(request?.lines ?? []).map((l) => line(l.riskId, 5))]);
-
-      const mark = upstream.length;
-      const replayed = await createUser();
-      expect(replayed.error?.data?.code).toBeUndefined();
-      expect(upstream.length).toBeGreaterThan(mark);
-    } finally {
-      await rig.close();
-    }
   });
 });

@@ -1,8 +1,5 @@
-import { fingerprintArguments, tokenAttributionOf } from '@vaubaan/gateway-core';
 import type { NotificationEvents } from '../notifications/events';
 import { createConnectGuideTool } from './connect-guide';
-import { accountRequestTool, requestAccount } from './account-request';
-import { permissionRequestTool, requestPermission } from './permission-request';
 /**
  * Execution MCP door (spec §4.1, §2.4, §6, §7.5): the pipeline
  * of `@vaubaan/gateway-core` with its real stages, the bearer dispatch, the
@@ -29,7 +26,6 @@ import { stackFramesOf, type Logger } from '../logging';
 import type { MissionsModule } from '../missions';
 import type { Store } from '../store';
 import { systemClock, type Clock } from '../store/clock';
-import { holderKeyOf } from '../store/repositories/approvals';
 import { AccountCredentialCache } from './credential-cache';
 import { CreatedResources } from './created-resources';
 import { ExecutionDoor } from './door';
@@ -81,7 +77,7 @@ export interface ExecutionModuleDeps {
   readonly notServed?: ReadonlyMap<string, string>;
   /** The `execute` of each plugin the host composes itself (`compose/vaubaan.ts`), by plugin id. */
   readonly hostExecutes?: ReadonlyMap<string, HostComposedExecute>;
-  /** Told of a permission request the agent opened (spec §4.2 bis); default: nobody. */
+  /** Told of a request a refusal raised outside the budget (spec §3.6); default: nobody. */
   readonly notifications?: Pick<NotificationEvents, 'requestOpened' | 'placementAsked'>;
   /** Wakes `vaubaan__wait_for_request` when a request is answered; absent: a private one. */
   readonly requestWatch?: RequestWatch;
@@ -120,30 +116,8 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
       logger.warn('call path not recorded', { error: upstreamErrorClassName(error) }),
   });
   const stages: ExecutionStages = {
-    permissionRefusal: (ctx, call, missing, lines) =>
-      deps.store.requests.recordPermissionRefusal({
-        missionId: ctx.mission.id,
-        tokenId: ctx.token.id,
-        holder: holderKeyOf(tokenAttributionOf(ctx.token)),
-        tool: call.tool,
-        fingerprint: fingerprintArguments(call.args),
-        riskIds: missing,
-        lines: lines.map((line) => ({ holdingId: line.holding_id, riskId: line.risk_id })),
-        arguments: call.args,
-      }),
-    // A user's yes to one call (spec §3.3 bis): read here, consumed by the budget.
-    oneCallPermission: (ctx, call, missing) =>
-      deps.store.approvals.coversOnce(
-        ctx.mission.id,
-        {
-          tool: call.tool,
-          fingerprint: fingerprintArguments(call.args),
-          holder: holderKeyOf(tokenAttributionOf(ctx.token)),
-        },
-        missing,
-      ),
-    // A resource in a label the mission did not pick: the refusal carries a reference to ask
-    // for that label with (spec §3.3 bis).
+    // A resource in a label the mission does not hold: the refusal raises "add this label"
+    // (spec §3.3 bis).
     resources: withLabelAsk(
       createResourceStage({
         registry: deps.registry,
@@ -151,7 +125,14 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
         notServed: deps.notServed ?? new Map(),
         itemsPending: (accountId) => deps.accounts.itemsAtStart.pendingSentence(accountId),
       }),
-      { store: deps.store, selfResources: deps.config.selfResources, registry: deps.registry },
+      {
+        store: deps.store,
+        selfResources: deps.config.selfResources,
+        registry: deps.registry,
+        config: deps.config,
+        clock,
+        notifications: deps.notifications,
+      },
     ),
     risks: createRiskStage({ registry: deps.registry }),
     budget: createBudgetStage({ service: deps.budget, missions: deps.store.missions }),
@@ -211,16 +192,6 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
   const door = new ExecutionDoor({
     hostToolAudit: deps.store.auditWriter,
     hostTools: [
-      {
-        declaration: permissionRequestTool,
-        run: (ctx, args) =>
-          requestPermission(deps.store, deps.config, ctx, args, clock, deps.notifications),
-      },
-      {
-        declaration: accountRequestTool,
-        run: (ctx, args) =>
-          requestAccount(deps.store, deps.config, ctx, args, clock, deps.notifications),
-      },
       createConnectGuideTool({ registry: deps.registry, publicUrl: deps.config.publicUrl }),
       { declaration: requestStatusTool, run: (ctx, args) => requestWait.status(ctx, args) },
       {

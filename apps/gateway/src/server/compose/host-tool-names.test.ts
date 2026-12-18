@@ -7,22 +7,14 @@ import { PluginRegistry, PluginRegistryError } from '@vaubaan/plugin-sdk';
 import { vaubaanPlugin } from '@vaubaan/plugin-vaubaan';
 import { describe, expect, it } from 'vitest';
 
-import { accountRequestTool } from '../execution/account-request';
 import { connectGuideTool } from '../execution/connect-guide';
-import { permissionRequestTool } from '../execution/permission-request';
 import { checkHostToolNames, HOST_TOOL_NAMES, hostToolNameProblems } from './registry';
 import { SHIPPED_PLUGINS } from './shipped-plugins';
 import { REPOSITORY_PLUGINS } from '../../../tests/support/plugins/repository';
 
 describe('host tool names', () => {
-  it('the host answers `vaubaan__request_permission`, `vaubaan__request_account` and `vaubaan__how_to_connect_account`: agents call them by name, so a rename breaks them', () => {
-    expect(HOST_TOOL_NAMES).toEqual([
-      'vaubaan__request_permission',
-      'vaubaan__request_account',
-      'vaubaan__how_to_connect_account',
-    ]);
-    expect(HOST_TOOL_NAMES).toContain(accountRequestTool.name);
-    expect(HOST_TOOL_NAMES).toContain(permissionRequestTool.name);
+  it('the host answers `vaubaan__how_to_connect_account`: agents call it by name, so a rename breaks it', () => {
+    expect(HOST_TOOL_NAMES).toEqual(['vaubaan__how_to_connect_account']);
     expect(HOST_TOOL_NAMES).toContain(connectGuideTool.name);
   });
 
@@ -39,14 +31,14 @@ describe('host tool names', () => {
       tools: [
         ...base.tools,
         {
-          name: 'vaubaan__request_permission',
+          name: 'vaubaan__how_to_connect_account',
           description: 'x',
           inputSchema: { type: 'object' as const },
         },
       ],
     };
     expect(hostToolNameProblems([intruder])).toEqual([
-      `plugin '${base.id}' declares the tool 'vaubaan__request_permission', which the gateway itself answers: rename it`,
+      `plugin '${base.id}' declares the tool 'vaubaan__how_to_connect_account', which the gateway itself answers: rename it`,
     ]);
     // The registry itself is built from validated plugins; the check reads it as the root does.
     const registry = Object.create(PluginRegistry.prototype) as PluginRegistry;

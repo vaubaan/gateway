@@ -51,10 +51,11 @@ import {
 } from './context.ts';
 import {
   findOpenRequestSync,
-  insertRequestSync,
-  type InsertRequestInput,
+  raiseRequestSync,
   type OpenRequestLookup,
-} from './requests.ts';
+  type RaisedRequest,
+} from './request-raise.ts';
+import type { InsertRequestInput } from './requests.ts';
 
 export type DecideInput = {
   readonly missionId: string;
@@ -104,14 +105,15 @@ export interface DecideContext {
   findApprovals(call: ApprovedCall): ApprovalRecord[];
   /** Single-use consumption of one approval of the mission; `null` when it is not usable. */
   consumeApproval(approvalId: string): ApprovalRecord | null;
-  /** A request of the mission still open in the creator's inbox, to reuse on a replay. */
+  /** A request of the mission still open in the inbox, to reuse on a replay. */
   findOpenRequest(lookup: OpenRequestLookup): RequestRecord | null;
   /**
-   * Drops a claim or approval request into the creator's inbox (refusal path). Approval
-   * arguments must be sealed beforehand with `RequestsRepo.prepareArguments` (the
-   * encryptor is asynchronous, this transaction is not) and passed as `prepared`.
+   * Raises the request a refusal opens (`raiseRequestSync`): the open one of the same sort
+   * and subject, or a new one. The arguments of "approve this call" must be sealed beforehand
+   * with `RequestsRepo.prepareArguments` (the encryptor is asynchronous, this transaction is
+   * not) and passed as `prepared`.
    */
-  createRequest(input: Omit<InsertRequestInput, 'missionId' | 'missionLogId'>): RequestRecord;
+  raiseRequest(input: Omit<InsertRequestInput, 'missionId' | 'missionLogId'>): RaisedRequest;
   /** Records an extra event beyond the one returned in the outcome. */
   recordEvent(event: UntypedNewEvent): EventRecord;
 }
@@ -641,8 +643,8 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
           findApprovals: (call) => findApprovalsSync(ctx, input.missionId, call, now),
           consumeApproval: (id) => consumeApprovalSync(ctx, input.missionId, id, now),
           findOpenRequest: (lookup) => findOpenRequestSync(ctx, input.missionId, lookup, now),
-          createRequest: (request) =>
-            insertRequestSync(
+          raiseRequest: (request) =>
+            raiseRequestSync(
               ctx,
               { ...request, missionId: input.missionId, missionLogId: missionLog.id },
               now,

@@ -115,7 +115,12 @@ export function eventWords(
       return { outcome: known?.outcome ?? 'refused', tone: known?.tone ?? 'bad', lines };
     }
     case 'request': {
-      const what = event.request_kind === 'claim' ? 'asked for more room' : 'asked for a yes';
+      const what =
+        event.request_sort === 'reset-counter'
+          ? 'asked for more room'
+          : event.request_sort === 'add-label'
+            ? 'asked for one more label'
+            : 'asked for a yes';
       if (event.request_state === 'refused' && event.request_reason === 'mission-changed') {
         return {
           outcome: 'closed by your edit',

@@ -12,6 +12,8 @@ import {
   lineKeyOf,
   type MissionPolicyEntry,
   type PolicyLineKey,
+  type RefusalCode,
+  type RequestSort,
   type RiskId,
 } from '@vaubaan/shared';
 
@@ -39,11 +41,8 @@ import { eventLineOf } from './events';
 import { effectiveState } from './state';
 import { requestUrl } from './url';
 import { requestActionsOf, riskLabelOf } from './catalog-words';
-import { accountsAskedOf } from './account-asks';
 import {
-  ACCOUNT_NOTE,
   LABEL_NOTE,
-  PERMISSION_NOTE,
   MISSION_LOG_EVENTS_SHOWN,
   type GrantedApproval,
   type RequestServiceDeps,
@@ -55,6 +54,7 @@ import {
   type TouchedRiskLine,
   type ApprovalGateLine,
   type ApprovalView,
+  type LabelView,
   type ViewResult,
 } from './request-shapes';
 import {
@@ -81,24 +81,7 @@ export class RequestReads {
    */
   private async openFor(user: Subject): Promise<RequestRecord[]> {
     const accounts = await this.deps.bells.accountIdsOf(user);
-    const touching = await this.deps.store.requests.listOpenForAccounts(accounts);
-    const asks = await this.asksFor(user, await this.deps.store.requests.listOpenAccountAsks());
-    return [...touching, ...asks].sort(
-      (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
-    );
-  }
-
-  /**
-   * Of the requests for one more account, those reaching an account `user` answers for
-   * (spec §3.6): a request reaching no account, or only accounts this user does not use, is
-   * nobody's here.
-   */
-  private async asksFor(user: Subject, asks: readonly RequestRecord[]): Promise<RequestRecord[]> {
-    const mine: RequestRecord[] = [];
-    for (const ask of asks) {
-      if ((await accountsAskedOf(this.deps, user, ask)).length > 0) mine.push(ask);
-    }
-    return mine;
+    return this.deps.store.requests.listOpenForAccounts(accounts);
   }
 
   /** Open requests of the accounts this user uses, which they answer, oldest first (spec §4.2). */
@@ -174,13 +157,7 @@ export class RequestReads {
     const now = this.deps.clock.now();
     const from = since.getTime();
     const accounts = await this.deps.bells.accountIdsOf(user);
-    const closed = [
-      ...(await this.deps.store.requests.listClosedForAccounts(accounts, toIso(since))),
-      ...(await this.asksFor(
-        user,
-        await this.deps.store.requests.listClosedAccountAsks(toIso(since)),
-      )),
-    ];
+    const closed = await this.deps.store.requests.listClosedForAccounts(accounts, toIso(since));
     const missions = new Map<string, MissionRecord | null>();
     const summaries: RequestSummary[] = [];
     for (const request of closed) {
@@ -204,112 +181,23 @@ export class RequestReads {
     const { request, mission } = owned;
     const now = this.deps.clock.now();
     const summary = this.summaryOf(request, mission, now, await this.resourceOf(request));
-    if (request.kind === 'account') {
-      const details = await this.deps.store.requests.permissionDetails(request.id);
+    if (request.sort === 'add-label') {
+      return { outcome: 'ok', view: await this.labelView(request, mission, summary, now) };
+    }
+    if (request.sort === 'grant-action' || request.sort === 'sort-resource') {
       const state = deriveMissionState(budgetMissionOf(mission), [], now);
-      const accounts = await accountsAskedOf(this.deps, user, request);
-      const decided =
-        request.decision?.resolution === 'grant' ? String(request.decision.account_id) : null;
       return {
         outcome: 'ok',
         view: {
-          kind: 'account',
+          sort: request.sort,
           request: summary,
-          mission: {
-            id: mission.id,
-            name: mission.name,
-            state: state.kind,
-            period_seconds: null,
-          },
+          mission: { id: mission.id, name: mission.name, state: state.kind, period_seconds: null },
           asker: await this.askerOf(request),
-          events: [],
-          reason: details?.reason ?? '',
-          service: summary.service ?? { id: '', name: '' },
-          // What a user of the account picks from: the user's labels and root; "no label" is not a
-          // label, and the instance's own resources are in none.
-          accounts: await Promise.all(
-            accounts
-              .filter((a) => decided === null || a.id === decided)
-              .map(async (a) => {
-                return {
-                  id: a.id,
-                  name: a.displayName,
-                  labels: this.deps.store.accountSorting
-                    .sortingOf(a.id)
-                    .labels.map((l) => ({ id: l.id, name: l.name })),
-                };
-              }),
-          ),
-          note: ACCOUNT_NOTE,
+          reason: request.reason,
         },
       };
     }
-    if (request.kind === 'permission' || request.kind === 'label') {
-      const details = await this.deps.store.requests.permissionDetails(request.id);
-      const state = deriveMissionState(budgetMissionOf(mission), [], now);
-      const open = effectiveState(request, now) === 'open';
-      // Sealed as an approval request's are, opened only here: for a user of the account, while open.
-      const openArguments = open
-        ? await this.deps.store.requests.getArguments({
-            missionId: mission.id,
-            requestId: request.id,
-          })
-        : null;
-      const tool = request.tool ?? '';
-      const missionView = {
-        id: mission.id,
-        name: mission.name,
-        state: state.kind,
-        period_seconds: null,
-      };
-      const call = {
-        tool,
-        fingerprint: request.fingerprint ?? '',
-        // Secrets shown as a fingerprint, a value too long to read cut; the replay is whole.
-        arguments: shownArguments(this.deps.registry, tool, openArguments),
-        arguments_erased: !open,
-        service_pages: servicePagesOf(this.deps.registry, tool, openArguments),
-      };
-      if (request.kind === 'label') {
-        const account = request.accountId
-          ? await this.deps.store.accounts.getById(request.accountId)
-          : null;
-        return {
-          outcome: 'ok',
-          view: {
-            kind: 'label',
-            request: summary,
-            mission: missionView,
-            asker: await this.askerOf(request),
-            events: [],
-            reason: details?.reason ?? '',
-            account: { id: request.accountId ?? '', name: account?.displayName ?? '' },
-            call,
-            note: LABEL_NOTE,
-          },
-        };
-      }
-      const approval =
-        request.state === 'granted'
-          ? await this.deps.store.approvals.getByRequest(request.id)
-          : null;
-      return {
-        outcome: 'ok',
-        view: {
-          kind: 'permission',
-          request: summary,
-          mission: missionView,
-          asker: await this.askerOf(request),
-          events: [],
-          reason: details?.reason ?? '',
-          call,
-          approval: approval ? grantedOf(approval, now) : null,
-          approval_valid_seconds: this.deps.approvalValiditySeconds,
-          note: PERMISSION_NOTE,
-        },
-      };
-    }
-    if (request.kind !== 'claim') {
+    if (request.sort === 'approve-call') {
       return { outcome: 'ok', view: await this.approvalView(request, mission, summary, now) };
     }
 
@@ -326,7 +214,7 @@ export class RequestReads {
     return {
       outcome: 'ok',
       view: {
-        kind: 'claim',
+        sort: 'reset-counter',
         request: summary,
         mission: {
           id: mission.id,
@@ -344,6 +232,49 @@ export class RequestReads {
             ? claimOptions(situationOf(budget, state.kind, period, request, consumed, now))
             : [],
       },
+    };
+  }
+
+  /**
+   * The view of "add this label": the label, the reason the agent gave, the refused call in
+   * clear while the request is open — its arguments sealed as an approval's are, opened only
+   * here, for a user of the account.
+   */
+  private async labelView(
+    request: RequestRecord,
+    mission: MissionRecord,
+    summary: RequestSummary,
+    now: Date,
+  ): Promise<LabelView> {
+    const state = deriveMissionState(budgetMissionOf(mission), [], now);
+    const open = effectiveState(request, now) === 'open';
+    const openArguments = open
+      ? await this.deps.store.requests.getArguments({
+          missionId: mission.id,
+          requestId: request.id,
+        })
+      : null;
+    const tool = request.tool ?? '';
+    const account = request.accountId
+      ? await this.deps.store.accounts.getById(request.accountId)
+      : null;
+    return {
+      sort: 'add-label',
+      request: summary,
+      mission: { id: mission.id, name: mission.name, state: state.kind, period_seconds: null },
+      asker: await this.askerOf(request),
+      events: [],
+      reason: request.reason,
+      account: { id: request.accountId ?? '', name: account?.displayName ?? '' },
+      call: {
+        tool,
+        fingerprint: request.fingerprint ?? '',
+        // Secrets shown as a fingerprint, a value too long to read cut; the replay is whole.
+        arguments: shownArguments(this.deps.registry, tool, openArguments),
+        arguments_erased: !open,
+        service_pages: servicePagesOf(this.deps.registry, tool, openArguments),
+      },
+      note: LABEL_NOTE,
     };
   }
 
@@ -385,7 +316,7 @@ export class RequestReads {
       missionId: mission.id,
       tool,
       argumentsHash: fingerprint,
-      refusalCode: request.kind === 'permission' ? 'risk-not-accepted' : 'approval-required',
+      refusalCode: 'approval-required',
     });
     const touched = new Set<RiskId>([...(audited?.risks_touched ?? []), ...request.riskIds]);
     // The sets the call was judged against: the ones the audit entry names, else the
@@ -412,7 +343,7 @@ export class RequestReads {
       ? await store.requests.getArguments({ missionId: mission.id, requestId: request.id })
       : null;
     return {
-      kind: 'approval',
+      sort: 'approve-call',
       request: summary,
       mission: {
         id: mission.id,
@@ -465,12 +396,13 @@ export class RequestReads {
    * (a replay is refused again and points to the same request).
    */
   private async askerOf(request: RequestRecord): Promise<RequestAsker | null> {
-    if (request.kind === 'permission' || request.kind === 'label') {
-      const details = await this.deps.store.requests.permissionDetails(request.id);
-      if (!details) return null;
+    // A refusal outside the budget leaves no mission log event: its audit entry names the key.
+    if (request.sort === 'add-label' || request.sort === 'grant-action') {
+      const audited = await this.refusedCallOf(request);
+      if (!audited) return null;
       return {
-        holder: details.holder,
-        agent_label: null,
+        holder: audited.token_holder,
+        agent_label: audited.agent_label,
         tool: request.tool,
         refused_calls: 1,
       };
@@ -503,12 +435,8 @@ export class RequestReads {
     return { request, mission };
   }
 
-  /** The request when `user` answers it: for one more account, one of the accounts it reaches. */
+  /** The request when `user` is a user of the account it touches. */
   private async answerableRequest(user: Subject, requestId: string): Promise<RequestRecord | null> {
-    const request = await this.deps.store.requests.getById(requestId);
-    if (request?.kind === 'account') {
-      return (await accountsAskedOf(this.deps, user, request)).length > 0 ? request : null;
-    }
     const found = await this.requestAndAccount(requestId);
     if (!found || !(await this.deps.bells.isUser(user, found.account))) return null;
     return found.request;
@@ -529,15 +457,23 @@ export class RequestReads {
    * fingerprint the request holds. `null` for a claim.
    */
   private async resourceOf(request: RequestRecord): Promise<string | null> {
-    if (request.kind === 'claim' || request.kind === 'account') return null;
-    if (!request.tool || !request.fingerprint) return null;
-    const audited = await this.deps.store.audit.latestCall({
+    return (await this.refusedCallOf(request))?.resource_ref ?? null;
+  }
+
+  /**
+   * The audit entry of the refused call a request was raised by: keyed by the tool and the
+   * fingerprint the request holds and the refusal its sort answers. `null` for a reset, whose
+   * row keeps no call.
+   */
+  private async refusedCallOf(request: RequestRecord) {
+    const code = REFUSAL_OF_SORT[request.sort];
+    if (code === null || !request.tool || !request.fingerprint) return null;
+    return this.deps.store.audit.latestCall({
       missionId: request.missionId,
       tool: request.tool,
       argumentsHash: request.fingerprint,
-      refusalCode: request.kind === 'permission' ? 'risk-not-accepted' : 'approval-required',
+      refusalCode: code,
     });
-    return audited?.resource_ref ?? null;
   }
 
   summaryOf(
@@ -549,10 +485,10 @@ export class RequestReads {
   ): RequestSummary {
     return {
       id: request.id,
-      kind: request.kind,
+      sort: request.sort,
       state: effectiveState(request, now),
       risk_id: request.riskId,
-      risk_label: this.labelOf(request.riskId),
+      risk_label: request.riskId === null ? '' : this.labelOf(request.riskId),
       risks: request.riskIds.map((riskId) => ({ risk_id: riskId, label: this.labelOf(riskId) })),
       actions: requestActionsOf(this.deps.registry, request.riskIds),
       created_at: request.createdAt,
@@ -564,15 +500,9 @@ export class RequestReads {
       tool: request.tool,
       label:
         request.labelId === null ? null : { id: request.labelId, name: this.labelName(request) },
-      service:
-        request.service === null
-          ? null
-          : {
-              id: request.service,
-              name: this.deps.registry.get(request.service)?.plugin.displayName ?? request.service,
-            },
+      reason: request.reason,
       call:
-        request.kind !== 'claim' && request.kind !== 'account' && request.tool
+        request.sort !== 'reset-counter' && request.tool
           ? {
               tool: request.tool,
               title: toolTitleOf(this.deps.registry, request.tool),
@@ -610,6 +540,18 @@ export class RequestReads {
     return riskLabelOf(this.deps.registry, riskId);
   }
 }
+
+/**
+ * The refusal a request of each sort answers, under which the audit keeps its refused call;
+ * `null` for a reset, whose row keeps no call (its claim's tool is read off the mission log).
+ */
+const REFUSAL_OF_SORT: Readonly<Record<RequestSort, RefusalCode | null>> = {
+  'sort-resource': 'resource-not-in-mission',
+  'add-label': 'resource-not-in-mission',
+  'grant-action': 'risk-not-accepted',
+  'reset-counter': null,
+  'approve-call': 'approval-required',
+};
 
 /** A granted approval as a page shows it: usable, consumed or expired at `now`. */
 function grantedOf(approval: ApprovalRecord, now: Date): GrantedApproval {

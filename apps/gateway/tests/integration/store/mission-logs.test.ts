@@ -259,7 +259,7 @@ describe('mission logs repository', () => {
     const request = await store.requests.create({
       missionId,
       missionLogId: missionLog.id,
-      kind: 'approval',
+      sort: 'approve-call',
       riskId: MERGE,
       tool: 'github__merge_pull_request',
       fingerprint: 'fp-1',
@@ -315,11 +315,13 @@ describe('mission logs repository', () => {
     const result = await store.missionLogs.decideAndDecrement(
       { missionId, riskIds: [WRITE], periodStart: PERIOD },
       (ctx) => {
-        const request = ctx.createRequest({
-          kind: 'claim',
+        const raised = ctx.raiseRequest({
+          sort: 'reset-counter',
           riskId: WRITE,
           expiresAt: '2026-10-14T09:00:00.000Z',
         });
+        if (raised.status !== 'raised') throw new Error('a claim is never capped');
+        const request = raised.record;
         ctx.recordEvent({ kind: 'request', riskId: WRITE, details: { requestId: request.id } });
         return {
           allow: false,
@@ -332,7 +334,7 @@ describe('mission logs repository', () => {
     expect(request).toMatchObject({
       missionId,
       missionLogId: result.missionLog.id,
-      kind: 'claim',
+      sort: 'reset-counter',
       state: 'open',
       riskId: WRITE,
     });
@@ -353,7 +355,7 @@ describe('mission logs repository', () => {
     const claim = await store.requests.create({
       missionId,
       missionLogId: r.missionLog.id,
-      kind: 'claim',
+      sort: 'reset-counter',
       riskId: WRITE,
       expiresAt: '2026-10-14T09:00:00.000Z',
     });

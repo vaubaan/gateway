@@ -80,23 +80,47 @@ export function CallHeadline({ call }: { call: RequestCall }) {
   );
 }
 
+/** "refused “List webhook endpoints”": the call a request comes from. */
+function RefusedCall({ call }: { call: RequestCall }) {
+  return <>refused “{call.title ?? <Mono>{call.tool}</Mono>}”</>;
+}
+
+/** The statement of a row: what the agent wants to do (an approval), or that a limit was reached. */
+export function titleOf(item: WaitingItem): React.ReactNode {
+  const { request } = item;
+  if (request.sort === 'reset-counter') {
+    return missionReachedLimit(request.mission.name, item.period_seconds);
+  }
+  if (request.sort !== 'approve-call') return <AskedHeadline request={request} />;
+  return request.call ? <CallHeadline call={request.call} /> : permissionsOf(request);
+}
+
 /**
- * What a permission request asks, in the words of the macro-actions: "“Set up” on Stripe",
- * "“Set up” on Stripe and 1 more"; its permissions when no macro-action holds them.
+ * What a request for one more action asks, in the words of the macro-actions: "“Set up” on
+ * Stripe", "“Set up” on Stripe and 1 more"; its permissions when no macro-action holds them.
  */
-export function askedOf(request: RequestSummary): string {
+function actionsAskedOf(request: WaitingItem['request']): string {
   const [first, ...others] = request.actions;
   if (first === undefined) return permissionsOf(request);
   const head = `“${first.label}” on ${first.service}`;
   return others.length === 0 ? head : `${head} and ${others.length} more`;
 }
 
-/** The head of a permission request: what it asks, then the resource the refused call named. */
-export function PermissionHeadline({ request }: { request: RequestSummary }) {
+/**
+ * The head of a request that asks for a lasting change: "Label requested: “scratch”" (the
+ * label by its name), "Action requested: “Set up” on Stripe · acct_1Q2y/live" (then the
+ * resource the refused call named), "Sorting requested: …".
+ */
+function AskedHeadline({ request }: { request: WaitingItem['request'] }) {
+  if (request.sort === 'add-label') {
+    const name = request.label?.name;
+    return name ? `Label requested: “${name}”` : 'Label requested: a label since deleted';
+  }
+  if (request.sort === 'sort-resource') return 'Sorting requested: a resource in Unsorted';
   const resource = request.call?.resource;
   return (
-    <span data-testid="permission-headline">
-      Permission requested: {askedOf(request)}
+    <span data-testid="action-headline">
+      Action requested: {actionsAskedOf(request)}
       {resource && (
         <>
           {' '}
@@ -107,41 +131,13 @@ export function PermissionHeadline({ request }: { request: RequestSummary }) {
   );
 }
 
-/** "refused “List webhook endpoints”": the call a permission request comes from. */
-function RefusedCall({ call }: { call: RequestCall }) {
-  return <>refused “{call.title ?? <Mono>{call.tool}</Mono>}”</>;
-}
-
-/** The statement of a row: what the agent wants to do (an approval), or that a limit was reached. */
-export function titleOf(item: WaitingItem): React.ReactNode {
-  const { request } = item;
-  if (request.kind === 'label') return labelAsked(request);
-  if (request.kind === 'account') return accountAsked(request);
-  if (request.kind === 'permission') return <PermissionHeadline request={request} />;
-  if (request.kind !== 'approval') {
-    return missionReachedLimit(request.mission.name, item.period_seconds);
-  }
-  return request.call ? <CallHeadline call={request.call} /> : permissionsOf(request);
-}
-
-/** "Label requested: “scratch”": a request for one more label, by the label's name. */
-function labelAsked(request: WaitingItem['request']): string {
-  const name = request.label?.name;
-  return name ? `Label requested: “${name}”` : 'Label requested: a label since deleted';
-}
-
-/** "Account requested: GitHub": a request for one more account, by its service. */
-function accountAsked(request: WaitingItem['request']): string {
-  return `Account requested: ${request.service?.name ?? 'a service'}`;
-}
-
 /** The shorter statement of an inbox item. */
 export function shortTitleOf(item: WaitingItem): React.ReactNode {
   const { request } = item;
-  if (request.kind === 'permission') return <PermissionHeadline request={request} />;
-  if (request.kind === 'label') return labelAsked(request);
-  if (request.kind === 'account') return accountAsked(request);
-  if (request.kind !== 'approval') return limitReachedOn(request.risk_label, item.period_seconds);
+  if (request.sort === 'reset-counter') {
+    return limitReachedOn(request.risk_label, item.period_seconds);
+  }
+  if (request.sort !== 'approve-call') return <AskedHeadline request={request} />;
   return request.call ? <CallHeadline call={request.call} /> : permissionsOf(request);
 }
 
@@ -158,7 +154,7 @@ export function resetWords(periodEnd: string | null, now: Date): string | null {
 export function WaitingDescription({ item, who, now }: { item: WaitingItem; who: Who; now: Date }) {
   const { request, budget, period, period_seconds: periodSeconds } = item;
   const [line] = budget;
-  if (request.kind === 'permission')
+  if (request.sort === 'add-label' || request.sort === 'grant-action')
     return (
       <>
         {who.words}, on {request.mission.name}
@@ -170,19 +166,13 @@ export function WaitingDescription({ item, who, now }: { item: WaitingItem; who:
         )}
       </>
     );
-  if (request.kind === 'label')
+  if (request.sort === 'sort-resource')
     return (
       <>
-        {who.words}, on {request.mission.name} · asks for one more label
+        {who.words}, on {request.mission.name} · asks to sort a resource
       </>
     );
-  if (request.kind === 'account')
-    return (
-      <>
-        {who.words}, on {request.mission.name} · asks for one more account
-      </>
-    );
-  if (request.kind === 'approval') {
+  if (request.sort === 'approve-call') {
     return (
       <>
         {who.words}, on {request.mission.name} · needs “{permissionsOf(request)}” · {ASKED_FIRST}
@@ -232,19 +222,20 @@ export function WaitingList({
             context={
               <>
                 {/* The head says what the agent wants to do; the permission it needs is the second line. */}
-                {request.kind === 'permission' && request.call && (
-                  <>
-                    <RefusedCall call={request.call} /> ·{' '}
-                  </>
-                )}
-                {request.kind === 'approval' && request.call && (
+                {(request.sort === 'add-label' || request.sort === 'grant-action') &&
+                  request.call && (
+                    <>
+                      <RefusedCall call={request.call} /> ·{' '}
+                    </>
+                  )}
+                {request.sort === 'approve-call' && request.call && (
                   <>needs “{permissionsOf(request)}” · </>
                 )}
                 {request.mission.name} · {who.words}
               </>
             }
             meta={
-              request.kind !== 'claim'
+              request.sort !== 'reset-counter'
                 ? `${agoSentence(request.created_at, now)} · expires ${until(request.expires_at, now)}`
                 : `${agoSentence(request.created_at, now)}${reset ? ` · ${reset} anyway` : ''}`
             }

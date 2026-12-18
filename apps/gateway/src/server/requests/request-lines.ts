@@ -17,6 +17,7 @@ import {
   type CurrentPeriod,
   type MissionState,
 } from '../budget';
+import { InvariantError } from '../store/errors';
 import type { StoredMissionFacts } from '../store/repositories/requests';
 import type { MissionRecord, RequestLine, RequestRecord } from '../store/types';
 import type { ApprovalSituation } from './approval';
@@ -106,6 +107,8 @@ export function situationOf(
   now: Date,
 ): ClaimSituation {
   const { riskId } = request;
+  // A claim is about one risk: the row's CHECK keeps it.
+  if (riskId === null) throw new InvariantError('a claim names its risk');
   const line = claimLineOf(mission, request);
   return {
     now,

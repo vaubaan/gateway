@@ -15,5 +15,5 @@ export const PROBLEM_SENTENCES: Readonly<Record<string, string>> = {
   'limit-reached':
     'This gateway already holds as many active missions as its ceiling allows: a new end would add one. End another mission first, or ask an administrator to raise the ceiling.',
   'request-not-open': 'The request was already answered, or it expired.',
-  'unsupported-kind': 'That answer does not apply to this kind of request.',
+  'unsupported-sort': 'That answer does not apply to this sort of request.',
 };

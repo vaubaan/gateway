@@ -520,8 +520,9 @@ function requestLines(r: Reader, now: string): CountLine[] {
   const open = (kind: string) =>
     line(
       `open requests, ${kind}`,
+      // `kind` is gone since 0077 (one request of five sorts): absent on a store past it.
       r.count(
-        ['requests'],
+        [['requests', 'kind']],
         "SELECT COUNT(*) AS n FROM requests WHERE state = 'open' AND kind = ?",
         kind,
       ),

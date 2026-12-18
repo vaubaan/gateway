@@ -81,10 +81,9 @@ export interface ApprovalDecisionContext {
   readonly now: Iso;
   /**
    * The approval a grant produces: bound to the request's mission, tool and fingerprint,
-   * covering every risk the request lists, single-use, valid until `expiresAt`. A one-call
-   * yes (spec §3.3 bis) is also bound to the `holder` of the token that asked.
+   * covering every risk the request lists, single-use, valid until `expiresAt`.
    */
-  createApproval(expiresAt: Iso, holder?: string | null): ApprovalRecord;
+  createApproval(expiresAt: Iso): ApprovalRecord;
   /** Records an event on the mission log; null when there is no mission log. */
   recordEvent(event: NewEvent): EventRecord | null;
 }

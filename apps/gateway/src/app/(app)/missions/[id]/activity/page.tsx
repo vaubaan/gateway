@@ -241,22 +241,29 @@ export default async function MissionLogPage({ params }: Props) {
                 who={<Avatar name="agent" kind="machine" size="md" />}
                 title={
                   <>
-                    {labels.get(request.risk_id) ?? request.risk_id} ·{' '}
-                    {request.kind === 'claim'
+                    {request.risk_id === null
+                      ? 'One more label'
+                      : (labels.get(request.risk_id) ?? request.risk_id)}{' '}
+                    ·{' '}
+                    {request.sort === 'reset-counter'
                       ? 'asks for more room'
                       : waitingFor(request.path !== null)}
                   </>
                 }
                 description={
                   <>
-                    <Mono quiet>{request.risk_id}</Mono> · asked{' '}
-                    {agoSentence(request.created_at, now)} · expires{' '}
+                    {request.risk_id && (
+                      <>
+                        <Mono quiet>{request.risk_id}</Mono> ·{' '}
+                      </>
+                    )}
+                    asked {agoSentence(request.created_at, now)} · expires{' '}
                     <LocalDate ts={request.expires_at} />
                   </>
                 }
                 answers={
                   request.path ? (
-                    <ButtonLink href={request.path} variant="primary" data-request={request.kind}>
+                    <ButtonLink href={request.path} variant="primary" data-request={request.sort}>
                       Review and answer
                     </ButtonLink>
                   ) : undefined

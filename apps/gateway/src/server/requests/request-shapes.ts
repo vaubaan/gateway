@@ -6,7 +6,7 @@
 import type { ServicePage } from './service-pages';
 import type { RequestAction } from './catalog-words';
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
-import type { Gate, Iso8601, RequestKind, RequestStatus, RiskId } from '@vaubaan/shared';
+import type { Gate, Iso8601, RequestSort, RequestStatus, RiskId } from '@vaubaan/shared';
 
 import type { CurrentPeriod, MissionState, MissionLogService } from '../budget';
 import type { AccountBells } from '../authority';
@@ -22,15 +22,8 @@ import type { MissionLogEventLine } from './events';
 import type { NotificationEvents } from '../notifications/events';
 import type { MissionService } from '../missions/mission-service';
 
-/** What a user's yes to a permission request does, and what it leaves alone (spec §3.3 bis). */
-export const PERMISSION_NOTE =
-  'A yes lets this one call run once, exactly as sent, for the agent that asked. The label is unchanged: to allow this action for good, a user edits the label.';
-
 export const LABEL_NOTE =
   'A yes adds this label to the mission, as its creator could by editing it: the agent then reaches every resource the label holds, with the rights the label carries. The mission’s history shows the change under your name.';
-
-export const ACCOUNT_NOTE =
-  'A yes adds this account to the mission with the label you pick, as its creator could by editing it: the agent then reaches every resource the label holds, with the rights the label carries. The mission’s history shows the change under your name.';
 
 /** How many mission log events the creator's view shows, most recent first. */
 export const MISSION_LOG_EVENTS_SHOWN = 20;
@@ -54,7 +47,7 @@ export interface RequestServiceDeps {
   /**
    * Judges a user's yes to a request for one more label as that user's own edit
    * (`MissionService.judgeLabelGrant`): the requests never judge a mission edit themselves.
-   * Absent, a request for a label is not answered here (`unsupported-kind`).
+   * Absent, a request to add a label is not answered here (`unsupported-sort`).
    */
   readonly labelGrants?: Pick<MissionService, 'judgeLabelGrant'>;
   /**
@@ -97,11 +90,15 @@ export interface OwnedRequest {
 
 export interface RequestSummary {
   readonly id: string;
-  readonly kind: RequestKind;
+  readonly sort: RequestSort;
   /** As of now: an open request past its expiry reads `expired`. */
   readonly state: RequestStatus;
-  /** The claimed risk; for an approval request, the first of `risks`. */
-  readonly risk_id: RiskId;
+  /**
+   * A reset's risk; for an approval, the first of `risks`. `null` for a sort about no action
+   * ("add this label", "sort this resource").
+   */
+  readonly risk_id: RiskId | null;
+  /** The label of `risk_id`; empty when it is `null`. */
   readonly risk_label: string;
   /**
    * Every risk the request is about: the one risk of a claim, every gated risk of the
@@ -126,10 +123,10 @@ export interface RequestSummary {
    * resolved to. `null` for a claim. Never the arguments.
    */
   readonly call: RequestCall | null;
-  /** A request for one more label: the label asked for, by name (`null` once deleted). */
+  /** "Add this label": the label asked for, by name (`null` once deleted). */
   readonly label: { readonly id: string; readonly name: string | null } | null;
-  /** A request for one more account: the service asked one more account of. */
-  readonly service: { readonly id: string; readonly name: string } | null;
+  /** The agent's reason, its own text; `null` until it gives one. */
+  readonly reason: string | null;
 }
 
 /** The call of an approval request, from what the gateway already knows of it. */
@@ -201,7 +198,7 @@ export interface WaitingItem {
 }
 
 export interface ClaimView {
-  readonly kind: 'claim';
+  readonly sort: 'reset-counter';
   readonly request: RequestSummary;
   readonly mission: RequestMissionView;
   /** Who asked; `null` when the mission log holds no trace of the refused call. */
@@ -260,7 +257,7 @@ export interface GrantedApproval {
 }
 
 export interface ApprovalView {
-  readonly kind: 'approval';
+  readonly sort: 'approve-call';
   readonly request: RequestSummary;
   readonly mission: RequestMissionView;
   /** Who asked; `null` when the mission log holds no trace of the refused call. */
@@ -281,67 +278,44 @@ export interface ApprovalView {
   readonly options: readonly ApprovalOption[];
 }
 
-export interface PermissionView {
-  readonly kind: 'permission';
-  readonly request: RequestSummary;
-  readonly mission: RequestMissionView;
-  readonly asker: RequestAsker | null;
-  readonly events: readonly MissionLogEventLine[];
-  readonly reason: string;
-  /** The refused call: its tool and its arguments in clear while the request is open. */
-  readonly call: {
-    readonly tool: string;
-    readonly fingerprint: string;
-    readonly arguments: unknown;
-    readonly arguments_erased: boolean;
-    /** Links to the service's own pages for what the arguments name (`servicePagesOf`). */
-    readonly service_pages: ApprovalCall['service_pages'];
-  };
-  /** Set once a user of the account said yes: the single-use approval of this one call. */
-  readonly approval: GrantedApproval | null;
-  /** How long a yes stays usable (`approvals.expiry`), in seconds. */
-  readonly approval_valid_seconds: number;
-  /** What a yes does, and what it leaves alone (spec §3.3 bis). */
-  readonly note: string;
+/** The refused call of "add this label": its tool and its arguments in clear while open. */
+export interface RefusedCallView {
+  readonly tool: string;
+  readonly fingerprint: string;
+  readonly arguments: unknown;
+  readonly arguments_erased: boolean;
+  /** Links to the service's own pages for what the arguments name (`servicePagesOf`). */
+  readonly service_pages: ApprovalCall['service_pages'];
 }
-/** A user's view of a request for one more label (spec §3.3 bis). */
+
+/** A user's view of "add this label" (spec §3.3 bis, §3.4). */
 export interface LabelView {
-  readonly kind: 'label';
+  readonly sort: 'add-label';
   readonly request: RequestSummary;
   readonly mission: RequestMissionView;
   readonly asker: RequestAsker | null;
   readonly events: readonly MissionLogEventLine[];
-  readonly reason: string;
+  /** The agent's reason, its own text; `null` until it gives one. */
+  readonly reason: string | null;
   /** The account the label is of. */
   readonly account: { readonly id: string; readonly name: string };
-  /** The refused call: its tool and its arguments in clear while the request is open. */
-  readonly call: PermissionView['call'];
-  /** What a yes does (spec §3.3 bis). */
+  readonly call: RefusedCallView;
+  /** What a yes does (spec §3.4). */
   readonly note: string;
 }
-/** A user's view of a request for one more account of a service (spec §3.3 bis). */
-export interface AccountView {
-  readonly kind: 'account';
+
+/**
+ * A request of a sort whose answer this gateway does not serve yet ("grant this action",
+ * "sort this resource"): what it is and how it ended, nothing to answer.
+ */
+export interface UnansweredSortView {
+  readonly sort: 'grant-action' | 'sort-resource';
   readonly request: RequestSummary;
   readonly mission: RequestMissionView;
   readonly asker: RequestAsker | null;
-  readonly events: readonly MissionLogEventLine[];
-  readonly reason: string;
-  /** The service the agent asked one more account of. */
-  readonly service: { readonly id: string; readonly name: string };
-  /**
-   * The accounts the request reaches that this user answers for, each with the labels a
-   * yes may give; once granted, the account it added.
-   */
-  readonly accounts: readonly {
-    readonly id: string;
-    readonly name: string;
-    readonly labels: readonly { readonly id: string; readonly name: string }[];
-  }[];
-  /** What a yes does (spec §3.3 bis). */
-  readonly note: string;
+  readonly reason: string | null;
 }
-export type RequestView = ClaimView | ApprovalView | PermissionView | LabelView | AccountView;
+export type RequestView = ClaimView | ApprovalView | LabelView | UnansweredSortView;
 
 export type ViewResult =
   | { readonly outcome: 'ok'; readonly view: RequestView }
@@ -352,7 +326,7 @@ export type DecideResult =
   | { readonly ok: true; readonly request: RequestSummary }
   | { readonly ok: false; readonly reason: 'forbidden' }
   | { readonly ok: false; readonly reason: 'not-open'; readonly state: RequestStatus }
-  | { readonly ok: false; readonly reason: 'unsupported-kind'; readonly kind: RequestKind }
+  | { readonly ok: false; readonly reason: 'unsupported-sort'; readonly sort: RequestSort }
   | {
       readonly ok: false;
       readonly reason: 'invalid';

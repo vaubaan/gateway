@@ -43,7 +43,7 @@ export async function decideLabelRequest(
   );
   if (problem) return { ok: false, reason: 'invalid', problem };
   if (!deps.labelGrants || asked.labelId === null || asked.accountId === null) {
-    return { ok: false, reason: 'unsupported-kind', kind: asked.kind };
+    return { ok: false, reason: 'unsupported-sort', sort: asked.sort };
   }
 
   const { labelGrants } = deps;
@@ -73,7 +73,7 @@ export async function decideLabelRequest(
         kind: 'request',
         riskId: null,
         actorUserId: user.id,
-        details: { request_id: request.id, request_kind: 'label', state },
+        details: { request_id: request.id, request_sort: 'add-label', state },
       });
       return { state, decision: { resolution: grant ? 'grant' : 'refuse' } };
     });

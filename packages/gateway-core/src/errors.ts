@@ -42,7 +42,6 @@ interface RefusalBase<C extends RefusalCode> {
 
 /** Unchanged since v4: missing risks and the slices the call executed. */
 export interface RiskNotAcceptedRefusal extends RefusalBase<'risk-not-accepted'> {
-  readonly refusal_id?: string;
   readonly missing_risks: readonly RiskId[];
   readonly executed_slices: readonly Slice[];
 }
@@ -90,11 +89,14 @@ export interface ResourceNotInMissionRefusal extends RefusalBase<'resource-not-i
   /** The resources the mission may touch on that account. */
   readonly allowed_resources: readonly ReachedResourceView[];
   /**
-   * The resource is in a label of the account the mission did not pick: the reference the
-   * agent asks for that label with (`vaubaan__request_permission`, spec §3.3 bis).
+   * The resource is in a label of the account the mission does not hold: the "add this label"
+   * request the refusal raised (spec §3.3 bis), or `null` with its URL when the daily cap kept
+   * it from being raised.
    */
-  readonly refusal_id?: string;
-  /** That label's name, when `refusal_id` is set. */
+  readonly request_id?: string | null;
+  /** Where a user of the account answers it; `null` when no request was raised. */
+  readonly request_url?: string | null;
+  /** That label's name, when the resource is in one. */
   readonly label?: string;
 }
 
@@ -224,6 +226,13 @@ const ACCEPTED_AT: Readonly<Record<BearerKind, string>> = {
  */
 export const REACHER_MAY_ADD =
   'If your task needs another, tell the human: a person who reaches the mission may give it the label that holds it (your key stays the same and your next call reaches it).';
+
+/**
+ * The last sentence of a `risk-not-accepted` hint that names a missing action: no request is
+ * raised for it yet, the users of the label's account grant it (spec §3.4).
+ */
+export const LABEL_USERS_GRANT =
+  "Only if your assigned task requires this action, tell the human: a user of the label's account can grant it to the label. Send the call again once they have; do not retry before.";
 
 export const refuse = {
   riskNotAccepted(input: {
@@ -473,8 +482,8 @@ export function rpcSuccess(id: string | number | null, result: unknown): JsonRpc
 /**
  * A refusal as a JSON-RPC error: `-32603`, the whole refusal (fields and hint) in `data`, and a
  * message naming the code followed by the hint. MCP clients hand the model the message alone and
- * drop `data`: the hint carries what the agent acts on (the approval or claim URL, the
- * `refusal_id`), so it travels in the message too.
+ * drop `data`: the hint carries what the agent acts on (the approval, claim or request URL),
+ * so it travels in the message too.
  */
 export function refusalToRpcError(id: string | number | null, refusal: Refusal): JsonRpcError {
   return rpcError(id, REFUSAL_RPC_CODE, refusalMessage(refusal), refusal);

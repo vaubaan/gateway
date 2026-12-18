@@ -73,6 +73,7 @@ export const MISSION_EVENT_ACTS: readonly AdminAct[] = [
   'mission-member-left',
   'mission-revoked',
   'permission-requested',
+  'request-reason-added',
   'request-refused',
   'request-expired',
 ];

@@ -145,13 +145,13 @@ describe('store rows with a value outside a closed set', () => {
     await expectLoudFailure(() => store.missions.listTokens(missionId), 'mission_tokens.status');
   });
 
-  it('refuses an unknown requests.kind and an unknown requests.state', async () => {
-    const claim = { missionId, kind: 'claim', riskId: RISK, expiresAt: LATER } as const;
-    const byKind = await store.requests.create(claim);
+  it('refuses an unknown requests.sort and an unknown requests.state', async () => {
+    const claim = { missionId, sort: 'reset-counter', riskId: RISK, expiresAt: LATER } as const;
+    const bySort = await store.requests.create(claim);
     const byState = await store.requests.create(claim);
-    corrupt('requests', 'kind', 'id', byKind.id);
+    corrupt('requests', 'sort', 'id', bySort.id);
     corrupt('requests', 'state', 'id', byState.id);
-    await expectLoudFailure(() => store.requests.getById(byKind.id), 'requests.kind');
+    await expectLoudFailure(() => store.requests.getById(bySort.id), 'requests.sort');
     await expectLoudFailure(() => store.requests.getById(byState.id), 'requests.state');
   });
 
@@ -246,7 +246,7 @@ describe('store rows with a value outside a closed set', () => {
   it('a corrupt request aborts a claim decision without writing anything', async () => {
     const request = await store.requests.create({
       missionId,
-      kind: 'claim',
+      sort: 'reset-counter',
       riskId: RISK,
       expiresAt: LATER,
     });

@@ -165,7 +165,7 @@ describe('audit retention sweeper', () => {
     await t.store.requests.create({
       missionId,
       missionLogId: missionLog.id,
-      kind: 'claim',
+      sort: 'reset-counter',
       riskId: READ,
       expiresAt: daysAgo(-1),
     });

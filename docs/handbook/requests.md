@@ -2,48 +2,59 @@
 title: Requests
 tracks:
   - apps/gateway/src/server/requests/
-  - apps/gateway/src/server/execution/permission-request.ts
   - apps/gateway/src/server/execution/request-wait.ts
   - apps/gateway/src/server/store/repositories/working-hours.ts
   - packages/gateway-core/src/usual-answer.ts
   - apps/gateway/src/server/store/repositories/requests.ts
+  - apps/gateway/src/server/store/repositories/request-raise.ts
+  - apps/gateway/src/server/store/repositories/request-rows.ts
   - apps/gateway/src/server/store/repositories/request-account.ts
   - apps/gateway/src/server/authority/bells.ts
   - apps/gateway/src/server/store/repositories/approvals.ts
-  - apps/gateway/src/server/store/repositories/permission-requests.ts
+  - apps/gateway/src/server/store/repositories/label-requests.ts
   - apps/gateway/src/server/budget/consistency.ts
   - apps/gateway/src/server/budget/mission-log-service.ts
   - apps/gateway/src/server/execution/label-ask.ts
-  - apps/gateway/src/server/execution/account-request.ts
   - apps/gateway/src/server/notifications/dispatch.ts
   - apps/gateway/src/app/(app)/waiting/
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-18
 ---
 
 # Requests — handbook
 
-Claims, approval requests and permission requests: the `/r/<id>` URL, the
-decision of a user of the account, the expiry. Spec:
-[vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, §7.6, §7.7;
-ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
+A refused call raises at most one request, of five sorts (`requests.sort`):
+`reset-counter` (a limit reached), `approve-call` (a gate asks first), `add-label`
+(the resource is in a label the mission does not pick), `grant-action` and
+`sort-resource`; the `/r/<id>` URL, the decision of a user of the account, the expiry.
+Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, §7.6, §7.7;
+[authority](../spec/vaubaan-gateway-03-authority.md) §3.3 bis–3.6; ADRs
+[atomic-budget-accounting](../decisions/atomic-budget-accounting.md),
+[a-refused-call-raises-one-request-of-five-sorts](../decisions/a-refused-call-raises-one-request-of-five-sorts.md).
 
 ## Start here
 
 - [`request-service.ts`](../../apps/gateway/src/server/requests/request-service.ts) — the decisions and the sweep; it hands the reads to [`request-reads.ts`](../../apps/gateway/src/server/requests/request-reads.ts) (inbox, waiting list, the view of one request, the summaries).
 - [`request-shapes.ts`](../../apps/gateway/src/server/requests/request-shapes.ts) — what the pages receive; [`request-lines.ts`](../../apps/gateway/src/server/requests/request-lines.ts) — a request read against its mission (its lines, the claimed line and its period).
 - [`apply-claim.ts`](../../apps/gateway/src/server/requests/apply-claim.ts), [`apply-approval.ts`](../../apps/gateway/src/server/requests/apply-approval.ts) — each answer applied inside the store's transaction.
-- [`requests.ts`](../../apps/gateway/src/server/store/repositories/requests.ts) — the decision transactions.
-- [`claim.ts`](../../apps/gateway/src/server/requests/claim.ts), [`approval.ts`](../../apps/gateway/src/server/requests/approval.ts) — options and checks of each kind.
-- [`permission-request.ts`](../../apps/gateway/src/server/execution/permission-request.ts) — the `vaubaan__request_permission` tool.
+- [`request-raise.ts`](../../apps/gateway/src/server/store/repositories/request-raise.ts) — `raiseRequestSync`, the one way a refusal opens a request; [`requests.ts`](../../apps/gateway/src/server/store/repositories/requests.ts) — the insert and the decision transactions; [`label-requests.ts`](../../apps/gateway/src/server/store/repositories/label-requests.ts) — the yes to `add-label`.
+- [`claim.ts`](../../apps/gateway/src/server/requests/claim.ts), [`approval.ts`](../../apps/gateway/src/server/requests/approval.ts) — options and checks of each sort.
+- [`label-ask.ts`](../../apps/gateway/src/server/execution/label-ask.ts) — raises `add-label` on a `resource-not-in-mission` refusal.
 - [`bells.ts`](../../apps/gateway/src/server/authority/bells.ts) — who answers an account's requests (every active user) and whom they ring (`rungOf`: the users whose bell is lit; ADR [a-bell-per-account-and-user-rings-any-user-answers](../decisions/a-bell-per-account-and-user-rings-any-user-answers.md)).
 - [`request-wait.ts`](../../apps/gateway/src/server/execution/request-wait.ts), [`watch.ts`](../../apps/gateway/src/server/requests/watch.ts) — the agent reads or waits for a request's answer (ADR [bounded-wait-for-a-decision](../decisions/bounded-wait-for-a-decision.md)).
 
 ## Invariants
 
-- Claims and approval requests are created by the budget's
-  `MissionLogService.recordCall` inside the refusal transaction
-  ([budget-and-mission-logs](budget-and-mission-logs.md)); permission requests only by
-  `vaubaan__request_permission`. This module starts from the row. Both tell the
+- **One way in: `raiseRequestSync`**, inside the refusal's write transaction. The budget's
+  `MissionLogService.recordCall` raises `reset-counter` and `approve-call` through
+  `DecideContext.raiseRequest` ([budget-and-mission-logs](budget-and-mission-logs.md));
+  `withLabelAsk` raises `add-label` through `RequestsRepo.raise`. No tool opens a request.
+  The open request of the same (mission, sort, subject) is reused (the subject: the line
+  for `reset-counter`/`grant-action`, tool + fingerprint + lines for `approve-call`, the label
+  for `add-label`, the resource for `sort-resource`). Past `DAILY_CAP` (10) requests of
+  `sort-resource`, `add-label` and `grant-action` together raised by the mission in the last
+  24 hours, none is raised (`capped`): the refusal carries `request_id: null`,
+  `request_url: null` and a hint saying so. `reset-counter` and `approve-call` are never
+  capped. This module starts from the row. Both raise paths tell the
   devices of every user of the account whose bell is lit after commit, only for a request
   they created, never one found open ([notifications](notifications.md)). Every
   act that moves a request out of `open` (a decision, the expiry, an edit that
@@ -68,21 +79,26 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
   view, so whoever is refused is a stranger guessing ids.
 - Who answers is a user (`authorityOf` basis `user`): an account
   whose plugin is not registered has no authority, so nobody answers it.
-- `approvalView()` and the permission branch of `view()` are the only callers of
+- `approvalView()` and the `add-label` branch of `view()` are the only callers of
   `RequestsRepo.getArguments`, after `answerable()`; the arguments are in no summary,
   event, audit entry, log or `decision_json`.
+- **The agent's reason** is `requests.reason` (1 to 1000 characters), written by
+  `RequestsRepo.setReason` only, the last replacing the one before; each write appends one
+  `request-reason-added` audit entry (`after: { mission_id, replaced }`, never the text). No
+  raise path writes one: the agent gives it afterwards (step 4b).
 - The approval view shows `shownArguments()` (`masked-arguments.ts`): the plugin's
   `secretArguments` masked first, then every string over `LONG_VALUE_CHARACTERS` (4096), at any
   depth, cut to `[<size>, sha256:<12 hex>] <first 200 characters>…`. Never applied to what is
-  sealed, fingerprinted or replayed. The permission view shows them the same way; no other
+  sealed, fingerprinted or replayed. The `add-label` view shows them the same way; no other
   view (inbox, home) does.
 - `requestUrl()` builds both the URL a refusal carries and the route that
   answers it.
 - `effectiveState()` reads an overdue request as `expired`: no reader depends
   on the sweeper's punctuality.
-- No resolution changes a mission or a label, a permission request's included: its yes
-  writes a one-call approval (`permission-decision.ts`); an edit of the mission never
-  answers a request. A claim is answered by a reset of the claimed line's counter for
+- Only a yes to `add-label` changes a mission (it adds the label); no resolution changes a
+  label, and an edit of the mission never answers a request. `grant-action` and
+  `sort-resource` have no answer in this gateway yet: `decide` returns `unsupported-sort`,
+  and their page only shows what was asked. A claim is answered by a reset of the claimed line's counter for
   the current period, a new end of the mission, or a refusal; nothing gives back a
   chosen number of calls. A reset lowers counters without touching the audit and
   records the credits in its event: `countersAgreeWithAudit` checks
@@ -92,37 +108,24 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
   the whole replayed call is allowed.
 - A request is about `(holding, risk)` lines (`request_lines`, migration 0029): a
   claim, its one line; an approval request, the gated line of each holding
-  the call was judged against; a permission request, the missing lines
-  (`permission_refusal_lines`). A gate opened or a claim granted acts on those
-  lines only. A caller giving only risk ids (`riskId`/`riskIds`) gets each risk
+  the call was judged against; `grant-action`, the missing line. `add-label` and
+  `sort-resource` have none and no `risk_id` (NULL since 0077). A claim granted acts on
+  those lines only. A caller giving only risk ids (`riskId`/`riskIds`) gets each risk
   in every holding accepting it.
 - **The lines are what a request asks.** A request's `riskId`/`riskIds` are read off
   its lines (`requestRiskIdsOf`); the stored `risk_id`/`risk_ids_json` only when no
   line is left. A migration that renames a permission rewrites `request_lines` and
   nothing else (0051): the request page, the grant and a closing event then read the
   new id.
-- **A stored refusal follows the same rename, or goes.** A `refusal_id` is handed back
-  to `request_permission` long after the call; a migration that renames a permission
-  rewrites `permission_refusal_lines` and the refusal's `risk_ids_json` from them, and
-  deletes a line with no clear new id, then a refusal left with no line (0052; 0053 for
-  0048's qualifiers, on the refusals recorded before 0048 ran): an agent
-  refused again asks again. Nothing references a refusal. The same migration reads an
-  open permission request's `permission_requests.risk_set` again off its lines, or a
-  migrated refusal would open a duplicate instead of joining it.
-
-## Permission requests: one call, approved once
-
-Spec §3.3 bis, ADR [a-refused-call-raises-one-request-of-five-sorts](../decisions/a-refused-call-raises-one-request-of-five-sorts.md).
-
-- **Who answers**: the users of the account the call touches (`answerable()`), as for
-  every request; the mission's creator only when they are one.
-- **A lasting answer** is not given here: the page's note says a user of the account edits the label. The
-  page has no "Edit mission" link: the one who answers is not always the mission's creator, and a
-  mission picks labels, it never holds a right of its own.
-- **How long a yes lasts**: `approvalValiditySeconds`, as any approval; the request itself
-  expires on the usual delay.
-- **A request asked before 0058** has no arguments: the page says so and can still be
-  approved (the fingerprint binds the call).
+- **Migration 0077 rewrote every request into a sort** (data mapping in its header): claims
+  → `reset-counter`, approval requests → `approve-call`, label requests → `add-label`,
+  requests for an account → deleted, one-call permission requests → `grant-action`, the open
+  ones closed `expired` with their arguments erased (no yes for one call exists any more).
+  The stored refusals (`permission_refusals`, `permission_refusal_lines`) and
+  `permission_requests` are dropped; a reason is copied onto its request. An unused one-call
+  approval bound to a holder is expired, never widened to every holder; `approvals.holder`
+  is dropped. Events: `request_kind` → `request_sort`. The dry-run report
+  (`report-0077.ts`) stops when a kept request or an open one is lost.
 
 ## Traps
 
@@ -151,36 +154,21 @@ Spec §3.3 bis, ADR [a-refused-call-raises-one-request-of-five-sorts](../decisio
 - A replay needing more gated risks than the open request lists opens a new
   request; one is never widened beyond what the page showed.
 - Removing a permission from a mission closes its open claims and approval
-  requests in the edit's transaction (`mission-changed`); permission requests
-  stay open.
-- **One action for one call** (spec §3.3 bis, migrations 0058 and 0060). A `risk-not-accepted`
-  refusal seals the call's arguments on its `permission_refusals` row (associated data
-  `permission-refusal:<id>`); `askPermission` opens them, seals them again under the new
-  request's id before its transaction, and erases them from the refusal. Both columns are in
-  `SEALED_COLUMNS`, so a key rotation re-seals them; `sealed-blobs.test.ts` fails on a
-  `*_blob` column of the schema that is not. An unasked
-  refusal is deleted at its expiry (15 minutes) by the sweeper. A permission request is
-  reused only for the same holder, lines **and call** (tool, fingerprint).
-- A yes to a permission request goes through `decideApproval` (`decidePermission` in the
-  store): only the mission's state is checked, since its risks are by definition none the
-  labels accept. The approval carries `approvals.holder` (`holderKeyOf`: `member:<id>` or
-  `named:<name>`); the yes to an approval request leaves it NULL, for any holder.
-- The replay: the pipeline asks `oneCallPermission` (`approvals.coversOnce`) only for a
-  refusal placed in holdings the mission holds with `missing_risks`; a label or an account
-  the mission does not hold, "no label" and the instance's own resources carry none and are
-  never covered. The budget then charges the accepted risks only (`covered_once` is never
-  charged) and finds the holder's approval **again in its own transaction**: of two
-  identical replays one consumes it, the other gets `risk-not-accepted` with nothing
-  written (`OnceGone`). The edges are `tests/integration/requests/one-call-permission.test.ts`.
-- **One more label** (spec §3.3 bis, migration 0061). `withLabelAsk` (`execution/label-ask.ts`)
+  requests in the edit's transaction (`mission-changed`); other sorts stay open.
+- **A `risk-not-accepted` refusal raises nothing** (until step 4c raises `grant-action`): its
+  hint ends with `LABEL_USERS_GRANT` (gateway-core) when it names missing risks — a user of
+  the label's account grants the action to the label. No approval ever covers a missing risk:
+  an approval is bound to mission, tool and fingerprint, for any key of the mission.
+- **One more label** (spec §3.3 bis). `withLabelAsk` (`execution/label-ask.ts`)
   wraps the resource stage: on `resource-not-in-mission` for a mission account it checks the
-  instance's own resources **first** (no reference, their own sentence), then reads the label
+  instance's own resources **first** (no request, their own sentence), then reads the label
   the cited resource is in through `resourcesByLabel`, as the engine does; "no label" gets the
-  "a user of the account sorts it" hint and no reference; a resource a rule's choice holds in
+  "a user of the account sorts it" hint and no request; a resource a rule's choice holds in
   no label (`AccountSorting.holds`) gets a sentence naming the rule and whether the
-  account's users were asked (`heldSentence`), and no reference. A label request is stored as kind `permission`
-  with `requests.label_id` set (the kind CHECK is not rebuilt): `toRecord` reads it as kind
-  `label`. Never filter on `kind = 'label'` in SQL; filter on `label_id IS NOT NULL`.
+  account's users were asked (`heldSentence`), and no request. Otherwise it raises
+  `add-label` (label, cited resource, sealed arguments) and the refusal carries `request_id`,
+  `request_url` and `label`; the account's lit bells ring only when it was opened, not
+  reused.
 - A yes to a label request is never judged here: `decideLabelRequest` asks
   `MissionService.judgeLabelGrant`, which runs the creator's own edit judgement (`judgeEdit`
   under the creator's `issuanceContext`) on the mission plus that label. The store then writes
@@ -188,24 +176,9 @@ Spec §3.3 bis, ADR [a-refused-call-raises-one-request-of-five-sorts](../decisio
   mission's revision is the judged one, and stamps the version `permission-request`, authored
   by the user who answered. Audit act `label-request-granted`. The edges are
   `tests/integration/requests/label-request.test.ts`.
-- A request for one more account (`vaubaan__request_account`, a service id and a reason) is
-  stored as kind `permission` with `requests.service` set and **no `account_id`** (migration
-  0062): `toRecord` reads it as kind `account`. It is written whatever exists, so the agent's
-  answer (`ACCOUNT_REQUEST_SENT`, no id) and the daily cap read the same with no account.
-  Who it reaches is never stored: `requests/account-asks.ts` reads, at each read, the accounts
-  of the service the creator can use (`accountsOf`) that the mission does not hold
-  while it is open. The inbox (`listOpenAccountAsks` / `listClosedAccountAsks`, filtered per
-  user), `answerable` and the notification dispatch (`accountsAsked`) all go through it: a
-  request that reaches no account is read by nobody and told to nobody. A yes names the
-  account and its label (`{ resolution: 'grant', account_id, label_id }`); it goes through
-  `judgeLabelGrant` like a label request, with no check of its own beyond "an account the
-  request reaches that this user answers for" — root on an account
-  of one resource (not offered there) is refused by the deciding user's edit judgement. A yes on a mission revoked since the ask is refused first
-  (`checkApprovalDecision`: `mission-closed`), as for a label request: the
-  creator's edit judgement alone would let a revoked mission take one. Audit act
-  `account-request-granted`. The reuse is per (mission, holder, service);
-  the cap is the shared ten per mission per 24 hours. Edges:
-  `tests/integration/requests/account-request.test.ts`.
+- **No request for one more account.** The agent tells the human which service and why
+  (`ACCOUNT_REQUEST_LINE` in the kit); a user of one of its accounts adds it with an edit.
+  The audit act `account-request-granted` stays readable as history.
 - An approval request has two answers: approve this call, or refuse. No answer opens a
   gate: the gate is the label's (ADR
   [each-label-carries-its-rights-a-mission-picks-labels](../decisions/each-label-carries-its-rights-a-mission-picks-labels.md)),
@@ -221,8 +194,8 @@ Spec §3.3 bis, ADR [a-refused-call-raises-one-request-of-five-sorts](../decisio
 - **429 on `/r/…` for everybody** → `trusted_proxies` empty.
 - **`invalid-expiry` on a later date than shown** → another decision extended
   it meanwhile. **`invalid-amount`** → more than the current period consumed.
-- **Replay still `risk-not-accepted` after a permission request was approved** → same
-  causes as below: other arguments, approval expired or already used (it runs once).
+- **A `resource-not-in-mission` refusal with `request_url: null`** → the mission raised its
+  ten `sort-resource` / `add-label` / `grant-action` requests in the last 24 hours.
 - **Replay still `approval-required` after a grant** → other arguments or
   tool (refusal `fingerprint` vs `approvals.fingerprint`), approval expired
   (10 min default) or consumed, or a gated risk it does not list.

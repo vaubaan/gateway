@@ -38,7 +38,7 @@ export async function auditExpired(
     deps.notifications?.requestAnswered({
       requestId: request.id,
       missionId: request.missionId,
-      request: request.kind,
+      request: request.sort,
       state: 'expired',
     });
   }

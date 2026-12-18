@@ -129,14 +129,6 @@ describe('sealed blobs: the master-key re-seal', () => {
         changed: 0,
       },
       {
-        table: 'permission_refusals',
-        current: 0,
-        currentUnreadable: 0,
-        resealed: 0,
-        unreadable: 0,
-        changed: 0,
-      },
-      {
         table: 'local_secrets',
         current: 0,
         currentUnreadable: 0,
@@ -191,7 +183,7 @@ describe('sealed blobs: the master-key re-seal', () => {
     const { store, encryptor, ids } = await seeded();
     encryptor.inner = await v2WithPrevious();
     const report = await store.sealedBlobs.reseal({ apply: true });
-    expect(report.tables.map((t) => t.resealed)).toEqual([2, 1, 0, 0, 1, 0, 1, 2, 1]);
+    expect(report.tables.map((t) => t.resealed)).toEqual([2, 1, 0, 1, 0, 1, 2, 1]);
     expect(versionsOf(await store.sealedBlobs.versions())).toEqual([
       'accounts@2=2',
       'instance_config@2=1',
@@ -250,14 +242,6 @@ describe('sealed blobs: the master-key re-seal', () => {
         changed: 0,
       },
       {
-        table: 'permission_refusals',
-        current: 0,
-        currentUnreadable: 0,
-        resealed: 0,
-        unreadable: 0,
-        changed: 0,
-      },
-      {
         table: 'local_secrets',
         current: 1,
         currentUnreadable: 0,
@@ -308,7 +292,6 @@ describe('sealed blobs: the master-key re-seal', () => {
       [0, 2],
       [0, 1],
       [0, 0],
-      [0, 0],
       [0, 1],
       [0, 0],
       [0, 1],
@@ -333,7 +316,7 @@ describe('sealed blobs: the master-key re-seal', () => {
       previousKeys: new Map([[1, new Uint8Array(randomBytes(32))]]),
     });
     const report = await store.sealedBlobs.reseal({ apply: true });
-    expect(report.tables.map((t) => t.unreadable)).toEqual([2, 1, 0, 0, 1, 0, 1, 2, 1]);
+    expect(report.tables.map((t) => t.unreadable)).toEqual([2, 1, 0, 1, 0, 1, 2, 1]);
   });
 
   it('a row the gateway rewrites during the run is left as the gateway wrote it', async () => {
@@ -381,8 +364,6 @@ describe('sealed blobs: every sealed column is re-sealed', () => {
     const registered = SEALED_COLUMNS.map((column) => `${column.table}.${column.blobColumn}`);
     // A column sealed by a repository but missing here would keep the previous key forever.
     expect(blobColumns.filter((column) => !registered.includes(column))).toEqual([]);
-    expect(blobColumns).toEqual(
-      expect.arrayContaining(['permission_refusals.args_blob', 'requests.args_blob']),
-    );
+    expect(blobColumns).toEqual(expect.arrayContaining(['requests.args_blob']));
   });
 });

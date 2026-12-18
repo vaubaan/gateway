@@ -76,7 +76,7 @@ describe('requests repository', () => {
   it('reads what a request asks off its lines, as a migration rewrote them (0051)', async () => {
     const request = await store.requests.create({
       missionId,
-      kind: 'claim',
+      sort: 'reset-counter',
       riskId: MERGE,
       expiresAt: '2026-10-13T10:00:00.000Z',
     });
@@ -92,14 +92,14 @@ describe('requests repository', () => {
   it('stores approval-request arguments encrypted with the request id as associated data', async () => {
     const request = await store.requests.create({
       missionId,
-      kind: 'approval',
+      sort: 'approve-call',
       riskId: MERGE,
       tool: 'github__merge_pull_request',
       fingerprint: 'fp',
       arguments: { owner: 'acme', repo: 'a', pull_number: 7 },
       expiresAt: '2026-10-13T10:00:00.000Z',
     });
-    expect(request).toMatchObject({ kind: 'approval', state: 'open', hasArguments: true });
+    expect(request).toMatchObject({ sort: 'approve-call', state: 'open', hasArguments: true });
     expect(t.encryptor.sealCalls).toEqual([{ associatedData: `request:${request.id}` }]);
     expect(await heldArguments(store, request.id)).toEqual({
       owner: 'acme',
@@ -125,7 +125,7 @@ describe('requests repository', () => {
     await expect(
       store.requests.create({
         missionId,
-        kind: 'approval',
+        sort: 'approve-call',
         riskId: MERGE,
         expiresAt: '2026-10-13T10:00:00.000Z',
       }),
@@ -135,7 +135,7 @@ describe('requests repository', () => {
   it('erases the arguments on decision and refuses a second decision', async () => {
     const request = await store.requests.create({
       missionId,
-      kind: 'approval',
+      sort: 'approve-call',
       riskId: MERGE,
       tool: 't',
       fingerprint: 'fp',
@@ -169,7 +169,7 @@ describe('requests repository', () => {
   it('the sweeper expires open requests past their expiry and erases their blobs', async () => {
     const stale = await store.requests.create({
       missionId,
-      kind: 'approval',
+      sort: 'approve-call',
       riskId: MERGE,
       tool: 't',
       fingerprint: 'fp',
@@ -178,7 +178,7 @@ describe('requests repository', () => {
     });
     const fresh = await store.requests.create({
       missionId,
-      kind: 'claim',
+      sort: 'reset-counter',
       riskId: MERGE,
       expiresAt: '2026-10-14T09:00:00.000Z',
     });
@@ -199,7 +199,7 @@ describe('requests repository', () => {
   it('the inbox of an account lists its open requests only, and the answered ones since a date', async () => {
     const r = await store.requests.create({
       missionId,
-      kind: 'claim',
+      sort: 'reset-counter',
       riskId: MERGE,
       expiresAt: '2026-10-14T09:00:00.000Z',
     });
@@ -268,7 +268,7 @@ describe('approvals repository', () => {
     requestId = (
       await store.requests.create({
         missionId,
-        kind: 'approval',
+        sort: 'approve-call',
         riskId: MERGE,
         tool: 't',
         fingerprint: 'fp',
@@ -490,17 +490,17 @@ describe('the account a request touches (migration 0059, spec §3.6)', () => {
 
   const EXPIRES = '2026-10-13T10:00:00.000Z';
 
-  it('is the account of the labels its lines name, for a claim, an approval and a one-call request', async () => {
+  it('is the account of the labels its lines name, for a claim, an approval and a grant-action request', async () => {
     const claim = await store.requests.create({
       missionId,
-      kind: 'claim',
+      sort: 'reset-counter',
       riskId: MERGE,
       lines: [{ holdingId: first.labelId, riskId: MERGE }],
       expiresAt: EXPIRES,
     });
     const approval = await store.requests.create({
       missionId,
-      kind: 'approval',
+      sort: 'approve-call',
       riskId: MERGE,
       lines: [{ holdingId: second.labelId, riskId: MERGE }],
       tool: 'github__merge_pull_request',
@@ -510,11 +510,9 @@ describe('the account a request touches (migration 0059, spec §3.6)', () => {
     });
     const oneCall = await store.requests.create({
       missionId,
-      kind: 'permission',
+      sort: 'grant-action',
       riskId: MERGE,
       lines: [{ holdingId: first.labelId, riskId: MERGE }],
-      tool: 'github__merge_pull_request',
-      fingerprint: 'e'.repeat(64),
       expiresAt: EXPIRES,
     });
     expect([claim.accountId, approval.accountId, oneCall.accountId]).toEqual([
@@ -528,11 +526,8 @@ describe('the account a request touches (migration 0059, spec §3.6)', () => {
   it('is the account named when the lines name no label, and refused across two accounts', async () => {
     const named = await store.requests.create({
       missionId,
-      kind: 'permission',
-      riskId: MERGE,
-      lines: [],
-      tool: 'github__merge_pull_request',
-      fingerprint: 'd'.repeat(64),
+      sort: 'add-label',
+      labelId: second.labelId,
       accountId: second.accountId,
       expiresAt: EXPIRES,
     });
@@ -541,7 +536,7 @@ describe('the account a request touches (migration 0059, spec §3.6)', () => {
     await expect(
       store.requests.create({
         missionId,
-        kind: 'claim',
+        sort: 'reset-counter',
         riskId: MERGE,
         lines: [
           { holdingId: first.labelId, riskId: MERGE },

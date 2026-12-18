@@ -127,7 +127,7 @@ gateway account  · root, the account itself
   per gateway; a revoked account frees the slot.
 - The plugin is enabled and disabled like any plugin (`plugins.enabled`); a pin declaring a `host`
   account is refused at boot, and the bundle script skips the plugin (`vaubaan.bundleable: false`).
-- The host's `vaubaan__request_permission` and `vaubaan__how_to_connect_account` are answered by
+- The host's `vaubaan__how_to_connect_account`, `vaubaan__request_status` and `vaubaan__wait_for_request` are answered by
   exact name before the registry (`hostTools` of the door); `checkHostToolNames` stops the boot on
   a plugin tool of the same name.
 
@@ -141,7 +141,7 @@ spec §4.1 quater. Two pieces, neither in the plugin:
   other argument is refused with a fixed sentence that names nothing of it. It answers the route,
   the fields (with a suggested `.env` variable, `<SERVICE>_<FIELD>`) and a command: `set -a; . ./.env`,
   `jq -n --arg …` building the body, piped to `curl` with `Bearer $VAUBAAN_MISSION_TOKEN`. The
-  door audits the call like `request_permission`: one `call` entry, the arguments' fingerprint only.
+  door audits the call like every host tool: one `call` entry, the arguments' fingerprint only.
 - `POST /api/accounts/import` (`server/account-import/`, built after the execution module) admits
   with the door's own `MissionAdmission`, so the 401 reasons and the per-mission rate limit are
   `/mcp`'s. Then: mission active, the Vaubaan account held and an active user on it (the person it acts for, else `account-unavailable`), a registered
@@ -149,7 +149,7 @@ spec §4.1 quater. Two pieces, neither in the plugin:
   git door does: the call `vaubaan.account-import` (`ACCOUNT_IMPORT_CALL`, no `__`, so no door can
   call it as a tool), its resource stage the mission's Vaubaan account, its risk stage the one slice
   `vaubaan.account[<service>].connect.W` of `classifyAccountImport`, judged by the policy engine
-  against the `vaubaan` catalog; budget, gate, permission requests and audit are the door's. Its
+  against the `vaubaan` catalog; budget, gate, requests and audit are the door's. Its
   upstream calls `AccountService.start` with `viaMissionId`, which lands as `via_mission_id` in the
   `account-created` entry; the form's rate limit and ceilings apply.
 - The key never enters the `CallRequest`: its arguments are `service`, `name` and `alternative`,

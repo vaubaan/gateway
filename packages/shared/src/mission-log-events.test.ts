@@ -29,13 +29,18 @@ const SAMPLES: Record<string, Sample> = {
   },
   'a dropped request': {
     kind: 'request',
-    valid: { request_id: 'r1', request_kind: 'claim', tool: 'github__push', fingerprint: 'f' },
-    malformed: { request_id: 'r1', request_kind: 'claim' },
+    valid: {
+      request_id: 'r1',
+      request_sort: 'reset-counter',
+      tool: 'github__push',
+      fingerprint: 'f',
+    },
+    malformed: { request_id: 'r1', request_sort: 'reset-counter' },
   },
   'a closed request': {
     kind: 'request',
-    valid: { request_id: 'r1', request_kind: 'approval', state: 'expired' },
-    malformed: { request_id: 'r1', request_kind: 'approval', state: 'granted' },
+    valid: { request_id: 'r1', request_sort: 'approve-call', state: 'expired' },
+    malformed: { request_id: 'r1', request_sort: 'approve-call', state: 'granted' },
   },
   'a granted approval': {
     kind: 'approval',

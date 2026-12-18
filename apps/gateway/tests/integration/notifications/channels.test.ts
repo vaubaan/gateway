@@ -223,14 +223,14 @@ describe('messaging addresses', () => {
     // A request on Ada's account, closed with nobody named: Ada, its one user, hears it.
     const { id } = await r.root.store.requests.create({
       missionId,
-      kind: 'claim',
+      sort: 'reset-counter',
       riskId: 'github.read-code',
       expiresAt: '2099-01-01T00:00:00.000Z',
     });
     r.root.notifications.events.requestAnswered({
       requestId: id,
       missionId,
-      request: 'approval',
+      request: 'approve-call',
       state: 'refused',
     });
     await r.root.notifications.idle();
@@ -239,7 +239,7 @@ describe('messaging addresses', () => {
       kind: 'request-answered',
       body: 'The approval request of Release train was refused.',
       url: `https://gateway.example.com/r/${id}`,
-      request: { id, kind: 'approval', state: 'refused' },
+      request: { id, sort: 'approve-call', state: 'refused' },
     });
     expect(JSON.stringify(r.web.sent[0]?.json)).not.toMatch(/fingerprint|arguments/);
   });

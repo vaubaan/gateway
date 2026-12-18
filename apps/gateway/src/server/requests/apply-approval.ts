@@ -40,8 +40,6 @@ export interface ApplyApprovalInput {
   /** When the approval of a grant stops being usable. */
   readonly expiresAt: Iso8601;
   readonly situation: ApprovalSituation;
-  /** A one-call yes (spec §3.3 bis): the holder of the token that asked, the only one it serves. */
-  readonly holder?: string | null;
 }
 
 /** Runs inside the store's transaction: check, effect, event. Synchronous. */
@@ -54,14 +52,14 @@ export function applyApproval(
   if (problem) throw new ApprovalProblemError(problem);
   const { request } = ctx;
   const { riskId, tool, fingerprint } = request;
-  if (!tool || !fingerprint) {
-    throw new InvariantError(`approval request ${request.id} has no tool or fingerprint`);
+  if (!tool || !fingerprint || riskId === null) {
+    throw new InvariantError(`approval request ${request.id} has no tool, fingerprint or risk`);
   }
 
   switch (decision.resolution) {
     case 'grant': {
       // One approval for the call: it covers every gated risk the request lists.
-      const approval = ctx.createApproval(input.expiresAt, input.holder ?? null);
+      const approval = ctx.createApproval(input.expiresAt);
       const granted = {
         approval_id: approval.id,
         approval_expires_at: approval.expiresAt,
@@ -93,7 +91,7 @@ export function applyApproval(
         kind: 'request',
         riskId,
         actorUserId: user.id,
-        details: { request_id: request.id, request_kind: request.kind, state: 'refused' },
+        details: { request_id: request.id, request_sort: request.sort, state: 'refused' },
       });
       return {
         state: 'refused',

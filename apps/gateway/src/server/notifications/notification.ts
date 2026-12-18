@@ -14,7 +14,7 @@
  * outside the interface, by the person it is addressed to. Pure.
  */
 
-import type { RequestKind } from '@vaubaan/shared';
+import type { RequestSort } from '@vaubaan/shared';
 
 export const NOTIFICATION_KINDS = [
   'request-opened',
@@ -29,8 +29,8 @@ export const NOTIFICATION_KINDS = [
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
-/** A request a user of the account may answer: a claim, an approval request, a permission request. */
-export type RequestNotificationKind = RequestKind;
+/** A request a user of the account may answer, by its sort (spec §3.4). */
+export type RequestNotificationSort = RequestSort;
 
 /** How a request ended: granted (an approval, an opened gate, a credit, a permission), refused or expired. */
 export const ANSWERED_STATES = ['granted', 'refused', 'expired'] as const;
@@ -48,7 +48,7 @@ export function reachesEveryChannel(kind: NotificationKind): boolean {
 export type NotificationBody = { readonly path: string } & (
   | {
       readonly kind: 'request-opened';
-      readonly request: RequestNotificationKind;
+      readonly request: RequestNotificationSort;
       /** The request's identifier: the one its page and its later answer carry. */
       readonly requestId: string;
       readonly mission: string;
@@ -57,7 +57,7 @@ export type NotificationBody = { readonly path: string } & (
     }
   | {
       readonly kind: 'request-answered';
-      readonly request: RequestNotificationKind;
+      readonly request: RequestNotificationSort;
       readonly requestId: string;
       readonly state: AnsweredState;
       /**
@@ -112,20 +112,20 @@ export function line(text: string): string {
   return flat.length > NAME_MAX ? `${flat.slice(0, NAME_MAX - 1)}…` : flat;
 }
 
-const REQUEST_WORDS: Readonly<Record<RequestNotificationKind, string>> = {
-  claim: 'asks for more budget',
-  approval: 'asks for your approval',
-  permission: 'asks for a permission',
-  label: 'asks for one more label',
-  account: 'asks for one more account',
+const REQUEST_WORDS: Readonly<Record<RequestNotificationSort, string>> = {
+  'sort-resource': 'asks to sort a resource',
+  'add-label': 'asks for one more label',
+  'grant-action': 'asks for one more action',
+  'reset-counter': 'asks for more budget',
+  'approve-call': 'asks for your approval',
 };
 
-const REQUEST_NAMES: Readonly<Record<RequestNotificationKind, string>> = {
-  claim: 'request for more budget',
-  approval: 'approval request',
-  permission: 'permission request',
-  label: 'request for a label',
-  account: 'request for an account',
+const REQUEST_NAMES: Readonly<Record<RequestNotificationSort, string>> = {
+  'sort-resource': 'request to sort a resource',
+  'add-label': 'request for a label',
+  'grant-action': 'request for an action',
+  'reset-counter': 'request for more budget',
+  'approve-call': 'approval request',
 };
 
 const ANSWERED_WORDS: Readonly<Record<AnsweredState, string>> = {

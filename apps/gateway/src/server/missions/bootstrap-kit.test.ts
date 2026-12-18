@@ -123,10 +123,10 @@ describe('buildBootstrapKit', () => {
     );
     expect(text).toContain('each restarts with its own period; the mission lasts until revoked');
     expect(text).toContain('the limits below are shared, they are not multiplied');
-    // An account the task needs and the mission lacks: asked for by service, nothing to hand over.
+    // An account the task needs and the mission lacks: the human is told, no tool asks for it.
     expect(text).toContain(ACCOUNT_REQUEST_LINE);
-    expect(ACCOUNT_REQUEST_LINE).toContain('`vaubaan__request_account`');
-    expect(ACCOUNT_REQUEST_LINE).toContain('"request sent"');
+    expect(ACCOUNT_REQUEST_LINE).toContain('tell the person');
+    expect(ACCOUNT_REQUEST_LINE).not.toContain('vaubaan__request_account');
   });
 
   it('3 — tells an orchestrator how to hand the mission to sub-agents and how each labels itself', () => {

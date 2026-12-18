@@ -31,7 +31,7 @@
  * its increment (spec §3.2 counts allowed calls; see the ADR).
  */
 
-import { refuse, type Refusal, type UsualAnswerView } from '@vaubaan/gateway-core';
+import type { Refusal, UsualAnswerView } from '@vaubaan/gateway-core';
 import {
   lineKeyOf,
   policyLineKey,
@@ -51,7 +51,6 @@ import type {
 } from '../store/index.ts';
 import type { NotificationEvents } from '../notifications/events.ts';
 import type { PreparedArguments } from '../store/repositories/requests.ts';
-import { holderKeyOf } from '../store/repositories/approvals.ts';
 import { rateWindowKey, type SlidingWindows } from '../rate-limit/index.ts';
 import {
   combineSetDecisions,
@@ -110,13 +109,6 @@ export interface RecordCallInput {
    * (spec §3.2 "one budget per mission, however many agents or tokens").
    */
   readonly token?: TokenAttribution | null;
-  /**
-   * Risks the call's labels do not accept that a user of the account let through for this one call
-   * (spec §3.3 bis): the approval of this holder, tool and fingerprint covering them all is
-   * consumed with the charge, or the call is refused `risk-not-accepted` and nothing is
-   * written. Never charged.
-   */
-  readonly covered_once?: readonly RiskId[];
   readonly now: Date;
 }
 
@@ -178,11 +170,6 @@ export interface MissionLogServiceDeps {
   ) => Promise<UsualAnswerView | null>;
 }
 
-/** The one-call yes a replay counted on is gone (used, expired): nothing written. */
-interface OnceGone extends DecisionOutcome {
-  readonly gone: true;
-}
-
 /** A preflight that found the limits clear: nothing written. */
 interface PreflightPass extends DecisionOutcome {
   readonly pass: true;
@@ -220,10 +207,7 @@ export class MissionLogService {
         periodStart: period.start,
         periodStarts: startsOf(periods),
       },
-      (ctx): TransactionOutcome | OnceGone => {
-        // Read in this very transaction: of two identical replays, one consumes it.
-        const once = this.onceApproval(ctx, input, fingerprint);
-        if (once === null) return { allow: false, event: null, gone: true };
+      (ctx): TransactionOutcome => {
         const live: BudgetMission = {
           ...mission,
           policy: livePolicy(mission.policy, ctx.limits, linesOf(input, sets, risks)),
@@ -240,25 +224,11 @@ export class MissionLogService {
         );
         const decided = { ...input, mission: live };
         return decision.kind === 'allow'
-          ? this.applyAllow(ctx, decided, decision, fingerprint, now, once)
+          ? this.applyAllow(ctx, decided, decision, fingerprint, now)
           : this.applyRefusal(ctx, decided, decision, fingerprint, prepared, now);
       },
     );
 
-    if ('gone' in result.outcome) {
-      return {
-        outcome: 'refused',
-        mission_log_id: result.missionLog.id,
-        period,
-        fingerprint,
-        refusal: refuse.riskNotAccepted({
-          missing_risks: input.covered_once ?? [],
-          executed_slices: [],
-          hint: 'The yes a user of the account gave for this one call was used or has expired: ask again.',
-        }),
-        request_id: null,
-      };
-    }
     const { decision, request, approvalIds, policy } = result.outcome;
     this.notifyOpened(result.outcome, mission.id, input.tool);
     if (decision.kind === 'allow') {
@@ -499,36 +469,13 @@ export class MissionLogService {
     return approvals;
   }
 
-  /** The approvals this caller may replay the call with: any holder's, or its own. */
+  /** The approvals of the mission for this call, whichever token replays it. */
   private usableApprovals(
     ctx: DecideContext,
-    input: Pick<RecordCallInput, 'tool' | 'token'>,
+    input: Pick<RecordCallInput, 'tool'>,
     fingerprint: string,
   ) {
-    return ctx.findApprovals({
-      tool: input.tool,
-      fingerprint,
-      holder: input.token ? holderKeyOf(input.token) : null,
-    });
-  }
-
-  /**
-   * The one-call yes a replay counts on (spec §3.3 bis): `[]` when it counts on none, the
-   * id of a usable approval of this holder covering every risk of `covered_once`, or `null`
-   * when there is none any more (consumed by another replay, expired).
-   */
-  private onceApproval(
-    ctx: DecideContext,
-    input: RecordCallInput,
-    fingerprint: string,
-  ): readonly string[] | null {
-    const covered = input.covered_once ?? [];
-    if (covered.length === 0) return [];
-    const found = this.usableApprovals(ctx, input, fingerprint).find(
-      (approval) =>
-        approval.holder !== null && covered.every((risk) => approval.riskIds.includes(risk)),
-    );
-    return found ? [found.id] : null;
+    return ctx.findApprovals({ tool: input.tool, fingerprint });
   }
 
   private applyAllow(
@@ -537,12 +484,9 @@ export class MissionLogService {
     decision: AllowAcrossSets,
     fingerprint: string,
     now: Date,
-    once: readonly string[],
   ): TransactionOutcome {
     // One approval may stand under several risks: it is consumed once.
-    const approvalIds = [
-      ...new Set([...decision.approvals_to_consume.map((a) => a.approval_id), ...once]),
-    ];
+    const approvalIds = [...new Set(decision.approvals_to_consume.map((a) => a.approval_id))];
     for (const approvalId of approvalIds) {
       if (!ctx.consumeApproval(approvalId)) {
         // Found a moment ago in this very transaction: anything else is a store bug.
@@ -619,7 +563,7 @@ export class MissionLogService {
     this.deps.notifications?.requestOpened({
       requestId: outcome.request.id,
       missionId,
-      request: outcome.request.kind,
+      request: outcome.request.sort,
       tool,
     });
   }

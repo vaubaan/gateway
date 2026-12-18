@@ -15,7 +15,7 @@ describe('mail notifications', () => {
       {
         kind: 'request-opened',
         instance: 'Acme',
-        request: 'approval',
+        request: 'approve-call',
         requestId: 'req-1',
         mission: 'Release train',
         tool: 'Merge a pull request',

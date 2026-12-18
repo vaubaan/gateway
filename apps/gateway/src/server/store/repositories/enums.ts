@@ -16,7 +16,7 @@ import { GATES } from '@vaubaan/shared';
 
 import { InvariantError } from '../errors.ts';
 import type { PluginTrust, PluginVersionState } from './plugin-versions.ts';
-import type { GroupSource, MissionStatus, RequestKind, RequestState } from '../types.ts';
+import type { GroupSource, MissionStatus, RequestSort, RequestState } from '../types.ts';
 
 /** The members of a closed union; the argument must name each member exactly once. */
 function membersOf<T extends string>(members: Record<T, true>): readonly T[] {
@@ -33,12 +33,12 @@ export const MISSION_STATUSES = membersOf<MissionStatus>({
   revoked: true,
 });
 
-export const REQUEST_KINDS = membersOf<RequestKind>({
-  claim: true,
-  approval: true,
-  permission: true,
-  label: true,
-  account: true,
+export const REQUEST_SORTS = membersOf<RequestSort>({
+  'sort-resource': true,
+  'add-label': true,
+  'grant-action': true,
+  'reset-counter': true,
+  'approve-call': true,
 });
 
 export const REQUEST_STATES = membersOf<RequestState>({
@@ -98,6 +98,7 @@ export const ADMIN_ACTS = membersOf<AdminAct>({
   'mission-resource-left': true,
   'mission-changed': true,
   'permission-requested': true,
+  'request-reason-added': true,
   'approval-granted': true,
   'request-refused': true,
   'request-expired': true,

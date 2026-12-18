@@ -236,27 +236,27 @@ describe('mission log view', () => {
     }
 
     const v = await view();
-    expect(v.open_requests.map((r) => [r.kind, r.risk_id, r.path]).sort()).toEqual(
+    expect(v.open_requests.map((r) => [r.sort, r.risk_id, r.path]).sort()).toEqual(
       [
-        ['approval', MERGE, `/waiting/${approval.result.request_id}`],
-        ['claim', PR, `/waiting/${claim.result.request_id}`],
+        ['approve-call', MERGE, `/waiting/${approval.result.request_id}`],
+        ['reset-counter', PR, `/waiting/${claim.result.request_id}`],
       ].sort(),
     );
     expect(Object.keys(v.open_requests[0] ?? {}).sort()).toEqual([
       'created_at',
       'expires_at',
       'id',
-      'kind',
       'path',
       'resource_ref',
       'risk_id',
+      'sort',
       'tool',
     ]);
     // An approval names its tool, as the refused call's line of the timeline does; a
     // claim names none (it is about a permission, not about one call).
-    const byKind = new Map(v.open_requests.map((r) => [r.kind, r]));
-    expect(byKind.get('approval')?.tool).toBe('github__merge_pull_request');
-    expect(byKind.get('claim')).toMatchObject({ tool: null, resource_ref: null });
+    const bySort = new Map(v.open_requests.map((r) => [r.sort, r]));
+    expect(bySort.get('approve-call')?.tool).toBe('github__merge_pull_request');
+    expect(bySort.get('reset-counter')).toMatchObject({ tool: null, resource_ref: null });
     // The fingerprint binds the approval to the arguments: it is not in the view.
     const stored = await rig.root.store.requests.getById(approval.result.request_id ?? '');
     expect(stored?.fingerprint).toMatch(/^[0-9a-f]{64}$/);
@@ -444,7 +444,7 @@ describe('mission log view', () => {
     const one = await asked({ pull: 1 });
     let v = await view();
     expect(v.events.map((e) => e.kind)).toEqual(['call-refused', 'request']);
-    expect(v.events[0]).toMatchObject({ request_id: one, request_kind: 'approval' });
+    expect(v.events[0]).toMatchObject({ request_id: one, request_sort: 'approve-call' });
     expect(v.events[1]).toMatchObject({ request_id: one, request_state: null });
     expect((await requests.decideApproval(rig.seeded.ada, one, { resolution: 'grant' })).ok).toBe(
       true,
@@ -507,7 +507,7 @@ describe('mission log view', () => {
       request_id: refused.result.outcome === 'refused' ? refused.result.request_id : null,
       remaining: null,
     });
-    expect(events[2]).toMatchObject({ request_kind: 'claim', risk_ids: [PR] });
+    expect(events[2]).toMatchObject({ request_sort: 'reset-counter', risk_ids: [PR] });
     expect(events.at(-1)).toMatchObject({
       tool: 'github__get_file',
       agent_label: 'coder',

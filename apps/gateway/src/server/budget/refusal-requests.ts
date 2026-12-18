@@ -10,6 +10,7 @@ import type { Iso8601 } from '@vaubaan/shared';
 import { InvariantError } from '../store/errors.ts';
 import type { DecideContext, NewEvent, RequestRecord } from '../store/index.ts';
 import type { RequestLine } from '../store/types.ts';
+import type { RaisedRequest } from '../store/repositories/request-raise.ts';
 import type { PreparedArguments } from '../store/repositories/requests.ts';
 import type { RefuseAcrossSets } from './decide.ts';
 import { holdingLabelOf, type BudgetMission } from './mapping.ts';
@@ -40,21 +41,28 @@ export function requestForRefusal(
       holdingId: decision.holding_id,
       riskId: decision.risk_id,
     };
-    const open = ctx.findOpenRequest({ kind: 'claim', line });
-    if (open) return { record: open, opened: false };
-    const claim = ctx.createRequest({
-      kind: 'claim',
-      riskId: decision.risk_id,
-      lines: [line],
-      expiresAt,
-    });
-    ctx.recordEvent({
-      kind: 'request',
-      riskId: decision.risk_id,
-      holdingId: decision.holding_id,
-      details: { request_id: claim.id, request_kind: 'claim', tool: input.tool, fingerprint },
-    } satisfies NewEvent);
-    return { record: claim, opened: true };
+    const claim = raised(
+      ctx.raiseRequest({
+        sort: 'reset-counter',
+        riskId: decision.risk_id,
+        lines: [line],
+        expiresAt,
+      }),
+    );
+    if (claim.opened) {
+      ctx.recordEvent({
+        kind: 'request',
+        riskId: decision.risk_id,
+        holdingId: decision.holding_id,
+        details: {
+          request_id: claim.record.id,
+          request_sort: 'reset-counter',
+          tool: input.tool,
+          fingerprint,
+        },
+      } satisfies NewEvent);
+    }
+    return claim;
   }
 
   // One request covers the call: every gated risk it touches, not only the first.
@@ -68,32 +76,41 @@ export function requestForRefusal(
     holdingId: line.holding_id,
     riskId: line.risk_id,
   }));
-  const open = ctx.findOpenRequest({ kind: 'approval', tool: input.tool, fingerprint, lines });
-  if (open) return { record: open, opened: false };
-  if (!prepared) throw new InvariantError('approval request without sealed arguments');
-  const request = ctx.createRequest({
-    kind: 'approval',
-    riskId: firstRisk,
-    riskIds: gatedRisks,
-    lines,
-    tool: input.tool,
-    fingerprint,
-    prepared,
-    expiresAt,
-  });
-  ctx.recordEvent({
-    kind: 'request',
-    riskId: firstRisk,
-    holdingId: lines[0]?.holdingId ?? null,
-    details: {
-      request_id: request.id,
-      request_kind: 'approval',
+  const request = raised(
+    ctx.raiseRequest({
+      sort: 'approve-call',
+      riskId: firstRisk,
+      riskIds: gatedRisks,
+      lines,
       tool: input.tool,
       fingerprint,
-      risk_ids: gatedRisks,
-    },
-  } satisfies NewEvent);
-  return { record: request, opened: true };
+      prepared,
+      expiresAt,
+    }),
+  );
+  if (request.opened) {
+    ctx.recordEvent({
+      kind: 'request',
+      riskId: firstRisk,
+      holdingId: lines[0]?.holdingId ?? null,
+      details: {
+        request_id: request.record.id,
+        request_sort: 'approve-call',
+        tool: input.tool,
+        fingerprint,
+        risk_ids: gatedRisks,
+      },
+    } satisfies NewEvent);
+  }
+  return request;
+}
+
+/** A reset or an approval is never capped (spec §3.3 bis): the cap bounds the other sorts. */
+function raised(result: RaisedRequest): AskedRequest {
+  if (result.status === 'capped') {
+    throw new InvariantError('a reset or an approval is raised whatever the daily cap');
+  }
+  return { record: result.record, opened: result.opened };
 }
 
 /** What the executor is told of a refused call, with the URL of the request it dropped. */
@@ -127,7 +144,7 @@ export function refusalOf(
       const approvalRequest = requireRequest(request, decision.code);
       return refuse.approvalRequired({
         // What the request covers, which is what the creator will be asked about.
-        risk_id: approvalRequest.riskId,
+        risk_id: approvalRequest.riskId ?? decision.risk_id,
         risk_ids: approvalRequest.riskIds,
         fingerprint: decision.details.fingerprint,
         approval_url: deps.requestUrl(approvalRequest.id),

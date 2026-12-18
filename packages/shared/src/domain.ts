@@ -294,17 +294,18 @@ export interface MissionLogCounter {
 }
 
 /**
- * `permission`: one action for one call; `label`: one more label of an account (spec §3.3
- * bis). Both are asked by the agent with a refusal's reference.
+ * What a request asks, read off the condition a refused call failed (spec §3.4; ADR
+ * a-refused-call-raises-one-request-of-five-sorts): the agent never chooses it.
  */
-export type RequestKind = 'claim' | 'approval' | 'permission' | 'label' | 'account';
+export type RequestSort =
+  'sort-resource' | 'add-label' | 'grant-action' | 'reset-counter' | 'approve-call';
 export type RequestStatus = 'open' | 'granted' | 'refused' | 'expired';
 
 /** A message from the executor to the creator, dropped by the gateway. */
 export interface Request {
   readonly id: string;
   readonly mission_id: string;
-  readonly kind: RequestKind;
+  readonly sort: RequestSort;
   readonly status: RequestStatus;
   readonly risk_id: RiskId;
   /** Tool and argument fingerprint, for approval requests. */

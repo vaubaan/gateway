@@ -12,19 +12,6 @@ import { nowIso, requireRow, type RepoContext } from './context.ts';
 export interface ApprovedCall {
   readonly tool: string;
   readonly fingerprint: string;
-  /**
-   * The name of the token that calls (`holderKeyOf`). A one-call yes is for the token name
-   * that asked only; absent, only an approval for any token matches.
-   */
-  readonly holder?: string | null;
-}
-
-/**
- * How a token is keyed on a permission request and on the one-call yes it brings: its name
- * (unique among the mission's working tokens; migration 0071).
- */
-export function holderKeyOf(token: { readonly holder: string }): string {
-  return token.holder;
 }
 
 export interface CreateApprovalInput extends ApprovedCall {
@@ -70,11 +57,6 @@ export interface ApprovalsRepo {
   getByRequest(requestId: string): Promise<ApprovalRecord | null>;
   /** Unconsumed, unexpired approvals of the mission. */
   listActive(missionId: string): Promise<ApprovalRecord[]>;
-  /**
-   * Whether a usable one-call yes of this holder (spec §3.3 bis) covers every risk of
-   * `risks` for this call. Reads only: the budget consumes it with the charge.
-   */
-  coversOnce(missionId: string, call: ApprovedCall, risks: readonly RiskId[]): Promise<boolean>;
 }
 
 interface ApprovalRow {
@@ -85,14 +67,13 @@ interface ApprovalRow {
   risk_ids_json: string | null;
   tool: string;
   fingerprint: string;
-  holder: string | null;
   created_at: string;
   expires_at: string;
   consumed_at: string | null;
 }
 
 const COLUMNS =
-  'id, mission_id, request_id, risk_id, risk_ids_json, tool, fingerprint, holder, created_at, expires_at, consumed_at';
+  'id, mission_id, request_id, risk_id, risk_ids_json, tool, fingerprint, created_at, expires_at, consumed_at';
 
 function toRecord(row: ApprovalRow): ApprovalRecord {
   return {
@@ -103,7 +84,6 @@ function toRecord(row: ApprovalRow): ApprovalRecord {
     riskIds: riskIdsOf(row.risk_id, row.risk_ids_json),
     tool: row.tool,
     fingerprint: row.fingerprint,
-    holder: row.holder,
     createdAt: row.created_at,
     expiresAt: row.expires_at,
     consumedAt: row.consumed_at,
@@ -113,13 +93,12 @@ function toRecord(row: ApprovalRow): ApprovalRecord {
 const SELECT_BY_ID = `SELECT ${COLUMNS} FROM approvals WHERE id = ?`;
 const SELECT_FOR_CALL = `SELECT ${COLUMNS} FROM approvals
   WHERE mission_id = ? AND tool = ? AND fingerprint = ?
-    AND (holder IS NULL OR holder = ?)
     AND consumed_at IS NULL AND expires_at > ?
   ORDER BY expires_at, id`;
 const CONSUME = `UPDATE approvals SET consumed_at = ?
   WHERE id = ? AND mission_id = ? AND consumed_at IS NULL AND expires_at > ?`;
-const INSERT = `INSERT INTO approvals (id, mission_id, request_id, risk_id, risk_ids_json, tool, fingerprint, holder, created_at, expires_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+const INSERT = `INSERT INTO approvals (id, mission_id, request_id, risk_id, risk_ids_json, tool, fingerprint, created_at, expires_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
 function getApprovalRecord(ctx: RepoContext, id: string): ApprovalRecord | null {
   const row = ctx.db.prepare<[string], ApprovalRow>(SELECT_BY_ID).get(id);
@@ -144,8 +123,8 @@ export function findApprovalsSync(
   // perf: prepared on every call (the driver keeps no statement cache). Cheap in-process;
   // a hot path would prepare these once in the factory and pass them in.
   return ctx.db
-    .prepare<[string, string, string, string | null, string], ApprovalRow>(SELECT_FOR_CALL)
-    .all(missionId, call.tool, call.fingerprint, call.holder ?? null, now)
+    .prepare<[string, string, string, string], ApprovalRow>(SELECT_FOR_CALL)
+    .all(missionId, call.tool, call.fingerprint, now)
     .map(toRecord);
 }
 
@@ -180,9 +159,7 @@ export function insertApprovalSync(
   const risks = riskIdsColumn(input.riskIds);
   const id = ctx.newId();
   ctx.db
-    .prepare<
-      [string, string, string, string, string, string, string, string | null, string, string]
-    >(INSERT)
+    .prepare<[string, string, string, string, string, string, string, string, string]>(INSERT)
     .run(
       id,
       input.missionId,
@@ -191,7 +168,6 @@ export function insertApprovalSync(
       risks.json,
       input.tool,
       input.fingerprint,
-      input.holder ?? null,
       now,
       input.expiresAt,
     );
@@ -219,13 +195,6 @@ export function createApprovalsRepo(ctx: RepoContext): ApprovalsRepo {
     },
     async listActive(missionId) {
       return active.all(missionId, nowIso(ctx)).map(toRecord);
-    },
-    async coversOnce(missionId, call, risks) {
-      if (!call.holder || risks.length === 0) return false;
-      return findApprovalsSync(ctx, missionId, call, nowIso(ctx)).some(
-        (approval) =>
-          approval.holder !== null && risks.every((risk) => approval.riskIds.includes(risk)),
-      );
     },
   };
 }

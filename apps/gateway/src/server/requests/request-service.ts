@@ -3,11 +3,11 @@
  * (spec §2.3 Request, §3.4, §3.5, §4.2 "Request inbox", §6 "requests are
  * granted only in a human session", §7.6, §7.7).
  *
- * The budget's `MissionLogService.recordCall` inserts the row — a `claim`, or an
- * `approval` request with the call's arguments sealed — inside the refusal
- * transaction and puts `<public_url>/r/<id>` in the refusal; this service
- * owns the rest: the inbox, the creator's view, the decision and its events,
- * the expiry sweep.
+ * A refusal raises the row — the budget's `MissionLogService.recordCall` a
+ * "reset the counter", or an "approve this call" with the call's arguments sealed,
+ * inside the refusal transaction; the resource stage an "add this label" — and puts
+ * `<public_url>/r/<id>` in the refusal; this service owns the rest: the inbox, the
+ * view, the decision and its events, the expiry sweep.
  *
  * Access rule, the same everywhere: a request is addressed to the creator of
  * its mission. Any other identity — another user, a user of the same
@@ -16,8 +16,8 @@
  * request are opened in one place, `view()`, after that check and only while
  * the request is open: the creator is the only reader they ever have.
  *
- * One decide entry point per request kind: `decideClaim` and
- * `decideApproval`; `decide()` dispatches on the kind of the request.
+ * One decide entry point per sort answered here: `decideClaim`, `decideApproval` and
+ * `decideLabelRequest`; `decide()` dispatches on the sort of the request.
  */
 
 import { budgetMissionOf, deriveMissionState } from '../budget';
@@ -45,7 +45,6 @@ import {
 } from './request-lines';
 import { ClaimProblemError, applyClaim } from './apply-claim';
 import { RequestReads } from './request-reads';
-import { decideAccountRequest } from './account-decision';
 import { decideLabelRequest } from './label-decision';
 
 const MS_PER_SECOND = 1000;
@@ -87,36 +86,35 @@ export class RequestService {
   }
 
   // ───────────────────────────────────────────────────────────────────────────
-  // Decisions — one entry point per kind
+  // Decisions — one entry point per sort
   // ───────────────────────────────────────────────────────────────────────────
 
   /**
    * Decides a request from an untrusted body (JSON or form fields),
-   * dispatching on the request's kind.
+   * dispatching on the request's sort.
    */
   async decide(user: Subject, requestId: string, raw: unknown): Promise<DecideResult> {
     const owned = await this.reads.answerable(user, requestId);
     if (!owned) return { ok: false, reason: 'forbidden' };
-    switch (owned.request.kind) {
-      case 'account':
-        return decideAccountRequest(this.deps, this.reads, user, requestId, raw, (request) =>
-          this.tellAnswered(request),
-        );
-      case 'label':
+    switch (owned.request.sort) {
+      case 'add-label':
         return decideLabelRequest(this.deps, this.reads, user, requestId, raw, (request) =>
           this.tellAnswered(request),
         );
-      case 'permission':
-      case 'approval': {
+      case 'approve-call': {
         const parsed = parseApprovalDecision(raw);
         if (!parsed.ok) return { ok: false, reason: 'invalid', problem: parsed.problem };
         return this.decideApproval(user, requestId, parsed.decision);
       }
-      case 'claim': {
+      case 'reset-counter': {
         const parsed = parseClaimDecision(raw);
         if (!parsed.ok) return { ok: false, reason: 'invalid', problem: parsed.problem };
         return this.decideClaim(user, requestId, parsed.decision);
       }
+      // Their answer comes with their grant: none is open before then.
+      case 'grant-action':
+      case 'sort-resource':
+        return { ok: false, reason: 'unsupported-sort', sort: owned.request.sort };
     }
   }
 
@@ -134,29 +132,14 @@ export class RequestService {
     const owned = await this.reads.answerable(user, requestId);
     if (!owned) return { ok: false, reason: 'forbidden' };
     const { mission } = owned;
-    const { kind } = owned.request;
-    if (kind !== 'approval' && kind !== 'permission') {
-      return { ok: false, reason: 'unsupported-kind', kind };
-    }
-    // A request for an action the label does not accept (spec §3.3 bis): a yes lets that
-    // one call run once, for the holder of the token that asked; the label is unchanged.
-    const holder =
-      kind === 'permission'
-        ? ((await this.deps.store.requests.permissionDetails(requestId))?.holder ?? null)
-        : null;
-    if (kind === 'permission' && holder === null) {
-      throw new InvariantError(`permission request ${requestId} has no holder`);
-    }
+    const { sort } = owned.request;
+    if (sort !== 'approve-call') return { ok: false, reason: 'unsupported-sort', sort };
     const now = this.deps.clock.now();
     const validitySeconds = this.deps.approvalValiditySeconds;
-    const decideIn =
-      kind === 'permission'
-        ? this.deps.store.requests.decidePermission.bind(this.deps.store.requests)
-        : this.deps.store.requests.decideApproval.bind(this.deps.store.requests);
 
     let result;
     try {
-      result = await decideIn(requestId, user.id, (ctx) => {
+      result = await this.deps.store.requests.decideApproval(requestId, user.id, (ctx) => {
         // The mission's status and expiry are read inside the transaction: the check and
         // the write see the same rows.
         const budget = decidedMissionOf(mission, ctx.mission);
@@ -167,16 +150,13 @@ export class RequestService {
           deriveMissionState(budget, [], now).kind,
           { ...ctx.request, tool },
           validitySeconds,
-          // The actions a one-call yes covers are, by definition, none the labels accept:
-          // only the mission's state is checked.
-          kind === 'permission' ? [] : requestLines(budget, ctx.request),
+          requestLines(budget, ctx.request),
         );
         return applyApproval(ctx, {
           decision,
           user,
           expiresAt: toIso(new Date(now.getTime() + validitySeconds * MS_PER_SECOND)),
           situation,
-          holder,
         });
       });
     } catch (err) {
@@ -231,8 +211,8 @@ export class RequestService {
     const owned = await this.reads.answerable(user, requestId);
     if (!owned) return { ok: false, reason: 'forbidden' };
     const { mission } = owned;
-    if (owned.request.kind !== 'claim') {
-      return { ok: false, reason: 'unsupported-kind', kind: owned.request.kind };
+    if (owned.request.sort !== 'reset-counter') {
+      return { ok: false, reason: 'unsupported-sort', sort: owned.request.sort };
     }
     const now = this.deps.clock.now();
     // A claim is about one right: its own period, counted from the mission's anchor.
@@ -316,7 +296,7 @@ export class RequestService {
     this.deps.notifications?.requestAnswered({
       requestId: request.id,
       missionId: request.missionId,
-      request: request.kind,
+      request: request.sort,
       state: request.state,
     });
   }

@@ -198,8 +198,8 @@ describe('notifications', () => {
       ).toMatchObject({ ok: true });
       await root.notifications.idle();
       expect(requestsSent()).toEqual([
-        { kind: 'request-opened', request: { id, kind: 'approval', state: 'open' } },
-        { kind: 'request-answered', request: { id, kind: 'approval', state: 'granted' } },
+        { kind: 'request-opened', request: { id, sort: 'approve-call', state: 'open' } },
+        { kind: 'request-answered', request: { id, sort: 'approve-call', state: 'granted' } },
       ]);
       expect(push.sent).toHaveLength(1);
       expect(mailer.sent).toEqual([]);
@@ -227,8 +227,14 @@ describe('notifications', () => {
       expect(await root.requests.service.sweep()).toBe(1);
       await root.notifications.idle();
       expect(requestsSent().filter((s) => s.kind === 'request-answered')).toEqual([
-        { kind: 'request-answered', request: { id: refused, kind: 'approval', state: 'refused' } },
-        { kind: 'request-answered', request: { id: lapsed, kind: 'approval', state: 'expired' } },
+        {
+          kind: 'request-answered',
+          request: { id: refused, sort: 'approve-call', state: 'refused' },
+        },
+        {
+          kind: 'request-answered',
+          request: { id: lapsed, sort: 'approve-call', state: 'expired' },
+        },
       ]);
     });
   });

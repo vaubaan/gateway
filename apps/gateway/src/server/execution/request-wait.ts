@@ -108,13 +108,13 @@ export interface RequestWaitDeps {
 /** What the agent reads of a request. */
 export interface RequestStateView {
   readonly request_id: string;
-  readonly kind: RequestRecord['kind'];
+  readonly sort: RequestRecord['sort'];
   readonly state: RequestStatus;
   readonly request_url: string;
   /** While open: when it expires unanswered. */
   readonly expires_at: string | null;
   readonly decided_at: string | null;
-  /** A granted approval or permission request: until when the same call can be replayed. */
+  /** A granted approval: until when the same call can be replayed. */
   readonly approval_expires_at?: string;
   /** While open: how long the account's users usually take to answer now (spec §4.1). */
   readonly usual_answer?: UsualAnswerView;
@@ -135,11 +135,13 @@ function hintOf(request: RequestRecord, state: RequestStatus, approval: Approval
     case 'expired':
       return 'The request expired unanswered. Replaying the call opens a new request; ask the person first if they may be away.';
     case 'granted':
-      if ((request.kind === 'approval' || request.kind === 'permission') && approval !== null) {
+      if (request.sort === 'approve-call' && approval !== null) {
         return 'Approved. Replay the same call with exactly the same arguments before approval_expires_at; any change asks again.';
       }
-      if (request.kind === 'claim') return 'The limit was reset or raised: replay the call.';
-      if (request.kind === 'label') return 'The label was added to the mission: replay the call.';
+      if (request.sort === 'reset-counter')
+        return 'The limit was reset or raised: replay the call.';
+      if (request.sort === 'add-label')
+        return 'The label was added to the mission: replay the call.';
       return 'Granted: replay the same call with exactly the same arguments.';
   }
 }
@@ -156,7 +158,7 @@ export class RequestWait {
   private async viewOf(request: RequestRecord): Promise<RequestStateView> {
     const state = effectiveState(request, this.deps.clock.now());
     const approval =
-      state === 'granted' && (request.kind === 'approval' || request.kind === 'permission')
+      state === 'granted' && request.sort === 'approve-call'
         ? await this.deps.store.approvals.getByRequest(request.id)
         : null;
     const usual =
@@ -164,7 +166,7 @@ export class RequestWait {
     const hint = hintOf(request, state, approval);
     return {
       request_id: request.id,
-      kind: request.kind,
+      sort: request.sort,
       state,
       request_url: requestUrl(this.deps.publicUrl, request.id),
       expires_at: state === 'open' ? request.expiresAt : null,

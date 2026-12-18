@@ -127,7 +127,7 @@ describe('approval gate: refusal, decision, replay', () => {
 
   async function approvalView(requestId: string): Promise<ApprovalView> {
     const result = await requests.view(creator(), requestId);
-    if (result.outcome !== 'ok' || result.view.kind !== 'approval') {
+    if (result.outcome !== 'ok' || result.view.sort !== 'approve-call') {
       throw new Error('expected the view of an approval request');
     }
     return result.view;
@@ -287,7 +287,7 @@ describe('approval gate: refusal, decision, replay', () => {
       const view = await approvalView(result.request_id);
       expect(view.request).toMatchObject({
         id: result.request_id,
-        kind: 'approval',
+        sort: 'approve-call',
         state: 'open',
         risk_id: MERGE,
         tool: TOOL,
@@ -367,7 +367,7 @@ describe('approval gate: refusal, decision, replay', () => {
     it('the inbox lists it with its tool, never its arguments', async () => {
       const result = refused(await call());
       const inbox = await requests.inbox(creator());
-      expect(inbox).toMatchObject([{ id: result.request_id, kind: 'approval', tool: TOOL }]);
+      expect(inbox).toMatchObject([{ id: result.request_id, sort: 'approve-call', tool: TOOL }]);
       expect(JSON.stringify(inbox)).not.toContain(SECRET_TITLE);
       expect(await requests.openCount(creator())).toBe(1);
       // The waiting list reads the period of the right the request is about, which ends
@@ -456,7 +456,7 @@ describe('approval gate: refusal, decision, replay', () => {
       // A fourth call: the claim comes first, the creator is not asked to approve it.
       const fourth = refused(await call({ args: { pull_number: 4 } }));
       expect(fourth.refusal).toMatchObject({ code: 'budget-exhausted', risk_id: MERGE });
-      expect((await f.store.requests.getById(fourth.request_id))?.kind).toBe('claim');
+      expect((await f.store.requests.getById(fourth.request_id))?.sort).toBe('reset-counter');
     });
 
     it('one approval covers a multi-risk call: the ungated risks pass with it and are counted', async () => {
@@ -625,7 +625,7 @@ describe('approval gate: refusal, decision, replay', () => {
       });
       const dropped = (await events()).find((e) => e.kind === 'request');
       expect(dropped?.details).toMatchObject({
-        request_kind: 'approval',
+        request_sort: 'approve-call',
         risk_ids: [MERGE, WRITE],
       });
       expect(JSON.stringify([entry, await events()])).not.toContain(SECRET_TITLE);
@@ -657,7 +657,7 @@ describe('approval gate: refusal, decision, replay', () => {
         const request = await f.store.requests.create({
           missionId: mission.id,
           missionLogId: missionLog.id,
-          kind: 'approval',
+          sort: 'approve-call',
           riskId: MERGE,
           tool: TOOL,
           fingerprint: fingerprintArguments(ARGS),
@@ -709,7 +709,7 @@ describe('approval gate: refusal, decision, replay', () => {
           const request = await f.store.requests.create({
             missionId: mission.id,
             missionLogId: missionLog.id,
-            kind: 'approval',
+            sort: 'approve-call',
             riskId,
             tool: TOOL,
             fingerprint,
@@ -781,7 +781,7 @@ describe('approval gate: refusal, decision, replay', () => {
       expect(row.key_version).toBeNull();
       expect((await events()).at(-1)).toMatchObject({
         kind: 'request',
-        details: { request_id: first.request_id, request_kind: 'approval', state: 'expired' },
+        details: { request_id: first.request_id, request_sort: 'approve-call', state: 'expired' },
       });
     });
 

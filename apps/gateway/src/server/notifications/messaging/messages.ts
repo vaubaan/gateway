@@ -19,7 +19,7 @@ import {
   type AnsweredState,
   type Notification,
   type NotificationKind,
-  type RequestNotificationKind,
+  type RequestNotificationSort,
 } from '../notification';
 import type { AddressKind } from './address-rules';
 import { ntfyTopicOf } from './address-rules';
@@ -30,7 +30,7 @@ export const ADDRESS_TEST_KIND = 'address-test';
 /** What a generic address learns of the request a message is about. */
 export interface MessageRequest {
   readonly id: string;
-  readonly kind: RequestNotificationKind;
+  readonly sort: RequestNotificationSort;
   readonly state: 'open' | AnsweredState;
 }
 
@@ -50,10 +50,10 @@ export interface OutgoingMessage {
 
 function requestOf(notification: Notification): MessageRequest | undefined {
   if (notification.kind === 'request-opened') {
-    return { id: notification.requestId, kind: notification.request, state: 'open' };
+    return { id: notification.requestId, sort: notification.request, state: 'open' };
   }
   if (notification.kind === 'request-answered') {
-    return { id: notification.requestId, kind: notification.request, state: notification.state };
+    return { id: notification.requestId, sort: notification.request, state: notification.state };
   }
   return undefined;
 }

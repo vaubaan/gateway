@@ -1,12 +1,14 @@
 /**
- * One more label (spec §3.3 bis; intent "Answer a request for one more label or account").
+ * One more label (spec §3.3 bis, §3.4; intent "Answer a request for one more label or account").
  * A call refused `resource-not-in-mission` because its resource is in a label of the account
- * the mission did not pick carries a `refusal_id`; the agent asks with it, and a user of
- * the account may add that label to the mission. Its edges:
+ * the mission did not pick raises an "add this label" request, whose id and URL the refusal
+ * carries; a user of the account may add that label to the mission. Its edges:
  *
  *   1. derived  the label is the server's reading of the refused resource, never the agent's;
- *   2. no label a resource no rule sorts stays refused, nothing to ask; the agent is told an
- *               owner sorts it;
+ *               the same refusal again reuses the open request; past the daily cap of
+ *               requests none is raised, and the refusal says so;
+ *   2. no label a resource no rule sorts stays refused, nothing raised; the agent is told a
+ *               user sorts it;
  *   3. self     the instance's own resources: the self refusal comes first, nothing to ask;
  *   4. yes      adds exactly that label (and its account, should the mission not hold it), a
  *               version authored by the user who answered (`permission-request`), an audit entry; the
@@ -21,6 +23,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { serializeSecret } from '../../../src/server/accounts';
+import { DAILY_CAP } from '../../../src/server/store/repositories/request-raise';
 import {
   DEPOT,
   depotSecret,
@@ -33,15 +36,16 @@ import { keyRotation } from '../../support/store/key-rotation';
 import { sortAccount } from '../../support/store/labels';
 import type { UserRecord } from '../../../src/server/store/types';
 
-const ASK = 'vaubaan__request_permission';
 const READ_TOOL = 'depot__read_item';
 const READ = 'depot.read';
 const ON_SCRATCH = { space: 'scratch', item: 'notes' };
 
-function answer(body: RpcBody): Record<string, unknown> {
-  const content = body.result?.content as { text: string }[] | undefined;
-  if (!content?.[0]) throw new Error(JSON.stringify(body));
-  return JSON.parse(content[0].text) as Record<string, unknown>;
+/** The request a refused call raised: its id, read off the refusal. */
+function raisedBy(refused: RpcBody): string {
+  expect(refused.error?.data?.code).toBe('resource-not-in-mission');
+  const id = refused.error?.data?.request_id;
+  if (typeof id !== 'string') throw new Error(`no request raised: ${JSON.stringify(refused)}`);
+  return id;
 }
 
 const reads = { [READ]: 'auto' as const };
@@ -87,17 +91,9 @@ describe('one more label: a user of the account adds the label a refused resourc
     await rig.close();
   });
 
-  /** The refused read on `scratch`, asked for: the open request's id. */
+  /** The refused read on `scratch`: the id of the request it raised. */
   async function asked(by: IssuedMission = mission): Promise<string> {
-    const refused = await rig.call(by, READ_TOOL, ON_SCRATCH);
-    expect(refused.error?.data?.code).toBe('resource-not-in-mission');
-    const reply = answer(
-      await rig.call(by, ASK, {
-        refusal_id: String(refused.error?.data?.refusal_id),
-        reason: 'The notes in scratch say which items to read.',
-      }),
-    );
-    return String(reply.request_id);
+    return raisedBy(await rig.call(by, READ_TOOL, ON_SCRATCH));
   }
 
   const picks = async () =>
@@ -112,44 +108,92 @@ describe('one more label: a user of the account adds the label a refused resourc
     expect(refused.error?.data).toMatchObject({
       code: 'resource-not-in-mission',
       label: 'scratch',
-      refusal_id: expect.any(String) as unknown,
+      request_id: expect.any(String) as unknown,
+      request_url: expect.stringContaining('/r/') as unknown,
     });
-    // The agent cannot name a label: the tool takes a refusal and a reason, nothing else.
-    const named = await rig.call(mission, ASK, {
-      refusal_id: String(refused.error?.data?.refusal_id),
-      reason: 'I want prod.',
-      label: ids.prod,
-    });
-    expect(named.result?.isError ?? named.error !== undefined).toBeTruthy();
-
-    const requestId = await asked();
+    expect(String(refused.error?.data?.hint)).toContain('A request to add that label was raised');
+    const requestId = raisedBy(refused);
     const request = await rig.root.store.requests.getById(requestId);
     expect(request).toMatchObject({
-      kind: 'label',
+      sort: 'add-label',
       labelId: ids.scratch,
       accountId: rig.account.id,
+      riskId: null,
+      reason: null,
     });
   });
 
-  it('the refused call is sealed into the request, read by a user of the account, gone from the refusal', async () => {
+  it('edge 1: the same refusal again reuses the open request: one row, the same id', async () => {
+    const first = await asked();
+    expect(await asked()).toBe(first);
+    const rows = (await rig.root.store.requests.listForMission(mission.mission.id)).filter(
+      (r) => r.sort === 'add-label',
+    );
+    expect(rows.map((r) => r.id)).toEqual([first]);
+  });
+
+  it('edge 1: past the daily cap no request is raised; the refusal says so and carries null', async () => {
+    const expiresAt = new Date(Date.now() + 3_600_000).toISOString();
+    for (let n = 0; n < DAILY_CAP; n += 1) {
+      const raised = await rig.root.store.requests.raise({
+        missionId: mission.mission.id,
+        sort: 'sort-resource',
+        accountId: rig.account.id,
+        resourceId: `resource-${n}`,
+        expiresAt,
+      });
+      expect(raised).toMatchObject({ status: 'raised', opened: true });
+    }
+    const refused = await rig.call(mission, READ_TOOL, ON_SCRATCH);
+    expect(refused.error?.data).toMatchObject({
+      code: 'resource-not-in-mission',
+      label: 'scratch',
+      request_id: null,
+      request_url: null,
+    });
+    expect(String(refused.error?.data?.hint)).toContain('No request was raised');
+    const labels = (await rig.root.store.requests.listForMission(mission.mission.id)).filter(
+      (r) => r.sort === 'add-label',
+    );
+    expect(labels).toHaveLength(0);
+  });
+
+  it('the agent’s reason is stored on the request, the last one replacing the first, with one audit entry each', async () => {
+    const requestId = await asked();
+    const id = mission.mission.id;
+    const now = new Date().toISOString();
+    expect(await rig.root.store.requests.setReason('another-mission', requestId, 'no', now)).toBe(
+      null,
+    );
+    await rig.root.store.requests.setReason(id, requestId, 'The notes say which items.', now);
+    const last = await rig.root.store.requests.setReason(id, requestId, 'Second thought.', now);
+    expect(last).toMatchObject({ id: requestId, reason: 'Second thought.' });
+    const audit = await rig.root.store.audit.list({ act: 'request-reason-added' });
+    expect(audit.map((e) => (e.kind === 'admin' ? e.after : null))).toEqual(
+      expect.arrayContaining([
+        { mission_id: id, replaced: false },
+        { mission_id: id, replaced: true },
+      ]),
+    );
+    expect(audit).toHaveLength(2);
+    expect(JSON.stringify(audit)).not.toContain('Second thought.');
+    const seen = await rig.root.requests.service.view(bob, requestId);
+    expect(seen).toMatchObject({ outcome: 'ok', view: { reason: 'Second thought.' } });
+  });
+
+  it('the refused call is sealed into the request, read by a user of the account', async () => {
     const requestId = await asked();
     const seen = await rig.root.requests.service.view(bob, requestId);
     expect(seen).toMatchObject({
       outcome: 'ok',
-      view: { kind: 'label', call: { tool: READ_TOOL, arguments_erased: false } },
+      view: { sort: 'add-label', call: { tool: READ_TOOL, arguments_erased: false } },
     });
-    if (seen.outcome !== 'ok' || seen.view.kind !== 'label') throw new Error('no label view');
+    if (seen.outcome !== 'ok' || seen.view.sort !== 'add-label') throw new Error('no label view');
     expect(JSON.stringify(seen.view.call.arguments)).toContain('scratch');
     expect(JSON.stringify(seen.view.call.arguments)).toContain('notes');
-    const left = rig.root.store.db
-      .prepare<[], { n: number }>(
-        'SELECT count(*) AS n FROM permission_refusals WHERE args_blob IS NOT NULL',
-      )
-      .get()?.n;
-    expect(left).toBe(0);
   });
 
-  it('edge 2: a resource in no label stays refused, with nothing to ask; the agent is told a user sorts it', async () => {
+  it('edge 2: a resource in no label stays refused, with nothing raised; the agent is told a user sorts it', async () => {
     sortAccount(rig.root.store, rig.account.id, {
       labels: {
         staging: { when: ['identifier app-staging'], rights: reads },
@@ -160,16 +204,13 @@ describe('one more label: a user of the account adds the label a refused resourc
 
     const refused = await rig.call(mission, READ_TOOL, ON_SCRATCH);
     expect(refused.error?.data?.code).toBe('resource-not-in-mission');
-    expect(refused.error?.data?.refusal_id).toBeUndefined();
+    expect(refused.error?.data?.request_id).toBeUndefined();
     expect(String(refused.error?.data?.hint)).toContain('is in no label of account');
     expect(String(refused.error?.data?.hint)).toContain(
       'a user of the account sorts it into a label',
     );
     expect(rig.depot.calls.length).toBe(before);
-    const recorded = rig.root.store.db
-      .prepare<[], { n: number }>('SELECT count(*) AS n FROM permission_refusals')
-      .get()?.n;
-    expect(recorded).toBe(0);
+    expect(await rig.root.store.requests.listForMission(mission.mission.id)).toHaveLength(0);
   });
 
   it('edge 4: a co-owner’s yes adds exactly that label, a version by the user who answered, an audit entry; the replay passes', async () => {
@@ -389,7 +430,7 @@ describe('one more label: never the instance’s own resources (edge 3)', () => 
 
     const refused = await rig.call(mission, READ_TOOL, { space: SELF, item: 'x' });
     expect(refused.error?.data?.code).toBe('resource-not-in-mission');
-    expect(refused.error?.data?.refusal_id).toBeUndefined();
+    expect(refused.error?.data?.request_id).toBeUndefined();
     expect(refused.error?.data?.label).toBeUndefined();
     expect(String(refused.error?.data?.hint)).toContain('hosts this gateway itself');
     expect(rig.depot.calls.length).toBe(before);
@@ -397,7 +438,7 @@ describe('one more label: never the instance’s own resources (edge 3)', () => 
 });
 
 describe('one more label across a master-key rotation', () => {
-  it('re-seals the refused call on the refusal and on the request: the user reads it, the replay runs', async () => {
+  it('re-seals the refused call on the request: the user reads it, the replay runs', async () => {
     const rotation = await keyRotation();
     const rig = await executionInstance({ deps: rotation.deps });
     try {
@@ -408,22 +449,12 @@ describe('one more label across a master-key rotation', () => {
         },
       });
       const mission = await issued(rig, rig.ada, ['staging']);
-      const refused = await rig.call(mission, READ_TOOL, ON_SCRATCH);
-      expect(refused.error?.data?.code).toBe('resource-not-in-mission');
-      // Sealed on the refusal under the old key, opened under the new one alone.
-      await rotation.rotate(rig.root.store);
-      const reply = answer(
-        await rig.call(mission, ASK, {
-          refusal_id: String(refused.error?.data?.refusal_id),
-          reason: 'The notes in scratch say which items to read.',
-        }),
-      );
-      const requestId = String(reply.request_id);
-      // Sealed on the request, rotated again before the user reads it.
+      const requestId = raisedBy(await rig.call(mission, READ_TOOL, ON_SCRATCH));
+      // Sealed on the request under the old key, rotated before the user reads it.
       await rotation.rotate(rig.root.store);
       expect(await rig.root.requests.service.view(rig.ada, requestId)).toMatchObject({
         outcome: 'ok',
-        view: { kind: 'label', call: { arguments: ON_SCRATCH, arguments_erased: false } },
+        view: { sort: 'add-label', call: { arguments: ON_SCRATCH, arguments_erased: false } },
       });
       expect(
         await rig.root.requests.service.decide(rig.ada, requestId, { resolution: 'grant' }),

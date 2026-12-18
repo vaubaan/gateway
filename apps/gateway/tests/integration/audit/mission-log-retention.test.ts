@@ -224,7 +224,7 @@ describe('retention of the mission log history', () => {
     await t.store.requests.create({
       missionId: m.record.id,
       missionLogId: m.missionLogId,
-      kind: 'claim',
+      sort: 'reset-counter',
       riskId: READ,
       expiresAt: daysAgo(59),
     });

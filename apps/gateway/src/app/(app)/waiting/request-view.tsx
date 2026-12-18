@@ -64,7 +64,6 @@ import type { RiskId } from '@vaubaan/shared';
 
 import { LimitAnswer, type LimitChoice } from './limit-answer';
 import { CallHeadline, whoOf } from './parts';
-import { PermissionBody } from './permission-body';
 import {
   AgentSees,
   argumentsOf,
@@ -74,8 +73,7 @@ import {
   Notices,
   StateMark,
 } from './request-parts';
-import { AccountBody } from './account-view';
-import { LabelBody } from './label-view';
+import { LabelBody, UnansweredSortBody } from './label-view';
 import styles from './waiting.styles';
 
 export interface RequestViewProps {
@@ -437,7 +435,7 @@ function ApprovalBody({
       <Context view={view}>
         <AgentSees
           code="approval-required"
-          riskId={request.risk_id}
+          riskId={request.risk_id ?? ''}
           urlField="approval_url"
           url={request.url}
         />
@@ -680,7 +678,7 @@ function ClaimBody({ view, now, decided, problem }: RequestViewProps & { view: C
       <Context view={view}>
         <AgentSees
           code="budget-exhausted"
-          riskId={request.risk_id}
+          riskId={request.risk_id ?? ''}
           urlField="claim_url"
           url={request.url}
         />
@@ -694,19 +692,8 @@ function ClaimBody({ view, now, decided, problem }: RequestViewProps & { view: C
 }
 
 export function RequestView(props: RequestViewProps) {
-  if (props.view.kind === 'account') {
-    const { view } = props;
-    return (
-      <AccountBody
-        view={view}
-        asking={<Asking asker={view.asker} />}
-        state={<StateMark request={view.request} />}
-        notices={<Notices {...props} view={view} />}
-      />
-    );
-  }
-  if (props.view.kind === 'label') {
-    const { view } = props;
+  const { view } = props;
+  if (view.sort === 'add-label') {
     return (
       <LabelBody
         view={view}
@@ -717,25 +704,25 @@ export function RequestView(props: RequestViewProps) {
       />
     );
   }
-  if (props.view.kind === 'permission') {
+  if (view.sort === 'reset-counter') {
     return (
-      <article className={styles.request} data-testid="request-view" data-kind="permission">
-        <PermissionBody
-          view={props.view}
-          viewerId={props.viewerId}
-          decided={props.decided}
-          problem={props.problem}
-        />
+      <article className={styles.request} data-testid="request-view" data-kind={view.sort}>
+        <ClaimBody {...props} view={view} />
+      </article>
+    );
+  }
+  if (view.sort === 'approve-call') {
+    return (
+      <article className={styles.request} data-testid="request-view" data-kind={view.sort}>
+        <ApprovalBody {...props} view={view} />
       </article>
     );
   }
   return (
-    <article className={styles.request} data-testid="request-view" data-kind={props.view.kind}>
-      {props.view.kind === 'claim' ? (
-        <ClaimBody {...props} view={props.view} />
-      ) : (
-        <ApprovalBody {...props} view={props.view} />
-      )}
-    </article>
+    <UnansweredSortBody
+      view={view}
+      asking={<Asking asker={view.asker} />}
+      state={<StateMark request={view.request} />}
+    />
   );
 }

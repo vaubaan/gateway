@@ -42,26 +42,7 @@ export function accountRequestReads<Row, Rec>(
          OR (r.state = 'open' AND r.expires_at >= ?))
      ORDER BY COALESCE(r.decided_at, r.expires_at) DESC, r.id`,
   );
-  // Requests for one more account touch no account: who reads one is decided above the
-  // store, from the accounts of its service the mission's creator can use now (spec §3.6).
-  const openAsks = ctx.db.prepare<[], Row>(
-    `SELECT ${columns} FROM requests r WHERE r.state = 'open' AND r.service IS NOT NULL
-     ORDER BY r.created_at, r.id`,
-  );
-  const closedAsks = ctx.db.prepare<[string, string], Row>(
-    `SELECT ${columns} FROM requests r
-     WHERE r.service IS NOT NULL
-       AND ((r.state <> 'open' AND COALESCE(r.decided_at, r.expires_at) >= ?)
-         OR (r.state = 'open' AND r.expires_at >= ?))
-     ORDER BY COALESCE(r.decided_at, r.expires_at) DESC, r.id`,
-  );
   return {
-    async listOpenAccountAsks(): Promise<Rec[]> {
-      return openAsks.all().map(toRecord);
-    },
-    async listClosedAccountAsks(since: Iso): Promise<Rec[]> {
-      return closedAsks.all(since, since).map(toRecord);
-    },
     async listOpenForAccounts(accountIds: readonly string[]): Promise<Rec[]> {
       if (accountIds.length === 0) return [];
       return open.all(JSON.stringify(accountIds)).map(toRecord);

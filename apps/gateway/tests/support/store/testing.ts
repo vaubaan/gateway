@@ -130,7 +130,7 @@ export async function refuseRequest(
   if (!request) throw new InvariantError(`request ${requestId} does not exist`);
   const refuse = () => ({ state: 'refused' as const, decision: { resolution: 'refuse' } });
   const result =
-    request.kind === 'claim'
+    request.sort === 'reset-counter'
       ? await store.requests.decideClaim(requestId, decidedByUserId, refuse)
       : await store.requests.decideApproval(requestId, decidedByUserId, refuse);
   if (result.status !== 'decided') {

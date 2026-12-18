@@ -267,7 +267,7 @@ describe('push', () => {
 
     const requestId = url!.slice(url!.lastIndexOf('/') + 1);
     const viewed = await rig.root.requests.service.view(rig.ada, requestId);
-    if (viewed.outcome !== 'ok' || viewed.view.kind !== 'approval')
+    if (viewed.outcome !== 'ok' || viewed.view.sort !== 'approve-call')
       throw new Error('no approval view');
     expect(viewed.view.call.tool).toBe(PUSH);
     expect(viewed.view.call.arguments).toMatchObject({

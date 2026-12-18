@@ -117,7 +117,7 @@ describe('the arguments of an approval request are for the users of its account 
 
   async function creatorView(id = requestId): Promise<ApprovalView> {
     const result = await rig.root.requests.service.view(rig.seeded.ada, id);
-    if (result.outcome !== 'ok' || result.view.kind !== 'approval') {
+    if (result.outcome !== 'ok' || result.view.sort !== 'approve-call') {
       throw new Error('expected the creator to read the approval request');
     }
     return result.view;
@@ -159,7 +159,8 @@ describe('the arguments of an approval request are for the users of its account 
 
   it('another user of the account reads it and answers it: the request is not the creator’s', async () => {
     const view = await rig.root.requests.service.view(carol, requestId);
-    if (view.outcome !== 'ok' || view.view.kind !== 'approval') throw new Error('expected a view');
+    if (view.outcome !== 'ok' || view.view.sort !== 'approve-call')
+      throw new Error('expected a view');
     expect(view.view.call.arguments).toEqual(ARGS);
     expect((await rig.root.requests.service.inbox(carol)).map((r) => r.id)).toEqual([requestId]);
     const response = await rig.root.requests.handlers.decide(
@@ -310,7 +311,7 @@ describe('the arguments of an approval request are for the users of its account 
       );
       const listed = await inbox.text();
       expect(JSON.parse(listed)).toMatchObject({
-        requests: [{ id: requestId, kind: 'approval', tool: TOOL, risk_id: MERGE }],
+        requests: [{ id: requestId, sort: 'approve-call', tool: TOOL, risk_id: MERGE }],
       });
       expect(listed).not.toContain(ARGUMENT_MARKER);
 

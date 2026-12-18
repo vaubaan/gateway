@@ -12,6 +12,7 @@ import {
   InvariantError,
   NotFoundError,
   type DecideContext,
+  type RaisedRequest,
   type RequestRecord,
   type Store,
 } from '../../../src/server/store/index.ts';
@@ -79,7 +80,7 @@ describe('store: the approval gate', () => {
     return store.requests.create({
       missionId,
       missionLogId: missionLog.id,
-      kind: 'approval',
+      sort: 'approve-call',
       riskId: MERGE,
       tool: overrides.tool ?? TOOL,
       fingerprint: overrides.fingerprint ?? 'fp-1',
@@ -111,6 +112,12 @@ describe('store: the approval gate', () => {
       },
     );
     return value as T;
+  }
+
+  /** The request a raise opened: a raise inside these tests is never capped nor reused. */
+  function opened(raised: RaisedRequest): RequestRecord {
+    if (raised.status !== 'raised' || !raised.opened) throw new Error('no request opened');
+    return raised.record;
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -211,7 +218,7 @@ describe('store: the approval gate', () => {
           ctx.recordEvent({
             kind: 'request',
             riskId: MERGE,
-            details: { request_id: request.id, request_kind: 'approval', state: 'refused' },
+            details: { request_id: request.id, request_sort: 'approve-call', state: 'refused' },
           });
           throw new Error('the rules said no');
         }),
@@ -251,14 +258,14 @@ describe('store: the approval gate', () => {
       expect(blobOf(request.id)).toEqual({ args_blob: null, key_version: null });
       expect((await eventsOf()).at(-1)).toMatchObject({
         kind: 'request',
-        details: { request_id: request.id, request_kind: 'approval', state: 'expired' },
+        details: { request_id: request.id, request_sort: 'approve-call', state: 'expired' },
       });
     });
 
     it('refuses a claim, and an unknown request', async () => {
       const claim = await store.requests.create({
         missionId,
-        kind: 'claim',
+        sort: 'reset-counter',
         riskId: READ,
         expiresAt: '2026-10-14T09:00:00.000Z',
       });
@@ -294,7 +301,7 @@ describe('store: the approval gate', () => {
       const request = await approvalRequest();
       expect(request.riskIds).toEqual([MERGE]);
       const lookup = {
-        kind: 'approval',
+        sort: 'approve-call',
         tool: TOOL,
         fingerprint: 'fp-1',
         riskIds: [MERGE],
@@ -308,7 +315,7 @@ describe('store: the approval gate', () => {
         // ...nor a call that needs both: granting it would not let that call through.
         wider: ctx.findOpenRequest({ ...lookup, riskIds: [MERGE, READ] }),
         // A claim lookup never returns an approval request.
-        claim: ctx.findOpenRequest({ kind: 'claim', riskId: MERGE }),
+        claim: ctx.findOpenRequest({ sort: 'reset-counter', riskId: MERGE }),
       }));
       expect(found.same?.id).toBe(request.id);
       expect(found.otherTool).toBeNull();
@@ -319,21 +326,25 @@ describe('store: the approval gate', () => {
     });
 
     it('a request that covers the call is found for the whole call and for a part of it', async () => {
+      const prepared = await store.requests.prepareArguments({ pull_number: 1 });
       const whole = await inDecision((ctx) =>
-        ctx.createRequest({
-          kind: 'approval',
-          riskId: MERGE,
-          riskIds: [MERGE, READ],
-          tool: TOOL,
-          fingerprint: 'fp-both',
-          expiresAt: '2026-10-14T09:00:00.000Z',
-        }),
+        opened(
+          ctx.raiseRequest({
+            prepared,
+            sort: 'approve-call',
+            riskId: MERGE,
+            riskIds: [MERGE, READ],
+            tool: TOOL,
+            fingerprint: 'fp-both',
+            expiresAt: '2026-10-14T09:00:00.000Z',
+          }),
+        ),
       );
       expect(whole).toMatchObject({ riskId: MERGE, riskIds: [MERGE, READ] });
       expect(
         store.db.prepare('SELECT risk_id, risk_ids_json FROM requests WHERE id = ?').get(whole.id),
       ).toEqual({ risk_id: MERGE, risk_ids_json: JSON.stringify([MERGE, READ]) });
-      const lookup = { kind: 'approval', tool: TOOL, fingerprint: 'fp-both' } as const;
+      const lookup = { sort: 'approve-call', tool: TOOL, fingerprint: 'fp-both' } as const;
       const found = await inDecision((ctx) => ({
         both: ctx.findOpenRequest({ ...lookup, riskIds: [READ, MERGE] }),
         one: ctx.findOpenRequest({ ...lookup, riskIds: [READ] }),
@@ -345,10 +356,12 @@ describe('store: the approval gate', () => {
     });
 
     it('the risk of an approval request is the first of its risks; a claim lists none', async () => {
+      const prepared = await store.requests.prepareArguments({ pull_number: 1 });
       await expect(
         inDecision((ctx) =>
-          ctx.createRequest({
-            kind: 'approval',
+          ctx.raiseRequest({
+            prepared,
+            sort: 'approve-call',
             riskId: READ,
             riskIds: [MERGE, READ],
             tool: TOOL,
@@ -359,8 +372,8 @@ describe('store: the approval gate', () => {
       ).rejects.toBeInstanceOf(InvariantError);
       await expect(
         inDecision((ctx) =>
-          ctx.createRequest({
-            kind: 'claim',
+          ctx.raiseRequest({
+            sort: 'reset-counter',
             riskId: MERGE,
             riskIds: [MERGE],
             expiresAt: '2026-10-14T09:00:00.000Z',
@@ -368,11 +381,13 @@ describe('store: the approval gate', () => {
         ),
       ).rejects.toBeInstanceOf(InvariantError);
       const claim = await inDecision((ctx) =>
-        ctx.createRequest({
-          kind: 'claim',
-          riskId: MERGE,
-          expiresAt: '2026-10-14T09:00:00.000Z',
-        }),
+        opened(
+          ctx.raiseRequest({
+            sort: 'reset-counter',
+            riskId: MERGE,
+            expiresAt: '2026-10-14T09:00:00.000Z',
+          }),
+        ),
       );
       expect(claim.riskIds).toEqual([MERGE]);
       expect(
@@ -383,7 +398,7 @@ describe('store: the approval gate', () => {
     it('an approval lookup without a tool, a fingerprint or a risk is a bug, not a broad match', async () => {
       await approvalRequest();
       const lookup = {
-        kind: 'approval',
+        sort: 'approve-call',
         tool: TOOL,
         fingerprint: 'fp-1',
         riskIds: [MERGE],

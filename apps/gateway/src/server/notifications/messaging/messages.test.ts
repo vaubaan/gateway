@@ -13,7 +13,7 @@ const MESSAGE: OutgoingMessage = {
   url: 'https://gateway.example.com/r/req-1',
   kind: 'request-opened',
   instance: 'Acme gateway',
-  request: { id: 'req-1', kind: 'approval', state: 'open' },
+  request: { id: 'req-1', sort: 'approve-call', state: 'open' },
 };
 
 describe('messaging message formats', () => {
@@ -95,7 +95,7 @@ describe('messaging message formats', () => {
       body: MESSAGE.body,
       url: MESSAGE.url,
       instance: 'Acme gateway',
-      request: { id: 'req-1', kind: 'approval', state: 'open' },
+      request: { id: 'req-1', sort: 'approve-call', state: 'open' },
     });
   });
 

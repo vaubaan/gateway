@@ -108,7 +108,9 @@ describe('activity an earlier version wrote and this one no longer knows', () =>
       throw new Error('expected a claim');
     }
     const view = await rig.root.requests.service.view(rig.seeded.ada, claim.result.request_id);
-    if (view.outcome !== 'ok') throw new Error(`request view: ${view.outcome}`);
+    if (view.outcome !== 'ok' || view.view.sort !== 'reset-counter') {
+      throw new Error(`request view: ${view.outcome}`);
+    }
     const lines = view.view.events.filter((e) => e.kind.startsWith('gate-'));
     expect(lines.map((e) => [e.kind, e.summary]).sort()).toEqual([
       ['gate-changed', 'gate-changed'],

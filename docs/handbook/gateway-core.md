@@ -79,8 +79,9 @@ and the call pipeline whose stages the application fills
 - `precheck` (the git remote's listings) records, counts and executes
   nothing; `execute` decides again in full.
 - `request_bytes` / `response_bytes` are optional on `CallAuditEntry`: an
-  entry built elsewhere (the permission tool, a test) may omit them, and the
+  entry built elsewhere (a host tool, a test) may omit them, and the
   store writes `NULL`. A byte count is a fact for Activity's Overview, never a
   limit.
-- The `permissionRefusal` hook stores evidence for a
-  [permission request](requests.md) and changes no decision.
+- A `risk-not-accepted` refusal naming missing risks ends its hint with `LABEL_USERS_GRANT`:
+  a user of the label's account grants the action; no approval ever covers a missing risk
+  ([requests](requests.md)).

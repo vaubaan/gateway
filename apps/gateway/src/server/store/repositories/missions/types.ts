@@ -176,6 +176,6 @@ export interface MissionEditResult {
   /** The open requests the edit made moot, now closed. */
   readonly closedRequests: readonly {
     readonly id: string;
-    readonly kind: 'claim' | 'approval';
+    readonly sort: 'reset-counter' | 'approve-call';
   }[];
 }

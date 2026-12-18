@@ -129,7 +129,7 @@ export type {
   PolicyLineKey,
   Principal,
   RateLimit,
-  RequestKind,
+  RequestSort,
   RequestStatus,
   Resource,
   MissionLog,

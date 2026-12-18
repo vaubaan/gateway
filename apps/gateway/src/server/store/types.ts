@@ -21,7 +21,7 @@ import type {
   MissionChangedEventDetails,
   MissionStatus,
   Principal,
-  RequestKind,
+  RequestSort,
   RequestStatus,
   RiskId,
   MissionLogEventDetails,
@@ -30,7 +30,7 @@ import type {
 import type { LabelDefinition } from '../../lib/labels/labels.ts';
 import type { MissionVersionCause, MissionVersionConfig } from '../../lib/missions/versions.ts';
 
-export type { AccountStatus, Gate, GroupSource, MissionStatus, Principal, RequestKind, RiskId };
+export type { AccountStatus, Gate, GroupSource, MissionStatus, Principal, RequestSort, RiskId };
 
 /** ISO-8601 UTC timestamp, e.g. `2026-10-13T09:00:00.000Z`. Lexicographically sortable. */
 export type Iso = Iso8601;
@@ -407,21 +407,24 @@ export interface RequestRecord {
    *  for a request of the old model. */
   readonly accountId: string | null;
   readonly missionLogId: string | null;
-  readonly kind: RequestKind;
-  /** A request of kind `label`: the label of the account it asks the mission to pick. */
+  /** What it asks, read off the condition the refused call failed (spec §3.4). */
+  readonly sort: RequestSort;
+  /** "Add this label": the label of the account it asks the mission to hold. */
   readonly labelId: string | null;
-  /**
-   * A request of kind `account` (migration 0062): the service it asks one more account of.
-   * Its `accountId` is `null`: the accounts it reaches are read when it is listed or answered.
-   */
-  readonly service: string | null;
+  /** "Sort this resource": the resource; "add this label": the resource the call cited. */
+  readonly resourceId: string | null;
+  /** The agent's reason, its own text (spec §3.3 bis); the last one given. */
+  readonly reason: string | null;
   readonly state: RequestState;
-  /** The claimed risk; for an approval request, the first of `riskIds`. */
-  readonly riskId: RiskId;
   /**
-   * Every risk the request is about. A claim: the one risk. An approval request: every
-   * risk of the call that was gated `approval` when it was dropped (spec §3.5 "one
-   * request covers the call"). Never empty; `riskId` is its first element.
+   * The action asked about: a reset's risk, the first of `riskIds` for an approval or a
+   * grant. `null` for a sort about no action ("add this label", "sort this resource").
+   */
+  readonly riskId: RiskId | null;
+  /**
+   * Every risk the request is about. A reset: the one risk. An approval: every risk of the
+   * call that was gated `approval` when it was raised (spec §3.5 "one request covers the
+   * call"). Empty for a sort about no action; else `riskId` is its first element.
    */
   readonly riskIds: readonly RiskId[];
   /**
@@ -459,11 +462,6 @@ export interface ApprovalRecord {
   /** The tool of the approved call; empty only on a row older than migration 0005. */
   readonly tool: string;
   readonly fingerprint: string;
-  /**
-   * The token name a one-call yes is for (migrations 0059, 0071); null for the yes to an
-   * approval request, which any token of the mission replays.
-   */
-  readonly holder: string | null;
   readonly createdAt: Iso;
   readonly expiresAt: Iso;
   readonly consumedAt: Iso | null;

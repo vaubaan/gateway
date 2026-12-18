@@ -55,25 +55,25 @@ describe('describeEvent', () => {
   });
 
   it('tells a dropped request from a refused or expired one', () => {
-    expect(describeEvent(event('request', { ...DROPPED, request_kind: 'claim' }))).toContain(
-      'claim was dropped',
-    );
-    expect(describeEvent(event('request', { ...DROPPED, request_kind: 'approval' }))).toBe(
+    expect(
+      describeEvent(event('request', { ...DROPPED, request_sort: 'reset-counter' })),
+    ).toContain('claim was dropped');
+    expect(describeEvent(event('request', { ...DROPPED, request_sort: 'approve-call' }))).toBe(
       `An approval request for ${DROPPED.tool} was dropped in the account users’ inbox`,
     );
     expect(
       describeEvent(
-        event('request', { request_id: 'r1', request_kind: 'approval', state: 'refused' }),
+        event('request', { request_id: 'r1', request_sort: 'approve-call', state: 'refused' }),
       ),
     ).toBe('A user of the account refused the approval request');
     expect(
       describeEvent(
-        event('request', { request_id: 'r1', request_kind: 'claim', state: 'refused' }),
+        event('request', { request_id: 'r1', request_sort: 'reset-counter', state: 'refused' }),
       ),
     ).toBe('A user of the account refused the claim');
     expect(
       describeEvent(
-        event('request', { request_id: 'r1', request_kind: 'claim', state: 'expired' }),
+        event('request', { request_id: 'r1', request_sort: 'reset-counter', state: 'expired' }),
       ),
     ).toBe('The claim expired unanswered');
   });
@@ -149,7 +149,7 @@ describe('describeEvent', () => {
     );
     expect(
       describeEvent(
-        event('request', { request_id: 'r1', request_kind: 'claim', state: 'granted' }),
+        event('request', { request_id: 'r1', request_sort: 'reset-counter', state: 'granted' }),
       ),
     ).toBe('A request changed state');
     expect(describeEvent(event('extension', { ...quotaExtension(2), amount: 'two' }))).toBe(

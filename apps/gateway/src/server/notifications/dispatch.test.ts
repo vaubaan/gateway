@@ -45,16 +45,13 @@ function setup() {
     ['c2', ['bob', 'cyd', 'gone']],
   ]);
   // r1 waits, r2 was answered by Bob; r0 is of the old model and touches no account.
-  // ra asks for one more account and reaches both accounts; rn reaches none.
   const requests = new Map<
     string,
-    Pick<RequestRecord, 'id' | 'kind' | 'accountId' | 'decidedByUserId'>
+    Pick<RequestRecord, 'id' | 'sort' | 'accountId' | 'decidedByUserId'>
   >([
-    ['r1', { id: 'r1', kind: 'approval', accountId: 'c2', decidedByUserId: null }],
-    ['r2', { id: 'r2', kind: 'approval', accountId: 'c2', decidedByUserId: 'bob' }],
-    ['r0', { id: 'r0', kind: 'approval', accountId: null, decidedByUserId: null }],
-    ['ra', { id: 'ra', kind: 'account', accountId: null, decidedByUserId: null }],
-    ['rn', { id: 'rn', kind: 'account', accountId: null, decidedByUserId: null }],
+    ['r1', { id: 'r1', sort: 'approve-call', accountId: 'c2', decidedByUserId: null }],
+    ['r2', { id: 'r2', sort: 'approve-call', accountId: 'c2', decidedByUserId: 'bob' }],
+    ['r0', { id: 'r0', sort: 'approve-call', accountId: null, decidedByUserId: null }],
   ]);
   const holds = new Map<string, { state: string }>([
     ['h1', { state: 'asked' }],
@@ -81,10 +78,6 @@ function setup() {
     holds: { get: (id) => holds.get(id) ?? null },
     // Who the team account rings: Bob, Cyd and a departed user. Ada created the missions.
     rungOf: async (account) => (account.id === 'c2' ? ['bob', 'cyd', 'gone'] : ['ada']),
-    accountsAsked: async (request) =>
-      request.id === 'ra'
-        ? [accounts.get('c1'), accounts.get('c2')].map((a) => a as AccountRecord)
-        : [],
     administrators: async () => ['cyd', 'gone'],
     instanceName: async () => 'Acme',
     toolTitle: (tool) => (tool === 'github__merge_pull_request' ? 'Merge a pull request' : null),
@@ -103,7 +96,7 @@ describe('notification dispatch', () => {
     events.requestOpened({
       requestId: 'r1',
       missionId: 'm1',
-      request: 'approval',
+      request: 'approve-call',
       tool: 'github__merge_pull_request',
     });
     expect(sent).toEqual([]); // nothing in the caller's turn
@@ -112,7 +105,7 @@ describe('notification dispatch', () => {
     expect(sent[0]?.notification).toEqual({
       kind: 'request-opened',
       instance: 'Acme',
-      request: 'approval',
+      request: 'approve-call',
       requestId: 'r1',
       mission: 'Release train',
       tool: 'Merge a pull request',
@@ -120,20 +113,12 @@ describe('notification dispatch', () => {
     });
   });
 
-  it('tells a request for one more account to the users of every account it reaches, and to nobody when it reaches none', async () => {
-    const { events, recipients } = setup();
-    events.requestOpened({ requestId: 'rn', missionId: 'm1', request: 'account', tool: null });
-    expect(await recipients()).toEqual([]);
-    events.requestOpened({ requestId: 'ra', missionId: 'm1', request: 'account', tool: null });
-    expect(await recipients()).toEqual(['ada', 'bob', 'cyd']);
-  });
-
   it('tells the other users that another one answered a request, by its id and state; never the one who did', async () => {
     const { events, sent, recipients } = setup();
     events.requestAnswered({
       requestId: 'r2',
       missionId: 'm1',
-      request: 'approval',
+      request: 'approve-call',
       state: 'granted',
     });
     expect(sent).toEqual([]);
@@ -141,7 +126,7 @@ describe('notification dispatch', () => {
     expect(sent[0]?.notification).toEqual({
       kind: 'request-answered',
       instance: 'Acme',
-      request: 'approval',
+      request: 'approve-call',
       requestId: 'r2',
       state: 'granted',
       byAnotherUser: true,
@@ -155,7 +140,7 @@ describe('notification dispatch', () => {
     events.requestAnswered({
       requestId: 'r1',
       missionId: 'm1',
-      request: 'claim',
+      request: 'reset-counter',
       state: 'expired',
     });
     expect(await recipients()).toEqual(['bob', 'cyd']);
@@ -164,11 +149,16 @@ describe('notification dispatch', () => {
 
   it('tells nobody of a request of the old model, which touches no account', async () => {
     const { events, recipients } = setup();
-    events.requestOpened({ requestId: 'r0', missionId: 'm1', request: 'claim', tool: null });
+    events.requestOpened({
+      requestId: 'r0',
+      missionId: 'm1',
+      request: 'reset-counter',
+      tool: null,
+    });
     events.requestAnswered({
       requestId: 'r0',
       missionId: 'm1',
-      request: 'claim',
+      request: 'reset-counter',
       state: 'expired',
     });
     expect(await recipients()).toEqual([]);

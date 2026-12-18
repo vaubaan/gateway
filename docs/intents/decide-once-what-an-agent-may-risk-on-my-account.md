@@ -154,7 +154,7 @@ acceptance:
 
 status: implemented
 requires: request, mission, label, account
-anchors: apps/gateway/src/server/execution/label-ask.ts, apps/gateway/src/server/requests/label-decision.ts, apps/gateway/src/server/missions/mission-edits.ts, apps/gateway/src/server/store/repositories/permission-requests.ts, apps/gateway/src/app/(app)/waiting/label-view.tsx, apps/gateway/tests/integration/requests/label-request.test.ts, apps/gateway/tests/e2e/label-request.spec.ts
+anchors: apps/gateway/src/server/execution/label-ask.ts, apps/gateway/src/server/requests/label-decision.ts, apps/gateway/src/server/missions/mission-edits.ts, apps/gateway/src/server/store/repositories/label-requests.ts, apps/gateway/src/app/(app)/waiting/label-view.tsx, apps/gateway/tests/integration/requests/label-request.test.ts, apps/gateway/tests/e2e/label-request.spec.ts
 relieves: an-agent-that-keeps-hitting-walls
 acceptance:
 
@@ -166,9 +166,8 @@ acceptance:
 
 ## Answer a request for one more account
 
-status: implemented
+status: deprecated
 requires: request, mission, account
-anchors: apps/gateway/src/server/execution/account-request.ts, apps/gateway/src/server/requests/account-asks.ts, apps/gateway/src/server/requests/account-decision.ts, apps/gateway/src/server/requests/request-reads.ts, apps/gateway/src/server/notifications/dispatch.ts, apps/gateway/src/server/store/repositories/permission-requests.ts, apps/gateway/migrations/0062_account_requests.sql, apps/gateway/src/app/(app)/waiting/account-view.tsx, apps/gateway/tests/integration/requests/account-request.test.ts, apps/gateway/src/server/notifications/dispatch.test.ts, apps/gateway/tests/e2e/account-request.spec.ts
 relieves: an-agent-that-keeps-hitting-walls
 acceptance:
 
@@ -180,9 +179,8 @@ acceptance:
 
 ## Allow one action the label does not grant, for one call
 
-status: implemented
+status: deprecated
 requires: request, approval, label
-anchors: packages/gateway-core/src/pipeline.ts, packages/gateway-core/src/one-call-permission.ts, apps/gateway/src/server/budget/mission-log-service.ts, apps/gateway/src/server/store/repositories/permission-requests.ts, apps/gateway/src/server/requests/request-service.ts, apps/gateway/src/app/(app)/waiting/permission-body.tsx, apps/gateway/migrations/0058_refusal_arguments.sql, apps/gateway/migrations/0060_one_call_permission.sql, apps/gateway/tests/integration/requests/one-call-permission.test.ts, apps/gateway/tests/e2e/permission-request.spec.ts
 delivers: stopped-at-the-right-place
 spec: ../spec/vaubaan-gateway-03-authority.md#33-bis-asking-for-more-one-request
 acceptance:

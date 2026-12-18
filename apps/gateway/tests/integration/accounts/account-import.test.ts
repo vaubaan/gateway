@@ -303,7 +303,7 @@ describe('an agent connects an account by its key', () => {
 
     // ── What the creator reads: the call by its title, its arguments, never the key ──
     const viewed = await rig.root.requests.service.view(rig.ada, requestId);
-    if (viewed.outcome !== 'ok' || viewed.view.kind !== 'approval') {
+    if (viewed.outcome !== 'ok' || viewed.view.sort !== 'approve-call') {
       throw new Error('expected the view of an approval request');
     }
     expect(viewed.view.call.tool).toBe(ACCOUNT_IMPORT_CALL);

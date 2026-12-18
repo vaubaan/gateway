@@ -179,21 +179,15 @@ describe('Secrets and variables through the door: reads at root, each write its 
     expect(rig.upstream.calls).toHaveLength(0);
   });
 
-  it('a mission that ticked Read the repository only is refused every write; the permission request holds no value', async () => {
+  it('a mission that ticked Read the repository only is refused every write; the refusal holds no value', async () => {
     rig = await openRig({ 'read-repository': 'autonomous' });
     const refusal = refusalOf(await rig.call(rig.mission, 'github__set_secret', SET_SECRET));
     expect(refusal).toMatchObject({ code: 'risk-not-accepted' });
     expect(refusal.missing_risks).toEqual(['github.secret-write']);
-    const asked = await rig.call(rig.mission, 'vaubaan__request_permission', {
-      refusal_id: refusal.refusal_id,
-      reason: 'Rotate the npm token.',
-    });
-    expect(asked.error).toBeUndefined();
-    const [request] = await rig.root.requests.service.inbox(rig.ada);
-    expect(request?.risks.map((r) => r.risk_id)).toEqual(['github.secret-write']);
-    const view = await rig.root.requests.service.view(rig.ada, String(request?.id));
+    // A refused action opens no request: a user of the label's account grants it.
+    expect(await rig.root.requests.service.inbox(rig.ada)).toEqual([]);
     expect(rig.upstream.calls).toHaveLength(0);
-    await expectValueNowhere(rig, refusal, asked, request, view);
+    await expectValueNowhere(rig, refusal);
   });
 
   it('under Autonomous the writes run on the repository; the activity names the secret, never its value', async () => {
@@ -243,7 +237,7 @@ describe('Secrets and variables through the door: reads at root, each write its 
     const url = String(refusal.approval_url);
     const requestId = url.slice(url.lastIndexOf('/') + 1);
     const viewed = await rig.root.requests.service.view(rig.ada, requestId);
-    if (viewed.outcome !== 'ok' || viewed.view.kind !== 'approval') {
+    if (viewed.outcome !== 'ok' || viewed.view.sort !== 'approve-call') {
       throw new Error('expected the view of an approval request');
     }
     expect(viewed.view.call.arguments).toMatchObject({ name: 'NPM_TOKEN' });

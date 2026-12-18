@@ -135,13 +135,13 @@ export function parseBootstrapRefusals(bootstrap: string): {
 /** What the person does next, per code: the only part of the page written here. */
 export const PERSON_NEXT: Readonly<Record<RefusalCode, string>> = {
   'risk-not-accepted':
-    "Nothing waits for you unless the agent asks: when it asks for that call, a validator of the account finds the request under **Waiting for you**, and a yes lets that exact call run once. To allow the action for good, an owner of the account opens it on the label, on the account's rules page. Allow it only if the task needs it.",
+    "Nothing waits for you: the agent tells you which action it needs. To allow it, a user of the account opens it on the label, on the account's rules page; every mission that holds the label gains it. Allow it only if the task needs it.",
   'budget-exhausted':
     "Open the link, or **Waiting for you** (a validator of the account answers): give more for this period or reset the count, or let the period end. A limit for good is the label's: an owner changes it on the account's rules page.",
   'approval-required':
     'Open the link, or **Waiting for you**: the request shows the exact call. Approve it or refuse it; unanswered, it closes when it expires. An approval is used once, for that call with those arguments.',
   'resource-not-in-mission':
-    'The resource is in a label the mission does not pick: when the agent asks for it, a validator of the account adds the label under **Waiting for you**, or anyone who reaches the mission adds it with **Edit mission**; the agent keeps its key and its next call reaches it. A resource in "no label" waits for an owner to write the rule that sorts it. An account disconnected took its labels out of the mission: add a label of the account that replaces it with **Edit mission**.',
+    'The resource is in a label the mission does not pick: the refusal raised a request to add it, which a validator of the account answers under **Waiting for you** (at most ten such requests per mission a day), or anyone who reaches the mission adds it with **Edit mission**; the agent keeps its key and its next call reaches it. A resource in "no label" waits for an owner to write the rule that sorts it. An account disconnected took its labels out of the mission: add a label of the account that replaces it with **Edit mission**.',
   'account-ambiguous':
     'Nothing: the agent calls again naming the resource it means. A mission may hold several accounts of one service (one GitHub repository per key, say); each call runs with the account of the resource it names.',
   'rate-limited':

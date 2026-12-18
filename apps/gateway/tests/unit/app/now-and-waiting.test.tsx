@@ -74,9 +74,9 @@ function inOrder(html: string, needles: readonly string[]): void {
 function summary(overrides: Partial<RequestSummary> = {}): RequestSummary {
   return {
     id: 'req-approval',
-    kind: 'approval',
+    sort: 'approve-call',
     label: null,
-    service: null,
+    reason: null,
     state: 'open',
     risk_id: MERGE,
     risk_label: 'Merge to a protected branch',
@@ -125,7 +125,7 @@ const OPTIONS: readonly ApprovalOption[] = [
 
 function approval(overrides: Partial<ApprovalView> = {}): ApprovalView {
   return {
-    kind: 'approval',
+    sort: 'approve-call',
     request: summary(),
     mission: {
       id: 'mission-billing',
@@ -194,10 +194,10 @@ const CLAIM_OPTIONS: readonly ClaimOption[] = [
 
 function claim(overrides: Partial<ClaimView> = {}): ClaimView {
   return {
-    kind: 'claim',
+    sort: 'reset-counter',
     request: summary({
       id: 'req-claim',
-      kind: 'claim',
+      sort: 'reset-counter',
       risk_id: READ,
       risk_label: 'Read code',
       risks: [{ risk_id: READ, label: 'Read code' }],
@@ -370,13 +370,13 @@ describe('eventWords', () => {
     expect(
       eventWords({
         kind: 'request',
-        details: { request_id: 'r', request_kind: 'approval', tool: 't', fingerprint: 'f' },
+        details: { request_id: 'r', request_sort: 'approve-call', tool: 't', fingerprint: 'f' },
       }),
     ).toMatchObject({ tone: 'warn', text: 'Asked you before running', tool: 't' });
     expect(
       eventWords({
         kind: 'request',
-        details: { request_id: 'r', request_kind: 'claim', state: 'expired' },
+        details: { request_id: 'r', request_sort: 'reset-counter', state: 'expired' },
       }).text,
     ).toBe('The request expired without an answer');
     for (const { text: words } of [
@@ -632,7 +632,7 @@ function waitingItem(view: ApprovalView | ClaimView): WaitingItem {
     request: view.request,
     asker: view.asker,
     budget:
-      view.kind === 'claim'
+      view.sort === 'reset-counter'
         ? view.risk
           ? [view.risk]
           : []
@@ -950,14 +950,14 @@ describe('the titles of what waits', () => {
   });
 });
 
-describe('the titles of a permission request', () => {
+describe('the titles of a request for one more action', () => {
   const rendered = (node: React.ReactNode) => text(renderToStaticMarkup(<>{node}</>));
   const WEBHOOKS = 'stripe[live].read-webhook-endpoints';
   function permission(overrides: Partial<RequestSummary> = {}): WaitingItem {
     return {
       request: summary({
         id: 'req-permission',
-        kind: 'permission',
+        sort: 'grant-action',
         risk_id: WEBHOOKS,
         risk_label: 'List webhook endpoints',
         risks: [{ risk_id: WEBHOOKS, label: 'List webhook endpoints' }],
@@ -979,7 +979,7 @@ describe('the titles of a permission request', () => {
   }
 
   it('is titled by the macro-action it asks and the account, never by a permission id', () => {
-    const expected = 'Permission requested: “Set up” on Stripe · acct_1Q2y/live';
+    const expected = 'Action requested: “Set up” on Stripe · acct_1Q2y/live';
     expect(rendered(titleOf(permission()))).toBe(expected);
     expect(rendered(shortTitleOf(permission()))).toBe(expected);
     expect(rendered(titleOf(permission()))).not.toContain(WEBHOOKS);
@@ -993,13 +993,13 @@ describe('the titles of a permission request', () => {
       ],
     });
     expect(rendered(titleOf(item))).toBe(
-      'Permission requested: “Set up” on Stripe and 1 more · acct_1Q2y/live',
+      'Action requested: “Set up” on Stripe and 1 more · acct_1Q2y/live',
     );
   });
 
   it('falls back on its permissions when no macro-action holds them', () => {
     expect(rendered(titleOf(permission({ actions: [] })))).toBe(
-      'Permission requested: List webhook endpoints · acct_1Q2y/live',
+      'Action requested: List webhook endpoints · acct_1Q2y/live',
     );
   });
 

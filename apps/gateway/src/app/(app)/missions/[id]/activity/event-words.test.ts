@@ -17,7 +17,7 @@ function event(kind: string, over: Partial<MissionLogEventView> = {}): MissionLo
     holder: null,
     remaining: null,
     request_id: null,
-    request_kind: null,
+    request_sort: null,
     request_state: null,
     approvals_consumed: 0,
     limits: null,
@@ -83,7 +83,7 @@ describe('what the activity of a mission says of an event', () => {
   it('says a request closed by an edit, not refused', () => {
     const closed = words(
       event('request', {
-        request_kind: 'claim',
+        request_sort: 'reset-counter',
         request_state: 'refused',
         request_reason: 'mission-changed',
       }),
@@ -124,19 +124,29 @@ describe('what the activity of a mission says of an event', () => {
   });
 
   it('says what was asked, and stops colouring it once it is answered', () => {
-    const asked = event('request', { request_id: 'r1', request_kind: 'approval' });
+    const asked = event('request', { request_id: 'r1', request_sort: 'approve-call' });
     expect(words(asked, true)).toMatchObject({ outcome: 'asked for a yes', tone: 'warn' });
     expect(words(asked, false)).toMatchObject({ outcome: 'asked for a yes', tone: null });
-    expect(words(event('request', { request_id: 'r1', request_kind: 'claim' }), true).outcome).toBe(
-      'asked for more room',
-    );
     expect(
-      words(event('request', { request_id: 'r1', request_kind: 'claim', request_state: 'refused' }))
-        .outcome,
+      words(event('request', { request_id: 'r1', request_sort: 'reset-counter' }), true).outcome,
+    ).toBe('asked for more room');
+    expect(
+      words(
+        event('request', {
+          request_id: 'r1',
+          request_sort: 'reset-counter',
+          request_state: 'refused',
+        }),
+      ).outcome,
     ).toBe('refused by the creator');
     expect(
-      words(event('request', { request_id: 'r1', request_kind: 'claim', request_state: 'expired' }))
-        .outcome,
+      words(
+        event('request', {
+          request_id: 'r1',
+          request_sort: 'reset-counter',
+          request_state: 'expired',
+        }),
+      ).outcome,
     ).toBe('expired unanswered');
   });
 

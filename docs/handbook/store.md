@@ -104,8 +104,7 @@ repositories. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2, §3, §6,
   `mission_log_id` on those, `events`, `requests` and `audit`, and the three `events_*` indexes.
   No stored value carries the word, so no row changes. `web_sessions` and
   `users.sessions_ended_at` are the web session's and keep theirs. A test that seeds a version
-  before 0043 writes `sessions` / `session_id`; one that applies 0016 late
-  (`permission-migration.test.ts`) undoes 0043 first, since 0016 copies `session_id`.
+  before 0043 writes `sessions` / `session_id`.
 - **Migration 0044 rewrites `mission_versions`** — the one migration that does: it splits the
   sets that mixed environments in the tables and in every stored version alike (handbook
   [missions](missions.md)), dropping the trigger `mission_versions_no_update` for the rewrite and

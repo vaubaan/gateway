@@ -46,7 +46,7 @@
  * `refusalToRpcError` describes — code `-32603`, `data` = the refusal with its
  * fields and its `hint` (claim URL, approval URL, allowed resources…). MCP
  * clients hand the model `error.message` alone, so the message carries the
- * code and the hint, `refusal_id` included.
+ * code and the hint, `request_url` included.
  *
  * Nothing here imports `next`; `src/app/mcp/**` are one-line adapters.
  */
@@ -111,7 +111,7 @@ const PROGRESS_NOTIFICATION = 'notifications/progress';
 
 /**
  * A tool the gateway answers itself, by exact name before the registry
- * (`vaubaan__request_permission`, `vaubaan__how_to_connect_account`): no plugin,
+ * (`vaubaan__how_to_connect_account`, `vaubaan__request_status`): no plugin,
  * no decision stage, one audit entry carrying the arguments' fingerprint only.
  */
 export interface HostTool {

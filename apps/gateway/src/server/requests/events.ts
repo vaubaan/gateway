@@ -82,30 +82,31 @@ function describeCall(
     .join(' ');
 }
 
-/** `claim`, `approval request`: the kind as a sentence names it. */
-function nameOf(kind: RequestEventDetails['request_kind']): string {
-  if (kind === 'approval') return 'approval request';
-  if (kind === 'permission') return 'request for one call';
-  if (kind === 'label') return 'request for a label';
-  if (kind === 'account') return 'request for an account';
-  return kind;
-}
+/** `claim`, `approval request`: the sort as a sentence names it. */
+const NAME_OF_SORT: Readonly<Record<RequestEventDetails['request_sort'], string>> = {
+  'sort-resource': 'request to sort a resource',
+  'add-label': 'request for a label',
+  'grant-action': 'request for an action',
+  'reset-counter': 'claim',
+  'approve-call': 'approval request',
+};
 
 function describeRequest(details: RequestEventDetails): string {
-  const kind = nameOf(details.request_kind);
+  const kind = NAME_OF_SORT[details.request_sort];
   if ('state' in details) {
     if (details.state === 'expired') return `The ${kind} expired unanswered`;
     return details.reason === 'mission-changed'
       ? `The ${kind} was closed: the creator removed the permission it was about`
       : `A user of the account refused the ${kind}`;
   }
-  if (details.request_kind === 'permission')
-    return 'The agent asked a user of the account to let one refused call run once';
-  if (details.request_kind === 'label')
-    return 'The agent asked a user of the account for one more label';
-  if (details.request_kind === 'account')
-    return 'The agent asked the users of a service for one more account';
-  if (details.request_kind !== 'approval') return 'A claim was dropped in the account users’ inbox';
+  if (details.request_sort === 'grant-action')
+    return 'A refused call asked a user of the account for one more action';
+  if (details.request_sort === 'add-label')
+    return 'A refused call asked a user of the account for one more label';
+  if (details.request_sort === 'sort-resource')
+    return 'A refused call asked a user of the account to sort a resource';
+  if (details.request_sort === 'reset-counter')
+    return 'A claim was dropped in the account users’ inbox';
   const risks = details.risk_ids?.length ?? 1;
   return `An approval request for ${details.tool || 'a tool'} was dropped in the account users’ inbox${coveringRisks(risks)}`;
 }

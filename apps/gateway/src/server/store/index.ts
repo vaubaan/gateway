@@ -209,7 +209,7 @@ export function openStore(options: StoreOptions): Store {
     missions: createMissionsRepo(ctx),
     missionVersions: createMissionVersionsRepo(ctx),
     missionLogs: createMissionLogsRepo(ctx),
-    requests: createRequestsRepo(ctx),
+    requests: createRequestsRepo(ctx, audit),
     approvals: createApprovalsRepo(ctx),
     audit,
     config: createConfigRepo(ctx),
@@ -327,6 +327,7 @@ export * from './types.ts';
 export type { MissionTokenKey } from './repositories/missions/index.ts';
 export { LabelNotOfAccountError } from './repositories/missions/index.ts';
 export type { RequestKey } from './repositories/requests.ts';
+export type { OpenRequestLookup, RaisedRequest } from './repositories/request-raise.ts';
 export type { UpsertUserInput, UsersRepo } from './repositories/users.ts';
 export type { GroupsRepo } from './repositories/groups.ts';
 export type {
@@ -395,7 +396,6 @@ export type {
   RequestDecisionResult,
   CreateRequestInput,
   InsertRequestInput,
-  OpenRequestLookup,
   PreparedArguments,
   RequestInput,
   RequestsRepo,

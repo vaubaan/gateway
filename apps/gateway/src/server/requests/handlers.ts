@@ -60,7 +60,7 @@ const MS_PER_SECOND = 1000;
 
 /** Codes the creator's page shows after a refused form post (`?problem=`). */
 export type DecideProblemCode =
-  ClaimProblemCode | ApprovalProblemCode | 'request-not-open' | 'unsupported-kind';
+  ClaimProblemCode | ApprovalProblemCode | 'request-not-open' | 'unsupported-sort';
 
 export interface RequestHandlerDeps {
   readonly publicUrl: URL;
@@ -209,9 +209,9 @@ export function createRequestHandlers(deps: RequestHandlerDeps): RequestHandlers
           state: result.state,
           message: `The request is already ${result.state}.`,
         });
-      case 'unsupported-kind':
-        return problem('unsupported-kind', 409, {
-          message: `This decision does not apply to a request of kind '${result.kind}'.`,
+      case 'unsupported-sort':
+        return problem('unsupported-sort', 409, {
+          message: `This decision does not apply to a request of sort '${result.sort}'.`,
         });
       case 'invalid':
         return problem(result.problem.code, 422, { message: result.problem.message });
