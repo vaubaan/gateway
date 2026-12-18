@@ -9,7 +9,7 @@
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { environmentResources } from './environments.ts';
+import { ACCOUNT_RESOURCE, environmentResources, projectResources } from './environments.ts';
 import { TOOL } from './identity.ts';
 
 export const EXAMPLE_PROJECT_STAGING = '00000000-0000-4000-8000-000000000001';
@@ -34,54 +34,71 @@ export const [EXAMPLE_PROD] = environmentResources({
   services: [{ id: EXAMPLE_SERVICE, name: 'api' }],
 }) as [Resource];
 
-const both = [EXAMPLE_STAGING, EXAMPLE_PROD];
+/** The projects of those environments, as SDK 6 discovery lists them under the root. */
+const [STAGING_PROJECT] = projectResources({
+  id: EXAMPLE_PROJECT_STAGING,
+  name: 'api-staging',
+  environments: [],
+  services: [],
+}) as [Resource];
+const [PROD_PROJECT] = projectResources({
+  id: EXAMPLE_PROJECT_PROD,
+  name: 'api',
+  environments: [],
+  services: [],
+}) as [Resource];
+
+const both = [ACCOUNT_RESOURCE, STAGING_PROJECT, EXAMPLE_STAGING, PROD_PROJECT, EXAMPLE_PROD];
 const onStaging = { projectId: EXAMPLE_PROJECT_STAGING, environmentId: EXAMPLE_ENV_STAGING };
 
-export const railwayExamples: ToolSamples = samplesOn([EXAMPLE_STAGING], {
-  [TOOL.whoami]: [{ args: {} }],
-  [TOOL.listProjects]: [{ args: {} }],
-  [TOOL.createProject]: [{ args: { name: 'new' } }],
-  [TOOL.listServices]: [{ args: { projectId: EXAMPLE_PROJECT_STAGING } }, { args: {} }],
-  [TOOL.listDeployments]: [
-    { args: { ...onStaging, limit: 10 } },
-    // Naming no environment, no label could decide it (SDK 5.0).
-    { args: { projectId: EXAMPLE_PROJECT_STAGING, limit: 10 }, expectDenied: true },
-  ],
-  [TOOL.getStatus]: [
-    { args: { ...onStaging } },
-    { args: { projectId: EXAMPLE_PROJECT_STAGING }, expectDenied: true },
-  ],
-  [TOOL.getLogs]: [{ args: { ...onStaging, serviceId: EXAMPLE_SERVICE } }],
-  [TOOL.redeploy]: [
-    { args: { ...onStaging, serviceId: EXAMPLE_SERVICE } },
-    {
-      args: {
-        projectId: EXAMPLE_PROJECT_PROD,
-        serviceId: EXAMPLE_SERVICE,
-        environmentId: EXAMPLE_ENV_PROD,
+export const railwayExamples: ToolSamples = samplesOn(
+  [ACCOUNT_RESOURCE, STAGING_PROJECT, EXAMPLE_STAGING],
+  {
+    [TOOL.whoami]: [{ args: {} }],
+    [TOOL.listProjects]: [{ args: {} }],
+    [TOOL.createProject]: [{ args: { name: 'new' } }],
+    [TOOL.listServices]: [{ args: { projectId: EXAMPLE_PROJECT_STAGING } }, { args: {} }],
+    [TOOL.listDeployments]: [
+      { args: { ...onStaging, limit: 10 } },
+      // Naming no environment, no label could decide it (SDK 5.0).
+      { args: { projectId: EXAMPLE_PROJECT_STAGING, limit: 10 }, expectDenied: true },
+    ],
+    [TOOL.getStatus]: [
+      { args: { ...onStaging } },
+      { args: { projectId: EXAMPLE_PROJECT_STAGING }, expectDenied: true },
+    ],
+    [TOOL.getLogs]: [{ args: { ...onStaging, serviceId: EXAMPLE_SERVICE } }],
+    [TOOL.redeploy]: [
+      { args: { ...onStaging, serviceId: EXAMPLE_SERVICE } },
+      {
+        args: {
+          projectId: EXAMPLE_PROJECT_PROD,
+          serviceId: EXAMPLE_SERVICE,
+          environmentId: EXAMPLE_ENV_PROD,
+        },
+        resources: both,
       },
-      resources: both,
-    },
-  ],
-  [TOOL.acceptDeploy]: [
-    { args: { environmentId: EXAMPLE_ENV_STAGING } },
-    // two projects, no projectId : resolved through the discovered environments.
-    { args: { environmentId: EXAMPLE_ENV_PROD }, resources: both },
-    // one project, an environment it does not own : outside the mission.
-    { args: { environmentId: EXAMPLE_ENV_PROD }, expectDenied: true },
-  ],
-  [TOOL.railwayAgent]: [{ args: { ...onStaging, message: 'scale the worker' } }],
-  [TOOL.listVariables]: [{ args: { ...onStaging } }],
-  [TOOL.upsertVariable]: [{ args: { ...onStaging, name: 'API_KEY', value: 'x' } }],
-  [TOOL.upsertVariables]: [
-    { args: { ...onStaging, variables: { A: '1' } } },
-    { args: { ...onStaging, variables: { A: '1' }, replace: true } },
-    // two projects, an environment none of them declares : ambiguous.
-    {
-      args: { environmentId: 'env-unknown', variables: { A: '1' } },
-      resources: both,
-      expectDenied: true,
-    },
-  ],
-  [TOOL.deleteVariable]: [{ args: { ...onStaging, name: 'OLD' } }],
-});
+    ],
+    [TOOL.acceptDeploy]: [
+      { args: { environmentId: EXAMPLE_ENV_STAGING } },
+      // two projects, no projectId : resolved through the discovered environments.
+      { args: { environmentId: EXAMPLE_ENV_PROD }, resources: both },
+      // one project, an environment it does not own : outside the mission.
+      { args: { environmentId: EXAMPLE_ENV_PROD }, expectDenied: true },
+    ],
+    [TOOL.railwayAgent]: [{ args: { ...onStaging, message: 'scale the worker' } }],
+    [TOOL.listVariables]: [{ args: { ...onStaging } }],
+    [TOOL.upsertVariable]: [{ args: { ...onStaging, name: 'API_KEY', value: 'x' } }],
+    [TOOL.upsertVariables]: [
+      { args: { ...onStaging, variables: { A: '1' } } },
+      { args: { ...onStaging, variables: { A: '1' }, replace: true } },
+      // two projects, an environment none of them declares : ambiguous.
+      {
+        args: { environmentId: 'env-unknown', variables: { A: '1' } },
+        resources: both,
+        expectDenied: true,
+      },
+    ],
+    [TOOL.deleteVariable]: [{ args: { ...onStaging, name: 'OLD' } }],
+  },
+);

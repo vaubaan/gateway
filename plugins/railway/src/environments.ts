@@ -8,13 +8,23 @@
  *
  * The classifier and `execute` read projects (`resolveTarget`): `projectsOf` gives them back
  * from the environments the gateway passes, one per project, its environments and services
- * as discovery listed them. A resource without a project in its metadata (a project item of
- * a build before environments) is not read: nothing is kept for it.
+ * as discovery listed them. A resource without a project in its metadata (the SDK 6 root and
+ * project resources) is not read: nothing is kept for it.
+ *
+ * SDK 6 (plugin 8.0.0): discovery lists the account, the root, then each project under it and
+ * the project's environments under the project (`projectResources`); an environment carries its
+ * Railway name in the rule field `environment`.
  */
 import { isRecord, qualifiedRef, type Resource } from '@vaubaan/plugin-sdk';
 
 import { environmentsOf, servicesOf } from './classify.ts';
-import { SERVICE_ID } from './identity.ts';
+import {
+  ACCOUNT_REF,
+  ACCOUNT_TYPE,
+  ENVIRONMENT_TYPE,
+  PROJECT_TYPE,
+  SERVICE_ID,
+} from './identity.ts';
 
 export interface RailwayNamed {
   readonly id: string;
@@ -39,6 +49,9 @@ export function environmentResources(project: RailwayProjectFacts): Resource[] {
     ref: qualifiedRef(project.id, env.id),
     displayName: `${project.name}/${env.name}`,
     level: 'environment',
+    type: ENVIRONMENT_TYPE,
+    parent: project.id,
+    fields: { [ENVIRONMENT_FIELD]: env.name },
     metadata: {
       project: { id: project.id, name: project.name },
       [ENVIRONMENT_FIELD]: env.name,
@@ -52,6 +65,31 @@ export function environmentResources(project: RailwayProjectFacts): Resource[] {
  * The projects of the environments passed, one per project in first-seen order, as the
  * classifier reads them: the project's id as ref, its name, its environments and services.
  */
+/** The account, the root of the SDK 6 tree, listed first by discovery. */
+export const ACCOUNT_RESOURCE: Resource = {
+  service: SERVICE_ID,
+  ref: ACCOUNT_REF,
+  displayName: 'Railway account',
+  type: ACCOUNT_TYPE,
+};
+
+/**
+ * A project and its environments, as discovery lists them in SDK 6: the project under the
+ * root, then each environment under the project (`environmentResources`).
+ */
+export function projectResources(project: RailwayProjectFacts): Resource[] {
+  return [
+    {
+      service: SERVICE_ID,
+      ref: project.id,
+      displayName: project.name,
+      type: PROJECT_TYPE,
+      parent: ACCOUNT_REF,
+    },
+    ...environmentResources(project),
+  ];
+}
+
 export function projectsOf(resources: readonly Resource[]): Resource[] {
   const out = new Map<string, Resource>();
   for (const r of resources) {

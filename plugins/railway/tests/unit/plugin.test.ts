@@ -429,6 +429,9 @@ describe('railway environments as resources', () => {
         ref: `${SHOP}:${SHOP_PRD}`,
         displayName: 'shop/production',
         level: 'environment',
+        type: 'environment',
+        parent: SHOP,
+        fields: { environment: 'production' },
         metadata: metadata('production'),
       },
       {
@@ -436,6 +439,9 @@ describe('railway environments as resources', () => {
         ref: `${SHOP}:${SHOP_STG}`,
         displayName: 'shop/staging',
         level: 'environment',
+        type: 'environment',
+        parent: SHOP,
+        fields: { environment: 'staging' },
         metadata: metadata('staging'),
       },
     ]);
@@ -1062,7 +1068,7 @@ describe('discoverRailwayResources', () => {
       },
     ]);
     const resources = await railwayPlugin.discoverResources(connCtx(fetch));
-    // One resource per environment; `web` has none, so it gives none.
+    // One resource per environment; `web` has none: its project alone (SDK 6).
     const environments = [
       { id: ENV_STG, name: 'staging' },
       { id: ENV_PRD, name: 'production' },
@@ -1073,12 +1079,24 @@ describe('discoverRailwayResources', () => {
       environments,
       services: [{ id: SERVICE, name: 'api' }],
     });
+    // SDK 6: the account, the root, then the project under it and its environments under it.
     expect(resources).toEqual([
+      { service: 'railway', ref: 'account', displayName: 'Railway account', type: 'account' },
+      {
+        service: 'railway',
+        ref: PROJECT_STG,
+        displayName: 'api',
+        type: 'project',
+        parent: 'account',
+      },
       {
         service: 'railway',
         ref: `${PROJECT_STG}:${ENV_STG}`,
         displayName: 'api/staging',
         level: 'environment',
+        type: 'environment',
+        parent: PROJECT_STG,
+        fields: { environment: 'staging' },
         metadata: metadata('staging'),
       },
       {
@@ -1086,7 +1104,17 @@ describe('discoverRailwayResources', () => {
         ref: `${PROJECT_STG}:${ENV_PRD}`,
         displayName: 'api/production',
         level: 'environment',
+        type: 'environment',
+        parent: PROJECT_STG,
+        fields: { environment: 'production' },
         metadata: metadata('production'),
+      },
+      {
+        service: 'railway',
+        ref: PROJECT_PRD,
+        displayName: 'web',
+        type: 'project',
+        parent: 'account',
       },
     ]);
     // The services are asked for with the projects : what a `serviceId` is bound to.
@@ -1112,7 +1140,8 @@ describe('discoverRailwayResources', () => {
     const resources = await railwayPlugin.discoverResources(connCtx(fetch));
     // Five pages of projects, then the account's workspaces (none).
     expect(fetch.calls).toHaveLength(6);
-    expect(resources).toHaveLength(5);
+    // The root, then five times a project and its one environment.
+    expect(resources).toHaveLength(11);
   });
 
   test('401 becomes UpstreamAuthError', async () => {

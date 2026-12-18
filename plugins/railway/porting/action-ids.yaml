@@ -1,0 +1,7 @@
+# Porting table of the `railway` service: each SDK 5 risk id that is no SDK 6
+# action id any more, and the action that takes its place, or `tombe` when its rights drop.
+# An id kept as is is not listed. Read by the one migration of rights of the release, never
+# by a gateway (docs/handbook/plugin-sdk-6-porting.md, "Rights of merged ids").
+service: railway
+former_ids:
+  railway.uncategorized-write: tombe
