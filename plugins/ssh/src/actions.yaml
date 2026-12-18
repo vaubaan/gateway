@@ -1,0 +1,110 @@
+# Actions of the `ssh` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+service: ssh
+
+actions:
+  - id: ssh.exec-read
+    type: host
+    label: Run a whitelisted read-only command
+    reason: >-
+      Inspection commands recognised by the read allow-list (`journalctl`, `cat`, `ls`,
+      `tail`, `head`, `grep`, `pgrep`, `ps`, `docker ps/inspect/logs`, `systemctl status`,
+      `df`, `free`, `uptime`, `who`, `ss -tlnp`, `md5sum`, `stat`) with their known
+      read-only options, alone or piped together. No mutation. Logs and files may still
+      contain secrets, which is why `exec-read-secret-files` exists next to it.
+    facts: { reversibility: reversible, blast: env, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 2000, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: ssh.exec-read-secret-files
+    type: host
+    label: Read a credential-bearing file
+    reason: >-
+      The read allow-list accepts `cat <path>` without filtering the path, so `cat
+      /etc/shadow`, `cat /root/.env` or `stat /home/<u>/.ssh/id_ed25519` are reads. The
+      classifier recognises credential-bearing paths however they are spelled (`.ssh/…`,
+      `.env`, private keys, `/etc/shadow`, `/root`, raw devices), and paths it cannot see
+      (an expansion, `..`, a recursive `grep`, `docker inspect`, a line it cannot
+      classify), and emits an extra slice, so a mission must hold this permission on top
+      of `exec-read` to read them. Exfiltration of host credentials.
+    facts: { reversibility: reversible, blast: env, data: secret, cost: free, visibility: internal }
+    default_limit: { limit: 50, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: ssh.exec-write
+    type: host
+    label: Run an arbitrary shell command
+    reason: >-
+      Any simple command outside the read allow-list and any output redirection. File
+      edits, builds, git operations, process launches, scripts : the program may do
+      whatever its user can. A line the classifier cannot see through (command
+      substitution, inline code, another host or container) needs this permission and
+      every class permission below. A write can shift the security posture of the host or
+      cause downtime: read as on a production host, whatever the host is.
+    facts:
+      {
+        reversibility: irreversible,
+        blast: env,
+        data: secret,
+        cost: unbounded,
+        visibility: internal,
+      }
+    default_limit: { limit: 200, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: ssh.exec-destructive
+    type: host
+    label: Destructive command (recursive delete, disk, reboot)
+    reason: >-
+      `rm` with `-r` or `-f`, `mkfs`, `dd`, `shred`, `wipefs`, partitioning tools,
+      `reboot` / `shutdown`, `userdel`, firewall flushes, Docker prunes. Irreversible at
+      the host level ; emitted together with `exec-write`.
+    facts:
+      {
+        reversibility: irreversible,
+        blast: env,
+        data: secret,
+        cost: unbounded,
+        visibility: internal,
+      }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: ssh.exec-package-install
+    type: host
+    label: Install, remove or upgrade packages
+    reason: >-
+      System package managers (`apt`, `dpkg`, `yum`, `dnf`, `zypper`, `apk`, `pacman`,
+      `snap`, `brew`, `flatpak`, `rpm`) in a mutating mode, global `npm` / `pnpm` / `yarn`
+      installs, `pipx`. Changes what runs on the host for every service ; supply-chain
+      exposure. Emitted together with `exec-write`.
+    facts: { reversibility: costly, blast: env, data: data, cost: moderate, visibility: internal }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: ssh.exec-service-control
+    type: host
+    label: Start, stop or restart a service or process
+    reason: >-
+      `systemctl` lifecycle verbs, `service <x> restart`, Docker and Compose lifecycle,
+      `pm2`, `supervisorctl`, `nginx -s`, `kill` / `pkill`. Availability impact,
+      reversible by starting again. Emitted together with `exec-write`.
+    facts: { reversibility: reversible, blast: env, data: data, cost: moderate, visibility: public }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: ssh.exec-sudo
+    type: host
+    label: Privilege escalation (sudo, su, doas)
+    reason: >-
+      A non-whitelisted command run through `sudo`, `su`, `doas` or `pkexec`. Whatever the
+      inner command does, it does as another user, usually root. Emitted together with
+      `exec-write` and the inner command's classes. Inspection verbs the whitelist already
+      admits under `sudo` (`sudo journalctl`, `sudo systemctl status`, `sudo ss -tlnp`)
+      stay reads.
+    facts: { reversibility: costly, blast: env, data: secret, cost: moderate, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }

@@ -1,0 +1,130 @@
+# Actions of the `vaubaan` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+service: vaubaan
+
+actions:
+  - id: vaubaan.read-setup
+    type: account
+    label: Read my accounts and the catalogs
+    reason: >-
+      Shows the agent which accounts the person may build a mission from, their resources
+      and permissions, a service's risk catalog, and what a draft mission would allow.
+      Names and ids only: no key or secret of an account is ever shown.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 500, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: vaubaan.read-missions
+    type: account
+    label: Read my missions
+    reason: >-
+      Shows the agent the person's missions: their permissions, what is left of each
+      limit, their state and who prepared them. A key is shown by its masked prefix only.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 500, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: vaubaan.mission-issue
+    type: account
+    label: Issue a mission in my name
+    reason: >-
+      Creates a mission under the person's name, within their authority and never beyond
+      it, and hands its key to the agent, which can give it to another agent. The mission
+      can be revoked at any time; it never carries a Vaubaan account.
+    facts:
+      { reversibility: reversible, blast: single, data: secret, cost: free, visibility: internal }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: vaubaan.mission-rename
+    type: account
+    label: Rename one of my missions
+    reason: >-
+      Changes the name of one of the person's missions, as they read it in the interface
+      and its History. Nothing else moves: permissions, limits, keys and the agent's work
+      are untouched. A mission cannot rename itself here.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: vaubaan.mission-edit
+    type: account
+    label: Change one of my missions
+    reason: >-
+      Changes a mission after issuance, as "Edit mission" does in the interface: its
+      accounts, resources, permissions, limits and end, within the person's authority and
+      never beyond it. One edit can widen a mission to everything the person holds, or
+      narrow it under the agent working on it. Each edit is one version in the mission's
+      History; a mission cannot edit itself here, and an edit never adds a Vaubaan
+      account.
+    facts:
+      { reversibility: reversible, blast: account, data: metadata, cost: free, visibility: team }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: vaubaan.mission-key-rotate
+    type: account
+    label: Replace the key of a mission this mission issued
+    reason: >-
+      Replaces the key of a mission this very mission issued: the old key is refused at
+      once and the new one is handed to the agent. The mission itself, its permissions and
+      its limits are unchanged.
+    facts:
+      { reversibility: reversible, blast: single, data: secret, cost: free, visibility: internal }
+    default_limit: { limit: 5, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: vaubaan.mission-revoke
+    type: account
+    label: Stop one of my missions for good
+    reason: >-
+      Stops one of the person's missions: its keys are refused from now on and it cannot
+      be restarted. The work goes on only after a new mission is issued and its key handed
+      over. A mission cannot stop itself here.
+    facts: { reversibility: costly, blast: single, data: metadata, cost: free, visibility: team }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: vaubaan.plugin-read
+    type: account
+    label: Read the plugins of the instance
+    reason: >-
+      Shows the agent which plugins the instance runs and every version an administrator
+      installed, with its state and why one did not load. Only for a mission an
+      administrator created.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 200, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: vaubaan.plugin-upload
+    type: account
+    label: Upload a plugin to the instance
+    reason: >-
+      Lets the agent hand over the archive of a plugin it built. The archive is checked
+      without running any of its code and stays inert: an administrator reads what it
+      changes and activates it in the browser, and it starts on trial at the next start.
+      Only for a mission an administrator created.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: team }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: vaubaan.account-connect
+    type: account
+    label: Connect an account in my name
+    reason: >-
+      Connects an account of a service that takes a key, in the person's name, with a key
+      the agent holds. The service checks the key first; a refused key stores nothing. The
+      account joins no mission until the person adds it, and it is removed in one click;
+      nothing at the service changes.
+    facts:
+      { reversibility: reversible, blast: single, data: secret, cost: free, visibility: internal }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }

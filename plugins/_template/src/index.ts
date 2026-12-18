@@ -11,12 +11,19 @@
  * here, once, when the module is first imported (that is, at gateway boot).
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyTemplate } from './classify.ts';
 import { templateCredential } from './credential.ts';
 import { templateDataModel } from './data-model.ts';
+import { partsOfTemplate, templateToolActions } from './parts.ts';
 import { templatePaths } from './paths.ts';
+import { templateResourceTypes } from './resource-types.ts';
 import { discoverTemplateResources, executeTemplate } from './execute.ts';
 import { templateExamples } from './examples.ts';
 import { _TEMPLATE_ICON, _TEMPLATE_ICON_COLOR } from './icon.ts';
@@ -28,6 +35,12 @@ import { templateTools, templateToolTitles } from './tools.ts';
 // bundler rewrites that literal into a static asset and the YAML cannot be
 // read at boot (docs/handbook/plugin-sdk.md).
 export const templateCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
+
+// SDK 6: the actions sit next to this module too (`src/actions.yaml`).
+export const templateActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  templateResourceTypes,
+);
 
 export const templatePlugin = definePlugin({
   id: SERVICE_ID,
@@ -68,6 +81,10 @@ export const templatePlugin = definePlugin({
   // An `api-key` way carries its guide and its check at paste (`credential.ts`).
   credential: templateCredential,
   classify: classifyTemplate,
+  resourceTypes: templateResourceTypes,
+  actions: templateActions,
+  toolActions: templateToolActions,
+  parts: partsOfTemplate,
   execute: executeTemplate,
   discoverResources: discoverTemplateResources,
 });
@@ -87,3 +104,11 @@ export {
 export { TEMPLATE_API_BASE, discoverTemplateResources, executeTemplate } from './execute.ts';
 export { API_KEY_FIELD, SERVICE_ID, TOOL } from './identity.ts';
 export { EXAMPLE_PROD, EXAMPLE_STAGING, templateExamples } from './examples.ts';
+export {
+  ACCOUNT_TYPE,
+  ACTION,
+  partsOfTemplate,
+  templateToolActions,
+  WORKSPACE_TYPE,
+} from './parts.ts';
+export { templateResourceTypes } from './resource-types.ts';

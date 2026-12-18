@@ -16,11 +16,18 @@
  * declaring a `host` account is never loaded from a pin (bundled only).
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyVaubaan } from './classify.ts';
 import { vaubaanDataModel } from './data-model.ts';
+import { ACCOUNT_CONNECT_ACTION, partsOfVaubaan, vaubaanToolActions } from './parts.ts';
 import { vaubaanPaths } from './paths.ts';
+import { vaubaanResourceTypes } from './resource-types.ts';
 import { vaubaanExamples } from './examples.ts';
 import { discoverVaubaanResources, executeOutsideTheHost } from './execute.ts';
 import { VAUBAAN_ICON, VAUBAAN_ICON_COLOR } from './icon.ts';
@@ -30,6 +37,12 @@ import { vaubaanToolTitles, vaubaanTools } from './tools.ts';
 // `catalogPathNextTo` keeps the path a filesystem path the bundler leaves
 // alone (docs/handbook/plugin-sdk.md).
 export const vaubaanCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
+
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const vaubaanActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  vaubaanResourceTypes,
+);
 
 export const vaubaanPlugin = definePlugin({
   id: SERVICE_ID,
@@ -54,6 +67,11 @@ export const vaubaanPlugin = definePlugin({
   // A host account: one button, no secret, created by the host alone.
   credential: { kind: 'host' },
   classify: classifyVaubaan,
+  resourceTypes: vaubaanResourceTypes,
+  actions: vaubaanActions,
+  toolActions: vaubaanToolActions,
+  hostActions: [ACCOUNT_CONNECT_ACTION],
+  parts: partsOfVaubaan,
   execute: executeOutsideTheHost,
   discoverResources: discoverVaubaanResources,
 });
@@ -73,6 +91,16 @@ export {
 } from './classify.ts';
 export { vaubaanDataModel } from './data-model.ts';
 export { vaubaanPaths } from './paths.ts';
+export {
+  ACCOUNT_CONNECT_ACTION,
+  ACCOUNT_REF,
+  ACCOUNT_TYPE,
+  ACTION_OF_ACT,
+  partsOfAccountImport,
+  partsOfVaubaan,
+  vaubaanToolActions,
+} from './parts.ts';
+export { vaubaanResourceTypes } from './resource-types.ts';
 export { EXAMPLE_DRAFT, EXAMPLE_MISSION_ID, vaubaanExamples } from './examples.ts';
 export {
   createVaubaanExecute,

@@ -10,12 +10,19 @@
  * when the module is first imported (that is, at gateway boot).
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyGithub } from './classify.ts';
 import { githubCredential } from './credential.ts';
 import { githubDataModel } from './data-model.ts';
+import { githubToolActions, partsOfGithub } from './parts.ts';
 import { githubPaths } from './paths.ts';
+import { githubResourceTypes } from './resource-types.ts';
 import { discoverGithubResources, executeGithub } from './execute.ts';
 import { githubGitRemoteOf } from './git-remote.ts';
 import { githubExamples } from './examples.ts';
@@ -33,6 +40,12 @@ export const githubCatalog = loadCatalogFile(GITHUB_CATALOG_PATH);
 
 /** The git remote ; its working-branch words are read from the catalog, the one list. */
 export const githubGitRemote = githubGitRemoteOf(githubCatalog.catalog);
+
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const githubActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  githubResourceTypes,
+);
 
 export const githubPlugin = definePlugin({
   id: SERVICE_ID,
@@ -58,6 +71,10 @@ export const githubPlugin = definePlugin({
   catalog: githubCatalog.catalog,
   credential: githubCredential,
   classify: classifyGithub,
+  resourceTypes: githubResourceTypes,
+  actions: githubActions,
+  toolActions: githubToolActions,
+  parts: partsOfGithub,
   // A secret's value is shown to no person : the approval view prints its fingerprint.
   secretArguments: { [TOOL.setSecret]: ['value'] },
   execute: executeGithub,
@@ -69,6 +86,17 @@ export const githubPlugin = definePlugin({
 export default githubPlugin;
 
 export { classifyGithub, githubCredential, githubDataModel, githubPaths, githubTools };
+export {
+  ACTION,
+  BRANCH_TYPE,
+  FORMER_RISKS,
+  githubToolActions,
+  gitPartsOf,
+  partsOfCall,
+  partsOfGithub,
+  REPOSITORY_TYPE,
+} from './parts.ts';
+export { githubResourceTypes, PROTECTION_FIELD } from './resource-types.ts';
 export {
   expiryOf,
   GITHUB_REPOSITORY_FIELD,
