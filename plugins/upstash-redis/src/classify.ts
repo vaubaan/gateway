@@ -62,7 +62,7 @@ import {
   pathIdent,
 } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { ACCOUNT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { ACCOUNT_TOOL_NAMES, DATA_TOOL_NAMES, MANAGEMENT_TOOL_NAMES } from './tools.ts';
 
 /** The SDK's path identifier grammar, re-exported for this plugin's modules. */
@@ -547,7 +547,7 @@ export function classifyRedisCommands(commands: readonly unknown[]): RedisComman
 }
 
 /** The classes of the `command` argument of `execute` : one command, or a body of commands. */
-function classesOfExecute(command: unknown): readonly RedisCommandClass[] {
+export function classesOfExecute(command: unknown): readonly RedisCommandClass[] {
   if (Array.isArray(command) && command.length > 0 && command.every((c) => Array.isArray(c))) {
     return classifyRedisCommands(command);
   }
@@ -638,7 +638,8 @@ export function resolveDatabase(
   resources: readonly Resource[],
   required: boolean,
 ): { ref: string | null } | { denied: string } {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
+  // The account, the root (SDK 6), is never a database.
+  const own = resources.filter((r) => r.service === SERVICE_ID && r.type !== ACCOUNT_TYPE);
   const given = databaseArg(args);
   if (given !== undefined) {
     const byRef = own.find((r) => r.ref === given);

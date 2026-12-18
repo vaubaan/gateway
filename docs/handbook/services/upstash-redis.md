@@ -3,6 +3,7 @@ title: Upstash Redis plugin
 tracks:
   - plugins/upstash-redis/src/
   - plugins/upstash-redis/README.md
+  - plugins/upstash-redis/porting/
 last_reviewed: 2026-12-16
 ---
 
@@ -10,6 +11,8 @@ last_reviewed: 2026-12-16
 
 `@vaubaan/plugin-upstash-redis`: Upstash Management API and each database's REST data API under one
 plane, the database as resource, labelled by its owner only; no risk depends on a label. No upstream MCP server.
+
+> The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in [SDK 6: tree, use cases and default limits](#sdk-6-tree-use-cases-and-default-limits).
 
 <!-- resource-tree:begin -->
 
@@ -37,6 +40,60 @@ account  · root, the account itself
 ```
 
 <!-- resource-tree:end -->
+
+## SDK 6: tree, use cases and default limits
+
+- **Tree** ([`src/resource-types.ts`](../../../plugins/upstash-redis/src/resource-types.ts)):
+  the Upstash account the key belongs to is the root, its Redis databases under it
+  (`parent` = the account's ref). The account's ref is its email: Upstash names the account by
+  nothing else (the Basic auth user the key was just accepted with; no endpoint gives an
+  account id), so discovery lists `{ type: account, ref: <email> }` first. `resolveDatabase`
+  and the filtered list never take the account for a database. A new database is named on the
+  account before it exists (`creates`), so the default rule places it at once: a database
+  whose name holds `prod` is labelled `production`, a label that starts with no rights. Key
+  spaces are no type: nobody sorts keys by hand.
+- **Split** ([`src/parts.ts`](../../../plugins/upstash-redis/src/parts.ts), read by
+  `resolveDatabase` and the command table of `classify.ts`): `list_databases` and
+  `create_database` are one part on the root (`rootResourceOf`; declined when discovery did not
+  list it), every other call one part per action on its database. The 5.x layers are kept on
+  purpose: a key read is also `read-database-metadata`, a deletion (`del`, `expire`, `set` with
+  a time to live) also `write-data`, a flush and an arbitrary command also `write-data`. One
+  action alone would widen a label through the port. Checked against the 5.x classifier on
+  every sample.
+- **Porting table** ([`porting/action-ids.yaml`](../../../plugins/upstash-redis/porting/action-ids.yaml)):
+  every action keeps its id; the fallback `upstash-redis.uncategorized-write` falls (`tombe`).
+- **Use cases** ([`src/demo.ts`](../../../plugins/upstash-redis/src/demo.ts), replayed by
+  `tests/unit/sdk6.test.ts`), on a heavy day of an agent working on a shop's caches: survey the
+  databases (3 runs), debug a cache entry (20), seed test data (4), invalidate the cache after a
+  deploy (10), run a command the tools lack (3), reset staging (1), open a preview database
+  (1), close one (1).
+- **The rule of the margin** (lot 8, from risk model §4.6): default limit = the busy day of
+  the use cases × 2 (row 1), × 1.5 (row 2), × 1.25 (row 3), × 1 (row 4), rounded up in
+  1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250, 300,
+  400, 500… The busy day is a heavy working day, not an average one, and every action is
+  reached by a use case. Templates then multiply by ×1, ×3, ×10 (Careful, Trusting,
+  Autonomous). The rate ceiling is the service's speed and does not follow this rule.
+
+| Action                                                                                                                                                          | Row | Busy day | ×    | Default limit | Rate ceiling   |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | -------- | ---- | ------------- | -------------- |
+| List the databases of the mission (Management API) (`upstash-redis.read-database-list`)                                                                         | 1   | 3        | 2    | 6 per day     | 30 per minute  |
+| Read database details / stats (Management API reads) (`upstash-redis.read-database-metadata`)                                                                   | 1   | 120      | 2    | 250 per day   | 120 per minute |
+| Read Redis data (GET, KEYS, SCAN, HGETALL, LRANGE, SMEMBERS, TTL, DBSIZE) (`upstash-redis.read-data`)                                                           | 1   | 114      | 2    | 250 per day   | 120 per minute |
+| Write Redis data (SET, HSET, LPUSH, SADD — without a time to live) (`upstash-redis.write-data`)                                                                 | 1   | 44       | 2    | 100 per day   | 30 per minute  |
+| Delete keys, fields, members or entries — now, or by a time to live or a move (DEL, UNLINK, HDEL, LPOP, EXPIRE, SET … EX, RENAME) (`upstash-redis.delete-data`) | 3   | 20       | 1.25 | 25 per day    | 10 per minute  |
+| FLUSHDB / FLUSHALL — mass data deletion via the execute tool (`upstash-redis.flush-database`)                                                                   | 4   | 1        | 1    | 1 per day     | 1 per minute   |
+| Generic execute — scripts, administration and any uncategorized Redis command (`upstash-redis.execute-arbitrary`)                                               | 3   | 3        | 1.25 | 4 per day     | 5 per minute   |
+| Create a new database (Management API) (`upstash-redis.create-database`)                                                                                        | 2   | 1        | 1.5  | 2 per day     | 2 per minute   |
+| Delete an entire database (Management API) (`upstash-redis.delete-database`)                                                                                    | 4   | 1        | 1    | 1 per day     | 1 per minute   |
+| Rename database (Management API) (`upstash-redis.modify-database`)                                                                                              | 3   | 1        | 1.25 | 2 per day     | 1 per minute   |
+| Read usage statistics (`upstash-redis.read-stats`)                                                                                                              | 1   | 3        | 2    | 6 per day     | 30 per minute  |
+
+- **Why these margins.** Reads and plain writes are row 1: twice the day. Creating a database
+  is row 2 (it may cost money). A deletion of keys, an arbitrary command and a rename are row
+  3, held close to the day. A flush and a database deletion are row 4 (nothing comes back
+  without a backup): exactly the day, one each. The limits are far below the 5.x quotas (5000
+  data reads a day): those were never sized from a day of work; a mission that needs more
+  raises its label.
 
 ## Start here
 

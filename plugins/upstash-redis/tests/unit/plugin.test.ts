@@ -642,7 +642,7 @@ describe('executeUpstashRedis with mockFetch', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('discoverUpstashRedisResources with mockFetch', () => {
-  test('one resource per database, metadata without any token, env left to the owner', async () => {
+  test('the account first, then one resource per database under it, metadata without any token', async () => {
     const fetch = mockFetch([
       {
         method: 'GET',
@@ -670,10 +670,18 @@ describe('discoverUpstashRedisResources with mockFetch', () => {
       },
     ]);
     const resources = await upstashRedisPlugin.discoverResources(ctx(fetch));
-    expect(resources.map((r) => r.ref)).toEqual(['db-abc-123', 'db-def-456']);
+    expect(resources.map((r) => r.ref)).toEqual(['ops@acme.com', 'db-abc-123', 'db-def-456']);
     expect(resources[0]).toEqual({
       service: 'upstash-redis',
+      ref: 'ops@acme.com',
+      type: 'account',
+      displayName: 'ops@acme.com',
+    });
+    expect(resources[1]).toEqual({
+      service: 'upstash-redis',
       ref: 'db-abc-123',
+      type: 'database',
+      parent: 'ops@acme.com',
       displayName: 'app-cache',
       metadata: {
         region: 'eu-west-1',
@@ -683,7 +691,7 @@ describe('discoverUpstashRedisResources with mockFetch', () => {
         tls: true,
       },
     });
-    expect(resources[1]!.metadata).toEqual({
+    expect(resources[2]!.metadata).toEqual({
       region: 'global',
       primary_region: 'us-east-1',
       read_regions: ['eu-west-1'],
@@ -702,7 +710,8 @@ describe('discoverUpstashRedisResources with mockFetch', () => {
     const warn = vi.fn();
     const logger: PluginLogger = { debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() };
     const resources = await upstashRedisPlugin.discoverResources(ctx(fetch, [], logger));
-    expect(resources).toHaveLength(MAX_DISCOVERED_DATABASES);
+    // The account, then the capped databases.
+    expect(resources).toHaveLength(MAX_DISCOVERED_DATABASES + 1);
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/truncated/), {
       total: MAX_DISCOVERED_DATABASES + 1,
       cap: MAX_DISCOVERED_DATABASES,
@@ -725,10 +734,12 @@ describe('discoverUpstashRedisResources with mockFetch', () => {
         body: [{ database_id: 'db-1', database_name: 7, region: { r: 1 }, state: 'active' }],
       },
     ]);
-    expect(await upstashRedisPlugin.discoverResources(ctx(fetch))).toEqual([
+    expect((await upstashRedisPlugin.discoverResources(ctx(fetch))).slice(1)).toEqual([
       {
         service: 'upstash-redis',
         ref: 'db-1',
+        type: 'database',
+        parent: 'ops@acme.com',
         displayName: 'db-1',
         metadata: { state: 'active' },
       },

@@ -24,6 +24,13 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   on an account with two; on such an account the sorting page offers one Unsorted per type. It
   stops, dropping nothing, on a rule in no label on an account with no resource and no label
   (`model-check.mjs` on v2.0.0-alpha.52 counts them). `migration-dry-run.mjs` reports 0073 and 0074.
+- **Upstash Redis plugin 6.0.0 declares SDK 6.** The account (named by its email, Upstash's
+  only name for it) is the root and its databases the one type under it; discovery lists both,
+  a new database is named on the account before it exists, and a database whose name holds
+  `prod` is labelled production by default. Every action keeps its id and its 5.x split; the
+  catch-all `upstash-redis.uncategorized-write` is gone and its rights drop (porting table).
+  Default limits come from eight use cases on demo data, by the lot 8 rule of the margin
+  (handbook upstash-redis).
 - **Notion plugin 2.0.0 declares SDK 6.** The workspace is the root, its teamspaces and the
   private pages the spaces under it; discovery lists the workspace (its id from
   `notion-get-self`) and every space. Every action keeps its id and its 5.x split; the

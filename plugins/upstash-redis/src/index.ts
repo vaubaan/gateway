@@ -10,7 +10,12 @@
  * module is first imported (that is, at gateway boot).
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
 import {
   classifyRedisCommands,
@@ -41,7 +46,9 @@ import {
 } from './credential.ts';
 import { createdUpstashRedisResources } from './created.ts';
 import { upstashRedisDataModel } from './data-model.ts';
+import { upstashRedisToolActions, partsOfUpstashRedis } from './parts.ts';
 import { upstashRedisPaths } from './paths.ts';
+import { upstashRedisResourceTypes } from './resource-types.ts';
 import {
   buildCommand,
   discoverUpstashRedisResources,
@@ -65,12 +72,18 @@ export const UPSTASH_REDIS_CATALOG_PATH = catalogPathNextTo(import.meta.url);
 
 export const upstashRedisCatalog = loadCatalogFile(UPSTASH_REDIS_CATALOG_PATH);
 
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const upstashRedisActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  upstashRedisResourceTypes,
+);
+
 export const upstashRedisPlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'Upstash Redis',
   icon: UPSTASH_REDIS_ICON,
   iconColor: UPSTASH_REDIS_ICON_COLOR,
-  version: '5.0.0',
+  version: '6.0.0',
   description:
     'Serverless Redis plane — databases through the Management API, key-value data through each database REST endpoint.',
   summary:
@@ -92,6 +105,10 @@ export const upstashRedisPlugin = definePlugin({
   catalog: upstashRedisCatalog.catalog,
   credential: upstashRedisCredential,
   classify: classifyUpstashRedis,
+  resourceTypes: upstashRedisResourceTypes,
+  actions: upstashRedisActions,
+  toolActions: upstashRedisToolActions,
+  parts: partsOfUpstashRedis,
   execute: executeUpstashRedis,
   discoverResources: discoverUpstashRedisResources,
 });
@@ -136,3 +153,5 @@ export {
   type UpstashAuth,
 };
 export { EXAMPLE_DATABASE, upstashRedisExamples } from './examples.ts';
+export { ACTION, partsOfUpstashRedis, upstashRedisToolActions } from './parts.ts';
+export { upstashRedisResourceTypes } from './resource-types.ts';

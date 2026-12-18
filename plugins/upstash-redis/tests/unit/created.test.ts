@@ -34,6 +34,7 @@ describe('upstash-redis createdResources', () => {
       {
         service: 'upstash-redis',
         ref: '96ad0856-03b1-4ee7-9666-e81abd0349e1',
+        type: 'database',
         displayName: 'cache',
         metadata: {
           region: 'global',

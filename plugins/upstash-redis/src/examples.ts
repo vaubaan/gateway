@@ -10,19 +10,29 @@
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { ACCOUNT_TYPE, DATABASE_TYPE, SERVICE_ID, TOOL } from './identity.ts';
+
+/** The account, the root discovery lists (SDK 6): Upstash names it by its email. */
+export const EXAMPLE_ACCOUNT: Resource = {
+  service: SERVICE_ID,
+  ref: 'ops@example.com',
+  type: ACCOUNT_TYPE,
+  displayName: 'ops@example.com',
+};
 
 /** The one database the samples run on, labelled staging. */
 export const EXAMPLE_DATABASE: Resource = {
   service: SERVICE_ID,
   ref: 'db-abc-123',
+  type: DATABASE_TYPE,
+  parent: EXAMPLE_ACCOUNT.ref,
   env: 'staging',
   displayName: 'app-cache',
 };
 
 const d = { databaseId: EXAMPLE_DATABASE.ref };
 
-export const upstashRedisExamples: ToolSamples = samplesOn([EXAMPLE_DATABASE], {
+export const upstashRedisExamples: ToolSamples = samplesOn([EXAMPLE_ACCOUNT, EXAMPLE_DATABASE], {
   [TOOL.listDatabases]: [{ args: {} }],
   [TOOL.getDatabase]: [{ args: d }, { args: {} }],
   [TOOL.getDatabaseStats]: [{ args: d }],
