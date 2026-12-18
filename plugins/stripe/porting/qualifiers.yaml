@@ -1,0 +1,18 @@
+# Qualifier conversion of the `stripe` service: each word that qualified a 5.x risk
+# (`stripe[live].charge-create`, from `acceptable_in_envs` in risk-catalog.yaml), the label a
+# right held on it goes to, and that label's one rule on the mode resources: their `mode` field,
+# read from the key itself. The same labels as the mode type's default rules. Read by the one
+# migration of rights of the release, never by a gateway (docs/handbook/plugin-sdk-6-porting.md,
+# "Qualified rights").
+service: stripe
+qualifiers:
+  - qualifier: live
+    label: live
+    type: mode
+    field: mode
+    value: live
+  - qualifier: test
+    label: test
+    type: mode
+    field: mode
+    value: test

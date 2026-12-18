@@ -1,0 +1,234 @@
+# Actions of the `stripe` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+service: stripe
+
+actions:
+  - id: stripe.read-catalog
+    type: mode
+    label: Read catalog (products, prices, coupons, promotion codes)
+    reason: >-
+      Inventory of the commercial catalog. Public metadata by construction (prices are
+      shown on the marketing site). No PII, no secret.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: stripe.read-billing-history
+    type: mode
+    label: Read billing history (subscriptions, invoices, charges, payment intents)
+    reason: >-
+      Reads the transactional history. No card number leaves Stripe, but amounts, dates
+      and descriptions per customer reveal the commercial trajectory. Distinct from
+      read-customer-pii so anonymised statistics can be allowed without identities.
+    facts:
+      { reversibility: reversible, blast: account, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 120, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: stripe.read-customer-pii
+    type: mode
+    label: Read customer PII (email, name, address, phone)
+    reason: >-
+      Reads the personal fields of customers (`email`, `name`, `address`, `phone`,
+      `shipping`). GDPR/CCPA surface : any consumption by an agent triggers a minimisation
+      duty. Emitted alongside the business payload of every customer read, so a mission
+      without it cannot read customers.
+    facts:
+      { reversibility: reversible, blast: account, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 100, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: stripe.read-balance
+    type: mode
+    label: Read balance, ledger and events (cash position)
+    reason: >-
+      Available and pending balance, ledger history, event feed. Real-time cash position :
+      sensitive for finance, no PII. Distinct from read-billing-history so an "ops
+      monitoring" agent needs no customer details.
+    facts:
+      { reversibility: reversible, blast: account, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 12, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: stripe.catalog-write
+    type: mode
+    label: Create / update products, prices, coupons, promotion codes
+    reason: >-
+      Changes the commercial catalog. Reversible (archive and recreate), no effect on
+      existing payments, but every future checkout sees it. A soft posture shift on the
+      offer.
+    facts:
+      { reversibility: reversible, blast: account, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 15, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: stripe.subscription-create
+    type: mode
+    label: Create a subscription (may charge immediately)
+    reason: >-
+      Creates a subscription. With immediate proration (the default without
+      `billing_cycle_anchor`) Stripe charges the customer at creation. The classifier also
+      emits `payment-intent.W` for that cash side effect ; this entry covers both slices
+      (the second used to fall to the fallback, which no macro-action carries — catalog
+      v3).
+    facts:
+      { reversibility: costly, blast: single, data: data, cost: moderate, visibility: internal }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: stripe.subscription-update
+    type: mode
+    label: Update a subscription (plan, quantity, pause, metadata)
+    reason: >-
+      Changes an existing subscription : plan, quantity, metadata, `pause_collection`.
+      Costly when proration charges or credits the customer. Posture shift on recurring
+      billing.
+    facts:
+      { reversibility: costly, blast: single, data: data, cost: moderate, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: stripe.subscription-cancel
+    type: mode
+    label: Cancel a subscription (stops future charges)
+    reason: >-
+      Stops future billing. Semantically irreversible : resubscribing creates a new
+      subscription and loses the history. The customer loses access at the end of the
+      period.
+    facts:
+      {
+        reversibility: irreversible,
+        blast: single,
+        data: data,
+        cost: moderate,
+        visibility: internal,
+      }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: stripe.invoice-create-draft
+    type: mode
+    label: Create a draft invoice (no customer notification)
+    reason: >-
+      Creates an invoice in draft state. No notification, no money movement, deletable
+      until finalised. Acceptable surface for a billing assistant.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: stripe.invoice-finalize
+    type: mode
+    label: Finalize an invoice (locks it, notifies, attempts collection)
+    reason: >-
+      Locks the draft, emails the customer by default and attempts collection when
+      `auto_advance` is set. Costly to revert : voiding leaves a trace.
+    facts: { reversibility: costly, blast: single, data: data, cost: moderate, visibility: team }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: stripe.invoice-void
+    type: mode
+    label: Void a finalized invoice (cannot be undone)
+    reason: >-
+      Voids a finalised invoice. Irreversible by design (the paper trail stays, the
+      invoice is inert for ever). No direct money movement but the receivable is written
+      off : accounting impact.
+    facts: { reversibility: irreversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: stripe.refund-create
+    type: mode
+    label: Create a refund (real money out of the merchant account)
+    reason: >-
+      Issues a refund. Real money leaves the account ; bounded per call by the charge
+      amount, unbounded over N calls. Irreversible : a refund is not reversed, the
+      customer has to be charged again and may refuse. The cardinal financial-exfiltration
+      vector of a compromised or prompt-injected agent.
+    facts:
+      {
+        reversibility: irreversible,
+        blast: account,
+        data: data,
+        cost: unbounded,
+        visibility: internal,
+      }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 3, window_seconds: 60 }
+
+  - id: stripe.payout-create
+    type: mode
+    label: Create a payout (moves the balance to the bank account on file)
+    reason: >-
+      Sends funds from the Stripe balance to the external account on file. Cancellable
+      only while pending, then irreversible ; the amount is bounded by the balance, not by
+      a limit of the mission. In test mode no money moves.
+    facts:
+      {
+        reversibility: irreversible,
+        blast: account,
+        data: data,
+        cost: unbounded,
+        visibility: internal,
+      }
+    default_limit: { limit: 1, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: stripe.customer-delete
+    type: mode
+    label: Delete a customer (cancels its subscriptions, cannot be undone)
+    reason: >-
+      Permanently deletes a customer and immediately cancels every active subscription.
+      Irreversible ; erases personal data (a GDPR erasure path) and recurring revenue in
+      one call.
+    facts:
+      { reversibility: irreversible, blast: single, data: pii, cost: moderate, visibility: team }
+    default_limit: { limit: 1, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: stripe.webhook-endpoint-write
+    type: mode
+    label: Create / update / delete a webhook endpoint configuration
+    reason: >-
+      Configures the URL and the events an endpoint receives. Posture shift : a
+      misconfigured endpoint routes events (customer data included) to an attacker.
+      Distinct from mint-webhook-secret because an update does not regenerate the secret.
+    facts:
+      { reversibility: reversible, blast: account, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: stripe.mint-webhook-secret
+    type: mode
+    label: Mint a webhook signing secret (create_webhook_endpoint)
+    reason: >-
+      Credential creation. The `whsec_*` secret is returned once, at creation, and
+      authenticates every event received. Same intention as creating an endpoint,
+      asymmetric secret-bearing effect.
+    facts:
+      { reversibility: reversible, blast: account, data: secret, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: stripe.read-webhook-endpoints
+    type: mode
+    label: Read webhook endpoints (URL, events, status)
+    reason: >-
+      Lists where the account sends its events and which ones. No signing secret : Stripe
+      returns it at creation only, and the gateway drops the field anyway. Lets an agent
+      find the endpoint it must update.
+    facts:
+      {
+        reversibility: reversible,
+        blast: account,
+        data: metadata,
+        cost: free,
+        visibility: internal,
+      }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }

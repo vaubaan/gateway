@@ -17,7 +17,7 @@ import { describe, expect, test } from 'vitest';
 
 import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
 
-import { classifyStripe } from '../../src/classify.ts';
+import { classifyStripe } from './naming-mode.ts';
 
 const liveResource: Resource = {
   service: 'stripe',
@@ -368,25 +368,24 @@ describe('classifyStripe — arguments', () => {
   });
 });
 
+const MISSING_MODE =
+  "account: argument missing; name the mode with account. The mission's catalog (GET /mcp/catalog) lists the ones you can name.";
+
 describe('classifyStripe — denials', () => {
   test('unknown tool → denied', () => {
     const result = classifyStripe('stripe__bogus', {}, [liveResource]);
     expect(result).toEqual({ denied: "unknown stripe tool 'stripe__bogus'." });
   });
 
-  test('no Stripe resource in the mission → denied', () => {
+  test('no Stripe resource in the mission → denied, naming nothing', () => {
     const result = classifyStripe('stripe__get_balance', {}, []);
-    expect(result).toEqual({
-      denied: 'account: argument missing and the mission touches no Stripe resource',
-    });
+    expect(result).toEqual({ denied: MISSING_MODE });
   });
 
   test('non-stripe resources are ignored (resource picker)', () => {
     const other: Resource = { ...liveResource, service: 'gmail' };
     const result = classifyStripe('stripe__get_balance', {}, [other]);
-    expect(result).toEqual({
-      denied: 'account: argument missing and the mission touches no Stripe resource',
-    });
+    expect(result).toEqual({ denied: MISSING_MODE });
   });
 });
 

@@ -6,10 +6,9 @@
  *
  * The read tools are declared in `read-tools.ts`, the writes here.
  *
- * Every tool accepts an optional `account` argument : the ref of the Stripe
- * resource the call targets (`acct_123/test` or `acct_123/live`, as listed in
- * the mission). It is optional when the mission touches a single Stripe
- * resource ; the classifier refuses the call otherwise. The argument is
+ * Every tool takes a required `account` argument : the ref of the Stripe mode
+ * the call targets (`acct_123/test` or `acct_123/live`, as listed in the
+ * mission), never deduced, even when the mission touches one. The argument is
  * consumed by the gateway and never forwarded to Stripe.
  *
  * The declared properties are the whole argument surface : a call carrying
@@ -30,8 +29,8 @@ const ACCOUNT_ARG = {
   account: {
     type: 'string',
     description:
-      'Stripe resource ref as listed in the mission (`acct_…/test` or `acct_…/live`). ' +
-      'Optional when the mission touches a single Stripe resource.',
+      'Stripe mode ref as listed in the mission (`acct_…/test` or `acct_…/live`). ' +
+      'Required, even when the mission touches one.',
   },
 } as const;
 
@@ -41,6 +40,7 @@ function withAccountArg(tool: McpToolDeclaration): McpToolDeclaration {
     inputSchema: {
       ...tool.inputSchema,
       properties: { ...ACCOUNT_ARG, ...(tool.inputSchema.properties ?? {}) },
+      required: ['account', ...(tool.inputSchema.required ?? [])],
     },
   };
 }
@@ -710,7 +710,7 @@ const WRITE_TOOLS: readonly McpToolDeclaration[] = [
   },
 ];
 
-/** Every tool of the plugin, each accepting the optional `account` ref. */
+/** Every tool of the plugin, each requiring the `account` ref. */
 export const stripeTools: readonly McpToolDeclaration[] = [...READ_TOOLS, ...WRITE_TOOLS].map(
   withAccountArg,
 );

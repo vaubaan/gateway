@@ -205,12 +205,11 @@ describe('the Markdown twin', () => {
     expect(md).toMatch(/^ {3}- \d+ tools: .*`brevo__send_campaign`.*\.$/m);
   });
 
-  it('gives every service label of a qualified permission, each at its own row', () => {
-    // vercel is SDK 6: no service label, so no line per environment; stripe's modes have one.
-    expect(pluginPageMarkdown(byId('vercel'), thresholds)).not.toMatch(/^ {2}- On /m);
-    const md = pluginPageMarkdown(byId('stripe'), thresholds);
-    expect(md).toMatch(/^ {2}- On live: Careful: /m);
-    expect(md).toMatch(/^ {2}- On test: Careful: /m);
+  it('writes no line per service label for an SDK 6 plugin', () => {
+    // vercel and stripe are SDK 6: their environments and modes are resources, no service label
+    // qualifies a permission (no shipped plugin has one any more).
+    for (const id of ['vercel', 'stripe'])
+      expect(pluginPageMarkdown(byId(id), thresholds), id).not.toMatch(/^ {2}- On /m);
   });
 
   it('names the broker for Google Calendar, and the alternatives for Vercel', () => {

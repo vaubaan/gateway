@@ -133,30 +133,32 @@ export function keyMatchesMode(key: string, mode: StripeMode): boolean {
 
 export type ResolvedResource = { readonly resource: Resource } | { readonly denied: string };
 
+/** Where a refused call finds the modes it may name: Stripe has no tool that lists them. */
+const PICK_MODE = "The mission's catalog (GET /mcp/catalog) lists the ones you can name.";
+
 /**
- * Which Stripe resource a call targets : the explicit `account` argument
- * (a ref listed in the mission), else the mission's single Stripe resource.
- * Anything else is refused — never mapped to a broad slice.
+ * Which Stripe mode a call targets : `args.account`, a ref (`acct_…/live`) AND one of the modes
+ * given (the account's known ones for `parts`, the mission's for `execute`). Anything else is
+ * refused, never substituted, and an absent ref is never deduced, even when one mode alone is
+ * given. A refusal names no mode and counts none: those `parts` reads may lie outside the
+ * mission.
  */
 export function resolveStripeResource(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): ResolvedResource {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
-  const explicit = args.account;
-  if (explicit !== undefined) {
-    const ref = stripeAccountRef(explicit);
-    if (ref === null) return { denied: 'account: malformed ref' };
-    const found = own.find((r) => r.ref === ref);
-    return found
-      ? { resource: found }
-      : { denied: `account: '${ref}' is not a Stripe resource of this mission` };
+  if (args.account === undefined) {
+    return { denied: `account: argument missing; name the mode with account. ${PICK_MODE}` };
   }
-  if (own.length === 1) return { resource: own[0]! };
-  return {
-    denied:
-      own.length === 0
-        ? 'account: argument missing and the mission touches no Stripe resource'
-        : `account: argument missing and the mission touches ${own.length} Stripe resources — name one`,
-  };
+  const ref = stripeAccountRef(args.account);
+  if (ref === null) return { denied: 'account: malformed ref' };
+  // A mode, never the account's root resource (SDK 6); a resource with no type is one (SDK 5).
+  const found = resources.find(
+    (r) => r.service === SERVICE_ID && (r.type ?? 'mode') === 'mode' && r.ref === ref,
+  );
+  return found
+    ? { resource: found }
+    : {
+        denied: `account: '${ref}' is not a known Stripe mode; name one with account. ${PICK_MODE}`,
+      };
 }

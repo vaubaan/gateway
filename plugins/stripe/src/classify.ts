@@ -226,7 +226,18 @@ export function classifyStripe(
   if ('denied' in target) return target;
   const root = rootOf(target.resource);
   if ('denied' in root) return root;
+  return readStripeSlices(tool, args, root);
+}
 
+/**
+ * The slices of a call whose tool and arguments are declared, under `root` (the mode the call
+ * targets): the one reading `classify` (5.x) and `parts` (SDK 6) share.
+ */
+export function readStripeSlices(
+  tool: string,
+  args: Readonly<Record<string, unknown>>,
+  root: readonly SliceSegment[],
+): ClassifyOutcome {
   // The idents the tool may name ; the call is refused on the first malformed
   // one. `readIdArgs` is the reading `execute` sends from.
   const read = readIdArgs(args);

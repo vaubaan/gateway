@@ -14,8 +14,8 @@ import { describe, expect, test } from 'vitest';
 import { serializeSlice, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch, refusalText } from '@vaubaan/plugin-sdk/testing';
 
-import { classifyStripe } from '../../src/classify.ts';
-import { stripePlugin } from '../../src/index.ts';
+import { classifyStripe } from './naming-mode.ts';
+import { stripePlugin } from './naming-mode.ts';
 import { stripeAccountRef, stripeId } from '../../src/resources.ts';
 
 const HOSTILE: readonly string[] = [
@@ -263,14 +263,15 @@ describe('`account` — the resource the call runs on', () => {
 
   test('a well-formed account outside the mission is refused by both', async () => {
     expect(classify('stripe__get_balance', { account: 'acct_2/test' })).toEqual({
-      denied: "account: 'acct_2/test' is not a Stripe resource of this mission",
+      denied:
+        "account: 'acct_2/test' is not a known Stripe mode; name one with account. The mission's catalog (GET /mcp/catalog) lists the ones you can name.",
     });
     const fetch = permissiveFetch();
     expect(
       await refusalText(
         stripePlugin.execute(ctx(fetch), 'stripe__get_balance', { account: 'acct_2/test' }),
       ),
-    ).toMatch('not a Stripe resource of this mission');
+    ).toMatch('is not a known Stripe mode');
     expect(fetch.calls).toHaveLength(0);
   });
 });

@@ -30,11 +30,12 @@ import {
 
 import {
   STRIPE_API_BASE,
-  classifyStripe,
+  classifyStripe as classifyStripeOf,
+  stripeCatalog,
   modeOf,
-  stripePlugin,
   stripeResourceRef,
 } from '../../src/index.ts';
+import { classifyStripe, stripePlugin } from './naming-mode.ts';
 
 const testRes: Resource = {
   service: 'stripe',
@@ -117,8 +118,12 @@ describe('stripe plugin — structural kit', () => {
 });
 
 describe('classifyStripe — resource resolution', () => {
-  test('the single Stripe resource of the mission is the target', () => {
-    expect(slices('stripe__get_balance', {}, [testRes])).toEqual([
+  test('a call names its mode, even the only one : never deduced', () => {
+    expect(classifyStripeOf('stripe__get_balance', {}, [testRes])).toEqual({
+      denied:
+        "account: argument missing; name the mode with account. The mission's catalog (GET /mcp/catalog) lists the ones you can name.",
+    });
+    expect(slices('stripe__get_balance', { account: 'acct_1/test' }, [testRes])).toEqual([
       'stripe.account[acct_1/test].mode[test].balance.R',
     ]);
   });
@@ -133,10 +138,11 @@ describe('classifyStripe — resource resolution', () => {
   });
 
   test('refuses an ambiguous, absent, unknown or malformed account', () => {
-    expect(denied('stripe__get_balance', {}, both)).toMatch(/touches 2 Stripe resources/);
-    expect(denied('stripe__get_balance', {}, [])).toMatch(/touches no Stripe resource/);
+    // A refusal names and counts no mode.
+    expect(denied('stripe__get_balance', {}, both)).toMatch(/^account: argument missing; /);
+    expect(denied('stripe__get_balance', {}, [])).toMatch(/^account: argument missing; /);
     expect(denied('stripe__get_balance', { account: 'acct_9/live' }, both)).toMatch(
-      /not a Stripe resource of this mission/,
+      /is not a known Stripe mode/,
     );
     expect(denied('stripe__get_balance', { account: 'acct 1' }, both)).toBe(
       'account: malformed ref',
@@ -149,7 +155,7 @@ describe('classifyStripe — resource resolution', () => {
     expect(slices('stripe__get_balance', {}, [other, testRes])).toEqual([
       'stripe.account[acct_1/test].mode[test].balance.R',
     ]);
-    expect(denied('stripe__get_balance', {}, [other])).toMatch(/touches no Stripe resource/);
+    expect(denied('stripe__get_balance', {}, [other])).toMatch(/^account: argument missing; /);
   });
 
   test('the env resolver qualifies from the ref, whichever mode the mission holds', () => {
@@ -265,7 +271,7 @@ describe('executeStripe with mockFetch', () => {
   test('refuses to run without a resolvable resource or without the key of its mode', async () => {
     const fetch = mockFetch([]);
     expect(await refusalText(stripePlugin.execute(ctx(fetch), 'stripe__get_balance', {}))).toMatch(
-      /touches 2 Stripe resources/,
+      /account: argument missing/,
     );
     const testOnly: ExecuteContext = {
       ...ctx(fetch, [liveRes]),
@@ -371,9 +377,13 @@ describe('discoverStripeResources with mockFetch', () => {
       ctx(fetch, { test_key: 'sk_test_abc', live_key: 'sk_live_xyz' }),
     );
     expect(resources).toEqual([
+      { service: 'stripe', ref: 'acct_1', type: 'account', displayName: 'Acme Inc.' },
       {
         service: 'stripe',
         ref: 'acct_1/test',
+        type: 'mode',
+        parent: 'acct_1',
+        fields: { mode: 'test' },
         env: 'test',
         displayName: 'Acme Inc. (test)',
         metadata: { account_id: 'acct_1', mode: 'test' },
@@ -381,6 +391,9 @@ describe('discoverStripeResources with mockFetch', () => {
       {
         service: 'stripe',
         ref: 'acct_1/live',
+        type: 'mode',
+        parent: 'acct_1',
+        fields: { mode: 'live' },
         env: 'live',
         displayName: 'Acme (live)',
         metadata: { account_id: 'acct_1', mode: 'live' },
@@ -392,10 +405,11 @@ describe('discoverStripeResources with mockFetch', () => {
     ]);
   });
 
-  test('a test-only credential yields the test resource only ; the id is the fallback label', async () => {
+  test('a test-only credential yields the account and its test resource only ; the id is the fallback label', async () => {
     const fetch = mockFetch([{ url: `${STRIPE_API_BASE}/account`, body: account(null) }]);
     const resources = await stripePlugin.discoverResources(ctx(fetch, { test_key: 'rk_test_abc' }));
     expect(resources.map((r) => [r.ref, r.displayName])).toEqual([
+      ['acct_1', 'acct_1'],
       ['acct_1/test', 'acct_1 (test)'],
     ]);
   });
@@ -481,7 +495,10 @@ describe('credential spec', () => {
   });
 
   test('macro-actions : the live money-out and irreversible entries never run freely', () => {
-    const actions = stripePlugin.catalog.macro_actions ?? [];
+    // The 5.x record of risk-catalog.yaml: definePlugin takes its qualifiers out of an SDK 6
+    // plugin's catalog (porting guide, "Qualified rights").
+    const recorded = { ...stripePlugin, catalog: stripeCatalog.catalog };
+    const actions = recorded.catalog.macro_actions ?? [];
     expect(actions.map((a) => a.id)).toEqual(['books', 'set-up', 'bill', 'money-out', 'cancel']);
     const irreversible = [
       'stripe[live].customer-delete',
@@ -492,14 +509,14 @@ describe('credential spec', () => {
     ];
     // Left out at Careful ; asked first at Trusting and at Autonomous.
     const careful = policyFromMacroActions(
-      stripePlugin,
+      recorded,
       { 'money-out': 'careful', cancel: 'careful' },
       { envs: ['live'] },
     );
     expect(careful).toEqual([]);
     for (const trustLevel of ['trusting', 'autonomous'] as const) {
       const lines = policyFromMacroActions(
-        stripePlugin,
+        recorded,
         { 'money-out': trustLevel, cancel: trustLevel },
         { envs: ['live'] },
       );
@@ -510,11 +527,7 @@ describe('credential spec', () => {
       ).toBe(true);
     }
     // One mode given, one mode written.
-    const testMode = policyFromMacroActions(
-      stripePlugin,
-      { books: 'trusting' },
-      { envs: ['test'] },
-    );
+    const testMode = policyFromMacroActions(recorded, { books: 'trusting' }, { envs: ['test'] });
     expect(testMode.every((e) => e.risk_id.startsWith('stripe[test].'))).toBe(true);
   });
 });

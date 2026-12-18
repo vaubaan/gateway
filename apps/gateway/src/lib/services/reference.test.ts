@@ -74,11 +74,15 @@ describe('the cards of the shipped plugins', () => {
 describe('riskExplainer', () => {
   const explain = riskExplainer(registry);
 
-  it('finds the catalog row of an explicit id, qualified or not', () => {
+  it('finds the catalog row of an explicit id', () => {
     expect(explain('github.read-code')).toMatchObject({ kind: 'read', env: null });
     expect(explain('supabase.bulk-row-write')?.vector.blast).toBe('bulk');
-    const live = explain('stripe[live].catalog-write');
-    expect(live).toMatchObject({ base_id: 'stripe.catalog-write', env: 'live' });
+    // stripe is SDK 6: its modes are resources, its catalog qualifies no right.
+    expect(explain('stripe.catalog-write')).toMatchObject({
+      base_id: 'stripe.catalog-write',
+      env: null,
+    });
+    expect(explain('stripe[live].catalog-write')).toBeNull();
   });
 
   it('answers null for an id no catalog declares', () => {
@@ -109,7 +113,7 @@ describe('the rows of the shipped catalogs (decision tree, 2026-11-13)', () => {
     ['fly.scale', 3, 'unbounded-cost'],
     ['railway.deploy', 3, 'costly-to-undo'],
     ['ssh.exec-service-control', 2, undefined],
-    ['stripe[live].read-catalog', 2, undefined],
+    ['stripe.read-catalog', 2, undefined],
     ['vercel.deploy', 2, undefined],
     ['vercel.fetch-deployment-url', 2, undefined],
     ['vercel.firewall-write', 2, undefined],

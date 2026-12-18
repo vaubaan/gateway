@@ -20,7 +20,7 @@ import {
   refusalText,
 } from '@vaubaan/plugin-sdk/testing';
 
-import { stripePlugin } from '../../src/index.ts';
+import { stripePlugin } from './naming-mode.ts';
 
 const TOKEN = 'sk_test_abc123';
 

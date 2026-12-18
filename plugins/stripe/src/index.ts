@@ -12,9 +12,16 @@
  * here, once, at import (that is, at gateway boot).
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadCatalogFile,
+  loadActionsYaml,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyStripe } from './classify.ts';
+import { partsOfStripe, stripeToolActions } from './parts.ts';
+import { stripeResourceTypes } from './resource-types.ts';
 import { stripeCredential } from './credential.ts';
 import { stripeDataModel } from './data-model.ts';
 import { stripePaths } from './paths.ts';
@@ -29,12 +36,18 @@ import { stripeExamples } from './examples.ts';
 // filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
 export const stripeCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
+// SDK 6: the actions sit next to this module too (`src/actions.yaml`).
+export const stripeActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  stripeResourceTypes,
+);
+
 export const stripePlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'Stripe',
   icon: STRIPE_ICON,
   iconColor: STRIPE_ICON_COLOR,
-  version: '1.0.0',
+  version: '2.0.0',
   description:
     'Billing operations on a Stripe account : catalog, customers, subscriptions, invoices, ' +
     'refunds, payouts, webhooks — test and live modes as separate resources.',
@@ -51,6 +64,10 @@ export const stripePlugin = definePlugin({
   catalog: stripeCatalog.catalog,
   credential: stripeCredential,
   classify: classifyStripe,
+  resourceTypes: stripeResourceTypes,
+  actions: stripeActions,
+  toolActions: stripeToolActions,
+  parts: partsOfStripe,
   execute: executeStripe,
   discoverResources: discoverStripeResources,
 });
@@ -79,3 +96,5 @@ export {
   type StripeMode,
 } from './resources.ts';
 export { EXAMPLE_LIVE_MODE, EXAMPLE_TEST_MODE, stripeExamples } from './examples.ts';
+export * from './parts.ts';
+export { stripeResourceTypes } from './resource-types.ts';

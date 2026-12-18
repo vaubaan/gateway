@@ -30,8 +30,13 @@ import {
 
 import { stripeCatalog, stripePlugin } from '../../src/index.ts';
 
-/** Seen through the contract, as the host sees it (the optional hooks included). */
-const plugin: ServicePlugin = stripePlugin;
+/**
+ * Seen through the contract, as the 5.x host saw it (the optional hooks included), with the
+ * catalog of `risk-catalog.yaml`: `definePlugin` takes its qualifiers (`acceptable_in_envs`) out
+ * of an SDK 6 plugin's catalog, and they stay in the source as the record
+ * `porting/qualifiers.yaml` converts (porting guide, "Qualified rights").
+ */
+const plugin: ServicePlugin = { ...stripePlugin, catalog: stripeCatalog.catalog };
 
 const TEST = 'acct_1/test';
 const LIVE = 'acct_1/live';
@@ -121,7 +126,7 @@ function acceptedFrom(missionId: string, selected: readonly Resource[]): RiskId[
   const mission = MISSIONS[missionId];
   if (!mission) throw new Error(`no mission '${missionId}'`);
   const envs = selected.flatMap((r) => (r.env ? [r.env] : []));
-  return policyFromMacroActions(stripePlugin, mission.trustLevels, { envs })
+  return policyFromMacroActions(plugin, mission.trustLevels, { envs })
     .map((e) => e.risk_id)
     .filter((id) => !(mission.untick ?? []).some((name) => id.endsWith(`].${name}`)));
 }
@@ -316,7 +321,7 @@ describe('the mode of a call : resolved from the resource, refused when it canno
       { ...noMode, metadata: { mode: 'sandbox' } },
     ]) {
       for (const tool of ['stripe__get_balance', 'stripe__create_refund']) {
-        expect(decide(tool, SAMPLES[tool]!, everything, [resource])).toEqual({
+        expect(decide(tool, on(resource.ref, tool), everything, [resource])).toEqual({
           kind: 'classify-denied',
           reason: "account: cannot determine the test/live mode of 'acct_1'",
         });
@@ -327,12 +332,14 @@ describe('the mode of a call : resolved from the resource, refused when it canno
   test('a label that contradicts the mode of the key is refused, never trusted', () => {
     for (const env of ['test', 'prod', undefined, null]) {
       const relabelled: Resource = { ...liveRes, env };
-      expect(decide('stripe__create_refund', { charge: 'ch_x' }, everything, [relabelled])).toEqual(
-        {
-          kind: 'classify-denied',
-          reason: `account: '${LIVE}' is a live-mode resource but its service label is not 'live'`,
-        },
-      );
+      expect(
+        decide('stripe__create_refund', on(LIVE, 'stripe__create_refund'), everything, [
+          relabelled,
+        ]),
+      ).toEqual({
+        kind: 'classify-denied',
+        reason: `account: '${LIVE}' is a live-mode resource but its service label is not 'live'`,
+      });
     }
   });
 

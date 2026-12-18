@@ -268,11 +268,13 @@ describe('1 · the model', () => {
     const stripe = modelOf(byId('stripe'));
     expect(stripe.account).toMatch(/^One account is one Stripe account/);
     expect(stripe.resource).toMatch(/^Each mode is its own resource/);
-    expect(stripe.named.map((n) => n.label)).toEqual(['test', 'live']);
-    const model = words(section(html('stripe'), 'model'));
-    expect(model).toContain("The mode is the service's own label of each item");
-    expect(model).toContain('billing.mode');
-    // vercel is SDK 6: its environments are resources under each project, no service label.
+    // stripe and vercel are SDK 6: stripe's modes are resources under the account, vercel's
+    // environments resources under each project; neither reads a service label (no shipped
+    // plugin does any more).
+    expect(stripe.named).toEqual([]);
+    expect(words(section(html('stripe'), 'model'))).not.toContain(
+      "The mode is the service's own label of each item",
+    );
     const vercel = modelOf(byId('vercel'));
     expect(vercel.named).toEqual([]);
     expect(words(section(html('vercel'), 'model'))).not.toContain(
@@ -427,12 +429,10 @@ describe('3 · the map', () => {
     expect(section(html('github'), 'map')).not.toContain('name="map-env"');
     expect(toggleLabelsOf(byId('github'))).toEqual([]);
     expect(toggleLabelsOf(byId('supabase'))).toEqual([]);
-    // vercel is SDK 6: no service label, so no toggle; stripe's modes carry one.
+    // vercel and stripe are SDK 6: no service label, so no toggle.
     expect(toggleLabelsOf(byId('vercel'))).toEqual([]);
-    expect(toggleLabelsOf(byId('stripe'))).toEqual(['live', 'test']);
-    const page = section(html('stripe'), 'map');
-    expect(page).toContain('id="env-0" name="map-env" checked=""');
-    expect(words(page)).toContain('Mode live test');
+    expect(toggleLabelsOf(byId('stripe'))).toEqual([]);
+    expect(section(html('stripe'), 'map')).not.toContain('name="map-env"');
     for (const plugin of plugins) {
       expect(toggleLabelsOf(plugin).length, plugin.id).toBeLessThanOrEqual(LABEL_TOGGLE_MAX);
       const toggled = section(html(plugin.id), 'map').includes('name="map-env"');
@@ -472,11 +472,10 @@ describe('3 · the map', () => {
       expect.stringMatching(/^Trusting: /),
       expect.stringMatching(/^Autonomous: /),
     ]);
-    // vercel is SDK 6: one sum per level; stripe sums each level per mode.
+    // vercel and stripe are SDK 6: one sum per level, no service label to split it.
     expect(mapOf(byId('vercel')).sums).toHaveLength(3);
-    const stripe = mapOf(byId('stripe'));
-    expect(stripe.sums).toHaveLength(6);
-    expect(stripe.sums[0]!.text).toMatch(/^Careful on live: /);
+    expect(mapOf(byId('stripe')).sums).toHaveLength(3);
+    expect(mapOf(byId('stripe')).sums[0]!.text).toMatch(/^Careful: /);
   });
 });
 

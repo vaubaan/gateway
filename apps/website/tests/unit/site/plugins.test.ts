@@ -144,27 +144,13 @@ describe('the plugin catalog of the site', () => {
     for (const risk of ceilings) expect(risk.rateCeilingPerMinute, risk.id).toBeGreaterThan(0);
   });
 
-  it('gives a permission qualified by service labels one variant per label, with its own word and row', () => {
-    // vercel is SDK 6: its deploy is one permission, the environment a resource it lands on.
+  it('gives an SDK 6 permission no variant per label', () => {
+    // vercel and stripe are SDK 6: vercel's deploy is one permission, the environment a resource
+    // it lands on; stripe's catalog read is one permission, the mode a resource.
     expect(byId('vercel').risks.find((r) => r.id === 'vercel.deploy')?.labelVariants).toEqual([]);
-    const read = byId('stripe').risks.find((r) => r.id === 'stripe.read-catalog');
-    expect(read?.labelVariants.map((v) => v.label)).toEqual(['test', 'live']);
-    for (const variant of read?.labelVariants ?? []) {
-      expect(variant, variant.label).toMatchObject({
-        undo: 'easy',
-        row: 2,
-        rowReason: 'public',
-        acceptable: true,
-      });
-    }
-    const macro = byId('stripe').macroActions.find((a) =>
-      a.entries.some((e) => e.riskId === 'stripe.read-catalog'),
+    expect(byId('stripe').risks.find((r) => r.id === 'stripe.read-catalog')?.labelVariants).toEqual(
+      [],
     );
-    const entry = macro?.entries.find((e) => e.riskId === 'stripe.read-catalog');
-    const careful = (mode: string) =>
-      entry?.labelLevels.find((row) => row.label === mode)?.levels.careful.gate;
-    expect(careful('test')).toBe('approval');
-    expect(careful('live')).toBe('approval');
   });
 
   it('writes each macro-action entry out at the three trust levels, from the policy engine', () => {
@@ -610,14 +596,9 @@ describe('the data model of a plugin page', () => {
   });
 
   it('says where the labels that qualify a permission come from, read off the paths', async () => {
-    // vercel is SDK 6: no service label; no shipped plugin reads one on the call any more.
+    // vercel and stripe are SDK 6: no service label; no shipped plugin reads one any more.
     expect(byId('vercel').labels).toMatchObject({ source: 'none', serviceLabels: [] });
-    expect(byId('stripe').labels).toMatchObject({
-      source: 'discovery',
-      serviceLabels: ['test', 'live'],
-      serviceWord: { one: 'mode' },
-      carriers: ['billing.mode'],
-    });
+    expect(byId('stripe').labels).toMatchObject({ source: 'none', serviceLabels: [] });
     expect(byId('gmail').labels).toMatchObject({
       source: 'owner',
       serviceLabels: [],
