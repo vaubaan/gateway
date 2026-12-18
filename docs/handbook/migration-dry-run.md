@@ -4,7 +4,7 @@ tracks:
   - apps/gateway/src/server/migration-dry-run/
   - apps/gateway/src/server/store/migrate.ts
   - scripts/build-commands.mjs
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-18
 ---
 
 # Migration dry run — handbook
@@ -68,7 +68,7 @@ report.
 
 ## Traps
 
-- `before` runs before **every** pending migration, not just before its own: a report reads the
-  schema the gateway has, which is older than its migration's predecessor when a release carries
-  several.
+- A report's `before` is counted after the earlier migrations of the same release ran, not on
+  the gateway's store as it is: a number to compare with the store before the release (what
+  model-check printed) is read from the first migration's report.
 - Opening a store in WAL mode, even read-only, leaves SQLite's `-wal` and `-shm` files beside it.
