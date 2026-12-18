@@ -196,12 +196,7 @@ describe('previewDraft — name', () => {
       { name: '' },
     );
     expect(codes(p).sort()).toEqual(
-      [
-        'account-unknown',
-        'duplicate-account',
-        'name-missing',
-        'unknown-label',
-      ].sort(),
+      ['account-unknown', 'duplicate-account', 'name-missing', 'unknown-label'].sort(),
     );
     expect(p.ok).toBe(false);
   });
