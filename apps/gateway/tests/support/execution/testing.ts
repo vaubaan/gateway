@@ -30,7 +30,7 @@ import { loadInstanceConfig } from '../../../src/server/config';
 import { validEnv } from '../config/testing';
 import { serializeSecret } from '../../../src/server/accounts';
 import { conditionHolds } from '../../../src/lib/labels/sorting';
-import { fieldsOfResource } from '../../../src/server/accounts/label-placement';
+import { fieldsOfResource, unsortedLevelsOf } from '../../../src/server/accounts/label-placement';
 import { conditionOf, levelOfService, sortAccount, type LabelSpec } from '../store/labels';
 import type {
   AccountRecord,
@@ -478,6 +478,11 @@ export async function executionInstance(
     displayName: 'Depot main',
     credential: serializeSecret(depotSecret()),
   });
+  // As connecting an account does: the Unsorted label of each type the plugin grants.
+  root.store.accountSorting.ensureUnsortedLabels(
+    account.id,
+    unsortedLevelsOf(root.registry.get(DEPOT)?.plugin.paths),
+  );
   await root.store.labels.ensureServiceLabels(account.id, [
     { name: 'staging', level: 'space', word: null, readFrom: 'discovery' },
     { name: 'prod', level: 'space', word: null, readFrom: 'discovery' },

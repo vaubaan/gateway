@@ -5,6 +5,7 @@
  * mission page (`missions/mission-lookups.ts`); pure.
  */
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
+import { ROOT_LEVEL } from '@vaubaan/shared';
 
 import {
   LEVEL_FIELD,
@@ -164,4 +165,11 @@ export function singleResourceOf(
   const live = discovered.filter((r) => r.staleSince === null);
   const [only] = live;
   return live.length === 1 && only !== undefined && !isSelf(only) ? only : null;
+}
+
+/** The types a plugin's labels hold, root left out: one Unsorted label each (risk model §4.7). */
+export function unsortedLevelsOf(
+  paths: Pick<PathsDeclaration, 'grant'> | null | undefined,
+): string[] {
+  return (paths?.grant ?? []).filter((level) => level !== ROOT_LEVEL);
 }

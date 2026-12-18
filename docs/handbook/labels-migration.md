@@ -3,6 +3,7 @@ title: Labels migration — moving a gateway's store to the labels model, by han
 tracks:
   - apps/gateway/src/server/migrate-labels/
   - apps/gateway/src/server/compose/labels-at-start.ts
+  - apps/gateway/src/server/compose/unsorted-at-start.ts
   - apps/gateway/migrations/0057_labels_carry_rights.sql
   - apps/gateway/migrations/0066_drop_account_rules.sql
   - apps/gateway/migrations/0067_resource_tree_root.sql
@@ -161,7 +162,11 @@ or picks labels for a mission reads `labels` only, so Unsorted is never offered 
 resource in it stays refused `resource-not-in-mission` (the code of its own comes with the single
 request). The rows are stored with `labels.builtin = 'unsorted'` and their type in `labels.level`, written
 by migration 0073: it rebuilds `labels`, lifts the trap of migration 0067 (root stored as
-`'account'`), and stops while a label has no type or an "open" row remains.
+`'account'`), and stops while a label has no type or an "open" row remains. 0073 makes one per type
+the store knows; every start then makes the missing ones for each type the account's plugin grants
+(`unsorted-at-start.ts`: a type no label or resource held yet, a type a new plugin version adds),
+and connecting an account does it for the new one (`connect.ts`). An account whose plugin no start has
+loaded keeps what 0073 made.
 
 A rule may send what it matches to Unsorted, keeping it out of the later rules (risk model §4.7).
 Since migration 0074 such a rule is stored pointing at the Unsorted row of its type

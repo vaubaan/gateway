@@ -177,6 +177,11 @@ export interface AccountSortingRepo extends AccountSortingReads {
   /** Creates the account's built-in labels when they are missing; idempotent. */
   ensureBuiltinLabels(accountId: string): void;
   /**
+   * Creates the Unsorted label of each type given that the account lacks (risk model §4.7: each
+   * resource type of an account has one); idempotent. Returns how many it created.
+   */
+  ensureUnsortedLabels(accountId: string, levels: readonly string[]): number;
+  /**
    * Replaces the account's user labels, rules and rights. A label given with its id keeps it,
    * renamed or not, and one given by a name it already has keeps its id too, so the missions
    * picking it keep it (risk model §4.7, "A label edited in place"); an id that is not one of
@@ -419,6 +424,25 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
     ...reads,
     ensureBuiltinLabels(accountId) {
       withImmediateTransaction(db, () => ensureBuiltins(accountId));
+    },
+    ensureUnsortedLabels(accountId, levels) {
+      return withImmediateTransaction(db, () => {
+        const present = new Set(unsortedOfAccount.all(accountId).map((row) => row.level));
+        let made = 0;
+        for (const level of new Set(levels)) {
+          if (level === ROOT_LEVEL || present.has(level)) continue;
+          insertLabel.run(
+            ctx.newId(),
+            accountId,
+            `*unsorted:${level}`,
+            'unsorted',
+            level,
+            nowIso(ctx),
+          );
+          made += 1;
+        }
+        return made;
+      });
     },
     replaceSorting(accountId, input) {
       return withImmediateTransaction(db, () => {

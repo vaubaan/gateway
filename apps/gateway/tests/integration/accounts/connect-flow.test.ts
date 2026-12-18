@@ -449,6 +449,10 @@ describe('accounts: registered client, connect, resources, revoke', () => {
     expect(await root.store.accounts.listResources(keyId)).toMatchObject([
       { ref: 'acct:live', serviceLabel: 'live', labels: ['live'] },
     ]);
+    // Connected, it has the Unsorted label of the one type its plugin grants.
+    expect(root.store.accountSorting.sortingOf(keyId).unsorted.map((u) => u.level)).toEqual([
+      'space',
+    ]);
 
     const sshRes = await handlers.connect(
       post('/accounts/connect/sshco', alice, {

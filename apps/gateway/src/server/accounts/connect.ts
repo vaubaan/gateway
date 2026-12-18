@@ -33,6 +33,7 @@ import { HostAccountTakenError } from '../store/errors';
 import { toIso } from '../store/clock';
 import type { AccountRecord } from '../store/types';
 import { auditAccountAct } from './account-audit';
+import { unsortedLevelsOf } from './label-placement';
 import type {
   AccountServiceDeps,
   Actor,
@@ -618,6 +619,11 @@ export class AccountConnect {
         credentialExpiresAt: expiresAt,
         metadata,
       });
+      // Its Unsorted label of each type the plugin grants (risk model §4.7).
+      this.deps.store.accountSorting.ensureUnsortedLabels(
+        created.id,
+        unsortedLevelsOf(plugin.paths),
+      );
       await auditAccountAct(
         this.deps,
         actor.user.id,

@@ -36,6 +36,7 @@ import { createPluginHandlers, type PluginHandlers } from '../plugins/handlers';
 import type { PluginInstallService } from '../plugins/install-service';
 import { CATALOG_INDEX_URL, KNOWN_CATALOG_VERSIONS } from '../plugins/catalog';
 import { resourceTreeAtStart } from '../resource-tree/at-start';
+import { unsortedAtStart } from './unsorted-at-start';
 import {
   createUpdatesHandlers,
   createUpdatesModule,
@@ -270,6 +271,8 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
       logger,
       storePath: config.store.path,
     });
+    // Each account's Unsorted label of every type its plugin grants (risk model §4.7).
+    await unsortedAtStart({ store, registry, logger });
     const modules = await wireModules(
       {
         config,
