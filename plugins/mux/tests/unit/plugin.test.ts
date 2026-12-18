@@ -358,6 +358,7 @@ describe('executeMux with mockFetch', () => {
       {
         service: SERVICE_ID,
         ref: 'env-prod-1',
+        type: 'environment',
         displayName: 'Production',
         metadata: { environmentType: 'production' },
       },

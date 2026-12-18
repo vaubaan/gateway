@@ -46,7 +46,11 @@ export const muxExamples: ToolSamples = samplesOn([EXAMPLE_PRODUCTION], {
   [TOOL.getDirectUpload]: [{ args: { upload_id: 'Up01abc' } }],
   [TOOL.listLiveStreams]: [{ args: { status: 'active' } }],
   [TOOL.getLiveStream]: [{ args: { live_stream_id: STREAM } }],
-  [TOOL.createLiveStream]: [{ args: { playback_policy: 'signed' } }, { args: {} }],
+  [TOOL.createLiveStream]: [
+    { args: { playback_policy: 'signed' } },
+    { args: { playback_policy: 'public' } },
+    { args: {} },
+  ],
   [TOOL.enableLiveStream]: [{ args: { live_stream_id: STREAM } }],
   [TOOL.disableLiveStream]: [
     {

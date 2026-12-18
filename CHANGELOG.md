@@ -24,6 +24,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   on an account with two; on such an account the sorting page offers one Unsorted per type. It
   stops, dropping nothing, on a rule in no label on an account with no resource and no label
   (`model-check.mjs` on v2.0.0-alpha.52 counts them). `migration-dry-run.mjs` reports 0073 and 0074.
+- **Mux plugin 2.0.0: the SDK 6 declaration.** The environment is the root and only resource
+  type; seven actions with the 5.x ids, a delete still carrying the write it ends; demo data and
+  eight use cases size the default limits (handbook mux). The fallback
+  `mux.uncategorized-write` drops (`porting/action-ids.yaml`).
 
 ## [2.0.0-alpha.52] - 2026-12-18
 
