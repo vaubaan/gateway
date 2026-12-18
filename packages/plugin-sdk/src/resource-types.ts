@@ -51,12 +51,23 @@ export interface RuleField {
   readonly values?: readonly string[];
 }
 
-/** One condition of a default rule: a field, one glob on it, `not` to negate it. */
+/**
+ * One condition of a default rule: a field, one glob on it or the account's own value of it,
+ * `not` to negate it.
+ */
 export interface RuleCondition {
   /** `name`, the parent type's id, or one of the type's `fields`. */
   readonly field: string;
-  /** `*` stands for any run of characters. */
-  readonly glob: string;
+  /** `*` stands for any run of characters. Exactly one of `glob` and `from`. */
+  readonly glob?: string;
+  /**
+   * The value is the account's own, read when the rule is written (at connection and by the
+   * migration): `metadata` names a key of the metadata discovery gave the resource's parent
+   * (`account_email` on a mailbox), matched exactly. When the account has no such value the
+   * rule is not written: what it would have caught stays Unsorted, with no rights (P783: the
+   * mailbox's own address, a rule `name is <account_email>` to `self`, never a built-in).
+   */
+  readonly from?: { readonly metadata: string };
   readonly not?: boolean;
 }
 
@@ -215,15 +226,21 @@ function defaultRuleIssues(
   rule.when.forEach((condition, i) => {
     const where = `${at}.when[${i}]`;
     if (!isRecord(condition)) {
-      issues.push(`${where}: a condition is { field, glob, not? }`);
+      issues.push(`${where}: a condition is { field, glob | from, not? }`);
       return;
     }
     const name = condition.field;
     if (typeof name !== 'string' || !fields.has(name)) {
       issues.push(`${where}.field: '${String(name)}' is not a rule field of this type`);
     }
-    if (typeof condition.glob !== 'string' || condition.glob === '') {
-      issues.push(`${where}.glob: required`);
+    if (condition.from !== undefined) {
+      if (condition.glob !== undefined) issues.push(`${where}: glob or from, not both`);
+      const from = condition.from;
+      if (!isRecord(from) || typeof from.metadata !== 'string' || from.metadata === '') {
+        issues.push(`${where}.from: { metadata: <a key of the parent's metadata> }`);
+      }
+    } else if (typeof condition.glob !== 'string' || condition.glob === '') {
+      issues.push(`${where}.glob: required (or from)`);
     } else if (typeof name === 'string') {
       const field = fields.get(name);
       const values = field?.values;

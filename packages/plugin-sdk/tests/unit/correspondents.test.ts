@@ -96,14 +96,14 @@ describe('correspondents', () => {
 
 const ZONES = `service: mail
 labels:
-  - label: Internal
+  - label: internal
     type: correspondent
     source: metadata
     key: internal_domains
     action: mail.send-to
     field: domain
     former_ids: [mail.send-to-zone-internal]
-  - label: Allowlist
+  - label: allowlist
     type: correspondent
     source: setting
     key: allowlist
@@ -141,15 +141,15 @@ describe('the zone conversion', () => {
   it('reads labels, their lists, their action and their former ids', () => {
     const zones = parseZoneLabels(ZONES);
     expect(zones.labels.map((z) => [z.label, z.source, z.key, z.action, z.field])).toEqual([
-      ['Internal', 'metadata', 'internal_domains', 'mail.send-to', 'domain'],
-      ['Allowlist', 'setting', 'allowlist', 'mail.send-to', 'name'],
+      ['internal', 'metadata', 'internal_domains', 'mail.send-to', 'domain'],
+      ['allowlist', 'setting', 'allowlist', 'mail.send-to', 'name'],
     ]);
     expect(zoneLabelsIssues(zones, DECLARATION)).toEqual([]);
   });
 
   it('lets two lists fill one label: their rules add up', () => {
     const twice = parseZoneLabels(
-      `${ZONES}  - label: Allowlist
+      `${ZONES}  - label: allowlist
     type: correspondent
     source: metadata
     key: allowlist_domains
@@ -158,8 +158,18 @@ describe('the zone conversion', () => {
     former_ids: [mail.send-to-zone-allowlist]
 `,
     );
-    expect(twice.labels.filter((z) => z.label === 'Allowlist')).toHaveLength(2);
+    expect(twice.labels.filter((z) => z.label === 'allowlist')).toHaveLength(2);
     expect(zoneLabelsIssues(twice, DECLARATION)).toEqual([]);
+  });
+
+  it('names its labels in the grammar of a user label', () => {
+    const issues = zoneLabelsIssues(
+      parseZoneLabels(ZONES.replace('label: internal', 'label: Internal')),
+      DECLARATION,
+    );
+    expect(issues).toEqual([
+      "label 'Internal': a label's name (lowercase, at most 40 characters): 'internal'",
+    ]);
   });
 
   it('refuses a shape it cannot read', () => {
@@ -186,11 +196,11 @@ describe('the zone conversion', () => {
       },
     });
     expect(issues).toEqual([
-      "label 'Internal': 'country' is no rule field of 'correspondent'",
-      "label 'Internal': 'mail.send-to-zone-internal' → 'mail.send-to' in the porting table, an action of 'correspondent': on the label that held it, only tombe or an action of 'mailbox'",
-      "label 'Allowlist': 'mail.send-from' is an action of 'mailbox', not 'correspondent'",
-      "label 'Allowlist': 'mail.unknown' was no risk of the SDK 5 catalog",
-      "label 'Allowlist': 'mail.unknown' is not in the porting table: give what it becomes on the label that held it",
+      "label 'internal': 'country' is no rule field of 'correspondent'",
+      "label 'internal': 'mail.send-to-zone-internal' → 'mail.send-to' in the porting table, an action of 'correspondent': on the label that held it, only tombe or an action of 'mailbox'",
+      "label 'allowlist': 'mail.send-from' is an action of 'mailbox', not 'correspondent'",
+      "label 'allowlist': 'mail.unknown' was no risk of the SDK 5 catalog",
+      "label 'allowlist': 'mail.unknown' is not in the porting table: give what it becomes on the label that held it",
     ]);
     const listed = zoneLabelsIssues(parseZoneLabels(ZONES), {
       ...DECLARATION,
@@ -199,7 +209,7 @@ describe('the zone conversion', () => {
         { id: 'correspondent', parent: 'mailbox', fields: [{ name: 'domain' }] },
       ],
     });
-    expect(listed).toContain("label 'Internal': 'correspondent' is not named by calls");
+    expect(listed).toContain("label 'internal': 'correspondent' is not named by calls");
     const perParent = zoneLabelsIssues(parseZoneLabels(ZONES), {
       ...DECLARATION,
       resourceTypes: [
@@ -209,7 +219,7 @@ describe('the zone conversion', () => {
       ],
     });
     expect(perParent).toContain(
-      "label 'Internal': the lists are on each 'mailbox', so 'correspondent' must be qualified under it (refUnderParent)",
+      "label 'internal': the lists are on each 'mailbox', so 'correspondent' must be qualified under it (refUnderParent)",
     );
   });
 });

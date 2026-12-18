@@ -6,7 +6,11 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { assertPartsCoverage, assertUseCases } from '@vaubaan/plugin-sdk/testing';
+import {
+  assertFieldsDescribeResources,
+  assertPartsCoverage,
+  assertUseCases,
+} from '@vaubaan/plugin-sdk/testing';
 
 import templateDemo from '../../src/demo.ts';
 import templatePlugin, {
@@ -20,6 +24,10 @@ import templatePlugin, {
 describe('the template in SDK 6', () => {
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(templatePlugin)).not.toThrow();
+  });
+
+  it('gives each resource one value of each of its fields: no field should be a type', () => {
+    assertFieldsDescribeResources(templatePlugin, templateDemo);
   });
 
   it('replays its use cases on its demo data, each default limit the busy day with its row headroom', () => {

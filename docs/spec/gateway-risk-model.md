@@ -447,8 +447,11 @@ never listed.
 
 - **Users sort correspondents by rules** on the address and its domain (`*@myorg.com`), or by hand
   (`ceo@partner.example`); each correspondent lands in exactly one label, and one no rule matches is
-  Unsorted. Two correspondents are built in: the mailbox itself (`self`, a draft or a mail to
-  oneself) and automated senders (`no-reply@…`).
+  Unsorted. No correspondent is built in: the mailbox's own address is caught by a rule written
+  when the account is connected (`name is <the account's address>` → `self`, with no rights,
+  like any default label); when the address is unknown the rule is not written and the mailbox
+  itself stays Unsorted. Automated senders are correspondents like any other: their address is
+  spoofable, so no label is given them by their look.
 - **Reading a thread from, drafting to and sending to** are actions on the correspondent; a search
   whose sender the call cannot pin to one correspondent has a part on every label of that type.
 - **Several recipients**: one part per recipient; each must pass.

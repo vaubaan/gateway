@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assertPartsCoverage,
   assertPortingTable,
+  assertFieldsDescribeResources,
   assertUseCases,
 } from '@vaubaan/plugin-sdk/testing';
 
@@ -23,6 +24,10 @@ describe('ssh in SDK 6', () => {
 
   it('covers its tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(sshPlugin)).not.toThrow();
+  });
+
+  it('gives each resource one value of each of its fields: no field should be a type', () => {
+    assertFieldsDescribeResources(sshPlugin, sshDemo);
   });
 
   it('replays its use cases on its demo data, each default limit the busy day with its row headroom', () => {
