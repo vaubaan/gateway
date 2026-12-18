@@ -5,7 +5,7 @@ tracks:
   - .github/workflows/desktop.yml
   - apps/website/src/site/desktop-update.ts
   - apps/website/src/site/desktop-download.ts
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-18
 ---
 
 # Desktop app — handbook
@@ -54,6 +54,7 @@ Intent: [run Vaubaan on my computer](../intents/run-vaubaan-on-my-computer.md).
 - **The app bundler drops symbolic links**: Next's standalone output links `apps/gateway/.next/node_modules/<package>-<hash>` to each external package (better-sqlite3, argon2, ssh2). `assemble.mjs` (`replaceLinks`) turns each into a package re-exporting the real one; without it the gateway stops at boot with `Cannot find module 'better-sqlite3-<hash>'`.
 - **Notarization refuses any unsigned Mach-O**: the job signs every Mach-O file of the resources (found with `file`, not by extension: a `.dylib` beside an addon counts) and the Node binary (with `entitlements.plist`: JIT) before the bundler signs the app.
 - **The bundler notarizes the app, not the `.dmg`**: an image downloaded from a release is checked when it is opened, so the job notarizes and staples the `.dmg` as well (`notarytool`, then `stapler`). Check one with `spctl -a -vv -t open --context context:primary-signature <file>.dmg` (`source=Notarized Developer ID`).
+- **The `.dmg` of the Intel runner may stay mounted** (`macos-15-intel`, since alpha.51): `bundle_dmg.sh` ends with `hdiutil: detach: timeout for DiskArbitration expired` after the app is built and notarized. The build step turns Spotlight off and retries the bundler once after a forced detach of the images it left (`desktop.yml`, Build the app); a second failure fails the job.
 - **sharp is left out** (`NEVER_LOADED` in `assemble.mjs`): Next traces its image optimizer and libvips although the gateway turns it off (`images.unoptimized`); in the app it was only unsigned native code.
 - **The app looks for updates only when built with the updater's public key**: `tauri.conf.json` keeps `pubkey` empty, the workflow fills it from the variable `DESKTOP_UPDATER_PUBKEY`. A local build or a run without the key never checks.
 - **A mismatched key only warns at build time** (`tauri build` signs anyway): every installed app then refuses the update. The private key and the variable must come from the same `signer generate`.

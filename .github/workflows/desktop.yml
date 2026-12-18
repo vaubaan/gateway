@@ -103,7 +103,8 @@ jobs:
           - runner: macos-15-intel
             target: x86_64-apple-darwin
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    # One retry of the disk image (below) can add about ten minutes on the Intel runner.
+    timeout-minutes: 60
     permissions:
       contents: read
     outputs:
@@ -245,7 +246,26 @@ jobs:
             config="$(jq --arg pubkey "$PUBKEY" \
               '.bundle.createUpdaterArtifacts = true | .plugins.updater.pubkey = $pubkey' <<<"$config")"
           fi
-          npx --yes "$TAURI_CLI" build --target ${{ matrix.target }} --bundles app,dmg --config "$config"
+          # On macos-15-intel the bundler's bundle_dmg.sh fails at the end with "hdiutil: detach:
+          # timeout for DiskArbitration expired" (every release since alpha.51): the interstitial
+          # image stays mounted. Spotlight is turned off first (its indexer is what usually holds a
+          # fresh volume), then one retry after a forced detach of what it left: cargo's build is
+          # reused, the app is signed and notarized again.
+          sudo mdutil -a -i off > /dev/null 2>&1 || true
+          leftovers() {
+            hdiutil info | awk -v dir="$PWD/target/${{ matrix.target }}/release/bundle/dmg" '
+              /^image-path/ { mine = index($0, dir) > 0 }
+              /^\/dev\/disk[0-9]+[ \t]/ && mine { print $1 }'
+          }
+          for attempt in 1 2; do
+            if npx --yes "$TAURI_CLI" build --target ${{ matrix.target }} --bundles app,dmg --config "$config"; then
+              break
+            fi
+            if [ "$attempt" = 2 ]; then exit 1; fi
+            echo "::warning title=Disk image retried::the bundler failed once; detaching what it left mounted"
+            for disk in $(leftovers); do hdiutil detach -force "$disk" || true; done
+            rm -f target/${{ matrix.target }}/release/bundle/dmg/rw.*.dmg
+          done
           mkdir -p "$RUNNER_TEMP/dist"
           cp target/${{ matrix.target }}/release/bundle/dmg/*.dmg "$RUNNER_TEMP/dist/$DMG"
           if [ "$UPDATABLE" = "true" ]; then
