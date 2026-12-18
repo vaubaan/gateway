@@ -8,6 +8,7 @@ import { ACCOUNT_ROOT_REF, ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
 import {
   assertPartsCoverage,
   assertPortingTable,
+  assertFieldsDescribeResources,
   assertUseCases,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
@@ -32,6 +33,10 @@ describe('vaubaan in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(vaubaanPlugin)).not.toThrow();
+  });
+
+  it('gives each resource one value of each of its fields: no field should be a type', () => {
+    assertFieldsDescribeResources(vaubaanPlugin, vaubaanDemo);
   });
 
   it('replays its use cases on its demo data, each default limit the busy day with its row headroom', () => {

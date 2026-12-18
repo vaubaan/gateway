@@ -19,6 +19,7 @@ tracks:
   - packages/plugin-sdk/src/correspondents.ts
   - packages/plugin-sdk/src/zone-labels.ts
   - packages/plugin-sdk/src/testing/zone-labels.ts
+  - packages/plugin-sdk/src/testing/field-or-type.ts
 last_reviewed: 2026-12-18
 ---
 
@@ -64,8 +65,10 @@ host action), `plugins/ssh` (a root with no action, every part on the host), `pl
    Then set each reached action's `default_limit` to its `suggestedLimit` (see _Default limits_).
 6. **The test** — `tests/unit/sdk6.test.ts`: coverage, each reached action's default limit equal
    to its `suggestedLimit`, the
-   porting table (`assertPortingTable`, see _Rights of merged ids_), and the
-   few splits a reviewer will ask about (see `plugins/github/tests/unit/sdk6.test.ts`).
+   porting table (`assertPortingTable`, see _Rights of merged ids_), one value per resource of
+   each field (`assertFieldsDescribeResources`: a field the calls give one resource two values
+   of, like a Vercel project's `environment`, names a child and should be a type, spec §2.3),
+   and the few splits a reviewer will ask about (see `plugins/github/tests/unit/sdk6.test.ts`).
 7. **Discovery** — list the root first, then give each resource its `type`, `parent` and the
    `fields` the rules read (see _The root_).
 8. **The version** — the plugin's major goes up (`package.json` and `definePlugin`'s `version`),
@@ -112,12 +115,23 @@ names the parent. `correspondentParts(type, action, values)` gives one part per 
 its domain, and declines a call with a value that is no address. A call that cannot name its
 people has a part of its own action on the parent instead (`read-any-sender` on the mailbox).
 The host counts a call once per label and action, never once per address (spec §10), and sets
-no cap on parts per call: a batch send also has a part of a bulk action on the parent (§2.1).
+no cap on parts per call (P786): a batch send also has a part of a bulk action on the parent
+(§2.1).
 
-A 5.x zone list (internal domains, allowlist) becomes a label of that type: the plugin writes
+No correspondent is built in (P783, spec §7.5). The account's own address is caught by a
+default rule whose value is the account's: `{ label: 'self', operator: 'and', when: [{ field:
+'name', from: { metadata: 'account_email' } }] }` on the correspondent or attendee type, with
+discovery putting `account_email` in the parent's metadata. Without that value the rule is not
+written and the mailbox itself stays Unsorted. Parts name oneself by the address, like anyone;
+no resource is called `self`. `automated` is gone: its 5.x risks `tombe`.
+
+A 5.x zone list (internal domains, allowlist, the account's own address) becomes a label of
+that type (`internal`, `allowlist`, `self`: label names follow a user label's grammar,
+lowercase): the plugin writes
 `porting/zone-labels.yaml` beside its porting table (format in
 `packages/plugin-sdk/src/zone-labels.ts`: per label, the type, where the list is (`metadata`
-of the parent resource or an account `setting`), its key, the rule field each entry fills, and
+of the parent resource or an account `setting`), its key (a string is a list of one entry:
+`account_email` gives `self` its one rule `name is <address>`, from the `*-zone-self` ids), the rule field each entry fills, and
 the action of the type the rights go to, the 5.x zone risks whose rights it takes). One entry
 per list and per action; entries naming the same label add up. The former ids go to that
 action directly; the porting table says what becomes of the old right on the label that held
@@ -176,6 +190,10 @@ assembles every plugin's table:
 - each `porting/zone-labels.yaml` label is created on every account with one rule per entry
   of its list (a string is a list of one entry; two entries naming one label add up) and the
   rights of its former zone risks, the strictest when several meet;
+- an entry on a public webmail domain (`gmail.com`, `outlook.com`…: the list of migration
+  `0051_gmail_correspondent_labels`) never becomes a whole-domain rule (`domain` is
+  `gmail.com`): the dry-run report names the account for sorting by hand (operator decision
+  P787); an address on such a domain stays an address rule;
 - a mission gets such a label only when that opens nothing the 5.x refused it (a mission that
   held the internal zone on one mailbox and the allowlist on another); otherwise the label is
   left out and the dry-run report names the mission, for a person to complete;

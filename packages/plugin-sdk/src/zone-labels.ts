@@ -7,7 +7,7 @@
  *
  *   service: outlook
  *   labels:
- *     - label: Internal              # the label the migration writes on each account
+ *     - label: internal              # the label the migration writes on each account
  *       type: correspondent          # a type whose resources the calls name
  *       source: metadata             # where the list is: `metadata` of the type's parent
  *       key: internal_domains        #   resource (discovery's), or `setting` of the account
@@ -39,6 +39,7 @@ import { CORE_SCHEMA, load } from 'js-yaml';
 
 import type { ActionDeclaration } from './actions.ts';
 import { TOMBE, type PortingTable } from './port-actions.ts';
+import { DEFAULT_LABEL_NAME_RE } from './resource-types.ts';
 
 export const ZONE_LABELS_PATH = 'porting/zone-labels.yaml';
 
@@ -122,6 +123,11 @@ export function zoneLabelsIssues(
   }
   for (const zone of zones.labels) {
     const at = `label '${zone.label}'`;
+    if (!DEFAULT_LABEL_NAME_RE.test(zone.label)) {
+      issues.push(
+        `${at}: a label's name (lowercase, at most 40 characters): '${zone.label.toLowerCase()}'`,
+      );
+    }
     const type = declaration.resourceTypes.find((t) => t.id === zone.type);
     if (type === undefined) {
       issues.push(`${at}: no resource type '${zone.type}'`);
