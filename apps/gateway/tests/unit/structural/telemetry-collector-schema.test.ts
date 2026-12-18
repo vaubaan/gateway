@@ -23,6 +23,7 @@ import {
   COUNT_BUCKETS,
   DECISION_GATES,
   DECISION_OUTCOMES,
+  RETIRED_DECISIONS,
   DECISION_REPORT_KEYS,
   DEPLOYMENT_KINDS,
   DURATION_BUCKETS,
@@ -145,7 +146,11 @@ describe('structural: the collector schema matches the reports', () => {
   });
 
   it('constrains decisions and profiles to the vocabularies of usage.ts', () => {
-    expect(statements).toContain(`decision in (${quotedList(DECISION_OUTCOMES)})`);
+    // What gateways send, plus what older ones sent and the collector still accepts.
+    const decisions = /decision in \(([^)]*)\)/.exec(statements)?.[1] ?? '';
+    expect(decisions.split(', ').map((d) => d.replace(/'/g, '')).sort()).toEqual(
+      [...DECISION_OUTCOMES, ...RETIRED_DECISIONS].sort(),
+    );
     expect(statements).toContain(`gate in (${quotedList(DECISION_GATES)})`);
     expect(statements).toContain('cardinality(risks) <= 32');
     expect(statements).toContain(`deployment in (${quotedList(DEPLOYMENT_KINDS)})`);

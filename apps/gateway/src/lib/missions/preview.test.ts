@@ -174,7 +174,7 @@ describe('previewDraft — notices (never blocking)', () => {
   });
 });
 
-describe('previewDraft — name, expiry', () => {
+describe('previewDraft — name', () => {
   it('needs a name and at least one account', () => {
     expect(codes(preview([STAGING], undefined, { name: '   ' }))).toEqual(['name-missing']);
     expect(codes(preview([STAGING], undefined, { name: 'x'.repeat(121) }))).toEqual([
@@ -183,13 +183,6 @@ describe('previewDraft — name, expiry', () => {
     expect(preview([STAGING], undefined, { name: 'x'.repeat(120) }).ok).toBe(true);
     expect(codes(preview([]))).toEqual(['no-account']);
     expect(preview([STAGING], undefined, { name: '  Trim me  ' }).name).toBe('Trim me');
-  });
-
-  it('accepts no expiry and a future one, refuses a past or malformed one', () => {
-    expect(preview([STAGING], undefined, {}).ok).toBe(true);
-    expect(preview([STAGING], undefined, {}).ok).toBe(true);
-    expect(codes(preview([STAGING], undefined, {}))).toEqual(['invalid-expiry']);
-    expect(codes(preview([STAGING], undefined, {}))).toEqual(['invalid-expiry']);
   });
 
   it('reports every problem of a draft in one pass', () => {
@@ -206,7 +199,6 @@ describe('previewDraft — name, expiry', () => {
       [
         'account-unknown',
         'duplicate-account',
-        'invalid-expiry',
         'name-missing',
         'unknown-label',
       ].sort(),

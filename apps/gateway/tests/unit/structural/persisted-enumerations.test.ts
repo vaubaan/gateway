@@ -93,7 +93,7 @@ describe('the schema persists authorities as explicit rows', () => {
     ).toEqual([]);
   });
 
-  it('`missions.status` cannot hold `orphaned` nor `expired`, former states', () => {
+  it('`missions.status` cannot hold `orphaned`, a former state', () => {
     const table = store.db
       .prepare<[], { sql: string }>(
         "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'missions'",

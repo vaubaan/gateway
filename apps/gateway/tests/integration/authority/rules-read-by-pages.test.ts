@@ -53,9 +53,6 @@ describe('the predicates, on every status', () => {
     );
     expect(blocked).toEqual({
       active: null,
-      // An expired mission serves again once a user who reaches it extends the expiry (a
-      // claim's `extend-expiry`): its gates stay theirs to set meanwhile.
-      expired: null,
       revoked: 'revoked',
     });
   });

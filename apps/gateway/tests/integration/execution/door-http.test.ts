@@ -363,7 +363,7 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
       const refused = await get({ authorization: `Bearer ${mission.token}` });
       expect(refused.status).toBe(403);
       expect(await refused.json()).toMatchObject({
-        error: { data: { code: 'mission-revoked', status: 'revoked' } },
+        error: { data: { code: 'mission-revoked' } },
       });
     });
   });
@@ -427,7 +427,7 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
 
       await instance.root.missions.service.revoke(instance.ada, mission.mission.id);
       const after = await instance.rpc(mission.token, LIST);
-      expect(after.body.error?.data).toMatchObject({ code: 'mission-revoked', status: 'revoked' });
+      expect(after.body.error?.data).toMatchObject({ code: 'mission-revoked' });
     });
 
     it('answers 401 to every wrong secret on a real prefix, never 429, and the agent is never held', async () => {

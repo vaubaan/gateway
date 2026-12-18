@@ -55,7 +55,6 @@ export interface BudgetFixture extends TestStore {
   createMission(input: {
     periodSeconds: number | null;
     policy?: readonly MissionPolicyEntryRecord[];
-    expiresAt?: string | null;
   }): Promise<BudgetMission>;
   /**
    * An owner replaces the rights of a mission's label (the label `mission` picks), as the
@@ -122,7 +121,6 @@ export async function openBudgetFixture(
   async function createMission(input: {
     periodSeconds: number | null;
     policy?: readonly MissionPolicyEntryRecord[];
-    expiresAt?: string | null;
   }): Promise<BudgetMission> {
     const name = `mission-${Object.keys(labels).length + 1}`;
     const periodSeconds = input.periodSeconds ?? NO_RESET_SECONDS;

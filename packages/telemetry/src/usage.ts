@@ -49,7 +49,17 @@ export const DECISION_REPORT_KEYS = [
  */
 export const WIRE_REFUSAL_NAMES = {
   'account-unavailable': 'connection-unavailable',
+  /** Renamed by lot 6 (a mission has no end, only revoked; decision D3). */
+  'mission-revoked': 'mission-inactive',
 } as const satisfies Partial<Record<RefusalCode, string>>;
+
+/**
+ * Decisions the collector's external schema still accepts that no gateway sends any more:
+ * `connection-revoked` left the refusal codes with lot 6 (a call through a revoked account is
+ * `resource-not-in-mission`, spec §4.1). The schema is not narrowed: reports of older gateways
+ * keep landing.
+ */
+export const RETIRED_DECISIONS = ['connection-revoked'] as const;
 type WireName<C extends RefusalCode> = C extends keyof typeof WIRE_REFUSAL_NAMES
   ? (typeof WIRE_REFUSAL_NAMES)[C]
   : C;

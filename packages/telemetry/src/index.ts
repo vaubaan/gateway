@@ -46,6 +46,7 @@ export {
   PROFILE_PLUGIN_KEYS,
   RUNTIME_PATTERN,
   SIGN_IN_KINDS,
+  RETIRED_DECISIONS,
   WIRE_REFUSAL_NAMES,
   wireDecisionOf,
   type Arch,

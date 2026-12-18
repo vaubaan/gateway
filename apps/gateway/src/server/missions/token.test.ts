@@ -68,7 +68,6 @@ describe('parseMissionDraft', () => {
   const valid = {
     name: 'm',
     accounts: [{ service: 'github', labels: ['dev', '*root'] }],
-    expires_at: null,
   };
 
   it('accepts a well-formed draft: accounts and the labels picked on each', () => {
@@ -111,7 +110,12 @@ describe('parseMissionDraft', () => {
     expect(problems.some((p) => p.startsWith('name'))).toBe(true);
     expect(problems.some((p) => p.startsWith('accounts.0.labels.0'))).toBe(true);
     expect(problems.some((p) => p.startsWith('accounts.0.labels.1'))).toBe(true);
-    expect(problems.some((p) => p.startsWith('expires_at'))).toBe(true);
+  });
+
+  it('refuses an end: a mission lasts until it is revoked', () => {
+    const parsed = parseMissionDraft({ ...valid, expires_at: '2099-01-01T00:00:00.000Z' });
+    expect(parsed.ok).toBe(false);
+    expect(!parsed.ok && parsed.problems.join(' ')).toContain('expires_at');
   });
 
   it('refuses anything that is not an object', () => {

@@ -120,7 +120,7 @@ describe('account users and orphan states in the store', () => {
     });
   });
 
-  describe('missions: `orphaned` is never stored (migration 0007, then the CHECK of 0075)', () => {
+  describe('missions: `orphaned` is never stored (migration 0007)', () => {
     const mission = async () => {
       const c = await connect(ada);
       return store.missions.create({

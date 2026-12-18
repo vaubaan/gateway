@@ -370,7 +370,7 @@ describe('a mission token that stopped working', () => {
     expect(expired.message).toMatch(
       /^this mission token expired at 2026-12-14T10:00:00\.000Z\. .*human/,
     );
-    // The twelve refusal codes are untouched.
+    // The eleven refusal codes are untouched.
     expect(REFUSAL_CODES).toHaveLength(11);
   });
 

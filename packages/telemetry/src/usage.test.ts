@@ -62,6 +62,11 @@ describe('DecisionReport', () => {
     expect(createDecisionReport({ ...DECISION, decision: 'account-unavailable' })?.decision).toBe(
       'connection-unavailable',
     );
+    expect(createDecisionReport({ ...DECISION, decision: 'mission-revoked' })?.decision).toBe(
+      'mission-inactive',
+    );
+    // No gateway sends a revoked account's refusal any more: it is `resource-not-in-mission`.
+    expect(DECISION_OUTCOMES).not.toContain('connection-revoked');
   });
 
   it('accepts a null tool, for a name the plugin does not declare', () => {

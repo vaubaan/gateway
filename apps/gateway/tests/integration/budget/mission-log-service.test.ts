@@ -416,15 +416,11 @@ describe('MissionLogService.stateOf', () => {
     expect(new Set(reads)).toEqual(new Set(['2026-10-15T00:00:00.000Z']));
   });
 
-  it('expiry and stored statuses', async () => {
-    const expiring = await f.createMission({
-      periodSeconds: DAY_SECONDS,
-      expiresAt: '2026-10-13T10:00:00.000Z',
-    });
-    expect(await f.service.stateOf(expiring, NOW)).toMatchObject({ kind: 'active' });
-    expect(await f.service.stateOf(expiring, at('2026-10-13T10:00:00.000Z'))).toEqual({
-      kind: 'expired',
-      expires_at: '2026-10-13T10:00:00.000Z',
+  it('stored statuses: active, or revoked; a mission has no end', async () => {
+    const running = await f.createMission({ periodSeconds: DAY_SECONDS });
+    expect(await f.service.stateOf(running, NOW)).toMatchObject({ kind: 'active' });
+    expect(await f.service.stateOf(running, at('2099-01-01T00:00:00.000Z'))).toMatchObject({
+      kind: 'active',
     });
     expect(await f.service.stateOf({ ...f.mission, status: 'revoked' }, NOW)).toEqual({
       kind: 'revoked',
