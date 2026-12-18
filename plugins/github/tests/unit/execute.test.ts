@@ -697,7 +697,7 @@ describe('discoverResources — the branches of the one repository, paged', () =
   const ctx = (fetch: Parameters<typeof accountCtx>[0]) =>
     accountCtx(fetch, { credential: repoCredential });
 
-  test('each branch is `owner/repo:branch`, named by its branch, marking the default one', async () => {
+  test('each branch is `owner/repo:branch`, named by its branch, marking the default one and its protection', async () => {
     const fetch = mockFetch([
       { method: 'GET', url: repoUrl, body: repository },
       {
@@ -714,12 +714,18 @@ describe('discoverResources — the branches of the one repository, paged', () =
         service: 'github',
         ref: 'acme/app:main',
         displayName: 'main',
+        type: 'branch',
+        parent: 'acme/app',
+        fields: { protection: 'protected' },
         metadata: { repository: 'acme/app', default: true },
       },
       {
         service: 'github',
         ref: 'acme/app:feature/x',
         displayName: 'feature/x',
+        type: 'branch',
+        parent: 'acme/app',
+        fields: { protection: 'unprotected' },
         metadata: { repository: 'acme/app', default: false },
       },
     ]);

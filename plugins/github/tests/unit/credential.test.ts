@@ -197,6 +197,9 @@ describe('github token — discovery and execution', () => {
         service: 'github',
         ref: 'acme/app:trunk',
         displayName: 'trunk',
+        type: 'branch',
+        parent: 'acme/app',
+        fields: { protection: 'unprotected' },
         metadata: { repository: 'acme/app', default: true },
       },
     ]);

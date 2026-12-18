@@ -1,0 +1,47 @@
+/**
+ * The template plugin in SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts):
+ * the two checks every plugin's tests run — the split covered by the samples, and the use
+ * cases replayed on the demo data under the default limits — and the split tool by tool (a
+ * wrong split is a security hole, risk model §7).
+ */
+import { describe, expect, it } from 'vitest';
+
+import { assertPartsCoverage, assertUseCases } from '@vaubaan/plugin-sdk/testing';
+
+import templateDemo from '../../src/demo.ts';
+import templatePlugin, {
+  ACTION,
+  EXAMPLE_PROD,
+  EXAMPLE_STAGING,
+  partsOfTemplate,
+  TOOL,
+} from '../../src/index.ts';
+
+describe('the template in SDK 6', () => {
+  it('covers every tool and every action with its samples', () => {
+    expect(() => assertPartsCoverage(templatePlugin)).not.toThrow();
+  });
+
+  it('replays its use cases on its demo data, under its default limits', () => {
+    const volumes = assertUseCases(templatePlugin, templateDemo);
+    for (const volume of volumes) {
+      expect(volume.busyDay, volume.action).toBeGreaterThan(0);
+      expect(volume.busyDay, volume.action).toBeLessThanOrEqual(volume.defaultLimit);
+    }
+  });
+
+  it('splits each call into one part on its workspace, a delete apart from a write', () => {
+    const both = [EXAMPLE_STAGING, EXAMPLE_PROD];
+    expect(
+      partsOfTemplate(TOOL.deleteWidget, { workspace: 'ws-prd', widget_id: 'w1' }, both),
+    ).toEqual({
+      parts: [{ type: 'workspace', resource: 'ws-prd', action: ACTION.delete }],
+    });
+    expect(partsOfTemplate(TOOL.updateWidget, { widget_id: 'w1' }, both)).toEqual({
+      declined: 'workspace: argument missing and the mission touches 2 workspaces — name one',
+    });
+    expect(partsOfTemplate(TOOL.getWidget, { workspace: 'ws-stg' }, both)).toEqual({
+      declined: 'widget_id: missing or malformed',
+    });
+  });
+});

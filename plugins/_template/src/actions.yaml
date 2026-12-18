@@ -1,0 +1,39 @@
+# Actions of the `template` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+service: template
+
+actions:
+  - id: template.read-widgets
+    type: workspace
+    label: Read widgets
+    reason: >-
+      Reads expose widget contents to the agent. Contents are attacker- influenced
+      upstream (OWASP LLM01) ; nothing is modified.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 1000, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: template.widget-write
+    type: workspace
+    label: Create or modify a widget
+    reason: >-
+      Visible to customers until reverted when the workspace is in production : read as
+      such, whatever the workspace is.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: public }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: template.widget-delete
+    type: workspace
+    label: Delete a widget
+    reason: >-
+      A deleted widget cannot be restored. Kept apart from other writes so a mission can
+      modify widgets without being able to remove them.
+    facts:
+      { reversibility: irreversible, blast: single, data: data, cost: free, visibility: public }
+    default_limit: { limit: 5, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
