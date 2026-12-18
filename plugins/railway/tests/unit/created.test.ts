@@ -34,13 +34,18 @@ describe('railway createdResources', () => {
         },
       }),
     );
-    // One resource per environment: ref `project:environment`, name `project/environment`.
+    // The project under the root (SDK 6), then one resource per environment: ref
+    // `project:environment`, name `project/environment`.
     expect(created).toEqual([
+      { service: 'railway', ref: ID, displayName: 'shop', type: 'project', parent: 'account' },
       {
         service: 'railway',
         ref: `${ID}:${ENV}`,
         displayName: 'shop/production',
         level: 'environment',
+        type: 'environment',
+        parent: ID,
+        fields: { environment: 'production' },
         metadata: {
           project: { id: ID, name: 'shop' },
           environment: 'production',
@@ -63,11 +68,15 @@ describe('railway createdResources', () => {
         },
       ),
     ).toEqual([
+      { service: 'railway', ref: ID, displayName: 'shop', type: 'project', parent: 'account' },
       {
         service: 'railway',
         ref: `${ID}:${ENV}`,
         displayName: 'shop/staging',
         level: 'environment',
+        type: 'environment',
+        parent: ID,
+        fields: { environment: 'staging' },
         metadata: {
           project: { id: ID, name: 'shop' },
           environment: 'staging',

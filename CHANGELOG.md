@@ -11,6 +11,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **Railway (plugin 8.0.0) declares SDK 6.** The account is the root, listed first by discovery,
+  its projects under it and each project's environments under the project, as before: a deploy,
+  a variable write or a read of the logs lands on the environment it names. The actions keep
+  their ids, the catch-all `railway.uncategorized-write` drops (its porting table). Its demo
+  account and eleven use cases size the default limits (handbook railway).
+
 - **Vercel (plugin 6.0.0) declares SDK 6.** The team is the root, listed first by discovery, its
   projects under it and each project's production, preview and development under the project:
   a deploy and an environment variable land on the environment, so production sits in its own

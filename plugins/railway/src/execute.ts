@@ -65,7 +65,7 @@ import {
   undeclaredArgument,
 } from './classify.ts';
 import { CUSTOM_TOOL_NAMES } from './custom-tools.ts';
-import { environmentResources, projectsOf } from './environments.ts';
+import { ACCOUNT_RESOURCE, projectResources, projectsOf } from './environments.ts';
 import { explainMcpRefusal, railwayBearerOf } from './credential.ts';
 import { askRailwayGraphql, nodesOf, railwayGraphql, type GraphqlRequest } from './graphql.ts';
 import { SERVICE_ID, RAILWAY_MCP_SERVER, TOOL } from './identity.ts';
@@ -278,7 +278,8 @@ export async function discoverRailwayResources(ctx: AccountContext): Promise<rea
   // The projects the token reaches (a workspace token: its workspace's ;
   // an account token: its personal ones), then, for an account token only, each
   // of its workspaces'. A workspace token has no `me` : its refusal ends the list.
-  const out = await listProjects(ctx, token, PROJECTS_QUERY, {});
+  // SDK 6: the account, the root, first.
+  const out = [ACCOUNT_RESOURCE, ...(await listProjects(ctx, token, PROJECTS_QUERY, {}))];
   const me = await askRailwayGraphql(ctx, token, WORKSPACES_REQUEST, isRecord);
   if (!me.ok) return out;
   const account = me.data.me;
@@ -317,9 +318,10 @@ async function listProjects(
           `Railway GraphQL ${query.operation}: project id ${JSON.stringify(node.id)} is not a Railway identifier`,
         );
       }
-      // One resource per environment: what an owner's rules sort (`environments.ts`).
+      // The project, then one resource per environment: what an owner's rules sort
+      // (`environments.ts`).
       out.push(
-        ...environmentResources({
+        ...projectResources({
           id: node.id,
           name: node.name,
           environments: namedNodesOf(node.environments),

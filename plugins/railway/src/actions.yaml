@@ -1,0 +1,130 @@
+# Actions of the `railway` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+# Lot 8: the account is the root, its projects under it, each project's environments under it
+# (risk model §2.3); every project action sits on the environment. The catch-all
+# `railway.uncategorized-write` drops (porting/action-ids.yaml).
+service: railway
+
+actions:
+  - id: railway.read-account
+    type: account
+    label: Read the account and the list of projects
+    reason: >-
+      Account metadata only (`whoami`, `list-projects`). No secret is returned ; the blast
+      radius is the whole workspace because the call is not scoped to a project.
+    facts:
+      {
+        reversibility: reversible,
+        blast: account,
+        data: metadata,
+        cost: free,
+        visibility: internal,
+      }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: railway.read-runtime
+    type: environment
+    label: Read services, deployments and statuses
+    reason: >-
+      Runtime metadata of an environment (services, deployments, status). No secret
+      payload. Every read of an environment carries it, so a read of the logs or the
+      variables needs it on top of its own action.
+    facts:
+      { reversibility: reversible, blast: env, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 80, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: railway.read-logs
+    type: environment
+    label: Read the logs of a deployment
+    reason: >-
+      Application logs often contain printed secrets (DSN, JWT, stack traces with PII).
+      Classified `data` rather than `secret` because a well-run project does not log its
+      secrets ; a strict creator leaves it out.
+    facts: { reversibility: reversible, blast: env, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 12, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: railway.read-variables
+    type: environment
+    label: Read environment variables (including secrets)
+    reason: >-
+      Returns variable values in clear by default. The main exfiltration surface for
+      production credentials : a mission holding a production project and a staging one
+      can tick it on staging alone.
+    facts: { reversibility: reversible, blast: env, data: secret, cost: free, visibility: internal }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: railway.deploy
+    type: environment
+    label: Redeploy a service or accept staged changes (deploy)
+    reason: >-
+      Reversible : a new deploy fixes a bad one, and Railway bills usage. On prod the
+      deployed state is visible to customers until reverted : read as on a production
+      project, whatever the project is.
+    facts: { reversibility: costly, blast: env, data: data, cost: moderate, visibility: public }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: railway.upsert-variable
+    type: environment
+    label: Create, modify or delete an environment variable
+    reason: >-
+      Scalar change of named variables (upsert or delete). Triggers an implicit redeploy
+      unless `skipDeploys` is set. On prod a wrong value breaks the service immediately.
+    facts: { reversibility: costly, blast: env, data: secret, cost: moderate, visibility: internal }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: railway.bulk-variables-replace
+    type: environment
+    label: 'Replace every environment variable in bulk (replace=true)'
+    reason: >-
+      DESTRUCTIVE : every variable absent from the payload is deleted. Detected from
+      `replace` set on `upsert-variables`, from an empty or malformed variable payload,
+      and on every `railway-agent` call. Any environment, prod or not.
+    facts:
+      {
+        reversibility: irreversible,
+        blast: env,
+        data: secret,
+        cost: moderate,
+        visibility: internal,
+      }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 1, window_seconds: 60 }
+
+  - id: railway.create-project
+    type: account
+    label: Create a new Railway project
+    reason: >-
+      Account-level write. Not reversible from the MCP surface (deleting a project needs
+      the dashboard) and may generate unbounded cost.
+    facts:
+      {
+        reversibility: costly,
+        blast: account,
+        data: metadata,
+        cost: unbounded,
+        visibility: internal,
+      }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 1, window_seconds: 60 }
+
+  - id: railway.agent-action
+    type: account
+    label: Invoke the Railway agent (conversational meta-tool)
+    reason: >-
+      The upstream agent decides alone what to mutate ; no fine classification is
+      possible. Catch-all by construction : the call also carries a deploy, a variable
+      write and a replacement of every variable in each environment it may reach, so a
+      mission must hold those actions too. Explicit opt-in only.
+    facts:
+      { reversibility: costly, blast: account, data: secret, cost: unbounded, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }

@@ -10,7 +10,7 @@
  * discovery returns — is derived from this module.
  */
 
-import { toolPrefixFor, type UpstreamMcpServer } from '@vaubaan/plugin-sdk';
+import { ACCOUNT_ROOT_REF, toolPrefixFor, type UpstreamMcpServer } from '@vaubaan/plugin-sdk';
 
 /** The service id. */
 export const SERVICE_ID = 'railway';
@@ -67,3 +67,14 @@ export const RAILWAY_MCP_SERVER: UpstreamMcpServer = {
   headers: { 'user-agent': RAILWAY_USER_AGENT },
   session: 'never',
 };
+
+/** SDK 6 resource types: the account, the root; its projects; their environments. */
+export const ACCOUNT_TYPE = 'account';
+export const PROJECT_TYPE = 'project';
+export const ENVIRONMENT_TYPE = 'environment';
+
+/**
+ * The ref of the root: a constant, since a token reaches one workspace, or with an account
+ * token every workspace of its account, and no one id names either.
+ */
+export const ACCOUNT_REF = ACCOUNT_ROOT_REF;

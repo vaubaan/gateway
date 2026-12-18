@@ -3,7 +3,7 @@ title: Railway plugin
 tracks:
   - plugins/railway/src/
   - plugins/railway/README.md
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-18
 ---
 
 # Railway plugin — handbook
@@ -38,6 +38,8 @@ workspace  · root, the account itself
 
 <!-- resource-tree:end -->
 
+This tree is still the 5.x one, read from `src/paths.ts` and `src/risk-catalog.yaml`: the generator regenerates it from `resourceTypes` when 5.x is removed (lot 7, step 10). Until then the SDK 6 tree is in [SDK 6: parts, use cases and default limits](#sdk-6-parts-use-cases-and-default-limits).
+
 ## Start here
 
 - [`src/classify.ts`](../../../plugins/railway/src/classify.ts) — pure, security-critical:
@@ -49,6 +51,72 @@ workspace  · root, the account itself
   `explainMcpRefusal`.
 - [`src/custom-tools.ts`](../../../plugins/railway/src/custom-tools.ts) — the GraphQL variable
   tools.
+
+## SDK 6: parts, use cases and default limits
+
+The plugin declares SDK 6 beside its 5.x classifier, which goes when 5.x is removed
+([porting guide](../plugin-sdk-6-porting.md)). The tree: **`account`**, the root, listed first by
+discovery with the constant ref `account` (a workspace token reaches one workspace, an account
+token every workspace of its account: no one id names either); **`project`** under it; and each
+project's **`environment`**s under the project, ref `project:environment` as in 5.x, their
+Railway name in the free-text rule field `environment`. Default rules: an environment named
+`production` in `protected`, the others in `work`; every project in `projects` (a label holds
+one type). All start with no rights. A project without environments is listed alone.
+
+[`src/parts.ts`](../../../plugins/railway/src/parts.ts) first runs `classifyRailway`'s reading
+(`resolveTarget`, `readVariableWrite`: the one `execute` sends from) and declines what it refuses
+with the same sentence. Then:
+
+- the account tools (who is signed in, the project list, project creation) are one part on the
+  root; a creation names the project it makes (`creates`); a missing root is declined "the
+  account's root is unknown";
+- every project call lands in the environment its `environmentId` names. `list-services` reads
+  every environment of the project, one part each (its upstream takes no environment), and so
+  does the agent when the call names none;
+- a read of the logs or the variables also carries `read-runtime`, a replacement of every
+  variable adds `bulk-variables-replace`, and Railway's agent carries its session on the root
+  plus a deploy, a variable write and a replacement in each environment it reaches: exactly
+  the risks 5.x co-matched (checked sample by sample against the 5.x classifier).
+
+The actions keep their 5.x ids; the catch-all `railway.uncategorized-write` drops
+(`porting/action-ids.yaml`). The demo's environments carry the project, environments and services
+in their metadata, as discovery stores them: the reader binds `serviceId` to them.
+
+Use cases ([`src/demo.ts`](../../../plugins/railway/src/demo.ts), the invented Nordwind account),
+one agent running one project on a heavy working day:
+
+| Use case                                                          | Calls per run                        | Runs |
+| ----------------------------------------------------------------- | ------------------------------------ | ---- |
+| Watch a deploy on staging: its status and its deployments         | get status, list deployments         | 10   |
+| Read the logs of the API in production to find an error           | get logs                             | 6    |
+| Redeploy the worker on staging after a fix                        | redeploy                             | 4    |
+| Release to production: accept the staged changes, check status    | accept deploy, get status            | 2    |
+| Set a variable on staging for a feature under test                | list variables, upsert variable      | 3    |
+| Rotate a key of the API in production                             | list variables, upsert variable      | 1    |
+| Replace every variable of the worker on staging from a fresh file | upsert variables (replace)           | 1    |
+| Delete a variable no build reads any more                         | delete variable                      | 1    |
+| Find who is signed in, the project and its services               | whoami, list projects, list services | 2    |
+| Create a project for a new service                                | create project                       | 1    |
+| Ask Railway's agent to scale the worker on staging                | railway agent                        | 1    |
+
+**The rule of the default limits** (common to lot 8, from the risk model
+[§4.6](../../spec/gateway-risk-model.md#46-rows-templates-and-default-limits)): the busy day of
+the use cases (calls with a part of the action), times ×2 in row 1, ×1.5 in row 2, ×1.25 in
+row 3, ×1 in row 4, rounded up to the next number of 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25,
+30, 40, 50, 60, 80, 100, … The templates then multiply it by ×1, ×3 and ×10 (Careful,
+Trusting, Autonomous). The rate ceilings are Railway's speed, unchanged.
+
+| Action                   | Row | Busy day | Headroom | Default limit |
+| ------------------------ | --- | -------- | -------- | ------------- |
+| `read-account`           | 2   | 4        | ×1.5     | 6 per day     |
+| `read-runtime`           | 1   | 34       | ×2       | 80 per day    |
+| `read-logs`              | 1   | 6        | ×2       | 12 per day    |
+| `read-variables`         | 2   | 4        | ×1.5     | 6 per day     |
+| `deploy`                 | 3   | 7        | ×1.25    | 10 per day    |
+| `upsert-variable`        | 3   | 7        | ×1.25    | 10 per day    |
+| `bulk-variables-replace` | 4   | 2        | ×1       | 2 per day     |
+| `create-project`         | 3   | 1        | ×1.25    | 2 per day     |
+| `agent-action`           | 3   | 1        | ×1.25    | 2 per day     |
 
 ## Invariants
 

@@ -25,7 +25,7 @@ import {
 
 import { railwayId } from './classify.ts';
 import { nodesOf } from './graphql.ts';
-import { environmentResources } from './environments.ts';
+import { projectResources } from './environments.ts';
 import { TOOL } from './identity.ts';
 /** How deep the answer is searched for the project. */
 const MAX_DEPTH = 6;
@@ -35,7 +35,7 @@ interface Named {
   readonly name: string;
 }
 
-/** `ServicePlugin.createdResources` : the environments of the project `create-project` made, or `[]`. */
+/** `ServicePlugin.createdResources` : the project `create-project` made and its environments, or `[]`. */
 export function createdRailwayResources(
   tool: string,
   args: Readonly<Record<string, unknown>>,
@@ -59,11 +59,14 @@ export function createdRailwayResources(
   if (found.size !== 1) return [];
   const [[id, project] = []] = [...found.entries()];
   if (id === undefined || project === undefined) return [];
-  // Its environments, placed by the account's rules at once, as discovery lists them.
-  return environmentResources({
+  // The project and its environments, placed by the account's rules at once, as discovery
+  // lists them; none when the answer carries no environment (discovery lists them).
+  const environments = namedList(project.environments);
+  if (environments.length === 0) return [];
+  return projectResources({
     id,
     name: wanted,
-    environments: namedList(project.environments),
+    environments,
     services: namedList(project.services),
   });
 }
