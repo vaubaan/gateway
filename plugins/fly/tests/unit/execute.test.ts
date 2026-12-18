@@ -594,11 +594,15 @@ describe('discoverResources', () => {
         body: { apps: [{ id: 'app-b', name: 'beta-gw' }] },
       },
     ]);
+    // SDK 6: the organization, the root, first; each app under it.
     expect(await flyPlugin.discoverResources(context(fetch, []))).toEqual([
+      { service: 'fly', ref: 'organization', displayName: 'vaubaan', type: 'organization' },
       {
         service: 'fly',
         ref: 'acme-gw',
         displayName: 'acme-gw',
+        type: 'app',
+        parent: 'organization',
         metadata: {
           app_id: 'app-acme',
           org_slug: 'vaubaan',
@@ -609,6 +613,8 @@ describe('discoverResources', () => {
         service: 'fly',
         ref: 'beta-gw',
         displayName: 'beta-gw',
+        type: 'app',
+        parent: 'organization',
         metadata: {
           app_id: 'app-b',
           org_slug: 'vaubaan',
@@ -624,7 +630,8 @@ describe('discoverResources', () => {
       { url: (u) => u.startsWith(`${API}/apps?`), body: { apps: page, next_cursor: 'more' } },
     ]);
     const found = await flyPlugin.discoverResources(context(fetch, []));
-    expect(found).toHaveLength(MAX_DISCOVERED_APPS);
+    // The root, then the apps up to the ceiling.
+    expect(found).toHaveLength(1 + MAX_DISCOVERED_APPS);
     expect(fetch.calls).toHaveLength(MAX_DISCOVERED_APPS / 500);
   });
 

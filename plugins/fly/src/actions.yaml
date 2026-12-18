@@ -1,0 +1,328 @@
+# Actions of the `fly` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+# Lot 8: the organization is the root, its apps under it; machines, volumes, secrets,
+# addresses and certificates are actions on the app. The catch-all `fly.uncategorized-write`
+# drops (porting/action-ids.yaml).
+service: fly
+
+actions:
+  - id: fly.read-org
+    type: organization
+    label: List the apps and regions of the organization
+    reason: >-
+      App names, ids and networks, and the platform regions. App names can tell what the
+      organization runs; the answer is filtered to the apps of the mission.
+    facts:
+      {
+        reversibility: reversible,
+        blast: account,
+        data: metadata,
+        cost: free,
+        visibility: internal,
+      }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: fly.read-app
+    type: app
+    label: Read an app
+    reason: >-
+      One app of the mission: its name, id, network, organization and status. Nothing
+      changes at Fly.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: fly.read-runtime
+    type: app
+    label: Read machines, volumes, snapshots, IP addresses and certificates
+    reason: >-
+      Machine configurations (image, region, size, services, plain environment variables),
+      events, processes, volumes and their snapshots, the app's addresses and
+      certificates. People sometimes put secrets in plain environment variables.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 50, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: fly.read-secret-names
+    type: app
+    label: List the names of the app secrets
+    reason: >-
+      Names, digests and dates of the secrets set on an app, never their values: any value
+      in Fly's answer is replaced before the agent sees it.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: fly.read-logs
+    type: app
+    label: Read the app logs
+    reason: >-
+      What the app printed recently. Logs can carry customer data, and secrets when an app
+      prints them.
+    facts: { reversibility: reversible, blast: single, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: fly.app-create
+    type: organization
+    label: Create an app in the organization
+    reason: >-
+      A new app on a private network of its own. Costs nothing until it runs machines. It
+      is not part of the mission until its owner labels it and adds it.
+    facts:
+      {
+        reversibility: reversible,
+        blast: account,
+        data: metadata,
+        cost: moderate,
+        visibility: internal,
+      }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: fly.app-destroy
+    type: app
+    label: Destroy an app
+    reason: >-
+      Removes the app with its machines, addresses, certificates, volumes and their
+      snapshots. Its data is gone for good.
+    facts: { reversibility: irreversible, blast: env, data: pii, cost: free, visibility: public }
+    default_limit: { limit: 1, period_seconds: 86400 }
+    rate_ceiling: { calls: 1, window_seconds: 60 }
+
+  - id: fly.machine-create
+    type: app
+    label: Create a machine
+    reason: >-
+      A new VM in the app, billed while it runs. A creation sets a whole configuration and
+      an image: a mission needs those two permissions too.
+    facts:
+      {
+        reversibility: reversible,
+        blast: single,
+        data: metadata,
+        cost: moderate,
+        visibility: internal,
+      }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: fly.machine-config-write
+    type: app
+    label: Set a machine configuration
+    reason: >-
+      Environment variables, start command, files written at boot, mounted volumes,
+      autostop and the services the machine exposes. A configuration can start any command
+      with the app's secrets in its environment.
+    facts:
+      { reversibility: costly, blast: single, data: secret, cost: moderate, visibility: public }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: fly.deploy
+    type: app
+    label: Change the image a machine runs
+    reason: >-
+      The machine restarts on the new image, which runs with the app's secrets and volume.
+      Only images pinned by digest under the account's allowed prefixes are accepted, and
+      a mounted volume needs a fresh snapshot first.
+    facts:
+      { reversibility: reversible, blast: single, data: secret, cost: free, visibility: public }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: fly.scale
+    type: app
+    label: Resize a machine
+    reason: >-
+      CPU and memory of a machine, billed while it runs. The machine restarts.
+    facts:
+      {
+        reversibility: reversible,
+        blast: single,
+        data: metadata,
+        cost: unbounded,
+        visibility: internal,
+      }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: fly.machine-power
+    type: app
+    label: Start, stop, restart, suspend or cordon a machine
+    reason: >-
+      A stopped or cordoned machine serves no traffic until it starts again or a request
+      wakes it. Changes no data.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 5, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: fly.machine-destroy
+    type: app
+    label: Destroy a machine
+    reason: >-
+      The machine and its root filesystem are gone; a volume it mounted stays. A stopped
+      machine only: a running one must be stopped first.
+    facts: { reversibility: costly, blast: single, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 1, window_seconds: 60 }
+
+  - id: fly.machine-exec
+    type: app
+    label: Run a command inside a machine
+    reason: >-
+      Any command, with the app's secrets in its environment and its volume mounted; the
+      output comes back to the agent. On a Vaubaan instance this reaches the master key
+      and every account it seals.
+    facts:
+      { reversibility: irreversible, blast: env, data: secret, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: fly.volume-create
+    type: app
+    label: Create an empty volume
+    reason: >-
+      Persistent storage billed by size, in one region. Holds no data yet.
+    facts:
+      {
+        reversibility: reversible,
+        blast: single,
+        data: metadata,
+        cost: moderate,
+        visibility: internal,
+      }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: fly.volume-restore
+    type: app
+    label: Create a volume from a snapshot or another volume
+    reason: >-
+      Copies data into a new volume. A machine that mounts it serves that data, which may
+      be older than the live one. The source must belong to the same app.
+    facts: { reversibility: costly, blast: single, data: pii, cost: moderate, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 1, window_seconds: 60 }
+
+  - id: fly.volume-extend
+    type: app
+    label: Extend a volume
+    reason: >-
+      A volume grows and never shrinks: the extra size is billed for as long as it exists.
+    facts:
+      {
+        reversibility: irreversible,
+        blast: single,
+        data: metadata,
+        cost: moderate,
+        visibility: internal,
+      }
+    default_limit: { limit: 1, period_seconds: 86400 }
+    rate_ceiling: { calls: 1, window_seconds: 60 }
+
+  - id: fly.volume-backup-settings
+    type: app
+    label: Change automatic snapshots of a volume
+    reason: >-
+      Turns daily snapshots on or off and sets how many days they are kept. Off, or a
+      shorter retention, leaves less to restore from.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: moderate, visibility: internal }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+
+  - id: fly.volume-snapshot
+    type: app
+    label: Take a volume snapshot
+    reason: >-
+      A point-in-time copy, kept for the volume retention period. Changes nothing that
+      runs.
+    facts:
+      {
+        reversibility: reversible,
+        blast: single,
+        data: metadata,
+        cost: moderate,
+        visibility: internal,
+      }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: fly.volume-destroy
+    type: app
+    label: Destroy a volume
+    reason: >-
+      Cannot be undone. The data survives only in snapshots still within their retention
+      period.
+    facts:
+      { reversibility: irreversible, blast: single, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 1, period_seconds: 86400 }
+    rate_ceiling: { calls: 1, window_seconds: 60 }
+
+  - id: fly.secret-write
+    type: app
+    label: Set or remove app secrets
+    reason: >-
+      Machines pick up new values when they are next updated. A wrong or missing value,
+      such as a master key or a sign-in setting, can lock everyone out of an instance or
+      make its sealed data unreadable.
+    facts: { reversibility: costly, blast: env, data: secret, cost: free, visibility: internal }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: fly.ip-write
+    type: app
+    label: Allocate an IP address
+    reason: >-
+      A public address makes the app reachable from the internet; a dedicated IPv4 address
+      is billed monthly.
+    facts:
+      {
+        reversibility: reversible,
+        blast: single,
+        data: metadata,
+        cost: moderate,
+        visibility: public,
+      }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 1, window_seconds: 60 }
+
+  - id: fly.ip-release
+    type: app
+    label: Release an IP address
+    reason: >-
+      The app stops answering on that address and DNS pointing at it breaks. A released
+      dedicated address is not given back.
+    facts:
+      { reversibility: irreversible, blast: single, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 1, period_seconds: 86400 }
+    rate_ceiling: { calls: 1, window_seconds: 60 }
+
+  - id: fly.certificate-write
+    type: app
+    label: Request or re-check a certificate
+    reason: >-
+      Asks Fly to issue a certificate for a hostname, or to validate it again. Issuance
+      succeeds only when the hostname's DNS points at the app.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: fly.certificate-remove
+    type: app
+    label: Remove a certificate
+    reason: >-
+      HTTPS on that hostname fails until a certificate is issued again.
+    facts: { reversibility: costly, blast: single, data: metadata, cost: free, visibility: public }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 1, window_seconds: 60 }

@@ -7,11 +7,18 @@
  * Handbook : docs/handbook/services/fly.md ; guide : plugins/fly/README.md.
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyFly } from './classify.ts';
 import { flyDataModel } from './data-model.ts';
+import { flyToolActions, partsOfFly } from './parts.ts';
 import { flyPaths } from './paths.ts';
+import { flyResourceTypes } from './resource-types.ts';
 import { createdFlyResources } from './created.ts';
 import { flyExamples } from './examples.ts';
 import { discoverFlyResources, executeFly } from './execute.ts';
@@ -25,12 +32,18 @@ import { flyToolTitles, flyTools } from './tools.ts';
 // filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
 export const flyCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const flyActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  flyResourceTypes,
+);
+
 export const flyPlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'Fly.io',
   icon: FLY_ICON,
   iconColor: FLY_ICON_COLOR,
-  version: '1.0.1',
+  version: '2.0.0',
   description:
     'Apps on Fly.io: machines, images, volumes and snapshots, secrets, IP addresses and ' +
     'certificates — one resource per app.',
@@ -55,6 +68,10 @@ export const flyPlugin = definePlugin({
   credential: flyCredential,
   accountSettings: flyAccountSettings,
   classify: classifyFly,
+  resourceTypes: flyResourceTypes,
+  actions: flyActions,
+  toolActions: flyToolActions,
+  parts: partsOfFly,
   // The environment of a call is the owner's label on the app : no `envOf`.
   execute: executeFly,
   discoverResources: discoverFlyResources,
@@ -63,7 +80,15 @@ export const flyPlugin = definePlugin({
 export default flyPlugin;
 
 export { classifyFly, flyDataModel, flyPaths, flyTools };
-export { EXAMPLE_CANARY_APP, EXAMPLE_PROD_APP, flyExamples } from './examples.ts';
+export {
+  EXAMPLE_CANARY_APP,
+  EXAMPLE_ORGANIZATION,
+  EXAMPLE_PROD_APP,
+  flyExamples,
+} from './examples.ts';
+export { ACTION, flyToolActions, partsOfFly } from './parts.ts';
+export { flyResourceTypes } from './resource-types.ts';
+export { APP_TYPE, ORGANIZATION_REF, ORGANIZATION_TYPE } from './identity.ts';
 export { readFlyCall, resolveApp } from './call.ts';
 export { createdFlyResources } from './created.ts';
 export {

@@ -11,6 +11,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **Fly.io (plugin 2.0.0) declares SDK 6.** The organization is the root, listed first by
+  discovery, its apps under it; machines, volumes, secrets, addresses and certificates stay
+  actions on the app. The actions keep their ids, the catch-all `fly.uncategorized-write` drops
+  (its porting table). Its demo organization and eighteen use cases size the default limits
+  (handbook fly).
+
 - **Railway (plugin 8.0.0) declares SDK 6.** The account is the root, listed first by discovery,
   its projects under it and each project's environments under the project, as before: a deploy,
   a variable write or a read of the logs lands on the environment it names. The actions keep
