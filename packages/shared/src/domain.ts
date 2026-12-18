@@ -111,6 +111,18 @@ export interface Resource {
    * built-in rule field `level` reads it (SDK 4.0). Absent: the grant's one level.
    */
   readonly level?: string;
+  /**
+   * The resource type of the resource, one of the plugin's `resourceTypes` (SDK 6). Absent:
+   * a resource of an SDK 5 plugin, placed by `level`.
+   */
+  readonly type?: string;
+  /** The parent resource's ref; absent on the root and under an SDK 5 plugin. */
+  readonly parent?: string;
+  /**
+   * The values discovery read for the type's rule fields (`protection: protected`); a field
+   * absent here matches no condition (risk model §6).
+   */
+  readonly fields?: Readonly<Record<string, string>>;
   readonly displayName: string;
   /** Service-specific, non-secret facts the classifier may need (Gmail allowlists, etc.). */
   readonly metadata?: Readonly<Record<string, unknown>>;

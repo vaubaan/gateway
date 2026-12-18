@@ -44,6 +44,25 @@ export * from './registry.ts';
 export * from './streaming.ts';
 export * from './created-resources.ts';
 export * from './version.ts';
+// SDK 6: the target's contract (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export {
+  childTypesOf,
+  DEFAULT_LABEL_NAME_RE,
+  NAME_FIELD,
+  RESOURCE_TYPE_ID_RE,
+  RESOURCE_TYPE_NARRATIVE_MAX_LENGTH,
+  resourceTypeIssues,
+  resourceTypeOf,
+  rootTypeOf,
+  ruleFieldNamesOf,
+  type DefaultRule,
+  type ResourceType,
+  type ResourceTypeFinding,
+  type RuleCondition,
+} from './resource-types.ts';
+export * from './actions.ts';
+export * from './parts.ts';
+export * from './demo.ts';
 
 // Re-exported so a plugin can import its whole vocabulary from one place.
 export type {
