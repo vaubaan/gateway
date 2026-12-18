@@ -467,7 +467,9 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     accounts: [pick(github, 'main', '*root')],
   });
 
+  // SDK 6: the account lists its root and its zones; the label holds zones.
   sortAccount(root.store, cloudflare.id, {
+    level: 'zone',
     labels: {
       zones: {
         when: ['name *'],

@@ -916,11 +916,20 @@ describe('discoverCloudflareDnsResources with mockFetch', () => {
       },
     ]);
     const resources = await cloudflareDnsPlugin.discoverResources(ctx(fetch));
+    // SDK 6: the account, the root, first; each zone under it.
     expect(resources).toEqual([
+      {
+        service: 'cloudflare-dns',
+        ref: 'account',
+        displayName: 'Cloudflare account',
+        type: 'account',
+      },
       {
         service: 'cloudflare-dns',
         ref: 'z1',
         displayName: 'zone1.example',
+        type: 'zone',
+        parent: 'account',
         metadata: {
           zone_name: 'zone1.example',
           account_id: 'acct1',
@@ -932,6 +941,8 @@ describe('discoverCloudflareDnsResources with mockFetch', () => {
         service: 'cloudflare-dns',
         ref: 'z2',
         displayName: 'zone2.example',
+        type: 'zone',
+        parent: 'account',
         metadata: {
           zone_name: 'zone2.example',
           account_id: 'acct2',
@@ -961,7 +972,8 @@ describe('discoverCloudflareDnsResources with mockFetch', () => {
       },
     ]);
     const resources = await cloudflareDnsPlugin.discoverResources(ctx(fetch));
-    expect(resources).toHaveLength(53);
+    // The root, then the 53 zones.
+    expect(resources).toHaveLength(54);
     expect(fetch.calls.map((c) => pageOf(c.url))).toEqual([1, 2]);
 
     const endless = mockFetch([
@@ -975,7 +987,7 @@ describe('discoverCloudflareDnsResources with mockFetch', () => {
       },
     ]);
     const capped = await cloudflareDnsPlugin.discoverResources(ctx(endless));
-    expect(capped).toHaveLength(MAX_DISCOVERED_ZONES);
+    expect(capped).toHaveLength(1 + MAX_DISCOVERED_ZONES);
     expect(endless.calls).toHaveLength(MAX_DISCOVERED_ZONES / 50);
   });
 

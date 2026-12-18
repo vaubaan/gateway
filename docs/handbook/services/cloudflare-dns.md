@@ -3,7 +3,7 @@ title: Cloudflare DNS plugin
 tracks:
   - plugins/cloudflare-dns/src/
   - plugins/cloudflare-dns/README.md
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-18
 ---
 
 # Cloudflare DNS plugin — handbook
@@ -38,6 +38,8 @@ account  · root, the account itself
 
 <!-- resource-tree:end -->
 
+This tree is still the 5.x one, read from `src/paths.ts` and `src/risk-catalog.yaml`: the generator regenerates it from `resourceTypes` when 5.x is removed (lot 7, step 10). Until then the SDK 6 tree is in [SDK 6: parts, use cases and default limits](#sdk-6-parts-use-cases-and-default-limits).
+
 ## Start here
 
 - [`src/resources.ts`](../../../plugins/cloudflare-dns/src/resources.ts) — every grammar, zone
@@ -45,6 +47,68 @@ account  · root, the account itself
 - [`src/classify.ts`](../../../plugins/cloudflare-dns/src/classify.ts) — pure classifier.
 - [`src/execute.ts`](../../../plugins/cloudflare-dns/src/execute.ts) — `ROUTES`, guards,
   discovery.
+
+## SDK 6: parts, use cases and default limits
+
+The plugin declares SDK 6 beside its 5.x classifier, which goes when 5.x is removed
+([porting guide](../plugin-sdk-6-porting.md)). The tree: **`account`**, the root, listed first by
+discovery with the constant ref `account` (one token may reach zones of several Cloudflare
+accounts, and an account id as a ref would be read by 5.x as a zone in `account[<id>]`); and
+**`zone`** under it. Records are actions on the zone: an apex, wildcard, MX or NS record is told
+apart by the call's arguments. Every zone starts in `zones`, with no rights. `zonesOf` (in
+`resources.ts`) leaves the root out, so `zone_id: account` is refused like any zone outside the
+mission, and `list_zones` still answers the mission's zones only.
+
+[`src/parts.ts`](../../../plugins/cloudflare-dns/src/parts.ts) first runs `classifyCloudflareDns`
+and declines what it refuses with the same sentence. `list_zones` is one part on the root; every
+other call is parts on its zone, as the 5.x patterns co-matched them (checked sample by sample
+against the 5.x classifier): every read of a zone carries `read-zone-metadata`, every record
+change `record-write`, a deletion adds `record-delete`, and an apex, wildcard, MX or NS record,
+or one whose type and name are not given, adds `critical-record-write`. The actions keep their
+5.x ids; the catch-all `cloudflare-dns.uncategorized-write` drops (`porting/action-ids.yaml`).
+
+Use cases ([`src/demo.ts`](../../../plugins/cloudflare-dns/src/demo.ts), the invented Nordwind
+account and its two `.example` domains), one agent looking after the DNS on a heavy working day:
+
+| Use case                                                   | Calls per run                           | Runs |
+| ---------------------------------------------------------- | --------------------------------------- | ---- |
+| Look up the records of a name                              | list records                            | 8    |
+| Check one record after a change                            | get record                              | 6    |
+| Point a new subdomain at a service                         | create record                           | 3    |
+| Move a subdomain to a new address                          | update record                           | 2    |
+| Remove a subdomain no service answers any more             | delete record                           | 1    |
+| Move the mail of the domain to a new mail host             | update record (MX)                      | 1    |
+| Point the apex of the domain at the new site               | update record (apex)                    | 1    |
+| Check a zone: its status, its settings and DNSSEC          | get zone, get zone settings, get DNSSEC | 2    |
+| List the zones to find the one to work on                  | list zones                              | 2    |
+| Back up the zone file before a large change                | export records                          | 1    |
+| Import the records of a domain moved from another DNS host | import records                          | 1    |
+| Set the zone to strict SSL                                 | edit zone settings                      | 1    |
+| Turn DNSSEC on for a zone                                  | edit DNSSEC                             | 1    |
+| Purge the cache after a deploy                             | purge cache                             | 2    |
+| Delete the zone of a domain given up                       | delete zone                             | 1    |
+
+**The rule of the default limits** (common to lot 8, from the risk model
+[§4.6](../../spec/gateway-risk-model.md#46-rows-templates-and-default-limits)): the busy day of
+the use cases (calls with a part of the action), times ×2 in row 1, ×1.5 in row 2, ×1.25 in
+row 3, ×1 in row 4, rounded up to the next number of 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25,
+30, 40, 50, 60, 80, 100, … The templates then multiply it by ×1, ×3 and ×10 (Careful,
+Trusting, Autonomous). The rate ceilings are Cloudflare's speed, unchanged.
+
+| Action                  | Row | Busy day | Headroom | Default limit |
+| ----------------------- | --- | -------- | -------- | ------------- |
+| `read-zone-list`        | 1   | 2        | ×2       | 4 per day     |
+| `read-zone-metadata`    | 1   | 21       | ×2       | 50 per day    |
+| `read-records`          | 1   | 14       | ×2       | 30 per day    |
+| `export-zone-file`      | 2   | 1        | ×1.5     | 2 per day     |
+| `record-write`          | 3   | 8        | ×1.25    | 10 per day    |
+| `critical-record-write` | 3   | 2        | ×1.25    | 3 per day     |
+| `record-delete`         | 3   | 1        | ×1.25    | 2 per day     |
+| `import-records`        | 3   | 1        | ×1.25    | 2 per day     |
+| `zone-settings-write`   | 3   | 1        | ×1.25    | 2 per day     |
+| `dnssec-write`          | 3   | 1        | ×1.25    | 2 per day     |
+| `cache-purge`           | 2   | 2        | ×1.5     | 3 per day     |
+| `zone-delete`           | 4   | 1        | ×1       | 1 per day     |
 
 ## Invariants
 

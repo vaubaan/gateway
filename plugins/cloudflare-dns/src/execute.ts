@@ -61,13 +61,15 @@ import {
   tokenOf,
   type Endpoint,
 } from './cloudflare-api.ts';
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { ACCOUNT_REF, SERVICE_ID, TOOL, ZONE_TYPE } from './identity.ts';
 import {
+  ACCOUNT_RESOURCE,
   isCriticalRecord,
   pathIdent,
   recordSensitivity,
   resolveZoneResource,
   zoneNameOf,
+  zonesOf,
 } from './resources.ts';
 
 /** Discovery stops after this many zones (10 pages of 50). */
@@ -257,7 +259,8 @@ export async function discoverCloudflareDnsResources(
     }
     if (zones.length < DISCOVERY_PAGE_SIZE || page >= totalPages(answer.result_info, page)) break;
   }
-  return resources;
+  // SDK 6: the account, the root, first; each zone under it.
+  return [ACCOUNT_RESOURCE, ...resources];
 }
 
 /** `result_info.total_pages` of a page of zones ; the current page when Cloudflare omits it. */
@@ -275,6 +278,8 @@ function zoneResource(zone: ZoneDto): Resource {
     service: SERVICE_ID,
     ref: zone.id,
     displayName: zone.name,
+    type: ZONE_TYPE,
+    parent: ACCOUNT_REF,
     metadata,
   };
 }
@@ -293,7 +298,7 @@ function recordIdArg(value: unknown): string {
  * the status recorded at discovery may be stale, `get_zone` reads it live.
  */
 function missionZones(resources: readonly Resource[]): unknown {
-  const own = resources.filter((x) => x.service === SERVICE_ID);
+  const own = zonesOf(resources);
   return {
     zones: own.map((zone) => {
       const accountId = metadataOf(zone, 'account_id');

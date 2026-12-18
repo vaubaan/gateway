@@ -11,12 +11,19 @@
  * at import (that is, at gateway boot).
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyCloudflareDns } from './classify.ts';
 import { cloudflareDnsCredential } from './credential.ts';
 import { cloudflareDnsDataModel } from './data-model.ts';
+import { cloudflareDnsToolActions, partsOfCloudflareDns } from './parts.ts';
 import { cloudflareDnsPaths } from './paths.ts';
+import { cloudflareDnsResourceTypes } from './resource-types.ts';
 import { discoverCloudflareDnsResources, executeCloudflareDns } from './execute.ts';
 import { cloudflareDnsExamples } from './examples.ts';
 import { CLOUDFLARE_DNS_ICON, CLOUDFLARE_DNS_ICON_COLOR } from './icon.ts';
@@ -28,12 +35,18 @@ import { cloudflareDnsTools } from './tools.ts';
 // filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
 export const cloudflareDnsCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const cloudflareDnsActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  cloudflareDnsResourceTypes,
+);
+
 export const cloudflareDnsPlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'Cloudflare DNS',
   icon: CLOUDFLARE_DNS_ICON,
   iconColor: CLOUDFLARE_DNS_ICON_COLOR,
-  version: '5.0.0',
+  version: '6.0.0',
   description:
     'DNS zones and records on Cloudflare : records, BIND import / export, zone settings, ' +
     'DNSSEC and cache purge — one resource per zone.',
@@ -50,6 +63,10 @@ export const cloudflareDnsPlugin = definePlugin({
   catalog: cloudflareDnsCatalog.catalog,
   credential: cloudflareDnsCredential,
   classify: classifyCloudflareDns,
+  resourceTypes: cloudflareDnsResourceTypes,
+  actions: cloudflareDnsActions,
+  toolActions: cloudflareDnsToolActions,
+  parts: partsOfCloudflareDns,
   execute: executeCloudflareDns,
   discoverResources: discoverCloudflareDnsResources,
 });
@@ -58,6 +75,10 @@ export default cloudflareDnsPlugin;
 
 export { classifyCloudflareDns, cloudflareDnsDataModel, cloudflareDnsPaths, cloudflareDnsTools };
 export { cloudflareDnsExamples, EXAMPLE_ZONE } from './examples.ts';
+export { ACTION, cloudflareDnsToolActions, partsOfCloudflareDns } from './parts.ts';
+export { cloudflareDnsResourceTypes } from './resource-types.ts';
+export { ACCOUNT_RESOURCE, zonesOf } from './resources.ts';
+export { ACCOUNT_REF, ACCOUNT_TYPE, ZONE_TYPE } from './identity.ts';
 export {
   CLOUDFLARE_TOKENS_PAGE,
   CLOUDFLARE_TOKEN_PERMISSIONS,

@@ -69,6 +69,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   actions on the app. The actions keep their ids, the catch-all `fly.uncategorized-write` drops
   (its porting table). Its demo organization and eighteen use cases size the default limits
   (handbook fly).
+- **Cloudflare DNS (plugin 6.0.0) declares SDK 6.** The account is the root, listed first by
+  discovery, its zones under it; records stay actions on the zone, an apex, wildcard, MX or NS
+  record an action of its own. The actions keep their ids, the catch-all
+  `cloudflare-dns.uncategorized-write` drops (its porting table). Its demo account and fifteen
+  use cases size the default limits (handbook cloudflare-dns).
 
 ### Fixed
 

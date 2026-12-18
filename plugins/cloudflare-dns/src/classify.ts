@@ -52,6 +52,7 @@ import {
   recordSensitivity,
   resolveZoneResource,
   zoneNameOf,
+  zonesOf,
 } from './resources.ts';
 import { cloudflareDnsTools } from './tools.ts';
 
@@ -112,7 +113,7 @@ export function classifyCloudflareDns(
   if (!KNOWN_TOOLS.has(tool)) return { denied: unknownTool(tool) };
 
   if (tool === TOOL.listZones) {
-    const own = resources.filter((r) => r.service === SERVICE_ID);
+    const own = zonesOf(resources);
     if (own.length === 0) return { denied: 'the mission touches no Cloudflare DNS zone' };
     const undeclared = undeclaredArgument(tool, args);
     if (undeclared !== null) return { denied: undeclared };
