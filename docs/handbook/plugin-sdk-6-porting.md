@@ -16,6 +16,9 @@ tracks:
   - plugins/_template/src/
   - packages/plugin-sdk/src/testing/porting-table.ts
   - plugins/github/porting/
+  - packages/plugin-sdk/src/correspondents.ts
+  - packages/plugin-sdk/src/zone-labels.ts
+  - packages/plugin-sdk/src/testing/zone-labels.ts
 last_reviewed: 2026-12-18
 ---
 
@@ -54,7 +57,10 @@ host action), `plugins/ssh` (a root with no action, every part on the host), `pl
    agent really has (a coding agent reads a dozen files around a bug: write the dozen calls).
    `assertUseCases(plugin, demo)` replays them and returns the volumes per action. A discovery
    fact the plugin reads to choose an action (a calendar's internal domains) goes in the demo
-   resource's `metadata`, which `demoResources` hands to `parts` as discovery would.
+   resource's `metadata`, which `demoResources` hands to `parts` as discovery would. An
+   account setting or form field the split reads goes in the demo's `account`
+   (`{ fields, settings }`), handed to `parts` on every call; a sample gives its own with its
+   `fields` and `settings`.
    Then set each reached action's `default_limit` to its `suggestedLimit` (see _Default limits_).
 6. **The test** — `tests/unit/sdk6.test.ts`: coverage, each reached action's default limit equal
    to its `suggestedLimit`, the
@@ -92,6 +98,26 @@ number (1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, …). 
 it: `defaultLimitFrom(busyDay, row)`, and each `ActionVolume` carries its `row` and
 `suggestedLimit`. An action no use case reaches keeps the limit `port-actions` gave it. The rule
 is only as good as the use cases: a busy day too small gives limits an agent hits by noon.
+
+## Correspondents
+
+The people a call names (a mail's recipients and sender, an event's guests, a send's
+recipients) are resources of a type built by `correspondentType({ parent })`: named by calls,
+never listed, its name the address, `domain` a rule field, no default rule. Users sort them by
+rules on `domain` or on the address; an address no rule matches is Unsorted and carries no
+rights. `correspondentParts(type, action, values)` gives one part per distinct address with
+its domain, and declines a call with a value that is no address. A call that cannot name its
+people has a part of its own action on the parent instead (`read-any-sender` on the mailbox).
+The host counts a call once per label and action, never once per address (spec §10), and sets
+no cap on parts per call: a batch send also has a part of a bulk action on the parent (§2.1).
+
+A 5.x zone list (internal domains, allowlist) becomes a label of that type: the plugin writes
+`porting/zone-labels.yaml` beside its porting table (format in
+`packages/plugin-sdk/src/zone-labels.ts`: per label, the type, where the list is (`metadata`
+of the parent resource or an account `setting`), its key, the rule field each entry fills, and
+the 5.x zone risks whose rights it takes). `assertZoneLabels(dir, plugin)` checks it against
+the types, the actions, the porting table and the 5.x catalog. An external zone has no label:
+its risks `tombe` in the porting table.
 
 ## Choices that are not mechanical
 
@@ -138,6 +164,11 @@ assembles every plugin's table:
 - a right held through the 5.x `unlabelled` label drops: Unsorted carries no rights;
 - when one label ends with several rights on the same new id, it keeps the strictest: `ask`
   when any of them asked, the smallest limit;
+- each `porting/zone-labels.yaml` label is created on every account with one rule per entry
+  of its list and the rights of its former zone risks, the strictest when several meet;
+- a mission gets such a label only when that opens nothing the 5.x refused it (a mission that
+  held the internal zone on one mailbox and the allowlist on another); otherwise the label is
+  left out and the dry-run report names the mission, for a person to complete;
 - it stops on an id no table and no action knows, and ships its dry-run report.
 
 Lot 7's tables, as the pattern:
