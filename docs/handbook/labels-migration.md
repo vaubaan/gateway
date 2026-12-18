@@ -11,9 +11,10 @@ tracks:
   - apps/gateway/src/server/accounts/label-types.ts
   - apps/gateway/src/server/accounts/label-types-at-start.ts
   - apps/gateway/src/server/store/repositories/label-types.ts
+  - apps/gateway/src/server/accounts/input.ts
   - apps/gateway/src/lib/labels/sorting.ts
   - apps/gateway/src/lib/labels/catch-all-name.ts
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-18
 ---
 
 # Labels migration — handbook
@@ -148,7 +149,17 @@ already read so). It is the bridge to the release that makes the type required: 
 migration stops while a label has none. An account whose plugin no start has loaded keeps its
 owner's labels without a type; `model-check.mjs` counts them ("on a plugin this release does not
 carry") — see [gateway-release-and-migration](gateway-release-and-migration.md).
-Trap: a resource discovery has not given a type yet (listed before migration 0063 and not
+The same bridge holds for resources: on a plugin granting one level, a resource stores that level
+when the plugin lists it with none, the level being the one its rules already read it at
+(`levelOfResource`): discovery and a creating call's answer write it (`usableResourcesOf`), and
+the step writes it on every resource already stored without one, stale ones and revoked accounts
+included, nothing else changed and no audit entry. The next release's migration then knows every
+account's types from the store alone, to make the Unsorted label of each and point the rules "into
+no label" at it. A rule "into no label" on an account with no resource and no owner's label names
+no type: that migration stops on it rather than drop it (an exclusion dropped would widen a
+mission once resources come); `model-check.mjs` counts them ("rules in no label on an account with
+no resource and no label"), 0 before that release.
+Trap: on a plugin granting two levels, a resource discovery has not given a type yet (listed before migration 0063 and not
 listed since) is caught by no typed rule, so it sits in "no label" until the account's next
 discovery; refresh such an account after the deploy.
 

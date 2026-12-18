@@ -9,7 +9,8 @@
  * the start log, never audited. When a label of a two-level plugin is typed or split: one audit
  * entry per account (`account-sorting-changed`, the start as its author), naming each label
  * typed and each twin made, and one line in the start log. An account whose plugin is not
- * loaded has only root typed; its owner's labels wait for a start that loads it.
+ * loaded has only root typed; its owner's labels wait for a start that loads it. On a plugin
+ * granting one level, every resource stored without a level gets it, nothing else changed.
  */
 import { STARTUP_ACTOR_ID, type AuditWriter } from '@vaubaan/gateway-core';
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
@@ -30,8 +31,14 @@ export async function labelTypesAtStart(input: {
 }): Promise<AccountLabelTypes[]> {
   const now = (input.now ?? (() => new Date()))();
   const done: AccountLabelTypes[] = [];
+  let resourcesTyped = 0;
   for (const account of await input.store.accounts.list()) {
     const paths = input.registry.get(account.service)?.plugin.paths ?? null;
+    // On a plugin granting one level, a resource stored without one holds it, as read already.
+    const [only, ...more] = paths?.grant ?? [];
+    if (only !== undefined && more.length === 0) {
+      resourcesTyped += input.store.labelTypes.typeResources(account.id, only);
+    }
     const sorting = input.store.accountSorting.sortingOf(account.id);
     // Only a two-level plugin's labels are typed from what their rules catch.
     const live =
@@ -79,9 +86,10 @@ export async function labelTypesAtStart(input: {
     }
   }
   const filled = done.reduce((n, plan) => n + plan.filled.length, 0);
-  if (filled > 0) {
+  if (filled > 0 || resourcesTyped > 0) {
     input.logger.info('label types start step: types written down, nothing else changed', {
       labels: filled,
+      resources: resourcesTyped,
     });
   }
   const changed = done.filter((plan) => plan.typed.length > 0 || plan.split.length > 0);

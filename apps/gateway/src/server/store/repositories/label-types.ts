@@ -14,11 +14,22 @@ import { createVersionPrimitives } from './mission-versions.ts';
 
 export interface LabelTypesRepo {
   apply(plan: AccountLabelTypes): void;
+  /**
+   * Writes `level` on every resource of the account stored without one, stale ones included
+   * (a plugin granting that one level); returns how many.
+   */
+  typeResources(accountId: string, level: string): number;
 }
 
 export function createLabelTypesRepo(ctx: RepoContext): LabelTypesRepo {
   const { db } = ctx;
+  const typeResources = db.prepare<[string, string]>(
+    'UPDATE account_resources SET level = ? WHERE account_id = ? AND level IS NULL',
+  );
   return {
+    typeResources(accountId, level) {
+      return typeResources.run(level, accountId).changes;
+    },
     apply(plan) {
       const versions = createVersionPrimitives(ctx);
       const setLevel = db.prepare<[string, string, string]>(

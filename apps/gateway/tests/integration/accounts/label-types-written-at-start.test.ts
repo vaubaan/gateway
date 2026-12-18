@@ -11,6 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { labelTypesAtStart } from '../../../src/server/accounts/label-types-at-start';
+import { resourcesByLabel } from '../../../src/server/accounts/label-placement';
 import { silentLogger } from '../../../src/server/logging';
 import {
   executionInstance,
@@ -99,6 +100,44 @@ describe('the start writes down the type of every label', () => {
     expect(await answers()).toEqual(before);
     expect((await root.store.audit.list({ kind: 'admin' })).length).toBe(auditBefore);
     expect(await step()).toEqual([]);
+  });
+
+  it("writes a one-level plugin's type on its resources stored without one; every resource stays in its label", async () => {
+    const { root, account } = instance;
+    const mission = await issueStaging();
+    root.store.db
+      .prepare('UPDATE account_resources SET level = NULL WHERE account_id = ?')
+      .run(account.id);
+    const paths = root.registry.get(account.service)?.plugin.paths ?? null;
+    const placement = async () =>
+      Object.fromEntries(
+        [
+          ...resourcesByLabel(
+            paths,
+            root.store.accountSorting.sortingOf(account.id),
+            await root.store.accounts.listResources(account.id),
+            () => false,
+          ),
+        ].map(([labelId, resources]) => [labelId, resources.map((r) => r.ref).sort()]),
+      );
+    const resourceLevels = async () =>
+      (await root.store.accounts.listResources(account.id)).map((r) => r.level);
+    const answers = async () =>
+      Promise.all(
+        ['scratch', 'app-staging', 'app-prod'].map(
+          async (space) =>
+            (await instance.call(mission, 'depot__read_item', { space, item: 'a' })).error?.data,
+        ),
+      );
+    const before = { placement: await placement(), answers: await answers() };
+    expect((await resourceLevels()).every((level) => level === null)).toBe(true);
+    const auditBefore = (await root.store.audit.list({ kind: 'admin' })).length;
+
+    await step();
+    expect((await resourceLevels()).every((level) => level === 'space')).toBe(true);
+    expect(await placement()).toEqual(before.placement);
+    expect(await answers()).toEqual(before.answers);
+    expect((await root.store.audit.list({ kind: 'admin' })).length).toBe(auditBefore);
   });
 
   it('types a revoked account too, and only root while its plugin is not loaded', async () => {

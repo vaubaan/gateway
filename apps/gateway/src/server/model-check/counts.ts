@@ -571,6 +571,20 @@ function labelLines(r: Reader, trees: ReadonlyMap<string, ServiceTree>): CountLi
       'rules that place in no label',
       r.count(['label_rules'], 'SELECT COUNT(*) AS n FROM label_rules WHERE label_id IS NULL'),
     ),
+    // The rules the next release's migration cannot point at an Unsorted label: their account
+    // names no type, no owner's label and no resource with a level. It stops on them; 0 first.
+    line(
+      'rules in no label on an account with no resource and no label',
+      r.count(
+        ['label_rules', ['labels', 'level'], ['account_resources', 'level']],
+        `SELECT COUNT(*) AS n FROM label_rules r
+         WHERE r.label_id IS NULL
+           AND NOT EXISTS (SELECT 1 FROM labels l
+                           WHERE l.account_id = r.account_id AND l.builtin IS NULL)
+           AND NOT EXISTS (SELECT 1 FROM account_resources a
+                           WHERE a.account_id = r.account_id AND a.level IS NOT NULL)`,
+      ),
+    ),
     line(
       'live resources without a type',
       r.count(

@@ -276,6 +276,16 @@ export function parseListValue(
  * when it is one of the levels the plugin grants. One rule for the discovery merge and for a
  * created resource.
  */
+/**
+ * The level a resource is stored at: the one the plugin lists, when it grants it; on a plugin
+ * granting one level, that level when it lists none, as the rules already read it
+ * (`levelOfResource`; handbook labels-migration, "One resource type per label").
+ */
+function levelListed(level: unknown, granted: readonly string[]): string | null {
+  if (typeof level === 'string' && granted.includes(level)) return level;
+  return granted.length === 1 ? (granted[0] ?? null) : null;
+}
+
 export function usableResourcesOf(
   serviceId: string,
   resources: readonly Resource[],
@@ -293,7 +303,7 @@ export function usableResourcesOf(
       ref: r.ref,
       displayName: cleanName(r.displayName) ?? r.ref,
       serviceLabel: typeof r.env === 'string' ? serviceLabelOf(r.env) : null,
-      level: typeof r.level === 'string' && granted.includes(r.level) ? r.level : null,
+      level: levelListed(r.level, granted),
       metadata: r.metadata ?? null,
       ...(r.hiddenByDefault === true ? { hidden: true } : {}),
     });

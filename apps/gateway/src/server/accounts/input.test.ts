@@ -227,4 +227,25 @@ describe('usableResourcesOf', () => {
       ['acme.com', null],
     ]);
   });
+
+  it('gives a plugin granting one level that level where it lists none, as the rules read it', () => {
+    const { usable } = usableResourcesOf(
+      'depot',
+      [
+        { service: 'depot', ref: 'a', displayName: 'a' },
+        { service: 'depot', ref: 'b', displayName: 'b', level: 'region' },
+        { service: 'depot', ref: 'c', displayName: 'c', level: 'space' },
+      ],
+      ['space'],
+    );
+    expect(usable.map((r) => [r.ref, r.level])).toEqual([
+      ['a', 'space'],
+      ['b', 'space'],
+      ['c', 'space'],
+    ]);
+    expect(
+      usableResourcesOf('depot', [{ service: 'depot', ref: 'a', displayName: 'a' }], []).usable[0]
+        ?.level,
+    ).toBeNull();
+  });
 });

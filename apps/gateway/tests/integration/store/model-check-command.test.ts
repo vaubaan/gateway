@@ -173,6 +173,12 @@ function writeStore(path: string, upTo?: number): void {
     ]);
     rule('r-all', 'l-all', [['name', '*']]);
     rule('r-none', null, [['name', 'tmp-*']]);
+    // On an account with no resource and no label: no type to point it at.
+    run(
+      `INSERT INTO label_rules (id, account_id, position, label_id, operator, future, created_at)
+       VALUES ('r-bare', 'a-gone', 1, NULL, 'and', 'auto', ?)`,
+      AT,
+    );
     run(
       `INSERT INTO account_resources (id, account_id, ref, display_name, discovered_at, level)
        VALUES ('res-1', 'a-mail', 'news.corp.test', 'news.corp.test', ?, 'domain')`,
@@ -337,6 +343,7 @@ describe('the model check', () => {
           'labels without a type, on a plugin this release does not carry',
           'built-in labels root (stored as account)',
           'rules that place in no label',
+          'rules in no label on an account with no resource and no label',
           'live resources without a type',
           'missions expired',
           'missions revoked',
@@ -377,7 +384,8 @@ describe('the model check', () => {
       'labels without a type, split at the next start': '1',
       'labels without a type, on a plugin this release does not carry': '1',
       'built-in labels root (stored as account)': '1',
-      'rules that place in no label': '1',
+      'rules that place in no label': '2',
+      'rules in no label on an account with no resource and no label': '1',
       'live resources without a type': '1',
       'missions expired': '1',
       'missions revoked': '1',

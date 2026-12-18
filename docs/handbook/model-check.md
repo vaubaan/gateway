@@ -3,7 +3,7 @@ title: Model check — counting on a copy of a store what the next releases move
 tracks:
   - apps/gateway/src/server/model-check/
   - scripts/build-commands.mjs
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-18
 ---
 
 # Model check — handbook
@@ -56,6 +56,11 @@ it holds no data of the gateway's users.
   one-level plugin, whose type the start only writes down; "on a plugin this release does not
   carry" are private or pinned plugins, and must be 0 before the release that requires a type
   (lot 5), revoked accounts included.
+- **"rules in no label on an account with no resource and no label"**: rules "into no label" whose
+  account has no owner's label and no resource with a level, so no type the next release's
+  migration could point them at; it stops on them rather than drop one. Read it after a start of
+  this release, which writes the level of a one-level plugin's resources: 0 before the next
+  release, else an owner gives the account a label or a refresh lists its resources first.
 
 - **P761 counts are measured against today's holders**: owner, members of the owner group, and
   whoever an active share reaches, active users of accounts not revoked (`HOLDERS` in `counts.ts`,
