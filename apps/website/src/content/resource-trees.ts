@@ -1,14 +1,18 @@
 /**
  * The resource tree of each plugin, as its handbook opens on it
- * (`docs/handbook/services/<id>.md`, intent "Read what a plugin reaches as a tree"): the
- * root in the service's word, the levels of `paths.ts` top-down, the levels a mission
- * ticks marked, and the macro-actions of the risk catalog at root and at each ticked
- * level (ADR a-plugin-declares-its-resource-tree-from-root). Rendered from the plugin's
- * declaration only, never written by hand: `scripts/resource-trees.ts` writes the block
- * between its markers, and a test fails when a handbook's block no longer matches.
+ * (`docs/handbook/services/<id>.md`, intent "Read what a plugin reaches as a tree"), in the
+ * model's twelve words (ADR the-ideal-model-is-the-reference-target): the root resource type
+ * in the service's word, the resource types below it, what rules sort their resources on,
+ * and the actions on each type. Rendered from the plugin's declaration only, never written
+ * by hand: `scripts/resource-trees.ts` writes the block between its markers, and a test
+ * fails when a handbook's block no longer matches.
  *
- * The levels above the first ticked one are folded into root: they name the account
- * itself or a container a mission never ticks, and no macro-action sits on them.
+ * A declaration of SDK 5 still names levels and groups its actions in macro-actions: a
+ * type is a level, and the actions of a type are the risk entries of the macro-actions at
+ * its level, in catalog order (risk → action, macro-action → action: spec vaubaan-gateway
+ * §0). The levels above the first one a mission picks labels of are folded into root:
+ * they name the account itself on the paths. Lot 8 moves every plugin to the declaration of
+ * SDK 6, which names its resource types and their actions itself.
  */
 import { ROOT_LEVEL, type RiskCatalog } from '@vaubaan/shared';
 import type { PathLevel, PathsDeclaration, ServicePlugin } from '@vaubaan/plugin-sdk';
@@ -28,39 +32,43 @@ interface TreeNode {
   readonly children: TreeNode[];
 }
 
-/** What a person does with the labels of a level, in words; empty when nothing. */
-function labelsLine(paths: PathsDeclaration, entity: string): string {
+/** What the rules of a type test, in words; empty when nothing is declared. */
+function rulesLine(paths: PathsDeclaration, entity: string): string {
   const parts: string[] = [];
-  const service = (paths.serviceLabels ?? []).filter((label) => label.level === entity);
-  if (service.length > 0) {
-    const from = service[0]?.readFrom === 'path' ? 'read on each call' : 'given by the service';
-    parts.push(`service labels ${service.map((l) => l.word ?? l.name).join(', ')} (${from})`);
-  }
   for (const user of paths.userLabels.filter((label) => label.level === entity)) {
     const ways = [
-      ...(user.pattern ? [`by ${user.pattern.on} (\`${user.pattern.example}\`)`] : []),
+      ...(user.pattern ? [`rules on ${user.pattern.on} (\`${user.pattern.example}\`)`] : []),
       ...(user.byHand ? ['by hand'] : []),
     ];
-    const qualifies = user.qualifies === true ? ', qualifying permissions' : '';
-    parts.push(`your labels ${ways.join(' or ')}${qualifies}`);
+    if (ways.length > 0) parts.push(`sorted by ${ways.join(' or ')}`);
+  }
+  const marks = (paths.serviceLabels ?? []).filter((label) => label.level === entity);
+  if (marks.length > 0) {
+    const from = marks[0]?.readFrom === 'path' ? 'read on each call' : 'given by the service';
+    parts.push(`rule field: ${marks.map((l) => l.word ?? l.name).join(', ')} (${from})`);
   }
   return parts.join('; ');
 }
 
-/** The macro-actions of a level, catalog order, "Anything else" last where the fallback sits. */
+/**
+ * The actions on a type: the risk entries of the macro-actions at its level, catalog
+ * order, then the catch-all entry where it sits (it leaves with SDK 6, risk model §4.3).
+ */
 function actionsAt(catalog: RiskCatalog, level: string): string[] {
-  const own = (catalog.macro_actions ?? []).filter((a) => a.level === level).map((a) => a.label);
+  const label = (id: string) => catalog.risks.find((risk) => risk.id === id)?.label ?? id;
+  const own = (catalog.macro_actions ?? [])
+    .filter((group) => group.level === level)
+    .flatMap((group) => group.entries.map((entry) => label(entry.risk_id)));
   const fallback = catalog.risks.find((risk) => risk.fallback === true);
-  return fallback?.levels?.includes(level) === true ? [...own, 'Anything else'] : own;
+  return fallback?.levels?.includes(level) === true ? [...own, fallback.label] : own;
 }
 
 /**
- * The levels under root: each ticked level hangs from root, every other level below the
- * first ticked one hangs from the level just above it in `levels`.
+ * The types under root: each level a mission picks labels of hangs from root, every other
+ * level below the first of them hangs from the level just above it in `levels`.
  */
-function treeOf(paths: PathsDeclaration): { above: PathLevel[]; nodes: TreeNode[] } {
+function treeOf(paths: PathsDeclaration): TreeNode[] {
   const firstGrant = paths.levels.findIndex((level) => paths.grant.includes(level.entity));
-  const above = paths.levels.slice(0, Math.max(firstGrant, 0));
   const nodes: TreeNode[] = [];
   let last: TreeNode | null = null;
   for (const level of paths.levels.slice(Math.max(firstGrant, 0))) {
@@ -69,7 +77,7 @@ function treeOf(paths: PathsDeclaration): { above: PathLevel[]; nodes: TreeNode[
     else last.children.push(node);
     last = node;
   }
-  return { above, nodes };
+  return nodes;
 }
 
 function lines(
@@ -81,13 +89,8 @@ function lines(
 ): string[] {
   const head = `${prefix}${isLast ? '└─ ' : '├─ '}`;
   const inner = `${prefix}${isLast ? '   ' : '│  '}`;
-  const marks = [
-    ...(node.granted ? ['ticked by a mission'] : []),
-    ...(labelsLine(paths, node.level.entity) ? [labelsLine(paths, node.level.entity)] : []),
-  ];
-  const out = [
-    `${head}${node.level.word.one}${marks.length > 0 ? `  · ${marks.join(' · ')}` : ''}`,
-  ];
+  const rules = rulesLine(paths, node.level.entity);
+  const out = [`${head}${node.level.word.one}${rules ? `  · ${rules}` : ''}`];
   const actions = node.granted ? actionsAt(catalog, node.level.entity) : [];
   const children = node.children;
   for (const action of actions) {
@@ -102,15 +105,12 @@ function lines(
 /** The tree of one plugin as plain text lines. Pure. */
 export function resourceTree(plugin: Pick<ServicePlugin, 'paths' | 'catalog'>): string {
   const { paths, catalog } = plugin;
-  const { above, nodes } = treeOf(paths);
-  const root = [`${paths.root.word.one}  · root, the account itself`];
-  if (above.length > 0) {
-    root[0] += ` · also named on paths: ${above.map((level) => level.word.one).join(', ')}`;
-  }
+  const rootWord = paths.root.word.one;
+  const out = [`${rootWord}  · root, the account itself`];
   const rootActions = actionsAt(catalog, ROOT_LEVEL);
-  const out = [...root];
   for (const action of rootActions) out.push(`│  ▸ ${action}`);
-  if (rootActions.length === 0) out.push('│  (no macro-action: every call names an item below)');
+  if (rootActions.length === 0) out.push(`│  (no action: nothing reaches the ${rootWord})`);
+  const nodes = treeOf(paths);
   nodes.forEach((node, i) => {
     out.push(...lines(paths, catalog, node, '', i === nodes.length - 1));
   });
@@ -119,16 +119,19 @@ export function resourceTree(plugin: Pick<ServicePlugin, 'paths' | 'catalog'>): 
 
 /** The handbook's block: the markers, a heading and the tree. Pure. */
 export function resourceTreeBlock(plugin: Pick<ServicePlugin, 'paths' | 'catalog'>): string {
-  const note = plugin.paths.singleResource
-    ? '\n\nThe account holds one resource of its ticked level: a call naming none is a call on it.'
-    : '';
+  const only = plugin.paths.levels.find((level) => plugin.paths.grant.includes(level.entity));
+  const note =
+    plugin.paths.singleResource && only
+      ? `\n\nThe account holds one ${only.word.one}: a call naming none is a call on it.`
+      : '';
   return [
     RESOURCE_TREE_BEGIN,
     '',
     '## Resource tree',
     '',
     `Generated from \`src/paths.ts\` and \`src/risk-catalog.yaml\` by \`${RESOURCE_TREES_COMMAND}\`; ` +
-      'do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).' +
+      'do not edit. Each line is a resource type; ▸ marks the actions on its resources, which ' +
+      'the rights of its labels name (risk model §2, §4).' +
       note,
     '',
     '```text',

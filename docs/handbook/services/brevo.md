@@ -16,23 +16,32 @@ Resend's handbook [`resend.md`](./resend.md) explains the zoning rules both shar
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 account  · root, the account itself
-│  ▸ Check the account
-│  ▸ Read delivery events
+│  ▸ List the sending domains of the mission and their recipient zones
+│  ▸ List the contact lists of the mission
+│  ▸ List the campaigns of the mission
+│  ▸ List the transactional templates of the mission
+│  ▸ Read delivery events of sent emails
 │  ▸ Create contacts
-│  ▸ Anything else
-├─ domain  · ticked by a mission · your labels by identifier (`*.acme.com`) or by hand
-│     ▸ Send emails
-│     ▸ Read email templates
-│     ▸ Write email templates
-│     ▸ Anything else
-└─ list  · ticked by a mission · your labels by name (`newsletter-*`) or by hand
-      ▸ Check lists and campaigns
-      ▸ Run campaigns
-      ▸ Anything else
+│  ▸ Uncategorized write
+├─ domain  · sorted by rules on identifier (`*.acme.com`) or by hand
+│     ▸ Send an email to internal recipients
+│     ▸ Send an email to allow-listed recipients
+│     ▸ Send an email to any address
+│     ▸ Send a batch of up to 100 emails
+│     ▸ Read transactional email templates
+│     ▸ Create and change transactional email templates
+│     ▸ Uncategorized write
+└─ list  · sorted by rules on name (`newsletter-*`) or by hand
+      ▸ Read the contacts of a list
+      ▸ Read campaigns and their statistics
+      ▸ Change the membership of a list
+      ▸ Draft a campaign
+      ▸ Send a campaign to its list
+      ▸ Uncategorized write
 ```
 
 <!-- resource-tree:end -->

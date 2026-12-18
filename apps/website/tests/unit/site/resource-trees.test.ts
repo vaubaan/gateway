@@ -23,9 +23,10 @@ import {
 
 function plugin(
   paths: Partial<ServicePlugin['paths']>,
-  macroActions: { id: string; label: string; level: string }[],
+  macroActions: { id: string; label: string; level: string; risks: string[] }[],
   fallbackLevels: string[],
 ): Pick<ServicePlugin, 'paths' | 'catalog'> {
+  const risks = macroActions.flatMap((a) => a.risks);
   return {
     paths: {
       root: { word: { one: 'account', other: 'accounts' } },
@@ -36,8 +37,20 @@ function plugin(
       ...paths,
     },
     catalog: {
-      risks: [{ id: 'x.uncategorized-write', fallback: true, levels: fallbackLevels }],
-      macro_actions: macroActions.map((a) => ({ ...a, description: '', entries: [] })),
+      risks: [
+        ...risks.map((id) => ({ id: `x.${id}`, label: `Label of ${id}` })),
+        {
+          id: 'x.uncategorized-write',
+          label: 'Uncategorized write',
+          fallback: true,
+          levels: fallbackLevels,
+        },
+      ],
+      macro_actions: macroActions.map(({ risks: ids, ...a }) => ({
+        ...a,
+        description: '',
+        entries: ids.map((id) => ({ risk_id: `x.${id}` })),
+      })),
     } as unknown as ServicePlugin['catalog'],
   };
 }
@@ -51,7 +64,7 @@ describe('the resource trees of the handbooks', () => {
     }
   }, 60_000);
 
-  it('hangs the ticked levels from root, the levels below from the one above, and folds the levels above into root', () => {
+  it('hangs the types a mission picks labels of from root, the types below from the one above, folds the types above into root, and lists the actions of each', () => {
     const tree = resourceTree(
       plugin(
         {
@@ -65,21 +78,22 @@ describe('the resource trees of the handbooks', () => {
           userLabels: [{ level: 'zone', pattern: { on: 'name', example: '*.dev' }, byHand: true }],
         },
         [
-          { id: 'see', label: 'See the account', level: 'root' },
-          { id: 'edit', label: 'Edit records', level: 'zone' },
+          { id: 'see', label: 'See the account', level: 'root', risks: ['list-zones'] },
+          { id: 'edit', label: 'Edit records', level: 'zone', risks: ['edit-record', 'purge'] },
         ],
         ['zone'],
       ),
     );
     expect(tree).toBe(
       [
-        'account  · root, the account itself · also named on paths: organization',
-        '│  ▸ See the account',
-        '├─ zone  · ticked by a mission · your labels by name (`*.dev`) or by hand',
-        '│  │  ▸ Edit records',
-        '│  │  ▸ Anything else',
+        'account  · root, the account itself',
+        '│  ▸ Label of list-zones',
+        '├─ zone  · sorted by rules on name (`*.dev`) or by hand',
+        '│  │  ▸ Label of edit-record',
+        '│  │  ▸ Label of purge',
+        '│  │  ▸ Uncategorized write',
         '│  └─ record',
-        '└─ list  · ticked by a mission',
+        '└─ list',
       ].join('\n'),
     );
   });
@@ -91,11 +105,11 @@ describe('the resource trees of the handbooks', () => {
           levels: [{ entity: 'drive', word: { one: 'drive', other: 'drives' } }],
           grant: ['drive'],
         },
-        [{ id: 'read', label: 'Read', level: 'drive' }],
+        [{ id: 'read', label: 'Read', level: 'drive', risks: ['read'] }],
         ['drive'],
       ),
     );
-    expect(tree.split('\n')[1]).toBe('│  (no macro-action: every call names an item below)');
+    expect(tree.split('\n')[1]).toBe('│  (no action: nothing reaches the account)');
   });
 
   it('replaces the block between its markers, or inserts it before the first section', () => {

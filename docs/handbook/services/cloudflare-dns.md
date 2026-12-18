@@ -15,17 +15,24 @@ zone the token reaches; no service label. Rules common to every plugin: [service
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
-account  · root, the account itself · also named on paths: account
-│  ▸ List zones
-└─ zone  · ticked by a mission · your labels by name (`*.dev`) or by hand
-   │  ▸ Look up
-   │  ▸ Point subdomains
-   │  ▸ Change the domain
-   │  ▸ Rule the zone
-   │  ▸ Anything else
+account  · root, the account itself
+│  ▸ List the zones of the mission
+└─ zone  · sorted by rules on name (`*.dev`) or by hand
+   │  ▸ Read zone and account metadata
+   │  ▸ Read DNS records (IPs, CNAMEs, MX, TXT values)
+   │  ▸ Export the whole zone as a BIND file (all records in one dump)
+   │  ▸ Create / update a DNS record
+   │  ▸ Purge the CDN cache (everything, by URL, tag, host or prefix)
+   │  ▸ Change an apex, wildcard, MX or NS record
+   │  ▸ Delete a DNS record
+   │  ▸ Bulk import DNS records from a BIND zone file
+   │  ▸ Edit zone settings (SSL mode, minimum TLS, cache level…)
+   │  ▸ Enable / disable DNSSEC on a zone
+   │  ▸ Delete a whole DNS zone (the domain stops resolving)
+   │  ▸ Uncategorized Cloudflare DNS write
    └─ record
 ```
 

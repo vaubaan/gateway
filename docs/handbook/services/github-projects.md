@@ -24,17 +24,18 @@ Organization endpoints only, `/orgs/{org}/projectsV2/{project_number}/…`; no G
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 organization  · root, the account itself
-│  (no macro-action: every call names an item below)
-└─ project  · ticked by a mission · your labels by name (`roadmap-*`) or by hand
-   │  ▸ Read the board
-   │  ▸ Track work
-   │  ▸ Remove cards
-   │  ▸ Shape the board
-   │  ▸ Anything else
+│  (no action: nothing reaches the organization)
+└─ project  · sorted by rules on name (`roadmap-*`) or by hand
+   │  ▸ Read the project, its fields, views and items
+   │  ▸ Add an issue, a pull request or a draft to the project
+   │  ▸ Change an item's fields (status, iteration, dates…)
+   │  ▸ Remove an item from the project
+   │  ▸ Create a field or a view
+   │  ▸ Uncategorized write
    └─ item
 ```
 

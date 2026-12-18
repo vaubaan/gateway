@@ -15,17 +15,20 @@ are product rules: spec [`mux.md`](../../spec/mux.md).
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 account  · root, the account itself
-│  (no macro-action: every call names an item below)
-└─ environment  · ticked by a mission · your labels by name (`prod*`) or by hand
-   │  ▸ Read videos
-   │  ▸ Import and publish videos
-   │  ▸ Delete videos
-   │  ▸ Run live streams
-   │  ▸ Anything else
+│  (no action: nothing reaches the account)
+└─ environment  · sorted by rules on name (`prod*`) or by hand
+   │  ▸ Read videos, uploads, live streams and playback metrics
+   │  ▸ Import a video from a URL, open an upload, or rename a video
+   │  ▸ Add or remove a playback id
+   │  ▸ Make a video or live stream public
+   │  ▸ Delete a video
+   │  ▸ Create, enable, disable a live stream, or reset its key
+   │  ▸ Delete a live stream
+   │  ▸ Uncategorized write
    └─ asset
 ```
 

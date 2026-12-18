@@ -21,19 +21,37 @@ carries the vector it had on production. Rules common to every plugin:
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
-organization  · root, the account itself · also named on paths: organization
-│  ▸ Browse the organization
-│  ▸ Create apps
-└─ app  · ticked by a mission · your labels by name (`*-staging`) or by hand
-   │  ▸ Observe
-   │  ▸ Operate
-   │  ▸ Build
-   │  ▸ Set secrets
-   │  ▸ Tear down
-   │  ▸ Anything else
+organization  · root, the account itself
+│  ▸ List the apps and regions of the organization
+│  ▸ Create an app in the organization
+└─ app  · sorted by rules on name (`*-staging`) or by hand
+   │  ▸ Read an app
+   │  ▸ Read machines, volumes, snapshots, IP addresses and certificates
+   │  ▸ List the names of the app secrets
+   │  ▸ Read the app logs
+   │  ▸ Change the image a machine runs
+   │  ▸ Start, stop, restart, suspend or cordon a machine
+   │  ▸ Resize a machine
+   │  ▸ Take a volume snapshot
+   │  ▸ Change automatic snapshots of a volume
+   │  ▸ Request or re-check a certificate
+   │  ▸ Run a command inside a machine
+   │  ▸ Create a machine
+   │  ▸ Set a machine configuration
+   │  ▸ Create an empty volume
+   │  ▸ Extend a volume
+   │  ▸ Create a volume from a snapshot or another volume
+   │  ▸ Allocate an IP address
+   │  ▸ Set or remove app secrets
+   │  ▸ Destroy a machine
+   │  ▸ Destroy a volume
+   │  ▸ Destroy an app
+   │  ▸ Release an IP address
+   │  ▸ Remove a certificate
+   │  ▸ Uncategorized write
    └─ machine
       └─ volume
 ```

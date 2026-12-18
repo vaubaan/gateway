@@ -17,20 +17,30 @@ environment is a slice segment read as a service label, not a label of the proje
 
 ## Resource tree
 
-Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. ▸ marks the macro-actions a label of that level offers (risk model §4.7).
+Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`; do not edit. Each line is a resource type; ▸ marks the actions on its resources, which the rights of its labels name (risk model §2, §4).
 
 ```text
 team  · root, the account itself
-│  ▸ Browse the team
-│  ▸ Look up
-└─ project  · ticked by a mission · your labels by name (`web-*`) or by hand
-   │  ▸ Watch
-   │  ▸ Deploy and review
-   │  ▸ Configure
-   │  ▸ Protect
-   │  ▸ Own
-   │  ▸ Anything else
-   └─ environment  · service labels production, preview, development (read on each call)
+│  ▸ Read the team and its project list
+│  ▸ Look up the docs and domain prices
+└─ project  · sorted by rules on name (`web-*`) or by hand
+   │  ▸ Read project metadata
+   │  ▸ Read deployments + build/runtime logs
+   │  ▸ Read env vars (encrypted values only)
+   │  ▸ Read firewall / WAF configuration
+   │  ▸ Trigger a deployment
+   │  ▸ HTTP fetch to a Vercel deployment URL
+   │  ▸ Mint a deployment-protection bypass token
+   │  ▸ Read env vars in plaintext (`decrypt=true`)
+   │  ▸ Write / update / delete env vars
+   │  ▸ Write env var on every env in one call (prod included)
+   │  ▸ Toggle the project firewall on/off
+   │  ▸ Create / update / remove a custom firewall rule
+   │  ▸ Add / remove an IP blocking rule
+   │  ▸ Update project settings (framework, build cmd, node version, root dir)
+   │  ▸ Attach / verify / detach a custom domain
+   │  ▸ Uncategorized Vercel write
+   └─ environment  · rule field: production, preview, development (read on each call)
 ```
 
 <!-- resource-tree:end -->
