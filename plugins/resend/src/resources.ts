@@ -27,7 +27,7 @@
 import { PATH_IDENT, pathIdent } from '@vaubaan/plugin-sdk';
 import type { Resource } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID } from './identity.ts';
+import { SEGMENT_TYPE, SENDING_DOMAIN_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 
 /** The SDK's path identifier grammar, re-exported for this plugin's modules. */
 export { PATH_IDENT, pathIdent };
@@ -100,9 +100,16 @@ export const EMPTY_ZONE_CONFIG: ZoneConfig = {
   allowlist_addresses: [],
 };
 
-/** The kind a resource carries ; `null` for a resource of another service or without the marker. */
+/**
+ * The kind of a resource: its SDK 6 type (a sending domain, a segment), or the 5.x `kind`
+ * marker of its metadata; `null` for the root, a resource of another service or one without
+ * either.
+ */
 export function kindOf(resource: Resource): ResendResourceKind | null {
   if (resource.service !== SERVICE_ID) return null;
+  if (resource.type === SENDING_DOMAIN_TYPE) return 'domain';
+  if (resource.type === SEGMENT_TYPE) return 'segment';
+  if (resource.type !== undefined) return null;
   const kind = resource.metadata?.kind;
   return kind === 'domain' || kind === 'segment' ? kind : null;
 }
@@ -147,14 +154,16 @@ export type Resolved = { readonly resource: Resource } | { readonly denied: stri
 /**
  * The sending-domain resource a `from` domain names. Exact match on the
  * verified domain or subdomain (Resend refuses a `from` on any other domain) ;
- * a domain outside the mission is refused, never widened.
+ * a domain not among those given is refused, never widened, and the refusal names none.
  */
 export function resolveDomain(fromDomain: string, resources: readonly Resource[]): Resolved {
   const ref = domainRef(fromDomain);
   const found = domainResources(resources).find((r) => r.ref === ref);
   return found
     ? { resource: found }
-    : { denied: `from: '${ref}' is not a sending domain of this mission` };
+    : {
+        denied: `from: '${ref}' is not a known sending domain; send from one. ${TOOL.listDomains} lists the ones you can name.`,
+      };
 }
 
 /** The domain resource an explicit `domain` argument names (domain tools). */
@@ -164,7 +173,9 @@ export function resolveDomainArg(value: unknown, resources: readonly Resource[])
   const found = domainResources(resources).find((r) => r.ref === ref);
   return found
     ? { resource: found }
-    : { denied: `domain: '${ref}' is not a sending domain of this mission` };
+    : {
+        denied: `domain: '${ref}' is not a known sending domain; name one with domain. ${TOOL.listDomains} lists the ones you can name.`,
+      };
 }
 
 /**
@@ -178,7 +189,9 @@ export function resolveSegmentArg(value: unknown, resources: readonly Resource[]
   const found = segmentResources(resources).find((r) => r.ref === ref);
   return found
     ? { resource: found }
-    : { denied: `segment_id: '${ref}' is not a segment of this mission` };
+    : {
+        denied: `segment_id: '${ref}' is not a known segment; name one with segment_id. ${TOOL.listSegments} lists the ones you can name.`,
+      };
 }
 
 export type ResolvedDomainId = { readonly id: string } | { readonly denied: string };

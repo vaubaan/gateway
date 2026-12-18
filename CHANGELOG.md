@@ -115,6 +115,15 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   catch-all `upstash-redis.uncategorized-write` is gone and its rights drop (porting table).
   Default limits come from eight use cases on demo data, by the lot 8 rule of the margin
   (handbook upstash-redis).
+- **Resend plugin 2.0.0 declares SDK 6.** The account is the root, its sending domains
+  (`sending-domain`) and segments under it, and the recipients of a send under the domain it
+  leaves from, sorted by rules on the address and its domain: a send is `send-from` on its
+  domain and `send-to` on each distinct recipient, each of which must pass, and a batch adds
+  `send-batch` on each domain. The zone lists of each domain become its recipient labels
+  internal and allowlist (`porting/zone-labels.yaml`); the external zone has none. A broadcast is
+  held to its segment and to `broadcast-from` on its domain; sending one names that domain
+  (`sender_domain`, required), checked against the broadcast before it goes. Default limits come
+  from twelve use cases on demo data, by the rule of the margin (handbook resend).
 
 ### Fixed
 

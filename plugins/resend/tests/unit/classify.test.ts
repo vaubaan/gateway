@@ -271,9 +271,9 @@ describe('classifyResend — writes (broadcasts)', () => {
   });
 
   test('send_broadcast(id=brd_x) -> segment[seg_x].broadcast[brd_x].send.W', () => {
-    expect(classify('resend__send_broadcast', target)).toEqual([
-      `${SEGMENT}.broadcast[brd_x].send.W`,
-    ]);
+    expect(
+      classify('resend__send_broadcast', { ...target, sender_domain: 'notifications.acme.com' }),
+    ).toEqual([`${SEGMENT}.broadcast[brd_x].send.W`]);
   });
 
   test('delete_broadcast(id=brd_x) -> segment[seg_x].broadcast[brd_x].delete.W', () => {
@@ -479,14 +479,18 @@ describe('classifyResend — resource propagation', () => {
       { from: 'noreply@acme.com', to: ['alice@acme.com'], subject: 'hi' },
       both,
     );
-    expect(result).toEqual({ denied: "from: 'acme.com' is not a sending domain of this mission" });
+    expect(result).toEqual({
+      denied:
+        "from: 'acme.com' is not a known sending domain; send from one. resend__list_domains lists the ones you can name.",
+    });
   });
 });
 
 describe('classifyResend — denials', () => {
   const send = { from: FROM, to: ['alice@acme.com'], subject: 'hi' };
   const notASendingDomain = {
-    denied: "from: 'notifications.acme.com' is not a sending domain of this mission",
+    denied:
+      "from: 'notifications.acme.com' is not a known sending domain; send from one. resend__list_domains lists the ones you can name.",
   };
 
   test('unknown tool -> denied', () => {
@@ -502,7 +506,8 @@ describe('classifyResend — denials', () => {
     const other: Resource = { ...prodDomain, service: 'stripe' };
     expect(classifyResend('resend__send_email', send, [other])).toEqual(notASendingDomain);
     expect(classifyResend('resend__get_domain', { domain: prodDomain.ref }, [other])).toEqual({
-      denied: "domain: 'notifications.acme.com' is not a sending domain of this mission",
+      denied:
+        "domain: 'notifications.acme.com' is not a known sending domain; name one with domain. resend__list_domains lists the ones you can name.",
     });
   });
 });
@@ -538,8 +543,29 @@ describe('classifyResend — spec §7.2 examples', () => {
     expect(sl).not.toContain(`${DOMAIN}.batch.W`);
   });
 
+  test('a broadcast send names its sending domain, one of the mission', () => {
+    const args = { segment_id: 'seg_x', id: 'brd_xxx' };
+    expect(classifyResend('resend__send_broadcast', args, mission)).toEqual({
+      denied: 'sender_domain: domain: missing or malformed ref',
+    });
+    expect(
+      classifyResend(
+        'resend__send_broadcast',
+        { ...args, sender_domain: 'other.example' },
+        mission,
+      ),
+    ).toEqual({
+      denied:
+        "sender_domain: domain: 'other.example' is not a known sending domain; name one with domain. resend__list_domains lists the ones you can name.",
+    });
+  });
+
   test('broadcast send', () => {
-    const sl = classify('resend__send_broadcast', { segment_id: 'seg_x', id: 'brd_xxx' });
+    const sl = classify('resend__send_broadcast', {
+      segment_id: 'seg_x',
+      id: 'brd_xxx',
+      sender_domain: 'notifications.acme.com',
+    });
     expect(sl).toEqual([`${SEGMENT}.broadcast[brd_xxx].send.W`]);
   });
 

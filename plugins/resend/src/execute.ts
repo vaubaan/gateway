@@ -29,6 +29,7 @@
  */
 
 import {
+  ACCOUNT_ROOT_REF,
   type AccountContext,
   anyJson,
   declining,
@@ -50,10 +51,18 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { MALFORMED_CONTACT, MALFORMED_ID, classifyResend } from './classify.ts';
-import { SERVICE_ID, TOOL } from './identity.ts';
+import {
+  ACCOUNT_DISPLAY_NAME,
+  ACCOUNT_TYPE,
+  SEGMENT_TYPE,
+  SENDING_DOMAIN_TYPE,
+  SERVICE_ID,
+  TOOL,
+} from './identity.ts';
 import {
   contactSelector,
   domainIdOf,
+  domainName,
   domainRef,
   domainResources,
   pathIdent,
@@ -97,6 +106,7 @@ interface BroadcastDto {
   readonly id?: string;
   readonly segment_id?: string | null;
   readonly audience_id?: string | null;
+  readonly from?: string | null;
 }
 
 const optional = (value: unknown, type: 'string' | 'boolean'): boolean =>
@@ -123,7 +133,8 @@ function isBroadcastDto(x: unknown): x is BroadcastDto {
     isRecord(x) &&
     optional(x.id, 'string') &&
     optionalOrNull(x.segment_id) &&
-    optionalOrNull(x.audience_id)
+    optionalOrNull(x.audience_id) &&
+    optionalOrNull(x.from)
   );
 }
 
@@ -278,7 +289,7 @@ async function dispatch(ctx: ExecuteContext, tool: string, args: Args): Promise<
         forwarded(tool, args, ['segment_id', 'id']),
       );
     case TOOL.sendBroadcast:
-      await broadcastInSegment(ctx, args);
+      sendsFrom(await broadcastInSegment(ctx, args), args);
       return request(ctx, 'POST', `/broadcasts/${idSegment(args.id)}/send`, {});
     case TOOL.deleteBroadcast:
       await broadcastInSegment(ctx, args);
@@ -301,9 +312,11 @@ async function dispatch(ctx: ExecuteContext, tool: string, args: Args): Promise<
 }
 
 /**
- * Resources reachable with this API key : one per sending domain (ref = domain
- * name, zone lists empty until the owner fills them) and one per segment
- * (ref = segment id). Requires a full-access key : a `sending_access` key is
+ * Resources reachable with this API key : the account first, the SDK 6 root
+ * (`ACCOUNT_ROOT_REF` : Resend names no account), then one per sending domain
+ * (ref = domain name, zone lists empty until the owner fills them, as long as
+ * the 5.x catalog reads them) and one per segment (ref = segment id), both
+ * under the account. Requires a full-access key : a `sending_access` key is
  * refused by `GET /domains` and surfaces as `UpstreamAuthError`.
  */
 export async function discoverResendResources(ctx: AccountContext): Promise<readonly Resource[]> {
@@ -311,9 +324,17 @@ export async function discoverResendResources(ctx: AccountContext): Promise<read
   const domains = await listAll(ctx, '/domains', isDomainDto);
   const segments = await listAll(ctx, '/segments', isSegmentDto);
   return [
+    {
+      service: SERVICE_ID,
+      ref: ACCOUNT_ROOT_REF,
+      type: ACCOUNT_TYPE,
+      displayName: ACCOUNT_DISPLAY_NAME,
+    },
     ...domains.map((d): Resource => ({
       service: SERVICE_ID,
       ref: domainRef(d.name),
+      type: SENDING_DOMAIN_TYPE,
+      parent: ACCOUNT_ROOT_REF,
       displayName: d.status === 'verified' || !d.status ? d.name : `${d.name} (${d.status})`,
       level: 'domain',
       metadata: {
@@ -329,6 +350,8 @@ export async function discoverResendResources(ctx: AccountContext): Promise<read
     ...segments.map((s): Resource => ({
       service: SERVICE_ID,
       ref: s.id,
+      type: SEGMENT_TYPE,
+      parent: ACCOUNT_ROOT_REF,
       // A segment Resend lists without a name is shown by its id.
       displayName: s.name ?? s.id,
       level: 'segment',
@@ -405,6 +428,20 @@ function contactSegment(value: unknown): string {
 
 function segmentOf(broadcast: BroadcastDto): string | null {
   return broadcast.segment_id ?? broadcast.audience_id ?? null;
+}
+
+/**
+ * Refuse a broadcast whose `from` is not on the `sender_domain` the call names: its part on
+ * the domain was decided on that name (exact match, as a send's `from`).
+ */
+function sendsFrom(broadcast: BroadcastDto, args: Args): void {
+  const named = domainName(args.sender_domain);
+  const from = parseAddress(broadcast.from);
+  if (named === null || from === null || domainRef(from.domain) !== named) {
+    throw new ExecutorRefusal(
+      `resend: broadcast ${String(args.id)} does not send from ${String(named ?? args.sender_domain)}: it is not acted on`,
+    );
+  }
 }
 
 /** Read the broadcast and refuse it unless it targets the segment the call names. */

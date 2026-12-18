@@ -209,7 +209,10 @@ describe('resend — what a mission composed from macro-actions allows and refus
       'resend__create_broadcast',
       { ...seg, from: `news@${prod.ref}`, subject: 'News' },
     ],
-    'send a broadcast': ['resend__send_broadcast', { ...seg, id: 'brd_1' }],
+    'send a broadcast': [
+      'resend__send_broadcast',
+      { ...seg, id: 'brd_1', sender_domain: 'notifications.acme.com' },
+    ],
     'delete a broadcast': ['resend__delete_broadcast', { ...seg, id: 'brd_1' }],
     'verify a domain': ['resend__verify_domain', { domain: prod.ref }],
     'update a domain': ['resend__update_domain', { domain: prod.ref, tls: 'enforced' }],

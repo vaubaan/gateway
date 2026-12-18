@@ -375,7 +375,7 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     api_key: 're_demo_AcmeTransactionalMail',
   });
   sortAccount(root.store, resend.id, {
-    labels: { staging: { level: 'domain', when: [`name ${DEMO_RESEND_DOMAINS[1].name}`] } },
+    labels: { staging: { level: 'sending-domain', when: [`name ${DEMO_RESEND_DOMAINS[1].name}`] } },
   });
 
   const cloudflare = await seeder.connectWithKey(alice.user, 'cloudflare-dns', 'Acme DNS', {
