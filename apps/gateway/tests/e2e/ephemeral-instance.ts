@@ -28,7 +28,7 @@
  *     through `MissionService.verifyToken`, `small-mission` (a mission of Ada
  *     with a two-action quota and its token), `developer-mission` (a mission
  *     composed from the GitHub plugin's macro-actions at their trust levels
- *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `validators-scenario` (an account with two users and a mission of the first on it, for the validators spec), `label-request-scenario` (the same cast, the account sorted into two labels and the validators narrowed to the added user, for the label request spec), `account-request-scenario` (the same cast, a mission on one of the first user's two GitHub accounts, the other with the added user, for the account request spec), `users-scenario` (a user with a
+ *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `bells-scenario` (an account with two users and a mission of the first on it, for the bells spec), `label-request-scenario` (the same cast, the account sorted into two labels and only the added user rung, for the label request spec), `account-request-scenario` (the same cast, a mission on one of the first user's two GitHub accounts, the other with the added user, for the account request spec), `users-scenario` (a user with a
  *     GitHub account, with `supabase` a Supabase one, the people she adds and the operator, for
  *     the users and team specs), `labels-scenario` (the labels spec's user and her GitHub
  *     account), `gmail-account` (a Gmail mailbox of hers, for the correspondent labels), `gmail-mission` (a mission of hers whose permission names one of them), `github-account` (a GitHub account of Ada's on the mocked repository,
@@ -81,8 +81,8 @@ import {
   CONTROL_PREFIX,
   controlPort,
   E2E_APPROVER_USER,
-  E2E_VALIDATOR_ADDED,
-  E2E_VALIDATOR_CREATOR,
+  E2E_BELL_ADDED,
+  E2E_BELL_CREATOR,
   E2E_AUDIT_USER,
   E2E_GIT,
   E2E_LAYOUT_USER,
@@ -803,12 +803,12 @@ async function main(): Promise<void> {
         sendJson(res, 200, await issueDeveloperMission(root, name));
         return;
       }
-      if (url.pathname === `${CONTROL_PREFIX}/validators-scenario` && req.method === 'POST') {
-        // The validators spec: Emmy's GitHub account, Rosalind added as a user, and a mission of
-        // Emmy's at the developer trust levels on it. Both are its users: both validate.
+      if (url.pathname === `${CONTROL_PREFIX}/bells-scenario` && req.method === 'POST') {
+        // The bells spec: Emmy's GitHub account, Rosalind added as a user, and a mission of
+        // Emmy's at the developer trust levels on it. Both are its users: both answer, both bells lit.
         const { name } = JSON.parse(await readBody(req)) as { name: string };
         const [creator, added] = await Promise.all(
-          [E2E_VALIDATOR_CREATOR, E2E_VALIDATOR_ADDED].map((user) =>
+          [E2E_BELL_CREATOR, E2E_BELL_ADDED].map((user) =>
             root.store.users.upsertFromIdp({
               issuer: IDP_ISSUER,
               subject: user.sub,
@@ -817,7 +817,7 @@ async function main(): Promise<void> {
             }),
           ),
         );
-        if (!creator || !added) throw new Error('the validators cast was not created');
+        if (!creator || !added) throw new Error('the bells cast was not created');
         const account = await seedGithub(root, creator.id, `${name} account`);
         await root.accounts.service.addUser({ user: creator }, account.id, added.email);
         const issued = await root.missions.service.issue(creator, {
@@ -835,11 +835,11 @@ async function main(): Promise<void> {
       }
       if (url.pathname === `${CONTROL_PREFIX}/label-request-scenario` && req.method === 'POST') {
         // The label request spec: Emmy's GitHub account, Rosalind added as a user, sorted into
-        // `feature` (feature/billing) and `release` (release-1), each accepting reads; the
-        // validators are Rosalind alone. Emmy's mission picks `feature`.
+        // `feature` (feature/billing) and `release` (release-1), each accepting reads; only
+        // Rosalind's bell is on. Emmy's mission picks `feature`.
         const { name } = JSON.parse(await readBody(req)) as { name: string };
         const [creator, added] = await Promise.all(
-          [E2E_VALIDATOR_CREATOR, E2E_VALIDATOR_ADDED].map((user) =>
+          [E2E_BELL_CREATOR, E2E_BELL_ADDED].map((user) =>
             root.store.users.upsertFromIdp({
               issuer: IDP_ISSUER,
               subject: user.sub,
@@ -861,10 +861,10 @@ async function main(): Promise<void> {
           },
           account: reads,
         });
-        const narrowed = await root.authority.validators.setValidators(creator, account, [
-          added.id,
-        ]);
-        if (!narrowed.ok) throw new Error('the validators were not narrowed');
+        // Only the added user is rung: the creator lights their bell, then turns off their own.
+        const lit = await root.authority.bells.setBell(creator, account, added.id, true);
+        const quiet = await root.authority.bells.setBell(creator, account, creator.id, false);
+        if (!lit.ok || !quiet.ok) throw new Error('the bells were not switched');
         const issued = await root.missions.service.issue(creator, {
           name,
           accounts: [{ account_id: account.id, labels: ['feature', '*root'] }],
@@ -884,7 +884,7 @@ async function main(): Promise<void> {
         // only user of a third, Emmy cannot use it.
         const { name } = JSON.parse(await readBody(req)) as { name: string };
         const [creator, added] = await Promise.all(
-          [E2E_VALIDATOR_CREATOR, E2E_VALIDATOR_ADDED].map((user) =>
+          [E2E_BELL_CREATOR, E2E_BELL_ADDED].map((user) =>
             root.store.users.upsertFromIdp({
               issuer: IDP_ISSUER,
               subject: user.sub,

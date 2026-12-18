@@ -277,7 +277,7 @@ copy: [model-check](model-check.md).
   "open" would have held lands on root, so its check runs on the model the release reads.
 - **Ids** derive from the account and the label's name (`lbl:<account>:<name>`,
   `rule:<account>:<position>`): a second run gives the same rows, and counters keyed by label
-  survive it. Validators an owner set and counters are never touched.
+  survive it. Bells and counters are never touched.
 
 ## Traps
 

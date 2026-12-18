@@ -235,7 +235,7 @@ describe('budget stage in the pipeline — counters vs audit', () => {
     const requests = new RequestService({
       store: f.store,
       registry: { get: () => undefined },
-      validators: usersAnswer(f.store),
+      bells: usersAnswer(f.store),
       publicUrl: new URL('https://gateway.example.com'),
       approvalValiditySeconds: APPROVAL_VALIDITY_SECONDS,
       clock: f.clock,

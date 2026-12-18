@@ -1,7 +1,7 @@
 /**
  * The page of a request for one more label (spec §3.3 bis): what the agent says, the refused
  * call in clear while the request is open, the label it would add and what that means, and a
- * validator's two answers. The pieces every request page shares come from `request-parts.tsx`.
+ * user's two answers. The pieces every request page shares come from `request-parts.tsx`.
  */
 import type { ReactNode } from 'react';
 import Link from 'next/link';
@@ -82,7 +82,7 @@ export function LabelBody({
   );
 }
 
-/** A validator's two answers: the yes says what it does. */
+/** A user's two answers: the yes says what it does. */
 function YesOrNo({ requestId, yes }: { requestId: string; yes: string }) {
   return (
     <DecideBar>

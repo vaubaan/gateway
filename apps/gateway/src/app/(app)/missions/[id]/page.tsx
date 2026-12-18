@@ -111,7 +111,7 @@ interface Waiting {
   /** An approval: what the agent wants to do, as the banner heads it. */
   readonly call: RequestCall | null;
   readonly created_at: string;
-  /** Where the reader answers, as a validator of the account; `null` for anyone else. */
+  /** Where the reader answers, as a user of the account; `null` for anyone else. */
   readonly path: string | null;
 }
 
@@ -140,7 +140,7 @@ export default async function MissionPage({ params, searchParams }: Props) {
   if (!team || !activity || !history) notFound();
 
   const labelOf = new Map(detail.policy.map((entry) => [entry.risk_id, entry.label]));
-  // The requests the reader answers, as a validator of their account (spec §3.6), then the
+  // The requests the reader answers, as a user of their account (spec §3.6), then the
   // others of the mission, which the reader sees wait.
   const mine: Waiting[] = inbox
     .filter((request) => request.mission.id === mission.id)
@@ -178,7 +178,7 @@ export default async function MissionPage({ params, searchParams }: Props) {
   const mark = missionMark(
     state,
     waiting.length,
-    mine.length > 0 ? null : 'a validator',
+    mine.length > 0 ? null : 'a user of the account',
     detail.lost.length,
   );
   // An account that no longer serves the mission says so in its own card, red and folded,
@@ -258,7 +258,7 @@ export default async function MissionPage({ params, searchParams }: Props) {
       {request.kind === 'approval' && <>needs “{listed([...request.labels], 2)}” · </>}
       {askerOf(request)?.agent_label && `${askerOf(request)?.agent_label} · `}
       asked {agoSentence(request.created_at, now)}
-      {request.path === null && ' · a validator of its account answers'}
+      {request.path === null && ' · a user of its account answers'}
     </>
   );
   // Who asked is the holder of the key the refused call presented, when the event is still listed.
@@ -387,7 +387,7 @@ export default async function MissionPage({ params, searchParams }: Props) {
               retired. The name is what the app said about itself; it is not verified.
             </>
           )}{' '}
-          What its agents ask is answered by the validators of the accounts it touches.
+          What its agents ask is answered by the users of the accounts it touches.
         </p>
       )}
 

@@ -49,7 +49,7 @@ export interface CreatedResourcesDeps {
   readonly store: Pick<Store, 'accounts' | 'missionLogs' | 'accountSorting' | 'resourceHolds'>;
   readonly audit: AuditWriter;
   readonly selfResources: readonly Pick<SelfResource, 'service' | 'ref'>[];
-  /** Who hears that a rule's "ask a validator" held a resource the call created. */
+  /** Who hears that a rule's "ask a user of the account" held a resource the call created. */
   readonly notifications?: Pick<NotificationEvents, 'placementAsked'>;
   readonly logger: Logger;
   readonly clock: Clock;

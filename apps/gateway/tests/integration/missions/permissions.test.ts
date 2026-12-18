@@ -30,8 +30,7 @@ function consumedOn(consumed: ReadonlyMap<string, number>, risk: string): number
  * A mission's rights are its labels' (ADR each-label-carries-its-rights-a-mission-picks-labels):
  * here the rig's label `mission-1` holds `app-staging`; an owner changing its rights is what
  * once was the creator's permission edit. A yes to a permission request lets that one call
- * run once (spec §3.3 bis); Ada, the creator, gives it here as an owner, so a validator, of
- * the rig's account.
+ * run once (spec §3.3 bis); Ada, the creator, gives it here as a user of the rig's account.
  */
 describe('label rights changed under a mission, and deliberate agent requests', () => {
   let rig: ExecutionInstance;
@@ -229,7 +228,7 @@ describe('label rights changed under a mission, and deliberate agent requests', 
     ).toBe('approval-required');
     expect(rig.depot.calls).toHaveLength(0);
   });
-  it('only a validator of the account may read and refuse the request', async () => {
+  it('only a user of the account may read and refuse the request', async () => {
     const other = await rig.root.store.users.upsertFromIdp({
       issuer: 'http://idp.test',
       subject: 'bob',
@@ -239,7 +238,6 @@ describe('label rights changed under a mission, and deliberate agent requests', 
     const id = String(asked.request_id);
     expect(await rig.root.requests.service.view(other, id)).toEqual({
       outcome: 'forbidden',
-      answered_by: null,
     });
     expect(
       await rig.root.requests.service.decide(other, id, { resolution: 'refuse' }),

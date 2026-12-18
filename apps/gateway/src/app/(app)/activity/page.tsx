@@ -195,7 +195,7 @@ function MissionBlock({
   const { totals } = mission;
   const missionPath = `${ROUTES.missions}/${encodeURIComponent(mission.id)}`;
   const word = MISSION_STATES[mission.state];
-  // Waiting requests are answered by a validator on their page; anyone else reads them in the Record.
+  // Waiting requests are answered by a user of the account on their page; anyone else reads them in the Record.
   const missionRecord = missionRecordHref(mission.id);
   const waitingHref = mission.reached_by_viewer ? ROUTES.waiting : missionRecord;
   const accounts = mission.accounts;

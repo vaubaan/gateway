@@ -17,7 +17,7 @@ import { expect, test } from '@playwright/test';
 
 import { connectAgent, type Agent } from './agent';
 import { routeToInstance, seedAccountRequestScenario, signInAs } from './browser';
-import { E2E_VALIDATOR_ADDED } from './instance';
+import { E2E_BELL_ADDED } from './instance';
 
 const MISSION = 'Ship the release';
 const REASON = 'The release branch lives on the second account.';
@@ -43,7 +43,7 @@ test('an agent asks for one more account by service; another user picks its labe
   expect(JSON.parse(asked.text)).toMatchObject({ status: 'request sent' });
   expect(asked.text).not.toContain('request_id');
 
-  await signInAs(request, E2E_VALIDATOR_ADDED);
+  await signInAs(request, E2E_BELL_ADDED);
   const context = await browser.newContext();
   await routeToInstance(context);
   const rosalind = await context.newPage();

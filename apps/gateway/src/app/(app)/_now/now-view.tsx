@@ -182,7 +182,7 @@ function factsOf(mission: RunningMission, holders: string): string {
 
 /** The one figure of a row: what waits, a limit reached, or the nearest limit when it is near. */
 function Figure({ mission }: { mission: RunningMission }) {
-  // A validator reads what waits above this list; a teammate reads it here.
+  // A user of the account reads what waits above this list; anyone else who reaches it reads it here.
   if (mission.open_requests > 0 && mission.creator) {
     return <StatusMark tone="warn">{waitingFor(false)}</StatusMark>;
   }
@@ -338,7 +338,7 @@ export function NowView({
   push = null,
 }: {
   view: View;
-  /** New resources waiting for this person's yes as a validator (`PlacementAsks`). */
+  /** New resources waiting for this person's yes as a user of the account (`PlacementAsks`). */
   placements?: readonly PlacementAsk[];
   viewerId: string;
   /**

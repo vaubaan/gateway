@@ -1,6 +1,6 @@
 /**
  * One action for one call (spec §3.3 bis; intent "Allow one action the label does not grant,
- * for one call"). A validator's yes to a `risk-not-accepted` request lets that exact call run
+ * for one call"). A user's yes to a `risk-not-accepted` request lets that exact call run
  * once; it opens a hole in the label model on purpose, so its edges are pinned here:
  *
  *   1. bound   to the mission, the holder of the token that asked, the tool and the fingerprint
@@ -14,7 +14,7 @@
  *              mission does not pick "account", is refused as before: the yes covers actions
  *              of a label the mission holds, never a label or an account (step 9's request);
  *   6. sealed  the arguments are sealed as an approval request's are, read only by the
- *              account's validators while the request is open, erased once answered.
+ *              account's users while the request is open, erased once answered.
  *
  * The Depot rig: Ada's account, a label `mission-1` on `app-staging` accepting reads only.
  */
@@ -44,7 +44,7 @@ function answer(body: RpcBody): Record<string, unknown> {
   return JSON.parse(content[0].text) as Record<string, unknown>;
 }
 
-describe('one action for one call: a validator’s yes to a risk-not-accepted request', () => {
+describe('one action for one call: a user’s yes to a risk-not-accepted request', () => {
   let rig: ExecutionInstance;
   let mission: IssuedMission;
 
@@ -205,7 +205,7 @@ describe('one action for one call: a validator’s yes to a risk-not-accepted re
     expect(await stillActive(forged.id)).toBe(true);
   });
 
-  it('edge 6: the arguments are sealed, read only by the account’s validators, erased once answered', async () => {
+  it('edge 6: the arguments are sealed, read only by the account’s users, erased once answered', async () => {
     const requestId = await asked();
     const raw = (sql: string) => JSON.stringify(rig.root.store.db.prepare(sql).all());
     // Sealed in the request; the refusal it came from keeps none any more.
@@ -219,7 +219,7 @@ describe('one action for one call: a validator’s yes to a risk-not-accepted re
         .get(requestId)?.n,
     ).toBe(0);
 
-    // A validator reads them in clear.
+    // A user of the account reads them in clear.
     const seen = await rig.root.requests.service.view(rig.ada, requestId);
     expect(JSON.stringify(seen)).toContain(MARKER);
     // Someone who does not own the account reads one sentence, nothing of the call.
@@ -229,7 +229,7 @@ describe('one action for one call: a validator’s yes to a risk-not-accepted re
       email: 'dan@example.com',
     });
     const refused = await rig.root.requests.service.view(dan, requestId);
-    expect(refused).toEqual({ outcome: 'forbidden', answered_by: null });
+    expect(refused).toEqual({ outcome: 'forbidden' });
 
     await rig.root.requests.service.decide(rig.ada, requestId, { resolution: 'refuse' });
     const after = await rig.root.requests.service.view(rig.ada, requestId);
@@ -304,7 +304,7 @@ describe('one action for one call: never on the instance’s own resources (edge
 });
 
 describe('one action for one call across a master-key rotation', () => {
-  it('re-seals the refused call on the refusal and on the request: the validator reads it, the replay runs', async () => {
+  it('re-seals the refused call on the refusal and on the request: the user reads it, the replay runs', async () => {
     const rotation = await keyRotation();
     const rig = await executionInstance({ deps: rotation.deps });
     try {
@@ -320,7 +320,7 @@ describe('one action for one call across a master-key rotation', () => {
         }),
       );
       const requestId = String(reply.request_id);
-      // Sealed on the request, rotated again before the validator reads it.
+      // Sealed on the request, rotated again before the user reads it.
       await rotation.rotate(rig.root.store);
       expect(await rig.root.requests.service.view(rig.ada, requestId)).toMatchObject({
         outcome: 'ok',

@@ -11,7 +11,7 @@ import type { Store } from '../store';
 import { systemClock, type Clock } from '../store/clock';
 import { AccountAuthorityService } from './authority-service';
 import { MissionGrounds } from './mission-grounds';
-import { AccountValidators } from './validators';
+import { AccountBells } from './bells';
 import type { NotificationEvents } from '../notifications/events';
 
 export interface AuthorityModuleDeps {
@@ -24,7 +24,6 @@ export interface AuthorityModuleDeps {
     | 'missions'
     | 'audit'
     | 'labels'
-    | 'accountValidators'
     | 'auditWriter'
   >;
   readonly registry: PluginRegistry;
@@ -37,8 +36,8 @@ export interface AuthorityModuleDeps {
 export interface AuthorityModule {
   readonly service: AccountAuthorityService;
   readonly grounds: MissionGrounds;
-  /** Who answers each account's requests (spec §3.6). */
-  readonly validators: AccountValidators;
+  /** Whom each account's requests ring, and who answers them (spec §3.6). */
+  readonly bells: AccountBells;
 }
 
 export function createAuthorityModule(deps: AuthorityModuleDeps): AuthorityModule {
@@ -58,12 +57,12 @@ export function createAuthorityModule(deps: AuthorityModuleDeps): AuthorityModul
     logger,
     notifications: deps.notifications,
   });
-  const validators = new AccountValidators({
+  const bells = new AccountBells({
     store: deps.store,
     authority: service,
     clock: deps.clock ?? systemClock,
   });
-  return { service, grounds, validators };
+  return { service, grounds, bells };
 }
 
 export {
@@ -91,9 +90,4 @@ export {
   type PartLossCause,
   type MissionGroundsDeps,
 } from './mission-grounds';
-export {
-  AccountValidators,
-  type AccountValidatorsDeps,
-  type SetValidatorsResult,
-  type ValidatorsView,
-} from './validators';
+export { AccountBells, type AccountBellsDeps, type BellView, type SetBellResult } from './bells';

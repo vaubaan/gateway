@@ -19,7 +19,7 @@ import {
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import type { AuthModule } from '../auth';
-import type { AccountValidators } from '../authority';
+import type { AccountBells } from '../authority';
 import { createBudgetStage, type MissionLogService } from '../budget';
 import type { BuildInfo } from '../compose/root';
 import type { RateLimiter } from '../compose/ports';
@@ -65,7 +65,7 @@ export interface ExecutionModuleDeps {
   /** `discoveryAfterCall`: the account's discovery after a call that created a resource. */
   readonly accounts: Pick<AccountsModule, 'credentials' | 'discoveryAfterCall' | 'itemsAtStart'>;
   /** Who answers each account's requests: the usual answer time reads their hours. */
-  readonly validators: Pick<AccountValidators, 'validatorsOf'>;
+  readonly bells: Pick<AccountBells, 'rungOf'>;
   /** The budget's mission log service (quota, rate windows, gate) — one per process. */
   readonly budget: MissionLogService;
   readonly cache: CacheClient;
@@ -131,7 +131,7 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
         lines: lines.map((line) => ({ holdingId: line.holding_id, riskId: line.risk_id })),
         arguments: call.args,
       }),
-    // A validator's yes to one call (spec §3.3 bis): read here, consumed by the budget.
+    // A user's yes to one call (spec §3.3 bis): read here, consumed by the budget.
     oneCallPermission: (ctx, call, missing) =>
       deps.store.approvals.coversOnce(
         ctx.mission.id,
@@ -204,7 +204,7 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
     waitMaxSeconds: deps.config.requests.waitMaxSeconds,
     usualAnswer: createUsualAnswerReader({
       store: deps.store,
-      validatorsOf: (account) => deps.validators.validatorsOf(account),
+      rungOf: (account) => deps.bells.rungOf(account),
       clock,
     }),
   });

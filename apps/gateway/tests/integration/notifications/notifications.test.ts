@@ -174,7 +174,7 @@ describe('notifications', () => {
     }
     const requestsSent = () =>
       web.sent.map((s) => ({ kind: s.json.kind, request: s.json.request }));
-    /** Bob is added as a user of the account: a validator too, who answers here. */
+    /** Bob is added as a user of the account: he answers here too. */
     async function addBob(): Promise<void> {
       await root.accounts.service.addUser(
         { user: seeded.ada },
@@ -204,11 +204,11 @@ describe('notifications', () => {
       ]);
       expect(push.sent).toHaveLength(1);
       expect(mailer.sent).toEqual([]);
-      expect(web.sent[1]?.json.body).toContain('was granted by another validator.');
+      expect(web.sent[1]?.json.body).toContain('was granted by another user of the account.');
       expect(JSON.stringify(web.sent[1]?.json)).not.toContain(seeded.bob.email);
     });
 
-    it('never tells the validator who answered: they know it', async () => {
+    it('never tells the user who answered: they know it', async () => {
       await addGeneric();
       const id = await openRequest(4);
       await root.requests.service.decide(seeded.ada, id, { resolution: 'refuse' });

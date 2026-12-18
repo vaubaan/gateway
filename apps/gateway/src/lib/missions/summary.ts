@@ -111,7 +111,7 @@ function quantitiesLine(input: SummaryInput): string {
     `fastest ${fastest.rate_limit.max} per ${fastest.rate_limit.window_seconds}s`,
     approvals === 0
       ? 'no approval gate'
-      : `${plural(approvals, 'right')} ask${approvals === 1 ? 's' : ''} a validator before each action`,
+      : `${plural(approvals, 'right')} ask${approvals === 1 ? 's' : ''} a user of the account before each action`,
     expiry,
   ];
   return `${parts.join(' · ')}.`;

@@ -1,7 +1,7 @@
 /**
  * What becomes of a resource a rule matches later (risk model §4.7 "Future resources"; intent
  * "Choose what becomes of a resource a rule will match later"): `auto` places it at once,
- * `never` keeps it in no label naming the rule, `approval` asks a validator of the account
+ * `never` keeps it in no label naming the rule, `approval` asks a user of the account
  * ("Put app-new in apps?"), the hold being the request. Decided once, at its first sight (a
  * discovery or a creating call), never when a page loads. Through the real composition root,
  * the Depot fixture plugin (spaces), missions issued through the mission service.
@@ -116,7 +116,7 @@ describe('a resource a rule matches later', () => {
     expect(holdsOf(r)).toHaveLength(1);
   });
 
-  it('ask: a validator is asked, the refusal says so; a yes places it from the next call, audited', async () => {
+  it('ask: a user of the account is asked, the refusal says so; a yes places it from the next call, audited', async () => {
     const { r, mission } = await start('approval');
     await discovers(r, 'app-new');
     const waiting = await r.root.accounts.placements.waitingFor(r.ada);
@@ -127,7 +127,7 @@ describe('a resource a rule matches later', () => {
 
     const refused = await reads(r, mission, 'app-new');
     expect(refused.error?.data).toMatchObject({ code: 'resource-not-in-mission' });
-    expect(String(refused.error?.data?.hint)).toContain('waiting for a validator');
+    expect(String(refused.error?.data?.hint)).toContain('waiting for a user of the account');
 
     expect(await r.root.accounts.placements.answer(r.ada, r.account.id, 'app-new', true)).toEqual({
       ok: true,
@@ -148,7 +148,7 @@ describe('a resource a rule matches later', () => {
     ).toMatchObject({ ok: false, reason: 'not-found' });
   });
 
-  it('ask: the validators hear of it on their devices, as of a request, naming no resource; never does not tell', async () => {
+  it('ask: the users it rings hear of it on their devices, as of a request, naming no resource; never does not tell', async () => {
     const push = fakePushTransport();
     const { r } = await start('approval', { notificationTransport: push });
     const added = await r.root.notifications.devices.add(r.ada, {
@@ -193,10 +193,10 @@ describe('a resource a rule matches later', () => {
     await discovers(r, 'app-new');
     expect(await r.root.accounts.placements.waitingFor(r.ada)).toEqual([]);
     const refused = await reads(r, mission, 'app-new');
-    expect(String(refused.error?.data?.hint)).toContain('a validator of the account said no');
+    expect(String(refused.error?.data?.hint)).toContain('a user of the account said no');
   });
 
-  it('only a validator of the account answers', async () => {
+  it('only a user of the account answers', async () => {
     const { r } = await start('approval');
     await discovers(r, 'app-new');
     const bob = await r.root.store.users.upsertFromIdp({
@@ -208,7 +208,7 @@ describe('a resource a rule matches later', () => {
     expect(await r.root.accounts.placements.waitingFor(bob)).toEqual([]);
     expect(await r.root.accounts.placements.answer(bob, r.account.id, 'app-new', true)).toEqual({
       ok: false,
-      reason: 'not-validator',
+      reason: 'not-a-user',
     });
     expect(holdsOf(r)).toMatchObject([{ state: 'asked' }]);
   });

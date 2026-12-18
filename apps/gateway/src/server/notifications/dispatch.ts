@@ -4,8 +4,8 @@
  * Every method returns at once; the reads and the deliveries run in the background
  * runner, and nothing they do reaches the caller.
  *
- *   request opened                → every validator of the account it touches
- *   request answered              → the other validators, "by another validator"
+ *   request opened                → every user of the account it touches
+ *   request answered              → the other users, "by another user"
  *                                   (generic addresses only)
  *   account needs reconnecting    → each of its active users
  *   account lost by another       → the mission's creator
@@ -44,11 +44,11 @@ export interface DispatchDeps {
   readonly requests: { getById(id: string): Promise<RequestRecord | null> };
   /** The hold a rule's choice wrote (`resource_holds`); absent: no placement is told. */
   readonly holds?: { get(resourceId: string): { readonly state: string } | null };
-  /** Who answers the account's requests now (spec §3.6): `AccountValidators.validatorsOf`. */
-  readonly validatorsOf: (account: AccountRecord) => Promise<readonly string[]>;
+  /** Who answers the account's requests now (spec §3.6): `AccountBells.rungOf`. */
+  readonly rungOf: (account: AccountRecord) => Promise<readonly string[]>;
   /**
    * The accounts a request for one more account reaches now (`requests/account-asks.ts`):
-   * their validators hear of it; with none, nobody does. Absent: nobody hears of one.
+   * the users they ring hear of it; with none, nobody does. Absent: nobody hears of one.
    */
   readonly accountsAsked?: (request: RequestRecord) => Promise<readonly AccountRecord[]>;
   /** Every administrator's user id. */
@@ -110,7 +110,7 @@ export function createNotificationDispatch(deps: DispatchDeps): NotificationEven
   }
 
   /**
-   * The request, its mission, and the validators of the account it touches; `null` for a
+   * The request, its mission, and the users of the account it touches; `null` for a
    * request of the old model, which touches none, or one whose account or mission is gone.
    */
   async function addressed(requestId: string, missionId: string) {
@@ -119,11 +119,11 @@ export function createNotificationDispatch(deps: DispatchDeps): NotificationEven
       const reached = (await deps.accountsAsked?.(request)) ?? [];
       const mission = await deps.missions.getById(missionId);
       if (!mission || reached.length === 0) return null;
-      const validators = new Set<string>();
+      const rung = new Set<string>();
       for (const account of reached) {
-        for (const id of await deps.validatorsOf(account)) validators.add(id);
+        for (const id of await deps.rungOf(account)) rung.add(id);
       }
-      return { request, mission, validators: [...validators] };
+      return { request, mission, rung: [...rung] };
     }
     if (!request?.accountId) return null;
     const [mission, account] = await Promise.all([
@@ -131,7 +131,7 @@ export function createNotificationDispatch(deps: DispatchDeps): NotificationEven
       deps.accounts.getById(request.accountId),
     ]);
     if (!mission || !account) return null;
-    return { request, mission, validators: await deps.validatorsOf(account) };
+    return { request, mission, rung: await deps.rungOf(account) };
   }
 
   return {
@@ -142,7 +142,7 @@ export function createNotificationDispatch(deps: DispatchDeps): NotificationEven
         const { mission } = found;
         const tool = event.tool === null ? null : (deps.toolTitle(event.tool) ?? event.tool);
         return {
-          to: [...found.validators],
+          to: [...found.rung],
           draft: {
             kind: 'request-opened',
             request: event.request,
@@ -158,17 +158,17 @@ export function createNotificationDispatch(deps: DispatchDeps): NotificationEven
       send('request-answered', async () => {
         const found = await addressed(event.requestId, event.missionId);
         if (!found) return null;
-        // The one who answered knows it; the others hear once that another validator did.
+        // The one who answered knows it; the others hear once that another user did.
         // An expiry, or a change of the mission that closed it, was nobody's answer.
         const answerer = found.request.decidedByUserId;
         return {
-          to: found.validators.filter((id) => id !== answerer),
+          to: found.rung.filter((id) => id !== answerer),
           draft: {
             kind: 'request-answered',
             request: event.request,
             requestId: event.requestId,
             state: event.state,
-            byAnotherValidator: answerer !== null,
+            byAnotherUser: answerer !== null,
             mission: found.mission.name,
             path: requestPath(event.requestId),
           },
@@ -181,7 +181,7 @@ export function createNotificationDispatch(deps: DispatchDeps): NotificationEven
         const account = await deps.accounts.getById(event.accountId);
         if (!account) return null;
         return {
-          to: [...(await deps.validatorsOf(account))],
+          to: [...(await deps.rungOf(account))],
           draft: {
             kind: 'placement-asked',
             account: account.displayName,

@@ -36,7 +36,7 @@ administrator gives a user to an account left without one.
 
 ### Keep an owner beside equal users
 
-Two levels again: reconnecting, disconnecting and naming validators would stay one person's, and
+Two levels again: reconnecting and disconnecting would stay one person's, and
 a departing owner would still need a transfer.
 
 ### Store "without user" as a status

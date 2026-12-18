@@ -46,7 +46,7 @@ export interface ResourceView {
 /** One right of a label, as its users set it. */
 export interface LabelRightView {
   readonly risk_id: RiskId;
-  /** `auto` runs freely; `approval` asks a validator before each call. */
+  /** `auto` runs freely; `approval` asks a user of the account before each call. */
   readonly gate: Gate;
   /** Actions per period. */
   readonly quota: number;

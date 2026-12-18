@@ -59,18 +59,18 @@ describe('describeEvent', () => {
       'claim was dropped',
     );
     expect(describeEvent(event('request', { ...DROPPED, request_kind: 'approval' }))).toBe(
-      `An approval request for ${DROPPED.tool} was dropped in the validators’ inbox`,
+      `An approval request for ${DROPPED.tool} was dropped in the account users’ inbox`,
     );
     expect(
       describeEvent(
         event('request', { request_id: 'r1', request_kind: 'approval', state: 'refused' }),
       ),
-    ).toBe('A validator refused the approval request');
+    ).toBe('A user of the account refused the approval request');
     expect(
       describeEvent(
         event('request', { request_id: 'r1', request_kind: 'claim', state: 'refused' }),
       ),
-    ).toBe('A validator refused the claim');
+    ).toBe('A user of the account refused the claim');
     expect(
       describeEvent(
         event('request', { request_id: 'r1', request_kind: 'claim', state: 'expired' }),
@@ -83,7 +83,7 @@ describe('describeEvent', () => {
       describeEvent(event('reset', { request_id: 'r1', ...SPAN, credits: { 'github.x': 2 } })),
     ).toContain('reset the period');
     expect(describeEvent(event('extension', quotaExtension(1)))).toBe(
-      'A validator gave back 1 action for the period',
+      'A user of the account gave back 1 action for the period',
     );
     expect(describeEvent(event('extension', quotaExtension(3)))).toContain('3 actions');
     expect(
@@ -95,13 +95,13 @@ describe('describeEvent', () => {
           expires_at: '2026-11-01T00:00:00.000Z',
         }),
       ),
-    ).toBe('A validator extended the expiry to 2026-11-01T00:00:00.000Z');
+    ).toBe('A user of the account extended the expiry to 2026-11-01T00:00:00.000Z');
   });
 
   it('is total: details missing, or a kind a later feature adds', () => {
     expect(describeEvent(event('call-allowed'))).toBe('Allowed a tool');
-    expect(describeEvent(event('extension'))).toBe('A validator extended the mission');
-    expect(describeEvent(event('approval'))).toBe('A validator approved an action');
+    expect(describeEvent(event('extension'))).toBe('A user of the account extended the mission');
+    expect(describeEvent(event('approval'))).toBe('A user of the account approved an action');
     expect(describeEvent(event('a-later-kind'))).toBe('a-later-kind');
     expect(describeEvent(event('rotation'))).toContain('rotated');
     expect(describeEvent(event('revocation'))).toContain('revoked');
@@ -153,7 +153,7 @@ describe('describeEvent', () => {
       ),
     ).toBe('A request changed state');
     expect(describeEvent(event('extension', { ...quotaExtension(2), amount: 'two' }))).toBe(
-      'A validator extended the mission',
+      'A user of the account extended the mission',
     );
     expect(describeEvent(event('reset', { credits: 'all' }))).toContain('reset the period');
   });

@@ -357,7 +357,7 @@ export interface AccountServiceDeps {
   >;
   /** The instance's own resources: never held by a rule's choice (`resource-holds.ts`). */
   readonly selfResources: readonly SelfResource[];
-  /** Who hears that a rule's "ask a validator" held a new resource; absent: nobody. */
+  /** Who hears that a rule's "ask a user of the account" held a new resource; absent: nobody. */
   readonly notifications?: Pick<NotificationEvents, 'placementAsked'>;
   readonly registry: PluginRegistry;
   /** The OAuth client of an `oauth2` service, registered by the gateway. */

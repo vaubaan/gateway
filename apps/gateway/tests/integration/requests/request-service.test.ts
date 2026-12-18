@@ -49,7 +49,7 @@ describe('RequestService', () => {
       store: f.store,
       // No plugin registered: labels fall back to the risk ids.
       registry: { get: () => undefined },
-      validators: usersAnswer(f.store),
+      bells: usersAnswer(f.store),
       publicUrl: PUBLIC_URL,
       approvalValiditySeconds: APPROVAL_VALIDITY_SECONDS,
       clock: f.clock,
@@ -157,8 +157,8 @@ describe('RequestService', () => {
     });
   });
 
-  describe('access for the validators of the account only (spec §3.6)', () => {
-    const FORBIDDEN = { outcome: 'forbidden', answered_by: null };
+  describe('access for the users of the account only (spec §3.6)', () => {
+    const FORBIDDEN = { outcome: 'forbidden' };
 
     it('any other user is refused, and so is an unknown id: one answer', async () => {
       const id = await exhaust();

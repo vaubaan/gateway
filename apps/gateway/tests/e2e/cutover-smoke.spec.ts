@@ -384,7 +384,7 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   const forbidden = await other.goto(secondClaimUrl);
   expect(forbidden?.status()).toBe(403);
   await expect(
-    other.getByText('Only the validators of the account this request touches answer it.'),
+    other.getByText('Only the users of the account this request touches answer it.'),
   ).toBeVisible();
   const forbiddenHtml = await other.content();
   for (const detail of [MISSION, READ_REPOSITORY, E2E_CUTOVER_USER.email]) {

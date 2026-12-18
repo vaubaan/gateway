@@ -1,5 +1,5 @@
 /**
- * One line per mission log event, for a validator's view of a request (spec §3.4, §3.6:
+ * One line per mission log event, for a user's view of a request (spec §3.4, §3.6:
  * the request page shows the mission log history). Pure and total: an event kind this
  * module does not know (a later feature's) reads as its bare kind.
  *
@@ -48,7 +48,8 @@ export interface MissionLogEventLine {
   readonly details: Readonly<Record<string, unknown>> | null;
 }
 
-const RESET_LINE = 'A validator reset the period for the claimed risk: its counter is back to zero';
+const RESET_LINE =
+  'A user of the account reset the period for the claimed risk: its counter is back to zero';
 const ROTATION_LINE = 'A mission token was rotated';
 const TOKEN_ISSUED_LINE = 'A mission token was issued';
 const REVOCATION_LINE = 'The mission was revoked';
@@ -96,16 +97,17 @@ function describeRequest(details: RequestEventDetails): string {
     if (details.state === 'expired') return `The ${kind} expired unanswered`;
     return details.reason === 'mission-changed'
       ? `The ${kind} was closed: the creator removed the permission it was about`
-      : `A validator refused the ${kind}`;
+      : `A user of the account refused the ${kind}`;
   }
   if (details.request_kind === 'permission')
-    return 'The agent asked a validator to let one refused call run once';
-  if (details.request_kind === 'label') return 'The agent asked a validator for one more label';
+    return 'The agent asked a user of the account to let one refused call run once';
+  if (details.request_kind === 'label')
+    return 'The agent asked a user of the account for one more label';
   if (details.request_kind === 'account')
-    return 'The agent asked the validators of a service for one more account';
-  if (details.request_kind !== 'approval') return 'A claim was dropped in the validators’ inbox';
+    return 'The agent asked the users of a service for one more account';
+  if (details.request_kind !== 'approval') return 'A claim was dropped in the account users’ inbox';
   const risks = details.risk_ids?.length ?? 1;
-  return `An approval request for ${details.tool || 'a tool'} was dropped in the validators’ inbox${coveringRisks(risks)}`;
+  return `An approval request for ${details.tool || 'a tool'} was dropped in the account users’ inbox${coveringRisks(risks)}`;
 }
 
 /** Said only when one request or approval covers several gated risks of the call. */
@@ -115,15 +117,15 @@ function coveringRisks(count: number): string {
 
 function describeApproval(details: ApprovalEventDetails): string {
   const risks = details.risk_ids?.length ?? 1;
-  return `A validator approved one ${details.tool || 'call'}${coveringRisks(risks)}, usable until ${details.expires_at}`;
+  return `A user of the account approved one ${details.tool || 'call'}${coveringRisks(risks)}, usable until ${details.expires_at}`;
 }
 
 function describeExtension(details: ExtensionEventDetails): string {
   if (details.dimension === 'expiry') {
-    return `A validator extended the expiry to ${details.expires_at}`;
+    return `A user of the account extended the expiry to ${details.expires_at}`;
   }
   const { amount } = details;
-  return `A validator gave back ${amount} ${amount === 1 ? 'action' : 'actions'} for the period`;
+  return `A user of the account gave back ${amount} ${amount === 1 ? 'action' : 'actions'} for the period`;
 }
 
 /** The line of an event whose stored details cannot be read: the kind, no detail. */
@@ -138,9 +140,9 @@ function describeWithoutDetails(kind: string): string {
     case 'reset':
       return RESET_LINE;
     case 'extension':
-      return 'A validator extended the mission';
+      return 'A user of the account extended the mission';
     case 'approval':
-      return 'A validator approved an action';
+      return 'A user of the account approved an action';
     case 'limits-changed':
       return 'The creator changed the limits of a risk';
     case 'resources-created':

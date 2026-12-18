@@ -11,7 +11,7 @@
  *     owner's lines are never overwritten;
  *   - the write is the save's, on the revision read with the sorting: another user's save
  *     landing before it is refused "preview again", their lines kept;
- *   - "a user" is `AccountValidators.isUser`: a user added later opens; a stranger
+ *   - "a user" is `AccountBells.isUser`: a user added later opens; a stranger
  *     reads "not found", nothing written;
  *   - the integration path of `prefillOfTrustLevels` (risk model §4.6): the lines stored are
  *     exactly those the mission form's prefill writes at that trust level, and a mission
@@ -216,7 +216,7 @@ describe('one label of an account opened at a trust level', () => {
     expect(rightsOf(accountId())).toEqual([expect.objectContaining({ riskId: READ, quota: 1 })]);
   });
 
-  it('is an owner\'s act, as setValidators reads it: a co-owner through a share opens, a stranger reads "not found"', async () => {
+  it('is an owner\'s act, as setBell reads it: a co-owner through a share opens, a stranger reads "not found"', async () => {
     const dan = await rig.root.store.users.upsertFromIdp({
       issuer: 'http://idp.test',
       subject: 'idp|dan',

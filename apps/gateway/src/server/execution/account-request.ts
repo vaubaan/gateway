@@ -4,7 +4,7 @@
  * is always the same, whatever accounts exist, whether one is held already, and whether
  * anyone will receive the request: the request is written in every case (so its reuse and
  * the daily cap do the same work), and the accounts it reaches are read only when it is
- * listed or answered (`requests/account-asks.ts`). Only the reached accounts' validators hear
+ * listed or answered (`requests/account-asks.ts`). Only the users the reached accounts ring hear
  * of it; with none, nobody does.
  */
 import { z } from 'zod';
@@ -25,7 +25,7 @@ import { callerUserId } from '../accounts/discovery-after-call';
 export const accountRequestTool: ListToolsResult['tools'][number] = {
   name: 'vaubaan__request_account',
   description:
-    "Ask for one more account of a service the mission does not reach, only when the assigned task requires it: give the service's id (as `tools/list` prefixes its tools, e.g. `github`) and why. The validators of that service's accounts the mission's creator can use receive it; you are never told which accounts exist. The answer is always \"request sent\": once a validator says yes, the account's tools appear in `tools/list`. Do not ask again for the same service while you wait.",
+    "Ask for one more account of a service the mission does not reach, only when the assigned task requires it: give the service's id (as `tools/list` prefixes its tools, e.g. `github`) and why. The users of that service's accounts the mission's creator can use receive it; you are never told which accounts exist. The answer is always \"request sent\": once a user of the account says yes, the account's tools appear in `tools/list`. Do not ask again for the same service while you wait.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -50,7 +50,7 @@ const schema = z
 /** The one answer, whatever exists: no id, no account, no count. */
 export const ACCOUNT_REQUEST_SENT = {
   status: 'request sent',
-  hint: "The validators of the service's accounts your mission's creator can use were asked, if there are any. Go on with what you can do meanwhile; once one says yes, the account's tools appear in `tools/list`. Do not ask again for the same service while you wait.",
+  hint: "The users of the service's accounts your mission's creator can use were asked, if there are any. Go on with what you can do meanwhile; once one says yes, the account's tools appear in `tools/list`. Do not ask again for the same service while you wait.",
 } as const;
 
 const result = (body: object, isError = false): CallToolResult => ({

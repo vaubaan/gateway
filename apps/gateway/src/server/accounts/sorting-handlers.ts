@@ -47,7 +47,7 @@ export interface SortingHandlerDeps {
   readonly publicUrl: URL;
   readonly authenticator: Authenticator;
   readonly sorting: AccountSortingService;
-  /** A validator's answer for a held resource (`placement-asks.ts`). */
+  /** A user's answer for a held resource (`placement-asks.ts`). */
   readonly placements: Pick<PlacementAsks, 'answer'>;
   readonly logger: Logger;
 }
@@ -284,10 +284,10 @@ const HELD_BODY = {
   message: 'Expected { "resource": "<identifier>", "yes": true | false }.',
 };
 
-const HELD_STATUS = { 'not-found': 404, 'not-validator': 403, 'already-answered': 409 } as const;
+const HELD_STATUS = { 'not-found': 404, 'not-a-user': 403, 'already-answered': 409 } as const;
 
 const HELD_WORDS = {
   'not-found': 'No new resource of this account waits for an answer under that identifier.',
-  'not-validator': "Only a validator of the account answers what waits for the account's yes.",
+  'not-a-user': "Only a user of the account answers what waits for the account's yes.",
   'already-answered': 'This resource was answered already; the page shows where it is now.',
 } as const;

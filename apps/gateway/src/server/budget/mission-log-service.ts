@@ -111,7 +111,7 @@ export interface RecordCallInput {
    */
   readonly token?: TokenAttribution | null;
   /**
-   * Risks the call's labels do not accept that a validator let through for this one call
+   * Risks the call's labels do not accept that a user of the account let through for this one call
    * (spec §3.3 bis): the approval of this holder, tool and fingerprint covering them all is
    * consumed with the charge, or the call is refused `risk-not-accepted` and nothing is
    * written. Never charged.
@@ -254,7 +254,7 @@ export class MissionLogService {
         refusal: refuse.riskNotAccepted({
           missing_risks: input.covered_once ?? [],
           executed_slices: [],
-          hint: 'The yes a validator gave for this one call was used or has expired: ask again.',
+          hint: 'The yes a user of the account gave for this one call was used or has expired: ask again.',
         }),
         request_id: null,
       };

@@ -1,6 +1,6 @@
 /**
  * The page of a request for one more account (spec §3.3 bis): what the agent says, the
- * service it asked one more account of, and for each account of that service this validator
+ * service it asked one more account of, and for each account of that service this user
  * answers for, a yes with the label they pick, or one no. "No label" is not offered: the
  * mission is given a label of the account.
  */

@@ -1,5 +1,5 @@
 /**
- * A permission request, as a validator of its account reads it (spec §3.3 bis, §3.6): an
+ * A permission request, as a user of its account reads it (spec §3.3 bis, §3.6): an
  * agent asked for one call no label of its mission gives. On one screen, in this order: who
  * asks and what it wants to do, what is not given (its macro-action and service), the agent's
  * words, then the answers — before the arguments and any detail. A yes lets that exact call

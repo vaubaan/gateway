@@ -1,7 +1,7 @@
 /**
  * An account's sorting rule read back as one sentence (spec §4.2): the editor's and the
  * account page's line, and the sentence a hold keeps of the rule that held a resource out
- * (risk model §4.7 "Future resources"), so that a refusal and a validator's request name it.
+ * (risk model §4.7 "Future resources"), so that a refusal and the request its users read name it.
  */
 import type { RuleCondition, RuleFuture, RuleOperator } from './sorting';
 import { FUTURE_WORDS, SORTING_WORDS } from '../vocabulary';

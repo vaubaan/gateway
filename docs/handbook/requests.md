@@ -8,8 +8,7 @@ tracks:
   - packages/gateway-core/src/usual-answer.ts
   - apps/gateway/src/server/store/repositories/requests.ts
   - apps/gateway/src/server/store/repositories/request-account.ts
-  - apps/gateway/src/server/store/repositories/account-validators.ts
-  - apps/gateway/src/server/authority/validators.ts
+  - apps/gateway/src/server/authority/bells.ts
   - apps/gateway/src/server/store/repositories/approvals.ts
   - apps/gateway/src/server/store/repositories/permission-requests.ts
   - apps/gateway/src/server/budget/consistency.ts
@@ -24,7 +23,7 @@ last_reviewed: 2026-12-17
 # Requests — handbook
 
 Claims, approval requests and permission requests: the `/r/<id>` URL, the
-decision of a validator of the account, the expiry. Spec:
+decision of a user of the account, the expiry. Spec:
 [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, §7.6, §7.7;
 ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
 
@@ -36,7 +35,7 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
 - [`requests.ts`](../../apps/gateway/src/server/store/repositories/requests.ts) — the decision transactions.
 - [`claim.ts`](../../apps/gateway/src/server/requests/claim.ts), [`approval.ts`](../../apps/gateway/src/server/requests/approval.ts) — options and checks of each kind.
 - [`permission-request.ts`](../../apps/gateway/src/server/execution/permission-request.ts) — the `vaubaan__request_permission` tool.
-- [`validators.ts`](../../apps/gateway/src/server/authority/validators.ts) — who answers an account's requests: every user, or the users they named (`account_validators`).
+- [`bells.ts`](../../apps/gateway/src/server/authority/bells.ts) — who answers an account's requests (every active user) and whom they ring (`rungOf`: the users whose bell is lit; ADR [a-bell-per-account-and-user-rings-any-user-answers](../decisions/a-bell-per-account-and-user-rings-any-user-answers.md)).
 - [`request-wait.ts`](../../apps/gateway/src/server/execution/request-wait.ts), [`watch.ts`](../../apps/gateway/src/server/requests/watch.ts) — the agent reads or waits for a request's answer (ADR [bounded-wait-for-a-decision](../decisions/bounded-wait-for-a-decision.md)).
 
 ## Invariants
@@ -45,31 +44,30 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
   `MissionLogService.recordCall` inside the refusal transaction
   ([budget-and-mission-logs](budget-and-mission-logs.md)); permission requests only by
   `vaubaan__request_permission`. This module starts from the row. Both tell the
-  devices of every validator of the account after commit, only for a request
+  devices of every user of the account whose bell is lit after commit, only for a request
   they created, never one found open ([notifications](notifications.md)). Every
   act that moves a request out of `open` (a decision, the expiry, an edit that
   grants or closes it) calls `requestAnswered` after its write: the generic
-  addresses of the other validators hear that another validator answered (never
+  addresses of the other users rung hear that someone else answered (never
   who: a notification names nobody); the one who did is not told.
 - The usual answer time an agent reads (`usual-answer.ts`) is within working
-  hours when it is within those of any validator of the account; the sample is
-  every validator's answers on the mission.
+  hours when it is within those of any user the request rings; the sample is
+  every answer of those users on the mission.
 - A request touches one account, written when it is dropped
   (`requests.account_id`, from the labels of its lines, `request-account.ts`).
   `RequestReads.answerable()` is the only access check, for every read and
-  decision: anyone but a validator of that account gets `forbidden`, existing
-  or not. The inbox, the badge, "Waiting for you" and "Answered today" list
-  by `AccountValidators.accountsAnsweredBy`. A row with no account (the old
-  model) is answered by nobody. They also list the resources a rule's "ask a
-  validator" held (`accounts/placement-asks.ts`): no `requests` row and no page
+  decision: anyone but an active user of that account gets `forbidden`, existing
+  or not; the bell plays no part. The inbox, the badge, "Waiting for you" and "Answered today" list
+  by `AccountBells.accountIdsOf`. A row with no account (the old
+  model) is answered by nobody. They also list the resources a rule's "ask"
+  held (`accounts/placement-asks.ts`): no `requests` row and no page
   of their own; each links to the account page, where the yes or no is
-  given ([accounts](accounts.md)). The hold notifies the account's validators
+  given ([accounts](accounts.md)). The hold rings the account's lit bells
   like a request (`placement-asked`, [notifications](notifications.md)).
-- The `forbidden` view carries `answered_by` for a user of the account only,
-  once the request is decided; for anyone else it is `null`, so the page leaks
-  nothing to a stranger guessing ids.
-- A validator is a user (`authorityOf` basis `user`): an account
-  whose plugin is not registered has no authority, so no validator.
+- The `forbidden` view says one sentence and nothing else: a user of the account always gets the
+  view, so whoever is refused is a stranger guessing ids.
+- Who answers is a user (`authorityOf` basis `user`): an account
+  whose plugin is not registered has no authority, so nobody answers it.
 - `approvalView()` and the permission branch of `view()` are the only callers of
   `RequestsRepo.getArguments`, after `answerable()`; the arguments are in no summary,
   event, audit entry, log or `decision_json`.
@@ -116,10 +114,10 @@ ADR [atomic-budget-accounting](../decisions/atomic-budget-accounting.md).
 
 Spec §3.3 bis, ADR [permission-request-asked-by-the-agent](../decisions/permission-request-asked-by-the-agent.md).
 
-- **Who answers**: the validators of the account the call touches (`answerable()`), as for
+- **Who answers**: the users of the account the call touches (`answerable()`), as for
   every request; the mission's creator only when they are one.
 - **A lasting answer** is not given here: the page's note says a user of the account edits the label. The
-  page has no "Edit mission" link: a validator is not always the mission's creator, and a
+  page has no "Edit mission" link: the one who answers is not always the mission's creator, and a
   mission picks labels, it never holds a right of its own.
 - **How long a yes lasts**: `approvalValiditySeconds`, as any approval; the request itself
   expires on the usual delay.
@@ -134,7 +132,7 @@ Spec §3.3 bis, ADR [permission-request-asked-by-the-agent](../decisions/permiss
 - Bearers are refused on `/r/*` and `/api/requests` even with a valid cookie:
   an executor holding its human's cookie cannot answer for itself.
 - Only `/r/*` is rate-limited, per address: a flood never blocks a signed-in
-  validator. Without `trusted_proxies` every caller shares one key.
+  user. Without `trusted_proxies` every caller shares one key.
 - A wait is woken only through `requestAnswered`: the composition root wraps
   `notifications.events` so that event also calls `RequestWatch.answered`, and
   every module gets the wrapped events. A new act that answers a request must
@@ -179,8 +177,8 @@ Spec §3.3 bis, ADR [permission-request-asked-by-the-agent](../decisions/permiss
   instance's own resources **first** (no reference, their own sentence), then reads the label
   the cited resource is in through `resourcesByLabel`, as the engine does; "no label" gets the
   "a user of the account sorts it" hint and no reference; a resource a rule's choice holds in
-  no label (`AccountSorting.holds`) gets a sentence naming the rule and whether a
-  validator was asked (`heldSentence`), and no reference. A label request is stored as kind `permission`
+  no label (`AccountSorting.holds`) gets a sentence naming the rule and whether the
+  account's users were asked (`heldSentence`), and no reference. A label request is stored as kind `permission`
   with `requests.label_id` set (the kind CHECK is not rebuilt): `toRecord` reads it as kind
   `label`. Never filter on `kind = 'label'` in SQL; filter on `label_id IS NOT NULL`.
 - A yes to a label request is never judged here: `decideLabelRequest` asks
@@ -188,21 +186,21 @@ Spec §3.3 bis, ADR [permission-request-asked-by-the-agent](../decisions/permiss
   under the creator's `issuanceContext`) on the mission plus that label. The store then writes
   it with the edit's own `writeAccounts`, inside the decide transaction, only while the
   mission's revision is the judged one, and stamps the version `permission-request`, authored
-  by the validator. Audit act `label-request-granted`. The edges are
+  by the user who answered. Audit act `label-request-granted`. The edges are
   `tests/integration/requests/label-request.test.ts`.
 - A request for one more account (`vaubaan__request_account`, a service id and a reason) is
   stored as kind `permission` with `requests.service` set and **no `account_id`** (migration
   0062): `toRecord` reads it as kind `account`. It is written whatever exists, so the agent's
   answer (`ACCOUNT_REQUEST_SENT`, no id) and the daily cap read the same with no account.
   Who it reaches is never stored: `requests/account-asks.ts` reads, at each read, the accounts
-  of the service the creator can use (`accountsUsableBy`) that the mission does not hold
+  of the service the creator can use (`accountsOf`) that the mission does not hold
   while it is open. The inbox (`listOpenAccountAsks` / `listClosedAccountAsks`, filtered per
   user), `answerable` and the notification dispatch (`accountsAsked`) all go through it: a
   request that reaches no account is read by nobody and told to nobody. A yes names the
   account and its label (`{ resolution: 'grant', account_id, label_id }`); it goes through
   `judgeLabelGrant` like a label request, with no check of its own beyond "an account the
-  request reaches that this validator answers for" — root on an account
-  of one resource (not offered there) is refused by the deciding validator's edit judgement. A yes on a mission revoked or expired since the ask is refused first
+  request reaches that this user answers for" — root on an account
+  of one resource (not offered there) is refused by the deciding user's edit judgement. A yes on a mission revoked or expired since the ask is refused first
   (`checkApprovalDecision`: `mission-closed`, `mission-expired`), as for a label request: the
   creator's edit judgement alone would let an expired mission take one. Audit act
   `account-request-granted`. The reuse is per (mission, holder, service);
@@ -217,9 +215,8 @@ Spec §3.3 bis, ADR [permission-request-asked-by-the-agent](../decisions/permiss
 
 ## Debug
 
-- **403 on `/r/…` for the right person** → not a validator of the request's
-  account: the users named others (`account_validators`), they are no longer
-  a user of it, or `requests.account_id` is NULL (a request of the old
+- **403 on `/r/…` for the right person** → not a user of the request's
+  account any more (a bell turned off never causes it), or `requests.account_id` is NULL (a request of the old
   model); or a bootstrap session. Creating the mission is not enough.
 - **429 on `/r/…` for everybody** → `trusted_proxies` empty.
 - **`invalid-expiry` on a later date than shown** → another decision extended

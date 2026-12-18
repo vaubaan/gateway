@@ -1,17 +1,18 @@
 /**
- * Who answers an account's requests (spec §3.6; intent "Choose who answers the requests on my
- * account"). The Next route handlers are one-line adapters.
+ * The bells of an account (spec §2.3; intent "Choose which accounts ring my bell"; ADR
+ * a-bell-per-account-and-user-rings-any-user-answers). The Next route handlers are one-line
+ * adapters.
  *
- *   PUT  /api/accounts/<id>/validators   { user_ids: string[] } | { all_users: true }
- *                                        → 200 { validators: string[] | null }
- *   POST /accounts/<id>/validators       the account page's form: each `user_id` ticked, or
- *                                        `all_users=1`; back to the page with a notice
+ *   PUT  /api/accounts/<id>/bells   { user_id: string, on: boolean } → 200 { user_id, on }
+ *   POST /accounts/<id>/bells       the account page's switch: `user_id` and `on=1|0`; back to
+ *                                   the page with a notice
  *
- * Both pass the origin check (spec §6). The service decides (`AccountValidators`): only an
- * user names validators, only users are named, never nobody; each naming is audited. An
- * account that does not exist and one the caller is not a user of read the same: not found.
+ * Both pass the origin check (spec §6). The service decides (`AccountBells.setBell`): only a
+ * user switches, anyone's on, their own off, never the last one lit off; each switch is
+ * audited. An account that does not exist and one the caller is not a user of read the same:
+ * not found.
  */
-import type { AccountValidators } from '../authority';
+import type { AccountBells } from '../authority';
 import type { Authenticator, UserPrincipal } from '../auth/authenticator';
 import { guardMutation, refusalResponse, type RefusalWording } from '../auth/guard';
 import { notAFormResponse, readForm } from '../http/form';
@@ -30,20 +31,25 @@ const REFUSALS: RefusalWording = {
 const NOT_FOUND = { error: 'not-found', message: 'No such account.' };
 const INVALID_BODY = {
   error: 'invalid-input',
-  message: 'The body is `{ "user_ids": [...] }` or `{ "all_users": true }`.',
+  message: 'The body is `{ "user_id": "...", "on": true | false }`.',
 };
 
-export interface ValidatorHandlerDeps {
+export interface BellHandlerDeps {
   readonly publicUrl: URL;
   readonly authenticator: Authenticator;
   readonly notices: NoticeStore;
   readonly accounts: { getById(id: string): Promise<AccountRecord | null> };
-  readonly validators: Pick<AccountValidators, 'setValidators'>;
+  readonly bells: Pick<AccountBells, 'setBell'>;
 }
 
-export interface ValidatorHandlers {
-  putValidators(request: Request, accountId: string): Promise<Response>;
-  postValidatorsForm(request: Request, accountId: string): Promise<Response>;
+export interface BellHandlers {
+  putBell(request: Request, accountId: string): Promise<Response>;
+  postBellForm(request: Request, accountId: string): Promise<Response>;
+}
+
+interface Switch {
+  readonly userId: string;
+  readonly on: boolean;
 }
 
 function json(status: number, body: unknown): Response {
@@ -53,29 +59,22 @@ function json(status: number, body: unknown): Response {
   });
 }
 
-/** The named validators of a body, `null` for every user, `undefined` when malformed. */
-function choiceOf(raw: unknown): readonly string[] | null | undefined {
+/** The switch a body asks for, `undefined` when malformed. */
+function switchOf(raw: unknown): Switch | undefined {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
   const body = raw as Record<string, unknown>;
-  const keys = Object.keys(body);
-  if (keys.length !== 1) return undefined;
-  if (body.all_users === true) return null;
-  const ids = body.user_ids;
-  return Array.isArray(ids) && ids.every((id): id is string => typeof id === 'string')
-    ? ids
+  if (Object.keys(body).length !== 2) return undefined;
+  return typeof body.user_id === 'string' && typeof body.on === 'boolean'
+    ? { userId: body.user_id, on: body.on }
     : undefined;
 }
 
-export function createValidatorHandlers(deps: ValidatorHandlerDeps): ValidatorHandlers {
-  /** The choice applied by the service; `not-found` for a missing account or someone who is not a user. */
-  async function apply(
-    principal: UserPrincipal,
-    accountId: string,
-    choice: readonly string[] | null,
-  ) {
+export function createBellHandlers(deps: BellHandlerDeps): BellHandlers {
+  /** The switch applied by the service; `not-found` for a missing account or a non-user. */
+  async function apply(principal: UserPrincipal, accountId: string, choice: Switch) {
     const account = await deps.accounts.getById(accountId);
     if (!account) return { ok: false as const, reason: 'not-found' as const };
-    const result = await deps.validators.setValidators(principal.user, account, choice);
+    const result = await deps.bells.setBell(principal.user, account, choice.userId, choice.on);
     if (!result.ok && result.reason === 'forbidden') {
       return { ok: false as const, reason: 'not-found' as const };
     }
@@ -100,7 +99,7 @@ export function createValidatorHandlers(deps: ValidatorHandlerDeps): ValidatorHa
   }
 
   return {
-    async putValidators(request, accountId) {
+    async putBell(request, accountId) {
       const guard = await guardMutation(request, deps, 'user');
       if (!guard.ok) return refusalResponse(guard, REFUSALS);
       let raw: unknown;
@@ -110,38 +109,42 @@ export function createValidatorHandlers(deps: ValidatorHandlerDeps): ValidatorHa
         // expected: a body that is not JSON is a 400
         return json(400, INVALID_BODY);
       }
-      const choice = choiceOf(raw);
-      if (choice === undefined) return json(400, INVALID_BODY);
+      const choice = switchOf(raw);
+      if (!choice) return json(400, INVALID_BODY);
       const result = await apply(guard.principal, accountId, choice);
-      if (result.ok) return json(200, { validators: result.after });
+      if (result.ok) return json(200, { user_id: choice.userId, on: choice.on });
       if (result.reason === 'not-found') return json(404, NOT_FOUND);
-      return json(400, { error: 'invalid-input', message: result.message });
+      const status = result.reason === 'last-bell' ? 409 : 400;
+      return json(status, { error: result.reason, message: result.message });
     },
 
-    async postValidatorsForm(request, accountId) {
+    async postBellForm(request, accountId) {
       const guard = await guardMutation(request, deps, 'user');
       if (!guard.ok) return refusalResponse(guard, REFUSALS);
       const form = await readForm(request);
       if (!form) return notAFormResponse();
-      const ticked = form.getAll('user_id').filter((v): v is string => typeof v === 'string');
-      const choice = form.get('all_users') === '1' ? null : ticked;
-      const result = await apply(guard.principal, accountId, choice);
+      const userId = form.get('user_id');
+      const on = form.get('on');
+      if (typeof userId !== 'string' || (on !== '1' && on !== '0')) {
+        return json(400, INVALID_BODY);
+      }
+      const result = await apply(guard.principal, accountId, { userId, on: on === '1' });
       const { principal } = guard;
       if (result.ok) {
         return redirectWithNotice(principal, accountId, {
           tone: 'success',
-          title: 'Who answers requests: saved',
+          title: on === '1' ? 'Bell on' : 'Bell off',
           lines: [
-            result.after === null
-              ? 'Every user of the account answers its requests.'
-              : `${result.after.length} of its users answer its requests; the others keep their access.`,
+            on === '1'
+              ? 'This account’s requests ring them from now on.'
+              : 'This account’s requests no longer ring you; you may still answer them.',
           ],
         });
       }
       if (result.reason === 'not-found') return json(404, NOT_FOUND);
       return redirectWithNotice(principal, accountId, {
         tone: 'danger',
-        title: 'Who answers requests: not saved',
+        title: 'Bell not switched',
         lines: [result.message],
       });
     },

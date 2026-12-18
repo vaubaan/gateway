@@ -2,12 +2,12 @@
  * One more label (spec §3.3 bis): a call refused `resource-not-in-mission` because the
  * resource it cites is, right now, in a label of the account the mission did not pick carries
  * a reference the agent asks for that label with (`vaubaan__request_permission`). The
- * request goes to the validators of that account; a yes adds the label to the mission.
+ * request goes to the users of that account; a yes adds the label to the mission.
  *
  * Wraps the resource stage: the stage decides, this adds the reference. Nothing can be asked
  * for a resource in "no label" (no rule of the account places it), for one of the instance's
  * own resources (in no label, `resourcesByLabel`), for a stale one, for one a rule's choice
- * holds in no label (its sentence names the rule and whether a validator was asked), nor for the built-in
+ * holds in no label (its sentence names the rule and whether a user of the account was asked), nor for the built-in
  * labels (root holds no resource).
  */
 import {
@@ -100,7 +100,7 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
           label: label.name,
           hint: withLastSentence(
             refusal,
-            `Resource '${cited}' is in the label "${label.name}" of account '${name}', which this mission does not hold. Only if your assigned task requires it, call vaubaan__request_permission with refusal_id=${reference} and a reason, then give its URL to the human: a validator of the account may add that label to the mission. Do not retry without their answer.`,
+            `Resource '${cited}' is in the label "${label.name}" of account '${name}', which this mission does not hold. Only if your assigned task requires it, call vaubaan__request_permission with refusal_id=${reference} and a reason, then give its URL to the human: a user of the account may add that label to the mission. Do not retry without their answer.`,
           ).refusal.hint,
         },
       };
@@ -110,7 +110,7 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
 
 /**
  * The sentence of a resource a rule's choice holds in no label (risk model §4.7 "Future
- * resources"): which rule, and whether a validator was asked. Nothing is asked by the agent:
+ * resources"): which rule, and whether a user of the account was asked. Nothing is asked by the agent:
  * an `asked` hold is already the request.
  */
 function heldSentence(
@@ -121,10 +121,10 @@ function heldSentence(
 ): string {
   const why = `the rule "${hold.ruleSentence}" kept it out of the label "${label}" when it first appeared`;
   if (hold.state === 'asked') {
-    return `Resource '${cited}' of account '${account}' is in no label: ${why}, and it is waiting for a validator of the account to put it in. Tell the human; call again once a validator said yes. Do not retry before.`;
+    return `Resource '${cited}' of account '${account}' is in no label: ${why}, and it is waiting for a user of the account to put it in. Tell the human; call again once a user of the account said yes. Do not retry before.`;
   }
   if (hold.state === 'refused') {
-    return `Resource '${cited}' of account '${account}' is in no label: ${why}, and a validator of the account said no. Do not retry; tell the human if your task needs it.`;
+    return `Resource '${cited}' of account '${account}' is in no label: ${why}, and a user of the account said no. Do not retry; tell the human if your task needs it.`;
   }
   return `Resource '${cited}' of account '${account}' is in no label: ${why}, as it keeps new ones out. Do not retry; if your task needs it, tell the human: a user of the account may put it in a label by hand.`;
 }

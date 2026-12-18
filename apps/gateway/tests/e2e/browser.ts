@@ -260,19 +260,19 @@ export async function seedUsersScenario(
 }
 
 /**
- * The validators spec's cast: Emmy's GitHub account, Rosalind added as a user, a mission of
+ * The bells spec's cast: Emmy's GitHub account, Rosalind added as a user, a mission of
  * Emmy's on it at the developer trust levels, and its token.
  */
-export async function seedValidatorsScenario(
+export async function seedBellsScenario(
   request: APIRequestContext,
   name: string,
 ): Promise<SmallMission & { account_id: string }> {
-  const response = await request.post(controlUrl('/validators-scenario'), { data: { name } });
-  if (!response.ok()) throw new Error(`validators-scenario answered ${response.status()}`);
+  const response = await request.post(controlUrl('/bells-scenario'), { data: { name } });
+  if (!response.ok()) throw new Error(`bells-scenario answered ${response.status()}`);
   return (await response.json()) as SmallMission & { account_id: string };
 }
 
-/** The label request spec's cast, account (two labels, Rosalind the only validator) and mission. */
+/** The label request spec's cast, account (two labels, Rosalind the only bell lit) and mission. */
 export async function seedLabelRequestScenario(
   request: APIRequestContext,
   name: string,

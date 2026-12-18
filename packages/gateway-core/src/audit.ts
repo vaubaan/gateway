@@ -153,7 +153,7 @@ export type AdminAct =
    *  `pattern`, `items`), `null` on the side where it did not exist. */
   | 'account-label-changed'
   | 'account-sorting-changed'
-  /** A validator put a held resource in its label, or said no (risk model §4.7). */
+  /** A user of the account put a held resource in its label, or said no (risk model §4.7). */
   | 'resource-placement-answered'
   /** The owner changed the account's settings (ADR
    *  account-settings-live-outside-the-key). Object: the account; `before` /
@@ -162,12 +162,15 @@ export type AdminAct =
   /** The owner renamed the account. Object: the account; `before` / `after` carry
    *  `display_name`. */
   | 'account-renamed'
-  /** An owner named who answers the account's requests (spec §3.6). Object: the account;
-   *  `before` / `after` carry `validators`, the user ids, `null` for every owner. */
+  /** History, before the bells (migration 0072): an owner named who answers the account's
+   *  requests. `before` / `after` carry `validators`, the user ids, `null` for every owner. */
   | 'account-validators-set'
-  /** A validator added the label a request asked for to its mission (spec §3.3 bis). */
+  /** A user switched a bell on the account (spec §2.3). Object: the account; `before` /
+   *  `after` carry `user_id` and `bell`. */
+  | 'account-bell-set'
+  /** A user of the account added the label a request asked for to its mission (spec §3.3 bis). */
   | 'label-request-granted'
-  /** A validator added an account a request asked for to its mission (spec §3.3 bis). */
+  /** A user of the account added an account a request asked for to its mission (spec §3.3 bis). */
   | 'account-request-granted'
   /** History, before account users (migration 0070): a share made or revoked. */
   | 'share-created'

@@ -10,7 +10,7 @@
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import type { Authenticator } from '../auth';
-import type { RequestServiceDeps, RequestValidators } from './request-shapes';
+import type { RequestServiceDeps, RequestAnswerers } from './request-shapes';
 import type { RateLimiter } from '../compose/ports';
 import type { InstanceConfig } from '../config';
 import type { CeilingCheck } from '../limits';
@@ -44,7 +44,7 @@ export interface RequestsModuleDeps {
   readonly store: Store;
   readonly registry: PluginRegistry;
   /** Who answers the requests of each account (spec §3.6). */
-  readonly validators: RequestValidators;
+  readonly bells: RequestAnswerers;
   readonly authenticator: Authenticator;
   readonly rateLimiter: RateLimiter;
   readonly logger: Logger;
@@ -64,7 +64,7 @@ export function createRequestsModule(deps: RequestsModuleDeps): RequestsModule {
   const service = new RequestService({
     store: deps.store,
     registry: deps.registry,
-    validators: deps.validators,
+    bells: deps.bells,
     publicUrl: deps.config.publicUrl,
     approvalValiditySeconds: deps.config.approvals.expirySeconds,
     selfResources: deps.config.selfResources,
@@ -122,7 +122,7 @@ export {
 export { clientIpOf, clientIpResolver, trustedProxyList, UNKNOWN_CLIENT } from './client-ip';
 export { describeEvent, eventLineOf, type MissionLogEventLine } from './events';
 export {
-  ADDRESSED_TO_VALIDATORS,
+  ADDRESSED_TO_USERS,
   createRequestHandlers,
   REQUEST_PAGE_RATE_LIMIT,
   REQUEST_PAGE_RATE_WINDOW_MS,

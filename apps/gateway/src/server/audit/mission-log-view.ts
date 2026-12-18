@@ -5,9 +5,9 @@
  *
  * Read-only. A user who reaches the mission (`reaches`) reads the whole mission log;
  * arguments are never shown: "does not exist" and "not reached" are the same answer, as on
- * the mission detail page. Open requests are listed by link to a validator's view
+ * the mission detail page. Open requests are listed by link to a user's view
  * of the request (`/waiting/<id>`): their arguments stay there, and anyone who
- * is not a validator of the account a request touches is given no link
+ * is not a user of the account a request touches is given no link
  * (`path: null`, spec §3.6). An event shows the fields named below and nothing
  * else of its details, read through `parseEventDetails` (`@vaubaan/shared`):
  * an event whose stored details do not have the shape of its kind is listed
@@ -55,7 +55,7 @@ import {
   type MissionLogEventDetails,
 } from '@vaubaan/shared';
 
-import type { AccountValidators, Subject } from '../authority';
+import type { AccountBells, Subject } from '../authority';
 import type { MissionState } from '../budget';
 import type { MissionDetail, MissionService, Row } from '../missions';
 import { missionChangeClauses } from '../../lib/missions/change-words';
@@ -193,7 +193,7 @@ export interface MissionLogOpenRequest {
   readonly created_at: string;
   readonly expires_at: string;
   /**
-   * Where a validator reads and answers it (`/waiting/<id>`); `null` for anyone else,
+   * Where a user of the account reads and answers it (`/waiting/<id>`); `null` for anyone else,
    * who sees that a request is waiting and cannot answer it.
    */
   readonly path: string | null;
@@ -256,7 +256,7 @@ export interface MissionLogViewDeps {
   readonly store: Pick<Store, 'missionLogs' | 'requests' | 'audit' | 'users'>;
   readonly missions: Pick<MissionService, 'get'>;
   /** Who answers each account's requests (spec §3.6). */
-  readonly validators: Pick<AccountValidators, 'accountsAnsweredBy'>;
+  readonly bells: Pick<AccountBells, 'accountIdsOf'>;
   readonly clock: Clock;
 }
 
@@ -285,8 +285,8 @@ export class MissionLogViewService {
     const holderActivity: MissionLogHolderActivity[] = [];
     for (const row of byHolder) holderActivity.push(holderActivityView(row, names));
     holderActivity.sort(byActivityThenLabel);
-    // A request is linked for a validator of the account it touches, creator or not.
-    const answered = new Set(await this.deps.validators.accountsAnsweredBy(user));
+    // A request is linked for a user of the account it touches, creator or not.
+    const answered = new Set(await this.deps.bells.accountIdsOf(user));
     const answers = (r: RequestRecord) => r.accountId !== null && answered.has(r.accountId);
 
     return {

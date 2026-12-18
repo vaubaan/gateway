@@ -19,7 +19,7 @@ import { MS_PER_DAY } from '@vaubaan/shared/time';
 
 export interface InboxData {
   readonly items: readonly WaitingItem[];
-  /** New resources waiting for a validator's yes (`PlacementAsks`), answered on their account. */
+  /** New resources waiting for a user's yes (`PlacementAsks`), answered on their account. */
   readonly placements: readonly PlacementAsk[];
   readonly answered: readonly RequestSummary[];
   readonly now: Date;

@@ -1,7 +1,7 @@
 /**
  * One more label (spec §3.3 bis; intent "Answer a request for one more label or account").
  * A call refused `resource-not-in-mission` because its resource is in a label of the account
- * the mission did not pick carries a `refusal_id`; the agent asks with it, and a validator of
+ * the mission did not pick carries a `refusal_id`; the agent asks with it, and a user of
  * the account may add that label to the mission. Its edges:
  *
  *   1. derived  the label is the server's reading of the refused resource, never the agent's;
@@ -9,11 +9,11 @@
  *               owner sorts it;
  *   3. self     the instance's own resources: the self refusal comes first, nothing to ask;
  *   4. yes      adds exactly that label (and its account, should the mission not hold it), a
- *               version authored by the validator (`permission-request`), an audit entry; the
+ *               version authored by the user who answered (`permission-request`), an audit entry; the
  *               refused call then passes;
  *   5. no       a refusal changes nothing in the mission;
- *   6. who      only the account's validators answer: an owner narrowed out, and the creator
- *               when not a validator, are refused.
+ *   6. who      only the account's users answer: an owner narrowed out, and the creator
+ *               when not a user of the account, are refused.
  *
  * The Depot rig: Ada's account, sorted here into `staging` (app-staging), `prod` (app-prod)
  * and `scratch` (scratch), each accepting reads. The mission picks `staging`.
@@ -60,7 +60,7 @@ async function issued(
   return { mission: result.mission, token: result.token.secret, prefix: result.token.prefix };
 }
 
-describe('one more label: a validator adds the label a refused resource is in', () => {
+describe('one more label: a user of the account adds the label a refused resource is in', () => {
   let rig: ExecutionInstance;
   let ids: Record<string, string>;
   let mission: IssuedMission;
@@ -132,7 +132,7 @@ describe('one more label: a validator adds the label a refused resource is in', 
     });
   });
 
-  it('the refused call is sealed into the request, read by a validator, gone from the refusal', async () => {
+  it('the refused call is sealed into the request, read by a user of the account, gone from the refusal', async () => {
     const requestId = await asked();
     const seen = await rig.root.requests.service.view(bob, requestId);
     expect(seen).toMatchObject({
@@ -173,7 +173,7 @@ describe('one more label: a validator adds the label a refused resource is in', 
     expect(recorded).toBe(0);
   });
 
-  it('edge 4: a co-owner’s yes adds exactly that label, a version by the validator, an audit entry; the replay passes', async () => {
+  it('edge 4: a co-owner’s yes adds exactly that label, a version by the user who answered, an audit entry; the replay passes', async () => {
     const requestId = await asked();
     const before = await versions();
 
@@ -276,7 +276,7 @@ describe('one more label: a validator adds the label a refused resource is in', 
   it('edge 4: a yes the creator’s own edit could not make is refused, and writes nothing', async () => {
     const requestId = await asked();
     // The account's credential expired: the creator's edit could not add a label of it
-    // (`account-unavailable`), so neither does a validator's yes.
+    // (`account-unavailable`), so neither does a user's yes.
     rig.root.store.db
       .prepare("UPDATE accounts SET status = 'expired' WHERE id = ?")
       .run(rig.account.id);
@@ -341,30 +341,36 @@ describe('one more label: a validator adds the label a refused resource is in', 
     expect(again.error?.data?.code).toBe('resource-not-in-mission');
   });
 
-  it('edge 6: only the account’s validators answer: an owner narrowed out, the creator who is not one', async () => {
+  it('edge 6: only the account’s users answer: never someone who uses nothing of it; any user does, bell off or on', async () => {
     const carol = await rig.root.store.users.upsertFromIdp({
       issuer: 'http://idp.test',
       subject: 'idp|carol',
       email: 'carol@example.com',
       displayName: 'Carol',
     });
+    const dave = await rig.root.store.users.upsertFromIdp({
+      issuer: 'http://idp.test',
+      subject: 'idp|dave',
+      email: 'dave@example.com',
+      displayName: 'Dave',
+    });
     await rig.root.store.accountUsers.add(rig.account.id, carol.id);
-    // Carol's mission; the validators are Bob alone: Ada (an owner) and Carol (the creator) are not.
+    // Carol's mission; only Bob is rung, and Carol (its creator) still answers.
     const hers = await issued(rig, carol, ['staging']);
-    const set = await rig.root.authority.validators.setValidators(rig.ada, rig.account, [bob.id]);
-    expect(set).toMatchObject({ ok: true });
+    for (const who of [rig.ada, carol]) {
+      await rig.root.authority.bells.setBell(who, rig.account, who.id, false);
+    }
+    expect(await rig.root.authority.bells.rungOf(rig.account)).toEqual([bob.id]);
     const requestId = await asked(hers);
     const before = (await rig.root.store.missions.getById(hers.mission.id))!.accounts;
 
-    for (const who of [rig.ada, carol]) {
-      expect(
-        await rig.root.requests.service.decide(who, requestId, { resolution: 'grant' }),
-      ).toEqual({ ok: false, reason: 'forbidden' });
-    }
+    expect(
+      await rig.root.requests.service.decide(dave, requestId, { resolution: 'grant' }),
+    ).toEqual({ ok: false, reason: 'forbidden' });
     expect((await rig.root.store.missions.getById(hers.mission.id))!.accounts).toEqual(before);
     expect((await rig.root.store.requests.getById(requestId))?.state).toBe('open');
     expect(
-      await rig.root.requests.service.decide(bob, requestId, { resolution: 'grant' }),
+      await rig.root.requests.service.decide(carol, requestId, { resolution: 'grant' }),
     ).toMatchObject({ ok: true, request: { state: 'granted' } });
   });
 });
@@ -400,7 +406,7 @@ describe('one more label: never the instance’s own resources (edge 3)', () => 
 });
 
 describe('one more label across a master-key rotation', () => {
-  it('re-seals the refused call on the refusal and on the request: the validator reads it, the replay runs', async () => {
+  it('re-seals the refused call on the refusal and on the request: the user reads it, the replay runs', async () => {
     const rotation = await keyRotation();
     const rig = await executionInstance({ deps: rotation.deps });
     try {
@@ -422,7 +428,7 @@ describe('one more label across a master-key rotation', () => {
         }),
       );
       const requestId = String(reply.request_id);
-      // Sealed on the request, rotated again before the validator reads it.
+      // Sealed on the request, rotated again before the user reads it.
       await rotation.rotate(rig.root.store);
       expect(await rig.root.requests.service.view(rig.ada, requestId)).toMatchObject({
         outcome: 'ok',

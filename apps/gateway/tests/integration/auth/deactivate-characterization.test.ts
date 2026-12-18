@@ -2,7 +2,7 @@
  * Characterization of `UserAdminService.deactivate` and what it leaves behind, read from the
  * store after the call. It pins what deactivate-user.test.ts and missions-on-account.test.ts
  * do not: the accounts the user used, alone or with others, their groups, the tokens of
- * missions they created or joined, the named validators, and the fact that nothing they
+ * missions they created or joined, their bells, and the fact that nothing they
  * hold blocks the deactivation.
  *
  * Lot 2 (account users) is in: a deactivated user keeps their row on each account and
@@ -165,32 +165,26 @@ describe('deactivating a user, as it behaves today', () => {
     expect(await tokenStatus(adas.mission.id, named.token.prefix)).toBe('active');
   });
 
-  it('keeps the account_validators row naming the deactivated user; the account falls back to every user', async () => {
+  it('lights every remaining user’s bell when the deactivated user’s was the only one lit (D10)', async () => {
     await addUser(rig.bob.email);
-    const set = await rig.root.authority.validators.setValidators(rig.ada, rig.account, [
-      rig.bob.id,
-    ]);
-    expect(set.ok).toBe(true);
-    expect(await rig.root.authority.validators.validatorsOf(rig.account)).toEqual([rig.bob.id]);
+    await rig.root.authority.bells.setBell(rig.ada, rig.account, rig.ada.id, false);
+    expect(await rig.root.authority.bells.rungOf(rig.account)).toEqual([rig.bob.id]);
 
-    await deactivateBob();
+    const done = await deactivateBob();
 
-    expect(await rig.root.store.accountValidators.namedOf(rig.account.id)).toEqual([rig.bob.id]);
+    expect(done).toMatchObject({ bellsRelit: 1 });
     const account = (await rig.root.store.accounts.getById(rig.account.id))!;
-    expect(await rig.root.authority.validators.viewOf(account)).toEqual({
-      users: [rig.ada.id],
-      validators: [rig.ada.id],
-      named: false,
-    });
-    // Nothing about the validators was audited by the deactivation.
-    expect(await rig.adminEntries('account-validators-set')).toHaveLength(1);
+    expect(await rig.root.authority.bells.bellsOf(account)).toEqual([
+      { userId: rig.ada.id, bell: true },
+    ]);
+    // The relight is the departure's, not a switch: only Ada's own switch was audited.
+    expect(await rig.adminEntries('account-bell-set')).toHaveLength(1);
   });
 
-  it('is never blocked by what the user still holds: last user of an account in use, sole named validator, sole member of a group, creator, maker of a key', async () => {
+  it('is never blocked by what the user still holds: last user of an account in use, only lit bell, sole member of a group, creator, maker of a key', async () => {
     // D10: deactivation never blocks; the account left without user is listed for the
     // administrator.
     const bobsDepot = await otherDepotAccount(rig.bob.id, 'bob depot');
-    await rig.root.authority.validators.setValidators(rig.bob, bobsDepot, [rig.bob.id]);
     const solo = (await rig.root.store.groups.createLocal('solo'))!;
     await rig.root.store.groups.addMember(solo.id, rig.bob.id);
     await addUser(rig.bob.email);

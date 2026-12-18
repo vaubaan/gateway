@@ -28,6 +28,7 @@ import {
 
 const NOW = '2026-12-17T12:00:00.000Z';
 const BEFORE_0070 = () => loadMigrations().filter((m) => m.version < 70);
+const UP_TO_0070 = () => loadMigrations().filter((m) => m.version <= 70);
 
 /** The store at the last release before 0070, under names the report must never show. */
 const SEED = `
@@ -89,7 +90,7 @@ describe('migration 0070: account users', () => {
 
   it('gives each account exactly the people who held it, and keeps the deactivated', () => {
     const db = openDb({ path });
-    runMigrations(db, loadMigrations(), new ManualClock());
+    runMigrations(db, UP_TO_0070(), new ManualClock());
     const users = db
       .prepare('SELECT account_id, user_id FROM account_users ORDER BY account_id, user_id')
       .all();

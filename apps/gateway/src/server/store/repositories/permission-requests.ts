@@ -31,7 +31,7 @@ export interface PermissionRefusalInput {
   /** The (set, risk) lines found missing: each missing risk in each set the call was judged against. */
   readonly lines: readonly RequestLine[];
   /**
-   * The refused call's arguments, sealed here (`permission-refusal:<id>`) so the validators
+   * The refused call's arguments, sealed here (`permission-refusal:<id>`) so the users of the account
    * read the call in clear once the agent asks (spec §3.3 bis).
    */
   readonly arguments: unknown;
@@ -63,7 +63,7 @@ export interface LabelDecisionContext {
   /**
    * Makes the mission's accounts and picks `accounts` (the mission edit's own writer,
    * `writeAccounts`), then records its version: cause `permission-request`, authored by the
-   * validator. `accounts` is what the validator's own edit judgement allowed (`judgeLabelGrant`).
+   * user who answered. `accounts` is what that user's own edit judgement allowed (`judgeLabelGrant`).
    */
   writeAccounts(accounts: readonly MissionAccountInput[]): void;
   recordEvent(
@@ -162,7 +162,7 @@ export function createPermissionRequests(ctx: RepoContext, decideOpen: DecideOpe
   /**
    * One more label (spec §3.3 bis), inside `askPermission`'s transaction: an open request of
    * the same holder for the same label is reused; otherwise a request of kind `label` is
-   * opened on the label's account, where its validators answer it.
+   * opened on the label's account, where its users answer it.
    */
   function askForLabel(
     row: EvidenceRow,

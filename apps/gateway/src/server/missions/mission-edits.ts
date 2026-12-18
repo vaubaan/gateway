@@ -81,7 +81,7 @@ export type MissionEditHost = Pick<
   'issuanceContext' | 'reachedMission' | 'access' | 'activeMissionCeiling'
 >;
 
-/** `MissionEdits.judgeLabelGrant`: the edit a validator's yes would make, as their own. */
+/** `MissionEdits.judgeLabelGrant`: the edit a user's yes would make, as their own. */
 export type LabelGrantJudgement =
   | {
       readonly ok: true;
@@ -167,8 +167,8 @@ export class MissionEdits {
   }
 
   /**
-   * A validator's yes to a request for one more label (spec §3.3 bis), judged as that
-   * validator's own edit would be: the mission as it stands plus that label (and its account,
+   * A user's yes to a request for one more label (spec §3.3 bis), judged as that
+   * user's own edit would be: the mission as it stands plus that label (and its account,
    * should the mission not hold it), through `judgeEdit` under the DECIDER's authority now.
    * A user adds only labels of accounts they are a user of (spec §2.2): what the decider
    * could not add, a yes does not add. The creator plays no part. Writes nothing; the

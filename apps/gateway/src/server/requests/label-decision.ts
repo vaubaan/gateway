@@ -1,11 +1,10 @@
 /**
- * The answer to a request for one more label (spec §3.3 bis): a validator of the label's
- * account adds it to the mission, or refuses. A yes is judged as the validator's own edit
+ * The answer to a request for one more label (spec §3.3 bis): a user of the label's
+ * account adds it to the mission, or refuses. A yes is judged as that user's own edit
  * adding that label would be (`judgeLabelGrant`: the edit path's `judgeEdit`, under the
- * validator's authority: a user adds only labels of accounts they are a user of), no more and
- * no less; it is written by the edit's own writer, with a version the
- * validator authored (`permission-request`) and an audit entry. A refusal changes nothing in
- * the mission. Either way the agent's call runs only when it is sent again.
+ * user's authority: a user adds only labels of accounts they are a user of), no more and
+ * no less; it is written by the edit's own writer, with a version that user authored
+ * (`permission-request`) and an audit entry. A refusal changes nothing in the mission. Either way the agent's call runs only when it is sent again.
  */
 import type { Subject } from '../authority';
 import { budgetMissionOf, deriveMissionState } from '../budget';

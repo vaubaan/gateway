@@ -20,7 +20,7 @@ export function accountOfLines(ctx: RepoContext, requestId: string): string | nu
 }
 
 /**
- * The requests their validators read, by the accounts they touch (spec §3.6): the open
+ * The requests their users read, by the accounts they touch (spec §3.6): the open
  * ones, and the ones closed since a date. `columns` and `toRecord` are the requests
  * repository's own, so a row reads the same from here.
  */

@@ -64,6 +64,8 @@ export interface Deactivation {
   readonly groupsLeft: readonly string[];
   /** Accounts no active user is left on with this deactivation: an administrator gives them one. */
   readonly withoutUser: number;
+  /** Accounts whose only lit bell was the user's: every remaining user's is lit now (D10). */
+  readonly bellsRelit: number;
 }
 
 export interface Reactivation {
@@ -162,6 +164,11 @@ export class UserAdminService {
       const left = new Set(await store.accountUsers.withoutUser());
       return (await store.accountUsers.accountIdsOf(user.id)).filter((id) => left.has(id)).length;
     });
+    // The account keeps a bell lit: when the user's was the only one, every remaining user's.
+    const bellsRelit = await attempt(
+      0,
+      async () => (await store.accountUsers.relightAfter(user.id)).length,
+    );
     if (failures.length > 0) {
       this.deps.logger.error('user deactivated, but not everything they held was closed', {
         user_id: user.id,
@@ -176,11 +183,13 @@ export class UserAdminService {
       actor_id: actor.actorId,
       groups_left: groupsLeft.length,
       accounts_without_user: withoutUser,
+      bells_relit: bellsRelit,
     });
     return {
       user: removed,
       groupsLeft,
       withoutUser,
+      bellsRelit,
     };
   }
 

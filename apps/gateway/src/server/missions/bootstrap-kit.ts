@@ -160,13 +160,13 @@ export const ACCOUNT_REQUEST_LINE =
  */
 export const REFUSAL_GUIDANCE: Readonly<Record<RefusalCode, string>> = {
   'risk-not-accepted':
-    'the mission does not hold the permission for this action. Do not look for another way to obtain the same effect. If the assigned task requires these permissions, call `vaubaan__request_permission` with the returned `refusal_id` and a reason, then give `request_url` to the human and wait. A validator’s yes lets that exact call run once: send it again unchanged after the answer. Otherwise stop this action.',
+    'the mission does not hold the permission for this action. Do not look for another way to obtain the same effect. If the assigned task requires these permissions, call `vaubaan__request_permission` with the returned `refusal_id` and a reason, then give `request_url` to the human and wait. A user’s yes lets that exact call run once: send it again unchanged after the answer. Otherwise stop this action.',
   'budget-exhausted':
-    'the limit of that permission is reached for the period. Stop that kind of action, hand `claim_url` to the human so a validator of the account can raise the limit for the period, and continue with work that does not need it. Do not retry in a loop.',
+    'the limit of that permission is reached for the period. Stop that kind of action, hand `claim_url` to the human so a user of the account can raise the limit for the period, and continue with work that does not need it. Do not retry in a loop.',
   'approval-required':
-    'the account asks a validator’s yes first for this action. Nothing was executed. Hand `approval_url` to the human, then call `vaubaan__wait_for_request` with that URL and a `timeout_seconds` (or `vaubaan__request_status` to read it once) instead of replaying: once granted, replay the call with exactly the same arguments before `approval_expires_at`; any change asks again. Refused or expired: do not replay.',
+    'the account asks a user’s yes first for this action. Nothing was executed. Hand `approval_url` to the human, then call `vaubaan__wait_for_request` with that URL and a `timeout_seconds` (or `vaubaan__request_status` to read it once) instead of replaying: once granted, replay the call with exactly the same arguments before `approval_expires_at`; any change asks again. Refused or expired: do not replay.',
   'resource-not-in-mission':
-    'the resource the call cites is in a label the mission does not pick, or in no label. When the refusal carries a `refusal_id`, the resource is in a label of the account: only if your task needs it, call `vaubaan__request_permission` with it and a reason, and give its URL to the human; a validator may add that label to the mission. Without one, use one of the refs listed above (`allowed_resources`), or tell the human: a user of the account sorts the resource first.',
+    'the resource the call cites is in a label the mission does not pick, or in no label. When the refusal carries a `refusal_id`, the resource is in a label of the account: only if your task needs it, call `vaubaan__request_permission` with it and a reason, and give its URL to the human; a user of the account may add that label to the mission. Without one, use one of the refs listed above (`allowed_resources`), or tell the human: a user of the account sorts the resource first.',
   'account-ambiguous':
     'the mission holds several accounts of this service and the call does not say which one: it names no resource, or resources of two accounts. `accounts` lists each one with the resources the mission reaches on it. Call again naming one resource of the account you mean, or add the argument `vaubaan_account` with its name or id (a list, a search or a creation names no resource); one call per account when you need several.',
   'rate-limited':
@@ -231,7 +231,7 @@ function quotaPeriodPhrase(entry: KitPolicyLine): string {
 
 function policyLine(entry: KitPolicyLine): string {
   const gate =
-    entry.gate === 'approval' ? 'asks a validator of the account first, each time' : 'runs freely';
+    entry.gate === 'approval' ? 'asks a user of the account first, each time' : 'runs freely';
   const where = entry.holding ? ` (label "${entry.holding}")` : '';
   return `- \`${entry.risk_id}\`${where} — ${entry.label}: ${entry.quota} ${quotaPeriodPhrase(entry)}, at most ${entry.rate_limit.max} per ${entry.rate_limit.window_seconds}s, ${gate}`;
 }
@@ -353,7 +353,7 @@ function agentInstructions(input: BootstrapKitInput, endpoint: string): string {
     '### Whose key this is',
     `- This key has a name, and every call you make with it is recorded under that name in the activity of the mission. \`GET ${endpoint}/catalog\` tells you which (\`token.holder\`) and who created the mission (\`mission.creator\`).`,
     '- Other people or machines may work on this mission with their own keys. The limits are one for all of them: what they use is used for you too.',
-    '- What you ask (more room after a limit, a yes before an action) is answered by a validator of the account it touches, one of its users, whoever holds the key that asked.',
+    '- What you ask (more room after a limit, a yes before an action) is answered by a user of the account it touches, whoever holds the key that asked.',
     '',
     ...agentLabelGuidance(),
     '',

@@ -257,7 +257,7 @@ acceptance:
 - A Railway account's resources are the environments of its projects, not the projects: a project with production and staging shows two resources.
 - The rule editor offers the `environment` field beside the name, and `environment` = `production` catches the production environment of every project.
 - The plugin's preset writes `environment` = `production` → prod, then `*` → dev; its labels start closed.
-- With prod on "demander d'abord" and dev on auto, a deploy to staging passes and a deploy to production in the same project waits for a validator.
+- With prod on "demander d'abord" and dev on auto, a deploy to staging passes and a deploy to production in the same project waits for a user of the account.
 - An account connected when Railway granted projects lists its environments at its next discovery; the old project resources leave, with nothing kept for them.
 - A mission moved by the labels migration keeps every call it passed: each environment lands in the label its project was in (the migrated rules name `P` or `P:*`, `p` or `p/*`), whether the discovery comes before the migration or after it; putting production apart is then the owner's re-sort.
 - A call naming a project but no environment (its services, its deployments, `create-project`) names no environment and is decided on "account".

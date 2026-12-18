@@ -8,7 +8,7 @@
  * **The descriptions are read by a language model**, which composes a mission
  * from them with no other documentation. They state the rules of issuance where
  * the model needs them — a mission picks accounts and labels, the labels' rights
- * are their users', a mission is reached through its accounts and validators answer every
+ * are their users', a mission is reached through its accounts and their users answer every
  * request —
  * and they say what these tools cannot do, so that an agent refused by its mission
  * does not come looking for a way around here.
@@ -51,7 +51,7 @@ const DESCRIPTIONS: Readonly<Record<VaubaanActName, string>> = {
   listMyMissions: [
     'Lists the missions the user reaches — the missions on accounts they are a user of, all of them (the Vaubaan account of this mission is theirs) —, newest first: state (`active`, `expired`, `revoked`), `lost_accounts` — accounts disconnected for good, that no longer serve a mission still running on its others —, the labels it picks on each account with their `actions` (each macro-action at its trust level, and what asks first), the rights of those labels with what is left of each quota this period (`policy`), the masked token prefix, and `issued_via`: the mission whose agent issued it (`this_mission` when it is the mission making this call).',
     'With `mission_id`, returns that mission with each label’s resources and rights, and `draft`: the mission as a draft, the starting point of `vaubaan__edit_mission`.',
-    'Reading only: a quota cannot be given back, a period reset or a label’s rights changed from here — validators and the account’s users do that in the web interface, when the executing agent hands them the URL of a refusal.',
+    'Reading only: a quota cannot be given back, a period reset or a label’s rights changed from here — the account’s users do that in the web interface, when the executing agent hands them the URL of a refusal.',
   ].join(' '),
   previewMission: [
     'Checks a mission draft, issuing nothing. Answers `ok`, the `issues` that block it, `notices` (a label that grants nothing yet, or holds no resource), and per account the labels picked with what each reaches and grants now.',
@@ -61,7 +61,7 @@ const DESCRIPTIONS: Readonly<Record<VaubaanActName, string>> = {
     'With `mission_id`, previews an edit of that mission (see `vaubaan__edit_mission`).',
   ].join(' '),
   issueMission: [
-    'Issues a mission from a draft that `vaubaan__preview_mission` accepts. The creator is the user, not you: the mission appears with their name as creator (information: anyone who is a user of all its accounts reaches it), marked as prepared by the mission making this call; the validators of each account answer the requests it raises (more quota, an action to approve, another label) in the web interface.',
+    'Issues a mission from a draft that `vaubaan__preview_mission` accepts. The creator is the user, not you: the mission appears with their name as creator (information: anyone who is a user of all its accounts reaches it), marked as prepared by the mission making this call; the users of each account answer the requests it raises (more quota, an action to approve, another label) in the web interface.',
     'The answer contains `token.secret` — the mission token, shown this once and never again — and `bootstrap_kit`: the environment variable, the MCP configuration and the instruction block to give the agent that will execute the mission. Do not write the token anywhere but where the kit says.',
     'A draft that cannot be issued as written is refused whole, with its `issues`; nothing is narrowed silently. A draft that carries a Vaubaan account is refused (`vaubaan-account-not-allowed`): a mission issued here never prepares missions itself. A mission issued here ends when this mission ends at the latest: a later `expires_at`, or none, is refused (`outlives-calling-mission`). Issue the narrowest mission that does the task: the mission and its labels are visible to the user. A label reaches what the rules put in it at each call, resources found later included, with the rights its account’s users set at that time.',
   ].join(' '),

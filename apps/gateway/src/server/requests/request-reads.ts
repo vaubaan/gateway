@@ -80,7 +80,7 @@ export class RequestReads {
    * §4.2).
    */
   private async openFor(user: Subject): Promise<RequestRecord[]> {
-    const accounts = await this.deps.validators.accountsAnsweredBy(user);
+    const accounts = await this.deps.bells.accountIdsOf(user);
     const touching = await this.deps.store.requests.listOpenForAccounts(accounts);
     const asks = await this.asksFor(user, await this.deps.store.requests.listOpenAccountAsks());
     return [...touching, ...asks].sort(
@@ -90,7 +90,7 @@ export class RequestReads {
 
   /**
    * Of the requests for one more account, those reaching an account `user` answers for
-   * (spec §3.6): a request reaching no account, or only accounts of other validators, is
+   * (spec §3.6): a request reaching no account, or only accounts this user does not use, is
    * nobody's here.
    */
   private async asksFor(user: Subject, asks: readonly RequestRecord[]): Promise<RequestRecord[]> {
@@ -101,7 +101,7 @@ export class RequestReads {
     return mine;
   }
 
-  /** Open requests awaiting this user as a validator, oldest first (spec §4.2). */
+  /** Open requests of the accounts this user uses, which they answer, oldest first (spec §4.2). */
   async inbox(user: Subject): Promise<RequestSummary[]> {
     const now = this.deps.clock.now();
     const open = await this.openFor(user);
@@ -173,7 +173,7 @@ export class RequestReads {
   async answered(user: Subject, since: Date): Promise<RequestSummary[]> {
     const now = this.deps.clock.now();
     const from = since.getTime();
-    const accounts = await this.deps.validators.accountsAnsweredBy(user);
+    const accounts = await this.deps.bells.accountIdsOf(user);
     const closed = [
       ...(await this.deps.store.requests.listClosedForAccounts(accounts, toIso(since))),
       ...(await this.asksFor(
@@ -197,11 +197,10 @@ export class RequestReads {
     return summaries.sort((a, b) => closedAt(b).localeCompare(closedAt(a)));
   }
 
-  /** A validator's view of one request (spec §3.6). */
+  /** The view of one request, for a user of the account it touches (spec §3.6). */
   async view(user: Subject, requestId: string): Promise<ViewResult> {
     const owned = await this.answerable(user, requestId);
-    if (!owned)
-      return { outcome: 'forbidden', answered_by: await this.answererFor(user, requestId) };
+    if (!owned) return { outcome: 'forbidden' };
     const { request, mission } = owned;
     const now = this.deps.clock.now();
     const summary = this.summaryOf(request, mission, now, await this.resourceOf(request));
@@ -227,7 +226,7 @@ export class RequestReads {
           events: [],
           reason: details?.reason ?? '',
           service: summary.service ?? { id: '', name: '' },
-          // What a validator picks from: the user's labels and root; "no label" is not a
+          // What a user of the account picks from: the user's labels and root; "no label" is not a
           // label, and the instance's own resources are in none.
           accounts: await Promise.all(
             accounts
@@ -250,7 +249,7 @@ export class RequestReads {
       const details = await this.deps.store.requests.permissionDetails(request.id);
       const state = deriveMissionState(budgetMissionOf(mission), [], now);
       const open = effectiveState(request, now) === 'open';
-      // Sealed as an approval request's are, opened only here: for a validator, while open.
+      // Sealed as an approval request's are, opened only here: for a user of the account, while open.
       const openArguments = open
         ? await this.deps.store.requests.getArguments({
             missionId: mission.id,
@@ -496,7 +495,7 @@ export class RequestReads {
   }
 
   /**
-   * The request and its mission when `user` is a validator of the account the request
+   * The request and its mission when `user` is a user of the account the request
    * touches (spec §3.6); otherwise `null`. A request of the old model touches no account:
    * nobody answers it.
    */
@@ -515,23 +514,8 @@ export class RequestReads {
       return (await accountsAskedOf(this.deps, user, request)).length > 0 ? request : null;
     }
     const found = await this.requestAndAccount(requestId);
-    if (!found || !(await this.deps.validators.isValidator(user, found.account))) return null;
+    if (!found || !(await this.deps.bells.isUser(user, found.account))) return null;
     return found.request;
-  }
-
-  /**
-   * Who answered a request, for a user of its account who is not one of its validators:
-   * the one thing the page tells them beyond its sentence. `null` for anyone else, and
-   * while the request waits.
-   */
-  private async answererFor(user: Subject, requestId: string): Promise<string | null> {
-    // A request for one more account names no account: who answered is told to its validators only.
-    const found = await this.requestAndAccount(requestId);
-    const answerer = found?.request.decidedByUserId;
-    if (!found || !answerer) return null;
-    if (!(await this.deps.validators.usersOf(found.account)).includes(user.id)) return null;
-    const person = await this.deps.store.users.getById(answerer);
-    return person ? (person.displayName ?? person.email) : null;
   }
 
   private async requestAndAccount(

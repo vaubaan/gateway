@@ -1,8 +1,8 @@
 /**
  * Who each event reaches (spec §4.2 bis "each to the one person concerned"), with the store's
- * reads faked: the validators of a request's account (spec §3.6), the creator, each user of
+ * reads faked: the users of a request's account (spec §3.6), the creator, each user of
  * the account, every administrator; never a deactivated person; never
- * the creator who revoked their own mission, nor the validator who answered.
+ * the creator who revoked their own mission, nor the user who answered.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -77,10 +77,10 @@ function setup() {
       usersOf: async (id) => (accountUsers.get(id) ?? []).map((userId) => ({ userId })),
     },
     requests: { getById: async (id) => (requests.get(id) as RequestRecord | undefined) ?? null },
-    // A rule's "ask a validator" held h1 (asked) and h2 (already refused); h0 was never held.
+    // A rule's "ask a user of the account" held h1 (asked) and h2 (already refused); h0 was never held.
     holds: { get: (id) => holds.get(id) ?? null },
-    // The team account's validators: its users. Ada created the missions.
-    validatorsOf: async (account) => (account.id === 'c2' ? ['bob', 'cyd', 'gone'] : ['ada']),
+    // Who the team account rings: Bob, Cyd and a departed user. Ada created the missions.
+    rungOf: async (account) => (account.id === 'c2' ? ['bob', 'cyd', 'gone'] : ['ada']),
     accountsAsked: async (request) =>
       request.id === 'ra'
         ? [accounts.get('c1'), accounts.get('c2')].map((a) => a as AccountRecord)
@@ -98,7 +98,7 @@ function setup() {
 }
 
 describe('notification dispatch', () => {
-  it('tells every active validator of the account a request touches, naming the tool by its title', async () => {
+  it('tells a request to every active user its account rings, naming the tool by its title', async () => {
     const { events, sent, recipients } = setup();
     events.requestOpened({
       requestId: 'r1',
@@ -107,7 +107,7 @@ describe('notification dispatch', () => {
       tool: 'github__merge_pull_request',
     });
     expect(sent).toEqual([]); // nothing in the caller's turn
-    // Not Ada, who created the mission: she is not a validator of the team account.
+    // Not Ada, who created the mission: the team account does not ring her.
     expect(await recipients()).toEqual(['bob', 'cyd']);
     expect(sent[0]?.notification).toEqual({
       kind: 'request-opened',
@@ -120,7 +120,7 @@ describe('notification dispatch', () => {
     });
   });
 
-  it('tells a request for one more account to the validators of every account it reaches, and to nobody when it reaches none', async () => {
+  it('tells a request for one more account to the users of every account it reaches, and to nobody when it reaches none', async () => {
     const { events, recipients } = setup();
     events.requestOpened({ requestId: 'rn', missionId: 'm1', request: 'account', tool: null });
     expect(await recipients()).toEqual([]);
@@ -128,7 +128,7 @@ describe('notification dispatch', () => {
     expect(await recipients()).toEqual(['ada', 'bob', 'cyd']);
   });
 
-  it('tells the other validators that another one answered a request, by its id and state; never the one who did', async () => {
+  it('tells the other users that another one answered a request, by its id and state; never the one who did', async () => {
     const { events, sent, recipients } = setup();
     events.requestAnswered({
       requestId: 'r2',
@@ -144,13 +144,13 @@ describe('notification dispatch', () => {
       request: 'approval',
       requestId: 'r2',
       state: 'granted',
-      byAnotherValidator: true,
+      byAnotherUser: true,
       mission: 'Release train',
       path: '/r/r2',
     });
   });
 
-  it('tells every validator of a request that expired: nobody answered it', async () => {
+  it('tells every user a request rang that it expired: nobody answered it', async () => {
     const { events, sent, recipients } = setup();
     events.requestAnswered({
       requestId: 'r1',
@@ -159,7 +159,7 @@ describe('notification dispatch', () => {
       state: 'expired',
     });
     expect(await recipients()).toEqual(['bob', 'cyd']);
-    expect(sent[0]?.notification).toMatchObject({ state: 'expired', byAnotherValidator: false });
+    expect(sent[0]?.notification).toMatchObject({ state: 'expired', byAnotherUser: false });
   });
 
   it('tells nobody of a request of the old model, which touches no account', async () => {
@@ -174,7 +174,7 @@ describe('notification dispatch', () => {
     expect(await recipients()).toEqual([]);
   });
 
-  it('tells every active validator of the account that a rule asks about a new resource, naming no resource; nobody once the hold is no longer asked', async () => {
+  it('tells every active user the account rings that a rule asks about a new resource, naming no resource; nobody once the hold is no longer asked', async () => {
     const { events, sent, recipients } = setup();
     events.placementAsked({ accountId: 'c2', resourceId: 'h1' });
     expect(sent).toEqual([]); // nothing in the caller's turn

@@ -1,6 +1,6 @@
 /**
  * What a `risk-not-accepted` verdict says about the call, for the request the agent may ask
- * with and for a validator's yes to that one call (spec §3.3 bis).
+ * with and for a user's yes to that one call (spec §3.3 bis).
  *
  * A yes covers only a call the risk stage placed in holdings the mission holds and refused
  * for actions their labels do not accept (`missing_risks`). A call reaching a label or an

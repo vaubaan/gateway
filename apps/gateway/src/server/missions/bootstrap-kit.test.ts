@@ -120,7 +120,7 @@ describe('buildBootstrapKit', () => {
       '- `github.code-read` — Read code: 5000 per day, at most 120 per 60s, runs freely',
     );
     expect(text).toContain(
-      '- `github.merge-protected` — Merge into a protected branch: 3 per day, at most 1 per 60s, asks a validator of the account first, each time',
+      '- `github.merge-protected` — Merge into a protected branch: 3 per day, at most 1 per 60s, asks a user of the account first, each time',
     );
     expect(text).toContain('each restarts with its own period; the mission never expires');
     expect(text).toContain('the limits below are shared, they are not multiplied');
@@ -172,7 +172,7 @@ describe('buildBootstrapKit', () => {
     expect(text).toContain('`token.holder`');
     expect(text).toContain('`mission.creator`');
     expect(text).toContain('The limits are one for all of them');
-    expect(text).toContain('answered by a validator of the account it touches');
+    expect(text).toContain('answered by a user of the account it touches');
     // Read before the labels: the identity first, the declared refinement second.
     expect(text.indexOf('### Whose token this is')).toBeLessThan(
       text.indexOf('### Sub-agents and agent labels'),

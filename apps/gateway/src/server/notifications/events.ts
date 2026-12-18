@@ -27,18 +27,18 @@ export interface RequestAnsweredEvent {
 
 export interface NotificationEvents {
   /**
-   * A request opened in the inbox of the validators of the account it touches (claim,
+   * A request opened in the inbox of the users of the account it touches (claim,
    * approval request, permission request).
    */
   requestOpened(event: RequestOpenedEvent): void;
   /**
    * A request left the inbox: granted, refused or expired. Called by the act that moved it
-   * from `open`, once; the generic addresses of the other validators hear who answered it.
+   * from `open`, once; the generic addresses of the other users hear who answered it.
    */
   requestAnswered(event: RequestAnsweredEvent): void;
   /**
-   * A rule's "ask a validator" held a resource at its first sight (`resource_holds`, state
-   * `asked`): the validators of its account hear of it, as of a request. Called once the
+   * A rule's "ask a user of the account" held a resource at its first sight (`resource_holds`, state
+   * `asked`): the users of its account hear of it, as of a request. Called once the
    * transaction that wrote the hold ended; a hold no longer asked by then tells nobody.
    */
   placementAsked(event: { readonly accountId: string; readonly resourceId: string }): void;

@@ -3,7 +3,7 @@
  * (handbook web-app; handbook requests):
  *
  *   - `RequestService.waiting` / `answered` and the `asker` of a view — who asked,
- *     with what, what is left — for the validators of the account and nobody else;
+ *     with what, what is left — for the users of the account and nobody else;
  *   - `readNow` — what waits, what runs, what stopped, the counts, the first run;
  *   - `readSetup` — the checklist of an administrator.
  *
@@ -125,7 +125,7 @@ describe('the home and the inbox: read models', () => {
       expect(item?.request).toMatchObject({ kind: 'claim', call: null });
     });
 
-    it('is the validators’: a user of the account reads it too, once one; an administrator gets nothing', async () => {
+    it('is the users’ of the account: Bob reads it too, once one; an administrator gets nothing', async () => {
       const day = await seedDayOfWork(rig);
       const mission = await rig.root.store.missions.getById(day.mission_id);
       if (!mission) throw new Error('no mission');

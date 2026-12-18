@@ -69,12 +69,12 @@ describe('usual answer time', () => {
     });
   });
 
-  it('is within working hours when it is within those of any validator of the account', () => {
-    // 20:00 in Paris is 14:00 in New York: a validator there is at work.
+  it('is within working hours when it is within those of any user of the account', () => {
+    // 20:00 in Paris is 14:00 in New York: a user of the account there is at work.
     const newYork: WorkingHours = { ...DEFAULT_WORKING_HOURS, timeZone: 'America/New_York' };
     expect(usualAnswerOf([PARIS], [], MONDAY_20).within_working_hours).toBe(false);
     expect(usualAnswerOf([PARIS, newYork], [], MONDAY_20).within_working_hours).toBe(true);
-    // No validator at all: never within.
+    // No user at all: never within.
     expect(usualAnswerOf([], [], MONDAY_10).within_working_hours).toBe(false);
   });
 
@@ -92,7 +92,7 @@ describe('usual answer time', () => {
     expect(durationWords(200)).toBe('about 3 h 20 min');
     expect(durationWords(120)).toBe('about 2 h');
     expect(usualAnswerSentence({ within_working_hours: false, minutes: null })).toMatch(
-      /outside the working hours of every validator of the account; .* not known yet/,
+      /outside the working hours of every user of the account; .* not known yet/,
     );
   });
 });

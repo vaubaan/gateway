@@ -79,7 +79,7 @@ describe('approval gate: refusal, decision, replay', () => {
       store: f.store,
       // No plugin registered: labels fall back to the risk ids.
       registry: { get: () => undefined },
-      validators: usersAnswer(f.store),
+      bells: usersAnswer(f.store),
       publicUrl: PUBLIC_URL,
       approvalValiditySeconds: APPROVAL_VALIDITY_SECONDS,
       clock: f.clock,
@@ -332,7 +332,7 @@ describe('approval gate: refusal, decision, replay', () => {
       ]);
       expect(view.events.map((e) => e.summary)).toEqual([
         `Refused ${TOOL} (approval-required) by “builder”`,
-        `An approval request for ${TOOL} was dropped in the validators’ inbox`,
+        `An approval request for ${TOOL} was dropped in the account users’ inbox`,
         'Allowed github__get_file by “builder”',
       ]);
     });
@@ -344,7 +344,7 @@ describe('approval gate: refusal, decision, replay', () => {
       expect(view.call.risks.map((r) => r.risk_id)).toEqual([MERGE]);
     });
 
-    it('is refused to anyone but a validator of the account, with nothing about the request', async () => {
+    it('is refused to anyone but a user of the account, with nothing about the request', async () => {
       const result = refused(await call());
       const other = await f.store.users.upsertFromIdp({
         issuer: 'http://idp.test',
@@ -353,7 +353,6 @@ describe('approval gate: refusal, decision, replay', () => {
       });
       expect(await requests.view({ id: other.id }, result.request_id)).toEqual({
         outcome: 'forbidden',
-        answered_by: null,
       });
       expect(await requests.inbox({ id: other.id })).toEqual([]);
       for (const resolution of ['grant', 'refuse'] as const) {
@@ -519,7 +518,7 @@ describe('approval gate: refusal, decision, replay', () => {
       const short = new RequestService({
         store: f.store,
         registry: { get: () => undefined },
-        validators: usersAnswer(f.store),
+        bells: usersAnswer(f.store),
         publicUrl: PUBLIC_URL,
         approvalValiditySeconds: 30,
         clock: f.clock,

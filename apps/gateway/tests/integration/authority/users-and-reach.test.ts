@@ -157,7 +157,7 @@ describe('add a user → issue → remove them: the mission keeps serving, reach
     expect(await rig.statusOf(expiredMission)).toBe('expired');
   });
 
-  it('a claim of a mission its creator no longer reaches is answered by a validator of the account', async () => {
+  it('a claim of a mission its creator no longer reaches is answered by a user of the account', async () => {
     await addBob();
     const mission = await rig.issueFor(rig.bob, [READ], 'Tight', (id) => line(id, 1));
     expect((await rig.read(mission)).result).toBeDefined();

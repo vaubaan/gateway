@@ -3,7 +3,7 @@
  * (migration 0065, risk model §4.7 "Future resources"). A hold is written once, when the
  * resource is first recorded (`write`, inside the accounts repository's transaction that
  * inserts the row), never when a page or a call reads the placement. An `asked` hold is the
- * request a validator of the account answers: a yes deletes it (the rules place the resource
+ * request a user of the account answers: a yes deletes it (the rules place the resource
  * from the next call), a no keeps it `refused`, so no discovery asks again.
  */
 
@@ -41,11 +41,11 @@ export interface ResourceHoldsRepo {
   write(input: HoldInput): void;
   /** The holds of an account, by resource. */
   ofAccount(accountId: string): ResourceHoldRecord[];
-  /** The `asked` holds of these accounts, oldest first: the requests their validators answer. */
+  /** The `asked` holds of these accounts, oldest first: the requests their users answer. */
   askedOf(accountIds: readonly string[]): ResourceHoldRecord[];
   get(resourceId: string): ResourceHoldRecord | null;
   /**
-   * A validator's answer to an `asked` hold: a yes deletes it, a no turns it `refused`. `null`
+   * A user's answer to an `asked` hold: a yes deletes it, a no turns it `refused`. `null`
    * when the hold is no longer asked (answered by someone else, its label deleted).
    */
   answer(resourceId: string, yes: boolean, userId: string): ResourceHoldRecord | null;

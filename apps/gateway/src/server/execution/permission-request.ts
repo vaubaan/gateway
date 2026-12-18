@@ -12,7 +12,7 @@ import { callerUserId } from '../accounts/discovery-after-call';
 export const permissionRequestTool: ListToolsResult['tools'][number] = {
   name: 'vaubaan__request_permission',
   description:
-    "Deliberately ask the validators of the account, only when the assigned task requires it, after a refusal that carries a refusal_id: a risk-not-accepted one (a yes lets that exact call run once, for you; the label's rights never change) or a resource-not-in-mission one (a yes adds to the mission the label the resource is in). Explain why, then give the returned URL to the human. A yes never runs the call itself: send it again after the answer. Reuse the same refusal_id to read the answer.",
+    "Deliberately ask the users of the account, only when the assigned task requires it, after a refusal that carries a refusal_id: a risk-not-accepted one (a yes lets that exact call run once, for you; the label's rights never change) or a resource-not-in-mission one (a yes adds to the mission the label the resource is in). Explain why, then give the returned URL to the human. A yes never runs the call itself: send it again after the answer. Reuse the same refusal_id to read the answer.",
   inputSchema: {
     type: 'object',
     properties: {
@@ -75,7 +75,7 @@ export async function requestPermission(
         tool: request.tool,
       },
     });
-  // After the request and its audit entry are written; its validators hear of a new one only.
+  // After the request and its audit entry are written; the users its bells ring hear of a new one only.
   if (asked.created) {
     notifications.requestOpened({
       requestId: request.id,

@@ -10,7 +10,7 @@ import { formatNumber } from './common';
 export const FUTURE_WORDS = {
   auto: 'auto',
   never: 'never',
-  approval: 'ask a validator',
+  approval: 'ask a user of the account',
 } as const;
 
 /** "Projects", from the plugin's noun. */
@@ -38,7 +38,7 @@ export const SORTING_WORDS = {
   newOnes: {
     auto: 'new ones: go in at once',
     never: 'new ones: stay out',
-    approval: 'new ones: wait for a validator',
+    approval: 'new ones: wait for a user’s yes',
   },
   addLabelAndRule: '+ New label and rule',
   reorder: 'Reorder rules',
@@ -49,7 +49,7 @@ export const SORTING_WORDS = {
   byHand: (one: string): string => `Put one ${one} in a label by hand`,
   findOne: (one: string): string => `Which ${one}`,
   putIt: 'Put it in',
-  stillHeld: 'Waiting for a validator:',
+  stillHeld: 'Waiting for a user’s yes:',
   noLabel: (count: number, one: string, other: string): string =>
     `${formatNumber(count)} ${count === 1 ? one : other} in no label: no agent can touch ${count === 1 ? 'it' : 'them'}.`,
   everyPlaced: (other: string): string => `Every one of the ${other} is in a label.`,
@@ -78,8 +78,8 @@ export const SORTING_WORDS = {
       state === 'never'
         ? 'no label: its rule keeps new ones out'
         : state === 'asked'
-          ? 'no label: waiting for a validator to put it in'
-          : 'no label: a validator said no'
+          ? 'no label: waiting for a user of the account to put it in'
+          : 'no label: a user of the account said no'
     } (${rule})`,
   heldYes: (label: string): string => (label === '' ? 'Put it in' : `Put it in ${label}`),
   /** A catch-all label of the migration's: the name made from what it holds, applied on save. */
@@ -88,7 +88,7 @@ export const SORTING_WORDS = {
   futureChoice: {
     auto: 'go into its label at once',
     never: 'stay in no label',
-    approval: 'wait for a validator to put them in',
+    approval: 'wait for a user of the account to put them in',
   },
   noCondition: 'A rule with no condition catches nothing.',
   label: { noLabel: 'no label' },

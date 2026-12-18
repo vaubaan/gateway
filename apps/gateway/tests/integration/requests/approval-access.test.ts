@@ -1,7 +1,7 @@
 /**
  * Who reads the arguments of an approval request (spec §3.5 "the arguments in clear",
- * §3.6 "a request reaches only the validators of the account it touches", §6): the
- * validators of its account — every user by default, here Ada and Carol — and nobody
+ * §3.6 "a request reaches only the users of the account it touches", §6): the
+ * users of its account — every user by default, here Ada and Carol — and nobody
  * else: not an operator, not another person, not a user
  * the others narrowed out (who reads who answered, and nothing more), not the bootstrap
  * operator, not the executor holding the mission token. Over the real composition root
@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { SESSION_COOKIE } from '../../../src/server/auth';
 import { seedAccount } from '../../support/missions/testing';
-import { ADDRESSED_TO_VALIDATORS, type ApprovalView } from '../../../src/server/requests';
+import { ADDRESSED_TO_USERS, type ApprovalView } from '../../../src/server/requests';
 import type { AccountRecord, MissionRecord, UserRecord } from '../../../src/server/store/types';
 import {
   ARGUMENT_MARKER,
@@ -30,7 +30,7 @@ const MISSION_NAME = 'Ship the team repository';
 const ARGS = { pull_number: 12, commit_title: ARGUMENT_MARKER };
 const FORM = 'application/x-www-form-urlencoded';
 
-describe('the arguments of an approval request are for the validators of its account only', () => {
+describe('the arguments of an approval request are for the users of its account only', () => {
   let rig: OperatorRig;
   let carol: UserRecord;
   let mission: MissionRecord;
@@ -175,33 +175,32 @@ describe('the arguments of an approval request are for the validators of its acc
     expect(await rig.root.requests.service.inbox(rig.seeded.ada)).toEqual([]);
   });
 
-  it('a user narrowed out of the validators reads one sentence, then who answered, and decides nothing', async () => {
-    const named = await rig.root.authority.validators.setValidators(rig.seeded.ada, accountRecord, [
+  it('a user whose bell is off still reads the request and answers it: the bell only rings', async () => {
+    const lit = await rig.root.authority.bells.setBell(
+      rig.seeded.ada,
+      accountRecord,
       carol.id,
+      true,
+    );
+    const quiet = await rig.root.authority.bells.setBell(
+      rig.seeded.ada,
+      accountRecord,
+      rig.seeded.ada.id,
+      false,
+    );
+    expect([lit.ok, quiet.ok]).toEqual([true, true]);
+    expect(await rig.root.authority.bells.rungOf(accountRecord)).toEqual([carol.id]);
+    expect((await rig.root.requests.service.inbox(rig.seeded.ada)).map((r) => r.id)).toEqual([
+      requestId,
     ]);
-    expect(named.ok).toBe(true);
-    // Ada created the mission and is still a user of the account: neither makes her a validator.
-    expect(await rig.root.requests.service.view(rig.seeded.ada, requestId)).toEqual({
-      outcome: 'forbidden',
-      answered_by: null,
-    });
-    expect(await rig.root.requests.service.inbox(rig.seeded.ada)).toEqual([]);
-    const refused = await rig.root.requests.handlers.decide(
-      decideRequest(await sessionHeaders(rig.root, rig.seeded.ada), { resolution: 'grant' }),
+    const response = await rig.root.requests.handlers.decide(
+      decideRequest(await sessionHeaders(rig.root, rig.seeded.ada), { resolution: 'refuse' }),
       requestId,
     );
-    expect(refused.status).toBe(403);
-    await stillSealed();
-
-    await rig.root.requests.service.decide(carol, requestId, { resolution: 'refuse' });
-    expect(await rig.root.requests.service.view(rig.seeded.ada, requestId)).toEqual({
-      outcome: 'forbidden',
-      answered_by: 'carol@example.com',
-    });
-    // Someone who owns nothing of the account never reads who answered.
-    expect(await rig.root.requests.service.view(rig.seeded.bob, requestId)).toEqual({
-      outcome: 'forbidden',
-      answered_by: null,
+    expect(response.status).toBe(200);
+    expect(await rig.root.store.requests.getById(requestId)).toMatchObject({
+      state: 'refused',
+      decidedByUserId: rig.seeded.ada.id,
     });
   });
 
@@ -212,7 +211,6 @@ describe('the arguments of an approval request are for the validators of its acc
     it('gets no view from the service', async () => {
       expect(await rig.root.requests.service.view(userOf(), requestId)).toEqual({
         outcome: 'forbidden',
-        answered_by: null,
       });
       expect(await rig.root.requests.service.inbox(userOf())).toEqual([]);
       expect(await rig.root.requests.service.openCount(userOf())).toBe(0);
@@ -225,7 +223,7 @@ describe('the arguments of an approval request are for the validators of its acc
       );
       expect(response.status).toBe(403);
       const page = await response.text();
-      expect(page).toContain(ADDRESSED_TO_VALIDATORS);
+      expect(page).toContain(ADDRESSED_TO_USERS);
       for (const secret of SECRETS) expect(page).not.toContain(secret);
     });
 
@@ -244,7 +242,7 @@ describe('the arguments of an approval request are for the validators of its acc
       );
       expect(response.status).toBe(403);
       const body = await response.text();
-      expect(JSON.parse(body)).toEqual({ error: 'forbidden', message: ADDRESSED_TO_VALIDATORS });
+      expect(JSON.parse(body)).toEqual({ error: 'forbidden', message: ADDRESSED_TO_USERS });
       for (const secret of SECRETS) expect(body).not.toContain(secret);
       await stillSealed();
     });
@@ -255,7 +253,7 @@ describe('the arguments of an approval request are for the validators of its acc
     });
   });
 
-  it('the bootstrap operator is nobody’s validator: 403 on the three routes', async () => {
+  it('the bootstrap operator uses no account: 403 on the three routes', async () => {
     const session = await rig.root.auth.sessions.create({ kind: 'bootstrap' });
     const headers = new Headers({
       cookie: `${SESSION_COOKIE}=${session.id}`,
@@ -265,7 +263,7 @@ describe('the arguments of an approval request are for the validators of its acc
     const opened = await rig.root.requests.handlers.open(get(url(), headers), requestId);
     expect(opened.status).toBe(403);
     const page = await opened.text();
-    expect(page).toContain(ADDRESSED_TO_VALIDATORS);
+    expect(page).toContain(ADDRESSED_TO_USERS);
     for (const secret of SECRETS) expect(page).not.toContain(secret);
 
     const inbox = await rig.root.requests.handlers.inbox(

@@ -198,12 +198,12 @@ export const SECTIONS = {
 // site prints the same words (re-exported at the top of this file).
 
 /**
- * Said of someone else's mission: who is asked is a validator of the account
+ * Said of someone else's mission: who is asked is a user of the account
  * (spec §3.6), not the reader. A label of a narrow column: it names the role,
  * never an address.
  */
 export function asksFirst(creator: string | null): string {
-  return creator ? 'Asks a validator first' : ALLOW_WORDS.asks;
+  return creator ? 'Asks a user of the account first' : ALLOW_WORDS.asks;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -346,8 +346,7 @@ export const DECISION_WORDS = {
 
 export const WAITING = {
   /** Why these requests are the reader's: they validate the accounts the calls touch. */
-  onlyYou:
-    'You answer these as a validator of the accounts they touch; the first answer settles each.',
+  onlyYou: 'You answer these as a user of the accounts they touch; the first answer settles each.',
   nothing: 'Nothing needs you.',
   /** What a yes is worth, under the two buttons. */
   yesIsWorth:
@@ -356,11 +355,11 @@ export const WAITING = {
 } as const;
 
 /**
- * What a request waits for (spec §3.6): the reader's yes when they are a validator of the
- * account it touches, else a validator's.
+ * What a request waits for (spec §3.6): the reader's yes when they are a user of the
+ * account it touches, else another user's.
  */
 export function waitingFor(mine: boolean): string {
-  return mine ? 'waiting for your yes' : 'waiting for a validator’s yes';
+  return mine ? 'waiting for your yes' : 'waiting for a user’s yes';
 }
 
 /** "you asked to be asked first" — why an approval exists. */

@@ -50,7 +50,7 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   "Reset the counter" gives back what the mission used on that permission in the period.
   Answers given before stay in the request's history and the audit.
 - **An account has users, all equals; owners, shares and transfer are gone.** Every user of an
-  account reconnects, disconnects, renames and sorts it, names its validators, adds a user by
+  account reconnects, disconnects, renames and sorts it, adds a user by
   email from its page (Users), removes one or leaves; the last active user cannot leave or be
   removed. Groups give nothing on an account any more: they name administrators and teams.
   Migration 0070 makes each account's owner, the members of its owner group and whoever an
@@ -82,6 +82,17 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   a-mission-is-reached-through-its-accounts-and-a-token-is-a-name and
   a-lost-account-is-lost-for-its-part-of-a-mission (which replaces
   orphaned-missions-are-derived-and-lost-per-account).
+- **A bell per account and user replaces the validators.** Every user of an account answers its
+  requests, rung or not; a request rings the users whose bell is on. Each user switches their own
+  bell on the account page (Who is rung) or `PUT /api/accounts/<id>/bells`, and may turn anyone's
+  on; the last bell on cannot be turned off, and when its user leaves, is removed or is
+  deactivated, every remaining user's turns on. `PUT /api/accounts/<id>/validators` and the "Who
+  answers requests" form are gone, and a refused request page no longer says who answered.
+  Migration 0072 lights the bell of everyone notified before it (the validators named who are
+  still users, or every user when none is) and drops `account_validators`; its dry run counts
+  the users rung before and after and stops when they differ or an account is left silent. The
+  dry run now counts each migration's report just around its own migration. ADR
+  a-bell-per-account-and-user-rings-any-user-answers.
 - **A label holds one resource type.** On an account with two (Brevo's domains and lists,
   Resend's domains and segments, a GitHub organisation's secrets and variables, Outlook's
   mailboxes and calendars), a label is saved only with its type, and a rule catches only

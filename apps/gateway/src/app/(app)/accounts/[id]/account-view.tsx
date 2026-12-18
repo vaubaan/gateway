@@ -84,7 +84,7 @@ import { AccountSettingsSection, RenameForm } from './account-edit-forms';
 import { CorrespondentsSection } from './correspondents-section';
 import { SortingEditor } from './labels/sorting-editor';
 import labelStyles from './labels/labels.styles';
-import { ValidatorsSection, type ValidatorsChoice } from './validators-section';
+import { BellsSection, type BellsChoice } from './bells-section';
 import styles from '../accounts.styles';
 import { MS_PER_DAY } from '@vaubaan/shared/time';
 
@@ -122,24 +122,33 @@ export interface AccountData {
    * (`AutoRefresh`) and reads "Refreshing…" meanwhile.
    */
   readonly stale: boolean;
-  /** Who answers its requests (spec §3.6), among its users by name. */
-  readonly validators: ValidatorsChoice;
+  /** Its active users by name with their bells: who its requests ring (spec §2.3). */
+  readonly bells: BellsChoice;
   /** Its correspondent labels (Gmail's); `null` when its plugin declares none. */
   readonly correspondents: CorrespondentsView | null;
 }
 
-/** The account's users by name, and who of them answers its requests (the page is a user's). */
-async function validatorsChoice(root: GatewayRoot, accountId: string): Promise<ValidatorsChoice> {
+/** The account's active users by name, with their bells (the page is a user's). */
+async function bellsChoice(
+  root: GatewayRoot,
+  viewer: string,
+  accountId: string,
+): Promise<BellsChoice> {
   const account = await root.store.accounts.getById(accountId);
-  if (!account) return { users: [], validators: [], named: false };
-  const view = await root.authority.validators.viewOf(account);
+  if (!account) return { users: [] };
+  const bells = await root.authority.bells.bellsOf(account);
   const users = await Promise.all(
-    view.users.map(async (id) => {
-      const user = await root.store.users.getById(id);
-      return { id, name: user?.displayName ?? user?.email ?? id };
+    bells.map(async ({ userId, bell }) => {
+      const user = await root.store.users.getById(userId);
+      return {
+        id: userId,
+        name: user?.displayName ?? user?.email ?? userId,
+        bell,
+        self: userId === viewer,
+      };
     }),
   );
-  return { users, validators: view.validators, named: view.named };
+  return { users };
 }
 
 /** Everything the page shows. Throws the services' "not found" for anyone but a user. */
@@ -149,11 +158,11 @@ export async function loadAccount(
   accountId: string,
 ): Promise<AccountData> {
   const detail = await root.accounts.service.get(actor, accountId);
-  const [missions, validation, sorting, validators, correspondents] = await Promise.all([
+  const [missions, validation, sorting, bells, correspondents] = await Promise.all([
     root.missions.service.onAccount(actor.user, accountId),
     root.telemetry.stats.statusFor(detail.account.service),
     root.accounts.sorting.view(actor, accountId).then((r) => (r.ok ? r.value : null)),
-    validatorsChoice(root, accountId),
+    bellsChoice(root, actor.user.id, accountId),
     root.accounts.service.correspondents.view(actor, accountId),
   ]);
   const selfRefs = new Set(
@@ -178,7 +187,7 @@ export async function loadAccount(
       tools: permission.tools.map((tool) => toolTitleOf(root.registry, tool) ?? tool),
     })),
     stale: root.accounts.refresher.staleAmong([detail.account]).length > 0,
-    validators,
+    bells,
     correspondents,
   };
 }
@@ -641,7 +650,7 @@ export function AccountView({
         {userActs && <AddUserForm action={addUserPath(account.id)} />}
       </Section>
 
-      {!revoked && <ValidatorsSection action={`${base}/validators`} choice={data.validators} />}
+      {!revoked && <BellsSection action={`${base}/bells`} choice={data.bells} />}
 
       {!revoked && data.correspondents && (
         <CorrespondentsSection

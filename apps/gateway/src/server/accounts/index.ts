@@ -25,12 +25,12 @@ import { AccountRefresher, type RefreshTimers } from './account-refresh';
 import { ItemsAtStart } from './items-at-start';
 import { UnlabelledAtStart } from './unlabelled-at-start';
 import { createAccountHandlers, type AccountHandlers } from './handlers';
-import type { AccountValidators } from '../authority';
+import type { AccountBells } from '../authority';
 import { createCorrespondentHandlers, type CorrespondentHandlers } from './correspondent-handlers';
 import { createSortingHandlers, type SortingHandlers } from './sorting-handlers';
 import { AccountSortingService } from './sorting-service';
 import { PlacementAsks } from './placement-asks';
-import { createValidatorHandlers, type ValidatorHandlers } from './validator-handlers';
+import { createBellHandlers, type BellHandlers } from './bell-handlers';
 import { OAuth2Clients } from './oauth2-clients';
 import { productionAttestationKit } from './attestation-kit';
 import { OAuthBrokers } from './oauth-broker';
@@ -67,11 +67,8 @@ export interface AccountsModuleDeps {
   readonly refreshTimers?: RefreshTimers;
   /** Tests: another deadline for each discovery of the start (`ITEMS_AT_START_TIMEOUT_MS`). */
   readonly itemsAtStartTimeoutMs?: number;
-  /** Who answers each account's requests (spec §3.6): the users name them. */
-  readonly validators: Pick<
-    AccountValidators,
-    'setValidators' | 'isUser' | 'isValidator' | 'accountsAnsweredBy'
-  >;
+  /** Each account's bells, and who answers its requests: any of its users (spec §3.6). */
+  readonly bells: Pick<AccountBells, 'setBell' | 'isUser' | 'accountIdsOf'>;
 }
 
 export interface AccountsModule {
@@ -81,13 +78,13 @@ export interface AccountsModule {
   readonly notices: NoticeStore;
   /**
    * The form handlers of `handlers.ts`, the JSON ones of labels and rules
-   * (`sorting-handlers.ts`) and of correspondent labels (`correspondent-handlers.ts`), and who
-   * answers the requests (`validator-handlers.ts`).
+   * (`sorting-handlers.ts`) and of correspondent labels (`correspondent-handlers.ts`), and the
+   * bells (`bell-handlers.ts`).
    */
-  readonly handlers: AccountHandlers & CorrespondentHandlers & ValidatorHandlers & SortingHandlers;
+  readonly handlers: AccountHandlers & CorrespondentHandlers & BellHandlers & SortingHandlers;
   /** An account's labels, ordered rules and rights as its users preview and save them. */
   readonly sorting: AccountSortingService;
-  /** Resources a rule's `approval` held out, waiting for a validator (`placement-asks.ts`). */
+  /** Resources a rule's `approval` held out, waiting for a user of the account (`placement-asks.ts`). */
   readonly placements: PlacementAsks;
   /**
    * Runs an account's discovery after a call that created one of its
@@ -233,12 +230,12 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     correspondents: service.correspondents,
     logger,
   });
-  const validatorHandlers = createValidatorHandlers({
+  const bellHandlers = createBellHandlers({
     publicUrl: deps.config.publicUrl,
     authenticator: deps.authenticator,
     notices,
     accounts: deps.store.accounts,
-    validators: deps.validators,
+    bells: deps.bells,
   });
   const sorting = new AccountSortingService({
     store: deps.store,
@@ -249,13 +246,13 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
     // The account's active users: who reads and writes its labels and rules.
     owned: async (actor, accountId) => {
       const account = await deps.store.accounts.getById(accountId);
-      return account && (await deps.validators.isUser(actor.user, account)) ? account : null;
+      return account && (await deps.bells.isUser(actor.user, account)) ? account : null;
     },
-    answers: (actor, account) => deps.validators.isValidator(actor.user, account),
+    answers: (actor, account) => deps.bells.isUser(actor.user, account),
   });
   const placements = new PlacementAsks({
     store: deps.store,
-    validators: deps.validators,
+    bells: deps.bells,
     audit: deps.store.auditWriter,
     clock,
   });
@@ -269,7 +266,7 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
   const handlers = {
     ...formHandlers,
     ...correspondentHandlers,
-    ...validatorHandlers,
+    ...bellHandlers,
     ...sortingHandlers,
   };
   const discoveryAfterCall = new DiscoveryAfterCall({

@@ -45,15 +45,14 @@ import { inboxRequestPath, requestPath } from './url';
 export const REQUEST_PAGE_RATE_LIMIT = 30;
 export const REQUEST_PAGE_RATE_WINDOW_MS = 60_000;
 
-/** The only sentence anyone but a validator of the request's account reads (spec §3.6). */
-export const ADDRESSED_TO_VALIDATORS =
-  'Only the validators of the account this request touches answer it.';
+/** The only sentence anyone but a user of the request's account reads (spec §3.6). */
+export const ADDRESSED_TO_USERS = 'Only the users of the account this request touches answer it.';
 
-/** The bootstrap operator is nobody's validator: the same sentence as anyone else. */
+/** The bootstrap operator uses no account: the same sentence as anyone else. */
 const REFUSALS = {
   field: 'message',
   noSession: 'Sign in first.',
-  forbidden: ADDRESSED_TO_VALIDATORS,
+  forbidden: ADDRESSED_TO_USERS,
 } as const;
 
 const LOGIN_ROUTE = '/auth/login';
@@ -114,7 +113,7 @@ function page(
 }
 
 function forbiddenPage(request: Request): Response {
-  return page(request, 403, 'Not yours to answer', ADDRESSED_TO_VALIDATORS);
+  return page(request, 403, 'Not yours to answer', ADDRESSED_TO_USERS);
 }
 
 function wantsForm(request: Request): boolean {
@@ -179,7 +178,7 @@ export function createRequestHandlers(deps: RequestHandlerDeps): RequestHandlers
       ...(presented ? { presented } : {}),
       expected,
       message:
-        'Requests are read and decided in a human session of a validator of the account. A mission token or a delegated token cannot open this surface: give the URL to the human as is.',
+        'Requests are read and decided in a human session of a user of the account. A mission token or a delegated token cannot open this surface: give the URL to the human as is.',
     });
   }
 
@@ -204,7 +203,7 @@ export function createRequestHandlers(deps: RequestHandlerDeps): RequestHandlers
       case 'forbidden':
         return form
           ? forbiddenPage(request)
-          : json(403, { error: 'forbidden', message: ADDRESSED_TO_VALIDATORS });
+          : json(403, { error: 'forbidden', message: ADDRESSED_TO_USERS });
       case 'not-open':
         return problem('request-not-open', 409, {
           state: result.state,

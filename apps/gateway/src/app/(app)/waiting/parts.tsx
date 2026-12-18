@@ -209,7 +209,7 @@ export function WaitingList({
   footer,
 }: {
   items: readonly WaitingItem[];
-  /** New resources a rule asked a validator about: answered on the account's rules page. */
+  /** New resources a rule asked a user of the account about: answered on the account's rules page. */
   placements?: readonly PlacementAsk[];
   currentId: string | null;
   viewerId: string;

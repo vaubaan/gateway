@@ -69,7 +69,7 @@ export interface RunningMission {
   readonly nearest: LimitLine | null;
   /** How many permissions are at their limit now. */
   readonly limits_reached: number;
-  /** Open requests on it, waiting for a validator. */
+  /** Open requests on it, waiting for a user of the account. */
   readonly open_requests: number;
   /** The last thing recorded on it — a call, an answer, a change; `null` before the first call. */
   readonly last_activity_at: Iso8601 | null;

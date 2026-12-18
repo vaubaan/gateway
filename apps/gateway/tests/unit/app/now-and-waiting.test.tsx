@@ -717,7 +717,7 @@ describe('the home, when something waits', () => {
     inOrder(text(html), [
       'Now',
       'Waiting for you',
-      'You answer these as a validator',
+      'You answer these as a user of the account',
       'Nightly dependency audit reached its daily limit',
       'Merge to a protected branch',
       'Running now',
@@ -767,14 +767,14 @@ describe('the home, when something waits', () => {
   });
 });
 
-describe('a new resource waiting for a validator (risk model §4.7 "Future resources")', () => {
+describe('a new resource waiting for a user of the account (risk model §4.7 "Future resources")', () => {
   const ask = {
     account_id: 'acc-gh',
     account_name: 'acme/web',
     resource_ref: 'acme/web:staging-api',
     resource_name: 'staging-api',
     label: 'staging',
-    rule: 'branches matching staging-* → staging, new ones: ask a validator',
+    rule: 'branches matching staging-* → staging, new ones: ask a user of the account',
     since: '2026-10-13T10:02:00.000Z',
     href: '/accounts/acc-gh/labels#held-acme%2Fweb%3Astaging-api',
   };
@@ -830,7 +830,7 @@ describe('the home, when nothing waits', () => {
     expect(html).toContain('href="/missions/new"');
   });
 
-  it('a user who reaches a mission another person created reads that it waits for a validator', () => {
+  it('a user who reaches a mission another person created reads that it waits for a user of the account', () => {
     const html = renderToStaticMarkup(
       <NowView
         view={model({
@@ -841,7 +841,7 @@ describe('the home, when nothing waits', () => {
         viewerId={VIEWER}
       />,
     );
-    expect(text(html)).toContain('waiting for a validator’s yes');
+    expect(text(html)).toContain('waiting for a user’s yes');
     expect(text(html)).toContain('shared by Alice');
   });
 });

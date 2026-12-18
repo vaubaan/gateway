@@ -41,10 +41,6 @@ import {
 } from './repositories/account-sorting.ts';
 import { createResourceTreeRepo, type ResourceTreeRepo } from './repositories/resource-tree.ts';
 import { createLabelTypesRepo, type LabelTypesRepo } from './repositories/label-types.ts';
-import {
-  createAccountValidatorsRepo,
-  type AccountValidatorsRepo,
-} from './repositories/account-validators.ts';
 import { createResourceHoldsRepo, type ResourceHoldsRepo } from './repositories/resource-holds.ts';
 import {
   createSignInAccountsRepo,
@@ -129,8 +125,6 @@ export interface Store {
   readonly resourceTree: ResourceTreeRepo;
   /** The start step giving each label one resource type, on an account with two. */
   readonly labelTypes: LabelTypesRepo;
-  /** The validators an account's users named; none: every user (0057, spec §3.6). */
-  readonly accountValidators: AccountValidatorsRepo;
   /** Resources a rule's `never` or `approval` holds out of its label (migration 0065). */
   readonly resourceHolds: ResourceHoldsRepo;
   /** The users of each account, all equals (0070, spec §2.2). */
@@ -214,7 +208,6 @@ export function openStore(options: StoreOptions): Store {
     accountSorting: createAccountSortingRepo(ctx),
     resourceTree: createResourceTreeRepo(ctx),
     labelTypes: createLabelTypesRepo(ctx),
-    accountValidators: createAccountValidatorsRepo(ctx),
     resourceHolds: createResourceHoldsRepo(ctx),
     accountUsers: createAccountUsersRepo(ctx),
     missions: createMissionsRepo(ctx),

@@ -70,7 +70,7 @@ describe('notification payload', () => {
         request: 'approval',
         requestId: 'req-1',
         state: 'granted',
-        byAnotherValidator: true,
+        byAnotherUser: true,
         mission: 'M',
         path: '/r/req-1',
       },
@@ -80,7 +80,7 @@ describe('notification payload', () => {
         request: 'claim',
         requestId: 'req-2',
         state: 'expired',
-        byAnotherValidator: false,
+        byAnotherUser: false,
         mission: 'M',
         path: '/r/req-2',
       },
@@ -97,11 +97,13 @@ describe('notification payload', () => {
       request: 'approval',
       requestId: 'req-1',
       state: 'refused',
-      byAnotherValidator: true,
+      byAnotherUser: true,
       mission: 'Release train',
       path: '/r/req-1',
     });
-    expect(body).toBe('The approval request of Release train was refused by another validator.');
+    expect(body).toBe(
+      'The approval request of Release train was refused by another user of the account.',
+    );
   });
 
   it('sends a request answered to the generic addresses only, every other kind everywhere', () => {

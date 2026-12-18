@@ -35,7 +35,7 @@ export interface MissionMark extends StateWord {
 /**
  * The state of a mission in words (spec §2.3). The normal state has no tone;
  * what needs the reader is the accent, what is stopped against their will is red.
- * `waiting` is how many requests of this mission wait for a validator's answer.
+ * `waiting` is how many requests of this mission wait for an answer from a user of the account.
  */
 export function missionMark(
   state: MissionState,

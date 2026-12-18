@@ -572,7 +572,7 @@ const RULES: Readonly<Record<string, Rule>> = {
       rig.root.accounts.sorting.openLabel(rig.alice, account.id, '*root', 'careful'),
     writes: { act: 'account-sorting-changed', object: 'account', actor: 'alice' },
   },
-  // A new resource a rule's "ask a validator" held out (placement-asks.ts, 0065).
+  // A new resource a rule's "ask a user of the account" held out (placement-asks.ts, 0065).
   'PlacementAsks.waitingFor': READ,
   'PlacementAsks.answer': {
     kind: 'mutation',
@@ -591,7 +591,7 @@ const RULES: Readonly<Record<string, Rule>> = {
         resourceId: held!.id,
         accountId: account.id,
         labelId: sorting.labels.find((l) => l.name === 'blue')!.id,
-        ruleSentence: 'items matching held-* → blue, new ones: ask a validator',
+        ruleSentence: 'items matching held-* → blue, new ones: ask a user of the account',
         state: 'asked',
       });
       return account;
@@ -919,7 +919,7 @@ const RULES: Readonly<Record<string, Rule>> = {
 
   'MissionService.editView': READ,
   'MissionService.previewEdit': READ,
-  // Judges a validator's yes as the creator's edit; writes nothing (the request's decision,
+  // Judges a user's yes as the creator's edit; writes nothing (the request's decision,
   // audited `label-request-granted`, does).
   'MissionService.judgeLabelGrant': READ,
   'MissionService.edit': {
@@ -1002,20 +1002,24 @@ const RULES: Readonly<Record<string, Rule>> = {
   // ── authority ─────────────────────────────────────────────────────────────
   'AccountAuthorityService.authorityOf': READ,
   'AccountAuthorityService.accountsOf': READ,
-  'AccountValidators.usersOf': READ,
-  'AccountValidators.viewOf': READ,
-  'AccountValidators.validatorsOf': READ,
-  'AccountValidators.isValidator': READ,
-  'AccountValidators.isUser': READ,
-  'AccountValidators.accountsAnsweredBy': READ,
-  'AccountValidators.accountsUsableBy': READ,
-  'AccountValidators.setValidators': {
+  'AccountBells.usersOf': READ,
+  'AccountBells.isUser': READ,
+  'AccountBells.bellsOf': READ,
+  'AccountBells.rungOf': READ,
+  'AccountBells.accountsOf': READ,
+  'AccountBells.accountIdsOf': READ,
+  'AccountBells.setBell': {
     kind: 'mutation',
-    target: (root) => root.authority.validators,
-    prepare: (rig) => rig.connectByKey(),
+    target: (root) => root.authority.bells,
+    // Bob joins, so Alice may turn her own bell off.
+    prepare: async (rig) => {
+      const account = await rig.connectByKey();
+      await rig.root.store.accountUsers.add(account.id, (await rig.bob()).id);
+      return account;
+    },
     drive: (rig, account: AccountRecord) =>
-      rig.root.authority.validators.setValidators(rig.alice.user, account, [rig.alice.user.id]),
-    writes: { act: 'account-validators-set', object: 'account', actor: 'alice' },
+      rig.root.authority.bells.setBell(rig.alice.user, account, rig.alice.user.id, false),
+    writes: { act: 'account-bell-set', object: 'account', actor: 'alice' },
   },
   'MissionGrounds.check': READ,
   // A lost account is derived on every read and never stored (spec §2.3): the door's own

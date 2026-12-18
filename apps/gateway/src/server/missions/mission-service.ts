@@ -133,7 +133,7 @@ export class MissionService {
     return this.#edits.edit(user, missionId, raw, options);
   }
 
-  /** A validator's yes to a request for one more label, judged as that validator's edit. */
+  /** A user's yes to a request for one more label, judged as that user's own edit. */
   judgeLabelGrant(
     decider: Subject,
     missionId: string,

@@ -113,7 +113,7 @@ Intents: [Bring my agent into a mission](../intents/bring-my-agent-into-a-missio
 Pains, most severe first:
 
 - **"I don't know what this is"** (`i-don-t-know-what-this-is`) — [Welcome an invited teammate](../intents/bring-my-team-onto-vaubaan.md)
-- **Stuck when the creator is away** (`stuck-when-the-creator-is-away`) — [Choose who answers the requests on my account](../intents/decide-once-what-an-agent-may-risk-on-my-account.md), [Manage an account as any of its users](../intents/hold-one-simple-model-of-who-may-do-what.md), [Reach a mission through its accounts](../intents/hold-one-simple-model-of-who-may-do-what.md)
+- **Stuck when the creator is away** (`stuck-when-the-creator-is-away`) — [Manage an account as any of its users](../intents/hold-one-simple-model-of-who-may-do-what.md), [Reach a mission through its accounts](../intents/hold-one-simple-model-of-who-may-do-what.md)
 - **Asking someone for a token** (`asking-someone-for-a-token`) — [Name a token and keep it with its mission](../intents/hold-one-simple-model-of-who-may-do-what.md)
 - **Four copy-pastes per project** (`four-copy-pastes-per-project`) — [Add a mission to Claude Code or Codex with one line](../intents/bring-my-agent-into-a-mission.md), [Tell my agent what its mission is without pasting anything](../intents/bring-my-agent-into-a-mission.md)
 

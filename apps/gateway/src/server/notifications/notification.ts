@@ -29,7 +29,7 @@ export const NOTIFICATION_KINDS = [
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
-/** A request a validator may answer: a claim, an approval request, a permission request. */
+/** A request a user of the account may answer: a claim, an approval request, a permission request. */
 export type RequestNotificationKind = RequestKind;
 
 /** How a request ended: granted (an approval, an opened gate, a credit, a permission), refused or expired. */
@@ -61,16 +61,16 @@ export type NotificationBody = { readonly path: string } & (
       readonly requestId: string;
       readonly state: AnsweredState;
       /**
-       * Another validator granted or refused it (spec §3.6); `false` when it expired or a
+       * Another user of the account granted or refused it (spec §3.6); `false` when it expired or a
        * change of the mission closed it. Never their name: a notification names nobody
        * (spec §4.2 bis "What a notification says").
        */
-      readonly byAnotherValidator: boolean;
+      readonly byAnotherUser: boolean;
       readonly mission: string;
     }
   | {
       /**
-       * A rule's "ask a validator" held a new resource of the account out of its label
+       * A rule's "ask a user of the account" held a new resource of the account out of its label
        * (`resource_holds`); never the resource's name: the account's rules page says it.
        */
       readonly kind: 'placement-asked';
@@ -137,7 +137,7 @@ const ANSWERED_WORDS: Readonly<Record<AnsweredState, string>> = {
 function bodyOf(notification: Notification): string {
   switch (notification.kind) {
     case 'request-answered': {
-      const by = notification.byAnotherValidator ? ' by another validator' : '';
+      const by = notification.byAnotherUser ? ' by another user of the account' : '';
       return `The ${REQUEST_NAMES[notification.request]} of ${line(notification.mission)} ${ANSWERED_WORDS[notification.state]}${by}.`;
     }
     case 'request-opened': {

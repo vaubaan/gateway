@@ -161,7 +161,7 @@ export function SortingEditor({
     setError(answer.message);
   }
 
-  /** A validator's yes or no for a resource a rule's "ask a validator" held out. */
+  /** A user's yes or no for a resource a rule's "ask a user of the account" held out. */
   async function answerHeld(ref: string, yes: boolean) {
     setBusy(true);
     setError(null);

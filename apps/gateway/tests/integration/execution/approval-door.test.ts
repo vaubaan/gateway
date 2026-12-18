@@ -457,7 +457,7 @@ describe('approve an action through the execution door (GitHub macro-actions at 
       const first = refusalOf(await write());
       expect(first.usual_answer).toEqual({ within_working_hours: true, minutes: null });
       expect(String(first.hint)).toMatch(
-        /within the working hours of a validator of the account; .*not known yet/,
+        /within the working hours of a user of the account; .*not known yet/,
       );
       const status = await host('vaubaan__request_status', { request: first.approval_url });
       expect(status.json.usual_answer).toEqual({ within_working_hours: true, minutes: null });

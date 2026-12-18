@@ -58,7 +58,7 @@ export interface BudgetExhaustedRefusal extends RefusalBase<'budget-exhausted'> 
   /** ISO end of the current period, or null for a one-off mission (no
    *  next period: only a claim can reopen the risk). */
   readonly period_end: string | null;
-  /** Where a validator of the account can reset or extend. */
+  /** Where a user of the account can reset or extend. */
   readonly claim_url: string;
   /** The holding whose budget is spent, when the account has several (risk model §4.7). */
   readonly holding?: string;
@@ -68,20 +68,20 @@ export interface ApprovalRequiredRefusal extends RefusalBase<'approval-required'
   /** The first of `risk_ids`. */
   readonly risk_id: RiskId;
   /**
-   * Every risk of the call that waits for a validator's approval. One request
+   * Every risk of the call that waits for the approval of a user of the account. One request
    * covers them all: granting it approves the call (spec §3.5).
    */
   readonly risk_ids: readonly RiskId[];
   /** Fingerprint of the call's arguments the approval will be bound to. */
   readonly fingerprint: string;
-  /** Where a validator of the account grants or refuses this precise action. */
+  /** Where a user of the account grants or refuses this precise action. */
   readonly approval_url: string;
   /** ISO expiry of the approval request: unanswered by then, it is closed. */
   readonly expires_at: string;
   /** How long a granted approval stays usable: the identical replay must come
    *  within this delay after the grant (operator-configured). */
   readonly approval_valid_seconds: number;
-  /** How long the validators usually take to answer now (spec §4.1); absent when not computed. */
+  /** How long the users of the account usually take to answer now (spec §4.1); absent when not computed. */
   readonly usual_answer?: UsualAnswerView;
 }
 
@@ -283,7 +283,7 @@ export const refuse = {
       period_end: input.period_end,
       claim_url: input.claim_url,
       ...(input.holding ? { holding: input.holding } : {}),
-      hint: `Budget exhausted for '${input.risk_id}'${where}: ${input.consumed}/${input.quota} actions used this period. ${next} A claim for the validators of the account is open at ${input.claim_url}. ${HAND_TO_HUMAN} ${LEARN_THE_ANSWER}`,
+      hint: `Budget exhausted for '${input.risk_id}'${where}: ${input.consumed}/${input.quota} actions used this period. ${next} A claim for the users of the account is open at ${input.claim_url}. ${HAND_TO_HUMAN} ${LEARN_THE_ANSWER}`,
     };
   },
 
@@ -301,8 +301,8 @@ export const refuse = {
     const [only] = riskIds;
     const asked =
       riskIds.length === 1
-        ? `'${only}' requires a validator's approval for each action.`
-        : `This call touches ${riskIds.length} risks that each require a validator's approval: ${riskIds.map((r) => `'${r}'`).join(', ')}. One approval request covers the whole call.`;
+        ? `'${only}' requires the approval of a user of the account for each action.`
+        : `This call touches ${riskIds.length} risks that each require the approval of a user of the account: ${riskIds.map((r) => `'${r}'`).join(', ')}. One approval request covers the whole call.`;
     return {
       code: 'approval-required',
       risk_id: input.risk_id,

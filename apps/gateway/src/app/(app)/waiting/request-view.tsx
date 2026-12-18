@@ -443,8 +443,8 @@ function ApprovalBody({
         />
         <Hint>
           {who.holder ? `The agent with ${theKey(who.holder)}` : 'Your agent'} handed out this link;
-          a validator of the account answers it. Too many of these? A user of the account can set
-          this permission to “{GATE_WORDS.free}” in the label that gives it — its limits stay.
+          a user of the account answers it. Too many of these? A user of the account can set this
+          permission to “{GATE_WORDS.free}” in the label that gives it — its limits stay.
         </Hint>
       </Context>
     </>
@@ -702,8 +702,8 @@ function ClaimBody({ view, now, decided, problem }: RequestViewProps & { view: C
           url={request.url}
         />
         <Hint>
-          The agent was told to hand this link to its human. A validator of the account answers it;
-          until then, every call that needs this permission is refused.
+          The agent was told to hand this link to its human. A user of the account answers it; until
+          then, every call that needs this permission is refused.
         </Hint>
       </Context>
     </>

@@ -221,7 +221,7 @@ describe('messaging addresses', () => {
     for (const kind of ['slack', 'generic'] as const) expect((await add(r, kind)).ok).toBe(true);
     r.web.sent.length = 0;
     const missionId = await missionOf(r, r.seeded.ada);
-    // A request on Ada's account, closed with nobody named: Ada, its one validator, hears it.
+    // A request on Ada's account, closed with nobody named: Ada, its one user, hears it.
     const { id } = await r.root.store.requests.create({
       missionId,
       kind: 'claim',

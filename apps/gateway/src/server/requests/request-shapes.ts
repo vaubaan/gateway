@@ -9,7 +9,7 @@ import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 import type { Gate, Iso8601, RequestKind, RequestStatus, RiskId } from '@vaubaan/shared';
 
 import type { CurrentPeriod, MissionState, MissionLogService } from '../budget';
-import type { AccountValidators } from '../authority';
+import type { AccountBells } from '../authority';
 import type { CeilingCheck } from '../limits';
 import type { Logger } from '../logging';
 import type { SelfResource } from '../config';
@@ -22,7 +22,7 @@ import type { MissionLogEventLine } from './events';
 import type { NotificationEvents } from '../notifications/events';
 import type { MissionService } from '../missions/mission-service';
 
-/** What a validator's yes to a permission request does, and what it leaves alone (spec §3.3 bis). */
+/** What a user's yes to a permission request does, and what it leaves alone (spec §3.3 bis). */
 export const PERMISSION_NOTE =
   'A yes lets this one call run once, exactly as sent, for the agent that asked. The label is unchanged: to allow this action for good, a user edits the label.';
 
@@ -35,11 +35,8 @@ export const ACCOUNT_NOTE =
 /** How many mission log events the creator's view shows, most recent first. */
 export const MISSION_LOG_EVENTS_SHOWN = 20;
 
-/** What the requests read of the validators of an account (spec §3.6). */
-export type RequestValidators = Pick<
-  AccountValidators,
-  'isValidator' | 'accountsAnsweredBy' | 'usersOf' | 'accountsUsableBy'
->;
+/** What the requests read of the users of an account, who answer its requests (spec §3.6). */
+export type RequestAnswerers = Pick<AccountBells, 'isUser' | 'accountIdsOf' | 'accountsOf'>;
 
 export interface RequestServiceDeps {
   readonly store: Pick<
@@ -55,16 +52,16 @@ export interface RequestServiceDeps {
     | 'accountSorting'
   >;
   /**
-   * Judges a validator's yes to a request for one more label as that validator's own edit
+   * Judges a user's yes to a request for one more label as that user's own edit
    * (`MissionService.judgeLabelGrant`): the requests never judge a mission edit themselves.
    * Absent, a request for a label is not answered here (`unsupported-kind`).
    */
   readonly labelGrants?: Pick<MissionService, 'judgeLabelGrant'>;
   /**
    * Who answers the requests of each account (spec §3.6): a request is read, answered and
-   * listed by the validators of the account it touches, and nobody else.
+   * listed by the users of the account it touches, and nobody else.
    */
-  readonly validators: RequestValidators;
+  readonly bells: RequestAnswerers;
   /** `approvals.expiry` of the configuration: how long a granted approval stays usable. */
   readonly approvalValiditySeconds: number;
   /** Risk labels come from the plugins' catalogs, the single service list. */
@@ -301,14 +298,14 @@ export interface PermissionView {
     /** Links to the service's own pages for what the arguments name (`servicePagesOf`). */
     readonly service_pages: ApprovalCall['service_pages'];
   };
-  /** Set once a validator said yes: the single-use approval of this one call. */
+  /** Set once a user of the account said yes: the single-use approval of this one call. */
   readonly approval: GrantedApproval | null;
   /** How long a yes stays usable (`approvals.expiry`), in seconds. */
   readonly approval_valid_seconds: number;
   /** What a yes does, and what it leaves alone (spec §3.3 bis). */
   readonly note: string;
 }
-/** A validator's view of a request for one more label (spec §3.3 bis). */
+/** A user's view of a request for one more label (spec §3.3 bis). */
 export interface LabelView {
   readonly kind: 'label';
   readonly request: RequestSummary;
@@ -323,7 +320,7 @@ export interface LabelView {
   /** What a yes does (spec §3.3 bis). */
   readonly note: string;
 }
-/** A validator's view of a request for one more account of a service (spec §3.3 bis). */
+/** A user's view of a request for one more account of a service (spec §3.3 bis). */
 export interface AccountView {
   readonly kind: 'account';
   readonly request: RequestSummary;
@@ -334,7 +331,7 @@ export interface AccountView {
   /** The service the agent asked one more account of. */
   readonly service: { readonly id: string; readonly name: string };
   /**
-   * The accounts the request reaches that this validator answers for, each with the labels a
+   * The accounts the request reaches that this user answers for, each with the labels a
    * yes may give; once granted, the account it added.
    */
   readonly accounts: readonly {
@@ -349,11 +346,8 @@ export type RequestView = ClaimView | ApprovalView | PermissionView | LabelView 
 
 export type ViewResult =
   | { readonly outcome: 'ok'; readonly view: RequestView }
-  /**
-   * Not a validator of the request's account, or no such request: one answer. A user
-   * of the account also reads who answered it, once someone did; anyone else, `null`.
-   */
-  | { readonly outcome: 'forbidden'; readonly answered_by: string | null };
+  /** Not a user of the request's account, or no such request: one answer. */
+  | { readonly outcome: 'forbidden' };
 
 export type DecideResult =
   | { readonly ok: true; readonly request: RequestSummary }

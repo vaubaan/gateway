@@ -119,12 +119,12 @@ export interface RequestsRepo extends PermissionRequestsRepo {
   getById(id: string): Promise<RequestRecord | null>;
   /**
    * Open requests touching one of these accounts, oldest first: the inbox of their
-   * validators (spec §3.6). A request of the old model, which touches none, never shows.
+   * users (spec §3.6). A request of the old model, which touches none, never shows.
    */
   listOpenForAccounts(accountIds: readonly string[]): Promise<RequestRecord[]>;
   /**
    * Requests touching one of these accounts that a decision or the expiry closed at or after
-   * `since`, latest first: what their validators' "Answered today" counts.
+   * `since`, latest first: what their users' "Answered today" counts.
    */
   listClosedForAccounts(accountIds: readonly string[], since: Iso): Promise<RequestRecord[]>;
   /**

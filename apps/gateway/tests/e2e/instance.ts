@@ -172,14 +172,14 @@ export const E2E_REFRESH_USER = {
   email: 'katherine@example.com',
   name: 'Katherine',
 } as const;
-/** The validators spec's first user: she created its mission and connected its account. */
-export const E2E_VALIDATOR_CREATOR = {
+/** The bells spec's first user: she created its mission and connected its account. */
+export const E2E_BELL_CREATOR = {
   sub: 'idp|emmy',
   email: 'emmy@example.com',
   name: 'Emmy',
 } as const;
-/** The validators spec's other user, added to Emmy's account. */
-export const E2E_VALIDATOR_ADDED = {
+/** The bells spec's other user, added to Emmy's account. */
+export const E2E_BELL_ADDED = {
   sub: 'idp|rosalind',
   email: 'rosalind@example.com',
   name: 'Rosalind',

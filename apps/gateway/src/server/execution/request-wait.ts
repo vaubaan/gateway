@@ -57,7 +57,7 @@ export const requestStatusTool: ListToolsResult['tools'][number] = {
 export function waitForRequestTool(maxSeconds: number): ListToolsResult['tools'][number] {
   return {
     name: WAIT_FOR_REQUEST_TOOL_NAME,
-    description: `Wait for a validator of the account to answer a request of this mission. Answers as soon as it is granted, refused or expires, or after timeout_seconds (at most ${maxSeconds}) with the state then: call again to keep waiting, or change course. Send a progressToken to receive a heartbeat every ${WAIT_HEARTBEAT_MS / MS_PER_SECOND} s.`,
+    description: `Wait for a user of the account to answer a request of this mission. Answers as soon as it is granted, refused or expires, or after timeout_seconds (at most ${maxSeconds}) with the state then: call again to keep waiting, or change course. Send a progressToken to receive a heartbeat every ${WAIT_HEARTBEAT_MS / MS_PER_SECOND} s.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -101,7 +101,7 @@ export interface RequestWaitDeps {
   readonly watch: RequestWatch;
   /** `requests.wait_max_seconds`. */
   readonly waitMaxSeconds: number;
-  /** How long the account's validators usually take to answer now; absent: not told. */
+  /** How long the account's users usually take to answer now; absent: not told. */
   readonly usualAnswer?: UsualAnswerReader;
 }
 
@@ -116,7 +116,7 @@ export interface RequestStateView {
   readonly decided_at: string | null;
   /** A granted approval or permission request: until when the same call can be replayed. */
   readonly approval_expires_at?: string;
-  /** While open: how long the account's validators usually take to answer now (spec §4.1). */
+  /** While open: how long the account's users usually take to answer now (spec §4.1). */
   readonly usual_answer?: UsualAnswerView;
   readonly hint: string;
 }
@@ -129,9 +129,9 @@ const result = (body: object, isError = false): CallToolResult => ({
 function hintOf(request: RequestRecord, state: RequestStatus, approval: ApprovalRecord | null) {
   switch (state) {
     case 'open':
-      return `No validator of the account has answered yet. Call ${WAIT_FOR_REQUEST_TOOL_NAME} to wait for the answer, or go on with work that does not need it.`;
+      return `No user of the account has answered yet. Call ${WAIT_FOR_REQUEST_TOOL_NAME} to wait for the answer, or go on with work that does not need it.`;
     case 'refused':
-      return 'A validator refused. Do not replay the call: stop this action, or ask the person what to do instead.';
+      return 'A user of the account refused. Do not replay the call: stop this action, or ask the person what to do instead.';
     case 'expired':
       return 'The request expired unanswered. Replaying the call opens a new request; ask the person first if they may be away.';
     case 'granted':

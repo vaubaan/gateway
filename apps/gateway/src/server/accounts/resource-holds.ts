@@ -103,7 +103,7 @@ export function holdsAtFirstSight(
     const hold = holdAtFirstSight(paths, sorting, resource, isSelf);
     if (!hold) return;
     store.resourceHolds.write(hold);
-    // The validators hear of it once the transaction ended (it is synchronous): the
+    // The users it rings hear of it once the transaction ended (it is synchronous): the
     // dispatch reads the hold again, so a rolled-back first sight tells nobody.
     if (hold.state === 'asked') {
       queueMicrotask(() =>

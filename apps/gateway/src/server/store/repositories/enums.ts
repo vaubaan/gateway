@@ -72,6 +72,7 @@ export const ADMIN_ACTS = membersOf<AdminAct>({
   'resource-placement-answered': true,
   'account-settings-changed': true,
   'account-validators-set': true,
+  'account-bell-set': true,
   'label-request-granted': true,
   'account-request-granted': true,
   'account-renamed': true,

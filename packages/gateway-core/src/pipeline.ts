@@ -750,7 +750,7 @@ export class CallPipeline {
       case 'classify-denied':
         return this.rejected(entry, verdict.reason, auditReason(verdict.reason, call.args));
       case 'deny': {
-        // A validator's yes to this one call (spec §3.3 bis; `one-call-permission.ts`).
+        // A user's yes to this one call (spec §3.3 bis; `one-call-permission.ts`).
         const missing = askableRisks(verdict);
         if (this.deps.oneCallPermission && missing.length > 0) {
           const once = await this.attempt('risk', call, entry, () =>

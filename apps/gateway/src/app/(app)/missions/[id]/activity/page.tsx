@@ -14,7 +14,7 @@
  * page says so where it lists them. Both tables count calls; neither is a
  * limit: a mission has one set of limits, however many keys or agents.
  *
- * Whoever reaches the mission reads this page (spec §2.2); only a validator of the account
+ * Whoever reaches the mission reads this page (spec §2.2); only a user of the account
  * a request touches is given the link that answers it.
  */
 import Link from 'next/link';
@@ -91,7 +91,11 @@ export default async function MissionLogPage({ params }: Props) {
   const recordOfMission = missionRecordHref(mission.id);
   // The reader answers the requests of the accounts they validate (spec §3.6): those carry a link.
   const answersSome = view.open_requests.some((request) => request.path !== null);
-  const mark = missionMark(state, view.open_requests.length, answersSome ? null : 'a validator');
+  const mark = missionMark(
+    state,
+    view.open_requests.length,
+    answersSome ? null : 'a user of the account',
+  );
   const periodSeconds = periodSecondsOf(state);
   const period = periodWord(periodSeconds);
   const labels = new Map(view.risks.map((risk) => [risk.risk_id, risk.label]));
@@ -220,13 +224,13 @@ export default async function MissionLogPage({ params }: Props) {
       {view.open_requests.length > 0 && (
         <Section
           first
-          title={answersSome ? SECTIONS.waiting : 'Waiting for a validator'}
+          title={answersSome ? SECTIONS.waiting : 'Waiting for a user of the account'}
           count={view.open_requests.length}
           testId="open-requests"
         >
           {!answersSome && (
-            <p className={styles.quiet} data-testid="requests-go-to-validators">
-              What the agents of this mission ask is answered by the validators of the account it
+            <p className={styles.quiet} data-testid="requests-go-to-users">
+              What the agents of this mission ask is answered by the users of the account it
               touches. You see that it waits; you cannot answer it.
             </p>
           )}

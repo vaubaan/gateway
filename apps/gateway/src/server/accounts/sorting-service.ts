@@ -3,8 +3,8 @@
  * (risk model §4.7, "A label edited in place"; spec §4.2, the account screen; intent "Sort
  * what my account holds into labels"; ADR each-label-carries-its-rights-a-mission-picks-labels).
  *
- * Only an active user of the account may (`AccountValidators.isUser`, the predicate that
- * names validators);
+ * Only an active user of the account may (`AccountBells.isUser`, the predicate that
+ * says who answers);
  * anyone else reads "not found", as if the account did not exist.
  *
  *   view     the sorting now: each rule with what it catches, each label with its resources
@@ -89,7 +89,7 @@ import type { HoldState } from '../store/repositories/resource-holds';
 export interface SortingServiceDeps {
   readonly store: Pick<Store, 'accounts' | 'accountSorting' | 'labels' | 'resourceHolds'>;
   readonly registry: PluginRegistry;
-  /** The account when the actor is one of its active users (`AccountValidators.isUser`), else `null`. */
+  /** The account when the actor is one of its active users (`AccountBells.isUser`), else `null`. */
   readonly owned: (actor: Actor, accountId: string) => Promise<AccountRecord | null>;
   /** Whether the person answers the account's requests (a held resource's yes or no). */
   readonly answers: (actor: Actor, account: AccountRecord) => Promise<boolean>;

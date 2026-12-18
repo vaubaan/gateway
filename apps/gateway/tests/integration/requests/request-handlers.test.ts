@@ -16,7 +16,7 @@ import {
 import type { GatewayRoot } from '../../../src/server/compose/root';
 import { SlidingWindowRateLimiter } from '../../../src/server/rate-limit';
 import {
-  ADDRESSED_TO_VALIDATORS,
+  ADDRESSED_TO_USERS,
   REQUEST_PAGE_RATE_LIMIT,
   type RequestSummary,
 } from '../../../src/server/requests';
@@ -127,7 +127,7 @@ describe('requests: exhaust and claim over HTTP', () => {
     expect(bob.status).toBe(403);
     expect(bob.headers.get('content-type')).toContain('text/html');
     const page = await bob.text();
-    expect(page).toContain(ADDRESSED_TO_VALIDATORS);
+    expect(page).toContain(ADDRESSED_TO_USERS);
     for (const detail of ['Read the billing code', RISK, mission.id, seeded.ada.email, 'acme']) {
       expect(page).not.toContain(detail);
     }
@@ -171,25 +171,14 @@ describe('requests: exhaust and claim over HTTP', () => {
     expect(await unknown.text()).toBe(await theirs.text());
   });
 
-  it('another user of the account answers it; a user narrowed out of the validators reads one sentence', async () => {
+  it('another user of the account answers it, rung or not; the bell decides only who hears of it', async () => {
     const claim = await exhaust();
     await root.store.accountUsers.add(seeded.github.account.id, seeded.bob.id);
     const account = await root.store.accounts.getById(seeded.github.account.id);
     if (!account) throw new Error('account gone');
-    expect(
-      (await root.authority.validators.setValidators(seeded.ada, account, [seeded.bob.id])).ok,
-    ).toBe(true);
-
-    // Ada created the mission and is a user of the account: the users named Bob alone.
-    const ada = await sessionHeaders(root, seeded.ada);
-    expect((await root.requests.handlers.open(get(claim.url, ada), claim.id)).status).toBe(403);
-    const refused = await root.requests.handlers.decide(
-      decideRequest(claim.id, ada, { resolution: 'reset-period' }),
-      claim.id,
+    expect((await root.authority.bells.setBell(seeded.bob, account, seeded.bob.id, false)).ok).toBe(
+      true,
     );
-    expect(refused.status).toBe(403);
-    expect(await refused.json()).toEqual({ error: 'forbidden', message: ADDRESSED_TO_VALIDATORS });
-    expect((await call()).outcome).toBe('refused');
 
     const bob = await sessionHeaders(root, seeded.bob);
     expect((await root.requests.handlers.open(get(claim.url, bob), claim.id)).status).toBe(303);
@@ -201,7 +190,7 @@ describe('requests: exhaust and claim over HTTP', () => {
     expect((await call()).outcome).toBe('allowed');
   });
 
-  it('the bootstrap operator is nobody’s validator', async () => {
+  it('the bootstrap operator answers no request', async () => {
     const claim = await exhaust();
     const session = await root.auth.sessions.create({ kind: 'bootstrap' });
     const headers = new Headers({

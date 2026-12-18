@@ -1,16 +1,16 @@
 /**
  * One more account (spec §3.3 bis; intent "Answer a request for one more account"). The agent
  * asks by service id and a reason (`vaubaan__request_account`); the request reaches the
- * validators of that service's accounts the mission's creator can use and the mission does
+ * users of that service's accounts the mission's creator can use and the mission does
  * not hold. Its edges:
  *
  *   1. blind   the agent's answer is byte-identical whatever exists: no usable account, one,
  *              several, all already held;
  *   2. none    with no usable account, a row is written (the cap counts it) that nobody reads;
- *   3. who     only validators of a reached account read and answer it: not the owner of an
- *              account the creator cannot use, not a validator of an account the mission holds;
+ *   3. who     only users of a reached account read and answer it: not the owner of an
+ *              account the creator cannot use, not a user of an account the mission holds;
  *   4. yes     adds exactly that account with the picked label, judged as the creator's edit,
- *              a version by the validator and an audit entry; "open", a label of another
+ *              a version by the user who answered and an audit entry; "open", a label of another
  *              account and a resource are refused, and so is a yes the creator could not make;
  *   5. no      a refusal, or the expiry, changes nothing;
  *   6. flood   an open request for the same service is reused; ten new requests per mission
@@ -46,7 +46,7 @@ function answer(body: RpcBody): unknown {
   return JSON.parse(content[0].text);
 }
 
-describe('one more account: the agent asks by service, a validator adds one', () => {
+describe('one more account: the agent asks by service, a user of the account adds one', () => {
   let rig: ExecutionInstance;
   let ids: Record<string, string>;
   let second: AccountRecord;
@@ -180,7 +180,7 @@ describe('one more account: the agent asks by service, a validator adds one', ()
     }
   });
 
-  it('edge 3: only validators of a reached account read and answer it', async () => {
+  it('edge 3: only users of a reached account read and answer it', async () => {
     const requestId = await asked();
     // B is reached: Ada and Bob validate it.
     expect(await inboxIds(rig.ada)).toEqual([requestId]);
@@ -212,7 +212,7 @@ describe('one more account: the agent asks by service, a validator adds one', ()
     expect(labels.map((l) => l.name)).toContain('beta');
   });
 
-  it('edge 4: a yes adds exactly that account with the picked label, a version by the validator, an audit entry', async () => {
+  it('edge 4: a yes adds exactly that account with the picked label, a version by the user who answered, an audit entry', async () => {
     const requestId = await asked();
     const before = await versions();
     const decided = await rig.root.requests.service.decide(bob, requestId, {
@@ -245,7 +245,7 @@ describe('one more account: the agent asks by service, a validator adds one', ()
         label_id: secondIds.beta,
       },
     });
-    // The granted request still reads for its validator, on the account it added.
+    // The granted request still reads for the user who answered, on the account it added.
     expect(await rig.root.requests.service.view(bob, requestId)).toMatchObject({
       outcome: 'ok',
       view: { accounts: [{ id: second.id }] },

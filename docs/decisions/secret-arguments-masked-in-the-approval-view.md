@@ -8,7 +8,7 @@ date: 2026-10-16
 
 ## Context
 
-An approval request shows its creator the call's arguments in clear. Some calls carry secrets
+An approval request shows the account's users the call's arguments in clear. Some calls carry secrets
 (`fly__set_secrets`), so approving would put a master key or a client secret on screen and in
 browser memory. The approval binds the exact arguments and the replay resends them, so the secret
 cannot be removed before sealing. Spec §3.4; handbook [plugin-sdk](../handbook/plugin-sdk.md).
@@ -24,8 +24,8 @@ the clear arguments.
 
 - A plugin author whose tool carries a secret declares it; the default is "shown as is".
 - Any new surface that displays sealed arguments applies the same mask.
-- The 12-hex prefix can be brute-forced for a low-entropy value; it is shown only to the mission
-  creator, and the threat addressed is the screen.
+- The 12-hex prefix can be brute-forced for a low-entropy value; it is shown only to the users of
+  the account the call touches, and the threat addressed is the screen.
 
 ## Rejected alternatives
 

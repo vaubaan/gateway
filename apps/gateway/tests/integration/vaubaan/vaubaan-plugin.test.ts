@@ -558,7 +558,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
   });
 
   describe('the door decides first, like for any service', () => {
-    it('where the label asks first, issuing asks a validator; reading runs freely', async () => {
+    it('where the label asks first, issuing asks a user of the account; reading runs freely', async () => {
       const agent = await rig.agentOf(ADA, PLATFORM_CAREFUL);
       expect((await agent.call('list_my_accounts')).isError).toBe(false);
       const asked = await agent.call('issue_mission', draftOn(github, ['code']));

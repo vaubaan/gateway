@@ -1,11 +1,11 @@
 /**
- * How long the validators of the account a request touches usually take to answer (spec §4.1
+ * How long the users of the account a request touches usually take to answer (spec §4.1
  * "Usual answer time", §3.6; vocabulary "Working hours"): told to the agent on an open
  * request, never acted on.
  *
  * The median delay from opening to answer of the last `USUAL_ANSWER_SAMPLE` answers on the
  * mission to requests opened at the same kind of time as now (within the working hours of
- * any validator, or outside all of them). Only a grant or a refusal counts
+ * any user, or outside all of them). Only a grant or a refusal counts
  * (`AnsweredRequest`, read by `RequestsRepo.answeredOf`): an expired request, or one a change
  * of the mission closed, does not. Fewer than `USUAL_ANSWER_MIN` answers: unknown.
  */
@@ -89,9 +89,9 @@ function median(values: readonly number[]): number {
 }
 
 /**
- * The usual answer time now. `hours` is the working hours of each validator of the account
+ * The usual answer time now. `hours` is the working hours of each user of the account
  * (spec §3.6): an instant is within working hours when it is within anyone's. `answered` is
- * the validators' answers on the mission, latest first; only those opened at the same kind
+ * the users' answers on the mission, latest first; only those opened at the same kind
  * of time as `now` count, the latest `USUAL_ANSWER_SAMPLE` of them. At least one minute
  * when known.
  */
@@ -122,7 +122,7 @@ export async function workingHoursOf(
 }
 
 /**
- * The usual answer time of the validators of the account a request touches, now; `null` for
+ * The usual answer time of the users of the account a request touches, now; `null` for
  * an unknown mission or account, or a request of the old model.
  */
 export type UsualAnswerReader = (
@@ -131,8 +131,8 @@ export type UsualAnswerReader = (
 
 export function createUsualAnswerReader(deps: {
   readonly store: Pick<Store, 'missions' | 'requests' | 'workingHours' | 'accounts'>;
-  /** Who answers the account's requests (`AccountValidators.validatorsOf`). */
-  readonly validatorsOf: (account: AccountRecord) => Promise<readonly string[]>;
+  /** Who answers the account's requests (`AccountBells.rungOf`). */
+  readonly rungOf: (account: AccountRecord) => Promise<readonly string[]>;
   readonly clock: Clock;
 }): UsualAnswerReader {
   return async ({ missionId, accountId }) => {
@@ -142,8 +142,8 @@ export function createUsualAnswerReader(deps: {
       deps.store.accounts.getById(accountId),
     ]);
     if (!mission || !account) return null;
-    const validators = await deps.validatorsOf(account);
-    const hours = await Promise.all(validators.map((id) => workingHoursOf(deps.store, id)));
+    const users = await deps.rungOf(account);
+    const hours = await Promise.all(users.map((id) => workingHoursOf(deps.store, id)));
     // Enough history for the sample of each kind of time, in most missions.
     const answered = await deps.store.requests.answeredOf(missionId, USUAL_ANSWER_HISTORY);
     return usualAnswerOf(hours, answered, deps.clock.now());

@@ -65,9 +65,9 @@ requires: rule, resource, label, request
 anchors: apps/gateway/src/server/accounts/resource-holds.ts, apps/gateway/src/server/accounts/placement-asks.ts, apps/gateway/src/server/store/repositories/resource-holds.ts, apps/gateway/src/server/accounts/label-placement.ts, apps/gateway/src/server/execution/label-ask.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-editor.tsx, apps/gateway/tests/integration/accounts/future-resources.test.ts, apps/gateway/src/server/accounts/resource-holds.test.ts
 acceptance:
 
-- Each rule offers three choices for resources it matches later: auto, never, ask a validator.
+- Each rule offers three choices for resources it matches later: auto, never, ask a user of the account.
 - Under auto, a branch the agent creates is in the label as soon as the creating call returns; under never, it stays in "no label" and its calls are refused, naming the rule.
-- Under ask, a validator gets a request "put staging-api in staging?"; until a yes, the resource is in "no label".
+- Under ask, the account's users get a request "put staging-api in staging?"; until a yes, the resource is in "no label".
 - The choice is stored per rule and read back as stored: a rule saved with never or ask shows that choice when reopened and acts on it; none falls back to auto.
 - The request names the rule and the resource; a no leaves the resource in "no label" naming the rule, and a later discovery does not ask again for it.
 
@@ -97,7 +97,7 @@ acceptance:
 - Each label lists the actions of the service, each off, auto or ask first, with a quota and its period.
 - Where the service says more than the resource, an action is set per qualifier inside the label: a service label (Vercel's environment, Stripe's mode, Supabase's preview), a Gmail correspondent label.
 - A call naming resources of several labels (a pull request from dev into prod) passes only if each label accepts its action; the strictest gate applies, and the call counts against the quota of each label.
-- A call on an action set to ask first is answered by a validator with one of two answers: approve this call (single-use, bound to the tool and its arguments) or refuse. No answer opens the action for the rest of a period or for other calls; only an owner changing the label's right does.
+- A call on an action set to ask first is answered by a user of the account with one of two answers: approve this call (single-use, bound to the tool and its arguments) or refuse. No answer opens the action for the rest of a period or for other calls; only an owner changing the label's right does.
 - Any owner edits a label; the change applies from the next call to every mission that holds it, and the audit holds before and after and the missions it reached.
 - Each macro-action the editor names links to its card in the service's Reference, `/reference/<service>#macro-<id>`.
 
@@ -122,19 +122,6 @@ acceptance:
 
 - On a service's page, the site's `/plugins/<id>` and the gateway's `/reference/<id>`, each macro-action card lists its permissions by their label and the tools that usually touch them: Brevo's "Run campaigns" names `brevo__send_campaign`.
 - Following a link from the gateway lands on the permission or the macro-action it names, scrolled into view. The links themselves are the label's rights line ("Write a mission as a role by picking accounts and labels").
-
-## Choose who answers the requests on my account
-
-status: implemented
-requires: account, owner, request
-anchors: apps/gateway/src/server/authority/validators.ts, apps/gateway/src/server/requests/request-reads.ts, apps/gateway/src/server/accounts/validator-handlers.ts, apps/gateway/src/app/(app)/accounts/[id]/validators-section.tsx, apps/gateway/tests/integration/authority/validators.test.ts, apps/gateway/tests/integration/accounts/validators-route.test.ts, apps/gateway/tests/integration/requests/approval-access.test.ts
-relieves: stuck-when-the-creator-is-away
-acceptance:
-
-- By default every owner of the account, the people it is shared with included, receives and may answer its requests; the first yes or no settles a request.
-- Owners may narrow the validators to some of them (the payment expert for the Stripe account); the others keep their rights and stop receiving that account's requests.
-- A request reaches only the validators of the account it touches, and the audit names who answered.
-- A validator is always an owner of the account: the form offers no one else.
 
 ## Write a mission as a role by picking accounts and labels
 
@@ -173,7 +160,7 @@ acceptance:
 
 - A call refused because its resource is in a label of a mission account the mission does not pick carries a reference the agent can ask with; the request names the label, which the gateway reads off the refused resource, never off the agent's words.
 - A resource in "no label", or one of the instance's own, carries no reference; the agent is told an owner sorts the first, and that the second is out of reach.
-- A validator of that account answers yes or no. A yes adds exactly that label, judged as the mission's creator's own edit would be, and the mission's history shows it under the validator's name; a no changes nothing.
+- A user of that account answers yes or no. A yes adds exactly that label, judged as the mission's creator's own edit would be, and the mission's history shows it under the name of the user who answered; a no changes nothing.
 - The request page fits on one screen: the refused call, the agent's words, and what a yes adds, named by the label, never as a list of permission ids; yes and no sit right under it.
 - No table of the mission's permissions is on the page.
 
@@ -186,10 +173,10 @@ relieves: an-agent-that-keeps-hitting-walls
 acceptance:
 
 - The shape leaks nothing: the agent asks by service name ("github") and a reason, never by account, and always reads the same answer, "request sent", whatever exists.
-- The request goes to the validators of that service's accounts the mission's creator can use (the yes is judged as the creator's own edit, under the creator's authority, so no other account could be added). With no such account nobody receives it, and the agent still reads "request sent".
-- A validator of one of those accounts answers yes or no; a yes adds that account with the label the validator picks, judged as the creator's edit and recorded in the mission's history under the validator's name; a no changes nothing.
+- The request goes to the users of that service's accounts the mission's creator can use (the yes is judged as the creator's own edit, under the creator's authority, so no other account could be added). With no such account nobody receives it, and the agent still reads "request sent".
+- A user of one of those accounts answers yes or no; a yes adds that account with the label they pick, judged as the creator's edit and recorded in the mission's history under the name of the user who answered; a no changes nothing.
 - The answer is byte-identical whether the service has no usable account, one, several, or one already in the mission; with none, no request anyone can see is written and nobody is told. "No label" and the instance's own resources are never offered to pick.
-- The agent cannot flood the validators: the reuse of an open request for the same service and the ten new requests per mission per 24 hours apply, whether or not anyone receives it.
+- The agent cannot flood the account's users: the reuse of an open request for the same service and the ten new requests per mission per 24 hours apply, whether or not anyone receives it.
 
 ## Allow one action the label does not grant, for one call
 
@@ -200,7 +187,7 @@ delivers: stopped-at-the-right-place
 spec: ../spec/vaubaan-gateway-03-authority.md#33-bis-asking-for-more-one-request
 acceptance:
 
-- A call refused because its label does not grant the action (a force push on prod) carries a reference; the agent asks with it and a reason, and a validator of the account sees the tool and its arguments in clear.
+- A call refused because its label does not grant the action (a force push on prod) carries a reference; the agent asks with it and a reason, and a user of the account sees the tool and its arguments in clear.
 - A yes gives a single-use approval bound to the mission, the holder of the token that asked, the tool and the arguments' fingerprint; the agent replays the same call and it runs once. The same call with one byte changed, or from another holder, is refused again.
 - The label's rights are unchanged after the approval.
 

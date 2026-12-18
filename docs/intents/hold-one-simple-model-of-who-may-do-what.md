@@ -48,14 +48,17 @@ acceptance:
 
 ### Choose which accounts ring my bell
 
-status: proposed
+status: implemented
 requires: user, account, request, notification
+anchors: apps/gateway/migrations/0072_account_bells.sql, apps/gateway/src/server/authority/bells.ts, apps/gateway/src/server/accounts/bell-handlers.ts, apps/gateway/src/app/(app)/accounts/[id]/bells-section.tsx, apps/gateway/src/server/notifications/dispatch.ts, apps/gateway/tests/integration/authority/bells.test.ts, apps/gateway/tests/integration/accounts/bells-route.test.ts, apps/gateway/tests/integration/store/account-bells-migration.test.ts
 relieves: interrupted-all-the-time-or-not-when-it-mattered
 acceptance:
 
 - A request rings every user of its account whose bell for that account is on; a bell is turned off and on with one click on the account
+- Every user of the account answers its requests, rung or not; the first yes or no settles a request, and the audit names who answered
 - An account always keeps one bell on: the last user with a bell on must turn someone else's on before turning theirs off
-- At the upgrade, the bell is on for every user notified today: each validator named on the account, or every user when none was named
+- When the only user with a bell on leaves, is removed or is deactivated, the bell turns on for every user who remains
+- At the upgrade, the bell is on for every user notified today: each person named to answer the account's requests, or every user when none was named
 
 ### Name a token and keep it with its mission
 

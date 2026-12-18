@@ -1112,7 +1112,7 @@ describe('tool definitions and results', () => {
     expect(text.preview_mission).toContain('With `mission_id`, previews an edit');
     expect(text.issue_mission).toContain('The creator is the user, not you');
     expect(text.issue_mission).toContain('shown this once');
-    expect(text.issue_mission).toContain('the validators of each account answer the requests');
+    expect(text.issue_mission).toContain('the users of each account answer the requests');
     // No mission is ever orphaned, and no person is a member of one: neither word is said.
     for (const tool of vaubaanTools) {
       expect(tool.description, tool.name).not.toMatch(/orphan|member/i);

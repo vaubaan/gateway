@@ -16,11 +16,11 @@
  *   - a label missions pick leaves only with `confirm`, the missions in front of the owner;
  *   - only active missions are named: a revoked mission picking a label is neither in its
  *     "picked by" nor in what a preview or a save reaches;
- *   - a rule whose later resources would be "never" or "ask a validator" is stored and read
+ *   - a rule whose later resources would be "never" or "ask a user of the account" is stored and read
  *     back as itself (what each does: `future-resources.test.ts`);
  *   - a catch-all label the migration named "unlabelled" that holds rights carries a suggested
  *     name; opening the page writes nothing; saved, the label keeps its id and its missions;
- *   - "a user" is `AccountValidators.isUser`, the predicate that names validators: a user
+ *   - "a user" is `AccountBells.isUser`, the predicate that says who answers: a user
  *     added later previews and saves; a stranger reads "not found".
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -368,7 +368,7 @@ describe('the sorting of an account over HTTP', () => {
     expect(audited.at(-1)?.after).toMatchObject({ labels_deleted: ['staging'] });
   });
 
-  it('lets a co-owner through a share preview and save, as setValidators does; a stranger reads "not found"', async () => {
+  it('lets a co-owner through a share preview and save, as setBell does; a stranger reads "not found"', async () => {
     const ada = await rig.actor(rig.ada);
     await rig.root.accounts.service.addUser(ada, rig.account.id, 'bob@example.com');
     expect((await get(rig.bob)).status).toBe(200);

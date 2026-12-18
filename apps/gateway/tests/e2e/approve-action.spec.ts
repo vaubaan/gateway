@@ -116,14 +116,14 @@ test('a gated action of the developer trust levels: refused, approved by a user 
   const refused = await bob.goto(approvalUrl);
   expect(refused?.status()).toBe(403);
   await expect(
-    bob.getByText('Only the validators of the account this request touches answer it.'),
+    bob.getByText('Only the users of the account this request touches answer it.'),
   ).toBeVisible();
   for (const detail of [MARKER, TOOL, MISSION, GATED, WORKFLOW.path]) {
     expect(await bob.content()).not.toContain(detail);
   }
   await bob.goto(approvalUrl.replace('/r/', '/waiting/'));
   await expect(
-    bob.getByText('Only the validators of the account this request touches answer it.'),
+    bob.getByText('Only the users of the account this request touches answer it.'),
   ).toBeVisible();
   for (const detail of [MARKER, TOOL, MISSION]) expect(await bob.content()).not.toContain(detail);
   await bob.goto('/waiting');

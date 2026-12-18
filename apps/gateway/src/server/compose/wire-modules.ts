@@ -102,7 +102,7 @@ export interface RootModules {
   readonly auth: AuthModule;
   /** Connect flows, resources, credential broker with the generic OAuth refresh. */
   readonly accounts: AccountsModule;
-  /** Authority: the users of an account, the accounts a mission lost (derived), validators. */
+  /** Authority: the users of an account, the accounts a mission lost (derived), bells. */
   readonly authority: AuthorityModule;
   /** Local groups kept by the operator. */
   readonly groups: GroupsModule;
@@ -209,9 +209,8 @@ export async function wireModules(
       requests: store.requests,
       holds: store.resourceHolds,
       // Read when a request opens or closes, long after the authority below is built.
-      validatorsOf: (account) => authority.validators.validatorsOf(account),
-      accountsAsked: (request) =>
-        accountsAsked({ store, validators: authority.validators }, request),
+      rungOf: (account) => authority.bells.rungOf(account),
+      accountsAsked: (request) => accountsAsked({ store, bells: authority.bells }, request),
       administrators: async () =>
         (await auth.administrators.withAWayIn({ anyWay: true })).map((user) => user.id),
       instanceName: async () => (await instance.name.identity()).label,
@@ -307,7 +306,7 @@ export async function wireModules(
     notifications: events,
     refreshTimers: deps.refreshTimers,
     itemsAtStartTimeoutMs: deps.itemsAtStartTimeoutMs,
-    validators: authority.validators,
+    bells: authority.bells,
   });
   // The accounts refresh themselves, hourly and when a page shows one stale; stopped
   // before the store closes (the refreshes in progress finish).
@@ -331,7 +330,7 @@ export async function wireModules(
     config,
     store,
     registry,
-    validators: authority.validators,
+    bells: authority.bells,
     authenticator: auth.authenticator,
     rateLimiter,
     logger,
@@ -351,7 +350,7 @@ export async function wireModules(
     credentialKindOf: (service) => registry.get(service)?.plugin.credential.kind ?? null,
     logger,
     groupNames,
-    validators: authority.validators,
+    bells: authority.bells,
   });
   opened.push(() => audit.retention.stop());
   await audit.retention.start();
@@ -366,7 +365,7 @@ export async function wireModules(
     notifications: events,
     usualAnswer: createUsualAnswerReader({
       store,
-      validatorsOf: (account) => authority.validators.validatorsOf(account),
+      rungOf: (account) => authority.bells.rungOf(account),
       clock: deps.clock ?? systemClock,
     }),
   });
@@ -458,7 +457,7 @@ export async function wireModules(
     auth,
     missions,
     accounts,
-    validators: authority.validators,
+    bells: authority.bells,
     budget,
     cache,
     rateLimiter,

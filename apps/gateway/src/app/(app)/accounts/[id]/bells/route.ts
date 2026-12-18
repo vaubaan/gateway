@@ -1,6 +1,6 @@
 /**
- * `POST /accounts/<id>/validators` — the account page's "Who answers requests" form.
- * One-line adapter over `validator-handlers.ts`.
+ * `POST /accounts/<id>/bells` — the account page's bell switch (`user_id`, `on=1|0`).
+ * One-line adapter over `bell-handlers.ts`.
  */
 import { getRoot } from '@/server/compose';
 
@@ -11,5 +11,5 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ): Promise<Response> {
-  return (await getRoot()).accounts.handlers.postValidatorsForm(request, (await params).id);
+  return (await getRoot()).accounts.handlers.postBellForm(request, (await params).id);
 }

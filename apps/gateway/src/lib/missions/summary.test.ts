@@ -43,7 +43,7 @@ describe('summarize — the three lines of the creation screen', () => {
   it('says in what quantities, from the labels’ rights: widest quota and its period, fastest rate, gates, expiry', () => {
     const s = summaryOf([{ account_id: 'conn-acme' }], '2026-11-01T00:00:00.000Z');
     expect(s.quantities).toBe(
-      'At most 100 actions per day on the widest right ("Read things") · fastest 60 per 60s · 2 rights ask a validator before each action · expires 2026-11-01 00:00 UTC.',
+      'At most 100 actions per day on the widest right ("Read things") · fastest 60 per 60s · 2 rights ask a user of the account before each action · expires 2026-11-01 00:00 UTC.',
     );
   });
 

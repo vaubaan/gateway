@@ -404,7 +404,7 @@ export type RequestState = RequestStatus;
 export interface RequestRecord {
   readonly id: string;
   readonly missionId: string;
-  /** The account the request touches, whose validators answer it (migration 0059); `null`
+  /** The account the request touches, whose users answer it (migration 0059); `null`
    *  for a request of the old model. */
   readonly accountId: string | null;
   readonly missionLogId: string | null;

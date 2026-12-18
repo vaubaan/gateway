@@ -1,9 +1,9 @@
 /**
- * The answer to a request for one more account (spec §3.3 bis). A validator of one of the
+ * The answer to a request for one more account (spec §3.3 bis). A user of one of the
  * accounts the request reaches now (`account-asks.ts`) says yes on that account with a label
- * of it they pick, or no. A yes is judged as the validator's own edit adding that account
- * with that label would be (`judgeLabelGrant`: `judgeEdit` under the validator's authority), and
- * written by the edit's own writer with a version the validator authored and an audit entry.
+ * of it they pick, or no. A yes is judged as the answering user's own edit adding that account
+ * with that label would be (`judgeLabelGrant`: `judgeEdit` under that user's authority), and
+ * written by the edit's own writer with a version that user authored and an audit entry.
  * "No label" is not a label, and the instance's own resources are in none: neither can be
  * picked. A no changes nothing in the mission.
  */
@@ -94,7 +94,7 @@ export async function decideAccountRequest(
       { resolution: 'grant' },
     );
     if (ended) return { ok: false, reason: 'invalid', problem: ended };
-    // Only an account the request reaches now, and that this validator answers for.
+    // Only an account the request reaches now, and that this user answers for.
     const answerable = await accountsAskedOf(deps, user, asked);
     if (!answerable.some((a) => a.id === decision.account_id)) {
       return invalid('That account is not one this request reaches and you answer for.');
