@@ -80,8 +80,8 @@ describe('asana identifiers — what classify refuses, execute does not send', (
     }
   });
 
-  test('a workspace gid outside the grammar in the resource metadata is refused before search', async () => {
-    const tampered: Resource = { ...project, metadata: { workspace_gid: '../1' } };
+  test('a workspace gid outside the grammar in the parent of the resource is refused before search', async () => {
+    const tampered: Resource = { ...project, parent: '../1', metadata: { workspace_gid: '../1' } };
     expect('denied' in classifyAsana(TOOL.searchTasks, { text: 'x' }, [tampered])).toBe(true);
     const fetch = mockFetch([]);
     const result = await asanaPlugin.execute(ctx(fetch, [tampered]), TOOL.searchTasks, {

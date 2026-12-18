@@ -26,7 +26,7 @@ import {
   longText,
   offsetToken,
 } from './ids.ts';
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { PROJECT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 
 /** Page size sent when the agent gives none. */
 export const DEFAULT_LIMIT = 50;
@@ -110,43 +110,45 @@ export function malformed(argument: string, expected: string): string {
 
 const GID_WORDS = 'an Asana gid, digits only';
 
+/** Where a refused call finds the projects it may name (`list_projects` keeps to the mission). */
+const PICK_PROJECT = `${TOOL.listProjects} lists the ones you can name.`;
+
 /**
- * The project a call is on :
- *   - `args.project` given : a gid AND one of the mission's Asana projects —
- *     anything else is refused, never substituted ;
- *   - absent : the mission's single Asana project, or a refusal when it holds
- *     none or several.
+ * The project a call is on : `args.project`, a gid AND one of the Asana projects given (the
+ * account's known ones for `parts`, the mission's for `execute`). Anything else is refused,
+ * never substituted, and an absent project is never deduced, even when one alone is given. A
+ * refusal names no project and counts none: those `parts` reads may lie outside the mission.
  */
 export function resolveProject(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): ResolvedProject | { readonly denied: string } {
-  const own = resources.filter((r) => r.service === SERVICE_ID);
-  if (args.project !== undefined) {
-    const explicit = asanaGid(args.project);
-    if (!explicit) return { denied: malformed('project', GID_WORDS) };
-    const found = own.find((r) => r.ref === explicit);
-    return found
-      ? { ref: explicit, resource: found }
-      : { denied: `project '${explicit}' is not selected in this mission` };
+  if (args.project === undefined) {
+    return { denied: `project: argument missing; name one with project. ${PICK_PROJECT}` };
   }
-  if (own.length === 1) {
-    const only = asanaGid(own[0]!.ref);
-    return only
-      ? { ref: only, resource: own[0]! }
-      : { denied: 'project: the mission resource is not an Asana gid' };
-  }
-  return {
-    denied:
-      own.length === 0
-        ? 'project: argument missing and the mission selects no Asana project'
-        : `project: argument missing and the mission selects ${own.length} Asana projects — name one`,
-  };
+  const explicit = asanaGid(args.project);
+  if (!explicit) return { denied: malformed('project', GID_WORDS) };
+  const found = projectResources(resources).find((r) => r.ref === explicit);
+  return found
+    ? { ref: explicit, resource: found }
+    : {
+        denied: `project: '${explicit}' is not a known Asana project; name one with project. ${PICK_PROJECT}`,
+      };
 }
 
 /** The mission's projects whose ref is a gid : what `list_projects` answers. */
 export function projectsOf(resources: readonly Resource[]): Resource[] {
-  return resources.filter((r) => r.service === SERVICE_ID && asanaGid(r.ref) !== null);
+  return projectResources(resources).filter((r) => asanaGid(r.ref) !== null);
+}
+
+/**
+ * The Asana projects among the resources: the account and its workspaces, which discovery
+ * lists beside them (SDK 6), are no project; a resource with no type is one (SDK 5).
+ */
+function projectResources(resources: readonly Resource[]): Resource[] {
+  return resources.filter(
+    (r) => r.service === SERVICE_ID && (r.type === undefined || r.type === PROJECT_TYPE),
+  );
 }
 
 /** An optional value : absent is `null`, present must pass `read`. */
@@ -169,7 +171,7 @@ export function readCall(
   if (!op) return { denied: `unknown tool '${tool}'` };
   if (op === 'listProjects') {
     const projects = projectsOf(resources);
-    if (projects.length === 0) return { denied: 'the mission selects no Asana project' };
+    if (projects.length === 0) return { denied: 'list_projects: no Asana project can be listed' };
     return { op, projects };
   }
   const resolved = resolveProject(args, resources);
@@ -210,7 +212,10 @@ export function readCall(
   }
 
   if (op === 'searchTasks') {
-    const workspace = asanaGid(resolved.resource.metadata?.workspace_gid);
+    // SDK 6: the project's parent is its workspace; an SDK 5 resource kept it in metadata.
+    const workspace = asanaGid(
+      resolved.resource.parent ?? resolved.resource.metadata?.workspace_gid,
+    );
     if (!workspace) {
       return { denied: `project '${project}': its workspace is unknown; refresh the account` };
     }

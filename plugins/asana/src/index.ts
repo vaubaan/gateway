@@ -9,12 +9,19 @@
  * here, once, when the module is first imported (at gateway boot).
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyAsana } from './classify.ts';
 import { asanaCredential } from './credential.ts';
 import { asanaDataModel } from './data-model.ts';
+import { asanaToolActions, partsOfAsana } from './parts.ts';
 import { asanaPaths } from './paths.ts';
+import { asanaResourceTypes } from './resource-types.ts';
 import { discoverAsanaResources } from './discovery.ts';
 import { executeAsana } from './execute.ts';
 import { asanaExamples } from './examples.ts';
@@ -25,13 +32,19 @@ import { asanaToolTitles, asanaTools } from './tools.ts';
 // A filesystem path next to this module (docs/handbook/plugin-sdk.md).
 export const asanaCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const asanaActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  asanaResourceTypes,
+);
+
 export const asanaPlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'Asana',
   icon: ASANA_ICON,
   iconColor: ASANA_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '1.0.0',
+  version: '2.0.0',
   description:
     'Read the projects, sections, tasks and comments of an Asana account; create, change, comment on and delete tasks.',
   summary:
@@ -47,6 +60,10 @@ export const asanaPlugin = definePlugin({
   catalog: asanaCatalog.catalog,
   credential: asanaCredential,
   classify: classifyAsana,
+  resourceTypes: asanaResourceTypes,
+  actions: asanaActions,
+  toolActions: asanaToolActions,
+  parts: partsOfAsana,
   // No environment : no `envOf` hook, no env-scoped risk.
   execute: executeAsana,
   discoverResources: discoverAsanaResources,
@@ -66,9 +83,25 @@ export { readCall, resolveProject } from './call.ts';
 export { slicesOf } from './classify.ts';
 export { ASANA_API_BASE } from './api.ts';
 export { ASANA_DEVELOPER_CONSOLE, asanaCredential, verifyAsanaToken } from './credential.ts';
-export { MAX_PROJECTS } from './discovery.ts';
+export { MAX_PROJECTS, accountResource } from './discovery.ts';
+export { ACTION, asanaToolActions, partsOfAsana } from './parts.ts';
+export { asanaResourceTypes } from './resource-types.ts';
 export { MAX_COMMENT_PAGES, MAX_SECTION_PAGES } from './execute.ts';
 export { MAX_PARENT_DEPTH } from './membership.ts';
 export { asanaGid, offsetToken } from './ids.ts';
-export { PAT_FIELD, SERVICE_ID, TOOL, TOOL_PREFIX } from './identity.ts';
-export { EXAMPLE_OTHER_PROJECT, EXAMPLE_PROJECT, asanaExamples } from './examples.ts';
+export {
+  ACCOUNT_TYPE,
+  PAT_FIELD,
+  PROJECT_TYPE,
+  SERVICE_ID,
+  TOOL,
+  TOOL_PREFIX,
+  WORKSPACE_TYPE,
+} from './identity.ts';
+export {
+  EXAMPLE_ACCOUNT,
+  EXAMPLE_OTHER_PROJECT,
+  EXAMPLE_PROJECT,
+  EXAMPLE_WORKSPACE,
+  asanaExamples,
+} from './examples.ts';

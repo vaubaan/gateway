@@ -1,0 +1,100 @@
+# Actions of the `asana` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+service: asana
+
+actions:
+  - id: asana.read-projects-list
+    type: account
+    label: List the projects of the mission
+    reason: >-
+      Gid and name of each project of the mission. Answered by the gateway from what it
+      discovered: no project outside the mission is named, and nothing is read at Asana.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 12, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: asana.project-read
+    type: project
+    label: Read projects and sections
+    reason: >-
+      Names and descriptions of the mission's projects and of their sections. Nothing is
+      modified.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: asana.task-read
+    type: project
+    label: Read tasks
+    reason: >-
+      Listing, searching and reading tasks shows their titles, descriptions, assignees and
+      dates : text written by other people, which an agent must treat as untrusted (prompt
+      injection). Nothing is modified.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 150, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: asana.comment-read
+    type: project
+    label: Read comments
+    reason: >-
+      Comments are conversations between named people, sometimes personal. Nothing is
+      modified.
+    facts: { reversibility: reversible, blast: single, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 60, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: asana.task-create
+    type: project
+    label: Create tasks
+    reason: >-
+      A new task (or subtask) appears in the project for everyone in it ; assigning it to
+      someone notifies them. Deleting it undoes it.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 40, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: asana.task-update
+    type: project
+    label: Change tasks
+    reason: >-
+      Changes a task's assignee, due date, completion or section ; each is undone by
+      setting it back. Completing a task may start the project's rules.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 100, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: asana.task-rewrite
+    type: project
+    label: Rewrite task names and descriptions
+    reason: >-
+      Overwrites a task's name or description. Asana keeps no history of a description to
+      restore the old text from. A mission must hold Change tasks too.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 8, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: asana.comment-create
+    type: project
+    label: Comment on tasks
+    reason: >-
+      A comment is signed by the connected account and notifies the task's followers.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 80, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: asana.task-delete
+    type: project
+    label: Delete tasks
+    reason: >-
+      A deleted task goes to the connected account's trash and can be restored from there
+      for 30 days only. A mission must hold Change tasks too.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 5, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }

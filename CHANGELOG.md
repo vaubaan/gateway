@@ -85,6 +85,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   `context7.query-docs`, its id kept. The catch-all `context7.uncategorized-write` is gone and
   its rights drop (porting table). Demo data and two use cases size the default limit (handbook
   context7).
+- **Asana plugin 2.0.0 declares SDK 6.** The account (the token's user) is the root, its
+  workspaces under it and the projects under each, with the rule field `team`; discovery lists
+  all three. A call names its project, even when the mission has one. Every action keeps its id
+  and its 5.x split; the catch-all `asana.uncategorized-write` is gone and its rights drop (porting table). Default limits come
+  from five use cases on demo data, by the lot 8 rule of the margin (handbook asana).
 
 ### Fixed
 

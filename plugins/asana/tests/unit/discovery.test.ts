@@ -16,7 +16,7 @@ const SECOND_WORKSPACE = '1100000000000002';
 const me = (workspaces: unknown): MockRoute => ({
   method: 'GET',
   url: (u) => new URL(u).pathname === '/api/1.0/users/me',
-  body: { data: { gid: '1', workspaces } },
+  body: { data: { gid: '1', name: 'Ada Lovelace', workspaces } },
 });
 
 const projects = (workspace: string, pages: readonly unknown[][]): MockRoute[] =>
@@ -34,7 +34,7 @@ const projects = (workspace: string, pages: readonly unknown[][]): MockRoute[] =
   }));
 
 describe('discoverAsanaResources', () => {
-  test('one resource per project, every workspace, every page', async () => {
+  test('the account, its workspaces, one resource per project under each, every page', async () => {
     const fetch = mockFetch([
       me([
         { gid: WORKSPACE, name: 'Acme' },
@@ -47,28 +47,52 @@ describe('discoverAsanaResources', () => {
       ...projects(SECOND_WORKSPACE, [[{ gid: '1200000000000009', name: 'Garden' }]]),
     ]);
     expect(await asanaPlugin.discoverResources(ctx(fetch))).toEqual([
+      { service: SERVICE_ID, ref: '1', type: 'account', displayName: 'Ada Lovelace' },
+      {
+        service: SERVICE_ID,
+        ref: WORKSPACE,
+        type: 'workspace',
+        parent: '1',
+        displayName: 'Acme',
+      },
+      {
+        service: SERVICE_ID,
+        ref: SECOND_WORKSPACE,
+        type: 'workspace',
+        parent: '1',
+        displayName: 'Side',
+      },
       {
         service: SERVICE_ID,
         ref: '1200000000000001',
+        type: 'project',
+        parent: WORKSPACE,
+        fields: { team: 'Engineering' },
         displayName: 'Engineering / Roadmap',
         metadata: { workspace_gid: WORKSPACE, workspace_name: 'Acme', team_name: 'Engineering' },
       },
       {
         service: SERVICE_ID,
         ref: '1200000000000002',
+        type: 'project',
+        parent: WORKSPACE,
         displayName: 'Acme / Hiring',
         metadata: { workspace_gid: WORKSPACE, workspace_name: 'Acme' },
       },
       {
         service: SERVICE_ID,
         ref: '1200000000000009',
+        type: 'project',
+        parent: SECOND_WORKSPACE,
         displayName: 'Side / Garden',
         metadata: { workspace_gid: SECOND_WORKSPACE, workspace_name: 'Side' },
       },
     ]);
     const first = new URL(fetch.calls[1]!.url).searchParams;
     expect(Object.fromEntries(first)).toMatchObject({ archived: 'false', limit: '100' });
-    expect(fetch.calls[0]!.url).toBe(`${api('/users/me')}?opt_fields=workspaces.name`);
+    expect(fetch.calls[0]!.url).toBe(
+      `${api('/users/me')}?opt_fields=name%2Cemail%2Cworkspaces.name`,
+    );
   });
 
   test('an archived project that slips through is left out', async () => {
@@ -76,7 +100,9 @@ describe('discoverAsanaResources', () => {
       me([{ gid: WORKSPACE, name: 'Acme' }]),
       ...projects(WORKSPACE, [[{ gid: '1200000000000001', name: 'Old', archived: true }]]),
     ]);
-    expect(await asanaPlugin.discoverResources(ctx(fetch))).toEqual([]);
+    expect(
+      (await asanaPlugin.discoverResources(ctx(fetch))).filter((r) => r.type === 'project'),
+    ).toEqual([]);
   });
 
   test(`more than ${MAX_PROJECTS} projects fail the discovery`, async () => {

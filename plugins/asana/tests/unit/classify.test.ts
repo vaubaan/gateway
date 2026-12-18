@@ -105,8 +105,10 @@ describe('classifyAsana — slices', () => {
     ]);
   });
 
-  test('project defaults to the single mission project', () => {
-    expect(slices(TOOL.getTask, { task_gid: TASK })).toEqual([`${P}.task[${TASK}].R`]);
+  test('an absent project is never deduced, even with one project given', () => {
+    expect(denied(TOOL.getTask, { task_gid: TASK })).toBe(
+      'project: argument missing; name one with project. asana__list_projects lists the ones you can name.',
+    );
   });
 });
 
@@ -117,18 +119,15 @@ describe('classifyAsana — refusals', () => {
   });
 
   test('a project outside the mission, of another service, missing or ambiguous', () => {
-    expect(denied(TOOL.getProject, { project: OTHER_PROJECT })).toBe(
-      `project '${OTHER_PROJECT}' is not selected in this mission`,
-    );
+    const unknown = `project: '${OTHER_PROJECT}' is not a known Asana project; name one with project. asana__list_projects lists the ones you can name.`;
+    expect(denied(TOOL.getProject, { project: OTHER_PROJECT })).toBe(unknown);
     const foreign: Resource = { service: 'other', ref: OTHER_PROJECT, displayName: 'x' };
-    expect(denied(TOOL.getProject, { project: OTHER_PROJECT }, [project, foreign])).toMatch(
-      /not selected in this mission/,
-    );
-    expect(denied(TOOL.getProject, {}, [project, otherProject])).toBe(
-      'project: argument missing and the mission selects 2 Asana projects — name one',
-    );
-    expect(denied(TOOL.getProject, {}, [])).toMatch(/selects no Asana project/);
-    expect(denied(TOOL.listProjects, {}, [])).toBe('the mission selects no Asana project');
+    expect(denied(TOOL.getProject, { project: OTHER_PROJECT }, [project, foreign])).toBe(unknown);
+    const missing =
+      'project: argument missing; name one with project. asana__list_projects lists the ones you can name.';
+    expect(denied(TOOL.getProject, {}, [project, otherProject])).toBe(missing);
+    expect(denied(TOOL.getProject, {}, [])).toBe(missing);
+    expect(denied(TOOL.listProjects, {}, [])).toBe('list_projects: no Asana project can be listed');
   });
 
   test('a malformed project, task, section, parent or assignee gid', () => {
@@ -154,12 +153,11 @@ describe('classifyAsana — refusals', () => {
     expect(denied(TOOL.getTask, { project: PROJECT })).toMatch(/^task_gid:/);
   });
 
-  test('a mission resource whose ref is not a gid is unusable', () => {
+  test('a resource whose ref is not a gid is unusable', () => {
     const odd: Resource = { service: SERVICE_ID, ref: 'not-a-gid', displayName: 'x' };
-    expect(denied(TOOL.getProject, {}, [odd])).toBe(
-      'project: the mission resource is not an Asana gid',
+    expect(denied(TOOL.listProjects, {}, [odd])).toBe(
+      'list_projects: no Asana project can be listed',
     );
-    expect(denied(TOOL.listProjects, {}, [odd])).toBe('the mission selects no Asana project');
   });
 
   test('list_tasks : completed_since, limit and offset have their grammars', () => {

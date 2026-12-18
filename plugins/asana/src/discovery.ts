@@ -1,6 +1,7 @@
 /**
- * Resource discovery of the `asana` service : one resource per project the
- * account can see, in every workspace it belongs to.
+ * Resource discovery of the `asana` service : the account (the token's user, the SDK 6
+ * root), each workspace it belongs to under it, and one resource per project it can see
+ * under its workspace.
  *
  * Handbook : docs/handbook/services/asana.md.
  *
@@ -23,7 +24,7 @@ import {
 
 import { getObject, isDataList, nextOffsetOf, request, type Json } from './api.ts';
 import { asanaGid, offsetToken } from './ids.ts';
-import { SERVICE_ID } from './identity.ts';
+import { ACCOUNT_TYPE, PROJECT_TYPE, SERVICE_ID, WORKSPACE_TYPE } from './identity.ts';
 
 /** Most projects one account exposes, all workspaces together. */
 export const MAX_PROJECTS = 500;
@@ -58,6 +59,9 @@ function projectResource(project: unknown, workspace: Workspace): Resource | nul
   return {
     service: SERVICE_ID,
     ref: gid,
+    type: PROJECT_TYPE,
+    parent: workspace.gid,
+    ...(team ? { fields: { team } } : {}),
     displayName: `${team ?? workspace.name} / ${name}`,
     metadata: {
       workspace_gid: workspace.gid,
@@ -67,10 +71,31 @@ function projectResource(project: unknown, workspace: Workspace): Resource | nul
   };
 }
 
+/** The root (SDK 6): the Asana user the token belongs to, named as Asana names them. */
+export function accountResource(me: Json): Resource {
+  const gid = asanaGid(me.gid) ?? unexpected('unexpected user gid in /users/me');
+  const name =
+    typeof me.name === 'string' && me.name !== ''
+      ? me.name
+      : typeof me.email === 'string' && me.email !== ''
+        ? me.email
+        : gid;
+  return { service: SERVICE_ID, ref: gid, type: ACCOUNT_TYPE, displayName: name };
+}
+
 export async function discoverAsanaResources(ctx: AccountContext): Promise<readonly Resource[]> {
-  const me = await getObject(ctx, '/users/me', ['workspaces.name']);
+  const me = await getObject(ctx, '/users/me', ['name', 'email', 'workspaces.name']);
+  const account = accountResource(me);
+  const listed: Resource[] = [account];
   const found: Resource[] = [];
   for (const workspace of workspacesOf(me)) {
+    listed.push({
+      service: SERVICE_ID,
+      ref: workspace.gid,
+      type: WORKSPACE_TYPE,
+      parent: account.ref,
+      displayName: workspace.name,
+    });
     let offset: string | null = null;
     do {
       const query = new URLSearchParams({
@@ -96,5 +121,5 @@ export async function discoverAsanaResources(ctx: AccountContext): Promise<reado
         next === null ? null : (offsetToken(next) ?? unexpected('unexpected next_page offset'));
     } while (offset);
   }
-  return found;
+  return [...listed, ...found];
 }
