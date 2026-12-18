@@ -215,6 +215,18 @@ relieves: a-token-that-can-do-anything
 anchors: plugins/meta-ads/src/credential.ts, plugins/meta-ads/src/execute.ts, plugins/meta-ads/tests/unit/credential.test.ts, plugins/meta-ads/tests/unit/plugin.test.ts
 spec: ../spec/meta-ads.md#3-account-and-resources
 
+### Make the Meta token without knowing beforehand that it needs an app
+
+status: proposed
+requires: account
+delivers: my-first-governed-call-in-minutes
+acceptance:
+
+- The guide names the app before it asks for the token: a Business-type app of the same business, with the Marketing API, created at developers.facebook.com/apps when the business has none.
+- The guide has the app assigned to the system user, with full control, beside the ad accounts.
+- The guide says which app to pick when the business has several, without naming any, and that "Require App Secret" must be off for it.
+- The token step's path follows Meta's dialog (Select app, Token expiration, Permissions), keeps the expiry at Never, and the guide's documentation link opens Meta's page on installing apps and generating system user tokens.
+
 ### Read campaigns, ad sets, ads and their results
 
 status: implemented
