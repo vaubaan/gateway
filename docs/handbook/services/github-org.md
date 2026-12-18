@@ -3,7 +3,7 @@ title: GitHub Organization plugin
 tracks:
   - plugins/github-org/src/
   - plugins/github-org/README.md
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-18
 ---
 
 # GitHub Organization plugin — handbook
@@ -51,6 +51,8 @@ organization  · root, the account itself
 ```
 
 <!-- resource-tree:end -->
+
+This tree is still the 5.x one, read from `src/paths.ts` and `src/risk-catalog.yaml`: the generator regenerates it from `resourceTypes` when 5.x is removed (lot 7, step 10). Until then the SDK 6 tree is in [SDK 6: parts, use cases and default limits](#sdk-6-parts-use-cases-and-default-limits).
 
 ## Start here
 
@@ -126,6 +128,63 @@ the suggested label `org-wide` and its `wide` mark went with SDK 4.0.
 rights at the gateway's start (`carries_rights_of`), each on the labels of its own level.
 
 No tool lands on the fallback.
+
+## SDK 6: parts, use cases and default limits
+
+The plugin declares SDK 6 beside its 5.x classifier, which goes when 5.x is removed
+([porting guide](../plugin-sdk-6-porting.md)). The tree: **`organization`**, the root, listed
+first by discovery (its ref the form's organization); under it **`secret`** and **`variable`**,
+each with `parent` the organization and the rule field `visibility` (`all`, `private`,
+`selected`, read at discovery). Refs keep their store (`secrets:DEPLOY_KEY`), so a secret and a
+variable of the same name stay apart; the name a rule reads is the bare name. The default rules
+put every secret in `secrets` and every variable in `variables`, with no rights.
+
+[`src/parts.ts`](../../../plugins/github-org/src/parts.ts) reads each call with `readOrgCall`,
+the reader `execute` sends from, and the organization from the root resource (lot 7: never
+from the form; a missing root is declined "the account's root is unknown"). A listing is one part
+on the organization; every other call one part per action on its secret or variable, named or
+not yet discovered (a new name is placed by the rules on its name). The actions keep their 5.x
+ids and splits (checked sample by sample against the 5.x classifier); the catch-all
+`github-org.uncategorized-write` drops (`porting/action-ids.yaml`), and the two listings no
+longer carry the rights of `read` (`carries_rights_of` has no SDK 6 form).
+
+Use cases ([`src/demo.ts`](../../../plugins/github-org/src/demo.ts), the invented Nordwind
+organization), one agent looking after the organization's CI settings on a heavy working day:
+
+| Use case                                                          | Calls per run                                                                | Runs |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---- |
+| List the secrets and check which repositories read one            | list secrets, list secret repositories                                       | 6    |
+| Write the new value of a rotated deploy key                       | set secret                                                                   | 2    |
+| Let a new repository read the deploy key and the release channel  | list secret repositories, set secret repositories, set variable repositories | 3    |
+| Add the secret of a new service for the repositories that call it | set secret (selected)                                                        | 2    |
+| Open the package registry token to every private repository       | set secret (private)                                                         | 1    |
+| Read the variables and switch the deploy region                   | list variables, get variable, set variable                                   | 4    |
+| Add a variable every repository reads                             | set variable (all)                                                           | 1    |
+| Delete a secret and a variable nothing reads any more             | list variable repositories, delete secret, delete variable                   | 1    |
+
+**The rule of the default limits** (common to lot 8, from the risk model
+[§4.6](../../spec/gateway-risk-model.md#46-rows-templates-and-default-limits)): the busy day of
+the use cases (calls with a part of the action), times ×2 in row 1, ×1.5 in row 2, ×1.25 in
+row 3, ×1 in row 4, rounded up to the next number of 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25,
+30, 40, 50, 60, 80, 100, … The templates then multiply it by ×1, ×3 and ×10 (Careful,
+Trusting, Autonomous). The rate ceilings are GitHub's speed, unchanged.
+
+| Action              | Row | Busy day | Headroom | Default limit |
+| ------------------- | --- | -------- | -------- | ------------- |
+| `list-secrets`      | 1   | 6        | ×2       | 12 per day    |
+| `list-variables`    | 1   | 4        | ×2       | 8 per day     |
+| `read-secret`       | 1   | 9        | ×2       | 20 per day    |
+| `read`              | 1   | 5        | ×2       | 10 per day    |
+| `secret-write`      | 3   | 5        | ×1.25    | 8 per day     |
+| `secret-delete`     | 3   | 1        | ×1.25    | 2 per day     |
+| `variable-write`    | 3   | 5        | ×1.25    | 8 per day     |
+| `variable-delete`   | 3   | 1        | ×1.25    | 2 per day     |
+| `secret-reach`      | 3   | 5        | ×1.25    | 8 per day     |
+| `secret-reach-wide` | 3   | 1        | ×1.25    | 2 per day     |
+| `variable-reach`    | 2   | 4        | ×1.5     | 6 per day     |
+
+The reads fall from 1000 to tens: an agent that pages a thousand secrets reads one listing per
+page, and Trusting (×3) or Autonomous (×10) gives that room.
 
 ## Invariants
 

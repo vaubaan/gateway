@@ -11,6 +11,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **GitHub Organization (plugin 2.0.0) declares SDK 6.** The organization is the root, listed
+  first by discovery, its secrets and variables under it with their visibility as a rule field;
+  the actions keep their ids, the catch-all `github-org.uncategorized-write` drops (its porting
+  table). Its demo organization and eight use cases size the default limits (handbook
+  github-org).
+
 - **GitHub Projects (plugin 2.0.0) declares SDK 6.** The project is the root resource and every
   call is one part on it; the actions keep their ids, the catch-all
   `github-projects.uncategorized-write` drops (its porting table), and changing a card is one

@@ -390,7 +390,7 @@ describe('An agent lists the secret names (never a value) and the variables with
 });
 
 describe('Connecting a github-org account lists its secret names and variable names as the items a mission ticks', () => {
-  test('discovery : each in its store, named by its name, its visibility in its metadata', async () => {
+  test('discovery : the organization first, then each in its store under it, its visibility a rule field', async () => {
     const fetch = mockFetch([
       {
         method: 'GET',
@@ -411,11 +411,15 @@ describe('Connecting a github-org account lists its secret names and variable na
     ]);
     const found = await discoverGithubOrgResources(ctx(fetch));
     expect(found).toEqual([
+      { service: SERVICE_ID, ref: 'acme', displayName: 'acme', type: 'organization' },
       {
         service: SERVICE_ID,
         ref: 'secrets:DEPLOY_KEY',
         displayName: 'DEPLOY_KEY',
         level: 'secret',
+        type: 'secret',
+        parent: 'acme',
+        fields: { visibility: 'selected' },
         metadata: { kind: 'secret', visibility: 'selected' },
       },
       {
@@ -423,6 +427,9 @@ describe('Connecting a github-org account lists its secret names and variable na
         ref: 'secrets:NPM_TOKEN',
         displayName: 'NPM_TOKEN',
         level: 'secret',
+        type: 'secret',
+        parent: 'acme',
+        fields: { visibility: 'all' },
         metadata: { kind: 'secret', visibility: 'all' },
       },
       {
@@ -430,6 +437,9 @@ describe('Connecting a github-org account lists its secret names and variable na
         ref: 'variables:DEPLOY_KEY',
         displayName: 'DEPLOY_KEY',
         level: 'variable',
+        type: 'variable',
+        parent: 'acme',
+        fields: { visibility: 'private' },
         metadata: { kind: 'variable', visibility: 'private' },
       },
     ]);
@@ -443,6 +453,6 @@ describe('Connecting a github-org account lists its secret names and variable na
       { method: 'GET', url: /secrets\?per_page=100&page=2$/, body: { secrets: page(3) } },
       { method: 'GET', url: /variables\?/, body: { variables: [] } },
     ]);
-    expect(await discoverGithubOrgResources(ctx(fetch))).toHaveLength(103);
+    expect(await discoverGithubOrgResources(ctx(fetch))).toHaveLength(104); // the organization, then 103 secrets
   });
 });

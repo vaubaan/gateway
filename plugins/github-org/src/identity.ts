@@ -30,3 +30,8 @@ export const TOOL = {
 } as const;
 
 export type GithubOrgTool = (typeof TOOL)[keyof typeof TOOL];
+
+/** The types of the tree: the organization (the root), its secrets and its variables. */
+export const ORGANIZATION_TYPE = 'organization';
+export const SECRET_TYPE = 'secret';
+export const VARIABLE_TYPE = 'variable';
