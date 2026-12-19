@@ -4,7 +4,7 @@ tracks:
   - apps/gateway/src/server/migration-dry-run/
   - apps/gateway/src/server/store/migrate.ts
   - scripts/build-commands.mjs
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-19
 ---
 
 # Migration dry run — handbook
@@ -27,6 +27,11 @@ move on a copy.
   it must not go on (`stopped`); and, for a migration whose own guard would stop the start,
   `blocked`: read on the copy before it runs (`rowsOn`), it stops the dry run there, the
   migration not run, each reason naming ids and counts (0078: account, type, held resources).
+- [`plugins-at-start.ts`](../../apps/gateway/src/server/migration-dry-run/plugins-at-start.ts) — the
+  "Plugins at start" section (intent "See on a copy which plugins a release would load"): per
+  service with accounts on the migrated copy, the version the start would take and whether it
+  loads; `imagePluginsAtStart` gives the image's SDK, compiled plugins, `catalog-versions.json` and
+  the configuration's `plugins.dir`, passed by `main.ts` only.
 
 ## Procedure
 
@@ -56,6 +61,16 @@ is: it holds no data of the gateway's users.
   [migrations-rebuild-referenced-tables-with-foreign-keys-off](../decisions/migrations-rebuild-referenced-tables-with-foreign-keys-off.md)).
   The start steps (labels at start, items at start) need the plugins and the master key: the start
   log reports them.
+- **The plugins are read offline, after the migrations**, with the gateway's own loader
+  (`loadInstalled`, `readPinnedPlugins`), in the start's order: a refused pin sets its service
+  aside; else an installed version that loads (from `<data dir>/plugins` beside the given file,
+  `installedDirFor`); else a pin that loads; else an outgrown or refused installed version,
+  replaced by the version the release pins unless it is that same version (alpha.52 pinned the
+  Brevo 1.0.0 it refused); else the compiled plugin; else the pinned catalog version, which reads
+  "downloaded at the start", never fetched nor checked. Nothing is recorded, audited or
+  signature-checked. A service set aside, or a pin that stops the start, makes the run STOPPED.
+  The section is skipped when a migration failed or was blocked (no schema to read on), never
+  for a report's own reason to stop.
 
 ## Adding a report
 
@@ -74,3 +89,9 @@ report.
   the gateway's store as it is: a number to compare with the store before the release (what
   model-check printed) is read from the first migration's report.
 - Opening a store in WAL mode, even read-only, leaves SQLite's `-wal` and `-shm` files beside it.
+- **On a copy of the store alone, the installed versions are not read**: run it with `--db` on the
+  volume's own store (read only, copied) or copy the `plugins` folder beside the copy, else every
+  installed version reads as missing and the section shows the catalog version instead. Without a
+  configuration (no `VAUBAAN_*` environment), the pins are not read and the section says so.
+- The plugins' code runs: loading a version imports it, as the start does. Run the command with
+  the new image only.

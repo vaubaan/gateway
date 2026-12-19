@@ -34,10 +34,10 @@ describe('migration 0069, rehearsed on a copy', () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('counts the rows it drops, finds the table gone, and lets the release go on', () => {
+  it('counts the rows it drops, finds the table gone, and lets the release go on', async () => {
     let out = '';
     let err = '';
-    const code = runMigrationDryRunCli(
+    const code = await runMigrationDryRunCli(
       ['--db', path],
       { stdout: (t) => (out += t), stderr: (t) => (err += t), uid: 1000 },
       {

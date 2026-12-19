@@ -6,7 +6,9 @@
  * finds a reason to stop, marks the run STOPPED and the command exits non-zero.
  *
  * Only the SQL migrations run here, never the start steps of the gateway (they need the plugins
- * and the master key): what a start step does is reported by the start itself.
+ * and the master key): what a start step does is reported by the start itself. Once they ran,
+ * the plugins the start would load are read, offline, for the services the copy holds accounts
+ * for (`plugins-at-start.ts`); a service the start would set aside stops the run too.
  */
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -17,6 +19,14 @@ import { systemClock } from '../store/clock';
 import { backupTo, MEMORY_PATH, openDb, openReadonlyDb, type StoreDb } from '../store/db.ts';
 import { MigrationError } from '../store/errors.ts';
 import { listApplied, loadMigrations, runMigrations, type Migration } from '../store/migrate.ts';
+import { installedDirFor } from '../plugins';
+import {
+  formatPluginsAtStart,
+  pluginsAtStartStops,
+  readPluginsAtStart,
+  type PluginsAtStart,
+  type PluginsAtStartReport,
+} from './plugins-at-start';
 import {
   countOn,
   MIGRATION_REPORTS,
@@ -41,6 +51,9 @@ Applies this image's pending schema migrations to a private copy of the store
 and reports what each one moved: counts before and after, and STOPPED when a
 migration fails or would widen an access or lose a working key. Numbers only:
 no name, identifier or secret. The start steps of the gateway do not run.
+Then, for each service with accounts, the plugin version the start would take
+and whether it loads, read offline (installed versions from the plugins folder
+beside the store, pins from plugins.dir): STOPPED when one would be set aside.
 
 Exits 0 when every migration may go on, 65 when the run is STOPPED.
 
@@ -63,6 +76,8 @@ export interface DryRunDeps {
   /** Tests: other migrations and reports than the image's. */
   readonly migrations?: readonly Migration[];
   readonly reports?: readonly MigrationReport[];
+  /** The plugins the start knows (`imagePluginsAtStart`); absent, no plugins section. */
+  readonly plugins?: () => PluginsAtStart;
 }
 
 function parseArgs(argv: readonly string[]): { db: string | null } | string {
@@ -79,11 +94,11 @@ function parseArgs(argv: readonly string[]): { db: string | null } | string {
   return { db };
 }
 
-export function runMigrationDryRunCli(
+export async function runMigrationDryRunCli(
   argv: readonly string[],
   io: DryRunIo,
   deps: DryRunDeps = {},
-): number {
+): Promise<number> {
   if (argv.includes('--help') || argv.includes('-h')) {
     io.stdout(USAGE);
     return EXIT_OK;
@@ -130,7 +145,18 @@ export function runMigrationDryRunCli(
     const db = openDb({ path: copy });
     let outcome: DryRunOutcome;
     try {
-      outcome = dryRun(db, deps.migrations ?? loadMigrations(), deps.reports ?? MIGRATION_REPORTS);
+      const migrations = deps.migrations ?? loadMigrations();
+      outcome = dryRun(db, migrations, deps.reports ?? MIGRATION_REPORTS);
+      // On the schema the migrations made: one failed or blocked leaves none to read plugins on;
+      // a report's own reason to stop does not.
+      if (deps.plugins !== undefined && atSchemaOf(db, migrations)) {
+        const plugins = await readPluginsAtStart(db, installedDirFor(path), deps.plugins());
+        outcome = {
+          ...outcome,
+          plugins,
+          stopped: [...outcome.stopped, ...pluginsAtStartStops(plugins)],
+        };
+      }
     } finally {
       db.close();
     }
@@ -154,8 +180,16 @@ export interface DryRunOutcome {
   readonly from: number;
   readonly to: number;
   readonly sections: readonly MigrationSection[];
-  /** Every reason not to go on: a failed migration, or a report's own. */
+  /** The plugins the start would load, when read. */
+  readonly plugins?: PluginsAtStartReport;
+  /** Every reason not to go on: a failed migration, a report's own, or a service set aside. */
   readonly stopped: readonly string[];
+}
+
+/** Whether every migration of the image is applied on `db`. */
+function atSchemaOf(db: StoreDb, migrations: readonly Migration[]): boolean {
+  const applied = new Set(listApplied(db).map((m) => m.version));
+  return migrations.every((m) => applied.has(m.version));
 }
 
 const labelOf = (m: Pick<Migration, 'version' | 'name'>) =>
@@ -252,6 +286,7 @@ export function formatOutcome(outcome: DryRunOutcome): string {
       for (const l of lines) out.push(`  ${when.padEnd(6)} ${l.label}: ${l.value}`);
     }
   }
+  if (outcome.plugins !== undefined) out.push('', ...formatPluginsAtStart(outcome.plugins));
   out.push('');
   if (outcome.stopped.length === 0) out.push('Verdict: may go on.');
   else out.push('Verdict: STOPPED', ...outcome.stopped.map((r) => `  - ${r}`));

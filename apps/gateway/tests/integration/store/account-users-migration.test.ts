@@ -121,8 +121,8 @@ describe('migration 0070: account users', () => {
     expect(fk).toEqual([]);
   });
 
-  it('dry run: the same pairs before and after, one account left without user, may go on', () => {
-    const code = runMigrationDryRunCli(['--db', path], io, { now: () => new Date(NOW) });
+  it('dry run: the same pairs before and after, one account left without user, may go on', async () => {
+    const code = await runMigrationDryRunCli(['--db', path], io, { now: () => new Date(NOW) });
     expect(code).toBe(EXIT_OK);
     expect(out).toContain(
       [
@@ -143,8 +143,8 @@ describe('migration 0070: account users', () => {
     }
   });
 
-  it('dry run: a 0070 that forgets a group share’s people is STOPPED, in numbers', () => {
-    const code = runMigrationDryRunCli(['--db', path], io, {
+  it('dry run: a 0070 that forgets a group share’s people is STOPPED, in numbers', async () => {
+    const code = await runMigrationDryRunCli(['--db', path], io, {
       now: () => new Date(NOW),
       migrations: withoutGroupShares(),
     });

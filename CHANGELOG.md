@@ -9,6 +9,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Added
+
+- **The migration dry run reads the plugins at start.** After the migrations, for each service
+  the copy holds accounts for, it shows the plugin version the new image's start would take
+  (installed, pinned, compiled or the catalog version the release pins) and whether it loads,
+  read offline; a service the start would set aside makes the run STOPPED (handbook
+  migration-dry-run).
+
 ### Fixed
 
 - **Meta Ads plugin 1.0.2: `create_campaign` creates campaigns again.** Since Graph API v24 Meta
