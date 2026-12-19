@@ -245,6 +245,8 @@ function notListedYet(
     labels: [],
     serviceLabel: null,
     level: item.level,
+    parentRef: null,
+    fields: null,
     displayName: item.ident,
     discoveredAt: new Date(0).toISOString(),
     metadata: null,

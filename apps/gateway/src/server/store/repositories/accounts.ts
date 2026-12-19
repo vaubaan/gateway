@@ -191,6 +191,8 @@ interface ResourceRow {
   stale_since: string | null;
   first_seen_at: string | null;
   level: string | null;
+  parent_ref: string | null;
+  fields_json: string | null;
 }
 
 /** The refusal of the trigger `account_users_host_one_person` (migration 0070). */
@@ -208,7 +210,7 @@ const COLUMNS = `id, service, display_name, status,
   service_grant, settings_json`;
 const RESOURCE_COLUMNS = `id, account_id, ref, display_name, discovered_at, metadata_json,
   owner_metadata_json, display_name_edited, hidden, hidden_edited, stale_since,
-  first_seen_at, level`;
+  first_seen_at, level, parent_ref, fields_json`;
 
 /** Every status of the schema's `CHECK`; a status added to the union fails to compile here. */
 const ACCOUNT_STATUSES = Object.keys({
@@ -266,6 +268,11 @@ function resourceToRecord(
     labels: labelsOfItem(item, labels),
     serviceLabel: serviceLabelOfItem(item, labels),
     level: row.level,
+    parentRef: row.parent_ref,
+    fields:
+      row.fields_json === null
+        ? null
+        : parseStringRecord(row.fields_json, 'account_resources.fields_json'),
     displayName: row.display_name,
     discoveredAt: row.discovered_at,
     metadata: discovered || ownerMetadata ? { ...discovered, ...ownerMetadata } : null,

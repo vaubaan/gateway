@@ -152,8 +152,15 @@ export interface AccountResourceRecord {
    * label-qualified risk reads (risk model §6 step 2); `null` for none.
    */
   readonly serviceLabel: string | null;
-  /** The level discovery listed it at (`Resource.level`, migration 0063); `null` for none. */
+  /**
+   * Its type: the level discovery listed it at (`Resource.type`, or `Resource.level` of an
+   * SDK 5.x plugin; migration 0063); `null` for none.
+   */
   readonly level: string | null;
+  /** The ref of its parent resource (`Resource.parent`, migration 0080); `null` for none. */
+  readonly parentRef: string | null;
+  /** Its rule fields as discovery gave them (`Resource.fields`, migration 0080); `null` for none. */
+  readonly fields: Readonly<Record<string, string>> | null;
   readonly displayName: string;
   readonly discoveredAt: Iso;
   /** Effective metadata: the service facts of the last discovery overlaid by a user's edits. */
@@ -196,6 +203,13 @@ export interface DiscoveredResource {
    * keeps the one it had, `null` from a discovery takes it away.
    */
   readonly level?: string | null;
+  /**
+   * The ref of its parent (`Resource.parent`); omitted by a creating call's answer keeps the
+   * one it had, `null` from a discovery takes it away.
+   */
+  readonly parentRef?: string | null;
+  /** Its rule fields (`Resource.fields`); omitted keeps the ones it had, `null` takes them away. */
+  readonly fields?: Readonly<Record<string, string>> | null;
   /** Service-specific, non-secret facts (`Resource.metadata`); only `syncDiscoveredResources` stores them. */
   readonly metadata?: Readonly<Record<string, unknown>> | null;
   /** The plugin's hint (`Resource.hiddenByDefault`); applied only while a user never chose. */

@@ -80,7 +80,10 @@ export function missionResourceOf(
     displayName: record.displayName,
     discovered_at: record.discoveredAt,
     // The level discovery listed it at (an Outlook calendar beside the mailbox).
-    ...(record.level !== null ? { level: record.level } : {}),
+    // SDK 6: the same level is its type, under its parent, with its rule fields.
+    ...(record.level !== null ? { level: record.level, type: record.level } : {}),
+    ...(record.parentRef !== null ? { parent: record.parentRef } : {}),
+    ...(record.fields !== null ? { fields: record.fields } : {}),
     ...(record.metadata ? { metadata: record.metadata } : {}),
   };
 }

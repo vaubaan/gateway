@@ -22,6 +22,8 @@ function resource(
     labels: [],
     serviceLabel: null,
     level: null,
+    parentRef: null,
+    fields: null,
     displayName: ref.split(':').pop() ?? ref,
     discoveredAt: '2026-12-13T00:00:00.000Z',
     metadata: null,

@@ -70,9 +70,24 @@ export function labelHoldingsOf(input: {
       position,
       resource_ids: (reachedBy.get(label.id) ?? []).map((r) => r.id),
       label: null,
+      name: label.name,
       ...(root
         ? { root: true }
         : {
+            // SDK 6: a part's resource not listed yet, read on its type and the call's fields;
+            // a field the call does not give matches nothing (risk model §6 step 3).
+            places_part: (part) => {
+              const index = catchingRule(rules, (field) =>
+                field === LEVEL_FIELD
+                  ? part.type
+                  : field === IDENTIFIER_FIELD
+                    ? part.resource
+                    : field === NAME_FIELD
+                      ? (part.fields?.[NAME_FIELD] ?? part.resource)
+                      : (part.fields?.[field] ?? null),
+              );
+              return sorting.rules[index]?.labelId === label.id;
+            },
             // An item discovery has not recorded yet goes to the label of the first rule
             // that catches it, in memory only; no rule catches it: Unsorted.
             places: (item) => {

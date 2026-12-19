@@ -19,7 +19,8 @@ agents speak git, the git remote of §4.1 ter: same token, admission, decision a
 
 - **Discovery** (`tools/list`): the tools of the mission's services, a lost account's excepted,
   listed once per service whatever the number of its accounts in the mission (with several, each
-  tool takes one more optional argument, `vaubaan_account`, listing them),
+  tool takes one more optional argument, `vaubaan_account`, listing them; a creating tool, one whose
+  parts name what it creates, takes `vaubaan_confirm_create`),
   filtered per service, not per tool: a listed tool may still be refused `action-not-granted`
   (§11.2). A tool none of the mission's accounts of its service can run is left out: the way the
   account was connected cannot run it (a key scoped to one project and the tools the service only
@@ -28,7 +29,10 @@ agents speak git, the git remote of §4.1 ter: same token, admission, decision a
 - **Call** (`tools/call`): the account that serves it (the one the agent names with
   `vaubaan_account`, by id or name, taken out of the arguments before any stage, so no plugin sees
   it; else the one whose resources the call's parts name; else the only one of its service). A call
-  that names an account and a resource of another is refused. Then the plugin's parts, the plugin's
+  that names an account and a resource of another is refused. `vaubaan_confirm_create: true`, the
+  confirmation of a creation outside the mission, is taken out of the arguments the same way; it
+  grants nothing, every condition of the parts being judged and counted as without it. Then the
+  plugin's parts, the plugin's
   rate ceiling, the label of each part, the four conditions of §3.1 against the mission's labels and
   counters, upstream credential mint with the account's key, forward, audit. Arguments that are not
   JSON values (a non-finite number…) are refused before any stage, audited, nothing counted. The
@@ -49,6 +53,11 @@ agents speak git, the git remote of §4.1 ter: same token, admission, decision a
 - **Other answers**, which raise no request:
   - `rate-limited`: the plugin's rate ceiling for the action was reached; `retry_after_seconds`.
     Nothing counted; one audit record.
+  - `creation-outside-mission`: the creating call's parts are granted in their labels, but the
+    name it creates lands where the mission will not reach it; answered before the limit and the
+    approval, which the call sent again with the flag meets as any other (risk model §4.7): the name, the label of the account
+    that will hold it or Unsorted, and the instruction to send the same call again with
+    `vaubaan_confirm_create: true` to create it. Nothing counted; one audit record.
   - `account-ambiguous`: several accounts of the call's service could serve it, because the call
     names no resource or names resources of two of them (risk model §4.7): the service, each
     candidate account (id, name) with its resources; the hint says to name a resource, or the

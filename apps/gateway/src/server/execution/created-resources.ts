@@ -34,7 +34,7 @@ import type { McpToolResult, PluginRegistry } from '@vaubaan/plugin-sdk';
 import { isSelfResource, type SelfResource } from '../config';
 import { callerUserId, type AnsweredCall } from '../accounts/discovery-after-call';
 import { withDiscoveryLabels } from '../accounts/discovery';
-import { usableResourcesOf } from '../accounts/input';
+import { storedTypesOf, usableResourcesOf } from '../accounts/input';
 import type { Logger } from '../logging';
 import type { Store } from '../store';
 import { toIso, type Clock } from '../store/clock';
@@ -74,7 +74,7 @@ export class CreatedResources {
       const { usable, unusable } = usableResourcesOf(
         plugin.id,
         plugin.createdResources(call.tool, call.args ?? {}, call.result),
-        plugin.paths?.grant ?? [],
+        storedTypesOf(plugin),
       );
       const created = usable.filter(
         (r) => !isSelfResource(this.deps.selfResources, plugin.id, r.ref),
