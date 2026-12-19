@@ -9,12 +9,13 @@ describe('gmailDataModel — referential integrity', () => {
     expect(gmailDataModel.planes[0]!.slug).toBe('mailbox');
   });
 
-  test('mailbox is the plane root and the level a mission ticks ; the owner labels the correspondents', () => {
+  test('mailbox is the plane root and the level a mission ticks ; the correspondents qualify nothing (SDK 6)', () => {
     const mailbox = gmailDataModel.planes[0]!.entities.find((e) => e.name === 'mailbox');
     expect(mailbox?.parent).toBe('account');
     expect(gmailPaths.grant).toEqual(['mailbox']);
-    expect(labelledLevels(gmailPaths)).toEqual(['correspondent']);
-    expect(qualifyingLevels(gmailPaths)).toEqual(['correspondent']);
+    // SDK 6: no qualifying level; the correspondents are a resource type (resource-types.ts).
+    expect(labelledLevels(gmailPaths)).toEqual(['mailbox']);
+    expect(qualifyingLevels(gmailPaths)).toEqual([]);
     expect(gmailPaths.ruleCanName).toEqual([]);
   });
 

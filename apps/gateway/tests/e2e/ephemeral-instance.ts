@@ -31,7 +31,7 @@
  *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `bells-scenario` (an account with two users and a mission of the first on it, for the bells spec), `label-request-scenario` (the same cast, the account sorted into two labels and only the added user rung, for the label request spec), `account-request-scenario` (the same cast, a mission on one of the first user's two GitHub accounts, the other with the added user, for the account request spec), `users-scenario` (a user with a
  *     GitHub account, with `supabase` a Supabase one, the people she adds and the operator, for
  *     the users and team specs), `labels-scenario` (the labels spec's user and her GitHub
- *     account), `gmail-account` (a Gmail mailbox of hers, for the correspondent labels), `gmail-mission` (a mission of hers whose permission names one of them), `github-account` (a GitHub account of Ada's on the mocked repository,
+ *     account), `gmail-account` (a Gmail mailbox of hers, for the correspondent labels), `gmail-mission` (a mission of hers that picks one of them), `github-account` (a GitHub account of Ada's on the mocked repository,
  *     no label yet), `account-labels` (an account's labels and their rights, set below
  *     the screens, for the specs that start from a sorted account), `permission-scenario` (an account of Ada's
  *     and a small mission on it, for the permission-request spec), `upstream` (what the mocked service
@@ -1021,8 +1021,8 @@ async function main(): Promise<void> {
         return;
       }
       if (url.pathname === `${CONTROL_PREFIX}/gmail-mission` && req.method === 'POST') {
-        // A mission of the labels spec's user on her mailbox whose permission line names a
-        // correspondent label (`gmail[<label>].send-to`).
+        // A mission of the labels spec's user on her mailbox that picks a correspondent label
+        // by its name (Gmail is SDK 6: the label is one of the account's sorting).
         const body = JSON.parse(await readBody(req)) as {
           account_id: string;
           label: string;
@@ -1036,11 +1036,7 @@ async function main(): Promise<void> {
         });
         const issued = await root.missions.service.issue(user, {
           name: body.name,
-          accounts: [
-            heldBy(root.store, body.account_id, 'all', {
-              [`gmail[${body.label}].send-to`]: 'auto',
-            }),
-          ],
+          accounts: [{ account_id: body.account_id, labels: [body.label] }],
         });
         if (!issued.ok) {
           sendJson(res, 400, { error: JSON.stringify(issued) });

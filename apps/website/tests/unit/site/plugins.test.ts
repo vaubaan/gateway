@@ -599,10 +599,11 @@ describe('the data model of a plugin page', () => {
     // vercel and stripe are SDK 6: no service label; no shipped plugin reads one any more.
     expect(byId('vercel').labels).toMatchObject({ source: 'none', serviceLabels: [] });
     expect(byId('stripe').labels).toMatchObject({ source: 'none', serviceLabels: [] });
+    // gmail is SDK 6 too: its correspondents are sorted by the calls, they qualify no right.
     expect(byId('gmail').labels).toMatchObject({
-      source: 'owner',
+      source: 'none',
       serviceLabels: [],
-      qualifyingWord: { one: 'correspondent' },
+      qualifyingWord: null,
     });
     expect(byId('github').labels).toEqual({
       source: 'none',

@@ -282,18 +282,15 @@ describe('1 · the model', () => {
     );
   });
 
-  it('words Gmail’s correspondent labels as the owner’s, and its unlabelled as anyone not labelled', () => {
+  it('words no label of Gmail as qualifying a permission: SDK 6 sorts its correspondents by the calls', () => {
     const gmail = byId('gmail');
-    expect(gmail.labels).toMatchObject({ source: 'owner', serviceLabels: [] });
+    expect(gmail.labels).toMatchObject({ source: 'none', serviceLabels: [] });
     const draft = gmail.risks.find((r) => r.id === 'gmail.draft-to');
-    expect(draft?.labelVariants.map((v) => [v.label, v.words])).toEqual([
-      ['unlabelled', 'anyone not labelled'],
-    ]);
+    expect(draft?.labelVariants ?? []).toEqual([]);
     const model = words(section(html('gmail'), 'model'));
-    expect(model).toContain('Your labels of the correspondents qualify permissions');
-    expect(model).toMatch(/unlabelled ?, anyone not labelled/);
-    expect(model).not.toMatch(/environment/i);
-    expect(mapOf(gmail).notes.join(' ')).toContain('In another row for anyone not labelled:');
+    expect(model).not.toContain('Your labels of the correspondents qualify permissions');
+    expect(model).not.toMatch(/anyone not labelled/);
+    expect(mapOf(gmail).notes.join(' ')).not.toContain('anyone not labelled');
   });
 
   it('cuts a summary in account, resource and label sentences', () => {

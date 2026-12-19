@@ -149,13 +149,14 @@ describe('catalog : the send risks, their rows and the Send macro-actions', () =
 
   test('self 1 ; to a label 4 ; to anyone not labelled the old external vector, 4', () => {
     expect(rowOf(entry('gmail.send-to-zone-self').vector)).toBe(1);
-    expect(entry('gmail.send-to').qualified_by).toBe('correspondent');
-    expect(rowOf(entry('gmail.send-to').vector)).toBe(4);
-    expect(entry('gmail.send-to').vector_overrides?.unlabelled).toEqual({
+    expect(entry('gmail.send-to').qualified_by).toBeUndefined();
+    // Unqualified, it keeps the former `unlabelled` vector: never loosened in silence.
+    expect(entry('gmail.send-to').vector).toMatchObject({
       blast: 'single',
       data: 'pii',
       visibility: 'public',
     });
+    expect(entry('gmail.send-to').vector_overrides).toBeUndefined();
   });
 
   test('Send to yourself, and Send offered per label', () => {

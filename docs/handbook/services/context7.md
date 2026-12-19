@@ -25,7 +25,7 @@ Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/websi
 ```text
 teamspace  · root, the account itself
 │  (no action: nothing reaches the teamspace)
-└─ library index  · sorted by by hand
+└─ library index  · sorted by hand
    │  ▸ Ask Context7 about library documentation
    │  ▸ Uncategorized write
    └─ library

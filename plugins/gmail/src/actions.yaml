@@ -1,0 +1,140 @@
+# Actions of the `gmail` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings),
+# §7.5 (one mailbox, correspondents sorted by rules).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`, then settled by hand: the
+# three actions that depend on who sit on the correspondent; the built-in self and automated
+# zones, the catch-all and the batch label write are gone (porting/action-ids.yaml). Never
+# rename nor remove an id: deprecate it.
+# Default limits: the busy day of the use cases in `demo.ts` with the margin of its row
+# (docs/handbook/services/gmail.md, "Demo data, use cases and default limits").
+service: gmail
+
+actions:
+  # ─── On the mailbox ─────────────────────────────────────────────────────
+
+  - id: gmail.read-mailbox
+    type: mailbox
+    label: Read mailbox structure (labels, threads, message headers)
+    reason: >-
+      Inventory of labels, thread ids, subjects and sender names: the baseline every read
+      needs, whose content is carried by the part on its sender alongside. Also covers the
+      synthetic `gmail__describe_zones` tool.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 80, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: gmail.read-any-sender
+    type: mailbox
+    label: Read mail whoever sent it
+    reason: >-
+      A thread fetched before its sender is known, or a search not bounded by its senders,
+      reads mail from anyone, including senders nobody sorted: the cardinal path of prompt
+      injection through a body (OWASP LLM01).
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 50, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: gmail.read-drafts
+    type: mailbox
+    label: Read existing drafts
+    reason: >-
+      Drafts reveal unsent intentions and earlier versions of external communications.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: gmail.read-sensitive-label
+    type: mailbox
+    label: Read mail under a Gmail label you marked sensitive
+    reason: >-
+      Whoever the sender is, a thread carrying a Gmail label the owner marked sensitive (the
+      account's setting "Gmail labels treated as sensitive", sub-labels included) is
+      escalated. The labels of a thread are unknown before the fetch, so once the owner marks
+      some, every thread fetch carries it, and so does every search that does not exclude
+      each of them with `-label:<name>`.
+    facts: { reversibility: reversible, blast: single, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 40, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: gmail.bulk-read
+    type: mailbox
+    label: Bulk read across the mailbox (non-discriminating query)
+    reason: >-
+      `search_threads(q="is:unread")`, or any query that is not a plain conjunction bounded
+      by a `from:<address>` clause (a union, a grouping, a negated or missing sender), may
+      return hundreds of threads at once.
+    facts: { reversibility: reversible, blast: bulk, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: gmail.label-write
+    type: mailbox
+    label: Apply / remove labels on a thread or message (single)
+    reason: >-
+      Mailbox organisation on one identified thread or message, reversible by re-labelling.
+      `TRASH` and `SPAM` are refused (a deletion is not a label write).
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: gmail.label-create
+    type: mailbox
+    label: Create a user label
+    reason: >-
+      Adds a label (or a nested one, `Clients/2026`) to the mailbox. No message moves and
+      nothing is deleted; the owner removes a label in Gmail. A system label id, `TRASH`,
+      `SPAM` and anything under `[Gmail]/` are refused.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: gmail.sensitive-label-write
+    type: mailbox
+    label: Apply, remove or create a Gmail label you marked sensitive
+    reason: >-
+      Putting a thread under, or out of, a label the owner keeps for private mail (payroll,
+      legal, HR) moves it in or out of that guard; a user label the plugin cannot tell apart
+      from one counts as one.
+    facts: { reversibility: costly, blast: env, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  # ─── On a correspondent ─────────────────────────────────────────────────
+
+  - id: gmail.read-from
+    type: correspondent
+    label: Read messages from a correspondent
+    reason: >-
+      The mail of one sender, named by the search. Mail from colleagues may hold secrets and
+      decisions; mail from a stranger is the cardinal path of prompt injection through a body.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 30, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: gmail.draft-to
+    type: correspondent
+    label: Create a draft to a correspondent
+    reason: >-
+      Unsent, nothing leaves; a draft to a stranger is still how an injected instruction
+      prepares an exfiltration, and sending it is an action of its own.
+    facts: { reversibility: reversible, blast: env, data: data, cost: free, visibility: team }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: gmail.send-to
+    type: correspondent
+    label: Send a message to a correspondent
+    reason: >-
+      The message leaves under the owner's name and cannot be called back. To a stranger it is
+      the cardinal exfiltration path: whatever the agent read can leave to an address an
+      injected message chose.
+    facts: { reversibility: irreversible, blast: env, data: data, cost: free, visibility: team }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }

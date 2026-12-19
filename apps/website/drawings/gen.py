@@ -176,8 +176,8 @@ assert entry('supabase.bulk-row-write')['envs'] is None, 'bulk row writes are qu
 assert entry('supabase.migration-write')['autonomous'] == 'auto', 'a staging migration no longer runs at Autonomous: redraw'
 assert entry('github.merge-protected')['trusting'] == 'approval', 'merging into main no longer asks at Trusting: redraw'
 assert entry('gmail[partners].send-to')['trusting'] == 'approval', 'a mail to partners no longer asks at Trusting: redraw'
-assert entry('gmail[partners].draft-to')['row'] == 1, 'a draft to partners is no longer harmless: redraw'
-assert entry('gmail[unlabelled].draft-to')['row'] == 2, 'a draft to anyone not labelled is no longer worth a look: redraw'
+assert entry('gmail.draft-to-zone-self')['row'] == 1, 'a draft to yourself is no longer harmless: redraw'
+assert entry('gmail.draft-to')['row'] == 2, 'a draft to the correspondents is no longer worth a look: redraw'
 assert all(entry(f'gmail[{l}].send-to')['row'] == 4 for l in ('internal', 'partners', 'unlabelled')), 'a send left Cannot be repaired: redraw'
 assert entry('gmail.read-sensitive-label')['row'] == 2
 
@@ -301,7 +301,7 @@ CONS = dict(
   sid='gmail', title='Gmail, mapped', cols=GM_COLS, map=GM_MAP, reasons=reasons_of('gmail'),
   counts={m['label']: len(m['entries']) for m in GM['macroActions']},
   widths=[176, 120, 118, 124, 118, 110, 144],
-  desc=f'The {GM["permissions"]} Gmail permissions placed in {len(GM_COLS)} verbs ({", ".join(GM_COLS)}) and four rows, from Cannot be repaired to Harmless. Reading, sent from a label, and drafting to a label sit in Harmless; a draft to anyone not labelled is worth a look; a mail sent to anyone but yourself cannot be called back.',
+  desc=f'The {GM["permissions"]} Gmail permissions placed in {len(GM_COLS)} verbs ({", ".join(GM_COLS)}) and four rows, from Cannot be repaired to Harmless. Reading from a label, and drafting or sending to yourself, sit in Harmless; a draft to anyone but yourself is worth a look; a mail sent to anyone but yourself cannot be called back.',
   sub=f'{GM["permissions"]} permissions, {len(GM_COLS)} verbs, ordered by how hard each is to repair. Notion has {svc("notion")["permissions"]}, Google Calendar {svc("google-calendar")["permissions"]}: same rows, their own verbs.'),
  ticks=dict(
   sid='gmail',
@@ -310,13 +310,13 @@ CONS = dict(
   verbs=tick_verbs('gmail', GM_TICKS, GM_PER_LABEL),
   lines=GM_LINES),
  scale=dict(
-  desc='Every permission of every service answers one question: if your assistant gets it wrong, how hard is it to repair? Four steps, from Harmless (draft a reply) to Cannot be repaired (send to a client).',
-  steps=['Draft a reply', 'Read the agenda', 'Move a meeting', 'Send to a client'],
-  ids=['gmail[partners].draft-to', 'google-calendar.event-read', 'google-calendar.event-change', 'gmail[partners].send-to'],
+  desc='Every permission of every service answers one question: if your assistant gets it wrong, how hard is it to repair? Four steps, from Harmless (draft to yourself) to Cannot be repaired (send to a client).',
+  steps=['Draft to yourself', 'Read the agenda', 'Move a meeting', 'Send to a client'],
+  ids=['gmail.draft-to-zone-self', 'google-calendar.event-read', 'google-calendar.event-change', 'gmail[partners].send-to'],
   why=[['Nothing leaves.', 'You read it first.'], ['Who you meet, when', 'and where: personal', 'data.'],
        ['Guests see it move.', 'Moving it back takes', 'an apology.'], ['A sent mail cannot', 'be called back.']]),
  model=dict(
-  desc=f'Gmail, modelled: one mailbox plane with what Gmail keeps, plus what Gmail does not have: who wrote a mail and who receives it, sorted by your own labels of people (internal, partners) and anyone not labelled. Reading, drafting and sending are held per label: a mission may send to partners and to no one else. A mail sent to anyone but yourself cannot be called back; a draft to anyone not labelled is worth a look. The {GM["permissions"]} permissions fold into {len(GM_COLS)} verbs a person ticks.',
+  desc=f'Gmail, modelled: one mailbox plane with what Gmail keeps, plus what Gmail does not have: who wrote a mail and who receives it, sorted by your own labels of people (internal, partners) and anyone not labelled. Reading, drafting and sending are held per label: a mission may send to partners and to no one else. A mail sent to anyone but yourself cannot be called back; a draft to anyone but yourself is worth a look. The {GM["permissions"]} permissions fold into {len(GM_COLS)} verbs a person ticks.',
   svc='Gmail', sub='1 plane, the mailbox; people sorted by your labels',
   carrier='mailbox', carrier_note='your labels:', tags=['internal', 'partners'],
   lanes=[('stored', ['label', 'thread', 'message', 'attachment', 'draft'], False),

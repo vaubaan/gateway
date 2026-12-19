@@ -96,14 +96,8 @@ describe('gmail risk-catalog — structural validation of the loaded catalog', (
     expect(hasFallback, 'catalog must declare a gmail.uncategorized-* fallback').toBe(true);
   });
 
-  test('read-from, draft-to and send-to are qualified by the correspondents, never by a service label', () => {
-    const qualified = parsedCatalog.risks.filter((r) => r.qualified_by !== undefined);
-    expect(qualified.map((r) => [r.id, r.qualified_by])).toEqual([
-      ['gmail.read-from', 'correspondent'],
-      ['gmail.draft-to', 'correspondent'],
-      ['gmail.send-to', 'correspondent'],
-    ]);
-    for (const entry of qualified) expect(entry.acceptable_in_envs).toBeUndefined();
+  test('nothing is qualified: SDK 6 sorts the correspondents as a resource type', () => {
+    expect(parsedCatalog.risks.filter((r) => r.qualified_by !== undefined)).toEqual([]);
     // A draft to anyone not labelled is a permission a mission may grant, no longer refused.
     const outcome = classifyGmail(
       'gmail__create_draft',

@@ -59,7 +59,7 @@ gateway account  · root, the account itself
 │  ▸ Stop one of my missions for good
 │  ▸ Connect an account in my name
 │  ▸ Uncategorized write
-└─ account  · sorted by by hand
+└─ account  · sorted by hand
    └─ mission
 ```
 

@@ -559,9 +559,10 @@ describe('missions: issuance context', () => {
       expect(account).not.toHaveProperty('presets');
       expect(account.risks.every((r) => !/[*?]/.test(r.risk_id))).toBe(true);
     }
-    expect(byService.get('gmail')?.risks.map((r) => r.risk_id)).toContain(
-      'gmail[unlabelled].send-to',
-    );
+    // Gmail is SDK 6: issuance offers its action ids, none qualified by a correspondent label.
+    const gmailRisks = byService.get('gmail')?.risks.map((r) => r.risk_id) ?? [];
+    expect(gmailRisks).toContain('gmail.send-to');
+    expect(gmailRisks.some((id) => id.includes('['))).toBe(false);
     expect(
       byService
         .get('supabase')

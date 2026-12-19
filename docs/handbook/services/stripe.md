@@ -23,7 +23,7 @@ Generated from `src/paths.ts` and `src/risk-catalog.yaml` by `npx tsx apps/websi
 ```text
 account  · root, the account itself
 │  (no action: nothing reaches the account)
-└─ mode  · sorted by by hand
+└─ mode  · sorted by hand
    │  ▸ Read catalog (products, prices, coupons, promotion codes)
    │  ▸ Read billing history (subscriptions, invoices, charges, payment intents)
    │  ▸ Read balance, ledger and events (cash position)

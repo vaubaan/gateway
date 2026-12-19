@@ -106,8 +106,8 @@ export const gmailDataModel: DataModel = {
           description:
             'Whoever a message is from or to. Never listed : a call names it, and the ' +
             'classifier writes, as its identifier, each label of the owner the address ' +
-            'carries (by pattern or by hand), or `unlabelled`. The labels qualify the ' +
-            'permissions below (`gmail[partners].send-to`).',
+            'carries (by pattern or by hand), or `unlabelled`. Since SDK 6 the labels ' +
+            'qualify no permission (`gmail.send-to`): a mission picks them.',
         },
         {
           name: 'from',

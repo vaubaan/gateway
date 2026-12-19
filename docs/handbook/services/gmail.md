@@ -2,8 +2,9 @@
 title: Gmail plugin
 tracks:
   - plugins/gmail/src/
+  - plugins/gmail/porting/
   - plugins/gmail/package.json
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-18
 ---
 
 # Gmail plugin — handbook
@@ -11,9 +12,20 @@ last_reviewed: 2026-12-16
 `@vaubaan/plugin-gmail`: reads, drafts and labels over IMAP (`imap.gmail.com:993`) and sends over
 SMTP (`smtp.gmail.com:465`, implicit TLS), both with the mailbox's app password
 ([gmail-over-imap-with-an-app-password](../../decisions/gmail-over-imap-with-an-app-password.md)).
-One resource, the mailbox, granted whole; the owner's labels of the correspondents qualify the
-permissions (gmail 3.0.0, SDK 3.3; [risk model §7.5](../../spec/gateway-risk-model.md)). Rules
-common to every plugin: [services README](README.md).
+One resource, the mailbox, granted whole. In 5.x the owner's labels of the correspondents
+qualified the permissions (gmail 3.0.0, SDK 3.3); SDK 6 refuses a qualifying level, so
+`paths.ts` declares none and the 5.x catalog qualifies nothing (`gmail.send-to`, never
+`gmail[partners].send-to`). The correspondents screen reads the sorting labels of the
+correspondent type (lot 7's route, `correspondentType`). Rules
+common to every plugin: [services README](README.md). Gmail 5.0.0 declares SDK 6 beside it
+([plugin-sdk-6-porting](../plugin-sdk-6-porting.md)): the mailbox is the root, the account
+itself, and the correspondent is a type under it, named by calls and sorted by the user's rules on
+its address and its `domain` (`src/resource-types.ts`, `src/parts.ts`, `src/actions.yaml`);
+`porting/action-ids.yaml` says where each former id went. `parts` declines with `ROOT_UNKNOWN`
+when the mailbox is missing from the resources or two carry the root type (`rootResourceOf`:
+never the first; reconnect the account).
+
+The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in the introduction above.
 
 <!-- resource-tree:begin -->
 
@@ -26,7 +38,7 @@ The account holds one mailbox: a call naming none is a call on it.
 ```text
 google account  · root, the account itself
 │  (no action: nothing reaches the google account)
-└─ mailbox
+└─ mailbox  · sorted by hand
    │  ▸ Read mailbox structure (labels, threads, message headers)
    │  ▸ Read messages from automated / notification senders
    │  ▸ Read existing drafts
@@ -41,7 +53,7 @@ google account  · root, the account itself
    │  ▸ Create a user label
    │  ▸ Bulk apply / remove labels across many threads
    │  ▸ Uncategorized Gmail write
-   └─ correspondent  · sorted by rules on identifier (`*@acme.com`) or by hand
+   └─ correspondent
       └─ thread
          └─ message
 ```
@@ -54,6 +66,9 @@ google account  · root, the account itself
   each address (`correspondentLabels`, from `ClassifyAccount.labels`), sensitive labels (from the
   account's setting, [`src/settings.ts`](../../../plugins/gmail/src/settings.ts)); [`src/q-parser.ts`](../../../plugins/gmail/src/q-parser.ts) and
   [`src/address.ts`](../../../plugins/gmail/src/address.ts) are its parsers.
+- [`src/parts.ts`](../../../plugins/gmail/src/parts.ts) — the SDK 6 split, with the classifier's
+  own argument readers; [`src/demo.ts`](../../../plugins/gmail/src/demo.ts) — the use cases the
+  default limits come from.
 - [`src/execute.ts`](../../../plugins/gmail/src/execute.ts) — `planOf()` checks every argument,
   then one IMAP session per call; `send_message` opens SMTP only, `send_draft` IMAP then SMTP.
 - [`src/transport.ts`](../../../plugins/gmail/src/transport.ts) — the `imapflow` session;
@@ -62,6 +77,18 @@ google account  · root, the account itself
 
 ## Invariants
 
+- **SDK 6 splits a call into parts** ([`src/parts.ts`](../../../plugins/gmail/src/parts.ts)),
+  never reading the user's labels (they place the parts afterwards). A search bounded by
+  `from:<address>` clauses has a `read-from` part on each sender, `fields: { domain }`; a fetch or
+  a search not bounded by its senders has `read-any-sender` on the mailbox (risk model §3.1, the
+  part on the parent), `bulk-read` too when nothing bounds it. A draft or a send has one part per
+  recipient (`correspondentParts`), the mailbox's own address one like any other (a draft to
+  nobody is a part on it); discovery lists no correspondent. The self zone's rights go to the label `self`
+  (`porting/zone-labels.yaml`): a default rule `name is <account_email>` (the value read from the mailbox's metadata when the rule is written: when the account is added, and by the migration) sends the account's own address to the label `self`, which starts with no rights; without that value the rule is not written and the address stays Unsorted (P783: no built-in correspondent). A no-reply sender is the address it is: the 5.x `automated` case
+  needed the owner's labels to stay unspoofable, which a split never sees; its rights drop. Writing a label that
+  is or may be sensitive is `sensitive-label-write`, not the fallback. The `self` rule is the only default
+  rule, and it grants nothing: nobody is trusted before the user says so (§2.3). A right held for `unlabelled` in 5.x drops at the
+  migration: Unsorted holds none.
 - **Nothing reaches the root** (SDK 5.0, root word "google account"): every macro-action and the
   fallback sit at `mailbox`. Slices name no `mailbox[ref]`, so they reach the mailbox through
   `singleResource` (kept until SDK 6.0); the root card still shows the "nothing reaches" line.
@@ -106,6 +133,45 @@ google account  · root, the account itself
   `describe_zones` answers the labels and their patterns, from `ExecuteContext.labels`.
 - One string is one address (`addr` or `Name <addr>`); any other recipient shape denies. `TRASH`
   and `SPAM` are denied as labels: a deletion is not a label write.
+
+## Demo data, use cases and default limits
+
+`src/demo.ts` is invented: Hugo, founder of a small consultancy, one mailbox whose account marks
+the Gmail label `Payroll` sensitive (the demo's `account`). His busy day: the inbox triaged four
+times, eight client follow-ups drafted for him to review, three quotes he left in Drafts sent, six
+colleagues answered, the summary of the day mailed to himself, one payroll question, one client
+label set up. Every thread fetched reads from any sender and, while a label is marked sensitive,
+reads that label too: that is why `read-any-sender` and `read-sensitive-label` are high.
+
+The rule of the margin (lot 8, from risk model §4.6): default limit = the busy day × 2 for row 1
+(harmless), × 1.5 for row 2, × 1.25 for row 3, × 1 for row 4 (cannot be repaired), rounded up to
+the next of 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250,
+300, … The templates then multiply by 1, 3 and 10 (Careful, Trusting, Autonomous). Rate ceilings
+are the service's speed and did not change.
+
+| Action                                                                                     | Row | Busy day | Default limit |
+| ------------------------------------------------------------------------------------------ | --- | -------- | ------------- |
+| Read mailbox structure (labels, threads, message headers) (`gmail.read-mailbox`)           | 1   | 39       | 80 per day    |
+| Read mail whoever sent it (`gmail.read-any-sender`)                                        | 1   | 24       | 50 per day    |
+| Read existing drafts (`gmail.read-drafts`)                                                 | 1   | 3        | 6 per day     |
+| Read mail under a Gmail label you marked sensitive (`gmail.read-sensitive-label`)          | 2   | 21       | 40 per day    |
+| Bulk read across the mailbox (non-discriminating query) (`gmail.bulk-read`)                | 2   | 4        | 6 per day     |
+| Apply / remove labels on a thread or message (single) (`gmail.label-write`)                | 1   | 9        | 20 per day    |
+| Create a user label (`gmail.label-create`)                                                 | 1   | 1        | 2 per day     |
+| Apply, remove or create a Gmail label you marked sensitive (`gmail.sensitive-label-write`) | 3   | 1        | 2 per day     |
+| Read messages from a correspondent (`gmail.read-from`)                                     | 1   | 15       | 30 per day    |
+| Create a draft to a correspondent (`gmail.draft-to`)                                       | 1   | 8        | 20 per day    |
+| Send a message to a correspondent (`gmail.send-to`)                                        | 4   | 10       | 10 per day    |
+
+The use cases, calls per run, and runs in a busy day:
+
+- `triage-the-inbox` — 1 search_threads, 3 get_thread, 2 label_thread; 4 runs.
+- `follow-up-with-a-client` — 1 search_threads, 1 get_thread, 1 create_draft; 8 runs.
+- `send-a-prepared-quote` — 1 list_drafts, 1 send_draft; 3 runs.
+- `answer-a-colleague` — 1 search_threads, 1 send_message; 6 runs.
+- `mail-the-day-summary` — 1 send_message; 1 run.
+- `answer-a-payroll-question` — 1 search_threads; 1 run.
+- `set-up-a-client-label` — 1 create_label, 1 label_thread; 1 run.
 
 ## Traps
 

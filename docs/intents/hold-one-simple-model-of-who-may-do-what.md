@@ -162,6 +162,7 @@ acceptance:
 - Each label stays a partition of one resource type
 - A rule may test a field of the parent type beside the resource's own: `repository` is `shop` AND `name` is `main` catches shop's main only, on the page and at the call
 - A plugin declares its rule fields on each resource type; a field the plugin could not read for a resource matches no condition, negated or not
+- A mail is allowed per correspondent its call names, sorted by my rules on the address and its domain; mail whose sender the call cannot name (a thread fetched, a search not bounded by its senders) is the mailbox's "read mail whoever sent it"; a no-reply address is trusted only through a rule I write, and the plugin's default rules trust nobody
 
 ### Keep each label to one resource type
 

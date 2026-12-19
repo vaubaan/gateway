@@ -1,0 +1,23 @@
+# Zone conversion of the `gmail` service: how the one migration of rights of the release turns
+# the 5.x self zone into a label of the correspondent, the mailbox's own address, with the
+# strictest of the former self zone's rights (format: packages/plugin-sdk/src/zone-labels.ts).
+# Read by that migration, never by a gateway. The mailbox is the root: no qualifying parent.
+service: gmail
+labels:
+  # The account's own address, a string the migration reads as a list of one.
+  - label: self
+    type: correspondent
+    source: metadata
+    key: account_email
+    field: name
+    action: gmail.draft-to
+    former_ids:
+      - gmail.draft-to-zone-self
+  - label: self
+    type: correspondent
+    source: metadata
+    key: account_email
+    field: name
+    action: gmail.send-to
+    former_ids:
+      - gmail.send-to-zone-self

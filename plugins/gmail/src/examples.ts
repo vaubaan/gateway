@@ -15,7 +15,7 @@ import {
   type ToolSamples,
 } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { MAILBOX_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { CORRESPONDENT_LEVEL } from './paths.ts';
 
 export const MAILBOX = 'me@myorg.com';
@@ -27,6 +27,7 @@ export const EXAMPLE_MAILBOX: Resource = {
   service: SERVICE_ID,
   ref: MAILBOX,
   displayName: MAILBOX,
+  type: MAILBOX_TYPE,
   metadata: { account_email: MAILBOX },
 };
 
@@ -114,17 +115,29 @@ export const gmailExamples: ToolSamples = samplesOn(
     [TOOL.createLabel]: [
       { args: { name: 'Clients 2026' } },
       { args: { name: 'Projets/Été' } },
+      // Under a Gmail label the owner marked sensitive: SDK 6 adds sensitive-label-write.
+      { args: { name: 'LEGAL/2026' } },
       { args: { name: 'TRASH' }, expectDenied: true },
       { args: { name: '[Gmail]/Archive' }, expectDenied: true },
     ],
-    [TOOL.labelMessage]: [{ args: { thread_id: THREAD, message_id: MESSAGE, label: 'STARRED' } }],
-    [TOOL.unlabelMessage]: [{ args: { thread_id: THREAD, message_id: MESSAGE, label: 'STARRED' } }],
+    [TOOL.labelMessage]: [
+      { args: { thread_id: THREAD, message_id: MESSAGE, label: 'STARRED' } },
+      { args: { thread_id: THREAD, message_id: MESSAGE, label: 'LEGAL' } },
+    ],
+    [TOOL.unlabelMessage]: [
+      { args: { thread_id: THREAD, message_id: MESSAGE, label: 'STARRED' } },
+      { args: { thread_id: THREAD, message_id: MESSAGE, label: 'HR/Reviews' } },
+    ],
     [TOOL.labelThread]: [
       { args: { thread_id: THREAD, label: 'STARRED' } },
+      { args: { thread_id: THREAD, label: 'Clients 2026' } },
       { args: { label: 'STARRED' }, expectDenied: true },
       { args: { thread_id: THREAD, label: 'TRASH' }, expectDenied: true },
     ],
-    [TOOL.unlabelThread]: [{ args: { thread_id: THREAD, label: 'STARRED' } }],
+    [TOOL.unlabelThread]: [
+      { args: { thread_id: THREAD, label: 'STARRED' } },
+      { args: { thread_id: THREAD, label: 'LEGAL' } },
+    ],
   },
   EXAMPLE_LABELS,
   EXAMPLE_SETTINGS,

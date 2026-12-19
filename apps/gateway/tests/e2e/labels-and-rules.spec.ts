@@ -344,7 +344,7 @@ test('the catch-all "unlabelled" shows a name made from what it holds; saved, th
   );
 });
 
-test('a mailbox’s correspondent labels are saved on its account page; one a mission names keeps its name', async ({
+test('a mailbox’s correspondent labels are saved on its account page; one a mission picks keeps the mission when renamed and cannot be deleted', async ({
   page,
   context,
   request,
@@ -359,7 +359,7 @@ test('a mailbox’s correspondent labels are saved on its account page; one a mi
   await signIn(page, request, `/accounts/${accountId}?connect=labels`);
   const atConnect = page.getByTestId('connect-correspondents');
   await expect(atConnect).toContainText(
-    'Your labels for the correspondents are no rule: name them further down this page, under',
+    'Your labels for the correspondents sort the addresses a call names: write them further down this page, under',
   );
   await atConnect.getByRole('link', { name: 'Correspondents' }).click();
   // The same page: the link only scrolls to the section.
@@ -382,24 +382,28 @@ test('a mailbox’s correspondent labels are saved on its account page; one a mi
   const partners = page.getByTestId('account-correspondents').getByTestId('correspondent-partners');
   await expect(partners).toContainText('*@vendor.com');
 
-  // A mission's permission line names it: the label keeps its name, and its pattern may change.
+  // A mission picks it (Gmail is SDK 6: a label of the account's sorting).
   const mission = await request.post(controlUrl('/gmail-mission'), {
     data: { account_id: accountId, label: 'partners', name: 'Hedwige’s mail' },
   });
   expect(mission.ok()).toBe(true);
   await page.reload();
-  await expect(partners).toContainText('named by Hedwige’s mail');
+  await expect(partners).toContainText('picked by Hedwige’s mail');
+  // Renamed, with a wider pattern: the mission still picks it.
   await partners.getByRole('button', { name: 'Edit partners' }).click();
   const editing = page.getByTestId('correspondent-form');
   await editing.getByLabel(/^Name/).fill('vendors');
-  await editing.getByRole('button', { name: 'Save the label' }).click();
-  await expect(page.getByTestId('account-correspondents').getByRole('alert')).toContainText(
-    'to rename the label would rewrite what that mission may do',
-  );
-  await editing.getByLabel(/^Name/).fill('partners');
   await editing.getByLabel(/^Patterns/).fill('*@vendor.com, *@vendor.fr');
   await editing.getByRole('button', { name: 'Save the label' }).click();
-  await expect(partners).toContainText('*@vendor.com, *@vendor.fr');
+  const vendors = page.getByTestId('account-correspondents').getByTestId('correspondent-vendors');
+  await expect(vendors).toContainText('*@vendor.com, *@vendor.fr');
   await page.reload();
-  await expect(partners).toContainText('named by Hedwige’s mail');
+  await expect(vendors).toContainText('picked by Hedwige’s mail');
+  // Deleted while picked: refused, naming the mission.
+  await vendors.getByRole('button', { name: 'Remove vendors' }).click();
+  await expect(page.getByTestId('account-correspondents').getByRole('alert')).toContainText(
+    '"Hedwige’s mail" picks this label: to delete it, take it out of them on the Labels page.',
+  );
+  await page.reload();
+  await expect(vendors).toContainText('picked by Hedwige’s mail');
 });

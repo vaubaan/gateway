@@ -206,6 +206,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   now come from its use cases replayed on its demo data, with the margin of each action's row
   (handbook onedrive).
 
+- **Gmail 5.0.0 declares SDK 6.** The mailbox is the root and the correspondent a type under it,
+  named by calls by its address and sorted by the user's rules on the address and its domain:
+  reading from, drafting to and sending to are actions on each correspondent, the mailbox's own
+  address included, `read-any-sender` on the mailbox when the sender is unknown,
+  `sensitive-label-write` for a label marked sensitive. The self zone becomes the label `self` at
+  the migration; the automated zone, the batch label write and the catch-all fall; no default
+  rule trusts anyone. Default limits come from its use cases (handbook gmail).
+
 ### Fixed
 
 - **Supabase 7.0.2: `apply_migration` no longer says a migration that writes rows is refused on

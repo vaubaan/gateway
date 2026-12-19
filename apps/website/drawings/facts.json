@@ -945,22 +945,14 @@
           "entries": [
             {
               "id": "gmail.draft-to",
-              "row": 1,
-              "reason": null,
+              "row": 2,
+              "reason": "secret-data",
               "quota": 200,
-              "careful": "auto",
+              "careful": "approval",
               "trusting": "auto",
               "autonomous": "auto",
               "envs": null,
-              "byLabel": {
-                "unlabelled": {
-                  "row": 2,
-                  "reason": "secret-data",
-                  "careful": "approval",
-                  "trusting": "auto",
-                  "autonomous": "auto"
-                }
-              }
+              "byLabel": null
             }
           ]
         },

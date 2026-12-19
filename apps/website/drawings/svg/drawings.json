@@ -81,19 +81,19 @@
     "w": 1200,
     "h": 560,
     "title": "One question for every permission",
-    "desc": "Every permission of every service answers one question: if your assistant gets it wrong, how hard is it to repair? Four steps, from Harmless (draft a reply) to Cannot be repaired (send to a client)."
+    "desc": "Every permission of every service answers one question: if your assistant gets it wrong, how hard is it to repair? Four steps, from Harmless (draft to yourself) to Cannot be repaired (send to a client)."
   },
   "modelled-then-verbs-consultant": {
     "w": 1200,
     "h": 680,
     "title": "Modelled, then folded into verbs",
-    "desc": "Gmail, modelled: one mailbox plane with what Gmail keeps, plus what Gmail does not have: who wrote a mail and who receives it, sorted by your own labels of people (internal, partners) and anyone not labelled. Reading, drafting and sending are held per label: a mission may send to partners and to no one else. A mail sent to anyone but yourself cannot be called back; a draft to anyone not labelled is worth a look. The 13 permissions fold into 7 verbs a person ticks."
+    "desc": "Gmail, modelled: one mailbox plane with what Gmail keeps, plus what Gmail does not have: who wrote a mail and who receives it, sorted by your own labels of people (internal, partners) and anyone not labelled. Reading, drafting and sending are held per label: a mission may send to partners and to no one else. A mail sent to anyone but yourself cannot be called back; a draft to anyone but yourself is worth a look. The 13 permissions fold into 7 verbs a person ticks."
   },
   "the-map-consultant": {
     "w": 1200,
     "h": 719,
     "title": "Gmail, mapped",
-    "desc": "The 13 Gmail permissions placed in 7 verbs (Search the mail, Read, Draft to yourself, Draft, Send to yourself, Send, Tidy) and four rows, from Cannot be repaired to Harmless. Reading, sent from a label, and drafting to a label sit in Harmless; a draft to anyone not labelled is worth a look; a mail sent to anyone but yourself cannot be called back."
+    "desc": "The 13 Gmail permissions placed in 7 verbs (Search the mail, Read, Draft to yourself, Draft, Send to yourself, Send, Tidy) and four rows, from Cannot be repaired to Harmless. Reading from a label, and drafting or sending to yourself, sit in Harmless; a draft to anyone but yourself is worth a look; a mail sent to anyone but yourself cannot be called back."
   },
   "two-ticks-consultant": {
     "w": 1200,

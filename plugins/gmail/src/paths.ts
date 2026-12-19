@@ -6,8 +6,9 @@
  * An account is one mailbox and a mission gets it whole: there is nothing to tick and no
  * rule to keep two things apart. The owner labels the correspondents, by address pattern
  * (`*@acme.com`) or by hand (`ceo@partner.com`); a correspondent is never listed, a call
- * names it (a sender, a recipient), and its labels qualify the permissions that depend
- * on who the mail is from or to ("Draft to internal and partners").
+ * names it (a sender, a recipient). In 5.x its labels qualified the permissions; SDK 6
+ * refuses a qualifying level, so the correspondent is a resource type sorted by rules and a
+ * mission picks its labels (`resource-types.ts`).
  *
  * Nothing reaches the root, the Google account, beside its one mailbox (SDK 5.0, ADR
  * a-plugin-declares-its-resource-tree-from-root): every group sits at the mailbox, reached
@@ -16,7 +17,7 @@
  */
 import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
 
-/** The level of the correspondents, whose labels qualify the permissions. */
+/** The level of the correspondents, a mission picks their labels. */
 export const CORRESPONDENT_LEVEL = 'correspondent';
 
 export const gmailPaths: PathsDeclaration = {
@@ -29,14 +30,9 @@ export const gmailPaths: PathsDeclaration = {
     { entity: 'message', word: { one: 'message', other: 'messages' } },
   ],
   grant: ['mailbox'],
-  userLabels: [
-    {
-      level: CORRESPONDENT_LEVEL,
-      pattern: { on: 'identifier', example: '*@acme.com' },
-      byHand: true,
-      qualifies: true,
-    },
-  ],
+  // SDK 6 refuses a level that qualifies: the correspondent is a resource type sorted by the
+  // user's rules (`resource-types.ts`), never an account label. The mailbox is labelled by hand.
+  userLabels: [{ level: 'mailbox', byHand: true }],
   ruleCanName: [],
   // The account holds one resource: the mailbox (SDK 3.6.0).
   singleResource: true,

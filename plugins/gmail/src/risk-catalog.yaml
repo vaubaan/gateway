@@ -9,13 +9,12 @@
 #            docs/decisions/plugin-contract-and-credential-spec.md.
 # Handbook : docs/handbook/services/gmail.md.
 #
-# 13 named risks + 1 fallback = 14. Gmail has no native environment. Who a
-# mail is from or to is the owner's : they label the correspondents (`paths.ts`,
-# level `correspondent`, by address pattern or by hand), and the three risks
-# `qualified_by: correspondent` are accepted per label of the account and for
-# anyone no label is given to (`unlabelled`) : `gmail[partners].send-to`. A
-# call to several labels touches each (risk model §4.4). The mailbox itself and
-# automated senders stay built-in markers outside the labels.
+# 13 named risks + 1 fallback = 14. Gmail has no native environment. This 5.x
+# catalog stays until the 5.x path goes (lot 7, step 9); it qualifies nothing:
+# SDK 6 refuses a qualifying level, and the correspondents are a resource type
+# sorted by the user's rules (`resource-types.ts`), their rights the actions
+# read-from, draft-to and send-to on each label (`actions.yaml`). The mailbox
+# itself and automated senders stay built-in markers.
 #
 # Two guarantees live in the classifier (`classify.ts`), not here : a label
 # write naming `TRASH` or `SPAM` is refused ; a recipient or an id the
@@ -53,9 +52,9 @@
 # read-from-zone-internal / -known-external / -unknown, draft-to-zone-internal /
 # -allowlist / -external-unbounded, send-to-zone-internal / -allowlist /
 # -external, all removed with `draft-write` (a draft's recipients carry it).
-# Their vectors keep the old ones : the `unlabelled` overrides are the old
-# external zone's. A draft to anyone not labelled is a permission a mission may
-# grant ; no migrated mission holds it. Macro-actions : `read`, `draft` and
+# Since SDK 6 they qualify nothing, so `draft-to` and `send-to` carry the old
+# external zone's vector (the former `unlabelled` override) : the prefill asks
+# first for any recipient. Macro-actions : `read`, `draft` and
 # `send` are offered per label ; `draft-self` and `send-self` hold the mailbox's
 # own address.
 
@@ -115,7 +114,6 @@ risks:
       injection through the body, and every thread fetched before its sender
       is known reads from them.
     matches: 'gmail.mailbox.correspondent[*].from.R'
-    qualified_by: correspondent
     vector:
       reversibility: reversible
       blast: single
@@ -190,18 +188,15 @@ risks:
       labelled is still how an injected instruction prepares an exfiltration,
       and sending it needs a send permission of its own.
     matches: 'gmail.mailbox.correspondent[*].draft-to.W'
-    qualified_by: correspondent
+    # Unqualified, the line covers anyone: it keeps the vector of the former `unlabelled`
+    # override, so the prefill still asks first (Refacto, 2026-12-21: never loosen a default
+    # in silence). Goes with the 5.x path (lot 7, step 9).
     vector:
       reversibility: reversible
-      blast: env
-      data: data
+      blast: account
+      data: secret
       cost: free
-      visibility: team
-    vector_overrides:
-      unlabelled:
-        blast: account
-        data: secret
-        visibility: public
+      visibility: public
   # ─── WRITES — SENDS (SMTP) ─────────────────────────────────────────────
   # `send_message` and `send_draft` emit one slice per label among the
   # recipients (matched by `send-to`), or `send-zone[self]` to the mailbox
@@ -232,18 +227,13 @@ risks:
       vector : whatever the agent read can leave to an address an injected
       message chose.
     matches: 'gmail.mailbox.correspondent[*].send-to.W'
-    qualified_by: correspondent
+    # Unqualified, the line covers anyone: the vector of the former `unlabelled` override.
     vector:
       reversibility: irreversible
-      blast: env
-      data: data
+      blast: single
+      data: pii
       cost: free
-      visibility: team
-    vector_overrides:
-      unlabelled:
-        blast: single
-        data: pii
-        visibility: public
+      visibility: public
   # ─── WRITES — LABELS ───────────────────────────────────────────────────
 
   - id: gmail.label-write

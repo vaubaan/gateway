@@ -64,7 +64,7 @@ import { GMAIL_FIELDS } from './credential.ts';
 import { CORRESPONDENT_LEVEL } from './paths.ts';
 import { parseQ, type QParsed } from './q-parser.ts';
 import { sensitiveLabelsOfAccount } from './settings.ts';
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { MAILBOX_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { GMAIL_CLASSIFIED_TOOLS } from './tools.ts';
 
 // ─── What the classifier knows of the mailbox ──────────────────────────────
@@ -91,7 +91,7 @@ export const GMAIL_METADATA_KEYS = ['account_email'] as const;
  * is not enumerable, and a substring match would turn `supportive.ceo@` into
  * an automated sender.
  */
-const KNOWN_AUTOMATED_LOCAL_PARTS: ReadonlySet<string> = new Set([
+export const KNOWN_AUTOMATED_LOCAL_PARTS: ReadonlySet<string> = new Set([
   'no-reply',
   'noreply',
   'do-not-reply',
@@ -294,7 +294,7 @@ export function labelRef(value: unknown): string | null {
 }
 
 /** A required identifier argument checked by its grammar, or the denial that names it. */
-function requireArg(
+export function requireArg(
   args: Readonly<Record<string, unknown>>,
   key: string,
   grammar: (value: unknown) => string | null,
@@ -319,7 +319,7 @@ const labelKey = (label: string): string =>
     .replace(/[\s/]+/g, '-');
 
 /** `candidate` is `parent` or a label nested under it (`legal/contracts`, `legal-contracts`). */
-function isLabelOrNested(candidate: string, parent: string): boolean {
+export function isLabelOrNested(candidate: string, parent: string): boolean {
   const c = labelKey(candidate);
   const p = labelKey(parent);
   return c === p || c.startsWith(`${p}-`);
@@ -395,7 +395,7 @@ function sensitiveLabelWritten(label: string, md: GmailMailboxMetadata): Slice |
 }
 
 /** The label argument of a label write, or the denial. */
-function requireWritableLabel(
+export function requireWritableLabel(
   args: Readonly<Record<string, unknown>>,
 ): string | { denied: string } {
   const label = requireArg(args, 'label', labelRef);
@@ -445,7 +445,7 @@ function classifySearch(q: unknown, who: Correspondents): Slice[] {
  * proves otherwise : a pure conjunction carrying `-label:<name>` for it and
  * no positive `label:` clause on it or under it.
  */
-function sensitiveLabelsReadBySearch(parsed: QParsed, md: GmailMailboxMetadata): string[] {
+export function sensitiveLabelsReadBySearch(parsed: QParsed, md: GmailMailboxMetadata): string[] {
   return md.sensitive_labels.filter((sensitive) => {
     if (parsed.hasDisjunction) return true;
     if (parsed.labels.some((l) => isLabelOrNested(l, sensitive))) return true;
@@ -461,7 +461,10 @@ function sensitiveLabelsReadBySearch(parsed: QParsed, md: GmailMailboxMetadata):
  * later decision).
  */
 export function selectMailbox(resources: readonly Resource[]): Resource | { denied: string } {
-  const mailboxes = resources.filter((r) => r.service === SERVICE_ID);
+  // SDK 6: the correspondents discovery lists ('self') and the host knows are no mailbox.
+  const mailboxes = resources.filter(
+    (r) => r.service === SERVICE_ID && (r.type === undefined || r.type === MAILBOX_TYPE),
+  );
   if (mailboxes.length === 0) return { denied: 'no gmail mailbox is a resource of this mission.' };
   if (mailboxes.length > 1) {
     return { denied: 'ambiguous gmail target: this mission has several mailboxes.' };
@@ -478,7 +481,7 @@ export function selectMailbox(resources: readonly Resource[]): Resource | { deni
  */
 export function staleMailboxDenial(
   mailbox: Resource,
-  account: ClassifyAccount | undefined,
+  account: Pick<ClassifyAccount, 'fields'> | undefined,
 ): string | null {
   const signIn = account?.fields[GMAIL_FIELDS.email];
   if (signIn === undefined || signIn.trim() === '') return null;

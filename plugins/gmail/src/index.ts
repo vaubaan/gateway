@@ -21,6 +21,7 @@
 import {
   catalogPathNextTo,
   definePlugin,
+  loadActionsYaml,
   loadCatalogFile,
   type ServicePlugin,
 } from '@vaubaan/plugin-sdk';
@@ -63,7 +64,9 @@ import {
 } from './execute.ts';
 import { GMAIL_ICON, GMAIL_ICON_COLOR } from './icon.ts';
 import { gmailExamples } from './examples.ts';
-import { SERVICE_ID } from './identity.ts';
+import { CORRESPONDENT_TYPE, MAILBOX_TYPE, SERVICE_ID } from './identity.ts';
+import { ACTION, DOMAIN_FIELD, gmailToolActions, partsOfGmail } from './parts.ts';
+import { gmailResourceTypes } from './resource-types.ts';
 import { gmailAccountSettings, sensitiveLabelsOfAccount } from './settings.ts';
 import { GMAIL_CLASSIFIED_TOOLS, gmailClassifiedToolDeclarations, gmailTools } from './tools.ts';
 import { gmailToolTitles } from './tool-titles.ts';
@@ -88,7 +91,13 @@ import {
 // filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
 export const gmailCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
-export const GMAIL_PLUGIN_VERSION = '4.1.0';
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const gmailActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  gmailResourceTypes,
+);
+
+export const GMAIL_PLUGIN_VERSION = '5.0.0';
 
 export function createGmailPlugin(options: GmailRuntimeOptions = {}): ServicePlugin {
   const runtime = createGmailRuntime(options);
@@ -101,7 +110,7 @@ export function createGmailPlugin(options: GmailRuntimeOptions = {}): ServicePlu
     description:
       'Search, read (HTML and attachments included), draft, label and create labels in a Gmail mailbox over IMAP, and send messages and drafts over SMTP, with an app password, under permissions written with the labels the owner gives the correspondents.',
     summary:
-      "One account is one Gmail or Google Workspace mailbox, connected with an app password and reached over IMAP, and over SMTP to send; its one resource is the mailbox, and a mission gets it whole. The owner labels the correspondents, by address pattern or by hand, and a mission's permissions are written with those labels: read from internal, draft to partners, send to anyone not labelled. A call to several recipients needs the permission of each of their labels.",
+      'One account is one Gmail or Google Workspace mailbox, connected with an app password and reached over IMAP, and over SMTP to send; its one resource is the mailbox, and a mission gets it whole. The owner sorts the correspondents into labels, by address pattern or by hand, and a mission picks the labels whose correspondents it may read from and write to. A call to several recipients needs each of their labels.',
     manualRevocation: `Delete the app password named "Vaubaan Gateway" at ${GMAIL_APP_PASSWORDS_URL}, in the Google Account of the mailbox.`,
     docsUrl: 'https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/gmail.md',
     tools: gmailTools,
@@ -113,6 +122,10 @@ export function createGmailPlugin(options: GmailRuntimeOptions = {}): ServicePlu
     credential: runtime.credential,
     accountSettings: gmailAccountSettings,
     classify: classifyGmail,
+    resourceTypes: gmailResourceTypes,
+    actions: gmailActions,
+    toolActions: gmailToolActions,
+    parts: partsOfGmail,
     execute: runtime.execute,
     discoverResources: runtime.discoverResources,
   });
@@ -126,6 +139,13 @@ export const gmailCredentialSpec = gmailPlugin.credential;
 export default gmailPlugin;
 
 export {
+  ACTION,
+  CORRESPONDENT_TYPE,
+  DOMAIN_FIELD,
+  gmailResourceTypes,
+  gmailToolActions,
+  MAILBOX_TYPE,
+  partsOfGmail,
   gmailAccountSettings,
   sensitiveLabelsOfAccount,
   MAX_HTML_BYTES,

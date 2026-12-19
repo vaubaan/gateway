@@ -56,7 +56,7 @@ import {
   type SmtpMail,
   type SmtpReceipt,
 } from './smtp.ts';
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { MAILBOX_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { GMAIL_CLASSIFIED_TOOLS } from './tools.ts';
 import {
   imapflowTransport,
@@ -768,12 +768,8 @@ export interface GmailRuntime {
 
 /** The mailbox as the account's single resource. */
 export function mailboxResource(email: string): Resource {
-  return {
-    service: SERVICE_ID,
-    ref: email,
-    displayName: email,
-    metadata: { account_email: email },
-  };
+  const metadata = { account_email: email };
+  return { service: SERVICE_ID, ref: email, displayName: email, type: MAILBOX_TYPE, metadata };
 }
 
 export function createGmailRuntime(options: GmailRuntimeOptions = {}): GmailRuntime {

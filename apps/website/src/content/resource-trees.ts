@@ -40,7 +40,8 @@ function rulesLine(paths: PathsDeclaration, entity: string): string {
       ...(user.pattern ? [`rules on ${user.pattern.on} (\`${user.pattern.example}\`)`] : []),
       ...(user.byHand ? ['by hand'] : []),
     ];
-    if (ways.length > 0) parts.push(`sorted by ${ways.join(' or ')}`);
+    if (ways.length > 0)
+      parts.push(user.pattern ? `sorted by ${ways.join(' or ')}` : 'sorted by hand');
   }
   const marks = (paths.serviceLabels ?? []).filter((label) => label.level === entity);
   if (marks.length > 0) {

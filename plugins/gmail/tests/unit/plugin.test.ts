@@ -10,7 +10,6 @@ import { describe, expect, test } from 'vitest';
 import {
   CredentialKindMismatch,
   UpstreamAuthError,
-  definePlugin,
   serializeSlice,
   type ApiKeySecret,
   type AccountContext,
@@ -41,7 +40,6 @@ import {
 import {
   EXAMPLE_MAILBOX as mailbox,
   EXAMPLE_OTHER_MAILBOX as otherMailbox,
-  THREAD,
 } from '../../src/examples.ts';
 import { fakeGmail, fakeSmtp } from './fake-imap.ts';
 
@@ -100,7 +98,9 @@ describe('gmail plugin — SDK kit', () => {
     // of these samples is covered by a specific entry, so the fallback is never
     // the only match — a macro-action can therefore grant drafts and labels.
     expect(report.risksUntouched).toEqual(['gmail.bulk-label-write']);
-    expect(report.fallbackHits).toEqual([]);
+    // The five samples writing under a sensitive label: SDK 6 gives them
+    // `gmail.sensitive-label-write`; the 5.x catalog had only its fallback.
+    expect(report.fallbackHits).toHaveLength(5);
   });
 
   test('every permission its examples touch sits at its group’s level: the mailbox, by singleResource', () => {
@@ -113,25 +113,6 @@ describe('gmail plugin — SDK kit', () => {
     expect(new Set((gmailPlugin.catalog.macro_actions ?? []).map((a) => a.level))).toEqual(
       new Set(['mailbox']),
     );
-  });
-
-  test('a write on a sensitive label reaches the fallback, which no macro-action offers', () => {
-    const exposed = definePlugin({
-      ...gmailPlugin,
-      tools: gmailClassifiedToolDeclarations.filter((t) => t.name === 'gmail__unlabel_thread'),
-      toolTitles: { gmail__unlabel_thread: 'Remove a label from a thread' },
-      examples: {
-        gmail__unlabel_thread: [
-          {
-            args: { thread_id: THREAD, label: 'LEGAL' },
-            resources: [mailbox],
-            settings: { sensitive_labels: 'LEGAL' },
-          },
-        ],
-      },
-    });
-    const report = assertCatalogCoverage(exposed);
-    expect(report.fallbackHits).toHaveLength(1);
   });
 
   test('a hostile identifier is refused by classify and reaches no IMAP or SMTP command', async () => {
@@ -361,13 +342,14 @@ describe('gmail verify and discoverResources', () => {
     await expect(plugin.discoverResources(connCtx())).rejects.toThrow(/Show in IMAP/);
   });
 
-  test('discovery returns the mailbox as the single resource, ref and account_email lower-cased', async () => {
+  test('discovery returns the mailbox, the root, ref and account_email lower-cased; no correspondent is listed', async () => {
     const plugin = createGmailPlugin({ transport: fakeGmail() });
     expect(await plugin.discoverResources(connCtx())).toEqual([
       {
         service: 'gmail',
         ref: 'me@myorg.com',
         displayName: 'me@myorg.com',
+        type: 'mailbox',
         metadata: { account_email: 'me@myorg.com' },
       },
     ]);
@@ -448,33 +430,33 @@ describe('gmail macro-actions', () => {
     expect(g['gmail.read-sensitive-label']).toBe('approval');
   });
 
-  test('read, draft and tidy at Careful : one line per label, a draft to anyone not labelled asks first', () => {
-    const g = Object.fromEntries(
-      policyFromMacroActions(
-        gmailPlugin,
-        { read: 'careful', 'draft-self': 'careful', draft: 'careful', tidy: 'careful' },
-        labels,
-      ).map((l) => [l.risk_id, l.gate]),
+  test('read, draft and tidy at Careful : one line per action, a draft to anyone asks first (nothing qualifies)', () => {
+    const lines = policyFromMacroActions(
+      gmailPlugin,
+      { read: 'careful', 'draft-self': 'careful', draft: 'careful', tidy: 'careful' },
+      labels,
     );
-    expect(g['gmail[internal].read-from']).toBe('auto');
-    expect(g['gmail[unlabelled].read-from']).toBe('auto');
-    expect(g['gmail.draft-to-zone-self']).toBe('auto');
-    expect(g['gmail[internal].draft-to']).toBe('auto');
-    expect(g['gmail[partners].draft-to']).toBe('auto');
-    expect(g['gmail[unlabelled].draft-to']).toBe('approval');
-    expect(g['gmail.label-write']).toBe('auto');
-    expect(g['gmail.bulk-label-write']).toBe('approval');
+    expect(lines.some((l) => l.risk_id.includes('['))).toBe(false);
+    const g = Object.fromEntries(lines.map((l) => [l.risk_id, l.gate]));
+    // The 5.x lines only: an SDK 6 mission takes its rights from actions.yaml on each label.
+    expect(g).toEqual({
+      'gmail.bulk-label-write': 'approval',
+      'gmail.draft-to': 'approval',
+      'gmail.draft-to-zone-self': 'auto',
+      'gmail.label-create': 'auto',
+      'gmail.label-write': 'auto',
+      'gmail.read-from': 'auto',
+    });
   });
 
-  test('a send to a label or to anyone not labelled asks first at Trusting', () => {
+  test('a send asks first at Trusting', () => {
     const g = Object.fromEntries(
       policyFromMacroActions(gmailPlugin, { send: 'trusting' }, labels).map((l) => [
         l.risk_id,
         l.gate,
       ]),
     );
-    expect(g['gmail[partners].send-to']).toBe('approval');
-    expect(g['gmail[unlabelled].send-to']).toBe('approval');
+    expect(g['gmail.send-to']).toBe('approval');
   });
 
   test('no macro-action carries the fallback ; without a label no qualified line is written', () => {
