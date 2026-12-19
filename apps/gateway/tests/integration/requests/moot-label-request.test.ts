@@ -7,7 +7,8 @@
  * same way, again and again. The agent reads it as "no longer needed: replay the call".
  *
  *   a. edit     an edit or a restore putting the label in closes the open request as moot;
- *   b. yes      a yes on a label already in the mission writes no edit and no version.
+ *   b. yes      a yes on a label already in the mission writes no edit and no version;
+ *               a user who is not a user of the account closes nothing (spec §3.6).
  *
  * The Depot rig: Ada's account (Ada, Bob), sorted into `staging` (app-staging), `prod`
  * (app-prod) and `scratch` (scratch), each accepting reads. The mission picks `staging`.
@@ -158,6 +159,14 @@ describe('a request for a label the mission already holds is closed as moot, nev
       .run(mission.mission.id, r.rig.account.id, ids.scratch);
     await forget();
     const before = { picks: await picks(), versions: (await versions()).length };
+
+    // Not a user of the account: reads a sentence, closes nothing, moot or not (spec §3.6).
+    expect(await r.rig.root.requests.service.view(r.dave, id)).toEqual({ outcome: 'forbidden' });
+    expect(await r.rig.root.requests.service.decide(r.dave, id, { resolution: 'grant' })).toEqual({
+      ok: false,
+      reason: 'forbidden',
+    });
+    expect(await request(id)).toMatchObject({ state: 'open' });
 
     const decided = await r.rig.root.requests.service.decide(r.bob, id, { resolution: 'grant' });
     expect(decided).toMatchObject({
