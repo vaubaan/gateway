@@ -2,8 +2,9 @@
 title: CalDAV Calendar plugin
 tracks:
   - plugins/caldav/src/
+  - plugins/caldav/porting/
   - plugins/caldav/package.json
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-18
 ---
 
 # CalDAV Calendar plugin — handbook
@@ -11,7 +12,23 @@ last_reviewed: 2026-12-16
 `@vaubaan/plugin-caldav`: any CalDAV server (iCloud, Fastmail, Nextcloud…) with a username and an
 app password over Basic auth. Not Google: its CalDAV refuses Basic auth, so a Google URL is refused
 before anything is sent (that is `google-calendar`). Rules common to every plugin:
-[services README](README.md).
+[services README](README.md). 2.0.0 declares SDK 6 beside it ([plugin-sdk-6-porting](../plugin-sdk-6-porting.md)): the calendar
+home is the root, the account itself (ref the home URL discovery found, named `<user> (<host>)`),
+which no call acts on, and without which `parts` declines every call with `ROOT_UNKNOWN` (reconnect the account); each calendar is a resource of type `calendar` under it (`src/resource-types.ts`,
+`src/parts.ts`, `src/actions.yaml`, `src/demo.ts`). Each person a write concerns is an attendee
+under the calendar, named by the call, sorted by the user's rules on the address and its
+`domain` (decision A): `caldav.notify-attendee` on each, the account itself left out. A calendar
+is not the root, so the type is `underParent`: an attendee's ref is `<calendar ref>:<address>`.
+`porting/action-ids.yaml` drops the three zone rights held on a calendar;
+`porting/zone-labels.yaml` turns its company domains and approved contacts into the attendee
+labels `internal` and `allowlist`. On the attendee, a default rule `name is one of <account_addresses>`
+sends the account's own addresses to the label `self`, which starts with no rights: discovery
+puts in each calendar's metadata `account_addresses`, every address the server announced,
+lowercased, as a list; without one the rule is not written (P783: no built-in correspondent). A change leaves the
+account out, so the rule catches nothing today. `execute` holds a change or a deletion to the people the call
+names: anybody else the event concerns refuses it, whatever their zone.
+
+The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in the introduction above.
 
 <!-- resource-tree:begin -->
 
@@ -73,14 +90,54 @@ account  · root, the account itself
   `external`); the call's zone is the worst of its people. Zone lists are discovered empty: until
   the owner fills them, everyone else is `external`.
 - **A change or deletion states the people it concerns** (`attendees`, `removed_attendees`), since
-  the pure classifier cannot read the event. The executor reads it first and declines when its
-  current people (every `ORGANIZER` and `ATTENDEE` of every `VEVENT`) reach a worse zone, when the
-  etag differs from the agent's, or when someone else organizes it (`update_event` only; deleting
-  an invitation declines it and is priced by the organizer's zone).
+  the pure classifier cannot read the event. The executor reads it first and declines when one of
+  its current people (every `ORGANIZER` and `ATTENDEE` of every `VEVENT`, the account aside) is not
+  stated, or is no `mailto:` address, when the etag differs from the agent's, or when someone else
+  organizes it (`update_event` only; deleting an invitation declines it and names the organizer).
+  Per person, not per zone: SDK 6 prices each attendee on its own.
 - Every write is conditional: create `If-None-Match: *`, update and delete `If-Match`; a race is the
   server's `412`, thrown.
 - Reads return JSON fields, never raw iCalendar; the executor never writes a control character, so a
   field cannot open a new property. Descriptions are untrusted (invitations arrive unasked).
+
+## What a refusal of parts() says
+
+`parts` receives every resource of the account, the mission's and the others, so a refusal repeats only what the agent gave and points to where it finds what it may name: it names no resource and counts none (porting guide, "What a refusal of parts() says"; `assertDeclinesNameNothing` in `tests/unit/sdk6.test.ts`). A calendar is a type below the root, so `calendar` is **required** on every event tool, even on an account holding one (`CALENDAR_MISSING`), and an id that is not one of the resources given is declined as not known, repeating the id; both point to `caldav__list_calendars`, which answers within the mission. `list_calendars` acts on the root: an account holding no calendar lists none, and no refusal says so.
+
+## Demo data, use cases and default limits
+
+`src/demo.ts` is invented: Ada, who runs a small architecture studio on a Fastmail-like server,
+her work and home calendars. Her busy day: the week looked at six times, a quarter's site visits
+reviewed, time blocked alone twice, meetings set with the studio (three), a partner firm (two)
+and clients (two), three meetings moved, one cancelled meeting removed; every person concerned is
+an attendee part.
+
+The rule of the margin (lot 8, from risk model §4.6): default limit = the busy day × 2 for row 1
+(harmless), × 1.5 for row 2, × 1.25 for row 3, × 1 for row 4 (cannot be repaired), rounded up to
+the next of 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250,
+300, … The templates then multiply by 1, 3 and 10 (Careful, Trusting, Autonomous). Rate ceilings
+are the service's speed and did not change.
+
+| Action                                                                              | Row | Busy day | Default limit |
+| ----------------------------------------------------------------------------------- | --- | -------- | ------------- |
+| List the calendars (names, descriptions) (`caldav.read-calendars`)                  | 1   | 6        | 12 per day    |
+| Read events (times, titles, places, descriptions, attendees) (`caldav.read-events`) | 1   | 22       | 50 per day    |
+| Read events over a wide time range (more than 31 days) (`caldav.read-wide-range`)   | 2   | 1        | 2 per day     |
+| Create events (`caldav.event-create`)                                               | 1   | 9        | 20 per day    |
+| Change events (time, title, place, description, attendees) (`caldav.event-change`)  | 3   | 3        | 4 per day     |
+| Delete events (`caldav.event-delete`)                                               | 4   | 1        | 1 per day     |
+| Invite, update or cancel an attendee (`caldav.notify-attendee`)                     | 4   | 10       | 10 per day    |
+
+The use cases, calls per run, and runs in a busy day:
+
+- `look-at-the-week` — 1 list_calendars, 2 list_events, 1 get_event; 6 runs.
+- `review-the-quarter` — 1 list_events; 1 run.
+- `block-time-alone` — 1 create_event; 2 runs.
+- `meet-the-studio` — 1 create_event; 3 runs.
+- `meet-a-partner` — 1 create_event; 2 runs.
+- `meet-a-client` — 1 create_event; 2 runs.
+- `move-a-meeting` — 1 get_event, 1 update_event; 3 runs.
+- `remove-a-cancelled-meeting` — 1 delete_event; 1 run.
 
 ## Traps
 

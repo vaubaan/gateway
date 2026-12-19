@@ -5,13 +5,21 @@
  * plugin-contract-and-credential-spec, amendment 2026-11-05).
  *
  * One sample per branch that matters ; every risk of the catalog is reached.
- * Unless a sample names its own, it runs on the calendar `work`.
+ * Unless a sample names its own, it runs on the calendar `work` under the root.
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { CALDAV_PLUGIN_ID, TOOL } from './identity.ts';
+import { ACCOUNT_TYPE, CALDAV_PLUGIN_ID, CALENDAR_TYPE, TOOL } from './identity.ts';
 
 const HOME = 'https://cal.example.com/dav/calendars/ada/';
+
+/** The account's root: the calendar home, as discovery lists it first. */
+export const EXAMPLE_HOME: Resource = {
+  service: CALDAV_PLUGIN_ID,
+  ref: HOME,
+  displayName: 'ada (cal.example.com)',
+  type: ACCOUNT_TYPE,
+};
 
 /** A calendar resource as discovery returns it, zoned by its owner. */
 function exampleCalendar(ref: string): Resource {
@@ -19,9 +27,11 @@ function exampleCalendar(ref: string): Resource {
     service: CALDAV_PLUGIN_ID,
     ref,
     displayName: ref,
+    type: CALENDAR_TYPE,
+    parent: HOME,
     metadata: {
       href: `${HOME}${ref}/`,
-      account_addresses: 'ada@example.com',
+      account_addresses: ['ada@example.com'],
       internal_domains: ['example.com'],
       allowlist_domains: ['partner.org'],
       allowlist_addresses: ['bob@vendor.io'],
@@ -38,25 +48,33 @@ const FOREIGN_RESOURCE: Resource = {
   displayName: 'acme/app',
 };
 
-const RANGE = { start: '2026-10-26', end: '2026-11-02' };
-const EVENT = { summary: 'Sync', start: '2026-10-27T09:00:00Z', end: '2026-10-27T10:00:00Z' };
-const TARGET = { event_id: 'evt-1.ics', etag: '"e1"' };
+const RANGE = { calendar: 'work', start: '2026-10-26', end: '2026-11-02' };
+const EVENT = {
+  calendar: 'work',
+  summary: 'Sync',
+  start: '2026-10-27T09:00:00Z',
+  end: '2026-10-27T10:00:00Z',
+};
+const TARGET = { calendar: 'work', event_id: 'evt-1.ics', etag: '"e1"' };
 
-export const caldavExamples: ToolSamples = samplesOn([EXAMPLE_WORK_CALENDAR], {
-  [TOOL.listCalendars]: [
-    { args: {} },
-    { args: {}, resources: [FOREIGN_RESOURCE], expectDenied: true },
-  ],
+export const caldavExamples: ToolSamples = samplesOn([EXAMPLE_HOME, EXAMPLE_WORK_CALENDAR], {
+  // On the root: an account holding no calendar lists none, and no refusal says so.
+  [TOOL.listCalendars]: [{ args: {} }],
   [TOOL.listEvents]: [
     { args: RANGE },
     { args: { calendar: 'work', start: '2026-10-01', end: '2026-12-01', max_results: 200 } },
-    { args: RANGE, resources: [EXAMPLE_WORK_CALENDAR, EXAMPLE_HOME_CALENDAR], expectDenied: true },
-    { args: { start: '2026-10-01', end: '2027-12-01' }, expectDenied: true },
+    // Two calendars: the call lists the one it names.
+    { args: RANGE, resources: [EXAMPLE_HOME, EXAMPLE_WORK_CALENDAR, EXAMPLE_HOME_CALENDAR] },
+    // No calendar named: never deduced, not even the account's only one.
+    { args: { start: '2026-10-26', end: '2026-11-02' }, expectDenied: true },
+    // A mission holding no calendar: the one named is not known, nothing said of the others.
+    { args: RANGE, resources: [EXAMPLE_HOME, FOREIGN_RESOURCE], expectDenied: true },
+    { args: { calendar: 'work', start: '2026-10-01', end: '2027-12-01' }, expectDenied: true },
   ],
   [TOOL.getEvent]: [
-    { args: { event_id: 'evt-1.ics' } },
-    { args: { event_id: 'abc@google.com.ics' } },
-    { args: { event_id: '..' }, expectDenied: true },
+    { args: { calendar: 'work', event_id: 'evt-1.ics' } },
+    { args: { calendar: 'work', event_id: 'abc@google.com.ics' } },
+    { args: { calendar: 'work', event_id: '..' }, expectDenied: true },
   ],
   [TOOL.createEvent]: [
     { args: EVENT },
@@ -70,11 +88,15 @@ export const caldavExamples: ToolSamples = samplesOn([EXAMPLE_WORK_CALENDAR], {
     {
       args: { ...TARGET, attendees: ['bob@example.com'], removed_attendees: ['carol@partner.org'] },
     },
+    { args: { ...TARGET, attendees: ['bob@example.com'] } },
+    { args: { ...TARGET, summary: 'x', removed_attendees: ['mallory@evil.example'] } },
     { args: { ...TARGET }, expectDenied: true },
   ],
   [TOOL.deleteEvent]: [
     { args: TARGET },
     { args: { ...TARGET, attendees: ['mallory@evil.example'] } },
-    { args: { event_id: 'evt-1.ics' }, expectDenied: true },
+    { args: { ...TARGET, attendees: ['bob@example.com'] } },
+    { args: { ...TARGET, attendees: ['bob@vendor.io'] } },
+    { args: { calendar: 'work', event_id: 'evt-1.ics' }, expectDenied: true },
   ],
 });

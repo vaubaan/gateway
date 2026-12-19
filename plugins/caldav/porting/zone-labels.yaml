@@ -1,0 +1,32 @@
+# Zone conversion of the `caldav` service (decision A): how the one migration of rights of the
+# release turns each calendar's 5.x zoning lists into labels of the attendee, one rule per
+# entry, with the strictest of the former zone rights (format:
+# packages/plugin-sdk/src/zone-labels.ts). Read by that migration, never by a gateway. Who no
+# list names stays Unsorted, with no rights.
+service: caldav
+labels:
+  - label: internal
+    type: attendee
+    source: metadata
+    key: internal_domains
+    field: domain
+    action: caldav.notify-attendee
+    former_ids:
+      - caldav.attendees-internal
+  # One allowlist for the user, written for its domains and its addresses.
+  - label: allowlist
+    type: attendee
+    source: metadata
+    key: allowlist_domains
+    field: domain
+    action: caldav.notify-attendee
+    former_ids:
+      - caldav.attendees-allowlisted
+  - label: allowlist
+    type: attendee
+    source: metadata
+    key: allowlist_addresses
+    field: name
+    action: caldav.notify-attendee
+    former_ids:
+      - caldav.attendees-allowlisted

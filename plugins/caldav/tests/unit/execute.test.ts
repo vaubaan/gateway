@@ -80,7 +80,11 @@ describe('list_events', () => {
       eventIcs({ uid: 'out', start: '20261201T090000Z', end: '20261201T100000Z' }),
     );
     const out = json(
-      await run(TOOL.listEvents, { start: '2026-10-26T00:00:00+01:00', end: '2026-11-02' }),
+      await run(TOOL.listEvents, {
+        calendar: 'work',
+        start: '2026-10-26T00:00:00+01:00',
+        end: '2026-11-02',
+      }),
     );
     const report = server.requests[0]!;
     expect(report.method).toBe('REPORT');
@@ -107,7 +111,12 @@ describe('list_events', () => {
   test('max_results caps the events and says it', async () => {
     for (let i = 1; i <= 3; i += 1) server.put(WORK, `e${i}.ics`, eventIcs({ uid: `u${i}` }));
     const out = json(
-      await run(TOOL.listEvents, { start: '2026-10-26', end: '2026-11-02', max_results: 2 }),
+      await run(TOOL.listEvents, {
+        calendar: 'work',
+        start: '2026-10-26',
+        end: '2026-11-02',
+        max_results: 2,
+      }),
     );
     expect((out.events as unknown[]).length).toBe(2);
     expect(out).toMatchObject({ total: 3, truncated: true });
@@ -116,22 +125,26 @@ describe('list_events', () => {
   test('an unreadable object is listed as such, the others still read', async () => {
     server.put(WORK, 'bad.ics', 'BEGIN:VCALENDAR\r\nDTSTART:20261027T090000Z\r\n');
     server.put(WORK, 'good.ics', eventIcs());
-    const events = json(await run(TOOL.listEvents, { start: '2026-10-26', end: '2026-11-02' }))
-      .events as Record<string, unknown>[];
+    const events = json(
+      await run(TOOL.listEvents, { calendar: 'work', start: '2026-10-26', end: '2026-11-02' }),
+    ).events as Record<string, unknown>[];
     expect(events).toContainEqual({ event_id: 'bad.ics', etag: '"e1"', unreadable: true });
     expect(events.some((e) => e.event_id === 'good.ics')).toBe(true);
   });
 
   test('an event named outside the id grammar is listed with no event_id', async () => {
     server.put(WORK, 'odd name.ics', eventIcs());
-    const events = json(await run(TOOL.listEvents, { start: '2026-10-26', end: '2026-11-02' }))
-      .events as Record<string, unknown>[];
+    const events = json(
+      await run(TOOL.listEvents, { calendar: 'work', start: '2026-10-26', end: '2026-11-02' }),
+    ).events as Record<string, unknown>[];
     expect(events[0]!.event_id).toBeNull();
   });
 
   test('a malformed range is declined before any request', async () => {
     expect(
-      await refusalText(run(TOOL.listEvents, { start: '2026-10-26', end: '2028-01-01' })),
+      await refusalText(
+        run(TOOL.listEvents, { calendar: 'work', start: '2026-10-26', end: '2028-01-01' }),
+      ),
     ).toMatch(/366 days/);
     expect(server.requests).toEqual([]);
   });
@@ -149,14 +162,22 @@ describe('list_events', () => {
       },
     } as typeof ctx;
     await expect(
-      plugin.execute(bad, TOOL.listEvents, { start: '2026-10-26', end: '2026-11-02' }),
+      plugin.execute(bad, TOOL.listEvents, {
+        calendar: 'work',
+        start: '2026-10-26',
+        end: '2026-11-02',
+      }),
     ).rejects.toBeInstanceOf(UpstreamAuthError);
     const failing = {
       ...ctx,
       fetch: (async () => new Response('boom', { status: 500 })) as typeof fetch,
     };
     await expect(
-      plugin.execute(failing, TOOL.listEvents, { start: '2026-10-26', end: '2026-11-02' }),
+      plugin.execute(failing, TOOL.listEvents, {
+        calendar: 'work',
+        start: '2026-10-26',
+        end: '2026-11-02',
+      }),
     ).rejects.toBeInstanceOf(UpstreamHttpError);
   });
 
@@ -166,7 +187,11 @@ describe('list_events', () => {
       fetch: (async () => new Response('<html/>', { status: 207 })) as typeof fetch,
     };
     await expect(
-      plugin.execute(ctx, TOOL.listEvents, { start: '2026-10-26', end: '2026-11-02' }),
+      plugin.execute(ctx, TOOL.listEvents, {
+        calendar: 'work',
+        start: '2026-10-26',
+        end: '2026-11-02',
+      }),
     ).rejects.toThrow(/not a WebDAV multistatus/);
   });
 
@@ -178,7 +203,11 @@ describe('list_events', () => {
       fetch: (async () => new Response(body, { status: 207 })) as typeof fetch,
     };
     await expect(
-      plugin.execute(ctx, TOOL.listEvents, { start: '2026-10-26', end: '2026-11-02' }),
+      plugin.execute(ctx, TOOL.listEvents, {
+        calendar: 'work',
+        start: '2026-10-26',
+        end: '2026-11-02',
+      }),
     ).rejects.toThrow(/document type/);
   });
 
@@ -192,7 +221,11 @@ describe('list_events', () => {
         })) as typeof fetch,
     };
     await expect(
-      plugin.execute(ctx, TOOL.listEvents, { start: '2026-10-26', end: '2026-11-02' }),
+      plugin.execute(ctx, TOOL.listEvents, {
+        calendar: 'work',
+        start: '2026-10-26',
+        end: '2026-11-02',
+      }),
     ).rejects.toThrow(/more than/);
   });
 });
@@ -204,7 +237,7 @@ describe('get_event', () => {
       'evt-1.ics',
       eventIcs({ organizer: 'ada@example.com', attendees: ['bob@example.com'] }),
     );
-    const out = json(await run(TOOL.getEvent, { event_id: 'evt-1.ics' }));
+    const out = json(await run(TOOL.getEvent, { calendar: 'work', event_id: 'evt-1.ics' }));
     expect(server.requests[0]).toMatchObject({
       method: 'GET',
       url: `https://cal.example.com${WORK}evt-1.ics`,
@@ -221,16 +254,20 @@ describe('get_event', () => {
 
   test('an id with @ is encoded in the path', async () => {
     server.put(WORK, 'abc@google.com.ics', eventIcs());
-    json(await run(TOOL.getEvent, { event_id: 'abc@google.com.ics' }));
+    json(await run(TOOL.getEvent, { calendar: 'work', event_id: 'abc@google.com.ics' }));
     expect(server.requests[0]!.url).toBe(`https://cal.example.com${WORK}abc%40google.com.ics`);
   });
 
   test('a missing event is the service 404, thrown', async () => {
-    await expect(run(TOOL.getEvent, { event_id: 'none.ics' })).rejects.toThrow(/HTTP 404/);
+    await expect(run(TOOL.getEvent, { calendar: 'work', event_id: 'none.ics' })).rejects.toThrow(
+      /HTTP 404/,
+    );
   });
 
   test('a malformed id is declined, nothing sent', async () => {
-    expect(await refusalText(run(TOOL.getEvent, { event_id: '..' }))).toMatch(/event_id/);
+    expect(await refusalText(run(TOOL.getEvent, { calendar: 'work', event_id: '..' }))).toMatch(
+      /event_id/,
+    );
     expect(server.requests).toEqual([]);
   });
 });
@@ -239,6 +276,7 @@ describe('create_event', () => {
   test('a conditional PUT of a new file, the iCalendar built by the plugin', async () => {
     const out = json(
       await run(TOOL.createEvent, {
+        calendar: 'work',
         summary: 'Plan, review; ship',
         start: '2026-10-28T10:00:00',
         end: '2026-10-28T11:00:00',
@@ -272,6 +310,7 @@ describe('create_event', () => {
     server.put(WORK, '0f8c2d1e-0000-4000-8000-00000000abcd.ics', eventIcs());
     await expect(
       run(TOOL.createEvent, {
+        calendar: 'work',
         summary: 's',
         start: '2026-10-28T10:00:00Z',
         end: '2026-10-28T11:00:00Z',
@@ -286,6 +325,7 @@ describe('create_event', () => {
     };
     await expect(
       plugin.execute(ctx, TOOL.createEvent, {
+        calendar: 'work',
         summary: 's',
         start: '2026-10-28T10:00:00Z',
         end: '2026-10-28T11:00:00Z',
@@ -294,12 +334,13 @@ describe('create_event', () => {
   });
 
   test('attendees without a known account address are declined', async () => {
-    const anonymous = { ...work, metadata: { ...work.metadata, account_addresses: '' } };
+    const anonymous = { ...work, metadata: { ...work.metadata, account_addresses: [] } };
     expect(
       await refusalText(
         run(
           TOOL.createEvent,
           {
+            calendar: 'work',
             summary: 's',
             start: '2026-10-28T10:00:00Z',
             end: '2026-10-28T11:00:00Z',
@@ -314,11 +355,14 @@ describe('create_event', () => {
 
   test('a field the classifier refuses is declined here too', async () => {
     expect(
-      await refusalText(run(TOOL.createEvent, { summary: 's', start: 'soon', end: 'later' })),
+      await refusalText(
+        run(TOOL.createEvent, { calendar: 'work', summary: 's', start: 'soon', end: 'later' }),
+      ),
     ).toMatch(/start/);
     expect(
       await refusalText(
         run(TOOL.createEvent, {
+          calendar: 'work',
           summary: 's',
           start: '2026-10-28T10:00:00Z',
           end: '2026-10-28T11:00:00Z',
@@ -339,6 +383,7 @@ describe('update_event', () => {
     );
     const out = json(
       await run(TOOL.updateEvent, {
+        calendar: 'work',
         event_id: 'evt-1.ics',
         etag,
         summary: 'Renamed',
@@ -360,29 +405,42 @@ describe('update_event', () => {
     server.put(WORK, 'evt-1.ics', eventIcs());
     expect(
       await refusalText(
-        run(TOOL.updateEvent, { event_id: 'evt-1.ics', etag: '"old"', summary: 'x' }),
+        run(TOOL.updateEvent, {
+          calendar: 'work',
+          event_id: 'evt-1.ics',
+          etag: '"old"',
+          summary: 'x',
+        }),
       ),
     ).toMatch(/changed since it was read/);
     expect(writes()).toEqual([]);
   });
 
-  test('attendees the call does not name are declined : who is notified is what was priced', async () => {
+  test('attendees the call does not name are declined : who is notified is who was priced', async () => {
     const etag = server.put(
       WORK,
       'evt-1.ics',
       eventIcs({ organizer: 'ada@example.com', attendees: ['mallory@evil.example'] }),
     );
     expect(
-      await refusalText(run(TOOL.updateEvent, { event_id: 'evt-1.ics', etag, summary: 'x' })),
-    ).toMatch(/zone 'external', the call states 'none'/);
+      await refusalText(
+        run(TOOL.updateEvent, { calendar: 'work', event_id: 'evt-1.ics', etag, summary: 'x' }),
+      ),
+    ).toMatch(/does not name \(mallory@evil\.example\)/);
     expect(
       await refusalText(
-        run(TOOL.updateEvent, { event_id: 'evt-1.ics', etag, attendees: ['bob@example.com'] }),
+        run(TOOL.updateEvent, {
+          calendar: 'work',
+          event_id: 'evt-1.ics',
+          etag,
+          attendees: ['bob@example.com'],
+        }),
       ),
-    ).toMatch(/zone 'external', the call states 'internal'/);
+    ).toMatch(/does not name \(mallory@evil\.example\)/);
     expect(writes()).toEqual([]);
     json(
       await run(TOOL.updateEvent, {
+        calendar: 'work',
         event_id: 'evt-1.ics',
         etag,
         attendees: ['bob@example.com'],
@@ -401,6 +459,7 @@ describe('update_event', () => {
     expect(
       await refusalText(
         run(TOOL.updateEvent, {
+          calendar: 'work',
           event_id: 'evt-1.ics',
           etag,
           summary: 'x',
@@ -422,7 +481,12 @@ describe('update_event', () => {
       }) as typeof fetch,
     };
     await expect(
-      plugin.execute(racing, TOOL.updateEvent, { event_id: 'evt-1.ics', etag, summary: 'mine' }),
+      plugin.execute(racing, TOOL.updateEvent, {
+        calendar: 'work',
+        event_id: 'evt-1.ics',
+        etag,
+        summary: 'mine',
+      }),
     ).rejects.toThrow(/HTTP 412/);
   });
 });
@@ -430,7 +494,9 @@ describe('update_event', () => {
 describe('delete_event', () => {
   test('read, check, conditional DELETE', async () => {
     const etag = server.put(WORK, 'evt-1.ics', eventIcs());
-    expect(json(await run(TOOL.deleteEvent, { event_id: 'evt-1.ics', etag }))).toEqual({
+    expect(
+      json(await run(TOOL.deleteEvent, { calendar: 'work', event_id: 'evt-1.ics', etag })),
+    ).toEqual({
       calendar: 'work',
       event_id: 'evt-1.ics',
       deleted: true,
@@ -447,12 +513,17 @@ describe('delete_event', () => {
       'evt-1.ics',
       eventIcs({ organizer: 'boss@partner.org', attendees: ['ada@example.com'] }),
     );
-    expect(await refusalText(run(TOOL.deleteEvent, { event_id: 'evt-1.ics', etag }))).toMatch(
-      /zone 'allowlist'/,
-    );
+    expect(
+      await refusalText(run(TOOL.deleteEvent, { calendar: 'work', event_id: 'evt-1.ics', etag })),
+    ).toMatch(/does not name \(boss@partner\.org\)/);
     expect(writes()).toEqual([]);
     json(
-      await run(TOOL.deleteEvent, { event_id: 'evt-1.ics', etag, attendees: ['boss@partner.org'] }),
+      await run(TOOL.deleteEvent, {
+        calendar: 'work',
+        event_id: 'evt-1.ics',
+        etag,
+        attendees: ['boss@partner.org'],
+      }),
     );
     expect(writes()).toHaveLength(1);
   });
@@ -465,9 +536,14 @@ describe('delete_event', () => {
     const etag = server.put(WORK, 'evt-1.ics', ics);
     expect(
       await refusalText(
-        run(TOOL.deleteEvent, { event_id: 'evt-1.ics', etag, attendees: ['bob@example.com'] }),
+        run(TOOL.deleteEvent, {
+          calendar: 'work',
+          event_id: 'evt-1.ics',
+          etag,
+          attendees: ['bob@example.com'],
+        }),
       ),
-    ).toMatch(/zone 'external'/);
+    ).toMatch(/not one mailto:/);
   });
 });
 
@@ -475,10 +551,10 @@ describe('unknown tool and calendar selection', () => {
   test('declined, nothing sent', async () => {
     expect(await refusalText(run('caldav__nope', {}))).toMatch(/unknown tool/);
     expect(await refusalText(run(TOOL.getEvent, { event_id: 'a.ics' }, [work, home]))).toMatch(
-      /name one/,
+      /calendar: argument missing/,
     );
     expect(await refusalText(run(TOOL.getEvent, { event_id: 'a.ics', calendar: 'other' }))).toMatch(
-      /not a calendar of this mission/,
+      /'other' is not a known calendar/,
     );
     expect(server.requests).toEqual([]);
   });

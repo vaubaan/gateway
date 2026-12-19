@@ -1,0 +1,96 @@
+# Actions of the `caldav` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+# Default limits: the busy day of the use cases in `demo.ts` with the margin of its row
+# (docs/handbook/services/caldav.md, "Demo data, use cases and default limits").
+# Settled by hand (decision A): each person a write concerns is an attendee under the calendar,
+# sorted by the user's rules on the address and its domain; the three attendee zones are gone
+# (porting/action-ids.yaml, porting/zone-labels.yaml).
+service: caldav
+
+actions:
+  - id: caldav.read-calendars
+    type: calendar
+    label: List the calendars (names, descriptions)
+    reason: >-
+      The calendars of the mission, with their names and descriptions as the server holds
+      them. Metadata only, no event.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 12, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: caldav.read-events
+    type: calendar
+    label: Read events (times, titles, places, descriptions, attendees)
+    reason: >-
+      Events over a time range of at most 31 days, or one event by its id : what the
+      account does and with whom, places and descriptions included. Invitations land in a
+      calendar without being asked for, so a description may be written by a stranger :
+      read it as untrusted text (prompt injection, OWASP LLM01).
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 50, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: caldav.read-wide-range
+    type: calendar
+    label: Read events over a wide time range (more than 31 days)
+    reason: >-
+      One call returns up to 200 events over up to 366 days : a long stretch of agenda —
+      habits, recurring meetings, who is met how often — at once. Needed beside
+      `caldav.read-events` for any range longer than 31 days.
+    facts: { reversibility: reversible, blast: bulk, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: caldav.event-create
+    type: calendar
+    label: Create events
+    reason: >-
+      Adds an event to the calendar. Reversible : the event can be deleted. Alone it
+      concerns the account only ; inviting people also needs the `attendees-*` permission
+      of their zone.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: caldav.event-change
+    type: calendar
+    label: Change events (time, title, place, description, attendees)
+    reason: >-
+      Rewrites an existing event, read first and written back only if it did not change in
+      between (`If-Match`). The previous version is not kept. Changing an event others
+      attend sends them an update : the `attendees-*` permission of their zone is needed
+      too. Invitations organized by somebody else are never changed.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 4, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: caldav.event-delete
+    type: calendar
+    label: Delete events
+    reason: >-
+      Removes an event, recurring series included : CalDAV keeps no bin and no history.
+      Deleting a meeting others attend sends them a cancellation, and deleting an
+      invitation sends its organizer a decline : the `attendees-*` permission of their
+      zone is needed too.
+    facts:
+      { reversibility: irreversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 1, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: caldav.notify-attendee
+    type: attendee
+    label: Invite, update or cancel an attendee
+    reason: >-
+      The write concerns this person: the server may mail them an invitation, an update or a
+      cancellation carrying the title, time, place and description of the event. To a
+      colleague it stays in the company; to a stranger it is an exfiltration path, and a
+      message in the company's name.
+    facts: { reversibility: irreversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }

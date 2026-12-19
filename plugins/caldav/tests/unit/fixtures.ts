@@ -14,7 +14,7 @@ export function calendarResource(ref: string, href = `${HOME}${ref}/`): Resource
     displayName: ref,
     metadata: {
       href,
-      account_addresses: USER,
+      account_addresses: [USER],
       internal_domains: ['example.com'],
       allowlist_domains: ['partner.org'],
       allowlist_addresses: ['bob@vendor.io'],

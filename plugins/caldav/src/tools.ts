@@ -19,8 +19,7 @@ import { TOOL } from './identity.ts';
 const calendarArg = {
   calendar: {
     type: 'string',
-    description:
-      'The calendar id list_calendars returns. May be omitted when the mission has a single calendar.',
+    description: 'The calendar id list_calendars returns. Required.',
   },
 };
 const eventIdArg = {
@@ -89,7 +88,7 @@ export const caldavTools: readonly McpToolDeclaration[] = [
           description: 'Events to return: 50 by default, 200 at most.',
         },
       },
-      required: ['start', 'end'],
+      required: ['calendar', 'start', 'end'],
     },
   },
   {
@@ -99,7 +98,7 @@ export const caldavTools: readonly McpToolDeclaration[] = [
     inputSchema: {
       type: 'object',
       properties: { ...calendarArg, ...eventIdArg },
-      required: ['event_id'],
+      required: ['calendar', 'event_id'],
     },
   },
   {
@@ -113,7 +112,7 @@ export const caldavTools: readonly McpToolDeclaration[] = [
         ...eventFields,
         attendees: addresses('People to invite.'),
       },
-      required: ['summary', 'start', 'end'],
+      required: ['calendar', 'summary', 'start', 'end'],
     },
   },
   {
@@ -130,7 +129,7 @@ export const caldavTools: readonly McpToolDeclaration[] = [
         attendees: addresses('The attendees after the change; omit to change nobody.'),
         removed_attendees: addresses('Attendees taken off the event; they receive a cancellation.'),
       },
-      required: ['event_id', 'etag'],
+      required: ['calendar', 'event_id', 'etag'],
     },
   },
   {
@@ -145,7 +144,7 @@ export const caldavTools: readonly McpToolDeclaration[] = [
         ...etagArg,
         attendees: addresses('The organizer and attendees of the event, other than this account.'),
       },
-      required: ['event_id', 'etag'],
+      required: ['calendar', 'event_id', 'etag'],
     },
   },
 ];

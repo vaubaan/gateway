@@ -6,7 +6,7 @@ import { describe, expect, test } from 'vitest';
 
 import { serializeSlice, type ClassifyOutcome } from '@vaubaan/plugin-sdk';
 
-import { classifyCaldav, readZoning, zoneOf } from '../../src/classify.ts';
+import { CALENDAR_MISSING, classifyCaldav, readZoning, zoneOf } from '../../src/classify.ts';
 import { parseAttendee } from '../../src/address.ts';
 import { TOOL } from '../../src/identity.ts';
 import { githubRepo, home, work } from './fixtures.ts';
@@ -20,8 +20,13 @@ const denied = (outcome: ClassifyOutcome): string => {
   return outcome.denied;
 };
 
-const RANGE = { start: '2026-10-26', end: '2026-11-02' };
-const EVENT = { summary: 'Sync', start: '2026-10-27T09:00:00Z', end: '2026-10-27T10:00:00Z' };
+const RANGE = { calendar: 'work', start: '2026-10-26', end: '2026-11-02' };
+const EVENT = {
+  calendar: 'work',
+  summary: 'Sync',
+  start: '2026-10-27T09:00:00Z',
+  end: '2026-10-27T10:00:00Z',
+};
 const ETAG = '"e12"';
 
 describe('tools and arguments', () => {
@@ -32,7 +37,11 @@ describe('tools and arguments', () => {
   test('an argument the tool does not declare is denied', () => {
     expect(
       denied(
-        classifyCaldav(TOOL.getEvent, { event_id: 'a.ics', raw_ics: 'BEGIN:VCALENDAR' }, [work]),
+        classifyCaldav(
+          TOOL.getEvent,
+          { calendar: 'work', event_id: 'a.ics', raw_ics: 'BEGIN:VCALENDAR' },
+          [work],
+        ),
       ),
     ).toMatch(/raw_ics: not an argument/);
   });
@@ -44,17 +53,12 @@ describe('calendar selection', () => {
       'caldav.calendar[work].R',
       'caldav.calendar[home].R',
     ]);
-    expect(denied(classifyCaldav(TOOL.listCalendars, {}, [githubRepo]))).toMatch(/no calendar/);
   });
 
-  test('the single calendar of the mission when calendar is omitted', () => {
-    expect(slices(classifyCaldav(TOOL.listEvents, RANGE, [work]))).toEqual([
-      'caldav.calendar[work].event[*].R',
-    ]);
-  });
-
-  test('several calendars and none named : denied, never one picked', () => {
-    expect(denied(classifyCaldav(TOOL.listEvents, RANGE, [work, home]))).toMatch(/2 calendars/);
+  test('no calendar named: denied, never deduced, not even the only one', () => {
+    const { calendar: _omitted, ...unnamed } = RANGE;
+    expect(denied(classifyCaldav(TOOL.listEvents, unnamed, [work]))).toBe(CALENDAR_MISSING);
+    expect(denied(classifyCaldav(TOOL.listEvents, unnamed, [work, home]))).toBe(CALENDAR_MISSING);
   });
 
   test('a named calendar must be one of the mission', () => {
@@ -63,7 +67,7 @@ describe('calendar selection', () => {
     ).toEqual(['caldav.calendar[home].event[*].R']);
     expect(
       denied(classifyCaldav(TOOL.listEvents, { ...RANGE, calendar: 'secret' }, [work])),
-    ).toMatch(/not a calendar of this mission/);
+    ).toMatch(/'secret' is not a known calendar/);
   });
 
   test.each(['..', '.', 'a/b', '%2e%2e', 'work\n', '', 42])(
@@ -75,17 +79,23 @@ describe('calendar selection', () => {
     },
   );
 
-  test('no calendar resource : denied', () => {
-    expect(denied(classifyCaldav(TOOL.getEvent, { event_id: 'a.ics' }, [githubRepo]))).toMatch(
-      /no calendar/,
-    );
+  test('no calendar resource : denied, as an unknown one', () => {
+    expect(
+      denied(classifyCaldav(TOOL.getEvent, { calendar: 'work', event_id: 'a.ics' }, [githubRepo])),
+    ).toMatch(/'work' is not a known calendar/);
   });
 });
 
 describe('list_events — time ranges', () => {
   test('up to 31 days is a plain read', () => {
     expect(
-      slices(classifyCaldav(TOOL.listEvents, { start: '2026-10-01', end: '2026-11-01' }, [work])),
+      slices(
+        classifyCaldav(
+          TOOL.listEvents,
+          { calendar: 'work', start: '2026-10-01', end: '2026-11-01' },
+          [work],
+        ),
+      ),
     ).toEqual(['caldav.calendar[work].event[*].R']);
   });
 
@@ -94,7 +104,7 @@ describe('list_events — time ranges', () => {
       slices(
         classifyCaldav(
           TOOL.listEvents,
-          { start: '2026-10-01T00:00:00Z', end: '2026-11-01T00:00:01Z' },
+          { calendar: 'work', start: '2026-10-01T00:00:00Z', end: '2026-11-01T00:00:01Z' },
           [work],
         ),
       ),
@@ -106,7 +116,7 @@ describe('list_events — time ranges', () => {
       slices(
         classifyCaldav(
           TOOL.listEvents,
-          { start: '2026-10-01T02:00:00+02:00', end: '2026-11-01T00:00:00Z' },
+          { calendar: 'work', start: '2026-10-01T02:00:00+02:00', end: '2026-11-01T00:00:00Z' },
           [work],
         ),
       ),
@@ -125,20 +135,24 @@ describe('list_events — time ranges', () => {
     [{ ...RANGE, max_results: 201 }, /max_results/],
     [{ ...RANGE, max_results: 2.5 }, /max_results/],
   ])('denies %j', (args, reason) => {
-    expect(denied(classifyCaldav(TOOL.listEvents, args, [work]))).toMatch(reason);
+    expect(denied(classifyCaldav(TOOL.listEvents, { calendar: 'work', ...args }, [work]))).toMatch(
+      reason,
+    );
   });
 });
 
 describe('get_event — identifiers', () => {
   test('the event id is the identifier of the slice', () => {
-    expect(slices(classifyCaldav(TOOL.getEvent, { event_id: '3f2a-9c.ics' }, [work]))).toEqual([
-      'caldav.calendar[work].event[3f2a-9c.ics].R',
-    ]);
+    expect(
+      slices(classifyCaldav(TOOL.getEvent, { calendar: 'work', event_id: '3f2a-9c.ics' }, [work])),
+    ).toEqual(['caldav.calendar[work].event[3f2a-9c.ics].R']);
   });
 
   test('an id the slice grammar cannot carry is written as any identifier', () => {
     expect(
-      slices(classifyCaldav(TOOL.getEvent, { event_id: 'abc@google.com.ics' }, [work])),
+      slices(
+        classifyCaldav(TOOL.getEvent, { calendar: 'work', event_id: 'abc@google.com.ics' }, [work]),
+      ),
     ).toEqual(['caldav.calendar[work].event[*].R']);
   });
 
@@ -155,7 +169,9 @@ describe('get_event — identifiers', () => {
     '',
     'a'.repeat(256),
   ])('a malformed event id %j is denied', (event_id) => {
-    expect('denied' in classifyCaldav(TOOL.getEvent, { event_id }, [work])).toBe(true);
+    expect('denied' in classifyCaldav(TOOL.getEvent, { calendar: 'work', event_id }, [work])).toBe(
+      true,
+    );
   });
 });
 
@@ -222,7 +238,14 @@ describe('create_event — fields and attendee zones', () => {
     [{ ...EVENT, all_day: true }, /all-day event takes a date/],
     [{ ...EVENT, all_day: 'yes' }, /all_day/],
     [
-      { summary: 's', start: '2026-12-24', end: '2026-12-25', all_day: true, timezone: 'UTC' },
+      {
+        calendar: 'work',
+        summary: 's',
+        start: '2026-12-24',
+        end: '2026-12-25',
+        all_day: true,
+        timezone: 'UTC',
+      },
       /an all-day event has none/,
     ],
   ])('denies %j', (args, reason) => {
@@ -235,6 +258,7 @@ describe('create_event — fields and attendee zones', () => {
         classifyCaldav(
           TOOL.createEvent,
           {
+            calendar: 'work',
             summary: 's',
             start: '2026-10-27T10:00',
             end: '2026-10-27T11:00',
@@ -247,7 +271,7 @@ describe('create_event — fields and attendee zones', () => {
       'slices' in
         classifyCaldav(
           TOOL.createEvent,
-          { summary: 's', start: '2026-12-24', end: '2026-12-25', all_day: true },
+          { calendar: 'work', summary: 's', start: '2026-12-24', end: '2026-12-25', all_day: true },
           [work],
         ),
     ).toBe(true);
@@ -258,14 +282,17 @@ describe('update_event and delete_event — what the call states', () => {
   const target = { event_id: 'evt-1.ics', etag: ETAG };
 
   test('a change is the event write ; its stated attendees and removed attendees are priced together', () => {
-    expect(slices(classifyCaldav(TOOL.updateEvent, { ...target, summary: 'x' }, [work]))).toEqual([
-      'caldav.calendar[work].event[evt-1.ics].W',
-    ]);
+    expect(
+      slices(
+        classifyCaldav(TOOL.updateEvent, { calendar: 'work', ...target, summary: 'x' }, [work]),
+      ),
+    ).toEqual(['caldav.calendar[work].event[evt-1.ics].W']);
     expect(
       slices(
         classifyCaldav(
           TOOL.updateEvent,
           {
+            calendar: 'work',
             ...target,
             attendees: ['bob@example.com'],
             removed_attendees: ['mallory@evil.example'],
@@ -280,12 +307,16 @@ describe('update_event and delete_event — what the call states', () => {
   });
 
   test('a deletion is the delete leaf, priced by the people it states', () => {
-    expect(slices(classifyCaldav(TOOL.deleteEvent, target, [work]))).toEqual([
-      'caldav.calendar[work].event[evt-1.ics].delete.W',
-    ]);
+    expect(
+      slices(classifyCaldav(TOOL.deleteEvent, { calendar: 'work', ...target }, [work])),
+    ).toEqual(['caldav.calendar[work].event[evt-1.ics].delete.W']);
     expect(
       slices(
-        classifyCaldav(TOOL.deleteEvent, { ...target, attendees: ['carol@partner.org'] }, [work]),
+        classifyCaldav(
+          TOOL.deleteEvent,
+          { calendar: 'work', ...target, attendees: ['carol@partner.org'] },
+          [work],
+        ),
       ),
     ).toEqual([
       'caldav.calendar[work].event[evt-1.ics].delete.W',
@@ -294,21 +325,33 @@ describe('update_event and delete_event — what the call states', () => {
   });
 
   test.each([
-    [TOOL.updateEvent, { event_id: 'evt-1.ics', summary: 'x' }, /etag: missing/],
-    [TOOL.updateEvent, { ...target, etag: 'a b' }, /etag: malformed/],
-    [TOOL.updateEvent, { ...target, etag: '"x"\r\nX-Evil: 1' }, /etag: malformed/],
-    [TOOL.updateEvent, target, /nothing to change/],
-    [TOOL.updateEvent, { ...target, start: '2026-10-27T09:00:00Z' }, /give both/],
-    [TOOL.updateEvent, { ...target, timezone: 'Europe/Paris' }, /with start and end only/],
-    [TOOL.updateEvent, { ...target, summary: '' }, /must not be empty/],
+    [TOOL.updateEvent, { calendar: 'work', event_id: 'evt-1.ics', summary: 'x' }, /etag: missing/],
+    [TOOL.updateEvent, { calendar: 'work', ...target, etag: 'a b' }, /etag: malformed/],
     [
       TOOL.updateEvent,
-      { ...target, summary: 'x', removed_attendees: ['not an address'] },
+      { calendar: 'work', ...target, etag: '"x"\r\nX-Evil: 1' },
+      /etag: malformed/,
+    ],
+    [TOOL.updateEvent, { calendar: 'work', ...target }, /nothing to change/],
+    [TOOL.updateEvent, { calendar: 'work', ...target, start: '2026-10-27T09:00:00Z' }, /give both/],
+    [
+      TOOL.updateEvent,
+      { calendar: 'work', ...target, timezone: 'Europe/Paris' },
+      /with start and end only/,
+    ],
+    [TOOL.updateEvent, { calendar: 'work', ...target, summary: '' }, /must not be empty/],
+    [
+      TOOL.updateEvent,
+      { calendar: 'work', ...target, summary: 'x', removed_attendees: ['not an address'] },
       /removed_attendees/,
     ],
-    [TOOL.deleteEvent, { etag: ETAG }, /event_id: missing/],
-    [TOOL.deleteEvent, { ...target, attendees: [42] }, /not exactly one e-mail address/],
-    [TOOL.deleteEvent, { ...target, summary: 'x' }, /summary: not an argument/],
+    [TOOL.deleteEvent, { calendar: 'work', etag: ETAG }, /event_id: missing/],
+    [
+      TOOL.deleteEvent,
+      { calendar: 'work', ...target, attendees: [42] },
+      /not exactly one e-mail address/,
+    ],
+    [TOOL.deleteEvent, { calendar: 'work', ...target, summary: 'x' }, /summary: not an argument/],
   ])('%s denies %j', (tool, args, reason) => {
     expect(denied(classifyCaldav(tool, args, [work]))).toMatch(reason);
   });
@@ -316,7 +359,11 @@ describe('update_event and delete_event — what the call states', () => {
   test('an empty location or description removes it', () => {
     expect(
       'slices' in
-        classifyCaldav(TOOL.updateEvent, { ...target, location: '', description: '' }, [work]),
+        classifyCaldav(
+          TOOL.updateEvent,
+          { calendar: 'work', ...target, location: '', description: '' },
+          [work],
+        ),
     ).toBe(true);
   });
 });

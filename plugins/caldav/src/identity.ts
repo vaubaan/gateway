@@ -16,7 +16,7 @@ import { toolPrefixFor } from '@vaubaan/plugin-sdk';
 export const CALDAV_PLUGIN_ID = 'caldav';
 
 /** The version, equal to `package.json` (telemetry reports it). */
-export const CALDAV_PLUGIN_VERSION = '1.0.0';
+export const CALDAV_PLUGIN_VERSION = '2.0.0';
 
 export const CALDAV_TOOL_PREFIX = toolPrefixFor(CALDAV_PLUGIN_ID);
 
@@ -29,6 +29,13 @@ export const TOOL = {
   updateEvent: `${CALDAV_TOOL_PREFIX}update_event`,
   deleteEvent: `${CALDAV_TOOL_PREFIX}delete_event`,
 } as const;
+
+/** The root resource type (SDK 6): the CalDAV account, its calendar home; no call acts on it. */
+export const ACCOUNT_TYPE = 'account';
+/** The resource type of a calendar of the account. */
+export const CALENDAR_TYPE = 'calendar';
+/** Who a write concerns, under a calendar (SDK 6, decision A). */
+export const ATTENDEE_TYPE = 'attendee';
 
 /** The six tools the classifier knows. Any other name is `denied`. */
 export const CALDAV_TOOLS: readonly string[] = Object.values(TOOL);

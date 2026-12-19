@@ -85,6 +85,7 @@ test('verify, discover, create, list, read, change and delete over HTTP', async 
 
   const created = out(
     await plugin.execute(exec, TOOL.createEvent, {
+      calendar: 'work',
       summary: 'Design review, part 2',
       start: '2026-10-28T10:00:00',
       end: '2026-10-28T11:00:00',
@@ -100,7 +101,11 @@ test('verify, discover, create, list, read, change and delete over HTTP', async 
   expect(put.body).toMatch(/\r\n /); // folded on the wire
 
   const listed = out(
-    await plugin.execute(exec, TOOL.listEvents, { start: '2026-10-27', end: '2026-11-03' }),
+    await plugin.execute(exec, TOOL.listEvents, {
+      calendar: 'work',
+      start: '2026-10-27',
+      end: '2026-11-03',
+    }),
   );
   const report = fake.requests[fake.requests.length - 1]!;
   expect([report.method, report.headers.depth]).toEqual(['REPORT', '1']);
@@ -113,11 +118,14 @@ test('verify, discover, create, list, read, change and delete over HTTP', async 
     attendees: [{ address: 'bob@example.com', name: 'Bob', status: 'NEEDS-ACTION' }],
   });
 
-  const read = out(await plugin.execute(exec, TOOL.getEvent, { event_id: created.event_id }));
+  const read = out(
+    await plugin.execute(exec, TOOL.getEvent, { calendar: 'work', event_id: created.event_id }),
+  );
   expect(read.description).toContain('Agenda\nlong line');
 
   const changed = out(
     await plugin.execute(exec, TOOL.updateEvent, {
+      calendar: 'work',
       event_id: created.event_id,
       etag: read.etag,
       location: 'Room 4',
@@ -128,6 +136,7 @@ test('verify, discover, create, list, read, change and delete over HTTP', async 
 
   // The old etag no longer opens the event.
   const stale = await plugin.execute(exec, TOOL.deleteEvent, {
+    calendar: 'work',
     event_id: created.event_id,
     etag: read.etag,
     attendees: ['bob@example.com'],
@@ -136,6 +145,7 @@ test('verify, discover, create, list, read, change and delete over HTTP', async 
 
   out(
     await plugin.execute(exec, TOOL.deleteEvent, {
+      calendar: 'work',
       event_id: created.event_id,
       etag: changed.etag,
       attendees: ['bob@example.com'],
