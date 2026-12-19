@@ -219,6 +219,25 @@ describe('classifyMetaAds', () => {
     );
   });
 
+  test('budget sharing is true or false, nothing else', () => {
+    for (const bad of ['false', 0, 1, null]) {
+      expect(
+        denied(TOOL.createCampaign, {
+          name: 'n',
+          objective: 'OUTCOME_TRAFFIC',
+          is_adset_budget_sharing_enabled: bad,
+        }),
+      ).toMatch(/is_adset_budget_sharing_enabled: expected true or false/);
+    }
+    expect(
+      touched(TOOL.createCampaign, {
+        name: 'n',
+        objective: 'OUTCOME_TRAFFIC',
+        is_adset_budget_sharing_enabled: true,
+      }),
+    ).toEqual(['meta-ads.create-paused']);
+  });
+
   test('the ad account : named with or without act_, or the single one ; never one outside the mission', () => {
     expect(slices(TOOL.listCampaigns, { ad_account: `act_${A}` })).toEqual([
       `meta-ads.account[${A}].campaign[*].R`,
@@ -263,6 +282,35 @@ describe('executeMetaAds with mockFetch', () => {
         (c) => c.headers.authorization === `Bearer ${TOKEN}` && !c.url.includes(TOKEN),
       ),
     ).toBe(true);
+  });
+
+  test('a created campaign is paused and always says whether its ad sets share their budget', async () => {
+    const sent = async (args: Record<string, unknown>) => {
+      const fetch = mockFetch([
+        { method: 'POST', url: `${GRAPH_API_BASE}/act_${A}/campaigns`, body: { id: '42' } },
+      ]);
+      const result = await metaAdsPlugin.execute(ctx(fetch), TOOL.createCampaign, {
+        name: 'Winter sale',
+        objective: 'OUTCOME_SALES',
+        ...args,
+      });
+      expect(result.isError).toBeUndefined();
+      expect(fetch.calls).toHaveLength(1);
+      return Object.fromEntries(new URLSearchParams(String(fetch.calls[0]!.body)));
+    };
+    const omitted = {
+      name: 'Winter sale',
+      objective: 'OUTCOME_SALES',
+      status: 'PAUSED',
+      special_ad_categories: '[]',
+      is_adset_budget_sharing_enabled: '0',
+    };
+    expect(await sent({})).toEqual(omitted);
+    expect(await sent({ is_adset_budget_sharing_enabled: false })).toEqual(omitted);
+    expect(await sent({ is_adset_budget_sharing_enabled: true })).toEqual({
+      ...omitted,
+      is_adset_budget_sharing_enabled: '1',
+    });
   });
 
   test('an object of another ad account is not acted on', async () => {

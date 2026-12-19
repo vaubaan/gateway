@@ -240,6 +240,20 @@ creates: event
 anchors: plugins/meta-ads/src/tools.ts, plugins/meta-ads/src/classify.ts, plugins/meta-ads/src/risk-catalog.yaml, plugins/meta-ads/tests/unit/plugin.test.ts
 spec: ../spec/meta-ads.md#5-risk-catalog
 
+### Create a campaign whose ad sets carry the budget
+
+status: implemented
+requires: mission, resource
+creates: event
+anchors: plugins/meta-ads/src/call.ts, plugins/meta-ads/src/tools.ts, plugins/meta-ads/tests/unit/plugin.test.ts
+spec: ../spec/meta-ads.md#6-classification
+acceptance:
+
+- `create_campaign` creates a campaign at Meta again: every creation says whether its ad sets share their budget, as Meta has required since Graph API v24
+- The agent may set `is_adset_budget_sharing_enabled`; left out, budget sharing is off
+- The field is sent when it is false too
+- Any other value than true or false is refused at classification
+
 ## Sort a service's resources where their stakes differ
 
 Spec: [risk model, the plugin contract](../spec/gateway-risk-model.md). Settled by the operator

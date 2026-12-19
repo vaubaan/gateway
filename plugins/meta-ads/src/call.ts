@@ -391,6 +391,12 @@ function readTool(
       ) {
         refuse(`special_ad_categories: expected a list of ${SPECIAL_CATEGORIES.join(', ')}`);
       }
+      const sharing =
+        args.is_adset_budget_sharing_enabled === undefined
+          ? false
+          : args.is_adset_budget_sharing_enabled;
+      if (typeof sharing !== 'boolean')
+        refuse('is_adset_budget_sharing_enabled: expected true or false');
       return {
         account: a,
         slices: [slice('W', a, [name('campaign')])],
@@ -403,6 +409,9 @@ function readTool(
             objective,
             status: 'PAUSED',
             special_ad_categories: JSON.stringify(categories),
+            // Required by Meta since v24 when the campaign has no budget of its own, which
+            // a created campaign never has: sent false included (handbook, traps).
+            is_adset_budget_sharing_enabled: sharing ? '1' : '0',
           },
         },
       };
