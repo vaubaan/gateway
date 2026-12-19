@@ -3,7 +3,7 @@ title: Install a plugin on my gateway
 status: proposed
 actors: [team-lead, developer, consultant]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-19
 ---
 
 # Install a plugin on my gateway
@@ -121,6 +121,19 @@ relieves: an-update-that-breaks-on-a-monday
 requires: plugin, account
 anchors: apps/gateway/src/server/compose/outgrown-plugins.ts, apps/gateway/src/server/compose/root.ts, apps/gateway/src/server/plugins/loader.ts, apps/gateway/src/server/plugins/installed.ts, apps/gateway/src/server/plugins/install-service.ts, apps/gateway/src/server/execution/resource-stage.ts, apps/gateway/src/app/admin/(guarded)/plugins/outgrown-notices.tsx, apps/gateway/src/app/(app)/accounts/[id]/not-served.tsx, apps/gateway/src/app/(app)/_now/now-view.tsx, apps/gateway/tests/integration/plugins/outgrown-at-start.test.ts, apps/gateway/tests/integration/plugins/outgrown-before-labels.test.ts, apps/gateway/tests/integration/plugins/restore-at-start.test.ts, apps/gateway/src/server/compose/outgrown-plugins.test.ts, apps/gateway/tests/unit/app/admin-plugins.test.tsx
 spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
+
+### Keep my gateway starting when it refuses a plugin version
+
+status: proposed
+relieves: an-update-that-breaks-on-a-monday
+requires: plugin, account
+spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
+acceptance:
+
+- An installed version the gateway refuses at a start for its definition, even though its SDK range fits, is handled like an outgrown one. Example: brevo 1.0.0 under SDK 5.1, a preset rule without the type its label holds. The start replaces it with the catalog version this release knows when that version loads; otherwise the plugin's service is set aside. The start goes on and every other service serves.
+- A version the start installs for the accounts it holds, and then refuses, sets its service aside too: it never stops the start.
+- A pin refused for its definition is left out like a pin refused for its range; its accounts read the version and why. A pin whose package name gives no id still stops the start.
+- A service set aside says why on the account page, on Now and in Administration › Plugins, with the plugin, its version and the SDK's first complaint. Each call of that service is refused with that sentence, and the start logs it at level error.
 
 ### Roll back a plugin to a kept version
 
