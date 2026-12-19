@@ -100,13 +100,17 @@ export {
 } from './parts-gateway.ts';
 export {
   ACCOUNT_ARGUMENT,
+  CONFIRM_CREATE_ARGUMENT,
+  splitAccountArgument,
+  splitConfirmCreate,
+} from './call-arguments.ts';
+export {
   callAuditBase,
   CallPipeline,
   checkDoor,
   checkMissionActive,
   DoorAuthenticator,
   parseBearer,
-  splitAccountArgument,
 } from './pipeline.ts';
 export {
   isUpstreamFailureError,

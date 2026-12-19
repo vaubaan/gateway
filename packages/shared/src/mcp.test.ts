@@ -44,6 +44,7 @@ describe('refusal codes', () => {
       'approval-required',
       'account-ambiguous',
       'rate-limited',
+      'creation-outside-mission',
       'account-unavailable',
       'mission-revoked',
       'wrong-credential-kind',

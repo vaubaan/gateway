@@ -83,6 +83,8 @@ const NOT_REPORTED = [
   'account-ambiguous',
   'tool-unavailable',
   'call-declined',
+  /** A warning before a creation, never a decision on the mission (risk model §4.7). */
+  'creation-outside-mission',
 ] as const;
 type NotReported = (typeof NOT_REPORTED)[number];
 

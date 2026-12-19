@@ -72,6 +72,7 @@ import {
   refusalToRpcError,
   rpcError,
   splitAccountArgument,
+  splitConfirmCreate,
   type CallPipeline,
   type CallRequest,
   type ClientOrigin,
@@ -405,13 +406,16 @@ export class ExecutionDoor {
         service !== null && this.deps.callGate
           ? await this.deps.callGate.enter(service)
           : () => undefined;
-      // The account the agent named, if any, never reaches the plugin (spec §4.1 "Call").
-      const { args: callArgs, account } = splitAccountArgument(args ?? {});
+      // The account the agent named and its confirmation of a creation outside the mission
+      // never reach the plugin (spec §4.1 "Call"); the fingerprint is taken without them.
+      const { args: withoutAccount, account } = splitAccountArgument(args ?? {});
+      const { args: callArgs, confirmCreate } = splitConfirmCreate(withoutAccount);
       try {
         const outcome = await this.deps.pipeline.execute(ctx, {
           tool: name,
           args: callArgs,
           ...(account !== undefined ? { account } : {}),
+          ...(confirmCreate ? { confirm_create: true as const } : {}),
           agent_label: this.agentLabel(scope, meta),
           client: scope.client,
           ...(onPart ? { onPart } : {}),

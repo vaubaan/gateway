@@ -157,6 +157,7 @@ export async function loadMissionContext(
       // Any resource it reaches, selected or not, stale or not: the credential still reaches it.
       hosts_instance: discovered.some((r) => isSelfResource(selfResources, account.service, r.ref)),
       holds_labels: true,
+      place_part: held.placePart,
       sorted_by_labels: true,
       ...singleOf(singleResourceOf(pathsOf(account.service), discovered, isSelf)),
       // A revoked account's part of the mission is lost: its status is final.

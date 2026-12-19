@@ -32,6 +32,8 @@ const LINE_OF: { readonly [C in Refusal['code']]: (r: Extract<Refusal, { code: C
   'account-ambiguous': () => 'the repository is held by several accounts of this mission',
   'rate-limited': (r) =>
     `the plugin's ceiling for ${r.risk_id} is reached; retry in ${r.retry_after_seconds} s`,
+  'creation-outside-mission': (r) =>
+    `${r.created.type_word} ${r.created.name} would land ${r.label === null ? 'in Unsorted' : `in the label ${r.label}`}, outside this mission`,
   'account-unavailable': (r) =>
     r.status === 'without-user'
       ? `the account ${r.account.name} has no user left; an administrator gives it one`

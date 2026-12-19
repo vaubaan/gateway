@@ -110,6 +110,12 @@ export type MissionAccount = Pick<Account, 'id' | 'service' | 'display_name' | '
   /** The mission holds labels on the account, matched at each call: said in the
    *  `label-not-in-mission` hint. Absent: false. */
   readonly holds_labels?: boolean;
+  /**
+   * SDK 6: the label of the account the rules put a resource not listed yet in, read on its
+   * type and the call's fields (a creating call's new name), by name; `null`: Unsorted.
+   * Absent: not said.
+   */
+  readonly place_part?: (part: Part) => string | null;
   /** The account's resources are sorted into labels by its rules, and the mission's
    *  holdings are the labels it picks: a slice naming no resource goes to the label
    *  root alone, refused when the mission does not pick it. Absent: false. */

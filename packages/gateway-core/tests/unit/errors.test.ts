@@ -96,6 +96,11 @@ const SAMPLES: Record<RefusalCode, () => Refusal> = {
         },
       ],
     }),
+  'creation-outside-mission': () =>
+    refuse.creationOutsideMission({
+      created: { type: 'branch', type_word: 'branch', parent: 'acme/app', name: 'foo' },
+      label: null,
+    }),
   'rate-limited': () =>
     refuse.rateLimited({
       risk_id: 'github.read-repo',
@@ -131,9 +136,9 @@ const SAMPLES: Record<RefusalCode, () => Refusal> = {
 };
 
 describe('refusal codes', () => {
-  test('there are exactly twelve codes and a builder sample for each', () => {
-    expect(REFUSAL_CODES).toHaveLength(12);
-    expect(new Set(REFUSAL_CODES).size).toBe(12);
+  test('there are exactly thirteen codes and a builder sample for each', () => {
+    expect(REFUSAL_CODES).toHaveLength(13);
+    expect(new Set(REFUSAL_CODES).size).toBe(13);
     expect(Object.keys(SAMPLES).sort()).toEqual([...REFUSAL_CODES].sort());
   });
 
@@ -431,8 +436,8 @@ describe('a mission token that stopped working', () => {
     expect(expired.message).toMatch(
       /^this mission token expired at 2026-12-14T10:00:00\.000Z\. .*human/,
     );
-    // The twelve refusal codes are untouched.
-    expect(REFUSAL_CODES).toHaveLength(12);
+    // The thirteen refusal codes are untouched.
+    expect(REFUSAL_CODES).toHaveLength(13);
   });
 
   test('an unknown bearer carries no reason: nothing is said about a token that was never proven', () => {

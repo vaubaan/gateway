@@ -28,6 +28,7 @@ import {
   LABEL_USERS_GRANT,
   REACHER_MAY_ADD,
   refuse,
+  type CreationOutsideMissionRefusal,
   type RaisedRequestFields,
   type Refusal,
 } from './errors.ts';
@@ -109,6 +110,12 @@ export type CallVerdict =
       request?: RaisedRequestFields;
     } & HoldingsJudged)
   | { kind: 'classify-denied'; reason: string }
+  | ({
+      kind: 'creation-outside-mission';
+      /** The refusal, as the agent reads it: what would be created and where it lands. */
+      refusal: CreationOutsideMissionRefusal;
+      risks_touched: readonly RiskId[];
+    } & Pick<HoldingsJudged, 'parts'>)
   | { kind: 'no-catalog'; service: string };
 
 /**

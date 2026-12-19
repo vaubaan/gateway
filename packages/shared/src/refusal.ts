@@ -32,6 +32,12 @@ export const REFUSAL_CODES = [
   'account-ambiguous',
   /** Over the plugin's rate ceiling on the account: not one of the five, raises no request. */
   'rate-limited',
+  /**
+   * A creating call whose parts are granted names a resource the account's rules put where
+   * the mission will not reach it (risk model §4.7): not one of the five, raises no request,
+   * counts nothing; the same call sent again with `vaubaan_confirm_create: true` creates it.
+   */
+  'creation-outside-mission',
   /** The account is `expired`: its owner reconnects it. */
   'account-unavailable',
   /** The mission was revoked; a mission has no end otherwise. */

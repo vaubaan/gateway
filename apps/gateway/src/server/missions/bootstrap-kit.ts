@@ -172,6 +172,8 @@ export const REFUSAL_GUIDANCE: Readonly<Record<RefusalCode, string>> = {
     'the mission holds several accounts of this service and the call does not say which one: it names no resource, or resources of two accounts. `accounts` lists each one with the resources the mission reaches on it. Call again naming one resource of the account you mean, or add the argument `vaubaan_account` with its name or id (a list, a search or a creation names no resource); one call per account when you need several.',
   'rate-limited':
     "the plugin's rate ceiling for that action on this account is reached, whatever the mission. Wait `retry_after_seconds`, then retry once; nothing was counted and no request was raised.",
+  'creation-outside-mission':
+    'the call would create a resource (`created`: its type, parent and name) that the account’s rules put in a label this mission does not hold, or in Unsorted (`label: null`): once created, you could not reach it. If that is what you want, send the same call again with `vaubaan_confirm_create: true`; that grants nothing, and the limit and approval still apply. Nothing was counted and no request was raised.',
   'account-unavailable':
     'the account behind this call needs reconnecting (its credential expired), or no user is left on it (`status: without-user`, `users` empty). Nothing you can do fixes it: tell one of the account’s users (`users`), or the human when none is left.',
   'mission-revoked':

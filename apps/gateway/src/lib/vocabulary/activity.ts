@@ -162,6 +162,7 @@ export const REFUSAL_WORDS = {
   'approval-required': 'asked first',
   'account-ambiguous': 'which account was not said',
   'rate-limited': "too fast: the plugin's ceiling",
+  'creation-outside-mission': 'would create outside the mission',
   'account-unavailable': 'account needs reconnecting',
   'mission-revoked': 'mission revoked',
   'wrong-credential-kind': 'wrong kind of key',

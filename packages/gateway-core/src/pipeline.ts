@@ -213,30 +213,14 @@ export interface ClientOrigin {
 export const CALL_CHANNELS = ['mcp', 'git'] as const;
 export type CallChannel = (typeof CALL_CHANNELS)[number];
 
-/**
- * The argument by which an agent names the account of a call (spec §4.1
- * "Call"): needed only when the mission holds several accounts of the tool's
- * service and the call names no resource of one of them (a list, a search, a
- * creation). The door takes it out of the arguments (`splitAccountArgument`):
- * no plugin ever sees it.
- */
-export const ACCOUNT_ARGUMENT = 'vaubaan_account';
-
-/** The arguments without `ACCOUNT_ARGUMENT`, and its value when it is a non-empty string. */
-export function splitAccountArgument(args: Record<string, unknown>): {
-  readonly args: Record<string, unknown>;
-  readonly account?: string;
-} {
-  if (!Object.hasOwn(args, ACCOUNT_ARGUMENT)) return { args };
-  const { [ACCOUNT_ARGUMENT]: value, ...rest } = args;
-  return typeof value === 'string' && value.trim() !== ''
-    ? { args: rest, account: value.trim() }
-    : { args: rest };
-}
-
 export interface CallRequest {
   readonly tool: string;
   readonly args: Record<string, unknown>;
+  /**
+   * The agent confirmed a creation outside the mission (`CONFIRM_CREATE_ARGUMENT`). Absent:
+   * not confirmed. Read only by the decision on a creating call's name; it grants nothing.
+   */
+  readonly confirm_create?: true;
   /**
    * The account the agent named (`ACCOUNT_ARGUMENT`): its id or its name.
    * Absent: the resource stage finds it by the resource the call names.
@@ -696,6 +680,16 @@ export class CallPipeline {
         );
       case 'classify-denied':
         return this.rejected(entry, verdict.reason, auditReason(verdict.reason, call.args));
+      case 'creation-outside-mission':
+        // Before the limit and the approval: nothing counted, no request (risk model §4.7).
+        return this.refused(
+          {
+            ...entry,
+            risks_touched: verdict.risks_touched,
+            ...(verdict.parts ? { parts: verdict.parts } : {}),
+          },
+          verdict.refusal,
+        );
       case 'deny': {
         const judged: CallAuditEntry = {
           ...entry,

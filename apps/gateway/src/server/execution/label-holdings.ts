@@ -24,6 +24,7 @@
  */
 import type { MissionHolding } from '@vaubaan/gateway-core';
 import type { MissionPolicyEntry } from '@vaubaan/shared';
+import type { Part } from '@vaubaan/plugin-sdk';
 
 import { IDENTIFIER_FIELD, LEVEL_FIELD, NAME_FIELD, catchingRule } from '../../lib/labels/sorting';
 import {
@@ -43,6 +44,8 @@ export interface LabelHoldings {
   /** The resources the mission reaches on the account, in discovery order. */
   readonly reached: AccountResourceRecord[];
   readonly policy: MissionPolicyEntry[];
+  /** The label of the account the rules put a part's resource in, by name; `null`: Unsorted. */
+  readonly placePart: (part: Part) => string | null;
 }
 
 export function labelHoldingsOf(input: {
@@ -81,15 +84,7 @@ export function labelHoldingsOf(input: {
             // SDK 6: a part's resource not listed yet, read on its type and the call's fields;
             // a field the call does not give matches nothing (risk model §6 step 3).
             places_part: (part) => {
-              const index = catchingRule(rules, (field) =>
-                field === LEVEL_FIELD
-                  ? part.type
-                  : field === IDENTIFIER_FIELD
-                    ? part.resource
-                    : field === NAME_FIELD
-                      ? (part.fields?.[NAME_FIELD] ?? part.resource)
-                      : (part.fields?.[field] ?? null),
-              );
+              const index = catchingRule(rules, partField(part));
               return sorting.rules[index]?.labelId === label.id;
             },
             // An item discovery has not recorded yet goes to the label of the first rule
@@ -121,9 +116,28 @@ export function labelHoldingsOf(input: {
     }
   }
   const reachedIds = new Set([...reachedBy.values()].flat().map((r) => r.id));
+  const nameOf = new Map(sorting.labels.map((l) => [l.id, l.name]));
+  const placePart = (part: Part): string | null => {
+    const index = catchingRule(rules, partField(part));
+    const labelId = sorting.rules[index]?.labelId;
+    return labelId === undefined || labelId === null ? null : (nameOf.get(labelId) ?? null);
+  };
   return {
+    placePart,
     holdings,
     reached: input.discovered.filter((r) => reachedIds.has(r.id)),
     policy,
   };
+}
+
+/** How a rule reads a part's resource: its type, its ref, the name the call gives, its fields. */
+function partField(part: Part): (field: string) => string | null {
+  return (field) =>
+    field === LEVEL_FIELD
+      ? part.type
+      : field === IDENTIFIER_FIELD
+        ? part.resource
+        : field === NAME_FIELD
+          ? (part.fields?.[NAME_FIELD] ?? part.resource)
+          : (part.fields?.[field] ?? null);
 }

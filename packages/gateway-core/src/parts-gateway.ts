@@ -24,6 +24,7 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import type { AuditPart } from './audit.ts';
+import { refuse, type CreationOutsideMissionRefusal } from './errors.ts';
 import { holdingsLabel, type CallVerdict, type HoldingToJudge } from './risk-gateway.ts';
 
 /** What of a plugin the decision on parts reads. */
@@ -107,6 +108,10 @@ export type PartHolding = Pick<
  *     or the rules of its type place it, `reaches_part`); none is `label-not-in-mission`;
  *   - a holding whose label's rights lack the action of a part placed there is
  *     `action-not-granted`, listing every missing action;
+ *   - a creating call (`creates`) whose new name the account's rules put in no label the
+ *     mission holds is `creation-outside-mission`, unless the agent confirmed it
+ *     (`confirmCreate`): no request, nothing counted, and the flag grants nothing more
+ *     (risk model §4.7); the limit and the approval come after, as for any call;
  *   - else allowed: each holding is charged once per action of its parts (§10).
  *
  * Unsorted is the resource stage's answer, before this one: a part reaching it here was
@@ -116,6 +121,13 @@ export function evaluatePartsForHoldings(input: {
   readonly outcome: PartsOutcome;
   readonly holdings: readonly PartHolding[];
   readonly resourceTypes: PartsSplitter['resourceTypes'];
+  /** The agent sent `vaubaan_confirm_create: true`: a creation outside the mission goes on. */
+  readonly confirmCreate?: boolean;
+  /**
+   * The label of the account the rules put a resource not listed yet in, by name; `null`:
+   * Unsorted. Absent (a host that gives none): said Unsorted.
+   */
+  readonly placeOnAccount?: (part: Part) => string | null;
 }): CallVerdict {
   const { outcome, holdings } = input;
   if ('declined' in outcome) return { kind: 'classify-denied', reason: outcome.declined };
@@ -169,6 +181,8 @@ export function evaluatePartsForHoldings(input: {
     return missing.length > 0 ? [{ holding: h, missing }] : [];
   });
   if (refused.length === 0) {
+    const outside = creationOutside(input, holdings);
+    if (outside !== null) return { ...outside, risks_touched: actions, parts };
     return {
       kind: 'allow',
       risks_touched: actions,
@@ -207,6 +221,45 @@ export function evaluatePartsForHoldings(input: {
           })),
         }
       : {}),
+  };
+}
+
+/**
+ * The refusal of a creation whose name lands outside the mission, or `null`: nothing created,
+ * a name the service picks, a name a holding of the mission reaches, or a confirmed call.
+ */
+function creationOutside(
+  input: Parameters<typeof evaluatePartsForHoldings>[0],
+  holdings: readonly PartHolding[],
+): { kind: 'creation-outside-mission'; refusal: CreationOutsideMissionRefusal } | null {
+  const { outcome } = input;
+  if ('declined' in outcome || outcome.creates === undefined || input.confirmCreate === true) {
+    return null;
+  }
+  const created = outcome.creates;
+  const type = input.resourceTypes.find((t) => t.id === created.type);
+  const ref =
+    type?.refUnderParent === true
+      ? `${created.parent}${QUALIFIED_REF_SEPARATOR}${created.name}`
+      : created.name;
+  const part: Part = {
+    type: created.type,
+    resource: ref,
+    action: '',
+    fields: { name: created.name },
+  };
+  if (holdingsOf(part, holdings, rootTypeOf(input.resourceTypes)?.id).length > 0) return null;
+  return {
+    kind: 'creation-outside-mission',
+    refusal: refuse.creationOutsideMission({
+      created: {
+        type: created.type,
+        type_word: type?.word.one ?? created.type,
+        parent: created.parent,
+        name: created.name,
+      },
+      label: input.placeOnAccount?.(part) ?? null,
+    }),
   };
 }
 

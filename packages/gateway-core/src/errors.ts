@@ -178,6 +178,24 @@ export interface RateLimitedRefusal extends RefusalBase<'rate-limited'> {
   readonly retry_after_seconds: number;
 }
 
+/**
+ * A creating call's parts are granted in their labels, but the name it creates lands where
+ * the mission will not reach it (risk model §4.7): answered before the limit and the
+ * approval, it raises no request and counts nothing. The same call sent again with
+ * `vaubaan_confirm_create: true` (`CONFIRM_CREATE_ARGUMENT`) creates it; the flag grants nothing.
+ */
+export interface CreationOutsideMissionRefusal extends RefusalBase<'creation-outside-mission'> {
+  /** What the call would create: its type, in the service's word too, its parent and name. */
+  readonly created: {
+    readonly type: string;
+    readonly type_word: string;
+    readonly parent: string;
+    readonly name: string;
+  };
+  /** The label of the account the rules put it in; `null`: Unsorted. */
+  readonly label: string | null;
+}
+
 /** Stored statuses that make an account unusable. An account with no active user left is
  *  unusable too, a state derived from its users, never stored (spec §2.3). */
 export const UNAVAILABLE_ACCOUNT_STATUSES = [
@@ -231,6 +249,7 @@ export type Refusal =
   | ApprovalRequiredRefusal
   | AccountAmbiguousRefusal
   | RateLimitedRefusal
+  | CreationOutsideMissionRefusal
   | AccountUnavailableRefusal
   | MissionRevokedRefusal
   | WrongCredentialKindRefusal
@@ -493,6 +512,22 @@ export const refuse = {
       limit: { max: input.limit.max, window_seconds: input.limit.window_seconds },
       retry_after_seconds: input.retry_after_seconds,
       hint: `The plugin's rate ceiling for '${input.risk_id}' on this account is reached: ${input.limit.max} calls per ${input.limit.window_seconds}s, whatever the mission. Wait ${input.retry_after_seconds}s before retrying. Nothing was counted and no request was raised.`,
+    };
+  },
+
+  creationOutsideMission(input: {
+    created: { type: string; type_word: string; parent: string; name: string };
+    label: string | null;
+  }): CreationOutsideMissionRefusal {
+    const where =
+      input.label === null
+        ? 'in Unsorted, where no rule of the account puts it'
+        : `in the label "${input.label}", which this mission does not hold`;
+    return {
+      code: 'creation-outside-mission',
+      created: { ...input.created },
+      label: input.label,
+      hint: `The ${input.created.type_word} '${input.created.name}' would land ${where}: once created, this mission could not reach it. Send the same call again with the argument 'vaubaan_confirm_create': true to create it anyway; that grants nothing, the call's rights, limit and approval apply as without it. Nothing was counted and no request was raised.`,
     };
   },
 

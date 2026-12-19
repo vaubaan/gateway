@@ -89,10 +89,13 @@ export function createRiskStage(deps: RiskStageDeps): RiskStage {
           withRoot(await accountResourcesOf(deps, ctx, target.account.id), plugin, target.account),
           partsAccountOf(target.account),
         );
+        const placeOnAccount = ctx.accounts.find((a) => a.id === target.account.id)?.place_part;
         return evaluatePartsForHoldings({
           outcome,
           holdings: holdingsToJudge(ctx, target.account.id),
           resourceTypes: plugin.resourceTypes,
+          ...(call.confirm_create === true ? { confirmCreate: true } : {}),
+          ...(placeOnAccount ? { placeOnAccount } : {}),
         });
       }
       return evaluateCallForHoldings({

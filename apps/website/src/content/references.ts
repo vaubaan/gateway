@@ -148,6 +148,8 @@ export const PERSON_NEXT: Readonly<Record<RefusalCode, string>> = {
     'Nothing: the agent calls again naming the resource it means. A mission may hold several accounts of one service (one GitHub repository per key, say); each call runs with the account of the resource it names.',
   'rate-limited':
     "Nothing: the agent waits and retries. The ceiling is the plugin's, set to protect the service's API, per account and action whatever the mission; no one raises it, and it counts against no limit.",
+  'creation-outside-mission':
+    'Nothing, unless the agent asks you. The new resource would land in a label its mission does not pick, or in Unsorted: once created, the mission could not reach it. If that is meant, the agent sends the call again confirmed; to let missions reach such names, add a rule under **Labels** that sorts them into a label the mission picks.',
   'account-unavailable':
     "The account's owner opens it under **Accounts** and reconnects it. Its missions work again with the keys they have.",
   'mission-revoked':
@@ -225,6 +227,10 @@ const EXAMPLES: Readonly<Record<RefusalCode, Refusal>> = {
     risk_id: 'notion.page-create',
     limit: { max: 10, window_seconds: 60 },
     retry_after_seconds: 12,
+  }),
+  'creation-outside-mission': refuse.creationOutsideMission({
+    created: { type: 'branch', type_word: 'branch', parent: 'acme/app', name: 'try-this' },
+    label: null,
   }),
   'account-unavailable': refuse.accountUnavailable({
     account: { id: 'acc_03', name: 'me@example.com' },

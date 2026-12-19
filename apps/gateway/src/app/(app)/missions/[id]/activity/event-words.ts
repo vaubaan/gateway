@@ -37,6 +37,7 @@ const REFUSAL_OUTCOME: Readonly<Record<string, { outcome: string; tone: 'bad' | 
   'approval-required': { outcome: 'asked first', tone: 'warn' },
   'limit-reached': { outcome: 'limit reached', tone: 'bad' },
   'rate-limited': { outcome: 'too fast', tone: 'bad' },
+  'creation-outside-mission': { outcome: 'creation outside the mission', tone: 'warn' },
 };
 
 function creditLines(event: MissionLogEventView): EventLine[] {
