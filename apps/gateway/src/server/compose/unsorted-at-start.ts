@@ -9,6 +9,7 @@
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import { unsortedLevelsOf } from '../accounts/label-placement';
+import { labelPathsOf } from '../accounts/level-scope';
 import type { Logger } from '../logging/logger';
 import type { Store } from '../store/index';
 
@@ -19,9 +20,10 @@ export async function unsortedAtStart(input: {
 }): Promise<number> {
   let made = 0;
   for (const account of await input.store.accounts.list()) {
+    const plugin = input.registry.get(account.service)?.plugin;
     made += input.store.accountSorting.ensureUnsortedLabels(
       account.id,
-      unsortedLevelsOf(input.registry.get(account.service)?.plugin.paths),
+      unsortedLevelsOf(plugin ? labelPathsOf(plugin) : null),
     );
   }
   if (made > 0) input.logger.info('unsorted labels made at start', { labels: made });

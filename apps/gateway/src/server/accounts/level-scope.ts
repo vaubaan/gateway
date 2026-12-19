@@ -4,7 +4,7 @@
  * macro-action names its level, the fallback the levels it is offered at, and a label holds
  * one level. Nothing is deduced: the plugin declares, the gateway reads.
  */
-import type { PathsDeclaration, ServicePlugin } from '@vaubaan/plugin-sdk';
+import { rootTypeOf, type PathsDeclaration, type ServicePlugin } from '@vaubaan/plugin-sdk';
 import { ROOT_LEVEL, type RiskId } from '@vaubaan/shared';
 
 import type { CatalogRisk } from '../../lib/missions/model';
@@ -41,7 +41,37 @@ export function levelOfLabel(
   return paths.grant.length === 1 ? (paths.grant[0] ?? null) : null;
 }
 
+const LABEL_PATHS = new WeakMap<object, PathsDeclaration>();
+
+/**
+ * The paths the sorting reads for a plugin's labels. An SDK 6 plugin's labels hold its
+ * resource types (risk model §4.7): every type but the root (the root type itself when it is
+ * the only one), each in its word, the root in the root type's; no 5.x level is read. An SDK 5.x plugin: its `paths` as declared.
+ */
+export function labelPathsOf(
+  plugin: Pick<ServicePlugin, 'paths' | 'resourceTypes'>,
+): PathsDeclaration {
+  const types = plugin.resourceTypes;
+  if (types === undefined) return plugin.paths;
+  const known = LABEL_PATHS.get(plugin);
+  if (known) return known;
+  const root = rootTypeOf(types);
+  // A plugin of the root type alone (vaubaan): its labels hold that type.
+  const below = types.filter((type) => type !== root);
+  const own = below.length > 0 ? below : types;
+  const paths: PathsDeclaration = {
+    ...plugin.paths,
+    root: root ? { ...plugin.paths.root, word: root.word } : plugin.paths.root,
+    levels: own.map((type) => ({ entity: type.id, word: type.word })),
+    grant: own.map((type) => type.id),
+  };
+  LABEL_PATHS.set(plugin, paths);
+  return paths;
+}
+
 /** How a person reads the built-in label of this plugin's accounts: its root word. */
-export function rootWordOf(plugin: Pick<ServicePlugin, 'paths'> | undefined): string {
-  return plugin?.paths.root.word.one ?? 'account';
+export function rootWordOf(
+  plugin: Pick<ServicePlugin, 'paths' | 'resourceTypes'> | undefined,
+): string {
+  return plugin ? labelPathsOf(plugin).root.word.one : 'account';
 }
