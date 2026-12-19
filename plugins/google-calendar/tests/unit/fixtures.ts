@@ -10,6 +10,7 @@ import type { MockFetch, MockRoute, RecordedCall, ToolSamples } from '@vaubaan/p
 
 import {
   EVENT,
+  EXAMPLE_ACCOUNT as root,
   EXAMPLE_PRIMARY as primary,
   EXAMPLE_TEAM as team,
   OTHER,
@@ -22,13 +23,14 @@ import { CALENDAR_API_BASE } from '../../src/identity.ts';
 import { googleCalendarPlugin } from '../../src/index.ts';
 
 // The ids and calendars the plugin's `examples` run on (`src/examples.ts`).
-export { EVENT, OTHER, PRIMARY, PRIMARY_ID, TEAM, TEAM_ID, primary, team };
+// The root comes first: 'primary' resolves from it (handbook, "What a refusal of parts() says").
+export { EVENT, OTHER, PRIMARY, PRIMARY_ID, TEAM, TEAM_ID, primary, root, team };
 
 export const TOKEN = 'ya29.brokered-access-token-1234567890';
 
 export function context(
   fetch: MockFetch | typeof globalThis.fetch,
-  resources: readonly Resource[] = [primary, team],
+  resources: readonly Resource[] = [root, primary, team],
   scopes: readonly string[] = [],
 ): ExecuteContext {
   return {

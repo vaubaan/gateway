@@ -1,0 +1,114 @@
+# Actions of the `google-calendar` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+# Default limits: the busy day of the use cases in `demo.ts` with the margin of its row
+# (docs/handbook/services/google-calendar.md, "Demo data, use cases and default limits").
+# Settled by hand (decision A): who an event invites is an attendee under the calendar, sorted
+# by the user's rules on the address and its domain; the two zone invitations are gone
+# (porting/action-ids.yaml, porting/zone-labels.yaml).
+service: google-calendar
+
+actions:
+  - id: google-calendar.calendar-list
+    type: account
+    label: List the calendars of the mission
+    reason: >-
+      The names of the calendars the mission was given, answered by the gateway from what
+      discovery found. Nothing of an event.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 10, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: google-calendar.event-read
+    type: calendar
+    label: Read events (titles, times, places, guests, descriptions)
+    reason: >-
+      Listing, searching and reading the events of a calendar of the mission. An agenda
+      says who meets whom, when and where, and a description may hold a meeting link or a
+      document; it is also text written by others, a path for prompt injection.
+    facts: { reversibility: reversible, blast: single, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 40, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: google-calendar.free-busy-read
+    type: account
+    label: Read when people are free or busy
+    reason: >-
+      Suggesting a time reads the busy slots of the people named — never their events — as
+      far as their calendar shares it with this account. No calendar of the mission bounds
+      who is asked about.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 15, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: google-calendar.event-create
+    type: calendar
+    label: Create events
+    reason: >-
+      A new event on a calendar of the mission. Alone it reaches nobody but the calendar's
+      readers; inviting people is a permission of its own, by who they are.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: google-calendar.event-change
+    type: calendar
+    label: Change events (time, title, description, place, guests)
+    reason: >-
+      Moving or rewriting an existing event, the ones others organised included when the
+      account may edit them. Undone by changing it back, but whoever read it meanwhile
+      acted on it.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 8, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: google-calendar.event-delete
+    type: calendar
+    label: Delete events
+    reason: >-
+      Removing an event from a calendar of the mission; on an event this account
+      organises, Google cancels it for every guest. Google keeps deleted events in its
+      trash for a while, but a cancelled meeting is not undone for the people who were
+      told.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: google-calendar.event-respond
+    type: calendar
+    label: Answer invitations (accept, maybe, decline)
+    reason: >-
+      Accepting, tentatively accepting or declining an invitation, with an optional
+      comment. Google tells the organizer, who may be outside the company.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: team }
+    default_limit: { limit: 12, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: google-calendar.invite
+    type: attendee
+    label: Invite an attendee
+    reason: >-
+      Adding a person or a meeting room to an event. Google emails them the event, its
+      description and attachments included: inside the company it stays there; outside, it is
+      the way calendar content leaves, and a way to spam in the account's name.
+    facts: { reversibility: irreversible, blast: env, data: data, cost: free, visibility: team }
+    default_limit: { limit: 8, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: google-calendar.notify-guests
+    type: calendar
+    label: Let Google email the guests about a change or a cancellation
+    reason: >-
+      A change or a deletion sent with sendUpdates other than none (all is the default):
+      Google emails the event's current guests, who may be outside the company, the new
+      version of the event. Who they are is not known before the call. An agent that sets
+      sendUpdates to none does not need this permission.
+    facts: { reversibility: irreversible, blast: env, data: data, cost: free, visibility: public }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }

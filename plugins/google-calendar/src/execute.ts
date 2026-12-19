@@ -49,7 +49,15 @@ import { instantOf, readCalendarCall, type CalendarCall } from './call.ts';
 import { missingScopes, scopesNotGrantedMessage } from './credential.ts';
 import { freeSlots, type Span } from './free-slots.ts';
 import { calendarIdOf, calendarRefOf, parseAddress, pathSegment } from './identifiers.ts';
-import { BARE_TOOL, CALENDAR_API_BASE, PRIMARY_KEYWORD, SERVICE_ID } from './identity.ts';
+import {
+  ACCOUNT_TYPE,
+  ACCOUNT_WITHOUT_ADDRESS,
+  BARE_TOOL,
+  CALENDAR_API_BASE,
+  CALENDAR_TYPE,
+  PRIMARY_KEYWORD,
+  SERVICE_ID,
+} from './identity.ts';
 
 /** Discovery keeps at most this many calendars. */
 export const MAX_DISCOVERED_CALENDARS = 250;
@@ -607,7 +615,17 @@ export function resourcesOf(calendars: readonly FoundCalendar[]): Resource[] {
   const accountDomain = accountEmail?.split('@')[1] ?? null;
   const internal =
     accountDomain !== null && !CONSUMER_DOMAINS.has(accountDomain) ? [accountDomain] : [];
-  const resources: Resource[] = [];
+  // SDK 6: the root, the Google account itself, named by its address when the primary
+  // calendar gives it; each calendar is under it.
+  const rootRef = accountEmail ?? ACCOUNT_WITHOUT_ADDRESS;
+  const resources: Resource[] = [
+    {
+      service: SERVICE_ID,
+      ref: rootRef,
+      displayName: accountEmail ?? 'Google account',
+      type: ACCOUNT_TYPE,
+    },
+  ];
   for (const calendar of calendars) {
     const ref = calendarRefOf(calendar.id);
     if (ref === null) continue;
@@ -615,6 +633,8 @@ export function resourcesOf(calendars: readonly FoundCalendar[]): Resource[] {
       service: SERVICE_ID,
       ref,
       displayName: calendar.name,
+      type: CALENDAR_TYPE,
+      parent: rootRef,
       metadata: {
         primary: calendar.primary,
         ...(calendar.accessRole ? { access_role: calendar.accessRole } : {}),

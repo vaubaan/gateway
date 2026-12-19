@@ -223,6 +223,13 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   catch-all fall. A draft to someone outside the old zones is no longer refused by the plugin.
   Default limits come from its use cases (handbook outlook).
 
+- **Google Calendar 2.0.0 declares SDK 6.** The Google account is the root, holding the calendar
+  list and free/busy; each calendar hangs under it, and each person or meeting room an event
+  invites is an attendee under the calendar, sorted by the user's rules on the address and its
+  domain (`google-calendar.invite`). Each calendar's internal domains become the label `internal` at
+  the migration; the external invitation and the catch-all fall. Default limits come from its use
+  cases (handbook google-calendar).
+
 ### Fixed
 
 - **Supabase 7.0.2: `apply_migration` no longer says a migration that writes rows is refused on

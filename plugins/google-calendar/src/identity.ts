@@ -73,6 +73,15 @@ export const TOOL = {
 
 /** The argument that names the calendar (a ref or an id of the mission; the primary one when omitted). */
 export const CALENDAR_ARGUMENT = 'calendarId';
+
+/** The root resource type (SDK 6): the Google account, which holds the calendar list and free/busy. */
+export const ACCOUNT_TYPE = 'account';
+/** The resource type of a calendar of the account. */
+export const CALENDAR_TYPE = 'calendar';
+/** Who an event invites, under a calendar (SDK 6, decision A). */
+export const ATTENDEE_TYPE = 'attendee';
+/** The root's ref when discovery finds no primary calendar to name the account by. */
+export const ACCOUNT_WITHOUT_ADDRESS = 'me';
 /** The argument that names an event. */
 export const EVENT_ARGUMENT = 'eventId';
 /** Google's keyword for the signed-in person's own calendar. */

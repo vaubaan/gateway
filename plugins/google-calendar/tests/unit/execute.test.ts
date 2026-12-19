@@ -79,10 +79,14 @@ describe('reads', () => {
   test('list_events with singleEvents false sends no order unless one is given', async () => {
     const fetch = mockFetch([{ url: () => true, body: { items: [] } }]);
     await executeGoogleCalendar(context(fetch), TOOL.listEvents, {
+      calendarId: 'primary',
       singleEvents: false,
       orderBy: 'updated',
     });
-    await executeGoogleCalendar(context(fetch), TOOL.listEvents, { singleEvents: false });
+    await executeGoogleCalendar(context(fetch), TOOL.listEvents, {
+      calendarId: 'primary',
+      singleEvents: false,
+    });
     expect(requestOf(fetch.calls[0]!).query).toMatchObject({
       singleEvents: 'false',
       orderBy: 'updated',
@@ -90,17 +94,23 @@ describe('reads', () => {
     expect(requestOf(fetch.calls[1]!).query.orderBy).toBeUndefined();
   });
 
-  test('search_events honours calendarId (the primary calendar when omitted)', async () => {
+  test('search_events honours calendarId, "primary" included', async () => {
     const fetch = mockFetch([{ url: () => true, body: { items: [] } }]);
     await executeGoogleCalendar(context(fetch), TOOL.searchEvents, { q: 'x', calendarId: TEAM });
-    await executeGoogleCalendar(context(fetch), TOOL.searchEvents, { q: 'x' });
+    await executeGoogleCalendar(context(fetch), TOOL.searchEvents, {
+      calendarId: 'primary',
+      q: 'x',
+    });
     expect(fetch.calls.map((c) => requestOf(c).path)).toEqual([TEAM_EVENTS, PRIMARY_EVENTS]);
     expect(requestOf(fetch.calls[0]!).query).toMatchObject({ q: 'x', singleEvents: 'true' });
   });
 
   test('get_event reads one event', async () => {
     const fetch = mockFetch([{ method: 'GET', url: () => true, body: { id: EVENT } }]);
-    await executeGoogleCalendar(context(fetch), TOOL.getEvent, { eventId: EVENT });
+    await executeGoogleCalendar(context(fetch), TOOL.getEvent, {
+      calendarId: 'primary',
+      eventId: EVENT,
+    });
     expect(requestOf(fetch.calls[0]!)).toEqual({
       method: 'GET',
       path: `${PRIMARY_EVENTS}/${EVENT}`,
@@ -131,6 +141,7 @@ describe('writes', () => {
   test('create_event: start and end objects, attendees lower-cased, sendUpdates all by default', async () => {
     const fetch = mockFetch([{ method: 'POST', url: () => true, body: { id: EVENT } }]);
     await executeGoogleCalendar(context(fetch), TOOL.createEvent, {
+      calendarId: 'primary',
       summary: 'Sync',
       startTime: '2026-11-03T10:00:00+01:00',
       endTime: '2026-11-03T11:00:00+01:00',
@@ -150,6 +161,7 @@ describe('writes', () => {
   test('create_event: an all-day event takes dates; a Meet link asks conferenceDataVersion=1', async () => {
     const fetch = mockFetch([{ method: 'POST', url: () => true, body: { id: EVENT } }]);
     await executeGoogleCalendar(context(fetch), TOOL.createEvent, {
+      calendarId: 'primary',
       summary: 'Off',
       startTime: '2026-11-03',
       endTime: '2026-11-04',
@@ -204,6 +216,7 @@ describe('writes', () => {
       { method: 'PATCH', url: () => true, body: { id: EVENT } },
     ]);
     await executeGoogleCalendar(context(fetch), TOOL.updateEvent, {
+      calendarId: 'primary',
       eventId: EVENT,
       addedAttendees: [{ email: 'new@customer.example' }],
       removedAttendeeEmails: ['OLD@acme.example'],
@@ -221,6 +234,7 @@ describe('writes', () => {
   test('update_event with guests on an event whose list Google shortened is refused, nothing patched', async () => {
     const fetch = mockFetch([EVENT_GET]);
     const result = await executeGoogleCalendar(context(fetch), TOOL.updateEvent, {
+      calendarId: 'primary',
       eventId: EVENT,
       addedAttendees: [{ email: 'new@acme.example' }],
     });
@@ -231,6 +245,7 @@ describe('writes', () => {
   test('delete_event: DELETE with sendUpdates; the empty answer becomes a confirmation', async () => {
     const fetch = mockFetch([{ method: 'DELETE', url: () => true, status: 204 }]);
     const result = await executeGoogleCalendar(context(fetch), TOOL.deleteEvent, {
+      calendarId: 'primary',
       eventId: EVENT,
     });
     expect(requestOf(fetch.calls[0]!)).toEqual({
@@ -244,6 +259,7 @@ describe('writes', () => {
   test('respond_to_event: read with maxAttendees=1, then patch only this account’s entry, nobody emailed by default', async () => {
     const fetch = mockFetch([EVENT_GET, { method: 'PATCH', url: () => true, body: { id: EVENT } }]);
     await executeGoogleCalendar(context(fetch), TOOL.respondToEvent, {
+      calendarId: 'primary',
       eventId: EVENT,
       responseStatus: 'tentative',
       responseComment: 'Maybe late',
@@ -267,6 +283,7 @@ describe('writes', () => {
       },
     ]);
     const result = await executeGoogleCalendar(context(fetch), TOOL.respondToEvent, {
+      calendarId: 'primary',
       eventId: EVENT,
       responseStatus: 'accepted',
     });
@@ -345,7 +362,10 @@ describe('suggest_time', () => {
 describe('failures', () => {
   test('a refused call sends nothing; 401 and 403 are auth errors; 404 and 410 are HTTP errors', async () => {
     const none = mockFetch([]);
-    const refused = await executeGoogleCalendar(context(none), TOOL.getEvent, { eventId: '../x' });
+    const refused = await executeGoogleCalendar(context(none), TOOL.getEvent, {
+      calendarId: 'primary',
+      eventId: '../x',
+    });
     expect(refused.isError).toBe(true);
     expect(none.calls).toHaveLength(0);
 
@@ -360,7 +380,10 @@ describe('failures', () => {
         { url: () => true, status, body: { error: { code: status, message: 'x' } } },
       ]);
       await expect(
-        executeGoogleCalendar(context(fetch), TOOL.getEvent, { eventId: EVENT }),
+        executeGoogleCalendar(context(fetch), TOOL.getEvent, {
+          calendarId: 'primary',
+          eventId: EVENT,
+        }),
       ).rejects.toBeInstanceOf(type);
     }
   });
@@ -368,7 +391,10 @@ describe('failures', () => {
   test('an answer that is not JSON is a protocol failure', async () => {
     const fetch = mockFetch([{ url: () => true, body: 'not json' }]);
     await expect(
-      executeGoogleCalendar(context(fetch), TOOL.getEvent, { eventId: EVENT }),
+      executeGoogleCalendar(context(fetch), TOOL.getEvent, {
+        calendarId: 'primary',
+        eventId: EVENT,
+      }),
     ).rejects.toBeInstanceOf(UpstreamProtocolError);
   });
 });
@@ -395,10 +421,19 @@ describe('discovery', () => {
     expect(requestOf(fetch.calls[0]!).query).toEqual({ maxResults: '250' });
     expect(fetch.calls[0]?.headers.authorization).toBe(`Bearer ${TOKEN}`);
     expect(resources).toEqual([
+      // SDK 6: the root, the Google account, named by the primary calendar's address.
+      {
+        service: SERVICE_ID,
+        ref: 'alice@acme.example',
+        displayName: 'alice@acme.example',
+        type: 'account',
+      },
       {
         service: SERVICE_ID,
         ref: 'alice~acme.example',
         displayName: 'Alice',
+        type: 'calendar',
+        parent: 'alice@acme.example',
         metadata: {
           primary: true,
           access_role: 'owner',
@@ -410,6 +445,8 @@ describe('discovery', () => {
         service: SERVICE_ID,
         ref: TEAM,
         displayName: 'Team',
+        type: 'calendar',
+        parent: 'alice@acme.example',
         metadata: {
           primary: false,
           access_role: 'writer',
@@ -421,7 +458,7 @@ describe('discovery', () => {
   });
 
   test('a consumer account is not its own company: no internal domain is seeded', () => {
-    const [cal] = resourcesOf([
+    const [, cal] = resourcesOf([
       { id: 'alice@gmail.com', name: 'Alice', primary: true, accessRole: 'owner' },
     ]);
     expect(cal?.metadata?.internal_domains).toEqual([]);
@@ -466,4 +503,10 @@ describe('discovery', () => {
     await expect(refusal).rejects.toThrow(/missing: see the list of calendars\)/);
     expect(fetch.calls).toHaveLength(0);
   });
+});
+
+describe('a mission that holds the calendar without the root', () => {
+  // execute receives only the reached resources: the root is absent unless picked. Lot 7 passes
+  // it read-only before R3 (Refacto, 2026-12-21); then 'primary' resolves here unchanged.
+  test.todo("'primary' resolves from the root that lot 7 passes to execute, read-only");
 });

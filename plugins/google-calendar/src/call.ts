@@ -20,11 +20,14 @@ import {
   argumentTypeIssue,
   declaredArgumentsOf,
   type Resource,
+  rootResourceOf,
   undeclaredArgumentDenial,
 } from '@vaubaan/plugin-sdk';
 
 import { calendarIdOf, calendarRefFromArgument, eventId, parseAddress } from './identifiers.ts';
+import { googleCalendarResourceTypes } from './resource-types.ts';
 import {
+  ACCOUNT_TYPE,
   ADDRESS_LIST_ARGUMENTS,
   ATTENDEE_FIELDS,
   ATTENDEE_OBJECTS_ARGUMENT,
@@ -58,8 +61,10 @@ export type CalendarCall =
       readonly calendar: string | null;
       /** The event the call names, `null` when it names none. */
       readonly event: string | null;
-      /** The zones of the people the call invites, each once. */
+      /** The zones of the people the call invites, each once (the 5.x classifier's). */
       readonly guests: readonly GuestZone[];
+      /** The addresses the call invites, lower-cased, the account itself left out (SDK 6). */
+      readonly invited: readonly string[];
       /** Whether Google will email the event's current guests (a change or a deletion). */
       readonly notifiesGuests: boolean;
       /**
@@ -75,50 +80,60 @@ export type CalendarCallOutcome = { readonly call: CalendarCall } | { readonly d
 const DECLARATION_OF = new Map(googleCalendarTools.map((t) => [t.name, t] as const));
 const DECLARED_ARGUMENTS = declaredArgumentsOf(googleCalendarTools);
 
-export const NO_CALENDAR = 'no Google calendar in this mission';
-
 /** Domains whose addresses are the company's own meeting rooms and resources. */
 const RESOURCE_DOMAIN = 'resource.calendar.google.com';
 
 /** A date of an all-day event (`2026-11-03`). */
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The mission's Google calendars, in mission order. */
+/** The mission's Google calendars, in mission order; never the root, the Google account (SDK 6). */
 export function calendarsOf(resources: readonly Resource[]): Resource[] {
-  return resources.filter((r) => r.service === SERVICE_ID);
+  return resources.filter((r) => r.service === SERVICE_ID && r.type !== ACCOUNT_TYPE);
 }
 
-/** The primary calendar of the mission, if it holds it (`metadata.primary`). */
-function primaryOf(calendars: readonly Resource[]): Resource | undefined {
-  return calendars.find((c) => c.metadata?.primary === true);
+/** Where the agent finds the calendars it may name: the list answers within the mission. */
+const LIST_HINT = `${TOOL.listCalendars} lists the ones you can name.`;
+
+/** The refusal of a call that names no calendar: never the primary one by default. */
+export const CALENDAR_MISSING = `${CALENDAR_ARGUMENT}: argument missing; name one with ${CALENDAR_ARGUMENT} (its id, or 'primary'). ${LIST_HINT}`;
+
+/**
+ * The calendar 'primary' names: the account's own, whose id is the address of the account's
+ * root. Read from the root alone, never from the other calendars' facts; `undefined` when the
+ * root is not among the resources or that calendar is not.
+ */
+function primaryOf(resources: readonly Resource[]): Resource | undefined {
+  const root = rootResourceOf(resources, googleCalendarResourceTypes);
+  const ref = root === undefined ? null : calendarRefFromArgument(root.ref);
+  return ref === null ? undefined : calendarsOf(resources).find((c) => c.ref === ref);
 }
 
-/** The calendar a `calendarId` argument names, when it is one of the mission's. */
+/**
+ * The calendar a `calendarId` argument names, among the resources given: required, never
+ * deduced (not the primary one, not the only one), and a refusal names no calendar, counts
+ * none, and never says which calendar 'primary' is (handbook plugin-sdk-6-porting, "What a
+ * refusal of parts() says").
+ */
 export function resolveCalendar(
   value: unknown,
   resources: readonly Resource[],
 ): { readonly calendar: Resource } | { readonly denied: string } {
-  const calendars = calendarsOf(resources);
-  if (calendars.length === 0) return { denied: NO_CALENDAR };
-  if (value === undefined || value === PRIMARY_KEYWORD) {
-    const primary = primaryOf(calendars);
-    return primary
-      ? { calendar: primary }
-      : {
-          denied: `${CALENDAR_ARGUMENT}: the primary calendar is not in this mission; name one of its calendars (google_calendar__list_calendars).`,
-        };
+  if (value === undefined) return { denied: CALENDAR_MISSING };
+  const unknown = (given: string) => ({
+    denied: `${CALENDAR_ARGUMENT}: '${given}' is not a known calendar; name one with ${CALENDAR_ARGUMENT}. ${LIST_HINT}`,
+  });
+  if (value === PRIMARY_KEYWORD) {
+    const primary = primaryOf(resources);
+    return primary ? { calendar: primary } : unknown(PRIMARY_KEYWORD);
   }
   const ref = calendarRefFromArgument(value);
   if (ref === null) {
     return {
-      denied: `${CALENDAR_ARGUMENT}: expected a calendar ref (alice~acme.com) or a calendar id (alice@acme.com).`,
+      denied: `${CALENDAR_ARGUMENT}: expected a calendar ref (alice~acme.com), a calendar id (alice@acme.com) or 'primary'. ${LIST_HINT}`,
     };
   }
-  const calendar = calendars.find((c) => c.ref === ref);
-  if (!calendar) {
-    return { denied: `${CALENDAR_ARGUMENT}: calendar '${ref}' is not a calendar of this mission.` };
-  }
-  return { calendar };
+  const calendar = calendarsOf(resources).find((c) => c.ref === ref);
+  return calendar ? { calendar } : unknown(ref);
 }
 
 /** The lists a calendar's zoning reads (owner-edited `metadata`). */
@@ -154,10 +169,13 @@ function readAttendees(
   name: string,
   value: unknown,
   zoning: Zoning,
-): { readonly attendees: unknown[]; readonly zones: Set<GuestZone> } | { readonly denied: string } {
+):
+  | { readonly attendees: unknown[]; readonly zones: Set<GuestZone>; readonly invited: string[] }
+  | { readonly denied: string } {
   if (!Array.isArray(value)) return { denied: `${name}: expected a list of attendees.` };
   const zones = new Set<GuestZone>();
   const attendees: unknown[] = [];
+  const invited: string[] = [];
   for (const [i, raw] of value.entries()) {
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
       return { denied: `${name}[${i}]: expected an attendee object { email }.` };
@@ -178,10 +196,13 @@ function readAttendees(
       return { denied: `${name}[${i}].optional: expected true or false.` };
     }
     const zone = zoneOf(parsed.address, parsed.domain, zoning);
-    if (zone) zones.add(zone);
+    if (zone) {
+      zones.add(zone);
+      invited.push(parsed.address);
+    }
     attendees.push({ ...attendee, email: parsed.address });
   }
-  return { attendees, zones };
+  return { attendees, zones, invited };
 }
 
 /** A list of addresses, each exactly one (`removedAttendeeEmails`, `attendeeEmails`). */
@@ -260,9 +281,8 @@ export function readCalendarCall(
   if (undeclared !== null) return { denied: undeclared };
 
   if (tool === TOOL.listCalendars) {
-    const calendars = calendarsOf(resources);
-    if (calendars.length === 0) return { denied: NO_CALENDAR };
-    return { call: { kind: 'list-calendars', calendars } };
+    // On the root: an account holding none lists none, the refusal tells nothing.
+    return { call: { kind: 'list-calendars', calendars: calendarsOf(resources) } };
   }
 
   const bare = tool.slice(TOOL_PREFIX.length);
@@ -280,6 +300,7 @@ export function readCalendarCall(
   const forwarded: Record<string, unknown> = {};
   let event: string | null = null;
   const guests = new Set<GuestZone>();
+  const invited: string[] = [];
   for (const [name, schema] of Object.entries(properties)) {
     const value = args[name];
     if (value === undefined) {
@@ -299,6 +320,7 @@ export function readCalendarCall(
       const read = readAttendees(name, value, zoning);
       if ('denied' in read) return read;
       read.zones.forEach((z) => guests.add(z));
+      invited.push(...read.invited);
       forwarded[name] = read.attendees;
       continue;
     }
@@ -336,6 +358,7 @@ export function readCalendarCall(
       calendar: calendar?.ref ?? null,
       event,
       guests: [...guests].sort(),
+      invited,
       notifiesGuests,
       arguments: forwarded,
     },

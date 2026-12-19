@@ -6,7 +6,7 @@
  * Handbook : docs/handbook/services/google-calendar.md.
  *
  * Every tool but `list_calendars` and `suggest_time` takes `calendarId`, a
- * calendar of the mission (its ref or its id), the primary one when omitted.
+ * calendar of the mission (its ref or its id, or the alias 'primary'), required.
  * Arguments are Google's REST names where they map one to one (`timeMin`,
  * `q`, `maxResults`, `sendUpdates`…), flattened where Google nests (an
  * event's start and end are `startTime` / `endTime` with `allDay`). `call.ts`
@@ -27,7 +27,7 @@ const CALENDAR = {
   calendarId: {
     type: 'string',
     description:
-      'A calendar of this mission: its ref (alice~acme.com, the calendar id with @ written ~) or its id (alice@acme.com). Omitted: the primary calendar, which must be in the mission. google_calendar__list_calendars names them.',
+      'A calendar of this mission: its ref (alice~acme.com, the calendar id with @ written ~) or its id (alice@acme.com). Required; "primary" names the account’s own calendar. google_calendar__list_calendars lists the ones you can name.',
   },
 } as const;
 
@@ -154,12 +154,13 @@ export const googleCalendarTools: readonly McpToolDeclaration[] = [
         ...PAGING,
         ...TIME_ZONE,
       },
+      required: ['calendarId'],
     },
   },
   {
     name: TOOL.searchEvents,
     description:
-      'Search the events of a calendar (the primary one when calendarId is omitted) by free text: title, description, location, guests. Text matching, not semantic search.',
+      'Search the events of a calendar by free text: title, description, location, guests. Text matching, not semantic search.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -169,7 +170,7 @@ export const googleCalendarTools: readonly McpToolDeclaration[] = [
         ...PAGING,
         ...TIME_ZONE,
       },
-      required: ['q'],
+      required: ['calendarId', 'q'],
     },
   },
   {
@@ -178,7 +179,7 @@ export const googleCalendarTools: readonly McpToolDeclaration[] = [
     inputSchema: {
       type: 'object',
       properties: { ...CALENDAR, ...EVENT_ID, ...TIME_ZONE },
-      required: ['eventId'],
+      required: ['calendarId', 'eventId'],
     },
   },
   {
@@ -222,7 +223,7 @@ export const googleCalendarTools: readonly McpToolDeclaration[] = [
         attendees: { type: 'array', items: ATTENDEE, description: 'The people to invite.' },
         ...SEND_UPDATES_ARG('Who Google emails the invitation to:', 'all'),
       },
-      required: ['summary', 'startTime', 'endTime'],
+      required: ['calendarId', 'summary', 'startTime', 'endTime'],
     },
   },
   {
@@ -243,7 +244,7 @@ export const googleCalendarTools: readonly McpToolDeclaration[] = [
         },
         ...SEND_UPDATES_ARG('Who Google emails the change to:', 'all'),
       },
-      required: ['eventId'],
+      required: ['calendarId', 'eventId'],
     },
   },
   {
@@ -257,7 +258,7 @@ export const googleCalendarTools: readonly McpToolDeclaration[] = [
         ...EVENT_ID,
         ...SEND_UPDATES_ARG('Who Google emails the cancellation to:', 'all'),
       },
-      required: ['eventId'],
+      required: ['calendarId', 'eventId'],
     },
   },
   {
@@ -273,7 +274,7 @@ export const googleCalendarTools: readonly McpToolDeclaration[] = [
         responseComment: { type: 'string', description: 'A comment the organizer reads.' },
         ...SEND_UPDATES_ARG('Who Google emails the answer to:', 'none'),
       },
-      required: ['eventId', 'responseStatus'],
+      required: ['calendarId', 'eventId', 'responseStatus'],
     },
   },
 ];
