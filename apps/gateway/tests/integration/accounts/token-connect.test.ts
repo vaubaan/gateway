@@ -258,13 +258,24 @@ describe('a GitHub account connected with a token', () => {
       await root.execution.handlers.catalog(
         new Request(`${PUBLIC_URL}/mcp/catalog`, { headers: { authorization: `Bearer ${key}` } }),
       )
-    ).json()) as { instructions?: string };
+    ).json()) as {
+      instructions?: string;
+      tools: { name: string; callable: boolean }[];
+      callable_tools: string[];
+    };
     expect(catalog.instructions).toContain('### When a call is refused');
+    // A tool no picked label grants an action of is marked: a call of it can never pass.
+    // tools/list still lists it, so a refused call can ask (below).
+    const callableOf = (name: string) => catalog.tools.find((t) => t.name === name)?.callable;
+    expect(callableOf('github__list_branches')).toBe(true);
+    expect(callableOf('github__add_issue_comment')).toBe(false);
+    expect(catalog.callable_tools).not.toContain('github__add_issue_comment');
     expect(catalog.instructions?.length).toBeGreaterThan(short.length);
 
     const listed = await rpc(key, 'tools/list', {});
     const names = (listed.result?.tools ?? []).map((t) => t.name);
     expect(names).toContain('github__list_branches');
+    expect(names).toContain('github__add_issue_comment');
     // The key was used, no tool called yet: connected, no first call to speak of.
     expect(await firstCall()).toMatchObject({ first: null });
     expect(JSON.stringify(await firstCall())).toMatch(/^\{"called_at":"\d{4}-/);

@@ -88,7 +88,8 @@ acceptance:
 
 ## See in the catalog which tools my mission can never call
 
-status: proposed
+status: implemented
+anchors: apps/gateway/src/server/execution/tools.ts, apps/gateway/tests/integration/accounts/token-connect.test.ts
 relieves: an-agent-that-keeps-hitting-walls
 requires: mission, label, right
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface

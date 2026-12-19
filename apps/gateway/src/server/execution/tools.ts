@@ -13,7 +13,8 @@
  * nothing either: every call through it is refused `label-not-in-mission`.
  *
  * `GET /mcp/catalog` is the agent's source of discovery for upstream refs: the
- * whole tool surface of the instance with a `callable` flag, the accounts
+ * whole tool surface of the instance with a `callable` flag (false also for an SDK 6 tool
+ * none of whose actions a picked label grants: listed, never passing), the accounts
  * and resources the mission may touch with their labels, what
  * is left of the budget per accepted risk in the current period, and which
  * token the caller is using (`token`): an agent can then say "I am using the
@@ -120,7 +121,12 @@ export interface CatalogTool {
   readonly name: string;
   readonly service: string;
   readonly description: string;
-  /** True when `tools/list` shows it to this mission. */
+  /**
+   * True when `tools/list` shows it to this mission and, on an SDK 6 plugin, a label the
+   * mission picks (root included) grants one of its tool's actions: false, a call of it can
+   * never succeed, every part carrying one of those actions (risk model §16 keeps the finer
+   * filter open). `tools/list` still lists it, so a refused call can ask for the right.
+   */
   readonly callable: boolean;
 }
 
@@ -212,10 +218,16 @@ export function buildCatalog(
   people: { readonly creator: string | null } = { creator: null },
   gitRemote: GitRemoteView | null = null,
 ): MissionCatalog {
-  const callable = new Set(callableTools(ctx, registry).map((t) => t.name));
+  const listed = new Set(callableTools(ctx, registry).map((t) => t.name));
+  const callable = new Set<string>();
   const tools: CatalogTool[] = [];
   for (const { plugin } of registry.all()) {
+    const granted = grantedActionsOf(ctx, plugin.id);
     for (const tool of plugin.tools) {
+      const actions = plugin.toolActions?.[tool.name];
+      if (listed.has(tool.name) && (actions === undefined || actions.some((a) => granted.has(a)))) {
+        callable.add(tool.name);
+      }
       tools.push({
         name: tool.name,
         service: plugin.id,
@@ -293,4 +305,20 @@ function setLabelOfResource(
 ): { readonly holding?: string } {
   const set = ctx.holdings.find((s) => s.resource_ids.includes(resourceId));
   return setLabelOf(ctx, set?.id);
+}
+
+/**
+ * The action ids the mission's lines grant on the service's accounts that still serve it: one
+ * line per right of a picked label, root included (a right set to off is no line).
+ */
+function grantedActionsOf(ctx: MissionContext, service: string): ReadonlySet<string> {
+  const accounts = new Set(
+    ctx.accounts.filter((a) => a.service === service && !a.lost).map((a) => a.id),
+  );
+  const holdings = new Set(ctx.holdings.filter((h) => accounts.has(h.account_id)).map((h) => h.id));
+  return new Set(
+    ctx.policy
+      .filter((line) => line.holding_id !== undefined && holdings.has(line.holding_id))
+      .map((line) => line.risk_id),
+  );
 }
