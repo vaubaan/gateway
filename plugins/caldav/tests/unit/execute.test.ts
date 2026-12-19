@@ -294,7 +294,7 @@ describe('create_event', () => {
   });
 
   test('attendees without a known account address are declined', async () => {
-    const anonymous = { ...work, metadata: { ...work.metadata, account_addresses: '' } };
+    const anonymous = { ...work, metadata: { ...work.metadata, account_addresses: [] } };
     expect(
       await refusalText(
         run(
@@ -366,7 +366,7 @@ describe('update_event', () => {
     expect(writes()).toEqual([]);
   });
 
-  test('attendees the call does not name are declined : who is notified is what was priced', async () => {
+  test('attendees the call does not name are declined : who is notified is who was priced', async () => {
     const etag = server.put(
       WORK,
       'evt-1.ics',
@@ -374,12 +374,12 @@ describe('update_event', () => {
     );
     expect(
       await refusalText(run(TOOL.updateEvent, { event_id: 'evt-1.ics', etag, summary: 'x' })),
-    ).toMatch(/zone 'external', the call states 'none'/);
+    ).toMatch(/does not name \(mallory@evil\.example\)/);
     expect(
       await refusalText(
         run(TOOL.updateEvent, { event_id: 'evt-1.ics', etag, attendees: ['bob@example.com'] }),
       ),
-    ).toMatch(/zone 'external', the call states 'internal'/);
+    ).toMatch(/does not name \(mallory@evil\.example\)/);
     expect(writes()).toEqual([]);
     json(
       await run(TOOL.updateEvent, {
@@ -448,7 +448,7 @@ describe('delete_event', () => {
       eventIcs({ organizer: 'boss@partner.org', attendees: ['ada@example.com'] }),
     );
     expect(await refusalText(run(TOOL.deleteEvent, { event_id: 'evt-1.ics', etag }))).toMatch(
-      /zone 'allowlist'/,
+      /does not name \(boss@partner\.org\)/,
     );
     expect(writes()).toEqual([]);
     json(
@@ -467,7 +467,7 @@ describe('delete_event', () => {
       await refusalText(
         run(TOOL.deleteEvent, { event_id: 'evt-1.ics', etag, attendees: ['bob@example.com'] }),
       ),
-    ).toMatch(/zone 'external'/);
+    ).toMatch(/not one mailto:/);
   });
 });
 

@@ -1,0 +1,16 @@
+# Porting table of the `caldav` service: each SDK 5 risk id that is no SDK 6
+# action id any more, and the action that takes its place, or `tombe` when its rights drop.
+# An id kept as is is not listed. Read by the one migration of rights of the release, never
+# by a gateway (docs/handbook/plugin-sdk-6-porting.md, "Rights of merged ids").
+#
+# Decision A: an attendee zone right held on the calendar's label drops here, since a
+# calendar's label cannot carry an attendee's action: the calendar's company domains and
+# approved contacts become the labels `internal` and `allowlist`, which take those rights
+# (zone-labels.yaml beside this table). External people have no label: they stay Unsorted,
+# with no rights.
+service: caldav
+former_ids:
+  caldav.uncategorized-write: tombe
+  caldav.attendees-internal: tombe
+  caldav.attendees-allowlisted: tombe
+  caldav.attendees-external: tombe

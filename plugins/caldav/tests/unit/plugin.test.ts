@@ -20,6 +20,14 @@ import { fastmailLike, icloudLike, nextcloudLike, plainServer, USER } from './fa
 import { connCtx, work } from './fixtures.ts';
 import { SAMPLES } from './samples.ts';
 
+/** The calendars discovery lists after the root (SDK 6), the account itself. */
+async function calendarsOf(
+  plugin: typeof caldavPlugin,
+  ctx: Parameters<typeof caldavPlugin.discoverResources>[0],
+): Promise<Resource[]> {
+  return (await plugin.discoverResources(ctx)).filter((r) => r.type !== 'account');
+}
+
 describe('SDK kit', () => {
   test('every tool is covered by named risks ; the fallback is never hit', () => {
     const report = assertCatalogCoverage(caldavPlugin);
@@ -143,7 +151,7 @@ describe('verify and discovery', () => {
   });
 
   test('discovers the event calendars only, each with its address and empty zoning lists', async () => {
-    const resources = await caldavPlugin.discoverResources(connCtx(plainServer()));
+    const resources = await calendarsOf(caldavPlugin, connCtx(plainServer()));
     expect(resources.map((r) => [r.ref, r.displayName])).toEqual([
       ['work', 'Work'],
       ['home', 'Home'],
@@ -151,25 +159,37 @@ describe('verify and discovery', () => {
     expect(resources[0]!.metadata).toEqual({
       href: 'https://cal.example.com/dav/calendars/ada/work/',
       description: 'Team meetings',
-      account_addresses: USER,
+      account_addresses: [USER],
       internal_domains: [],
       allowlist_domains: [],
       allowlist_addresses: [],
     });
   });
 
+  test('lists the root first (SDK 6): the account, named by its calendar home', async () => {
+    const [root, ...calendars] = await caldavPlugin.discoverResources(connCtx(plainServer()));
+    expect(root).toMatchObject({
+      service: 'caldav',
+      ref: 'https://cal.example.com/dav/calendars/ada/',
+      type: 'account',
+    });
+    expect(root!.displayName).toContain('(cal.example.com)');
+    expect(calendars.every((c) => c.type === 'calendar' && c.parent === root!.ref)).toBe(true);
+  });
+
   test('iCloud-like : the root answers, the home is on a sibling host', async () => {
     const server = icloudLike();
-    const resources: readonly Resource[] = await caldavPlugin.discoverResources(connCtx(server));
+    const resources: readonly Resource[] = await calendarsOf(caldavPlugin, connCtx(server));
     expect(resources.map((r) => r.ref)).toEqual(['home', '8F1C2B3A-4D5E-6F70-8192-A3B4C5D6E7F8']);
     expect(resources[0]!.metadata!.href).toBe(
       'https://p42-caldav.icloud.com/123456789/calendars/home/',
     );
-    expect(resources[0]!.metadata!.account_addresses).toBe(`${USER} ada@icloud.com`);
+    // Every announced address, a list the `self` default rule matches any of.
+    expect(resources[0]!.metadata!.account_addresses).toEqual([USER, 'ada@icloud.com']);
   });
 
   test('Fastmail-like : an address in the path does not leak into the ref', async () => {
-    const resources = await caldavPlugin.discoverResources(connCtx(fastmailLike()));
+    const resources = await calendarsOf(caldavPlugin, connCtx(fastmailLike()));
     expect(resources.map((r) => r.ref)).toEqual([
       'Default',
       'b5c6d7e8-0000-4000-8000-000000000001',
@@ -179,7 +199,7 @@ describe('verify and discovery', () => {
   test('Nextcloud-like : a typed /remote.php/dav, and a calendar whose name is not a ref gets a digest', async () => {
     const server = nextcloudLike();
     const ctx = connCtx(server, { server_url: 'https://cloud.example.org/remote.php/dav' });
-    const resources = await caldavPlugin.discoverResources(ctx);
+    const resources = await calendarsOf(caldavPlugin, ctx);
     expect(resources.map((r) => r.ref)).toEqual([
       'personal',
       expect.stringMatching(/^cal-[0-9a-f]{16}$/),
@@ -191,7 +211,7 @@ describe('verify and discovery', () => {
 
   test('Nextcloud-like from the bare host : the .well-known redirect is followed', async () => {
     const server = nextcloudLike();
-    const resources = await caldavPlugin.discoverResources(connCtx(server));
+    const resources = await calendarsOf(caldavPlugin, connCtx(server));
     expect(resources).toHaveLength(3);
     expect(server.requests.slice(0, 2).map((r) => new URL(r.url).pathname)).toEqual([
       '/.well-known/caldav',

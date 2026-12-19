@@ -53,7 +53,6 @@ import {
   readZoning,
   resolveCalendar,
   statedPeople,
-  zoneExceeds,
   zoneOf,
   type CalendarZoning,
 } from './classify.ts';
@@ -92,7 +91,7 @@ import {
   organizerOf,
 } from './event.ts';
 import { IcsError, parseIcs, serializeIcs, type IcsComponent } from './ical.ts';
-import { CALDAV_PLUGIN_ID, CALDAV_TOOLS, TOOL } from './identity.ts';
+import { ACCOUNT_TYPE, CALDAV_PLUGIN_ID, CALDAV_TOOLS, CALENDAR_TYPE, TOOL } from './identity.ts';
 import { icsUtc, readRange } from './times.ts';
 import { caldavTools } from './tools.ts';
 
@@ -324,7 +323,10 @@ function isEventCalendar(entry: DavEntry): boolean {
 
 const DESCRIPTION_CHARS = 300;
 
-/** The calendars of the home, as resources. */
+/**
+ * The calendars of the home, as resources, after the root (SDK 6): the account itself, named
+ * by its calendar home's address, the one id the server gives the account.
+ */
 async function discoverCalendars(
   ctx: Ctx,
   account: DavAccount,
@@ -359,22 +361,33 @@ async function discoverCalendars(
   const firstRef = (url: URL): string => refsOf(url)[0]!;
   const count = new Map<string, number>();
   for (const f of found) count.set(firstRef(f.url), (count.get(firstRef(f.url)) ?? 0) + 1);
-  return found.slice(0, MAX_CALENDARS).map((f) => {
+  const root: Resource = {
+    service: CALDAV_PLUGIN_ID,
+    ref: info.home.toString(),
+    displayName: `${account.username} (${info.home.host})`,
+    type: ACCOUNT_TYPE,
+  };
+  // A list, each address as a name compares (the `self` default rule matches any of them).
+  const ownAddresses = info.addresses.map((a) => a.trim().toLowerCase()).filter((a) => a !== '');
+  const calendars = found.slice(0, MAX_CALENDARS).map((f): Resource => {
     const ref = count.get(firstRef(f.url)) === 1 ? firstRef(f.url) : digestRef(f.url);
     return {
       service: CALDAV_PLUGIN_ID,
       ref,
       displayName: f.name.length > 0 ? f.name : ref,
+      type: CALENDAR_TYPE,
+      parent: root.ref,
       metadata: {
         href: f.url.toString(),
         description: f.description,
-        account_addresses: info.addresses.join(' '),
+        account_addresses: ownAddresses,
         internal_domains: [],
         allowlist_domains: [],
         allowlist_addresses: [],
       },
     };
   });
+  return [root, ...calendars];
 }
 
 // ─── Tools ─────────────────────────────────────────────────────────────────
@@ -551,7 +564,7 @@ async function createEvent(
 
 /**
  * The event read before a change or a deletion, held to the call : the etag
- * the agent read, and nobody concerned in a worse zone than it stated.
+ * the agent read, and nobody concerned whom it does not name.
  */
 async function readForWrite(
   ctx: ExecuteContext,
@@ -572,11 +585,20 @@ async function readForWrite(
     );
   }
   const zoning = readZoning(resource);
-  const concerned = zoneOf(concernedPeople(current.calendar), zoning);
-  const stated = zoneOf(people, zoning);
-  if (zoneExceeds(concerned, stated)) {
+  // Everyone the server may notify is a person the call names, each priced on its own (SDK 6:
+  // one attendee part per address; 5.x: the worst zone of the stated people). The account
+  // itself notifies nobody; an address that is not one mailto: cannot be named.
+  const stated = new Set(people.map((p) => p.address));
+  const unnamed = concernedPeople(current.calendar).filter(
+    (p) => p === null || (zoneOf([p], zoning) !== 'none' && !stated.has(p.address)),
+  );
+  if (unnamed.length > 0) {
+    const shown = unnamed
+      .slice(0, 5)
+      .map((p) => (p === null ? 'an address that is not one mailto:' : p.address))
+      .join(', ');
     return refuse(
-      `the event concerns people the call does not name (zone '${concerned}', the call states '${stated}'): ${tool === TOOL.deleteEvent ? 'give attendees, the organizer and attendees get_event lists' : 'give attendees, the full list after the change, and removed_attendees'}.`,
+      `the event concerns people the call does not name (${shown}): ${tool === TOOL.deleteEvent ? 'give attendees, the organizer and attendees get_event lists' : 'give attendees, the full list after the change, and removed_attendees'}.`,
     );
   }
   return { url, calendar: current.calendar, etag, zoning };

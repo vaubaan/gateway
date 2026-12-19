@@ -53,6 +53,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   domain (`google-calendar.invite`). Each calendar's internal domains become the label `internal` at
   the migration; the external invitation and the catch-all fall. Default limits come from its use
   cases (handbook google-calendar).
+- **CalDAV 2.0.0 declares SDK 6.** The calendar home is the root and each calendar hangs under it;
+  each person a write concerns is an attendee under the calendar, sorted by the user's rules on the
+  address and its domain (`caldav.notify-attendee`). The company domains and approved contacts
+  become the labels `internal` and `allowlist` at the migration; the external zone and the catch-all
+  fall. A change or a deletion is now refused when the event concerns anyone the call does not
+  name, whatever their zone. Default limits come from its use cases (handbook caldav).
 
 ## [2.0.0-alpha.52] - 2026-12-18
 

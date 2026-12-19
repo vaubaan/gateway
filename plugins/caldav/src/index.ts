@@ -16,13 +16,16 @@
 import {
   catalogPathNextTo,
   definePlugin,
+  loadActionsYaml,
   loadCatalogFile,
   type ServicePlugin,
 } from '@vaubaan/plugin-sdk';
 
 import { classifyCaldav } from './classify.ts';
 import { caldavDataModel } from './data-model.ts';
+import { caldavToolActions, partsOfCaldav } from './parts.ts';
 import { caldavPaths } from './paths.ts';
+import { caldavResourceTypes } from './resource-types.ts';
 import { caldavExamples } from './examples.ts';
 import { createCaldavRuntime, type CaldavRuntimeOptions } from './execute.ts';
 import { CALDAV_ICON, CALDAV_ICON_COLOR } from './icon.ts';
@@ -33,6 +36,12 @@ import { caldavTools } from './tools.ts';
 // The YAML sits next to this module ; `catalogPathNextTo` keeps the path a
 // filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
 export const caldavCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
+
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const caldavActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  caldavResourceTypes,
+);
 
 export function createCaldavPlugin(options: CaldavRuntimeOptions = {}): ServicePlugin {
   const runtime = createCaldavRuntime(options);
@@ -57,6 +66,10 @@ export function createCaldavPlugin(options: CaldavRuntimeOptions = {}): ServiceP
     catalog: caldavCatalog.catalog,
     credential: runtime.credential,
     classify: classifyCaldav,
+    resourceTypes: caldavResourceTypes,
+    actions: caldavActions,
+    toolActions: caldavToolActions,
+    parts: partsOfCaldav,
     execute: runtime.execute,
     discoverResources: runtime.discoverResources,
   });
@@ -72,12 +85,15 @@ export {
   classifyCaldav,
   etagValue,
   eventId,
+  readCaldavCall,
   readEventInput,
   readZoning,
   resolveCalendar,
   zoneOf,
 } from './classify.ts';
-export type { AttendeeZone, CalendarZoning, EventInput } from './classify.ts';
+export type { AttendeeZone, CaldavCall, CalendarZoning, EventInput } from './classify.ts';
+export { ACTION, caldavToolActions, partsOfCaldav } from './parts.ts';
+export { caldavResourceTypes } from './resource-types.ts';
 export {
   GOOGLE_REFUSAL,
   caldavAccount,
@@ -87,7 +103,12 @@ export {
 } from './credential.ts';
 export { caldavDataModel } from './data-model.ts';
 export { caldavPaths } from './paths.ts';
-export { caldavExamples, EXAMPLE_HOME_CALENDAR, EXAMPLE_WORK_CALENDAR } from './examples.ts';
+export {
+  caldavExamples,
+  EXAMPLE_HOME,
+  EXAMPLE_HOME_CALENDAR,
+  EXAMPLE_WORK_CALENDAR,
+} from './examples.ts';
 export { isAllowedTarget, parseMultistatus } from './dav.ts';
 export type { DavAccount } from './dav.ts';
 export { buildEvent, eventView } from './event.ts';
@@ -100,7 +121,9 @@ export {
   CALDAV_PLUGIN_ID,
   CALDAV_PLUGIN_VERSION,
   CALDAV_TOOLS,
+  CALENDAR_TYPE,
   TOOL,
 } from './identity.ts';
+export { ACCOUNT_TYPE } from './identity.ts';
 export { caldavToolTitles } from './tool-titles.ts';
 export { caldavTools } from './tools.ts';

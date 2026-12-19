@@ -42,7 +42,7 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { collectAttendees, type EmailAddress } from './address.ts';
-import { CALDAV_PLUGIN_ID, CALDAV_TOOLS, TOOL } from './identity.ts';
+import { ACCOUNT_TYPE, CALDAV_PLUGIN_ID, CALDAV_TOOLS, TOOL } from './identity.ts';
 import { eventTime, readRange, timeZoneName, type EventTime, type EventTimeKind } from './times.ts';
 import { caldavTools } from './tools.ts';
 
@@ -90,10 +90,6 @@ const ZONE_RANK: Readonly<Record<AttendeeZone, number>> = {
 /** The worse of two zones. */
 export const worseZone = (a: AttendeeZone, b: AttendeeZone): AttendeeZone =>
   ZONE_RANK[a] >= ZONE_RANK[b] ? a : b;
-
-/** `a` reaches people `b` does not cover. */
-export const zoneExceeds = (a: AttendeeZone, b: AttendeeZone): boolean =>
-  ZONE_RANK[a] > ZONE_RANK[b];
 
 /** The non-secret facts the classifier reads from `Resource.metadata`. */
 export interface CalendarZoning {
@@ -297,9 +293,9 @@ export function statedPeople(
 
 // ─── Resource selection ────────────────────────────────────────────────────
 
-/** The calendars of the mission. */
+/** The calendars of the mission; never the root, the CalDAV account (SDK 6). */
 export const ownCalendars = (resources: readonly Resource[]): Resource[] =>
-  resources.filter((r) => r.service === CALDAV_PLUGIN_ID);
+  resources.filter((r) => r.service === CALDAV_PLUGIN_ID && r.type !== ACCOUNT_TYPE);
 
 /**
  * The calendar a call targets, for `classify` and `execute` alike : the one
@@ -377,11 +373,45 @@ const DECLARED = declaredArgumentsOf(caldavTools);
 
 // ─── Classifier ────────────────────────────────────────────────────────────
 
-export function classifyCaldav(
+/**
+ * What a call does, read once, for `classify` and `parts` alike (SDK 6: never a second reading
+ * of the arguments): the calendars it reads or writes, and how far it reaches.
+ */
+export type CaldavCall =
+  | { readonly kind: 'list-calendars'; readonly calendars: readonly string[] }
+  | { readonly kind: 'read-events'; readonly calendar: string; readonly wide: boolean }
+  | { readonly kind: 'read-event'; readonly calendar: string; readonly event: string }
+  | {
+      readonly kind: 'create';
+      readonly calendar: string;
+      readonly zone: AttendeeZone;
+      readonly people: readonly string[];
+    }
+  | {
+      readonly kind: 'change' | 'delete';
+      readonly calendar: string;
+      readonly event: string;
+      /** The worst zone of the people stated (the 5.x classifier's). */
+      readonly zone: AttendeeZone;
+      /** The addresses of the people stated, the account itself left out (SDK 6). */
+      readonly people: readonly string[];
+    };
+
+/** The addresses of the people a write states, each once, the account itself left out. */
+function addressesOf(people: readonly EmailAddress[], zoning: CalendarZoning): string[] {
+  const out = new Set<string>();
+  for (const person of people) {
+    if (zoneOfAddress(person, zoning) !== 'none') out.add(person.address);
+  }
+  return [...out];
+}
+
+/** The one reader of a call: what it does, or the sentence refusing it. */
+export function readCaldavCall(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
-): ClassifyOutcome {
+): { readonly call: CaldavCall } | Problem {
   if (!CALDAV_TOOLS.includes(tool)) return { denied: `unknown caldav tool '${tool}'.` };
   const undeclared = undeclaredArgumentDenial(DECLARED, tool, args);
   if (undeclared !== null) return { denied: undeclared };
@@ -389,7 +419,7 @@ export function classifyCaldav(
   if (tool === TOOL.listCalendars) {
     const own = ownCalendars(resources);
     if (own.length === 0) return { denied: 'no calendar is a resource of this mission.' };
-    return { slices: own.map((r) => slice('R', r.ref, [])) };
+    return { call: { kind: 'list-calendars', calendars: own.map((r) => r.ref) } };
   }
 
   const calendar = resolveCalendar(args, resources);
@@ -403,23 +433,22 @@ export function classifyCaldav(
       if (maxResultsOf(args.max_results) === null) {
         return { denied: `max_results: an integer from 1 to ${MAX_MAX_RESULTS}.` };
       }
-      const slices = [slice('R', ref, [name('event'), { kind: 'ident', value: '*' }])];
-      if (range.wide) slices.push(slice('R', ref, [name('wide-range')]));
-      return { slices };
+      return { call: { kind: 'read-events', calendar: ref, wide: range.wide } };
     }
 
     case TOOL.getEvent: {
       const id = requireArg(args, 'event_id', eventId, EVENT_HINT);
       if (isProblem(id)) return id;
-      return { slices: [slice('R', ref, [name('event'), identSegment(id)])] };
+      return { call: { kind: 'read-event', calendar: ref, event: id } };
     }
 
     case TOOL.createEvent: {
       const input = readEventInput(args, 'create');
       if (isProblem(input)) return input;
-      const zone = zoneSlice(ref, zoneOf(input.attendees ?? [], readZoning(calendar)));
-      const slices = [slice('W', ref, [name('event')])];
-      return { slices: zone ? [...slices, zone] : slices };
+      const zoning = readZoning(calendar);
+      const zone = zoneOf(input.attendees ?? [], zoning);
+      const people = addressesOf(input.attendees ?? [], zoning);
+      return { call: { kind: 'create', calendar: ref, zone, people } };
     }
 
     case TOOL.updateEvent:
@@ -434,16 +463,55 @@ export function classifyCaldav(
       }
       const people = statedPeople(tool, args);
       if (isProblem(people)) return people;
-      const target = [name('event'), identSegment(id)];
-      const containment =
-        tool === TOOL.deleteEvent
-          ? slice('W', ref, [...target, name('delete')])
-          : slice('W', ref, target);
-      const zone = zoneSlice(ref, zoneOf(people, readZoning(calendar)));
-      return { slices: zone ? [containment, zone] : [containment] };
+      const zoning = readZoning(calendar);
+      const zone = zoneOf(people, zoning);
+      const kind = tool === TOOL.deleteEvent ? 'delete' : 'change';
+      return {
+        call: { kind, calendar: ref, event: id, zone, people: addressesOf(people, zoning) },
+      };
     }
 
     default:
       return { denied: `unknown caldav tool '${tool}'.` };
   }
+}
+
+/** The slices of a call `readCaldavCall` accepted (SDK 5). */
+function slicesOf(call: CaldavCall): Slice[] {
+  switch (call.kind) {
+    case 'list-calendars':
+      return call.calendars.map((ref) => slice('R', ref, []));
+    case 'read-events': {
+      const slices = [slice('R', call.calendar, [name('event'), { kind: 'ident', value: '*' }])];
+      if (call.wide) slices.push(slice('R', call.calendar, [name('wide-range')]));
+      return slices;
+    }
+    case 'read-event':
+      return [slice('R', call.calendar, [name('event'), identSegment(call.event)])];
+    case 'create': {
+      const zone = zoneSlice(call.calendar, call.zone);
+      const slices = [slice('W', call.calendar, [name('event')])];
+      return zone ? [...slices, zone] : slices;
+    }
+    case 'change':
+    case 'delete': {
+      const target = [name('event'), identSegment(call.event)];
+      const containment =
+        call.kind === 'delete'
+          ? slice('W', call.calendar, [...target, name('delete')])
+          : slice('W', call.calendar, target);
+      const zone = zoneSlice(call.calendar, call.zone);
+      return zone ? [containment, zone] : [containment];
+    }
+  }
+}
+
+export function classifyCaldav(
+  tool: string,
+  args: Readonly<Record<string, unknown>>,
+  resources: readonly Resource[],
+): ClassifyOutcome {
+  const read = readCaldavCall(tool, args, resources);
+  if ('denied' in read) return read;
+  return { slices: slicesOf(read.call) };
 }

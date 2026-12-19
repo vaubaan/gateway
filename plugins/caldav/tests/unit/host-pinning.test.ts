@@ -3,6 +3,7 @@
  * person typed, and the one host of the calendar home the principal announced at
  * discovery — never another sibling of the server named later by an answer.
  */
+import type { Resource } from '@vaubaan/plugin-sdk';
 import { describe, expect, test } from 'vitest';
 
 import type { McpToolResult } from '@vaubaan/plugin-sdk';
@@ -12,6 +13,14 @@ import { isAllowedTarget, isHomeHost, pinnedTo, type DavAccount } from '../../sr
 import { TOOL } from '../../src/identity.ts';
 import { icloudLike, PASSWORD, USER } from './fake-caldav.ts';
 import { connCtx, execCtx } from './fixtures.ts';
+
+/** The calendars discovery lists after the root (SDK 6), the account itself. */
+async function calendarsOf(
+  plugin: typeof caldavPlugin,
+  ctx: Parameters<typeof caldavPlugin.discoverResources>[0],
+): Promise<Resource[]> {
+  return (await plugin.discoverResources(ctx)).filter((r) => r.type !== 'account');
+}
 
 const ICLOUD: DavAccount = {
   server: new URL('https://caldav.icloud.com/'),
@@ -60,7 +69,7 @@ describe('discovery and calls stay on the pinned home', () => {
       );
       return new Response(body, { status: response.status, headers: response.headers });
     };
-    const resources = await caldavPlugin.discoverResources({
+    const resources = await calendarsOf(caldavPlugin, {
       ...connCtx(server),
       fetch: fetchWithStranger,
     });
@@ -72,7 +81,7 @@ describe('discovery and calls stay on the pinned home', () => {
 
   test('a call on a calendar of the home reaches it there', async () => {
     const server = icloudLike();
-    const [calendar] = await caldavPlugin.discoverResources(connCtx(server));
+    const [calendar] = await calendarsOf(caldavPlugin, connCtx(server));
     server.requests.length = 0;
     const result: McpToolResult = await caldavPlugin.execute(
       execCtx(server, [calendar!]),
