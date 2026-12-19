@@ -1,0 +1,54 @@
+# Actions of the `onedrive` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+# Default limits: the busy day of the use cases in `demo.ts` with the margin of its row
+# (docs/handbook/services/onedrive.md, "Demo data, use cases and default limits").
+service: onedrive
+
+actions:
+  - id: onedrive.file-list
+    type: drive
+    label: List folders and search files (names, types, dates, links)
+    reason: >-
+      What the account's files are called, where they sit, when they changed and who can
+      follow their link: a listing says what a person works on, not what the files hold.
+      Names are written by others, a path for prompt injection.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 120, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: onedrive.file-read
+    type: drive
+    label: Read what a file holds
+    reason: >-
+      The text of a file of the drive lands in the agent's context. Nothing is modified.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 120, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: onedrive.folder-create
+    type: drive
+    label: Create a folder
+    reason: >-
+      An empty folder, seen by whoever can open its parent. The agent cannot delete it; a
+      person removes it in a click.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: team }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: onedrive.file-upload
+    type: drive
+    label: Upload a file
+    reason: >-
+      A new file written by the agent, at once visible to everyone who can open its
+      folder, which may be shared outside the company or by link. Its text is the agent's:
+      whatever it read can leave this way. The agent cannot delete it afterwards, and a
+      person who read it cannot unread it.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 5, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }

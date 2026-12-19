@@ -65,7 +65,14 @@ import {
   odataString,
   pathSegment,
 } from './identifiers.ts';
-import { GRAPH_API_BASE, ROOT_FOLDER, SERVICE_ID, TOOL } from './identity.ts';
+import {
+  ACCOUNT_TYPE,
+  DRIVE_TYPE,
+  GRAPH_API_BASE,
+  ROOT_FOLDER,
+  SERVICE_ID,
+  TOOL,
+} from './identity.ts';
 import { PARENT_FIELDS, Placer, isPlaced, readingOrMissing, type Placed } from './place.ts';
 import { MAX_READ_BYTES } from './tools.ts';
 
@@ -484,12 +491,16 @@ async function folderResource(
     ref: folderRefOf(driveRef, meta.id),
     displayName: `${names.join(' / ')} (${address})`,
     metadata: { account_email: address, folder_id: meta.id },
+    // SDK 6: a drive or folder, under the Microsoft account (the root, named by its address).
+    type: DRIVE_TYPE,
+    parent: address,
   };
 }
 
 /**
- * The account's resources: its OneDrive, named by the account's address; or,
- * while the Folders setting names some, one resource per folder and no drive.
+ * The account's resources: the root, the Microsoft account; then its OneDrive, named by the
+ * account's address; or, while the Folders setting names some, one resource per folder and no
+ * drive.
  */
 export async function discoverOneDriveResources(ctx: AccountContext): Promise<readonly Resource[]> {
   expectRequiredScopes(ctx);
@@ -512,6 +523,14 @@ export async function discoverOneDriveResources(ctx: AccountContext): Promise<re
   const driveRef = driveRefOf(address);
   // Every ref discovered fits a slice: one that did not would name no drive (`classify.ts`).
   if (!isSliceIdent(driveRef)) throw new CredentialRefusal(ADDRESS_OUTSIDE_GRAMMAR, 403);
+  const name = me.displayName ? clean(me.displayName) : '';
+  // SDK 6: the root, the Microsoft account itself, named by its address; no call acts on it.
+  const root: Resource = {
+    service: SERVICE_ID,
+    ref: address,
+    displayName: name === '' ? address : `${name} <${address}>`,
+    type: ACCOUNT_TYPE,
+  };
   const folders = readFolders(accountSettingOf(ctx, FOLDERS_SETTING));
   if (folders.invalid.length > 0) {
     throw folderRefused(
@@ -520,20 +539,22 @@ export async function discoverOneDriveResources(ctx: AccountContext): Promise<re
     );
   }
   if (folders.folders.length > 0) {
-    const resources: Resource[] = [];
+    const resources: Resource[] = [root];
     for (const entry of folders.folders) {
       const resource = await folderResource(ctx, driveRef, address, entry);
       if (!resources.some((r) => r.ref === resource.ref)) resources.push(resource);
     }
     return resources;
   }
-  const name = me.displayName ? clean(me.displayName) : '';
   return [
+    root,
     {
       service: SERVICE_ID,
       ref: driveRef,
       displayName: name === '' ? address : `${name} <${address}>`,
       metadata: { account_email: address },
+      type: DRIVE_TYPE,
+      parent: address,
     },
   ];
 }

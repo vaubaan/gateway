@@ -28,6 +28,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   a resource under it; the four actions keep their ids, the catch-all write falls. Its default
   limits now come from its use cases replayed on its demo data, with the margin of each action's
   row (handbook google-drive).
+- **OneDrive 2.0.0 declares SDK 6.** The Microsoft account is the root and each drive or folder a
+  resource under it; the four actions keep their ids, the catch-all write falls. Its default limits
+  now come from its use cases replayed on its demo data, with the margin of each action's row
+  (handbook onedrive).
 
 ## [2.0.0-alpha.52] - 2026-12-18
 

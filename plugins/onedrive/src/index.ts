@@ -14,12 +14,19 @@
  * The YAML catalog is loaded here, once.
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyOneDrive } from './classify.ts';
 import { oneDriveCredential } from './credential.ts';
 import { oneDriveDataModel } from './data-model.ts';
+import { oneDriveToolActions, partsOfOneDrive } from './parts.ts';
 import { oneDrivePaths } from './paths.ts';
+import { oneDriveResourceTypes } from './resource-types.ts';
 import { oneDriveExamples } from './examples.ts';
 import { discoverOneDriveResources, executeOneDrive } from './execute.ts';
 import { oneDriveAccountSettings } from './folders.ts';
@@ -31,13 +38,19 @@ import { oneDriveToolTitles, oneDriveTools } from './tools.ts';
 // (docs/handbook/plugin-sdk.md).
 export const oneDriveCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const oneDriveActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  oneDriveResourceTypes,
+);
+
 export const oneDrivePlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'OneDrive',
   icon: ONEDRIVE_ICON,
   iconColor: ONEDRIVE_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '1.0.0',
+  version: '2.0.0',
   description:
     'OneDrive through Microsoft Graph: list folders, search and read text files, upload new files and create folders. No sharing, no deletion.',
   summary:
@@ -55,6 +68,10 @@ export const oneDrivePlugin = definePlugin({
   credential: oneDriveCredential,
   accountSettings: oneDriveAccountSettings,
   classify: classifyOneDrive,
+  resourceTypes: oneDriveResourceTypes,
+  actions: oneDriveActions,
+  toolActions: oneDriveToolActions,
+  parts: partsOfOneDrive,
   execute: executeOneDrive,
   discoverResources: discoverOneDriveResources,
 });
@@ -104,3 +121,6 @@ export {
 } from './identifiers.ts';
 export { BROKER_PROVIDER, GRAPH_API_BASE, SCOPES, SERVICE_ID, TOOL } from './identity.ts';
 export { MAX_PAGE_SIZE, MAX_READ_BYTES, MAX_UPLOAD_BYTES } from './tools.ts';
+export { ACTION, oneDriveToolActions, partsOfOneDrive } from './parts.ts';
+export { oneDriveResourceTypes } from './resource-types.ts';
+export { ACCOUNT_TYPE, DRIVE_TYPE } from './identity.ts';

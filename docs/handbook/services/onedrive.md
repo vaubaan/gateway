@@ -3,7 +3,8 @@ title: OneDrive plugin
 tracks:
   - plugins/onedrive/src/
   - plugins/onedrive/package.json
-last_reviewed: 2026-12-16
+  - plugins/onedrive/porting/
+last_reviewed: 2026-12-18
 ---
 
 # OneDrive plugin — handbook
@@ -13,8 +14,14 @@ OneDrive and OneDrive for work or school alike, with an access token from the cl
 `microsoft` on the instance: Vaubaan's installed-app client on a local instance
 ([local-instance-carries-installed-oauth-clients](../../decisions/local-instance-carries-installed-oauth-clients.md)),
 a broker or an own client elsewhere ([broker contract](../oauth-broker-contract.md)). One resource
-per account, its drive, or one per folder the owner names; no service label. Rules common to every
-plugin: [services README](README.md).
+per account, its drive, or one per folder the owner names; no service label. 2.0.0 declares SDK 6
+([ADR](../../decisions/plugin-sdk-6-declares-resource-types-actions-and-parts.md)): the Microsoft
+account is the root, each drive or folder a resource of type `drive` under it. Discovery lists the
+root first (type `account`, ref the account's address); `readDriveCall` never resolves to it,
+and `parts` declines with `ROOT_UNKNOWN` when the root is missing (an account discovered before
+2.0.0: reconnect it). Rules common to every plugin: [services README](README.md).
+
+The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in the introduction above.
 
 <!-- resource-tree:begin -->
 
@@ -45,6 +52,12 @@ microsoft account  · root, the account itself
   `read_file`: the item, then its download address), discovery from `GET /me`.
 - [`src/risk-catalog.yaml`](../../../plugins/onedrive/src/risk-catalog.yaml) — the same four risks
   and two macro-actions as [Google Drive](google-drive.md).
+- SDK 6: [`src/resource-types.ts`](../../../plugins/onedrive/src/resource-types.ts) (root
+  `account`, then `drive`), [`src/actions.yaml`](../../../plugins/onedrive/src/actions.yaml) (the
+  same four ids), [`src/parts.ts`](../../../plugins/onedrive/src/parts.ts) (one part per call, on the
+  drive or folder `readDriveCall` resolved), [`src/demo.ts`](../../../plugins/onedrive/src/demo.ts)
+  and [`porting/action-ids.yaml`](../../../plugins/onedrive/porting/action-ids.yaml) (only the
+  fallback `onedrive.uncategorized-write` falls).
 
 ## Invariants
 
@@ -86,6 +99,35 @@ Same model as [Google Drive](google-drive.md#folders)
   has none. An item with a `remoteItem` (another drive's, shared with the person) is refused, at
   discovery too. Ids are compared without their case.
 - A search on a folder runs `items/{folder}/search(q=…)`, and each result is proven anyway.
+
+## Demo data, use cases and default limits
+
+`src/demo.ts` is the demo data (Bruno, bookkeeper of an invented accounting office, two folders in
+the Folders setting) and the use cases; `tests/unit/sdk6.test.ts` replays them and fails when a
+call does not split or a busy day passes a default limit. A busy day is a heavy month-end day of
+one assistant agent on one Microsoft account: twenty questions answered from the clients'
+statements (two searches, two files read each), six client folders gone through before a meeting,
+three closing notes filed, one client folder set up.
+
+The rule of the margin (lot 8, from risk model §4.6): default limit = the busy day × 2 for row 1
+(harmless), × 1.5 for row 2, × 1.25 for row 3, × 1 for row 4 (cannot be repaired), rounded up to
+the next of 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250,
+300, … The templates then multiply by 1, 3 and 10 (Careful, Trusting, Autonomous). Rate ceilings
+are the service's speed and did not change.
+
+| Action                                               | Row | Busy day | Default limit |
+| ---------------------------------------------------- | --- | -------- | ------------- |
+| List folders and search files (`onedrive.file-list`) | 1   | 55       | 120 per day   |
+| Read what a file holds (`onedrive.file-read`)        | 1   | 52       | 120 per day   |
+| Create a folder (`onedrive.folder-create`)           | 1   | 1        | 2 per day     |
+| Upload a file (`onedrive.file-upload`)               | 3   | 4        | 5 per day     |
+
+The use cases, calls per run × runs:
+
+- `answer-from-a-statement` — 2 searches, 2 reads; 20 runs.
+- `prepare-a-client-meeting` — 2 folder listings, 2 reads; 6 runs.
+- `file-the-closing-notes` — 1 listing, 1 upload; 3 runs.
+- `set-up-a-client-folder` — 1 folder created, 1 upload; 1 run.
 
 ## Traps
 

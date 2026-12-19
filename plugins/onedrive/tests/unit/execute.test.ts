@@ -162,11 +162,20 @@ describe('credential and failures', () => {
       },
     ]);
     expect(await discoverOneDriveResources(context(fetch))).toEqual([
+      // SDK 6: the root, the Microsoft account, comes first.
+      {
+        service: SERVICE_ID,
+        ref: 'alice@contoso.example',
+        displayName: 'Alice <alice@contoso.example>',
+        type: 'account',
+      },
       {
         service: SERVICE_ID,
         ref: 'alice~contoso.example',
         displayName: 'Alice <alice@contoso.example>',
         metadata: { account_email: 'alice@contoso.example' },
+        type: 'drive',
+        parent: 'alice@contoso.example',
       },
     ]);
   });

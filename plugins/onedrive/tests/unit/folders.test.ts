@@ -158,11 +158,20 @@ describe('discovery with folders', () => {
       },
     ]);
     expect(await discoverOneDriveResources(on(fetch, [alice], work))).toEqual([
+      // SDK 6: the root, the Microsoft account, comes first.
+      {
+        service: SERVICE_ID,
+        ref: 'alice@contoso.example',
+        displayName: 'Alice <alice@contoso.example>',
+        type: 'account',
+      },
       {
         service: SERVICE_ID,
         ref: `alice~contoso.example/${FOLDER}`,
         displayName: 'OneDrive / Clients / Acme (alice@contoso.example)',
         metadata: { account_email: 'alice@contoso.example', folder_id: FOLDER },
+        type: 'drive',
+        parent: 'alice@contoso.example',
       },
     ]);
   });
@@ -356,7 +365,8 @@ describe('every discovered ref fits a slice (the drive is never `[*]`)', () => {
       const ctx = folders === undefined ? context(fetch, []) : on(fetch, [], folders);
       const resources = await discoverOneDriveResources(ctx);
       expect(resources.length).toBeGreaterThan(0);
-      for (const resource of resources) {
+      // The root (SDK 6), the Microsoft account, is no drive a call names.
+      for (const resource of resources.filter((r) => r.type !== 'account')) {
         expect(isSliceIdent(resource.ref), resource.ref).toBe(true);
         const out = classifyOneDrive(TOOL.listFolder, { drive: resource.ref }, resources);
         if (!('slices' in out)) throw new Error(out.denied);
