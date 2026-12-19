@@ -9,7 +9,7 @@
  * checks what spans several plugins (unique ids, unique tool names).
  */
 
-import { sdk6Issues } from './sdk6-declaration.ts';
+import { creatingToolsOf, sdk6Issues } from './sdk6-declaration.ts';
 import {
   isServiceId,
   ROOT_LEVEL,
@@ -362,9 +362,7 @@ function resourceRevealingToolIssues(plugin: ServicePlugin): string[] {
     return ['resourceRevealingTools: expected a non-empty list of tool names when present'];
   }
   const mcp = new Set(isList(plugin.tools) ? plugin.tools.map((t) => t?.name) : []);
-  const creating = new Set<unknown>(
-    isList(plugin.resourceCreatingTools) ? plugin.resourceCreatingTools : [],
-  );
+  const creating = new Set<unknown>(creatingToolsOf(plugin));
   const issues: string[] = [];
   const seen = new Set<unknown>();
   for (const tool of declared) {

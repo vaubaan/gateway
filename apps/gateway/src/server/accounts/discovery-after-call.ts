@@ -35,7 +35,7 @@
  * run at most one discovery per process and account.
  */
 import type { MissionContext } from '@vaubaan/gateway-core';
-import type { PluginRegistry } from '@vaubaan/plugin-sdk';
+import { creatingToolsOf, type PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import type { Logger } from '../logging';
 import type { AfterCallDiscovery, AccountService, DiscoveryAfterCallCause } from './service';
@@ -122,7 +122,7 @@ export class DiscoveryAfterCall {
     if (this.stopped || call.accountId === null || isErrorResult(call.result)) return false;
     const registered = this.deps.registry.serviceForTool(call.tool);
     const plugin = registered?.plugin;
-    const creating = plugin?.resourceCreatingTools?.includes(call.tool) === true;
+    const creating = plugin !== undefined && creatingToolsOf(plugin).includes(call.tool);
     const revealing = plugin?.resourceRevealingTools?.includes(call.tool) === true;
     if (!plugin || (!creating && !revealing)) return false;
     const account = ctx.accounts.find((c) => c.id === call.accountId);

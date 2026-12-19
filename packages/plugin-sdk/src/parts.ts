@@ -65,7 +65,8 @@ export interface PartsAccount {
  * Every finding of one call's outcome against the plugin's declaration: a part whose type
  * is unknown, whose action is not declared or sits on another type, whose action is not in
  * its tool's `toolActions`, an empty resource, a field its type does not have; a `creates`
- * naming an unknown type, or a type whose parent is not the type of a part. An outcome with
+ * from a tool not in `creatingTools`, naming an unknown type, or a type whose parent is not
+ * the type of a part. An outcome with
  * no part is a finding too: the gap of the plugin the host answers `call-declined`. Pure.
  */
 export function partIssues(
@@ -75,6 +76,8 @@ export function partIssues(
     readonly resourceTypes: readonly ResourceType[];
     readonly actions: readonly ActionDeclaration[];
     readonly toolActions: Readonly<Record<string, readonly string[]>>;
+    /** The plugin's `creatingTools`: only they may say what a call creates. */
+    readonly creatingTools?: readonly string[];
   },
 ): string[] {
   if ('declined' in outcome) return [];
@@ -101,6 +104,9 @@ export function partIssues(
   });
   const creates = outcome.creates;
   if (creates) {
+    if (!(declaration.creatingTools ?? []).includes(tool)) {
+      issues.push(`${tool} creates: the tool is not in creatingTools`);
+    }
     const type = resourceTypeOf(resourceTypes, creates.type);
     if (!type) issues.push(`${tool} creates: '${creates.type}' is no resource type`);
     else if (

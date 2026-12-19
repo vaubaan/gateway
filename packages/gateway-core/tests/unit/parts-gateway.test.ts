@@ -10,6 +10,7 @@ import {
   evaluatePartsForHoldings,
   splitCall,
   splitsIntoParts,
+  unlistedCreationReason,
   type PartHolding,
   type PartsSplitter,
 } from '../../src/parts-gateway.ts';
@@ -76,6 +77,18 @@ describe('splitCall', () => {
       [],
     );
     expect(outcome).toEqual({ declined: 'the plugin failed to split the call: boom' });
+  });
+
+  test('a creation from a tool not in creatingTools is declined: a gap of the plugin', () => {
+    const creating: PartsOutcome = {
+      parts: [part('repository', 'acme/shop', 'github.branch-create')],
+      creates: { type: 'branch', parent: 'acme/shop', name: 'feat/x' },
+    };
+    expect(splitCall(plugin(creating), 'acme__branch', {}, [])).toEqual({
+      declined: unlistedCreationReason('acme__branch'),
+    });
+    const listed = { ...plugin(creating), creatingTools: ['acme__branch'] };
+    expect(splitCall(listed, 'acme__branch', {}, [])).toMatchObject({ creates: creating.creates });
   });
 
   test('only a plugin with parts and its tree decides on parts', () => {
@@ -179,5 +192,60 @@ describe('evaluatePartsForHoldings', () => {
         },
       ],
     });
+  });
+});
+
+describe('a creation outside the mission (risk model §4.7)', () => {
+  const UNDER: readonly ResourceType[] = TYPES.map((t) =>
+    t.id === 'branch' ? { ...t, refUnderParent: true } : t,
+  );
+  const CREATOR: PartHolding = { ...WHOLE, accepted_risks: ['github.branch-create'] };
+  const FEATURES: PartHolding = {
+    id: 'h-features',
+    position: 4,
+    label: 'features',
+    refs: [],
+    accepted_risks: [],
+    reaches_part: (p) => p.type === 'branch' && p.fields?.['name']?.startsWith('feat/') === true,
+  };
+  const creating = (name: string): PartsOutcome => ({
+    parts: [part('repository', 'acme/shop', 'github.branch-create')],
+    creates: { type: 'branch', parent: 'acme/shop', name },
+  });
+  const decide = (name: string, extra: { confirmCreate?: boolean } = {}) =>
+    evaluatePartsForHoldings({
+      outcome: creating(name),
+      holdings: [CREATOR, FEATURES],
+      resourceTypes: UNDER,
+      placeOnAccount: (p) => (p.fields?.['name']?.startsWith('hotfix') ? 'prod' : null),
+      ...extra,
+    });
+
+  test('a name a held label reaches is created at once', () => {
+    expect(decide('feat/new')).toMatchObject({ kind: 'allow' });
+  });
+
+  test('a name no held label reaches is warned first, with the label the rules give it', () => {
+    const unsorted = decide('foo');
+    expect(unsorted).toMatchObject({
+      kind: 'creation-outside-mission',
+      refusal: {
+        code: 'creation-outside-mission',
+        created: { type: 'branch', type_word: 'branch', parent: 'acme/shop', name: 'foo' },
+        label: null,
+      },
+    });
+    expect(decide('hotfix-1')).toMatchObject({ refusal: { label: 'prod' } });
+  });
+
+  test('confirmed, it is decided as any call: the flag adds no right', () => {
+    expect(decide('foo', { confirmCreate: true })).toMatchObject({ kind: 'allow' });
+    const without = evaluatePartsForHoldings({
+      outcome: creating('foo'),
+      holdings: [WHOLE, FEATURES],
+      resourceTypes: UNDER,
+      confirmCreate: true,
+    });
+    expect(without).toMatchObject({ kind: 'deny', code: 'action-not-granted' });
   });
 });

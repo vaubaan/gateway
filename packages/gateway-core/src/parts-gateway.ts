@@ -28,13 +28,19 @@ import { refuse, type CreationOutsideMissionRefusal } from './errors.ts';
 import { holdingsLabel, type CallVerdict, type HoldingToJudge } from './risk-gateway.ts';
 
 /** What of a plugin the decision on parts reads. */
-export type PartsSplitter = Required<Pick<ServicePlugin, 'parts' | 'resourceTypes'>>;
+export type PartsSplitter = Required<Pick<ServicePlugin, 'parts' | 'resourceTypes'>> &
+  Pick<ServicePlugin, 'creatingTools'>;
 
 /** Whether a plugin decides its calls on parts (SDK 6): it declares `parts` and its tree. */
 export function splitsIntoParts(
   plugin: Pick<ServicePlugin, 'parts' | 'resourceTypes'>,
 ): plugin is PartsSplitter {
   return typeof plugin.parts === 'function' && plugin.resourceTypes !== undefined;
+}
+
+/** Why a creation from a tool the plugin does not list in `creatingTools` is declined. */
+export function unlistedCreationReason(tool: string): string {
+  return `the plugin says ${tool} creates a resource, but does not list it in creatingTools: a gap of the plugin, nothing was created`;
 }
 
 /** The reason of `call-declined` for a call the plugin split into no part (risk model §8). */
@@ -61,6 +67,9 @@ export function splitCall(
   }
   if ('declined' in outcome) return outcome;
   if (outcome.parts.length === 0) return { declined: NO_PART_REASON };
+  if (outcome.creates && !(plugin.creatingTools ?? []).includes(tool)) {
+    return { declined: unlistedCreationReason(tool) };
+  }
   return { ...outcome, parts: outcome.parts.map((part) => namedPart(part, plugin.resourceTypes)) };
 }
 

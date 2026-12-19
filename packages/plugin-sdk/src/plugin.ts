@@ -259,6 +259,17 @@ export interface ServicePlugin {
   readonly resourceCreatingTools?: readonly string[];
 
   /**
+   * SDK 6, in place of `resourceCreatingTools`: the tools whose `parts` may say what the call
+   * creates (`creates`). A `creates` from a tool not listed is a plugin error: refused by
+   * `definePlugin` on the samples, answered `call-declined` by the host. After such a call
+   * succeeds, the host records what `createdResources` reads from the answer and runs the
+   * account's discovery again, as for `resourceCreatingTools` (ADR
+   * plugin-sdk-6-declares-resource-types-actions-and-parts). Each name is an MCP tool of the
+   * plugin, once; `createdResources` is required with it. Absent: no call creates a resource.
+   */
+  readonly creatingTools?: readonly string[];
+
+  /**
    * The tools whose success may reveal resources the account does not know
    * yet, without creating them : a listing of a project's preview branches,
    * each a resource `discoverResources` returns. After such a call succeeds
@@ -381,7 +392,7 @@ export interface ServicePlugin {
    * every ref through the grammar discovery uses, and return `[]` when the
    * answer cannot be read — the discovery that follows the call still runs.
    * `args` are the call's arguments, already classified and allowed.
-   * Required when `resourceCreatingTools` is declared (`definePlugin`).
+   * Required when `resourceCreatingTools` (SDK 6: `creatingTools`) is declared (`definePlugin`).
    */
   createdResources?(
     tool: string,

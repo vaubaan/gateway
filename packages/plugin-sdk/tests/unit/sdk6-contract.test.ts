@@ -13,12 +13,15 @@ import {
   parseActionsYaml,
   partIssues,
   ACCOUNT_ROOT_REF,
+  creatingToolsOf,
+  sdk6Issues,
   resourceTypeIssues,
   rootResourceOf,
   ruleFieldNamesOf,
   type ActionDeclaration,
   type ResourceType,
 } from '../../src/index.ts';
+import { acmePlugin } from '../fixtures/acme/acme-plugin.ts';
 import {
   assertUseCases,
   defaultLimitFrom,
@@ -97,6 +100,7 @@ const plugin: SplittingPlugin = {
     acme__branch: ['acme.create-branch'],
   },
   tools: [{ name: 'acme__read' }, { name: 'acme__push' }, { name: 'acme__branch' }],
+  creatingTools: ['acme__branch'],
   parts(tool, args) {
     const repo = String(args.repo ?? '');
     if (tool === 'acme__read')
@@ -292,6 +296,13 @@ describe("a call's parts", () => {
     ).toEqual([]);
   });
 
+  it('refuses a creation from a tool not in creatingTools', () => {
+    const outcome = plugin.parts('acme__branch', { repo: 'acme/shop', name: 'feat/x' }, []);
+    expect(partIssues(outcome, 'acme__branch', { ...plugin, creatingTools: [] })).toEqual([
+      'acme__branch creates: the tool is not in creatingTools',
+    ]);
+  });
+
   it('counts no part at all as the gap the host answers call-declined', () => {
     expect(partIssues({ parts: [] }, 'acme__read', plugin)).toEqual([
       'acme__read: no part (the host answers call-declined)',
@@ -423,5 +434,56 @@ describe('the root and the default limits', () => {
     replayUseCases(spy, { ...DEMO, account });
     expect(seen.length).toBeGreaterThan(0);
     expect(seen.every((a) => a === account)).toBe(true);
+  });
+});
+
+describe('the creating tools (creatingTools)', () => {
+  const TOOLS = new Set(['acme__read', 'acme__push', 'acme__branch']);
+  const read = () => [];
+  /** An SDK 6 plugin of the fixture's members, with no sample to split. */
+  const declaring = (extra: Record<string, unknown>) =>
+    ({ ...acmePlugin, ...plugin, examples: {}, createdResources: read, ...extra }) as never;
+
+  it('accepts its creating tools, each one of its tools, with createdResources', () => {
+    expect(sdk6Issues(declaring({}), TOOLS)).toEqual([]);
+    expect(creatingToolsOf(declaring({}))).toEqual(['acme__branch']);
+    // A 5.x plugin's creating tools are still resourceCreatingTools.
+    expect(creatingToolsOf({ ...acmePlugin, resourceCreatingTools: ['acme__x'] })).toEqual([
+      'acme__x',
+    ]);
+  });
+
+  it('refuses resourceCreatingTools on an SDK 6 plugin: creatingTools replaces it', () => {
+    expect(sdk6Issues(declaring({ resourceCreatingTools: ['acme__branch'] }), TOOLS)).toEqual([
+      'SDK 6: name the creating tools in creatingTools, not resourceCreatingTools',
+    ]);
+  });
+
+  it('refuses an empty list, a name that is no tool, a name twice and no createdResources', () => {
+    expect(sdk6Issues(declaring({ creatingTools: [] }), TOOLS)).toEqual([
+      'creatingTools: expected a non-empty list of tool names when present',
+    ]);
+    expect(
+      sdk6Issues(
+        declaring({
+          creatingTools: ['acme__branch', 'acme__branch', 'acme__nothing'],
+          createdResources: undefined,
+        }),
+        TOOLS,
+      ),
+    ).toEqual([
+      'createdResources: required when creatingTools is declared (read the created resource from the answer)',
+      "creatingTools: 'acme__branch' is listed twice",
+      "creatingTools: 'acme__nothing' is not a tool of this plugin",
+    ]);
+  });
+
+  it('refuses a sample whose creation comes from a tool not listed', () => {
+    const examples = {
+      acme__branch: [{ args: { repo: 'acme/shop', name: 'feat/x' }, resources: [] }],
+    };
+    expect(sdk6Issues(declaring({ examples, creatingTools: ['acme__read'] }), TOOLS)).toEqual([
+      'examples.acme__branch[0]: acme__branch creates: the tool is not in creatingTools',
+    ]);
   });
 });

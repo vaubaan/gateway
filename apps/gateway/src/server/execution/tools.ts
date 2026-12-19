@@ -22,6 +22,7 @@
  */
 import {
   ACCOUNT_ARGUMENT,
+  CONFIRM_CREATE_ARGUMENT,
   type AccountLoss,
   type MissionAccount,
   type MissionContext,
@@ -66,7 +67,10 @@ export function callableTools(ctx: MissionContext, registry: PluginRegistry): Mc
     const listed = plugin.tools.filter((t) =>
       accounts.some((account) => unavailableReason(plugin, account, t.name) === null),
     );
-    tools.push(...(accounts.length > 1 ? listed.map(withAccountArgument(accounts)) : listed));
+    // SDK 6: a creating tool takes the confirmation of a creation outside the mission.
+    const creating = new Set(plugin.creatingTools ?? []);
+    const offered = listed.map((t) => (creating.has(t.name) ? withConfirmCreate(t) : t));
+    tools.push(...(accounts.length > 1 ? offered.map(withAccountArgument(accounts)) : offered));
   }
   return tools;
 }
@@ -91,6 +95,25 @@ function withAccountArgument(
       properties: { ...tool.inputSchema.properties, [ACCOUNT_ARGUMENT]: property },
     },
   });
+}
+
+/**
+ * A creating tool takes `CONFIRM_CREATE_ARGUMENT` (risk model §4.7): sent again with it after
+ * a `creation-outside-mission` answer, the call creates where the rules place it.
+ */
+function withConfirmCreate(tool: McpToolDeclaration): McpToolDeclaration {
+  const property = {
+    type: 'boolean',
+    description:
+      "Only after a refusal 'creation-outside-mission': true creates the resource anyway, though this mission will not reach it. It grants nothing: the call's rights, limit and approval apply as without it.",
+  };
+  return {
+    ...tool,
+    inputSchema: {
+      ...tool.inputSchema,
+      properties: { ...tool.inputSchema.properties, [CONFIRM_CREATE_ARGUMENT]: property },
+    },
+  };
 }
 
 export interface CatalogTool {

@@ -18,6 +18,7 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { classifyGithub } from './classify.ts';
+import { createdGithubResources } from './created.ts';
 import { githubCredential } from './credential.ts';
 import { githubDataModel } from './data-model.ts';
 import { githubToolActions, partsOfGithub } from './parts.ts';
@@ -75,6 +76,9 @@ export const githubPlugin = definePlugin({
   actions: githubActions,
   toolActions: githubToolActions,
   parts: partsOfGithub,
+  // A new branch is recorded on the account at once, where its rules place it.
+  creatingTools: [TOOL.createBranch],
+  createdResources: createdGithubResources,
   // A secret's value is shown to no person : the approval view prints its fingerprint.
   secretArguments: { [TOOL.setSecret]: ['value'] },
   execute: executeGithub,
@@ -102,6 +106,7 @@ export {
 export { GITHUB_TOKEN_PERMISSIONS } from './permissions.ts';
 export { SERVICE_ID, TOOL, TOOL_PREFIX } from './identity.ts';
 export { EXAMPLE_BRANCHES, githubExamples } from './examples.ts';
+export { createdGithubResources } from './created.ts';
 export { discoverGithubResources, executeGithub } from './execute.ts';
 export { GIT_FETCH_TOOL, GIT_PUSH_TOOL, readGitCall } from './git-call.ts';
 export { COMPARE_MAX_COMMITS, COMPARE_MAX_FILES, workingBranchesOf } from './git-remote.ts';

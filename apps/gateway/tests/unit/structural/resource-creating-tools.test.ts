@@ -3,7 +3,8 @@
  * shipped plugins whose success creates a resource of the account — the
  * calls after which the execution door runs the account's discovery again,
  * and whose answer the plugin reads (`createdResources`) so the mission that
- * made the call reaches what it created (ADR created-resources-join-the-mission).
+ * made the call reaches what it created (ADR created-resources-join-the-mission). SDK 6:
+ * `creatingTools`, 5.x: `resourceCreatingTools` (`creatingToolsOf`).
  *
  * Read from the plugins the image ships (`compose/shipped-plugins.ts`). The
  * expected table is kept here on purpose: adding or dropping a creating tool
@@ -12,6 +13,7 @@
  * already refuses a name that is not a tool of the plugin; this pins which
  * plugins declare what.
  */
+import { creatingToolsOf } from '@vaubaan/plugin-sdk';
 import { describe, expect, it } from 'vitest';
 
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
@@ -19,6 +21,7 @@ import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 /** Plugin id → the tools whose success creates something its discovery lists. */
 const EXPECTED: Readonly<Record<string, readonly string[]>> = {
   fly: ['fly__create_app'],
+  github: ['github__create_branch'],
   miro: ['miro__board_create'],
   railway: ['railway__create-project'],
   resend: ['resend__create_domain', 'resend__create_segment'],
@@ -28,8 +31,9 @@ const EXPECTED: Readonly<Record<string, readonly string[]>> = {
 describe('resource-creating tools of the shipped plugins', () => {
   it('every shipped plugin declares exactly its creating tools, each one of its MCP tools', () => {
     expect(REPOSITORY_PLUGINS.length, 'the image ships no plugin').toBeGreaterThan(0);
-    const offenders = REPOSITORY_PLUGINS.flatMap(({ id, resourceCreatingTools, tools }) => {
-      const declared = [...(resourceCreatingTools ?? [])].sort();
+    const offenders = REPOSITORY_PLUGINS.flatMap((plugin) => {
+      const { id, tools } = plugin;
+      const declared = [...creatingToolsOf(plugin)].sort();
       const expected = [...(EXPECTED[id] ?? [])].sort();
       const names = new Set(tools.map((t) => t.name));
       return [
@@ -43,7 +47,7 @@ describe('resource-creating tools of the shipped plugins', () => {
   });
 
   it('every declaring plugin reads what its creating tools created (createdResources)', () => {
-    const declaring = REPOSITORY_PLUGINS.filter((plugin) => plugin.resourceCreatingTools);
+    const declaring = REPOSITORY_PLUGINS.filter((plugin) => creatingToolsOf(plugin).length > 0);
     expect(declaring.length, 'no shipped plugin declares a creating tool').toBeGreaterThan(0);
     const offenders = declaring.flatMap((plugin) => {
       // ADR created-resources-join-the-mission: the mission that created it reaches it.
@@ -54,7 +58,7 @@ describe('resource-creating tools of the shipped plugins', () => {
         { content: [] },
         { content: [{ type: 'text' as const, text: 'created' }] },
       ];
-      return (plugin.resourceCreatingTools ?? []).flatMap((tool) =>
+      return creatingToolsOf(plugin).flatMap((tool) =>
         unreadable.flatMap((answer) => {
           const found = read(tool, {}, answer);
           return Array.isArray(found) && found.length === 0

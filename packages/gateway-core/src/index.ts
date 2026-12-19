@@ -95,6 +95,7 @@ export {
   evaluatePartsForHoldings,
   splitCall,
   splitsIntoParts,
+  unlistedCreationReason,
   type PartHolding,
   type PartsSplitter,
 } from './parts-gateway.ts';

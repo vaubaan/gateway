@@ -87,7 +87,9 @@ go when 5.x is removed.
   The host stores it.
 - `parts` takes the root's ref from its `resources` with `rootResourceOf(resources, types)`,
   never from a constant of the module or a metadata, and answers `{ declined: ROOT_UNKNOWN }`
-  when it is missing. A form field (github's `repository`) may check that a call targets the
+  when it is missing. A plugin never reads data from its root's ref unless discovery lists the
+  root with the id the service gives it; a constant ref (`ACCOUNT_ROOT_REF`) carries nothing to
+  read (railway, cloudflare-dns and fly keep theirs until 5.x is removed). A form field (github's `repository`) may check that a call targets the
   account; the part still names the root resource's ref.
 - A plugin that defaults to "the one resource" (one host, one workspace) leaves the root out of
   that count; see `resolveHost` in `plugins/ssh/src/classify.ts`.
@@ -148,7 +150,14 @@ its risks `tombe` in the porting table, and so does a zone whose members no list
   the names into labels instead. The merge goes in the porting table.
 - **A creation lives on the parent.** A call that makes a resource has its part on the parent
   (`branch-create` on the repository) and returns `creates: { type, parent, name }`, read from the
-  same arguments.
+  same arguments. Its tool goes in `creatingTools`, which replaces `resourceCreatingTools` (an
+  SDK 6 plugin declaring the old member is refused), with `createdResources` reading what the
+  answer made. A `creates` from a tool not listed is a plugin error: `definePlugin` refuses the
+  sample, the host answers `call-declined`. `creates` names what the call names; when the
+  service picks the name (a Fly app id), leave `creates` out and keep the tool in
+  `creatingTools` for `createdResources`. The host warns before a `creates` whose name lands
+  outside the mission (`creation-outside-mission`); `tools/list` offers `vaubaan_confirm_create`
+  on every creating tool.
 - **No catch-all.** The fallback risk is dropped. A call the plugin cannot split returns
   `{ declined }`; a call it reads but splits into nothing makes the host answer `call-declined`.
 - **Fail closed on the parent.** A call that may touch resources the plugin cannot name (a

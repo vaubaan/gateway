@@ -6,7 +6,7 @@
  *
  * The execution door hands every allowed call it answered to its after-call step,
  * before the answer leaves. For a call that succeeded (not an `isError` result) of
- * a tool its plugin lists in `resourceCreatingTools`, this step, on the request
+ * a tool its plugin lists in `creatingTools` (SDK 5.x: `resourceCreatingTools`), this step, on the request
  * path:
  *
  *   read      the plugin reads the resource(s) the call created from its answer
@@ -29,7 +29,7 @@
  * step returns `[]` and the discovery after the call runs as before.
  */
 import type { AuditWriter, MissionContext } from '@vaubaan/gateway-core';
-import type { McpToolResult, PluginRegistry } from '@vaubaan/plugin-sdk';
+import { creatingToolsOf, type McpToolResult, type PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import { isSelfResource, type SelfResource } from '../config';
 import { callerUserId, type AnsweredCall } from '../accounts/discovery-after-call';
@@ -66,7 +66,9 @@ export class CreatedResources {
     }
     const registered = this.deps.registry.serviceForTool(call.tool);
     const plugin = registered?.plugin;
-    if (!plugin?.resourceCreatingTools?.includes(call.tool) || !plugin.createdResources) return [];
+    if (!plugin || !creatingToolsOf(plugin).includes(call.tool) || !plugin.createdResources) {
+      return [];
+    }
     const account = ctx.accounts.find((c) => c.id === accountId);
     if (!account || account.service !== plugin.id) return [];
     const context = { account_id: accountId, tool: call.tool, mission_id: ctx.mission.id };

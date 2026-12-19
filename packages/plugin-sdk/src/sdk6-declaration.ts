@@ -21,6 +21,48 @@ export function declaresSdk6(plugin: ServicePlugin): boolean {
 }
 
 /**
+ * The tools whose success creates a resource of the account: `creatingTools` for an SDK 6
+ * plugin, `resourceCreatingTools` for a 5.x one. Pure.
+ */
+export function creatingToolsOf(plugin: ServicePlugin): readonly string[] {
+  const declared: unknown = declaresSdk6(plugin)
+    ? plugin.creatingTools
+    : plugin.resourceCreatingTools;
+  return Array.isArray(declared) ? (declared as readonly string[]) : [];
+}
+
+/**
+ * The findings of `creatingTools`: an SDK 6 plugin names its creating tools there, never in
+ * `resourceCreatingTools`; each an MCP tool of the plugin, once; `createdResources` with it.
+ */
+function creatingToolIssues(plugin: ServicePlugin, tools: ReadonlySet<string>): string[] {
+  if (plugin.resourceCreatingTools !== undefined) {
+    return ['SDK 6: name the creating tools in creatingTools, not resourceCreatingTools'];
+  }
+  const declared: unknown = plugin.creatingTools;
+  if (declared === undefined) return [];
+  if (!Array.isArray(declared) || declared.length === 0) {
+    return ['creatingTools: expected a non-empty list of tool names when present'];
+  }
+  const issues: string[] = [];
+  if (typeof plugin.createdResources !== 'function') {
+    issues.push(
+      'createdResources: required when creatingTools is declared (read the created resource from the answer)',
+    );
+  }
+  const seen = new Set<unknown>();
+  for (const tool of declared as readonly unknown[]) {
+    if (typeof tool !== 'string' || !tools.has(tool)) {
+      issues.push(`creatingTools: '${String(tool)}' is not a tool of this plugin`);
+    } else if (seen.has(tool)) {
+      issues.push(`creatingTools: '${tool}' is listed twice`);
+    }
+    seen.add(tool);
+  }
+  return issues;
+}
+
+/**
  * Every finding of a plugin's SDK 6 members, each with its location; empty for a plugin
  * that declares none of them. All four together, the tree and actions sound, every tool with
  * its actions and every declared action reached by a tool unless deprecated, every sample
@@ -30,6 +72,8 @@ export function sdk6Issues(plugin: ServicePlugin, tools: ReadonlySet<string>): s
   if (!declaresSdk6(plugin)) return [];
   const missing = SDK6_MEMBERS.filter((member) => plugin[member] === undefined);
   if (missing.length > 0) return [`SDK 6: also declare ${missing.join(', ')}`];
+  const creating = creatingToolIssues(plugin, tools);
+  if (creating.length > 0) return creating;
   const { resourceTypes, actions, toolActions } = plugin as Required<
     Pick<ServicePlugin, 'resourceTypes' | 'actions' | 'toolActions'>
   >;
@@ -87,9 +131,12 @@ export function sdk6Issues(plugin: ServicePlugin, tools: ReadonlySet<string>): s
         return;
       }
       issues.push(
-        ...partIssues(outcome, tool, { resourceTypes, actions, toolActions }).map(
-          (issue) => `examples.${tool}[${i}]: ${issue}`,
-        ),
+        ...partIssues(outcome, tool, {
+          resourceTypes,
+          actions,
+          toolActions,
+          creatingTools: creatingToolsOf(plugin),
+        }).map((issue) => `examples.${tool}[${i}]: ${issue}`),
       );
     });
   }

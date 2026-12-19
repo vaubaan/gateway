@@ -27,6 +27,8 @@ export interface SplittingPlugin {
   readonly actions: readonly ActionDeclaration[];
   readonly toolActions: Readonly<Record<string, readonly string[]>>;
   readonly tools: readonly Pick<McpToolDeclaration, 'name'>[];
+  /** The tools whose parts may say what the call creates. */
+  readonly creatingTools?: readonly string[];
   parts(
     tool: string,
     args: Readonly<Record<string, unknown>>,

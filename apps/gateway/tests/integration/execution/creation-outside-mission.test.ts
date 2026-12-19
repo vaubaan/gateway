@@ -30,14 +30,20 @@ describe('a creating call whose name lands outside the mission', () => {
   });
 
   /**
-   * An account sorted into `dev` (feat/*) and `prod` (main, hotfix*), the rest Unsorted; a
+   * An account sorted into `dev` (feat/*) and `prod` (main, hotfix*, any protected branch, put
+   * first), the rest Unsorted; a
    * mission picking `dev` and root, root creating branches with `create`.
    */
   async function mission(create: RightSpec | null = 'auto') {
     const upstream: MockFetch = mockFetch([
       { method: 'GET', url: /\/repos\/acme\/app$/, body: { default_branch: 'main' } },
       { method: 'GET', url: /\/git\/ref\/heads(\/|%2F)/, body: { object: { sha: 'abc123' } } },
-      { method: 'POST', url: /\/git\/refs$/, body: { ref: 'refs/heads/x' } },
+      // GitHub answers the ref it made, never its protection.
+      {
+        method: 'POST',
+        url: /\/git\/refs$/,
+        respond: (call) => ({ ref: (JSON.parse(call.body ?? '{}') as { ref?: string }).ref }),
+      },
     ]);
     rig = await executionInstance({ plugins: [githubPlugin], deps: { serviceFetch: upstream } });
     const github = await createGithubAccount(rig.root.store, {
@@ -50,7 +56,7 @@ describe('a creating call whose name lands outside the mission', () => {
     const branches = { 'github.read-code': 'auto', 'github.branch-write': 'auto' } as const;
     sortAccount(rig.root.store, github.id, {
       labels: {
-        prod: { when: ['name main', 'name hotfix*'], rights: branches },
+        prod: { when: ['name main', 'name hotfix*', 'protection protected'], rights: branches },
         dev: { when: ['name feat/*'], rights: branches },
       },
       account: create === null ? {} : { 'github.branch-create': create },
@@ -115,6 +121,37 @@ describe('a creating call whose name lands outside the mission', () => {
     const [post] = created(upstream);
     expect(post).toBeDefined();
     expect(JSON.stringify(post)).not.toContain('vaubaan_confirm_create');
+  });
+
+  it('offers the flag on the creating tool alone, in tools/list', async () => {
+    const { key } = await mission();
+    const { body } = await rig!.rpc(key.token, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
+    const listed = (body.result?.tools ?? []) as {
+      name: string;
+      inputSchema: { properties?: Record<string, unknown> };
+    }[];
+    const schema = (name: string) => listed.find((t) => t.name === name)?.inputSchema.properties;
+    expect(schema(CREATE)).toHaveProperty('vaubaan_confirm_create');
+    expect(schema('github__list_branches')).not.toHaveProperty('vaubaan_confirm_create');
+  });
+
+  it('records a new branch as protected until discovery reads it: no right of unprotected branches', async () => {
+    // GitHub may protect feat/locked by a pattern from its creation; its answer does not say.
+    const { upstream, key } = await mission();
+    const made = await rig!.call(key, CREATE, { ...REPO, branch: 'feat/locked' });
+    expect(made.error).toBeUndefined();
+    // The next call, decided before the discovery that follows has read GitHub: the branch is
+    // in `prod` (protected), which the mission does not pick, never in `dev`.
+    const write = await rig!.call(key, 'github__create_or_update_file', {
+      ...REPO,
+      branch: 'feat/locked',
+      path: 'notes.md',
+      content: 'x',
+      message: 'm',
+    });
+    expect(write.error?.data?.code).toBe('label-not-in-mission');
+    expect(write.error?.data?.label).toBe('prod');
+    expect(upstream.calls.filter((c) => c.method === 'PUT')).toEqual([]);
   });
 
   describe('the flag grants nothing', () => {
