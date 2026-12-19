@@ -63,6 +63,27 @@ acceptance:
 - The links follow the released version (`releases.json`) with no page edited at a release, as `/desktop/latest.json` does
 - No page of the site still says the Mac app is planned
 
+### Download a Mac app that exists
+
+status: proposed
+relieves: no-way-to-try-without-a-terminal
+delivers: installed-like-any-other-app
+spec: ../spec/website.md#21-landing--
+acceptance:
+
+- **Download for Mac** and its Intel link always end on a `.dmg` that GitHub serves, never on a 404, also when the released gateway shipped without desktop apps
+- The version said next to the button is the version of the app it downloads, which may be older than the released gateway
+- `/desktop/latest.json` names the same app version, so an installed app is never offered an update that has no files
+- `versions.json` still announces the released gateway (`gateway.latest`) for the hosted console's pin, whatever the app's version
+- A release with no desktop apps needs no page edited and no step by hand for the buttons to keep working
+
+The buttons and `/desktop/latest.json` follow `releases.json` `gateway` alone
+(`apps/website/next.config.ts`), and the releases since 2.0.0-alpha.50 carry no `.dmg`: they end
+on a 404, and 2.0.0-alpha.49 is the last release with both Mac apps. One way: an optional
+`desktop` version in `releases.json`, the last release that carries the apps, which
+`release:prepare` keeps when a release attaches none and the redirects read instead of `gateway`;
+until a release carries apps again it names 2.0.0-alpha.49.
+
 ### Install Vaubaan on Windows
 
 status: proposed
