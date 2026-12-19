@@ -281,6 +281,29 @@ export function parseListValue(
  * granting one level, that level when it lists none, as the rules already read it
  * (`levelOfResource`; handbook labels-migration, "One resource type per label").
  */
+/**
+ * The rule fields a resource is stored with (`Resource.fields`): each non-empty string value,
+ * `null` when none is left.
+ */
+function fieldsListed(fields: unknown): Readonly<Record<string, string>> | null {
+  if (fields === null || typeof fields !== 'object') return null;
+  const kept = Object.entries(fields).filter(
+    (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length > 0,
+  );
+  return kept.length > 0 ? Object.fromEntries(kept) : null;
+}
+
+/**
+ * The types a plugin's resources are stored at: the resource types an SDK 6 plugin declares,
+ * else the levels an SDK 5.x plugin grants (`paths.grant`).
+ */
+export function storedTypesOf(plugin: {
+  readonly resourceTypes?: readonly { readonly id: string }[];
+  readonly paths?: { readonly grant?: readonly string[] };
+}): readonly string[] {
+  return plugin.resourceTypes?.map((t) => t.id) ?? plugin.paths?.grant ?? [];
+}
+
 function levelListed(level: unknown, granted: readonly string[]): string | null {
   if (typeof level === 'string' && granted.includes(level)) return level;
   return granted.length === 1 ? (granted[0] ?? null) : null;
@@ -289,7 +312,7 @@ function levelListed(level: unknown, granted: readonly string[]): string | null 
 export function usableResourcesOf(
   serviceId: string,
   resources: readonly Resource[],
-  /** The levels the plugin grants (`paths.grant`). */
+  /** The types its resources may have (`storedTypesOf`). */
   granted: readonly string[],
 ): { readonly usable: DiscoveredResource[]; readonly unusable: number } {
   const usable: DiscoveredResource[] = [];
@@ -303,7 +326,9 @@ export function usableResourcesOf(
       ref: r.ref,
       displayName: cleanName(r.displayName) ?? r.ref,
       serviceLabel: typeof r.env === 'string' ? serviceLabelOf(r.env) : null,
-      level: levelListed(r.level, granted),
+      level: levelListed(r.type ?? r.level, granted),
+      parentRef: typeof r.parent === 'string' && r.parent.length > 0 ? r.parent : null,
+      fields: fieldsListed(r.fields),
       metadata: r.metadata ?? null,
       ...(r.hiddenByDefault === true ? { hidden: true } : {}),
     });

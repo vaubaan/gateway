@@ -22,6 +22,8 @@ function resource(
     labels: [],
     serviceLabel: null,
     level,
+    parentRef: null,
+    fields: null,
     displayName: ref,
     discoveredAt: '2026-12-17T00:00:00.000Z',
     metadata: null,

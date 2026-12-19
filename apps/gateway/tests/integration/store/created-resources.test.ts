@@ -93,6 +93,31 @@ describe('created resources in the store', () => {
       });
     });
 
+    it("keeps an SDK 6 resource's type, parent and rule fields; an answer omitting them keeps them", async () => {
+      const [made] = await store.accounts.upsertDiscoveredResources(account, [
+        {
+          ref: 'acme/web:main',
+          displayName: 'main',
+          level: 'branch',
+          parentRef: 'acme/web',
+          fields: { protection: 'protected' },
+        },
+      ]);
+      expect(made).toMatchObject({
+        level: 'branch',
+        parentRef: 'acme/web',
+        fields: { protection: 'protected' },
+      });
+      const [again] = await store.accounts.upsertDiscoveredResources(account, [
+        { ref: 'acme/web:main', displayName: 'main' },
+      ]);
+      expect(again).toMatchObject({ parentRef: 'acme/web', fields: { protection: 'protected' } });
+      const [cleared] = await store.accounts.upsertDiscoveredResources(account, [
+        { ref: 'acme/web:main', displayName: 'main', parentRef: null, fields: null },
+      ]);
+      expect(cleared).toMatchObject({ parentRef: null, fields: null });
+    });
+
     it('returns the rows of the given refs only, once each, and refuses an unknown account', async () => {
       const got = await store.accounts.upsertDiscoveredResources(account, [
         { ref: 'acme/x', displayName: 'X' },

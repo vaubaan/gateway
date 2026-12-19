@@ -43,7 +43,7 @@ export function levelOfResource(
 
 /**
  * A resource's value for a rule's field: its name, its identifier, the level discovery
- * listed it at, else the source its plugin declares for the field (ADR
+ * listed it at, the field discovery gave it (SDK 6, `Resource.fields`), else the source its plugin declares for the field (ADR
  * a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-14): the
  * service label discovery gave it at that level, else the field's stated default; or a
  * key of its metadata. A field the plugin does not declare reads nothing.
@@ -53,10 +53,14 @@ export function fieldsOfResource(
   resource: Pick<
     AccountResourceRecord,
     'ref' | 'displayName' | 'serviceLabel' | 'level' | 'metadata'
-  >,
+  > &
+    Partial<Pick<AccountResourceRecord, 'fields'>>,
 ): FieldReader {
   return resourceFields(resource, (field) => {
     if (field === LEVEL_FIELD) return levelOfResource(sources, resource.level);
+    // SDK 6: the rule fields discovery gave it (risk model §6 step 2).
+    const discovered = resource.fields?.[field];
+    if (discovered !== undefined) return discovered;
     const declared = sources?.ruleFields?.find((f) => f.name === field);
     if (!declared) return null;
     const from = declared.from;

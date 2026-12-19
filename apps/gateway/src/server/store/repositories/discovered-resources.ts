@@ -67,6 +67,13 @@ export function createDiscoveryWrites(
   const setLevelStmt = db.prepare<[string | null, string]>(
     'UPDATE account_resources SET level = ? WHERE id = ?',
   );
+  // Its parent and rule fields (migration 0080).
+  const setParentStmt = db.prepare<[string | null, string]>(
+    'UPDATE account_resources SET parent_ref = ? WHERE id = ?',
+  );
+  const setFieldsStmt = db.prepare<[string | null, string]>(
+    'UPDATE account_resources SET fields_json = ? WHERE id = ?',
+  );
 
   /**
    * One discovered ref merged into the account's rows (`syncDiscoveredResources`,
@@ -85,6 +92,8 @@ export function createDiscoveryWrites(
     const giveDiscoveryFacts = (resourceId: string): void => {
       // Absent (a creating call's answer that says nothing of it) keeps the one it had.
       if (r.level !== undefined) setLevelStmt.run(r.level, resourceId);
+      if (r.parentRef !== undefined) setParentStmt.run(r.parentRef, resourceId);
+      if (r.fields !== undefined) setFieldsStmt.run(toJson(r.fields), resourceId);
       if (r.serviceLabel === undefined) return;
       dropDiscoveryLabels.run(resourceId);
       if (r.serviceLabel !== null) giveDiscoveryLabel.run(resourceId, accountId, r.serviceLabel);

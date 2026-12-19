@@ -17,7 +17,7 @@ import type { AccountRecord } from '../store/types';
 import type { ResolvedCredential } from './credentials';
 import { ConnectError } from './errors';
 import { serviceFailureFields, namedByService, serviceFailureReason } from './failure-reason';
-import { usableResourcesOf } from './input';
+import { storedTypesOf, usableResourcesOf } from './input';
 import {
   accountCredentialKind,
   isRetiredWay,
@@ -456,7 +456,7 @@ export class AccountDiscovery {
     sinks: DiscoverySinks,
     afterCall: DiscoveryAfterCallCause | null = null,
   ): Promise<DiscoveryRecord> {
-    const { usable, unusable } = usableResourcesOf(plugin.id, resources, plugin.paths?.grant ?? []);
+    const { usable, unusable } = usableResourcesOf(plugin.id, resources, storedTypesOf(plugin));
     for (const r of usable) sinks.returned?.add(r.ref);
     for (let i = 0; i < unusable; i += 1) {
       this.deps.logger.warn('plugin returned an unusable resource; ignored', {

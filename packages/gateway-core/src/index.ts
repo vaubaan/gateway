@@ -90,6 +90,14 @@ export {
 } from './risk-gateway.ts';
 export type { CallVerdict, HoldingToJudge } from './risk-gateway.ts';
 export {
+  NO_PART_REASON,
+  evaluatePartsForHoldings,
+  splitCall,
+  splitsIntoParts,
+  type PartHolding,
+  type PartsSplitter,
+} from './parts-gateway.ts';
+export {
   ACCOUNT_ARGUMENT,
   callAuditBase,
   CallPipeline,

@@ -23,6 +23,7 @@ import type {
   MissionLog,
   TokenAttribution,
 } from '@vaubaan/shared';
+import type { Part } from '@vaubaan/plugin-sdk';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Re-exported shared vocabulary (one source of truth: `@vaubaan/shared`)
@@ -176,6 +177,13 @@ export interface MissionHolding {
    * names no resource (a creation, a list across resources, a repository-wide GitHub tool).
    */
   readonly root?: boolean;
+  /** The name of the label it holds, for the hints of the decision on parts. Absent: none. */
+  readonly name?: string;
+  /**
+   * SDK 6: whether the account's rules put in this label a part's resource the account does
+   * not list yet, read on its type and the fields the call gives (risk model §3.1, §6).
+   */
+  readonly places_part?: (part: Part) => boolean;
 }
 
 /** What the pipeline needs of the mission row. `period` is the shared

@@ -9,6 +9,7 @@ import {
   readCredentialFields,
   readCredentialForm,
   resolveReturnTo,
+  storedTypesOf,
   usableResourcesOf,
   type FormFields,
 } from './input';
@@ -247,5 +248,32 @@ describe('usableResourcesOf', () => {
       usableResourcesOf('depot', [{ service: 'depot', ref: 'a', displayName: 'a' }], []).usable[0]
         ?.level,
     ).toBeNull();
+  });
+
+  it("stores an SDK 6 resource's type, parent and non-empty rule fields (migration 0080)", () => {
+    const types = storedTypesOf({
+      resourceTypes: [{ id: 'repository' }, { id: 'branch' }],
+      paths: { grant: ['root'] },
+    });
+    expect(types).toEqual(['repository', 'branch']);
+    const { usable } = usableResourcesOf(
+      'github',
+      [
+        {
+          service: 'github',
+          ref: 'ada/shop:main',
+          displayName: 'main',
+          type: 'branch',
+          parent: 'ada/shop',
+          fields: { protection: 'protected', empty: '' },
+        },
+        { service: 'github', ref: 'ada/shop', displayName: 'shop', type: 'repository' },
+      ],
+      types,
+    );
+    expect(usable.map((r) => [r.ref, r.level, r.parentRef, r.fields])).toEqual([
+      ['ada/shop:main', 'branch', 'ada/shop', { protection: 'protected' }],
+      ['ada/shop', 'repository', null, null],
+    ]);
   });
 });
