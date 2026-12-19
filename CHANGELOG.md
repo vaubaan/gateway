@@ -11,6 +11,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Added
 
+- **`npm run release:check-pins`, before a tag.** It downloads every catalog version the release
+  pins, checks its sha256 and the catalog's signature, and loads it with the release's plugin
+  SDK as a start would; one refused fails it. `release:prepare` now also refuses a catalog that
+  lags the repository: a plugin of `plugins/` missing from the index or older there (coding
+  workflow, "Cutting a release").
 - **The migration dry run reads the plugins at start.** After the migrations, for each service
   the copy holds accounts for, it shows the plugin version the new image's start would take
   (installed, pinned, compiled or the catalog version the release pins) and whether it loads,

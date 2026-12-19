@@ -10,7 +10,7 @@ tracks:
   - deploy/docker/Dockerfile
   - deploy/compose.yaml
   - .gitattributes
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-19
 ---
 
 # Coding workflow
@@ -170,19 +170,29 @@ owner doing anything:
    `apps/website/src/content/releases.json`, the released gateway and plugin versions of the
    versions feed, and the image version in the site's "on your computer" page, whose `docker run`
    names it: a pre-release has no alias), pull request `chore(release): <version>`, merge once green.
-2. Only a maintainer tags, by hand: `git tag -a v<version> -m "Vaubaan Gateway <version>" <commit>`,
+   It refuses a catalog that lags the repository: a plugin of `plugins/` the index does not list,
+   or lists at an older version than its `package.json` (the compiled `vaubaan` and `ssh` aside):
+   publish it in the catalog first, then run it again.
+2. Before the tag, `npm run release:check-pins` on the release commit: it downloads every version
+   `catalog-versions.json` pins, checks its sha256 and the catalog's signature, and loads it with
+   this release's SDK, as a start would. Every line must read `ok`; a `REFUSED` one is fixed in
+   the catalog and `release:prepare` run again (R1, 2026-12-19: alpha.52 pinned Brevo and Resend
+   1.0.0, which its SDK 5.1 refused, and dalae's start stopped).
+   A release branch cut from an older tag that runs the same SDK is checked from main:
+   `npm run release:check-pins -- --catalog-versions <its catalog-versions.json>`.
+3. Only a maintainer tags, by hand: `git tag -a v<version> -m "Vaubaan Gateway <version>" <commit>`,
    `git push origin v<version>` publishes. A failed job is re-run; a version tag never moves.
-3. The tag's run also builds the macOS app (`desktop.yml`, called by `release.yml`) and attaches
+4. The tag's run also builds the macOS app (`desktop.yml`, called by `release.yml`) and attaches
    `Vaubaan-<version>-arm64.dmg` and `-x64.dmg` to the release once it exists, signed and notarized
    only; without the Apple secrets they stay artifacts of the run. The Windows installer
    `Vaubaan-<version>-x64-setup.exe` is attached unsigned, for internal testing
    ([ADR](../decisions/windows-app-is-a-per-user-nsis-installer-signed-later.md)); a failed
    Windows build leaves the Mac's files attached. A failed app build never holds the image's
    release back: run `desktop.yml` by hand, then `gh release upload`.
-4. Rollback: no downgrade (an older image refuses a newer database): fix forward, or start the
+5. Rollback: no downgrade (an older image refuses a newer database): fix forward, or start the
    previous image on the copy the upgrade left in `pre-migration/` beside the store
    (`restore.mjs <copy> --force`, handbook [store](../handbook/store.md)).
-5. Moving the hosted gateways to the new image (who does what, per-gateway migration, SDK-major order):
+6. Moving the hosted gateways to the new image (who does what, per-gateway migration, SDK-major order):
    handbook [gateway-release-and-migration](../handbook/gateway-release-and-migration.md).
 
 #### The hosted console pins each release from it
@@ -214,7 +224,10 @@ the `vX` tag or the `X` image tag breaks the console's pin: tell cloud before su
   `npm run release:prepare` from the catalog's index of that day (`--catalog-index <file or URL>`
   to read another): the fallback when an instance cannot read the index, and what a start
   installs for the plugins its accounts need. `releases.json` takes the index's versions too, for
-  gateways released before the index. Nothing of it is preinstalled.
+  gateways released before the index. Nothing of it is preinstalled. A plugin bumped here is
+  therefore published in the catalog **before** the release that carries it: `release:prepare`
+  refuses an index older than the repository, and `release:check-pins` loads every pinned version
+  with the release's SDK before the tag (see "Cutting a release").
 
 ### The plugin kit
 

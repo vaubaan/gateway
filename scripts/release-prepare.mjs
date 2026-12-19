@@ -20,7 +20,12 @@
 //                       the catalog versions this release knows, read from the
 //                       catalog's index (--catalog-index <file or https URL>, by
 //                       default the published one); refused when one of them is
-//                       built for an SDK range this release's SDK does not run
+//                       built for an SDK range this release's SDK does not run, or
+//                       when a plugin of plugins/ is missing from it or older there
+//                       than in the repository
+//
+// Before the tag, `npm run release:check-pins` downloads every pinned version and
+// loads it with this release's SDK.
 //
 // A plugin version is released by the catalog alone, never here (ADR
 // plugin-catalog-rebuilt-from-source, amendment 2026-11-19): a pull request on
@@ -45,7 +50,7 @@ import {
   releasesData,
   serializeReleasesData,
 } from './release-lib.mjs';
-import { catalogVersionsFrom } from './release-catalog.mjs';
+import { assertCatalogFollowsRepository, catalogVersionsFrom } from './release-catalog.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const USAGE =
@@ -162,12 +167,14 @@ async function main() {
     COMPILED,
     { version: SDK_VERSION, contractSince: SDK_CONTRACT_SINCE },
   );
+  const repository = pluginVersions();
+  assertCatalogFollowsRepository(known, repository, COMPILED);
   const releases = releasesData({
     gatewayVersion: next.raw,
     date,
     sdk: SDK_VERSION,
     plugins: {
-      ...pluginVersions(),
+      ...repository,
       ...Object.fromEntries(Object.entries(known.plugins).map(([id, p]) => [id, p.version])),
     },
   });
@@ -198,7 +205,9 @@ async function main() {
       `       git add CHANGELOG.md package.json package-lock.json ${RELEASES} ${CATALOG_VERSIONS}${runLocally !== null ? ` ${RUN_LOCALLY_PAGE}` : ''}`,
       `       git commit -m "chore(release): ${next.raw}"`,
       `  2. Bring that commit to ${branch} through a pull request and wait for CI.`,
-      '  3. Rehearse (optional): run the "release" workflow by hand on that branch.',
+      "  3. Load every pinned catalog version with this release's SDK; it must say they all load:",
+      '       npm run release:check-pins',
+      '     Rehearse (optional): run the "release" workflow by hand on that branch.',
       '     A manual run is a dry run: it builds and tests, and publishes nothing.',
       '  4. Tag the merged commit and push the tag. Pushing the tag publishes the release:',
       `       git tag -a ${tag} -m "Vaubaan Gateway ${next.raw}" <commit>`,

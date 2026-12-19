@@ -84,3 +84,32 @@ export function catalogVersionsFrom(index, comment, compiled, sdk) {
   }
   return { $comment: comment, plugins };
 }
+
+/**
+ * Refuses a catalog that lags the repository (the R1 incident, 2026-12-19: alpha.52 pinned
+ * Brevo and Resend 1.0.0 while the repository held 1.1.0, and never listed GitHub
+ * Organization): every plugin of `plugins/` the catalog publishes (`repository`, by id; the
+ * compiled ones aside) must be in the index at the repository's version or a later one.
+ * Throws naming each lagging plugin and what to publish first.
+ * @param {{ plugins: Record<string, { version: string }> }} known what catalogVersionsFrom returned
+ * @param {Record<string, string>} repository plugins/<id>/package.json versions, by id
+ * @param {readonly string[]} compiled
+ */
+export function assertCatalogFollowsRepository(known, repository, compiled) {
+  const lagging = [];
+  for (const id of Object.keys(repository).sort()) {
+    if (compiled.includes(id)) continue;
+    const ours = repository[id];
+    const theirs = known.plugins[id]?.version;
+    if (theirs === undefined) {
+      lagging.push(`${id}: the catalog does not publish it (the repository holds ${ours})`);
+    } else if (semver.lt(theirs, ours, PRERELEASES)) {
+      lagging.push(`${id}: the catalog's ${theirs} is older than the repository's ${ours}`);
+    }
+  }
+  if (lagging.length > 0) {
+    throw new ReleaseError(
+      `the catalog lags the repository; publish these first (catalog/<id>.yaml on vaubaan/gateway-plugins), then run release:prepare again:\n  ${lagging.join('\n  ')}`,
+    );
+  }
+}

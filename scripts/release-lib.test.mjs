@@ -39,7 +39,11 @@ import {
   unreleasedNotes,
   versionOfTag,
 } from './release-lib.mjs';
-import { catalogVersionsFrom, sdkRunsRange } from './release-catalog.mjs';
+import {
+  assertCatalogFollowsRepository,
+  catalogVersionsFrom,
+  sdkRunsRange,
+} from './release-catalog.mjs';
 import { sdkInRange } from '../apps/gateway/src/server/plugins/loader.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -416,8 +420,10 @@ describe('the command-line scripts', () => {
         },
       }),
     );
+    // vaubaan is compiled, never in the catalog; vercel is published there at a later version.
     for (const [id, version] of [
-      ['notion', '0.2.0'],
+      ['vaubaan', '0.2.0'],
+      ['vercel', '4.2.0'],
       ['_template', '0.2.0'],
     ]) {
       mkdirSync(join(sandbox, 'plugins', id), { recursive: true });
@@ -461,7 +467,7 @@ describe('the command-line scripts', () => {
       prerelease: false,
       date: '2026-12-01',
       sdk: SDK_VERSION,
-      plugins: { notion: '0.2.0', vercel: '4.2.2' },
+      plugins: { vaubaan: '0.2.0', vercel: '4.2.2' },
     });
     expect(
       JSON.parse(read('apps/gateway/src/server/plugins/catalog-versions.json')).plugins,
@@ -497,6 +503,28 @@ describe('the command-line scripts', () => {
     expect(result.code).toBe(1);
     expect(result.stderr).toContain(
       `the catalog's vercel 9.0.0 is built for the SDK ^99.0.0; this release runs the SDK ${SDK_VERSION}`,
+    );
+    expect(read('package.json')).toBe(before);
+  });
+
+  it('release:prepare refuses a catalog that lags the repository and writes nothing', () => {
+    mkdirSync(join(sandbox, 'plugins', 'brevo'));
+    writeFileSync(
+      join(sandbox, 'plugins', 'brevo', 'package.json'),
+      JSON.stringify({ version: '1.1.0' }),
+    );
+    writeFileSync(
+      join(sandbox, 'plugins', 'vercel', 'package.json'),
+      JSON.stringify({ version: '4.3.0' }),
+    );
+    const before = read('package.json');
+    const result = run('release-prepare.mjs', ['2.2.0', ...INDEX]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(
+      'brevo: the catalog does not publish it (the repository holds 1.1.0)',
+    );
+    expect(result.stderr).toContain(
+      "vercel: the catalog's 4.2.2 is older than the repository's 4.3.0",
     );
     expect(read('package.json')).toBe(before);
   });
@@ -644,6 +672,51 @@ describe('the repository', () => {
     expect(changelog).toMatch(/^## \[Unreleased\]$/m);
     const version = JSON.parse(readFileSync(resolve(HERE, '../package.json'), 'utf8')).version;
     expect(() => parseVersion(version)).not.toThrow();
+  });
+});
+
+describe('a catalog that lags the repository', () => {
+  const known = (plugins) => ({
+    $comment: '',
+    plugins: Object.fromEntries(
+      Object.entries(plugins).map(([id, version]) => [id, { name: id, version, sha256: '' }]),
+    ),
+  });
+
+  it('passes a catalog at the repository’s versions or later, the compiled plugins aside', () => {
+    expect(() =>
+      assertCatalogFollowsRepository(
+        known({ brevo: '1.1.0', notion: '2.0.0' }),
+        { brevo: '1.1.0', notion: '1.9.0', vaubaan: '3.0.0', ssh: '2.0.0' },
+        ['vaubaan', 'ssh'],
+      ),
+    ).not.toThrow();
+  });
+
+  it('refuses a plugin the catalog lists older, or not at all, naming each and what to publish', () => {
+    // The R1 incident: Brevo and Resend 1.0.0 in the catalog, 1.1.0 in the repository, GitHub
+    // Organization never published.
+    const run = () =>
+      assertCatalogFollowsRepository(
+        known({ brevo: '1.0.0', resend: '1.0.0', notion: '1.0.0' }),
+        { brevo: '1.1.0', 'github-org': '1.0.0', notion: '1.0.0', resend: '1.1.0' },
+        ['vaubaan', 'ssh'],
+      );
+    expect(run).toThrow(ReleaseError);
+    expect(run).toThrow(
+      [
+        'the catalog lags the repository; publish these first (catalog/<id>.yaml on vaubaan/gateway-plugins), then run release:prepare again:',
+        "  brevo: the catalog's 1.0.0 is older than the repository's 1.1.0",
+        '  github-org: the catalog does not publish it (the repository holds 1.0.0)',
+        "  resend: the catalog's 1.0.0 is older than the repository's 1.1.0",
+      ].join('\n'),
+    );
+  });
+
+  it('orders prereleases as semver does', () => {
+    expect(() =>
+      assertCatalogFollowsRepository(known({ fly: '1.0.0-beta.2' }), { fly: '1.0.0' }, []),
+    ).toThrow(/fly: the catalog's 1.0.0-beta.2 is older/);
   });
 });
 

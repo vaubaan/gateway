@@ -11,7 +11,7 @@ tracks:
   - packages/shared/src/risk.ts
   - plugins/_template/
   - apps/gateway/next.config.ts
-last_reviewed: 2026-12-08
+last_reviewed: 2026-12-19
 ---
 
 # Plugin SDK — handbook
@@ -119,6 +119,15 @@ all three removed. `SDK_CONTRACT_SINCE` is `3.0.0` and a 3.x build declares `^<S
 catalog at the start, [plugin-loading](plugin-loading.md)), and a 2.x gateway refuses 3.x builds.
 The registry holds every build it loads to the rules `definePlugin` applies: there is no lighter
 rule set for a build of an earlier SDK.
+**An SDK minor never tightens validation.** A rule of `definePlugin` or the registry that refuses
+a definition it accepted is a major, with `SDK_CONTRACT_SINCE` moved, so a gateway refuses the
+older builds by their range and replaces them from the catalog, never by their definition: a build
+carries its own SDK copy, which accepted it at import, and only the host's registry then refuses
+it. 5.1 did, as a minor (a preset rule's `level` must be a type its label holds): the catalog's
+Brevo and Resend 1.0.0 (`^5.0.0`) fit 2.0.0-alpha.52's range and were refused by its registry, and
+dalae's start stopped (R1, 2026-12-19). A host now sets such a version aside instead
+([plugin-loading](plugin-loading.md)), and `npm run release:check-pins` loads every pinned catalog
+version with the release's SDK before the tag ([coding-workflow](../workflow/coding-workflow.md)).
 3.1 adds `missionCard` and `CredentialCheck.top`, nothing removed: `SDK_CONTRACT_SINCE` stays
 3.0.0, a 3.1 gateway runs the 3.0 builds the catalog published, and a 3.1 build declares
 `^3.1.0` (a 3.0 gateway refuses it, so the gateway moves before the catalog). 3.2 adds

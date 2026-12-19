@@ -50,6 +50,7 @@
     "prepare": "husky || true",
     "gen-master-key": "node scripts/gen-master-key.mjs",
     "release:prepare": "node scripts/release-prepare.mjs",
+    "release:check-pins": "tsx apps/gateway/scripts/check-catalog-pins.ts",
     "docker:build": "docker build -f deploy/docker/Dockerfile -t vaubaan-gateway:local .",
     "docker:smoke": "deploy/docker/smoke.sh vaubaan-gateway:local",
     "check:changed": "node scripts/check-changed.mjs",
