@@ -3,7 +3,7 @@ title: Decide once what an agent may risk on my account
 status: proposed
 actors: [developer, team-lead, consultant, teammate]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-15
+last_reviewed: 2026-12-19
 ---
 
 # Decide once what an agent may risk on my account
@@ -223,6 +223,17 @@ acceptance:
 - The operator runs one command from the new image on a copy of a gateway's store, never as root; it applies that image's pending migrations to a private copy it then deletes, and writes nothing to the store it was given.
 - Its report names each migration it applied and, for those that move people, tokens or requests, the counts before and after, never a name, an identifier, an address or a secret.
 - A migration that would widen an access (a person reaching an account or a mission they did not reach) or lose a working key marks the report STOPPED and the command exits non-zero, so the release does not go on that gateway.
+
+## See on a copy which plugins a release would load
+
+status: proposed
+requires: operator, account, plugin
+relieves: an-update-that-breaks-on-a-monday
+acceptance:
+
+- The rehearsal of a release's migrations also reads, for each service that has accounts on the copy, the plugin version the new image's start would take. That is the compiled one, a pin, the version installed in the copy's data directory, or the catalog version the release knows. For each service it prints the version, how many accounts hold it, and one of: loads, replaced by the version the release knows, or set aside, with the SDK's first complaint. It never prints an account's name, an identifier or a secret.
+- It checks the installed archives with the new image's loader, offline. A version the start would have to download is checked against the release's pin only, and reads "downloaded at the start".
+- A service the start would set aside marks the report STOPPED and the command exits non-zero, so the release does not go on that gateway before its plugin is published.
 
 ## Tighten what the move to labels left open, on a large account
 
