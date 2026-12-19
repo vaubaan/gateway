@@ -90,7 +90,9 @@ function worded(parsed: MissionLogEventDetails): EventWords {
               ? 'The request expired without an answer'
               : details.reason === 'mission-changed'
                 ? 'Closed: you removed the permission it was about'
-                : 'You refused the request',
+                : details.reason === 'moot'
+                  ? 'Closed, no longer needed: the mission already holds the label'
+                  : 'You refused the request',
         };
       }
       return {

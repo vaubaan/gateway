@@ -60,13 +60,15 @@ export function Asking({ asker }: { asker: RequestAsker | null }) {
 
 export function StateMark({ request }: { request: View['request'] }) {
   if (request.state === 'open') return null;
-  // A limit that was reached is answered or left, not approved.
+  // A limit that was reached is answered or left, not approved; a moot request was not refused.
   const label =
-    request.sort === 'reset-counter' && request.state !== 'expired'
-      ? request.state === 'granted'
-        ? REQUEST_WORDS.limitAnswered
-        : REQUEST_WORDS.limitLeft
-      : REQUEST_STATES[request.state].label;
+    request.decision?.resolution === 'moot'
+      ? REQUEST_WORDS.moot
+      : request.sort === 'reset-counter' && request.state !== 'expired'
+        ? request.state === 'granted'
+          ? REQUEST_WORDS.limitAnswered
+          : REQUEST_WORDS.limitLeft
+        : REQUEST_STATES[request.state].label;
   return <StatusMark testId="request-state">{label}</StatusMark>;
 }
 
@@ -92,7 +94,9 @@ export function Notices({
           <Callout tone="ok" title="Answer recorded" testId="request-decided">
             {request.state === 'granted'
               ? 'The key does not change: the agent retries its call on its own.'
-              : 'Nothing changed for the agent.'}{' '}
+              : request.decision?.resolution === 'moot'
+                ? `${REQUEST_WORDS.mootSentence} Nothing was added; the agent retries its call on its own.`
+                : 'Nothing changed for the agent.'}{' '}
             {WAITING.recorded}
           </Callout>
         </div>

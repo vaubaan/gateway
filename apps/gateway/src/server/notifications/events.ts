@@ -23,6 +23,11 @@ export interface RequestAnsweredEvent {
   readonly missionId: string;
   readonly request: RequestNotificationSort;
   readonly state: AnsweredState;
+  /**
+   * Closed because the mission already holds what it asked (resolution `moot`): nobody
+   * answered it and nothing changed, so nobody is told; the waiting agents still wake.
+   */
+  readonly moot?: true;
 }
 
 export interface NotificationEvents {

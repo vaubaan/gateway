@@ -136,6 +136,8 @@ export function createNotificationDispatch(deps: DispatchDeps): NotificationEven
       });
     },
     requestAnswered(event) {
+      // Closed as moot: nobody's answer and nothing changed, so it rings nobody.
+      if (event.moot) return;
       send('request-answered', async () => {
         const found = await addressed(event.requestId, event.missionId);
         if (!found) return null;

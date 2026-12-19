@@ -1,10 +1,12 @@
 import { withImmediateTransaction } from '../../db.ts';
 import { missionsReachedBy } from '../../reach.ts';
-import type { Iso, NewEvent } from '../../types.ts';
+import type { Iso, MissionAccountInput, NewEvent } from '../../types.ts';
 import { nowIso, type RepoContext } from '../context.ts';
 import { requestRiskIdsOf, storedLinesOf } from '../request-rows.ts';
 import type { MissionCore } from './core.ts';
-import type { MissionsRepo } from './types.ts';
+import type { MissionEditResult, MissionsRepo } from './types.ts';
+
+type ClosedRequest = MissionEditResult['closedRequests'][number];
 
 export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<MissionsRepo, 'edit'> {
   const { db } = ctx;
@@ -27,6 +29,13 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
        decision_json = ?, args_blob = NULL, key_version = NULL
      WHERE id = ? AND state = 'open'`,
   );
+  const openLabelRequestsStmt = db.prepare<
+    [string],
+    { id: string; account_id: string | null; label_id: string | null }
+  >(
+    `SELECT id, account_id, label_id FROM requests
+     WHERE mission_id = ? AND state = 'open' AND sort = 'add-label'`,
+  );
 
   /** The open claims and approval requests about a label no longer picked, closed. In-transaction. */
   function closeMootRequests(
@@ -35,8 +44,8 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
     actorUserId: string,
     now: Iso,
     record: (event: NewEvent) => void,
-  ): { id: string; sort: 'reset-counter' | 'approve-call' }[] {
-    const closed: { id: string; sort: 'reset-counter' | 'approve-call' }[] = [];
+  ): ClosedRequest[] {
+    const closed: ClosedRequest[] = [];
     if (dropped.size === 0) return closed;
     for (const row of openRequestsStmt.all(missionId)) {
       const lines = storedLinesOf(ctx, row.id);
@@ -45,7 +54,7 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
       const decision = JSON.stringify({ resolution: 'mission-changed', removed: moot });
       if (closeRequestStmt.run(now, actorUserId, decision, row.id).changes === 0) continue;
       const sort = row.sort === 'reset-counter' ? 'reset-counter' : 'approve-call';
-      closed.push({ id: row.id, sort });
+      closed.push({ id: row.id, sort, reason: 'mission-changed' });
       record({
         kind: 'request',
         riskId: requestRiskIdsOf(row, lines)[0] ?? row.risk_id,
@@ -55,6 +64,42 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
           request_sort: sort,
           state: 'refused',
           reason: 'mission-changed',
+        },
+      });
+    }
+    return closed;
+  }
+
+  /**
+   * The open requests for one more label the mission holds after the edit (spec §3.2: moot),
+   * closed `refused` with resolution `moot`: nobody answered them, nothing is granted.
+   * In-transaction.
+   */
+  function closeHeldLabelRequests(
+    missionId: string,
+    accounts: readonly MissionAccountInput[],
+    actorUserId: string,
+    now: Iso,
+    record: (event: NewEvent) => void,
+  ): ClosedRequest[] {
+    const held = new Set(
+      accounts.flatMap((a) => a.labelIds.map((l) => `${a.accountId}\u0000${l}`)),
+    );
+    const closed: ClosedRequest[] = [];
+    for (const row of openLabelRequestsStmt.all(missionId)) {
+      if (row.account_id === null || row.label_id === null) continue;
+      if (!held.has(`${row.account_id}\u0000${row.label_id}`)) continue;
+      const decision = JSON.stringify({ resolution: 'moot' });
+      if (closeRequestStmt.run(now, actorUserId, decision, row.id).changes === 0) continue;
+      closed.push({ id: row.id, sort: 'add-label', reason: 'moot' });
+      record({
+        kind: 'request',
+        riskId: null,
+        details: {
+          request_id: row.id,
+          request_sort: 'add-label',
+          state: 'refused',
+          reason: 'moot',
         },
       });
     }
@@ -84,7 +129,10 @@ export function createMissionEdit(ctx: RepoContext, core: MissionCore): Pick<Mis
         const record = (event: NewEvent): void => {
           if (missionLog) missionLogs.recordEvent(missionLog.id, event, now);
         };
-        const closed = closeMootRequests(id, dropped, input.actorUserId, now, record);
+        const closed = [
+          ...closeMootRequests(id, dropped, input.actorUserId, now, record),
+          ...closeHeldLabelRequests(id, input.accounts, input.actorUserId, now, record),
+        ];
         touch.run(now, id);
         record(input.summary(closed.length));
         versions.recordSync(

@@ -56,14 +56,14 @@ function labelView(overrides: Partial<LabelView> = {}): LabelView {
   };
 }
 
-const page = (view: LabelView) =>
+const page = (view: LabelView, decided = false) =>
   renderToStaticMarkup(
     <RequestView
       view={view}
       viewerId="user-carol"
       now={new Date('2026-10-13T11:02:00.000Z')}
       rows={{}}
-      decided={false}
+      decided={decided}
       problem={null}
     />,
   );
@@ -84,6 +84,25 @@ describe('the page of "add this label"', () => {
     expect(yes.slice(0, yes.indexOf('</form>'))).toMatch(/<button[^>]*disabled=""/);
     const no = html.slice(html.indexOf('data-testid="action-refuse"'));
     expect(no.slice(0, no.indexOf('</form>'))).not.toMatch(/\sdisabled=""/);
+  });
+
+  it('closed as moot: no longer needed, never “refused”, and no answer to give', () => {
+    const view = labelView();
+    const moot = labelView({
+      request: {
+        ...view.request,
+        state: 'refused',
+        decided_at: '2026-10-13T11:01:00.000Z',
+        decision: { resolution: 'moot' },
+      },
+    });
+    for (const html of [page(moot), page(moot, true)]) {
+      expect(html).toMatch(/data-testid="request-state"[^>]*>[^<]*no longer needed/);
+      expect(html).toContain('No longer needed: the mission already holds this label.');
+      expect(html).not.toMatch(/>refused</);
+      expect(html).not.toContain('data-testid="action-grant"');
+    }
+    expect(page(moot, true)).toContain('Nothing was added; the agent retries its call on its own.');
   });
 
   it('to a reader who reaches it: the yes can be sent, nothing more is said', () => {

@@ -128,6 +128,9 @@ function hintOf(request: RequestRecord, state: RequestStatus, approval: Approval
     case 'open':
       return `No user of the account has answered yet. Call ${REQUEST_TOOL_NAME} with timeout_seconds to wait for the answer, or with a reason to tell the person why you need it; or go on with work that does not need it.`;
     case 'refused':
+      if (request.decision?.resolution === 'moot') {
+        return 'No longer needed: the mission already holds this label. Replay the call.';
+      }
       return 'A user of the account refused. Do not replay the call: stop this action, or ask the person what to do instead.';
     case 'expired':
       return 'The request expired unanswered. Replaying the call opens a new request; ask the person first if they may be away.';

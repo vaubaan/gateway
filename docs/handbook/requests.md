@@ -64,7 +64,9 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
   act that moves a request out of `open` (a decision, the expiry, an edit that
   grants or closes it) calls `requestAnswered` after its write: the generic
   addresses of the other users rung hear that someone else answered (never
-  who: a notification names nobody); the one who did is not told.
+  who: a notification names nobody); the one who did is not told. A closure as
+  moot (below) passes `moot: true`: `dispatch.ts` rings nobody, the waiting agents
+  still wake.
 - The usual answer time an agent reads (`usual-answer.ts`) is within working
   hours when it is within those of any user the request rings; the sample is
   every answer of those users on the mission.
@@ -165,6 +167,23 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
   request; one is never widened beyond what the page showed.
 - Removing a permission from a mission closes its open claims and approval
   requests in the edit's transaction (`mission-changed`); other sorts stay open.
+- **Moot** (spec §3.2 "Requests the edit makes moot are closed with that reason"). There is no
+  fifth state: a moot request is `refused` with `decision_json.resolution = 'moot'` and a
+  mission log `request` event `reason: 'moot'`. Two ways in, both writing nothing else:
+  (1) a mission edit, a restore included (`missions/edit.ts`, `closeHeldLabelRequests`), closes
+  in its transaction every open `add-label` of the mission whose label the mission holds after
+  the edit; they count in `closedRequests` (the event's "N requests closed", the audit's
+  `requests_closed`), `decided_by_user_id` is the editor; (2) a yes to `add-label` whose label
+  is already in the mission (`label-decision.ts`, re-read with `missionNow()` inside the decide
+  transaction, so an edit landing meanwhile also makes it moot): no judgement, no
+  `writeAccounts`, no version, audit act `request-refused` with `resolution: 'moot'`; the yes
+  answers `ok` with the request, and a second yes finding it moot answers the same, so the page
+  never shows an error. It is **not an answer**: no grant, nobody rung (`moot: true`), the pages
+  read the resolution before the state (status "no longer needed", never "refused";
+  `REQUEST_WORDS.moot` / `mootSentence`), and `vaubaan__request`'s hint tells the agent the
+  label is there: replay the call. A yes on a label dropped again between the page read and the
+  transaction is refused `edit-refused` ("answer again"). "Answered today" still counts a moot
+  request among the refused, as it does a `mission-changed` one.
 - **One more action** (spec §3.3 bis). `withGrantAsk` (`execution/grant-ask.ts`) wraps the
   risk stage: on a deny naming missing risks (never on the instance's own resources) it raises
   `grant-action` for **one** line, the first missing action of the first refused label

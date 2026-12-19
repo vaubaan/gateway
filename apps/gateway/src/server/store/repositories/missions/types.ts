@@ -72,8 +72,9 @@ export interface MissionsRepo {
    * `actorUserId` reaches it (`missionsReachedBy`), its stored status is not `revoked` and
    * `unchanged(mission)` holds. An expiry moved into the future (or removed) brings a
    * mission stored `expired` back to `active`. Open claims about a label the mission no
-   * longer picks are closed (`refused`, `mission-changed`); when the mission has a mission
-   * log, `summary(requestsClosed)` is recorded.
+   * longer picks are closed (`refused`, `mission-changed`), and open requests for a label it
+   * now holds (`refused`, resolution `moot`: no grant, nobody's answer); when the mission has
+   * a mission log, `summary(requestsClosed)` is recorded.
    */
   edit(id: string, edit: MissionEditInput): Promise<MissionEditResult | null>;
   create(input: CreateMissionInput): Promise<MissionRecord>;
@@ -173,9 +174,13 @@ export interface MissionEditInput {
 export interface MissionEditResult {
   readonly before: MissionRecord;
   readonly mission: MissionRecord;
-  /** The open requests the edit made moot, now closed. */
+  /**
+   * The open requests the edit closed: claims and approval requests about a label no longer
+   * picked (`mission-changed`), and requests for a label the mission now holds (`moot`).
+   */
   readonly closedRequests: readonly {
     readonly id: string;
-    readonly sort: 'reset-counter' | 'approve-call';
+    readonly sort: 'reset-counter' | 'approve-call' | 'add-label';
+    readonly reason: 'mission-changed' | 'moot';
   }[];
 }

@@ -252,7 +252,8 @@ export class MissionEdits {
    * the EDITOR's authority now (a user adds only labels of accounts they are a user of,
    * spec §2.2), its issues kept when they are about something the edit moves. Applied at
    * once, in one store transaction (`MissionsRepo.edit`), to the same token, session and
-   * counters; claims about a label no longer picked are closed. One `mission-changed` audit
+   * counters; claims about a label no longer picked are closed, and so are the requests for a
+   * label the mission now holds (`moot`, spec §3.2). One `mission-changed` audit
    * entry; an edit that moves nothing writes nothing.
    */
   async edit(
@@ -342,6 +343,7 @@ export class MissionEdits {
         missionId: mission.id,
         request: request.sort,
         state: 'refused',
+        ...(request.reason === 'moot' ? { moot: true as const } : {}),
       });
     }
     this.deps.logger.info(restoredFrom === undefined ? 'mission edited' : 'mission restored', {

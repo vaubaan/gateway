@@ -100,6 +100,19 @@ acceptance:
 - Any owner edits a label; the change applies from the next call to every mission that holds it, and the audit holds before and after and the missions it reached.
 - Each macro-action the editor names links to its card in the service's Reference, `/reference/<service>#macro-<id>`.
 
+## Have a label edit close the requests it makes moot
+
+status: proposed
+requires: label, request, mission, rule
+spec: ../spec/vaubaan-gateway-03-authority.md#32-the-labels-rights-and-limits
+relieves: interrupted-all-the-time-or-not-when-it-mattered
+acceptance:
+
+- An edit to a label closes, in the same act, every open request it leaves without object: a grant-action for an action the label now grants, an approve-call for an action the label no longer sets to ask first, a reset-counter for a limit now above what the mission consumed or removed, a sort-resource for a resource a rule of the edit now sorts out of Unsorted.
+- Each closed request is refused with the reason "moot", like the requests a mission edit makes moot; the request page and the mission's activity say it is no longer needed, never that someone refused it.
+- Closing is not answering: the edit grants nothing a request asked, the bell does not ring again, and an agent reading the request learns it may resend its call.
+- The label edit's audit record names the requests it closed, beside the missions it reached.
+
 ## Hold a campaign to the label of its sending domain too
 
 status: proposed

@@ -224,6 +224,9 @@ export const REQUEST_WORDS = {
   roomLeftNow: 'Room left now',
   limitAnswered: 'answered',
   limitLeft: 'left as it is',
+  /** A request for a label the mission already holds, closed with no answer (resolution `moot`). */
+  moot: 'no longer needed',
+  mootSentence: 'No longer needed: the mission already holds this label.',
   limit: 'Limit',
   yourAnswer: 'What your answer does',
   whatLedHere: 'What led here',

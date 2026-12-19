@@ -380,6 +380,12 @@ describe('eventWords', () => {
         details: { request_id: 'r', request_sort: 'reset-counter', state: 'expired' },
       }).text,
     ).toBe('The request expired without an answer');
+    expect(
+      eventWords({
+        kind: 'request',
+        details: { request_id: 'r', request_sort: 'add-label', state: 'refused', reason: 'moot' },
+      }).text,
+    ).toBe('Closed, no longer needed: the mission already holds the label');
     for (const { text: words } of [
       eventWords({ kind: 'reset', details: null }),
       eventWords({ kind: 'approval', details: null }),

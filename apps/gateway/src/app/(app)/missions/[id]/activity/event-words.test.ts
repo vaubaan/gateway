@@ -91,6 +91,21 @@ describe('what the activity of a mission says of an event', () => {
     expect(closed.outcome).toBe('closed by your edit');
   });
 
+  it('says a request for a label the mission already holds as no longer needed, not refused', () => {
+    const moot = words(
+      event('request', {
+        request_sort: 'add-label',
+        request_state: 'refused',
+        request_reason: 'moot',
+      }),
+    );
+    expect(moot.outcome).toBe('no longer needed');
+    expect(moot.lines.map((l) => l.text)).toEqual([
+      'asked for one more label',
+      'the mission already holds this label',
+    ]);
+  });
+
   it('says a change of limits with the values before and after', () => {
     const changed = words(
       event('limits-changed', {

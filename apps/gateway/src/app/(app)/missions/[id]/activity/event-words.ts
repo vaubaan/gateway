@@ -132,6 +132,13 @@ export function eventWords(
           lines: [line(what), line('the permission it was about was removed')],
         };
       }
+      if (event.request_state === 'refused' && event.request_reason === 'moot') {
+        return {
+          outcome: 'no longer needed',
+          tone: null,
+          lines: [line(what), line('the mission already holds this label')],
+        };
+      }
       if (event.request_state === 'refused') {
         return { outcome: 'refused by the creator', tone: null, lines: [line(what)] };
       }

@@ -294,7 +294,10 @@ export class RequestService {
   // Internals
   // ───────────────────────────────────────────────────────────────────────────
 
-  /** After a decision committed: the creator's generic addresses hear how it ended. */
+  /**
+   * After a decision committed: the other users rung hear how it ended; a request closed as
+   * moot (`resolution: 'moot'`) rings nobody, but still wakes the waiting agents.
+   */
   private tellAnswered(request: RequestRecord): void {
     if (request.state !== 'granted' && request.state !== 'refused') return;
     this.deps.notifications?.requestAnswered({
@@ -302,6 +305,7 @@ export class RequestService {
       missionId: request.missionId,
       request: request.sort,
       state: request.state,
+      ...(request.decision?.resolution === 'moot' ? { moot: true as const } : {}),
     });
   }
 }

@@ -84,7 +84,9 @@ export interface RequestClosedEventDetails {
   readonly state: RequestClosedState;
   /**
    * Why it closed when nobody answered it as such: `mission-changed`, an edit of the
-   * mission removed a permission the request was about. Absent otherwise.
+   * mission removed a permission the request was about; `moot`, the mission already holds
+   * the label an "add this label" asked for (an edit put it back, or a yes found it there).
+   * Absent otherwise.
    */
   readonly reason?: string | null;
 }

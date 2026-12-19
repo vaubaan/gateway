@@ -76,6 +76,18 @@ describe('describeEvent', () => {
         event('request', { request_id: 'r1', request_sort: 'reset-counter', state: 'expired' }),
       ),
     ).toBe('The claim expired unanswered');
+    expect(
+      describeEvent(
+        event('request', {
+          request_id: 'r1',
+          request_sort: 'add-label',
+          state: 'refused',
+          reason: 'moot',
+        }),
+      ),
+    ).toBe(
+      'The request for a label was closed, no longer needed: the mission already holds the label',
+    );
   });
 
   it('describes the creator’s grants', () => {

@@ -95,6 +95,9 @@ function describeRequest(details: RequestEventDetails): string {
   const kind = NAME_OF_SORT[details.request_sort];
   if ('state' in details) {
     if (details.state === 'expired') return `The ${kind} expired unanswered`;
+    if (details.reason === 'moot') {
+      return `The ${kind} was closed, no longer needed: the mission already holds the label`;
+    }
     return details.reason === 'mission-changed'
       ? `The ${kind} was closed: the creator removed the permission it was about`
       : `A user of the account refused the ${kind}`;

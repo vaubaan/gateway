@@ -58,6 +58,12 @@ export function LabelBody({
           The label was added to the mission: the agent’s next call reaches what it holds.
         </Callout>
       )}
+      {view.request.decision?.resolution === 'moot' && (
+        <Callout tone="ok" testId="label-outcome">
+          {REQUEST_WORDS.mootSentence} Nothing was added: the agent’s next call reaches what it
+          holds.
+        </Callout>
+      )}
       <AgentSays reason={view.reason} />
       <CallBox
         label={REQUEST_WORDS.exactlySent}
