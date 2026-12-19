@@ -24,7 +24,7 @@ and "ask me first" ([README, Words](../README.md#words)).
   1 admission: token, mission state, resource                     │
   2 plugin.classify(call)  ──►  slices                            │
   3 policy engine: slices ──► risks ⊆ accepted?                   │
-  4 budget: quota, rate limit, gate                               │
+  4 budget: quota, gate (the plugin's ceiling comes before 3)    │
   5 plugin.execute(call, credential)  ──►  service API           │
     (the `vaubaan` plugin: the host's own mission service)        │
   6 audit entry, allowed or refused                               │
@@ -50,7 +50,7 @@ Handbooks: [execution-door](handbook/execution-door.md), [git-remote](handbook/g
 
 `packages/gateway-core` holds the stage order, the typed refusals and the audit entry; the
 application supplies the stages. A stage that refuses ends the call with a structured refusal
-(`risk-not-accepted`, `budget-exhausted`, `approval-required`…) that tells the agent what to do,
+(`action-not-granted`, `limit-reached`, `approval-required`…) that tells the agent what to do,
 and every call, allowed or refused, writes one audit entry. Handbooks:
 [gateway-core](handbook/gateway-core.md), [budget-and-mission-logs](handbook/budget-and-mission-logs.md),
 [audit](handbook/audit.md).

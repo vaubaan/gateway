@@ -35,6 +35,6 @@ The kit and the gateway name every problem they refuse, with its path or its cau
 | `… was built for …; this gateway runs …`                          | The gateway reads another SDK version: upgrade the SDK, rebuild, sign and upload again ([upgrade the SDK](/docs/plugins-guide/sign-and-deploy#upgrade-the-sdk)).                                   |
 | `plugin-refused` at upload                                        | The `reason` says which: a signature the instance does not trust (an administrator adds the key under Trusted signers), unsigned and not allowed, or an id reserved for the catalog's own plugins. |
 | `administrator-only` at upload                                    | The mission whose key `deploy` used was not created by an administrator.                                                                                                                           |
-| `risk-not-accepted` at upload                                     | The mission does not tick "Install plugins" on the gateway's Vaubaan account.                                                                                                                      |
+| `action-not-granted` at upload                                    | The mission does not tick "Install plugins" on the gateway's Vaubaan account.                                                                                                                      |
 
 An administrator's side of a plugin that does not load: [plugins on an instance](/docs/operations/plugins#when-the-start-stops).

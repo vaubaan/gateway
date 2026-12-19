@@ -13,7 +13,7 @@
  *                 `wrong-credential-kind`
  *   context       the mission as the store holds it, re-read on every request; an
  *                 account revoked since issuance is marked `lost` in it (its calls
- *                 are refused `resource-not-in-mission`, the mission serves through the others)
+ *                 are refused `label-not-in-mission`, the mission serves through the others)
  *   surface rate  requests per minute per mission, one window for both doors
  *
  * Each door renders a denial in its own protocol: JSON-RPC for MCP, HTTP and
@@ -221,7 +221,7 @@ export class MissionAdmission {
           }
           // No person's access is re-read here: a token keeps working whoever made it
           // (A3). A revoked account is marked lost in the context: its calls are
-          // refused `resource-not-in-mission`, its tools unlisted, and the mission serves
+          // refused `label-not-in-mission`, its tools unlisted, and the mission serves
           // through its other accounts.
           const mission = verified.mission;
           const context = await loadMissionContext(

@@ -44,7 +44,6 @@ const INPUT: BootstrapKitInput = {
       risk_id: 'github.code-read',
       label: 'Read code',
       quota: 5000,
-      rate_limit: { max: 120, window_seconds: 60 },
       gate: 'auto',
       period_seconds: 86_400,
     },
@@ -52,7 +51,6 @@ const INPUT: BootstrapKitInput = {
       risk_id: 'github.merge-protected',
       label: 'Merge into a protected branch',
       quota: 3,
-      rate_limit: { max: 1, window_seconds: 60 },
       gate: 'approval',
       period_seconds: 86_400,
     },
@@ -115,11 +113,9 @@ describe('buildBootstrapKit', () => {
     expect(text).toContain(
       '- Gmail "ops mailbox" — no resource (tools of the account itself only)',
     );
+    expect(text).toContain('- `github.code-read` — Read code: 5000 per day, runs freely');
     expect(text).toContain(
-      '- `github.code-read` — Read code: 5000 per day, at most 120 per 60s, runs freely',
-    );
-    expect(text).toContain(
-      '- `github.merge-protected` — Merge into a protected branch: 3 per day, at most 1 per 60s, asks a user of the account first, each time',
+      '- `github.merge-protected` — Merge into a protected branch: 3 per day, asks a user of the account first, each time',
     );
     expect(text).toContain('each restarts with its own period; the mission lasts until revoked');
     expect(text).toContain('the limits below are shared, they are not multiplied');
@@ -153,17 +149,21 @@ describe('buildBootstrapKit', () => {
     for (const code of REFUSAL_CODES) {
       expect(kit.agent_instructions).toContain(`- \`${code}\` — ${REFUSAL_GUIDANCE[code]}`);
     }
-    expect(REFUSAL_GUIDANCE['budget-exhausted']).toContain('hand `claim_url` to the human');
-    expect(REFUSAL_GUIDANCE['approval-required']).toContain('Hand `approval_url` to the human');
+    expect(REFUSAL_GUIDANCE['limit-reached']).toContain('give `request_url` to the human');
+    expect(REFUSAL_GUIDANCE['approval-required']).toContain('Give `request_url` to the human');
     expect(REFUSAL_GUIDANCE['mission-revoked']).toContain('a new mission is needed');
     expect(REFUSAL_GUIDANCE['mission-revoked']).not.toMatch(/orphan|without access/);
-    expect(REFUSAL_GUIDANCE['resource-not-in-mission']).toContain('its account was disconnected');
+    expect(REFUSAL_GUIDANCE['label-not-in-mission']).toContain('the account was disconnected');
     // "Grant this action" and "sort this resource" (spec §3.3 bis): give the URL, follow it.
-    for (const code of ['risk-not-accepted', 'resource-not-in-mission'] as const) {
+    for (const code of [
+      'resource-unsorted',
+      'action-not-granted',
+      'label-not-in-mission',
+    ] as const) {
       expect(REFUSAL_GUIDANCE[code]).toContain('`request_url`');
       expect(REFUSAL_GUIDANCE[code]).toContain('`vaubaan__request`');
     }
-    expect(REFUSAL_GUIDANCE['resource-not-in-mission']).toContain('Unsorted');
+    expect(REFUSAL_GUIDANCE['resource-unsorted']).toContain('Unsorted');
     expect(kit.agent_instructions).toContain('Never work around a refusal');
     expect(kit.agent_instructions).toContain('give that URL to the human as is');
   });
@@ -308,8 +308,8 @@ describe('/agent-bootstrap.md', () => {
   it('documents every structured refusal and the rule never to work around one', () => {
     for (const code of REFUSAL_CODES) expect(page).toContain(`\`${code}\``);
     expect(page).toContain('Never work around a refusal');
-    expect(page).toContain('`claim_url`');
-    expect(page).toContain('`approval_url`');
+    expect(page).toContain('`request_url`');
+    expect(page).toContain('`request_url`');
   });
 
   it('describes the Vaubaan account: its tools, the self rule, what it never does', () => {

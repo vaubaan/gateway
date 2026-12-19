@@ -84,7 +84,7 @@ export type MissionAccount = Pick<Account, 'id' | 'service' | 'display_name' | '
    *  call through it is refused `account-unavailable`. */
   readonly users: readonly string[];
   /** Set when this account's part of the mission is lost: every call through it is
-   *  refused `resource-not-in-mission`, and its tools leave `tools/list`. Absent: it serves. */
+   *  refused `label-not-in-mission`, and its tools leave `tools/list`. Absent: it serves. */
   readonly lost?: AccountLoss;
   /** How the account was made, when its plugin connects in more than one
    *  way: a tool its way cannot run is refused before the budget and left out
@@ -107,7 +107,7 @@ export type MissionAccount = Pick<Account, 'id' | 'service' | 'display_name' | '
    *  and the executor, and their names resolve the label a slice names there. Absent: none. */
   readonly labels?: readonly IdentifierLabel[];
   /** The mission holds labels on the account, matched at each call: said in the
-   *  `resource-not-in-mission` hint. Absent: false. */
+   *  `label-not-in-mission` hint. Absent: false. */
   readonly holds_labels?: boolean;
   /** The account's resources are sorted into labels by its rules, and the mission's
    *  holdings are the labels it picks: a slice naming no resource goes to the label

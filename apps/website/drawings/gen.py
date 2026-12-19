@@ -219,7 +219,7 @@ DEV = dict(
          ('ok', '✓', 'github__get_file_contents src/server.ts', f'runs freely · 1 of {fmt(quota("github.read-code", "trusting"))} today'),
          ('ok', '✓', 'git push origin feature/rate-limit', f'runs freely · 1 of {fmt(quota("github.git-push", "trusting"))} today'),
          ('ok', '✓', 'supabase__apply_migration staging', f'runs freely · 1 of {fmt(quota("supabase.migration-write", "autonomous"))} today'),
-         ('stop', '✕', 'supabase__apply_migration production', 'resource-not-in-mission'),
+         ('stop', '✕', 'supabase__apply_migration production', 'label-not-in-mission'),
          ('ask', '◆', 'github__merge_pull_request #142', 'approval-required'),
          ('termMuted', ' ', 'waiting for your yes: https://vaubaan.example/waiting/r_8f2c…', '')]),
  map=dict(
@@ -294,7 +294,7 @@ CONS = dict(
          ('ok', '✓', 'gmail__search_threads from:acme.com', f'runs freely · 1 of {fmt(quota("gmail[partners].read-from", "trusting"))} today'),
          ('ok', '✓', 'google_calendar__list_events this week', f'runs freely · 1 of {fmt(quota("google-calendar.event-read", "trusting"))} today'),
          ('ok', '✓', 'notion__create_pages “Acme / Weekly notes”', f'runs freely · 1 of {fmt(quota("notion.page-create", "trusting"))} today'),
-         ('stop', '✕', 'gmail__get_thread “Invoice Q3” (label Finance)', 'risk-not-accepted'),
+         ('stop', '✕', 'gmail__get_thread “Invoice Q3” (label Finance)', 'action-not-granted'),
          ('ask', '◆', 'gmail__send_draft to jane@acme.com', 'approval-required'),
          ('termMuted', ' ', 'waiting for your yes: https://vaubaan.example/waiting/r_3a91…', '')]),
  map=dict(

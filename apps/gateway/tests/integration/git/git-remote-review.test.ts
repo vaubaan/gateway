@@ -109,27 +109,7 @@ describe('F1 — a push its limits refuse uploads nothing', () => {
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain('limit of github.git-push reached');
     expect(receivePackPosts()).toBe(before);
-    expect((await callsOf(mission, PUSH)).at(-1)?.refusal_code).toBe('budget-exhausted');
-  });
-
-  it('rate limited: refused, no receive-pack at GitHub', async () => {
-    const mission = await rig.mission({
-      policy: [
-        line('github.read-code'),
-        line('github.read-repository'),
-        line('github.git-push', 100, { rate_limit: { max: 1, window_seconds: 600 } }),
-        line('github.feature-branch-write'),
-      ],
-    });
-    const repo = await clone(mission);
-    ok(await rig.git(repo, ['checkout', '-q', '-b', 'feature/f1b'], null));
-    await commit(repo, 'one.txt', '1');
-    ok(await rig.git(repo, ['push', '-q', 'origin', 'feature/f1b'], mission.token));
-    await commit(repo, 'two.txt', '2');
-    const before = receivePackPosts();
-    const result = await rig.git(repo, ['push', 'origin', 'feature/f1b'], mission.token);
-    expect(result.stderr).toContain('too many actions');
-    expect(receivePackPosts()).toBe(before);
+    expect((await callsOf(mission, PUSH)).at(-1)?.refusal_code).toBe('limit-reached');
   });
 });
 

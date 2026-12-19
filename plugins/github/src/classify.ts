@@ -15,7 +15,7 @@
  *
  * The repository is named explicitly by `owner` + `repo` and must be one of
  * the mission's GitHub resources ; the gateway checks the same thing before
- * calling (`resource-not-in-mission`), the classifier repeats it so a slice
+ * calling (`label-not-in-mission`), the classifier repeats it so a slice
  * never names a repository outside the mission.
  *
  * The arguments are read once, by `readGithubCall` (`call.ts`) : every

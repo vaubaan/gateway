@@ -155,12 +155,13 @@ export const ACTIVITY_PERIODS = {
 
 /** Why a call was refused, in a few words. Keyed by the protocol's refusal code. */
 export const REFUSAL_WORDS = {
-  'risk-not-accepted': 'permission not in this mission',
-  'budget-exhausted': 'limit reached',
+  'resource-unsorted': 'resource in Unsorted',
+  'label-not-in-mission': 'label not in this mission',
+  'action-not-granted': 'action not granted to the label',
+  'limit-reached': 'limit reached',
   'approval-required': 'asked first',
-  'resource-not-in-mission': 'resource not in this mission',
   'account-ambiguous': 'which account was not said',
-  'rate-limited': 'too fast: per-minute limit',
+  'rate-limited': "too fast: the plugin's ceiling",
   'account-unavailable': 'account needs reconnecting',
   'mission-revoked': 'mission revoked',
   'wrong-credential-kind': 'wrong kind of key',

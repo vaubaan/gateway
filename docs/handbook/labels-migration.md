@@ -155,12 +155,11 @@ discovery; refresh such an account after the deploy.
 
 Every resource type of an account has a built-in label, Unsorted (risk model §4.7): a resource no
 rule places is in the Unsorted label of its type
-(`resourcesByLabel`), which carries no rights. A stale resource, or one of the instance's own
-hosting, is in no label at all, not even Unsorted. `sortingOf` reads the Unsorted rows apart
+(`resourcesByLabel`), which carries no rights. A stale resource keeps its label; one of the
+instance's own hosting is in no label at all, not even Unsorted. `sortingOf` reads the Unsorted rows apart
 (`AccountSorting.unsorted`, one per type) and keeps them out of `labels`: every reader that offers
 or picks labels for a mission reads `labels` only, so Unsorted is never offered and a call on a
-resource in it stays refused `resource-not-in-mission` (the code of its own comes with the single
-request). The rows are stored with `labels.builtin = 'unsorted'` and their type in `labels.level`, written
+resource in it is refused `resource-unsorted`, with a "sort this resource" request. The rows are stored with `labels.builtin = 'unsorted'` and their type in `labels.level`, written
 by migration 0073: it rebuilds `labels`, lifts the trap of migration 0067 (root stored as
 `'account'`), and stops while a label has no type or an "open" row remains. 0073 makes one per type
 the store knows; every start then makes the missing ones for each type the account's plugin grants
@@ -223,7 +222,7 @@ copy: [model-check](model-check.md).
   for the service; any other field reads nothing, a rule on it matches nothing. Never the values
   the plan believes it gave: until 2026-12-14 the check read those, so a Depot-like discovery
   label became a rule on its level's name (`space staging`), passed the check, and put the
-  resource in no label at the gateway (`resource-not-in-mission`). Test
+  resource in no label at the gateway (refused then; now a fail-closed rejection). Test
   `tests/integration/store/migrate-labels-discovery-fields.test.ts`, through the real door.
 - **Fields of discovery labels** (`DISCOVERY_FIELDS`, audit 2026-12-14 of every plugin of this
   repository and its history since SDK 3.0, and of the catalog, whose entries all build from

@@ -42,7 +42,7 @@ function readCall(seeded: SeedSummary, id: string): string {
   return `{"jsonrpc":"2.0","id":${id},"method":"tools/call","params":{"name":"github__get_file_contents","arguments":{"owner":"${owner}","repo":"${repo}","path":"README.md"}}}`;
 }
 
-/** `SMALL_QUOTA` reads pass, the next one is refused `budget-exhausted` with a `claim_url`. */
+/** `SMALL_QUOTA` reads pass, the next one is refused `limit-reached` with a `request_url`. */
 export function quotaLoopCommand(origin: string, seeded: SeedSummary): string {
   const attempts = Array.from({ length: SMALL_QUOTA + 1 }, (_, i) => i + 1).join(' ');
   return [
@@ -155,7 +155,7 @@ Things to try
      ${toolsListCommand(origin)}
   7. Reach a limit. The mission "${seeded.quotaMission.name}" allows ${SMALL_QUOTA} file reads:
      ${quotaLoopCommand(origin, seeded)}
-     The last answer is a refusal "budget-exhausted" carrying a claim_url. Open
+     The last answer is a refusal "limit-reached" carrying a request_url. Open
      it as Alice (or "Waiting for you"), reset the counter, run the loop
      again. A limit for good is the label's: an owner changes it on the account's rules page. An older request of the same kind is already waiting: ${seeded.openClaimUrl}
   8. Approve the pending action: "Waiting for you" shows a merge of pull request #128

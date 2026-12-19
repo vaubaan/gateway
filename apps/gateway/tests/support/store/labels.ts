@@ -13,7 +13,7 @@
  *
  * A condition is `<field> <glob>`, `!` before the field negates it; a label's conditions are
  * ORed unless `operator: 'and'`. Labels are tried in the order written, first match wins.
- * A right is its gate, or `{ gate?, quota?, periodSeconds?, rateLimit?, rateWindowSeconds? }`.
+ * A right is its gate, or `{ gate?, quota?, periodSeconds? }`.
  */
 import type { MissionPolicyEntry, RiskCatalog } from '@vaubaan/shared';
 
@@ -39,8 +39,6 @@ export type RightSpec =
       readonly gate?: RightGate;
       readonly quota?: number;
       readonly periodSeconds?: number;
-      readonly rateLimit?: number;
-      readonly rateWindowSeconds?: number;
     };
 
 export interface LabelSpec {
@@ -82,8 +80,6 @@ function rightsOf(label: string, rights: Readonly<Record<string, RightSpec>> = {
       gate: full.gate ?? 'auto',
       quota: full.quota ?? 1000,
       periodSeconds: full.periodSeconds ?? DAY_SECONDS,
-      rateLimit: full.rateLimit ?? 1000,
-      rateWindowSeconds: full.rateWindowSeconds ?? 60,
     };
   });
 }
@@ -133,8 +129,6 @@ export function rightsOfLines(
         gate: line.gate ?? 'auto',
         quota: line.quota,
         periodSeconds,
-        rateLimit: line.rate_limit.max,
-        rateWindowSeconds: line.rate_limit.window_seconds,
       },
     ]),
   );

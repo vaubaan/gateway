@@ -36,7 +36,7 @@ export const connectGuideTool: ListToolsResult['tools'][number] = {
       '`).',
     'This tool receives no secret and connects nothing itself. The account is connected in the name of the mission’s creator, under the permission `' +
       ACCOUNT_CONNECT_RISK +
-      '` (macro-action "Connect accounts"): the route answers `risk-not-accepted` when the mission lacks it, and `approval-required` with a URL when the creator must approve first; run the same command again once they did.',
+      '` (macro-action "Connect accounts"): the route answers `action-not-granted` when the mission lacks it, and `approval-required` with a URL when the creator must approve first; run the same command again once they did.',
   ].join(' '),
   inputSchema: {
     type: 'object',
@@ -190,7 +190,7 @@ export function createConnectGuideTool(deps: {
           : {}),
         curl: connectCommand(url, service, credential.fields.filter(inFirst), first?.id ?? null),
         permission: ACCOUNT_CONNECT_RISK,
-        next: 'Rename the variables to those of your `.env`. The answer names the account connected in the mission creator’s name; a key the service refuses stores nothing. If it answers `approval-required`, give its URL to the creator and run the same command once they approved; `risk-not-accepted` means the mission lacks "Connect accounts": the creator adds it to the mission.',
+        next: 'Rename the variables to those of your `.env`. The answer names the account connected in the mission creator’s name; a key the service refuses stores nothing. If it answers `approval-required`, give its URL to the creator and run the same command once they approved; `action-not-granted` means the mission lacks "Connect accounts": the creator adds it to the mission.',
       });
     },
   };

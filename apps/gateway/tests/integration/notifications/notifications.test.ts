@@ -91,12 +91,10 @@ describe('notifications', () => {
           accountId: seeded.github.account.id,
           labelIds: [
             labelWith(root.store, seeded.github.account.id, [
-              { riskId: READ, quota: 10, rateLimit: 50, rateWindowSeconds: 60, gate: 'auto' },
+              { riskId: READ, quota: 10, gate: 'auto' },
               {
                 riskId: MERGE,
                 quota: 1000,
-                rateLimit: 1000,
-                rateWindowSeconds: 60,
                 gate: 'approval',
               },
             ]),
@@ -276,7 +274,7 @@ describe('notifications', () => {
           accountId: seeded.github.account.id,
           labelIds: [
             labelWith(root.store, seeded.github.account.id, [
-              { riskId: READ, quota: 10, rateLimit: 50, rateWindowSeconds: 60, gate: 'auto' },
+              { riskId: READ, quota: 10, gate: 'auto' },
             ]),
           ],
         },

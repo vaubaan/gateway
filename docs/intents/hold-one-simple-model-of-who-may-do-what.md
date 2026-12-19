@@ -102,8 +102,9 @@ acceptance:
 
 ### Keep a plugin's ceiling outside the five refusals
 
-status: proposed
+status: implemented
 requires: plugin, rate-limit, mission, request, audit
+anchors: apps/gateway/src/server/execution/ceiling.ts, apps/gateway/src/server/execution/index.ts, packages/gateway-core/src/errors.ts, apps/gateway/migrations/0079_refusal_codes_five.sql, apps/gateway/src/server/migration-dry-run/report-0079.ts, apps/gateway/src/server/execution/ceiling.test.ts, apps/gateway/tests/integration/execution/plugin-ceiling.test.ts
 acceptance:
 
 - A call cut by the ceiling the plugin declares to protect the service's API is answered `rate-limited`, with `retry_after_seconds` in the tool result's body and no HTTP `Retry-After` header

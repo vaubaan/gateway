@@ -8,6 +8,7 @@
  * A store at any release answers: a count whose table or column the store does not have (too
  * old, or already dropped) is `absent`, never an error.
  */
+import { RETIRED_REFUSAL_CODES } from '../migration-dry-run/report-0079';
 import type { StoreDb } from '../store/db';
 
 /** A count, or `absent` when the store lacks a table or column it reads. */
@@ -617,6 +618,19 @@ function requestLines(r: Reader, now: string): CountLine[] {
       r.count(['permission_refusals'], 'SELECT COUNT(*) AS n FROM permission_refusals'),
     ),
     line('rows in approvals', r.count(['approvals'], 'SELECT COUNT(*) AS n FROM approvals')),
+    // What migration 0079 rewrites and drops (report 0079 counts the same).
+    line(
+      'audited refusals under a retired code (to the five by 0079)',
+      r.count(
+        [['audit', 'refusal_code']],
+        `SELECT COUNT(*) AS n FROM audit
+         WHERE refusal_code IN (${RETIRED_REFUSAL_CODES.map((code) => `'${code}'`).join(', ')})`,
+      ),
+    ),
+    line(
+      'label rights carrying a rate (dropped by 0079)',
+      r.count([['label_rights', 'rate_limit']], 'SELECT COUNT(*) AS n FROM label_rights'),
+    ),
   ];
 }
 

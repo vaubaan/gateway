@@ -304,7 +304,7 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
     expect((await send(issued, 'ceo@partner.example')).error).toBeUndefined();
     const refused = await send(issued, 'ann@myorg.com');
     expect(refused.error?.data).toMatchObject({
-      code: 'risk-not-accepted',
+      code: 'action-not-granted',
       missing_risks: ['post[internal].send-to'],
     });
   });
@@ -313,7 +313,7 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
     const issued = await issue([line('post[partners].send-to')]);
     const refused = await send(issued, 'bob@vendor.com', 'stranger@example.org');
     expect(refused.error?.data).toMatchObject({
-      code: 'risk-not-accepted',
+      code: 'action-not-granted',
       missing_risks: ['post[unlabelled].send-to'],
     });
     const both = await issue([line('post[partners].send-to'), line('post[unlabelled].send-to')]);
@@ -330,7 +330,7 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
   it('a change of the labels applies from the next call', async () => {
     const issued = await issue([line('post[partners].send-to')]);
     expect((await send(issued, 'new@client.example')).error?.data).toMatchObject({
-      code: 'risk-not-accepted',
+      code: 'action-not-granted',
     });
     await instance.root.accounts.service.correspondents.update(owner, post.id, partners, {
       identifiers: ['ceo@partner.example', 'new@client.example'],

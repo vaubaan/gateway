@@ -36,7 +36,8 @@ function joined(sentence: string, refused: string): string {
 
 /** The refusals of the resource stage that an item not listed yet can cause. */
 const ITEM_REFUSALS: ReadonlySet<string> = new Set([
-  'resource-not-in-mission',
+  'label-not-in-mission',
+  'resource-unsorted',
   'account-ambiguous',
 ]);
 

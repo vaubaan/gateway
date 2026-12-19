@@ -35,7 +35,7 @@ const identifier = (text: string): EventLine => ({ text, at: null, mono: true })
 /** What a refusal means for the person reading, by the protocol's code. */
 const REFUSAL_OUTCOME: Readonly<Record<string, { outcome: string; tone: 'bad' | 'warn' }>> = {
   'approval-required': { outcome: 'asked first', tone: 'warn' },
-  'budget-exhausted': { outcome: 'limit reached', tone: 'bad' },
+  'limit-reached': { outcome: 'limit reached', tone: 'bad' },
   'rate-limited': { outcome: 'too fast', tone: 'bad' },
 };
 

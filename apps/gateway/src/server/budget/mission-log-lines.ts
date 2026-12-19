@@ -23,7 +23,7 @@ import type { RecordCallInput } from './mission-log-service.ts';
 const MS_PER_SECOND = 1000;
 
 /**
- * Reread the quota, rate and gate of the touched lines inside the decision transaction.
+ * Reread the quota and gate of the touched lines inside the decision transaction.
  * A touched line that was removed is dropped, so the decision fails closed instead of
  * executing with stale authority. Untouched lines stay available to the caller.
  */
@@ -42,7 +42,6 @@ export function livePolicy(
         ...entry,
         gate: stored.gate ?? entry.gate,
         quota: stored.quota,
-        rate_limit: { max: stored.rateLimit, window_seconds: stored.rateWindowSeconds },
       };
     });
 }

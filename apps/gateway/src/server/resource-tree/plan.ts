@@ -27,8 +27,6 @@ export interface TreeRight {
   readonly gate: 'auto' | 'approval';
   readonly quota: number;
   readonly periodSeconds: number;
-  readonly rateLimit: number;
-  readonly rateWindowSeconds: number;
 }
 
 export interface TreeLabel {
@@ -121,8 +119,6 @@ export function widerRight(a: TreeRight, b: TreeRight): TreeRight {
     gate: a.gate === 'auto' || b.gate === 'auto' ? 'auto' : 'approval',
     quota: Math.max(a.quota, b.quota),
     periodSeconds: Math.min(a.periodSeconds, b.periodSeconds),
-    rateLimit: Math.max(a.rateLimit, b.rateLimit),
-    rateWindowSeconds: Math.min(a.rateWindowSeconds, b.rateWindowSeconds),
   };
 }
 
@@ -132,9 +128,7 @@ function sameRight(a: TreeRight | null | undefined, b: TreeRight): boolean {
     a !== undefined &&
     a.gate === b.gate &&
     a.quota === b.quota &&
-    a.periodSeconds === b.periodSeconds &&
-    a.rateLimit === b.rateLimit &&
-    a.rateWindowSeconds === b.rateWindowSeconds
+    a.periodSeconds === b.periodSeconds
   );
 }
 

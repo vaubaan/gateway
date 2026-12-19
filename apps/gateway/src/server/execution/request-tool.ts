@@ -48,8 +48,7 @@ export function requestTool(maxSeconds: number): ListToolsResult['tools'][number
       properties: {
         request: {
           type: 'string',
-          description:
-            'The request: its id, or the URL the refusal carried (approval_url, claim_url or request_url).',
+          description: 'The request: its id, or the URL the refusal carried (request_url).',
         },
         reason: {
           type: 'string',

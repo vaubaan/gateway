@@ -74,8 +74,6 @@ async function missionOf(r: Rig, user: UserRecord): Promise<string> {
             {
               riskId: 'github.read-code',
               quota: 10,
-              rateLimit: 50,
-              rateWindowSeconds: 60,
               gate: 'auto',
             },
           ]),

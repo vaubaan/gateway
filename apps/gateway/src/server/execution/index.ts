@@ -31,6 +31,8 @@ import { CreatedResources } from './created-resources';
 import { ExecutionDoor } from './door';
 import { createResourceStage } from './resource-stage';
 import { withLabelAsk } from './label-ask';
+import { pluginCeiling } from './ceiling';
+import { SlidingWindowRateLimiter, type SlidingWindows } from '../rate-limit';
 import { withCallPath } from './call-path';
 import { withDecisionTelemetry, type TelemetrySink } from './telemetry-sink';
 import { createRiskStage } from './risk-stage';
@@ -65,6 +67,8 @@ export interface ExecutionModuleDeps {
   readonly bells: Pick<AccountBells, 'rungOf'>;
   /** The budget's mission log service (quota, rate windows, gate) — one per process. */
   readonly budget: MissionLogService;
+  /** The windows of the plugins' rate ceilings (`ceiling.ts`); default: a private one. */
+  readonly ceilingWindows?: SlidingWindows;
   readonly cache: CacheClient;
   readonly rateLimiter: RateLimiter;
   readonly logger: Logger;
@@ -116,16 +120,26 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
     onError: (error) =>
       logger.warn('call path not recorded', { error: upstreamErrorClassName(error) }),
   });
+  // The plugin's rate ceiling, judged before the five refusals and recorded on the calls
+  // that reach the service (risk model §4bis, §8).
+  const ceiling = pluginCeiling({
+    registry: deps.registry,
+    accounts: deps.store.accounts,
+    windows: deps.ceilingWindows ?? new SlidingWindowRateLimiter(),
+    nowMs: () => clock.now().getTime(),
+  });
   const stages: ExecutionStages = {
-    // A resource in a label the mission does not hold: the refusal raises "add this label"
-    // (spec §3.3 bis).
+    // A resource the mission does not reach: the refusal raises "sort this resource" or "add
+    // this label" (spec §3.3 bis), unless the call is over the plugin's ceiling.
     resources: withLabelAsk(
-      createResourceStage({
-        registry: deps.registry,
-        accounts: deps.store.accounts,
-        notServed: deps.notServed ?? new Map(),
-        itemsPending: (accountId) => deps.accounts.itemsAtStart.pendingSentence(accountId),
-      }),
+      ceiling.withCeiling(
+        createResourceStage({
+          registry: deps.registry,
+          accounts: deps.store.accounts,
+          notServed: deps.notServed ?? new Map(),
+          itemsPending: (accountId) => deps.accounts.itemsAtStart.pendingSentence(accountId),
+        }),
+      ),
       {
         store: deps.store,
         selfResources: deps.config.selfResources,
@@ -145,16 +159,18 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
       notifications: deps.notifications,
     }),
     budget: createBudgetStage({ service: deps.budget, missions: deps.store.missions }),
-    upstream: createUpstreamStage({
-      hostExecutes: deps.hostExecutes,
-      personOf: async (accountId) =>
-        (await deps.store.accountUsers.usersOf(accountId)).find((u) => u.active)?.userId ?? null,
-      credentials: deps.accounts.credentials,
-      credentialCache,
-      logger,
-      telemetry: deps.telemetry,
-      callTimeoutSeconds: deps.config.execution.callTimeoutSeconds,
-    }),
+    upstream: ceiling.withCeilingRecord(
+      createUpstreamStage({
+        hostExecutes: deps.hostExecutes,
+        personOf: async (accountId) =>
+          (await deps.store.accountUsers.usersOf(accountId)).find((u) => u.active)?.userId ?? null,
+        credentials: deps.accounts.credentials,
+        credentialCache,
+        logger,
+        telemetry: deps.telemetry,
+        callTimeoutSeconds: deps.config.execution.callTimeoutSeconds,
+      }),
+    ),
     audit: deps.telemetry
       ? withDecisionTelemetry(callAudit, deps.telemetry, (error) =>
           logger.warn('telemetry sink failed', { error: upstreamErrorClassName(error) }),

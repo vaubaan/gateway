@@ -237,7 +237,7 @@ test('a day of calls: the mission, its activity, then the record of the mission'
   await expect(entries.first()).toContainText('refused');
   await expect(entries.first()).toContainText('limit reached');
   await entries.first().getByTestId('entry-detail-link').click();
-  await expect(page.getByTestId('entry-detail')).toContainText('budget-exhausted');
+  await expect(page.getByTestId('entry-detail')).toContainText('limit-reached');
   await expect(page.getByTestId('entry-detail')).toContainText('What the agent was told');
   await expect(page.getByLabel('Mission', { exact: true })).toHaveValue(day.mission_id);
 

@@ -351,11 +351,6 @@ export interface InstanceConfig {
     readonly waitMaxSeconds: number;
   };
   readonly approvals: { readonly expirySeconds: number };
-  /**
-   * Trust-raise proposals (risk model §4.7): how many approvals granted on one
-   * macro-action of one holding, with no refusal since its trust level changed,
-   * before the creator is offered to raise it.
-   */
   /** Surface rate limit of the execution door: requests per minute, per mission (spec §6). */
   readonly mcp: { readonly rateLimitPerMinute: number };
   /**

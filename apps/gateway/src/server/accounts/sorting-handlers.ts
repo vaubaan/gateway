@@ -118,16 +118,14 @@ function rightOf(raw: unknown): SortingDraftRight | null {
     return null;
   }
   if (!oneOf(RIGHT_GATES, raw.gate)) return null;
-  const { quota, periodSeconds, rateLimit, rateWindowSeconds } = raw;
-  if (![quota, periodSeconds, rateLimit, rateWindowSeconds].every(isInt)) return null;
+  const { quota, periodSeconds } = raw;
+  if (![quota, periodSeconds].every(isInt)) return null;
   return {
     label: raw.label,
     riskId: raw.riskId,
     gate: raw.gate,
     quota: quota as number,
     periodSeconds: periodSeconds as number,
-    rateLimit: rateLimit as number,
-    rateWindowSeconds: rateWindowSeconds as number,
   };
 }
 

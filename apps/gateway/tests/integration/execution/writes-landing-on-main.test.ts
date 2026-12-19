@@ -97,7 +97,7 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
     async (_what, tool, args) => {
       const { upstream, mission } = await onFeatureOnly(['dev', '*root']);
       const body = await rig!.call(mission, tool, { ...REPO, ...args });
-      expect(body.error?.data?.code).toMatch(/^(resource-not-in-mission|risk-not-accepted)$/);
+      expect(body.error?.data?.code).toMatch(/^(label-not-in-mission|action-not-granted)$/);
       expect(upstream.calls.filter((c) => c.method !== 'GET')).toEqual([]);
     },
   );
@@ -121,7 +121,7 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
       base: 'main',
       title: 'Ship it',
     });
-    expect(body.error?.data?.code).toBe('resource-not-in-mission');
+    expect(body.error?.data?.code).toBe('label-not-in-mission');
     expect(body.error?.data?.label).toBe('prod');
     expect(upstream.calls).toEqual([]);
   });

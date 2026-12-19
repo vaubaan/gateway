@@ -360,12 +360,12 @@ describe('several accounts of one service in a mission', () => {
     }
   });
 
-  it('refuses resource-not-in-mission a resource an account holds outside the mission, listing every account reached', async () => {
+  it('refuses label-not-in-mission a resource an account holds outside the mission, listing every account reached', async () => {
     const refused = await stage.resolve(two, call('read_item', { space: 'gamma' }));
     expect(refused).toMatchObject({
       ok: false,
       refusal: {
-        code: 'resource-not-in-mission',
+        code: 'label-not-in-mission',
         cited_ref: 'gamma',
         account: { id: 'c-b', name: 'Depot B' },
         allowed_resources: [{ ref: 'alpha' }, { ref: 'beta' }],

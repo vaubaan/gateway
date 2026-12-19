@@ -681,7 +681,7 @@ describe('audit search: visibility, filters, paging', () => {
       const refused = calls(await search(ada(), { decision: 'refused' }));
       expect(refused).toHaveLength(1);
       expect(refused[0]).toMatchObject({
-        refusal_code: 'budget-exhausted',
+        refusal_code: 'limit-reached',
         remaining_budget: null,
         tool: 'github__create_pull_request',
       });

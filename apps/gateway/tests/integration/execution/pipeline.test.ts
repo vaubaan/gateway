@@ -21,6 +21,7 @@ import { CALL_REJECTED_RPC_CODE } from '../../../src/server/execution';
 import { agePastStaleGrace } from '../../support/store/testing';
 import {
   DEPOT_API_KEY,
+  DEPOT_PROFILE_CEILING,
   depotSecret,
   executionInstance,
   line,
@@ -159,7 +160,7 @@ describe('execution door: the call pipeline', () => {
 
       // Same tool on the prod resource: the mission accepted the staging entry only.
       const prod = await instance.call(mission, 'depot__write_item', { space: 'app-prod' });
-      expect(refusalOf(prod, 'risk-not-accepted').missing_risks).toEqual(['depot[prod].write']);
+      expect(refusalOf(prod, 'action-not-granted').missing_risks).toEqual(['depot[prod].write']);
     });
 
     it('a label held now and later is read at each call: a space given it later is covered, a space relabelled out of it is not', async () => {
@@ -190,14 +191,14 @@ describe('execution door: the call pipeline', () => {
           (await labelled.call(mission, 'depot__write_item', { space: 'app-staging' })).error,
         ).toBeUndefined();
         const before = await labelled.call(mission, 'depot__write_item', { space: 'scratch' });
-        expect(before.error?.data).toMatchObject({ code: 'resource-not-in-mission' });
+        expect(before.error?.data).toMatchObject({ code: 'resource-unsorted' });
 
         // The service now gives `scratch` the label and moves `app-staging` to prod.
         await discover({ 'app-staging': 'prod', 'app-prod': 'prod', scratch: 'staging' });
         const joined = await labelled.call(mission, 'depot__write_item', { space: 'scratch' });
         expect(joined.error).toBeUndefined();
         const left = await labelled.call(mission, 'depot__write_item', { space: 'app-staging' });
-        expect(left.error?.data).toMatchObject({ code: 'resource-not-in-mission' });
+        expect(left.error?.data).toMatchObject({ code: 'resource-unsorted' });
         // Nothing was written into the mission: it still picks the label alone.
         const stored = await labelled.root.store.missions.getById(mission.mission.id);
         expect(pickedOf(labelled, stored)).toEqual([{ name: 'staging', rules: 1 }]);
@@ -248,23 +249,24 @@ describe('execution door: the call pipeline', () => {
           'call-declined',
           'tool-unavailable',
           'approval-required',
-          'budget-exhausted',
+          'limit-reached',
           'account-ambiguous',
           'account-unavailable',
           'mission-revoked',
           'rate-limited',
-          'resource-not-in-mission',
-          'risk-not-accepted',
+          'resource-unsorted',
+          'label-not-in-mission',
+          'action-not-granted',
           'wrong-credential-kind',
         ].sort(),
       );
     });
 
-    it('risk-not-accepted: missing risks and executed slices; nothing counted, nothing executed', async () => {
+    it('action-not-granted: missing risks and executed slices; nothing counted, nothing executed', async () => {
       const mission = await instance.issue({ policy: [line(READ)] });
       const body = await instance.call(mission, 'depot__purge', { space: 'scratch' });
 
-      const refusal = refusalOf(body, 'risk-not-accepted');
+      const refusal = refusalOf(body, 'action-not-granted');
       expect(refusal.missing_risks).toEqual([PURGE]);
       expect(refusal.executed_slices).toHaveLength(1);
       expect(refusal.hint).toContain(PURGE);
@@ -273,13 +275,13 @@ describe('execution door: the call pipeline', () => {
       const [entry] = await callEntries(mission);
       expect(entry).toMatchObject({
         decision: 'refused',
-        refusal_code: 'risk-not-accepted',
+        refusal_code: 'action-not-granted',
         risks_touched: [PURGE],
         remaining_budget: null,
       });
     });
 
-    it('budget-exhausted: risk, quota, consumed, end of period and the claim URL', async () => {
+    it('limit-reached: risk, quota, consumed, end of period and the claim URL', async () => {
       const mission = await instance.issue({ policy: [line(READ, 1)] });
       expect((await instance.call(mission, 'depot__read_item', { space: 'scratch' })).error).toBe(
         undefined,
@@ -287,11 +289,11 @@ describe('execution door: the call pipeline', () => {
 
       const body = await instance.call(mission, 'depot__read_item', { space: 'scratch' });
 
-      const refusal = refusalOf(body, 'budget-exhausted');
+      const refusal = refusalOf(body, 'limit-reached');
       expect(refusal).toMatchObject({ risk_id: READ, quota: 1, consumed: 1 });
       expect(Date.parse(refusal.period_end as string)).toBeGreaterThan(Date.now());
-      expect(refusal.claim_url).toMatch(new RegExp(`^${TEST_PUBLIC_URL}/r/[A-Za-z0-9_-]+$`));
-      expect(refusal.hint).toContain(refusal.claim_url as string);
+      expect(refusal.request_url).toMatch(new RegExp(`^${TEST_PUBLIC_URL}/r/[A-Za-z0-9_-]+$`));
+      expect(refusal.hint).toContain(refusal.request_url as string);
       expect(instance.depot.calls).toHaveLength(1);
       expect(await consumed(mission, READ)).toBe(1);
       expect((await callEntries(mission)).map((e) => e.decision)).toEqual(['allowed', 'refused']);
@@ -308,7 +310,7 @@ describe('execution door: the call pipeline', () => {
       const refusal = refusalOf(body, 'approval-required');
       expect(refusal.risk_id).toBe(PURGE);
       expect(refusal.fingerprint).toBe(fingerprintArguments(args));
-      expect(refusal.approval_url).toMatch(new RegExp(`^${TEST_PUBLIC_URL}/r/`));
+      expect(refusal.request_url).toMatch(new RegExp(`^${TEST_PUBLIC_URL}/r/`));
       expect(Date.parse(refusal.expires_at as string)).toBeGreaterThan(Date.now());
       expect(instance.depot.calls).toHaveLength(0);
       expect(await consumed(mission, PURGE)).toBe(0);
@@ -316,12 +318,14 @@ describe('execution door: the call pipeline', () => {
       expect((await callEntries(mission))[0]?.arguments_hash).toBe(refusal.fingerprint);
     });
 
-    it('resource-not-in-mission: the cited ref, the account, the allowed resources — before any risk', async () => {
+    it('resource-unsorted: the cited ref, the account, the allowed resources — before any risk', async () => {
       const mission = await instance.issue({ policy: [line(READ)], spaces: ['scratch'] });
 
       const body = await instance.call(mission, 'depot__read_item', { space: 'app-prod' });
 
-      const refusal = refusalOf(body, 'resource-not-in-mission');
+      const refusal = refusalOf(body, 'resource-unsorted');
+      expect(refusal.request_url).toMatch(new RegExp(`^${TEST_PUBLIC_URL}/r/`));
+      expect(refusal.doc_url).toBe('https://vaubaan.com/docs/reference/refusals#resource-unsorted');
       expect(refusal.cited_ref).toBe('app-prod');
       expect(refusal.account).toEqual({ id: instance.account.id, name: 'Depot main' });
       expect(refusal.allowed_resources).toEqual([
@@ -331,13 +335,13 @@ describe('execution door: the call pipeline', () => {
       const [entry] = await callEntries(mission);
       expect(entry).toMatchObject({
         decision: 'refused',
-        refusal_code: 'resource-not-in-mission',
+        refusal_code: 'resource-unsorted',
         risks_touched: [],
         slices_executed: [],
       });
     });
 
-    it('resource-not-in-mission also for a selected resource that went stale; a hidden one still works', async () => {
+    it('a stale resource keeps its label: the call reaches the service, which says it is gone; a hidden one still works', async () => {
       const mission = await instance.issue({ policy: [line(READ)] });
       const { accounts } = instance.root.store;
       const scratch = instance.resources.find((r) => r.ref === 'scratch');
@@ -352,13 +356,10 @@ describe('execution door: the call pipeline', () => {
       const hidden = await instance.call(mission, 'depot__read_item', { space: 'scratch' });
       expect(hidden.error).toBeUndefined();
 
+      // Judged on its label like any other (risk model §8): the service answers for it.
       const stale = await instance.call(mission, 'depot__read_item', { space: 'app-prod' });
-      const refusal = refusalOf(stale, 'resource-not-in-mission');
-      expect(refusal.cited_ref).toBe('app-prod');
-      expect((refusal.allowed_resources as { ref: string }[]).map((r) => r.ref).sort()).toEqual([
-        'app-staging',
-        'scratch',
-      ]);
+      expect(stale.error).toBeUndefined();
+      expect(instance.depot.calls.at(-1)?.ctx.resources.map((r) => r.ref)).toContain('app-prod');
     });
 
     it('never hydrates "all resources" from the live list: a resource discovered later is not covered', async () => {
@@ -380,7 +381,7 @@ describe('execution door: the call pipeline', () => {
 
         const body = await empty.call(mission, 'depot__read_item', { space: 'late' });
         expect(body.error?.data).toMatchObject({
-          code: 'resource-not-in-mission',
+          code: 'resource-unsorted',
           cited_ref: 'late',
           allowed_resources: [],
         });
@@ -391,7 +392,7 @@ describe('execution door: the call pipeline', () => {
       }
     });
 
-    it('a label held now and later: a space discovered after issuance is reached at the next call, a vanished one no longer is', async () => {
+    it('a label held now and later: a space discovered after issuance is reached at the next call, a vanished one keeps its label', async () => {
       const empty = await executionInstance({ spaces: [] });
       try {
         const { accounts } = empty.root.store;
@@ -406,37 +407,39 @@ describe('execution door: the call pipeline', () => {
         // The plugin sees the mission's lists, so a "list" tool filtered to the mission shows it.
         expect(empty.depot.calls.at(-1)?.ctx.resources.map((r) => r.ref)).toEqual(['late']);
 
-        // The next discovery no longer returns `late`: the mission no longer reaches it
-        // (once `late` is past the grace of a fresh row).
+        // The next discovery no longer returns `late` (once past the grace of a fresh row): it
+        // keeps its label, and the call reaches the service, which says it is gone (§8).
         agePastStaleGrace(empty.root.store, empty.account.id);
         await accounts.syncDiscoveredResources(empty.account.id, [
           { ref: 'other', displayName: 'other' },
         ]);
         const gone = await empty.call(mission, 'depot__read_item', { space: 'late' });
-        expect(gone.error?.data).toMatchObject({
-          code: 'resource-not-in-mission',
-          cited_ref: 'late',
-        });
+        expect(gone.error).toBeUndefined();
       } finally {
         await empty.close();
       }
     });
 
-    it('rate-limited: risk, limit and delay; the quota is not consumed', async () => {
+    it("rate-limited: the plugin's ceiling, its limit and delay; nothing counted, nothing asked", async () => {
       const mission = await instance.issue({
-        policy: [line(READ, 10, { rate_limit: { max: 1, window_seconds: 60 } })],
+        policy: [line(READ), line('depot.profile', 100)],
+        accountWide: true,
       });
-      await instance.call(mission, 'depot__read_item', { space: 'scratch' });
+      for (let n = 0; n < DEPOT_PROFILE_CEILING; n += 1) {
+        expect((await instance.call(mission, 'depot__whoami')).error).toBeUndefined();
+      }
 
-      const body = await instance.call(mission, 'depot__read_item', { space: 'scratch' });
+      const body = await instance.call(mission, 'depot__whoami');
 
       const refusal = refusalOf(body, 'rate-limited');
-      expect(refusal.risk_id).toBe(READ);
-      expect(refusal.limit).toEqual({ max: 1, window_seconds: 60 });
+      expect(refusal.risk_id).toBe('depot.profile');
+      expect(refusal.limit).toEqual({ max: DEPOT_PROFILE_CEILING, window_seconds: 60 });
       expect(refusal.retry_after_seconds).toBeGreaterThanOrEqual(1);
       expect(refusal.retry_after_seconds).toBeLessThanOrEqual(60);
-      expect(await consumed(mission, READ)).toBe(1);
-      expect(instance.depot.calls).toHaveLength(1);
+      expect(refusal.request_url).toBeUndefined();
+      expect(await consumed(mission, 'depot.profile')).toBe(DEPOT_PROFILE_CEILING);
+      expect(instance.depot.calls).toHaveLength(DEPOT_PROFILE_CEILING);
+      expect(await instance.root.store.requests.listForMission(mission.mission.id)).toEqual([]);
     });
 
     it('account-unavailable: an expired account, its name and the users to contact', async () => {
@@ -454,14 +457,14 @@ describe('execution door: the call pipeline', () => {
       expect(await consumed(mission, READ)).toBe(0);
     });
 
-    it('a revoked account: its labels left the mission, so a call through it is outside the mission (resource-not-in-mission, never account-revoked); the mission is not stopped', async () => {
+    it('a revoked account: its labels left the mission, so a call through it is outside the mission (label-not-in-mission, never account-revoked); the mission is not stopped', async () => {
       const mission = await instance.issue({ policy: [line(READ)] });
       // Revoked behind the services' back: the door's own re-check must see it.
       await instance.root.store.accounts.revoke(instance.account.id);
 
       const body = await instance.call(mission, 'depot__read_item', { space: 'scratch' });
 
-      const refusal = refusalOf(body, 'resource-not-in-mission');
+      const refusal = refusalOf(body, 'label-not-in-mission');
       expect(refusal).toMatchObject({
         cited_ref: 'scratch',
         account: { id: instance.account.id, name: 'Depot main' },
@@ -473,7 +476,7 @@ describe('execution door: the call pipeline', () => {
       expect((await instance.root.store.missions.getById(mission.mission.id))?.status).toBe(
         'active',
       );
-      expect((await callEntries(mission))[0]?.refusal_code).toBe('resource-not-in-mission');
+      expect((await callEntries(mission))[0]?.refusal_code).toBe('label-not-in-mission');
       expect(instance.depot.calls).toHaveLength(0);
       expect(await consumed(mission, READ)).toBe(0);
     });

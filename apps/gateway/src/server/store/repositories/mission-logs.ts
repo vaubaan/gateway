@@ -122,8 +122,6 @@ export interface DecideContext {
 export interface StoredLimits {
   readonly gate?: Gate;
   readonly quota: number;
-  readonly rateLimit: number;
-  readonly rateWindowSeconds: number;
 }
 
 export interface DecisionOutcome {
@@ -264,8 +262,6 @@ interface LimitsRow {
   holding_id: string;
   risk_id: string;
   quota: number;
-  rate_limit: number;
-  rate_window_seconds: number;
 }
 
 interface EventRow {
@@ -509,8 +505,7 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
     // the decision (or the decision for the update) instead of interleaving.
     const rows = db
       .prepare<string[], LimitsRow>(
-        `SELECT g.label_id AS holding_id, g.risk_id, g.quota, g.rate_limit,
-                g.rate_window_seconds, g.gate
+        `SELECT g.label_id AS holding_id, g.risk_id, g.quota, g.gate
          FROM label_rights g JOIN mission_labels m ON m.label_id = g.label_id
          WHERE m.mission_id = ? AND g.risk_id IN (${placeholders(riskIds.length)})`,
       )
@@ -521,8 +516,6 @@ export function createMissionLogsRepo(ctx: RepoContext): MissionLogsRepo {
       result.set(key, {
         gate: parseEnum(GATES, row.gate, 'label_rights.gate'),
         quota: row.quota,
-        rateLimit: row.rate_limit,
-        rateWindowSeconds: row.rate_window_seconds,
       });
     }
     return result;

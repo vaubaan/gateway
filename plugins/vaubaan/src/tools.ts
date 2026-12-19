@@ -35,7 +35,7 @@ const WHAT_A_MISSION_IS =
 const DESCRIPTIONS: Readonly<Record<VaubaanActName, string>> = {
   listMyAccounts: [
     'Lists the accounts the user may build a mission from: those they are a user of.',
-    'For each account: `labels` — each with its `name` (what a draft picks), the `resources` the rules put in it now, its `rights` (empty: it grants nothing yet) and its `actions` (per macro-action: trust level, what asks first) —, and `in_no_label`, resources no mission reaches. `*root` is the built-in label for the account itself, under the service’s word (calls that name no resource: creations, lists across labels, tools touching no account data); picked like any label.',
+    'For each account: `labels` — each with its `name` (what a draft picks), the `resources` the rules put in it now, its `rights` (empty: it grants nothing yet) and its `actions` (per macro-action: trust level, what asks first) —, and `in_unsorted`, the resources in Unsorted (no rule sorts them), which no mission reaches. `*root` is the built-in label for the account itself, under the service’s word (calls that name no resource: creations, lists across labels, tools touching no account data); picked like any label.',
     WHAT_A_MISSION_IS,
     'Call this first.',
     ORDER_OF_CALLS,

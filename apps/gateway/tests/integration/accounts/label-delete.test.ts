@@ -31,7 +31,7 @@ describe('deleting a label the missions hold', () => {
 
   /** The rights both labels carry. */
   const RIGHTS = {
-    [VERCEL_READ]: { gate: 'approval' as const, quota: 5, rateLimit: 5, rateWindowSeconds: 60 },
+    [VERCEL_READ]: { gate: 'approval' as const, quota: 5 },
   };
   /** Vercel sorted: `front` holds prj_app, `api` prj_web, each with RIGHTS; or `api` alone. */
   const sortVercel = (withFront: boolean, confirmedBy?: string) =>

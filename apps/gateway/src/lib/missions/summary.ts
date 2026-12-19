@@ -5,7 +5,7 @@
  * Pure and browser-safe. The same text is returned by the preview and shown live by the
  * creation form.
  */
-import { ratePerMinute, ROW_WORDS } from '@vaubaan/policy-engine';
+import { ROW_WORDS } from '@vaubaan/policy-engine';
 
 import { hardestToRepair } from './catalog-view';
 import type {
@@ -92,18 +92,15 @@ function quantitiesLine(input: SummaryInput): string {
     input.accounts.flatMap((c) => c.risks.map((r) => [r.risk_id, r.label] as const)),
   );
   let largest = entries[0]!;
-  let fastest = entries[0]!;
   let approvals = 0;
   for (const entry of entries) {
     if (entry.quota > largest.quota) largest = entry;
-    if (ratePerMinute(entry.rate_limit) > ratePerMinute(fastest.rate_limit)) fastest = entry;
     if (entry.gate === 'approval') approvals += 1;
   }
   const parts = [
     `At most ${largest.quota} actions ${periodPhrase(largest.period_seconds)} on the widest right ("${shortLabel(
       labels.get(largest.risk_id) ?? largest.risk_id,
     )}")`,
-    `fastest ${fastest.rate_limit.max} per ${fastest.rate_limit.window_seconds}s`,
     approvals === 0
       ? 'no approval gate'
       : `${plural(approvals, 'right')} ask${approvals === 1 ? 's' : ''} a user of the account before each action`,

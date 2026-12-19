@@ -52,6 +52,7 @@ describe('DecisionReport', () => {
   it('carries every refusal code of the execution door, but the wrong-door and the account-ambiguous ones', () => {
     expect(DECISION_OUTCOMES).toContain('allowed');
     expect(DECISION_OUTCOMES).toContain('budget-exhausted');
+    expect(new Set(DECISION_OUTCOMES).size).toBe(DECISION_OUTCOMES.length);
     expect(DECISION_OUTCOMES).not.toContain('wrong-credential-kind');
     // Refused before any risk is read, and unknown to the collector's external schema.
     expect(DECISION_OUTCOMES).not.toContain('account-ambiguous');
@@ -65,9 +66,25 @@ describe('DecisionReport', () => {
     expect(createDecisionReport({ ...DECISION, decision: 'mission-revoked' })?.decision).toBe(
       'mission-inactive',
     );
-    // No gateway sends a revoked account's refusal any more: it is `resource-not-in-mission`.
+    // No gateway sends a revoked account's refusal any more: it is `label-not-in-mission`.
     expect(DECISION_OUTCOMES).not.toContain('connection-revoked');
   });
+
+  it.each([
+    ['resource-unsorted', 'resource-not-in-mission'],
+    ['label-not-in-mission', 'resource-not-in-mission'],
+    ['action-not-granted', 'risk-not-accepted'],
+    ['limit-reached', 'budget-exhausted'],
+    ['approval-required', 'approval-required'],
+    ['rate-limited', 'rate-limited'],
+  ])(
+    'sends the refusal %s under the collector name %s (lot 6, the five refusals)',
+    (code, wire) => {
+      expect(createDecisionReport({ ...DECISION, decision: code })?.decision).toBe(wire);
+      expect(DECISION_OUTCOMES).toContain(wire);
+      expect(DECISION_OUTCOMES).not.toContain(code === wire ? '' : code);
+    },
+  );
 
   it('accepts a null tool, for a name the plugin does not declare', () => {
     expect(createDecisionReport({ ...DECISION, tool: null })?.tool).toBeNull();

@@ -352,9 +352,9 @@ describe('eventWords', () => {
     expect(
       eventWords({
         kind: 'call-refused',
-        details: { ...call, refusal_code: 'risk-not-accepted', request_id: null },
+        details: { ...call, refusal_code: 'action-not-granted', request_id: null },
       }),
-    ).toMatchObject({ tone: 'bad', text: 'was refused', code: 'risk-not-accepted' });
+    ).toMatchObject({ tone: 'bad', text: 'was refused', code: 'action-not-granted' });
   });
 
   it('says the acts of the creator as "you", in the words of the interface', () => {

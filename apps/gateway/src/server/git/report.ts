@@ -64,7 +64,7 @@ export function messagesOf(refusal: Refusal): string {
     return prefixed(
       [
         "This push needs the approval of the mission's creator. Nothing was pushed.",
-        `Hand this URL to your human: ${refusal.approval_url}`,
+        `Hand this URL to your human: ${refusal.request_url}`,
         `Once approved, push the same commits again within ${refusal.approval_valid_seconds} s; a changed commit asks again.`,
       ].join('\n'),
     );

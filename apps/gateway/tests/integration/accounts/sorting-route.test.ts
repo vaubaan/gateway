@@ -190,8 +190,6 @@ describe('the sorting of an account over HTTP', () => {
       gate: 'approval',
       quota: 4,
       periodSeconds: 3600,
-      rateLimit: 10,
-      rateWindowSeconds: 60,
     };
     const response = await send(
       'put',
@@ -239,8 +237,6 @@ describe('the sorting of an account over HTTP', () => {
       gate: 'auto',
       quota: 9,
       periodSeconds: 86_400,
-      rateLimit: 10,
-      rateWindowSeconds: 60,
     };
     const rightsNow = () =>
       sortingNow().rights.map((r) => ({
@@ -249,8 +245,6 @@ describe('the sorting of an account over HTTP', () => {
         gate: r.gate,
         quota: r.quota,
         periodSeconds: r.periodSeconds,
-        rateLimit: r.rateLimit,
-        rateWindowSeconds: r.rateWindowSeconds,
       }));
     // Staging widened: scratch moves into the label the mission picks.
     expect((await send('put', edit())).status).toBe(200);

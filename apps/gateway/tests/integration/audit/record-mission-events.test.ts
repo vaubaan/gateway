@@ -82,11 +82,11 @@ describe('the Record, one log for every mission', () => {
     });
     // The request the call opened is the refused call's own line: no second line for it.
     expect(linesOf(lines).filter((line) => line.startsWith('refused:'))).toEqual([
-      'refused:budget-exhausted',
+      'refused:limit-reached',
     ]);
     // Newest first: the expiry comes after the call that opened the request.
     expect(linesOf(lines).indexOf('request-expired')).toBeLessThan(
-      linesOf(lines).indexOf('refused:budget-exhausted'),
+      linesOf(lines).indexOf('refused:limit-reached'),
     );
   });
 
@@ -110,7 +110,7 @@ describe('the Record, one log for every mission', () => {
 
     const ada = userViewer(rig.seeded.ada);
     const events = linesOf(await record(ada, { missionId: mission.id, kind: 'mission' }));
-    expect(events).toContain('refused:budget-exhausted');
+    expect(events).toContain('refused:limit-reached');
     expect(
       events.some((line) => line === 'mission-rotated' || line === 'mission-token-issued'),
     ).toBe(true);
@@ -143,7 +143,7 @@ describe('the Record, one log for every mission', () => {
 
     await letReach(rig.root.store, mission.id, bob.id);
     expect(linesOf(await asBob())).toEqual(
-      expect.arrayContaining(['request-expired', 'refused:budget-exhausted']),
+      expect.arrayContaining(['request-expired', 'refused:limit-reached']),
     );
     await stopReach(rig.root.store, mission.id, bob.id);
     expect(await asBob()).toEqual([]);
@@ -154,7 +154,7 @@ describe('the Record, one log for every mission', () => {
     overdue(id);
     await rig.root.requests.service.sweep();
     expect(linesOf(await record(userViewer(rig.operator, true), { kind: 'mission' }))).toEqual(
-      expect.arrayContaining(['request-expired', 'refused:budget-exhausted']),
+      expect.arrayContaining(['request-expired', 'refused:limit-reached']),
     );
   });
 

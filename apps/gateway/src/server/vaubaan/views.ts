@@ -11,7 +11,7 @@
  * A mission's state and the accounts it lost are the mission service's (spec §2.3), read at
  * every call: no mission rule is restated here.
  */
-import { policyLineKey, type Budget, type Gate, type RiskId } from '@vaubaan/shared';
+import { policyLineKey, type Gate, type RiskId } from '@vaubaan/shared';
 
 import {
   TRUST_LEVEL_BUDGET_FACTOR,
@@ -52,7 +52,6 @@ export interface LabelRightView {
   readonly quota: number;
   /** Length of the period the quota restarts after, counted from the mission's start. */
   readonly period_seconds: number;
-  readonly rate_limit: { readonly max: number; readonly window_seconds: number };
 }
 
 /** One label of an account: what a mission picking it reaches, and may do there. */
@@ -92,8 +91,11 @@ export interface AccountView {
   readonly label_read_on_call: boolean;
   /** The labels a mission may pick, in the account's order. */
   readonly labels: readonly LabelView[];
-  /** Resources no rule places: no mission reaches them until a user adds a rule. */
-  readonly in_no_label: readonly ResourceView[];
+  /**
+   * Resources in Unsorted, no rule of the account places them: no mission reaches them until a
+   * user sorts them. Unsorted is not one of `labels`: no mission picks it.
+   */
+  readonly in_unsorted: readonly ResourceView[];
 }
 
 function resourceView(r: IssuanceResource): ResourceView {
@@ -120,7 +122,6 @@ function labelView(label: IssuanceLabel): LabelView {
       gate: right.gate,
       quota: right.quota,
       period_seconds: right.period_seconds,
-      rate_limit: right.rate_limit,
     })),
     actions: label.actions.map(actionView),
   };
@@ -136,7 +137,7 @@ export function accountView(account: IssuanceAccount): AccountView {
     status: account.status,
     label_read_on_call: account.label_on_call,
     labels: account.labels.map(labelView),
-    in_no_label: account.resources
+    in_unsorted: account.resources
       .filter((r) => !r.stale && !r.self && !placed.has(r.id))
       .map(resourceView),
   };
@@ -185,7 +186,7 @@ export interface CatalogMacroActionView {
   readonly id: string;
   readonly label: string;
   readonly description: string;
-  readonly entries: readonly ({ readonly risk_id: RiskId } & Budget)[];
+  readonly entries: readonly { readonly risk_id: RiskId; readonly quota: number }[];
 }
 
 export interface TrustLevelRuleView {
@@ -238,7 +239,6 @@ export function catalogView(catalog: ServiceCatalog, account: IssuanceAccount | 
       entries: action.entries.map((entry) => ({
         risk_id: entry.risk_id,
         quota: entry.quota,
-        rate_limit: entry.rate_limit,
       })),
     })),
     trust_levels: trustLevelRules(),
@@ -294,7 +294,7 @@ export interface MissionView {
   /**
    * The accounts that no longer serve this mission, for good, while it serves through its
    * others: `cause` `account-revoked` (disconnected by a user) or `account-missing`. Calls
-   * through them are refused `resource-not-in-mission`. Empty when every account serves.
+   * through them are refused `label-not-in-mission`. Empty when every account serves.
    */
   readonly lost_accounts: readonly LostAccountView[];
   readonly created_at: string;
@@ -344,7 +344,6 @@ export function missionView(
         gate: line.gate,
         quota: line.quota,
         period_seconds: line.periodSeconds,
-        rate_limit: { max: line.rateLimit, window_seconds: line.rateWindowSeconds },
         remaining: serving ? (serving.remaining[key] ?? null) : null,
         resets_at: serving ? (serving.periods.get(key)?.end ?? null) : null,
       };
@@ -414,7 +413,6 @@ export function missionDetailView(
           gate: right.gate,
           quota: right.quota,
           period_seconds: right.period_seconds ?? 0,
-          rate_limit: right.rate_limit,
         })),
         actions: l.actions.map(actionView),
       })),

@@ -46,7 +46,7 @@ import { sessionHeaders } from './support';
 
 const COMMENT = 'github.comment-write';
 const SUPABASE_READ = 'supabase.read-data';
-const rate = { rateLimit: 50, rateWindowSeconds: 60, periodSeconds: DAY_SECONDS };
+const rate = { periodSeconds: DAY_SECONDS };
 
 describe('editing a mission after issuance', () => {
   let rig: OperatorRig;
@@ -68,7 +68,7 @@ describe('editing a mission after issuance', () => {
       },
       web: {
         when: ['name acme/web'],
-        with: { rights: { [COMMENT]: { quota: 3, rateLimit: 5, rateWindowSeconds: 60 } } },
+        with: { rights: { [COMMENT]: { quota: 3 } } },
       },
     });
     supabase = sortInto(rig.root, rig.seeded.supabase.account, {
@@ -149,7 +149,6 @@ describe('editing a mission after issuance', () => {
       holding_id: github.app,
       risk_id: READ,
       quota: 5,
-      rate_limit: { max: 50, window_seconds: 60 },
       gate: 'auto',
       period_seconds: DAY_SECONDS,
     });

@@ -87,7 +87,6 @@ describe("a label's rights read per macro-action, as issuance shows them", () =>
       gate: r.gate,
       quota: r.quota,
       period_seconds: r.periodSeconds,
-      rate_limit: { max: r.rateLimit, window_seconds: r.rateWindowSeconds },
     }));
 
   it('reads the trust level a label was opened at, on each of its actions', () => {

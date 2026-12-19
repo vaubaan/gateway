@@ -5,7 +5,7 @@
  *
  * A mission picking only root lists the organization's apps ("Browse the organization"), a
  * root call charged to root; a call naming the instance's app, or leaving the app out where that app is
- * the only one the account knows, is refused `resource-not-in-mission` and nothing reaches
+ * the only one the account knows, is refused `call-declined` and nothing reaches
  * Fly; with a label "name *" picked too, the instance's app is still in no label.
  */
 import { flyPlugin } from '@vaubaan/plugin-fly';
@@ -119,10 +119,8 @@ describe('the Fly app hosting the instance, on a mission picking root', () => {
       const mission = await rig.picking(labels);
       const seen = rig.upstream.calls.length;
       const refused = await rig.instance.call(mission, tool, args);
-      expect(refused.error?.data).toMatchObject({
-        code: 'resource-not-in-mission',
-        cited_ref: SELF,
-      });
+      expect(refused.error?.data).toMatchObject({ code: 'call-declined' });
+      expect(String(refused.error?.data?.reason)).toContain(SELF);
       expect(rig.upstream.calls.length).toBe(seen);
     }
   });
@@ -131,7 +129,7 @@ describe('the Fly app hosting the instance, on a mission picking root', () => {
     rig = await openRig([SELF]);
     const mission = await rig.picking(['*root']);
     const refused = await rig.instance.call(mission, 'fly__get_app', {});
-    expect(refused.error?.data).toMatchObject({ code: 'resource-not-in-mission', cited_ref: SELF });
+    expect(refused.error?.data).toMatchObject({ code: 'call-declined' });
     expect(rig.upstream.calls).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 /**
  * The limits a decision is taken with (ADR mission-editable-after-issuance): the
- * caller's policy, with the quota and the rate of each risk as the store holds them in
+ * caller's policy, with the quota of each risk as the store holds them in
  * the decision's own transaction. Which risks are accepted, and their gates, are the
  * caller's: a change of limits moves neither.
  */
@@ -20,30 +20,24 @@ const LOADED: MissionPolicy = [
     holding_id: SET,
     risk_id: READ,
     quota: 5,
-    rate_limit: { max: 50, window_seconds: 60 },
     gate: 'auto',
   },
   {
     holding_id: SET,
     risk_id: MERGE,
     quota: 2,
-    rate_limit: { max: 10, window_seconds: 60 },
     gate: 'approval',
   },
 ];
 
 describe('livePolicy', () => {
-  it('takes the stored quota and rate of each risk the store returned', () => {
-    const live = livePolicy(
-      LOADED,
-      new Map([[line(READ), { quota: 1, rateLimit: 3, rateWindowSeconds: 60 }]]),
-    );
+  it('takes the stored quota of each risk the store returned', () => {
+    const live = livePolicy(LOADED, new Map([[line(READ), { quota: 1 }]]));
     expect(live).toEqual([
       {
         holding_id: SET,
         risk_id: READ,
         quota: 1,
-        rate_limit: { max: 3, window_seconds: 60 },
         gate: 'auto',
       },
       LOADED[1],
@@ -54,8 +48,8 @@ describe('livePolicy', () => {
     const live = livePolicy(
       LOADED,
       new Map([
-        [line(MERGE), { quota: 9, rateLimit: 9, rateWindowSeconds: 60 }],
-        [line('github.bulk-file-write'), { quota: 99, rateLimit: 99, rateWindowSeconds: 60 }],
+        [line(MERGE), { quota: 9 }],
+        [line('github.bulk-file-write'), { quota: 99 }],
       ]),
     );
     expect(live.map((entry) => entry.risk_id)).toEqual([READ, MERGE]);
@@ -68,10 +62,7 @@ describe('livePolicy', () => {
 
   it('reads the limits of a line in its own set: the same risk in another set keeps its own', () => {
     const twoSets: MissionPolicy = [...LOADED, { ...LOADED[0]!, holding_id: 'set-2', quota: 50 }];
-    const live = livePolicy(
-      twoSets,
-      new Map([[line(READ), { quota: 1, rateLimit: 3, rateWindowSeconds: 60 }]]),
-    );
+    const live = livePolicy(twoSets, new Map([[line(READ), { quota: 1 }]]));
     expect(live.map((e) => [e.holding_id, e.risk_id, e.quota])).toEqual([
       [SET, READ, 1],
       [SET, MERGE, 2],

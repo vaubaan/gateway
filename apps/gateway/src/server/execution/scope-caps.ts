@@ -3,9 +3,9 @@
  *
  * The v5.0 door has no cap stage (the plugin contract has no cap hook), and
  * a catalog's `caps` block is applied nowhere. The one catalog limit the
- * gateway does enforce is the ceiling on a mission's rate limit, checked when
- * the mission is issued (`missions/preview.ts`, `budgetProblem`) and then
- * enforced call by call through the mission's own rate limit.
+ * gateway does enforce is the plugin's rate ceiling (`calls_per_minute_max`),
+ * judged at every call on the account, whatever the mission, before the five
+ * refusals (`ceiling.ts`, risk model §4bis).
  *
  * So that a catalog never states a limit the gateway does not apply, the
  * shipped catalogs may only declare the keys listed here; the structural test

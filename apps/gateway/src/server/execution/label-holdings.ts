@@ -16,8 +16,9 @@
  *   - an item the account does not know yet (a branch made since the last discovery) is
  *     placed by the rules (`places`), as a discovered one would be.
  *
- * The mission reaches the live resources of the labels it picks: a stale one, or one of
- * the instance's own hosting, is left out; a hidden one stays. Root reaches no resource, and
+ * The mission reaches the resources of the labels it picks: a stale one stays (judged on its
+ * label, the service says it is gone), one of the instance's own hosting is left out; a
+ * hidden one stays. Root reaches no resource, and
  * grants what its rights grant, nothing until a user opens it.
  * Each right's quota restarts with its own period, counted from the mission's anchor.
  */
@@ -97,7 +98,6 @@ export function labelHoldingsOf(input: {
         risk_id: right.riskId,
         gate: right.gate,
         quota: right.quota,
-        rate_limit: { max: right.rateLimit, window_seconds: right.rateWindowSeconds },
         period_seconds: right.periodSeconds,
       });
     }

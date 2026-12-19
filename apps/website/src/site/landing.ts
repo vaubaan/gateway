@@ -41,14 +41,14 @@ export const HERO_LOG: Readonly<Record<'dev' | 'consultant', readonly LogLine[]>
     { outcome: 'runs', call: 'github · read src/server.ts', note: 'runs' },
     { outcome: 'runs', call: 'git push origin feature/rate-limit', note: 'runs' },
     { outcome: 'runs', call: 'supabase · migrate staging', note: 'runs' },
-    { outcome: 'refused', call: 'supabase · migrate production', note: 'resource-not-in-mission' },
+    { outcome: 'refused', call: 'supabase · migrate production', note: 'label-not-in-mission' },
     { outcome: 'waits', call: 'github · merge #142 into main', note: 'waiting for you' },
   ],
   consultant: [
     { outcome: 'runs', call: 'gmail · search from:acme.com', note: 'runs' },
     { outcome: 'runs', call: 'calendar · this week’s events', note: 'runs' },
     { outcome: 'runs', call: 'notion · create page “Acme / Weekly notes”', note: 'runs' },
-    { outcome: 'refused', call: 'gmail · read “Invoice Q3” (Finance)', note: 'risk-not-accepted' },
+    { outcome: 'refused', call: 'gmail · read “Invoice Q3” (Finance)', note: 'action-not-granted' },
     { outcome: 'waits', call: 'gmail · send the recap to jane@acme.com', note: 'waiting for you' },
   ],
 };

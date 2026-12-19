@@ -27,8 +27,6 @@ const RIGHT = {
   gate: 'auto',
   quota: 10,
   periodSeconds: 86_400,
-  rateLimit: 60,
-  rateWindowSeconds: 60,
 } as const;
 
 const VIEW = {

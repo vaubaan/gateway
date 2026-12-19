@@ -4,7 +4,10 @@
  * its branches as items (`owner/repo:branch`, as discovery lists them); or one connected
  * before 2026-11-16, which names none. Not for production.
  */
+import { githubPlugin } from '@vaubaan/plugin-github';
+
 import { serializeSecret } from '../../../src/server/accounts';
+import { unsortedLevelsOf } from '../../../src/server/accounts/label-placement';
 import type { Store } from '../../../src/server/store';
 import type { AccountRecord } from '../../../src/server/store/types';
 
@@ -24,9 +27,12 @@ export interface GithubAccountInput {
 /** The item ref of a branch of a repository: `acme/app:main`. */
 export const branchRef = (repository: string, branch: string): string => `${repository}:${branch}`;
 
-/** Creates the account and lists its branches, as a connection and its discovery would. */
+/**
+ * Creates the account with its Unsorted label and lists its branches, as a connection and its
+ * discovery would.
+ */
 export async function createGithubAccount(
-  store: Pick<Store, 'accounts'>,
+  store: Pick<Store, 'accounts' | 'accountSorting'>,
   input: GithubAccountInput,
 ): Promise<AccountRecord> {
   const account = await store.accounts.create({
@@ -40,6 +46,7 @@ export async function createGithubAccount(
     }),
     metadata: { fields: { repository: input.repository } },
   });
+  store.accountSorting.ensureUnsortedLabels(account.id, unsortedLevelsOf(githubPlugin.paths));
   await syncGithubBranches(store, account.id, input.repository, input.branches ?? ['main'], {
     protectedBranches: input.protectedBranches,
   });

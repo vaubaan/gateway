@@ -21,6 +21,7 @@ import { usualAnswerSentence, type UsualAnswerView } from './usual-answer.ts';
 import {
   isRefusalCode,
   type AccountStatus,
+  type FiveRefusalCode,
   type JsonRpcError,
   type JsonRpcSuccess,
   type RateLimit,
@@ -40,66 +41,40 @@ interface RefusalBase<C extends RefusalCode> {
   readonly hint: string;
 }
 
-/** The missing risks, the slices the call executed, and the request the refusal raised. */
-export interface RiskNotAcceptedRefusal extends RefusalBase<'risk-not-accepted'> {
-  readonly missing_risks: readonly RiskId[];
-  readonly executed_slices: readonly Slice[];
-  /**
-   * The action is missing from the rights of a label the mission holds: the "grant this action"
-   * request the refusal raised (spec §3.3 bis), or `null` when the daily cap kept it from being
-   * raised. Absent: nothing was asked (no missing action, or no label to grant it to).
-   */
-  readonly request_id?: string | null;
-  /** Where a user of the label's account answers it; `null` when no request was raised. */
-  readonly request_url?: string | null;
-  /** The label the action is missing from, when the refusal asked for it. */
-  readonly label?: string;
+/**
+ * The page of the site that explains every refusal (spec §4.1); each of the five carries its
+ * anchor as `doc_url`. A link a person or an agent opens: the gateway never requests it.
+ */
+export const REFUSALS_PAGE_URL = 'https://vaubaan.com/docs/reference/refusals';
+
+/** The anchor of one code on the refusals page. */
+export function refusalDocUrl(code: FiveRefusalCode): string {
+  return `${REFUSALS_PAGE_URL}#${code}`;
 }
 
-/** What a refusal says of the request it raised, or that the daily cap kept it from raising. */
-export interface RaisedRequestFields {
+/**
+ * What every one of the five refusals carries (risk model §8, spec §4.1): the request it
+ * raised — `null` with its URL when none was (the daily cap, or nothing anyone could grant,
+ * which the hint says) — and the page that explains the code.
+ */
+interface FiveRefusalBase<C extends FiveRefusalCode> extends RefusalBase<C> {
   readonly request_id: string | null;
   readonly request_url: string | null;
-  readonly label: string;
+  readonly doc_url: string;
 }
 
-export interface BudgetExhaustedRefusal extends RefusalBase<'budget-exhausted'> {
-  readonly risk_id: RiskId;
-  /** Quota for the period. */
-  readonly quota: number;
-  /** Actions consumed in the current period. */
-  readonly consumed: number;
-  /** ISO end of the current period, or null for a one-off mission (no
-   *  next period: only a claim can reopen the risk). */
-  readonly period_end: string | null;
-  /** Where a user of the account can reset or extend. */
-  readonly claim_url: string;
-  /** The holding whose budget is spent, when the account has several (risk model §4.7). */
-  readonly holding?: string;
+/** The part's resource is in Unsorted: the request asks a user to sort it ("sort this resource"). */
+export interface ResourceUnsortedRefusal extends FiveRefusalBase<'resource-unsorted'> {
+  /** The ref the arguments cited. */
+  readonly cited_ref: string;
+  /** The account of the mission holding the resource. */
+  readonly account: { readonly id: string; readonly name: string };
+  /** The resources the mission may touch on that account. */
+  readonly allowed_resources: readonly ReachedResourceView[];
 }
 
-export interface ApprovalRequiredRefusal extends RefusalBase<'approval-required'> {
-  /** The first of `risk_ids`. */
-  readonly risk_id: RiskId;
-  /**
-   * Every risk of the call that waits for the approval of a user of the account. One request
-   * covers them all: granting it approves the call (spec §3.5).
-   */
-  readonly risk_ids: readonly RiskId[];
-  /** Fingerprint of the call's arguments the approval will be bound to. */
-  readonly fingerprint: string;
-  /** Where a user of the account grants or refuses this precise action. */
-  readonly approval_url: string;
-  /** ISO expiry of the approval request: unanswered by then, it is closed. */
-  readonly expires_at: string;
-  /** How long a granted approval stays usable: the identical replay must come
-   *  within this delay after the grant (operator-configured). */
-  readonly approval_valid_seconds: number;
-  /** How long the users of the account usually take to answer now (spec §4.1); absent when not computed. */
-  readonly usual_answer?: UsualAnswerView;
-}
-
-export interface ResourceNotInMissionRefusal extends RefusalBase<'resource-not-in-mission'> {
+/** The part's label is not in the mission: the request asks to add it ("add this label"). */
+export interface LabelNotInMissionRefusal extends FiveRefusalBase<'label-not-in-mission'> {
   /** The ref the arguments cited. */
   readonly cited_ref: string;
   /**
@@ -111,19 +86,64 @@ export interface ResourceNotInMissionRefusal extends RefusalBase<'resource-not-i
   /** The resources the mission may touch on that account (on the service, for an account outside it). */
   readonly allowed_resources: readonly ReachedResourceView[];
   /**
-   * The request the refusal raised (spec §3.3 bis): "add this label" when the resource is in a
-   * label the mission does not pick — whose yes brings its account when the mission does not
-   * hold it — "sort this resource" when it is in Unsorted;
-   * `null` with its URL when the daily cap kept it from being raised.
-   */
-  readonly request_id?: string | null;
-  /** Where a user of the account answers it; `null` when no request was raised. */
-  readonly request_url?: string | null;
-  /**
    * The name of the label the resource is in, when it is in one of the labels of an account of
    * the mission; never for an account outside it.
    */
   readonly label?: string;
+}
+
+/** The action is not in the label's rights: the request asks to grant it ("grant this action"). */
+export interface ActionNotGrantedRefusal extends FiveRefusalBase<'action-not-granted'> {
+  readonly missing_risks: readonly RiskId[];
+  readonly executed_slices: readonly Slice[];
+  /** The label the action is missing from, when the refusal asked for it. */
+  readonly label?: string;
+}
+
+/** What a refusal says of the request it raised, or that the daily cap kept it from raising. */
+export interface RaisedRequestFields {
+  readonly request_id: string | null;
+  readonly request_url: string | null;
+  readonly label: string;
+}
+
+/** The mission's counter is at the label's limit: the request asks to reset it ("reset the counter"). */
+export interface LimitReachedRefusal extends FiveRefusalBase<'limit-reached'> {
+  readonly risk_id: RiskId;
+  /** The label's limit for the period. */
+  readonly quota: number;
+  /** The mission's count in the current period. */
+  readonly consumed: number;
+  /** ISO end of the current period. */
+  readonly period_end: string | null;
+  /** A reset is never capped: the request is always raised. */
+  readonly request_id: string;
+  readonly request_url: string;
+  /** The holding whose limit is reached, when the account has several (risk model §4.7). */
+  readonly holding?: string;
+}
+
+/** A right asks first: the request asks to approve this exact call ("approve this call"). */
+export interface ApprovalRequiredRefusal extends FiveRefusalBase<'approval-required'> {
+  /** The first of `risk_ids`. */
+  readonly risk_id: RiskId;
+  /**
+   * Every risk of the call that waits for the approval of a user of the account. One request
+   * covers them all: granting it approves the call (spec §3.5).
+   */
+  readonly risk_ids: readonly RiskId[];
+  /** Fingerprint of the call's arguments the approval will be bound to. */
+  readonly fingerprint: string;
+  /** An approval is never capped: the request is always raised. */
+  readonly request_id: string;
+  readonly request_url: string;
+  /** ISO expiry of the approval request: unanswered by then, it is closed. */
+  readonly expires_at: string;
+  /** How long a granted approval stays usable: the identical replay must come
+   *  within this delay after the grant (operator-configured). */
+  readonly approval_valid_seconds: number;
+  /** How long the users of the account usually take to answer now (spec §4.1); absent when not computed. */
+  readonly usual_answer?: UsualAnswerView;
 }
 
 /** One account a refused call could have meant, with what the mission reaches on it. */
@@ -147,12 +167,15 @@ export interface AccountAmbiguousRefusal extends RefusalBase<'account-ambiguous'
   readonly accounts: readonly CandidateAccount[];
 }
 
+/**
+ * Over the plugin's rate ceiling on the account (risk model §4bis): judged before the five
+ * refusals, it raises no request and counts nothing.
+ */
 export interface RateLimitedRefusal extends RefusalBase<'rate-limited'> {
+  /** What the ceiling is declared on (an action of the plugin). */
   readonly risk_id: RiskId;
   readonly limit: RateLimit;
   readonly retry_after_seconds: number;
-  /** The holding whose rate limit is reached, when the account has several. */
-  readonly holding?: string;
 }
 
 /** Stored statuses that make an account unusable. An account with no active user left is
@@ -201,10 +224,11 @@ export interface WrongCredentialKindRefusal extends RefusalBase<'wrong-credentia
 }
 
 export type Refusal =
-  | RiskNotAcceptedRefusal
-  | BudgetExhaustedRefusal
+  | ResourceUnsortedRefusal
+  | LabelNotInMissionRefusal
+  | ActionNotGrantedRefusal
+  | LimitReachedRefusal
   | ApprovalRequiredRefusal
-  | ResourceNotInMissionRefusal
   | AccountAmbiguousRefusal
   | RateLimitedRefusal
   | AccountUnavailableRefusal
@@ -247,14 +271,14 @@ const ACCEPTED_AT: Readonly<Record<BearerKind, string>> = {
 };
 
 /**
- * The last sentence of a `resource-not-in-mission` hint: the gateway replaces it when it
- * knows more (the label the resource is in, or that it is in none: `label-ask.ts`).
+ * The last sentence of a `label-not-in-mission` hint from the resource stage: the gateway
+ * replaces it when it knows more (where the resource is: `label-ask.ts`).
  */
 export const REACHER_MAY_ADD =
   'If your task needs another, tell the human: a person who reaches the mission may give it the label that holds it (your key stays the same and your next call reaches it).';
 
 /**
- * The last sentence of a `risk-not-accepted` hint that names a missing action when no request
+ * The last sentence of an `action-not-granted` hint that names a missing action when no request
  * could be raised for it (no label of the mission to grant it to): the users of the label's
  * account grant it (spec §3.4).
  */
@@ -274,7 +298,7 @@ export function requestRaisedSentence(input: {
 }
 
 /**
- * What a `resource-not-in-mission` hint says of a resource in Unsorted (spec §3.1): no rule of
+ * What a `resource-unsorted` hint says of a resource in Unsorted (spec §3.1): no rule of
  * its account sorts it, so no mission reaches it until a user puts it in a label.
  */
 export function unsortedSentence(cited: string, account: string): string {
@@ -287,7 +311,67 @@ export function requestCappedSentence(cap: number): string {
 }
 
 export const refuse = {
-  riskNotAccepted(input: {
+  resourceUnsorted(input: {
+    cited_ref: string;
+    account: { id: string; name: string };
+    allowed_resources: readonly ReachedResourceView[];
+    /** The "sort this resource" request the host raised, or `null`: none was raised. */
+    request: { readonly id: string; readonly url: string } | null;
+    /** Where the resource is and what to do, composed by the host that raised the request. */
+    hint: string;
+  }): ResourceUnsortedRefusal {
+    return {
+      code: 'resource-unsorted',
+      cited_ref: input.cited_ref,
+      account: { id: input.account.id, name: input.account.name },
+      allowed_resources: input.allowed_resources,
+      request_id: input.request?.id ?? null,
+      request_url: input.request?.url ?? null,
+      doc_url: refusalDocUrl('resource-unsorted'),
+      hint: input.hint,
+    };
+  },
+
+  /**
+   * The resource stage's answer for a resource of an account of the mission the mission does
+   * not reach: no request yet. The host reads where the resource is (`label-ask.ts`) and raises
+   * the request, or answers `resource-unsorted` when it is in Unsorted.
+   */
+  labelNotInMission(input: {
+    cited_ref: string;
+    account: { id: string; name: string };
+    allowed_resources: readonly ReachedResourceView[];
+    /** The mission holds labels on the account: what it reaches is read at each call. */
+    holds_labels?: boolean;
+    /** The "add this label" request raised for it, when one was. */
+    request?: RaisedRequestFields;
+    /** A hint of the caller's, in place of the resource stage's. */
+    hint?: string;
+  }): LabelNotInMissionRefusal {
+    const allowed =
+      input.allowed_resources.length === 0
+        ? 'no resource'
+        : input.allowed_resources.map((r) => r.ref).join(', ');
+    const labels =
+      input.holds_labels === true
+        ? ' It also reaches, at each call, every item that then carries a label it holds: an item labelled later is reached from the next call, one relabelled out of it no longer is.'
+        : '';
+    return {
+      code: 'label-not-in-mission',
+      cited_ref: input.cited_ref,
+      account: { id: input.account.id, name: input.account.name },
+      allowed_resources: input.allowed_resources,
+      request_id: input.request?.request_id ?? null,
+      request_url: input.request?.request_url ?? null,
+      ...(input.request ? { label: input.request.label } : {}),
+      doc_url: refusalDocUrl('label-not-in-mission'),
+      hint:
+        input.hint ??
+        `Resource '${input.cited_ref}' is not part of this mission on account '${input.account.name}'. The mission may touch: ${allowed}.${labels} A resource this mission creates through the gateway lands where the account's rules place it. For one created elsewhere, use one of these refs. ${REACHER_MAY_ADD}`,
+    };
+  },
+
+  actionNotGranted(input: {
     missing_risks: readonly RiskId[];
     executed_slices: readonly Slice[];
     /** The hint composed by the policy engine (`evaluateCall`), which owns
@@ -296,38 +380,45 @@ export const refuse = {
     hint: string;
     /** The "grant this action" request the host raised for it (spec §3.3 bis). */
     request?: RaisedRequestFields;
-  }): RiskNotAcceptedRefusal {
+  }): ActionNotGrantedRefusal {
     return {
-      code: 'risk-not-accepted',
+      code: 'action-not-granted',
       missing_risks: input.missing_risks,
       executed_slices: input.executed_slices,
-      ...(input.request ?? {}),
+      request_id: input.request?.request_id ?? null,
+      request_url: input.request?.request_url ?? null,
+      ...(input.request ? { label: input.request.label } : {}),
+      doc_url: refusalDocUrl('action-not-granted'),
       hint: input.hint,
     };
   },
 
-  budgetExhausted(input: {
+  limitReached(input: {
     risk_id: RiskId;
     quota: number;
     consumed: number;
     period_end: string | null;
-    claim_url: string;
+    /** The "reset the counter" request, never capped. */
+    request_id: string;
+    request_url: string;
     /** "holding 2", when the account has several holdings. */
     holding?: string;
-  }): BudgetExhaustedRefusal {
+  }): LimitReachedRefusal {
     const next = input.period_end
-      ? `The quota reloads at ${input.period_end}.`
-      : 'This mission has no next period; only a claim can reopen this risk.';
+      ? `The counter restarts at ${input.period_end}.`
+      : 'The counter has no next period; only a reset restarts it.';
     const where = input.holding ? ` in ${input.holding}` : '';
     return {
-      code: 'budget-exhausted',
+      code: 'limit-reached',
       risk_id: input.risk_id,
       quota: input.quota,
       consumed: input.consumed,
       period_end: input.period_end,
-      claim_url: input.claim_url,
+      request_id: input.request_id,
+      request_url: input.request_url,
       ...(input.holding ? { holding: input.holding } : {}),
-      hint: `Budget exhausted for '${input.risk_id}'${where}: ${input.consumed}/${input.quota} actions used this period. ${next} A claim for the users of the account is open at ${input.claim_url}. ${HAND_TO_HUMAN} ${LEARN_THE_ANSWER}`,
+      doc_url: refusalDocUrl('limit-reached'),
+      hint: `Limit reached for '${input.risk_id}'${where}: ${input.consumed}/${input.quota} actions used this period. ${next} A request to reset the counter is open at ${input.request_url} for the users of the account. ${HAND_TO_HUMAN} ${LEARN_THE_ANSWER}`,
     };
   },
 
@@ -336,7 +427,9 @@ export const refuse = {
     /** Every gated risk the request covers; `[risk_id]` when absent. */
     risk_ids?: readonly RiskId[];
     fingerprint: string;
-    approval_url: string;
+    /** The "approve this call" request, never capped. */
+    request_id: string;
+    request_url: string;
     expires_at: string;
     approval_valid_seconds: number;
     usual_answer?: UsualAnswerView;
@@ -352,35 +445,13 @@ export const refuse = {
       risk_id: input.risk_id,
       risk_ids: riskIds,
       fingerprint: input.fingerprint,
-      approval_url: input.approval_url,
+      request_id: input.request_id,
+      request_url: input.request_url,
       expires_at: input.expires_at,
       approval_valid_seconds: input.approval_valid_seconds,
       ...(input.usual_answer ? { usual_answer: input.usual_answer } : {}),
-      hint: `${asked} Nothing was executed and nothing is held. An approval request is open at ${input.approval_url} until ${input.expires_at}. Once granted, replay this call with the same tool and exactly the same arguments within ${input.approval_valid_seconds}s of the grant: the approval is used once, and any change of the arguments asks again. ${HAND_TO_HUMAN} ${LEARN_THE_ANSWER}${input.usual_answer ? ` ${usualAnswerSentence(input.usual_answer)}` : ''}`,
-    };
-  },
-
-  resourceNotInMission(input: {
-    cited_ref: string;
-    account: { id: string; name: string };
-    allowed_resources: readonly ReachedResourceView[];
-    /** The mission holds labels on the account: what it reaches is read at each call. */
-    holds_labels?: boolean;
-  }): ResourceNotInMissionRefusal {
-    const allowed =
-      input.allowed_resources.length === 0
-        ? 'no resource'
-        : input.allowed_resources.map((r) => r.ref).join(', ');
-    const labels =
-      input.holds_labels === true
-        ? ' It also reaches, at each call, every item that then carries a label it holds: an item labelled later is reached from the next call, one relabelled out of it no longer is.'
-        : '';
-    return {
-      code: 'resource-not-in-mission',
-      cited_ref: input.cited_ref,
-      account: { id: input.account.id, name: input.account.name },
-      allowed_resources: input.allowed_resources,
-      hint: `Resource '${input.cited_ref}' is not part of this mission on account '${input.account.name}'. The mission may touch: ${allowed}.${labels} A resource this mission creates through the gateway lands where the account's rules place it. For one created elsewhere, use one of these refs. ${REACHER_MAY_ADD}`,
+      doc_url: refusalDocUrl('approval-required'),
+      hint: `${asked} Nothing was executed and nothing is held. A request to approve this call is open at ${input.request_url} until ${input.expires_at}. Once granted, replay this call with the same tool and exactly the same arguments within ${input.approval_valid_seconds}s of the grant: the approval is used once, and any change of the arguments asks again. ${HAND_TO_HUMAN} ${LEARN_THE_ANSWER}${input.usual_answer ? ` ${usualAnswerSentence(input.usual_answer)}` : ''}`,
     };
   },
 
@@ -411,19 +482,17 @@ export const refuse = {
   },
 
   rateLimited(input: {
+    /** What the ceiling is declared on: an action of the plugin. */
     risk_id: RiskId;
     limit: RateLimit;
     retry_after_seconds: number;
-    /** "holding 2", when the account has several holdings. */
-    holding?: string;
   }): RateLimitedRefusal {
     return {
       code: 'rate-limited',
       risk_id: input.risk_id,
       limit: { max: input.limit.max, window_seconds: input.limit.window_seconds },
       retry_after_seconds: input.retry_after_seconds,
-      ...(input.holding ? { holding: input.holding } : {}),
-      hint: `Rate limit reached for '${input.risk_id}'${input.holding ? ` in ${input.holding}` : ''}: ${input.limit.max} actions per ${input.limit.window_seconds}s. Wait ${input.retry_after_seconds}s before retrying. The quota is not consumed by this refusal.`,
+      hint: `The plugin's rate ceiling for '${input.risk_id}' on this account is reached: ${input.limit.max} calls per ${input.limit.window_seconds}s, whatever the mission. Wait ${input.retry_after_seconds}s before retrying. Nothing was counted and no request was raised.`,
     };
   },
 
@@ -537,7 +606,7 @@ export function rpcSuccess(id: string | number | null, result: unknown): JsonRpc
 /**
  * A refusal as a JSON-RPC error: `-32603`, the whole refusal (fields and hint) in `data`, and a
  * message naming the code followed by the hint. MCP clients hand the model the message alone and
- * drop `data`: the hint carries what the agent acts on (the approval, claim or request URL),
+ * drop `data`: the hint carries what the agent acts on (the request URL),
  * so it travels in the message too.
  */
 export function refusalToRpcError(id: string | number | null, refusal: Refusal): JsonRpcError {

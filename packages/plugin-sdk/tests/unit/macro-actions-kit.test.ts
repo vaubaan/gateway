@@ -10,7 +10,7 @@ const perMinute = (max: number) => ({ max, window_seconds: 60 });
 describe('policyFromMacroActions', () => {
   test('a mild macro-action at Careful runs freely at its base budget', () => {
     expect(policyFromMacroActions(acmePlugin, { read: 'careful' })).toEqual([
-      { risk_id: 'acme.read-things', quota: 500, rate_limit: perMinute(60), gate: 'auto' },
+      { risk_id: 'acme.read-things', quota: 500, gate: 'auto' },
     ]);
   });
 
@@ -19,8 +19,8 @@ describe('policyFromMacroActions', () => {
     expect(
       policyFromMacroActions(acmePlugin, { write: 'careful' }, { envs: ['staging', 'prod'] }),
     ).toEqual([
-      { risk_id: 'acme[staging].thing-write', quota: 50, rate_limit: perMinute(10), gate: 'auto' },
-      { risk_id: 'acme[prod].thing-write', quota: 50, rate_limit: perMinute(10), gate: 'approval' },
+      { risk_id: 'acme[staging].thing-write', quota: 50, gate: 'auto' },
+      { risk_id: 'acme[prod].thing-write', quota: 50, gate: 'approval' },
     ]);
   });
 
@@ -39,8 +39,8 @@ describe('policyFromMacroActions', () => {
         { envs: ['prod'] },
       ),
     ).toEqual([
-      { risk_id: 'acme.read-things', quota: 1500, rate_limit: perMinute(180), gate: 'auto' },
-      { risk_id: 'acme[prod].thing-write', quota: 500, rate_limit: perMinute(100), gate: 'auto' },
+      { risk_id: 'acme.read-things', quota: 1500, gate: 'auto' },
+      { risk_id: 'acme[prod].thing-write', quota: 500, gate: 'auto' },
     ]);
   });
 
@@ -49,7 +49,6 @@ describe('policyFromMacroActions', () => {
       {
         risk_id: 'acme.uncategorized-write',
         quota: 150,
-        rate_limit: perMinute(30),
         gate: 'approval',
       },
     ]);
@@ -61,7 +60,7 @@ describe('policyFromMacroActions', () => {
     );
   });
 
-  test('the catalog rate ceiling caps the rate ; a deprecated entry is left out', () => {
+  test("a deprecated entry is left out; the line carries no rate, the ceiling is the plugin's", () => {
     const [read, ...rest] = acmePlugin.catalog.risks;
     const catalog: RiskCatalog = {
       ...acmePlugin.catalog,
@@ -80,7 +79,7 @@ describe('policyFromMacroActions', () => {
       ],
     };
     expect(policyFromMacroActions({ catalog }, { read: 'autonomous' })).toEqual([
-      { risk_id: 'acme.read-things', quota: 5000, rate_limit: perMinute(20), gate: 'auto' },
+      { risk_id: 'acme.read-things', quota: 5000, gate: 'auto' },
     ]);
   });
 });

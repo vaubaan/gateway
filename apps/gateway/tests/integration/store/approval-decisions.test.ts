@@ -62,8 +62,8 @@ describe('store: the approval gate', () => {
             accountId: account.id,
             labelIds: [
               labelWith(store, account.id, [
-                { riskId: READ, quota: 10, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
-                { riskId: MERGE, quota: 5, rateLimit: 5, rateWindowSeconds: 60, gate: 'approval' },
+                { riskId: READ, quota: 10, gate: 'auto' },
+                { riskId: MERGE, quota: 5, gate: 'approval' },
               ]),
             ],
           },
@@ -478,9 +478,7 @@ describe('store: the approval gate', () => {
       expect(await store.audit.latestCall({ ...query, missionId: 'another' })).toBeNull();
       expect(await store.audit.latestCall({ ...query, tool: 'github__get_file' })).toBeNull();
       expect(await store.audit.latestCall({ ...query, argumentsHash: 'fp-9' })).toBeNull();
-      expect(
-        await store.audit.latestCall({ ...query, refusalCode: 'budget-exhausted' }),
-      ).toBeNull();
+      expect(await store.audit.latestCall({ ...query, refusalCode: 'limit-reached' })).toBeNull();
     });
   });
 });

@@ -126,12 +126,13 @@ describe('the pipeline counts the bytes of a forwarded call', () => {
       budget: {
         decide: async () => ({
           outcome: 'refused',
-          refusal: refuse.budgetExhausted({
+          refusal: refuse.limitReached({
             risk_id: 'github.read',
             quota: 1,
             consumed: 1,
             period_end: null,
-            claim_url: 'https://gateway.example.test/r/req_1',
+            request_id: 'req_1',
+            request_url: 'https://gateway.example.test/r/req_1',
           }),
         }),
       },

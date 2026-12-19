@@ -46,7 +46,7 @@ test('an agent asks for one more label; the creator, her bell off, reads it; ano
 
   const refused = await executor.call('github__get_file_contents', READ);
   if (refused.outcome !== 'refused') throw new Error('the read on release-1 was allowed');
-  expect(refused.refusal.code).toBe('resource-not-in-mission');
+  expect(refused.refusal.code).toBe('label-not-in-mission');
   expect(refused.refusal.label).toBe('release');
   // The refusal itself raised the request to add the label.
   const url = refused.refusal.request_url;

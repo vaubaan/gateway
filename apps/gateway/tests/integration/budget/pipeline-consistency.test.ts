@@ -136,11 +136,11 @@ describe('budget stage in the pipeline — counters vs audit', () => {
 
     await run(request([READ, WRITE])); // allowed
     await run(request([READ], { fail: true })); // allowed, then upstream failed
-    await run(request([WRITE])); // budget-exhausted
+    await run(request([WRITE])); // limit-reached
     await run(request([MERGE])); // approval-required
-    await Promise.all(Array.from({ length: 8 }, () => pipeline.execute(ctx, request([READ])))); // 3 allowed, 5 rate-limited (window of 5)
+    await Promise.all(Array.from({ length: 3 }, () => pipeline.execute(ctx, request([READ])))); // 3 allowed, concurrently
     f.clock.advance(61_000);
-    await run(request([READ, WRITE])); // budget-exhausted on WRITE: READ untouched
+    await run(request([READ, WRITE])); // limit-reached on WRITE: READ untouched
     await run(request([READ])); // allowed
 
     expect(outcomes).toEqual(['allowed', 'failed', 'refused', 'refused', 'refused', 'allowed']);
@@ -206,7 +206,7 @@ describe('budget stage in the pipeline — counters vs audit', () => {
     // Not refunded: the next WRITE is refused.
     const next = await pipeline.execute(ctx, request([WRITE]));
     expect(next.kind).toBe('refused');
-    expect(next.audit.refusal_code).toBe('budget-exhausted');
+    expect(next.audit.refusal_code).toBe('limit-reached');
     expect((await countersAgreeWithAudit(f.store, f.mission, f.clock.now())).mismatches).toEqual(
       [],
     );
@@ -245,7 +245,7 @@ describe('budget stage in the pipeline — counters vs audit', () => {
     const ctx = contextOf(f, f.mission);
     const claimOf = async (): Promise<string> => {
       const outcome = await pipeline.execute(ctx, request([WRITE]));
-      expect(outcome.audit.refusal_code).toBe('budget-exhausted');
+      expect(outcome.audit.refusal_code).toBe('limit-reached');
       const [open] = await requests.inbox(creator);
       if (!open) throw new Error('expected an open claim');
       return open.id;

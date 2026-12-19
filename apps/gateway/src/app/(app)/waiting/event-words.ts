@@ -54,7 +54,7 @@ const PLAIN = {
 } as const;
 
 /** The refusals that ask something of the creator: the call waits, it did not fail. */
-const ASKING: readonly string[] = ['approval-required', 'budget-exhausted'];
+const ASKING: readonly string[] = ['approval-required', 'limit-reached'];
 
 function worded(parsed: MissionLogEventDetails): EventWords {
   switch (parsed.kind) {

@@ -79,7 +79,7 @@ describe('an account of one resource', () => {
     const mission = await issued(r, ['inbox', ACCOUNT]);
     // Root, picked, allows the profile; the mailbox's label does not: refused.
     const closed = await r.call(mission, 'depot__whoami', {});
-    expect(closed.error?.data).toMatchObject({ code: 'risk-not-accepted' });
+    expect(closed.error?.data).toMatchObject({ code: 'action-not-granted' });
     expect(r.depot.calls).toEqual([]);
 
     sort(r, { [READ]: 'auto', [PROFILE]: 'auto' });
@@ -106,7 +106,7 @@ describe('an account of one resource', () => {
     const mission = await issued(r, [ACCOUNT]);
     expect((await r.call(mission, 'depot__whoami', {})).error).toBeUndefined();
     const self = await r.call(mission, 'depot__read_item', { space: 'inbox' });
-    expect(self.error?.data).toMatchObject({ code: 'resource-not-in-mission' });
+    expect(self.error?.data).toMatchObject({ code: 'call-declined' });
     expect(r.depot.calls.map((c) => c.tool)).toEqual(['depot__whoami']);
   });
 
@@ -135,7 +135,7 @@ describe('an account of one resource', () => {
     expect((await r.call(mission, 'depot__whoami', {})).error).toBeUndefined();
     const without = await issued(r, ['inbox']);
     expect((await r.call(without, 'depot__whoami', {})).error?.data).toMatchObject({
-      code: 'risk-not-accepted',
+      code: 'label-not-in-mission',
     });
   });
 

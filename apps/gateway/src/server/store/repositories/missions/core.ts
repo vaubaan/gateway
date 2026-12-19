@@ -72,8 +72,7 @@ export function createMissionCore(ctx: RepoContext): MissionCore {
   );
   // Risk order first, the order a policy was always read in; then account and label.
   const linesOf = db.prepare<[string], PolicyRow>(
-    `SELECT g.label_id AS holding_id, g.risk_id, g.quota, g.rate_limit, g.rate_window_seconds,
-            g.gate, g.period_seconds
+    `SELECT g.label_id AS holding_id, g.risk_id, g.quota, g.gate, g.period_seconds
      FROM label_rights g JOIN mission_labels m ON m.label_id = g.label_id
      WHERE m.mission_id = ? ORDER BY g.risk_id, m.account_id, g.label_id`,
   );

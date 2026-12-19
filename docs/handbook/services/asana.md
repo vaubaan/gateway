@@ -213,7 +213,7 @@ No tool reaches the fallback (`fallbackHits` is empty in `plugin.test.ts`).
 
 - `402` on `search_tasks` → the workspace is not on a Premium plan; use `list_tasks`.
 - `429 … (retry after N s)` → Asana's limit per token (150 a minute free, 1,500 paid, 60 searches);
-  lower the mission's rate limit.
+  the plugin's ceiling (per account and action) keeps calls under it.
 - `task '…' is not in project '…'` → the task belongs to another project, or is a subtask deeper
   than five levels; check the project in Asana.
 - `project '…': its workspace is unknown` → the resource predates its metadata; refresh the account.

@@ -180,7 +180,6 @@ export function acmeRight(
     gate: 'auto',
     quota: 100,
     period_seconds: 86_400,
-    rate_limit: { max: 60, window_seconds: 60 },
     ...overrides,
   };
 }

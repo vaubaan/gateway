@@ -69,8 +69,6 @@ const SORTING: AccountSorting = {
       gate: 'approval',
       quota: 5,
       periodSeconds: 86400,
-      rateLimit: 10,
-      rateWindowSeconds: 60,
     },
     {
       labelId: 'L-dev',
@@ -78,8 +76,6 @@ const SORTING: AccountSorting = {
       gate: 'auto',
       quota: 100,
       periodSeconds: 86400,
-      rateLimit: 10,
-      rateWindowSeconds: 60,
     },
     {
       labelId: 'L-account',
@@ -87,8 +83,6 @@ const SORTING: AccountSorting = {
       gate: 'auto',
       quota: 20,
       periodSeconds: 86400,
-      rateLimit: 10,
-      rateWindowSeconds: 60,
     },
   ],
 };
@@ -111,18 +105,22 @@ const read = (picks: string[], isSelf: (r: AccountResourceRecord) => boolean = (
   });
 
 describe('labelHoldingsOf', () => {
-  it('reaches the live resources the rules put in the labels the mission picks', () => {
+  it('reaches the resources the rules put in the labels the mission picks, a stale one too', () => {
     const held = read(['L-dev']);
-    expect(held.reached.map((r) => r.id)).toEqual(['feat']);
+    expect(held.reached.map((r) => r.id)).toEqual(['feat', 'gone']);
     expect(held.holdings).toHaveLength(1);
-    expect(held.holdings[0]).toMatchObject({ id: 'L-dev', position: 1, resource_ids: ['feat'] });
+    expect(held.holdings[0]).toMatchObject({
+      id: 'L-dev',
+      position: 1,
+      resource_ids: ['feat', 'gone'],
+    });
   });
 
   it('places a resource in the first label whose rule matches, never two', () => {
     const held = read(['L-prod', 'L-dev']);
     expect(held.holdings.map((h) => [h.id, h.resource_ids])).toEqual([
       ['L-prod', ['main', 'rel']],
-      ['L-dev', ['feat']],
+      ['L-dev', ['feat', 'gone']],
     ]);
   });
 
@@ -134,7 +132,6 @@ describe('labelHoldingsOf', () => {
         risk_id: 'github.contents.W',
         gate: 'approval',
         quota: 5,
-        rate_limit: { max: 10, window_seconds: 60 },
         period_seconds: 86_400,
       },
     ]);

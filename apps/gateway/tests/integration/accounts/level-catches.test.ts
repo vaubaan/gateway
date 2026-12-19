@@ -12,6 +12,7 @@ import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { serializeSecret } from '../../../src/server/accounts';
+import { unsortedLevelsOf } from '../../../src/server/accounts/label-placement';
 import { executionInstance, type ExecutionInstance } from '../../support/execution/testing';
 
 describe('the level field on a two-level account', () => {
@@ -52,6 +53,11 @@ describe('the level field on a two-level account', () => {
       }),
       metadata: {},
     });
+    // As connecting an account does: the Unsorted label of each type the plugin grants.
+    rig.root.store.accountSorting.ensureUnsortedLabels(
+      account.id,
+      unsortedLevelsOf(brevoPlugin.paths),
+    );
     const ada = { user: rig.ada, groups: await rig.root.store.groups.groupsOf(rig.ada.id) };
     const found = await rig.root.accounts.service.discover(ada, account.id);
     expect(found).toMatchObject({ ok: true });
@@ -96,8 +102,6 @@ describe('the level field on a two-level account', () => {
           gate: 'auto' as const,
           quota: 100,
           periodSeconds: 86_400,
-          rateLimit: 60,
-          rateWindowSeconds: 60,
         },
       ],
     };
@@ -129,6 +133,6 @@ describe('the level field on a two-level account', () => {
     expect(reached.error).toBeUndefined();
     expect(upstream.calls.some((c) => /\/contacts\/lists\/12\/contacts/.test(c.url))).toBe(true);
     const other = await rig!.call(mission, 'brevo__get_list_contacts', { list_id: 13 });
-    expect(other.error?.data?.code).toBe('resource-not-in-mission');
+    expect(other.error?.data?.code).toBe('resource-unsorted');
   });
 });

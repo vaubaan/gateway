@@ -204,7 +204,7 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
     expect(outside).toBeInstanceOf(ProtocolError);
     expect((outside as ProtocolError).code).toBe(-32603);
     expect((outside as ProtocolError).data).toMatchObject({
-      code: 'resource-not-in-mission',
+      code: 'resource-unsorted',
       cited_ref: 'acme/app:feature/x',
       account: { id: instance.github.id, name: 'acme-org' },
       allowed_resources: [{ ref: 'acme/app:main' }],
@@ -217,7 +217,7 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
       })
       .catch((err: unknown) => err);
     const data = (write as ProtocolError).data as Record<string, unknown>;
-    expect(data.code).toBe('risk-not-accepted');
+    expect(data.code).toBe('action-not-granted');
     expect((data.missing_risks as string[]).length).toBeGreaterThan(0);
     expect(data.executed_slices).toBeDefined();
     expect(typeof data.hint).toBe('string');

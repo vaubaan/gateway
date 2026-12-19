@@ -10,7 +10,7 @@ tracks:
   - apps/gateway/src/server/execution/connect-guide.ts
   - apps/gateway/src/server/account-import/
   - apps/gateway/src/server/services/tool-titles.ts
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-19
 ---
 
 # Vaubaan plugin — handbook
@@ -226,12 +226,12 @@ refusal, as for any service. `acts.test.ts` holds this table to `VAUBAAN_REFUSAL
   answers are never logged, and the audit stores neither (`vaubaan-plugin.test.ts` searches both).
 - There is no output schema any more: the SDK's tool declaration has none, and the door does not
   validate `structuredContent`. The TypeScript answers of `acts.ts` are the contract.
-- The mutation budget of the former door is gone: the calling mission's own quota and rate limit on
-  each risk are the limit.
+- The mutation budget of the former door is gone: the calling mission's own quota on
+  each risk is the limit.
 - `/mcp/manage` answers 404 with a JSON hint (`retired-door.ts`), needing no root; an MCP client
   configured for it says so to its person.
 - `account-connect` runs only where the Vaubaan account's label grants it: the route refuses
-  `risk-not-accepted` until a user of the account opens it on that label (no default grant).
+  `action-not-granted` until a user of the account opens it on that label (no default grant).
 - The import route never echoes its body (it holds the key): a body its schema refuses answers the
   paths and messages of the issues only. `account-import.test.ts` searches the answers, the logs and
   the database for the key.
@@ -250,7 +250,7 @@ An instance that stored two Vaubaan accounts for one person (two connects at onc
 index) is resolved at the upgrade, before the index is created: per person, the oldest `active`
 account is kept (else the oldest), and every other one is revoked as a disconnect revokes it.
 Missions are **not moved** to the kept account: the revoked account's part of each is lost, as
-after any disconnect (its card says so, calls through it are refused `resource-not-in-mission`), and a
+after any disconnect (its card says so, calls through it are refused `label-not-in-mission`), and a
 platform management mission that held only that account serves nothing until a user who reaches it edits it
 onto the kept account or issues a new one. Each revocation is one `account-revoked` audit entry by
 the actor `migration` ("A gateway upgrade", `MIGRATION_ACTOR_ID`), whose `after` names

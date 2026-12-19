@@ -96,7 +96,7 @@ test('the creator edits a running mission, the same key sees it at its next call
   // Same key: the branch that left the mission is refused from the next call.
   const refused = await readApp();
   expect(refused).toMatchObject({ outcome: 'refused' });
-  if (refused.outcome === 'refused') expect(refused.refusal.code).toBe('resource-not-in-mission');
+  if (refused.outcome === 'refused') expect(refused.refusal.code).toBe('label-not-in-mission');
 
   // ── History: a second edit, three versions, newest first ───────────────
   await rename(page, issued.mission_id, 'Read the billing code, second edit');

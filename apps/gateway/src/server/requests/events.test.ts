@@ -46,12 +46,12 @@ describe('describeEvent', () => {
       describeEvent(
         event('call-refused', {
           ...CALL,
-          refusal_code: 'budget-exhausted',
+          refusal_code: 'limit-reached',
           request_id: 'r1',
           agent_label: 'reviewer',
         }),
       ),
-    ).toBe('Refused github__push (budget-exhausted) by “reviewer”');
+    ).toBe('Refused github__push (limit-reached) by “reviewer”');
   });
 
   it('tells a dropped request from a refused or expired one', () => {

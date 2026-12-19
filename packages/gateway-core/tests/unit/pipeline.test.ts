@@ -111,7 +111,6 @@ const ctx: MissionContext = {
     {
       risk_id: 'supabase.read-data',
       quota: 100,
-      rate_limit: { max: 60, window_seconds: 60 },
       gate: 'auto',
     },
   ],
@@ -230,14 +229,14 @@ describe('checkAccountAvailable', () => {
   test('revoked, or lost to the mission: its labels left the mission, the call is outside it', () => {
     const revoked = checkAccountAvailable({ ...account, status: 'revoked' }, 'acme/app');
     expect(revoked).toMatchObject({
-      code: 'resource-not-in-mission',
+      code: 'label-not-in-mission',
       cited_ref: 'acme/app',
       account: { id: account.id },
       allowed_resources: [],
     });
     const lost = checkAccountAvailable({ ...account, lost: 'account-revoked' }, null);
     expect(lost).toMatchObject({
-      code: 'resource-not-in-mission',
+      code: 'label-not-in-mission',
       cited_ref: account.display_name,
       allowed_resources: [],
     });
@@ -396,7 +395,7 @@ describe('CallPipeline', () => {
 
   test('resource outside the mission: refused before any risk is evaluated', async () => {
     let risksEvaluated = false;
-    const refusal = refuse.resourceNotInMission({
+    const refusal = refuse.labelNotInMission({
       cited_ref: 'prj_other',
       account: { id: 'con_1', name: account.display_name },
       allowed_resources: [{ ref: 'prj_x', labels: ['staging'], display_name: 'API staging' }],
@@ -414,7 +413,7 @@ describe('CallPipeline', () => {
     expect(out.kind).toBe('refused');
     if (out.kind === 'refused') expect(out.refusal).toBe(refusal);
     expect(risksEvaluated).toBe(false);
-    expect(audit.calls[0]!.refusal_code).toBe('resource-not-in-mission');
+    expect(audit.calls[0]!.refusal_code).toBe('label-not-in-mission');
   });
 
   test('expired account: account-unavailable, target recorded in the audit', async () => {
@@ -432,7 +431,7 @@ describe('CallPipeline', () => {
     expect(audit.calls[0]).toMatchObject({ account_id: 'con_1', resource_ref: 'prj_x' });
   });
 
-  test('risk not accepted: the decision core refuses a write the policy does not accept; budget untouched', async () => {
+  test('action not granted: the decision core refuses a write the policy does not accept; budget untouched', async () => {
     let budgetCalled = false;
     const { p, audit } = pipeline({
       risks: riskStage('W'),
@@ -445,14 +444,14 @@ describe('CallPipeline', () => {
     });
     const out = await p.execute(ctx, call);
     expect(out.kind).toBe('refused');
-    if (out.kind !== 'refused' || out.refusal.code !== 'risk-not-accepted')
+    if (out.kind !== 'refused' || out.refusal.code !== 'action-not-granted')
       throw new Error('wrong code');
     expect(out.refusal.missing_risks).toEqual(['supabase.bulk-row-write']);
     expect(out.refusal.executed_slices).toHaveLength(1);
     expect(out.refusal.hint).toContain('supabase.bulk-row-write');
     expect(budgetCalled).toBe(false);
     expect(audit.calls[0]).toMatchObject({
-      refusal_code: 'risk-not-accepted',
+      refusal_code: 'action-not-granted',
       risks_touched: ['supabase.bulk-row-write'],
     });
     expect(audit.calls[0]!.slices_executed).toHaveLength(1);
@@ -475,14 +474,15 @@ describe('CallPipeline', () => {
     if (m.kind === 'rejected') expect(m.reason).toMatch(/catalog.*not loaded/);
   });
 
-  test('budget refusal: nothing executed upstream, refusal and risks recorded', async () => {
+  test('limit reached: nothing executed upstream, refusal and risks recorded', async () => {
     let executed = false;
-    const refusal = refuse.budgetExhausted({
+    const refusal = refuse.limitReached({
       risk_id: 'supabase.read-data',
       quota: 100,
       consumed: 100,
       period_end: null,
-      claim_url: 'https://gateway.example.test/r/req_1',
+      request_id: 'req_1',
+      request_url: 'https://gateway.example.test/r/req_1',
     });
     const { p, audit } = pipeline({
       budget: { decide: async () => ({ outcome: 'refused', refusal }) },
@@ -498,7 +498,7 @@ describe('CallPipeline', () => {
     if (out.kind === 'refused') expect(out.refusal).toBe(refusal);
     expect(executed).toBe(false);
     expect(audit.calls[0]).toMatchObject({
-      refusal_code: 'budget-exhausted',
+      refusal_code: 'limit-reached',
       risks_touched: ['supabase.read-data'],
       remaining_budget: null,
     });

@@ -1,6 +1,6 @@
 /**
  * A freshly connected account allows no call until an owner writes a rule and opens a label
- * (intent "Sort what my account holds into labels"): every branch is in "no label" and the
+ * (intent "Sort what my account holds into labels"): every branch is in Unsorted and the
  * built-in label root starts closed, so a mission picking what there is (root) reads nothing,
  * lists nothing and writes nothing. Through the real execution door, the real GitHub plugin, a
  * mocked upstream (never GitHub): nothing reaches it.
@@ -22,7 +22,7 @@ describe('a freshly connected account', () => {
     rig = undefined;
   });
 
-  it('has every branch in no label, its built-in root closed, and allows no call', async () => {
+  it('has every branch in Unsorted, its built-in root closed, and allows no call', async () => {
     const upstream = mockFetch([
       { method: 'GET', url: /\/repos\/acme\/app\/branches/, body: [{ name: 'main' }] },
       { method: 'GET', url: /\/contents\//, body: { content: '' } },
@@ -52,14 +52,14 @@ describe('a freshly connected account', () => {
     };
 
     const list = await rig.call(mission, 'github__list_branches', REPO);
-    expect(list.error?.data?.code).toBe('risk-not-accepted');
+    expect(list.error?.data?.code).toBe('action-not-granted');
     for (const ref of ['main', 'feat/x']) {
       const read = await rig.call(mission, 'github__get_file_contents', {
         ...REPO,
         path: 'README.md',
         ref,
       });
-      expect(read.error?.data?.code).toBe('resource-not-in-mission');
+      expect(read.error?.data?.code).toBe('resource-unsorted');
     }
     expect(upstream.calls).toEqual([]);
   });

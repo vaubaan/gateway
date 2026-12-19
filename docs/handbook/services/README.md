@@ -39,7 +39,7 @@ read in `src/tools.ts`, `src/classify.ts` and `src/risk-catalog.yaml`. Model: sp
   Vercel's `prod`/`preview`/`development` (read on the path), Stripe's `test`/`live` (given at
   discovery). Every other catalog is unqualified, each risk carrying the vector of its worst place
   (production); the owner's labels choose a mission's holding and trust levels, never a risk. A
-  label-scoped risk runs only on an item carrying a label its entry lists (`risk-not-accepted`
+  label-scoped risk runs only on an item carrying a label its entry lists (`action-not-granted`
   otherwise). A word that is no service label is refused by `definePlugin`; a build made
   before labels is replaced at the start, never run as it is (handbook plugin-loading).
 - A catalog, classifier or macro-action change updates the handbook in the same pull request and bumps

@@ -218,7 +218,7 @@ describe('push', () => {
     const result = await rig.git(repo, ['push', 'origin', 'main'], developer.token);
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain(
-      '[remote rejected] main -> main (permission github.merge-protected is not in this mission)',
+      "[remote rejected] main -> main (permission github.merge-protected is not in this mission's label — ",
     );
     expect(await rig.host.refOf(REPOSITORY, 'refs/heads/main')).toBe(main);
     expect(

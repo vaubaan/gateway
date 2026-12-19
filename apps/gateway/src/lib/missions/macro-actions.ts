@@ -187,7 +187,6 @@ export function defaultLineOf(
   risk: Pick<CatalogRisk, 'base_id' | 'risk_id' | 'vector' | 'rate_ceiling_per_minute'>,
 ): {
   readonly quota: number;
-  readonly rate_limit: TrustLevelLine['rate_limit'];
   readonly gate: Gate;
 } | null {
   const action = macroActionOfRisk(account, risk);
@@ -195,9 +194,9 @@ export function defaultLineOf(
   if (!action || !entry) return null;
   const trustLevel = trustLevels[action.id] ?? DEFAULT_TRUST_LEVEL;
   const [line] = expandAtTrustLevel([candidateOf(risk, entry)], trustLevel).lines;
-  if (line) return { quota: line.quota, rate_limit: line.rate_limit, gate: line.gate };
+  if (line) return { quota: line.quota, gate: line.gate };
   // Left out at this trust level: ticked by hand, it asks first, at the base budget.
-  return { quota: entry.quota, rate_limit: entry.rate_limit, gate: 'approval' };
+  return { quota: entry.quota, gate: 'approval' };
 }
 
 /**

@@ -57,8 +57,6 @@ describe('events.agent_label', () => {
               {
                 riskId: 'github.code-read',
                 quota: 10,
-                rateLimit: 5,
-                rateWindowSeconds: 60,
                 gate: 'auto',
               },
             ]),

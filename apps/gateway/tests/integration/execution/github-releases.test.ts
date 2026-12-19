@@ -169,7 +169,7 @@ describe('Publish a release with its files through the door: reads and acts at r
     const refusal = refusalOf(
       await rig.call(rig.mission, 'github__update_release', { ...at, draft: false }),
     );
-    expect(refusal).toMatchObject({ code: 'risk-not-accepted' });
+    expect(refusal).toMatchObject({ code: 'action-not-granted' });
     expect(refusal.missing_risks).toEqual(['github.release-publish']);
     expect(rig.upstream.calls).toHaveLength(0);
   });
@@ -217,7 +217,7 @@ describe('Publish a release with its files through the door: reads and acts at r
       code: 'approval-required',
       risk_id: 'github.release-asset-upload',
     });
-    const url = String(refusal.approval_url);
+    const url = String(refusal.request_url);
     const requestId = url.slice(url.lastIndexOf('/') + 1);
     const viewed = await rig.root.requests.service.view(rig.ada, requestId);
     if (viewed.outcome !== 'ok' || viewed.view.sort !== 'approve-call') {

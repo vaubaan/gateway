@@ -10,7 +10,6 @@ import {
   createdBy,
   missionMark,
   nearestLimit,
-  perMinuteOf,
   periodSecondsOf,
   reachOf,
 } from './mission-view';
@@ -128,12 +127,6 @@ describe('the one limit that matters', () => {
 });
 
 describe('small sentences', () => {
-  it('says a limit per minute whatever window it was stored with', () => {
-    expect(perMinuteOf({ max: 240, window_seconds: 60 })).toBe(240);
-    expect(perMinuteOf({ max: 10, window_seconds: 30 })).toBe(20);
-    expect(perMinuteOf({ max: 1, window_seconds: 3600 })).toBe(1);
-  });
-
   it('says who created a mission and whose yes it waits for', () => {
     expect(createdBy('alice@acme.test', true)).toBe('Created by you');
     expect(createdBy('alice@acme.test', false)).toBe('Created by alice@acme.test');

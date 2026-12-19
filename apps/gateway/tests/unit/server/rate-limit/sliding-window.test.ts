@@ -1,14 +1,11 @@
 /**
- * In-memory sliding window (spec §3.2 "actions per short sliding window", §6 "surface
- * rate limits"); both faces: the budget's synchronous `peek`/`push` and the composition
- * root's `RateLimiter.take`.
+ * In-memory sliding window (risk model §4bis, spec §6 "surface rate limits"); both faces:
+ * the plugins' ceilings' synchronous `peek`/`push` and the composition root's
+ * `RateLimiter.take`.
  */
 import { describe, expect, it } from 'vitest';
 import type { RateLimiter } from '../../../../src/server/compose/ports.ts';
-import {
-  rateWindowKey,
-  SlidingWindowRateLimiter,
-} from '../../../../src/server/rate-limit/index.ts';
+import { SlidingWindowRateLimiter } from '../../../../src/server/rate-limit/index.ts';
 
 const T0 = Date.parse('2026-10-13T09:00:00.000Z');
 const WINDOW = 60_000;
@@ -94,17 +91,5 @@ describe('SlidingWindowRateLimiter — RateLimiter port (take)', () => {
     });
     now = T0 + WINDOW; // the first action leaves the window: one credit back
     expect(await limiter.take('ip', 2, WINDOW)).toMatchObject({ allowed: true, remaining: 0 });
-  });
-});
-
-describe('rateWindowKey', () => {
-  it('keys a window by mission, holding and risk', () => {
-    expect(rateWindowKey('mis_1', 'set_1', 'github.code-read')).toBe(
-      'mission:mis_1:set:set_1:risk:github.code-read',
-    );
-    expect(rateWindowKey('mis_1', 's', 'a')).not.toBe(rateWindowKey('mis_2', 's', 'a'));
-    expect(rateWindowKey('mis_1', 's', 'a')).not.toBe(rateWindowKey('mis_1', 's', 'b'));
-    // Each holding keeps its own rate limit (risk model §4.7).
-    expect(rateWindowKey('mis_1', 's1', 'a')).not.toBe(rateWindowKey('mis_1', 's2', 'a'));
   });
 });

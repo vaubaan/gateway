@@ -52,7 +52,7 @@ export function sortGithub(
   extra: Readonly<Record<string, LabelSpec>> = {},
   accountId: string = seeded.github.account.id,
 ): Record<string, string> {
-  const rate = { rateLimit: 50, rateWindowSeconds: 60, periodSeconds: DAY_SECONDS };
+  const rate = { periodSeconds: DAY_SECONDS };
   return sortAccount(root.store, accountId, {
     ...levelOfService(root.registry, 'github'),
     labels: {

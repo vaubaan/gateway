@@ -134,8 +134,6 @@ describe('account users and orphan states in the store', () => {
                 {
                   riskId: 'github.code-read',
                   quota: 1,
-                  rateLimit: 1,
-                  rateWindowSeconds: 60,
                   gate: 'auto',
                 },
               ]),

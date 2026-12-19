@@ -18,7 +18,7 @@ const WHY: Readonly<Record<RightWhy, string>> = {
 export function rightText(r: TreeRight): string {
   const period = (s: number) =>
     s % 86_400 === 0 ? `${s / 86_400} d` : s % 3600 === 0 ? `${s / 3600} h` : `${s} s`;
-  return `${r.gate === 'auto' ? 'free' : 'asks first'}, ${r.quota} per ${period(r.periodSeconds)}, ${r.rateLimit} per ${r.rateWindowSeconds} s`;
+  return `${r.gate === 'auto' ? 'free' : 'asks first'}, ${r.quota} per ${period(r.periodSeconds)}`;
 }
 
 /** One reason per source, in the order they first appear: `from "open": x; carried …: root: y`. */

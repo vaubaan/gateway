@@ -96,7 +96,7 @@ test('a gated action of the developer trust levels: refused, approved by a user 
   const refusal = approvalRequired(await write());
   expect(refusal.risk_id).toBe(GATED);
   expect(refusal.fingerprint).toMatch(/^[0-9a-f]{64}$/);
-  const approvalUrl = String(refusal.approval_url);
+  const approvalUrl = String(refusal.request_url);
   expect(approvalUrl).toMatch(REQUEST_URL);
   expect(refusal.approval_valid_seconds).toBe(600);
   expect(Date.parse(String(refusal.expires_at))).toBeGreaterThan(Date.now());
@@ -106,7 +106,7 @@ test('a gated action of the developer trust levels: refused, approved by a user 
   // Nothing was executed and nothing is held: the service saw no write.
   expect(await workflowWrites()).toHaveLength(writesBefore);
   // A replay before the decision points to the same request.
-  expect(approvalRequired(await write()).approval_url).toBe(approvalUrl);
+  expect(approvalRequired(await write()).request_url).toBe(approvalUrl);
 
   // ── Someone else opens the forwarded URL ────────────────────────────────
   await signInAs(request, E2E_OTHER_USER);
@@ -251,20 +251,20 @@ test('a gated action of the developer trust levels: refused, approved by a user 
 
   // The same call again: the approval was single-use, a new request is dropped.
   const second = approvalRequired(await write());
-  expect(second.approval_url).not.toBe(approvalUrl);
+  expect(second.request_url).not.toBe(approvalUrl);
   expect(second.fingerprint).toBe(refusal.fingerprint);
   // One byte changed: another call, another fingerprint, another request.
   const changed = { ...WORKFLOW, content: `${WORKFLOW.content} ` };
   const third = approvalRequired(await write(changed));
   expect(third.fingerprint).not.toBe(refusal.fingerprint);
-  expect(third.approval_url).not.toBe(second.approval_url);
+  expect(third.request_url).not.toBe(second.request_url);
   expect(await workflowWrites()).toHaveLength(writesBefore + 1);
   await hedy.reload();
   await expect(hedy.getByTestId('open-request-count')).toHaveText('2');
 
   // ── She refuses what is left: nothing more runs ─────────────────────────
   for (const left of [third, second]) {
-    await hedy.goto(String(left.approval_url));
+    await hedy.goto(String(left.request_url));
     await expect(hedy).toHaveURL(/\/waiting\/[0-9a-f-]{36}$/);
     await hedy.getByRole('button', { name: 'Refuse' }).click();
     await expect(hedy.getByTestId('request-state')).toHaveText('refused');

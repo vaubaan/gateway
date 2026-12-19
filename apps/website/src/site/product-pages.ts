@@ -169,7 +169,7 @@ export const HOW_IT_WORKS: ProductPage = {
       id: 'what-your-agent-sees',
       heading: 'What your agent sees',
       drawing: 'agent-terminal',
-      body: 'Tool calls that run, and refusals with a code it can act on — `resource-not-in-mission`, `risk-not-accepted`, `budget-exhausted`, `approval-required` — with the address of the request when your yes is needed. Any MCP client that sends a bearer header works, such as Claude Code or Cursor.',
+      body: 'Tool calls that run, and refusals with a code it can act on — `resource-unsorted`, `label-not-in-mission`, `action-not-granted`, `limit-reached`, `approval-required` — with the address of the request when your yes is needed. Any MCP client that sends a bearer header works, such as Claude Code or Cursor.',
       link: { label: 'Connect your agent', href: '/docs/missions/mcp-clients' },
     },
     {

@@ -6,7 +6,7 @@ tracks:
   - packages/shared/src/domain.ts
   - packages/shared/src/refusal.ts
   - packages/shared/src/risk.ts
-last_reviewed: 2026-11-15
+last_reviewed: 2026-12-19
 ---
 
 # Gateway core — handbook
@@ -82,7 +82,11 @@ and the call pipeline whose stages the application fills
   entry built elsewhere (a host tool, a test) may omit them, and the
   store writes `NULL`. A byte count is a fact for Activity's Overview, never a
   limit.
-- A `risk-not-accepted` refusal naming missing risks carries the request the host raised
+- The five refusals (`FIVE_REFUSALS`, in their order) carry `request_id`, `request_url` (`null`
+  when none was raised) and `doc_url` (`refusalDocUrl`: `REFUSALS_PAGE_URL#<code>`); no other
+  code carries them. A placement deny of the risk gateway is `label-not-in-mission`, the rest
+  `action-not-granted`.
+- An `action-not-granted` refusal naming missing risks carries the request the host raised
   (`verdict.request`: `request_id`, `request_url`, `label`, its sentence already in the hint);
   without one its hint ends with `LABEL_USERS_GRANT`: a user of the label's account grants the action; no approval ever covers a missing risk
   ([requests](requests.md)).

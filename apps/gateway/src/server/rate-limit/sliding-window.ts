@@ -1,16 +1,16 @@
 /**
  * Sliding-window rate limiter — in memory, single process.
  *
- * Spec §3.2 ("rate limit: number of actions per short sliding window"), §6 ("surface
+ * Risk model §4bis (the plugin's rate ceiling), spec §6 ("surface
  * rate limits on the MCP endpoint per mission, on connect flows per user, on the
  * request page per IP"). ADR atomic-budget-accounting: windows live in memory; a
  * restart forgives a few seconds of rate, never a quota (pivot ADR D1).
  *
  * Two faces on one state:
  *
- * - `SlidingWindows` (synchronous `peek` / `push`) is what the budget decision uses
- *   inside the store's transaction: it must probe without consuming (a call refused
- *   on another risk records nothing) and record only once the call is allowed.
+ * - `SlidingWindows` (synchronous `peek` / `push`) is what the plugins' rate ceilings use
+ *   (`execution/ceiling.ts`): probed before the five refusals without consuming, recorded
+ *   only when the call reaches the service.
  * - `RateLimiter` (`take`, the composition root's port) is the surface
  *   limiter: one call checks and consumes.
  *
@@ -19,9 +19,7 @@
  * // single-process only — hosted replacement: a Redis implementation keeps one sorted
  * set per key scored by timestamp (`ZREMRANGEBYSCORE key -inf now-window`, `ZCARD`,
  * `ZADD key now member`, `PEXPIRE key window`) in one Lua script or `MULTI` so the
- * probe and the record stay atomic; the budget would then probe before its SQLite
- * transaction and record after commit, accepting a window-wide race the quota does
- * not have (the quota stays authoritative in the store).
+ * probe and the record stay atomic.
  */
 
 import type { RateLimitDecision, RateLimiter } from '../compose/ports.ts';
@@ -142,12 +140,4 @@ export class SlidingWindowRateLimiter implements SlidingWindows, RateLimiter {
       if (newest === undefined || newest + window.windowMs <= nowMs) this.windows.delete(key);
     }
   }
-}
-
-/**
- * The window key of one line of one mission: a risk in one holding (spec §3.2:
- * one budget per mission; risk model §4.7: each set keeps its own).
- */
-export function rateWindowKey(missionId: string, holdingId: string, riskId: string): string {
-  return `mission:${missionId}:set:${holdingId}:risk:${riskId}`;
 }

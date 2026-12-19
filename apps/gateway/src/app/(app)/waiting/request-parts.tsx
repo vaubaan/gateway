@@ -189,17 +189,7 @@ export function Context({
 }
 
 /** The refusal the agent got, as the protocol spells it: the code, the permission, the link. */
-export function AgentSees({
-  code,
-  riskId,
-  urlField,
-  url,
-}: {
-  code: string;
-  riskId: string;
-  urlField: string;
-  url: string;
-}) {
+export function AgentSees({ code, riskId, url }: { code: string; riskId: string; url: string }) {
   const field = (name: string, value: string, last = false) => (
     <>
       {'  '}
@@ -213,7 +203,7 @@ export function AgentSees({
       {'{\n'}
       {field('code', code)}
       {field('risk_id', riskId)}
-      {field(urlField, url, true)}
+      {field('request_url', url, true)}
       {'}'}
     </CodeBlock>
   );

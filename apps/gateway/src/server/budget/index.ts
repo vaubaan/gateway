@@ -31,7 +31,6 @@ export {
   type BudgetOutcome,
   type BudgetRefusalCode,
   type DecideInput,
-  type RateProbe,
   type Refuse,
 } from './decide.ts';
 export {

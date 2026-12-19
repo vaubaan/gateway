@@ -109,11 +109,7 @@ describe('audit retention sweeper', () => {
         accounts: [
           {
             accountId: account.id,
-            labelIds: [
-              labelWith(t.store, account.id, [
-                { riskId: READ, quota: 10, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
-              ]),
-            ],
+            labelIds: [labelWith(t.store, account.id, [{ riskId: READ, quota: 10, gate: 'auto' }])],
           },
         ],
       })

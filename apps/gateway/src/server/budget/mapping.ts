@@ -1,11 +1,10 @@
 /**
  * Store records ⇄ domain values, for missions and the budget.
  *
- * The store keeps camelCase persistence records (`MissionRecord`, its policy entries
- * with flat `rateLimit` / `rateWindowSeconds`, `MissionLogCounterRecord`,
- * `AccountResourceRecord`); missions, the budget and the pipeline speak
- * `@vaubaan/shared`'s vocabulary (`MissionPolicyEntry` with `rate_limit: { max,
- * window_seconds }`, `Period`, `MissionLogCounter`). This module is the only place that
+ * The store keeps camelCase persistence records (`MissionRecord`, its policy entries,
+ * `MissionLogCounterRecord`, `AccountResourceRecord`); missions, the budget and the
+ * pipeline speak `@vaubaan/shared`'s vocabulary (`MissionPolicyEntry`, `Period`,
+ * `MissionLogCounter`). This module is the only place that
  * translates between the two, in both directions, so neither side renames anything for
  * the other: the policy entry (`policyEntryOf` / `policyEntryRecordOf`), the period
  * (`periodOf`, `budgetPeriodOf`), the counter (`missionLogCounterOf`) and
@@ -71,7 +70,6 @@ export function policyEntryOf(record: MissionPolicyEntryRecord): MissionPolicyEn
     holding_id: record.holdingId,
     risk_id: record.riskId,
     quota: record.quota,
-    rate_limit: { max: record.rateLimit, window_seconds: record.rateWindowSeconds },
     gate: record.gate,
     period_seconds: record.periodSeconds,
   };

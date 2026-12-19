@@ -1,7 +1,7 @@
 /**
  * A revoked account removes only its part of a mission (ADR
  * a-lost-account-is-lost-for-its-part-of-a-mission; spec §2.3, §4.1, §7.8): the mission keeps serving through its other accounts, a call
- * through the revoked one is refused `resource-not-in-mission` (its labels left the mission;
+ * through the revoked one is refused `label-not-in-mission` (its labels left the mission;
  * `account-revoked` is no refusal code, spec §4.1), `tools/list` drops its
  * tools, the mission page and the management door say which account is gone, and
  * the audit names the user who revoked. Nothing widens.
@@ -109,7 +109,7 @@ describe('a revoked account removes only its part of a mission', () => {
 
     const refused = await instance.call(mission, 'depot__read_item', { space: 'scratch' });
     expect(refused.error?.data).toMatchObject({
-      code: 'resource-not-in-mission',
+      code: 'label-not-in-mission',
       cited_ref: 'scratch',
       allowed_resources: [],
       account: { id: instance.account.id, name: 'Depot main' },
@@ -211,7 +211,7 @@ describe('a revoked account removes only its part of a mission', () => {
     // The mission holds nothing any more: every call is refused, the mission stays active.
     const refused = await instance.call(mission, 'acme__list_things', { space: 'main' });
     expect(refused.error?.data).toMatchObject({
-      code: 'resource-not-in-mission',
+      code: 'label-not-in-mission',
       allowed_resources: [],
     });
     expect(await adminEntries('mission-orphaned')).toEqual([]);

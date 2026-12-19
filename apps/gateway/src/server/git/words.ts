@@ -16,15 +16,22 @@ import type { Refusal } from '@vaubaan/gateway-core';
 /** Prefix of every line the gateway adds to git's output. */
 export const GIT_MESSAGE_PREFIX = 'Vaubaan: ';
 
+/** The request's URL after a dash, when the refusal raised one. */
+const urlOf = (url: string | null | undefined): string => (url ? ` — ${url}` : '');
+
 /** The one-line reason of a refusal. Keyed by code, so a new code fails to compile. */
 const LINE_OF: { readonly [C in Refusal['code']]: (r: Extract<Refusal, { code: C }>) => string } = {
-  'risk-not-accepted': (r) =>
-    `${r.missing_risks.length === 1 ? 'permission' : 'permissions'} ${r.missing_risks.join(', ')} ${r.missing_risks.length === 1 ? 'is' : 'are'} not in this mission`,
-  'budget-exhausted': (r) => `limit of ${r.risk_id} reached — ${r.claim_url}`,
-  'approval-required': (r) => `approval required — ${r.approval_url}`,
-  'resource-not-in-mission': (r) => `repository ${r.cited_ref} is not in this mission`,
+  'resource-unsorted': (r) =>
+    `repository ${r.cited_ref} is in Unsorted, which no mission reaches${urlOf(r.request_url)}`,
+  'label-not-in-mission': (r) =>
+    `repository ${r.cited_ref} is not in this mission: its label is not one the mission holds${urlOf(r.request_url)}`,
+  'action-not-granted': (r) =>
+    `${r.missing_risks.length === 1 ? 'permission' : 'permissions'} ${r.missing_risks.join(', ')} ${r.missing_risks.length === 1 ? 'is' : 'are'} not in this mission's label${urlOf(r.request_url)}`,
+  'limit-reached': (r) => `limit of ${r.risk_id} reached — ${r.request_url}`,
+  'approval-required': (r) => `approval required — ${r.request_url}`,
   'account-ambiguous': () => 'the repository is held by several accounts of this mission',
-  'rate-limited': (r) => `too many actions on ${r.risk_id}; retry in ${r.retry_after_seconds} s`,
+  'rate-limited': (r) =>
+    `the plugin's ceiling for ${r.risk_id} is reached; retry in ${r.retry_after_seconds} s`,
   'account-unavailable': (r) =>
     r.status === 'without-user'
       ? `the account ${r.account.name} has no user left; an administrator gives it one`

@@ -62,7 +62,6 @@ interface Layout {
   readonly row: boolean;
   readonly usage: boolean;
   readonly perDay: boolean;
-  readonly perMinute: boolean;
   readonly gate: boolean;
   readonly gateHeader: string;
 }
@@ -73,7 +72,6 @@ const LAYOUTS: Readonly<Record<PermissionVariant, Layout>> = {
     row: true,
     usage: false,
     perDay: true,
-    perMinute: true,
     gate: true,
     gateHeader: 'Ask me first',
   },
@@ -82,7 +80,6 @@ const LAYOUTS: Readonly<Record<PermissionVariant, Layout>> = {
     row: true,
     usage: false,
     perDay: true,
-    perMinute: true,
     gate: true,
     gateHeader: 'When used',
   },
@@ -91,7 +88,6 @@ const LAYOUTS: Readonly<Record<PermissionVariant, Layout>> = {
     row: false,
     usage: true,
     perDay: false,
-    perMinute: true,
     gate: true,
     gateHeader: 'When used',
   },
@@ -100,7 +96,6 @@ const LAYOUTS: Readonly<Record<PermissionVariant, Layout>> = {
     row: true,
     usage: false,
     perDay: false,
-    perMinute: false,
     gate: false,
     gateHeader: '',
   },
@@ -113,7 +108,6 @@ function columnCount(layout: Layout): number {
     Number(layout.row) +
     Number(layout.usage) +
     Number(layout.perDay) +
-    Number(layout.perMinute) +
     Number(layout.gate)
   );
 }
@@ -158,11 +152,6 @@ export function PermissionTable({
               {layout.perDay && (
                 <th scope="col" data-col="number">
                   {labels?.limit ?? LIMIT_WORDS.perDay}
-                </th>
-              )}
-              {layout.perMinute && (
-                <th scope="col" data-col="number">
-                  {LIMIT_WORDS.perMinute}
                 </th>
               )}
               {layout.gate && <th scope="col">{layout.gateHeader}</th>}
@@ -229,7 +218,6 @@ export function PermissionRow({
   select,
   usage,
   perDay,
-  perMinute,
   gate = 'free',
   gateControl,
   why,
@@ -252,7 +240,6 @@ export function PermissionRow({
   usage?: React.ReactNode;
   /** A number, or a control to edit it. */
   perDay?: React.ReactNode;
-  perMinute?: React.ReactNode;
   gate?: GateWord;
   /** A `Switch` to change the gate, in the `editor` variant; the words follow it. */
   gateControl?: React.ReactNode;
@@ -301,7 +288,6 @@ export function PermissionRow({
         )}
         {layout.usage && <td data-col="usage">{included ? usage : null}</td>}
         {layout.perDay && <td data-col="number">{included ? limitCell(perDay) : null}</td>}
-        {layout.perMinute && <td data-col="number">{included ? limitCell(perMinute) : null}</td>}
         {layout.gate && (
           <td data-col="gate">
             <span className="inline-flex items-center gap-2">

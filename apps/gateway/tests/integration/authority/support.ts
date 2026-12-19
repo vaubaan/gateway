@@ -91,8 +91,6 @@ export async function authorityRig(options: ExecutionInstanceOptions = {}): Prom
           gate: p.gate,
           quota: p.quota,
           periodSeconds: 86_400,
-          rateLimit: p.rate_limit.max,
-          rateWindowSeconds: p.rate_limit.window_seconds,
         },
       ]),
     );

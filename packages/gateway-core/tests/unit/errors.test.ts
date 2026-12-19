@@ -15,12 +15,14 @@ import {
   isRefusal,
   isUnavailableAccountStatus,
   refuse,
+  refusalDocUrl,
   refusalToRpcError,
   rpcError,
   rpcSuccess,
   type Refusal,
 } from '../../src/errors.ts';
 import { REFUSAL_CODES, type RefusalCode } from '../../src/types.ts';
+import { FIVE_REFUSALS, isFiveRefusal } from '@vaubaan/shared';
 
 const slice: Slice = {
   service: 'github',
@@ -35,36 +37,46 @@ const slice: Slice = {
 
 /** One refusal per code, built with every field set. */
 const SAMPLES: Record<RefusalCode, () => Refusal> = {
-  'risk-not-accepted': () =>
-    refuse.riskNotAccepted({
-      missing_risks: ['github.merge-protected'],
-      executed_slices: [slice],
-      hint: 'this mission does not accept [github.merge-protected]. Ask the mission creator to re-issue with these risks accepted, or restrict the operation.',
+  'resource-unsorted': () =>
+    refuse.resourceUnsorted({
+      cited_ref: 'acme/billing',
+      account: { id: 'con_1', name: 'GitHub (acme)' },
+      allowed_resources: [{ ref: 'acme/api', labels: [], display_name: 'API' }],
+      request: { id: 'req_sort_1', url: 'https://gateway.example.test/r/req_sort_1' },
+      hint: "Resource 'acme/billing' of account 'GitHub (acme)' is in Unsorted. A request to sort it was raised.",
     }),
-  'budget-exhausted': () =>
-    refuse.budgetExhausted({
-      risk_id: 'github.push-feature-branch',
-      quota: 50,
-      consumed: 50,
-      period_end: '2026-10-14T00:00:00.000Z',
-      claim_url: 'https://gateway.example.test/r/req_claim_1',
-    }),
-  'approval-required': () =>
-    refuse.approvalRequired({
-      risk_id: 'github.merge-protected',
-      fingerprint: 'sha256:0123456789abcdef',
-      approval_url: 'https://gateway.example.test/r/req_appr_1',
-      expires_at: '2026-10-13T12:30:00.000Z',
-      approval_valid_seconds: 600,
-    }),
-  'resource-not-in-mission': () =>
-    refuse.resourceNotInMission({
+  'label-not-in-mission': () =>
+    refuse.labelNotInMission({
       cited_ref: 'acme/billing',
       account: { id: 'con_1', name: 'GitHub (acme)' },
       allowed_resources: [
         { ref: 'acme/api', labels: [], display_name: 'API' },
         { ref: 'acme/web', labels: ['prod'], display_name: null },
       ],
+    }),
+  'action-not-granted': () =>
+    refuse.actionNotGranted({
+      missing_risks: ['github.merge-protected'],
+      executed_slices: [slice],
+      hint: 'this mission does not accept [github.merge-protected]. Ask the mission creator to re-issue with these risks accepted, or restrict the operation.',
+    }),
+  'limit-reached': () =>
+    refuse.limitReached({
+      risk_id: 'github.push-feature-branch',
+      quota: 50,
+      consumed: 50,
+      period_end: '2026-10-14T00:00:00.000Z',
+      request_id: 'req_reset_1',
+      request_url: 'https://gateway.example.test/r/req_reset_1',
+    }),
+  'approval-required': () =>
+    refuse.approvalRequired({
+      risk_id: 'github.merge-protected',
+      fingerprint: 'sha256:0123456789abcdef',
+      request_id: 'req_appr_1',
+      request_url: 'https://gateway.example.test/r/req_appr_1',
+      expires_at: '2026-10-13T12:30:00.000Z',
+      approval_valid_seconds: 600,
     }),
   'account-ambiguous': () =>
     refuse.accountAmbiguous({
@@ -119,9 +131,9 @@ const SAMPLES: Record<RefusalCode, () => Refusal> = {
 };
 
 describe('refusal codes', () => {
-  test('there are exactly eleven codes and a builder sample for each', () => {
-    expect(REFUSAL_CODES).toHaveLength(11);
-    expect(new Set(REFUSAL_CODES).size).toBe(11);
+  test('there are exactly twelve codes and a builder sample for each', () => {
+    expect(REFUSAL_CODES).toHaveLength(12);
+    expect(new Set(REFUSAL_CODES).size).toBe(12);
     expect(Object.keys(SAMPLES).sort()).toEqual([...REFUSAL_CODES].sort());
   });
 
@@ -137,61 +149,110 @@ describe('refusal codes', () => {
       expect(JSON.parse(JSON.stringify(r))).toEqual(r);
     },
   );
+
+  test.each(FIVE_REFUSALS)(
+    '%s carries its request (id and URL, or null) and its anchor on the refusals page',
+    (code) => {
+      const r = SAMPLES[code]() as Refusal & {
+        request_id?: unknown;
+        request_url?: unknown;
+        doc_url?: unknown;
+      };
+      expect(Object.hasOwn(r, 'request_id')).toBe(true);
+      expect(Object.hasOwn(r, 'request_url')).toBe(true);
+      expect(r.doc_url).toBe(`https://vaubaan.com/docs/reference/refusals#${code}`);
+      expect(r.doc_url).toBe(refusalDocUrl(code));
+    },
+  );
+
+  test('no refusal carries a field of the retired words', () => {
+    // Spelled in parts: the retired words appear in no source but the history's.
+    const retired = ['claim', 'approval'].map((word) => `${word}_url`);
+    for (const code of REFUSAL_CODES) {
+      const r = SAMPLES[code]() as unknown as Record<string, unknown>;
+      for (const field of retired) expect(Object.hasOwn(r, field)).toBe(false);
+    }
+  });
+
+  test('the other answers raise no request and carry no anchor', () => {
+    for (const code of REFUSAL_CODES.filter((c) => !isFiveRefusal(c))) {
+      const r = SAMPLES[code]() as unknown as Record<string, unknown>;
+      expect(Object.hasOwn(r, 'request_url')).toBe(false);
+      expect(Object.hasOwn(r, 'doc_url')).toBe(false);
+    }
+  });
 });
 
 describe('refusal fields', () => {
-  test('risk-not-accepted: missing risks, executed slices, the engine hint names the risks', () => {
-    const r = SAMPLES['risk-not-accepted']();
-    expect(r.code).toBe('risk-not-accepted');
-    if (r.code !== 'risk-not-accepted') return;
+  test('resource-unsorted: cited ref, account, the request raised, the host hint kept', () => {
+    const r = SAMPLES['resource-unsorted']();
+    if (r.code !== 'resource-unsorted') throw new Error('wrong code');
+    expect(r.cited_ref).toBe('acme/billing');
+    expect(r.account).toEqual({ id: 'con_1', name: 'GitHub (acme)' });
+    expect(r.request_id).toBe('req_sort_1');
+    expect(r.request_url).toBe('https://gateway.example.test/r/req_sort_1');
+    expect(r.hint).toContain('Unsorted');
+  });
+
+  test('resource-unsorted: none raised reads null', () => {
+    const r = refuse.resourceUnsorted({
+      cited_ref: 'x',
+      account: { id: 'c', name: 'C' },
+      allowed_resources: [],
+      request: null,
+      hint: 'No request was raised for this resource.',
+    });
+    expect(r.request_id).toBeNull();
+    expect(r.request_url).toBeNull();
+  });
+
+  test('action-not-granted: missing risks, executed slices, the engine hint names the risks', () => {
+    const r = SAMPLES['action-not-granted']();
+    if (r.code !== 'action-not-granted') throw new Error('wrong code');
     expect(r.missing_risks).toEqual(['github.merge-protected']);
     expect(r.executed_slices).toEqual([slice]);
     expect(r.hint).toContain('github.merge-protected');
+    expect(r.request_id).toBeNull();
   });
 
-  test('risk-not-accepted: an engine-provided hint is kept verbatim', () => {
-    const r = refuse.riskNotAccepted({
+  test('action-not-granted: the request raised and its label', () => {
+    const r = refuse.actionNotGranted({
       missing_risks: ['x.y'],
       executed_slices: [],
       hint: 'engine hint',
+      request: { request_id: 'req_1', request_url: 'https://g.test/r/req_1', label: 'Prod' },
     });
     expect(r.hint).toBe('engine hint');
+    expect(r.request_id).toBe('req_1');
+    expect(r.request_url).toBe('https://g.test/r/req_1');
+    expect(r.label).toBe('Prod');
   });
 
-  test('budget-exhausted: risk, quota, consumed, period end, claim URL; hint hands the URL to a human', () => {
-    const r = SAMPLES['budget-exhausted']();
-    if (r.code !== 'budget-exhausted') throw new Error('wrong code');
+  test('limit-reached: risk, limit, count, period end, the reset request; hint hands the URL to a human', () => {
+    const r = SAMPLES['limit-reached']();
+    if (r.code !== 'limit-reached') throw new Error('wrong code');
     expect(r.risk_id).toBe('github.push-feature-branch');
     expect(r.quota).toBe(50);
     expect(r.consumed).toBe(50);
     expect(r.period_end).toBe('2026-10-14T00:00:00.000Z');
-    expect(r.claim_url).toBe('https://gateway.example.test/r/req_claim_1');
-    expect(r.hint).toContain(r.claim_url);
+    expect(r.request_id).toBe('req_reset_1');
+    expect(r.request_url).toBe('https://gateway.example.test/r/req_reset_1');
+    expect(r.hint).toContain(r.request_url);
     expect(r.hint).toContain(r.period_end!);
+    expect(r.hint).toMatch(/reset the counter/);
     expect(r.hint).toMatch(/human/i);
   });
 
-  test('budget-exhausted: one-off mission has a null period end and the hint says so', () => {
-    const r = refuse.budgetExhausted({
-      risk_id: 'a.b',
-      quota: 1,
-      consumed: 1,
-      period_end: null,
-      claim_url: 'https://gateway.example.test/r/x',
-    });
-    expect(r.period_end).toBeNull();
-    expect(r.hint).toMatch(/no next period/);
-  });
-
-  test('approval-required: risk, fingerprint, approval URL, expiry, validity; hint says replay identically', () => {
+  test('approval-required: risk, fingerprint, request, expiry, validity; hint says replay identically', () => {
     const r = SAMPLES['approval-required']();
     if (r.code !== 'approval-required') throw new Error('wrong code');
     expect(r.risk_id).toBe('github.merge-protected');
     expect(r.fingerprint).toBe('sha256:0123456789abcdef');
-    expect(r.approval_url).toBe('https://gateway.example.test/r/req_appr_1');
+    expect(r.request_id).toBe('req_appr_1');
+    expect(r.request_url).toBe('https://gateway.example.test/r/req_appr_1');
     expect(r.expires_at).toBe('2026-10-13T12:30:00.000Z');
     expect(r.approval_valid_seconds).toBe(600);
-    expect(r.hint).toContain(r.approval_url);
+    expect(r.hint).toContain(r.request_url);
     expect(r.hint).toContain(r.expires_at);
     expect(r.hint).toMatch(/replay this call with the same tool and exactly the same arguments/);
     expect(r.hint).toMatch(/within 600s of the grant/);
@@ -199,18 +260,19 @@ describe('refusal fields', () => {
     expect(r.hint).toMatch(/Nothing was executed and nothing is held/);
   });
 
-  test('resource-not-in-mission: cited ref, account, allowed resources listed in the hint', () => {
-    const r = SAMPLES['resource-not-in-mission']();
-    if (r.code !== 'resource-not-in-mission') throw new Error('wrong code');
+  test('label-not-in-mission: cited ref, account, allowed resources listed in the hint, no request yet', () => {
+    const r = SAMPLES['label-not-in-mission']();
+    if (r.code !== 'label-not-in-mission') throw new Error('wrong code');
     expect(r.cited_ref).toBe('acme/billing');
     expect(r.account).toEqual({ id: 'con_1', name: 'GitHub (acme)' });
     expect(r.allowed_resources.map((x) => x.ref)).toEqual(['acme/api', 'acme/web']);
+    expect(r.request_id).toBeNull();
     expect(r.hint).toContain('acme/billing');
     expect(r.hint).toContain('acme/api, acme/web');
   });
 
-  test('resource-not-in-mission: empty selection says "no resource"', () => {
-    const r = refuse.resourceNotInMission({
+  test('label-not-in-mission: empty selection says "no resource"', () => {
+    const r = refuse.labelNotInMission({
       cited_ref: 'x',
       account: { id: 'c', name: 'C' },
       allowed_resources: [],
@@ -218,8 +280,8 @@ describe('refusal fields', () => {
     expect(r.hint).toContain('no resource');
   });
 
-  test('resource-not-in-mission: a selection says a person who reaches the mission can add the resource to it', () => {
-    const r = refuse.resourceNotInMission({
+  test('label-not-in-mission: a selection says a person who reaches the mission can add the resource to it', () => {
+    const r = refuse.labelNotInMission({
       cited_ref: 'new-board',
       account: { id: 'con_1', name: 'Miro (acme)' },
       allowed_resources: [{ ref: 'old-board', labels: [], display_name: null }],
@@ -232,20 +294,17 @@ describe('refusal fields', () => {
     );
   });
 
-  test('resource-not-in-mission: a mission holding a label says that what it reaches is read at each call', () => {
-    const r = refuse.resourceNotInMission({
+  test('label-not-in-mission: a mission holding a label says that what it reaches is read at each call', () => {
+    const r = refuse.labelNotInMission({
       cited_ref: 'new-app',
       account: { id: 'con_1', name: 'Fly (acme)' },
       allowed_resources: [{ ref: 'web', labels: ['prod'], display_name: null }],
       holds_labels: true,
     });
-    expect(r.code).toBe('resource-not-in-mission');
+    expect(r.code).toBe('label-not-in-mission');
     expect(r.cited_ref).toBe('new-app');
     expect(r.hint).toContain(
       'It also reaches, at each call, every item that then carries a label it holds: an item labelled later is reached from the next call, one relabelled out of it no longer is.',
-    );
-    expect(r.hint).toContain(
-      "A resource this mission creates through the gateway lands where the account's rules place it.",
     );
   });
 
@@ -256,6 +315,8 @@ describe('refusal fields', () => {
     expect(r.limit).toEqual({ max: 60, window_seconds: 60 });
     expect(r.retry_after_seconds).toBe(12);
     expect(r.hint).toContain('12s');
+    expect(r.hint).toMatch(/no request was raised/);
+    expect(r.hint).toMatch(/whatever the mission/);
   });
 
   test('account-unavailable: account, status, the users to contact', () => {
@@ -300,7 +361,7 @@ describe('refusal fields', () => {
 describe('isRefusal', () => {
   test('rejects non-refusals', () => {
     expect(isRefusal(null)).toBe(false);
-    expect(isRefusal('risk-not-accepted')).toBe(false);
+    expect(isRefusal('action-not-granted')).toBe(false);
     expect(isRefusal({ code: 'not-a-code', hint: 'x' })).toBe(false);
     expect(isRefusal({ code: 'rate-limited' })).toBe(false);
     expect(isRefusal({ code: 'rate-limited', hint: '' })).toBe(false);
@@ -370,8 +431,8 @@ describe('a mission token that stopped working', () => {
     expect(expired.message).toMatch(
       /^this mission token expired at 2026-12-14T10:00:00\.000Z\. .*human/,
     );
-    // The eleven refusal codes are untouched.
-    expect(REFUSAL_CODES).toHaveLength(11);
+    // The twelve refusal codes are untouched.
+    expect(REFUSAL_CODES).toHaveLength(12);
   });
 
   test('an unknown bearer carries no reason: nothing is said about a token that was never proven', () => {
@@ -381,13 +442,13 @@ describe('a mission token that stopped working', () => {
 
 describe('refusalToRpcError', () => {
   test('maps to -32603 with the whole refusal as data and the code in the message', () => {
-    const r = SAMPLES['budget-exhausted']();
+    const r = SAMPLES['limit-reached']();
     const err = refusalToRpcError(7, r);
     expect(err.jsonrpc).toBe('2.0');
     expect(err.id).toBe(7);
     expect(err.error.code).toBe(REFUSAL_RPC_CODE);
     expect(err.error.code).toBe(-32603);
-    expect(err.error.message).toContain('budget-exhausted');
+    expect(err.error.message).toContain('limit-reached');
     expect(err.error.data).toBe(r);
   });
 
@@ -402,7 +463,7 @@ describe('refusalToRpcError', () => {
   );
 
   test('a refusal no mission could lift carries its hint in the message, and no refusal_id', () => {
-    const r = refuse.riskNotAccepted({
+    const r = refuse.actionNotGranted({
       missing_risks: [],
       executed_slices: [slice],
       hint: "no risk in the 'github' catalog matches the executed slice(s).",

@@ -873,14 +873,12 @@ describe('views', () => {
         gate: 'auto',
         quota: 100,
         period_seconds: 86_400,
-        rate_limit: { max: 60, window_seconds: 60 },
       },
       {
         risk_id: 'acme[prod].write',
         gate: 'approval',
         quota: 5,
         period_seconds: 86_400,
-        rate_limit: { max: 60, window_seconds: 60 },
       },
     ]);
     // Each label read per macro-action, as the mission form reads it: the trust level its
@@ -896,13 +894,13 @@ describe('views', () => {
     }
   });
 
-  it('a resource no rule places is listed apart, reached by no mission', () => {
-    expect(accountView(acmeAccount()).in_no_label).toEqual([
+  it('a resource no rule places is listed apart, in Unsorted, reached by no mission', () => {
+    expect(accountView(acmeAccount()).in_unsorted).toEqual([
       { ref: 'scratch', display_name: 'Scratch', service_label: null },
     ]);
   });
 
-  it('stale resources and the instance’s own are not listed among those in no label', () => {
+  it('stale resources and the instance’s own are not listed among those in Unsorted', () => {
     const view = accountView(
       acmeAccount({
         resources: [
@@ -912,7 +910,7 @@ describe('views', () => {
         ],
       }),
     );
-    expect(view.in_no_label.map((r) => r.ref)).toEqual(['scratch']);
+    expect(view.in_unsorted.map((r) => r.ref)).toEqual(['scratch']);
   });
 
   it('a label with no right says so by an empty list: it grants nothing', () => {
@@ -996,8 +994,6 @@ describe('views', () => {
             holdingId: 'label-prod',
             riskId: 'acme.read',
             quota: 5,
-            rateLimit: 2,
-            rateWindowSeconds: 60,
             gate: 'approval',
             periodSeconds: 3600,
           },
@@ -1028,7 +1024,6 @@ describe('views', () => {
           label_id: 'label-prod',
           quota: 5,
           period_seconds: 3600,
-          rate_limit: { max: 2, window_seconds: 60 },
           gate: 'approval',
           remaining: null,
           resets_at: null,
@@ -1045,7 +1040,7 @@ describe('tool definitions and results', () => {
       vaubaanTools.map((tool) => [tool.name.replace('vaubaan__', ''), tool.description]),
     );
     expect(text.list_my_accounts).toContain('`labels`');
-    expect(text.list_my_accounts).toContain('`in_no_label`');
+    expect(text.list_my_accounts).toContain('`in_unsorted`');
     expect(text.list_my_accounts).toContain('`*root` is the built-in label');
     expect(text.get_catalog).toContain('explicit RiskIds');
     expect(text.get_catalog).toContain('`granted_on`');

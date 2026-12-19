@@ -109,10 +109,10 @@ describe('what the activity of a mission says of an event', () => {
   });
 
   it('colours a refusal, says what it means, and prints its code as the protocol spells it', () => {
-    const refused = words(event('call-refused', { refusal_code: 'risk-not-accepted' }));
+    const refused = words(event('call-refused', { refusal_code: 'action-not-granted' }));
     expect(refused).toMatchObject({ outcome: 'refused', tone: 'bad' });
-    expect(refused.lines).toEqual([{ text: 'risk-not-accepted', at: null, mono: true }]);
-    expect(words(event('call-refused', { refusal_code: 'budget-exhausted' }))).toMatchObject({
+    expect(refused.lines).toEqual([{ text: 'action-not-granted', at: null, mono: true }]);
+    expect(words(event('call-refused', { refusal_code: 'limit-reached' }))).toMatchObject({
       outcome: 'limit reached',
       tone: 'bad',
     });

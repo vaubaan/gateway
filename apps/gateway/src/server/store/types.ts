@@ -212,9 +212,6 @@ export interface MissionPolicyEntry {
   readonly riskId: RiskId;
   /** Actions per period. Always a number: no infinite budget (spec §3.2). */
   readonly quota: number;
-  /** Actions per sliding window of `rateWindowSeconds`. */
-  readonly rateLimit: number;
-  readonly rateWindowSeconds: number;
   readonly gate: Gate;
   /** The length of the quota's period; it starts counting at the mission's `periodAnchor`. */
   readonly periodSeconds: number;

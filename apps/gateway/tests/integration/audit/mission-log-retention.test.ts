@@ -61,8 +61,8 @@ describe('retention of the mission log history', () => {
       t.store,
       accountId,
       [
-        { riskId: READ, quota: 100, rateLimit: 50, rateWindowSeconds: 60, gate: 'auto' },
-        { riskId: MERGE, quota: 100, rateLimit: 50, rateWindowSeconds: 60, gate: 'approval' },
+        { riskId: READ, quota: 100, gate: 'auto' },
+        { riskId: MERGE, quota: 100, gate: 'approval' },
       ],
       { periodSeconds },
     );
@@ -329,7 +329,7 @@ describe('the retention sweeper purges the mission log history with the audit', 
         credential: null,
       });
       const label = labelWith(root.store, account.id, [
-        { riskId: SHIPPED_RISK, quota: 5, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
+        { riskId: SHIPPED_RISK, quota: 5, gate: 'auto' },
       ]);
       const created = await root.store.missions.create({
         name: 'm',

@@ -207,9 +207,9 @@ describe('a GitHub account connected with a token', () => {
       name: 'Read code',
       accounts: [
         heldBy(root.store, account!.id, 'all', {
-          'github.read-code': { quota: 10, rateLimit: 100, rateWindowSeconds: 60 },
+          'github.read-code': { quota: 10 },
           // The branch list names no branch: root's "Read the repository" decides it.
-          'github.read-repository': { quota: 10, rateLimit: 100, rateWindowSeconds: 60 },
+          'github.read-repository': { quota: 10 },
         }),
       ],
     });
@@ -258,12 +258,12 @@ describe('a GitHub account connected with a token', () => {
       name: 'github__add_issue_comment',
       arguments: { owner: 'acme', repo: 'app', issue_number: 1, body: 'Hello' },
     });
-    expect(JSON.stringify(refusedFirst)).toContain('risk-not-accepted');
+    expect(JSON.stringify(refusedFirst)).toContain('action-not-granted');
     expect(await firstCall()).toMatchObject({
       first: {
         outcome: 'refused',
         tool: 'github__add_issue_comment',
-        refusal_code: 'risk-not-accepted',
+        refusal_code: 'action-not-granted',
       },
     });
 

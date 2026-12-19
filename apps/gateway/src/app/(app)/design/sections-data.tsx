@@ -412,7 +412,6 @@ function EditorSpecimen({ theme }: { theme: string }) {
           row={1}
           select={<Checkbox defaultChecked aria-label="Include: Read code" />}
           perDay={<Input size="sm" mono defaultValue="10,000" aria-label="Per day: Read code" />}
-          perMinute={<Input size="sm" mono defaultValue="240" aria-label="Per minute: Read code" />}
           gate="free"
           gateControl={<Switch aria-label="Ask me first: Read code" />}
           why={{
@@ -436,9 +435,6 @@ function EditorSpecimen({ theme }: { theme: string }) {
             />
           }
           perDay={<Input size="sm" mono defaultValue="50" aria-label="Per day: workflow file" />}
-          perMinute={
-            <Input size="sm" mono defaultValue="5" aria-label="Per minute: workflow file" />
-          }
           gate={ask ? 'ask' : 'free'}
           gateControl={
             <Switch
@@ -492,7 +488,6 @@ export function PermissionSections() {
                   id="github.create-pr"
                   row={1}
                   perDay={200}
-                  perMinute={10}
                   gate="free"
                   why={{ reason: 'Visible to the team; nothing merges.' }}
                 />
@@ -502,7 +497,6 @@ export function PermissionSections() {
                   row={3}
                   rowReason="costly-to-undo"
                   perDay={50}
-                  perMinute={5}
                   gate="ask"
                   why={{
                     reason: 'Public history, deploys may follow; undo is a revert, not a delete.',
@@ -517,7 +511,6 @@ export function PermissionSections() {
                   row={2}
                   rowReason="personal-data"
                   perDay={500}
-                  perMinute={30}
                   gate="free"
                 />
               </PermissionGroup>
@@ -532,14 +525,12 @@ export function PermissionSections() {
                   label="Create or modify branches under feature/*, fix/*, chore/*"
                   row={1}
                   usage={<Meter used={1860} limit={3000} threshold={0} />}
-                  perMinute={60}
                   gate="free"
                 />
                 <PermissionRow
                   label="Read code, branches, commits, files"
                   row={1}
                   usage={<Meter used={5000} limit={5000} threshold={0} />}
-                  perMinute={240}
                   gate="free"
                 />
                 <PermissionRow
@@ -547,7 +538,6 @@ export function PermissionSections() {
                   row={3}
                   rowReason="costly-to-undo"
                   usage={<Meter used={1} limit={50} threshold={0} />}
-                  perMinute={5}
                   gate="ask"
                 />
               </PermissionGroup>

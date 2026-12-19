@@ -14,7 +14,6 @@ import {
   type RecordCallResult,
 } from '../../../src/server/budget';
 import type { GatewayRoot } from '../../../src/server/compose/root';
-import { SlidingWindowRateLimiter } from '../../../src/server/rate-limit';
 import {
   ADDRESSED_TO_USERS,
   REQUEST_PAGE_RATE_LIMIT,
@@ -47,7 +46,6 @@ describe('requests: exhaust and claim over HTTP', () => {
     budget = new MissionLogService({
       missionLogs: root.store.missionLogs,
       requests: root.store.requests,
-      rateWindows: new SlidingWindowRateLimiter(),
       requestUrl: root.requests.requestUrl,
       requestExpirySeconds: root.config.requests.expirySeconds,
       approvalValiditySeconds: root.config.approvals.expirySeconds,
@@ -59,8 +57,8 @@ describe('requests: exhaust and claim over HTTP', () => {
           account_id: seeded.github.account.id,
           labels: [
             onlyLabel(root.store, seeded.github.account.id, {
-              [RISK]: { quota: 2, rateLimit: 60, rateWindowSeconds: 60 },
-              [OTHER_RISK]: { quota: 5, rateLimit: 60, rateWindowSeconds: 60 },
+              [RISK]: { quota: 2 },
+              [OTHER_RISK]: { quota: 5 },
             }),
           ],
         },
@@ -89,11 +87,11 @@ describe('requests: exhaust and claim over HTTP', () => {
     expect((await call()).outcome).toBe('allowed');
     expect((await call()).outcome).toBe('allowed');
     const refused = await call();
-    if (refused.outcome !== 'refused' || refused.refusal.code !== 'budget-exhausted') {
-      throw new Error('expected budget-exhausted');
+    if (refused.outcome !== 'refused' || refused.refusal.code !== 'limit-reached') {
+      throw new Error('expected limit-reached');
     }
     if (!refused.request_id) throw new Error('expected a claim');
-    return { id: refused.request_id, url: refused.refusal.claim_url };
+    return { id: refused.request_id, url: refused.refusal.request_url };
   }
 
   const get = (url: string, headers: Headers = new Headers()): Request =>

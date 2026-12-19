@@ -171,11 +171,7 @@ describe('token holders (migration 0010)', () => {
       accounts: [
         {
           accountId: account.id,
-          labelIds: [
-            labelWith(t.store, account.id, [
-              { riskId: READ, quota: 100, rateLimit: 50, rateWindowSeconds: 60, gate: 'auto' },
-            ]),
-          ],
+          labelIds: [labelWith(t.store, account.id, [{ riskId: READ, quota: 100, gate: 'auto' }])],
         },
       ],
     });

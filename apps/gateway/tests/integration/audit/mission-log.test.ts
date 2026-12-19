@@ -263,7 +263,7 @@ describe('mission log view', () => {
     expect(JSON.stringify(v.open_requests)).not.toContain(stored?.fingerprint ?? 'x');
     // The refusal the agent received carries the forwarded URL of the same request.
     expect(approval.result.refusal).toMatchObject({
-      approval_url: `${rig.root.config.publicUrl.origin}/r/${approval.result.request_id}`,
+      request_url: `${rig.root.config.publicUrl.origin}/r/${approval.result.request_id}`,
     });
     // The sealed arguments exist in the store and reach neither the view nor the audit page.
     expect(await heldArguments(rig.root.store, approval.result.request_id ?? '')).toEqual({
@@ -502,7 +502,7 @@ describe('mission log view', () => {
     expect(events[0]?.token_prefix).toMatch(/^[A-Za-z0-9]{8}$/);
     expect(events[1]).toMatchObject({
       tool: 'github__create_pull_request',
-      refusal_code: 'budget-exhausted',
+      refusal_code: 'limit-reached',
       risk_ids: [PR],
       request_id: refused.result.outcome === 'refused' ? refused.result.request_id : null,
       remaining: null,
@@ -520,7 +520,7 @@ describe('mission log view', () => {
   it('keeps the latest events; the whole history is the Record of the mission', async () => {
     // A label of its own with room for every call: 500 reads a day.
     sortGithub(rig.root, rig.seeded, {
-      busy: { rights: { [READ]: { quota: 500, rateLimit: 500, rateWindowSeconds: 60 } } },
+      busy: { rights: { [READ]: { quota: 500 } } },
     });
     const busy = await issueMission(
       rig,

@@ -53,7 +53,7 @@ account  · root, the account itself
   bracket or control character in the display name; no `,` `;` in the local part). Several
   recipients are an array.
 - Empty zone lists make every recipient `external-unbounded` (fail closed).
-- The refusal of an external send is the **engine's** (`risk-not-accepted` when the mission did not
+- The refusal of an external send is the **engine's** (`action-not-granted` when the mission did not
   accept `send-email-external-unbounded`), not the classifier's: a touched risk is never dropped.
   Pinned by `tests/unit/mission-evaluation.test.ts`.
 - A single send carries no recipient-count marker: a `single` / `multi` marker would hit the
@@ -117,6 +117,6 @@ account  · root, the account itself
 - Every send is `external-unbounded` → zone lists empty or the recipient domain not listed exactly;
   `describe_zones` shows what the classifier sees.
 - `carries no domain_id` → refresh the account's resources.
-- `risk-not-accepted` on `send-email-external-unbounded` → add the recipient to the zone lists, or
+- `action-not-granted` on `send-email-external-unbounded` → add the recipient to the zone lists, or
   accept the risk in the mission.
 - A field missing upstream → not declared in `tools.ts`; declare and classify it.

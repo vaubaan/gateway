@@ -157,7 +157,7 @@ describe('evaluateCallForMission', () => {
     });
     expect(verdict.kind).toBe('deny');
     if (verdict.kind === 'deny') {
-      expect(verdict.code).toBe('risk-not-accepted');
+      expect(verdict.code).toBe('action-not-granted');
       expect(verdict.missing_risks).toContain('supabase.bulk-row-write');
       expect(verdict.missing_risks).not.toContain('supabase.uncategorized-write');
       expect(verdict.hint).toBeTruthy();

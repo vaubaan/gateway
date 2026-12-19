@@ -60,16 +60,6 @@ export class RegistryCatalogIndex implements CatalogIndex {
     if (parsed.env === null) return true;
     return isEnvScopedEntry(entry) && isAcceptableInEnv(entry, parsed.env);
   }
-
-  rateCeilingPerMinute(riskId: RiskId): number | null {
-    const parsed = parseRiskId(riskId);
-    const registered = parsed ? this.registry.get(parsed.service) : undefined;
-    if (!registered) return null;
-    return (
-      findRiskEntry(registered.catalog, baseRiskId(riskId))?.infra_limits?.calls_per_minute_max ??
-      null
-    );
-  }
 }
 
 /**

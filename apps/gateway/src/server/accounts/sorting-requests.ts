@@ -86,8 +86,6 @@ export interface SortingRequestsDeps {
 
 /** How a page names the built-in label root. */
 const ROOT_NAME = 'root';
-/** The rate a right takes when the action has no row in a macro-action: one call a second. */
-const FALLBACK_RATE = { max: 60, window_seconds: 60 } as const;
 const DAY = 86_400;
 
 export class SortingRequests {
@@ -145,8 +143,6 @@ export class SortingRequests {
     const sorting = this.deps.store.accountSorting.sortingOf(accountId);
     const label = sorting.labels.find((l) => l.id === labelId);
     if (!label) return gone('The label was deleted since: there is nothing to grant.');
-    const held = sorting.rights.find((r) => r.labelId === labelId && r.riskId === riskId);
-    const line = this.defaultLine(account, riskId);
     const rights = [
       ...namedRights(sorting).filter((r) => !(r.label === label.name && r.riskId === riskId)),
       {
@@ -155,8 +151,6 @@ export class SortingRequests {
         gate: right.gate,
         quota: right.quota,
         periodSeconds: right.periodSeconds,
-        rateLimit: held?.rateLimit ?? line.rate.max,
-        rateWindowSeconds: held?.rateWindowSeconds ?? line.rate.window_seconds,
       },
     ];
     return this.deps.sorting.prepare(actor, accountId, { ...draftOf(sorting, revision), rights });
@@ -236,18 +230,14 @@ export class SortingRequests {
   }
 
   /** The action's row at the default trust level: its limit, ask and rate. */
-  private defaultLine(
-    account: AccountRecord,
-    riskId: RiskId,
-  ): { quota: number; gate: RightGate; rate: { max: number; window_seconds: number } } {
+  private defaultLine(account: AccountRecord, riskId: RiskId): { quota: number; gate: RightGate } {
     const catalog = sortingCatalogOf(this.deps.registry, this.deps.store.labels, account);
     const risk = catalog.risks.find((r) => r.risk_id === riskId);
     const line = risk ? defaultLineOf(catalog, {}, risk) : null;
-    if (!line) return { quota: 1, gate: 'approval', rate: FALLBACK_RATE };
+    if (!line) return { quota: 1, gate: 'approval' };
     return {
       quota: line.quota,
       gate: line.gate === 'auto' ? 'auto' : 'approval',
-      rate: { max: line.rate_limit.max, window_seconds: line.rate_limit.window_seconds },
     };
   }
 }

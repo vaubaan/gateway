@@ -3,7 +3,7 @@
  * request's URL into the refusal"; §6: "service callbacks and request URLs
  * carry [the public URL]").
  *
- * `<public_url>/r/<request_id>` is what a `budget-exhausted` or
+ * `<public_url>/r/<request_id>` is what a `limit-reached` or
  * `approval-required` refusal hands to the executor; `/r/<id>` is the route
  * that answers it. Both are written here and nowhere else: the budget's
  * `MissionLogService` receives `requestUrlBuilder(config.publicUrl)` as its

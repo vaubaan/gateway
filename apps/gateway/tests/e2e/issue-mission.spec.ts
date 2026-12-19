@@ -206,7 +206,9 @@ test('create a mission card by card on one page, then replace its key and stop i
   await expect(page.getByTestId('kit-mcp')).not.toContainText(token);
   await expect(page.getByTestId('kit-instructions')).toContainText('`acme/app:main`');
   await expect(page.getByTestId('kit-instructions')).toContainText('`github.read-code`');
-  await expect(page.getByTestId('kit-instructions')).toContainText('hand `claim_url` to the human');
+  await expect(page.getByTestId('kit-instructions')).toContainText(
+    'hand `request_url` to the human',
+  );
   await expect(page.getByTestId('kit-instructions')).toContainText('Never work around a refusal');
   await expect(page.getByTestId('kit-verify')).toContainText('"method":"tools/list"');
   expect(await checkToken(request, token)).toMatchObject({ outcome: 'verified' });

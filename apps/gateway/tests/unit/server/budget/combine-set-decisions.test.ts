@@ -20,17 +20,15 @@ const PERIOD: CurrentPeriod = {
   start: '2026-10-13T00:00:00.000Z',
   end: '2026-10-14T00:00:00.000Z',
 };
-const RATE = { max: 5, window_seconds: 60 };
 
 function inSet(overrides: Partial<DecideInput>): DecideInput {
   return {
     policy: [
-      { risk_id: READ, quota: 10, rate_limit: RATE, gate: 'auto' },
-      { risk_id: WRITE, quota: 10, rate_limit: RATE, gate: 'auto' },
+      { risk_id: READ, quota: 10, gate: 'auto' },
+      { risk_id: WRITE, quota: 10, gate: 'auto' },
     ],
     risks_touched: [READ, WRITE],
     counters: new Map(),
-    rate_windows: new Map(),
     period: PERIOD,
     fingerprint: 'f'.repeat(64),
     ...overrides,
@@ -62,8 +60,8 @@ describe('combineSetDecisions', () => {
     const gated = decide(
       inSet({
         policy: [
-          { risk_id: READ, quota: 10, rate_limit: RATE, gate: 'approval' },
-          { risk_id: WRITE, quota: 10, rate_limit: RATE, gate: 'auto' },
+          { risk_id: READ, quota: 10, gate: 'approval' },
+          { risk_id: WRITE, quota: 10, gate: 'auto' },
         ],
       }),
     );
@@ -74,7 +72,7 @@ describe('combineSetDecisions', () => {
     ]);
     expect(combined).toMatchObject({
       kind: 'refuse',
-      code: 'budget-exhausted',
+      code: 'limit-reached',
       holding_id: 's2',
     });
   });
@@ -87,13 +85,13 @@ describe('combineSetDecisions', () => {
             {
               risk_id: READ,
               quota: 10,
-              rate_limit: RATE,
+
               gate: risk === READ ? 'approval' : 'auto',
             },
             {
               risk_id: WRITE,
               quota: 10,
-              rate_limit: RATE,
+
               gate: risk === WRITE ? 'approval' : 'auto',
             },
           ],

@@ -10,20 +10,27 @@
  */
 
 export const REFUSAL_CODES = [
-  /** Risks touched by the call that the mission did not accept. */
-  'risk-not-accepted',
-  /** Quota of an accepted risk at zero for the current period ; carries a claim URL. */
-  'budget-exhausted',
-  /** Risk gated `approval` ; carries an approval-request URL. */
+  /**
+   * The five refusals, named after the condition that failed, in the order they are
+   * checked over every part (risk model §8). Each raises at most one request and carries
+   * its `request_url` and `request_id`.
+   */
+  /** A part's resource is in Unsorted: "sort this resource". */
+  'resource-unsorted',
+  /** A part's label is not in the mission: "add this label". */
+  'label-not-in-mission',
+  /** A part's action is not in its label's rights: "grant this action". */
+  'action-not-granted',
+  /** A part's counter is at its limit: "reset the counter". */
+  'limit-reached',
+  /** A part's right asks first and the call is not approved: "approve this call". */
   'approval-required',
-  /** The arguments cite a resource outside the mission's selection. */
-  'resource-not-in-mission',
   /**
    * Several accounts of the call's service could serve it: the call names no
    * resource, or resources of two of them. Names each account and its resources.
    */
   'account-ambiguous',
-  /** Sliding-window rate limit of a risk exceeded. */
+  /** Over the plugin's rate ceiling on the account: not one of the five, raises no request. */
   'rate-limited',
   /** The account is `expired`: its owner reconnects it. */
   'account-unavailable',
@@ -44,4 +51,19 @@ export type RefusalCode = (typeof REFUSAL_CODES)[number];
 
 export function isRefusalCode(raw: string): raw is RefusalCode {
   return (REFUSAL_CODES as readonly string[]).includes(raw);
+}
+
+/** The five refusals, in the order their conditions are checked (risk model §8). */
+export const FIVE_REFUSALS = [
+  'resource-unsorted',
+  'label-not-in-mission',
+  'action-not-granted',
+  'limit-reached',
+  'approval-required',
+] as const satisfies readonly RefusalCode[];
+
+export type FiveRefusalCode = (typeof FIVE_REFUSALS)[number];
+
+export function isFiveRefusal(code: string): code is FiveRefusalCode {
+  return (FIVE_REFUSALS as readonly string[]).includes(code);
 }

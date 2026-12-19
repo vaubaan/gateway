@@ -271,15 +271,15 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
     branch: 'main',
   });
   if (notAccepted.outcome !== 'refused') throw new Error('a write on main was allowed');
-  expect(notAccepted.refusal.code).toBe('risk-not-accepted');
+  expect(notAccepted.refusal.code).toBe('action-not-granted');
   expect((notAccepted.refusal.missing_risks as string[]).length).toBeGreaterThan(0);
 
   // ── 5. The quota runs out ─────────────────────────────────────────────────
   expect(await listBranches()).toMatchObject({ outcome: 'allowed' });
   const exhausted = await listBranches();
   if (exhausted.outcome !== 'refused') throw new Error('the budget never refused');
-  expect(exhausted.refusal).toMatchObject({ code: 'budget-exhausted', risk_id: READ_REPOSITORY });
-  const claimUrl = String(exhausted.refusal.claim_url);
+  expect(exhausted.refusal).toMatchObject({ code: 'limit-reached', risk_id: READ_REPOSITORY });
+  const claimUrl = String(exhausted.refusal.request_url);
   expect(claimUrl).toMatch(new RegExp(`^${PUBLIC_URL}/r/[0-9a-f-]{36}$`));
   expect(exhausted.refusal.hint).toContain(claimUrl);
   // A refused call never reaches the service.
@@ -311,8 +311,8 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   }
   const again = await listBranches();
   if (again.outcome !== 'refused') throw new Error('more than the quota was given back');
-  expect(again.refusal.code).toBe('budget-exhausted');
-  const secondClaimUrl = String(again.refusal.claim_url);
+  expect(again.refusal.code).toBe('limit-reached');
+  const secondClaimUrl = String(again.refusal.request_url);
   expect(secondClaimUrl).not.toBe(claimUrl);
 
   // ── 8. The calls on the Audit page ────────────────────────────────────────

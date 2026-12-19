@@ -33,19 +33,19 @@ describe('summarize — the three lines of the creation screen', () => {
     );
   });
 
-  it('says in what quantities, from the labels’ rights: widest quota and its period, fastest rate, gates, how long it lasts', () => {
+  it('says in what quantities, from the labels’ rights: widest quota and its period, gates, how long it lasts', () => {
     const s = summaryOf([{ account_id: 'conn-acme' }]);
     expect(s.quantities).toBe(
-      'At most 100 actions per day on the widest right ("Read things") · fastest 60 per 60s · 2 rights ask a user of the account before each action · lasts until revoked.',
+      'At most 100 actions per day on the widest right ("Read things") · 2 rights ask a user of the account before each action · lasts until revoked.',
     );
   });
 
-  it('reads each right’s own period and rate, and says when no right asks first', () => {
+  it('reads each right’s own period, and says when no right asks first', () => {
     const staging = {
       ...ACME_LABELS[0]!,
       rights: [
         acmeRight('acme.read', { quota: 500, period_seconds: 3600 }),
-        acmeRight('acme[staging].write', { rate_limit: { max: 120, window_seconds: 60 } }),
+        acmeRight('acme[staging].write'),
       ],
     };
     const s = summaryOf(
@@ -53,7 +53,7 @@ describe('summarize — the three lines of the creation screen', () => {
       acmeAccount({ labels: [staging] }),
     );
     expect(s.quantities).toBe(
-      'At most 500 actions per hour on the widest right ("Read things") · fastest 120 per 60s · no approval gate · lasts until revoked.',
+      'At most 500 actions per hour on the widest right ("Read things") · no approval gate · lasts until revoked.',
     );
   });
 

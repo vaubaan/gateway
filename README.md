@@ -42,7 +42,7 @@ Two projects, one idea:
 - **A developer, “Rate limiter for the API”.** Claude Code reads `acme/api`, pushes to
   `feature/*`, opens a pull request and migrates Supabase staging on its own. A merge into `main`
   waits for your yes; the production database is not in the mission, so a migration there is
-  refused with `resource-not-in-mission`. (GitHub has run real tools live; Supabase its discovery
+  refused with `label-not-in-mission`. (GitHub has run real tools live; Supabase its discovery
   only.)
 - **A consultant, “Weekly client recap”.** The assistant searches Gmail, reads the calendar and
   writes in Notion on its own. The recap mail to a client waits for your yes; a thread under the

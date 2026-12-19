@@ -151,7 +151,7 @@ describe('Follow deployments through the door: reads at root, the review under R
     const refusal = refusalOf(
       await rig.call(rig.mission, 'github__review_pending_deployments', review()),
     );
-    expect(refusal).toMatchObject({ code: 'risk-not-accepted' });
+    expect(refusal).toMatchObject({ code: 'action-not-granted' });
     expect(refusal.missing_risks).toEqual(['github.deployment-review']);
     expect(rig.upstream.calls).toHaveLength(0);
   });
@@ -191,7 +191,7 @@ describe('Follow deployments through the door: reads at root, the review under R
       await rig.call(rig.mission, 'github__review_pending_deployments', review('feature/x')),
     );
     expect(refusal).toMatchObject({
-      code: 'resource-not-in-mission',
+      code: 'resource-unsorted',
       cited_ref: 'acme/app:feature/x',
     });
     expect(rig.upstream.calls).toHaveLength(0);

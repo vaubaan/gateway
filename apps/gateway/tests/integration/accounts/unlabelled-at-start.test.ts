@@ -248,8 +248,8 @@ describe('the update to alpha.41: items no longer found and the unlabelled items
 
     expect((await read('main')).error).toBeUndefined();
     expect((await read('feat/new')).error).toBeUndefined();
-    expect(JSON.stringify((await read('release-1')).error)).toContain('resource-not-in-mission');
-    expect(JSON.stringify((await read('release-2')).error)).toContain('resource-not-in-mission');
+    expect(JSON.stringify((await read('release-1')).error)).toContain('label-not-in-mission');
+    expect(JSON.stringify((await read('release-2')).error)).toContain('label-not-in-mission');
   });
 });
 

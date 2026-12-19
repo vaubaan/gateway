@@ -124,8 +124,8 @@ describe('RequestService', () => {
       await call([WRITE]);
       const refusal = refused(await call([WRITE]));
       expect(refusal.refusal).toMatchObject({
-        code: 'budget-exhausted',
-        claim_url: `https://gateway.example.com/r/${refusal.request_id}`,
+        code: 'limit-reached',
+        request_url: `https://gateway.example.com/r/${refusal.request_id}`,
       });
 
       const inbox = await requests.inbox(creator());
@@ -135,7 +135,7 @@ describe('RequestService', () => {
         sort: 'reset-counter',
         state: 'open',
         risk_id: WRITE,
-        url: refusal.refusal.code === 'budget-exhausted' ? refusal.refusal.claim_url : '',
+        url: refusal.refusal.code === 'limit-reached' ? refusal.refusal.request_url : '',
         mission: { id: f.mission.id, name: 'm' },
       });
       expect(await requests.openCount(creator())).toBe(1);
@@ -252,7 +252,7 @@ describe('RequestService', () => {
       );
       expect(view.events.at(-1)?.kind).toBe('call-allowed');
       expect(view.events.find((e) => e.kind === 'call-refused')?.summary).toBe(
-        'Refused github__push (budget-exhausted) by “builder”',
+        'Refused github__push (limit-reached) by “builder”',
       );
       expect(view.options.map((o) => [o.resolution, o.unavailable?.code ?? null])).toEqual([
         ['reset-period', null],
@@ -370,8 +370,8 @@ describe('RequestService', () => {
       const mission = await f.createMission({
         periodSeconds: DAY_SECONDS,
         policy: [
-          { riskId: WRITE, quota: 1, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
-          { riskId: READ, quota: 1, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
+          { riskId: WRITE, quota: 1, gate: 'auto' },
+          { riskId: READ, quota: 1, gate: 'auto' },
         ],
       });
       const writeClaim = await exhaust(mission);
@@ -466,8 +466,8 @@ describe('RequestService', () => {
   describe('the mission is checked as the store holds it at the decision', () => {
     /** Two risks with one action each: two open claims on one mission. */
     const TWO_CLAIMS = [
-      { riskId: WRITE, quota: 1, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
-      { riskId: READ, quota: 1, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
+      { riskId: WRITE, quota: 1, gate: 'auto' },
+      { riskId: READ, quota: 1, gate: 'auto' },
     ] as const;
 
     async function twoClaims() {

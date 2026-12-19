@@ -24,7 +24,7 @@ const SAMPLES: Record<string, Sample> = {
   },
   'a refused call': {
     kind: 'call-refused',
-    valid: { ...CALL, agent_label: 'reviewer', refusal_code: 'budget-exhausted', request_id: 'r1' },
+    valid: { ...CALL, agent_label: 'reviewer', refusal_code: 'limit-reached', request_id: 'r1' },
     malformed: { ...CALL, refusal_code: 'not-a-refusal-code', request_id: 'r1' },
   },
   'a dropped request': {

@@ -16,7 +16,7 @@ Checking an instance means taking it, once installed, through what a working day
 
 ## Refusals you should expect
 
-- A permission that asks first refuses with an `approval_url` until a person approves; the identical call then goes through.
+- A permission that asks first refuses with `approval-required` and a `request_url` until a person approves; the identical call then goes through.
 - A call without its resource is refused by the plugin, with no code ("Vaubaan rejected the call").
 - A mission holding several accounts of one service refuses a call that names no resource of one of them (`account-ambiguous`): the agent names the account it means.
 - A 403 from the service is a failed call; only a 401 makes the gateway refresh the credential, and may mark the account expired.
@@ -25,10 +25,10 @@ Checking an instance means taking it, once installed, through what a working day
 
 Read the agent's error (`code`, `hint`), or the activity filtered by the mission and "refused". What each code means and what to do: [missions, when a call is refused](/docs/missions#when-a-call-is-refused).
 
-- `budget-exhausted` or `rate-limited` all day on ordinary work: the label's limits are too low for the project; raise its trust level or the line by hand.
+- `limit-reached` all day on ordinary work: the label's limits are too low for the project; raise its trust level or the line by hand. `rate-limited` is the plugin's ceiling: the agent waits.
 - `approval-required` on an ordinary action all day: the label's trust level asks first for that row; or the identical replay asks again, which is a bug.
-- `risk-not-accepted` on an ordinary action: the label's rights do not open that macro-action, or its trust level leaves the permission out. On a permission ending in `uncategorized-write`, the plugin's catalog misses an entry.
-- `resource-not-in-mission` on a resource the project needs: it is in a label the mission does not pick (add that label to the mission) or in "no label" (write the rule that sorts it); refresh the account if the resource went stale.
+- `action-not-granted` on an ordinary action: the label's rights do not open that macro-action, or its trust level leaves the permission out. On a permission ending in `uncategorized-write`, the plugin's catalog misses an entry.
+- `label-not-in-mission` on a resource the project needs: it is in a label the mission does not pick (add that label to the mission). `resource-unsorted`: it is in Unsorted (write the rule that sorts it).
 - `account-unavailable` on a healthy account: the credential could not be refreshed; read the server log.
 - `wrong-credential-kind`: the mission key went to the web interface, or a browser cookie rode along on an agent's call.
 

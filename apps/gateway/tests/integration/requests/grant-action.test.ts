@@ -1,5 +1,5 @@
 /**
- * One more action (spec §3.3 bis, §3.4, §3.6). A call refused `risk-not-accepted` because an
+ * One more action (spec §3.3 bis, §3.4, §3.6). A call refused `action-not-granted` because an
  * action it needs is not in the rights of a label the mission holds raises a "grant this action"
  * request, whose id and URL the refusal carries; a user of the account gives the label the
  * right, with the limit, period and ask they set. Its edges:
@@ -51,7 +51,7 @@ describe('one more action: a user of the account grants the label the missing ac
 
   const write = (by: IssuedMission = mission) => r.rig.call(by, WRITE_TOOL, ON_STAGING);
   const asked = async (by: IssuedMission = mission) =>
-    raisedBy(await write(by), 'risk-not-accepted');
+    raisedBy(await write(by), 'action-not-granted');
   const rightsOfStaging = () =>
     r.rig.root.store.accountSorting
       .sortingOf(r.rig.account.id)
@@ -62,7 +62,7 @@ describe('one more action: a user of the account grants the label the missing ac
     const before = r.rig.depot.calls.length;
     const refused = await write();
     expect(refused.error?.data).toMatchObject({
-      code: 'risk-not-accepted',
+      code: 'action-not-granted',
       missing_risks: [WRITE],
       label: 'staging',
       request_id: expect.any(String) as unknown,
@@ -73,7 +73,9 @@ describe('one more action: a user of the account grants the label the missing ac
     expect(hint).toContain(String(refused.error?.data?.request_url));
     expect(hint).toContain('`vaubaan__request`');
     expect(r.rig.depot.calls.length).toBe(before);
-    const request = await r.rig.root.store.requests.getById(raisedBy(refused, 'risk-not-accepted'));
+    const request = await r.rig.root.store.requests.getById(
+      raisedBy(refused, 'action-not-granted'),
+    );
     expect(request).toMatchObject({
       sort: 'grant-action',
       accountId: r.rig.account.id,
@@ -109,7 +111,7 @@ describe('one more action: a user of the account grants the label the missing ac
     // The 11th, another action on the same label: none raised, and the refusal says so.
     const capped = await r.rig.call(mission, 'depot__purge', ON_STAGING);
     expect(capped.error?.data).toMatchObject({
-      code: 'risk-not-accepted',
+      code: 'action-not-granted',
       request_id: null,
       request_url: null,
       label: 'staging',
@@ -227,7 +229,7 @@ describe('one more action: a user of the account grants the label the missing ac
     ).toMatchObject({ ok: true, request: { state: 'refused' } });
     expect(rightsOfStaging()).toHaveLength(1);
     expect(await r.rig.root.store.audit.list({ act: 'account-sorting-changed' })).toHaveLength(0);
-    expect((await write()).error?.data?.code).toBe('risk-not-accepted');
+    expect((await write()).error?.data?.code).toBe('action-not-granted');
   });
 });
 

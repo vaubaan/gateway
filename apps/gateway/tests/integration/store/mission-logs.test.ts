@@ -64,9 +64,9 @@ describe('mission logs repository', () => {
           accountId: account.id,
           labelIds: [
             labelWith(store, account.id, [
-              { riskId: READ, quota: 10, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
-              { riskId: WRITE, quota: 1, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
-              { riskId: MERGE, quota: 1, rateLimit: 1, rateWindowSeconds: 60, gate: 'approval' },
+              { riskId: READ, quota: 10, gate: 'auto' },
+              { riskId: WRITE, quota: 1, gate: 'auto' },
+              { riskId: MERGE, quota: 1, gate: 'approval' },
             ]),
           ],
         },
@@ -172,11 +172,7 @@ describe('mission logs repository', () => {
         accounts: [
           {
             accountId: account.id,
-            labelIds: [
-              labelWith(a, account.id, [
-                { riskId: WRITE, quota: 1, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
-              ]),
-            ],
+            labelIds: [labelWith(a, account.id, [{ riskId: WRITE, quota: 1, gate: 'auto' }])],
           },
         ],
       });
@@ -442,7 +438,7 @@ describe('mission logs repository', () => {
         risks_touched: [READ],
         accepted_risks_snapshot: [READ, WRITE, MERGE],
         decision: r.outcome.allow ? 'allowed' : 'refused',
-        refusal_code: r.outcome.allow ? null : 'budget-exhausted',
+        refusal_code: r.outcome.allow ? null : 'limit-reached',
         refusal_reason: null,
         approval_id: null,
         remaining_budget: { [READ]: 3 - (r.counters.get(`${setId}::${READ}`) ?? 0) },

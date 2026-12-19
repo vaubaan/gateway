@@ -71,7 +71,7 @@ acceptance:
 - A refusal on a part names the condition that failed: the resource is in Unsorted, its label is not in the mission, the label does not allow the action, the mission's limit is spent, or the right asks first
 - Every refusal carries a stable link to the user docs, at the anchor of its code
 - That page lists every refusal code the gateway emits, with the request each one raises and who answers it
-- The answers outside the five refusals (`rate-limited`, `account-ambiguous`, `account-unavailable`, `mission-revoked`, `wrong-credential-kind`, `tool-unavailable`, `call-declined`) raise no request, and `risk-not-accepted`, `budget-exhausted`, `resource-not-in-mission` and `claim_url` are never sent
+- The answers outside the five refusals (`rate-limited`, `account-ambiguous`, `account-unavailable`, `mission-revoked`, `wrong-credential-kind`, `tool-unavailable`, `call-declined`) raise no request, and the codes and URL fields the five replaced are never sent
 
 ## List only the tools a mission can call
 

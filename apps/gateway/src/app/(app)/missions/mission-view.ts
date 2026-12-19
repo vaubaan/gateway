@@ -6,11 +6,10 @@
  *
  * Types only from the server: this file is safe in a client component.
  */
-import type { Gate, RateLimit } from '@vaubaan/shared';
+import type { Gate } from '@vaubaan/shared';
 
 import { count, listed, MISSION_STATES, TERMS, type StateWord } from '@/lib/vocabulary';
 import type { MissionState } from '@/server/budget';
-import { SECONDS_PER_MINUTE } from '@vaubaan/shared/time';
 
 /** Above this share of a limit, the mission page draws the meter (the design system's own threshold). */
 const NEAR_LIMIT_SHARE = 0.6;
@@ -58,12 +57,6 @@ export function missionMark(
   if (lostAccounts > 0) return { ...MISSION_STATES.accountLost, over: false };
   if (state.exhausted.length > 0) return { ...MISSION_STATES.limitReached, over: false };
   return { ...MISSION_STATES.active, over: false };
-}
-
-/** A limit as "per minute": the stored window is almost always sixty seconds. */
-export function perMinuteOf(rate: RateLimit): number {
-  if (rate.window_seconds === SECONDS_PER_MINUTE) return rate.max;
-  return Math.max(1, Math.round((rate.max * SECONDS_PER_MINUTE) / rate.window_seconds));
 }
 
 export interface AllowEntry {

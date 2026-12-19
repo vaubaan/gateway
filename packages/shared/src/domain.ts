@@ -151,16 +151,25 @@ export interface RateLimit {
   readonly window_seconds: number;
 }
 
-/** The two numeric dimensions of a policy entry. Always numbers, never unbounded. */
+/**
+ * The default limits a plugin's catalog declares for an action (SDK 5.x: its macro-action
+ * entries). The gateway reads `quota` only: `rate_limit` is no limit of a label's rights any
+ * more; the plugin's ceiling is `infra_limits.calls_per_minute_max` (risk model §4bis).
+ */
 export interface Budget {
   /** Actions allowed per period. */
   readonly quota: number;
   readonly rate_limit: RateLimit;
 }
 
-/** One line of the mission policy : `RiskId → (budget, gate)`. */
-export interface MissionPolicyEntry extends Budget {
+/**
+ * One line of the mission policy: a right of a label the mission holds, `RiskId → (limit,
+ * period, gate)`. No speed: the plugin's rate ceiling is outside the rights (risk model §4bis).
+ */
+export interface MissionPolicyEntry {
   readonly risk_id: RiskId;
+  /** Actions allowed per period. */
+  readonly quota: number;
   readonly gate: Gate;
   /**
    * The holding of its account the line belongs to (risk model §4.7): every

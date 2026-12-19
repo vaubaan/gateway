@@ -255,7 +255,7 @@ describe('mission versions', () => {
       // The agent's next call sees version 1 again: `scratch` is no longer reached.
       expect(
         (await rig.call(mission, 'depot__write_item', { space: 'scratch' })).error?.data?.code,
-      ).toBe('resource-not-in-mission');
+      ).toBe('label-not-in-mission');
 
       const audit = (await rig.root.store.audit.list({ kind: 'admin' })).filter(
         (e) => e.kind === 'admin' && e.act === 'mission-changed',

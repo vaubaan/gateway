@@ -40,8 +40,8 @@ function generator(seed: number): () => number {
 const POLICY = [
   line('depot.read', 60),
   line('depot[staging].write', 25),
-  // Rate limited long before the quota.
-  line('depot.profile', 500, { rate_limit: { max: 12, window_seconds: 3600 } }),
+  // Held to the plugin's ceiling (12 a minute) long before the quota.
+  line('depot.profile', 500),
   line('depot.purge', 5, { gate: 'approval' }),
 ];
 
@@ -147,8 +147,8 @@ describe('structural: mission log counters agree with the audit', () => {
       expect(allowed.some((e) => e.upstream_error !== null)).toBe(true);
       const codes = new Set(entries.map((e) => e.refusal_code));
       for (const code of [
-        'risk-not-accepted',
-        'resource-not-in-mission',
+        'action-not-granted',
+        'resource-unsorted',
         'rate-limited',
         'approval-required',
         null,
@@ -188,7 +188,7 @@ describe('structural: mission log counters agree with the audit', () => {
     });
   }
 
-  it('reaches budget-exhausted under the same random load when the quota is small', async () => {
+  it('reaches limit-reached under the same random load when the quota is small', async () => {
     const mission = await instance.issue({ policy: [line('depot.read', 7)], spaces: ['scratch'] });
     await Promise.all(
       Array.from({ length: 30 }, () =>
@@ -217,7 +217,7 @@ describe('structural: mission log counters agree with the audit', () => {
       missionId: mission.mission.id,
       limit: 100,
     })) as unknown as CallAuditEntry[];
-    expect(entries.filter((e) => e.refusal_code === 'budget-exhausted')).toHaveLength(23);
+    expect(entries.filter((e) => e.refusal_code === 'limit-reached')).toHaveLength(23);
     expect(instance.depot.calls).toHaveLength(7);
   });
 });

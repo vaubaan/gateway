@@ -120,7 +120,7 @@ describe('Run CI through the door: start, re-run and cancel on a branch the miss
     const refusal = refusalOf(
       await rig.call(rig.mission, 'github__run_workflow', { ...repo, workflow_id: 'deploy.yml' }),
     );
-    expect(refusal).toMatchObject({ code: 'risk-not-accepted' });
+    expect(refusal).toMatchObject({ code: 'action-not-granted' });
     expect(refusal.missing_risks).toEqual(['github.workflow-start']);
     expect(rig.upstream.calls).toHaveLength(0);
   });
@@ -159,7 +159,7 @@ describe('Run CI through the door: start, re-run and cancel on a branch the miss
       }),
     );
     expect(refusal).toMatchObject({
-      code: 'resource-not-in-mission',
+      code: 'resource-unsorted',
       cited_ref: 'acme/app:feature/x',
     });
     expect(rig.upstream.calls).toHaveLength(0);

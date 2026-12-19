@@ -14,7 +14,7 @@
  *   3. feat/x's label missing: refused naming "dev", with the reference to ask for it;
  *   4. root missing: refused naming the root label;
  *   5. a head made since the last discovery is placed by the rules at call time: in a held
- *      label it passes, in "no label" it is refused naming the branch;
+ *      label it passes, in Unsorted it is refused `resource-unsorted` naming the branch;
  *   6. a fork head (`owner:branch`) names no branch of the repository: refused before any
  *      label is read; a head equal to its base names one branch, decided on its label;
  *   7. two labels missing: refused on the first branch the call names (the head), one ask;
@@ -127,7 +127,7 @@ describe('opening a pull request from feat/x into main', () => {
 
   /** The refusal names `label` as the one the mission lacks, with the request it raised to add it. */
   function expectLacking(body: RpcBody, label: string, branch: string): void {
-    expect(body.error?.data?.code).toBe('resource-not-in-mission');
+    expect(body.error?.data?.code).toBe('label-not-in-mission');
     expect(body.error?.data?.cited_ref).toBe(`acme/app:${branch}`);
     expect(body.error?.data?.label).toBe(label);
     expect(String(body.error?.data?.hint)).toContain(
@@ -154,7 +154,7 @@ describe('opening a pull request from feat/x into main', () => {
   it("edge 2: main's label held without the right to propose: refused on its rights, nothing sent", async () => {
     const { upstream, open } = await missionPicking(['dev', 'prod', '*root'], true);
     const body = await open('feat/x');
-    expect(body.error?.data?.code).toBe('risk-not-accepted');
+    expect(body.error?.data?.code).toBe('action-not-granted');
     expect(body.error?.data?.missing_risks).toEqual(['github.create-pr']);
     expect(upstream.calls).toEqual([]);
   });
@@ -168,7 +168,7 @@ describe('opening a pull request from feat/x into main', () => {
   it('edge 4: without root it is refused naming the root label, and nothing reaches GitHub', async () => {
     const { upstream, open } = await missionPicking(['dev', 'prod']);
     const body = await open('feat/x');
-    expect(body.error?.data?.code).toBe('risk-not-accepted');
+    expect(body.error?.data?.code).toBe('label-not-in-mission');
     expect(String(body.error?.data?.hint)).toContain(
       'which only the root label of the account allows',
     );
@@ -182,12 +182,13 @@ describe('opening a pull request from feat/x into main', () => {
     expect(upstream.calls).toHaveLength(1);
   });
 
-  it('edge 5: a head made since the last discovery that no rule places ("no label") is refused naming it', async () => {
+  it('edge 5: a head made since the last discovery that no rule places (Unsorted) is refused naming it', async () => {
     const { upstream, open } = await missionPicking(['dev', 'prod', '*root']);
     const body = await open('wip/y');
-    expect(body.error?.data?.code).toBe('resource-not-in-mission');
+    expect(body.error?.data?.code).toBe('resource-unsorted');
     expect(body.error?.data?.cited_ref).toBe('acme/app:wip/y');
-    expect(body.error?.data?.request_id).toBeUndefined();
+    // Not listed by the account yet: nothing to sort until discovery records it.
+    expect(body.error?.data?.request_id).toBeNull();
     expect(upstream.calls).toEqual([]);
   });
 
@@ -220,7 +221,7 @@ describe('opening a pull request from feat/x into main', () => {
       root: { 'github.pr-write': null },
     });
     const body = await open('feat/x');
-    expect(body.error?.data?.code).toBe('risk-not-accepted');
+    expect(body.error?.data?.code).toBe('action-not-granted');
     expect(body.error?.data?.missing_risks).toEqual(['github.pr-write']);
     expect(upstream.calls).toEqual([]);
   });
@@ -240,7 +241,7 @@ describe('opening a pull request from feat/x into main', () => {
     });
     expect((await open('feat/x')).error).toBeUndefined();
     const again = await open('feat/x');
-    expect(again.error?.data?.code).toBe('budget-exhausted');
+    expect(again.error?.data?.code).toBe('limit-reached');
     // dev and root were charged once each, far from their quotas: a pull request into docs/a passes.
     expect((await open('feat/x', 'docs/a')).error).toBeUndefined();
     expect(upstream.calls).toHaveLength(2);

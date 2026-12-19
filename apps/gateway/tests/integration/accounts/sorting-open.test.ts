@@ -126,7 +126,7 @@ describe('one label of an account opened at a trust level', () => {
     expect(read.every((action) => action.trust_level === 'careful')).toBe(true);
     expect((await rig.read(mission)).error).toBeUndefined();
     expect((await rig.call(mission, 'depot__purge', { space: 'scratch' })).error?.data?.code).toBe(
-      'risk-not-accepted',
+      'action-not-granted',
     );
 
     // An owner changes one line by hand: its action reads "by hand" (null), the others Careful.
@@ -179,8 +179,6 @@ describe('one label of an account opened at a trust level', () => {
       gate: 'approval' as const,
       quota: 1,
       periodSeconds: 3600,
-      rateLimit: 1,
-      rateWindowSeconds: 60,
     };
     // Another owner's save lands between the read and the write.
     const accountSorting = Object.create(store.accountSorting) as typeof store.accountSorting;

@@ -632,9 +632,9 @@ export class RequestReads {
  * `null` for a reset, whose row keeps no call (its claim's tool is read off the mission log).
  */
 const REFUSAL_OF_SORT: Readonly<Record<RequestSort, RefusalCode | null>> = {
-  'sort-resource': 'resource-not-in-mission',
-  'add-label': 'resource-not-in-mission',
-  'grant-action': 'risk-not-accepted',
+  'sort-resource': 'resource-unsorted',
+  'add-label': 'label-not-in-mission',
+  'grant-action': 'action-not-granted',
   'reset-counter': null,
   'approve-call': 'approval-required',
 };

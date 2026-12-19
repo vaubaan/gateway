@@ -32,7 +32,7 @@ import { sortAccount } from '../../support/store/labels';
 const READ_TOOL = 'depot__read_item';
 const ON_FAR = { space: 'far', item: 'notes' };
 const reads = { 'depot.read': 'auto' as const };
-const NOT_IN_MISSION = 'resource-not-in-mission';
+const NOT_IN_MISSION = 'label-not-in-mission';
 
 /** What the agent receives, its JSON-RPC id aside. */
 const answerOf = (body: RpcBody) => JSON.stringify({ error: body.error, result: body.result });

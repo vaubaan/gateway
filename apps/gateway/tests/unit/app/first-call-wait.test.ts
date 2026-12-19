@@ -26,7 +26,7 @@ describe('the first call, as the page reads it', () => {
           at: '2026-11-27T10:00:00.000Z',
           outcome: 'refused',
           tool: 'github__create_branch',
-          refusal_code: 'risk-not-accepted',
+          refusal_code: 'action-not-granted',
         },
       }),
     ).toEqual({
@@ -34,7 +34,7 @@ describe('the first call, as the page reads it', () => {
       first: {
         outcome: 'refused',
         tool: 'github__create_branch',
-        refusal_code: 'risk-not-accepted',
+        refusal_code: 'action-not-granted',
       },
     });
   });

@@ -10,6 +10,7 @@ import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { serializeSecret } from '../../../src/server/accounts';
+import { unsortedLevelsOf } from '../../../src/server/accounts/label-placement';
 import { executionInstance, type ExecutionInstance } from '../../support/execution/testing';
 
 const READ_LISTS = {
@@ -17,8 +18,6 @@ const READ_LISTS = {
   gate: 'auto' as const,
   quota: 100,
   periodSeconds: 86_400,
-  rateLimit: 60,
-  rateWindowSeconds: 60,
 };
 const EVERY_NAME = [{ field: 'name', glob: '*', negated: false }];
 
@@ -55,6 +54,11 @@ describe('one resource type per label', () => {
       }),
       metadata: {},
     });
+    // As connecting an account does: the Unsorted label of each type the plugin grants.
+    rig.root.store.accountSorting.ensureUnsortedLabels(
+      account.id,
+      unsortedLevelsOf(brevoPlugin.paths),
+    );
     const ada = { user: rig.ada, groups: await rig.root.store.groups.groupsOf(rig.ada.id) };
     expect(await rig.root.accounts.service.discover(ada, account.id)).toMatchObject({ ok: true });
     return { account, ada };
@@ -172,7 +176,7 @@ describe('one resource type per label', () => {
       prefix: issued.token.prefix,
     };
     const list = await rig!.call(mission, 'brevo__get_list_contacts', { list_id: 12 });
-    expect(list.error?.data?.code).toBe('resource-not-in-mission');
+    expect(list.error?.data?.code).toBe('resource-unsorted');
   });
 
   it("reads in the preview of a rule edit each resource's type, and the account's types in their words", async () => {

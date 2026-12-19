@@ -8,7 +8,8 @@
  *
  *   - known and reached: the call names it;
  *   - known and not reached, or unknown and reached by no label the mission holds now
- *     and later: `resource-not-in-mission`, naming it;
+ *     and later: `label-not-in-mission`, naming it (`resource-unsorted` once
+ *     `label-ask.ts` finds the account does not list it yet);
  *   - unknown (a branch made since the last discovery) and matched by the pattern of a
  *     label a holding keeps now and later: reached, never on an account that reaches the
  *     instance's own hosting (its items are all left out);
@@ -16,7 +17,7 @@
  *
  * A call that names the level above them and none of them (an issue of the repository)
  * covers the whole parent: it passes when the mission reaches one of its items now, and
- * is `resource-not-in-mission` on the parent otherwise. On an account sorted by labels
+ * is `label-not-in-mission` on the parent otherwise. On an account sorted by labels
  * whose items all share that one parent, the parent is the account itself (GitHub's one
  * repository): the call is a root call (risk model §7.4), passed here so the risk
  * stage decides it on the built-in label root alone, refused when the mission does

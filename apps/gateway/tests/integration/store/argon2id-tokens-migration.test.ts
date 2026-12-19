@@ -56,8 +56,6 @@ it('revokes the active argon2id tokens, and only them', async () => {
               {
                 riskId: 'github.code-read',
                 quota: 10,
-                rateLimit: 10,
-                rateWindowSeconds: 60,
                 gate: 'auto',
               },
             ]),

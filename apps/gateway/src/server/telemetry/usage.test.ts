@@ -50,7 +50,7 @@ describe('decisionReportOf', () => {
 
   it('names the plugin by its prefix and drops a tool name it does not declare', () => {
     const report = decisionReportOf(
-      decision({ tool: 'cloudflare_dns__drop_everything', decision: 'risk-not-accepted' }),
+      decision({ tool: 'cloudflare_dns__drop_everything', decision: 'action-not-granted' }),
       registry,
       'dev',
     );

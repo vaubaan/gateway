@@ -211,7 +211,7 @@ describe('Fetch what a run produced through the door', () => {
       }),
     );
     expect(refusal).toMatchObject({
-      code: 'resource-not-in-mission',
+      code: 'resource-unsorted',
       cited_ref: 'acme/app:feature/x',
     });
     expect(rig.upstream.calls).toHaveLength(0);
@@ -236,7 +236,7 @@ describe('Fetch what a run produced through the door', () => {
     rig = await openRig({ read: 'autonomous' });
     const args = { ...repo, artifact_id: 11, branch: 'main' };
     const refusal = refusalOf(await rig.call(rig.mission, 'github__delete_artifact', args));
-    expect(refusal).toMatchObject({ code: 'risk-not-accepted' });
+    expect(refusal).toMatchObject({ code: 'action-not-granted' });
     expect(refusal.missing_risks).toEqual(['github.artifact-delete']);
     expect(rig.upstream.calls).toHaveLength(0);
     await rig.close();

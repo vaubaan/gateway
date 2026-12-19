@@ -98,7 +98,7 @@ describe('agent label: attribution only', () => {
     // The quota is the mission's: a label that never called has nothing of its own.
     for (const carriers of [{ header: 'planner' }, { header: 'reviewer' }, {}]) {
       const refused = await labelled(instance, mission, carriers);
-      expect(refused.error?.data).toMatchObject({ code: 'budget-exhausted', consumed: 3 });
+      expect(refused.error?.data).toMatchObject({ code: 'limit-reached', consumed: 3 });
     }
     expect(await counter(mission)).toBe(3);
 
@@ -148,7 +148,7 @@ describe('agent label: attribution only', () => {
       // Not accepted by this mission (the other one accepts it): refused, the same way.
       const purge = await labelled(instance, mission, { ...carriers, tool: 'depot__purge' });
       expect(purge.error?.data).toMatchObject({
-        code: 'risk-not-accepted',
+        code: 'action-not-granted',
         missing_risks: ['depot.purge'],
       });
     }
@@ -249,7 +249,7 @@ describe('agent label: attribution only', () => {
         .callTool({ name: TOOL, arguments: ARGS, _meta: { agent: 'sub-agent-3' } })
         .catch((err: unknown) => err);
       expect(third).toBeInstanceOf(ProtocolError);
-      expect((third as ProtocolError).data).toMatchObject({ code: 'budget-exhausted' });
+      expect((third as ProtocolError).data).toMatchObject({ code: 'limit-reached' });
 
       expect((await entries(mission)).map((e) => [e.decision, e.agent_label])).toEqual([
         ['allowed', 'sub-agent-1'],

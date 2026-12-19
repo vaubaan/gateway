@@ -20,7 +20,7 @@
  *                 its name in the audit and the mission log (spec §8)
  *   context       the mission re-read from the store on every request (spec §10):
  *                 a revoked account's part is lost, its calls refused
- *                 `resource-not-in-mission`; no person's access is read, a token keeps
+ *                 `label-not-in-mission`; no person's access is read, a token keeps
  *                 working whoever made it (A3)
  *   surface rate  requests per minute per mission (spec §6) → 429
  *   protocol      the MCP SDK (`@modelcontextprotocol/server`, v2): 2026-07-28

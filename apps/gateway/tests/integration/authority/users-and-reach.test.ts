@@ -130,7 +130,7 @@ describe('add a user → issue → remove them: the mission keeps serving, reach
     ).rejects.toMatchObject({ code: 'account-revoked' });
     for (const mission of [bobs, adas]) expect(await rig.statusOf(mission)).toBe('active');
     expect((await rig.read(bobs)).error?.data).toMatchObject({
-      code: 'resource-not-in-mission',
+      code: 'label-not-in-mission',
       allowed_resources: [],
     });
     const detail = await rig.root.missions.service.get(rig.bob, bobs.mission.id);
@@ -157,7 +157,7 @@ describe('add a user → issue → remove them: the mission keeps serving, reach
     await addBob();
     const mission = await rig.issueFor(rig.bob, [READ], 'Tight', (id) => line(id, 1));
     expect((await rig.read(mission)).result).toBeDefined();
-    expect((await rig.read(mission)).error?.data?.code).toBe('budget-exhausted');
+    expect((await rig.read(mission)).error?.data?.code).toBe('limit-reached');
     const [claim] = await rig.root.requests.service.inbox(rig.bob);
     if (!claim) throw new Error('expected an open claim');
 

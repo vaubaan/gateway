@@ -116,7 +116,7 @@ describe('execution door: discovery after a creating call', () => {
     const mission = await instance.issue({ policy: [line(READ)], holds: 'staging' });
 
     const body = await instance.call(mission, 'depot__read_item', { space: 'app-prod' });
-    expect(body.error?.data?.code).toBe('resource-not-in-mission');
+    expect(body.error?.data?.code).toBe('resource-unsorted');
     expect(body.error?.data?.hint).toContain(
       "an item labelled later is reached from the next call, one relabelled out of it no longer is. A resource this mission creates through the gateway lands where the account's rules place it.",
     );
@@ -127,7 +127,7 @@ describe('execution door: discovery after a creating call', () => {
     const mission = await instance.issue({ policy: [line(READ)], wholeAccount: true });
 
     const body = await instance.call(mission, 'depot__create_space', { space: 'fresh' });
-    expect(body.error?.data?.code).toBe('risk-not-accepted');
+    expect(body.error?.data?.code).toBe('label-not-in-mission');
     await idle();
 
     expect(instance.depot.discoveries()).toBe(0);

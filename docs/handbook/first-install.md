@@ -33,7 +33,7 @@ conventions: [e2e-tests](../tests/e2e-tests.md).
 ## Traps
 
 - Account set-up, as met in the runs so far: GitHub wants a fine-grained token per organisation, with the organisation as resource owner, and Workflows write only if missions push `.github/workflows/`; Resend a full-access key (discovery lists domains); Cloudflare an API token, not the Global API Key.
-- The refusals the site page lists as expected (an `approval_url` until approved, no code without a resource ref, `duplicate-service`, a 403 that does not refresh) are not failures of the run.
+- The refusals the site page lists as expected (an `request_url` until approved, no code without a resource ref, `duplicate-service`, a 403 that does not refresh) are not failures of the run.
 
 ## Debug
 

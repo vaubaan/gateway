@@ -51,12 +51,20 @@ export const WIRE_REFUSAL_NAMES = {
   'account-unavailable': 'connection-unavailable',
   /** Renamed by lot 6 (a mission has no end, only revoked; decision D3). */
   'mission-revoked': 'mission-inactive',
+  /**
+   * The five refusals of lot 6, one per failed condition (risk model §8): the collector knows
+   * the three codes they replace, so two of them travel under one name.
+   */
+  'resource-unsorted': 'resource-not-in-mission',
+  'label-not-in-mission': 'resource-not-in-mission',
+  'action-not-granted': 'risk-not-accepted',
+  'limit-reached': 'budget-exhausted',
 } as const satisfies Partial<Record<RefusalCode, string>>;
 
 /**
  * Decisions the collector's external schema still accepts that no gateway sends any more:
  * `connection-revoked` left the refusal codes with lot 6 (a call through a revoked account is
- * `resource-not-in-mission`, spec §4.1). The schema is not narrowed: reports of older gateways
+ * `label-not-in-mission`, spec §4.1). The schema is not narrowed: reports of older gateways
  * keep landing.
  */
 export const RETIRED_DECISIONS = ['connection-revoked'] as const;
@@ -81,8 +89,10 @@ type NotReported = (typeof NOT_REPORTED)[number];
 export type DecisionOutcome = 'allowed' | WireName<Exclude<RefusalCode, NotReported>>;
 export const DECISION_OUTCOMES: readonly DecisionOutcome[] = [
   'allowed',
-  ...REFUSAL_CODES.filter((code) => !(NOT_REPORTED as readonly string[]).includes(code)).map(
-    (code) => wireDecisionOf(code) as DecisionOutcome,
+  ...new Set(
+    REFUSAL_CODES.filter((code) => !(NOT_REPORTED as readonly string[]).includes(code)).map(
+      (code) => wireDecisionOf(code) as DecisionOutcome,
+    ),
   ),
 ];
 

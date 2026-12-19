@@ -1,11 +1,26 @@
 /**
- * The resource of a call outside the mission (spec §3.3 bis, §3.4): a call refused
- * `resource-not-in-mission` raises one of two requests, by where the cited resource is now.
+ * The resource of a call outside the mission (risk model §8, spec §3.3 bis, §3.4): the resource
+ * stage answers `label-not-in-mission` for a resource of an account of the mission the mission
+ * does not reach; this reads where the cited resource is now and raises the request of the
+ * condition that failed.
  *
- *   in Unsorted          no rule of its account sorts it: a "sort this resource" request; a yes
- *                        writes a rule putting it in a label the answering user picks;
- *   in another label     a label of the account the mission does not hold: an "add this label"
- *                        request; a yes adds the label to the mission.
+ *   in Unsorted          no rule of its account sorts it: `resource-unsorted`, raising "sort
+ *                        this resource"; a yes writes a rule putting it in a label the
+ *                        answering user picks;
+ *   in another label     a label of the account the mission does not hold:
+ *                        `label-not-in-mission`, raising "add this label"; a yes adds the
+ *                        label to the mission.
+ *
+ * A stale resource (the last discovery no longer returned it) keeps its placement and is judged
+ * on its label like any other: the service says it no longer exists. One the account does not
+ * list yet (a branch made since the last discovery) is placed by the account's rules as
+ * discovery would list it (its name, its level): in a label the mission does not hold, "add
+ * this label" is raised; in Unsorted it is `resource-unsorted` with no request, there being no
+ * row to sort until discovery records it (gap: SDK 5.x gives no way to write that row at the
+ * call; lot 7). One of the instance's own resources is `call-declined`, nothing asked
+ * (spec §3.3 bis). A resource placed in no label at all, or in a label the mission holds that
+ * the stage still refused, is an incoherence of the reads: the stage throws, and the pipeline
+ * refuses the call fail closed (risk model §8), naming the stage and the error class.
  *
  * A resource of an account the mission does not hold is asked for the same way, by calling on
  * it (`outsideAsk`): when the mission's accounts know nothing the call names and the call would
@@ -19,26 +34,31 @@
  * the same resource (sort) or label (add) is reused; past the daily cap none is raised and the
  * refusal says so.
  *
- * Wraps the resource stage: the stage decides, this raises the request. The place is the
- * server's reading of the cited resource now (`resourcesByLabel`), never the agent's word.
- * Nothing is asked for one of the instance's own resources (in no label, its sentence first),
- * for a stale one, nor for one of a type the account has no Unsorted label of.
+ * Wraps the resource stage (inside the plugin's ceiling, `ceiling.ts`: a call over it raises
+ * nothing): the stage decides, this raises the request. The place is the server's reading of
+ * the cited resource now (`resourcesByLabel`), never the agent's word.
  */
 import {
   REACHER_MAY_ADD,
   fingerprintArguments,
+  refuse,
+  refusalDocUrl,
   requestCappedSentence,
   requestRaisedSentence,
   unsortedSentence,
   type CallRequest,
+  type LabelNotInMissionRefusal,
   type MissionContext,
   type Refusal,
-  type ResourceNotInMissionRefusal,
   type ResourceResolution,
   type ResourceStage,
 } from '@vaubaan/gateway-core';
 
-import type { PluginRegistry } from '@vaubaan/plugin-sdk';
+import {
+  qualifiedItemsOnSlice,
+  type PluginRegistry,
+  type ServicePlugin,
+} from '@vaubaan/plugin-sdk';
 
 import { resourcesByLabel } from '../accounts/label-placement';
 import { accountPublicFields } from '../accounts/mapping';
@@ -67,6 +87,18 @@ export interface LabelAskDeps {
 
 type Refused = ResourceResolution & { refusal: Refusal };
 
+/**
+ * Two reads of one call disagree on where a resource is: placed in no label (never after
+ * migration 0078), or in a label the mission holds while the stage found it outside the mission.
+ * Thrown so the pipeline refuses the call fail closed (risk model §8).
+ */
+export class PlacementIncoherentError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PlacementIncoherentError';
+  }
+}
+
 export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): ResourceStage {
   return {
     async resolve(ctx, call) {
@@ -75,7 +107,7 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
         return (await outsideAsk(deps, ctx, call, resolution)) ?? resolution;
       }
       const { refusal } = resolution;
-      if (refusal.code !== 'resource-not-in-mission') return resolution;
+      if (refusal.code !== 'label-not-in-mission') return resolution;
       if (refusal.account === undefined) return resolution;
       const account = await deps.store.accounts.getById(refusal.account.id);
       if (!account) return resolution;
@@ -85,62 +117,159 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
         isSelfResource(deps.selfResources, account.service, ref);
       // First: the instance's own resources. No mission reaches them, nothing is asked.
       if (isSelf(cited)) {
-        return withHint(
-          resolution.refusal,
-          `Resource '${cited}' hosts this gateway itself: no mission reaches it, and nothing can be asked for it. Do not retry.`,
-        );
+        return {
+          ok: false,
+          refusal: refuse.callDeclined({
+            tool: call.tool,
+            account: refusal.account,
+            reason: `'${cited}' is a resource of this instance: it hosts this gateway itself, so no mission reaches it and nothing can be asked for it.`,
+            hint: 'Do not retry, and do not look for another way to it.',
+          }),
+        };
       }
       const discovered = await deps.store.accounts.listResources(account.id);
-      const known = discovered.find((r) => r.ref === cited && r.staleSince === null);
-      if (!known) return resolution;
+      const sources = deps.registry.get(account.service)?.plugin ?? null;
+      const known =
+        discovered.find((r) => r.ref === cited) ??
+        notListedYet(sources, ctx, call, account, discovered, cited);
+      if (!known) {
+        // Not listed, and not an item of the call the rules could place: in Unsorted.
+        return { ok: false, refusal: notListedRefusal(refusal, refusal.account, cited) };
+      }
       const sorting = deps.store.accountSorting.sortingOf(account.id);
+      const listed = known.id !== NOT_LISTED_ID;
       const placed = resourcesByLabel(
-        deps.registry.get(account.service)?.plugin.paths ?? null,
+        sources?.paths ?? null,
         sorting,
-        discovered,
+        listed ? discovered : [known],
         (r) => isSelf(r.ref),
       );
       // Where the cited resource is now: the server's reading, never the agent's word.
       const holderId = [...placed].find(([, resources]) =>
         resources.some((r) => r.id === known.id),
       )?.[0];
+      if (holderId === undefined) {
+        throw new PlacementIncoherentError('a resource of the account is placed in no label');
+      }
       const raise = (
         sort: RequestSort,
         input: Pick<CreateRequestInput, 'labelId' | 'arguments'>,
       ): Promise<RaisedRequest> =>
-        raiseFor(deps, ctx, call, { sort, accountId: account.id, resourceId: known.id, ...input });
+        raiseFor(deps, ctx, call, {
+          sort,
+          accountId: account.id,
+          ...(listed ? { resourceId: known.id } : {}),
+          ...input,
+        });
 
-      if (holderId !== undefined && sorting.unsorted.some((u) => u.id === holderId)) {
+      if (sorting.unsorted.some((u) => u.id === holderId) && !listed) {
+        return { ok: false, refusal: notListedRefusal(refusal, refusal.account, cited) };
+      }
+      if (sorting.unsorted.some((u) => u.id === holderId)) {
         // In Unsorted: "sort this resource".
         const where = unsortedSentence(cited, name);
         const raised = await raise('sort-resource', {});
-        if (raised.status === 'capped') return asked(refusal, where, null);
-        const url = requestUrl(deps.config.publicUrl, raised.record.id);
-        return asked(refusal, where, {
-          id: raised.record.id,
-          url,
-          sentence: requestRaisedSentence({
-            asked: 'A request to sort it',
-            yes: 'a user of the account may put it in a label of its type, which may still not be one this mission holds (your next call then says so)',
-            url,
+        const request =
+          raised.status === 'capped'
+            ? null
+            : { id: raised.record.id, url: requestUrl(deps.config.publicUrl, raised.record.id) };
+        const sentence =
+          request === null
+            ? requestCappedSentence(DAILY_CAP)
+            : requestRaisedSentence({
+                asked: 'A request to sort it',
+                yes: 'a user of the account may put it in a label of its type, which may still not be one this mission holds (your next call then says so)',
+                url: request.url,
+              });
+        return {
+          ok: false,
+          refusal: refuse.resourceUnsorted({
+            cited_ref: cited,
+            account: refusal.account,
+            allowed_resources: refusal.allowed_resources,
+            request,
+            hint: withLastSentence(refusal, `${where} ${sentence}`).refusal.hint,
           }),
-        });
+        };
       }
       const label = sorting.labels.find((l) => l.builtin === null && l.id === holderId);
-      if (!label) {
-        return withLastSentence(
-          refusal,
-          `Resource '${cited}' is in no label of account '${name}', so no mission reaches it and nothing can be asked for it. If your task needs it, tell the human: a user of the account sorts it into a label, then the mission can be given that label.`,
+      const picked = new Set(deps.store.accountSorting.pickedLabels(ctx.mission.id, account.id));
+      if (!label || picked.has(label.id)) {
+        throw new PlacementIncoherentError(
+          label
+            ? 'a resource in a label the mission holds was found outside the mission'
+            : 'a resource of the account is placed in a built-in label',
         );
       }
-      const picked = new Set(deps.store.accountSorting.pickedLabels(ctx.mission.id, account.id));
-      if (picked.has(label.id)) return resolution;
       // In a label the mission does not hold: "add this label".
       const where = `Resource '${cited}' is in the label "${label.name}" of account '${name}', which this mission does not hold.`;
       const raised = await raise('add-label', { labelId: label.id, arguments: call.args });
       return labelAsked(deps, refusal, where, raised, label.name, ADD_LABEL_YES);
     },
   };
+}
+
+/** The id of a resource the account does not list yet, placed as discovery would list it. */
+const NOT_LISTED_ID = '(not listed yet)';
+
+/**
+ * The cited item as discovery would list it, when the account does not list it yet: an item
+ * of a level its parent qualifies (a branch made since the last discovery), named on the
+ * call's own parts with its name and level. `undefined` otherwise.
+ */
+function notListedYet(
+  plugin: Pick<ServicePlugin, 'paths' | 'classify'> | null,
+  ctx: MissionContext,
+  call: CallRequest,
+  account: AccountRecord,
+  discovered: readonly AccountResourceRecord[],
+  cited: string,
+): AccountResourceRecord | undefined {
+  const mission = ctx.accounts.find((a) => a.id === account.id);
+  if (plugin === null || mission === undefined) return undefined;
+  const outcome = classifySafely(
+    plugin as ServicePlugin,
+    call,
+    discovered.map((r) => missionResourceOf(account, r)),
+    mission,
+  );
+  if (!('slices' in outcome)) return undefined;
+  const item = outcome.slices
+    .flatMap((slice) => qualifiedItemsOnSlice(plugin.paths, slice))
+    .find((i) => i.ref === cited && i.ident !== null);
+  if (item?.ident == null) return undefined;
+  return {
+    id: NOT_LISTED_ID,
+    accountId: account.id,
+    ref: cited,
+    labels: [],
+    serviceLabel: null,
+    level: item.level,
+    displayName: item.ident,
+    discoveredAt: new Date(0).toISOString(),
+    metadata: null,
+    ownerMetadata: null,
+    displayNameEdited: false,
+    hidden: false,
+    hiddenEdited: false,
+    staleSince: null,
+  };
+}
+
+/** A resource in Unsorted the account does not list yet: nothing to sort, no request. */
+function notListedRefusal(
+  refusal: LabelNotInMissionRefusal,
+  account: { readonly id: string; readonly name: string },
+  cited: string,
+): Refusal {
+  const name = account.name;
+  return refuse.resourceUnsorted({
+    cited_ref: cited,
+    account: { id: account.id, name },
+    allowed_resources: refusal.allowed_resources,
+    request: null,
+    hint: `Resource '${cited}' of account '${name}' is not listed by the account yet, and no rule of the account sorts it: it is in Unsorted and no mission reaches it. No request was raised: there is nothing to sort until the account lists it. If your task needs it, tell the human: a user of the account refreshes it, then your next call asks for it.`,
+  });
 }
 
 /** Who may say yes to "add this label" (spec §3.4), as the refusal tells the agent. */
@@ -179,7 +308,7 @@ async function raiseFor(
 /** The refusal of a call that raised "add this label" (or that the cap kept from it). */
 function labelAsked(
   deps: Pick<LabelAskDeps, 'config'>,
-  refusal: ResourceNotInMissionRefusal,
+  refusal: LabelNotInMissionRefusal,
   where: string,
   raised: RaisedRequest,
   /** The label's name, for a label of an account of the mission; never for one outside it. */
@@ -295,9 +424,12 @@ async function outsideAsk(
   // nor the label's name — the request's page names them to the person (spec §3.3 bis: the
   // refusal carries the request's URL).
   const where = `Resource '${known.ref}' belongs to an account this mission does not hold.`;
-  const refusal: ResourceNotInMissionRefusal = {
-    code: 'resource-not-in-mission',
+  const refusal: LabelNotInMissionRefusal = {
+    code: 'label-not-in-mission',
     cited_ref: known.ref,
+    request_id: null,
+    request_url: null,
+    doc_url: refusalDocUrl('label-not-in-mission'),
     allowed_resources: reached.map((r) => ({
       ref: r.ref,
       labels: r.labels ?? [],
@@ -314,7 +446,7 @@ async function outsideAsk(
  * the resource is and what to do.
  */
 function asked(
-  refusal: ResourceNotInMissionRefusal,
+  refusal: LabelNotInMissionRefusal,
   where: string,
   raised: { readonly id: string; readonly url: string; readonly sentence: string } | null,
   label?: string,

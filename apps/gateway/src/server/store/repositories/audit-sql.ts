@@ -79,7 +79,7 @@ export const MISSION_EVENT_ACTS: readonly AdminAct[] = [
 ];
 
 /** The refusals that are a mission event too: the call asked first, or reached a limit. */
-const EVENT_REFUSALS: readonly RefusalCode[] = ['approval-required', 'budget-exhausted'];
+const EVENT_REFUSALS: readonly RefusalCode[] = ['approval-required', 'limit-reached'];
 
 /** What the Record's kind selects: calls, changes, or a mission's events. */
 export type AuditSearchKind = 'call' | 'admin' | 'mission';

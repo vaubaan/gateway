@@ -1,14 +1,20 @@
 /**
- * One more action (spec §3.3 bis, §3.4): a call refused `risk-not-accepted` because an action it
- * needs is not in the rights of a label the mission holds raises a "grant this action" request,
- * whose URL the refusal carries. The request goes to the users of that label's account; a yes
- * gives the label the right, for every mission that holds it. An open one for the same label and
- * action is reused; past the daily cap none is raised and the refusal says so.
+ * The requests the risk stage's refusals raise (spec §3.3 bis, §3.4, risk model §8):
+ *
+ *   - `action-not-granted`, an action the call needs is not in the rights of a label the
+ *     mission holds: a "grant this action" request; a yes gives the label the right, for every
+ *     mission that holds it;
+ *   - `label-not-in-mission` on a call acting on the account as a whole while the mission does
+ *     not hold its built-in label root: an "add this label" request for root.
+ *
+ * The request goes to the users of that label's account and the refusal carries its URL. An
+ * open one for the same subject is reused; past the daily cap none is raised and the refusal
+ * says so.
  *
  * Wraps the risk stage: the stage decides, this raises the request. The request names what the
  * gateway read off the refused part — the label it was judged in and the first action missing
- * there — never what the agent says. Nothing is asked when no action is missing (a call reaching
- * a label the mission does not hold, which the stage words itself), nor for one of the
+ * there — never what the agent says. Nothing is asked for a call reaching several labels or the
+ * account's one resource without naming the label (the stage words itself), nor for one of the
  * instance's own resources.
  */
 import {
@@ -64,7 +70,11 @@ export function withGrantAsk(stage: RiskStage, deps: GrantAskDeps): RiskStage {
   return {
     async evaluate(ctx, call, target) {
       const verdict = await stage.evaluate(ctx, call, target);
-      if (verdict.kind !== 'deny' || verdict.missing_risks.length === 0) return verdict;
+      if (verdict.kind !== 'deny') return verdict;
+      if (verdict.code === 'label-not-in-mission') {
+        return verdict.missing_root === true ? askRoot(deps, ctx, call, target, verdict) : verdict;
+      }
+      if (verdict.missing_risks.length === 0) return verdict;
       const { account, resource } = target;
       // The instance's own resources are never asked for.
       if (resource && isSelfResource(deps.selfResources, account.service, resource.ref)) {
@@ -120,5 +130,59 @@ export function withGrantAsk(stage: RiskStage, deps: GrantAskDeps): RiskStage {
         request: { request_id: record.id, request_url: url, label: name },
       };
     },
+  };
+}
+
+/** "Add this label" for the account's built-in label root, which the call needs. */
+async function askRoot(
+  deps: GrantAskDeps,
+  ctx: Parameters<RiskStage['evaluate']>[0],
+  call: Parameters<RiskStage['evaluate']>[1],
+  target: Parameters<RiskStage['evaluate']>[2],
+  verdict: Denied,
+): Promise<CallVerdict> {
+  const { account } = target;
+  if (account.hosts_instance === true) return verdict;
+  const root = deps.store.accountSorting
+    .sortingOf(account.id)
+    .labels.find((l) => l.builtin === 'root');
+  if (!root) return verdict;
+  const now = deps.clock.now();
+  const raised = await deps.store.requests.raise({
+    missionId: ctx.mission.id,
+    sort: 'add-label',
+    accountId: account.id,
+    labelId: root.id,
+    tool: call.tool,
+    fingerprint: fingerprintArguments(call.args),
+    arguments: call.args,
+    expiresAt: new Date(now.getTime() + deps.config.requests.expirySeconds * 1000).toISOString(),
+  });
+  const where = `The label "${ROOT_NAME}" of account '${account.display_name}' is not in this mission.`;
+  if (raised.status === 'capped') {
+    return {
+      ...verdict,
+      hint: `${verdict.hint} ${where} ${requestCappedSentence(DAILY_CAP)}`,
+      request: { request_id: null, request_url: null, label: ROOT_NAME },
+    };
+  }
+  const { record } = raised;
+  if (raised.opened) {
+    (deps.notifications ?? NO_NOTIFICATIONS).requestOpened({
+      requestId: record.id,
+      missionId: ctx.mission.id,
+      request: 'add-label',
+      tool: call.tool,
+    });
+  }
+  const url = requestUrl(deps.config.publicUrl, record.id);
+  return {
+    ...verdict,
+    hint: `${verdict.hint} ${where} ${requestRaisedSentence({
+      asked: 'A request to add that label',
+      yes: 'a user of the account who reaches the mission may add the label to the mission',
+      url,
+    })}`,
+    request: { request_id: record.id, request_url: url, label: ROOT_NAME },
   };
 }

@@ -21,12 +21,10 @@ import { labelWith, type LineInput } from './mission-labels.ts';
 
 const WEEK = 7 * 86_400;
 const POLICY: LineInput[] = [
-  { riskId: 'github.code-read', quota: 100, rateLimit: 30, rateWindowSeconds: 60, gate: 'auto' },
+  { riskId: 'github.code-read', quota: 100, gate: 'auto' },
   {
     riskId: 'github.merge-protected',
     quota: 2,
-    rateLimit: 1,
-    rateWindowSeconds: 600,
     gate: 'approval',
   },
 ];
@@ -394,10 +392,7 @@ describe('missions repository', () => {
       (ctx) => ({ allow: false, limits: ctx.limits }),
     );
     expect([...seen.outcome.limits]).toEqual([
-      [
-        `${firstLabelOf(m)}::github.code-read`,
-        { quota: 100, rateLimit: 30, rateWindowSeconds: 60, gate: 'auto' },
-      ],
+      [`${firstLabelOf(m)}::github.code-read`, { quota: 100, gate: 'auto' }],
     ]);
   });
 
@@ -432,8 +427,6 @@ describe('missions repository', () => {
         {
           riskId: 'supabase[staging].bulk-row-write',
           quota: 5,
-          rateLimit: 5,
-          rateWindowSeconds: 60,
           gate: 'auto',
         },
       ]);

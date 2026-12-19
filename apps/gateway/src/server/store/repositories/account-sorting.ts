@@ -16,7 +16,7 @@ import {
   type RuleCondition,
   type RuleOperator,
 } from '../../../lib/labels/sorting.ts';
-import { assertRightsWithinCatalog } from '../catalog-index.ts';
+import { assertKnownRiskIds } from '../catalog-index.ts';
 import { withImmediateTransaction, type StoreDb } from '../db.ts';
 import { LabelHeldError, LabelWriteError, SortingStaleError, type LabelHolder } from '../errors.ts';
 import { nowIso, parseEnum, type RepoContext } from './context.ts';
@@ -64,15 +64,13 @@ export interface SortingRuleRecord {
   readonly conditions: readonly RuleCondition[];
 }
 
-/** What a label allows for one action: its gate, its quota per period, its rate. */
+/** What a label allows for one action: its gate, its quota per period. */
 export interface LabelRightRecord {
   readonly labelId: string;
   readonly riskId: string;
   readonly gate: RightGate;
   readonly quota: number;
   readonly periodSeconds: number;
-  readonly rateLimit: number;
-  readonly rateWindowSeconds: number;
 }
 
 export interface AccountSorting {
@@ -152,15 +150,7 @@ export function sortingRevision(sorting: AccountSorting): string {
       r.operator,
       r.conditions.map((c) => [c.field, c.glob, c.negated]),
     ]),
-    rights: sorting.rights.map((g) => [
-      g.labelId,
-      g.riskId,
-      g.gate,
-      g.quota,
-      g.periodSeconds,
-      g.rateLimit,
-      g.rateWindowSeconds,
-    ]),
+    rights: sorting.rights.map((g) => [g.labelId, g.riskId, g.gate, g.quota, g.periodSeconds]),
   };
   return createHash('sha256').update(JSON.stringify(canonical), 'utf8').digest('hex').slice(0, 32);
 }
@@ -234,8 +224,6 @@ interface RightRow {
   gate: string;
   quota: number;
   period_seconds: number;
-  rate_limit: number;
-  rate_window_seconds: number;
 }
 
 export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
@@ -259,8 +247,7 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
      WHERE r.account_id = ? ORDER BY c.rule_id, c.position`,
   );
   const rightsStmt = db.prepare<[string], RightRow>(
-    `SELECT g.label_id, g.risk_id, g.gate, g.quota, g.period_seconds, g.rate_limit,
-            g.rate_window_seconds
+    `SELECT g.label_id, g.risk_id, g.gate, g.quota, g.period_seconds
        FROM label_rights g JOIN labels l ON l.id = g.label_id
      WHERE l.account_id = ? ORDER BY g.label_id, g.risk_id`,
   );
@@ -305,8 +292,6 @@ export function createAccountSortingReads(db: StoreDb): AccountSortingReads {
           gate: parseEnum(RIGHT_GATES, row.gate, 'label_rights.gate'),
           quota: row.quota,
           periodSeconds: row.period_seconds,
-          rateLimit: row.rate_limit,
-          rateWindowSeconds: row.rate_window_seconds,
         })),
         unsorted: unsortedStmt.all(accountId).map((row) => ({
           id: row.id,
@@ -388,9 +373,9 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
   const deleteRights = db.prepare<[string]>(
     'DELETE FROM label_rights WHERE label_id IN (SELECT id FROM labels WHERE account_id = ?)',
   );
-  const insertRight = db.prepare<[string, string, string, number, number, number, number]>(
-    `INSERT INTO label_rights (label_id, risk_id, gate, quota, period_seconds, rate_limit,
-       rate_window_seconds) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  const insertRight = db.prepare<[string, string, string, number, number]>(
+    `INSERT INTO label_rights (label_id, risk_id, gate, quota, period_seconds)
+     VALUES (?, ?, ?, ?, ?)`,
   );
 
   function ensureBuiltins(accountId: string): void {
@@ -434,9 +419,8 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
     },
     replaceSorting(accountId, input) {
       return withImmediateTransaction(db, () => {
-        // Inside the transaction, before any write: an unknown risk or a rate above the
-        // catalog's ceiling leaves the account as it was.
-        assertRightsWithinCatalog(ctx.catalog, input.rights);
+        // Inside the transaction, before any write: an unknown risk leaves the account as it was.
+        assertKnownRiskIds(ctx.catalog, [...new Set(input.rights.map((r) => r.riskId))]);
         if (input.revision !== undefined) {
           const current = reads.revisionOf(accountId);
           if (current !== input.revision) throw new SortingStaleError(input.revision, current);
@@ -583,8 +567,6 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
             right.gate,
             right.quota,
             right.periodSeconds,
-            right.rateLimit,
-            right.rateWindowSeconds,
           );
         }
         // A one-call approval must not survive the removal (and re-addition) of the right it

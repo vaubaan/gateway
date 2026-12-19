@@ -8,7 +8,6 @@ import {
   MissionLogService,
   type BudgetMission,
 } from '../../../src/server/budget/index.ts';
-import { SlidingWindowRateLimiter } from '../../../src/server/rate-limit/index.ts';
 import type { Store } from '../../../src/server/store/index.ts';
 import { sortAccount, type LabelSpec } from '../../support/store/labels.ts';
 import { openTestStore, type TestStore } from '../../support/store/testing.ts';
@@ -17,8 +16,6 @@ import { openTestStore, type TestStore } from '../../support/store/testing.ts';
 export interface MissionPolicyEntryRecord {
   readonly riskId: string;
   readonly quota: number;
-  readonly rateLimit: number;
-  readonly rateWindowSeconds: number;
   readonly gate: 'auto' | 'approval';
 }
 
@@ -36,9 +33,9 @@ export const REQUEST_EXPIRY_SECONDS = 24 * 3600;
 export const APPROVAL_VALIDITY_SECONDS = 600;
 
 export const DEFAULT_POLICY: readonly MissionPolicyEntryRecord[] = [
-  { riskId: READ, quota: 10, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
-  { riskId: WRITE, quota: 1, rateLimit: 5, rateWindowSeconds: 60, gate: 'auto' },
-  { riskId: MERGE, quota: 2, rateLimit: 1, rateWindowSeconds: 60, gate: 'approval' },
+  { riskId: READ, quota: 10, gate: 'auto' },
+  { riskId: WRITE, quota: 1, gate: 'auto' },
+  { riskId: MERGE, quota: 2, gate: 'approval' },
 ];
 
 export interface BudgetFixture extends TestStore {
@@ -49,7 +46,6 @@ export interface BudgetFixture extends TestStore {
   /** The one holding of the mission's account. */
   readonly setId: string;
   readonly service: MissionLogService;
-  readonly rateWindows: SlidingWindowRateLimiter;
   requestUrl(requestId: string): string;
   /** Another mission for the same creator and account. */
   createMission(input: {
@@ -84,11 +80,9 @@ export async function openBudgetFixture(
     })
   ).id;
   const requestUrl = (requestId: string) => `https://gateway.example.com/r/${requestId}`;
-  const rateWindows = new SlidingWindowRateLimiter();
   const service = new MissionLogService({
     missionLogs: store.missionLogs,
     requests: store.requests,
-    rateWindows,
     requestUrl,
     requestExpirySeconds: REQUEST_EXPIRY_SECONDS,
     approvalValiditySeconds: APPROVAL_VALIDITY_SECONDS,
@@ -107,8 +101,6 @@ export async function openBudgetFixture(
           gate: p.gate,
           quota: p.quota,
           periodSeconds,
-          rateLimit: p.rateLimit,
-          rateWindowSeconds: p.rateWindowSeconds,
         },
       ]),
     );
@@ -150,7 +142,6 @@ export async function openBudgetFixture(
     mission,
     setId: mission.policy[0]?.holding_id ?? '',
     service,
-    rateWindows,
     requestUrl,
     createMission,
     setRights,

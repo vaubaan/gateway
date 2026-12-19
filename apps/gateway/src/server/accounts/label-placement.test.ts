@@ -90,7 +90,7 @@ describe('resourcesByLabel', () => {
     });
   });
 
-  it('leaves a stale resource, one of the instance, and one of no known type in no label', () => {
+  it('places a stale resource as a live one; leaves one of the instance and one of no known type in no label', () => {
     const placed = resourcesByLabel(
       TWO_TYPES,
       SORTING,
@@ -101,7 +101,7 @@ describe('resourcesByLabel', () => {
       ],
       (r) => r.ref === 'self',
     );
-    expect(byRef(placed)).toEqual({});
+    expect(byRef(placed)).toEqual({ 'U-list': ['gone'] });
   });
 
   it('reads the one type of a one-level plugin for a resource listed without one', () => {

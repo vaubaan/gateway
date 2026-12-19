@@ -311,7 +311,7 @@ describe('streaming on the execution door', () => {
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatchObject({
       id: 7,
-      error: { code: -32603, data: { code: 'risk-not-accepted' } },
+      error: { code: -32603, data: { code: 'action-not-granted' } },
     });
     expect(instance.depot.calls).toHaveLength(0);
     expect(await consumed()).toBe(0);
@@ -328,7 +328,7 @@ describe('streaming on the execution door', () => {
         exhausted.push(message);
       }
       expect(exhausted).toHaveLength(1);
-      expect(exhausted[0]).toMatchObject({ error: { data: { code: 'budget-exhausted' } } });
+      expect(exhausted[0]).toMatchObject({ error: { data: { code: 'limit-reached' } } });
       expect(other.depot.calls).toHaveLength(0);
     } finally {
       await other.close();

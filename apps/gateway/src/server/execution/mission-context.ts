@@ -9,24 +9,23 @@
  * kit share: a resource the rules move into a picked label is reached, one moved out no
  * longer is, and a right a user changes applies from this call (risk model §4.7).
  *
- * A *stale* resource (the last discovery no longer returned it) is
- * left out of `resources`: the mission may not touch it any more, and the
- * resource stage refuses a call that cites it with `resource-not-in-mission`.
- * A *hidden* one in a picked label stays: hiding is a listing preference of
+ * A *stale* resource (the last discovery no longer returned it) keeps its
+ * placement: in a picked label it stays in `resources`, and the service says it
+ * no longer exists (risk model §8). A *hidden* one in a picked label stays: hiding is a listing preference of
  * a user, not a withdrawal.
  *
  * A *self* resource (one of the instance's own hosting, `config.selfResources`,
  * SEC 2026-10-15 H1) is left out too, whatever the mission stored: a policy
  * issued before the instance knew it, or written by hand, still cannot reach
- * it. The plugin then binds no call to it, and the resource stage refuses a
- * call that cites it with `resource-not-in-mission`.
+ * it. The plugin then binds no call to it, and a call that cites it is
+ * `call-declined`: nothing can be asked for it (`label-ask.ts`).
  *
  * `resources` is also what a plugin's `execute` receives (`ctx.resources`): a
  * "list" tool that filters its answer to the mission (`fly__list_apps`,
  * `cloudflare_dns__list_zones`) sees the same lists.
  *
  * An account whose part of the mission is lost (revoked) stays in `accounts`, marked
- * `lost`: the pipeline refuses its calls `resource-not-in-mission` and `tools/list`
+ * `lost`: the pipeline refuses its calls `label-not-in-mission` and `tools/list`
  * leaves its tools out, while the mission serves through the others.
  *
  * Nothing here is cached: the reads are local (SQLite) and a revocation, an

@@ -1,9 +1,9 @@
 /**
  * What a refused call leaves behind (spec §3.4, §3.5): the request it drops into the
- * creator's inbox — a claim on the spent line, or one approval request covering every gated
- * risk of the call — or the one already open for the same ask, and the refusal the executor
- * is told, with that request's URL. Runs inside `MissionLogService.recordCall`'s
- * transaction; a `rate-limited` refusal asks nothing of the creator.
+ * account's inbox — "reset the counter" on the spent line, or one "approve this call" covering
+ * every gated risk of the call — or the one already open for the same ask, and the refusal the
+ * executor is told, with that request's id and URL. Runs inside
+ * `MissionLogService.recordCall`'s transaction.
  */
 import { refuse, type Refusal, type UsualAnswerView } from '@vaubaan/gateway-core';
 import type { Iso8601 } from '@vaubaan/shared';
@@ -23,8 +23,7 @@ export interface AskedRequest {
   readonly opened: boolean;
 }
 
-/** The request a refusal points to: the one already open for the same ask, or a
- *  new one. `rate-limited` asks nothing of the creator. */
+/** The request a refusal points to: the one already open for the same ask, or a new one. */
 export function requestForRefusal(
   ctx: DecideContext,
   input: Pick<RecordCallInput, 'tool'>,
@@ -33,15 +32,14 @@ export function requestForRefusal(
   prepared: PreparedArguments | null,
   /** When a request opened now expires (`requests.expiry`). */
   expiresAt: Iso8601,
-): AskedRequest | null {
-  if (decision.code === 'rate-limited') return null;
-  if (decision.code === 'budget-exhausted') {
-    // A claim is about one line: the risk in the set whose budget is spent.
+): AskedRequest {
+  if (decision.code === 'limit-reached') {
+    // A reset is about one line: the risk in the set whose counter is spent.
     const line: RequestLine = {
       holdingId: decision.holding_id,
       riskId: decision.risk_id,
     };
-    const claim = raised(
+    const reset = raised(
       ctx.raiseRequest({
         sort: 'reset-counter',
         riskId: decision.risk_id,
@@ -49,20 +47,20 @@ export function requestForRefusal(
         expiresAt,
       }),
     );
-    if (claim.opened) {
+    if (reset.opened) {
       ctx.recordEvent({
         kind: 'request',
         riskId: decision.risk_id,
         holdingId: decision.holding_id,
         details: {
-          request_id: claim.record.id,
+          request_id: reset.record.id,
           request_sort: 'reset-counter',
           tool: input.tool,
           fingerprint,
         },
       } satisfies NewEvent);
     }
-    return claim;
+    return reset;
   }
 
   // One request covers the call: every gated risk it touches, not only the first.
@@ -124,22 +122,18 @@ export function refusalOf(
   const label = holdingLabelOf(mission.holdings, decision.holding_id);
   const where = label === null ? {} : { holding: label };
   switch (decision.code) {
-    case 'budget-exhausted':
-      return refuse.budgetExhausted({
+    case 'limit-reached': {
+      const reset = requireRequest(request, decision.code);
+      return refuse.limitReached({
         risk_id: decision.risk_id,
         quota: decision.details.quota,
         consumed: decision.details.consumed,
         period_end: decision.details.period_end,
-        claim_url: deps.requestUrl(requireRequest(request, decision.code).id),
+        request_id: reset.id,
+        request_url: deps.requestUrl(reset.id),
         ...where,
       });
-    case 'rate-limited':
-      return refuse.rateLimited({
-        risk_id: decision.risk_id,
-        limit: decision.details.limit,
-        retry_after_seconds: decision.details.retry_after_seconds,
-        ...where,
-      });
+    }
     case 'approval-required': {
       const approvalRequest = requireRequest(request, decision.code);
       return refuse.approvalRequired({
@@ -147,7 +141,8 @@ export function refusalOf(
         risk_id: approvalRequest.riskId ?? decision.risk_id,
         risk_ids: approvalRequest.riskIds,
         fingerprint: decision.details.fingerprint,
-        approval_url: deps.requestUrl(approvalRequest.id),
+        request_id: approvalRequest.id,
+        request_url: deps.requestUrl(approvalRequest.id),
         expires_at: approvalRequest.expiresAt,
         approval_valid_seconds: deps.approvalValiditySeconds,
         ...(usualAnswer ? { usual_answer: usualAnswer } : {}),

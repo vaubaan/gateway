@@ -135,8 +135,6 @@ const demoRight = (quota: number, gate: 'auto' | 'approval' = 'auto'): RightSpec
   gate,
   quota,
   periodSeconds: DAY_SECONDS,
-  rateLimit: 60,
-  rateWindowSeconds: 60,
 });
 
 class Seeder {
@@ -558,7 +556,7 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
       path: 'package.json',
     });
   }
-  if (claim?.code !== 'budget-exhausted' || typeof claim.claim_url !== 'string') {
+  if (claim?.code !== 'limit-reached' || typeof claim.request_url !== 'string') {
     fail('the exhausted mission did not open a claim', claim);
   }
 
@@ -569,7 +567,7 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     arguments: { ...repository, pull_number: 128, base: 'main', merge_method: 'squash' },
   };
   const approval = await seeder.call(gated, 'release-bot', merge.tool, merge.arguments);
-  if (approval?.code !== 'approval-required' || typeof approval.approval_url !== 'string') {
+  if (approval?.code !== 'approval-required' || typeof approval.request_url !== 'string') {
     fail('the gated merge did not ask for approval', approval);
   }
 
@@ -595,8 +593,8 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     activeMission: active,
     quotaMission: quota,
     repository: webRepository,
-    openClaimUrl: claim.claim_url,
-    openApprovalUrl: approval.approval_url,
+    openClaimUrl: claim.request_url,
+    openApprovalUrl: approval.request_url,
     approval: { mission: gated, ...merge },
     sharedAccount: { id: github.id, name: github.displayName },
     team: {

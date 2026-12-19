@@ -81,7 +81,7 @@ describe('the shared counter of a mission, as it behaves today', () => {
     expect(outcome(await read(keys.member, 'scratch'))).toBe('ok');
 
     for (const key of [keys.member, keys.named, keys.creator]) {
-      expect(outcome(await read(key))).toBe('budget-exhausted');
+      expect(outcome(await read(key))).toBe('limit-reached');
     }
     // Three calls reached the service; the refused ones did not.
     expect(x.depot.calls).toHaveLength(QUOTA);
@@ -106,7 +106,7 @@ describe('the shared counter of a mission, as it behaves today', () => {
   it('a new key does not reset the count: Bob’s rotated key, and a new named key, find it exhausted', async () => {
     const keys = await missionWithThreeKeys();
     for (let i = 0; i < QUOTA; i += 1) expect(outcome(await read(keys.member))).toBe('ok');
-    expect(outcome(await read(keys.member))).toBe('budget-exhausted');
+    expect(outcome(await read(keys.member))).toBe('limit-reached');
 
     const bobs = (await x.root.store.missions.listTokens(keys.creator.mission.id)).find(
       (t) => t.prefix === keys.member.prefix,
@@ -126,7 +126,7 @@ describe('the shared counter of a mission, as it behaves today', () => {
     );
     if (!another.ok) throw new Error('named token refused');
     for (const token of [rotated.token.secret, another.token.secret]) {
-      expect(outcome(await read({ ...keys.creator, token }))).toBe('budget-exhausted');
+      expect(outcome(await read({ ...keys.creator, token }))).toBe('limit-reached');
     }
     expect((await countersOf(keys.creator.mission.id))[0]?.consumed).toBe(QUOTA);
   });
@@ -154,11 +154,11 @@ describe('the shared counter of a mission, as it behaves today', () => {
 
     expect(outcome(await read(creator, 'app-staging'))).toBe('ok');
     expect(outcome(await read(second, 'app-staging'))).toBe('ok');
-    expect(outcome(await read(second, 'app-staging'))).toBe('budget-exhausted');
+    expect(outcome(await read(second, 'app-staging'))).toBe('limit-reached');
     // The other label's count is untouched by the first one's exhaustion.
     expect(outcome(await read(creator, 'scratch'))).toBe('ok');
     expect(outcome(await read(second, 'scratch'))).toBe('ok');
-    expect(outcome(await read(creator, 'scratch'))).toBe('budget-exhausted');
+    expect(outcome(await read(creator, 'scratch'))).toBe('limit-reached');
 
     const counters = await countersOf(issued.mission.id);
     expect(counters).toHaveLength(2);
@@ -173,7 +173,7 @@ describe('the shared counter of a mission, as it behaves today', () => {
     const first = await x.issue({ policy: [line(READ, QUOTA)], spaces: ['app-staging'] });
     const second = await x.issue({ policy: [line(READ, QUOTA)], spaces: ['app-staging'] });
     for (let i = 0; i < QUOTA; i += 1) expect(outcome(await read(first))).toBe('ok');
-    expect(outcome(await read(first))).toBe('budget-exhausted');
+    expect(outcome(await read(first))).toBe('limit-reached');
     expect(outcome(await read(second))).toBe('ok');
 
     const firstLog = await x.root.store.missionLogs.getByMission(first.mission.id);

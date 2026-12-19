@@ -47,9 +47,9 @@ const ARGS = { owner: 'acme', repo: 'app', pull_number: 42, commit_title: SECRET
 
 /** One gated risk with room for several actions, one more gated risk, one ungated. */
 const POLICY: readonly PolicyRecord[] = [
-  { riskId: READ, quota: 10, rateLimit: 50, rateWindowSeconds: 60, gate: 'auto' },
-  { riskId: MERGE, quota: 3, rateLimit: 2, rateWindowSeconds: 60, gate: 'approval' },
-  { riskId: WRITE, quota: 5, rateLimit: 50, rateWindowSeconds: 60, gate: 'approval' },
+  { riskId: READ, quota: 10, gate: 'auto' },
+  { riskId: MERGE, quota: 3, gate: 'approval' },
+  { riskId: WRITE, quota: 5, gate: 'approval' },
 ];
 
 interface StoredRequest {
@@ -177,7 +177,9 @@ describe('approval gate: refusal, decision, replay', () => {
         risk_id: MERGE,
         risk_ids: [MERGE],
         fingerprint: fingerprintArguments(ARGS),
-        approval_url: `https://gateway.example.com/r/${result.request_id}`,
+        request_id: result.request_id,
+        request_url: `https://gateway.example.com/r/${result.request_id}`,
+        doc_url: 'https://vaubaan.com/docs/reference/refusals#approval-required',
         expires_at: request?.expiresAt,
         approval_valid_seconds: APPROVAL_VALIDITY_SECONDS,
         hint: expect.stringContaining('exactly the same arguments') as string,
@@ -188,7 +190,7 @@ describe('approval gate: refusal, decision, replay', () => {
       expect(request?.expiresAt).toBe(
         new Date(f.clock.now().getTime() + REQUEST_EXPIRY_SECONDS * 1000).toISOString(),
       );
-      // Nothing was decremented, nothing is in the rate window.
+      // Nothing was decremented.
       expect(await countersOf()).toEqual({});
       // The refusal never repeats the arguments.
       expect(JSON.stringify(result.refusal)).not.toContain(SECRET_TITLE);
@@ -243,7 +245,7 @@ describe('approval gate: refusal, decision, replay', () => {
       const result = refused(await call({ risks: [READ, MERGE] }));
       expect(result.refusal).toMatchObject({ code: 'approval-required', risk_id: MERGE });
       expect(await countersOf()).toEqual({});
-      // The ungated risk was not counted, and its rate window saw nothing.
+      // The ungated risk was not counted.
       for (let i = 0; i < 10; i++) allowed(await call({ risks: [READ], args: { i } }));
     });
   });
@@ -425,25 +427,13 @@ describe('approval gate: refusal, decision, replay', () => {
       expect(view.options).toEqual([]);
     });
 
-    it('the approved action still decrements the quota and counts in the rate window', async () => {
+    it('the approved action still decrements the quota', async () => {
       const first = refused(await call());
       decided(await requests.decide(creator(), first.request_id, { resolution: 'grant' }));
       const replay = allowed(await call());
       expect(replay.decrements).toEqual([MERGE]);
       expect(replay.remaining).toEqual({ [MERGE]: 2 });
       expect(await countersOf()).toEqual({ [MERGE]: 1 });
-
-      // MERGE's window is 2 per 60 s: one more approved action fills it, and the
-      // third is refused on the rate before any approval is asked or consumed.
-      const two = refused(await call({ args: { pull_number: 2 } }));
-      decided(await requests.decide(creator(), two.request_id, { resolution: 'grant' }));
-      allowed(await call({ args: { pull_number: 2 } }));
-      const three = await call({ args: { pull_number: 3 } });
-      expect(three).toMatchObject({
-        outcome: 'refused',
-        refusal: { code: 'rate-limited', risk_id: MERGE },
-      });
-      expect(await countersOf()).toEqual({ [MERGE]: 2 });
     });
 
     it('the gate does not replace the budget: at zero quota an approval opens nothing', async () => {
@@ -455,7 +445,7 @@ describe('approval gate: refusal, decision, replay', () => {
       }
       // A fourth call: the claim comes first, the creator is not asked to approve it.
       const fourth = refused(await call({ args: { pull_number: 4 } }));
-      expect(fourth.refusal).toMatchObject({ code: 'budget-exhausted', risk_id: MERGE });
+      expect(fourth.refusal).toMatchObject({ code: 'limit-reached', risk_id: MERGE });
       expect((await f.store.requests.getById(fourth.request_id))?.sort).toBe('reset-counter');
     });
 

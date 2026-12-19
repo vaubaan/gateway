@@ -127,7 +127,7 @@ describe('audit: accepted-risk sets', () => {
     const refused = await store.audit.append(
       call('2026-10-23T09:00:00.000Z', {
         decision: 'refused',
-        refusal_code: 'risk-not-accepted',
+        refusal_code: 'action-not-granted',
         refusal_reason: 'not accepted',
         risks_touched: [MERGE],
         accepted_risks_snapshot: [],

@@ -1,7 +1,7 @@
 /**
  * The budget decision — pure.
  *
- * Spec §3.2 (unit, quota, rate limit, one budget per mission), §3.3 (mission log and
+ * Spec §3.2 (unit, quota, one budget per mission), §3.3 (mission log and
  * remaining budget), §3.5 (gate: whole-call refusal, approval consumed on replay, "the
  * gate does not replace the budget"), §6 ("authoritative, atomic counting"). Plan §3.5.
  *
@@ -9,15 +9,15 @@
  * either an allow with the counters to increment and the approvals to consume, or a
  * refusal naming its code and the risk that caused it. It performs no IO; the
  * `MissionLogService` runs it inside the store's `BEGIN IMMEDIATE` transaction and applies
- * the result. The three dimensions are checked in order across every touched risk:
+ * the result. The two conditions are checked in order across every touched risk (risk
+ * model §8; the plugin's rate ceiling is judged before, outside the rights: §4bis):
  *
- *   1. quota    — any risk whose consumed count reached its quota: `budget-exhausted`;
- *   2. rate     — any risk whose sliding window is full: `rate-limited`;
- *   3. gate     — any risk gated `approval` (and not opened for the period, `gates.ts`)
- *                 without a matching approval: `approval-required`, naming EVERY
- *                 gated risk of the call, so that one request covers the call.
+ *   1. limit    — any risk whose counter reached its limit: `limit-reached`;
+ *   2. gate     — any risk gated `approval` without a matching approval:
+ *                 `approval-required`, naming EVERY gated risk of the call, so that one
+ *                 request covers the call.
  *
- * Dimension-major order means a human is never asked to approve an action the budget
+ * Condition-major order means a human is never asked to approve an action the counter
  * would refuse anyway. A refusal on one risk refuses the whole call (§3.5): nothing is
  * decremented, no approval is consumed.
  */
@@ -27,19 +27,10 @@ import {
   type MissionPolicy,
   type MissionPolicyEntry,
   type PolicyLineKey,
-  type RateLimit,
   type RiskId,
 } from '@vaubaan/shared';
 import { BudgetInvariantError } from './errors.ts';
 import type { CurrentPeriod } from './period.ts';
-
-/** What the rate window of one risk looks like at decision time. */
-export interface RateProbe {
-  /** Actions recorded inside the window. */
-  readonly count: number;
-  /** Seconds until the oldest action leaves the window (0 when the window is empty). */
-  readonly retry_after_seconds: number;
-}
 
 export interface DecideInput {
   readonly policy: MissionPolicy;
@@ -47,8 +38,6 @@ export interface DecideInput {
   readonly risks_touched: readonly RiskId[];
   /** Consumed actions per touched risk in the current period (0 when absent). */
   readonly counters: ReadonlyMap<RiskId, number>;
-  /** Rate window per touched risk (an empty window when absent). */
-  readonly rate_windows: ReadonlyMap<RiskId, RateProbe>;
   readonly period: CurrentPeriod;
   /** The current period of each touched risk whose right has its own; absent: `period`. */
   readonly periods?: ReadonlyMap<RiskId, CurrentPeriod>;
@@ -74,24 +63,18 @@ export interface Allow {
   readonly approvals_to_consume: readonly ApprovalToConsume[];
 }
 
-export type BudgetRefusalCode = 'budget-exhausted' | 'rate-limited' | 'approval-required';
+export type BudgetRefusalCode = 'limit-reached' | 'approval-required';
 
 export type Refuse =
   | {
       readonly kind: 'refuse';
-      readonly code: 'budget-exhausted';
+      readonly code: 'limit-reached';
       readonly risk_id: RiskId;
       readonly details: {
         readonly quota: number;
         readonly consumed: number;
         readonly period_end: string | null;
       };
-    }
-  | {
-      readonly kind: 'refuse';
-      readonly code: 'rate-limited';
-      readonly risk_id: RiskId;
-      readonly details: { readonly limit: RateLimit; readonly retry_after_seconds: number };
     }
   | {
       readonly kind: 'refuse';
@@ -110,8 +93,6 @@ export type Refuse =
     };
 
 export type BudgetOutcome = Allow | Refuse;
-
-const EMPTY_WINDOW: RateProbe = { count: 0, retry_after_seconds: 0 };
 
 /** Distinct risks in first-seen order: one action per distinct risk per call. */
 export function distinctRisks(risks: readonly RiskId[]): RiskId[] {
@@ -135,23 +116,9 @@ function exhaustedRefusal(
 ): Refuse {
   return {
     kind: 'refuse',
-    code: 'budget-exhausted',
+    code: 'limit-reached',
     risk_id: entry.risk_id,
     details: { quota: entry.quota, consumed, period_end: period.end },
-  };
-}
-
-function rateLimitedRefusal(entry: MissionPolicyEntry, probe: RateProbe): Refuse {
-  return {
-    kind: 'refuse',
-    code: 'rate-limited',
-    risk_id: entry.risk_id,
-    details: {
-      limit: entry.rate_limit,
-      // The agent is told to wait at least one second: a sub-second window would
-      // otherwise read "wait 0s" while still refusing.
-      retry_after_seconds: Math.max(1, probe.retry_after_seconds),
-    },
   };
 }
 
@@ -165,11 +132,6 @@ export function decide(input: DecideInput): BudgetOutcome {
     if (consumed >= entry.quota) {
       return exhaustedRefusal(entry, consumed, input.periods?.get(entry.risk_id) ?? input.period);
     }
-  }
-
-  for (const entry of entries) {
-    const probe = input.rate_windows.get(entry.risk_id) ?? EMPTY_WINDOW;
-    if (probe.count >= entry.rate_limit.max) return rateLimitedRefusal(entry, probe);
   }
 
   const gated = entries.filter((entry) => entry.gate === 'approval').map((entry) => entry.risk_id);
@@ -230,18 +192,13 @@ export type RefuseAcrossSets = Refuse & {
 
 export type BudgetOutcomeAcrossSets = AllowAcrossSets | RefuseAcrossSets;
 
-const REFUSAL_ORDER: readonly BudgetRefusalCode[] = [
-  'budget-exhausted',
-  'rate-limited',
-  'approval-required',
-];
+const REFUSAL_ORDER: readonly BudgetRefusalCode[] = ['limit-reached', 'approval-required'];
 
 /**
  * The call's outcome from the decision of each candidate set (risk model §4.7): each
- * set's quota and rate limit are checked and charged, and the most restrictive gate
- * applies. The order stays dimension-major across the sets: a quota refusal in any set
- * comes before a rate refusal in any, and both before an approval, so a human is never
- * asked to approve what another set's budget refuses. An approval request covers the
+ * set's limit is checked and charged, and the most restrictive gate applies. The order
+ * stays condition-major across the sets: a limit reached in any set comes before an
+ * approval, so a human is never asked to approve what another set's counter refuses. An approval request covers the
  * call: every gated risk of every set. Pure.
  */
 export function combineSetDecisions(decisions: readonly SetDecision[]): BudgetOutcomeAcrossSets {

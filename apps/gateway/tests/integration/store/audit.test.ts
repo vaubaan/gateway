@@ -38,7 +38,7 @@ function callEntry(ts: string, decision: 'allowed' | 'refused' = 'allowed'): Cal
     risks_touched: [WRITE],
     accepted_risks_snapshot: [READ, WRITE],
     decision,
-    refusal_code: decision === 'refused' ? 'budget-exhausted' : null,
+    refusal_code: decision === 'refused' ? 'limit-reached' : null,
     refusal_reason: decision === 'refused' ? 'quota for github.write-feature-branch is 0' : null,
     approval_id: null,
     // What the budget stage writes: the remaining budget of the touched risks.
@@ -89,12 +89,12 @@ describe('audit repository', () => {
     expect(await store.audit.getById(id)).toEqual(record);
   });
 
-  it('keeps a touched risk that was not accepted (risk-not-accepted refusal)', async () => {
+  it('keeps a touched risk that was not accepted (action-not-granted refusal)', async () => {
     const record = await store.audit.append({
       ...callEntry('2026-10-13T09:00:00.000Z', 'refused'),
       risks_touched: ['github.merge-protected'],
       accepted_risks_snapshot: [READ],
-      refusal_code: 'risk-not-accepted',
+      refusal_code: 'action-not-granted',
       remaining_budget: null,
     });
     if (record.kind !== 'call') throw new Error('expected a call record');

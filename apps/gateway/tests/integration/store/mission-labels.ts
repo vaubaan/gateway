@@ -11,8 +11,6 @@ import { sortAccount, type LabelSpec } from '../../support/store/labels.ts';
 export interface LineInput {
   readonly riskId: string;
   readonly quota: number;
-  readonly rateLimit: number;
-  readonly rateWindowSeconds: number;
   readonly gate: 'auto' | 'approval';
 }
 
@@ -39,8 +37,6 @@ export function labelWith(
           gate: l.gate,
           quota: l.quota,
           periodSeconds: options.periodSeconds ?? 86_400,
-          rateLimit: l.rateLimit,
-          rateWindowSeconds: l.rateWindowSeconds,
         },
       ]),
     ),

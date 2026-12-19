@@ -25,14 +25,12 @@ const POLICY: MissionPolicy = [
     holding_id: SET,
     risk_id: READ,
     quota: 10,
-    rate_limit: { max: 5, window_seconds: 60 },
     gate: 'auto',
   },
   {
     holding_id: SET,
     risk_id: WRITE,
     quota: 1,
-    rate_limit: { max: 5, window_seconds: 60 },
     gate: 'auto',
   },
 ];
@@ -112,7 +110,6 @@ describe('deriveMissionState', () => {
             holding_id: SET,
             risk_id: READ,
             quota: 2,
-            rate_limit: { max: 5, window_seconds: 60 },
             gate: 'auto',
           },
         ],

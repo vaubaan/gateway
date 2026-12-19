@@ -43,7 +43,7 @@ What a macro-action ticked on a label is set to: Careful, Trusting or Autonomous
 
 ## Limit
 
-How many times a label's permission may be used per period and how fast (per minute). Each mission picking the label counts its own calls. A limit that is reached refuses the call with `budget-exhausted` and a link where a validator of the account can give more for the period.
+How many times a label's permission may be used per period. Each mission picking the label counts its own calls. A limit that is reached refuses the call with `limit-reached` and a link where a user of the account can reset the counter. How fast a call may go is the plugin's ceiling, per account, never a label's.
 
 ## Ask me first
 

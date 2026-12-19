@@ -38,13 +38,11 @@ describe('missions: HTTP handlers', () => {
             {
               risk_id: 'github.read-code',
               quota: 100,
-              rate_limit: { max: 10, window_seconds: 60 },
               gate: 'auto',
             },
             {
               risk_id: 'github.merge-protected',
               quota: 2,
-              rate_limit: { max: 1, window_seconds: 60 },
               gate: 'approval',
             },
           ],

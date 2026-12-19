@@ -46,7 +46,7 @@ describe('label rights changed under a mission', () => {
   }
   it('refuses, raising a request to grant the action to the label: the refusal carries its URL', async () => {
     const body = await rig.call(mission, 'depot__write_item', { space: 'app-staging' });
-    expect(body.error?.data?.code).toBe('risk-not-accepted');
+    expect(body.error?.data?.code).toBe('action-not-granted');
     expect(body.error?.data?.refusal_id).toBeUndefined();
     expect(body.error?.data).toMatchObject({
       request_id: expect.any(String) as unknown,
@@ -56,7 +56,7 @@ describe('label rights changed under a mission', () => {
     expect(String(body.error?.data?.hint)).toContain(
       'A request to grant that action to the label was raised',
     );
-    expect(body.error?.message).toMatch(/^Vaubaan refused the call: risk-not-accepted\. /);
+    expect(body.error?.message).toMatch(/^Vaubaan refused the call: action-not-granted\. /);
     const [request] = await rig.root.store.requests.listForMission(mission.mission.id);
     expect(request).toMatchObject({ sort: 'grant-action', riskId: WRITE });
     expect(rig.depot.calls).toHaveLength(0);
@@ -65,7 +65,7 @@ describe('label rights changed under a mission', () => {
     await rig.call(mission, 'depot__read_item', { space: 'app-staging' });
     expect(
       (await rig.call(mission, 'depot__write_item', { space: 'app-staging' })).error?.data?.code,
-    ).toBe('risk-not-accepted');
+    ).toBe('action-not-granted');
     setRights([line(READ, 3), line(WRITE, 2)]);
     expect(
       (await rig.call(mission, 'depot__write_item', { space: 'app-staging' })).error,
@@ -88,7 +88,7 @@ describe('label rights changed under a mission', () => {
     setRights(gated);
     const refused = await rig.call(mission, 'depot__write_item', { space: 'app-staging' });
     expect(refused.error?.data?.code).toBe('approval-required');
-    const id = String(refused.error?.data?.approval_url).split('/').at(-1)!;
+    const id = String(refused.error?.data?.request_url).split('/').at(-1)!;
     expect(
       await rig.root.requests.service.decide(rig.ada, id, { resolution: 'grant' }),
     ).toMatchObject({ ok: true });

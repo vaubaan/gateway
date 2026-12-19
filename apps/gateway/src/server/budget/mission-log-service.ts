@@ -9,7 +9,7 @@
  * `recordCall` runs, inside one `BEGIN IMMEDIATE` transaction of the store
  * (`MissionLogsRepo.decideAndDecrement`): mission log get-or-create, counter read for the
  * current period, approval lookup for the gated risks, the pure `decide()`, then — on
- * allow — approval consumption, the rate-window push and the counter increments; on
+ * allow — approval consumption and the counter increments; on
  * refusal, the request drop or the reuse of the one already open (`refusal-requests.ts`).
  * The event of the call is written in the same transaction. Nothing here touches the audit: the pipeline writes the audit entry
  * from the decision this service returns.
@@ -33,8 +33,6 @@
 
 import type { Refusal, UsualAnswerView } from '@vaubaan/gateway-core';
 import {
-  lineKeyOf,
-  policyLineKey,
   type MissionPolicy,
   type PolicyLineKey,
   type RiskId,
@@ -51,14 +49,12 @@ import type {
 } from '../store/index.ts';
 import type { NotificationEvents } from '../notifications/events.ts';
 import type { PreparedArguments } from '../store/repositories/requests.ts';
-import { rateWindowKey, type SlidingWindows } from '../rate-limit/index.ts';
 import {
   combineSetDecisions,
   decide,
   distinctRisks,
   type AllowAcrossSets,
   type BudgetOutcomeAcrossSets,
-  type RateProbe,
   type RefuseAcrossSets,
 } from './decide.ts';
 import { fingerprintArguments } from './fingerprint.ts';
@@ -80,8 +76,6 @@ import {
   addSeconds,
   callDetails,
 } from './mission-log-lines.ts';
-
-const MS_PER_SECOND = 1000;
 
 export interface RecordCallInput {
   readonly mission: BudgetMission;
@@ -136,7 +130,7 @@ export interface RecordCallRefused {
   readonly period: CurrentPeriod;
   readonly fingerprint: string;
   readonly refusal: Refusal;
-  /** The claim or approval request the refusal points to; null for `rate-limited`. */
+  /** The reset or approval request the refusal points to. */
   readonly request_id: string | null;
 }
 
@@ -145,7 +139,6 @@ export type RecordCallResult = RecordCallAllowed | RecordCallRefused;
 export interface MissionLogServiceDeps {
   readonly missionLogs: Pick<MissionLogsRepo, 'decideAndDecrement' | 'getByMission' | 'counters'>;
   readonly requests: Pick<RequestsRepo, 'prepareArguments'>;
-  readonly rateWindows: SlidingWindows;
   /** `<public_url>/r/<request_id>` — built by the composition root from the configuration. */
   readonly requestUrl: (requestId: string) => string;
   /** Lifetime of a claim or approval request (`requests.expiry` in the configuration). */
@@ -224,7 +217,7 @@ export class MissionLogService {
         );
         const decided = { ...input, mission: live };
         return decision.kind === 'allow'
-          ? this.applyAllow(ctx, decided, decision, fingerprint, now)
+          ? this.applyAllow(ctx, decided, decision, fingerprint)
           : this.applyRefusal(ctx, decided, decision, fingerprint, prepared, now);
       },
     );
@@ -260,8 +253,7 @@ export class MissionLogService {
   }
 
   /**
-   * The decision of each candidate set over its own lines, counters, rate windows and
-   * opened gates, combined (`combineSetDecisions`). In-transaction, pure apart from the
+   * The decision of each candidate set over its own lines, counters and gates, combined (`combineSetDecisions`). In-transaction, pure apart from the
    * reads of `ctx`.
    */
   private decideSets(
@@ -292,7 +284,6 @@ export class MissionLogService {
             policy,
             risks_touched: own,
             counters: countersOfSet(ctx.counters, holdingId, own),
-            rate_windows: this.probeWindows(live.id, holdingId, policy, own, input.now),
             period,
             periods: periodsOfSet(periods, holdingId, own),
             fingerprint,
@@ -304,8 +295,8 @@ export class MissionLogService {
   }
 
   /**
-   * Would the call be refused for its limits — `budget-exhausted` or
-   * `rate-limited` — whatever its approvals? Nothing is counted. A limit
+   * Would the call be refused for its limits — `limit-reached` — whatever its
+   * approvals? Nothing is counted. A limit
    * refusal is recorded exactly as `recordCall` records it (the refused event,
    * the claim request); any other outcome writes nothing and answers `null`.
    * The git door asks it before a push's pack leaves for the service: a push
@@ -341,7 +332,6 @@ export class MissionLogService {
                 policy,
                 risks_touched: own,
                 counters: countersOfSet(ctx.counters, holdingId, own),
-                rate_windows: this.probeWindows(live.id, holdingId, policy, own, now),
                 period,
                 periods: periodsOfSet(periods, holdingId, own),
                 fingerprint,
@@ -352,10 +342,7 @@ export class MissionLogService {
             };
           }),
         );
-        if (
-          decision.kind === 'refuse' &&
-          (decision.code === 'budget-exhausted' || decision.code === 'rate-limited')
-        ) {
+        if (decision.kind === 'refuse' && decision.code === 'limit-reached') {
           return this.applyRefusal(
             ctx,
             { ...input, mission: live },
@@ -421,30 +408,6 @@ export class MissionLogService {
     return risks.length > 0 ? this.deps.requests.prepareArguments(input.args ?? {}) : null;
   }
 
-  /** The rate windows of one set's lines among the touched risks. */
-  private probeWindows(
-    missionId: string,
-    holdingId: string,
-    policy: MissionPolicy,
-    risks: readonly RiskId[],
-    now: Date,
-  ): Map<RiskId, RateProbe> {
-    const probes = new Map<RiskId, RateProbe>();
-    for (const entry of policy) {
-      if (!risks.includes(entry.risk_id)) continue;
-      const probe = this.deps.rateWindows.peek(
-        rateWindowKey(missionId, holdingId, entry.risk_id),
-        entry.rate_limit.window_seconds * MS_PER_SECOND,
-        now.getTime(),
-      );
-      probes.set(entry.risk_id, {
-        count: probe.count,
-        retry_after_seconds: Math.ceil(probe.retryAfterMs / MS_PER_SECOND),
-      });
-    }
-    return probes;
-  }
-
   /**
    * Which usable approval of this call covers each risk that needs one. An approval
    * that covers them all is preferred — it is the one a request "covering the call"
@@ -483,7 +446,6 @@ export class MissionLogService {
     input: RecordCallInput,
     decision: AllowAcrossSets,
     fingerprint: string,
-    now: Date,
   ): TransactionOutcome {
     // One approval may stand under several risks: it is consumed once.
     const approvalIds = [...new Set(decision.approvals_to_consume.map((a) => a.approval_id))];
@@ -492,17 +454,6 @@ export class MissionLogService {
         // Found a moment ago in this very transaction: anything else is a store bug.
         throw new InvariantError(`approval ${approvalId} vanished mid-transaction`);
       }
-    }
-    const charged = new Set(
-      decision.decrements.map((line) => policyLineKey(line.holding_id, line.risk_id)),
-    );
-    for (const entry of input.mission.policy) {
-      if (!charged.has(lineKeyOf(entry))) continue;
-      this.deps.rateWindows.push(
-        rateWindowKey(input.mission.id, entry.holding_id ?? '', entry.risk_id),
-        entry.rate_limit.window_seconds * MS_PER_SECOND,
-        now.getTime(),
-      );
     }
     return {
       allow: true,

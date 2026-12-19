@@ -56,8 +56,6 @@ export interface DraftRight {
   readonly gate: RightGate;
   readonly quota: number;
   readonly periodSeconds: number;
-  readonly rateLimit: number;
-  readonly rateWindowSeconds: number;
 }
 
 /** The environments read as production, which come first among an action's lines. */
@@ -89,8 +87,6 @@ export function rightsAtTrustLevels(
     gate: line.gate === 'auto' ? 'auto' : 'approval',
     quota: line.quota,
     periodSeconds: DAY_SECONDS,
-    rateLimit: line.rate_limit.max,
-    rateWindowSeconds: line.rate_limit.window_seconds,
   }));
 }
 
@@ -203,27 +199,18 @@ export function rightsSummary(
 }
 
 /** A right as `actionLinesOf` reads it: a label's, or a mission's line of that label. */
-export type ActionRight = Pick<LabelRight, 'risk_id' | 'gate' | 'quota' | 'rate_limit'> & {
+export type ActionRight = Pick<LabelRight, 'risk_id' | 'gate' | 'quota'> & {
   readonly period_seconds?: number;
 };
 
-/** A line's identity as a trust level writes it: risk, gate, quota, period and rate. */
+/** A line's identity as a trust level writes it: risk, gate, quota and period. */
 function lineKey(line: {
   readonly riskId: RiskId;
   readonly gate: string;
   readonly quota: number;
   readonly periodSeconds: number;
-  readonly rateLimit: number;
-  readonly rateWindowSeconds: number;
 }): string {
-  return [
-    line.riskId,
-    line.gate,
-    line.quota,
-    line.periodSeconds,
-    line.rateLimit,
-    line.rateWindowSeconds,
-  ].join('|');
+  return [line.riskId, line.gate, line.quota, line.periodSeconds].join('|');
 }
 
 /**
@@ -252,8 +239,6 @@ export function actionLinesOf(
           quota: r.quota,
           // No period never matches a trust level, which always counts over a day.
           periodSeconds: r.period_seconds ?? -1,
-          rateLimit: r.rate_limit.max,
-          rateWindowSeconds: r.rate_limit.window_seconds,
         }),
       ),
     );
@@ -305,7 +290,6 @@ export function actionRowsOf(
       risk_id: r.riskId,
       gate: r.gate,
       quota: r.quota,
-      rate_limit: { max: r.rateLimit, window_seconds: r.rateWindowSeconds },
       period_seconds: r.periodSeconds,
     })),
   );
@@ -390,8 +374,6 @@ export function withBehaviour(
       gate,
       quota: start.quota,
       periodSeconds: DAY_SECONDS,
-      rateLimit: start.rate_limit.max,
-      rateWindowSeconds: start.rate_limit.window_seconds,
     },
   ];
 }

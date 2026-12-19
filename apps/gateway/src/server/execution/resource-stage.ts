@@ -1,8 +1,8 @@
 /**
  * Resource stage — which account and which resource a call targets, and the
- * `resource-not-in-mission` refusal (spec §3.1 "Resource selection": "a call
- * whose arguments cite a resource outside the mission's selection is refused
- * with `resource-not-in-mission`, before any risk is evaluated").
+ * refusal of a resource the mission does not reach, before any risk is evaluated:
+ * `label-not-in-mission` here, which `label-ask.ts` turns into `resource-unsorted`
+ * when the resource is in Unsorted (risk model §8).
  *
  * The account: a tool belongs to one plugin (`registry.serviceForTool`). With
  * one account of that service in the mission, `(mission, service)` names it.
@@ -21,13 +21,12 @@
  * environments, and never guesses from argument names:
  *
  *   1. classify with the resources the mission may touch on the account
- *      (the selection, minus stale resources). Slices → the cited refs must
+ *      (what its labels reach, a stale resource kept). Slices → the cited refs must
  *      all be allowed; the first allowed one is the target resource.
  *   2. when the classifier refuses with that narrow view, classify again with
  *      every resource the account knows. If the call now resolves to a ref
  *      the mission does not hold — a resource never selected, added after
- *      issuance, or selected but stale since — it is `resource-not-in-mission`
- *      naming that ref.
+ *      issuance — it is `label-not-in-mission` naming that ref.
  *   3. otherwise the stage passes with no resource: the risk stage classifies
  *      again and reports the classifier's own reason (missing argument,
  *      retired tool, a ref the account has never seen).
@@ -255,7 +254,7 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
   ): ResourceResolution {
     return {
       ok: false,
-      refusal: refuse.resourceNotInMission({
+      refusal: refuse.labelNotInMission({
         cited_ref: citedRef,
         account: { id: account.id, name: account.display_name },
         ...(account.holds_labels === true ? { holds_labels: true } : {}),

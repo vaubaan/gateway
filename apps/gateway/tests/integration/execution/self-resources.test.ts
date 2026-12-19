@@ -73,8 +73,9 @@ describe('self resources: never reachable by a mission', () => {
 
     const refused = await instance.call(mission, 'depot__read_item', { space: SELF });
     expect(refused.error).toBeDefined();
-    expect(refused.error?.data).toMatchObject({ code: 'resource-not-in-mission', cited_ref: SELF });
-    expect(JSON.stringify(refused.error?.data?.allowed_resources)).not.toContain(SELF);
+    expect(refused.error?.data).toMatchObject({ code: 'call-declined' });
+    expect(String(refused.error?.data?.reason)).toContain(SELF);
+    expect(refused.error?.data?.request_url).toBeUndefined();
     expect(instance.depot.calls.length).toBe(seen);
 
     // The other spaces of the same label still work.
@@ -87,7 +88,7 @@ describe('self resources: never reachable by a mission', () => {
     const mission = await picking(['host', 'any']);
     const seen = instance.depot.calls.length;
     const refused = await instance.call(mission, 'depot__read_item', { space: SELF });
-    expect(refused.error?.data).toMatchObject({ code: 'resource-not-in-mission', cited_ref: SELF });
+    expect(refused.error?.data).toMatchObject({ code: 'call-declined' });
     expect(instance.depot.calls.length).toBe(seen);
   });
 

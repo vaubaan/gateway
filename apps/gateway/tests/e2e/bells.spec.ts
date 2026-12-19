@@ -40,7 +40,7 @@ async function freshPage(browser: Browser): Promise<Page> {
 function approvalUrlOf(outcome: CallOutcome): string {
   if (outcome.outcome !== 'refused') throw new Error('the gated call was allowed');
   expect(outcome.refusal.code).toBe('approval-required');
-  return String(outcome.refusal.approval_url);
+  return String(outcome.refusal.request_url);
 }
 
 let agent: Agent | null = null;

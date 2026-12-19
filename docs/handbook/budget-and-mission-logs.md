@@ -1,5 +1,5 @@
 ---
-title: Budget and mission logs — the decision, the mission log service, rate windows
+title: Budget and mission logs — the decision, the mission log service, the windows
 tracks:
   - apps/gateway/src/server/budget/
   - apps/gateway/src/server/rate-limit/
@@ -8,12 +8,12 @@ tracks:
   - packages/gateway-core/src/fingerprint.ts
   - packages/shared/src/mission-log-events.ts
   - apps/gateway/src/server/compose/wire-modules.ts
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-19
 ---
 
 # Budget and mission logs — handbook
 
-How a call that passed the risk check is counted against its mission's quota, rate and gate. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2.3, §3.2–3.5, §6; ADRs [atomic-budget-accounting](../decisions/atomic-budget-accounting.md), [a-plugin-declares-levels-labels-and-rule-names-on-its-paths](../decisions/a-plugin-declares-levels-labels-and-rule-names-on-its-paths.md). Claims and approvals after a refusal: [requests](requests.md).
+How a call that passed the risk check is counted against its mission's quota and gate. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2.3, §3.2–3.5, §6; ADRs [atomic-budget-accounting](../decisions/atomic-budget-accounting.md), [a-plugin-declares-levels-labels-and-rule-names-on-its-paths](../decisions/a-plugin-declares-levels-labels-and-rule-names-on-its-paths.md). Claims and approvals after a refusal: [requests](requests.md).
 
 ## Start here
 
@@ -22,14 +22,14 @@ How a call that passed the risk check is counted against its mission's quota, ra
 - [`refusal-requests.ts`](../../apps/gateway/src/server/budget/refusal-requests.ts) — what a refused call leaves: the claim or approval request it opens (or the one already open), and the refusal the agent is told.
 - [`mission-log-lines.ts`](../../apps/gateway/src/server/budget/mission-log-lines.ts) — `livePolicy` and the pure readings of a call's lines.
 - [`mapping.ts`](../../apps/gateway/src/server/budget/mapping.ts) — the only store ⇄ domain translation for missions.
-- [`sliding-window.ts`](../../apps/gateway/src/server/rate-limit/sliding-window.ts) — rate windows and surface limits.
+- [`sliding-window.ts`](../../apps/gateway/src/server/rate-limit/sliding-window.ts) — the plugin's ceiling windows and surface limits.
 
 ## Invariants
 
-- **Decrement and decision are one transaction.** `missionLogs.decideAndDecrement` reads counters, the live policy (`livePolicy`: quota, rate, window and gate as stored now; a touched risk no longer stored fails closed) and usable approvals, then calls `decide()`: no call decided after an edit commits passes above the new limit.
-- **Dimension-major order**: every touched risk's quota, then every rate window, then every gate; the first failing risk names the refusal and refuses the whole call. An approved call still passes quota and rate first.
-- **A refused call changes nothing**: no counter, no window entry, no approval consumed. Windows are peeked before `decide()` and pushed only on allow, inside the transaction callback.
-- **Each holding keeps its budget** (risk model §4.7). `recordCall` runs `decide()` once per holding the call was judged against (`holding_ids` of the risk verdict; absent, the holdings whose policy names a touched risk — an empty list throws `BudgetInvariantError`), and `combineSetDecisions` keeps the dimension-major order across the holdings: a quota refusal in any before a rate refusal in any, before an approval. Each holding is decided and charged on its own risks only (`holding_risks` of the verdict, `risksOfSet`: a pull request's `pr-write` in root, its `create-pr` in the branch labels); absent, every touched risk in each. The audit entry carries the charged holdings (`audit_holdings`) and, when they were judged on different risks, which risks each was charged (`audit_holding_risks`, migration 0067; no row: every touched risk in each); `countersAgreeWithAudit` compares per `(holding, risk)` on that. An approval stays per call: it covers each gated line of each holding.
+- **Decrement and decision are one transaction.** `missionLogs.decideAndDecrement` reads counters, the live policy (`livePolicy`: quota, period and gate as stored now; a touched risk no longer stored fails closed) and usable approvals, then calls `decide()`: no call decided after an edit commits passes above the new limit.
+- **Dimension-major order**: every touched risk's quota, then every gate; the first failing risk names the refusal and refuses the whole call. An approved call still passes quota first. A label right has no rate (0079 dropped it): how fast calls go is the plugin's ceiling, judged before the five refusals in the door ([execution door](execution-door.md)).
+- **A refused call changes nothing**: no counter, no approval consumed.
+- **Each holding keeps its budget** (risk model §4.7). `recordCall` runs `decide()` once per holding the call was judged against (`holding_ids` of the risk verdict; absent, the holdings whose policy names a touched risk — an empty list throws `BudgetInvariantError`), and `combineSetDecisions` keeps the dimension-major order across the holdings: a quota refusal in any before an approval. Each holding is decided and charged on its own risks only (`holding_risks` of the verdict, `risksOfSet`: a pull request's `pr-write` in root, its `create-pr` in the branch labels); absent, every touched risk in each. The audit entry carries the charged holdings (`audit_holdings`) and, when they were judged on different risks, which risks each was charged (`audit_holding_risks`, migration 0067; no row: every touched risk in each); `countersAgreeWithAudit` compares per `(holding, risk)` on that. An approval stays per call: it covers each gated line of each holding.
 - **Rollover is a key change.** Counters are keyed `(mission_log, holding, risk, period_start)`; after the period ends the new key has no row, so counters read zero. Nothing runs in the background.
 - **The gate in force is the label's right, as stored.** No request opens it for a period; an approval lets one call through, bound to its tool and arguments.
 - **One budget per mission.** `agent_label` and the token holder are copied into events, never a key nor an input of `decide`: adding a token or a label adds no budget.
@@ -46,9 +46,8 @@ How a call that passed the risk check is counted against its mission's quota, ra
 - **One-off anchor.** `budget-stage.ts` re-reads the mission row for a one-off period's anchor, because the shared one-off `Period` carries none.
 - **Name clash.** The store's camelCase entry is also called `MissionPolicyEntry`; consumers alias it `MissionPolicyEntryRecord`.
 - **Readers built before the service.** Missions and requests are built before the `MissionLogService` (which needs `requestUrl`), so they default to `missionUsageReader(store.missionLogs)` — the same current-period-only read, not a copy.
-- **One limiter, disjoint keys.** The root builds one `SlidingWindowRateLimiter` for the budget (`mission:<id>:set:<set>:risk:<risk>`) and every surface limit (the key prefix of each `rateLimiter.take`: `mcp:mission:`, `auth:`, `connect:`, `request-page:`, …); a new surface limit takes a prefix of its own. It is in memory and single-process; a hosted replacement is Redis behind the same two interfaces, probing before the SQLite transaction and recording after commit.
+- **One limiter, disjoint keys.** The root builds one `SlidingWindowRateLimiter` for the plugin's ceiling (`ceiling:<service>:account:<id>:<grain>`) and every surface limit (the key prefix of each `rateLimiter.take`: `mcp:mission:`, `auth:`, `connect:`, `request-page:`, …); a new surface limit takes a prefix of its own. It is in memory and single-process; a hosted replacement is Redis behind the same two interfaces, probing before the SQLite transaction and recording after commit.
 - **Holding membership is read twice.** The risk stage judges a call on the holdings of the mission context loaded at admission (labels resolved then), and the budget transaction charges those holding ids; an edit or a relabel between the two charges the call on the holdings it was judged against (known limitation, not fixed).
-- **A longer rate window after an edit** counts only what memory still holds: slightly lenient for one window's length.
 - **Git push preflight.** `preflightLimits` runs the same transaction and `decide()` without approvals and counts nothing; the git door calls it before a pack leaves ([git-remote](git-remote.md)).
 
 ## Debug

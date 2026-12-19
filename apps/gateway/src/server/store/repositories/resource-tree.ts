@@ -28,12 +28,11 @@ export function createResourceTreeRepo(ctx: RepoContext): ResourceTreeRepo {
     apply(plan) {
       // Prepared here, not at open: a store opened on older migrations (tests) has no such table.
       const versions = createVersionPrimitives(ctx);
-      const upsertRight = db.prepare<[string, RiskId, string, number, number, number, number]>(
-        `INSERT INTO label_rights (label_id, risk_id, gate, quota, period_seconds, rate_limit,
-           rate_window_seconds) VALUES (?, ?, ?, ?, ?, ?, ?)
+      const upsertRight = db.prepare<[string, RiskId, string, number, number]>(
+        `INSERT INTO label_rights (label_id, risk_id, gate, quota, period_seconds)
+         VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (label_id, risk_id) DO UPDATE SET gate = excluded.gate,
-           quota = excluded.quota, period_seconds = excluded.period_seconds,
-           rate_limit = excluded.rate_limit, rate_window_seconds = excluded.rate_window_seconds`,
+           quota = excluded.quota, period_seconds = excluded.period_seconds`,
       );
       const insertPick = db.prepare<[string, string, string]>(
         'INSERT OR IGNORE INTO mission_labels (mission_id, account_id, label_id) VALUES (?, ?, ?)',
@@ -58,15 +57,7 @@ export function createResourceTreeRepo(ctx: RepoContext): ResourceTreeRepo {
           }
           for (const change of account.rights) {
             const r = change.after;
-            upsertRight.run(
-              change.labelId,
-              change.riskId,
-              r.gate,
-              r.quota,
-              r.periodSeconds,
-              r.rateLimit,
-              r.rateWindowSeconds,
-            );
+            upsertRight.run(change.labelId, change.riskId, r.gate, r.quota, r.periodSeconds);
           }
           for (const pick of account.picks) {
             insertPick.run(pick.missionId, account.accountId, pick.labelId);
@@ -122,8 +113,6 @@ export function readTreeSnapshot(db: StoreDb): TreeSnapshot {
           gate: 'auto' | 'approval';
           quota: number;
           period_seconds: number;
-          rate_limit: number;
-          rate_window_seconds: number;
         }
       >('SELECT * FROM label_rights ORDER BY label_id, risk_id')
       .all()
@@ -133,8 +122,6 @@ export function readTreeSnapshot(db: StoreDb): TreeSnapshot {
         gate: r.gate,
         quota: r.quota,
         periodSeconds: r.period_seconds,
-        rateLimit: r.rate_limit,
-        rateWindowSeconds: r.rate_window_seconds,
       })),
     picks: db
       .prepare<[], { mission_id: string; label_id: string }>(

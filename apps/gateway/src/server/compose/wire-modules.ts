@@ -242,9 +242,10 @@ export async function wireModules(
     logger,
     notifications: events,
   });
-  // One sliding-window limiter, two faces: the budget's per-risk windows
-  // (`mission:<id>:risk:<id>`, probed and recorded inside the decision) and the
-  // surface limits (`mcp:mission:<id>`, `connect:<user>`, `auth:*`), on disjoint keys.
+  // One sliding-window limiter, two faces: the plugins' rate ceilings
+  // (`ceiling:<service>:account:<id>:<grain>`, probed before the five refusals, recorded on
+  // the calls that reach the service) and the surface limits (`mcp:mission:<id>`,
+  // `connect:<user>`, `auth:*`), on disjoint keys.
   const windows = new SlidingWindowRateLimiter();
   const rateLimiter = deps.rateLimiter ?? windows;
   // Before anything reads the sign-in providers: the `idp.*` settings of earlier builds
@@ -355,7 +356,6 @@ export async function wireModules(
   const budget = new MissionLogService({
     missionLogs: store.missionLogs,
     requests: store.requests,
-    rateWindows: windows,
     // The single builder of `<public_url>/r/<id>` (requests module).
     requestUrl: requests.requestUrl,
     requestExpirySeconds: config.requests.expirySeconds,
@@ -457,6 +457,7 @@ export async function wireModules(
     accounts,
     bells: authority.bells,
     budget,
+    ceilingWindows: windows,
     cache,
     rateLimiter,
     logger,

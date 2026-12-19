@@ -182,7 +182,7 @@ describe('Secrets and variables through the door: reads at root, each write its 
   it('a mission that ticked Read the repository only is refused every write; the refusal holds no value', async () => {
     rig = await openRig({ 'read-repository': 'autonomous' });
     const refusal = refusalOf(await rig.call(rig.mission, 'github__set_secret', SET_SECRET));
-    expect(refusal).toMatchObject({ code: 'risk-not-accepted' });
+    expect(refusal).toMatchObject({ code: 'action-not-granted' });
     expect(refusal.missing_risks).toEqual(['github.secret-write']);
     // The refusal raises "grant this action" for the label; it keeps no argument of the call.
     const inbox = await rig.root.requests.service.inbox(rig.ada);
@@ -236,7 +236,7 @@ describe('Secrets and variables through the door: reads at root, each write its 
     rig = await openRig({ 'administer-repository': 'careful' });
     const refusal = refusalOf(await rig.call(rig.mission, 'github__set_secret', SET_SECRET));
     expect(refusal).toMatchObject({ code: 'approval-required', risk_id: 'github.secret-write' });
-    const url = String(refusal.approval_url);
+    const url = String(refusal.request_url);
     const requestId = url.slice(url.lastIndexOf('/') + 1);
     const viewed = await rig.root.requests.service.view(rig.ada, requestId);
     if (viewed.outcome !== 'ok' || viewed.view.sort !== 'approve-call') {

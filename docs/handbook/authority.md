@@ -10,7 +10,7 @@ tracks:
   - apps/gateway/src/server/execution/admission.ts
   - apps/gateway/src/server/auth/login.ts
   - apps/gateway/tests/unit/structural/authority-not-snapshotted.test.ts
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-19
 ---
 
 # Authority — handbook
@@ -80,8 +80,8 @@ when the answer changes. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2
 - **A person no longer sees a mission** → they are not an active user of one of its accounts
   (`account_users`, `users.status`); the Missions page lists it under "Missions you cannot
   reach" with the accounts they miss. A group never brings anyone in.
-- **`resource-not-in-mission` with `allowed_resources` empty on a call** → that account was
-  disconnected (its labels left the mission; `account-revoked` is a loss cause, never a refusal
+- **`label-not-in-mission` with `allowed_resources` empty on a call** → that account was
+  disconnected (its labels left the mission, no request; `account-revoked` is a loss cause, never a refusal
   code since migration 0076): `/missions/<id>` shows the lost card; it never comes back. `mission-account-lost` names the act.
 - **An account nobody can act on** → no active user is left on it: it is listed on
   `/admin#without-user`, where an administrator gives it a user. Its missions keep serving

@@ -1,6 +1,6 @@
 /**
  * One more label (spec §3.3 bis, §3.4; intent "Answer a request for one more label or account").
- * A call refused `resource-not-in-mission` because its resource is in a label of the account
+ * A call refused `label-not-in-mission` because its resource is in a label of the account
  * the mission did not pick raises an "add this label" request, whose id and URL the refusal
  * carries; a user of the account may add that label to the mission. Its edges:
  *
@@ -44,7 +44,7 @@ const ON_SCRATCH = { space: 'scratch', item: 'notes' };
 
 /** The request a refused call raised: its id, read off the refusal. */
 function raisedBy(refused: RpcBody): string {
-  expect(refused.error?.data?.code).toBe('resource-not-in-mission');
+  expect(refused.error?.data?.code).toBe('label-not-in-mission');
   const id = refused.error?.data?.request_id;
   if (typeof id !== 'string') throw new Error(`no request raised: ${JSON.stringify(refused)}`);
   return id;
@@ -108,7 +108,7 @@ describe('one more label: a user of the account adds the label a refused resourc
   it('edge 1: the label asked for is the server’s reading of the refused resource, never the agent’s', async () => {
     const refused = await rig.call(mission, READ_TOOL, ON_SCRATCH);
     expect(refused.error?.data).toMatchObject({
-      code: 'resource-not-in-mission',
+      code: 'label-not-in-mission',
       label: 'scratch',
       request_id: expect.any(String) as unknown,
       request_url: expect.stringContaining('/r/') as unknown,
@@ -148,7 +148,7 @@ describe('one more label: a user of the account adds the label a refused resourc
     }
     const refused = await rig.call(mission, READ_TOOL, ON_SCRATCH);
     expect(refused.error?.data).toMatchObject({
-      code: 'resource-not-in-mission',
+      code: 'label-not-in-mission',
       label: 'scratch',
       request_id: null,
       request_url: null,
@@ -358,7 +358,7 @@ describe('one more label: a user of the account adds the label a refused resourc
     expect({ picks: await picks(), versions: (await versions()).length }).toEqual(before);
     expect(await rig.root.store.audit.list({ act: 'label-request-granted' })).toHaveLength(0);
     const again = await rig.call(mission, READ_TOOL, ON_SCRATCH);
-    expect(again.error?.data?.code).toBe('resource-not-in-mission');
+    expect(again.error?.data?.code).toBe('label-not-in-mission');
   });
 
   it('edge 6: only the account’s users answer: never someone who uses nothing of it; any user does, bell off or on', async () => {
@@ -417,10 +417,10 @@ describe('one more label: never the instance’s own resources (edge 3)', () => 
     const before = rig.depot.calls.length;
 
     const refused = await rig.call(mission, READ_TOOL, { space: SELF, item: 'x' });
-    expect(refused.error?.data?.code).toBe('resource-not-in-mission');
+    expect(refused.error?.data?.code).toBe('call-declined');
     expect(refused.error?.data?.request_id).toBeUndefined();
     expect(refused.error?.data?.label).toBeUndefined();
-    expect(String(refused.error?.data?.hint)).toContain('hosts this gateway itself');
+    expect(String(refused.error?.data?.reason)).toContain('hosts this gateway itself');
     expect(rig.depot.calls.length).toBe(before);
   });
 });

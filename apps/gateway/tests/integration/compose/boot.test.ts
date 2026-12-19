@@ -118,9 +118,7 @@ describe('composition root over the embedded SQLite store', () => {
     // A label's rights name the risks a mission may take: the store, booted with the
     // registry's catalog, refuses one it does not know.
     expect(() =>
-      labelWith(root.store, account.id, [
-        { riskId: 'acme.*', quota: 1, rateLimit: 1, rateWindowSeconds: 60, gate: 'auto' },
-      ]),
+      labelWith(root.store, account.id, [{ riskId: 'acme.*', quota: 1, gate: 'auto' }]),
     ).toThrow(UnknownRiskIdError);
   });
 

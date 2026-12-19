@@ -177,10 +177,6 @@ describe('asana catalog — layering and macro-actions', () => {
     });
     const gated = policy.filter((l) => l.gate === 'approval').map((l) => l.risk_id);
     expect(gated.sort()).toEqual(['asana.task-delete', 'asana.task-rewrite']);
-    // The search ceiling holds whatever the trust level multiplies.
-    expect(policy.find((l) => l.risk_id === 'asana.task-read')?.rate_limit.max).toBeLessThanOrEqual(
-      60,
-    );
   });
 
   test('at Autonomous everything runs freely', () => {

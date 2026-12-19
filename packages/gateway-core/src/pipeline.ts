@@ -3,8 +3,8 @@
  *
  * Spec: docs/spec/vaubaan-gateway.md §4.1 ("classification by the plugin,
  * intersection with the catalog, check `risks_touched ⊆ accepted_risks`,
- * budget check, upstream credential mint, forward, audit"), §3.1 ("refused
- * with `resource-not-in-mission`, before any risk is evaluated"), §2.3
+ * budget check, upstream credential mint, forward, audit"), risk model §8
+ * (the plugin's rate ceiling, then the five refusals in their order), §2.3
  * (account and mission states), §6 (three credentials, one trust domain),
  * §8 (one audit entry per call, allowed or refused).
  *
@@ -12,10 +12,11 @@
  *
  *   authenticate(bearer, door)      wrong-credential-kind  (this module)
  *   mission state                   mission-revoked        (this module)
- *   resource resolution             resource-not-in-mission (ResourceStage, execution door)
- *   account availability         resource-not-in-mission, account-unavailable (this module)
- *   classify + risk decision        risk-not-accepted      (RiskStage over risk-gateway.ts)
- *   budget / rate / gate            budget-exhausted, rate-limited, approval-required (BudgetStage)
+ *   resource resolution             rate-limited (the plugin's ceiling, judged first),
+ *                                   resource-unsorted, label-not-in-mission (ResourceStage)
+ *   account availability            label-not-in-mission, account-unavailable (this module)
+ *   classify + risk decision        action-not-granted     (RiskStage over risk-gateway.ts)
+ *   counter / gate                  limit-reached, approval-required (BudgetStage)
  *   upstream mint + forward         —                      (UpstreamStage, execution door)
  *   audit                           always, exactly once   (AuditWriter, the application's store)
  *
@@ -58,12 +59,11 @@ import {
   AuthError,
   isRefusal,
   isUnavailableAccountStatus,
-  LABEL_USERS_GRANT,
   refuse,
   type Refusal,
 } from './errors.ts';
 import { fingerprintArguments, unfaithfulArgument } from './fingerprint.ts';
-import type { CallVerdict } from './risk-gateway.ts';
+import { refusalOfDeny, type CallVerdict } from './risk-gateway.ts';
 import {
   describeUpstreamFailure,
   UPSTREAM_ERROR_SUMMARY_MAX_LENGTH,
@@ -169,9 +169,10 @@ export function checkMissionActive(ctx: MissionContext): Refusal | null {
   return ctx.mission.status === 'revoked' ? refuse.missionRevoked() : null;
 }
 
-/** `resource-not-in-mission` when the account's part of the mission is lost: a revoked
+/** `label-not-in-mission` when the account's part of the mission is lost: a revoked
  *  account's labels left the mission (spec §2.2), so a call through it is outside the mission,
- *  which serves through its other accounts;
+ *  which serves through its other accounts; no request, nobody can add a label of a revoked
+ *  account;
  *  `account-unavailable` when the account is `expired`, or without user: no active user is
  *  left on it (spec §2.3). */
 export function checkAccountAvailable(
@@ -181,10 +182,11 @@ export function checkAccountAvailable(
 ): Refusal | null {
   const name = { id: account.id, name: account.display_name };
   if (account.lost !== undefined || account.status === 'revoked') {
-    return refuse.resourceNotInMission({
+    return refuse.labelNotInMission({
       cited_ref: citedRef ?? account.display_name,
       account: name,
       allowed_resources: [],
+      hint: `Account '${account.display_name}' was revoked: its labels left this mission, which serves through its other accounts. Nothing can be asked for it and no request was raised; do not retry through it. Tell the human if your task needs this account.`,
     });
   }
   const { status, users } = account;
@@ -275,7 +277,7 @@ export interface CallTarget {
 
 /**
  * Resolves the target of a call from its arguments and the mission's
- * selection, refusing `resource-not-in-mission` for a ref outside it
+ * selection, refusing `label-not-in-mission` for a ref outside it
  * (spec §3.1). Implemented by the execution door over the plugin registry
  * and the classifier's slices.
  *
@@ -316,9 +318,8 @@ export type BudgetDecision =
   | { readonly outcome: 'refused'; readonly refusal: Refusal };
 
 /**
- * Budget, rate limit and gate, decided and decremented atomically (spec §3.2,
- * §3.3, §3.5). Refuses `budget-exhausted`,
- * `rate-limited` or `approval-required`; a refusal decrements nothing.
+ * Counter and gate, decided and decremented atomically (spec §3.2, §3.3, §3.5).
+ * Refuses `limit-reached` or `approval-required`; a refusal decrements nothing.
  */
 /** What the budget is asked about a call the risk stage allowed. */
 export interface BudgetInput {
@@ -335,9 +336,8 @@ export interface BudgetInput {
 export interface BudgetStage {
   decide(ctx: MissionContext, call: CallRequest, input: BudgetInput): Promise<BudgetDecision>;
   /**
-   * The refusal the call's limits alone would get (`budget-exhausted`,
-   * `rate-limited`), recorded as `decide` records it; `null` when they are
-   * clear. Counts nothing, consumes no approval. Optional: a stage without it
+   * The refusal the call's limits alone would get (`limit-reached`), recorded as `decide`
+   * records it; `null` when they are clear. Counts nothing, consumes no approval. Optional: a stage without it
    * leaves `precheck` to the stages before the budget.
    */
   preflight?(ctx: MissionContext, call: CallRequest, input: BudgetInput): Promise<Refusal | null>;
@@ -575,7 +575,7 @@ export class CallPipeline {
     if (isOutcome(placed)) return placed;
     const preflight = this.deps.budget.preflight?.bind(this.deps.budget);
     if (!options.limits || !preflight) return null;
-    // `limits`: also the budget's quota and rate windows, read and not counted —
+    // `limits`: also the mission's counters, read and not counted —
     // the call these updates become touches at least these risks.
     const { classified } = placed;
     const attempt = await this.attempt('budget', call, classified.entry, () =>
@@ -697,21 +697,17 @@ export class CallPipeline {
       case 'classify-denied':
         return this.rejected(entry, verdict.reason, auditReason(verdict.reason, call.args));
       case 'deny': {
-        // The host raised "grant this action" and said so in the hint; else a user grants it.
-        const unasked = verdict.request === undefined && verdict.missing_risks.length > 0;
-        const hint = unasked ? `${verdict.hint} ${LABEL_USERS_GRANT}` : verdict.hint;
+        const judged: CallAuditEntry = {
+          ...entry,
+          slices_executed: verdict.executed_slices,
+          risks_touched: verdict.risks_touched,
+          ...judgedFields(verdict),
+        };
         return this.refused(
-          {
-            ...entry,
-            slices_executed: verdict.executed_slices,
-            risks_touched: verdict.risks_touched,
-            ...judgedFields(verdict),
-          },
-          refuse.riskNotAccepted({
-            missing_risks: verdict.missing_risks,
-            executed_slices: verdict.executed_slices,
-            hint,
-            request: verdict.request,
+          judged,
+          refusalOfDeny(verdict, target.resource?.ref ?? target.account.display_name, {
+            id: target.account.id,
+            name: target.account.display_name,
           }),
         );
       }
@@ -730,7 +726,7 @@ export class CallPipeline {
     }
   }
 
-  /** Budget, rate limit and gate. Returns the entry of an allowed call. */
+  /** Counter and gate. Returns the entry of an allowed call. */
   private async decideBudget(
     ctx: MissionContext,
     call: CallRequest,

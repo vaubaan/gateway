@@ -24,7 +24,7 @@ function refusedCall(
       fingerprint: 'sha256:abc',
       risk_ids: ['github.code-read'],
       agent_label: null,
-      refusal_code: 'budget-exhausted',
+      refusal_code: 'limit-reached',
       request_id: REQUEST,
       ...details,
     },

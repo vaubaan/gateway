@@ -23,7 +23,13 @@
  */
 
 import type { RefusalCode, Resource, RiskDecision, RiskId, Slice } from '@vaubaan/shared';
-import type { RaisedRequestFields } from './errors.ts';
+import {
+  LABEL_USERS_GRANT,
+  REACHER_MAY_ADD,
+  refuse,
+  type RaisedRequestFields,
+  type Refusal,
+} from './errors.ts';
 import {
   itemRefsOfSlice,
   qualifiedItemsOnSlice,
@@ -74,14 +80,23 @@ export type CallVerdict =
     } & HoldingsJudged)
   | ({
       kind: 'deny';
-      /** The structured refusal code carried by the engine's decision. */
-      code: Extract<RefusalCode, 'risk-not-accepted'>;
+      /**
+       * The condition that failed: a part's label is not in the mission (the call reaches
+       * root, the one resource or a label the mission does not hold), or its action is not
+       * in the label's rights (risk model §8).
+       */
+      code: Extract<RefusalCode, 'label-not-in-mission' | 'action-not-granted'>;
       missing_risks: readonly RiskId[];
       /** Every risk the call touched, accepted (covered) or not (missing),
        *  for the audit entry. */
       risks_touched: readonly RiskId[];
       executed_slices: readonly Slice[];
       hint: string;
+      /**
+       * The call acts on the account as a whole and the mission does not hold its built-in
+       * label root: the label the host may ask to add ("add this label").
+       */
+      missing_root?: true;
       /** The missing risks per candidate set, when the call was judged against several. */
       missing_by_set?: readonly { holding_id: string; missing_risks: readonly RiskId[] }[];
       /**
@@ -404,11 +419,12 @@ export function evaluateCallForHoldings(input: {
   if (placement.kind === 'root-not-picked') {
     return {
       kind: 'deny',
-      code: 'risk-not-accepted',
+      code: 'label-not-in-mission',
       missing_risks: [],
       risks_touched: [],
       executed_slices: slices,
-      hint: 'This call acts on the account as a whole (it names no single resource), which only the root label of the account allows, and this mission does not hold it: ask for it.',
+      hint: 'This call acts on the account as a whole (it names no single resource), which only the root label of the account allows, and this mission does not hold it.',
+      missing_root: true,
       holding_ids: [],
       accepted_risks: [],
     };
@@ -416,11 +432,11 @@ export function evaluateCallForHoldings(input: {
   if (placement.kind === 'single-not-held') {
     return {
       kind: 'deny',
-      code: 'risk-not-accepted',
+      code: 'label-not-in-mission',
       missing_risks: [],
       risks_touched: [],
       executed_slices: slices,
-      hint: "This call acts on the account's one resource, and this mission holds no label of it: ask for it.",
+      hint: "This call acts on the account's one resource, and this mission holds no label of it.",
       holding_ids: [],
       accepted_risks: [],
     };
@@ -428,7 +444,7 @@ export function evaluateCallForHoldings(input: {
   if (placement.kind === 'uncovered') {
     return {
       kind: 'deny',
-      code: 'risk-not-accepted',
+      code: 'label-not-in-mission',
       missing_risks: [],
       risks_touched: [],
       executed_slices: slices,
@@ -487,7 +503,7 @@ export function evaluateCallForHoldings(input: {
     // No candidate: an account the mission holds nothing on accepts nothing.
     return {
       kind: 'deny',
-      code: 'risk-not-accepted',
+      code: 'label-not-in-mission',
       missing_risks: [],
       risks_touched: [],
       executed_slices: slices,
@@ -551,5 +567,35 @@ function acceptedAcross(
   return all.filter((r) => {
     const on = judged.filter((j) => j.touched.includes(r));
     return (on.length > 0 ? on : judged).every((j) => j.accepted.includes(r));
+  });
+}
+
+/**
+ * The refusal of a denied call: `label-not-in-mission` when it reaches a label the mission does
+ * not hold (root, the account's one resource, or a part's label), with the "add this label"
+ * request the host raised; else `action-not-granted`, with "grant this action" when raised and
+ * said in the hint, or the sentence that a user of the label grants it.
+ */
+export function refusalOfDeny(
+  verdict: Extract<CallVerdict, { kind: 'deny' }>,
+  citedRef: string,
+  account: { readonly id: string; readonly name: string },
+): Refusal {
+  const { request } = verdict;
+  if (verdict.code === 'label-not-in-mission') {
+    return refuse.labelNotInMission({
+      cited_ref: citedRef,
+      account,
+      allowed_resources: [],
+      ...(request ? { request } : {}),
+      hint: request ? verdict.hint : `${verdict.hint} ${REACHER_MAY_ADD}`,
+    });
+  }
+  const unasked = request === undefined && verdict.missing_risks.length > 0;
+  return refuse.actionNotGranted({
+    missing_risks: verdict.missing_risks,
+    executed_slices: verdict.executed_slices,
+    hint: unasked ? `${verdict.hint} ${LABEL_USERS_GRANT}` : verdict.hint,
+    request,
   });
 }

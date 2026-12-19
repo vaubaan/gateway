@@ -22,7 +22,7 @@ import {
 } from '@vaubaan/plugin-sdk';
 import { apiKeyCredentialFixture } from '@vaubaan/plugin-sdk/testing';
 import { parseSlice } from '@vaubaan/policy-engine';
-import type { MissionPolicyEntry } from '@vaubaan/shared';
+import type { MissionPolicyEntry, RiskEntry } from '@vaubaan/shared';
 
 import { buildRoot, type GatewayRoot, type RootDeps } from '../../../src/server/compose/root';
 import { memoryStoreDeps } from '../compose/testing';
@@ -86,7 +86,25 @@ export interface DepotPlugin {
  * creates one (declared in `resourceCreatingTools`).
  */
 /** `singleResource`: the plugin declares an account of one space (`paths.singleResource`). */
-export function depotPlugin(options: { readonly singleResource?: boolean } = {}): DepotPlugin {
+/** The plugin's rate ceiling of `depot.profile`, per account, per minute. */
+export const DEPOT_PROFILE_CEILING = 12;
+
+export function depotPlugin(
+  options: {
+    readonly singleResource?: boolean;
+    /** The plugin's rate ceilings, calls a minute per account, by risk id. */
+    readonly ceilings?: Readonly<Record<string, number>>;
+  } = {},
+): DepotPlugin {
+  // The Depot's API takes twelve profile reads a minute per account, whatever the mission.
+  const ceilings: Readonly<Record<string, number>> = {
+    [`${DEPOT}.profile`]: DEPOT_PROFILE_CEILING,
+    ...options.ceilings,
+  };
+  const withCeiling = (risk: RiskEntry): RiskEntry => {
+    const max = ceilings[risk.id];
+    return max === undefined ? risk : { ...risk, infra_limits: { calls_per_minute_max: max } };
+  };
   const calls: DepotPlugin['calls'] = [];
   let scripted: DepotExecute | null = null;
   let scriptedRefresh: (() => Promise<CredentialSecret>) | null = null;
@@ -171,53 +189,55 @@ export function depotPlugin(options: { readonly singleResource?: boolean } = {})
     },
     catalog: {
       service: DEPOT,
-      risks: [
-        {
-          id: `${DEPOT}.read`,
-          label: 'Read items',
-          reason: 'Reads leak nothing but the item itself.',
-          matches: `${DEPOT}.space[**].item[**].R`,
-          vector: VECTOR,
-        },
-        {
-          id: `${DEPOT}.write`,
-          label: 'Write an item',
-          reason: 'Reversible edit of one item.',
-          matches: `${DEPOT}.space[**].item[**].W`,
-          acceptable_in_envs: ['staging', 'prod'],
-          vector: { ...VECTOR },
-        },
-        {
-          id: `${DEPOT}.purge`,
-          label: 'Purge a space',
-          reason: 'No undo.',
-          matches: `${DEPOT}.space[**].purge.W`,
-          vector: { ...VECTOR, reversibility: 'irreversible', blast: 'bulk' },
-        },
-        {
-          id: `${DEPOT}.profile`,
-          label: 'Read the account profile',
-          reason: 'Account-level read.',
-          matches: `${DEPOT}.account.profile.R`,
-          vector: VECTOR,
-        },
-        {
-          id: `${DEPOT}.regions`,
-          label: 'List the regions',
-          reason: "The service's own list: no data of the account.",
-          matches: `${DEPOT}.account.regions.R`,
-          vector: VECTOR,
-        },
-        {
-          id: `${DEPOT}.uncategorized-write`,
-          label: 'Uncategorized write',
-          reason: 'Catch-all for writes the catalog does not name.',
-          matches: `${DEPOT}.**.W`,
-          fallback: true,
-          levels: ['root', 'space'],
-          vector: { ...VECTOR, reversibility: 'costly', blast: 'env' },
-        },
-      ],
+      risks: (
+        [
+          {
+            id: `${DEPOT}.read`,
+            label: 'Read items',
+            reason: 'Reads leak nothing but the item itself.',
+            matches: `${DEPOT}.space[**].item[**].R`,
+            vector: VECTOR,
+          },
+          {
+            id: `${DEPOT}.write`,
+            label: 'Write an item',
+            reason: 'Reversible edit of one item.',
+            matches: `${DEPOT}.space[**].item[**].W`,
+            acceptable_in_envs: ['staging', 'prod'],
+            vector: { ...VECTOR },
+          },
+          {
+            id: `${DEPOT}.purge`,
+            label: 'Purge a space',
+            reason: 'No undo.',
+            matches: `${DEPOT}.space[**].purge.W`,
+            vector: { ...VECTOR, reversibility: 'irreversible', blast: 'bulk' },
+          },
+          {
+            id: `${DEPOT}.profile`,
+            label: 'Read the account profile',
+            reason: 'Account-level read.',
+            matches: `${DEPOT}.account.profile.R`,
+            vector: VECTOR,
+          },
+          {
+            id: `${DEPOT}.regions`,
+            label: 'List the regions',
+            reason: "The service's own list: no data of the account.",
+            matches: `${DEPOT}.account.regions.R`,
+            vector: VECTOR,
+          },
+          {
+            id: `${DEPOT}.uncategorized-write`,
+            label: 'Uncategorized write',
+            reason: 'Catch-all for writes the catalog does not name.',
+            matches: `${DEPOT}.**.W`,
+            fallback: true,
+            levels: ['root', 'space'],
+            vector: { ...VECTOR, reversibility: 'costly', blast: 'env' },
+          },
+        ] satisfies RiskEntry[]
+      ).map(withCeiling),
       macro_actions: [
         {
           id: 'read',
@@ -367,11 +387,10 @@ export const DEFAULT_SPACES: readonly SeedSpace[] = [
 export const line = (
   riskId: string,
   quota = 100,
-  overrides: Partial<Pick<MissionPolicyEntry, 'rate_limit' | 'gate'>> = {},
+  overrides: Partial<Pick<MissionPolicyEntry, 'gate'>> = {},
 ): MissionPolicyEntry => ({
   risk_id: riskId,
   quota,
-  rate_limit: { max: 1000, window_seconds: 60 },
   gate: 'auto',
   ...overrides,
 });
@@ -448,6 +467,8 @@ export interface ExecutionInstanceOptions {
   readonly deps?: RootDeps;
   /** The Depot plugin declares an account of one space (`paths.singleResource`). */
   readonly singleResource?: boolean;
+  /** The Depot plugin's rate ceilings, calls a minute per account, by risk id. */
+  readonly ceilings?: Readonly<Record<string, number>>;
 }
 
 export async function executionInstance(
@@ -455,6 +476,7 @@ export async function executionInstance(
 ): Promise<ExecutionInstance> {
   const depot = depotPlugin({
     ...(options.singleResource === true ? { singleResource: true } : {}),
+    ...(options.ceilings ? { ceilings: options.ceilings } : {}),
   });
   const root = await buildRoot({
     loadConfig: () =>
@@ -537,8 +559,6 @@ export async function executionInstance(
             gate: line.gate,
             quota: line.quota,
             periodSeconds: seconds,
-            rateLimit: line.rate_limit.max,
-            rateWindowSeconds: line.rate_limit.window_seconds,
           },
         ]),
       );

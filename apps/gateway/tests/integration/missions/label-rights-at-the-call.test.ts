@@ -44,8 +44,6 @@ describe("a label's rights changed by an owner, at the next call", () => {
 
   const right = (quota: number, more: Partial<Exclude<RightSpec, string>> = {}) => ({
     quota,
-    rateLimit: 50,
-    rateWindowSeconds: 60,
     periodSeconds: DAY_SECONDS,
     ...more,
   });
@@ -75,11 +73,11 @@ describe("a label's rights changed by an owner, at the next call", () => {
 
   it('reads the rights from the label: a change moves the lines, never the mission', async () => {
     const before = await fresh();
-    setRights({ [READ]: right(9, { rateLimit: 4 }), [PR]: right(1) });
+    setRights({ [READ]: right(9, { gate: 'approval' }), [PR]: right(1) });
     const after = await fresh();
     const lineOf = (m: MissionRecord, riskId: string) => m.lines.find((l) => l.riskId === riskId);
-    expect(lineOf(after, READ)).toMatchObject({ quota: 9, rateLimit: 4 });
-    expect(lineOf(after, PR)).toMatchObject({ quota: 1, rateLimit: 50 });
+    expect(lineOf(after, READ)).toMatchObject({ quota: 9, gate: 'approval' });
+    expect(lineOf(after, PR)).toMatchObject({ quota: 1, gate: 'auto' });
     expect(lineOf(after, MERGE)).toEqual(lineOf(before, MERGE));
     expect(after.accounts).toEqual(before.accounts);
     expect(after.periodAnchor).toBe(before.periodAnchor);
@@ -93,7 +91,7 @@ describe("a label's rights changed by an owner, at the next call", () => {
     setRights({ [READ]: right(2) });
     expect(await call(await fresh(), READ, 4)).toMatchObject({
       outcome: 'refused',
-      refusal: { code: 'budget-exhausted', risk_id: READ, quota: 2, consumed: 3 },
+      refusal: { code: 'limit-reached', risk_id: READ, quota: 2, consumed: 3 },
     });
     const detail = await rig.root.missions.service.get(rig.seeded.ada, mission.id);
     expect(detail?.state).toMatchObject({
@@ -128,7 +126,7 @@ describe("a label's rights changed by an owner, at the next call", () => {
     // `stale` still says quota 5: the decision reads the label's right in its transaction.
     expect(await call(stale, READ, 2)).toMatchObject({
       outcome: 'refused',
-      refusal: { code: 'budget-exhausted', quota: 1, consumed: 1 },
+      refusal: { code: 'limit-reached', quota: 1, consumed: 1 },
     });
   });
 
@@ -149,24 +147,6 @@ describe("a label's rights changed by an owner, at the next call", () => {
     const results = await Promise.all(inFlight);
     expect(results.filter((r) => r.outcome === 'allowed')).toHaveLength(2);
     expect(results.filter((r) => r.outcome === 'refused')).toHaveLength(8);
-
-    // The rate the same: lowered to one call a minute while the quota stays.
-    setRights({ [READ]: right(2), [PR]: right(2, { rateLimit: 1 }) });
-    const rated = await Promise.all(
-      [1, 2].map((n) =>
-        rig.root.budget.recordCall({
-          mission: stale,
-          tool: 'github__tool',
-          args: { n },
-          risks_touched: [PR],
-          now: new Date(),
-        }),
-      ),
-    );
-    expect(rated.map((r) => r.outcome).sort()).toEqual(['allowed', 'refused']);
-    expect(rated.find((r) => r.outcome === 'refused')).toMatchObject({
-      refusal: { code: 'rate-limited', limit: { max: 1, window_seconds: 60 } },
-    });
   });
 
   it('auto → approval: the next call on the right asks; the other rights keep their gate', async () => {

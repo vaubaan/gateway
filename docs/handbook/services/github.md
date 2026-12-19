@@ -213,7 +213,7 @@ whole repository  · root, the account itself · also named on paths: repository
 - **A pull request opened is decided on root and the labels of both its branches** (risk
   model §7.4): `pull_request.W` names no branch (root, `pr-write`), and `branch[<head>].propose-to[<base>].W`
   names the head and, the level declaring `alsoNamedBy: ['propose-to']`, the base too. A mission
-  missing the base's label is refused `resource-not-in-mission` naming it (`main`'s "prod"), with
+  missing the base's label is refused `label-not-in-mission` naming it (`main`'s "prod"), with
   the reference to ask for it; two missing, the head is named first. A fork head (`owner:branch`)
   is `branch[*]`: refused, no one can check it. A merge is decided on its base alone
   (`branch[<base>].merge-into.W`, no `pull_request[N]` slice since 7.0.0: `merge-protected`,
@@ -400,7 +400,7 @@ whole repository  · root, the account itself · also named on paths: repository
   (`missingPermissionSentence`); a git-remote ref move names those of the push.
 - A merge declined although accepted → the PR targets another branch: call again with its base.
 - A re-run, cancel, review or artifact call declined "run N (artifact N) is on the branch 'X', not
-  the declared branch" → call again with branch X; refused `resource-not-in-mission` then → the
+  the declared branch" → call again with branch X; refused `label-not-in-mission` then → the
   mission does not hold X.
 - A review declined "GitHub does not let the key's owner review the environment 'E'" → the key's
   owner is not one of E's required reviewers (`list_environments`), or E forbids reviewing a run

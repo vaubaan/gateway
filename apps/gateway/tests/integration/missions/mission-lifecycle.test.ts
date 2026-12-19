@@ -141,11 +141,11 @@ describe('missions: issue, rotate, revoke', () => {
     expect(mission.lines.map((e) => e.riskId).sort()).toEqual(
       (preview.accounts[0]?.labels[0]?.rights ?? []).map((e) => e.risk_id).sort(),
     );
-    expect(mission.lines.every((e) => e.quota >= 1 && e.rateLimit >= 1)).toBe(true);
+    expect(mission.lines.every((e) => e.quota >= 1)).toBe(true);
     expect(JSON.stringify(mission)).not.toContain('preset');
   });
 
-  it('a repository the rules put in a picked label later is reached at the next call, nothing written into the mission; a stale one is not', async () => {
+  it('a repository the rules put in a picked label later is reached at the next call, nothing written into the mission; a stale one keeps its label', async () => {
     const accountId = seeded.github.account.id;
     const { mission, token, kit } = await issued();
     expect(kit.agent_instructions).toContain(
@@ -165,20 +165,26 @@ describe('missions: issue, rotate, revoke', () => {
       { ref: 'acme/new', displayName: 'acme/new' },
     ]);
 
-    // The door reads the label at every request: the new one is reached, the stale one is not.
+    // The door reads the label at every request: the new one is reached, and the stale one
+    // keeps its label (risk model §8: the service says it is gone).
     const reloaded = await root.store.missions.getById(mission.id);
     expect(reloaded?.accounts).toEqual(mission.accounts);
     const ctx = await loadMissionContext(root.store, reloaded!, tokenOf(token.prefix), []);
-    expect(ctx.resources.map((r) => r.ref).sort()).toEqual(['acme/app', 'acme/infra', 'acme/new']);
+    expect(ctx.resources.map((r) => r.ref).sort()).toEqual([
+      'acme/app',
+      'acme/infra',
+      'acme/new',
+      'acme/web',
+    ]);
     const detail = await missions.get(seeded.ada, mission.id);
     expect(detail?.accounts[0]?.labels.map((l) => l.name)).toEqual(['work']);
     expect(detail?.accounts[0]?.resources.map((r) => r.ref).sort()).toEqual([
       'acme/app',
       'acme/infra',
       'acme/new',
+      'acme/web',
     ]);
     expect(detail?.kit?.agent_instructions).toContain('acme/new');
-    expect(detail?.kit?.agent_instructions).not.toContain('`acme/web`');
 
     // A user's page of the account says it; a copy picks the same label.
     const onAccount = await missions.onAccount(seeded.ada, accountId);
@@ -188,7 +194,7 @@ describe('missions: issue, rotate, revoke', () => {
     expect(copy.mission.accounts).toEqual(mission.accounts);
   });
 
-  it('drops a resource that turned stale from the detail and the kit, like the door does', async () => {
+  it('keeps a resource that turned stale in the detail and the kit, like the door does', async () => {
     const { mission, token } = await issued();
     agePastStaleGrace(root.store, seeded.github.account.id); // past the grace of a fresh row
     await root.store.accounts.syncDiscoveredResources(seeded.github.account.id, [
@@ -197,13 +203,13 @@ describe('missions: issue, rotate, revoke', () => {
     ]);
     const ctx = await loadMissionContext(root.store, mission, tokenOf(token.prefix), []);
     const reachable = ctx.resources.map((r) => r.ref).sort();
-    expect(reachable).toEqual(['acme/app', 'acme/infra']);
+    expect(reachable).toEqual(['acme/app', 'acme/infra', 'acme/web']);
     const detail = await missions.get(seeded.ada, mission.id);
     expect(detail?.accounts[0]?.resources.map((r) => r.ref).sort()).toEqual(reachable);
-    expect(detail?.kit?.agent_instructions).not.toContain('`acme/web`');
+    expect(detail?.kit?.agent_instructions).toContain('`acme/web`');
   });
 
-  it('a label reaches a hidden resource but not a stale one; the issuance context flags both', async () => {
+  it('a label reaches a hidden resource and a stale one; the issuance context flags both', async () => {
     const accountId = seeded.github.account.id;
     const idOf = (ref: string) => seeded.github.resources.find((r) => r.ref === ref)?.id ?? '';
     await root.store.accounts.setResourceHidden(idOf('acme/infra'), true);
@@ -222,12 +228,14 @@ describe('missions: issue, rotate, revoke', () => {
       ['acme/web', false, true],
     ]);
 
-    // Hiding is a user's listing preference: the label still reaches acme/infra.
+    // Hiding is a user's listing preference: the label still reaches acme/infra; a stale
+    // resource keeps its label (risk model §8).
     const { mission } = await issued();
     const detail = await missions.get(seeded.ada, mission.id);
     expect(detail?.accounts[0]?.resources.map((r) => r.ref).sort()).toEqual([
       'acme/app',
       'acme/infra',
+      'acme/web',
     ]);
   });
 
@@ -277,7 +285,6 @@ describe('missions: issue, rotate, revoke', () => {
         holding_id: e.holdingId,
         risk_id: e.riskId,
         quota: e.quota,
-        rate_limit: { max: e.rateLimit, window_seconds: e.rateWindowSeconds },
         gate: e.gate,
         period_seconds: e.periodSeconds,
       })),

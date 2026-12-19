@@ -1,5 +1,5 @@
 /**
- * The pure budget decision (spec §3.2 unit / quota / rate limit, §3.5 gate, §10
+ * The pure budget decision (spec §3.2 unit / quota, §3.5 gate, §10
  * "multi-risk decrement", "whole refusal of a multi-risk call").
  */
 import type { MissionPolicy, RiskId } from '@vaubaan/shared';
@@ -9,7 +9,6 @@ import {
   decide,
   type CurrentPeriod,
   type DecideInput,
-  type RateProbe,
 } from '../../../../src/server/budget/index.ts';
 
 const READ = 'github.code-read';
@@ -23,9 +22,9 @@ const PERIOD: CurrentPeriod = {
 };
 
 const POLICY: MissionPolicy = [
-  { risk_id: READ, quota: 10, rate_limit: { max: 5, window_seconds: 60 }, gate: 'auto' },
-  { risk_id: WRITE, quota: 1, rate_limit: { max: 5, window_seconds: 60 }, gate: 'auto' },
-  { risk_id: MERGE, quota: 2, rate_limit: { max: 1, window_seconds: 60 }, gate: 'approval' },
+  { risk_id: READ, quota: 10, gate: 'auto' },
+  { risk_id: WRITE, quota: 1, gate: 'auto' },
+  { risk_id: MERGE, quota: 2, gate: 'approval' },
 ];
 
 const FP = 'f'.repeat(64);
@@ -35,7 +34,6 @@ function input(overrides: Partial<DecideInput> = {}): DecideInput {
     policy: POLICY,
     risks_touched: [READ],
     counters: new Map(),
-    rate_windows: new Map(),
     period: PERIOD,
     fingerprint: FP,
     ...overrides,
@@ -43,7 +41,6 @@ function input(overrides: Partial<DecideInput> = {}): DecideInput {
 }
 
 const counters = (c: Record<string, number>) => new Map<RiskId, number>(Object.entries(c));
-const windows = (w: Record<string, RateProbe>) => new Map<RiskId, RateProbe>(Object.entries(w));
 
 describe('decide — allow', () => {
   it('a call touching N risks decrements N counters, one per distinct risk', () => {
@@ -83,11 +80,11 @@ describe('decide — allow', () => {
 });
 
 describe('decide — refuse', () => {
-  it('budget-exhausted when the consumed count reached the quota', () => {
+  it('limit-reached when the consumed count reached the quota', () => {
     const outcome = decide(input({ risks_touched: [WRITE], counters: counters({ [WRITE]: 1 }) }));
     expect(outcome).toEqual({
       kind: 'refuse',
-      code: 'budget-exhausted',
+      code: 'limit-reached',
       risk_id: WRITE,
       details: { quota: 1, consumed: 1, period_end: PERIOD.end },
     });
@@ -101,36 +98,14 @@ describe('decide — refuse', () => {
         period: { index: 0, start: PERIOD.start, end: null },
       }),
     );
-    expect(outcome).toMatchObject({ code: 'budget-exhausted', details: { period_end: null } });
+    expect(outcome).toMatchObject({ code: 'limit-reached', details: { period_end: null } });
   });
 
   it('whole-call refusal: one exhausted risk refuses a call that touches others too', () => {
     const outcome = decide(
       input({ risks_touched: [READ, WRITE], counters: counters({ [READ]: 0, [WRITE]: 1 }) }),
     );
-    expect(outcome).toMatchObject({ kind: 'refuse', code: 'budget-exhausted', risk_id: WRITE });
-  });
-
-  it('rate-limited when the sliding window is full, with at least one second to wait', () => {
-    const outcome = decide(
-      input({
-        risks_touched: [READ],
-        rate_windows: windows({ [READ]: { count: 5, retry_after_seconds: 0 } }),
-      }),
-    );
-    expect(outcome).toEqual({
-      kind: 'refuse',
-      code: 'rate-limited',
-      risk_id: READ,
-      details: { limit: { max: 5, window_seconds: 60 }, retry_after_seconds: 1 },
-    });
-    const later = decide(
-      input({
-        risks_touched: [READ],
-        rate_windows: windows({ [READ]: { count: 5, retry_after_seconds: 37 } }),
-      }),
-    );
-    expect(later).toMatchObject({ details: { retry_after_seconds: 37 } });
+    expect(outcome).toMatchObject({ kind: 'refuse', code: 'limit-reached', risk_id: WRITE });
   });
 
   it('approval-required for a gated risk without approval, carrying the fingerprint', () => {
@@ -216,36 +191,19 @@ describe('decide — refuse', () => {
     expect(outcome).toMatchObject({ kind: 'refuse', code: 'approval-required', risk_id: MERGE });
   });
 
-  it('checks quota before rate before gate across all risks (no approval asked for a dead call)', () => {
+  it('checks quota before gate across all risks (no approval asked for a dead call)', () => {
     // MERGE is gated and has no approval, READ is exhausted: the budget wins.
     const exhausted = decide(
       input({ risks_touched: [MERGE, READ], counters: counters({ [READ]: 10 }) }),
     );
-    expect(exhausted).toMatchObject({ code: 'budget-exhausted', risk_id: READ });
-    // MERGE is gated and has no approval, READ is rate-limited: the rate wins.
-    const limited = decide(
-      input({
-        risks_touched: [MERGE, READ],
-        rate_windows: windows({ [READ]: { count: 5, retry_after_seconds: 3 } }),
-      }),
-    );
-    expect(limited).toMatchObject({ code: 'rate-limited', risk_id: READ });
+    expect(exhausted).toMatchObject({ code: 'limit-reached', risk_id: READ });
   });
 
-  it('an approval on a gated risk does not bypass its own quota or rate', () => {
+  it('an approval on a gated risk does not bypass its own quota', () => {
     const approvals = new Map([[MERGE, 'apr_1']]);
     expect(
       decide(input({ risks_touched: [MERGE], counters: counters({ [MERGE]: 2 }), approvals })),
-    ).toMatchObject({ code: 'budget-exhausted', risk_id: MERGE });
-    expect(
-      decide(
-        input({
-          risks_touched: [MERGE],
-          rate_windows: windows({ [MERGE]: { count: 1, retry_after_seconds: 10 } }),
-          approvals,
-        }),
-      ),
-    ).toMatchObject({ code: 'rate-limited', risk_id: MERGE });
+    ).toMatchObject({ code: 'limit-reached', risk_id: MERGE });
   });
 });
 

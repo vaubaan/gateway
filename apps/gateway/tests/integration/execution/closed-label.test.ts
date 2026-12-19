@@ -38,7 +38,7 @@ describe('a label with no rights', () => {
   it('refuses every call on its resources, nothing reaching the service; opened, the call runs', async () => {
     const closed = await instance.issue({ policy: [], spaces: ['scratch'], name: 'Closed' });
     const refused = await read(closed, 'scratch');
-    expect(refused.error?.data).toMatchObject({ code: 'risk-not-accepted' });
+    expect(refused.error?.data).toMatchObject({ code: 'action-not-granted' });
     expect(instance.depot.calls).toHaveLength(0);
 
     const opened = await instance.issue({

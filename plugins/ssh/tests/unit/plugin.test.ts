@@ -404,7 +404,7 @@ describe("classifySsh — a host label is the person's own: it never qualifies a
       });
       expect(decision).toMatchObject({
         outcome: 'denied',
-        code: 'risk-not-accepted',
+        code: 'action-not-granted',
         missing_risks: ['ssh.exec-destructive'],
         covered_risks: ['ssh.exec-write'],
       });
@@ -439,7 +439,6 @@ describe('missions from macro-actions — evaluated through the policy engine, n
     {
       risk_id: 'ssh.exec-read',
       quota: 2000,
-      rate_limit: { max: 120, window_seconds: 60 },
       gate: 'auto',
     },
   ];

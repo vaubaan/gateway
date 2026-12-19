@@ -102,7 +102,6 @@ describe('context7 plugin — structural kit', () => {
       {
         risk_id: `${SERVICE_ID}.query-docs`,
         quota: 300,
-        rate_limit: { max: 20, window_seconds: 60 },
         gate: 'auto',
       },
     ]);

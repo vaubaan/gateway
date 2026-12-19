@@ -250,6 +250,8 @@ describe(
       const rng = prng(seed);
       const wire: Wire[] = [];
       instance = await executionInstance({
+        // Every call must reach the plugin: the Depot's ceiling on `depot.profile` set out of reach.
+        ceilings: { 'depot.profile': 100_000 },
         env: {
           VAUBAAN_TELEMETRY_ENABLED: 'true',
           VAUBAAN_TELEMETRY_COLLECTOR_URL: COLLECTOR_URL,
@@ -268,13 +270,11 @@ describe(
       const { root, depot } = instance;
       const mission = await instance.issue({
         policy: [
-          line('depot.read', 100_000, { rate_limit: { max: 100_000, window_seconds: 60 } }),
-          line('depot[staging].write', 100_000, {
-            rate_limit: { max: 100_000, window_seconds: 60 },
-          }),
-          line('depot[prod].write', 100_000, { rate_limit: { max: 100_000, window_seconds: 60 } }),
-          line('depot.purge', 100_000, { rate_limit: { max: 100_000, window_seconds: 60 } }),
-          line('depot.profile', 100_000, { rate_limit: { max: 100_000, window_seconds: 60 } }),
+          line('depot.read', 100_000),
+          line('depot[staging].write', 100_000, {}),
+          line('depot[prod].write', 100_000),
+          line('depot.purge', 100_000),
+          line('depot.profile', 100_000),
         ],
         spaces: ['scratch', 'app-staging', 'app-prod'],
         // `depot__whoami` names no space: it goes to the built-in "account", with the same rights.

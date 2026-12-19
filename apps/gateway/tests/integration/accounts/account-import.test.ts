@@ -259,7 +259,7 @@ describe('an agent connects an account by its key', () => {
     expect(await depotAccounts()).toHaveLength(before);
   });
 
-  it('a mission without "Connect accounts" is refused `risk-not-accepted`, naming `vaubaan.account-connect`, and nothing is created', async () => {
+  it('a mission without "Connect accounts" is refused `action-not-granted`, naming `vaubaan.account-connect`, and nothing is created', async () => {
     const readOnly = await platformMission('absent');
     const before = (await depotAccounts()).length;
     const response = await importAccount(readOnly.token, {
@@ -269,7 +269,7 @@ describe('an agent connects an account by its key', () => {
     expect(response.status).toBe(403);
     const text = await response.text();
     expect(JSON.parse(text)).toMatchObject({
-      error: 'risk-not-accepted',
+      error: 'action-not-granted',
       missing_risks: [ACCOUNT_CONNECT_RISK],
     });
     expect(text).not.toContain(FAKE_SECRET);
@@ -280,7 +280,7 @@ describe('an agent connects an account by its key', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({
       decision: 'refused',
-      refusal_code: 'risk-not-accepted',
+      refusal_code: 'action-not-granted',
       mission_id: readOnly.mission.id,
       risks_touched: [ACCOUNT_CONNECT_RISK],
       slices_executed: [{ service: 'vaubaan', action: 'W' }],
@@ -297,9 +297,9 @@ describe('an agent connects an account by its key', () => {
     expect(asked.status).toBe(403);
     const refusal = (await asked.json()) as Record<string, unknown>;
     expect(refusal).toMatchObject({ error: 'approval-required', risk_id: ACCOUNT_CONNECT_RISK });
-    expect(String(refusal.message)).toContain(String(refusal.approval_url));
+    expect(String(refusal.message)).toContain(String(refusal.request_url));
     expect(await depotAccounts()).toHaveLength(before);
-    const requestId = String(refusal.approval_url).split('/').pop() ?? '';
+    const requestId = String(refusal.request_url).split('/').pop() ?? '';
 
     // ── What the creator reads: the call by its title, its arguments, never the key ──
     const viewed = await rig.root.requests.service.view(rig.ada, requestId);

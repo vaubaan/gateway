@@ -53,9 +53,7 @@ describe('store rows with a value outside a closed set', () => {
         credential: null,
       })
     ).id;
-    labelId = labelWith(store, accountId, [
-      { riskId: RISK, quota: 1, rateLimit: 1, rateWindowSeconds: 60, gate: 'auto' },
-    ]);
+    labelId = labelWith(store, accountId, [{ riskId: RISK, quota: 1, gate: 'auto' }]);
     missionId = (
       await store.missions.create({
         name: 'm',

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { splitToolName, toolPrefixFor } from './mcp.ts';
-import { REFUSAL_CODES, isRefusalCode } from './refusal.ts';
+import { FIVE_REFUSALS, REFUSAL_CODES, isFiveRefusal, isRefusalCode } from './refusal.ts';
 
 describe('toolPrefixFor / splitToolName', () => {
   test('maps hyphens to underscores and back', () => {
@@ -35,22 +35,24 @@ describe('toolPrefixFor / splitToolName', () => {
 });
 
 describe('refusal codes', () => {
-  test('exactly the twelve codes of spec §4.1 and §6', () => {
-    expect([...REFUSAL_CODES].sort()).toEqual(
-      [
-        'call-declined',
-        'tool-unavailable',
-        'approval-required',
-        'budget-exhausted',
-        'account-ambiguous',
-        'account-unavailable',
-        'mission-revoked',
-        'rate-limited',
-        'resource-not-in-mission',
-        'risk-not-accepted',
-        'wrong-credential-kind',
-      ].sort(),
-    );
+  test('the five refusals first, in the order of their conditions, then the other answers', () => {
+    expect([...REFUSAL_CODES]).toEqual([
+      'resource-unsorted',
+      'label-not-in-mission',
+      'action-not-granted',
+      'limit-reached',
+      'approval-required',
+      'account-ambiguous',
+      'rate-limited',
+      'account-unavailable',
+      'mission-revoked',
+      'wrong-credential-kind',
+      'tool-unavailable',
+      'call-declined',
+    ]);
+    expect([...FIVE_REFUSALS]).toEqual(REFUSAL_CODES.slice(0, 5));
+    expect(isFiveRefusal('rate-limited')).toBe(false);
+    expect(isFiveRefusal('limit-reached')).toBe(true);
   });
   test('isRefusalCode narrows', () => {
     expect(isRefusalCode('rate-limited')).toBe(true);

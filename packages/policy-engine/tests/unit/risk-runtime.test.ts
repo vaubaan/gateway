@@ -118,7 +118,7 @@ describe('evaluateCall — denied paths', () => {
     });
     expect(d.outcome).toBe('denied');
     if (d.outcome === 'denied') {
-      expect(d.code).toBe('risk-not-accepted');
+      expect(d.code).toBe('action-not-granted');
       expect(d.missing_risks).toEqual(['github.merge-protected']);
       // The fallback is not co-touched by a categorized write (ADR fallback-risk-only-when-uncategorized).
       expect(d.missing_risks).not.toContain('github.uncategorized-write');
@@ -126,7 +126,7 @@ describe('evaluateCall — denied paths', () => {
     }
   });
 
-  test('every denial carries the structured code `risk-not-accepted`', () => {
+  test('every denial carries the structured code `action-not-granted`', () => {
     const denials = [
       evaluateCall({ executed_slices: [], accepted_risks: new Set(), catalog: idx }),
       evaluateCall({
@@ -142,7 +142,7 @@ describe('evaluateCall — denied paths', () => {
     ];
     for (const d of denials) {
       expect(d.outcome).toBe('denied');
-      if (d.outcome === 'denied') expect(d.code).toBe('risk-not-accepted');
+      if (d.outcome === 'denied') expect(d.code).toBe('action-not-granted');
     }
   });
 
@@ -174,7 +174,7 @@ describe('evaluateCall — denied paths', () => {
     });
     expect(d.outcome).toBe('denied');
     if (d.outcome !== 'denied') return;
-    expect(d.code).toBe('risk-not-accepted');
+    expect(d.code).toBe('action-not-granted');
     expect(d.missing_risks).toEqual([]);
     expect(d.hint).toContain("'*' inside an identifier");
   });
@@ -609,7 +609,7 @@ describe('evaluateCall — env-scoped risk outside its acceptable envs', () => {
       });
       expect(d.outcome).toBe('denied');
       if (d.outcome !== 'denied') return;
-      expect(d.code).toBe('risk-not-accepted');
+      expect(d.code).toBe('action-not-granted');
       expect(d.missing_risks).toEqual([missing]);
       expect(d.covered_risks).toEqual(['acme.read-runtime']);
       expect(d.hint).toContain('acceptable only in [staging, prod]');

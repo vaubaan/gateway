@@ -16,8 +16,6 @@ const R = (over: Partial<TreeRight> = {}): TreeRight => ({
   gate: 'approval',
   quota: 5,
   periodSeconds: 86_400,
-  rateLimit: 10,
-  rateWindowSeconds: 60,
   ...over,
 });
 
@@ -58,18 +56,13 @@ const trees = new Map([['github', GITHUB]]);
 
 describe('the wider of two rights', () => {
   it('is free if either is, the larger amounts over the shorter windows', () => {
-    expect(
-      widerRight(
-        R({ gate: 'auto', quota: 2, periodSeconds: 3600 }),
-        R({ quota: 9, rateLimit: 30, rateWindowSeconds: 30 }),
-      ),
-    ).toEqual({
-      gate: 'auto',
-      quota: 9,
-      periodSeconds: 3600,
-      rateLimit: 30,
-      rateWindowSeconds: 30,
-    });
+    expect(widerRight(R({ gate: 'auto', quota: 2, periodSeconds: 3600 }), R({ quota: 9 }))).toEqual(
+      {
+        gate: 'auto',
+        quota: 9,
+        periodSeconds: 3600,
+      },
+    );
   });
 });
 

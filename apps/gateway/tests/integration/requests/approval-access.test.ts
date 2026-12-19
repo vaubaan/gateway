@@ -65,15 +65,11 @@ describe('the arguments of an approval request are for the users of its account 
             onlyLabel(root.store, account.account.id, {
               [READ]: {
                 quota: 5,
-                rateLimit: 50,
-                rateWindowSeconds: 60,
                 periodSeconds: DAY_SECONDS,
               },
               [MERGE]: {
                 gate: 'approval',
                 quota: 2,
-                rateLimit: 50,
-                rateWindowSeconds: 60,
                 periodSeconds: DAY_SECONDS,
               },
             }),

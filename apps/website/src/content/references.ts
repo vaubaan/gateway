@@ -134,18 +134,20 @@ export function parseBootstrapRefusals(bootstrap: string): {
 
 /** What the person does next, per code: the only part of the page written here. */
 export const PERSON_NEXT: Readonly<Record<RefusalCode, string>> = {
-  'risk-not-accepted':
+  'resource-unsorted':
+    "Open the link, or **Waiting for you** (a user of the account answers, at most ten requests to sort a resource, add a label or grant an action per mission a day): pick the label the resource goes to and a rule for it alone is written, or write a broader one on the account's rules page. It may land in a label the mission does not hold: the agent's next call then asks for that label.",
+  'label-not-in-mission':
+    'Open the link, or **Waiting for you**: a yes adds that label to the mission, as an edit would; only a user of every account of the mission gives it. The label may be of an account of the same service the mission does not hold: a yes then brings the account too, and whoever is not a user of it no longer reaches the mission. With no link, an account disconnected took its labels out of the mission: add a label of the account that replaces it with **Edit mission**.',
+  'action-not-granted':
     "Open the link, or **Waiting for you** (a user of the label's account answers): the request names the label and the action, and the other missions holding the label, which the new right reaches too. Set its limit, period and ask, or refuse. Grant it only if the task needs it; a user of the account changes it later on the account's rules page.",
-  'budget-exhausted':
-    "Open the link, or **Waiting for you** (a validator of the account answers): give more for this period or reset the count, or let the period end. A limit for good is the label's: an owner changes it on the account's rules page.",
+  'limit-reached':
+    "Open the link, or **Waiting for you** (a user of the account answers): reset the counter, or let the period end. A limit for good is the label's: a user of the account changes it on the account's rules page.",
   'approval-required':
     'Open the link, or **Waiting for you**: the request shows the exact call. Approve it or refuse it; unanswered, it closes when it expires. An approval is used once, for that call with those arguments.',
-  'resource-not-in-mission':
-    "The refusal raised a request, answered by a user of the account under **Waiting for you** (at most ten requests to sort a resource, add a label or grant an action per mission a day). The resource is in a label the mission does not pick: a yes adds that label to the mission, as an edit would; only a user of every account of the mission gives it. The label may be of an account of the same service the mission does not hold: a yes then brings the account too, and whoever is not a user of it no longer reaches the mission. The resource is in Unsorted: pick the label it goes to and a rule for it alone is written, or write a broader one on the account's rules page; it may land in a label the mission does not hold, and the agent's next call then asks for that label. An account disconnected took its labels out of the mission: add a label of the account that replaces it with **Edit mission**.",
   'account-ambiguous':
     'Nothing: the agent calls again naming the resource it means. A mission may hold several accounts of one service (one GitHub repository per key, say); each call runs with the account of the resource it names.',
   'rate-limited':
-    "Nothing, usually: the agent waits and retries. If the per-minute limit is too low for the task, an owner of the account raises it on the label, on the account's rules page.",
+    "Nothing: the agent waits and retries. The ceiling is the plugin's, set to protect the service's API, per account and action whatever the mission; no one raises it, and it counts against no limit.",
   'account-unavailable':
     "The account's owner opens it under **Accounts** and reconnects it. Its missions work again with the keys they have.",
   'mission-revoked':
@@ -160,11 +162,23 @@ export const PERSON_NEXT: Readonly<Record<RefusalCode, string>> = {
 
 /**
  * One refusal per code, from the gateway's own builders, with the two worked
- * projects' permissions. `risk-not-accepted` takes its hint from the policy
+ * projects' permissions. `action-not-granted` takes its hint from the policy
  * engine (`evaluateCall`), so its example hint is left out.
  */
 const EXAMPLES: Readonly<Record<RefusalCode, Refusal>> = {
-  'risk-not-accepted': refuse.riskNotAccepted({
+  'resource-unsorted': refuse.resourceUnsorted({
+    cited_ref: 'acme/billing',
+    account: { id: 'acc_02', name: 'acme' },
+    allowed_resources: [{ ref: 'acme/web', labels: [], display_name: null }],
+    request: { id: 'req_01', url: 'https://your-domain/r/req_01' },
+    hint: "Resource 'acme/billing' is in Unsorted on account 'acme': no rule of the account sorts it. A request to sort it was raised: give https://your-domain/r/req_01 to the human.",
+  }),
+  'label-not-in-mission': refuse.labelNotInMission({
+    cited_ref: 'acme/billing',
+    account: { id: 'acc_02', name: 'acme' },
+    allowed_resources: [{ ref: 'acme/web', labels: [], display_name: null }],
+  }),
+  'action-not-granted': refuse.actionNotGranted({
     missing_risks: ['github.merge-protected'],
     executed_slices: [],
     hint: '',
@@ -174,24 +188,21 @@ const EXAMPLES: Readonly<Record<RefusalCode, Refusal>> = {
       label: 'release branches',
     },
   }),
-  'budget-exhausted': refuse.budgetExhausted({
+  'limit-reached': refuse.limitReached({
     risk_id: 'gmail[partners].draft-to',
     quota: 20,
     consumed: 20,
     period_end: '2026-11-21T00:00:00Z',
-    claim_url: 'https://your-domain/requests/req_01',
+    request_id: 'req_03',
+    request_url: 'https://your-domain/r/req_03',
   }),
   'approval-required': refuse.approvalRequired({
     risk_id: 'vercel[prod].deploy',
     fingerprint: 'sha256:3f9a…',
-    approval_url: 'https://your-domain/requests/req_02',
+    request_id: 'req_04',
+    request_url: 'https://your-domain/r/req_04',
     expires_at: '2026-11-20T18:00:00Z',
     approval_valid_seconds: 600,
-  }),
-  'resource-not-in-mission': refuse.resourceNotInMission({
-    cited_ref: 'acme/billing',
-    account: { id: 'acc_02', name: 'acme' },
-    allowed_resources: [{ ref: 'acme/web', labels: [], display_name: null }],
   }),
   'account-ambiguous': refuse.accountAmbiguous({
     service: 'github',
@@ -286,7 +297,7 @@ export function refusalsMarkdown(bootstrap: string): string {
     JSON.stringify(rpc, null, 2),
     '```',
     '',
-    '**The agent never works around a refusal**: no other tool, no other key, no direct access to the service, no splitting an action to slip under a limit. A link in a refusal (`claim_url`, `approval_url`, `request_url`) is for you: only a validator of the account it touches, signed in, can answer it, and the same request is under **Waiting for you**.',
+    '**The agent never works around a refusal**: no other tool, no other key, no direct access to the service, no splitting an action to slip under a limit. A link in a refusal (`request_url`) is for you: only a validator of the account it touches, signed in, can answer it, and the same request is under **Waiting for you**.',
   ];
   for (const code of REFUSAL_CODES) {
     const row = refusal(code);

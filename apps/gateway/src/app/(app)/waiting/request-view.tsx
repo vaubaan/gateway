@@ -434,12 +434,7 @@ function ApprovalBody({
       {view.options.length > 0 && <ApprovalAnswers view={view} />}
 
       <Context view={view}>
-        <AgentSees
-          code="approval-required"
-          riskId={request.risk_id ?? ''}
-          urlField="approval_url"
-          url={request.url}
-        />
+        <AgentSees code="approval-required" riskId={request.risk_id ?? ''} url={request.url} />
         <Hint>
           {who.holder ? `The agent with ${theKey(who.holder)}` : 'Your agent'} handed out this link;
           a user of the account answers it. Too many of these? A user of the account can set this
@@ -677,12 +672,7 @@ function ClaimBody({ view, now, decided, problem }: RequestViewProps & { view: C
       )}
 
       <Context view={view}>
-        <AgentSees
-          code="budget-exhausted"
-          riskId={request.risk_id ?? ''}
-          urlField="claim_url"
-          url={request.url}
-        />
+        <AgentSees code="limit-reached" riskId={request.risk_id ?? ''} url={request.url} />
         <Hint>
           The agent was told to hand this link to its human. A user of the account answers it; until
           then, every call that needs this permission is refused.

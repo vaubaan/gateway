@@ -63,7 +63,7 @@ export function discoveryFieldOf(service: string, label: Pick<OldLabel, 'level'>
  * The check reads with this, never with the plan's own idea of a resource's fields: when it
  * read the values the plan gave each field (a discovery label's name under its level), a rule
  * on a level name (`space staging`) placed the resource in the check and in no label at the
- * gateway, and the mission was refused `resource-not-in-mission` though the check had passed.
+ * gateway, and the mission was refused `label-not-in-mission` though the check had passed.
  */
 export function gatewayFields(
   service: string,

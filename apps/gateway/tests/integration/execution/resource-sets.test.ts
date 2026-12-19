@@ -294,7 +294,7 @@ describe('holdings through the execution door', () => {
   }
 
   async function grantFrom(body: { error?: { data?: Record<string, unknown> } }) {
-    const id = String(body.error?.data?.approval_url).split('/').at(-1) ?? '';
+    const id = String(body.error?.data?.request_url).split('/').at(-1) ?? '';
     const decided = await instance.root.requests.service.decide(instance.ada, id, {
       resolution: 'grant',
     });
@@ -312,7 +312,7 @@ describe('holdings through the execution door', () => {
     }
     const spent = await instance.call(issued, 'twin__read', { space: 'beta' });
     expect(spent.error?.data).toMatchObject({
-      code: 'budget-exhausted',
+      code: 'limit-reached',
       risk_id: READ,
       quota: 2,
       holding: 'holding 2',
@@ -327,7 +327,7 @@ describe('holdings through the execution door', () => {
     const issued = await issue([line(READ), line(PROFILE)], [line(READ), line(PROFILE)]);
     const refused = await instance.call(issued, 'twin__whoami');
     // No right is missing on a label the mission picks: the label itself is missing.
-    expect(refused.error?.data).toMatchObject({ code: 'risk-not-accepted', missing_risks: [] });
+    expect(refused.error?.data).toMatchObject({ code: 'label-not-in-mission', label: 'root' });
     expect(String(refused.error?.data?.hint)).toContain(
       'This call acts on the account as a whole (it names no single resource), which only the root label of the account allows, and this mission does not hold it',
     );
@@ -354,7 +354,7 @@ describe('holdings through the execution door', () => {
     const lacking = await issue([line(READ), line(WRITE)], [line(READ)]);
     const refused = await instance.call(lacking, 'twin__copy', { from: 'alpha', to: 'beta' });
     expect(refused.error?.data).toMatchObject({
-      code: 'risk-not-accepted',
+      code: 'action-not-granted',
       missing_risks: [WRITE],
     });
 

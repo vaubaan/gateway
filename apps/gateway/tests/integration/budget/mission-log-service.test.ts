@@ -96,15 +96,15 @@ describe('MissionLogService.recordCall', () => {
     allowed(await call([WRITE]));
     const result = refused(await call([WRITE]));
     expect(result.refusal).toMatchObject({
-      code: 'budget-exhausted',
+      code: 'limit-reached',
       risk_id: WRITE,
       quota: 1,
       consumed: 1,
       period_end: DAY1,
     });
     expect(result.request_id).not.toBeNull();
-    if (result.refusal.code !== 'budget-exhausted') throw new Error('unreachable');
-    expect(result.refusal.claim_url).toBe(f.requestUrl(result.request_id as string));
+    if (result.refusal.code !== 'limit-reached') throw new Error('unreachable');
+    expect(result.refusal.request_url).toBe(f.requestUrl(result.request_id as string));
     expect(await countersOf(result.mission_log_id)).toEqual({ [WRITE]: 1 });
 
     const inbox = await f.store.requests.listOpenForAccounts([f.accountId]);
@@ -136,7 +136,7 @@ describe('MissionLogService.recordCall', () => {
   it('whole-call refusal: one exhausted risk refuses a call touching others too', async () => {
     allowed(await call([WRITE]));
     const result = refused(await call([READ, WRITE]));
-    expect(result.refusal).toMatchObject({ code: 'budget-exhausted', risk_id: WRITE });
+    expect(result.refusal).toMatchObject({ code: 'limit-reached', risk_id: WRITE });
     expect(await countersOf(result.mission_log_id)).toEqual({ [WRITE]: 1 });
   });
 
@@ -169,7 +169,7 @@ describe('MissionLogService.recordCall', () => {
     allowed(await on(yearly, at('2026-10-13T00:10:00.000Z')));
     const later = refused(await on(yearly, at('2027-10-12T23:59:59.000Z')));
     expect(later.refusal).toMatchObject({
-      code: 'budget-exhausted',
+      code: 'limit-reached',
       period_end: '2027-10-13T00:00:00.000Z',
     });
     allowed(await on(yearly, at('2027-10-13T00:00:00.000Z')));
@@ -184,7 +184,7 @@ describe('MissionLogService.recordCall', () => {
     const refusals = results.filter((r) => r.outcome === 'refused');
     expect(allows).toHaveLength(1);
     expect(refusals).toHaveLength(N - 1);
-    expect(refusals.every((r) => r.refusal.code === 'budget-exhausted')).toBe(true);
+    expect(refusals.every((r) => r.refusal.code === 'limit-reached')).toBe(true);
     const missionLogId = (allows[0] as RecordCallAllowed).mission_log_id;
     expect(await countersOf(missionLogId)).toEqual({ [WRITE]: 1 });
     expect(await f.store.requests.listOpenForAccounts([f.accountId])).toHaveLength(1);
@@ -203,36 +203,8 @@ describe('MissionLogService.recordCall', () => {
     // The shared counter is what refuses, whoever asks.
     allowed(await call([WRITE], { agent_label: 'worker-1' }));
     expect(refused(await call([WRITE], { agent_label: 'worker-2' })).refusal.code).toBe(
-      'budget-exhausted',
+      'limit-reached',
     );
-  });
-
-  it('rate-limited: no request, no decrement, retry after the oldest action leaves the window', async () => {
-    for (let i = 0; i < 5; i++) {
-      allowed(await call([READ], { now: at(`2026-10-13T09:00:0${i}.000Z`) }));
-    }
-    const limited = refused(await call([READ], { now: at('2026-10-13T09:00:30.000Z') }));
-    expect(limited.refusal).toEqual(
-      expect.objectContaining({
-        code: 'rate-limited',
-        risk_id: READ,
-        limit: { max: 5, window_seconds: 60 },
-        retry_after_seconds: 30,
-      }),
-    );
-    expect(limited.request_id).toBeNull();
-    expect(await countersOf(limited.mission_log_id)).toEqual({ [READ]: 5 });
-    expect(await f.store.requests.listOpenForAccounts([f.accountId])).toHaveLength(0);
-    allowed(await call([READ], { now: at('2026-10-13T09:01:00.000Z') }));
-    expect(await countersOf(limited.mission_log_id)).toEqual({ [READ]: 6 });
-  });
-
-  it('a refusal on another risk records nothing in the rate window either', async () => {
-    allowed(await call([WRITE]));
-    for (let i = 0; i < 10; i++) refused(await call([READ, WRITE]));
-    // READ's window never saw those refusals: five READs still pass.
-    for (let i = 0; i < 5; i++) allowed(await call([READ]));
-    refused(await call([READ]));
   });
 
   describe('approval gate', () => {
@@ -250,7 +222,7 @@ describe('MissionLogService.recordCall', () => {
         code: 'approval-required',
         risk_id: MERGE,
         fingerprint: fingerprintArguments(args),
-        approval_url: f.requestUrl(result.request_id as string),
+        request_url: f.requestUrl(result.request_id as string),
         approval_valid_seconds: APPROVAL_VALIDITY_SECONDS,
       });
       const request = await f.store.requests.getById(result.request_id as string);
@@ -311,7 +283,7 @@ describe('MissionLogService.recordCall', () => {
     });
 
     it('the gate does not replace the budget: an approved action still counts', async () => {
-      // MERGE quota is 2: two approved merges, the third is budget-exhausted, not
+      // MERGE quota is 2: two approved merges, the third is limit-reached, not
       // approval-required. Calls are spaced past MERGE's 1/60s window.
       let minute = 0;
       const next = () => at(`2026-10-13T09:0${minute++}:00.000Z`);
@@ -321,7 +293,7 @@ describe('MissionLogService.recordCall', () => {
         allowed(await call([MERGE], { args: { pr }, tool, now: next() }));
       }
       const third = refused(await call([MERGE], { args: { pr: 3 }, tool, now: next() }));
-      expect(third.refusal).toMatchObject({ code: 'budget-exhausted', risk_id: MERGE });
+      expect(third.refusal).toMatchObject({ code: 'limit-reached', risk_id: MERGE });
       expect(
         (await f.store.requests.listOpenForAccounts([f.accountId])).map((r) => r.sort),
       ).toEqual(['reset-counter']);
@@ -389,7 +361,6 @@ describe('MissionLogService.stateOf', () => {
     const service = new MissionLogService({
       missionLogs,
       requests: f.store.requests,
-      rateWindows: f.rateWindows,
       requestUrl: f.requestUrl,
       requestExpirySeconds: REQUEST_EXPIRY_SECONDS,
       approvalValiditySeconds: APPROVAL_VALIDITY_SECONDS,

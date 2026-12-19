@@ -404,7 +404,6 @@ describe('PermissionRow', () => {
             rowReason="costly-to-undo"
             included={included}
             perDay={3000}
-            perMinute={5}
             gate="ask"
             why={{
               reason: 'Public history.',
@@ -427,7 +426,8 @@ describe('PermissionRow', () => {
     expect(text(html)).toContain('costly to undo');
     expect(html).toContain('3,000');
     expect(text(html)).toContain('ask me first');
-    expect(html.match(/<th scope="col"/g)).toHaveLength(5);
+    // No rate column: how fast calls go is the plugin's ceiling, not a label's.
+    expect(html.match(/<th scope="col"/g)).toHaveLength(4);
   });
 
   it('keeps "why?" one click away: closed, with the reason, the facts (Reference) and the reference behind it', () => {
@@ -442,8 +442,8 @@ describe('PermissionRow', () => {
   });
 
   it('chooses its columns from the variant', () => {
-    expect(row('editor').match(/<th scope="col"/g)).toHaveLength(6);
-    expect(row('usage').match(/<th scope="col"/g)).toHaveLength(4);
+    expect(row('editor').match(/<th scope="col"/g)).toHaveLength(5);
+    expect(row('usage').match(/<th scope="col"/g)).toHaveLength(3);
     expect(row('usage')).toContain('Used today');
     const pick = row('pick');
     expect(pick.match(/<th scope="col"/g)).toHaveLength(3);

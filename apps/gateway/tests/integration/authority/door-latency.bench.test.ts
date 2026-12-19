@@ -18,8 +18,7 @@ const SETTLE_ITERATIONS = 20_000;
 const CALL_ITERATIONS = 2_000;
 // Neither the surface rate limit nor the budget must be what the loop measures.
 const UNLIMITED = { VAUBAAN_MCP_RATE_LIMIT_PER_MINUTE: '1000000' };
-const roomy = (riskId: string) =>
-  line(riskId, 10_000_000, { rate_limit: { max: 10_000_000, window_seconds: 60 } });
+const roomy = (riskId: string) => line(riskId, 10_000_000);
 
 async function meanMicros(iterations: number, run: () => Promise<unknown>): Promise<number> {
   for (let i = 0; i < 200; i += 1) await run(); // warm-up

@@ -79,7 +79,6 @@ export function policyFromMacroActions(
       lines.set(line.risk_id, {
         risk_id: line.risk_id,
         quota: line.quota,
-        rate_limit: line.rate_limit,
         gate: line.gate,
       });
     }

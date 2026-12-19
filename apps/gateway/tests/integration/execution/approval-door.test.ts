@@ -134,7 +134,7 @@ describe('approve an action through the execution door (GitHub macro-actions at 
   }
 
   function requestIdOf(refusal: Record<string, unknown>): string {
-    const url = String(refusal.approval_url);
+    const url = String(refusal.request_url);
     expect(url).toMatch(new RegExp(`^${TEST_PUBLIC_URL}/r/[0-9a-f-]{36}$`));
     return url.slice(url.lastIndexOf('/') + 1);
   }
@@ -171,7 +171,7 @@ describe('approve an action through the execution door (GitHub macro-actions at 
     });
     expect(refusal.fingerprint).toMatch(/^[0-9a-f]{64}$/);
     expect(Date.parse(String(refusal.expires_at))).toBeGreaterThan(Date.now());
-    expect(String(refusal.hint)).toContain(String(refusal.approval_url));
+    expect(String(refusal.hint)).toContain(String(refusal.request_url));
     expect(String(refusal.hint)).toMatch(/exactly the same arguments/);
     expect(JSON.stringify(refusal)).not.toContain('WORKFLOW-CONTENT-MARKER');
     expect(writesUpstream()).toHaveLength(0);
@@ -380,12 +380,12 @@ describe('approve an action through the execution door (GitHub macro-actions at 
     it('the refusal says how to learn the answer, and the request tool reads it open, by URL or id', async () => {
       const refusal = refusalOf(await write());
       expect(String(refusal.hint)).toContain('vaubaan__request');
-      const byUrl = await host('vaubaan__request', { request: refusal.approval_url });
+      const byUrl = await host('vaubaan__request', { request: refusal.request_url });
       expect(byUrl.json).toMatchObject({
         request_id: requestIdOf(refusal),
         sort: 'approve-call',
         state: 'open',
-        request_url: refusal.approval_url,
+        request_url: refusal.request_url,
       });
       expect(String(byUrl.json.hint)).toMatch(/vaubaan__request with timeout_seconds/);
       const byId = await host('vaubaan__request', { request: requestIdOf(refusal) });
@@ -404,7 +404,7 @@ describe('approve an action through the execution door (GitHub macro-actions at 
       const refusal = refusalOf(await write());
       const id = requestIdOf(refusal);
       const added = await host('vaubaan__request', {
-        request: refusal.approval_url,
+        request: refusal.request_url,
         reason: 'The release needs this workflow.',
       });
       expect(added.json).toMatchObject({ state: 'open', reason_added: true });
@@ -440,7 +440,7 @@ describe('approve an action through the execution door (GitHub macro-actions at 
       const refusal = refusalOf(await write());
       const started = Date.now();
       const waiting = host('vaubaan__request', {
-        request: refusal.approval_url,
+        request: refusal.request_url,
         timeout_seconds: 2,
       });
       await new Promise((resolve) => setTimeout(resolve, 200));
@@ -459,7 +459,7 @@ describe('approve an action through the execution door (GitHub macro-actions at 
     it('at the end of its delay, capped by the instance, it answers the request still open', async () => {
       const refusal = refusalOf(await write());
       const answered = await host('vaubaan__request', {
-        request: refusal.approval_url,
+        request: refusal.request_url,
         timeout_seconds: 600,
       });
       expect(answered.json).toMatchObject({
@@ -482,7 +482,7 @@ describe('approve an action through the execution door (GitHub macro-actions at 
       expect(String(first.hint)).toMatch(
         /within the working hours of a user of the account; .*not known yet/,
       );
-      const status = await host('vaubaan__request', { request: first.approval_url });
+      const status = await host('vaubaan__request', { request: first.request_url });
       expect(status.json.usual_answer).toEqual({ within_working_hours: true, minutes: null });
 
       // Three answers: two refusals and a grant (each answered within a minute).
@@ -496,13 +496,13 @@ describe('approve an action through the execution door (GitHub macro-actions at 
       expect(known.usual_answer).toEqual({ within_working_hours: true, minutes: 1 });
       expect(String(known.hint)).toMatch(/usually answer in about 1 min/);
       const waited = await host('vaubaan__request', {
-        request: known.approval_url,
+        request: known.request_url,
         timeout_seconds: 1,
       });
       expect(waited.json.usual_answer).toEqual({ within_working_hours: true, minutes: 1 });
       // Once answered, nothing more to say about the wait.
       await rig.root.requests.service.decide(rig.ada, requestIdOf(known), { resolution: 'refuse' });
-      const answered = await host('vaubaan__request', { request: known.approval_url });
+      const answered = await host('vaubaan__request', { request: known.request_url });
       expect(answered.json.usual_answer).toBeUndefined();
     });
 
@@ -512,7 +512,7 @@ describe('approve an action through the execution door (GitHub macro-actions at 
         resolution: 'refuse',
       });
       const answered = await host('vaubaan__request', {
-        request: refusal.approval_url,
+        request: refusal.request_url,
         timeout_seconds: 2,
       });
       expect(answered.json).toMatchObject({ state: 'refused' });

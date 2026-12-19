@@ -43,9 +43,11 @@
  * keeps the latest events, which the mission page shows.
  */
 import {
+  isFiveRefusal,
   lineKeyOf,
   parseEventDetails,
   policyLineKey,
+  type FiveRefusalCode,
   type Gate,
   type MissionPolicyEntry,
   type PolicyLineKey,
@@ -430,7 +432,6 @@ function riskRows(
     risk_id: entry.risk_id,
     holding_id: entry.holding_id ?? '',
     quota: entry.quota,
-    rate_limit: entry.rate_limit,
     gate: entry.gate,
     label: entry.label,
     row: entry.row,
@@ -600,15 +601,19 @@ function detailFields(parsed: MissionLogEventDetails | null): EventDetailFields 
 }
 
 /**
- * The kind of request a refused call points to. The budget drops a claim on
- * `budget-exhausted` and an approval request on `approval-required`
- * (`MissionLogService.requestFor`, `server/budget`); no other refusal carries a request.
+ * The sort of the request a refused call points to: each of the five refusals raises its own
+ * (risk model §8); no other refusal carries a request.
  */
+const REQUEST_SORT_OF_REFUSAL: Readonly<Record<FiveRefusalCode, RequestSort>> = {
+  'resource-unsorted': 'sort-resource',
+  'label-not-in-mission': 'add-label',
+  'action-not-granted': 'grant-action',
+  'limit-reached': 'reset-counter',
+  'approval-required': 'approve-call',
+};
+
 function requestSortOfRefusal(code: string): RequestSort | null {
-  if (code === 'budget-exhausted') return 'reset-counter';
-  if (code === 'approval-required') return 'approve-call';
-  if (code === 'resource-not-in-mission') return 'add-label';
-  return null;
+  return isFiveRefusal(code) ? REQUEST_SORT_OF_REFUSAL[code] : null;
 }
 
 /** The risk of the event's own column, then those a call event lists. */

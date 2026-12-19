@@ -89,7 +89,6 @@ export interface LabelRight {
   readonly gate: Gate;
   readonly quota: number;
   readonly period_seconds: number;
-  readonly rate_limit: { readonly max: number; readonly window_seconds: number };
 }
 
 /**

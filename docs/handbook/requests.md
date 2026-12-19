@@ -19,7 +19,7 @@ tracks:
   - apps/gateway/src/server/accounts/sorting-requests.ts
   - apps/gateway/src/server/notifications/dispatch.ts
   - apps/gateway/src/app/(app)/waiting/
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-19
 ---
 
 # Requests — handbook
@@ -40,7 +40,7 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
 - [`apply-claim.ts`](../../apps/gateway/src/server/requests/apply-claim.ts), [`apply-approval.ts`](../../apps/gateway/src/server/requests/apply-approval.ts) — each answer applied inside the store's transaction.
 - [`request-raise.ts`](../../apps/gateway/src/server/store/repositories/request-raise.ts) — `raiseRequestSync`, the one way a refusal opens a request; [`requests.ts`](../../apps/gateway/src/server/store/repositories/requests.ts) — the insert and the decision transactions; [`label-requests.ts`](../../apps/gateway/src/server/store/repositories/label-requests.ts) — the yes to `add-label`.
 - [`claim.ts`](../../apps/gateway/src/server/requests/claim.ts), [`approval.ts`](../../apps/gateway/src/server/requests/approval.ts) — options and checks of each sort.
-- [`label-ask.ts`](../../apps/gateway/src/server/execution/label-ask.ts) — raises `add-label` or `sort-resource` on a `resource-not-in-mission` refusal; [`grant-ask.ts`](../../apps/gateway/src/server/execution/grant-ask.ts) — raises `grant-action` on a `risk-not-accepted` one.
+- [`label-ask.ts`](../../apps/gateway/src/server/execution/label-ask.ts) — turns the resource stage's `label-not-in-mission` into `resource-unsorted` + `sort-resource` or keeps it + `add-label`; [`grant-ask.ts`](../../apps/gateway/src/server/execution/grant-ask.ts) — raises `grant-action` on `action-not-granted`, and `add-label` for root on a call naming no resource.
 - [`sorting-decision.ts`](../../apps/gateway/src/server/requests/sorting-decision.ts) — the answers to `grant-action` and `sort-resource`; the write itself is [`accounts/sorting-requests.ts`](../../apps/gateway/src/server/accounts/sorting-requests.ts) (facts of the page, the draft, through `AccountSortingService.prepare`).
 - [`bells.ts`](../../apps/gateway/src/server/authority/bells.ts) — who answers an account's requests (every active user) and whom they ring (`rungOf`: the users whose bell is lit; ADR [a-bell-per-account-and-user-rings-any-user-answers](../decisions/a-bell-per-account-and-user-rings-any-user-answers.md)).
 - [`request-tool.ts`](../../apps/gateway/src/server/execution/request-tool.ts), [`watch.ts`](../../apps/gateway/src/server/requests/watch.ts) — `vaubaan__request`, the agent's one request tool: reads a request's state, stores its reason, or waits for the answer (ADR [bounded-wait-for-a-decision](../decisions/bounded-wait-for-a-decision.md)).
@@ -175,10 +175,10 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
   every mission holding the label (the page lists them). No approval ever covers a missing
   risk: an approval is bound to mission, tool and fingerprint.
 - **One more label** (spec §3.3 bis). `withLabelAsk` (`execution/label-ask.ts`)
-  wraps the resource stage: on `resource-not-in-mission` for a mission account it checks the
-  instance's own resources **first** (no request, their own sentence), then reads the label
+  wraps the resource stage: on `label-not-in-mission` for a mission account it checks the
+  instance's own resources **first** (`call-declined`, no request), then reads the label
   the cited resource is in through `resourcesByLabel`, as the engine does. In Unsorted (no rule
-  sorts it, or a rule's ask holds it) it raises `sort-resource` (no `label` field); in a user
+  sorts it) the refusal becomes `resource-unsorted` and raises `sort-resource` (no `label` field), unless the account does not list the resource yet (no row to sort: no request); in a user
   label the mission does not pick, `add-label` (label, cited resource, sealed arguments) with
   `label`. Both carry `request_id` and `request_url`; the account's lit bells ring only when
   it was opened, not reused. A yes to `sort-resource` writes an exact rule (`exactConditionOf`)
@@ -235,7 +235,7 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
   it meanwhile. **`invalid-amount`** → more than the current period consumed.
 - **`sorting-changed` on a yes to `grant-action` / `sort-resource`** → someone saved the
   account's rules between the page and the answer; reload.
-- **A `resource-not-in-mission` or `risk-not-accepted` refusal with `request_url: null`** → the mission raised its
+- **A `resource-unsorted`, `label-not-in-mission` or `action-not-granted` refusal with `request_url: null`** → the mission raised its
   ten `sort-resource` / `add-label` / `grant-action` requests in the last 24 hours.
 - **Replay still `approval-required` after a grant** → other arguments or
   tool (refusal `fingerprint` vs `approvals.fingerprint`), approval expired

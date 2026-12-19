@@ -162,7 +162,7 @@ describe('execution door: one mission, several token holders', () => {
       const refused = await call(token);
       expect(refused.status).toBe(200);
       expect(refused.body.error?.data).toMatchObject({
-        code: 'budget-exhausted',
+        code: 'limit-reached',
         risk_id: READ,
         quota: QUOTA,
         consumed: QUOTA,

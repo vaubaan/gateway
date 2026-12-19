@@ -141,7 +141,7 @@ workspace  · root, the account itself · also named on paths: project
   workspaces); pass the id.
 - `not an environment/service of railway project` → another project's, or created after discovery
   (refresh); `… are unknown` → resource predates the metadata field (refresh once).
-- `risk-not-accepted` naming
+- `action-not-granted` naming
   `bulk-variables-replace` → `replace` set, empty `variables`, or a `railway-agent` call.
 - `UpstreamAuthError` on every call → token deleted at Railway, or an account made through the
   Railway Auth app of an earlier build: reconnect with a token.

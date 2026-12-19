@@ -158,18 +158,20 @@ export const ACCOUNT_REQUEST_LINE =
  * closed set of codes, so a new code fails to compile until it has its line.
  */
 export const REFUSAL_GUIDANCE: Readonly<Record<RefusalCode, string>> = {
-  'risk-not-accepted':
-    'the label the call reached does not allow this action. Do not look for another way to obtain the same effect. When the refusal carries a `request_url`, a request to grant that action to the label was raised: only if the assigned task requires it, give that URL to the human and follow it with `vaubaan__request` (a `timeout_seconds` to wait for the answer, a `reason` to tell the person why you need it); a user of the account may grant it, for every mission holding the label. Send the call again after a yes. A `request_url` of `null` means no request was raised (the mission reached its daily cap of requests): tell the human. Without one, stop this action, or tell the human if the task needs it.',
-  'budget-exhausted':
-    'the limit of that permission is reached for the period. Stop that kind of action, hand `claim_url` to the human so a user of the account can raise the limit for the period, and continue with work that does not need it. Do not retry in a loop.',
+  'resource-unsorted':
+    'the resource the call cites is in Unsorted: no rule of its account sorts it, so no mission reaches it. When the refusal carries a `request_url`, a request to sort it was raised: only if your task needs it, give that URL to the human and follow it with `vaubaan__request` (a `timeout_seconds` to wait for the answer, a `reason` to tell the person why you need it); a user of the account puts it in a label. Send the call again after a yes: it may land in a label this mission does not hold, and the refusal then asks to add that label. A `request_url` of `null`: no request was raised (the hint says why); tell the human.',
+  'label-not-in-mission':
+    "the label the resource is in is not one of this mission's (of one of its accounts, or of an account of the same service the mission does not hold), or the account was disconnected and its labels left the mission (`allowed_resources` empty; keep using the other accounts). When the refusal carries a `request_url`, a request to add that label (`label` names it) was raised: only if your task needs it, give that URL to the human and follow it with `vaubaan__request`; a user of the account who reaches the mission answers it. Send the call again after a yes. A `request_url` of `null`: no request was raised (the hint says why); use one of the refs listed (`allowed_resources`), or tell the human.",
+  'action-not-granted':
+    'the label the call reached does not allow this action. Do not look for another way to obtain the same effect. When the refusal carries a `request_url`, a request to grant that action to the label was raised: only if the assigned task requires it, give that URL to the human and follow it with `vaubaan__request` (a `timeout_seconds` to wait for the answer, a `reason` to tell the person why you need it); a user of the account may grant it, for every mission holding the label. Send the call again after a yes. A `request_url` of `null` means no request was raised (the mission reached its daily cap of requests): tell the human.',
+  'limit-reached':
+    "the mission reached the label's limit for that action this period. Stop that kind of action, give `request_url` to the human — a request to reset the counter was raised for a user of the account — and continue with work that does not need it. Do not retry in a loop.",
   'approval-required':
-    'the account asks a user’s yes first for this action. Nothing was executed. Hand `approval_url` to the human, then call `vaubaan__request` with that URL and a `timeout_seconds` to wait (alone, it reads the state once; with a `reason`, it tells the person why) instead of replaying: once granted, replay the call with exactly the same arguments before `approval_expires_at`; any change asks again. Refused or expired: do not replay.',
-  'resource-not-in-mission':
-    'the resource the call cites is in a label the mission does not pick, or in Unsorted (no rule of its account sorts it), or its account was disconnected (its labels left the mission: `allowed_resources` is empty; keep using the other accounts). When the refusal carries a `request_url`, a request was raised — to add that label to the mission (`label` names it), or to sort the resource into a label: only if your task needs it, give that URL to the human and follow it with `vaubaan__request` (a `timeout_seconds` to wait for the answer, a `reason` to tell the person why you need it); a user of the account answers it. Send the call again after a yes: a sorted resource may land in a label this mission does not hold, and the refusal then raises a request to add it. A `request_url` of `null` means no request was raised (the mission reached its daily cap of requests): tell the human. Without one, use one of the refs listed above (`allowed_resources`), or tell the human.',
+    'the account asks a user’s yes first for this action. Nothing was executed. Give `request_url` to the human, then call `vaubaan__request` with that URL and a `timeout_seconds` to wait (alone, it reads the state once; with a `reason`, it tells the person why) instead of replaying: once granted, replay the call with exactly the same arguments within `approval_valid_seconds`; any change asks again. Refused or expired: do not replay.',
   'account-ambiguous':
     'the mission holds several accounts of this service and the call does not say which one: it names no resource, or resources of two accounts. `accounts` lists each one with the resources the mission reaches on it. Call again naming one resource of the account you mean, or add the argument `vaubaan_account` with its name or id (a list, a search or a creation names no resource); one call per account when you need several.',
   'rate-limited':
-    'too many actions on that permission in a short window. Wait `retry_after_seconds`, then retry once; nothing was counted against the limit.',
+    "the plugin's rate ceiling for that action on this account is reached, whatever the mission. Wait `retry_after_seconds`, then retry once; nothing was counted and no request was raised.",
   'account-unavailable':
     'the account behind this call needs reconnecting (its credential expired), or no user is left on it (`status: without-user`, `users` empty). Nothing you can do fixes it: tell one of the account’s users (`users`), or the human when none is left.',
   'mission-revoked':
@@ -219,7 +221,7 @@ function withLabel(label: string, resources: readonly KitResource[], root = fals
  * said once, under the accounts.
  */
 export const CREATED_RESOURCES_LINE =
-  "A resource this mission creates through the gateway lands where the account's rules place it: from your next call on, the mission reaches it when that label is one it picks; otherwise a call that cites it is refused with `resource-not-in-mission`, and you ask for that label.";
+  "A resource this mission creates through the gateway lands where the account's rules place it: from your next call on, the mission reaches it when that label is one it picks; otherwise a call that cites it is refused `label-not-in-mission` (or `resource-unsorted` when no rule sorts it), which asks for it.";
 
 /** "per day", or "in total" for a right whose period is not known. */
 function quotaPeriodPhrase(entry: KitPolicyLine): string {
@@ -230,7 +232,7 @@ function policyLine(entry: KitPolicyLine): string {
   const gate =
     entry.gate === 'approval' ? 'asks a user of the account first, each time' : 'runs freely';
   const where = entry.holding ? ` (label "${entry.holding}")` : '';
-  return `- \`${entry.risk_id}\`${where} — ${entry.label}: ${entry.quota} ${quotaPeriodPhrase(entry)}, at most ${entry.rate_limit.max} per ${entry.rate_limit.window_seconds}s, ${gate}`;
+  return `- \`${entry.risk_id}\`${where} — ${entry.label}: ${entry.quota} ${quotaPeriodPhrase(entry)}, ${gate}`;
 }
 
 /** What labels mean for the agent: said once, when an account has several picked. */
@@ -460,9 +462,9 @@ export function shortInstructions(input: BootstrapKitInput, endpoint: string): s
     ACCOUNT_REQUEST_LINE,
     '',
     'When a call is refused, it changed nothing. The error carries a `code` and a `hint`: read the hint and do what it says.',
-    '- `approval-required`: the person asked to be asked first. Give them `approval_url`, then call `vaubaan__request` with it and a `timeout_seconds`; once granted, send the same call again with exactly the same arguments.',
-    '- `risk-not-accepted` or `resource-not-in-mission` with a `request_url`: if your task needs it, give the URL to the person and follow it with `vaubaan__request`; send the call again after a yes. Without one, follow the hint.',
-    '- `budget-exhausted`: a limit is reached. Give `claim_url` to the person and go on with what does not need it; do not retry in a loop.',
+    '- `resource-unsorted`, `label-not-in-mission`, `action-not-granted`: with a `request_url`, if your task needs it, give the URL to the person and follow it with `vaubaan__request`; send the call again after a yes. Without one, follow the hint.',
+    '- `limit-reached`: a limit is reached. Give `request_url` to the person and go on with what does not need it; do not retry in a loop.',
+    '- `approval-required`: the person asked to be asked first. Give them `request_url`, then call `vaubaan__request` with it and a `timeout_seconds`; once granted, send the same call again with exactly the same arguments.',
     '- `rate-limited`: wait `retry_after_seconds`, then retry once.',
     '- Any other code: follow its hint, and tell the person.',
     '',

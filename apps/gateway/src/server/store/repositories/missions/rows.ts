@@ -32,8 +32,6 @@ export interface PolicyRow {
   holding_id: string;
   risk_id: string;
   quota: number;
-  rate_limit: number;
-  rate_window_seconds: number;
   gate: string;
   period_seconds: number;
 }
@@ -86,8 +84,6 @@ export function policyToRecord(row: PolicyRow): MissionPolicyEntry {
     holdingId: row.holding_id,
     riskId: row.risk_id,
     quota: row.quota,
-    rateLimit: row.rate_limit,
-    rateWindowSeconds: row.rate_window_seconds,
     gate: parseEnum(GATES, row.gate, 'label_rights.gate'),
     periodSeconds: row.period_seconds,
   };

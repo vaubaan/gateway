@@ -10,7 +10,7 @@
  *      risk touched outside its `acceptable_in_envs` (or on an unlabelled
  *      resource) refuses the call — it is never dropped from the set
  *   3. if risks_touched ⊆ mission.accepted_risks → ALLOW (then budget, gate)
- *      else                                      → DENY `risk-not-accepted`
+ *      else                                      → DENY `action-not-granted`
  *
  * This step is **stateless** : it only intersects slices with the catalog
  * and checks set membership. Budget, rate limit and gate are evaluated by
@@ -172,7 +172,7 @@ function denied(
 ): RiskDecision {
   return {
     outcome: 'denied',
-    code: 'risk-not-accepted',
+    code: 'action-not-granted',
     missing_risks,
     covered_risks,
     executed_slices,

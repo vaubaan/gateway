@@ -7,10 +7,10 @@
  * declare which risks a tool can touch (that depends on the arguments —
  * the branch, the path, the environment), so a finer static filter would
  * either hide callable tools or need a contract the plugins do not have. A
- * listed tool can therefore still be refused `risk-not-accepted` at call time.
+ * listed tool can therefore still be refused `action-not-granted` at call time.
  * Every registered plugin lists its tools (docs/handbook/plugin-sdk.md). An
  * account whose part of the mission is lost (`MissionAccount.lost`) lists
- * nothing either: every call through it is refused `resource-not-in-mission`.
+ * nothing either: every call through it is refused `label-not-in-mission`.
  *
  * `GET /mcp/catalog` is the agent's source of discovery for upstream refs: the
  * whole tool surface of the instance with a `callable` flag, the accounts
@@ -147,7 +147,6 @@ export interface CatalogBudgetLine {
   readonly quota: number;
   readonly consumed: number;
   readonly remaining: number;
-  readonly rate_limit: { readonly max: number; readonly window_seconds: number };
   readonly gate: Gate;
   /** When this right's quota reloads: the end of its own current period; `null` when inactive. */
   readonly resets_at: string | null;
@@ -247,7 +246,6 @@ export function buildCatalog(
         quota: entry.quota,
         consumed: Math.max(0, entry.quota - left),
         remaining: left,
-        rate_limit: entry.rate_limit,
         gate: entry.gate,
         resets_at: periods?.get(lineKeyOf(entry))?.end ?? null,
       };

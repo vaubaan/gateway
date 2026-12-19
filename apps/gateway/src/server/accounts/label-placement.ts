@@ -112,8 +112,9 @@ export function labelLevelsOf(
 }
 
 /**
- * The live resources of an account by the label its rules put them in now (risk model §4.7): a
- * stale resource, or one of the instance's own hosting, is in no label at all; a resource no
+ * The resources of an account by the label its rules put them in now (risk model §4.7): one
+ * of the instance's own hosting is in no label at all; a stale one keeps its placement and is
+ * judged on its label like any other (§8: the service says it no longer exists); a resource no
  * rule places is in the Unsorted label of its type, which carries no rights and no mission
  * picks. The one placement the engine, issuance and the mission page read.
  */
@@ -127,7 +128,8 @@ export function resourcesByLabel(
   const unsortedOf = unsortedLabelsOf(sorting);
   const byLabel = new Map<string, AccountResourceRecord[]>();
   for (const resource of discovered) {
-    if (resource.staleSince !== null || isSelf(resource)) continue;
+    // A stale resource keeps its placement (risk model §8): the service says it is gone.
+    if (isSelf(resource)) continue;
     const placed = labelOfResource(rules, fieldsOfResource(sources, resource));
     const labelId = placed ?? unsortedOf(levelOfResource(sources, resource.level));
     if (labelId === null) continue;

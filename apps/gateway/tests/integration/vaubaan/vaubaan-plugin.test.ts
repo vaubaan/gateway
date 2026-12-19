@@ -167,7 +167,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       expect(code.resources.map((r) => r.ref).sort()).toEqual(['acme/app', 'acme/web']);
       expect(code.rights.map((r) => r.risk_id)).toContain('github.feature-branch-write');
       expect(gh.labels.find((l) => l.name === '*root')?.rights).toEqual([]);
-      expect(gh.in_no_label).toEqual([]);
+      expect(gh.in_unsorted).toEqual([]);
       await agent.close();
     });
 
@@ -592,7 +592,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       const agent = await rig.agentOf(ADA, writes);
       const refused = await agent.call('list_my_missions');
       expect(refused.protocolError).toBe(true);
-      expect(refused.code).toBe('risk-not-accepted');
+      expect(refused.code).toBe('action-not-granted');
       await agent.close();
     });
 
@@ -610,7 +610,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       await rig.root.accounts.service.revoke(await rig.actor(rig.seeded.ada), agent.accountId);
       const answer = await agent.call('list_my_missions');
       expect(answer.isError).toBe(true);
-      expect(answer.text).toContain('resource-not-in-mission');
+      expect(answer.text).toContain('label-not-in-mission');
       // The mission is not stopped: it lost its one account, for good, and lists no tool of it.
       expect(await executionSays(agent.token)).toBe('ok');
       await agent.close();

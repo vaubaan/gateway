@@ -31,6 +31,8 @@ export {
   isRefusal,
   isUnavailableAccountStatus,
   REFUSAL_RPC_CODE,
+  REFUSALS_PAGE_URL,
+  refusalDocUrl,
   refusalToRpcError,
   refuse,
   rpcError,
@@ -42,7 +44,12 @@ export type {
   RaisedRequestFields,
   ReachedResourceView,
   Refusal,
-  ResourceNotInMissionRefusal,
+  ActionNotGrantedRefusal,
+  ApprovalRequiredRefusal,
+  LabelNotInMissionRefusal,
+  LimitReachedRefusal,
+  RateLimitedRefusal,
+  ResourceUnsortedRefusal,
   ToolUnavailableRefusal,
 } from './errors.ts';
 export {

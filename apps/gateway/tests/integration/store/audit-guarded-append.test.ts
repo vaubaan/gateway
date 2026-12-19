@@ -49,7 +49,7 @@ function call(ts: string, label: string | null, decision: 'allowed' | 'refused')
     risks_touched: [],
     accepted_risks_snapshot: [],
     decision,
-    refusal_code: decision === 'refused' ? 'budget-exhausted' : null,
+    refusal_code: decision === 'refused' ? 'limit-reached' : null,
     refusal_reason: decision === 'refused' ? 'quota is 0' : null,
     approval_id: null,
     remaining_budget: null,

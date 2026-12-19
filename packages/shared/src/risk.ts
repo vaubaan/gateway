@@ -216,10 +216,6 @@ export interface RiskEntry {
  * mission may only tighten. They express a posture ; they are NOT physical
  * limits (`InfraLimits` are). All fields optional ; absent ≡ no cap on that
  * axis at the level carrying the value.
- *
- * The mission-level `rate_limit` (spec §3.2) is the v5 instantiation of
- * `calls_per_minute_max` : one speed mechanism, the mission sets its value,
- * bounded by the catalog.
  */
 export interface ScopeCaps {
   /** Temporal window in days : the agent can only reach items created /
@@ -245,6 +241,10 @@ export interface ScopeCaps {
  * operational reasons (memory budget, upstream service hard caps).
  * **Never overrideable** at any level (share, mission). Same shape as
  * `ScopeCaps` ; the distinction is in *who can modify* them.
+ *
+ * `calls_per_minute_max` is the plugin's rate ceiling (risk model §4bis): the gateway
+ * applies it to every call of the action on an account, whatever the mission, before
+ * the five refusals; a call over it is `rate-limited` and counts nothing.
  */
 export interface InfraLimits {
   readonly temporal_window_days?: number;
@@ -338,9 +338,9 @@ export type RiskDecision =
   | {
       readonly outcome: 'denied';
       /** The structured refusal code the gateway returns for this denial.
-       *  The risk step only ever emits `risk-not-accepted` ; the field
+       *  The risk step only ever emits `action-not-granted` ; the field
        *  exists so the audit entry and the refusal body never guess. */
-      readonly code: Extract<RefusalCode, 'risk-not-accepted'>;
+      readonly code: Extract<RefusalCode, 'action-not-granted'>;
       /** Risks the call touched but the mission did not accept. */
       readonly missing_risks: readonly RiskId[];
       /** Risks the call touched and the mission *did* accept (informational). */

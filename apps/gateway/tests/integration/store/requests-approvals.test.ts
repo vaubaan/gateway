@@ -62,9 +62,7 @@ describe('requests repository', () => {
           {
             accountId: account.id,
             labelIds: [
-              labelWith(store, account.id, [
-                { riskId: MERGE, quota: 1, rateLimit: 1, rateWindowSeconds: 60, gate: 'approval' },
-              ]),
+              labelWith(store, account.id, [{ riskId: MERGE, quota: 1, gate: 'approval' }]),
             ],
           },
         ],
@@ -257,9 +255,7 @@ describe('approvals repository', () => {
           {
             accountId: account.id,
             labelIds: [
-              labelWith(store, account.id, [
-                { riskId: MERGE, quota: 5, rateLimit: 1, rateWindowSeconds: 60, gate: 'approval' },
-              ]),
+              labelWith(store, account.id, [{ riskId: MERGE, quota: 5, gate: 'approval' }]),
             ],
           },
         ],
@@ -359,11 +355,7 @@ describe('approvals repository', () => {
       accounts: [
         {
           accountId: accountId,
-          labelIds: [
-            labelWith(store, accountId, [
-              { riskId: MERGE, quota: 5, rateLimit: 1, rateWindowSeconds: 60, gate: 'approval' },
-            ]),
-          ],
+          labelIds: [labelWith(store, accountId, [{ riskId: MERGE, quota: 5, gate: 'approval' }])],
         },
       ],
     });
@@ -461,9 +453,7 @@ describe('the account a request touches (migration 0059, spec §3.6)', () => {
       displayName: name,
       credential: null,
     });
-    const labelId = labelWith(store, account.id, [
-      { riskId: MERGE, quota: 1, rateLimit: 1, rateWindowSeconds: 60, gate: 'approval' },
-    ]);
+    const labelId = labelWith(store, account.id, [{ riskId: MERGE, quota: 1, gate: 'approval' }]);
     return { accountId: account.id, labelId };
   };
 

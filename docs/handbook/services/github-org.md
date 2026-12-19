@@ -71,7 +71,7 @@ the two refs apart (an account's refs are unique). Virtual leaves: `set`, `delet
 
 A mission ticks names or the owner's labels (`pattern: { on: 'name' }`, `DEPLOY_*`, or by hand).
 A name made since the last discovery is checked by the host (`later-items.ts`): held when a label
-the mission holds now and later matches it, `resource-not-in-mission` otherwise. A listing names
+the mission holds now and later matches it, `label-not-in-mission` otherwise. A listing names
 the store and no item (`actions[secrets].secret.R`): it is at root, the **organization** (1.0.0,
 SDK 5.0, [ADR](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)), decided by
 root's `list` group, and returns every name of the store (every variable with its value), those
@@ -178,5 +178,5 @@ No tool lands on the fallback.
   sentence names to the same token at GitHub; no reconnection.
 - `repository 'acme/x' was not found in acme` → a typo, or the token's Repository access is not
   All repositories (Metadata is read per repository).
-- `resource-not-in-mission` on a new name → no label the mission holds matches it: label it, or
+- `label-not-in-mission` on a new name → no label the mission holds matches it: label it, or
   run a discovery and tick it.

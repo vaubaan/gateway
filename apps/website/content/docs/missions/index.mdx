@@ -52,9 +52,10 @@ A key is a name and the mission, with an optional end: **Add keys** makes one un
 The gateway answers with a code, the fields of that code and a hint for the agent; it never holds a call waiting. Most refusals need nothing from you. What does reaches the **validators** of the account it touches (its users, or the ones named), under **Waiting for you**:
 
 - `approval-required`: the label asks first for this action. A validator approves, and the agent replays exactly the same call.
-- `budget-exhausted`: a limit of the label is reached for this mission. A validator gives more for the period or resets it; a limit for good is changed on the label.
-- `risk-not-accepted`: the label the call reached does not allow the action. The refusal raises a request to grant that action to the label; a user of the account sets its limit, period and ask, and the right reaches every mission that holds the label (the request lists them).
-- `resource-not-in-mission`: the resource is in a label the mission does not pick, or in Unsorted. The refusal raises a request to add that label, or to sort the resource; a yes to the first adds the label to the mission, as an edit would, and only a user of every account of the mission gives it; a yes to the second writes a rule putting the resource in the label the user picks, which may still not be one the mission holds.
+- `limit-reached`: a limit of the label is reached for this mission. The refusal raises a request to reset the counter; a limit for good is changed on the label.
+- `action-not-granted`: the label the call reached does not allow the action. The refusal raises a request to grant that action to the label; a user of the account sets its limit, period and ask, and the right reaches every mission that holds the label (the request lists them).
+- `label-not-in-mission`: the resource is in a label the mission does not pick. The refusal raises a request to add that label; a yes adds the label to the mission, as an edit would, and only a user of every account of the mission gives it.
+- `resource-unsorted`: the resource is in Unsorted, which no mission reaches. The refusal raises a request to sort it; a yes writes a rule putting the resource in the label the user picks, which may still not be one the mission holds.
 
 At most ten requests to sort a resource, add a label or grant an action per mission in 24 hours; past that, none is raised and the agent is told.
 

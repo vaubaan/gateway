@@ -211,7 +211,7 @@ export function WaitingSections() {
                   </FeedEvent>
                   <FeedEvent time="10:41" tone="bad">
                     An agent was refused <Mono>github__delete_branch</Mono> ·{' '}
-                    <Mono quiet>risk-not-accepted</Mono>
+                    <Mono quiet>action-not-granted</Mono>
                   </FeedEvent>
                   <FeedEvent time="10:31">You set this permission to “ask me first”</FeedEvent>
                 </Feed>

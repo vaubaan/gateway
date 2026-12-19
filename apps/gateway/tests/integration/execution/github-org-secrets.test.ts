@@ -19,6 +19,7 @@ import sodium from 'libsodium-wrappers-sumo';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { serializeSecret } from '../../../src/server/accounts';
+import { unsortedLevelsOf } from '../../../src/server/accounts/label-placement';
 import {
   executionInstance,
   type ExecutionInstance,
@@ -137,6 +138,8 @@ async function openRig(
     }),
     metadata: { fields: { organization: 'acme' } },
   });
+  // As connecting an account does: the Unsorted label of each type the plugin grants.
+  store.accountSorting.ensureUnsortedLabels(account.id, unsortedLevelsOf(githubOrgPlugin.paths));
   await store.accounts.syncDiscoveredResources(account.id, [
     {
       ref: 'secrets:NPM_TOKEN',
@@ -262,7 +265,7 @@ describe('An organization secret through the door', () => {
       code: 'approval-required',
       risk_id: 'github-org.secret-write',
     });
-    const url = String(refusal.approval_url);
+    const url = String(refusal.request_url);
     const requestId = url.slice(url.lastIndexOf('/') + 1);
     const viewed = await rig.root.requests.service.view(rig.ada, requestId);
     if (viewed.outcome !== 'ok' || viewed.view.sort !== 'approve-call')
@@ -306,7 +309,7 @@ describe('An organization secret through the door', () => {
     const other = refusalOf(
       await rig.call(rig.mission, 'github_org__set_secret', { name: 'OTHER_NEW', value: VALUE }),
     );
-    expect(other).toMatchObject({ code: 'resource-not-in-mission' });
+    expect(other).toMatchObject({ code: 'resource-unsorted' });
     expect(writesOf(rig)).toHaveLength(1);
   });
 });
@@ -327,7 +330,7 @@ describe('Which repositories read an organization secret, through the door', () 
         repositories: ['acme/web'],
       }),
     );
-    expect(named).toMatchObject({ code: 'risk-not-accepted' });
+    expect(named).toMatchObject({ code: 'action-not-granted' });
     expect(named.missing_risks).toEqual(['github-org.secret-reach']);
     const wide = refusalOf(
       await rig.call(rig.mission, 'github_org__set_secret', { ...SET_SECRET, visibility: 'all' }),

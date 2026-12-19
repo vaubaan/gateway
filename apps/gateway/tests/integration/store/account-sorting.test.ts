@@ -7,7 +7,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  InvariantError,
   LabelWriteError,
   SortingStaleError,
   UnknownRiskIdError,
@@ -131,8 +130,6 @@ describe("store: an account's labels, rules and rights", () => {
           gate: 'approval',
           quota: 1,
           periodSeconds: 86_400,
-          rateLimit: 1,
-          rateWindowSeconds: 60,
         },
       ],
     });
@@ -250,8 +247,6 @@ describe("store: an account's labels, rules and rights", () => {
             gate: 'auto',
             quota: 1,
             periodSeconds: 60,
-            rateLimit: 1,
-            rateWindowSeconds: 60,
           },
         ],
       }),
@@ -281,35 +276,5 @@ describe("store: an account's labels, rules and rights", () => {
     // Neither the new label, nor its rule, nor the changed gate: the account as it was.
     expect(store.accountSorting.sortingOf(accountId)).toEqual(sorting);
     expect(sorting.labels.find((l) => l.name === 'prod')?.id).toBe(before.prod);
-  });
-
-  it("refuses a rate faster than the catalog's ceiling, and accepts one at the ceiling", () => {
-    const sorting = store.accountSorting.sortingOf(accountId);
-    expect(() =>
-      sortAccount(store, accountId, {
-        level: 'branch',
-        labels: {},
-        // 31 a minute, over the ceiling of 30.
-        account: { 'github.actions.X': { rateLimit: 31, rateWindowSeconds: 60 } },
-      }),
-    ).toThrow(InvariantError);
-    expect(() =>
-      sortAccount(store, accountId, {
-        level: 'branch',
-        labels: {},
-        // 1 a second is 60 a minute: over it too, whatever the window.
-        account: { 'github.actions.X': { rateLimit: 1, rateWindowSeconds: 1 } },
-      }),
-    ).toThrow(/rate limit exceeds the catalog ceiling of 30 per minute/);
-    expect(store.accountSorting.sortingOf(accountId)).toEqual(sorting);
-
-    sortAccount(store, accountId, {
-      level: 'branch',
-      labels: {},
-      account: { 'github.actions.X': { rateLimit: 30, rateWindowSeconds: 60 } },
-    });
-    expect(store.accountSorting.sortingOf(accountId).rights).toEqual([
-      expect.objectContaining({ riskId: 'github.actions.X', rateLimit: 30, rateWindowSeconds: 60 }),
-    ]);
   });
 });

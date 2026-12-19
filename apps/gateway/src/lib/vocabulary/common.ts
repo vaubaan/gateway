@@ -221,7 +221,6 @@ export function asksFirst(creator: string | null): string {
 export const LIMIT_WORDS = {
   limits: 'limits',
   perDay: 'Per day',
-  perMinute: 'Per minute',
   usedToday: 'Used today',
   limitReached: 'Limit reached',
 } as const;

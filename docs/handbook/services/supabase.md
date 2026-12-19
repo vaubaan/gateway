@@ -166,5 +166,5 @@ account  · root, the account itself
 
 - A migration asks for all five write risks → one statement is off the allow-list; split it.
 - `execute_sql` on an application table asks for `read-managed-schemas` → the query is unread.
-- A preview branch refused `resource-not-in-mission` → the mission does not hold the label
+- A preview branch refused `label-not-in-mission` → the mission does not hold the label
   `preview`, or the branch is not discovered yet: `list_branches` on its project.

@@ -355,8 +355,8 @@ async function issueSmallMission(
 ): Promise<{ mission_id: string; token: string }> {
   if (!sortedForSmall.has(githubAccountId)) {
     const rights = {
-      [SMALL_RISK]: { quota: SMALL_QUOTA, rateLimit: 60, rateWindowSeconds: 60 },
-      'github.read-meta': { quota: 10, rateLimit: 60, rateWindowSeconds: 60 },
+      [SMALL_RISK]: { quota: SMALL_QUOTA },
+      'github.read-meta': { quota: 10 },
     };
     sortAccount(root.store, githubAccountId, {
       labels: { [SMALL_LABEL]: { when: ['name *'], rights } },
@@ -1049,7 +1049,7 @@ async function main(): Promise<void> {
               rightsAtTrustLevels(githubPlugin.plugin.catalog, { read: 'careful' }),
             ),
             heldBy(root.store, supabase.id, 'all', {
-              'supabase.read-data': { quota: 10, rateLimit: 5, rateWindowSeconds: 60 },
+              'supabase.read-data': { quota: 10 },
             }),
           ],
         });

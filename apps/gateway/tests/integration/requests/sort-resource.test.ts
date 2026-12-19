@@ -1,6 +1,6 @@
 /**
  * Sort this resource (spec §3.1 "Unsorted", §3.3 bis, §3.4, §3.6). A call refused
- * `resource-not-in-mission` because its resource is in the account's Unsorted label raises a
+ * `resource-unsorted` because its resource is in the account's Unsorted label raises a
  * "sort this resource" request, whose id and URL the refusal carries; a user of the account
  * picks a label of its type and an exact rule puts it there. Its edges:
  *
@@ -30,7 +30,8 @@ const READ_TOOL = 'depot__read_item';
 const ON_SCRATCH = { space: 'scratch', item: 'notes' };
 const reads = { 'depot.read': 'auto' as const };
 const SPACES = [...DEFAULT_SPACES, { ref: 'notes', env: 'staging' }];
-const NOT_IN_MISSION = 'resource-not-in-mission';
+const UNSORTED = 'resource-unsorted';
+const NOT_IN_MISSION = 'label-not-in-mission';
 /** The table of migration 0065 that 0078 converts and drops. */
 const HOLDS_0065 = `CREATE TABLE resource_holds (
   resource_id TEXT NOT NULL PRIMARY KEY REFERENCES account_resources (id) ON DELETE CASCADE,
@@ -66,7 +67,7 @@ describe('sort this resource: a user of the account puts a resource of Unsorted 
   });
 
   const read = (args: Record<string, unknown> = ON_SCRATCH) => r.rig.call(mission, READ_TOOL, args);
-  const asked = async () => raisedBy(await read(), NOT_IN_MISSION);
+  const asked = async () => raisedBy(await read(), UNSORTED);
   const rules = () => r.rig.root.store.accountSorting.sortingOf(r.rig.account.id).rules;
   const yes = (labelId: string) => ({ resolution: 'grant', label_id: labelId });
 
@@ -74,7 +75,7 @@ describe('sort this resource: a user of the account puts a resource of Unsorted 
     const before = r.rig.depot.calls.length;
     const refused = await read();
     expect(refused.error?.data).toMatchObject({
-      code: NOT_IN_MISSION,
+      code: UNSORTED,
       request_id: expect.any(String) as unknown,
       request_url: expect.stringContaining('/r/') as unknown,
     });
@@ -84,7 +85,7 @@ describe('sort this resource: a user of the account puts a resource of Unsorted 
     expect(hint).toContain('A request to sort it was raised');
     expect(hint).toContain('`vaubaan__request`');
     expect(r.rig.depot.calls.length).toBe(before);
-    const request = await r.rig.root.store.requests.getById(raisedBy(refused, NOT_IN_MISSION));
+    const request = await r.rig.root.store.requests.getById(raisedBy(refused, UNSORTED));
     expect(request).toMatchObject({
       sort: 'sort-resource',
       accountId: r.rig.account.id,
@@ -123,7 +124,7 @@ describe('sort this resource: a user of the account puts a resource of Unsorted 
     expect(typeof (await asked())).toBe('string');
     const capped = await read({ space: 'notes', item: 'x' });
     expect(capped.error?.data).toMatchObject({
-      code: NOT_IN_MISSION,
+      code: UNSORTED,
       request_id: null,
       request_url: null,
     });
@@ -278,7 +279,7 @@ describe('sort this resource: a user of the account puts a resource of Unsorted 
     ).toMatchObject({ ok: true, request: { state: 'refused' } });
     expect(rules()).toEqual(before);
     expect(await r.rig.root.store.audit.list({ act: 'account-sorting-changed' })).toHaveLength(0);
-    expect((await read()).error?.data?.code).toBe(NOT_IN_MISSION);
+    expect((await read()).error?.data?.code).toBe(UNSORTED);
   });
 });
 
@@ -291,8 +292,9 @@ describe('sort this resource: never the instance’s own resources (edge 6)', ()
       });
       const mission = await r.issued(['staging']);
       const refused = await r.rig.call(mission, READ_TOOL, ON_SCRATCH);
+      expect(refused.error?.data?.code).toBe('call-declined');
       expect(refused.error?.data?.request_id).toBeUndefined();
-      expect(String(refused.error?.data?.hint)).toContain('hosts this gateway itself');
+      expect(String(refused.error?.data?.reason)).toContain('hosts this gateway itself');
       expect(await r.rig.root.store.requests.listForMission(mission.mission.id)).toEqual([]);
     } finally {
       await r.rig.close();

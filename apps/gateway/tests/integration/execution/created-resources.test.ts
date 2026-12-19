@@ -127,7 +127,7 @@ describe('execution door: a resource the mission creates is recorded where the r
     expect(await rowOf('fresh')).toBeDefined();
     // The rules put `fresh` in no label the mission picks: refused, as any space outside it.
     const read = await instance.call(mission, 'depot__read_item', { space: 'fresh' });
-    expect(read.error?.data).toMatchObject({ code: 'resource-not-in-mission', cited_ref: 'fresh' });
+    expect(read.error?.data).toMatchObject({ code: 'resource-unsorted', cited_ref: 'fresh' });
     expect(await picksOf(mission)).toEqual(mission.mission.accounts);
   });
 

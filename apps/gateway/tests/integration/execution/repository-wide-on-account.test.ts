@@ -90,7 +90,7 @@ describe('a repository-wide call on a mission that picks only root', () => {
     const { upstream, mission } = await onAccountOnly(true, false);
     const body = await rig!.call(mission, 'github__list_branches', { owner: 'acme', repo: 'app' });
     // The engine's "root not picked": refused, the hint saying only root allows it.
-    expect(body.error?.data).toMatchObject({ code: 'risk-not-accepted' });
+    expect(body.error?.data).toMatchObject({ code: 'label-not-in-mission' });
     expect(JSON.stringify(body.error?.data)).toContain(
       'which only the root label of the account allows',
     );

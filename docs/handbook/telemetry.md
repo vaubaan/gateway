@@ -10,7 +10,7 @@ tracks:
   - apps/gateway/tests/unit/structural/telemetry-collector-schema.test.ts
   - deploy/collector/
   - apps/website/src/collector/
-last_reviewed: 2026-11-02
+last_reviewed: 2026-12-19
 ---
 
 # Community telemetry — handbook
@@ -32,6 +32,7 @@ How an opted-in instance reports whether its plugins' calls worked, and shows th
 - **Off means no request at all**, the statistics read for the badge included. Every `record` and `send` checks the gate, and switching off empties the queue (`discardQueued`), so nothing recorded while on leaves afterwards.
 - **One plugin report per call, after the retry ladder** (a 401 then a successful refresh is one `success`); none when the broker failed before the plugin ran, and none for a call its caller abandoned (a disconnect is not a plugin outcome).
 - **Both doors report decisions.** `withDecisionTelemetry` wraps the stages' audit writer, so the execution door and the git remote feed `callDecided`; only tool, decision, base risk ids and the gate flag reach the sink.
+- **The wire keeps the collector's refusal names.** `WIRE_REFUSAL_NAMES` (`packages/telemetry/src/usage.ts`) maps the five refusals to the older names `deploy/collector/schema.sql` checks (Unsorted and not-in-mission fold into one): the collector is deployed apart, so a gateway code never reaches it unmapped.
 - **Telemetry never fails a call.** A throwing sink is caught and logged by class name; the module's own sink swallows its errors unlogged (they may carry service text).
 - **`validated` is the collector's verdict** (`plugin_validation_thresholds()`), never computed by the gateway. Its success rate leaves out `credential_rejected` and is null when nothing else is left: the badge then shows no rate and is not validated.
 - **The instance identifier travels with the profile only** (level `usage-stats`). It lives in `instance_config` under `telemetry.instance_id`, drawn by `InstanceIdentifier.current()` at the first profile and read from the store each time (replicas share it). Admin → Telemetry shows it (`peek()`, never draws) and its "Regenerate identifier" button posts to `/api/admin/telemetry/instance-id`, which writes a `config-changed` entry on `instance-config:telemetry-instance-id` with the old and new values.

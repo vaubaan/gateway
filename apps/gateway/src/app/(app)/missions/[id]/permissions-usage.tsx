@@ -19,7 +19,6 @@ import type { CatalogRisk } from '@/lib/missions/model';
 import { riskReferencePath } from '@/lib/services/links';
 
 import styles from '../missions.styles';
-import { perMinuteOf } from '../mission-view';
 
 export function PermissionsUsage({
   detail,
@@ -70,7 +69,6 @@ export function PermissionsUsage({
             <Meter used={used} limit={entry.quota} />
           )
         }
-        perMinute={perMinuteOf(entry.rate_limit)}
         gate={gateWordOf(entry.gate)}
         why={
           risk

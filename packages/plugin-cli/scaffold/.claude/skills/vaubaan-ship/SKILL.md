@@ -52,7 +52,7 @@ do not classify.
    - from the command line: `npx vaubaan-plugin deploy --gateway https://<the gateway>` with
      `VAUBAAN_MISSION_TOKEN` set in the environment (never on the command line) to the token of a
      mission on the gateway's Vaubaan account, issued by an administrator with the macro-action
-     "Install plugins" ticked (without it the gateway refuses `risk-not-accepted`). It uploads
+     "Install plugins" ticked (without it the gateway refuses `action-not-granted`). It uploads
      `dist/plugin.tgz`, prints the `activation_url`, and exits 1 with the gateway's refusal and
      hint otherwise (same refusals as below);
    - connected to the gateway's `vaubaan` tools: call `vaubaan__upload_plugin` with exactly one
