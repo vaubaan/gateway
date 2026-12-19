@@ -134,7 +134,10 @@ export async function loadMissionContext(
     // simply gives the mission nothing to call.
     if (!account) continue;
     const discovered = await store.accounts.listResources(account.id);
-    const labels = store.labels.labelsOf(account.id);
+    // Only a 5.x plugin's qualifying levels read the account's own labels (`account_labels`):
+    // an SDK 6 plugin declares none (`sdk6Issues`), so nothing is read for it.
+    const qualifying = qualifyingLevelsOf(pathsOf(account.service));
+    const labels = qualifying.length === 0 ? [] : store.labels.labelsOf(account.id);
     const isSelf = (r: AccountResourceRecord): boolean =>
       isSelfResource(selfResources, account.service, r.ref);
     const held = labelHoldingsOf({
@@ -153,7 +156,7 @@ export async function loadMissionContext(
       public_fields: accountPublicFields(account),
       // Read at this call: a user's change applies from the next one, with no refresh.
       settings: account.settings,
-      ...qualifierLabelsOf(labels, qualifyingLevelsOf(pathsOf(account.service))),
+      ...qualifierLabelsOf(labels, qualifying),
       // Any resource it reaches, selected or not, stale or not: the credential still reaches it.
       hosts_instance: discovered.some((r) => isSelfResource(selfResources, account.service, r.ref)),
       holds_labels: true,

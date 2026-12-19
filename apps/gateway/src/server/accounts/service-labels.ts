@@ -25,6 +25,7 @@ export async function ensureServiceLabels(
   deps: Pick<AccountServiceDeps, 'registry' | 'store'>,
   account: Pick<AccountRecord, 'id' | 'service'>,
 ): Promise<void> {
+  // An SDK 6 plugin declares none (`sdk6Issues`): nothing is written for its accounts.
   const declared = declaredServiceLabels(deps.registry.get(account.service)?.plugin.paths ?? null);
   if (declared.length === 0) return;
   await deps.store.labels.ensureServiceLabels(account.id, declared);

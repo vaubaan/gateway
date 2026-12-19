@@ -13,7 +13,7 @@
 import { createRegistry } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 import githubPlugin from '@vaubaan/plugin-github';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SESSION_COOKIE } from '../../../src/server/auth';
 import { memoryStoreDeps } from '../../support/compose/testing';
@@ -210,6 +210,8 @@ describe('a GitHub account connected with a token', () => {
       ['feature-*', 'feat/*', 'fix/*'],
     ]);
     expect(sorting.rights).toEqual([]);
+    // SDK 6 has the user's labels only: connecting and discovering wrote no account label.
+    expect(root.store.labels.labelsOf(account!.id)).toEqual([]);
     expect(databaseDump()).not.toContain(PAT);
     for (const call of github.calls) expect(call.headers.authorization).toBe(`Bearer ${PAT}`);
 
@@ -237,6 +239,9 @@ describe('a GitHub account connected with a token', () => {
     };
     expect(await firstCall()).toEqual({ called_at: null, first: null });
 
+    // From here to the calls, nothing reads an account label for this SDK 6 account: neither
+    // the mission's context at each call nor its catalog.
+    const labelsRead = vi.spyOn(root.store.labels, 'labelsOf');
     // The handshake hands the agent its instructions, with nothing pasted (spec §4.4):
     // the short form, under the limit a client may cut at; the catalog carries the whole.
     const hello = (await rpc(key, 'initialize', {
@@ -284,6 +289,8 @@ describe('a GitHub account connected with a token', () => {
     });
     expect(branches.error).toBeUndefined();
     expect(JSON.parse(branches.result?.content?.[0]?.text ?? 'null')).toEqual([{ name: 'main' }]);
+    expect(labelsRead).not.toHaveBeenCalled();
+    labelsRead.mockRestore();
 
     // GitHub stops accepting the token (expired or deleted there): the account needs reconnecting.
     rejectToken = true;

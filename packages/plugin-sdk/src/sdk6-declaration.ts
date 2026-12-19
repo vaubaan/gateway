@@ -74,6 +74,8 @@ export function sdk6Issues(plugin: ServicePlugin, tools: ReadonlySet<string>): s
   if (missing.length > 0) return [`SDK 6: also declare ${missing.join(', ')}`];
   const creating = creatingToolIssues(plugin, tools);
   if (creating.length > 0) return creating;
+  const labels = accountLabelIssues(plugin);
+  if (labels.length > 0) return labels;
   const { resourceTypes, actions, toolActions } = plugin as Required<
     Pick<ServicePlugin, 'resourceTypes' | 'actions' | 'toolActions'>
   >;
@@ -139,6 +141,25 @@ export function sdk6Issues(plugin: ServicePlugin, tools: ReadonlySet<string>): s
         }).map((issue) => `examples.${tool}[${i}]: ${issue}`),
       );
     });
+  }
+  return issues;
+}
+
+/**
+ * SDK 6 has one kind of label, the user's (risk model §2): a word the service gives is a field
+ * of a resource type, a correspondent is a resource of its own type sorted by rules. So
+ * neither service labels nor qualifying label levels, which the 5.x host stores apart
+ * (`account_labels`).
+ */
+function accountLabelIssues(plugin: ServicePlugin): string[] {
+  const issues: string[] = [];
+  if ((plugin.paths.serviceLabels ?? []).length > 0) {
+    issues.push('paths.serviceLabels: SDK 6 has no service labels; declare a field of the type');
+  }
+  for (const level of plugin.paths.userLabels.filter((user) => user.qualifies === true)) {
+    issues.push(
+      `paths.userLabels: '${level.level}' qualifies; SDK 6 sorts it as a resource type of its own`,
+    );
   }
   return issues;
 }

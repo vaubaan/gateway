@@ -447,9 +447,22 @@ describe('the root and the default limits', () => {
 describe('the creating tools (creatingTools)', () => {
   const TOOLS = new Set(['acme__read', 'acme__push', 'acme__branch']);
   const read = () => [];
+  /** The fixture's paths as SDK 6 has them: no service label, no qualifying level. */
+  const SDK6_PATHS = {
+    ...acmePlugin.paths,
+    serviceLabels: [],
+    userLabels: acmePlugin.paths.userLabels.filter((user) => user.qualifies !== true),
+  };
   /** An SDK 6 plugin of the fixture's members, with no sample to split. */
   const declaring = (extra: Record<string, unknown>) =>
-    ({ ...acmePlugin, ...plugin, examples: {}, createdResources: read, ...extra }) as never;
+    ({
+      ...acmePlugin,
+      ...plugin,
+      paths: SDK6_PATHS,
+      examples: {},
+      createdResources: read,
+      ...extra,
+    }) as never;
 
   it('accepts its creating tools, each one of its tools, with createdResources', () => {
     expect(sdk6Issues(declaring({}), TOOLS)).toEqual([]);
@@ -491,6 +504,20 @@ describe('the creating tools (creatingTools)', () => {
     };
     expect(sdk6Issues(declaring({ examples, creatingTools: ['acme__read'] }), TOOLS)).toEqual([
       'examples.acme__branch[0]: acme__branch creates: the tool is not in creatingTools',
+    ]);
+  });
+
+  it("refuses service labels and a qualifying label level: SDK 6 has the user's labels only", () => {
+    const paths = (extra: Record<string, unknown>) => ({
+      paths: { ...SDK6_PATHS, ...extra },
+    });
+    const service = [{ name: 'live', level: 'repository', readFrom: 'discovery' }];
+    expect(sdk6Issues(declaring(paths({ serviceLabels: service })), TOOLS)).toEqual([
+      'paths.serviceLabels: SDK 6 has no service labels; declare a field of the type',
+    ]);
+    const qualifying = [{ level: 'correspondent', byHand: true, qualifies: true }];
+    expect(sdk6Issues(declaring(paths({ userLabels: qualifying })), TOOLS)).toEqual([
+      "paths.userLabels: 'correspondent' qualifies; SDK 6 sorts it as a resource type of its own",
     ]);
   });
 });

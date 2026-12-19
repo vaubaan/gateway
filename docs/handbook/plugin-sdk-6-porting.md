@@ -143,6 +143,24 @@ and the 5.x catalog. An external zone has no label:
 its risks `tombe` in the porting table, and so does a zone whose members no list names (5.x
 `automated`): mapping it into another label would hand that label rights it never held.
 
+SDK 6 refuses `paths.serviceLabels` and a `userLabels` level that `qualifies` (`sdk6Issues`):
+a ported plugin's correspondents are a resource type, never `account_labels`, and the host
+reads no account label for its accounts. Two host gaps stay open until Gmail is ported, and
+must be closed before lot 7 merges:
+
+- `named_by` (`correspondents.ts` `runningMissions`) reads which missions name a label from
+  their permission lines' qualified ids (`gmail[<label>].*`). An SDK 6 mission names a
+  correspondent label by picking it (`mission_label_picks`), with plain action ids: read
+  `named_by` from the picks, so a picked label shows its missions.
+- `refuseWhileNamed` (rename and delete) uses the same reading, so it lets a picked label be
+  deleted or renamed under a running mission. On an SDK 6 account it follows the sorting
+  labels' own rule (`LabelHeldError`, a held label keeps its name and is not deleted) and the
+  correspondent screen goes through the sorting labels, not `account_labels`.
+
+The correspondents route and its tests (`correspondents-route.test.ts`, the e2e "an SDK 6
+mission names none") change with Gmail's port: they then expect the missions that pick the
+label.
+
 ## Choices that are not mechanical
 
 - **One action, whatever the name.** A 5.x risk that told resources apart by name patterns
@@ -206,7 +224,22 @@ assembles every plugin's table:
 - a mission gets such a label only when that opens nothing the 5.x refused it (a mission that
   held the internal zone on one mailbox and the allowlist on another); otherwise the label is
   left out and the dry-run report names the mission, for a person to complete;
+- each 5.x correspondent label (`account_labels` of a qualifying level, with its patterns and
+  its hand-written addresses) becomes a sorting label of the correspondent type, with one rule
+  per pattern or address, and takes the rights its qualified ids held (`gmail[<label>].send-to`
+  to `gmail.send-to` on that label); a mission whose lines named it picks it. It never widens:
+  a pattern the gateway reads more broadly than the plugin did (a 5.x pattern on an address
+  part the rule field does not have) is not converted and the dry-run report names it; a label
+  no mission line named carries no rights; a right a mission held only on `unlabelled` drops
+  (Unsorted carries none). This closes the two `named_by` gaps above for migrated data: the
+  missions that named a label now pick it;
+- service labels become resource fields (`fields_json`) of the type the plugin declares, and
+  `account_labels`/`account_label_items` rows of SDK 6 plugins are deleted once converted;
 - it stops on an id no table and no action knows, and ships its dry-run report.
+
+Its tests include: a correspondent label converted gives no mission a right on an address the
+5.x refused it (same label, same addresses, same actions; a pattern not convertible stays out),
+and a label no line named gets no right.
 
 Two exceptions to "the strictest", each only for the actions a table names, never the default.
 Both are safe for one reason: a call is allowed only when each of its parts is, so an action
