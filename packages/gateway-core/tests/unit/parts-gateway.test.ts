@@ -159,7 +159,25 @@ describe('evaluatePartsForHoldings', () => {
       holding_ids: ['h-whole', 'h-protected'],
     });
     expect(verdict.kind === 'deny' && verdict.hint).toBe(
-      `The label "protected" of this account does not grant 'github.branch-write'.`,
+      `this mission does not accept [github.branch-write] (github.branch-write in the label "protected"). ` +
+        `Parts: github.repository-read on acme/shop ; github.branch-write on acme/shop:main. ` +
+        `Restrict the operation, or ask a user of the account to grant the action to the label, with this refusal's request.`,
     );
+    expect(verdict).toMatchObject({
+      parts: [
+        {
+          resource: 'acme/shop',
+          type: 'repository',
+          action: 'github.repository-read',
+          label: 'whole',
+        },
+        {
+          resource: 'acme/shop:main',
+          type: 'branch',
+          action: 'github.branch-write',
+          label: 'protected',
+        },
+      ],
+    });
   });
 });

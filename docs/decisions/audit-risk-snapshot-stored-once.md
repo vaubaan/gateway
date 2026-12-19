@@ -29,6 +29,10 @@ purge removes a set only once no entry refers to it.
   (`[inv: audit-immutable]`).
 - The never-a-sentinel check covers set members; a `remaining_budget` for an untouched risk is no
   longer recorded.
+- SDK 6 (risk model §12): the rights read are the label's action ids, stored the same way (the
+  set, the touched actions, the holdings' actions). The parts are one JSON list on the entry,
+  `audit.parts_json` (migration 0081: resource, type, action and the label each was placed in).
+  They are not rows, since no check enumerates them and only the activity page reads them.
 
 ## Rejected alternatives
 

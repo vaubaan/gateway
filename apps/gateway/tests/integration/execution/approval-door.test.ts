@@ -5,8 +5,9 @@
  * upstream.
  *
  * Administer at Trusting gates `github.workflow-write-via-file` (row 3). A file write under
- * `.github/workflows/` on a feature branch touches that risk and the ungated
- * `github.feature-branch-write`: a multi-risk call with one gated risk. Over JSON-RPC
+ * `.github/workflows/` on a feature branch touches that action and the ungated
+ * `github.branch-write` (the 5.x `github.feature-branch-write` the trust level gave, ported):
+ * a multi-action call with one gated action. Over JSON-RPC
  * on `/mcp`: refusal → the creator grants → the identical replay passes and reaches
  * the service → the second identical replay is refused.
  */
@@ -27,7 +28,9 @@ import { heldBy, rightsAtTrustLevels } from '../../support/store/labels';
 
 const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
 const GATED = 'github.workflow-write-via-file';
-const UNGATED = 'github.feature-branch-write';
+const UNGATED = 'github.branch-write';
+/** The 5.x id the trust level writes `UNGATED`'s right under; the label's rights port it. */
+const FORMER_UNGATED = 'github.feature-branch-write';
 const TOOL = 'github__create_or_update_file';
 /** Never stored in clear, never in the audit, never in a log. */
 const WORKFLOW_BODY = 'name: ci\non: push\n# WORKFLOW-CONTENT-MARKER-5d2e\n';
@@ -187,9 +190,9 @@ describe('approve an action through the execution door (GitHub macro-actions at 
     expect(call.tool).toBe(TOOL);
     expect(call.arguments).toEqual(ARGS);
     expect(call.fingerprint).toBe(refusal.fingerprint);
-    expect(call.slices).toEqual([
-      'github.repo[acme/app].branch[feature/ci].file[.github/workflows/ci.yml].W',
-      'github.repo[acme/app].branch[feature/ci].workflow-via-file.W',
+    expect([...(call.slices ?? [])].sort()).toEqual([
+      `${UNGATED} · acme/app:feature/ci`,
+      `${GATED} · acme/app:feature/ci`,
     ]);
     expect(call.risks.map((r) => [r.risk_id, r.gate, r.remaining]).sort()).toEqual([
       [UNGATED, 'auto', quota(UNGATED)],
@@ -233,7 +236,7 @@ describe('approve an action through the execution door (GitHub macro-actions at 
 
   it('a call touching two gated risks: one refusal, one request listing both, one grant, one replay', async () => {
     // An owner also gates the branch write: the workflow write now touches two gated risks.
-    rig.setGate(UNGATED, 'approval');
+    rig.setGate(FORMER_UNGATED, 'approval');
     const lines = (await rig.root.store.missions.getById(rig.mission.mission.id))?.lines ?? [];
     expect(lines.find((l) => l.riskId === UNGATED)?.gate).toBe('approval');
 

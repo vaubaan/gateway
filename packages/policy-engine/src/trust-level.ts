@@ -231,3 +231,44 @@ export function expandAtTrustLevel(
   }
   return { lines, left_out: leftOut };
 }
+
+/** What a template reads of an SDK 6 action: its id, its five facts, its default limit. */
+export interface TemplateAction {
+  readonly id: string;
+  readonly facts: RiskVector;
+  readonly defaultLimit: { readonly limit: number; readonly periodSeconds: number };
+  readonly deprecated?: boolean;
+}
+
+/** One right a template writes on a label: an action, its ask, its limit and period. */
+export interface TemplateRight {
+  readonly action: string;
+  readonly gate: Gate;
+  readonly limit: number;
+  readonly periodSeconds: number;
+}
+
+/**
+ * The rights a template writes for actions (risk model §4.6): the ask from the action's row
+ * (`TRUST_LEVEL_GATES`; row 4 at Careful is no right), the limit its default limit times the
+ * template's factor, over the default limit's period. A deprecated action is skipped. Pure:
+ * the lines are shown, edited and saved as any; nothing stores the template.
+ */
+export function templateRights(
+  actions: readonly TemplateAction[],
+  template: TrustLevel,
+): TemplateRight[] {
+  return actions.flatMap((action) => {
+    if (action.deprecated === true) return [];
+    const gate = TRUST_LEVEL_GATES[template][rowOf(action.facts)];
+    if (gate === null) return [];
+    return [
+      {
+        action: action.id,
+        gate,
+        limit: action.defaultLimit.limit * TRUST_LEVEL_BUDGET_FACTOR[template],
+        periodSeconds: action.defaultLimit.periodSeconds,
+      },
+    ];
+  });
+}

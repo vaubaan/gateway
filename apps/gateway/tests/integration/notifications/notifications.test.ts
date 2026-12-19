@@ -38,7 +38,8 @@ import { labelWith } from '../store/mission-labels';
 
 const TOOL = 'github__merge_pull_request';
 const READ = 'github.read-code';
-const MERGE = 'github.merge-protected';
+/** A merge onto main: in SDK 6, the write on main's branch. */
+const MERGE = 'github.branch-write';
 const DEVICES = 'https://gateway.example.com/api/notifications/devices';
 
 /**

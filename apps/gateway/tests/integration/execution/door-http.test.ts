@@ -177,9 +177,16 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
         kind: 'call',
         tool: 'github__list_branches',
         account_id: instance.github.id,
-        // The whole repository, not one of its branches: no item, the path names it.
+        // The whole repository, not one of its branches: no item, the part names the root.
         resource_ref: null,
-        where: [{ level: 'repo', ref: 'acme/app' }],
+        parts: [
+          {
+            resource: 'acme/app',
+            type: 'repository',
+            action: 'github.read-repository',
+            label: 'root',
+          },
+        ],
         decision: 'allowed',
         // The bytes of the call (Activity's Overview): its arguments up, its result down.
         request_bytes: jsonBytes({ owner: 'acme', repo: 'app' }),

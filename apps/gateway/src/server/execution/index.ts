@@ -151,13 +151,16 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
     ),
     // An action missing from a label the mission holds: the refusal raises "grant this
     // action" (spec §3.3 bis).
-    risks: withGrantAsk(createRiskStage({ registry: deps.registry }), {
-      store: deps.store,
-      selfResources: deps.config.selfResources,
-      config: deps.config,
-      clock,
-      notifications: deps.notifications,
-    }),
+    risks: withGrantAsk(
+      createRiskStage({ registry: deps.registry, accounts: deps.store.accounts }),
+      {
+        store: deps.store,
+        selfResources: deps.config.selfResources,
+        config: deps.config,
+        clock,
+        notifications: deps.notifications,
+      },
+    ),
     budget: createBudgetStage({ service: deps.budget, missions: deps.store.missions }),
     upstream: ceiling.withCeilingRecord(
       createUpstreamStage({

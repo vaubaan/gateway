@@ -21,7 +21,7 @@ import type {
 } from '@vaubaan/gateway-core';
 import { isRefusalCode, type RefusalCode } from '@vaubaan/shared';
 import { withImmediateTransaction } from '../db.ts';
-import { acceptedSetOf, parseSlices, parseWhere, type AcceptedSet } from './audit-json.ts';
+import { acceptedSetOf, parsePlaces, parseSlices, type AcceptedSet } from './audit-json.ts';
 import {
   adminParams,
   AUDIT_COLUMNS,
@@ -677,7 +677,7 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
       mission_log_id: row.mission_log_id,
       account_id: row.account_id,
       resource_ref: row.resource_ref,
-      where: parseWhere(row.where_json),
+      ...parsePlaces(row),
       tool: requireColumn(row.tool, 'audit.tool'),
       arguments_hash: requireColumn(row.arguments_hash, 'audit.arguments_hash'),
       slices_executed: parseSlices(row.slices_json),

@@ -14,6 +14,7 @@ import { newLabelKey, type PreviewRules } from '../../lib/labels/sorting-preview
 import type { Store } from '../store';
 import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { AccountRecord } from '../store/types';
+import { catalogOfPlugin, levelScopeOfActions } from './actions-catalog';
 import { levelScopeOf } from './level-scope';
 import type { SortingDraft, SortingDraftRight } from './sorting-service';
 
@@ -131,6 +132,19 @@ export function sortingCatalogOf(
 ): SortingCatalogView {
   const plugin = registry.get(account.service)?.plugin;
   if (!plugin) return { risks: [], macro_actions: [], label_on_call: false, level_scope: null };
+  if (plugin.actions !== undefined && plugin.resourceTypes !== undefined) {
+    // SDK 6: the actions, one group each, by type (`actions-catalog.ts`).
+    const catalog = catalogOfPlugin(plugin);
+    return {
+      risks: enumerateCatalog(catalog),
+      macro_actions: macroActionsOf(catalog),
+      label_on_call: false,
+      level_scope: levelScopeOfActions({
+        actions: plugin.actions,
+        resourceTypes: plugin.resourceTypes,
+      }),
+    };
+  }
   const catalog = hasQualifiedEntries(plugin.catalog)
     ? catalogOfAccount(plugin.catalog, labels.labelsOf(account.id))
     : plugin.catalog;

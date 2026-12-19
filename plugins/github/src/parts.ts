@@ -176,6 +176,16 @@ export function partsOfCall(call: GithubCall, repository: RepoTarget | null): Pa
   }
   const target = call.target;
   const p: Parts = { root: target.ref, out: [] };
+  // No git name holds `:` (git check-ref-format): a head `owner:branch` is a fork's branch,
+  // which no branch of this repository is.
+  const notHere = [call.tool === TOOL.createPullRequest ? call.head : undefined].find((name) =>
+    name?.includes(':'),
+  );
+  if (notHere !== undefined) {
+    return {
+      declined: `the head '${notHere}' names a branch of a fork (owner:branch), by no single name of a branch of ${target.ref}: open the pull request from a branch of the repository`,
+    };
+  }
   const branch = (name: string, action: string) => onBranch(p, target, name, action);
   switch (call.tool) {
     // ── Reads on the repository ────────────────────────────────────────────

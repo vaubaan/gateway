@@ -77,6 +77,7 @@ export type {
   AuditEntry,
   AuditWriter,
   CallAuditEntry,
+  AuditPart,
   CallPathStep,
 } from './audit.ts';
 export { canonicalJson, fingerprintArguments } from './fingerprint.ts';

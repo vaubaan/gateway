@@ -246,7 +246,10 @@ export interface ApprovalCall {
    */
   readonly arguments: unknown;
   readonly arguments_erased: boolean;
-  /** The slices the call touches, in their wire form; `null` when the audit holds no entry. */
+  /**
+   * What the call touches: an SDK 6 call's parts (`action · resource`), a 5.x call's slices in
+   * their wire form; `null` when the audit holds no entry.
+   */
   readonly slices: readonly string[] | null;
   /** Every risk the call counts against, the gated one included. */
   readonly risks: readonly TouchedRiskLine[];

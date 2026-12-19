@@ -16,7 +16,6 @@
 import { createHash } from 'node:crypto';
 
 import { githubPlugin } from '@vaubaan/plugin-github';
-import { serializeSlice } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -101,10 +100,13 @@ function refusalOf(body: RpcBody): Record<string, unknown> {
 
 const writesOf = (rig: Rig) => rig.upstream.calls.filter((c) => c.method !== 'GET');
 
-async function sliceOfLastCall(rig: Rig): Promise<string[] | null> {
+/** The parts of the last allowed call, as `action · resource` (SDK 6: the audit's parts). */
+async function partsOfLastCall(rig: Rig): Promise<string[] | null> {
   const entries = await rig.root.store.audit.list({ missionId: rig.mission.mission.id });
   const call = entries.find((e) => e.kind === 'call' && e.decision === 'allowed');
-  return call?.kind === 'call' ? call.slices_executed.map(serializeSlice) : null;
+  return call?.kind === 'call'
+    ? (call.parts ?? []).map((part) => `${part.action} · ${part.resource}`)
+    : null;
 }
 
 describe('Publish a release with its files through the door: reads and acts at root', () => {
@@ -180,7 +182,7 @@ describe('Publish a release with its files through the door: reads and acts at r
     expect(body.error).toBeUndefined();
     expect(body.result?.isError ?? false).toBe(false);
     expect(writesOf(rig).map((c) => c.json)).toEqual([{ draft: false }]);
-    expect(await sliceOfLastCall(rig)).toEqual(['github.repo[acme/app].release[3].publish.W']);
+    expect(await partsOfLastCall(rig)).toEqual(['github.release-publish · acme/app']);
   });
 
   it("a file is uploaded to GitHub's upload host, and one is deleted", async () => {
@@ -255,6 +257,6 @@ describe('Publish a release with its files through the door: reads and acts at r
     expect(body.error).toBeUndefined();
     expect(body.result?.isError ?? false).toBe(false);
     expect(writesOf(rig).map((c) => c.json)).toEqual([{ draft: false }]);
-    expect(await sliceOfLastCall(rig)).toEqual(['github.repo[acme/app].release[3].publish.W']);
+    expect(await partsOfLastCall(rig)).toEqual(['github.release-publish · acme/app']);
   });
 });

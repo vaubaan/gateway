@@ -14,8 +14,8 @@
  * The key is explicit — the service, the account, the grain the plugin declares the ceiling
  * on — and the limit is passed in (`judgeCeiling`). SDK 5.x declares it per catalog risk entry
  * (`infra_limits.calls_per_minute_max`, a window of sixty seconds): the grain is that entry's
- * id. SDK 6 declares it per action (`ActionDeclaration.rateCeiling`); lot 7 supplies the
- * action id as the grain and its `{ calls, windowSeconds }` as the limit.
+ * id. SDK 6 declares it per action (`ActionDeclaration.rateCeiling`): the grain is the
+ * action id, the limit its `{ calls, windowSeconds }`.
  */
 import type {
   CallRequest,
@@ -24,15 +24,15 @@ import type {
   ResourceStage,
   UpstreamStage,
 } from '@vaubaan/gateway-core';
-import { refuse } from '@vaubaan/gateway-core';
+import { refuse, splitCall, splitsIntoParts, type PartsSplitter } from '@vaubaan/gateway-core';
 import { findRiskEntry, risksTouchedByAll } from '@vaubaan/policy-engine';
-import type { PluginRegistry } from '@vaubaan/plugin-sdk';
+import type { PluginRegistry, ServicePlugin } from '@vaubaan/plugin-sdk';
 import { SECONDS_PER_MINUTE } from '@vaubaan/shared/time';
 
 import type { SlidingWindows } from '../rate-limit';
 import type { AccountsRepo } from '../store';
 import { missionResourceOf } from './mission-context';
-import { classifySafely } from './resource-stage';
+import { classifySafely, partsAccountOf, withRoot } from './resource-stage';
 
 /** What one ceiling is kept per. */
 export interface CeilingKey {
@@ -106,6 +106,7 @@ async function ceilingsOf(
   const registered = deps.registry.get(account.service);
   if (!registered) return [];
   const { catalog, plugin } = registered;
+  if (splitsIntoParts(plugin)) return actionCeilingsOf(deps, plugin, call, account);
   if (
     !catalog.entries.some(({ entry }) => entry.infra_limits?.calls_per_minute_max !== undefined)
   ) {
@@ -127,6 +128,43 @@ async function ceilingsOf(
           },
         ];
   });
+}
+
+/**
+ * The ceilings of one call on one account, SDK 6: the call split into parts over every
+ * resource the account lists, each part's action, those that declare `rateCeiling`, each
+ * once. None when the plugin declines the call (it is `call-declined` then).
+ */
+async function actionCeilingsOf(
+  deps: CeilingDeps,
+  plugin: PartsSplitter & Pick<ServicePlugin, 'actions'>,
+  call: CallRequest,
+  account: MissionAccount,
+): Promise<CallCeiling[]> {
+  const declared = (plugin.actions ?? []).filter((action) => action.rateCeiling !== undefined);
+  if (declared.length === 0) return [];
+  const known = (await deps.accounts.listResources(account.id)).map((record) =>
+    missionResourceOf(account, record),
+  );
+  const outcome = splitCall(
+    plugin,
+    call.tool,
+    call.args,
+    withRoot(known, plugin, account),
+    partsAccountOf(account),
+  );
+  if ('declined' in outcome) return [];
+  const touched = new Set(outcome.parts.map((part) => part.action));
+  return declared.flatMap((action) =>
+    touched.has(action.id) && action.rateCeiling
+      ? [
+          {
+            key: { service: account.service, accountId: account.id, grain: action.id },
+            limit: action.rateCeiling,
+          },
+        ]
+      : [],
+  );
 }
 
 /** The ceilings of a call, read once per call and account (the stage and the record share them). */

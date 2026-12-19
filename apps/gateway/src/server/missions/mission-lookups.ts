@@ -7,7 +7,7 @@
  */
 import { readsLabelsOnPath, topRefOf } from '@vaubaan/plugin-sdk';
 import { hasQualifiedEntries } from '@vaubaan/policy-engine';
-import type { MacroAction, RiskCatalog } from '@vaubaan/shared';
+import { ROOT_LEVEL, type MacroAction, type RiskCatalog } from '@vaubaan/shared';
 
 import type { Subject, LostPart } from '../authority';
 import {
@@ -33,6 +33,7 @@ import {
 import { gitRemoteBase } from '../git/paths';
 import { catalogOfAccount } from '../../lib/authority/catalog-authority';
 import { enumerateCatalog } from '../../lib/missions/catalog-view';
+import { catalogOfPlugin, levelScopeOfActions } from '../accounts/actions-catalog';
 import { levelOfLabel, levelScopeOf, rootWordOf } from '../accounts/level-scope';
 import { actionLinesOf, type ActionRight } from '../../lib/labels/rights';
 import { macroActionsOf } from '../../lib/missions/macro-actions';
@@ -191,6 +192,15 @@ export class MissionLookups {
     const registered = this.deps.registry.get(account.service);
     if (!registered) return null;
     const { plugin } = registered;
+    if (plugin.actions !== undefined && plugin.resourceTypes !== undefined) {
+      // SDK 6: a label of a type decides that type's actions, root its own (`actions-catalog.ts`).
+      const scope = levelScopeOfActions({
+        actions: plugin.actions,
+        resourceTypes: plugin.resourceTypes,
+      });
+      const level = label.builtin === 'root' ? ROOT_LEVEL : label.level;
+      return new Set(level === null ? [] : (scope[level] ?? []));
+    }
     const level = levelOfLabel(plugin.paths, label);
     const scope = levelScopeOf(plugin, this.risksOf(account.service, account.id));
     const ids =
@@ -216,8 +226,9 @@ export class MissionLookups {
   macroActionsOf(service: string, accountId?: string): readonly MacroAction[] {
     const ofAccount = this.accountCatalog(service, accountId);
     if (ofAccount) return macroActionsOf(ofAccount);
-    const catalog = this.deps.registry.get(service)?.plugin.catalog;
-    if (!catalog) return [];
+    const plugin = this.deps.registry.get(service)?.plugin;
+    if (!plugin) return [];
+    const catalog = catalogOfPlugin(plugin);
     const cached = this.catalogActions.get(catalog);
     if (cached) return cached;
     const actions = macroActionsOf(catalog);
@@ -229,8 +240,9 @@ export class MissionLookups {
   risksOf(service: string, accountId?: string): readonly CatalogRisk[] {
     const ofAccount = this.accountCatalog(service, accountId);
     if (ofAccount) return enumerateCatalog(ofAccount);
-    const catalog = this.deps.registry.get(service)?.plugin.catalog;
-    if (!catalog) return [];
+    const plugin = this.deps.registry.get(service)?.plugin;
+    if (!plugin) return [];
+    const catalog = catalogOfPlugin(plugin);
     const cached = this.catalogRows.get(catalog);
     if (cached) return cached;
     const rows = enumerateCatalog(catalog);

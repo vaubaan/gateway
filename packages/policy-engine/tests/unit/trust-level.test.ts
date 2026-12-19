@@ -24,6 +24,8 @@ import {
   type Row,
   ROW_OF_REASON,
   rowOf,
+  templateRights,
+  type TemplateAction,
   TRUST_LEVEL_GATES,
   expandAtTrustLevel,
   TRUST_LEVELS,
@@ -276,5 +278,48 @@ describe('macroActionsOf — the catalog\'s macro-actions, then "Anything else"'
   test('adds nothing to a catalog without a fallback', () => {
     const risks = catalog.risks.filter((r) => r.fallback !== true);
     expect(macroActionsOf({ ...catalog, risks }).map((a) => a.id)).toEqual(['read']);
+  });
+});
+
+describe('templateRights (SDK 6 actions)', () => {
+  const action = (id: string, facts: Partial<RiskVector>, deprecated = false): TemplateAction => ({
+    id,
+    facts: {
+      reversibility: 'reversible',
+      blast: 'single',
+      data: 'data',
+      cost: 'free',
+      visibility: 'internal',
+      ...facts,
+    },
+    defaultLimit: { limit: 10, periodSeconds: 86_400 },
+    ...(deprecated ? { deprecated: true } : {}),
+  });
+  const actions = [
+    action('x.read', {}),
+    action('x.share', { visibility: 'public' }),
+    action('x.rewrite', { reversibility: 'costly' }),
+    action('x.drop', { reversibility: 'irreversible' }),
+    action('x.old', {}, true),
+  ];
+
+  test('asks by row and multiplies the default limit, Careful leaving row 4 out', () => {
+    expect(templateRights(actions, 'careful')).toEqual([
+      { action: 'x.read', gate: 'auto', limit: 10, periodSeconds: 86_400 },
+      { action: 'x.share', gate: 'approval', limit: 10, periodSeconds: 86_400 },
+      { action: 'x.rewrite', gate: 'approval', limit: 10, periodSeconds: 86_400 },
+    ]);
+    expect(templateRights(actions, 'trusting').map((r) => [r.action, r.gate, r.limit])).toEqual([
+      ['x.read', 'auto', 30],
+      ['x.share', 'auto', 30],
+      ['x.rewrite', 'approval', 30],
+      ['x.drop', 'approval', 30],
+    ]);
+    expect(templateRights(actions, 'autonomous').map((r) => [r.action, r.gate, r.limit])).toEqual([
+      ['x.read', 'auto', 100],
+      ['x.share', 'auto', 100],
+      ['x.rewrite', 'auto', 100],
+      ['x.drop', 'approval', 100],
+    ]);
   });
 });

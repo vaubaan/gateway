@@ -6,11 +6,10 @@
  * Deployments and environments are read under "Read the repository", at root. Approving or
  * rejecting a run waiting on an environment is a permission of Run CI, never of Read,
  * Propose or Ship: under Careful it asks first, under Autonomous it runs once GitHub
- * says the key's owner can approve, and the activity names the environment. It acts on
+ * says the key's owner can approve, and the activity names the review on the branch of the run. It acts on
  * the run's branch, which the mission must hold.
  */
 import { githubPlugin } from '@vaubaan/plugin-github';
-import { serializeSlice } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -156,7 +155,7 @@ describe('Follow deployments through the door: reads at root, the review under R
     expect(rig.upstream.calls).toHaveLength(0);
   });
 
-  it('under Autonomous a reviewer approves; the activity names the environment', async () => {
+  it('under Autonomous a reviewer approves; the activity names the review on the branch of the run', async () => {
     rig = await openRig({ 'run-ci': 'autonomous' });
     const body = await rig.call(rig.mission, 'github__review_pending_deployments', review());
     expect(body.error).toBeUndefined();
@@ -169,9 +168,10 @@ describe('Follow deployments through the door: reads at root, the review under R
     });
     const entries = await rig.root.store.audit.list({ missionId: rig.mission.mission.id });
     const call = entries.find((e) => e.kind === 'call' && e.decision === 'allowed');
-    expect(call?.kind === 'call' ? call.slices_executed.map(serializeSlice) : null).toEqual([
-      'github.repo[acme/app].branch[main].environment-review[production].W',
-    ]);
+    // SDK 6: the review is a part on the run's branch; the environment is in no part.
+    expect(
+      call?.kind === 'call' ? (call.parts ?? []).map((p) => `${p.action} · ${p.resource}`) : null,
+    ).toEqual(['github.deployment-review · acme/app:main']);
   });
 
   it("a key whose owner is not one of the environment's reviewers is declined naming it", async () => {

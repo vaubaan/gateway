@@ -54,7 +54,13 @@ export interface CallAuditEntry {
   /** Slices the plugin emitted for the call (empty when refused before
    *  classification). */
   readonly slices_executed: readonly Slice[];
-  /** Risks those slices intersected in the catalog. */
+  /**
+   * SDK 6: the parts the plugin split the call into, each with the label it was placed in
+   * (risk model §12; migration 0081). Absent or null: an SDK 5.x call (its slices above), or
+   * one refused before the split.
+   */
+  readonly parts?: readonly AuditPart[] | null;
+  /** Risks those slices intersected in the catalog; an SDK 6 call's actions. */
   readonly risks_touched: readonly RiskId[];
   /** Snapshot of the mission's accepted risks at call time, for forensic
    *  reproducibility: the mission may be re-issued or revoked later. */
@@ -97,6 +103,17 @@ export interface CallAuditEntry {
   readonly upstream_error: string | null;
   readonly client_ip: string | null;
   readonly client_user_agent: string | null;
+}
+
+/** One part of a call as the audit keeps it (risk model §12). */
+export interface AuditPart {
+  /** The resource's ref at the service. */
+  readonly resource: string;
+  /** Its resource type. */
+  readonly type: string;
+  readonly action: string;
+  /** The label it was placed in, by name; `null`: none the mission holds. */
+  readonly label: string | null;
 }
 
 /** One level of the path a call named (spec §8 "A call"). */

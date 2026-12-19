@@ -35,6 +35,9 @@ import {
 import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { AccountResourceRecord } from '../store/types';
 
+/** The built-in root label as a person and an agent read it. */
+const ROOT_LABEL_NAME = 'root';
+
 export interface LabelHoldings {
   readonly holdings: MissionHolding[];
   /** The resources the mission reaches on the account, in discovery order. */
@@ -70,7 +73,8 @@ export function labelHoldingsOf(input: {
       position,
       resource_ids: (reachedBy.get(label.id) ?? []).map((r) => r.id),
       label: null,
-      name: label.name,
+      // The built-in root is stored `*root`; it is "root" to a person and an agent.
+      name: root ? ROOT_LABEL_NAME : label.name,
       ...(root
         ? { root: true }
         : {

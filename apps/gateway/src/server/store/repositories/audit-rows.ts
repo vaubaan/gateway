@@ -24,6 +24,7 @@ export interface AuditRow {
   tool: string | null;
   arguments_hash: string | null;
   slices_json: string | null;
+  parts_json: string | null;
   decision: string | null;
   refusal_code: string | null;
   refusal_reason: string | null;
@@ -87,6 +88,7 @@ export const AUDIT_COLUMNS = [
   'after_json',
   'delegated_client_id',
   'accepted_set_id',
+  'parts_json',
 ] as const satisfies readonly (keyof AuditRow)[];
 type AuditColumn = (typeof AUDIT_COLUMNS)[number];
 export const COLUMNS = AUDIT_COLUMNS.join(', ');
@@ -115,6 +117,7 @@ export function callParams(id: string, e: CallAuditEntry, acceptedSetId: string)
     tool: e.tool,
     arguments_hash: e.arguments_hash,
     slices_json: toJson(e.slices_executed),
+    parts_json: e.parts ? toJson(e.parts) : null,
     decision: e.decision,
     refusal_code: e.refusal_code,
     refusal_reason: e.refusal_reason,

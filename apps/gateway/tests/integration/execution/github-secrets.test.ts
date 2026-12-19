@@ -12,7 +12,6 @@
  * other row of the store: only the sealed approval request holds the call, encrypted.
  */
 import { githubPlugin } from '@vaubaan/plugin-github';
-import { serializeSlice } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 import sodium from 'libsodium-wrappers-sumo';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -135,9 +134,9 @@ async function expectValueNowhere(rig: Rig, ...seen: unknown[]): Promise<void> {
   expect(JSON.stringify(await rig.root.store.audit.list())).not.toContain(VALUE);
   expect(rig.logs.length).toBeGreaterThan(0);
   expect(rig.logs.join('\n')).not.toContain(VALUE);
-  // The scan reads the rows the call wrote: the secret's name is there, its value is not.
+  // The scan reads the rows the call wrote: its tool is there, the value is not.
   const store = wholeStore(rig);
-  expect(store).toContain('NPM_TOKEN');
+  expect(store).toContain('github__set_secret');
   expect(store).not.toContain(VALUE);
   for (const call of rig.upstream.calls) expect(String(call.body ?? '')).not.toContain(VALUE);
 }
@@ -192,7 +191,7 @@ describe('Secrets and variables through the door: reads at root, each write its 
     await expectValueNowhere(rig, refusal);
   });
 
-  it('under Autonomous the writes run on the repository; the activity names the secret, never its value', async () => {
+  it('under Autonomous the writes run on the repository; the activity names the action on the repository, never the value', async () => {
     rig = await openRig({ 'administer-repository': 'autonomous' });
     const body = await rig.call(rig.mission, 'github__set_secret', SET_SECRET);
     expect(body.error).toBeUndefined();
@@ -218,15 +217,19 @@ describe('Secrets and variables through the door: reads at root, each write its 
     );
     expect(sodium.to_string(opened)).toBe(VALUE);
     const entries = await rig.root.store.audit.list({ missionId: rig.mission.mission.id });
-    const slices = entries.flatMap((e) =>
-      e.kind === 'call' && e.decision === 'allowed' ? e.slices_executed.map(serializeSlice) : [],
+    // SDK 6: each write is one part on the repository, the root; the secret's name is in no
+    // part (a secret is no resource of the plugin), and never its value.
+    const parts = entries.flatMap((e) =>
+      e.kind === 'call' && e.decision === 'allowed'
+        ? (e.parts ?? []).map((p) => `${p.action} · ${p.resource}`)
+        : [],
     );
-    expect(slices).toEqual(
+    expect(parts).toEqual(
       expect.arrayContaining([
-        'github.repo[acme/app].secret[NPM_TOKEN].set.W',
-        'github.repo[acme/app].secret[NPM_TOKEN].delete.W',
-        'github.repo[acme/app].variable[REGION].set.W',
-        'github.repo[acme/app].variable[REGION].delete.W',
+        'github.secret-write · acme/app',
+        'github.secret-delete · acme/app',
+        'github.variable-write · acme/app',
+        'github.variable-delete · acme/app',
       ]),
     );
     await expectValueNowhere(rig, body);

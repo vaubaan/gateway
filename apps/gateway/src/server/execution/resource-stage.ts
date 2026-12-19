@@ -38,6 +38,9 @@
 import {
   ACCOUNT_ARGUMENT,
   refuse,
+  splitCall,
+  splitsIntoParts,
+  type PartsSplitter,
   type CallRequest,
   type MissionAccount,
   type MissionContext,
@@ -48,7 +51,10 @@ import {
   type ToolUnavailableRefusal,
 } from '@vaubaan/gateway-core';
 import {
+  ACCOUNT_ROOT_REF,
+  rootTypeOf,
   unavailableOnAccount,
+  type PartsAccount,
   type ClassifyAccount,
   type ClassifyOutcome,
   type PluginRegistry,
@@ -104,6 +110,85 @@ export function classifyAccountOf(
     settings: account.settings ?? {},
     ...(account.labels && account.labels.length > 0 ? { labels: account.labels } : {}),
   };
+}
+
+/** What an SDK 6 plugin may know of the account: its public fields and its settings. */
+export function partsAccountOf(
+  account: Pick<MissionAccount, 'public_fields' | 'settings'>,
+): PartsAccount {
+  return { fields: account.public_fields ?? {}, settings: account.settings ?? {} };
+}
+
+/**
+ * The resources an SDK 6 plugin splits a call on: the account's, with its root. An account
+ * that lists none of the root type (a host account, never discovered; one discovered before
+ * SDK 6) is handed the constant root `ACCOUNT_ROOT_REF`, the account itself (ADR
+ * a-plugin-declares-its-resource-tree-from-root; the real id from the 5.x removal on).
+ */
+export function withRoot<R extends { readonly type?: string }>(
+  resources: readonly R[],
+  plugin: PartsSplitter,
+  account: Pick<MissionAccount, 'id' | 'service' | 'display_name'>,
+): (R | MissionResource)[] {
+  const root = rootTypeOf(plugin.resourceTypes)?.id;
+  if (root === undefined || resources.some((r) => r.type === root)) return [...resources];
+  return [
+    ...resources,
+    {
+      id: `${account.id}:${ACCOUNT_ROOT_REF}`,
+      account_id: account.id,
+      service: account.service,
+      ref: ACCOUNT_ROOT_REF,
+      displayName: account.display_name,
+      type: root,
+    } as MissionResource,
+  ];
+}
+
+/**
+ * How an SDK 6 call reads against one account (risk model §3.1): the resources its parts
+ * name, the root aside. A ref the mission reaches names it; one the account lists outside
+ * the mission is `foreign`, as is one it does not list yet whose rules place it in no label
+ * the mission holds (the label stage then says where it is). A split the plugin declines
+ * names nothing here: the risk stage answers it `call-declined`.
+ */
+function readParts(
+  plugin: PartsSplitter,
+  call: CallRequest,
+  account: MissionAccount,
+  own: { readonly allowed: readonly MissionResource[]; readonly known: readonly MissionResource[] },
+  ctx: MissionContext,
+  alone: boolean,
+): AccountReading {
+  const outcome = splitCall(
+    plugin,
+    call.tool,
+    call.args,
+    withRoot(own.known, plugin, account),
+    partsAccountOf(account),
+  );
+  // The parts say what the call touches: no "only resource" stands in for a call on the root.
+  if ('declined' in outcome) return { kind: 'none', resource: null };
+  const rootType = rootTypeOf(plugin.resourceTypes)?.id;
+  const knownRefs = new Set(own.known.map((r) => r.ref));
+  const onResources = outcome.parts.filter((part) => part.type !== rootType);
+  let named: MissionResource | undefined;
+  for (const part of onResources) {
+    const reached = own.allowed.find((r) => r.ref === part.resource);
+    if (reached) {
+      named ??= reached;
+      continue;
+    }
+    if (knownRefs.has(part.resource)) return { kind: 'foreign', ref: part.resource };
+    // Not listed yet: where the account's rules put it now, on the call's fields.
+    const placed = ctx.holdings.some(
+      (h) => h.account_id === account.id && h.places_part?.(part) === true,
+    );
+    if (!placed && alone) return { kind: 'foreign', ref: part.resource };
+  }
+  return named === undefined
+    ? { kind: 'none', resource: null }
+    : { kind: 'named', resource: named };
 }
 
 export function classifySafely(
@@ -286,6 +371,8 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
     own: Pool,
     shown: Pool,
     ctx: MissionContext,
+    /** The mission holds no other account of the service. */
+    alone = own === shown,
   ): AccountReading {
     const allowedRefs = new Set(own.allowed.map((r) => r.ref));
     const knownRefs = new Set(own.known.map((r) => r.ref));
@@ -293,6 +380,7 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
     const qualified = (slices: readonly Slice[]) =>
       qualifiedReading({ paths: plugin.paths, slices, account, ctx, ...own });
 
+    if (splitsIntoParts(plugin)) return readParts(plugin, call, account, own, ctx, alone);
     const narrow = classifySafely(plugin, call, shown.allowed, account);
     if ('slices' in narrow) {
       const items = qualified(narrow.slices);

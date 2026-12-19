@@ -23,6 +23,7 @@
  */
 
 import type { RefusalCode, Resource, RiskDecision, RiskId, Slice } from '@vaubaan/shared';
+import type { AuditPart } from './audit.ts';
 import {
   LABEL_USERS_GRANT,
   REACHER_MAY_ADD,
@@ -62,6 +63,8 @@ export interface AcceptedRisksSnapshot {
 /** Verdict returned by `evaluateCallForMission`. */
 /** What the verdict of a call judged against holdings adds (risk model §4.7). */
 interface HoldingsJudged {
+  /** SDK 6: the call's parts, each with the label it was placed in (risk model §12). */
+  parts?: readonly AuditPart[];
   /** The candidate sets the call was judged against, in position order. Absent: no set. */
   holding_ids?: readonly string[];
   /** The risks every candidate set accepts: what the call was judged against, for the

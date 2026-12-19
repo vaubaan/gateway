@@ -78,6 +78,15 @@ describe('github in SDK 6', () => {
     ]);
   });
 
+  it("declines a pull request from a fork's branch: no branch of the repository holds ':'", () => {
+    const outcome = partsOfGithub(
+      TOOL.createPullRequest,
+      { ...repo, title: 't', head: 'octo:feat/x', base: 'main' },
+      resources,
+    );
+    expect('declined' in outcome && outcome.declined).toContain('by no single name');
+  });
+
   it('merges on the base branch only, and a workflow file is an action of its own', () => {
     expect(parts(TOOL.mergePullRequest, { ...repo, pull_number: 1, base: 'main' }).parts).toEqual([
       { type: 'branch', resource: 'ada/shop:main', action: ACTION.branchWrite },

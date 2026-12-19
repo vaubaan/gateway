@@ -67,6 +67,9 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
   who: a notification names nobody); the one who did is not told. A closure as
   moot (below) passes `moot: true`: `dispatch.ts` rings nobody, the waiting agents
   still wake.
+- **An approval's "Touches" reads the audit entry of the refused call** (`touchedOf`,
+  `request-reads.ts`): an SDK 6 call's parts as `action · resource`, a 5.x call's slices; the
+  entry has no secret's name or value, the arguments shown are the masked open copy.
 - The usual answer time an agent reads (`usual-answer.ts`) is within working
   hours when it is within those of any user the request rings; the sample is
   every answer of those users on the mission.
@@ -197,7 +200,7 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
   wraps the resource stage: on `label-not-in-mission` for a mission account it checks the
   instance's own resources **first** (`call-declined`, no request), then reads the label
   the cited resource is in through `resourcesByLabel`, as the engine does. In Unsorted (no rule
-  sorts it) the refusal becomes `resource-unsorted` and raises `sort-resource` (no `label` field), unless the account does not list the resource yet (no row to sort: no request); in a user
+  sorts it) the refusal becomes `resource-unsorted` and raises `sort-resource` (no `label` field), unless the account does not list the resource yet and its plugin is SDK 5.x (no row to sort: no request; an SDK 6 part writes the row at the call, type and fields from the part, and raises it); in a user
   label the mission does not pick, `add-label` (label, cited resource, sealed arguments) with
   `label`. Both carry `request_id` and `request_url`; the account's lit bells ring only when
   it was opened, not reused. A yes to `sort-resource` writes an exact rule (`exactConditionOf`)

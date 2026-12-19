@@ -154,7 +154,7 @@ describe('missions: HTTP handlers', () => {
     expect(preview.accounts[0]?.reached.map((r) => r.ref)).toEqual(['acme/app']);
     // The rights are the label's, as the account's owners set them.
     expect(preview.accounts[0]?.labels[0]?.rights.map((r) => [r.risk_id, r.gate]).sort()).toEqual([
-      ['github.merge-protected', 'approval'],
+      ['github.branch-write', 'approval'],
       ['github.read-code', 'auto'],
     ]);
     expect(preview.summary.can).toMatch(/^GitHub "acme-org": 2 risks on "app" \(1 \w+\)/);
