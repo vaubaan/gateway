@@ -2,7 +2,7 @@
  * Risk catalog validation.
  *
  * Spec : docs/spec/gateway-risk-model.md §4, §9.
- * ADR  : docs/decisions/unified-gates-drop-confirm.md.
+ * SDK 5.x only: removed with the 5.x contract (lot 7, last step).
  *
  * The policy layer has a single structural guardrail : `acceptable_in_envs`
  * on a catalog entry restricts which service labels can ever accept the risk

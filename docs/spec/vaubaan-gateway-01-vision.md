@@ -94,9 +94,7 @@ The rules that follow:
   replay). An agent may then read the state of its request, or wait for it with its request tool,
   bounded by a delay it chooses under the instance's ceiling, which answers the state as soon as
   the request is answered and at the latest at that delay (§4.1). No notification a mission depends
-  on (§4.2 bis)
-  ([unified-gates-drop-confirm](../decisions/unified-gates-drop-confirm.md),
-  [bounded-wait-for-a-decision](../decisions/bounded-wait-for-a-decision.md)).
+  on (§4.2 bis) ([bounded-wait-for-a-decision](../decisions/bounded-wait-for-a-decision.md)).
 - **No native mobile application**, and **no notification through a network the instance must
   register at** — a consumer messaging platform with a business account and a fee per message, or
   text messages. The interface installed from the browser is the mobile client (§4.2 bis).

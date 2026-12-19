@@ -1,44 +1,45 @@
 ---
-title: A catalog's fallback risk is an explicit flag, touched only when no other entry matched, and in no catalog macro-action
+title: No fallback — a call the plugin splits into no declared part is declined, never sent to a catch-all action
 status: accepted
-date: 2026-10-13
+date: 2026-12-19
+author: Renaud Pelissier
 ---
 
-# A catalog's fallback risk is an explicit flag, touched only when no other entry matched, and in no catalog macro-action
+# No fallback — a call the plugin splits into no declared part is declined, never sent to a catch-all action
 
 ## Context
 
-Every catalog declares a fallback, `<provider>.uncategorized-write`, matching every write, so that
-its appearance signals a missing catalog entry. Evaluated like any entry, it was touched by every
-write in addition to its dedicated entry: a mission accepting `github.merge-protected` but not the
-fallback was refused, plugins put the fallback in every write bundle, and accepting it came to mean
-"any write at all".
+Up to SDK 5, every catalog declared one fallback entry, `<service>.uncategorized-*`, flagged
+`fallback: true` and touched only when no other entry matched a slice (decided 2026-10-13, in this
+file until 2026-12-19). It made a missing catalog entry visible in the audit, and a user could accept
+it by hand or tick "Anything else". Accepting it still meant "any call nobody described", on a
+resource nobody chose. The target has no catch-all
+([gateway-risk-model](../spec/gateway-risk-model.md) §4.3): every part names an action declared on
+its resource's type.
 
 ## Decision
 
-A slice touches the fallback only when no other entry matched it; dedicated entries that overlap
-still co-fire. The fallback is the entry flagged `fallback: true`, exactly one per catalog, named
-`<provider>.uncategorized-*`, and a catalog macro-action listing it is a loader error; a creator may
-still accept it by hand, or tick the gateway's own "Anything else".
+The gateway decides a call on its parts only. A call the plugin answers with no part at all, or
+declines itself, is refused `call-declined` (spec §8), with the plugin's reason or, with no part,
+as a gap of the plugin. No action is a fallback, no label right can hold one, and no template or
+screen offers "Anything else".
 
 ## Consequences
 
-- The fallback's presence in the audit again means "a catalog entry is missing";
-  `assertCatalogCoverage` reports the samples only it covers.
-- First-party catalogs must carry the flag (`assertPluginWellFormed`); a third-party catalog
-  without it is detected by convention and warned about.
-- One special case in the evaluator that the YAML does not show: the plugin-sdk handbook says it.
+- A call that may touch what the plugin cannot name is split failing closed (spec §3.1): a part on
+  every resource it could touch, or the matching action on their parent; never no part.
+- The test kit fails a plugin when one of its samples or use-case calls splits into no part
+  (`partsCoverageIssues`), so the gap shows at build, not in a refusal at a user's call.
+- The 5.x evaluator's special case and the catalog flag stay in the 5.x code until it is removed
+  (lot 7, last step); the gateway no longer reads them once it decides on parts.
 
 ## Rejected alternatives
 
-### Put the fallback in every write macro-action
+### A fallback action per resource type
 
-Turns the fallback into an "allow writes" switch and empties its audit signal.
+Still a right on "anything else" for that type: a user granting it grants calls no one described,
+and a missing action never shows.
 
-### Drop the fallback entirely
+### Keep the 5.x fallback beside parts
 
-The explicit opt-in for uncategorized writes is useful and the spec requires it.
-
-### Detect the fallback by pattern only
-
-Misses GitHub's `github.repo[**].W`; the flag is authoritative.
+Two readings of a call, and the catch-all would stay the easiest right to grant.

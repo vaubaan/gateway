@@ -19,18 +19,20 @@ send mail, not only to draft it.
 ## Decision
 
 The `gmail` plugin is kind `api-key` (address and app password): it reads, drafts and labels over
-IMAP and sends over SMTP (`smtp.gmail.com:465`, implicit TLS) with the same app password. A send is
-classified by the zone of its recipients like a draft, and is checked whole before any connection
-opens. The instance has no administrator-declared OAuth client anywhere: an `oauth2` spec declares
+IMAP and sends over SMTP (`smtp.gmail.com:465`, implicit TLS) with the same app password. A send,
+like a draft, has one part per recipient, a correspondent the account's rules sort into a label
+(spec gateway-risk-model §7.5), and is decided whole before any connection opens. The instance has no administrator-declared OAuth client anywhere: an `oauth2` spec declares
 either `clientRegistration` or `broker`
 ([google-calendar-through-an-oauth-broker](google-calendar-through-an-oauth-broker.md)).
 
 ## Consequences
 
-- An app password opens the whole mailbox and its sending: the classifier and the budget are the
-  only narrowing, and revoking it is the owner's act at Google (`manualRevocation`).
-- A sent message cannot be called back: every send risk is its own catalog entry per recipient
-  zone, in no preset; a refused send opens neither an IMAP nor an SMTP connection.
+- An app password opens the whole mailbox and its sending: the parts, the labels' rights and their
+  limits are the only narrowing, and revoking it is the mailbox holder's act at Google
+  (`manualRevocation`).
+- A sent message cannot be called back: sending to a correspondent is its own action, granted on
+  each label of correspondents apart, and one recipient in Unsorted or in a label without that right
+  refuses the whole send; a refused send opens neither an IMAP nor an SMTP connection.
 - Gmail files the sent copy in Sent itself; the plugin never appends one. Folders are found by
   SPECIAL-USE, never by localized name. Tools, limits and traps: handbook
   [services/gmail](../handbook/services/gmail.md).
