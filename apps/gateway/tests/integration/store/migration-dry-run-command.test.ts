@@ -138,8 +138,8 @@ describe('migration-dry-run.mjs', () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('applies the pending migrations to a copy and prints each report before and after', () => {
-    const code = runMigrationDryRunCli(['--db', path], io(), {
+  it('applies the pending migrations to a copy and prints each report before and after', async () => {
+    const code = await runMigrationDryRunCli(['--db', path], io(), {
       now: () => NOW,
       migrations: [FIRST, REBUILD],
       reports: [reportOf(2)],
@@ -153,8 +153,8 @@ describe('migration-dry-run.mjs', () => {
     expect(out).toContain('Verdict: may go on.');
   });
 
-  it('counts each report around its own migration: one reads a table an earlier one of the release made', () => {
-    const code = runMigrationDryRunCli(['--db', path], io(), {
+  it('counts each report around its own migration: one reads a table an earlier one of the release made', async () => {
+    const code = await runMigrationDryRunCli(['--db', path], io(), {
       now: () => NOW,
       migrations: [FIRST, KEYS, COPIES],
       reports: [reportOf(2), keysReport(3)],
@@ -170,8 +170,8 @@ describe('migration-dry-run.mjs', () => {
     expect(out).toContain('Verdict: may go on.');
   });
 
-  it('is STOPPED when a report finds an access widened', () => {
-    const code = runMigrationDryRunCli(['--db', path], io(), {
+  it('is STOPPED when a report finds an access widened', async () => {
+    const code = await runMigrationDryRunCli(['--db', path], io(), {
       now: () => NOW,
       migrations: [FIRST, REBUILD, GRANT_ALL],
       reports: [reportOf(3)],
@@ -183,8 +183,8 @@ describe('migration-dry-run.mjs', () => {
     );
   });
 
-  it('is STOPPED when a migration fails, naming it and withholding what SQLite said', () => {
-    const code = runMigrationDryRunCli(['--db', path], io(), {
+  it('is STOPPED when a migration fails, naming it and withholding what SQLite said', async () => {
+    const code = await runMigrationDryRunCli(['--db', path], io(), {
       now: () => NOW,
       migrations: [FIRST, REBUILD, BROKEN],
       reports: [],
@@ -194,7 +194,7 @@ describe('migration-dry-run.mjs', () => {
     expect(out).toMatch(/0003_broken failed: SQLITE_CONSTRAINT_FOREIGNKEY \(details withheld\)/);
   });
 
-  it('prints numbers only and never writes the given store, nor anything beside it', () => {
+  it('prints numbers only and never writes the given store, nor anything beside it', async () => {
     const before = digest();
     // Opening a WAL store, even read-only, leaves SQLite's own `-wal` and `-shm` beside it.
     const files = () =>
@@ -202,7 +202,7 @@ describe('migration-dry-run.mjs', () => {
         .filter((f) => !/-(wal|shm)$/.test(f))
         .sort();
     const listed = files();
-    runMigrationDryRunCli(['--db', path], io(), {
+    await runMigrationDryRunCli(['--db', path], io(), {
       now: () => NOW,
       migrations: [FIRST, REBUILD, GRANT_ALL],
       reports: [reportOf(2), reportOf(3)],
@@ -214,24 +214,26 @@ describe('migration-dry-run.mjs', () => {
     expect(files()).toEqual(listed);
   });
 
-  it('runs this image’s own migrations: a store already at its schema has nothing pending', () => {
+  it('runs this image’s own migrations: a store already at its schema has nothing pending', async () => {
     const db = openDb({ path: join(dir, 'current.sqlite') });
     runMigrations(db, loadMigrations(), new ManualClock());
     db.close();
-    const code = runMigrationDryRunCli(['--db', join(dir, 'current.sqlite')], io(), {
+    const code = await runMigrationDryRunCli(['--db', join(dir, 'current.sqlite')], io(), {
       now: () => NOW,
     });
     expect(code).toBe(EXIT_OK);
     expect(out).toContain('No migration pending');
   });
 
-  it('refuses to run as root', () => {
-    expect(runMigrationDryRunCli(['--db', path], io(0))).toBe(EXIT_NO_PERMISSION);
+  it('refuses to run as root', async () => {
+    expect(await runMigrationDryRunCli(['--db', path], io(0))).toBe(EXIT_NO_PERMISSION);
     expect(err).toMatch(/refusing to run as root/);
   });
 
-  it('says so when there is no store at the path', () => {
-    expect(runMigrationDryRunCli(['--db', join(dir, 'missing.sqlite')], io())).toBe(EXIT_NO_INPUT);
+  it('says so when there is no store at the path', async () => {
+    expect(await runMigrationDryRunCli(['--db', join(dir, 'missing.sqlite')], io())).toBe(
+      EXIT_NO_INPUT,
+    );
     expect(err).toMatch(/no store at/);
   });
 });

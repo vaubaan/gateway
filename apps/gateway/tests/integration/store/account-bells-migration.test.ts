@@ -106,8 +106,8 @@ describe('migration 0072: bells', () => {
     expect(table).toEqual([]);
   });
 
-  it('dry run: the same users rung as notified, no account silent, may go on', () => {
-    const code = runMigrationDryRunCli(['--db', path], io, {
+  it('dry run: the same users rung as notified, no account silent, may go on', async () => {
+    const code = await runMigrationDryRunCli(['--db', path], io, {
       now: () => new Date(NOW),
       migrations: UP_TO_0072(),
     });
@@ -127,8 +127,8 @@ describe('migration 0072: bells', () => {
     }
   });
 
-  it('dry run: a 0072 that silences a narrowed account is STOPPED, in numbers', () => {
-    const code = runMigrationDryRunCli(['--db', path], io, {
+  it('dry run: a 0072 that silences a narrowed account is STOPPED, in numbers', async () => {
+    const code = await runMigrationDryRunCli(['--db', path], io, {
       now: () => new Date(NOW),
       migrations: silencingNarrowed(),
     });

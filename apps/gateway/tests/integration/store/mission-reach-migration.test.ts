@@ -199,8 +199,8 @@ describe('migration 0071: mission reach and named tokens', () => {
     db.close();
   });
 
-  it('dry run: one key of a mission nobody reaches revoked, every other kept, may go on', () => {
-    const code = runMigrationDryRunCli(['--db', path], io, {
+  it('dry run: one key of a mission nobody reaches revoked, every other kept, may go on', async () => {
+    const code = await runMigrationDryRunCli(['--db', path], io, {
       now: () => new Date(NOW),
       migrations: UP_TO_0071(),
     });
@@ -224,8 +224,8 @@ describe('migration 0071: mission reach and named tokens', () => {
     }
   });
 
-  it('dry run: a 0071 that revokes the keys of a reached mission is STOPPED, in numbers', () => {
-    const code = runMigrationDryRunCli(['--db', path], io, {
+  it('dry run: a 0071 that revokes the keys of a reached mission is STOPPED, in numbers', async () => {
+    const code = await runMigrationDryRunCli(['--db', path], io, {
       now: () => new Date(NOW),
       migrations: revokingTheReached(),
     });

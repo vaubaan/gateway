@@ -10,15 +10,12 @@
  * earlier start, whose folder is then rewritten with the same plugin and an empty display
  * name (the manifest rewritten with it), which this gateway's registry refuses.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
-import { build } from 'esbuild';
 import { STARTUP_ACTOR_ID, type CallRequest, type MissionContext } from '@vaubaan/gateway-core';
-import { SDK_VERSION } from '@vaubaan/plugin-sdk';
-import { ARCHIVE_MANIFEST_FILE, manifestOfFiles, packArchive } from '@vaubaan/plugin-sdk/archive';
+import { packArchive } from '@vaubaan/plugin-sdk/archive';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { buildRoot, type GatewayRoot } from '../../../src/server/compose/root';
@@ -26,66 +23,19 @@ import { loadInstanceConfig } from '../../../src/server/config';
 import { nowDepsOf, readNow } from '../../../src/server/now';
 import type { KnownCatalogVersion } from '../../../src/server/plugins/catalog';
 import { validEnv } from '../../support/config/testing';
+import {
+  acmeBuild as acmeBuildAt,
+  acmeFiles as acmeFilesAt,
+  REFUSED_COMPLAINT as COMPLAINT,
+} from '../../support/plugins/acme-build';
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
-const ACME = join(REPO, 'packages/plugin-sdk/tests/fixtures/acme');
 const ADMIN = { userId: 'user-ops' };
 const ACME_IN_CATALOG: ReadonlyMap<string, KnownCatalogVersion> = new Map([
   ['acme', { name: 'Acme', version: '1.0.0', sha256: '0'.repeat(64) }],
 ]);
-const COMPLAINT = "plugin 'acme': displayName: expected a non-empty string";
-
-/** acme 1.0.0 through its own `definePlugin`; `refused`: then exported with an empty display name. */
-async function acmeBuild(refused: boolean): Promise<string> {
-  const result = await build({
-    stdin: {
-      contents: [
-        `import { acmePlugin } from ${JSON.stringify(join(ACME, 'acme-plugin.ts'))};`,
-        `import { definePlugin } from '@vaubaan/plugin-sdk';`,
-        `const plugin = definePlugin({ ...acmePlugin, version: '1.0.0' });`,
-        refused ? `export default { ...plugin, displayName: '' };` : `export default plugin;`,
-      ].join('\n'),
-      resolveDir: REPO,
-      loader: 'ts',
-      sourcefile: 'refused-entry.ts',
-    },
-    bundle: true,
-    platform: 'node',
-    format: 'esm',
-    target: 'node22',
-    write: false,
-    logLevel: 'silent',
-  });
-  const [out] = result.outputFiles;
-  if (!out) throw new Error('esbuild wrote nothing');
-  return out.text;
-}
-
-const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
-
-/** The files of acme 1.0.0 with `code` as its entry, and their manifest. */
-function acmeFiles(code: string): Map<string, Uint8Array> {
-  const files = new Map<string, Uint8Array>([
-    ['index.js', encode(code)],
-    [
-      'package.json',
-      encode(
-        JSON.stringify({
-          name: '@vaubaan/plugin-acme',
-          version: '1.0.0',
-          type: 'module',
-          exports: { '.': './index.js' },
-          peerDependencies: { '@vaubaan/plugin-sdk': `^${SDK_VERSION}` },
-          license: 'UNLICENSED',
-        }),
-      ),
-    ],
-    ['risk-catalog.yaml', readFileSync(join(ACME, 'risk-catalog.yaml'))],
-  ]);
-  files.set(ARCHIVE_MANIFEST_FILE, encode(JSON.stringify(manifestOfFiles(files, 'acme', '1.0.0'))));
-  return files;
-}
+const acmeBuild = (refused: boolean) => acmeBuildAt('1.0.0', refused);
+const acmeFiles = (code: string) => acmeFilesAt('1.0.0', code);
 
 describe('a plugin version this gateway refuses', () => {
   let dir: string;
