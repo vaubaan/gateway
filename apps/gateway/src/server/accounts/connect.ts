@@ -34,6 +34,7 @@ import { toIso } from '../store/clock';
 import type { AccountRecord } from '../store/types';
 import { auditAccountAct } from './account-audit';
 import { unsortedLevelsOf } from './label-placement';
+import { labelPathsOf } from './level-scope';
 import type {
   AccountServiceDeps,
   Actor,
@@ -622,7 +623,7 @@ export class AccountConnect {
       // Its Unsorted label of each type the plugin grants (risk model §4.7).
       this.deps.store.accountSorting.ensureUnsortedLabels(
         created.id,
-        unsortedLevelsOf(plugin.paths),
+        unsortedLevelsOf(labelPathsOf(plugin)),
       );
       await auditAccountAct(
         this.deps,

@@ -34,7 +34,7 @@ import { gitRemoteBase } from '../git/paths';
 import { catalogOfAccount } from '../../lib/authority/catalog-authority';
 import { enumerateCatalog } from '../../lib/missions/catalog-view';
 import { catalogOfPlugin, levelScopeOfActions } from '../accounts/actions-catalog';
-import { levelOfLabel, levelScopeOf, rootWordOf } from '../accounts/level-scope';
+import { labelPathsOf, levelOfLabel, levelScopeOf, rootWordOf } from '../accounts/level-scope';
 import { actionLinesOf, type ActionRight } from '../../lib/labels/rights';
 import { macroActionsOf } from '../../lib/missions/macro-actions';
 import { resourceNounOf } from '../../lib/services/resource-noun';
@@ -201,12 +201,12 @@ export class MissionLookups {
       const level = label.builtin === 'root' ? ROOT_LEVEL : label.level;
       return new Set(level === null ? [] : (scope[level] ?? []));
     }
-    const level = levelOfLabel(plugin.paths, label);
+    const level = levelOfLabel(labelPathsOf(plugin), label);
     const scope = levelScopeOf(plugin, this.risksOf(account.service, account.id));
     const ids =
       level !== null
         ? (scope[level] ?? [])
-        : plugin.paths.grant.flatMap((grantLevel) => scope[grantLevel] ?? []);
+        : labelPathsOf(plugin).grant.flatMap((grantLevel) => scope[grantLevel] ?? []);
     return new Set(ids);
   }
 
@@ -218,8 +218,10 @@ export class MissionLookups {
   private accountCatalog(service: string, accountId: string | undefined): RiskCatalog | null {
     const registered = this.deps.registry.get(service);
     if (!registered || accountId === undefined) return null;
-    if (!hasQualifiedEntries(registered.plugin.catalog)) return null;
-    return catalogOfAccount(registered.plugin.catalog, this.deps.store.labels.labelsOf(accountId));
+    // An SDK 6 plugin's catalog is its actions: no id qualified by a label.
+    const catalog = catalogOfPlugin(registered.plugin);
+    if (!hasQualifiedEntries(catalog)) return null;
+    return catalogOfAccount(catalog, this.deps.store.labels.labelsOf(accountId));
   }
 
   /** The macro-actions of a service; with an account, per label of a level that qualifies risks. */

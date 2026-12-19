@@ -24,6 +24,7 @@ import type { Store } from '../store';
 import type { AccountSorting, SortingLabelRecord } from '../store/repositories/account-sorting';
 import type { AccountRecord } from '../store/types';
 import { levelOfResource, resourcesByLabel } from './label-placement';
+import { labelPathsOf } from './level-scope';
 import { labelNames, namedRights, sortingCatalogOf } from './sorting-drafts';
 import type {
   AccountSortingService,
@@ -161,7 +162,8 @@ export class SortingRequests {
     const found = await this.resourceOf(accountId, resourceId);
     if (!found) return null;
     const { account, resource, sorting, discovered } = found;
-    const paths = this.deps.registry.get(account.service)?.plugin.paths ?? null;
+    const registered = this.deps.registry.get(account.service)?.plugin;
+    const paths = registered ? labelPathsOf(registered) : null;
     const type = levelOfResource(paths, resource.level);
     const typed = (paths?.grant.length ?? 0) > 1;
     const placed = resourcesByLabel(paths, sorting, discovered, (r) =>

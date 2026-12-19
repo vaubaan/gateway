@@ -78,7 +78,7 @@ import type {
 } from '../store/repositories/account-sorting';
 import type { AccountRecord } from '../store/types';
 import type { AuditWriter } from '@vaubaan/gateway-core';
-import { levelOfLabel, rootWordOf } from './level-scope';
+import { labelPathsOf, levelOfLabel, rootWordOf } from './level-scope';
 import { toIso, type Clock } from '../store/clock';
 import { fieldsOfResource, rulesOf, singleResourceOf } from './label-placement';
 
@@ -621,7 +621,8 @@ export class AccountSortingService {
   }
 
   private pathsOf(account: AccountRecord): PathsDeclaration | null {
-    return this.deps.registry.get(account.service)?.plugin.paths ?? null;
+    const plugin = this.deps.registry.get(account.service)?.plugin;
+    return plugin ? labelPathsOf(plugin) : null;
   }
 
   private allowedFields(account: AccountRecord): ReadonlySet<string> {
