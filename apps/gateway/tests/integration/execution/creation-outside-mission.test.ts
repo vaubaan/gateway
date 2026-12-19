@@ -34,8 +34,22 @@ describe('a creating call whose name lands outside the mission', () => {
    * and `dev` (feat/*), the rest Unsorted; a mission picking `dev` and root, root creating
    * branches with `create`.
    */
-  async function mission(create: RightSpec | null = 'auto', protection = false) {
+  async function mission(
+    create: RightSpec | null = 'auto',
+    protection = false,
+    /** What GitHub lists to the discovery after a call; none: it answers nothing usable. */
+    listed: readonly string[] = [],
+  ) {
     const upstream: MockFetch = mockFetch([
+      ...(listed.length === 0
+        ? []
+        : [
+            {
+              method: 'GET',
+              url: /\/repos\/acme\/app\/branches/,
+              body: listed.map((name) => ({ name, protected: false })),
+            },
+          ]),
       { method: 'GET', url: /\/repos\/acme\/app$/, body: { default_branch: 'main' } },
       { method: 'GET', url: /\/git\/ref\/heads(\/|%2F)/, body: { object: { sha: 'abc123' } } },
       // GitHub answers the ref it made, never its protection.
@@ -72,9 +86,24 @@ describe('a creating call whose name lands outside the mission', () => {
     return {
       upstream,
       issued,
+      accountId: github.id,
       key: { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix },
     };
   }
+
+  const WRITE = 'github__create_or_update_file';
+  const writeOn = (branch: string) => ({
+    ...REPO,
+    branch,
+    path: 'notes.md',
+    content: 'x',
+    message: 'm',
+  });
+  /** Until the discovery the creation scheduled has run. */
+  const discovered = async (accountId: string, ref: string) => {
+    await rig!.root.accounts.discoveryAfterCall.idle();
+    expect(rig!.root.accounts.discoveryAfterCall.awaits(accountId, ref)).toBe(false);
+  };
 
   const created = (upstream: MockFetch) =>
     upstream.calls.filter((c) => c.method === 'POST' && /\/git\/refs$/.test(c.url));
@@ -84,6 +113,23 @@ describe('a creating call whose name lands outside the mission', () => {
     const body = await rig!.call(key, CREATE, { ...REPO, branch: 'feat/new' });
     expect(body.error).toBeUndefined();
     expect(created(upstream)).toHaveLength(1);
+    // Reached at once with dev's rights: no discovery needed first.
+    expect((await rig!.call(key, WRITE, writeOn('feat/new'))).error).toBeUndefined();
+  });
+
+  it('a name created into Unsorted is written at once; its next call, once discovered, asks to sort it', async () => {
+    const { issued, key, accountId } = await mission('auto', false, ['main', 'feat/x', 'foo']);
+    await rig!.call(key, CREATE, { ...REPO, branch: 'foo' });
+    expect((await rig!.call(key, CREATE, { ...REPO, branch: 'foo', ...CONFIRM })).error).toBe(
+      undefined,
+    );
+    const rows = await rig!.root.store.accounts.listResources(accountId);
+    expect(rows.map((r) => r.ref)).toContain('acme/app:foo');
+    await discovered(accountId, 'acme/app:foo');
+    const body = await rig!.call(key, WRITE, writeOn('foo'));
+    expect(body.error?.data?.code).toBe('resource-unsorted');
+    const requests = await rig!.root.store.requests.listForMission(issued.mission.id);
+    expect(requests.map((r) => r.sort)).toEqual(['sort-resource']);
   });
 
   it('warns on a name that lands in Unsorted: nothing sent, nothing counted, no request', async () => {

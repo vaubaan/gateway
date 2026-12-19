@@ -72,15 +72,16 @@ acceptance:
 
 ## Create a resource where the rules place it
 
-status: proposed
+status: implemented
 requires: rule, resource, label, request
+anchors: packages/gateway-core/src/parts-gateway.ts, packages/gateway-core/src/call-arguments.ts, apps/gateway/src/server/execution/label-holdings.ts, apps/gateway/src/server/execution/label-ask.ts, apps/gateway/src/server/accounts/discovery-after-call.ts, apps/gateway/src/server/execution/created-resources.ts, plugins/github/src/created.ts, apps/gateway/tests/integration/execution/creation-outside-mission.test.ts, apps/gateway/tests/integration/execution/unlisted-unknown-field.test.ts
 relieves: an-agent-that-keeps-hitting-walls
 acceptance:
 
 - Before a creating call, an action on the parent's resource type, the gateway runs the requested name through the rules of the new resource's type; `api-staging`, caught by `*-staging` → staging, a label the mission holds, is created and reached at once with staging's rights.
 - A name that lands in a label the mission does not hold, or in Unsorted (`foo`), first gets a warning that the mission will lose reach of it once created; nobody is asked, and resending the same call with the explicit confirmation flag creates it.
 - The warning is answered `creation-outside-mission`, which names the new resource and the label that will hold it, or Unsorted; it counts nothing and raises no request. The confirmation flag is the reserved argument `vaubaan_confirm_create: true`, offered only on creating tools and taken out of the arguments before the plugin, like `vaubaan_account`; it grants nothing, the parent's right, limit and approval being judged and counted as without it.
-- The next call on `foo` is refused and raises one request: add this label, or sort this resource when it is in Unsorted.
+- The next call on `foo` is refused and raises one request: add this label, or sort this resource when it is in Unsorted. Until the discovery that follows the creation has read the new resource's facts, the refusal says it was just created and to retry in a few seconds, and raises none (risk model §6).
 - A resource the gateway first meets in a call, created or not, is written to the account's resources at that call, placed by the rules on the fields the call gives, so its sort-this-resource request has a resource to name; the request then closes like any other, moot once a label edit sorts the resource, and an add-label moot once a mission edit or a restore puts the label in the mission, a yes on a label already there writing nothing.
 - The creating action stays subject to the right and limit of its parent's label: a creation that label does not allow or whose limit is spent is refused, confirmed or not.
 - No sandbox or welcome label exists; a resource whose name the service picks is placed by the rules once created.
