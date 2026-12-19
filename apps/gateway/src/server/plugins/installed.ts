@@ -285,8 +285,10 @@ export interface OutgrownVersion {
   readonly sdkRange: string;
   /** The loader's refusal, as the store recorded it. */
   readonly failure: string;
-  /** Its SDK range, or built before labels. */
+  /** Its SDK range, built before labels, or refused by this gateway's SDK. */
   readonly outgrown: OutgrownCause;
+  /** `refused`: the SDK's first complaint about the definition. */
+  readonly complaint?: string;
 }
 
 export interface InstalledLoad {
@@ -322,7 +324,11 @@ async function tryLoad(
   options: PinReadOptions & { readonly admit?: InstalledAdmission },
 ): Promise<
   | { ok: true; pin: PinnedPlugin }
-  | { ok: false; failure: string; outgrown?: Pick<OutgrownVersion, 'sdkRange' | 'outgrown'> }
+  | {
+      ok: false;
+      failure: string;
+      outgrown?: Pick<OutgrownVersion, 'sdkRange' | 'outgrown' | 'complaint'>;
+    }
 > {
   const path = join(/* turbopackIgnore: true */ dir, row.digest);
   const problem = await installedFolderProblem(path);
@@ -345,7 +351,11 @@ async function tryLoad(
       ? {
           ok: false,
           failure: message,
-          outgrown: { sdkRange: err.sdkRange, outgrown: err.outgrown },
+          outgrown: {
+            sdkRange: err.sdkRange,
+            outgrown: err.outgrown,
+            ...(err.complaint !== undefined ? { complaint: err.complaint } : {}),
+          },
         }
       : { ok: false, failure: message };
   }

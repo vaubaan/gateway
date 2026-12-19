@@ -228,13 +228,15 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
       nameOf: (id) => knownCatalogVersions.get(id)?.name ?? id,
       logger,
     });
+    // Outgrown, then refused at the restore below: the services set aside, never a stopped start.
+    const notServed = new Map(outgrown.notServed);
     const served = (services: ReturnType<typeof unservedServices>) =>
-      services.filter(({ service }) => !outgrown.notServed.has(service));
+      services.filter(({ service }) => !notServed.has(service));
     // A plugin the accounts need and no image carries (ADR plugins-installed-when-first-needed):
     // installed from the catalog before anything reads the accounts — an upgrade from an
     // image that compiled it, or a store restored elsewhere. What cannot be installed stops
-    // the boot below, naming it.
-    await restoreNeededPlugins(
+    // the boot below, naming it; what is installed but refused is set aside.
+    const restoredRefused = await restoreNeededPlugins(
       pluginInstall,
       served(
         unservedServices(
@@ -244,7 +246,9 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
         ),
       ),
       logger,
+      (id) => knownCatalogVersions.get(id)?.name ?? id,
     );
+    for (const [service, why] of restoredRefused) notServed.set(service, why);
     // What no one can act on leaves (intent "Keep no replaced plugin version"): failed
     // versions a running one supersedes, and previous versions beyond the two kept.
     await pluginInstall.tidy({ userId: STARTUP_ACTOR_ID });
@@ -285,7 +289,7 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
         pluginEntries: inventory.entries,
         pluginInstall,
         callGate,
-        notServed: outgrown.notServed,
+        notServed,
       },
       deps,
       opened,
@@ -333,7 +337,7 @@ export async function buildRoot(deps: RootDeps = {}): Promise<GatewayRoot> {
         service: pluginInstall,
         dir: installedDir,
         calls: callGate,
-        outgrown,
+        outgrown: { replaced: outgrown.replaced, notServed },
         handlers: createPluginHandlers({
           publicUrl: config.publicUrl,
           authenticator: modules.auth.authenticator,
