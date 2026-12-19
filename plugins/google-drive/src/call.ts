@@ -11,7 +11,7 @@ import type { Resource } from '@vaubaan/plugin-sdk';
 
 import { splitRef } from './folders.ts';
 import { driveRefFromArgument, fileId, itemName, searchText, textMimeType } from './identifiers.ts';
-import { DRIVE_ARGUMENT, ROOT_FOLDER, SERVICE_ID, TOOL } from './identity.ts';
+import { ACCOUNT_TYPE, DRIVE_ARGUMENT, ROOT_FOLDER, SERVICE_ID, TOOL } from './identity.ts';
 import { MAX_PAGE_SIZE, MAX_UPLOAD_BYTES, googleDriveTools } from './tools.ts';
 
 /** What a call asks, read once. */
@@ -35,36 +35,42 @@ export interface DriveCall {
   readonly pageToken: string | null;
 }
 
-export const NO_DRIVE = 'The mission holds no Google Drive.';
-
 const DEFAULT_MIME_TYPE = 'text/plain';
 // eslint-disable-next-line no-control-regex -- control characters are what this refuses
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
-/** The resource a call targets, a whole drive or a folder: the one named, or the mission's only one. */
+/** Where the agent finds the drives and folders it may name: its mission, never this plugin. */
+const LIST_HINT = "The mission's catalog (/mcp/catalog) lists the drives and folders you can name.";
+
+/** The refusal of a call that names no drive or folder. */
+export const DRIVE_MISSING = `${DRIVE_ARGUMENT}: argument missing; name one with ${DRIVE_ARGUMENT}. ${LIST_HINT}`;
+
+/**
+ * The resource a call targets, a whole drive or a folder: the one named, among the resources
+ * given. A missing one is never deduced, not even the only one, and a refusal names none and
+ * counts none: `parts` receives every drive of the account, the mission's and the others
+ * (handbook plugin-sdk-6-porting, "What a refusal of parts() says"). The root, the Google account
+ * (SDK 6), is no place a call acts in.
+ */
 export function resolveDrive(
   value: unknown,
   resources: readonly Resource[],
 ): { readonly drive: Resource } | { readonly denied: string } {
-  const drives = resources.filter((r) => r.service === SERVICE_ID);
-  if (drives.length === 0) return { denied: NO_DRIVE };
-  if (value === undefined) {
-    return drives.length === 1
-      ? { drive: drives[0]! }
-      : {
-          denied: `${DRIVE_ARGUMENT}: the mission holds ${drives.length} drives or folders; name one (${drives.map((d) => d.ref).join(', ')}).`,
-        };
-  }
+  if (value === undefined) return { denied: DRIVE_MISSING };
   const ref = driveRefFromArgument(value);
   if (ref === null) {
     return {
-      denied: `${DRIVE_ARGUMENT}: expected a ref of the mission (alice~acme.com, or alice~acme.com/<folder id>).`,
+      denied: `${DRIVE_ARGUMENT}: expected a drive or folder ref (alice~acme.com, or alice~acme.com/<folder id>). ${LIST_HINT}`,
     };
   }
-  const drive = drives.find((d) => d.ref === ref);
+  const drive = resources.find(
+    (r) => r.service === SERVICE_ID && r.type !== ACCOUNT_TYPE && r.ref === ref,
+  );
   return drive
     ? { drive }
-    : { denied: `${DRIVE_ARGUMENT}: '${ref}' is not a drive or folder of this mission.` };
+    : {
+        denied: `${DRIVE_ARGUMENT}: '${ref}' is not a known drive or folder; name one with ${DRIVE_ARGUMENT}. ${LIST_HINT}`,
+      };
 }
 
 export function readDriveCall(
@@ -79,6 +85,8 @@ export function readDriveCall(
     if (!(name in properties)) return { denied: `${name}: not an argument of '${tool}'.` };
   }
   for (const name of declaration.inputSchema.required ?? []) {
+    // The drive's own refusal says where to find one (`resolveDrive`).
+    if (name === DRIVE_ARGUMENT) continue;
     if (args[name] === undefined) return { denied: `${name}: required by '${tool}'.` };
   }
   const resolved = resolveDrive(args[DRIVE_ARGUMENT], resources);

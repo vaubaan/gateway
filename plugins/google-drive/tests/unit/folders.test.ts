@@ -137,7 +137,7 @@ describe('discovery with folders', () => {
     body: { user: { displayName: 'Alice', emailAddress: 'alice@acme.example' } },
   };
 
-  test('each folder is a resource named by its path, and the whole drive is none', async () => {
+  test('each folder is a resource named by its path, and the whole drive is none, under the root', async () => {
     const fetch = mockFetch([
       about,
       {
@@ -154,11 +154,21 @@ describe('discovery with folders', () => {
       },
     ]);
     expect(await discoverGoogleDriveResources(on(fetch, [alice]))).toEqual([
+      // SDK 6: the root, the Google account, comes first.
+      {
+        service: SERVICE_ID,
+        ref: 'alice@acme.example',
+        displayName: 'Alice <alice@acme.example>',
+        type: 'account',
+      },
       {
         service: SERVICE_ID,
         ref: `alice~acme.example/${FOLDER}`,
         displayName: 'My Drive / Clients / Acme (alice@acme.example)',
         metadata: { account_email: 'alice@acme.example', folder_id: FOLDER },
+        // SDK 6: a drive or folder under the Google account, named by its address.
+        type: 'drive',
+        parent: 'alice@acme.example',
       },
     ]);
   });
@@ -176,7 +186,7 @@ describe('discovery with folders', () => {
       },
       { url: `${DRIVE_API_BASE}/drives/0ASD?fields=name`, body: { name: 'Sales' } },
     ]);
-    const [resource] = await discoverGoogleDriveResources(on(fetch, [alice]));
+    const [, resource] = await discoverGoogleDriveResources(on(fetch, [alice]));
     expect(resource?.displayName).toBe('Sales / Acme (alice@acme.example)');
   });
 
@@ -203,7 +213,9 @@ describe('discovery with folders', () => {
 describe('a call on a folder resource', () => {
   test('the whole drive is refused while the setting names folders, before any request', async () => {
     const fetch = mockFetch([]);
-    const result = await executeGoogleDrive(on(fetch, [alice]), TOOL.listFolder, {});
+    const result = await executeGoogleDrive(on(fetch, [alice]), TOOL.listFolder, {
+      drive: alice.ref,
+    });
     expect(result.isError).toBe(true);
     expect(text(result)).toContain(`alice~acme.example/${FOLDER}`);
     expect(fetch.calls).toHaveLength(0);
@@ -211,14 +223,16 @@ describe('a call on a folder resource', () => {
 
   test('a folder removed from the setting is refused from the next call, before any request', async () => {
     const fetch = mockFetch([]);
-    const result = await executeGoogleDrive(on(fetch, [folder], 'OTHER_1'), TOOL.listFolder, {});
+    const result = await executeGoogleDrive(on(fetch, [folder], 'OTHER_1'), TOOL.listFolder, {
+      drive: folder.ref,
+    });
     expect(result.isError).toBe(true);
     expect(fetch.calls).toHaveLength(0);
   });
 
   test('listing without folderId lists the folder itself, with no proof request', async () => {
     const fetch = mockFetch([{ method: 'GET', url: /\/files\?/, body: { files: [] } }]);
-    await executeGoogleDrive(on(fetch, [folder]), TOOL.listFolder, {});
+    await executeGoogleDrive(on(fetch, [folder]), TOOL.listFolder, { drive: folder.ref });
     expect(fetch.calls).toHaveLength(1);
     expect(requestOf(fetch.calls[0]!).query.q).toBe(`'${FOLDER}' in parents and trashed = false`);
   });
@@ -228,7 +242,10 @@ describe('a call on a folder resource', () => {
       { method: 'GET', url: /alt=media/, body: 'hi' },
       ...tree({ DOC: ['SUB'], SUB: [FOLDER] }),
     ]);
-    const result = await executeGoogleDrive(on(fetch, [folder]), TOOL.readFile, { fileId: 'DOC' });
+    const result = await executeGoogleDrive(on(fetch, [folder]), TOOL.readFile, {
+      drive: folder.ref,
+      fileId: 'DOC',
+    });
     expect(JSON.parse(text(result))).toMatchObject({ id: 'DOC', content: 'hi' });
     expect(JSON.parse(text(result))).not.toHaveProperty('parents');
   });
@@ -239,7 +256,10 @@ describe('a call on a folder resource', () => {
       { method: 'GET', url: /alt=media/, body: 'secret' },
       ...tree({ DOC: ['OTHER'], OTHER: ['ROOT_ID'], ROOT_ID: undefined }),
     ]);
-    const result = await executeGoogleDrive(on(fetch, [folder]), TOOL.readFile, { fileId: 'DOC' });
+    const result = await executeGoogleDrive(on(fetch, [folder]), TOOL.readFile, {
+      drive: folder.ref,
+      fileId: 'DOC',
+    });
     expect(result.isError).toBe(true);
     expect(text(result)).not.toContain('secret');
     expect(actedOn(fetch)).toBe(false);
@@ -248,7 +268,10 @@ describe('a call on a folder resource', () => {
   test("a shortcut's target outside the folder is refused like any id: shortcuts are never followed", async () => {
     // The shortcut SC lies in the folder; its target T lives elsewhere.
     const fetch = mockFetch(tree({ SC: [FOLDER], T: ['ELSEWHERE'], ELSEWHERE: undefined }));
-    const result = await executeGoogleDrive(on(fetch, [folder]), TOOL.readFile, { fileId: 'T' });
+    const result = await executeGoogleDrive(on(fetch, [folder]), TOOL.readFile, {
+      drive: folder.ref,
+      fileId: 'T',
+    });
     expect(result.isError).toBe(true);
     expect(actedOn(fetch)).toBe(false);
   });
@@ -264,6 +287,7 @@ describe('a call on a folder resource', () => {
     for (const [id, items] of cases) {
       const fetch = mockFetch(tree(items));
       const result = await executeGoogleDrive(on(fetch, [folder]), TOOL.listFolder, {
+        drive: folder.ref,
         folderId: id,
       });
       expect(result.isError, id).toBe(true);
@@ -277,7 +301,10 @@ describe('a call on a folder resource', () => {
       [TOOL.createFolder, { name: 'A', parentId: 'OUT' }],
     ] as const) {
       const fetch = mockFetch(tree({ OUT: ['ROOT_ID'], ROOT_ID: undefined }));
-      const result = await executeGoogleDrive(on(fetch, [folder]), tool, args);
+      const result = await executeGoogleDrive(on(fetch, [folder]), tool, {
+        drive: folder.ref,
+        ...args,
+      });
       expect(result.isError, tool).toBe(true);
       expect(actedOn(fetch), tool).toBe(false);
     }
@@ -289,6 +316,7 @@ describe('a call on a folder resource', () => {
       { method: 'POST', url: /\/upload\/drive\/v3\/files\?/, body: { id: 'new' } },
     ]);
     const result = await executeGoogleDrive(on(fetch, [folder]), TOOL.uploadFile, {
+      drive: folder.ref,
       name: 'a.txt',
       content: 'x',
       folderId: 'SUB',
@@ -314,6 +342,7 @@ describe('a call on a folder resource', () => {
       ...tree({ ELSEWHERE: undefined, SUB: [FOLDER] }),
     ]);
     const result = await executeGoogleDrive(on(fetch, [folder]), TOOL.searchFiles, {
+      drive: folder.ref,
       query: 'report',
     });
     const answer = JSON.parse(text(result)) as { files: { id: string }[]; nextPageToken: string };

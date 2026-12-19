@@ -16,7 +16,7 @@ const text = (result: { content: readonly unknown[] }): string =>
 describe('list and search', () => {
   test('a folder lists its children not in the trash, folders first, with the bearer', async () => {
     const fetch = mockFetch([{ method: 'GET', url: /\/files\?/, body: { files: [{ id: 'a' }] } }]);
-    const result = await executeGoogleDrive(context(fetch), TOOL.listFolder, {});
+    const result = await executeGoogleDrive(context(fetch), TOOL.listFolder, { drive: alice.ref });
     expect(result.isError).toBeUndefined();
     expect(JSON.parse(text(result))).toEqual({ files: [{ id: 'a' }] });
     const { path, query } = requestOf(fetch.calls[0]!);
@@ -30,6 +30,7 @@ describe('list and search', () => {
   test('a search looks in names and contents; quotes and backslashes are escaped', async () => {
     const fetch = mockFetch([{ method: 'GET', url: /\/files\?/, body: { files: [] } }]);
     await executeGoogleDrive(context(fetch), TOOL.searchFiles, {
+      drive: alice.ref,
       query: "l'été \\ x",
       pageSize: 10,
       pageToken: 'tok',
@@ -55,7 +56,10 @@ describe('read a file', () => {
       },
       { method: 'GET', url: /\/export\?mimeType=text%2Fmarkdown$/, body: '# Plan\n' },
     ]);
-    const result = await executeGoogleDrive(context(fetch), TOOL.readFile, { fileId: DOC_ID });
+    const result = await executeGoogleDrive(context(fetch), TOOL.readFile, {
+      drive: alice.ref,
+      fileId: DOC_ID,
+    });
     expect(JSON.parse(text(result))).toMatchObject({
       name: 'Plan',
       exportedAs: 'text/markdown',
@@ -72,7 +76,10 @@ describe('read a file', () => {
       },
       { method: 'GET', url: /alt=media/, body: 'a,b\n' },
     ]);
-    const result = await executeGoogleDrive(context(fetch), TOOL.readFile, { fileId: DOC_ID });
+    const result = await executeGoogleDrive(context(fetch), TOOL.readFile, {
+      drive: alice.ref,
+      fileId: DOC_ID,
+    });
     expect(JSON.parse(text(result))).toMatchObject({ content: 'a,b\n' });
   });
 
@@ -85,7 +92,10 @@ describe('read a file', () => {
       const fetch = mockFetch([
         { method: 'GET', url: /fields=/, body: { id: DOC_ID, name: 'x', ...meta } },
       ]);
-      const result = await executeGoogleDrive(context(fetch), TOOL.readFile, { fileId: DOC_ID });
+      const result = await executeGoogleDrive(context(fetch), TOOL.readFile, {
+        drive: alice.ref,
+        fileId: DOC_ID,
+      });
       expect(result.isError, meta.mimeType).toBe(true);
       expect(fetch.calls).toHaveLength(1);
     }
@@ -98,6 +108,7 @@ describe('write', () => {
       { method: 'POST', url: /\/upload\/drive\/v3\/files\?/, body: { id: 'new' } },
     ]);
     const result = await executeGoogleDrive(context(fetch), TOOL.uploadFile, {
+      drive: alice.ref,
       name: 'notes.md',
       content: '# Notes\n',
       mimeType: 'text/markdown',
@@ -117,7 +128,10 @@ describe('write', () => {
 
   test('a folder is created in its parent', async () => {
     const fetch = mockFetch([{ method: 'POST', url: /\/drive\/v3\/files\?/, body: { id: 'f' } }]);
-    await executeGoogleDrive(context(fetch), TOOL.createFolder, { name: 'Reports' });
+    await executeGoogleDrive(context(fetch), TOOL.createFolder, {
+      drive: alice.ref,
+      name: 'Reports',
+    });
     expect(fetch.calls[0]!.json).toEqual({
       name: 'Reports',
       mimeType: 'application/vnd.google-apps.folder',
@@ -141,18 +155,24 @@ describe('credential and failures', () => {
   test('a token without the drive scope is refused before any request', async () => {
     const fetch = mockFetch([]);
     await expect(
-      executeGoogleDrive(context(fetch, [alice], ['openid', 'email']), TOOL.listFolder, {}),
+      executeGoogleDrive(context(fetch, [alice], ['openid', 'email']), TOOL.listFolder, {
+        drive: alice.ref,
+      }),
     ).rejects.toMatchObject({ name: 'CredentialRefusal' });
     expect(fetch.calls).toHaveLength(0);
   });
 
   test('a rejected token is an UpstreamAuthError; another failure an UpstreamHttpError', async () => {
     const fetch = mockFetch([{ url: /\/files\?/, status: 401 }]);
-    await expect(executeGoogleDrive(context(fetch), TOOL.listFolder, {})).rejects.toMatchObject({
+    await expect(
+      executeGoogleDrive(context(fetch), TOOL.listFolder, { drive: alice.ref }),
+    ).rejects.toMatchObject({
       name: 'UpstreamAuthError',
     });
     const down = mockFetch([{ url: /\/files\?/, status: 503 }]);
-    await expect(executeGoogleDrive(context(down), TOOL.listFolder, {})).rejects.toMatchObject({
+    await expect(
+      executeGoogleDrive(context(down), TOOL.listFolder, { drive: alice.ref }),
+    ).rejects.toMatchObject({
       name: 'UpstreamHttpError',
       status: 503,
     });
@@ -169,9 +189,17 @@ describe('credential and failures', () => {
     expect(await discoverGoogleDriveResources(context(fetch))).toEqual([
       {
         service: SERVICE_ID,
+        ref: 'alice@acme.example',
+        displayName: 'Alice <alice@acme.example>',
+        type: 'account',
+      },
+      {
+        service: SERVICE_ID,
         ref: 'alice~acme.example',
         displayName: 'Alice <alice@acme.example>',
         metadata: { account_email: 'alice@acme.example' },
+        type: 'drive',
+        parent: 'alice@acme.example',
       },
     ]);
   });

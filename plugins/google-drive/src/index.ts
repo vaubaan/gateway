@@ -13,12 +13,19 @@
  * catalog is loaded here, once, at import.
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyGoogleDrive } from './classify.ts';
 import { googleDriveCredential } from './credential.ts';
 import { googleDriveDataModel } from './data-model.ts';
+import { googleDriveToolActions, partsOfGoogleDrive } from './parts.ts';
 import { googleDrivePaths } from './paths.ts';
+import { googleDriveResourceTypes } from './resource-types.ts';
 import { googleDriveExamples } from './examples.ts';
 import { discoverGoogleDriveResources, executeGoogleDrive } from './execute.ts';
 import { googleDriveAccountSettings } from './folders.ts';
@@ -30,13 +37,19 @@ import { googleDriveToolTitles, googleDriveTools } from './tools.ts';
 // (docs/handbook/plugin-sdk.md).
 export const googleDriveCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const googleDriveActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  googleDriveResourceTypes,
+);
+
 export const googleDrivePlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'Google Drive',
   icon: GOOGLE_DRIVE_ICON,
   iconColor: GOOGLE_DRIVE_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '1.0.0',
+  version: '2.0.0',
   description:
     "Google Drive through Google's Drive API: list folders, search and read files (Docs, Sheets and Slides as text), upload new files and create folders. No sharing, no deletion.",
   summary:
@@ -54,6 +67,10 @@ export const googleDrivePlugin = definePlugin({
   credential: googleDriveCredential,
   accountSettings: googleDriveAccountSettings,
   classify: classifyGoogleDrive,
+  resourceTypes: googleDriveResourceTypes,
+  actions: googleDriveActions,
+  toolActions: googleDriveToolActions,
+  parts: partsOfGoogleDrive,
   execute: executeGoogleDrive,
   discoverResources: discoverGoogleDriveResources,
 });
@@ -68,7 +85,7 @@ export {
   googleDriveTools,
   googleDriveToolTitles,
 };
-export { NO_DRIVE, readDriveCall, resolveDrive, type DriveCall } from './call.ts';
+export { DRIVE_MISSING, readDriveCall, resolveDrive, type DriveCall } from './call.ts';
 export { REQUIRED_SCOPES, googleDriveCredential, missingScopes } from './credential.ts';
 export {
   FOLDERS_SETTING,
@@ -103,8 +120,12 @@ export {
   pathSegment,
   textMimeType,
 } from './identifiers.ts';
+export { ACTION, googleDriveToolActions, partsOfGoogleDrive } from './parts.ts';
+export { googleDriveResourceTypes } from './resource-types.ts';
 export {
+  ACCOUNT_TYPE,
   BROKER_PROVIDER,
+  DRIVE_TYPE,
   DRIVE_API_BASE,
   DRIVE_UPLOAD_BASE,
   SCOPES,

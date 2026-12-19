@@ -196,6 +196,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   no label. Demo data and ten use cases size the default limits (handbook brevo). A refusal of
   an unknown domain or list sends to `list_domains` or `list_lists`.
 
+- **Google Drive 2.0.0 declares SDK 6.** The Google account is the root and each drive or folder
+  a resource under it; the four actions keep their ids, the catch-all write falls. Its default
+  limits now come from its use cases replayed on its demo data, with the margin of each action's
+  row (handbook google-drive).
+
 ### Fixed
 
 - **Supabase 7.0.2: `apply_migration` no longer says a migration that writes rows is refused on

@@ -21,7 +21,7 @@ const driveArg = {
   [DRIVE_ARGUMENT]: {
     type: 'string',
     description:
-      'The drive or folder: a ref of the mission, a whole drive (alice~acme.com) or a folder (alice~acme.com/1A2b3C). Optional when the mission holds one.',
+      'The drive or folder: a ref of the mission, a whole drive (alice~acme.com) or a folder (alice~acme.com/1A2b3C).',
   },
 };
 const pageArgs = {
@@ -50,6 +50,7 @@ export const googleDriveTools: readonly McpToolDeclaration[] = [
         },
         ...pageArgs,
       },
+      required: [DRIVE_ARGUMENT],
     },
   },
   {
@@ -63,7 +64,7 @@ export const googleDriveTools: readonly McpToolDeclaration[] = [
         query: { type: 'string', description: 'Words to find, 1 to 200 characters.' },
         ...pageArgs,
       },
-      required: ['query'],
+      required: [DRIVE_ARGUMENT, 'query'],
     },
   },
   {
@@ -72,7 +73,7 @@ export const googleDriveTools: readonly McpToolDeclaration[] = [
     inputSchema: {
       type: 'object',
       properties: { ...driveArg, fileId: { type: 'string', description: 'The file id.' } },
-      required: ['fileId'],
+      required: [DRIVE_ARGUMENT, 'fileId'],
     },
   },
   {
@@ -95,7 +96,7 @@ export const googleDriveTools: readonly McpToolDeclaration[] = [
             "The folder id; by default the resource's folder, or 'root' for a whole drive.",
         },
       },
-      required: ['name', 'content'],
+      required: [DRIVE_ARGUMENT, 'name', 'content'],
     },
   },
   {
@@ -112,7 +113,7 @@ export const googleDriveTools: readonly McpToolDeclaration[] = [
             "The parent folder id; by default the resource's folder, or 'root' for a whole drive.",
         },
       },
-      required: ['name'],
+      required: [DRIVE_ARGUMENT, 'name'],
     },
   },
 ];
