@@ -321,8 +321,20 @@ A part's resource is placed by the rules of its type on its fields:
 1. **Fields read from the call** where the plugin reads them there (an environment named in the
    call's path), whatever discovery gave.
 2. **Otherwise the fields discovery gave** the resource.
-3. **A field the plugin could not read matches no condition**, negated or not: the resource falls to
-   a later rule or to Unsorted, never to a label by default.
+3. **A field neither gives is unknown, and a rule it decides is undecidable**: a condition on it is
+   neither true nor false, negated or not. An undecidable rule before the rule that would catch the
+   resource leaves it in Unsorted (`resource-unsorted`, nothing written, no request) until
+   discovery lists it; listed, its rules place it with no one acting. In doubt, closed: never a
+   label the resource may not belong to. (A listed resource's missing value is not unknown: it
+   matches no glob, so its negation holds.)
+4. **A resource just created** is recorded at once with what the plugin reads from the answer, and
+   where the answer is silent, with the value under which every rule on that field treats it as
+   the strictest case (a new branch: `protected`), until the discovery that follows the call reads
+   its facts. A refusal on it meanwhile says so ("just created, discovery in progress: retry in a
+   few seconds") and raises no request.
+5. **The warning before a creation** (`creation-outside-mission`, §4.7) reads the new name by the
+   same rules, and stays silent when they are undecidable: it is a hint, it grants and blocks
+   nothing, and the record of the new resource is judged strictly from the next call.
 
 ## 7. The plugin — splitting a call
 

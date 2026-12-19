@@ -147,6 +147,8 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
         config: deps.config,
         clock,
         notifications: deps.notifications,
+        awaitingDiscovery: (accountId, ref) =>
+          deps.accounts.discoveryAfterCall.awaits(accountId, ref),
       },
     ),
     // An action missing from a label the mission holds: the refusal raises "grant this

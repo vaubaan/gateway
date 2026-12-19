@@ -651,6 +651,7 @@ const RULES: Readonly<Record<string, Rule>> = {
   'DiscoveryAfterCall.schedule': exempt(
     'queues a discovery for later; the discovery, once run, is audited through AccountService.auditDiscoveryAfterCall',
   ),
+  'DiscoveryAfterCall.awaits': READ,
   'DiscoveryAfterCall.idle': READ,
   'DiscoveryAfterCall.stop': exempt(
     'the shutdown of the process (root.close): it schedules nothing more and waits for the discovery in flight, which audits itself',

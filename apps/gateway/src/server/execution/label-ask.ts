@@ -64,7 +64,8 @@ import {
   type ServicePlugin,
 } from '@vaubaan/plugin-sdk';
 
-import { resourcesByLabel } from '../accounts/label-placement';
+import { placementUndecided } from '../../lib/labels/sorting';
+import { partFieldReader, resourcesByLabel, rulesOf } from '../accounts/label-placement';
 import { accountPublicFields } from '../accounts/mapping';
 import { isSelfResource, type InstanceConfig, type SelfResource } from '../config';
 import { NO_NOTIFICATIONS, type NotificationEvents } from '../notifications/events';
@@ -94,7 +95,16 @@ export interface LabelAskDeps {
   readonly clock: Clock;
   /** Rings the lit bells of the account when a request is opened; default: nobody. */
   readonly notifications?: Pick<NotificationEvents, 'requestOpened'>;
+  /**
+   * Whether a creating call recorded the resource and the discovery that reads its facts has
+   * not run yet (`DiscoveryAfterCall.awaits`); default: never.
+   */
+  readonly awaitingDiscovery?: (accountId: string, ref: string) => boolean;
 }
+
+/** The last sentence of a refusal on a resource just created, before discovery has read it. */
+export const JUST_CREATED_SENTENCE =
+  'This resource was just created and the account is reading its facts at the service (discovery in progress): it is held where they are known to put it only once that is done. Retry in a few seconds; nothing was asked.';
 
 type Refused = ResourceResolution & { refusal: Refusal };
 
@@ -149,6 +159,20 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
       }
       const sorting = deps.store.accountSorting.sortingOf(account.id);
       const listed = known.id !== NOT_LISTED_ID;
+      // Recorded by the call that created it, strictest until discovery reads its facts
+      // (risk model §6): a refusal that may lift by itself, so it says so and asks nothing.
+      const justCreated = listed && deps.awaitingDiscovery?.(account.id, cited) === true;
+      // SDK 6: a rule reads a field the call does not give, before the rule that would catch
+      // it: placed nowhere until discovery lists it; nothing to sort, nothing written (§6).
+      if (
+        !listed &&
+        placementUndecided(
+          rulesOf(sorting, sources?.paths ?? null),
+          partFieldReader({ type: known.level ?? '', resource: cited, fields: known.fields }),
+        )
+      ) {
+        return { ok: false, refusal: undecidedRefusal(refusal, refusal.account, cited) };
+      }
       const placed = resourcesByLabel(
         sources?.paths ?? null,
         sorting,
@@ -194,6 +218,18 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
       if (sorting.unsorted.some((u) => u.id === holderId)) {
         // In Unsorted: "sort this resource".
         const where = unsortedSentence(cited, name);
+        if (justCreated) {
+          return {
+            ok: false,
+            refusal: refuse.resourceUnsorted({
+              cited_ref: cited,
+              account: refusal.account,
+              allowed_resources: refusal.allowed_resources,
+              request: null,
+              hint: withLastSentence(refusal, `${where} ${JUST_CREATED_SENTENCE}`).refusal.hint,
+            }),
+          };
+        }
         const raised = await raise('sort-resource', {});
         const request =
           raised.status === 'capped'
@@ -229,6 +265,10 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
       }
       // In a label the mission does not hold: "add this label".
       const where = `Resource '${cited}' is in the label "${label.name}" of account '${name}', which this mission does not hold.`;
+      if (justCreated) {
+        const hint = withLastSentence(refusal, `${where} ${JUST_CREATED_SENTENCE}`).refusal.hint;
+        return { ok: false, refusal: { ...refusal, label: label.name, hint } };
+      }
       const raised = await raise('add-label', { labelId: label.id, arguments: call.args });
       return labelAsked(deps, refusal, where, raised, label.name, ADD_LABEL_YES);
     },
@@ -315,6 +355,26 @@ function notListedRecord(
     hiddenEdited: false,
     staleSince: null,
   };
+}
+
+/**
+ * A resource the account does not list yet, which a rule cannot place without a field only
+ * discovery reads (risk model §6): in Unsorted until the account lists it, then placed by its
+ * rules with no one acting. Nothing to sort, no request.
+ */
+function undecidedRefusal(
+  refusal: LabelNotInMissionRefusal,
+  account: { readonly id: string; readonly name: string },
+  cited: string,
+): Refusal {
+  const name = account.name;
+  return refuse.resourceUnsorted({
+    cited_ref: cited,
+    account: { id: account.id, name },
+    allowed_resources: refusal.allowed_resources,
+    request: null,
+    hint: `Resource '${cited}' of account '${name}' is not listed by the account yet, and its rules read a fact of it that only the account's listing gives: until then it is in Unsorted and no mission reaches it. No request was raised. Once the account lists it, its rules place it without anyone acting: retry later, or tell the human that a user of the account may refresh it.`,
+  });
 }
 
 /** A resource in Unsorted the account does not list yet: nothing to sort, no request. */

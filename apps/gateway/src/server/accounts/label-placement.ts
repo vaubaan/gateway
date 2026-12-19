@@ -4,11 +4,13 @@
  * labels are disjoint. Read by the engine (`execution/label-holdings.ts`), issuance and the
  * mission page (`missions/mission-lookups.ts`); pure.
  */
-import type { PathsDeclaration } from '@vaubaan/plugin-sdk';
+import type { Part, PathsDeclaration } from '@vaubaan/plugin-sdk';
 import { ROOT_LEVEL } from '@vaubaan/shared';
 
 import {
+  IDENTIFIER_FIELD,
   LEVEL_FIELD,
+  NAME_FIELD,
   labelOfResource,
   resourceFields,
   withLabelLevels,
@@ -173,4 +175,22 @@ export function unsortedLevelsOf(
   paths: Pick<PathsDeclaration, 'grant'> | null | undefined,
 ): string[] {
   return (paths?.grant ?? []).filter((level) => level !== ROOT_LEVEL);
+}
+
+/**
+ * How a rule reads the resource of a part the account does not list yet (risk model §6): its
+ * type, its ref, the name the call gives; a rule field the call does not give is unknown
+ * (`undefined`), so a rule it decides places nothing until discovery lists the resource.
+ */
+export function partFieldReader(
+  part: Pick<Part, 'type' | 'resource'> & { readonly fields?: Part['fields'] | null },
+): FieldReader {
+  return (field) =>
+    field === LEVEL_FIELD
+      ? part.type
+      : field === IDENTIFIER_FIELD
+        ? part.resource
+        : field === NAME_FIELD
+          ? (part.fields?.[NAME_FIELD] ?? part.resource)
+          : part.fields?.[field];
 }

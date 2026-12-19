@@ -134,9 +134,10 @@ export function evaluatePartsForHoldings(input: {
   readonly confirmCreate?: boolean;
   /**
    * The label of the account the rules put a resource not listed yet in, by name; `null`:
-   * Unsorted. Absent (a host that gives none): said Unsorted.
+   * Unsorted; `undefined`: undecidable (risk model §6), no warning. Absent (a host that gives
+   * none): said Unsorted.
    */
-  readonly placeOnAccount?: (part: Part) => string | null;
+  readonly placeOnAccount?: (part: Part) => string | null | undefined;
 }): CallVerdict {
   const { outcome, holdings } = input;
   if ('declined' in outcome) return { kind: 'classify-denied', reason: outcome.declined };
@@ -258,6 +259,11 @@ function creationOutside(
     fields: { name: created.name },
   };
   if (holdingsOf(part, holdings, rootTypeOf(input.resourceTypes)?.id).length > 0) return null;
+  // The rules cannot place the name without a fact only discovery reads (risk model §6): the
+  // warning is a hint, it grants and blocks nothing, so it stays silent; the record of the new
+  // resource is judged strictly from the next call.
+  const label = input.placeOnAccount?.(part);
+  if (input.placeOnAccount !== undefined && label === undefined) return null;
   return {
     kind: 'creation-outside-mission',
     refusal: refuse.creationOutsideMission({
@@ -267,7 +273,7 @@ function creationOutside(
         parent: created.parent,
         name: created.name,
       },
-      label: input.placeOnAccount?.(part) ?? null,
+      label: label ?? null,
     }),
   };
 }

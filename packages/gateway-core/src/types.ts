@@ -112,10 +112,11 @@ export type MissionAccount = Pick<Account, 'id' | 'service' | 'display_name' | '
   readonly holds_labels?: boolean;
   /**
    * SDK 6: the label of the account the rules put a resource not listed yet in, read on its
-   * type and the call's fields (a creating call's new name), by name; `null`: Unsorted.
+   * type and the call's fields (a creating call's new name), by name; `null`: Unsorted;
+   * `undefined`: undecidable, a rule reading a field the call does not give (risk model §6).
    * Absent: not said.
    */
-  readonly place_part?: (part: Part) => string | null;
+  readonly place_part?: (part: Part) => string | null | undefined;
   /** The account's resources are sorted into labels by its rules, and the mission's
    *  holdings are the labels it picks: a slice naming no resource goes to the label
    *  root alone, refused when the mission does not pick it. Absent: false. */

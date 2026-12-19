@@ -9,6 +9,12 @@
  * boolean: one operator, AND or OR, over its conditions; a condition is a field and one
  * glob on it, which `negated` turns around; no parentheses.
  *
+ * A value may be unknown (`undefined`): a rule field the call does not give for a resource
+ * the account does not list yet (risk model §6). A rule that cannot be told true or false
+ * without it is undecidable, and an undecidable rule before the one that would catch the
+ * resource leaves it in no label: in doubt, closed. A listed resource's missing value is not
+ * unknown: it matches no glob, so its negation holds.
+ *
  * Browser-safe, no IO.
  */
 
@@ -43,34 +49,63 @@ export interface SortingRule {
   readonly level?: string | null;
 }
 
-/** A resource's value for a field; `null` when the resource has none. */
-export type FieldReader = (field: string) => string | null;
+/** A resource's value for a field; `null` when the resource has none; `undefined`: unknown. */
+export type FieldReader = (field: string) => string | null | undefined;
 
-/** Whether one condition holds: a missing value matches no glob, so its negation holds. */
-export function conditionHolds(condition: RuleCondition, read: FieldReader): boolean {
+/**
+ * Whether one condition holds: a missing value matches no glob, so its negation holds; an
+ * unknown one: `undefined`, neither.
+ */
+export function conditionVerdict(condition: RuleCondition, read: FieldReader): boolean | undefined {
   const value = read(condition.field);
+  if (value === undefined) return undefined;
   const matched = value !== null && matchesLabelPattern(condition.glob, value);
   return condition.negated ? !matched : matched;
 }
 
+/** Whether one condition holds, an unknown value read as none (the screens' reading). */
+export function conditionHolds(condition: RuleCondition, read: FieldReader): boolean {
+  return conditionVerdict(condition, (field) => read(field) ?? null) === true;
+}
+
 /**
  * Whether the rule matches: a resource of its label's type, then every condition (AND) or one
- * of them (OR); none: never.
+ * of them (OR); none: never. `undefined`: undecidable, an unknown value deciding it.
  */
-export function ruleMatches(rule: SortingRule, read: FieldReader): boolean {
+export function ruleVerdict(rule: SortingRule, read: FieldReader): boolean | undefined {
   if (rule.conditions.length === 0) return false;
   if (rule.level != null && read(LEVEL_FIELD) !== rule.level) return false;
-  return rule.operator === 'and'
-    ? rule.conditions.every((c) => conditionHolds(c, read))
-    : rule.conditions.some((c) => conditionHolds(c, read));
+  const verdicts = rule.conditions.map((c) => conditionVerdict(c, read));
+  const decisive = rule.operator === 'and' ? false : true;
+  if (verdicts.includes(decisive)) return decisive;
+  return verdicts.includes(undefined) ? undefined : !decisive;
+}
+
+/** Whether the rule matches, an undecidable one never. */
+export function ruleMatches(rule: SortingRule, read: FieldReader): boolean {
+  return ruleVerdict(rule, read) === true;
 }
 
 /**
  * The index of the first rule that matches, or `-1`: the rule that caught the resource,
- * which the account page shows beside it.
+ * which the account page shows beside it. An undecidable rule before it: `-1`, in no label.
  */
 export function catchingRule(rules: readonly SortingRule[], read: FieldReader): number {
-  return rules.findIndex((rule) => ruleMatches(rule, read));
+  for (const [index, rule] of rules.entries()) {
+    const verdict = ruleVerdict(rule, read);
+    if (verdict === true) return index;
+    if (verdict === undefined) return -1;
+  }
+  return -1;
+}
+
+/** Whether an undecidable rule comes before any rule that matches: placed nowhere until known. */
+export function placementUndecided(rules: readonly SortingRule[], read: FieldReader): boolean {
+  for (const rule of rules) {
+    const verdict = ruleVerdict(rule, read);
+    if (verdict !== false) return verdict === undefined;
+  }
+  return false;
 }
 
 /**

@@ -30,11 +30,11 @@ describe('a creating call whose name lands outside the mission', () => {
   });
 
   /**
-   * An account sorted into `dev` (feat/*) and `prod` (main, hotfix*, any protected branch, put
-   * first), the rest Unsorted; a
-   * mission picking `dev` and root, root creating branches with `create`.
+   * An account sorted into `prod` (main, hotfix*; with `protection`, any protected branch too)
+   * and `dev` (feat/*), the rest Unsorted; a mission picking `dev` and root, root creating
+   * branches with `create`.
    */
-  async function mission(create: RightSpec | null = 'auto') {
+  async function mission(create: RightSpec | null = 'auto', protection = false) {
     const upstream: MockFetch = mockFetch([
       { method: 'GET', url: /\/repos\/acme\/app$/, body: { default_branch: 'main' } },
       { method: 'GET', url: /\/git\/ref\/heads(\/|%2F)/, body: { object: { sha: 'abc123' } } },
@@ -56,7 +56,10 @@ describe('a creating call whose name lands outside the mission', () => {
     const branches = { 'github.read-code': 'auto', 'github.branch-write': 'auto' } as const;
     sortAccount(rig.root.store, github.id, {
       labels: {
-        prod: { when: ['name main', 'name hotfix*', 'protection protected'], rights: branches },
+        prod: {
+          when: ['name main', 'name hotfix*', ...(protection ? ['protection protected'] : [])],
+          rights: branches,
+        },
         dev: { when: ['name feat/*'], rights: branches },
       },
       account: create === null ? {} : { 'github.branch-create': create },
@@ -137,11 +140,14 @@ describe('a creating call whose name lands outside the mission', () => {
 
   it('records a new branch as protected until discovery reads it: no right of unprotected branches', async () => {
     // GitHub may protect feat/locked by a pattern from its creation; its answer does not say.
-    const { upstream, key } = await mission();
+    const { upstream, key } = await mission('auto', true);
+    // `prod` reads the protection before `dev` reads the name: the rules cannot place the new
+    // name, so the warning, a hint that grants and blocks nothing, stays silent (§6).
     const made = await rig!.call(key, CREATE, { ...REPO, branch: 'feat/locked' });
     expect(made.error).toBeUndefined();
     // The next call, decided before the discovery that follows has read GitHub: the branch is
-    // in `prod` (protected), which the mission does not pick, never in `dev`.
+    // in `prod` (protected), which the mission does not pick, never in `dev`; the refusal says
+    // it lifts by itself and raises no request.
     const write = await rig!.call(key, 'github__create_or_update_file', {
       ...REPO,
       branch: 'feat/locked',
@@ -151,6 +157,9 @@ describe('a creating call whose name lands outside the mission', () => {
     });
     expect(write.error?.data?.code).toBe('label-not-in-mission');
     expect(write.error?.data?.label).toBe('prod');
+    expect(write.error?.data?.request_url ?? null).toBeNull();
+    expect(String(write.error?.data?.hint)).toContain('just created');
+    expect(String(write.error?.data?.hint)).toContain('Retry in a few seconds');
     expect(upstream.calls.filter((c) => c.method === 'PUT')).toEqual([]);
   });
 

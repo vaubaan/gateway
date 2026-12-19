@@ -217,7 +217,11 @@ describe('a creation outside the mission (risk model §4.7)', () => {
       outcome: creating(name),
       holdings: [CREATOR, FEATURES],
       resourceTypes: UNDER,
-      placeOnAccount: (p) => (p.fields?.['name']?.startsWith('hotfix') ? 'prod' : null),
+      placeOnAccount: (p) => {
+        const name = p.fields?.['name'] ?? '';
+        if (name.startsWith('locked')) return undefined;
+        return name.startsWith('hotfix') ? 'prod' : null;
+      },
       ...extra,
     });
 
@@ -236,6 +240,10 @@ describe('a creation outside the mission (risk model §4.7)', () => {
       },
     });
     expect(decide('hotfix-1')).toMatchObject({ refusal: { label: 'prod' } });
+  });
+
+  test('a name the rules cannot place without a fact discovery reads is not warned', () => {
+    expect(decide('locked-1')).toMatchObject({ kind: 'allow' });
   });
 
   test('confirmed, it is decided as any call: the flag adds no right', () => {

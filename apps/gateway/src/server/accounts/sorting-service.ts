@@ -635,7 +635,7 @@ export class AccountSortingService {
     resources: readonly PreviewResource[],
   ): Map<string, string | null> {
     const typed = (this.pathsOf(account)?.grant.length ?? 0) > 1;
-    return new Map(resources.map((r) => [r.ref, typed ? r.read(LEVEL_FIELD) : null]));
+    return new Map(resources.map((r) => [r.ref, typed ? (r.read(LEVEL_FIELD) ?? null) : null]));
   }
 
   /** The account's live resources, the instance's own left out. */

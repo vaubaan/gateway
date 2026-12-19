@@ -102,6 +102,8 @@ export class DiscoveryAfterCall {
   private readonly defer: (fn: () => void) => void;
   private readonly sleep: (ms: number) => Promise<void>;
   private stopped = false;
+  /** The refs a creating call recorded, per account, until their discovery has run. */
+  private readonly awaiting = new Map<string, Map<string, number>>(); // single-process only
   /** Wakes the retries waiting on the default timer, so `stop()` does not wait for them. */
   private readonly sleepers = new Set<() => void>();
 
@@ -140,12 +142,28 @@ export class DiscoveryAfterCall {
   /** One discovery of the account, coalesced with the one in flight. */
   schedule(accountId: string, cause: ScheduledCause): void {
     if (this.stopped) return;
+    this.track(accountId, cause.createdRefs ?? [], 1);
     const current = this.inFlight.get(accountId);
     if (current) {
       // The latest call names the cause: one queued discovery covers them all. A
       // revealing call never takes the place of a creating one, whose retries it would drop.
       const creatingQueued = current.queued !== null && current.queued.once !== true;
-      if (!(creatingQueued && cause.once === true)) current.queued = cause;
+      if (creatingQueued && cause.once === true) {
+        this.track(accountId, cause.createdRefs ?? [], -1);
+        return;
+      }
+      // The cause it replaces is covered by the same discovery: its refs are read too.
+      if (current.queued) this.track(accountId, current.queued.createdRefs ?? [], -1);
+      if (cause.createdRefs?.length) {
+        const kept = current.queued?.createdRefs ?? [];
+        this.track(accountId, kept, 1);
+        current.queued = { ...cause, createdRefs: [...new Set([...kept, ...cause.createdRefs])] };
+        this.track(
+          accountId,
+          cause.createdRefs.filter((r) => kept.includes(r)),
+          -1,
+        );
+      } else current.queued = cause;
       return;
     }
     let started!: () => void;
@@ -160,6 +178,26 @@ export class DiscoveryAfterCall {
     this.defer(started);
   }
 
+  /**
+   * Whether a creating call recorded `ref` and the discovery that reads its facts has not run
+   * yet: a refusal on it then says so (risk model §6, a resource just created).
+   */
+  awaits(accountId: string, ref: string): boolean {
+    return (this.awaiting.get(accountId)?.get(ref) ?? 0) > 0;
+  }
+
+  private track(accountId: string, refs: readonly string[], by: 1 | -1): void {
+    if (refs.length === 0) return;
+    const counts = this.awaiting.get(accountId) ?? new Map<string, number>();
+    for (const ref of refs) {
+      const left = (counts.get(ref) ?? 0) + by;
+      if (left > 0) counts.set(ref, left);
+      else counts.delete(ref);
+    }
+    if (counts.size > 0) this.awaiting.set(accountId, counts);
+    else this.awaiting.delete(accountId);
+  }
+
   /** Resolves when no discovery is in flight or queued (tests, shutdown). */
   async idle(): Promise<void> {
     while (this.inFlight.size > 0) {
@@ -170,6 +208,7 @@ export class DiscoveryAfterCall {
   /** Schedules nothing more; waits for the discoveries in flight (`root.close()`). */
   async stop(): Promise<void> {
     this.stopped = true;
+    this.awaiting.clear();
     for (const entry of this.inFlight.values()) entry.queued = null;
     for (const wake of [...this.sleepers]) wake();
     await this.idle();
@@ -194,7 +233,11 @@ export class DiscoveryAfterCall {
   ): Promise<void> {
     let cause: ScheduledCause | null = first;
     while (cause !== null) {
-      await this.runOnce(accountId, cause);
+      try {
+        await this.runOnce(accountId, cause);
+      } finally {
+        this.track(accountId, cause.createdRefs ?? [], -1);
+      }
       cause = this.stopped ? null : entry.queued;
       entry.queued = null;
     }
