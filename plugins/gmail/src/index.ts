@@ -21,6 +21,7 @@
 import {
   catalogPathNextTo,
   definePlugin,
+  loadActionsYaml,
   loadCatalogFile,
   type ServicePlugin,
 } from '@vaubaan/plugin-sdk';
@@ -63,7 +64,9 @@ import {
 } from './execute.ts';
 import { GMAIL_ICON, GMAIL_ICON_COLOR } from './icon.ts';
 import { gmailExamples } from './examples.ts';
-import { SERVICE_ID } from './identity.ts';
+import { CORRESPONDENT_TYPE, MAILBOX_TYPE, SERVICE_ID } from './identity.ts';
+import { ACTION, DOMAIN_FIELD, gmailToolActions, partsOfGmail } from './parts.ts';
+import { gmailResourceTypes } from './resource-types.ts';
 import { gmailAccountSettings, sensitiveLabelsOfAccount } from './settings.ts';
 import { GMAIL_CLASSIFIED_TOOLS, gmailClassifiedToolDeclarations, gmailTools } from './tools.ts';
 import { gmailToolTitles } from './tool-titles.ts';
@@ -88,7 +91,13 @@ import {
 // filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
 export const gmailCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
-export const GMAIL_PLUGIN_VERSION = '4.1.0';
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const gmailActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  gmailResourceTypes,
+);
+
+export const GMAIL_PLUGIN_VERSION = '5.0.0';
 
 export function createGmailPlugin(options: GmailRuntimeOptions = {}): ServicePlugin {
   const runtime = createGmailRuntime(options);
@@ -113,6 +122,10 @@ export function createGmailPlugin(options: GmailRuntimeOptions = {}): ServicePlu
     credential: runtime.credential,
     accountSettings: gmailAccountSettings,
     classify: classifyGmail,
+    resourceTypes: gmailResourceTypes,
+    actions: gmailActions,
+    toolActions: gmailToolActions,
+    parts: partsOfGmail,
     execute: runtime.execute,
     discoverResources: runtime.discoverResources,
   });
@@ -126,6 +139,13 @@ export const gmailCredentialSpec = gmailPlugin.credential;
 export default gmailPlugin;
 
 export {
+  ACTION,
+  CORRESPONDENT_TYPE,
+  DOMAIN_FIELD,
+  gmailResourceTypes,
+  gmailToolActions,
+  MAILBOX_TYPE,
+  partsOfGmail,
   gmailAccountSettings,
   sensitiveLabelsOfAccount,
   MAX_HTML_BYTES,

@@ -22,6 +22,11 @@ export const TOOL_PREFIX = toolPrefixFor(SERVICE_ID);
  * `describe_zones` (no upstream call), the IMAP reads, drafts, the two SMTP
  * sends, then labels.
  */
+/** The root resource type (SDK 6): the mailbox, the account itself. */
+export const MAILBOX_TYPE = 'mailbox';
+/** Who a mail is from or to, under the mailbox: named by calls, never listed. */
+export const CORRESPONDENT_TYPE = 'correspondent';
+
 export const TOOL = {
   describeZones: `${TOOL_PREFIX}describe_zones`,
   searchThreads: `${TOOL_PREFIX}search_threads`,
@@ -41,3 +46,6 @@ export const TOOL = {
 
 /** A tool name of the plugin. */
 export type GmailTool = (typeof TOOL)[keyof typeof TOOL];
+
+/** The rule field of a correspondent beside its address: the domain after the `@`. */
+export { CORRESPONDENT_DOMAIN_FIELD as DOMAIN_FIELD } from '@vaubaan/plugin-sdk';

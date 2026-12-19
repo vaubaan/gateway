@@ -27,7 +27,7 @@ const FILE_SIZE_BASELINE: Readonly<Record<string, number>> = {
   'apps/gateway/src/server/store/repositories/audit.ts': 936,
   'packages/gateway-core/src/pipeline.ts': 879,
   'packages/plugin-page/src/ServicePage.tsx': 1253,
-  'plugins/gmail/src/execute.ts': 854,
+  'plugins/gmail/src/execute.ts': 850,
 };
 
 /** Source files: tracked, code, not a test, a fixture or a declaration. */
