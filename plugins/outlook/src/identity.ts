@@ -15,6 +15,17 @@ import { toolPrefixFor } from '@vaubaan/plugin-sdk';
 export const SERVICE_ID = 'outlook';
 
 /** `outlook__` : prepended to the bare tool names. */
+/** The root resource type (SDK 6): the Microsoft account itself. */
+export const ACCOUNT_TYPE = 'account';
+/** The account's mailbox, under the root. */
+export const MAILBOX_TYPE = 'mailbox';
+/** A calendar of the account, under the root. */
+export const CALENDAR_TYPE = 'calendar';
+/** Who a mail is from or to, under the mailbox (SDK 6, decision A). */
+export const CORRESPONDENT_TYPE = 'correspondent';
+/** Who an event invites, under a calendar (SDK 6, decision A). */
+export const ATTENDEE_TYPE = 'attendee';
+
 export const TOOL_PREFIX = toolPrefixFor(SERVICE_ID);
 
 /**

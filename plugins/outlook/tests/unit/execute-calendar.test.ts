@@ -302,7 +302,7 @@ describe('writes', () => {
 });
 
 describe('discovery', () => {
-  test('the mailbox from /me, then each calendar carrying the account: the address as ref, its domain internal', async () => {
+  test('the account (the root, ref its Graph id), its mailbox from /me, then each calendar carrying the account: the address as ref, its domain internal', async () => {
     const fetch = mockFetch([
       {
         method: 'GET',
@@ -336,11 +336,14 @@ describe('discovery', () => {
       query: { $select: 'id,name,isDefaultCalendar', $top: '100' },
     });
     expect(resources).toEqual([
+      { service: SERVICE_ID, ref: 'u1', displayName: 'alice@contoso.example', type: 'account' },
       {
         service: SERVICE_ID,
         ref: 'alice~contoso.example',
         displayName: 'Alice Martin <alice@contoso.example>',
         level: 'mailbox',
+        type: 'mailbox',
+        parent: 'u1',
         metadata: {
           account_email: 'alice@contoso.example',
           internal_domains: ['contoso.example'],
@@ -353,6 +356,8 @@ describe('discovery', () => {
         ref: 'AAMkDefaultCal',
         displayName: 'Calendar',
         level: 'calendar',
+        type: 'calendar',
+        parent: 'u1',
         metadata: {
           account_email: 'alice@contoso.example',
           internal_domains: ['contoso.example'],
@@ -364,6 +369,8 @@ describe('discovery', () => {
         ref: 'AAMkTeamCal',
         displayName: 'Équipe produit',
         level: 'calendar',
+        type: 'calendar',
+        parent: 'u1',
         metadata: {
           account_email: 'alice@contoso.example',
           internal_domains: ['contoso.example'],

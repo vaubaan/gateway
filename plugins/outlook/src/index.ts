@@ -12,12 +12,19 @@
  * YAML catalog is loaded here, once, at import.
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyOutlook } from './classify.ts';
 import { outlookCredential } from './credential.ts';
 import { outlookDataModel } from './data-model.ts';
 import { outlookPaths } from './paths.ts';
+import { outlookToolActions, partsOfOutlook } from './parts.ts';
+import { outlookResourceTypes } from './resource-types.ts';
 import { discoverOutlookResources, executeOutlook } from './execute.ts';
 import { outlookExamples } from './examples.ts';
 import { OUTLOOK_ICON, OUTLOOK_ICON_COLOR } from './icon.ts';
@@ -29,13 +36,19 @@ import { outlookTools } from './tools.ts';
 // (docs/handbook/plugin-sdk.md).
 export const outlookCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const outlookActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  outlookResourceTypes,
+);
+
 export const outlookPlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'Outlook',
   icon: OUTLOOK_ICON,
   iconColor: OUTLOOK_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '1.0.0',
+  version: '2.0.0',
   description:
     'Mail and calendar of a Microsoft 365 or Outlook.com account, through Microsoft Graph',
   summary:
@@ -52,6 +65,10 @@ export const outlookPlugin = definePlugin({
   catalog: outlookCatalog.catalog,
   credential: outlookCredential,
   classify: classifyOutlook,
+  resourceTypes: outlookResourceTypes,
+  actions: outlookActions,
+  toolActions: outlookToolActions,
+  parts: partsOfOutlook,
   execute: executeOutlook,
   discoverResources: discoverOutlookResources,
 });
@@ -93,3 +110,13 @@ export {
   EXAMPLE_MISSION,
   outlookExamples,
 } from './examples.ts';
+export { ACTION, outlookToolActions, partsOfOutlook } from './parts.ts';
+export { outlookResourceTypes } from './resource-types.ts';
+export {
+  ACCOUNT_TYPE,
+  ATTENDEE_TYPE,
+  CALENDAR_TYPE,
+  CORRESPONDENT_TYPE,
+  MAILBOX_TYPE,
+} from './identity.ts';
+export { DRAFT_OUTSIDE_ALLOWLISTS } from './classify.ts';

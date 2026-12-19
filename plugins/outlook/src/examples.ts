@@ -9,7 +9,7 @@
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { ACCOUNT_TYPE, CALENDAR_TYPE, MAILBOX_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 
 export const ACCOUNT = 'alice@contoso.example';
 export const MAILBOX = 'alice~contoso.example';
@@ -21,12 +21,23 @@ export const FOLDER = 'AQMkADYAAAIBDAAAAA';
 export const CALENDAR = 'AAMkAGI2TGuLAAA';
 export const EVENT = 'AAMkAGIAAAoZDOFAAA';
 
+/** The root (SDK 6): the Microsoft account, ref the id Graph gives the user. */
+export const ACCOUNT_ID = '48d31887-5fad-4d73-a9f5-3c356e68a038';
+export const EXAMPLE_ACCOUNT: Resource = {
+  service: SERVICE_ID,
+  ref: ACCOUNT_ID,
+  displayName: ACCOUNT,
+  type: ACCOUNT_TYPE,
+};
+
 /** The mailbox the samples run on: internal domain, allowlisted domain and address. */
 export const EXAMPLE_MAILBOX: Resource = {
   service: SERVICE_ID,
   ref: MAILBOX,
   displayName: `Alice <${ACCOUNT}>`,
   level: 'mailbox',
+  type: MAILBOX_TYPE,
+  parent: ACCOUNT_ID,
   metadata: {
     account_email: ACCOUNT,
     internal_domains: ['contoso.example'],
@@ -42,6 +53,8 @@ export const EXAMPLE_DEFAULT_CALENDAR: Resource = {
   ref: DEFAULT_CALENDAR_ID,
   displayName: 'Calendar',
   level: 'calendar',
+  type: CALENDAR_TYPE,
+  parent: ACCOUNT_ID,
   metadata: { account_email: ACCOUNT, internal_domains: ['contoso.example'], default: true },
 };
 /** A second calendar of the account. */
@@ -50,11 +63,14 @@ export const EXAMPLE_CALENDAR: Resource = {
   ref: CALENDAR,
   displayName: 'Team',
   level: 'calendar',
+  type: CALENDAR_TYPE,
+  parent: ACCOUNT_ID,
   metadata: { account_email: ACCOUNT, internal_domains: ['contoso.example'], default: false },
 };
 
 /** The mission the samples run on: the mailbox and two calendars, each its own resource. */
 export const EXAMPLE_MISSION: readonly Resource[] = [
+  EXAMPLE_ACCOUNT,
   EXAMPLE_MAILBOX,
   EXAMPLE_DEFAULT_CALENDAR,
   EXAMPLE_CALENDAR,
@@ -85,6 +101,8 @@ export const outlookExamples: ToolSamples = samplesOn(EXAMPLE_MISSION, {
   ],
   [TOOL.createReplyDraft]: [
     { args: { message_id: MESSAGE, body: 'Thanks', to: ['bob@contoso.example'] } },
+    { args: { message_id: MESSAGE, body: 'Note', to: [ACCOUNT] } },
+    { args: { message_id: MESSAGE, body: 'Thanks', to: ['dan@partner.example'] } },
   ],
   [TOOL.sendMessage]: [
     { args: { to: [ACCOUNT], subject: 'Report', body: 'done' } },
@@ -92,7 +110,12 @@ export const outlookExamples: ToolSamples = samplesOn(EXAMPLE_MISSION, {
     { args: { to: ['carol@customer.example'], subject: 'Report', body: 'done' } },
     { args: { to: ['eve@elsewhere.example'], subject: 'Report', body: 'done' } },
   ],
-  [TOOL.sendDraft]: [{ args: { draft_id: DRAFT, to: ['bob@contoso.example'] } }],
+  [TOOL.sendDraft]: [
+    { args: { draft_id: DRAFT, to: ['bob@contoso.example'] } },
+    { args: { draft_id: DRAFT, to: [ACCOUNT] } },
+    { args: { draft_id: DRAFT, to: ['carol@customer.example'] } },
+    { args: { draft_id: DRAFT, to: ['eve@elsewhere.example'] } },
+  ],
   [TOOL.moveMessage]: [
     { args: { message_id: MESSAGE, folder: 'archive' } },
     { args: { message_id: MESSAGE, folder: FOLDER } },
@@ -103,7 +126,10 @@ export const outlookExamples: ToolSamples = samplesOn(EXAMPLE_MISSION, {
     { args: { name: 'Clients 2026' } },
     { args: { name: 'Q4', parent: FOLDER } },
   ],
-  [TOOL.listCalendars]: [{ args: {} }, { args: {}, resources: [EXAMPLE_CALENDAR] }],
+  [TOOL.listCalendars]: [
+    { args: {} },
+    { args: {}, resources: [EXAMPLE_ACCOUNT, EXAMPLE_CALENDAR] },
+  ],
   [TOOL.listEvents]: [
     { args: { ...range } },
     { args: { calendar: CALENDAR, ...range, top: 10 } },
@@ -115,7 +141,7 @@ export const outlookExamples: ToolSamples = samplesOn(EXAMPLE_MISSION, {
   [TOOL.suggestTime]: [
     { args: { attendees: ['bob@contoso.example'], ...range } },
     // Root alone: the account's address is read from the account, no resource needed.
-    { args: { attendees: ['bob@contoso.example'], ...range }, resources: [] },
+    { args: { attendees: ['bob@contoso.example'], ...range }, resources: [EXAMPLE_ACCOUNT] },
   ],
   [TOOL.createEvent]: [
     { args: { subject: 'Focus', ...at } },
@@ -131,6 +157,7 @@ export const outlookExamples: ToolSamples = samplesOn(EXAMPLE_MISSION, {
   [TOOL.updateEvent]: [
     { args: { event_id: EVENT, subject: 'Sync (moved)', ...at } },
     { args: { event_id: EVENT, added_attendees: ['bob@contoso.example'] } },
+    { args: { event_id: EVENT, added_attendees: ['carol@customer.example'] } },
   ],
   [TOOL.deleteEvent]: [{ args: { event_id: EVENT } }],
   [TOOL.respondToEvent]: [{ args: { event_id: EVENT, response: 'accept' } }],

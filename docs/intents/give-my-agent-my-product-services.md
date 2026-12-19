@@ -277,6 +277,21 @@ acceptance:
 - A mission moved by the labels migration keeps its calendar calls: the label the mailbox lands in also catches the account's calendars (`level calendar`), so a call on `default` passes on the default calendar after the discovery; the owner may split them out.
 - A call on `default` before any calendar is discovered names none and is decided on "account"; with calendars discovered, it is decided on the default calendar's label, and refused when the mission does not hold it.
 
+### Allow Outlook mail and invitations per person
+
+status: proposed
+requires: account, resource, label, rule
+relieves: a-token-that-can-do-anything
+acceptance:
+
+- An Outlook account's root is the Microsoft account: listing its calendars and reading free/busy are decided there, never on the mailbox or a calendar.
+- Who a mail is from or to is a correspondent under the mailbox, and who an event invites an attendee under the calendar: calls name them, nothing lists them, and my rules sort them on the address and its domain.
+- Reading mail from someone, drafting or sending to someone, and inviting someone are each allowed per person through the label my rules put them in; a message read before its sender is known is the mailbox's "read mail whoever sent it".
+- The internal domains and the allowlists of an account become labels "internal" and "allowlist" of these types, and the account's own address a label "self", with a rule per entry and the rights the old zone carried, the strictest where two meet, and only where that opens nothing the old zones refused; anyone else stays in Unsorted, which holds no right.
+- A draft to someone outside the old zones is no longer refused outright: my rules on that person decide.
+- Google Calendar and CalDAV invitations follow the same way: each person an event invites or a write concerns is an attendee my rules sort, and a CalDAV change or deletion is refused when the event concerns anyone the call does not name.
+- The plugins' default rules give nobody any right: the one they ship sends the account's own address to `self`, a label with no rights, and is not written when the account's address is unknown.
+
 ### Sort GitHub branches by their protection
 
 status: proposed

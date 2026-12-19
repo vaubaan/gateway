@@ -133,6 +133,10 @@ function calendarSlices(call: OutlookCall): Slice[] {
   }
 }
 
+/** Why the 5.x classifier refuses a draft to someone outside the zoning lists. */
+export const DRAFT_OUTSIDE_ALLOWLISTS =
+  'recipients outside the internal domains and the allowlists: not acceptable for a draft.';
+
 /** The slices of a call that `readOutlookCall` accepted. */
 export function slicesOf(call: OutlookCall): Slice[] {
   return CALENDAR_TOOLS.has(call.tool) ? calendarSlices(call) : mailSlices(call);
@@ -145,5 +149,9 @@ export function classifyOutlook(
 ): ClassifyOutcome {
   const read = readOutlookCall(tool, args, resources);
   if ('denied' in read) return read;
+  // The 5.x exfiltration guard of a draft: no 5.x permission can be unacceptable to every
+  // mission, so it is refused here. SDK 6 lets the user's rules on each correspondent decide
+  // (`parts.ts`); this goes with the 5.x contract.
+  if (read.call.draftZone === 'external-unbounded') return { denied: DRAFT_OUTSIDE_ALLOWLISTS };
   return { slices: slicesOf(read.call) };
 }

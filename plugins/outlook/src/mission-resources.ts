@@ -8,7 +8,9 @@ import type { Resource } from '@vaubaan/plugin-sdk';
 import { parseAddress } from './address.ts';
 import { mailboxRefOf } from './identifiers.ts';
 import {
+  ACCOUNT_TYPE,
   CALENDAR_ARGUMENT,
+  CALENDAR_TYPE,
   DEFAULT_CALENDAR,
   MAILBOX_ARGUMENT,
   SERVICE_ID,
@@ -22,13 +24,21 @@ export const NO_CALENDAR = 'no calendar of this Outlook account is in this missi
 
 /** The mission's Outlook mailboxes. */
 export function mailboxesOf(resources: readonly Resource[]): Resource[] {
-  // A calendar is a resource of its own (level `calendar`), never a mailbox.
-  return resources.filter((r) => r.service === SERVICE_ID && r.level !== 'calendar');
+  // A calendar is a resource of its own (level `calendar`), never a mailbox; nor is the root.
+  return resources.filter(
+    (r) =>
+      r.service === SERVICE_ID &&
+      r.level !== 'calendar' &&
+      r.type !== CALENDAR_TYPE &&
+      r.type !== ACCOUNT_TYPE,
+  );
 }
 
 /** The mission's calendars of the account (level `calendar`). */
 export function calendarsOf(resources: readonly Resource[]): Resource[] {
-  return resources.filter((r) => r.service === SERVICE_ID && r.level === 'calendar');
+  return resources.filter(
+    (r) => r.service === SERVICE_ID && (r.level === 'calendar' || r.type === CALENDAR_TYPE),
+  );
 }
 
 /**

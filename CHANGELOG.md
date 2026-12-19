@@ -39,6 +39,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   `sensitive-label-write` for a label marked sensitive. The self zone becomes the label `self` at
   the migration; the automated zone, the batch label write and the catch-all fall; no default
   rule trusts anyone. Default limits come from its use cases (handbook gmail).
+- **Outlook 2.0.0 declares SDK 6.** The Microsoft account is the root, holding the calendar list
+  and free/busy; the mailbox and each calendar hang under it. Who a mail is from or to and who an
+  event invites are correspondents and attendees named by calls and sorted by the user's rules on
+  the address and its domain; a message whose sender is unknown is `read-any-sender` on the
+  mailbox. The internal domains, the allowlists and the account's own address become the labels
+  `internal`, `allowlist` and `self` at the migration; the external and automated zones and the
+  catch-all fall. A draft to someone outside the old zones is no longer refused by the plugin.
+  Default limits come from its use cases (handbook outlook).
 
 ## [2.0.0-alpha.52] - 2026-12-18
 

@@ -114,7 +114,7 @@ export interface OutlookCall {
   /** A search of the Drafts folder. */
   readonly readsDrafts: boolean;
   readonly recipients: Recipients | null;
-  /** The worst recipient zone of a draft (never `external-unbounded`: refused). */
+  /** The worst recipient zone of a draft (`external-unbounded`: the 5.x classifier refuses it). */
   readonly draftZone: ToZone | null;
   /** The worst recipient zone of a send. */
   readonly sendZone: ToZone | null;
@@ -579,7 +579,7 @@ function readSubjectAndBody(args: Args, d: Draft): string | null {
   );
 }
 
-/** A draft or a reply draft: its text and its recipients, zoned; outside the allowlists refused. */
+/** A draft or a reply draft: its text and its recipients, zoned. */
 function readDraftWrite(
   tool: string,
   args: Args,
@@ -599,14 +599,9 @@ function readDraftWrite(
     if (read.value.lists.to.length === 0) return 'to: a reply draft names at least one recipient.';
     d.values.reply_all = args.reply_all === true;
   }
-  const zone = worstToZone(read.value.all, zoning);
-  // The exfiltration vector of a draft: refused here, since no permission can be
-  // unacceptable to every mission.
-  if (zone === 'external-unbounded') {
-    return 'recipients outside the internal domains and the allowlists: not acceptable for a draft.';
-  }
   d.recipients = read.value.lists;
-  d.draftZone = zone;
+  // `external-unbounded` is refused by the 5.x classifier only (`classify.ts`).
+  d.draftZone = worstToZone(read.value.all, zoning);
   return null;
 }
 

@@ -1,0 +1,107 @@
+# Zone conversion of the `outlook` service (decision A): how the one migration of rights of
+# the release turns the 5.x zoning lists of each mailbox and calendar into labels of the
+# correspondent and the attendee, one rule per entry; each entry gives one action the strictest
+# of the former zone rights it lists (format: packages/plugin-sdk/src/zone-labels.ts). Read by
+# that migration, never by a gateway. Who no list names stays Unsorted, with no rights.
+service: outlook
+labels:
+  # The internal domains.
+  - label: internal
+    type: correspondent
+    source: metadata
+    key: internal_domains
+    field: domain
+    action: outlook.read-from
+    former_ids:
+      - outlook.read-from-zone-internal
+  - label: internal
+    type: correspondent
+    source: metadata
+    key: internal_domains
+    field: domain
+    action: outlook.draft-to
+    former_ids:
+      - outlook.draft-to-zone-internal
+  - label: internal
+    type: correspondent
+    source: metadata
+    key: internal_domains
+    field: domain
+    action: outlook.send-to
+    former_ids:
+      - outlook.send-to-zone-internal
+  # One allowlist for the user, written for its domains and its addresses.
+  - label: allowlist
+    type: correspondent
+    source: metadata
+    key: allowlist_domains
+    field: domain
+    action: outlook.read-from
+    former_ids:
+      - outlook.read-from-zone-known-external
+  - label: allowlist
+    type: correspondent
+    source: metadata
+    key: allowlist_domains
+    field: domain
+    action: outlook.draft-to
+    former_ids:
+      - outlook.draft-to-zone-allowlist
+  - label: allowlist
+    type: correspondent
+    source: metadata
+    key: allowlist_domains
+    field: domain
+    action: outlook.send-to
+    former_ids:
+      - outlook.send-to-zone-allowlist
+  - label: allowlist
+    type: correspondent
+    source: metadata
+    key: allowlist_addresses
+    field: name
+    action: outlook.read-from
+    former_ids:
+      - outlook.read-from-zone-known-external
+  - label: allowlist
+    type: correspondent
+    source: metadata
+    key: allowlist_addresses
+    field: name
+    action: outlook.draft-to
+    former_ids:
+      - outlook.draft-to-zone-allowlist
+  - label: allowlist
+    type: correspondent
+    source: metadata
+    key: allowlist_addresses
+    field: name
+    action: outlook.send-to
+    former_ids:
+      - outlook.send-to-zone-allowlist
+  # The account's own address, a string the migration reads as a list of one.
+  - label: self
+    type: correspondent
+    source: metadata
+    key: account_email
+    field: name
+    action: outlook.draft-to
+    former_ids:
+      - outlook.draft-to-zone-self
+  - label: self
+    type: correspondent
+    source: metadata
+    key: account_email
+    field: name
+    action: outlook.send-to
+    former_ids:
+      - outlook.send-to-zone-self
+  # The calendar's internal domains, as discovery copies them from the mailbox.
+  - label: internal
+    type: attendee
+    source: metadata
+    key: internal_domains
+    field: domain
+    action: outlook.invite
+    former_ids:
+      - outlook.invite-internal

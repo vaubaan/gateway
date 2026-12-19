@@ -486,7 +486,8 @@ describe('failures and refusals', () => {
     const fetch = mockFetch([]);
     for (const [tool, args] of [
       [TOOL.sendMessage, { to: ['bob'], subject: 's', body: 'b' }],
-      [TOOL.createDraft, { to: ['eve@else.example'], subject: 's', body: 'b' }],
+      // A draft to a stranger is no reader refusal: the 5.x classifier refuses it, SDK 6 rules decide.
+      [TOOL.createDraft, { to: ['eve'], subject: 's', body: 'b' }],
       [TOOL.moveMessage, { message_id: MESSAGE, folder: 'deleteditems' }],
       [TOOL.getMessage, { message_id: MESSAGE, extra: 1 }],
       ['outlook__delete_message', { message_id: MESSAGE }],

@@ -1,0 +1,228 @@
+# Actions of the `outlook` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+#
+# Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
+# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
+# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+# Default limits: the busy day of the use cases in `demo.ts` with the margin of its row
+# (docs/handbook/services/outlook.md, "Demo data, use cases and default limits").
+# Settled by hand (decision A): who a mail is from or to is a correspondent under the mailbox,
+# who an event invites an attendee under the calendar, sorted by the user's rules on the
+# address and its domain; a message whose sender is unknown is read-any-sender on the mailbox.
+# The 5.x zone actions are gone (porting/action-ids.yaml, porting/zone-labels.yaml).
+service: outlook
+
+actions:
+  - id: outlook.read-mailbox
+    type: mailbox
+    label: Read the mailbox structure (folders, message lists, attachment lists)
+    reason: >-
+      Folder names and counts, the containment slice of a message or an attachment read
+      (whose content risk is carried by the from-zone permission needed alongside), and
+      the zoning configuration `outlook__describe_zones` returns. The baseline every read
+      needs.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 100, period_seconds: 86400 }
+    rate_ceiling: { calls: 120, window_seconds: 60 }
+
+  - id: outlook.read-any-sender
+    type: mailbox
+    label: Read mail whoever sent it
+    reason: >-
+      A message read by its id before its sender is known, or a search not bounded by exactly
+      one sender, reads mail from anyone, including senders nobody sorted: the cardinal path of
+      prompt injection through a body (OWASP LLM01).
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 80, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: outlook.read-drafts
+    type: mailbox
+    label: Read existing drafts
+    reason: >-
+      Drafts reveal unsent intentions and earlier versions of external communications. A
+      search in the Drafts folder needs this permission too.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 30, window_seconds: 60 }
+
+  - id: outlook.bulk-read
+    type: mailbox
+    label: Bulk read across the mailbox (non-discriminating search)
+    reason: >-
+      A search not bounded by exactly one from: address (is:unread, free words, no sender)
+      may return many messages of anyone at once and bypass per-sender zoning. A distinct
+      permission forces an explicit acceptance.
+    facts: { reversibility: reversible, blast: bulk, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: outlook.draft-write
+    type: mailbox
+    label: Create a draft or a reply draft (any recipient)
+    reason: >-
+      The baseline of a draft, whatever its recipients; who could receive it is the
+      draft-to-zone permission needed alongside. A draft is deleted in Outlook and is
+      never sent by being written.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: outlook.message-organize
+    type: mailbox
+    label: Move a message, mark it read or unread, flag it, set its categories
+    reason: >-
+      Mailbox organisation on one identified message, undone the same way. A move to
+      Deleted Items, Junk Email, the recoverable items or the Outbox is refused by the
+      plugin: a deletion is not a move.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 30, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: outlook.folder-create
+    type: mailbox
+    label: Create a mail folder
+    reason: >-
+      Adds a folder at the top of the mailbox or under another one. No message moves and
+      nothing is deleted; the owner removes a folder in Outlook.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: outlook.read-from
+    type: correspondent
+    label: Read messages from a correspondent
+    reason: >-
+      The mail of one sender, named by the search. Mail from colleagues may hold secrets and
+      decisions; mail from a stranger is the cardinal path of prompt injection through a body.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: outlook.draft-to
+    type: correspondent
+    label: Create a draft to a correspondent
+    reason: >-
+      Unsent, nothing leaves; a draft to a stranger is still how an injected instruction
+      prepares an exfiltration, and sending it is an action of its own.
+    facts: { reversibility: reversible, blast: env, data: data, cost: free, visibility: team }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: outlook.send-to
+    type: correspondent
+    label: Send a message to a correspondent
+    reason: >-
+      The message leaves under the owner's name and nothing calls it back. To a stranger it is
+      the cardinal exfiltration path: whatever the agent read can leave to an address an
+      injected message chose.
+    facts: { reversibility: irreversible, blast: env, data: data, cost: free, visibility: team }
+    default_limit: { limit: 8, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: outlook.calendar-list
+    type: account
+    label: List the calendars of the account
+    reason: >-
+      The names, owners and edit rights of the account's calendars, shared ones included.
+      Nothing of an event.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: outlook.event-read
+    type: calendar
+    label: Read events (subjects, times, places, attendees, bodies)
+    reason: >-
+      Listing, searching and reading the events of a calendar. An agenda says who meets
+      whom, when and where, and a body may hold a meeting link or a document; it is also
+      text written by others, a path for prompt injection.
+    facts: { reversibility: reversible, blast: single, data: pii, cost: free, visibility: internal }
+    default_limit: { limit: 20, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: outlook.free-busy-read
+    type: account
+    label: Read when people are free or busy
+    reason: >-
+      Suggesting a time reads the busy slots of the people named, as far as Exchange
+      shares them with this account. No calendar bounds who is asked about.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 20, window_seconds: 60 }
+
+  - id: outlook.event-create
+    type: calendar
+    label: Create events
+    reason: >-
+      A new event on a calendar of the account. Alone it reaches nobody but the calendar's
+      readers; inviting people is a permission of its own, by who they are.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: outlook.event-change
+    type: calendar
+    label: Change events (time, subject, body, place, attendees)
+    reason: >-
+      Moving or rewriting an existing event. Undone by changing it back, but whoever read
+      it meanwhile acted on it; Exchange mails the attendees the change (a permission of
+      its own).
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: outlook.event-delete
+    type: calendar
+    label: Delete events
+    reason: >-
+      Removing an event from a calendar; on a meeting this account organises, Exchange
+      sends every attendee a cancellation. A cancelled meeting is not undone for the
+      people who were told.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: outlook.event-respond
+    type: calendar
+    label: Answer invitations (accept, tentative, decline)
+    reason: >-
+      Accepting, tentatively accepting or declining an invitation, with an optional
+      comment. With send_response, Exchange mails the answer to the organizer, who may be
+      outside the company.
+    facts:
+      { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: team }
+    default_limit: { limit: 6, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: outlook.invite
+    type: attendee
+    label: Invite an attendee
+    reason: >-
+      Adding a person to an event. Exchange mails them the event and its body: inside the
+      company it stays there; outside, it is the way calendar content leaves, and a way to
+      spam in the account's name.
+    facts: { reversibility: irreversible, blast: env, data: data, cost: free, visibility: team }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: outlook.notify-guests
+    type: calendar
+    label: Let Exchange mail the attendees about a change or a cancellation
+    reason: >-
+      Exchange mails the current attendees of a meeting this account organises, who may be
+      outside the company, the new version of the event or its cancellation. Graph offers
+      no switch to keep it silent, so every change and every deletion needs this
+      permission; who the attendees are is not known before the call.
+    facts: { reversibility: irreversible, blast: env, data: data, cost: free, visibility: public }
+    default_limit: { limit: 3, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
