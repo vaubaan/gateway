@@ -143,7 +143,13 @@ function unsettableKeys(): string[] {
   return unsettable;
 }
 
-describe('plugin metadata keys', () => {
+/**
+ * Parsing every plugin's sources takes about 1.5 s alone and past 5 s under coverage on a loaded
+ * runner (ci.yml, job `coverage`): the convention of the structural tests that read the tree.
+ */
+const HEAVY_TEST_TIMEOUT_MS = 30_000;
+
+describe('plugin metadata keys', { timeout: HEAVY_TEST_TIMEOUT_MS }, () => {
   it('every metadata key a plugin reads is an account setting or written by the plugin', () => {
     expect(unsettableKeys()).toEqual([]);
   });
