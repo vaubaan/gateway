@@ -3,8 +3,8 @@
  *
  * Spec : docs/spec/gateway-risk-model.md (slices, catalogs, 5-D vector,
  *        scope caps, §4.6 macro-actions) ; docs/spec/vaubaan-gateway.md §3.2 (budgets).
- * ADR  : docs/decisions/unified-gates-drop-confirm.md,
- *        docs/decisions/plugin-contract-and-credential-spec.md.
+ * ADR  : docs/decisions/plugin-contract-and-credential-spec.md (SDK 5.x: removed with the
+ *        5.x contract, lot 7, last step).
  *
  * A mission does not carry capabilities ; it carries a policy keyed by
  * *accepted risks* (`RiskId`), each with a budget and a gate. The plugin's

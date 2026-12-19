@@ -17,7 +17,7 @@ closed rules below stay.
 ## Context
 
 Every plugin ships in the image, so a fix to one plugin is a gateway release and every operator
-re-pulls sixteen plugins to get it; a stricter classification in one plugin reaches an instance
+re-pulls sixteen plugins to get it; a stricter split in one plugin reaches an instance
 with the gateway update it wanted for another reason; and the list keeps growing. Three promises
 pull against each other: a working plugin must not change under its operator, a security fix must
 reach every instance, and an instance should carry what it uses. A plugin runs in the process with
@@ -28,11 +28,11 @@ the credential, so it is in the trusted computing base whatever the way it was d
 
 - **Two tiers.** _Bundled_ plugins are the folders of `plugins/`, versioned, tested and released
   with the gateway, covered by its semver (a plugin major waits for a gateway major, a stricter
-  classification that is a security fix is a patch). _Pinned_ plugins are directories under
+  split that is a security fix is a patch). _Pinned_ plugins are directories under
   `plugins.dir` (`/plugins` in the image, nothing by default elsewhere), one per plugin, placed by
   the operator: a `package.json` naming the plugin, its version and the SDK range it was built
   against (`peerDependencies["@vaubaan/plugin-sdk"]`), one self-contained ESM entry with its own
-  copy of the SDK, and `risk-catalog.yaml` beside it. The release workflow publishes every bundled
+  copy of the SDK, and `actions.yaml` beside it. The release workflow publishes every bundled
   plugin in that shape as `ghcr.io/vaubaan/plugin-<id>:<version>`; a tag `plugin-<id>-v<version>`
   publishes one plugin alone, the path of a fix that waits for no gateway release. An operator
   composes an image (`COPY --from=ghcr.io/vaubaan/plugin-<id>:<version> /plugin /plugins/<id>`)
@@ -59,9 +59,10 @@ the credential, so it is in the trusted computing base whatever the way it was d
 
 ## Consequences
 
-- A mission is untouched by any of this: its policy copies the risk ids at issuance, a catalog id
-  is never renamed or removed, so a loaded version only ever narrows what a call may do, and a
-  narrowing is a refusal raising its request ("grant this action"), never a wider blast radius.
+- A mission is untouched by any of this: the labels' rights name action ids, which a plugin never
+  renames or removes (it deprecates them with `replaced_by`), so a loaded version only ever narrows
+  what a call may do, and a narrowing is a refusal raising its request ("grant this action"), never
+  a wider blast radius.
 - A plugin bundle is one esbuild output; a plugin whose dependency needs a native addon is bundled
   only (`bundleable: false`) until that changes.
 - `release-prepare` writes the released versions the site serves; advisories are a committed file

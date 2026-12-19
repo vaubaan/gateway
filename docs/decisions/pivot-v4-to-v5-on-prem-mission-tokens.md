@@ -1,15 +1,15 @@
 ---
-title: The gateway is a single-tenant on-prem image with shared identities and mission tokens carrying a budget per risk
+title: The gateway is a single-tenant on-prem image with shared identities and mission tokens bounded by the labels' rights
 status: accepted
 date: 2026-10-12
 author: Renaud Pelissier
 ---
 
-# The gateway is a single-tenant on-prem image with mission tokens carrying a budget per risk
+# The gateway is a single-tenant on-prem image with mission tokens bounded by the labels' rights
 
 ## Context
 
-v4 was a multi-tenant SaaS gateway whose risk catalog held. But a company will not hand its cloud
+v4 was a multi-tenant SaaS gateway whose classification of calls held. But a company will not hand its cloud
 credentials to a third-party SaaS; a token was issued for a person and bounded in kind but not in
 quantity (a looping agent could make 10 000 legitimate writes in a minute); the identity model was
 flat (one owner, every member with full rights); and plugins cannot be tested against the real
@@ -19,12 +19,10 @@ services.
 
 One instance is one company: a Docker image (one Node process, SQLite on a volume, secrets sealed
 under an instance master key), people signing in through the company's IdP, connections owned by
-users and shared as explicit risk lists (now: accounts with equal users, each holding the whole
-account). Agents act with mission tokens: a named goal whose
-accepted risks each carry a budget (quota per period, rate limit) and a gate (`auto` or
-`approval`), with anything beyond answered by the creator alone (now: a mission picks labels whose
-rights carry a limit and an ask, and anything beyond is one request answered by any user of the
-account). Apache-2.0, in English.
+users (now: accounts with equal users, each holding the whole account). Agents act with mission
+tokens: a named goal that holds labels of those accounts, whose rights give each action a limit per
+period and an ask; anything beyond is one request answered by any user of the account. (In 2026-10
+the token carried accepted risks, each with a quota, a rate and a gate, answered by its creator.) Apache-2.0, in English.
 Amended by [an-account-has-users-all-equals-and-without-user-is-derived](an-account-has-users-all-equals-and-without-user-is-derived.md) (2026-12-17): an account has users, all equals; no share.
 
 ## Consequences
@@ -48,13 +46,13 @@ The cloud tokens would still live at a third party.
 
 One more service to run on a VPS or a workstation; re-evaluated if high availability is asked for.
 
-### One global budget per mission
+### One global limit per mission
 
 A hundred reads would empty the right to write.
 
 ### Sub-missions and child tokens
 
-The orchestrator and its sub-agents present the same mission and draw from one budget.
+The orchestrator and its sub-agents present the same mission and draw on the same counters.
 
 ### AGPL-3.0
 

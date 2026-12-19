@@ -23,7 +23,7 @@ A plugin version reaches an instance by upload (Administration › Plugins, or `
 from a mission holding an administrator's Vaubaan account) or by a one-click install of a catalog archive;
 it stays inert until an administrator activates it in the browser, shown its signature level and
 catalog diff. Activation takes effect at the next start, on trial: the version becomes active once
-it loaded and classified its own examples, otherwise the previous version is restored and the
+it loaded and split its own examples into parts, otherwise the previous version is restored and the
 failure shown. The operator's plugins directory stays.
 
 ## Consequences
@@ -31,8 +31,8 @@ failure shown. The operator's plugins directory stays.
 - The gateway writes code it will load (`/data/plugins/<sha256>`), so every archive is checked
   against its signature and digest at upload and at every start.
 - An agent uploads and reads status; it never activates, rolls back nor removes a plugin.
-- Going back to an older version never widens a mission: the store accepts the risk ids of every
-  kept version, and those the active one does not know stay inert.
+- Going back to an older version never widens a mission: a label's rights may name the actions of
+  every kept version, and those the active one does not declare stay inert.
 - Nothing updates by itself, unless an administrator opts a plugin into Vaubaan-signed security
   patches, which start on trial too.
 
@@ -64,10 +64,10 @@ service to update one. Node never needs to unload a module: each version lives i
 ### Decision
 
 Activating a version of a plugin that runs from an installed version, or that does not run yet,
-runs its trial at once, in the running instance: the version is read from its folder, classifies
-its own examples, and passes the boot's checks over the registry it would make. Only then is the
+runs its trial at once, in the running instance: the version is read from its folder, splits
+its own examples into parts, and passes the boot's checks over the registry it would make. Only then is the
 registry's entry replaced, once no call of that service is running; a call of that service
-arriving meanwhile waits for the swap, so a call is classified and executed by one version. A
+arriving meanwhile waits for the swap, so a call is split and executed by one version. A
 failed trial leaves the previous version serving and records the failure. A plugin served by the
 image or by the operator's pins, an instance in `plugins.safe_mode`, and a version activated by a
 start keep the trial at the next start.
@@ -84,8 +84,7 @@ start keep the trial at the next start.
 
 #### Swap without waiting for the calls of the service
 
-A call already classified by the old version would run on the new one, whose classifier never
-saw it.
+A call already split by the old version would run on the new one, whose split never saw it.
 
 ## Amendment 2026-11-22: a Vaubaan-signed version is confirmed in a dialog, an update in one act
 

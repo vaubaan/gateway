@@ -21,10 +21,10 @@ through the form's own connect. The agent calls it with `curl` reading the `.env
 passes through the model's context; a tool the gateway serves itself, which receives no secret,
 teaches it the command.
 
-**Amendment 2026-12-01.** The route is decided as one call, `vaubaan.account-import`, touching the
-risk `vaubaan.account-connect` of the `vaubaan` catalog, through the execution door's risk decision,
-budget, gate and audit: refused `risk-not-accepted` unless the mission holds it, approved by the
-creator first when its gate asks. The key is never part of that call, its fingerprint or an approval
+**Amendment 2026-12-01, as of SDK 6.** The route is decided as one call, `vaubaan.account-import`,
+with one part: the action `vaubaan.account-connect` on the root of the mission's Vaubaan account,
+through the execution door's decision, limit, ask and audit: refused unless a label the mission
+holds grants it, and approved by a user of the account first when the right asks. The key is never part of that call, its fingerprint or an approval
 request. A person reads the capability where every other is read; only the `curl` recipe stays with
 the tool.
 
@@ -34,11 +34,11 @@ the tool.
   shell, never from a tool's arguments; the answer and the logs never carry it (spec §2.4, §4.1 quater).
 - One connect path: the account service's connect (key checked, discovery, encryption, the
   `account-created` entry naming the mission), never a copy; a failure stores nothing.
-- No `vaubaan` tool connects or reaches the risk; the plugin only declares it, and
+- No `vaubaan` tool connects or reaches the action; the plugin only declares it, and
   `hard-deny.test.ts` is unchanged. The explaining tool is the gateway's own, next to
   `vaubaan__request`, and takes a service id, never a field's value.
 - The route is a door of its own on the shared pipeline, as the git remote is: its resource stage is
-  the mission's Vaubaan account, its classification one fixed slice, its upstream the connect.
+  the mission's Vaubaan account, its split one fixed part, its upstream the connect.
 - Connecting only: reconnecting, sharing, transferring and revoking stay in the interface.
 
 ## Rejected alternatives
@@ -48,7 +48,7 @@ the tool.
 The key would pass through the model's context and its provider; the plugin would gain a port on
 the account service.
 
-### A route outside the risk model (the first version, 2026-11-30)
+### A route outside the decision model (the first version, 2026-11-30)
 
 Any mission holding the Vaubaan account connected accounts, at no level the person set: the
 capability was invisible in the permissions a person reads.

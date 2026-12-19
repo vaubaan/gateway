@@ -150,6 +150,7 @@ acceptance:
 - Careful, Trusting and Autonomous are templates that write rights and are never stored; trust-raise proposals are retired
 - A plugin's default limits come from its classic use cases run on its demo data: its documentation gives the calls per run, a busy day's volume, the limit and why that headroom
 - The plugin's rate ceiling, declared per action to protect the service's API, is no part of a right and no user sets it; a call over it is answered `rate-limited` and counts nothing
+- Each call is decided on the plugin's parts, each a resource and an action of its type: the part's label, then its right, limit and ask; a call the plugin splits into no part is refused `call-declined`, never sent to a catch-all action, which no plugin has
 
 ### Test a service's marks with rule fields
 
