@@ -28,7 +28,8 @@ import { permissionRow } from './mission-pages';
 const MISSION = 'Develop the app repository';
 const TOOL = 'github__create_or_update_file';
 const GATED = 'github.workflow-write-via-file';
-const UNGATED = 'github.feature-branch-write';
+/** The 5.x `github.feature-branch-write` of the developer levels, ported. */
+const UNGATED = 'github.branch-write';
 /** In the arguments, and nowhere else once the request is decided. */
 const MARKER = 'WORKFLOW-BODY-MARKER-3b9f';
 const [OWNER, REPO] = MOCK_GITHUB.repository.split('/');
@@ -160,9 +161,12 @@ test('a gated action of the developer trust levels: refused, approved by a user 
   // The fingerprint and what the call touches are one click away.
   await showCallDetails(hedy);
   await expect(hedy.getByTestId('approval-fingerprint')).toHaveText(String(refusal.fingerprint));
-  await expect(hedy.getByTestId('approval-slices')).toContainText('workflow-via-file.W');
+  // SDK 6: the call's parts, each an action on a resource.
   await expect(hedy.getByTestId('approval-slices')).toContainText(
-    `github.repo[${OWNER}/${REPO}].branch[feature/billing].file[.github/workflows/ci.yml].W`,
+    `${GATED} · ${OWNER}/${REPO}:feature/billing`,
+  );
+  await expect(hedy.getByTestId('approval-slices')).toContainText(
+    `${UNGATED} · ${OWNER}/${REPO}:feature/billing`,
   );
   const led = hedy.getByTestId('request-events');
   await expect(led).toContainText('was stopped on');

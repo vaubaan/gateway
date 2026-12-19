@@ -92,7 +92,7 @@ test('a day of calls: the mission, its activity, then the record of the mission'
   // A limit that is reached is a red meter that also says so in words.
   await expect(row('github.create-pr')).toContainText('2 / 2');
   await expect(row('github.create-pr')).toContainText('Limit reached');
-  await expect(row('github.merge-protected').locator('[data-gate]')).toHaveText('ask me first');
+  await expect(row('github.branch-write').locator('[data-gate]')).toHaveText('ask me first');
   await expect(row('github.read-code').locator('[data-gate]')).toHaveText('runs freely');
 
   // What each period counted: the current one.

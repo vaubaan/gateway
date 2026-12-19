@@ -140,14 +140,15 @@ test('the account page and the mission editor read a large account without a wal
   // edit marks the row "custom", no preset lit; there is no Custom button.
   const every = page.getByTestId('label-rights-every');
   await every.getByTestId('rights-toggle').click();
-  const ship = every.getByTestId('rights-group-ship');
+  // SDK 6: one group per action; writing a branch (the 5.x Ship's merge-protected).
+  const ship = every.getByTestId('rights-group-github.branch-write');
   await expect(ship).toHaveAttribute('data-level', 'trusting');
   await expect(ship.getByTestId('level-custom')).toHaveCount(0);
   await expect(ship.getByTestId('group-custom')).toBeHidden();
   await ship.getByTestId('group-toggle').click();
-  const lines = every.getByTestId('rights-lines-ship');
+  const lines = every.getByTestId('rights-lines-github.branch-write');
   await expect(lines.getByTestId('right-line').first()).toBeVisible();
-  const merge = lines.locator('[data-risk="github.merge-protected"]');
+  const merge = lines.locator('[data-risk="github.branch-write"]');
   await merge.getByTestId('right-gate').selectOption('approval');
   await merge.getByTestId('right-quota').fill('20');
   await expect(ship).toHaveAttribute('data-level', 'custom');

@@ -20,6 +20,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import type { MissionPolicyEntry, RiskCatalog } from '@vaubaan/shared';
+import { templateRights, type TemplateAction, type TrustLevel } from '@vaubaan/policy-engine';
 import { parse as parseYaml } from 'yaml';
 
 import type { RuleCondition, RuleOperator } from '../../../src/lib/labels/sorting.ts';
@@ -184,6 +185,22 @@ export function rightsAtTrustLevels(
   );
   // Still the 5.x ids: `sortAccount` ports them, after `keepMainApart` could split them.
   return rightsOfLines(lines);
+}
+
+/**
+ * An SDK 6 plugin's rights at one template (risk model §4.6, `templateRights`): what the rights
+ * editor shows as that level for every action, each label reading its type's.
+ */
+export function rightsAtTemplate(
+  actions: readonly TemplateAction[],
+  template: TrustLevel,
+): Record<string, RightSpec> {
+  return Object.fromEntries(
+    templateRights(actions, template).map((right) => [
+      right.action,
+      { gate: right.gate, quota: right.limit, periodSeconds: right.periodSeconds },
+    ]),
+  );
 }
 
 /**
