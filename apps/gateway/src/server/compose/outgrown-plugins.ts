@@ -2,8 +2,9 @@
  * The plugins a gateway update outgrew (intent install-a-plugin-on-my-gateway, "Keep my
  * services served when a gateway update outgrows an installed plugin"; handbook
  * plugin-loading). At a start, an installed version this gateway outgrew — built for an
- * SDK range it no longer runs, or before labels (a catalog qualifier that is no service
- * label) — is replaced by the catalog version this release knows, installed as a first
+ * SDK range it no longer runs, before labels (a catalog qualifier that is no service
+ * label), or refused by its SDK though its range fits ("Keep my gateway starting when it
+ * refuses a plugin version") — is replaced by the catalog version this release knows, installed as a first
  * connection installs one and audited as the start. When the catalog cannot give it, and
  * for a pin in that state (never replaced), the start goes on without the plugin: its
  * accounts are not served, and every page and call through them says why in one sentence.
@@ -61,7 +62,15 @@ function catalogProblem(code: ConnectionInstallCode, message: string): string {
 export const OUTGROWN_BY: Record<OutgrownCause, string> = {
   'sdk-range': 'SDK too old',
   'before-labels': 'built before labels',
+  refused: "refused by this gateway's SDK",
 };
+
+/** What outgrew a version, with the SDK's complaint when it refused the definition. Pure. */
+function outgrownBy(outgrown: OutgrownCause, complaint: string | undefined): string {
+  return outgrown === 'refused' && complaint !== undefined
+    ? `${OUTGROWN_BY.refused} (${complaint})`
+    : OUTGROWN_BY[outgrown];
+}
 
 /** The sentence of an installed plugin the catalog could not replace. Pure. */
 export function outgrownInstalledReason(
@@ -70,22 +79,34 @@ export function outgrownInstalledReason(
   outgrown: OutgrownCause,
   code: ConnectionInstallCode,
   message: string,
+  complaint?: string,
 ): string {
-  return `The ${name} plugin ${version} is not loaded: ${OUTGROWN_BY[outgrown]}, ${catalogProblem(code, message)}. An administrator installs a version for this gateway from Administration › Plugins.`;
+  return `The ${name} plugin ${version} is not loaded: ${outgrownBy(outgrown, complaint)}, ${catalogProblem(code, message)}. An administrator installs a version for this gateway from Administration › Plugins.`;
 }
 
 /** The sentence of a pin this gateway outgrew. Pure. */
-export function outgrownPinReason(name: string, version: string, outgrown: OutgrownCause): string {
-  return outgrown === 'before-labels'
-    ? `The ${name} plugin is pinned at ${version}, built before labels: unpin or update.`
-    : `The ${name} plugin is pinned at ${version}, which this gateway no longer loads: unpin or update.`;
+export function outgrownPinReason(
+  name: string,
+  version: string,
+  outgrown: OutgrownCause,
+  complaint?: string,
+): string {
+  if (outgrown === 'before-labels') {
+    return `The ${name} plugin is pinned at ${version}, built before labels: unpin or update.`;
+  }
+  if (outgrown === 'refused') {
+    return `The ${name} plugin is pinned at ${version}, which this gateway refuses${complaint !== undefined ? ` (${complaint})` : ''}: unpin or update.`;
+  }
+  return `The ${name} plugin is pinned at ${version}, which this gateway no longer loads: unpin or update.`;
 }
 
 /** What outgrew a version, as the start of a sentence. */
 function builtFor(version: OutgrownVersion): string {
-  return version.outgrown === 'before-labels'
-    ? 'Built before labels'
-    : `Built for an older plugin SDK (${version.sdkRange})`;
+  if (version.outgrown === 'before-labels') return 'Built before labels';
+  if (version.outgrown === 'refused') {
+    return `Refused by this gateway's plugin SDK${version.complaint !== undefined ? ` (${version.complaint})` : ''}`;
+  }
+  return `Built for an older plugin SDK (${version.sdkRange})`;
 }
 
 /** The `failure` of an installed version the catalog could not replace. Pure. */
@@ -99,9 +120,9 @@ export function unreplacedVersionFailure(
 
 /** Why the start replaced a version, for the log. */
 function outgrownBecause(version: OutgrownVersion): string {
-  return version.outgrown === 'before-labels'
-    ? 'was built before labels'
-    : `was built for ${version.sdkRange}`;
+  if (version.outgrown === 'before-labels') return 'was built before labels';
+  if (version.outgrown === 'refused') return "is refused by this gateway's plugin SDK";
+  return `was built for ${version.sdkRange}`;
 }
 
 /**
@@ -121,7 +142,10 @@ export async function replaceOutgrownPlugins(input: {
   const replaced: ReplacedPlugin[] = [];
   const notServed = new Map<string, string>();
   for (const pin of input.pinned) {
-    notServed.set(pin.id, outgrownPinReason(input.nameOf(pin.id), pin.version, pin.outgrown));
+    notServed.set(
+      pin.id,
+      outgrownPinReason(input.nameOf(pin.id), pin.version, pin.outgrown, pin.complaint),
+    );
   }
   const leftOut = (version: OutgrownVersion): void =>
     input.logger.error(`plugin ${version.id} ${version.version} no longer loads; it is left out`, {
@@ -178,6 +202,7 @@ export async function replaceOutgrownPlugins(input: {
       version.outgrown,
       result.code,
       result.message,
+      version.complaint,
     );
     notServed.set(version.id, sentence);
     input.logger.error(`plugin ${version.id} is not served: ${sentence}`, {

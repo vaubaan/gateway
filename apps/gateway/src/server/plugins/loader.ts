@@ -14,7 +14,8 @@
  * Every refusal stops the boot as an invalid key does (`ConfigError`, exit 78), with
  * the directory in the message: a pin is the operator's deliberate choice, never
  * skipped silently. One exception: a build this gateway has outgrown (`OutgrownRefusal`:
- * built for an SDK range it no longer runs, or before labels) is reported to the caller,
+ * built for an SDK range it no longer runs, before labels, or refused by this gateway's SDK
+ * though its range fits) is reported to the caller,
  * which starts without it and shows its accounts as not served (intent
  * install-a-plugin-on-my-gateway). Nothing here downloads anything.
  */
@@ -90,9 +91,11 @@ function refuse(path: string, message: string): never {
  * Why this gateway outgrew a build: `sdk-range`, built for an SDK range it no longer runs;
  * `before-labels`, its catalog qualifies a risk by a word that is not one of its service
  * labels (`strayQualifiers`; risk model §4.4), so the missions migrated to labels name
- * risks it does not have.
+ * risks it does not have; `refused`, its definition fails this gateway's SDK checks though its
+ * range fits (Brevo 1.0.0, `^5.0.0`, under SDK 5.1: a preset rule without the type its label
+ * holds), the build's own SDK copy having accepted it at import.
  */
-export type OutgrownCause = 'sdk-range' | 'before-labels';
+export type OutgrownCause = 'sdk-range' | 'before-labels' | 'refused';
 
 /**
  * A build this gateway has outgrown: the one refusal a start survives (the version is left
@@ -110,6 +113,8 @@ export class OutgrownRefusal extends ConfigError {
     readonly version: string,
     readonly sdkRange: string,
     readonly outgrown: OutgrownCause,
+    /** `refused`: the SDK's first complaint about the definition. */
+    readonly complaint?: string,
   ) {
     super([issueAt(path, message)]);
     this.name = 'OutgrownRefusal';
@@ -123,6 +128,8 @@ export interface OutgrownPin {
   readonly version: string;
   readonly sdkRange: string;
   readonly outgrown: OutgrownCause;
+  /** `refused`: the SDK's first complaint about the definition. */
+  readonly complaint?: string;
   readonly path: string;
 }
 
@@ -333,7 +340,17 @@ async function readPin(path: string, options: PinReadOptions): Promise<PinnedPlu
   }
   const issues = registrationIssues(plugin);
   if (issues.length > 0) {
-    throw new ConfigError(issues.map((issue) => issueAt(path, `refused: ${issue}`)));
+    // Outgrown too: the start goes on without it (intent install-a-plugin-on-my-gateway,
+    // "Keep my gateway starting when it refuses a plugin version").
+    throw new OutgrownRefusal(
+      path,
+      `${manifest.name} ${manifest.version} is refused by this gateway's plugin SDK ${options.sdkVersion}: ${issues.join('; ')}: install a build of the plugin for this gateway, or remove the directory`,
+      manifest.name,
+      manifest.version,
+      manifest.sdkRange,
+      'refused',
+      issues[0],
+    );
   }
   const accepted = plugin as ServicePlugin;
   // A `host` account runs on the gateway's own services, which only the image
@@ -363,7 +380,7 @@ async function readPin(path: string, options: PinReadOptions): Promise<PinnedPlu
  * Every pinned plugin of `dir`, in the order of their directory names. Throws a
  * `ConfigError` at the first directory refused, or when two directories hold the same
  * plugin id (both paths named). With `outgrown`, a pin this gateway outgrew (its SDK
- * range, or built before labels) is handed to it and left out instead, when its package
+ * range, built before labels, or refused by its SDK) is handed to it and left out instead, when its package
  * name gives its id.
  */
 export async function readPinnedPlugins(
@@ -385,6 +402,7 @@ export async function readPinnedPlugins(
         version: err.version,
         sdkRange: err.sdkRange,
         outgrown: err.outgrown,
+        ...(err.complaint !== undefined ? { complaint: err.complaint } : {}),
         path,
       });
     }

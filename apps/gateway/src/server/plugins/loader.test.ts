@@ -41,7 +41,7 @@ let bundle: string;
 async function bundleAcme(
   version: string,
   credential?: string,
-  shape: 'current' | 'legacy' | 'suggest' = 'current',
+  shape: 'current' | 'legacy' | 'suggest' | 'refused' = 'current',
 ): Promise<string> {
   const overrides =
     (credential === undefined ? '' : `, credential: ${credential}`) +
@@ -63,7 +63,12 @@ async function bundleAcme(
         `import { acmePlugin } from ${JSON.stringify(join(ACME, 'acme-plugin.ts'))};`,
         `import { definePlugin, UpstreamAuthError } from '@vaubaan/plugin-sdk';`,
         `const plugin = definePlugin({ ...acmePlugin, version: ${JSON.stringify(version)}${overrides} });`,
-        ...(shape === 'legacy' ? legacy : [`export default plugin;`]),
+        ...(shape === 'legacy'
+          ? legacy
+          : shape === 'refused'
+            ? // Accepted by the build's own SDK copy at import, refused by the host's registry.
+              [`export default { ...plugin, displayName: '' };`]
+            : [`export default plugin;`]),
         `export const throwAuth = async () => { throw new UpstreamAuthError('no', 401); };`,
       ].join('\n'),
       resolveDir: REPO,
@@ -241,13 +246,36 @@ describe('readPinnedPlugins', () => {
     expect(message).toContain(join(dir, 'acme'));
   });
 
-  it('refuses a plugin definePlugin or the registry refuses', async () => {
+  it('refuses a plugin the registry refuses, naming the SDK and its complaint', async () => {
     const dir = freshDir('refused');
     const path = pin(dir, 'bad', {
       code: "export default { id: 'Bad Id', version: '1.2.4' };",
     });
     const message = await refusal(() => readPinnedPlugins(dir, { sdkVersion: SDK }));
-    expect(message).toContain(`${path}: refused:`);
+    expect(message).toContain(
+      `${path}: @vaubaan/plugin-bad 1.2.4 is refused by this gateway's plugin SDK ${SDK}: `,
+    );
+  });
+
+  it('hands a pin whose definition this SDK refuses, though its range fits, to the start with the first complaint', async () => {
+    const dir = freshDir('refused-definition');
+    const path = pin(dir, 'acme', { code: await bundleAcme('1.2.4', undefined, 'refused') });
+    const outgrown: OutgrownPin[] = [];
+    const pins = await readPinnedPlugins(dir, {
+      sdkVersion: SDK,
+      outgrown: (left) => outgrown.push(left),
+    });
+    expect(pins).toEqual([]);
+    expect(outgrown).toEqual([
+      {
+        id: 'acme',
+        version: '1.2.4',
+        sdkRange: `^${SDK}`,
+        outgrown: 'refused',
+        complaint: "plugin 'acme': displayName: expected a non-empty string",
+        path,
+      },
+    ]);
   });
 
   it('refuses a plugin that declares a host account: only the image binds one', async () => {

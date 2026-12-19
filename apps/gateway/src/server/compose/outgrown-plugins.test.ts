@@ -142,6 +142,64 @@ describe('replaceOutgrownPlugins', () => {
     );
   });
 
+  it('handles an installed version this SDK refuses, though its range fits, like an outgrown one: replaced when the catalog gives one, else set aside with the SDK’s complaint', async () => {
+    const complaint =
+      "plugin 'linear': paths.presets[0].rules[0].level: expected the resource type its label holds, one of domain, list";
+    const { asked, install } = installAnswering({
+      notion: { ok: true, installed: installed('notion', '1.1.0') },
+      linear: { ok: false, code: 'did-not-load', message: 'refused again' },
+    });
+    const { recorded, versions } = versionsRecording();
+    const report = await replaceOutgrownPlugins({
+      install,
+      versions,
+      installed: [
+        { ...outgrownVersion('linear', '1.0.0', '^5.0.0', 'refused'), complaint },
+        outgrownVersion('notion', '1.0.0', '^5.0.0', 'refused'),
+      ],
+      pinned: [],
+      nameOf,
+      logger,
+    });
+    expect(asked.map((a) => a.id)).toEqual(['linear', 'notion']);
+    expect(report.replaced).toEqual([
+      { id: 'notion', name: 'Notion', from: '1.0.0', to: '1.1.0', outgrown: 'refused' },
+    ]);
+    expect(report.notServed.get('linear')).toBe(
+      `The Linear plugin 1.0.0 is not loaded: refused by this gateway's SDK (${complaint}), the catalog's version does not load either. An administrator installs a version for this gateway from Administration › Plugins.`,
+    );
+    expect(recorded).toContainEqual({
+      digest: 'linear-1.0.0',
+      outcome: 'failed',
+      failure: `Refused by this gateway's plugin SDK (${complaint}), and the catalog could not replace it at start (the catalog's version does not load either): an administrator installs a version built for this gateway, from the catalog or as an upload.`,
+    });
+  });
+
+  it('never replaces a pin this SDK refuses: unpin or update, with the SDK’s complaint', async () => {
+    const { asked, install } = installAnswering({});
+    const report = await replaceOutgrownPlugins({
+      install,
+      versions: versionsRecording().versions,
+      installed: [],
+      pinned: [
+        {
+          id: 'notion',
+          version: '1.0.0',
+          sdkRange: '^5.0.0',
+          outgrown: 'refused',
+          complaint: "plugin 'notion': displayName: expected a non-empty string",
+          path: '/plugins/notion',
+        },
+      ],
+      nameOf,
+      logger,
+    });
+    expect(asked).toEqual([]);
+    expect(report.notServed.get('notion')).toBe(
+      "The Notion plugin is pinned at 1.0.0, which this gateway refuses (plugin 'notion': displayName: expected a non-empty string): unpin or update.",
+    );
+  });
+
   it('never replaces a pin built before labels: unpin or update', async () => {
     const { asked, install } = installAnswering({});
     const report = await replaceOutgrownPlugins({

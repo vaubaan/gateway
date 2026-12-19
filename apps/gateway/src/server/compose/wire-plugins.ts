@@ -503,13 +503,18 @@ async function activatePluginNow(
 /**
  * Installs, from the catalog, each plugin the store holds accounts for and no registered
  * plugin serves, at the version this release knows (no index is read before a start); audited as the
- * start. A plugin the configuration disables is left to `checkAccountsServed`.
+ * start. A plugin the configuration disables is left to `checkAccountsServed`. One the
+ * catalog gave but this gateway refuses sets its service aside, never a stopped start
+ * (intent install-a-plugin-on-my-gateway, "Keep my gateway starting when it refuses a
+ * plugin version"): the returned map, service → why, joins the services not served.
  */
 export async function restoreNeededPlugins(
-  install: PluginInstallService,
+  install: Pick<PluginInstallService, 'installForConnection'>,
   unserved: readonly UnservedService[],
   logger: Logger,
-): Promise<void> {
+  nameOf: (id: string) => string = (id) => id,
+): Promise<ReadonlyMap<string, string>> {
+  const setAside = new Map<string, string>();
   for (const { service, cause } of unserved) {
     if (cause !== 'missing') continue;
     const result = await install.installForConnection(service, { userId: STARTUP_ACTOR_ID });
@@ -524,6 +529,15 @@ export async function restoreNeededPlugins(
         code: result.code,
         problem: result.message,
       });
+      if (result.code === 'did-not-load') {
+        setAside.set(service, notLoadedAtRestore(nameOf(service)));
+      }
     }
   }
+  return setAside;
+}
+
+/** Why a service whose plugin the start installed, then refused, is not served. Pure. */
+export function notLoadedAtRestore(name: string): string {
+  return `The ${name} plugin is not loaded: the version this release knows does not load on this gateway. An administrator installs a version for this gateway from Administration › Plugins.`;
 }

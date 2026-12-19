@@ -9,6 +9,16 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A plugin version the gateway refuses sets its service aside; the start goes on.** An
+  installed version whose SDK range fits but whose definition this gateway's SDK refuses
+  (Brevo 1.0.0 under 2.0.0-alpha.52) stopped the start. It is now handled like an outgrown one:
+  replaced at the start by the catalog version the release knows, else its accounts say why
+  (the SDK's first complaint) on their page and on Now, and calls through them are refused
+  with that sentence. A pin so refused is left out the same way, and so is a version the start
+  installs for its accounts and then refuses (handbook plugin-loading).
+
 ## [2.0.0-alpha.52] - 2026-12-18
 
 ### Added
