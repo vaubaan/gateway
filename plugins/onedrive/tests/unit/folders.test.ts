@@ -158,11 +158,20 @@ describe('discovery with folders', () => {
       },
     ]);
     expect(await discoverOneDriveResources(on(fetch, [alice], work))).toEqual([
+      // SDK 6: the root, the Microsoft account, comes first.
+      {
+        service: SERVICE_ID,
+        ref: 'alice@contoso.example',
+        displayName: 'Alice <alice@contoso.example>',
+        type: 'account',
+      },
       {
         service: SERVICE_ID,
         ref: `alice~contoso.example/${FOLDER}`,
         displayName: 'OneDrive / Clients / Acme (alice@contoso.example)',
         metadata: { account_email: 'alice@contoso.example', folder_id: FOLDER },
+        type: 'drive',
+        parent: 'alice@contoso.example',
       },
     ]);
   });
@@ -198,13 +207,17 @@ describe('discovery with folders', () => {
 describe('a call on a folder resource', () => {
   test('the whole drive is refused while the setting names folders, before any request', async () => {
     const fetch = mockFetch([]);
-    expect((await executeOneDrive(on(fetch, [alice]), TOOL.listFolder, {})).isError).toBe(true);
+    expect(
+      (await executeOneDrive(on(fetch, [alice]), TOOL.listFolder, { drive: alice.ref })).isError,
+    ).toBe(true);
     expect(fetch.calls).toHaveLength(0);
   });
 
   test('a folder removed from the setting is refused from the next call, before any request', async () => {
     const fetch = mockFetch([]);
-    const result = await executeOneDrive(on(fetch, [folder], '01OTHER'), TOOL.listFolder, {});
+    const result = await executeOneDrive(on(fetch, [folder], '01OTHER'), TOOL.listFolder, {
+      drive: folder.ref,
+    });
     expect(result.isError).toBe(true);
     expect(fetch.calls).toHaveLength(0);
   });
@@ -216,7 +229,9 @@ describe('a call on a folder resource', () => {
       { url: (u) => u.includes('/me/drive/root:/Clients/Acme?'), body: { id: FOLDER } },
       { method: 'GET', url: /\/children\?/, body: { value: [] } },
     ]);
-    const result = await executeOneDrive(on(fetch, [folder], work), TOOL.listFolder, {});
+    const result = await executeOneDrive(on(fetch, [folder], work), TOOL.listFolder, {
+      drive: folder.ref,
+    });
     expect(result.isError).toBeUndefined();
     expect(requestOf(fetch.calls[1]!).path).toBe(`/v1.0/me/drive/items/${FOLDER}/children`);
   });
@@ -238,7 +253,10 @@ describe('a call on a folder resource', () => {
       },
       { method: 'GET', url: DOWNLOAD, body: 'hi' },
     ]);
-    const result = await executeOneDrive(on(fetch, [folder]), TOOL.readFile, { fileId: 'DOC' });
+    const result = await executeOneDrive(on(fetch, [folder]), TOOL.readFile, {
+      drive: folder.ref,
+      fileId: 'DOC',
+    });
     expect(JSON.parse(text(result))).toMatchObject({ id: 'DOC', content: 'hi' });
   });
 
@@ -258,7 +276,10 @@ describe('a call on a folder resource', () => {
       },
       { method: 'GET', url: DOWNLOAD, body: 'secret' },
     ]);
-    const result = await executeOneDrive(on(fetch, [folder]), TOOL.readFile, { fileId: 'DOC' });
+    const result = await executeOneDrive(on(fetch, [folder]), TOOL.readFile, {
+      drive: folder.ref,
+      fileId: 'DOC',
+    });
     expect(result.isError).toBe(true);
     expect(fetch.calls.some((c) => c.url === DOWNLOAD)).toBe(false);
   });
@@ -276,7 +297,10 @@ describe('a call on a folder resource', () => {
         { url: (u) => u.includes('/me/drive/root?'), body: { id: 'TOP', parentReference: {} } },
         ...tree(items, remote),
       ]);
-      const result = await executeOneDrive(on(fetch, [folder]), TOOL.listFolder, { folderId: id });
+      const result = await executeOneDrive(on(fetch, [folder]), TOOL.listFolder, {
+        drive: folder.ref,
+        folderId: id,
+      });
       expect(result.isError, id).toBe(true);
       expect(
         fetch.calls.some((c) => c.url.includes('/children')),
@@ -291,7 +315,10 @@ describe('a call on a folder resource', () => {
       [TOOL.createFolder, { name: 'A', parentId: 'OUT' }],
     ] as const) {
       const fetch = mockFetch(tree({ OUT: 'TOP', TOP: undefined }));
-      const result = await executeOneDrive(on(fetch, [folder]), tool, args);
+      const result = await executeOneDrive(on(fetch, [folder]), tool, {
+        drive: folder.ref,
+        ...args,
+      });
       expect(result.isError, tool).toBe(true);
       expect(actedOn(fetch), tool).toBe(false);
     }
@@ -319,7 +346,10 @@ describe('a call on a folder resource', () => {
       },
       ...tree({ ELSEWHERE: undefined, SUB: FOLDER }),
     ]);
-    const result = await executeOneDrive(on(fetch, [folder]), TOOL.searchFiles, { query: 'x' });
+    const result = await executeOneDrive(on(fetch, [folder]), TOOL.searchFiles, {
+      drive: folder.ref,
+      query: 'x',
+    });
     const answer = JSON.parse(text(result)) as { items: { id: string }[]; nextPageToken: string };
     expect(answer.items.map((i) => i.id)).toEqual(['IN_1', 'IN_2']);
     expect(answer.nextPageToken).toContain('$skiptoken=t');
@@ -356,7 +386,8 @@ describe('every discovered ref fits a slice (the drive is never `[*]`)', () => {
       const ctx = folders === undefined ? context(fetch, []) : on(fetch, [], folders);
       const resources = await discoverOneDriveResources(ctx);
       expect(resources.length).toBeGreaterThan(0);
-      for (const resource of resources) {
+      // The root (SDK 6), the Microsoft account, is no drive a call names.
+      for (const resource of resources.filter((r) => r.type !== 'account')) {
         expect(isSliceIdent(resource.ref), resource.ref).toBe(true);
         const out = classifyOneDrive(TOOL.listFolder, { drive: resource.ref }, resources);
         if (!('slices' in out)) throw new Error(out.denied);
@@ -388,7 +419,7 @@ describe('every discovered ref fits a slice (the drive is never `[*]`)', () => {
               : tool === TOOL.createFolder
                 ? { name: 'A', parentId: 'root' }
                 : {};
-      expect(classifyOneDrive(tool, args, [stale]), tool).toEqual({
+      expect(classifyOneDrive(tool, { drive: stale.ref, ...args }, [stale]), tool).toEqual({
         denied: driveRefOutsideGrammar(stale.ref),
       });
     }

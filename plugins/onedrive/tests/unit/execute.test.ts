@@ -24,13 +24,13 @@ describe('list and search', () => {
         times: 2,
       },
     ]);
-    const result = await executeOneDrive(context(fetch), TOOL.listFolder, {});
+    const result = await executeOneDrive(context(fetch), TOOL.listFolder, { drive: alice.ref });
     expect(JSON.parse(text(result))).toEqual({ items: [{ id: 'a' }], nextPageToken: next });
     const { path, query } = requestOf(fetch.calls[0]!);
     expect(path).toBe('/v1.0/me/drive/root/children');
     expect(query.$top).toBe('50');
     expect(fetch.calls[0]!.headers.authorization).toBe(`Bearer ${TOKEN}`);
-    await executeOneDrive(context(fetch), TOOL.listFolder, { pageToken: next });
+    await executeOneDrive(context(fetch), TOOL.listFolder, { drive: alice.ref, pageToken: next });
     expect(fetch.calls[1]!.url).toBe(next);
   });
 
@@ -38,9 +38,13 @@ describe('list and search', () => {
     const fetch = mockFetch([
       { method: 'GET', url: /graph\.microsoft\.com/, body: { value: [] }, times: 2 },
     ]);
-    await executeOneDrive(context(fetch), TOOL.listFolder, { folderId: FILE_ID, pageSize: 10 });
+    await executeOneDrive(context(fetch), TOOL.listFolder, {
+      drive: alice.ref,
+      folderId: FILE_ID,
+      pageSize: 10,
+    });
     expect(requestOf(fetch.calls[0]!).path).toBe(`/v1.0/me/drive/items/${FILE_ID}/children`);
-    await executeOneDrive(context(fetch), TOOL.searchFiles, { query: "l'été" });
+    await executeOneDrive(context(fetch), TOOL.searchFiles, { drive: alice.ref, query: "l'été" });
     expect(requestOf(fetch.calls[1]!).path).toBe("/v1.0/me/drive/root/search(q='l''été')");
   });
 });
@@ -61,7 +65,10 @@ describe('read a file', () => {
       },
       { method: 'GET', url: DOWNLOAD, body: 'hello' },
     ]);
-    const result = await executeOneDrive(context(fetch), TOOL.readFile, { fileId: FILE_ID });
+    const result = await executeOneDrive(context(fetch), TOOL.readFile, {
+      drive: alice.ref,
+      fileId: FILE_ID,
+    });
     expect(JSON.parse(text(result))).toMatchObject({ name: 'notes.txt', content: 'hello' });
     expect(fetch.calls[1]!.headers.authorization).toBeUndefined();
   });
@@ -79,7 +86,10 @@ describe('read a file', () => {
       const fetch = mockFetch([
         { method: 'GET', url: /\/items\//, body: { id: FILE_ID, name: 'x', ...meta } },
       ]);
-      const result = await executeOneDrive(context(fetch), TOOL.readFile, { fileId: FILE_ID });
+      const result = await executeOneDrive(context(fetch), TOOL.readFile, {
+        drive: alice.ref,
+        fileId: FILE_ID,
+      });
       expect(result.isError).toBe(true);
       expect(fetch.calls).toHaveLength(1);
     }
@@ -96,7 +106,7 @@ describe('read a file', () => {
       },
     ]);
     await expect(
-      executeOneDrive(context(elsewhere), TOOL.readFile, { fileId: FILE_ID }),
+      executeOneDrive(context(elsewhere), TOOL.readFile, { drive: alice.ref, fileId: FILE_ID }),
     ).rejects.toMatchObject({ name: 'UpstreamProtocolError' });
     expect(elsewhere.calls).toHaveLength(1);
   });
@@ -108,6 +118,7 @@ describe('write', () => {
       { method: 'PUT', url: /:\/content\?/, body: { id: 'new' }, times: 2 },
     ]);
     await executeOneDrive(context(fetch), TOOL.uploadFile, {
+      drive: alice.ref,
       name: 'Rapport Q3.md',
       content: '# Q3\n',
       mimeType: 'text/markdown',
@@ -118,6 +129,7 @@ describe('write', () => {
     expect(call.headers['content-type']).toBe('text/markdown; charset=utf-8');
     expect(call.body).toBe('# Q3\n');
     await executeOneDrive(context(fetch), TOOL.uploadFile, {
+      drive: alice.ref,
       name: 'a.txt',
       content: 'x',
       folderId: FILE_ID,
@@ -127,7 +139,7 @@ describe('write', () => {
 
   test('a folder is created in its parent, renamed on a conflict', async () => {
     const fetch = mockFetch([{ method: 'POST', url: /\/children$/, body: { id: 'f' } }]);
-    await executeOneDrive(context(fetch), TOOL.createFolder, { name: 'Reports' });
+    await executeOneDrive(context(fetch), TOOL.createFolder, { drive: alice.ref, name: 'Reports' });
     expect(requestOf(fetch.calls[0]!).path).toBe('/v1.0/me/drive/root/children');
     expect(fetch.calls[0]!.json).toEqual({
       name: 'Reports',
@@ -141,14 +153,18 @@ describe('credential and failures', () => {
   test('a token without Files.ReadWrite is refused before any request', async () => {
     const fetch = mockFetch([]);
     await expect(
-      executeOneDrive(context(fetch, [alice], ['openid', 'User.Read']), TOOL.listFolder, {}),
+      executeOneDrive(context(fetch, [alice], ['openid', 'User.Read']), TOOL.listFolder, {
+        drive: alice.ref,
+      }),
     ).rejects.toMatchObject({ name: 'CredentialRefusal' });
     expect(fetch.calls).toHaveLength(0);
   });
 
   test('a rejected token is an UpstreamAuthError', async () => {
     const fetch = mockFetch([{ url: /children/, status: 401 }]);
-    await expect(executeOneDrive(context(fetch), TOOL.listFolder, {})).rejects.toMatchObject({
+    await expect(
+      executeOneDrive(context(fetch), TOOL.listFolder, { drive: alice.ref }),
+    ).rejects.toMatchObject({
       name: 'UpstreamAuthError',
     });
   });
@@ -162,11 +178,20 @@ describe('credential and failures', () => {
       },
     ]);
     expect(await discoverOneDriveResources(context(fetch))).toEqual([
+      // SDK 6: the root, the Microsoft account, comes first.
+      {
+        service: SERVICE_ID,
+        ref: 'alice@contoso.example',
+        displayName: 'Alice <alice@contoso.example>',
+        type: 'account',
+      },
       {
         service: SERVICE_ID,
         ref: 'alice~contoso.example',
         displayName: 'Alice <alice@contoso.example>',
         metadata: { account_email: 'alice@contoso.example' },
+        type: 'drive',
+        parent: 'alice@contoso.example',
       },
     ]);
   });

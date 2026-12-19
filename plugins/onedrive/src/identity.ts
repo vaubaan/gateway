@@ -75,6 +75,11 @@ export const EXCLUDED_TOOLS: Readonly<Record<string, string>> = {
     "Changing who may open a file is the person's decision, never an agent's.",
 };
 
+/** The root resource type (SDK 6): the Microsoft account, which no call acts on. */
+export const ACCOUNT_TYPE = 'account';
+/** The resource type a call acts in: the whole OneDrive, or a folder of the Folders setting. */
+export const DRIVE_TYPE = 'drive';
+
 /** The argument that names the drive (a ref of the mission; the only one when omitted). */
 export const DRIVE_ARGUMENT = 'drive';
 /** Graph's alias of the drive's top folder. */

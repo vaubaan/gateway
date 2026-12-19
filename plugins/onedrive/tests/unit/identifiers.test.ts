@@ -90,9 +90,14 @@ describe('hostile identifiers are refused by classify and by execute', () => {
       [TOOL.createFolder, { parentId: value, name: 'n' }],
       [TOOL.createFolder, { name: value }],
     ] as const) {
-      expect('denied' in classifyOneDrive(tool, args, [alice]), tool).toBe(true);
+      expect('denied' in classifyOneDrive(tool, { drive: alice.ref, ...args }, [alice]), tool).toBe(
+        true,
+      );
       const fetch = mockFetch([]);
-      expect((await executeOneDrive(context(fetch), tool, args)).isError, tool).toBe(true);
+      expect(
+        (await executeOneDrive(context(fetch), tool, { drive: alice.ref, ...args })).isError,
+        tool,
+      ).toBe(true);
       expect(fetch.calls).toHaveLength(0);
     }
   });
@@ -104,7 +109,10 @@ describe('hostile identifiers are refused by classify and by execute', () => {
       'not a url',
     ]) {
       const fetch = mockFetch([]);
-      const result = await executeOneDrive(context(fetch), TOOL.listFolder, { pageToken });
+      const result = await executeOneDrive(context(fetch), TOOL.listFolder, {
+        drive: alice.ref,
+        pageToken,
+      });
       expect(result.isError, pageToken).toBe(true);
       expect(fetch.calls).toHaveLength(0);
     }
