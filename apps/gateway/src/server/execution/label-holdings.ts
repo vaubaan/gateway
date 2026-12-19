@@ -73,9 +73,8 @@ export function labelHoldingsOf(input: {
       ...(root
         ? { root: true }
         : {
-            // Placed only by a rule whose new ones go in at once: under `never` or
-            // `approval` an item discovery has not recorded yet is in no label until it
-            // is recorded (and held, or asked about) at its first sight.
+            // An item discovery has not recorded yet goes to the label of the first rule
+            // that catches it, in memory only; no rule catches it: Unsorted.
             places: (item) => {
               const index = catchingRule(rules, (field) =>
                 field === NAME_FIELD

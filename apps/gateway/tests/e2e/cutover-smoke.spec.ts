@@ -294,7 +294,9 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
     `on ${MISSION} reached a limit`,
   );
   await expect(page.getByTestId('claim-budget')).toContainText(`${QUOTA} of ${QUOTA}`);
-  await expect(page.getByTestId('open-request-count')).toHaveText('1');
+  // The claim, and the two requests to grant an action the refused release and the refused
+  // write on main raised (grant-action): every refusal of a missing right asks for it.
+  await expect(page.getByTestId('open-request-count')).toHaveText('3');
   await snap(page, 'cutover-claim');
   // The creator resets the counter of this risk, for the current period; no number to choose.
   await expect(page.getByTestId('answer-extend-quota')).toHaveCount(0);
@@ -302,7 +304,8 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await page.getByRole('button', { name: 'Reset the counter' }).click();
   await expect(page.getByTestId('request-decided')).toBeVisible();
   await expect(page.getByTestId('request-state')).toHaveText('answered');
-  await expect(page.getByTestId('open-request-count')).toHaveCount(0);
+  // The claim answered, the two requests for an action still wait.
+  await expect(page.getByTestId('open-request-count')).toHaveText('2');
 
   // ── 7. The replay passes, with the same token ─────────────────────────────
   // The counter went back to zero: the quota again, not more; the refusal opens a claim of its own.
@@ -325,7 +328,7 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await expect(calls.filter({ hasText: 'limit reached' })).toHaveCount(2);
   await expect(calls.filter({ hasText: AGENT_LABEL })).toHaveCount(7);
   await expect(entries.filter({ hasText: PROTECTED_WRITE })).toContainText(
-    'permission not in this mission',
+    'action not granted to the label',
   );
   await expect(entries.filter({ hasText: 'created a mission' })).toHaveCount(1);
   // The fingerprint of the arguments is in the detail of a line, for who answers for the call.
@@ -393,10 +396,15 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await creator.goto(secondClaimUrl);
   await expect(creator).toHaveURL(/\/waiting\/[0-9a-f-]{36}$/);
   await expect(creator.getByTestId('user-menu')).toContainText(E2E_CUTOVER_USER.email);
-  // The home shows it too, answerable from there.
+  // The home shows it too, beside the two requests for an action, answerable from there.
+  const secondClaimId = new URL(secondClaimUrl).pathname.split('/').pop() ?? '';
   await creator.goto('/');
-  await expect(creator.getByTestId('now-waiting')).toContainText(`${MISSION} reached its`);
-  await creator.getByTestId('now-waiting').getByRole('link', { name: 'Answer' }).click();
+  await expect(
+    creator.getByTestId('now-waiting').locator('[data-testid^="now-waiting-"]'),
+  ).toHaveCount(3);
+  const secondClaimRow = creator.getByTestId(`now-waiting-${secondClaimId}`);
+  await expect(secondClaimRow).toContainText(`${MISSION} reached its`);
+  await secondClaimRow.getByRole('link', { name: 'Answer' }).click();
   await expect(creator).toHaveURL(
     new RegExp(`${new URL(secondClaimUrl).pathname.replace('/r/', '/waiting/')}$`),
   );
@@ -417,9 +425,13 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await expect(creator).toHaveURL(/\/waiting\/[0-9a-f-]{36}\?decided=1$/);
   await expect(creator.getByTestId('claim-outcome')).toContainText('You reset the counter');
   await expect(creator.getByTestId('limit-answer')).toHaveCount(0);
-  // The same key goes on; nothing waits any more, and the home says so in one sentence.
+  // The same key goes on; the claim left the home, only the two requests for an action wait.
   expect(await listBranches()).toMatchObject({ outcome: 'allowed' });
   await creator.goto('/');
-  await expect(creator.getByTestId('now-nothing')).toContainText('Nothing needs you.');
+  await expect(creator.getByTestId(`now-waiting-${secondClaimId}`)).toHaveCount(0);
+  await expect(
+    creator.getByTestId('now-waiting').locator('[data-testid^="now-waiting-"]'),
+  ).toHaveCount(2);
+  await expect(creator.getByTestId('now-waiting')).not.toContainText(`${MISSION} reached its`);
   await creator.context().close();
 });

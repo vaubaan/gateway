@@ -73,7 +73,7 @@ export function draftLevelIssue(
   return null;
 }
 
-/** The plugin's presets, each rule a new one: "new ones: auto", like a rule written by hand. */
+/** The plugin's presets, each rule a new one, like a rule written by hand. */
 export function presetsOf(paths: PathsDeclaration | null): SortingPresetView[] {
   return (paths?.presets ?? []).map((preset) => ({
     id: preset.id,

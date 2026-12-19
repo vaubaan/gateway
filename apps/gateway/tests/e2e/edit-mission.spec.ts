@@ -122,9 +122,12 @@ test('the creator edits a running mission, the same key sees it at its next call
   await expect(v4).toContainText('Version 4 · Restored from version 1');
   await expect(v4).toContainText('Current');
   await expect(history.locator('li[data-testid^="mission-version-"]')).toHaveCount(4);
-  await expect(
-    page.getByRole('heading', { name: 'Read the billing code', exact: true }),
-  ).toBeVisible();
+  // Its first name again. The refused read raised a request to add `main`; a restore, like
+  // any edit, answers no request: the mission still says it waits for an answer.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    /^Read the billing code\s*Waiting for you$/,
+  );
+  await expect(page.getByTestId('mission-state')).toHaveText('Waiting for you');
   // Same key: a rollback replaces no key, and the branch is the mission's again.
   expect(await readApp()).toMatchObject({ outcome: 'allowed' });
 

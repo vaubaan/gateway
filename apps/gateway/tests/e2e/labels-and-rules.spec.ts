@@ -116,7 +116,7 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
   );
   const first = rowOf(page, 'stable');
   await expect(first.getByTestId('rule-sentence')).toHaveText('name matches main');
-  await expect(first.getByTestId('rule-catches')).toHaveText('new ones: go in at once · catches 1');
+  await expect(first.getByTestId('rule-catches')).toHaveText('catches 1');
   await expect(first.getByTestId('label-holds')).toHaveText('main');
 
   // ── A mission picks stable; its agent reads main, not feature/billing ──────
@@ -201,10 +201,7 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
     'name matches main or name matches release/*',
     'name matches *',
   ]);
-  await expect(step.getByTestId('rule-catches')).toHaveText([
-    'new ones: go in at once · catches 1',
-    'new ones: go in at once · catches 2',
-  ]);
+  await expect(step.getByTestId('rule-catches')).toHaveText(['catches 1', 'catches 2']);
   await expect(step.getByTestId('sorting-moves')).toContainText('main moves into prod');
   await step.getByTestId('save-sorting').click();
   await expect(step.getByTestId('sorting-changes')).toContainText('Saved');
@@ -272,7 +269,7 @@ test('no label gets its rule, a branch is put by hand, rules are reordered: the 
   await byHand.getByTestId('place-it').click();
   await openReorder(page);
   await expect(reorderRules(page).first()).toContainText(
-    'branches matching feature/billing → stable, new ones: auto',
+    'branches matching feature/billing → stable',
   );
   await previewAndSave(page, {
     moves: ['feature/billing moves from wip to stable'],
@@ -290,7 +287,7 @@ test('no label gets its rule, a branch is put by hand, rules are reordered: the 
   await reorderRules(page).nth(1).getByRole('button', { name: 'Move down' }).focus();
   await page.keyboard.press('Enter');
   await expect(reorderRules(page).nth(2)).toContainText(
-    'branches matching feature/billing → stable, new ones: auto',
+    'branches matching feature/billing → stable',
   );
   // No number: the row of stable reads the shadowed rule last among its own.
   await expect(rowOf(page, 'stable').getByTestId('rule-catches').nth(1)).toContainText(
@@ -308,7 +305,7 @@ test('no label gets its rule, a branch is put by hand, rules are reordered: the 
   await openReorder(page);
   await reorderRules(page).nth(2).dragTo(reorderRules(page).first());
   await expect(reorderRules(page).first()).toContainText(
-    'branches matching feature/billing → stable, new ones: auto',
+    'branches matching feature/billing → stable',
   );
   await previewAndSave(page, {
     moves: ['feature/billing moves from wip to stable'],

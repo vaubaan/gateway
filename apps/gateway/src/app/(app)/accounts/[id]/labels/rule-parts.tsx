@@ -169,7 +169,7 @@ export function ByHand({
   );
 }
 
-/** One rule edited in place: its label, AND or OR, its conditions, what becomes of new ones. */
+/** One rule edited in place: its label, AND or OR, its conditions. */
 export function RuleForm({
   rule,
   draft,

@@ -75,11 +75,11 @@ test('a day of calls: the mission, its activity, then the record of the mission'
   // What waits: one row each, answered by link only.
   const requests = page.getByTestId('open-requests');
   await expect(requests.getByRole('listitem')).toHaveCount(2);
-  await expect(requests.locator('a[data-request="claim"]')).toHaveAttribute(
+  await expect(requests.locator('a[data-request="reset-counter"]')).toHaveAttribute(
     'href',
     `/waiting/${day.claim_id}`,
   );
-  await expect(requests.locator('a[data-request="approval"]')).toHaveAttribute(
+  await expect(requests.locator('a[data-request="approve-call"]')).toHaveAttribute(
     'href',
     `/waiting/${day.approval_id}`,
   );

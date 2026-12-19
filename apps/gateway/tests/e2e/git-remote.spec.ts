@@ -122,15 +122,18 @@ test('an agent with a mission key and nothing else clones, pushes, is refused, a
   expect(pushed.code).toBe(0);
   expect(pushed.out).toContain('[new branch]');
 
-  // A push to main: the mission does not hold the permission.
+  // A push to main: the label does not grant the permission; the refusal raised a request to
+  // grant it (grant-action) and gives its URL.
   await git(repo, ['switch', 'main']);
   writeFileSync(join(repo, 'direct.txt'), 'straight to main\n');
   await git(repo, ['add', 'direct.txt']);
   await git(repo, ['commit', '-m', 'Straight to main']);
   const toMain = await git(repo, ['push', 'origin', 'main']);
   expect(toMain.code).not.toBe(0);
-  expect(toMain.out).toContain(
-    '[remote rejected] main -> main (permission github.merge-protected is not in this mission)',
+  expect(toMain.out).toMatch(
+    new RegExp(
+      `\\[remote rejected\\] main -> main \\(permission github\\.merge-protected is not in this mission's label — ${PUBLIC_URL}/r/[0-9a-f-]{36}\\)`,
+    ),
   );
 
   // A rewrite of the feature branch: Propose at Trusting asks first (force-push, row 3).

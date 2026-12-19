@@ -182,7 +182,6 @@ test('create a mission card by card on one page, then replace its key and stop i
   await expect(cards.getByRole('region')).toHaveCount(3);
   await snap(page, 'creation-cards');
 
-  await page.getByLabel('Ends', { exact: true }).selectOption({ index: 3 });
   // GitHub: code, root; Supabase: staging, prod; Vercel: projects, root. No built-in "open"
   // beside root any more: root holds the data-free calls too.
   await expect(labelTick(page, github, 'open')).toHaveCount(0);
@@ -207,7 +206,7 @@ test('create a mission card by card on one page, then replace its key and stop i
   await expect(page.getByTestId('kit-instructions')).toContainText('`acme/app:main`');
   await expect(page.getByTestId('kit-instructions')).toContainText('`github.read-code`');
   await expect(page.getByTestId('kit-instructions')).toContainText(
-    'hand `request_url` to the human',
+    'give `request_url` to the human',
   );
   await expect(page.getByTestId('kit-instructions')).toContainText('Never work around a refusal');
   await expect(page.getByTestId('kit-verify')).toContainText('"method":"tools/list"');
@@ -329,14 +328,16 @@ test('create a mission card by card on one page, then replace its key and stop i
     .click();
   await expect(page).toHaveURL(/\/missions\?state=stopped$/);
   await expect(page.getByRole('row', { name: /Ship the billing page/ })).toContainText('stopped');
-  // Each row says when its mission was created; four columns by default, the key a detail.
+  // Each row says when its mission was created; three columns by default (a mission has no
+  // end, so no "Ends" column), the key a detail.
   await expect(page.getByRole('row', { name: /Ship the billing page/ })).toContainText(
     /created (just now|\d+ min ago)/,
   );
   const table = page.getByTestId('missions-created-table');
-  await expect(table.locator('thead th:visible')).toHaveCount(4);
+  await expect(table.locator('thead th:visible')).toHaveCount(3);
+  await expect(table.locator('thead')).not.toContainText('Ends');
   await page.getByRole('button', { name: 'Show details' }).click();
-  await expect(table.locator('thead th:visible')).toHaveCount(5);
+  await expect(table.locator('thead th:visible')).toHaveCount(4);
   await page.getByRole('button', { name: 'Hide details' }).click();
 });
 
