@@ -145,8 +145,9 @@ its risks `tombe` in the porting table, and so does a zone whose members no list
 
 SDK 6 refuses `paths.serviceLabels` and a `userLabels` level that `qualifies` (`sdk6Issues`):
 a ported plugin's correspondents are a resource type, never `account_labels`, and the host
-reads no account label for its accounts. Two host gaps stay open until Gmail is ported, and
-must be closed before lot 7 merges:
+reads no account label for its accounts. Two host gaps stay open until Gmail is ported (lot 8);
+they touch only SDK 6 missions on correspondent labels, which no gateway has before that port,
+and they must be closed with it, before the switch to 6.0.0 (Refacto, 2026-12-19):
 
 - `named_by` (`correspondents.ts` `runningMissions`) reads which missions name a label from
   their permission lines' qualified ids (`gmail[<label>].*`). An SDK 6 mission names a
@@ -207,7 +208,14 @@ no gateway reads it). `port-actions` starts it with the fallback; the author add
   nor listed.
 
 Once lot 8 is done, lot 7 writes **one SQL migration** of the release (range 0090–0095) that
-assembles every plugin's table:
+assembles every plugin's table. The switch to 6.0.0 (`SDK_VERSION`, `SDK_CONTRACT_SINCE`, the
+5.x check removed) waits for these conditions:
+
+- every plugin of the repository declares SDK 6 and passes its porting table;
+- `named_by` and `refuseWhileNamed` closed for `gmail[x].*` (Correspondents above): they read
+  the missions that pick a correspondent label, not qualified ids.
+
+The migration:
 
 - each right on an old id moves to its new id; a right on a `tombe` id drops;
 - a right held through the 5.x `unlabelled` label drops: Unsorted carries no rights;
