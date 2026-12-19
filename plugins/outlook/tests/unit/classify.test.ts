@@ -8,7 +8,8 @@ import { describe, expect, test } from 'vitest';
 
 import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
 
-import { NO_CALENDAR, NO_MAILBOX } from '../../src/mission-resources.ts';
+import { CALENDAR_MISSING, MAILBOX_MISSING } from '../../src/mission-resources.ts';
+import { EXAMPLE_ACCOUNT } from '../../src/examples.ts';
 import { classifyOutlook } from '../../src/classify.ts';
 import { SERVICE_ID, TOOL } from '../../src/identity.ts';
 import { ACCOUNT, CALENDAR, DRAFT, EVENT, FOLDER, MAILBOX, MESSAGE, mailbox } from './fixtures.ts';
@@ -16,14 +17,29 @@ import { ACCOUNT, CALENDAR, DRAFT, EVENT, FOLDER, MAILBOX, MESSAGE, mailbox } fr
 const M = `outlook.mailbox[${MAILBOX}]`;
 const at = { start: '2026-11-05T10:00:00Z', end: '2026-11-05T11:00:00Z' };
 const range = { start: '2026-11-05T08:00:00Z', end: '2026-11-05T18:00:00Z' };
+// The root as discovery writes it: the account's address, its default calendar (option b).
+/** A root discovered before it carried what a call resolves from it. */
+const bareRoot: Resource = { ...EXAMPLE_ACCOUNT, metadata: {} };
+const root: Resource = {
+  ...EXAMPLE_ACCOUNT,
+  metadata: { account_email: ACCOUNT, default_calendar: 'AAMkDefaultCal' },
+};
 
-function slices(tool: string, args: Record<string, unknown>, resources: Resource[] = [mailbox]) {
+function slices(
+  tool: string,
+  args: Record<string, unknown>,
+  resources: Resource[] = [root, mailbox],
+) {
   const out = classifyOutlook(tool, args, resources);
   if ('denied' in out) throw new Error(`denied: ${out.denied}`);
   return out.slices.map(serializeSlice);
 }
 
-function denied(tool: string, args: Record<string, unknown>, resources: Resource[] = [mailbox]) {
+function denied(
+  tool: string,
+  args: Record<string, unknown>,
+  resources: Resource[] = [root, mailbox],
+) {
   const out = classifyOutlook(tool, args, resources);
   if (!('denied' in out))
     throw new Error(`expected a refusal, got ${out.slices.map(serializeSlice).join(' ')}`);
@@ -31,33 +47,37 @@ function denied(tool: string, args: Record<string, unknown>, resources: Resource
 }
 
 describe('the mailbox', () => {
-  test('omitted, the single one; named by ref or by address', () => {
+  test("omitted, the one the root's address names (from the root, never the list); named by ref or by address", () => {
     expect(slices(TOOL.describeZones, {})).toEqual([`${M}.R`]);
     expect(slices(TOOL.describeZones, { mailbox: MAILBOX })).toEqual([`${M}.R`]);
     expect(slices(TOOL.describeZones, { mailbox: 'Alice@Contoso.example' })).toEqual([`${M}.R`]);
   });
 
-  test('none, several, another one or a malformed one is refused, never substituted', () => {
-    expect(denied(TOOL.describeZones, {}, [])).toBe(
-      'no Outlook mailbox is a resource of this mission.',
-    );
+  test('a root without its address, another mailbox or a malformed one is refused, never substituted', () => {
+    // A root discovered before it carried the address: argument missing, never "the only one".
+    expect(denied(TOOL.describeZones, {}, [bareRoot, mailbox])).toBe(MAILBOX_MISSING);
+    expect(denied(TOOL.describeZones, {}, [mailbox])).toBe(MAILBOX_MISSING);
     const other: Resource = { ...mailbox, ref: 'bob~contoso.example' };
-    expect(denied(TOOL.listFolders, {}, [mailbox, other])).toMatch(/several mailboxes/);
-    expect(slices(TOOL.listFolders, { mailbox: 'bob@contoso.example' }, [mailbox, other])).toEqual([
-      'outlook.mailbox[bob~contoso.example].folder[*].R',
-    ]);
+    expect(slices(TOOL.listFolders, {}, [root, mailbox, other])).toEqual([`${M}.folder[*].R`]);
+    expect(
+      slices(TOOL.listFolders, { mailbox: 'bob@contoso.example' }, [root, mailbox, other]),
+    ).toEqual(['outlook.mailbox[bob~contoso.example].folder[*].R']);
     expect(denied(TOOL.listFolders, { mailbox: 'bob@contoso.example' })).toMatch(
-      /not a mailbox of this mission/,
+      /'bob~contoso.example' is not a known mailbox/,
     );
     expect(denied(TOOL.listFolders, { mailbox: 'a@b@c.example' })).toMatch(/exactly one address/);
     expect(denied(TOOL.listFolders, { mailbox: 7 })).toMatch(/expected a string/);
     const google: Resource = { ...mailbox, service: 'gmail' };
-    expect(denied(TOOL.listFolders, {}, [google])).toMatch(/no Outlook mailbox/);
+    expect(denied(TOOL.listFolders, { mailbox: MAILBOX }, [root, google])).toMatch(
+      /is not a known mailbox/,
+    );
   });
 
   test('an address the slice grammar cannot carry is classified on every mailbox', () => {
     const plus: Resource = { ...mailbox, ref: 'alice+ops~contoso.example' };
-    expect(slices(TOOL.describeZones, {}, [plus])).toEqual(['outlook.mailbox[*].R']);
+    expect(
+      slices(TOOL.describeZones, { mailbox: 'alice+ops@contoso.example' }, [root, plus]),
+    ).toEqual(['outlook.mailbox[*].R']);
   });
 });
 
@@ -291,32 +311,46 @@ describe('calendar', () => {
     displayName: 'Team',
     metadata: { ...account, default: false },
   };
-  const withCalendar = [mailbox, defaultCalendar, team];
+  const withCalendar = [root, mailbox, defaultCalendar, team];
   const onCal = (tool: string, args: Record<string, unknown>) => slices(tool, args, withCalendar);
   const deniedOnCal = (tool: string, args: Record<string, unknown>) =>
     denied(tool, args, withCalendar);
 
   test('edge 5: "default" names the default calendar; a calendar the mission does not hold is refused', () => {
-    expect(onCal(TOOL.createEvent, { subject: 'x', ...at })).toEqual([
+    expect(onCal(TOOL.createEvent, { calendar: 'default', subject: 'x', ...at })).toEqual([
       'outlook.calendar[AAMkDefaultCal].event.W',
     ]);
-    // Calendars held, the default not among them: refused, never sent to root.
+    // The default not among the resources: refused, without saying which calendar it is.
     const other: Resource = { ...defaultCalendar, ref: 'AAMkOtherCal', metadata: {} };
-    expect(denied(TOOL.createEvent, { subject: 'x', ...at }, [mailbox, other])).toMatch(
-      /default calendar is not in this mission/,
-    );
+    const refusal = denied(TOOL.createEvent, { calendar: 'default', subject: 'x', ...at }, [
+      root,
+      mailbox,
+      other,
+    ]);
+    expect(refusal).toMatch(/'default' is not a known calendar/);
+    expect(refusal).not.toMatch(/AAMk/);
+    // A root discovered before it carried its default calendar: 'default' names nothing.
+    expect(
+      denied(TOOL.createEvent, { calendar: 'default', subject: 'x', ...at }, [
+        bareRoot,
+        defaultCalendar,
+      ]),
+    ).toMatch(/'default' is not a known calendar/);
     // A calendar named by id is that calendar, whatever the default.
     expect(
-      slices(TOOL.createEvent, { subject: 'x', ...at, calendar: 'AAMkOtherCal' }, [mailbox, other]),
+      slices(TOOL.createEvent, { subject: 'x', ...at, calendar: 'AAMkOtherCal' }, [
+        root,
+        mailbox,
+        other,
+      ]),
     ).toEqual(['outlook.calendar[AAMkOtherCal].event.W']);
     // An id that is no calendar of the mission names nothing it holds: refused.
     expect(deniedOnCal(TOOL.getEvent, { event_id: EVENT, calendar: 'AAMkElsewhere' })).toMatch(
-      /'AAMkElsewhere' is not a calendar of this mission/,
+      /'AAMkElsewhere' is not a known calendar/,
     );
   });
 
-  test('P715 §2.1: a mail-only mission reaches no calendar, the default one included', () => {
-    // Before 5.0 the call named no calendar and was decided on "account" (root).
+  test('an event call names its calendar: never the default one by default', () => {
     for (const [tool, args] of [
       [TOOL.listEvents, range],
       [TOOL.searchEvents, { text: 'review' }],
@@ -326,7 +360,7 @@ describe('calendar', () => {
       [TOOL.deleteEvent, { event_id: EVENT }],
       [TOOL.respondToEvent, { event_id: EVENT, response: 'accept' }],
     ] as const) {
-      expect(denied(tool, args, [mailbox]), tool).toBe(NO_CALENDAR);
+      expect(deniedOnCal(tool, args), tool).toBe(CALENDAR_MISSING);
     }
     // Root's own calendar tools need no calendar and no mailbox.
     expect(slices(TOOL.listCalendars, {}, [])).toEqual(['outlook.calendar[*].R']);
@@ -339,8 +373,8 @@ describe('calendar', () => {
     expect(
       slices(
         TOOL.createEvent,
-        { subject: 'x', ...at, attendees: [ACCOUNT, 'bob@contoso.example'] },
-        [defaultCalendar],
+        { calendar: 'default', subject: 'x', ...at, attendees: [ACCOUNT, 'bob@contoso.example'] },
+        [root, defaultCalendar],
       ),
     ).toEqual([
       'outlook.calendar[AAMkDefaultCal].event.W',
@@ -349,13 +383,17 @@ describe('calendar', () => {
     // A calendar listed before it carried the account: every guest is external (fail closed).
     const bare: Resource = { ...defaultCalendar, metadata: { default: true } };
     expect(
-      slices(TOOL.createEvent, { subject: 'x', ...at, attendees: ['bob@contoso.example'] }, [bare]),
+      slices(
+        TOOL.createEvent,
+        { calendar: 'default', subject: 'x', ...at, attendees: ['bob@contoso.example'] },
+        [root, bare],
+      ),
     ).toEqual([
       'outlook.calendar[AAMkDefaultCal].event.W',
       'outlook.calendar[AAMkDefaultCal].guests[external].W',
     ]);
     // A mail tool still needs the mailbox.
-    expect(denied(TOOL.listFolders, {}, [defaultCalendar])).toBe(NO_MAILBOX);
+    expect(denied(TOOL.listFolders, {}, [defaultCalendar])).toBe(MAILBOX_MISSING);
   });
 
   test('a calendar stored before it carried the account zones its guests on the mailbox, as before: never narrower', () => {
@@ -367,7 +405,11 @@ describe('calendar', () => {
       metadata: { ...mailbox.metadata, internal_domains: ['contoso.example', 'partner.example'] },
     };
     const create = (attendees: string[]) =>
-      slices(TOOL.createEvent, { subject: 'x', ...at, attendees }, [edited, stored]);
+      slices(TOOL.createEvent, { calendar: 'default', subject: 'x', ...at, attendees }, [
+        root,
+        edited,
+        stored,
+      ]);
     expect(create([ACCOUNT, 'bob@contoso.example', 'ann@partner.example'])).toEqual([
       'outlook.calendar[AAMkDefaultCal].event.W',
       'outlook.calendar[AAMkDefaultCal].guests[internal].W',
@@ -380,14 +422,16 @@ describe('calendar', () => {
 
   test('reads', () => {
     expect(onCal(TOOL.listCalendars, {})).toEqual(['outlook.calendar[*].R']);
-    expect(onCal(TOOL.listEvents, range)).toEqual(['outlook.calendar[AAMkDefaultCal].event[*].R']);
+    expect(onCal(TOOL.listEvents, { calendar: 'default', ...range })).toEqual([
+      'outlook.calendar[AAMkDefaultCal].event[*].R',
+    ]);
     expect(onCal(TOOL.listEvents, { ...range, calendar: CALENDAR })).toEqual([
       `outlook.calendar[${CALENDAR}].event[*].R`,
     ]);
-    expect(onCal(TOOL.searchEvents, { text: 'review' })).toEqual([
+    expect(onCal(TOOL.searchEvents, { calendar: 'default', text: 'review' })).toEqual([
       'outlook.calendar[AAMkDefaultCal].event[*].R',
     ]);
-    expect(onCal(TOOL.getEvent, { event_id: EVENT })).toEqual([
+    expect(onCal(TOOL.getEvent, { calendar: 'default', event_id: EVENT })).toEqual([
       `outlook.calendar[AAMkDefaultCal].event[${EVENT}].R`,
     ]);
     expect(onCal(TOOL.suggestTime, { attendees: ['zoe@else.example'], ...range })).toEqual([
@@ -396,11 +440,12 @@ describe('calendar', () => {
   });
 
   test('who is invited decides the guest zones; oneself reaches nobody', () => {
-    expect(onCal(TOOL.createEvent, { subject: 'x', ...at, attendees: [ACCOUNT] })).toEqual([
-      'outlook.calendar[AAMkDefaultCal].event.W',
-    ]);
+    expect(
+      onCal(TOOL.createEvent, { calendar: 'default', subject: 'x', ...at, attendees: [ACCOUNT] }),
+    ).toEqual(['outlook.calendar[AAMkDefaultCal].event.W']);
     expect(
       onCal(TOOL.createEvent, {
+        calendar: 'default',
         subject: 'x',
         ...at,
         attendees: ['bob@contoso.example', 'carol@customer.example'],
@@ -414,25 +459,34 @@ describe('calendar', () => {
 
   test('every update and deletion lets Exchange mail the attendees', () => {
     const e = `outlook.calendar[AAMkDefaultCal].event[${EVENT}]`;
-    expect(onCal(TOOL.updateEvent, { event_id: EVENT, subject: 'Moved' })).toEqual([
-      `${e}.W`,
-      `${e}.notify.W`,
-    ]);
     expect(
-      onCal(TOOL.updateEvent, { event_id: EVENT, added_attendees: ['dan@partner.example'] }),
+      onCal(TOOL.updateEvent, { calendar: 'default', event_id: EVENT, subject: 'Moved' }),
+    ).toEqual([`${e}.W`, `${e}.notify.W`]);
+    expect(
+      onCal(TOOL.updateEvent, {
+        calendar: 'default',
+        event_id: EVENT,
+        added_attendees: ['dan@partner.example'],
+      }),
     ).toEqual([`${e}.W`, 'outlook.calendar[AAMkDefaultCal].guests[external].W', `${e}.notify.W`]);
-    expect(onCal(TOOL.deleteEvent, { event_id: EVENT })).toEqual([
+    expect(onCal(TOOL.deleteEvent, { calendar: 'default', event_id: EVENT })).toEqual([
       `${e}.delete.W`,
       `${e}.notify.W`,
     ]);
     expect(
-      onCal(TOOL.respondToEvent, { event_id: EVENT, response: 'decline', send_response: true }),
+      onCal(TOOL.respondToEvent, {
+        calendar: 'default',
+        event_id: EVENT,
+        response: 'decline',
+        send_response: true,
+      }),
     ).toEqual([`${e}.response.W`]);
   });
 
   test('times: instants with an offset, or local date-times with time_zone', () => {
     expect(
       onCal(TOOL.createEvent, {
+        calendar: 'default',
         subject: 'x',
         start: '2026-11-05T10:00',
         end: '2026-11-05T11:00',
@@ -441,29 +495,43 @@ describe('calendar', () => {
     ).toEqual(['outlook.calendar[AAMkDefaultCal].event.W']);
     expect(
       deniedOnCal(TOOL.createEvent, {
+        calendar: 'default',
         subject: 'x',
         start: '2026-11-05T10:00',
         end: '2026-11-05T11:00',
       }),
     ).toMatch(/RFC 3339/);
     expect(
-      deniedOnCal(TOOL.createEvent, { subject: 'x', ...at, time_zone: 'Europe/Paris' }),
+      deniedOnCal(TOOL.createEvent, {
+        calendar: 'default',
+        subject: 'x',
+        ...at,
+        time_zone: 'Europe/Paris',
+      }),
     ).toMatch(/local date-times/);
-    expect(deniedOnCal(TOOL.createEvent, { subject: 'x', start: at.end, end: at.start })).toMatch(
-      /after start/,
-    );
-    expect(deniedOnCal(TOOL.createEvent, { subject: 'x', start: at.start })).toMatch(
-      /end: required/,
-    );
-    expect(deniedOnCal(TOOL.updateEvent, { event_id: EVENT, start: at.start })).toMatch(
-      /both or neither/,
-    );
-    expect(deniedOnCal(TOOL.updateEvent, { event_id: EVENT, time_zone: 'UTC' })).toMatch(
-      /time_zone/,
-    );
-    expect(deniedOnCal(TOOL.updateEvent, { event_id: EVENT })).toMatch(/nothing to change/);
     expect(
       deniedOnCal(TOOL.createEvent, {
+        calendar: 'default',
+        subject: 'x',
+        start: at.end,
+        end: at.start,
+      }),
+    ).toMatch(/after start/);
+    expect(
+      deniedOnCal(TOOL.createEvent, { calendar: 'default', subject: 'x', start: at.start }),
+    ).toMatch(/end: required/);
+    expect(
+      deniedOnCal(TOOL.updateEvent, { calendar: 'default', event_id: EVENT, start: at.start }),
+    ).toMatch(/both or neither/);
+    expect(
+      deniedOnCal(TOOL.updateEvent, { calendar: 'default', event_id: EVENT, time_zone: 'UTC' }),
+    ).toMatch(/time_zone/);
+    expect(deniedOnCal(TOOL.updateEvent, { calendar: 'default', event_id: EVENT })).toMatch(
+      /nothing to change/,
+    );
+    expect(
+      deniedOnCal(TOOL.createEvent, {
+        calendar: 'default',
         subject: 'x',
         start: '2026-11-05T25:00',
         end: '2026-11-05T26:00',
@@ -471,19 +539,30 @@ describe('calendar', () => {
       }),
     ).toMatch(/local date-times/);
     expect(
-      deniedOnCal(TOOL.createEvent, { subject: 'x', ...at, time_zone: 'Paris; drop' }),
+      deniedOnCal(TOOL.createEvent, {
+        calendar: 'default',
+        subject: 'x',
+        ...at,
+        time_zone: 'Paris; drop',
+      }),
     ).toMatch(/time_zone/);
   });
 
   test('ranges and bounds', () => {
-    expect(deniedOnCal(TOOL.listEvents, {})).toMatch(/start: required/);
-    expect(deniedOnCal(TOOL.listEvents, { start: 'today', end: 'tomorrow' })).toMatch(/RFC 3339/);
-    expect(deniedOnCal(TOOL.listEvents, { start: range.end, end: range.start })).toMatch(
-      /after start/,
+    expect(deniedOnCal(TOOL.listEvents, { calendar: 'default' })).toMatch(/start: required/);
+    expect(
+      deniedOnCal(TOOL.listEvents, { calendar: 'default', start: 'today', end: 'tomorrow' }),
+    ).toMatch(/RFC 3339/);
+    expect(
+      deniedOnCal(TOOL.listEvents, { calendar: 'default', start: range.end, end: range.start }),
+    ).toMatch(/after start/);
+    expect(deniedOnCal(TOOL.listEvents, { calendar: 'default', ...range, top: 251 })).toMatch(
+      /at most 250/,
     );
-    expect(deniedOnCal(TOOL.listEvents, { ...range, top: 251 })).toMatch(/at most 250/);
-    expect(deniedOnCal(TOOL.searchEvents, { text: 'x', start: range.start })).toMatch(/give both/);
-    expect(deniedOnCal(TOOL.searchEvents, { text: '' })).toMatch(/text:/);
+    expect(
+      deniedOnCal(TOOL.searchEvents, { calendar: 'default', text: 'x', start: range.start }),
+    ).toMatch(/give both/);
+    expect(deniedOnCal(TOOL.searchEvents, { calendar: 'default', text: '' })).toMatch(/text:/);
     expect(deniedOnCal(TOOL.suggestTime, { attendees: [], ...range })).toMatch(/1 to 20/);
     expect(onCal(TOOL.suggestTime, { attendees: [ACCOUNT], ...range })).toEqual([
       'outlook.free-busy.R',
@@ -493,19 +572,19 @@ describe('calendar', () => {
     expect(
       deniedOnCal(TOOL.suggestTime, { attendees: ['a@b.example'], ...range, duration_minutes: 2 }),
     ).toMatch(/at least 5/);
-    expect(deniedOnCal(TOOL.respondToEvent, { event_id: EVENT, response: 'maybe' })).toMatch(
-      /expected one of accept/,
-    );
+    expect(
+      deniedOnCal(TOOL.respondToEvent, { calendar: 'default', event_id: EVENT, response: 'maybe' }),
+    ).toMatch(/expected one of accept/);
   });
 
   test('a calendar or an event outside its grammar', () => {
     expect(deniedOnCal(TOOL.listEvents, { ...range, calendar: 'a/b' })).toMatch(
       /calendar: expected "default"/,
     );
-    expect(deniedOnCal(TOOL.getEvent, { event_id: 'x?y' })).toMatch(
+    expect(deniedOnCal(TOOL.getEvent, { calendar: 'default', event_id: 'x?y' })).toMatch(
       /event_id: expected a Graph id/,
     );
-    expect(deniedOnCal(TOOL.getEvent, {})).toMatch(/event_id: required/);
+    expect(deniedOnCal(TOOL.getEvent, { calendar: 'default' })).toMatch(/event_id: required/);
   });
 });
 

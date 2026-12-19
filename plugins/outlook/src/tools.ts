@@ -5,9 +5,9 @@
  * ADR      : docs/decisions/outlook-through-the-oauth-broker-microsoft-provider.md.
  * Handbook : docs/handbook/services/outlook.md.
  *
- * Every mail tool takes `mailbox` (its ref or its address), the mission's
- * single mailbox when omitted. The calendar tools take no mailbox: the event
- * tools take `calendar` (`default` when omitted), a calendar of the mission. `call.ts` reads every call
+ * Every mail tool takes `mailbox` (its ref or its address), the account's own
+ * mailbox when omitted, named from its root. The calendar tools take no mailbox: the event
+ * tools take `calendar`, required (an id, or `default`). `call.ts` reads every call
  * against these schemas: an undeclared argument is refused; types, enums and
  * bounds are checked.
  */
@@ -34,7 +34,7 @@ const MAILBOX = {
   mailbox: {
     type: 'string',
     description:
-      'The mailbox of this mission: its ref (alice~contoso.com) or its address (alice@contoso.com). Omitted: the mission’s single mailbox.',
+      'The mailbox: its ref (alice~contoso.com) or its address (alice@contoso.com). Omitted: the account’s own mailbox.',
   },
 } as const;
 
@@ -42,7 +42,7 @@ const CALENDAR = {
   calendar: {
     type: 'string',
     description:
-      'A calendar id from outlook__list_calendars, or "default" (the account’s default calendar). Omitted: default.',
+      'A calendar id from outlook__list_calendars, or "default" (the account’s default calendar). Required.',
   },
 } as const;
 
@@ -327,7 +327,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
     inputSchema: {
       type: 'object',
       properties: { ...CALENDAR, ...RANGE, top: TOP(MAX_EVENTS_PER_PAGE, 50) },
-      required: ['start', 'end'],
+      required: ['calendar', 'start', 'end'],
     },
   },
   {
@@ -345,7 +345,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
         ...RANGE,
         top: TOP(MAX_EVENTS_PER_PAGE, 50),
       },
-      required: ['text'],
+      required: ['calendar', 'text'],
     },
   },
   {
@@ -354,7 +354,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
     inputSchema: {
       type: 'object',
       properties: { ...CALENDAR, event_id: id('The event id') },
-      required: ['event_id'],
+      required: ['calendar', 'event_id'],
     },
   },
   {
@@ -398,7 +398,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
         ...WHEN,
         attendees: ATTENDEES('The people to invite'),
       },
-      required: ['subject', 'start', 'end'],
+      required: ['calendar', 'subject', 'start', 'end'],
     },
   },
   {
@@ -419,7 +419,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
           description: 'Attendees to remove, by address.',
         },
       },
-      required: ['event_id'],
+      required: ['calendar', 'event_id'],
     },
   },
   {
@@ -429,7 +429,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
     inputSchema: {
       type: 'object',
       properties: { ...CALENDAR, event_id: id('The event id') },
-      required: ['event_id'],
+      required: ['calendar', 'event_id'],
     },
   },
   {
@@ -448,7 +448,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
           description: 'Mail the answer to the organizer. Default false.',
         },
       },
-      required: ['event_id', 'response'],
+      required: ['calendar', 'event_id', 'response'],
     },
   },
 ];

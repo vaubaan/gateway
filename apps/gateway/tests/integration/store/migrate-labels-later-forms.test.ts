@@ -213,6 +213,11 @@ function discover(path: string): void {
     env('e-api-stg', P_API, 'api', 'e2', 'staging');
     env('e-web-prod', P_WEB, 'web', 'e3', 'production');
     env('e-tools-prod', P_TOOLS, 'tools', 'e4', 'production');
+    // SDK 6 discovery: the account as the root, which names the mailbox and the default calendar.
+    add('o-root', 'ol', 'ada-account', 'ada@acme.com', 'account', {
+      account_email: 'ada@acme.com',
+      default_calendar: 'AAMkDefaultCal',
+    });
     add('c-default', 'ol', 'AAMkDefaultCal', 'Calendar', 'calendar', { default: true });
     add('c-team', 'ol', 'AAMkTeamCal', 'Team', 'calendar', { default: false });
   } finally {
@@ -316,14 +321,19 @@ function defaultCalendarRef(db: StoreDb): string {
     service: 'outlook',
     ref: r.ref,
     displayName: r.display_name,
-    ...(r.level === null ? {} : { level: r.level }),
+    ...(r.level === null ? {} : { level: r.level, type: r.level }),
     ...(r.metadata_json === null
       ? {}
       : { metadata: JSON.parse(r.metadata_json) as Record<string, unknown> }),
   }));
   const out = outlookPlugin.classify(
     'outlook__create_event',
-    { subject: 'review', start: '2026-12-15T10:00:00Z', end: '2026-12-15T11:00:00Z' },
+    {
+      calendar: 'default',
+      subject: 'review',
+      start: '2026-12-15T10:00:00Z',
+      end: '2026-12-15T11:00:00Z',
+    },
     resources,
   );
   if ('denied' in out) throw new Error(out.denied);

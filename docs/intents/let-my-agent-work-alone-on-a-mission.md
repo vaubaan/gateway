@@ -150,13 +150,14 @@ spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
 
 status: implemented
 requires: mission-token
-anchors: packages/plugin-sdk/src/testing/declines.ts, packages/plugin-sdk/tests/unit/declines.test.ts, plugins/cloudflare-dns/src/resources.ts, plugins/vercel/src/classify.ts, plugins/railway/src/classify.ts, plugins/fly/src/call.ts, plugins/github-projects/src/call.ts, plugins/ssh/src/classify.ts, plugins/_template/src/classify.ts
+anchors: packages/plugin-sdk/src/testing/declines.ts, packages/plugin-sdk/tests/unit/declines.test.ts, plugins/cloudflare-dns/src/resources.ts, plugins/vercel/src/classify.ts, plugins/railway/src/classify.ts, plugins/fly/src/call.ts, plugins/github-projects/src/call.ts, plugins/ssh/src/classify.ts, plugins/_template/src/classify.ts, plugins/outlook/src/mission-resources.ts, plugins/google-calendar/src/call.ts, plugins/caldav/src/classify.ts, plugins/onedrive/src/call.ts, plugins/google-drive/src/call.ts
 relieves: a-token-that-can-do-anything
 spec: ../spec/gateway-risk-model.md
 acceptance:
 
 - A call an SDK 6 plugin declines reads the same whatever the account holds outside the mission: the refusal names no resource and counts none, and points to the plugin's list tool
 - A call that leaves out a resource below the account's root is declined, saying which argument is missing, even when the account holds only one; a call on the root itself needs no argument, and the root is read from the account's declared root or a constant, never as "the only resource" of the list
+- A service's alias the agent writes (`primary`, `default`) resolves from the account's declared root alone, never by searching the other resources' facts, and a refusal never says what it stands for; left out, the argument stays required
 - The plugin kit checks it on every sample of every SDK 6 plugin: the same refusal with and without resources cloned from the samples' own, and no decoy named or targeted when the argument is left out
 
 ### Let my agent ask for the label or the account a refusal says the mission lacks

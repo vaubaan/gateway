@@ -2,9 +2,10 @@
 title: Outlook plugin
 tracks:
   - plugins/outlook/src/
+  - plugins/outlook/porting/
   - plugins/outlook/tests/unit/
   - plugins/outlook/package.json
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-18
 ---
 
 # Outlook plugin — handbook
@@ -16,7 +17,21 @@ the OAuth broker's `microsoft` provider
 [broker contract](../oauth-broker-contract.md)). Its resources are the account's mailbox and each of
 its calendars (level `mailbox` or `calendar`, Lot 7); no service label. Mail keeps the zoning model Gmail had before its correspondent
 labels, the calendar Google Calendar's. Rules common to every plugin:
-[services README](README.md).
+[services README](README.md). Outlook 2.0.0 declares SDK 6 beside it ([plugin-sdk-6-porting](../plugin-sdk-6-porting.md)): the
+Microsoft account is the root (ref the id Graph gives the user, `/me` `id`), holding the calendar
+list and free/busy; the mailbox and each calendar hang under it (`src/resource-types.ts`,
+`src/parts.ts`, `src/actions.yaml`). `parts` declines every call with `ROOT_UNKNOWN` when the root is missing (reconnect the account). Under the mailbox, the correspondent a mail is from or to; under each
+calendar, the attendee an event invites: named by calls by their address, sorted by the user's
+rules on the address and its `domain` (decision A, the SDK's `correspondentType`). Neither the
+mailbox nor a calendar is the root, so both types are `underParent`: a person's ref is
+`<mailbox or calendar ref>:<address>`, and a rule may name the parent. A message
+whose sender is unknown before it is read, and a search not bounded by exactly one sender, are
+`read-any-sender` on the mailbox. `porting/action-ids.yaml` drops every zone right held on the
+mailbox or a calendar but the unknown sender (`read-any-sender`); `porting/zone-labels.yaml`
+turns the zoning lists into the labels `internal`, `allowlist` and `self`, one entry per action.
+On the correspondent and the attendee, a default rule `name is <account_email>` (the value read from the parent's metadata when the rule is written: when the account is added, and by the migration) sends the account's own address to the label `self`, which starts with no rights; without that value the rule is not written and the address stays Unsorted (P783: no built-in correspondent).
+
+The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in the introduction above.
 
 <!-- resource-tree:begin -->
 
@@ -64,6 +79,13 @@ microsoft account  · root, the account itself
 
 ## Start here
 
+- [`src/parts.ts`](../../../plugins/outlook/src/parts.ts) — the SDK 6 split, on what
+  `readOutlookCall` read; [`src/demo.ts`](../../../plugins/outlook/src/demo.ts) — the use cases the
+  default limits come from. The root is found by its type, never as the mailbox or a calendar
+  (`mailboxesOf`, `calendarsOf` leave it out).
+- **The 5.x classify stays until the host switch** (porting guide: the 5.x members go when 5.x
+  is removed): the refusal of a draft outside the allowlists lives in `classify` only, since
+  `parts` and `execute` let the user's rules on each correspondent decide.
 - [`src/call.ts`](../../../plugins/outlook/src/call.ts) — `readOutlookCall`, shared by classify and
   execute: mailbox, identifiers, addresses, zones, argument rules.
 - [`src/mission-resources.ts`](../../../plugins/outlook/src/mission-resources.ts) — the mission's
@@ -71,6 +93,16 @@ microsoft account  · root, the account itself
 - [`src/classify.ts`](../../../plugins/outlook/src/classify.ts) — the slice table in its header.
 - [`src/mail.ts`](../../../plugins/outlook/src/mail.ts), [`src/calendar.ts`](../../../plugins/outlook/src/calendar.ts)
   — the requests; [`src/graph.ts`](../../../plugins/outlook/src/graph.ts) — the one request helper.
+
+## What a refusal of parts() says
+
+`parts` receives every resource of the account, the mission's and the others, so a refusal repeats only what the agent gave and points to where it finds what it may name: it names no resource and counts none (porting guide, "What a refusal of parts() says"; `assertDeclinesNameNothing` in `tests/unit/sdk6.test.ts`). **From the root, yes; from the list, no.** A resource a call leaves out is never taken as "the only one" of the account's list. It may come from the account's declared root, which discovery writes on it (`accountResource`): `metadata.account_email`, the account's address, and `metadata.default_calendar`, the Graph id of its default calendar.
+
+- **Mailbox.** An Outlook account has exactly one mailbox by construction (`/me`): a fact of the root, not a guess. A mail tool without `mailbox` acts on `mailboxRefOf(<the root's address>)`; a root discovered before it carried the address declines `mailbox: argument missing; …` (`MAILBOX_MISSING`), naming nothing. Outlook lists no mailbox: the refusal points to the mission's catalog (`/mcp/catalog`).
+- **Calendar.** `calendar` is **required** on every event tool, with no implicit default (`CALENDAR_MISSING`). The agent may give Outlook's alias `default`: it names the calendar the root's `default_calendar` names. When that calendar is not among the resources given, the refusal says `'default' is not a known calendar` and never which calendar it is. Every calendar refusal points to `outlook__list_calendars`.
+- `list_calendars` and `suggest_time` zone on the root's address, never on a calendar of the list.
+
+**Known gap until lot 7 passes the root to `execute`** (Refacto, 2026-12-21, before R3): `execute` reads the call again against `ctx.resources`, which holds only what the mission reaches (`mission-context.ts`, `held.reached`), and the root is there only when the mission picks its label. A mission that holds the calendar without the root sees `parts()` accept a `default` call, or a mail call without `mailbox`, then `execute` refuse it. Lot 7 will pass the root to `execute` read-only, with no right and outside `held.reached`; the resolution from the root then works unchanged. The case is a `test.todo` in `tests/unit/execute*.test.ts`.
 
 ## 1. Data model
 
@@ -83,11 +115,10 @@ microsoft account  · root, the account itself
 Every mail slice names the mission resource. Each calendar is a resource (`/me/calendars` at
 discovery, ref its Graph id, `metadata.default` on the default one), sorted by the owner's rules
 as on Google Calendar: a calendar slice names it, and the call is decided on its label. `default`
-names the calendar discovery marked default among the mission's resources. An event call is
-refused when the mission holds no calendar (`NO_CALENDAR`: a mail-only mission never reaches the
-default calendar, which went to "account" before SDK 5.0, P715 §2.1), when it holds calendars but
-not the default one, or when the id named is not one of its calendars: an event slice always names
-a calendar the mission holds. **Calendar tools never need the mailbox** (P715 §4): they take no
+names the calendar the root's `default_calendar` names (discovery copies the id of the calendar it
+marks default onto the root). An event call is refused when it names no calendar, or when the
+calendar it names (`default` included) is not among the resources given: an event slice always
+names a calendar the mission holds ("What a refusal of parts() says" above). **Calendar tools never need the mailbox** (P715 §4): they take no
 `mailbox` argument, and guests are zoned on the calendar's own metadata (`account_email`,
 `internal_domains`), which discovery copies from the account onto every calendar; the owner edits a
 calendar's `internal_domains` like the mailbox's. When the mission also holds the mailbox, its
@@ -252,6 +283,58 @@ field by field.
 The first two lines are the plugin's `excludedTools` (`identity.ts`), shown on its public page:
 `outlook__delete_message`, `outlook__forward_message`, `outlook__reply_message` and
 `outlook__reply_all_message`; the other lines name no tool.
+
+## Demo data, use cases and default limits
+
+`src/demo.ts` is invented: Inès, office manager of a small accounting firm, one Microsoft 365
+account. Her busy day: the inbox triaged four times, eight client mails read with their
+attachment, three mails she prepared sent, four colleagues told, a note left for tomorrow,
+meetings planned (three), checked (four), answered (three), moved (two) and cancelled (one), a
+new client filed, eight replies drafted for her to review. The client, the colleague and the
+guests are correspondents and attendees the calls name; the mailbox and the calendar carry what
+discovery writes on them (her address, her firm's domain).
+
+The rule of the margin (lot 8, from risk model §4.6): default limit = the busy day × 2 for row 1
+(harmless), × 1.5 for row 2, × 1.25 for row 3, × 1 for row 4 (cannot be repaired), rounded up to
+the next of 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250,
+300, … The templates then multiply by 1, 3 and 10 (Careful, Trusting, Autonomous). Rate ceilings
+are the service's speed and did not change.
+
+| Action                                                                                           | Row | Busy day | Default limit |
+| ------------------------------------------------------------------------------------------------ | --- | -------- | ------------- |
+| Read the mailbox structure (folders, message lists, attachment lists) (`outlook.read-mailbox`)   | 1   | 50       | 100 per day   |
+| Read mail whoever sent it (`outlook.read-any-sender`)                                            | 1   | 40       | 80 per day    |
+| Read existing drafts (`outlook.read-drafts`)                                                     | 1   | 3        | 6 per day     |
+| Bulk read across the mailbox (non-discriminating search) (`outlook.bulk-read`)                   | 2   | 4        | 6 per day     |
+| Create a draft or a reply draft (any recipient) (`outlook.draft-write`)                          | 1   | 9        | 20 per day    |
+| Move a message, mark it read or unread, flag it, set its categories (`outlook.message-organize`) | 1   | 13       | 30 per day    |
+| Create a mail folder (`outlook.folder-create`)                                                   | 1   | 1        | 2 per day     |
+| Read messages from a correspondent (`outlook.read-from`)                                         | 1   | 8        | 20 per day    |
+| Create a draft to a correspondent (`outlook.draft-to`)                                           | 1   | 8        | 20 per day    |
+| Send a message to a correspondent (`outlook.send-to`)                                            | 4   | 7        | 8 per day     |
+| List the calendars of the account (`outlook.calendar-list`)                                      | 1   | 1        | 2 per day     |
+| Read events (subjects, times, places, attendees, bodies) (`outlook.event-read`)                  | 2   | 11       | 20 per day    |
+| Read when people are free or busy (`outlook.free-busy-read`)                                     | 1   | 3        | 6 per day     |
+| Create events (`outlook.event-create`)                                                           | 1   | 3        | 6 per day     |
+| Change events (time, subject, body, place, attendees) (`outlook.event-change`)                   | 3   | 2        | 3 per day     |
+| Delete events (`outlook.event-delete`)                                                           | 3   | 1        | 2 per day     |
+| Answer invitations (accept, tentative, decline) (`outlook.event-respond`)                        | 1   | 3        | 6 per day     |
+| Invite an attendee (`outlook.invite`)                                                            | 4   | 3        | 3 per day     |
+| Let Exchange mail the attendees about a change or a cancellation (`outlook.notify-guests`)       | 4   | 3        | 3 per day     |
+
+The use cases, calls per run, and runs in a busy day:
+
+- `triage-the-inbox` — 1 search_messages, 3 get_message, 2 move_message, 1 update_message; 4 runs.
+- `answer-a-client` — 1 search_messages, 1 get_message, 1 list_attachments, 1 get_attachment, 1 create_reply_draft; 8 runs.
+- `send-a-prepared-mail` — 1 list_drafts, 1 send_draft; 3 runs.
+- `tell-a-colleague` — 1 send_message; 4 runs.
+- `note-for-later` — 1 describe_zones, 1 create_draft; 1 run.
+- `plan-a-meeting` — 1 suggest_time, 1 create_event; 3 runs.
+- `check-the-day` — 1 list_events, 1 get_event; 4 runs.
+- `answer-invitations` — 1 search_events, 1 respond_to_event; 3 runs.
+- `move-a-meeting` — 1 update_event; 2 runs.
+- `cancel-a-meeting` — 1 delete_event; 1 run.
+- `file-a-new-client` — 1 list_folders, 1 create_folder, 1 move_message, 1 list_calendars; 1 run.
 
 ## Outside the repo
 

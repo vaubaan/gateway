@@ -42,7 +42,13 @@ import { readOutlookCall } from './call.ts';
 import { missingScopes, scopesNotGrantedMessage } from './credential.ts';
 import { graph } from './graph.ts';
 import { graphId, mailboxRefOf } from './identifiers.ts';
-import { CALENDAR_TOOLS, SERVICE_ID } from './identity.ts';
+import {
+  ACCOUNT_TYPE,
+  CALENDAR_TOOLS,
+  CALENDAR_TYPE,
+  MAILBOX_TYPE,
+  SERVICE_ID,
+} from './identity.ts';
 import { executeMail } from './mail.ts';
 
 /**
@@ -128,6 +134,7 @@ export function executeOutlook(
 // ─── Discovery ──────────────────────────────────────────────────────────────
 
 interface Me {
+  readonly id?: unknown;
   readonly displayName?: unknown;
   readonly mail?: unknown;
   readonly userPrincipalName?: unknown;
@@ -162,7 +169,39 @@ export async function discoverOutlookResources(ctx: AccountContext): Promise<rea
     guard: isCalendarPage,
   });
   const mailbox = mailboxResource(me ?? {});
-  return [mailbox, ...calendarResources(calendars?.value ?? [], accountZoningOf(mailbox))];
+  const listed = calendarResources(calendars?.value ?? [], accountZoningOf(mailbox));
+  const defaultCalendar = listed.find((c) => c.metadata?.default === true)?.ref ?? null;
+  const root = accountResource(me ?? {}, mailbox, defaultCalendar);
+  return [
+    root,
+    { ...mailbox, type: MAILBOX_TYPE, parent: root.ref },
+    ...listed.map((c) => ({ ...c, type: CALENDAR_TYPE, parent: root.ref })),
+  ];
+}
+
+/**
+ * The root (SDK 6): the Microsoft account, ref the id Graph gives the user (`/me` `id`), else
+ * its address when Graph answers none; named by its address. It carries what a call resolves
+ * from the root, never from the account's list (handbook outlook): its address
+ * (`account_email`), from which the one mailbox follows (`/me`), and the id of its default
+ * calendar (`default_calendar`), which `default` names.
+ */
+export function accountResource(
+  me: Me,
+  mailbox: Resource,
+  defaultCalendar: string | null = null,
+): Resource {
+  const address = String(mailbox.metadata?.account_email ?? mailbox.ref);
+  return {
+    service: SERVICE_ID,
+    ref: graphId(me.id) ?? address,
+    displayName: address,
+    type: ACCOUNT_TYPE,
+    metadata: {
+      account_email: address,
+      ...(defaultCalendar !== null ? { default_calendar: defaultCalendar } : {}),
+    },
+  };
 }
 
 /**

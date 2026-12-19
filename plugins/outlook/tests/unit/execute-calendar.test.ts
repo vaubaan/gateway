@@ -39,7 +39,7 @@ describe('reads', () => {
 
   test('list_events: the calendar view of the default calendar or a named one, UTC, ordered', async () => {
     const fetch = mockFetch([{ method: 'GET', url: () => true, body: { value: [] } }]);
-    await executeOutlook(context(fetch), TOOL.listEvents, range);
+    await executeOutlook(context(fetch), TOOL.listEvents, { calendar: 'default', ...range });
     await executeOutlook(context(fetch), TOOL.listEvents, { ...range, calendar: CALENDAR, top: 5 });
     expect(requestOf(fetch.calls[0]!)).toMatchObject({
       path: '/me/calendar/calendarView',
@@ -65,12 +65,13 @@ describe('reads', () => {
         body: { value: [{ subject: "Bob's review" }, { subject: 'Lunch' }] },
       },
     ]);
-    await executeOutlook(context(fetch), TOOL.searchEvents, { text: "Bob's" });
+    await executeOutlook(context(fetch), TOOL.searchEvents, { calendar: 'default', text: "Bob's" });
     expect(requestOf(fetch.calls[0]!)).toMatchObject({
       path: '/me/calendar/events',
       query: { $filter: "contains(subject,'Bob''s')" },
     });
     const result = await executeOutlook(context(fetch), TOOL.searchEvents, {
+      calendar: 'default',
       text: 'REVIEW',
       ...range,
     });
@@ -183,6 +184,7 @@ describe('writes', () => {
       },
     ]);
     const result = await executeOutlook(context(fetch), TOOL.createEvent, {
+      calendar: 'default',
       subject: 'Sync',
       start: '2026-11-05T10:00:00+01:00',
       end: '2026-11-05T11:00:00+01:00',
@@ -234,6 +236,7 @@ describe('writes', () => {
       { method: 'PATCH', url: () => true, body: { id: EVENT } },
     ]);
     await executeOutlook(context(fetch), TOOL.updateEvent, {
+      calendar: 'default',
       event_id: EVENT,
       added_attendees: ['dan@partner.example', 'bob@contoso.example'],
       removed_attendee_emails: ['carol@customer.example'],
@@ -252,7 +255,11 @@ describe('writes', () => {
 
   test('update_event without attendees: one PATCH of the fields given', async () => {
     const fetch = mockFetch([{ method: 'PATCH', url: () => true, body: { id: EVENT } }]);
-    await executeOutlook(context(fetch), TOOL.updateEvent, { event_id: EVENT, subject: 'Moved' });
+    await executeOutlook(context(fetch), TOOL.updateEvent, {
+      calendar: 'default',
+      event_id: EVENT,
+      subject: 'Moved',
+    });
     expect(fetch.calls).toHaveLength(1);
     expect(fetch.calls[0]?.json).toEqual({ subject: 'Moved' });
   });
@@ -262,9 +269,13 @@ describe('writes', () => {
       { method: 'DELETE', url: () => true, status: 204 },
       { method: 'POST', url: () => true, status: 202 },
     ]);
-    const deleted = await executeOutlook(context(fetch), TOOL.deleteEvent, { event_id: EVENT });
+    const deleted = await executeOutlook(context(fetch), TOOL.deleteEvent, {
+      calendar: 'default',
+      event_id: EVENT,
+    });
     expect(json(deleted)).toEqual({ deleted: true, event_id: EVENT });
     const answered = await executeOutlook(context(fetch), TOOL.respondToEvent, {
+      calendar: 'default',
       event_id: EVENT,
       response: 'tentative',
       comment: 'Maybe',
@@ -296,13 +307,13 @@ describe('writes', () => {
       { url: () => true, status: 404, body: { error: { code: 'ErrorItemNotFound' } } },
     ]);
     await expect(
-      executeOutlook(context(fetch), TOOL.deleteEvent, { event_id: EVENT }),
+      executeOutlook(context(fetch), TOOL.deleteEvent, { calendar: 'default', event_id: EVENT }),
     ).rejects.toBeInstanceOf(UpstreamHttpError);
   });
 });
 
 describe('discovery', () => {
-  test('the mailbox from /me, then each calendar carrying the account: the address as ref, its domain internal', async () => {
+  test('the account (the root, ref its Graph id, carrying its address and default calendar), its mailbox from /me, then each calendar carrying the account: the address as ref, its domain internal', async () => {
     const fetch = mockFetch([
       {
         method: 'GET',
@@ -338,9 +349,19 @@ describe('discovery', () => {
     expect(resources).toEqual([
       {
         service: SERVICE_ID,
+        ref: 'u1',
+        displayName: 'alice@contoso.example',
+        type: 'account',
+        // What a call resolves from the root: the one mailbox, the default calendar.
+        metadata: { account_email: 'alice@contoso.example', default_calendar: 'AAMkDefaultCal' },
+      },
+      {
+        service: SERVICE_ID,
         ref: 'alice~contoso.example',
         displayName: 'Alice Martin <alice@contoso.example>',
         level: 'mailbox',
+        type: 'mailbox',
+        parent: 'u1',
         metadata: {
           account_email: 'alice@contoso.example',
           internal_domains: ['contoso.example'],
@@ -353,6 +374,8 @@ describe('discovery', () => {
         ref: 'AAMkDefaultCal',
         displayName: 'Calendar',
         level: 'calendar',
+        type: 'calendar',
+        parent: 'u1',
         metadata: {
           account_email: 'alice@contoso.example',
           internal_domains: ['contoso.example'],
@@ -364,6 +387,8 @@ describe('discovery', () => {
         ref: 'AAMkTeamCal',
         displayName: 'Équipe produit',
         level: 'calendar',
+        type: 'calendar',
+        parent: 'u1',
         metadata: {
           account_email: 'alice@contoso.example',
           internal_domains: ['contoso.example'],
@@ -404,4 +429,11 @@ describe('discovery', () => {
     expect(r.displayName.startsWith('A b')).toBe(true);
     expect(r.displayName.length).toBeLessThan(150);
   });
+});
+
+describe('a mission that holds the calendar or the mailbox without the root', () => {
+  // execute receives only the reached resources: the root is absent unless picked. Lot 7 passes
+  // it read-only before R3 (Refacto, 2026-12-21); then these resolve here unchanged.
+  test.todo("'default' resolves from the root's default_calendar that lot 7 passes to execute");
+  test.todo("a mail call without mailbox resolves from the root's account_email passed to execute");
 });

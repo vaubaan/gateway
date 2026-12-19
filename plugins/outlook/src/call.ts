@@ -42,7 +42,7 @@ import {
   TOOL_PREFIX,
 } from './identity.ts';
 import {
-  calendarsOf,
+  CALENDAR_MISSING,
   calendarZoning,
   resolveCalendar,
   resolveMailbox,
@@ -114,7 +114,7 @@ export interface OutlookCall {
   /** A search of the Drafts folder. */
   readonly readsDrafts: boolean;
   readonly recipients: Recipients | null;
-  /** The worst recipient zone of a draft (never `external-unbounded`: refused). */
+  /** The worst recipient zone of a draft (`external-unbounded`: the 5.x classifier refuses it). */
   readonly draftZone: ToZone | null;
   /** The worst recipient zone of a send. */
   readonly sendZone: ToZone | null;
@@ -149,6 +149,8 @@ const MAX_COMMENT = 10_000;
 function schemaIssue(declaration: McpToolDeclaration, args: Args): string | null {
   const properties = declaration.inputSchema.properties ?? {};
   for (const name of declaration.inputSchema.required ?? []) {
+    // The calendar's own refusal says where to find one (`CALENDAR_MISSING`).
+    if (name === 'calendar') continue;
     if (args[name] === undefined) return `${name}: required by '${declaration.name}'.`;
   }
   for (const [name, schema] of Object.entries(properties)) {
@@ -219,7 +221,9 @@ function recipientsOf(
 
 function calendarOf(args: Args): Read<string> {
   const value = args[CALENDAR_ARGUMENT];
-  if (value === undefined || value === DEFAULT_CALENDAR) return { value: DEFAULT_CALENDAR };
+  // Never the default calendar by default: `default` is a word the agent gives.
+  if (value === undefined) return denied(CALENDAR_MISSING);
+  if (value === DEFAULT_CALENDAR) return { value: DEFAULT_CALENDAR };
   const id = graphId(value);
   return id === null
     ? denied(
@@ -394,10 +398,10 @@ export function readOutlookCall(
 
 /**
  * What a calendar tool acts on and the zoning it reads, from the account, never the mailbox
- * (P715 §4): an event tool reads its calendar (`calendar` argument, the default one when
- * omitted) and zones guests on that calendar's metadata (`account_email`,
+ * (P715 §4): an event tool reads its calendar (`calendar` argument, required; `default` the
+ * one the root names) and zones guests on that calendar's metadata (`account_email`,
  * `internal_domains`, written by discovery); `list_calendars` and `suggest_time` act on no
- * calendar and read the account's address off any calendar of the mission, if one.
+ * calendar and read the account's address from its root.
  */
 function calendarTarget(
   tool: string,
@@ -406,8 +410,8 @@ function calendarTarget(
   d: Draft,
 ): { readonly zoning: MailboxMetadata } | { readonly denied: string } {
   if (tool === TOOL.listCalendars || tool === TOOL.suggestTime) {
-    const known = calendarsOf(resources).find((r) => typeof r.metadata?.account_email === 'string');
-    return { zoning: calendarZoning(known, resources) };
+    // The account's address from its root, never off a calendar of the list.
+    return { zoning: calendarZoning(undefined, resources) };
   }
   const named = calendarOf(args);
   if ('denied' in named) return named;
@@ -579,7 +583,7 @@ function readSubjectAndBody(args: Args, d: Draft): string | null {
   );
 }
 
-/** A draft or a reply draft: its text and its recipients, zoned; outside the allowlists refused. */
+/** A draft or a reply draft: its text and its recipients, zoned. */
 function readDraftWrite(
   tool: string,
   args: Args,
@@ -599,14 +603,9 @@ function readDraftWrite(
     if (read.value.lists.to.length === 0) return 'to: a reply draft names at least one recipient.';
     d.values.reply_all = args.reply_all === true;
   }
-  const zone = worstToZone(read.value.all, zoning);
-  // The exfiltration vector of a draft: refused here, since no permission can be
-  // unacceptable to every mission.
-  if (zone === 'external-unbounded') {
-    return 'recipients outside the internal domains and the allowlists: not acceptable for a draft.';
-  }
   d.recipients = read.value.lists;
-  d.draftZone = zone;
+  // `external-unbounded` is refused by the 5.x classifier only (`classify.ts`).
+  d.draftZone = worstToZone(read.value.all, zoning);
   return null;
 }
 

@@ -1,0 +1,27 @@
+# Porting table of the `outlook` service: each SDK 5 risk id that is no SDK 6
+# action id any more, and the action that takes its place, or `tombe` when its rights drop.
+# An id kept as is is not listed. Read by the one migration of rights of the release, never
+# by a gateway (docs/handbook/plugin-sdk-6-porting.md, "Rights of merged ids").
+#
+# Decision A: the zones become people sorted by the user's rules. A zone right held on the
+# mailbox's or the calendar's label drops here, since a label of the parent cannot carry a
+# correspondent's or an attendee's action: the zoning lists become the labels `internal`,
+# `allowlist` and `self`, which take those rights (zone-labels.yaml beside this table). The one
+# zone with a sense on the mailbox is the unknown sender, read-any-sender. The external zones
+# and the automated one have no label: their people stay Unsorted, with no rights.
+service: outlook
+former_ids:
+  outlook.uncategorized-write: tombe
+  outlook.read-from-zone-automated: tombe
+  outlook.read-from-zone-internal: tombe
+  outlook.read-from-zone-known-external: tombe
+  outlook.read-from-zone-unknown: outlook.read-any-sender
+  outlook.draft-to-zone-self: tombe
+  outlook.draft-to-zone-internal: tombe
+  outlook.draft-to-zone-allowlist: tombe
+  outlook.send-to-zone-self: tombe
+  outlook.send-to-zone-internal: tombe
+  outlook.send-to-zone-allowlist: tombe
+  outlook.send-to-zone-external: tombe
+  outlook.invite-internal: tombe
+  outlook.invite-external: tombe

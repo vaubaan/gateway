@@ -131,6 +131,18 @@ them all to place a part, risk model §3.1). So what it answers must not depend 
   answers nothing when two resources carry the root type: never the first). A
   child named by the call (an environment) may give its parent.
 
+- **From the root, yes; from the list, no** (Refacto, 2026-12-21). What the rule forbids is a
+  resource deduced from the account's list. A resource drawn from the account's declared root
+  is allowed: a child the root has exactly one of by construction (Outlook's mailbox, `/me`)
+  follows from a fact discovery writes on the root (its address, `metadata.account_email`),
+  never from "the only mailbox" of the list; a root discovered before it carried the fact
+  declines as argument missing, naming nothing. A service's alias the agent gives (Google
+  Calendar's `primary`, Outlook's `default`) resolves the same way, from the root (the root's
+  address, a `default_calendar` the root carries), never by searching the other resources'
+  facts, and a refusal never says what the alias stands for. Left out, the argument stays
+  required: an alias is a word the agent writes, never an implicit default (handbooks
+  google-calendar and outlook).
+
 - **The kit checks it.** `assertDeclinesNameNothing(plugin)` in `tests/unit/sdk6.test.ts` runs
   every sample, `expectDenied` ones included, and each again with an argument that names one of
   its resources left out. Beside the sample's resources it adds decoys, clones of them with a
