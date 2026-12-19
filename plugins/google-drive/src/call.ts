@@ -11,7 +11,7 @@ import type { Resource } from '@vaubaan/plugin-sdk';
 
 import { splitRef } from './folders.ts';
 import { driveRefFromArgument, fileId, itemName, searchText, textMimeType } from './identifiers.ts';
-import { DRIVE_ARGUMENT, ROOT_FOLDER, SERVICE_ID, TOOL } from './identity.ts';
+import { ACCOUNT_TYPE, DRIVE_ARGUMENT, ROOT_FOLDER, SERVICE_ID, TOOL } from './identity.ts';
 import { MAX_PAGE_SIZE, MAX_UPLOAD_BYTES, googleDriveTools } from './tools.ts';
 
 /** What a call asks, read once. */
@@ -41,12 +41,15 @@ const DEFAULT_MIME_TYPE = 'text/plain';
 // eslint-disable-next-line no-control-regex -- control characters are what this refuses
 const CONTROL = /[\u0000-\u001f\u007f]/;
 
-/** The resource a call targets, a whole drive or a folder: the one named, or the mission's only one. */
+/**
+ * The resource a call targets, a whole drive or a folder: the one named, or the mission's only
+ * one. The root, the Google account (SDK 6), is no place a call acts in.
+ */
 export function resolveDrive(
   value: unknown,
   resources: readonly Resource[],
 ): { readonly drive: Resource } | { readonly denied: string } {
-  const drives = resources.filter((r) => r.service === SERVICE_ID);
+  const drives = resources.filter((r) => r.service === SERVICE_ID && r.type !== ACCOUNT_TYPE);
   if (drives.length === 0) return { denied: NO_DRIVE };
   if (value === undefined) {
     return drives.length === 1

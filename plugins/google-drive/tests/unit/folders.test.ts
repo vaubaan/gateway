@@ -137,7 +137,7 @@ describe('discovery with folders', () => {
     body: { user: { displayName: 'Alice', emailAddress: 'alice@acme.example' } },
   };
 
-  test('each folder is a resource named by its path, and the whole drive is none', async () => {
+  test('each folder is a resource named by its path, and the whole drive is none, under the root', async () => {
     const fetch = mockFetch([
       about,
       {
@@ -154,11 +154,21 @@ describe('discovery with folders', () => {
       },
     ]);
     expect(await discoverGoogleDriveResources(on(fetch, [alice]))).toEqual([
+      // SDK 6: the root, the Google account, comes first.
+      {
+        service: SERVICE_ID,
+        ref: 'alice@acme.example',
+        displayName: 'Alice <alice@acme.example>',
+        type: 'account',
+      },
       {
         service: SERVICE_ID,
         ref: `alice~acme.example/${FOLDER}`,
         displayName: 'My Drive / Clients / Acme (alice@acme.example)',
         metadata: { account_email: 'alice@acme.example', folder_id: FOLDER },
+        // SDK 6: a drive or folder under the Google account, named by its address.
+        type: 'drive',
+        parent: 'alice@acme.example',
       },
     ]);
   });
@@ -176,7 +186,7 @@ describe('discovery with folders', () => {
       },
       { url: `${DRIVE_API_BASE}/drives/0ASD?fields=name`, body: { name: 'Sales' } },
     ]);
-    const [resource] = await discoverGoogleDriveResources(on(fetch, [alice]));
+    const [, resource] = await discoverGoogleDriveResources(on(fetch, [alice]));
     expect(resource?.displayName).toBe('Sales / Acme (alice@acme.example)');
   });
 

@@ -49,7 +49,9 @@ import { SCOPES_NOT_GRANTED, missingScopes } from './credential.ts';
 import { FOLDERS_SETTING, allowedFolders, folderRefOf, readFolders } from './folders.ts';
 import { accountAddress, driveRefOf, isTextType, pathSegment } from './identifiers.ts';
 import {
+  ACCOUNT_TYPE,
   DRIVE_API_BASE,
+  DRIVE_TYPE,
   DRIVE_UPLOAD_BASE,
   EXPORT_AS,
   FOLDER_MIME_TYPE,
@@ -461,13 +463,17 @@ async function folderResource(
     service: SERVICE_ID,
     ref: folderRefOf(driveRef, folder),
     displayName: `${names.join(' / ')} (${address})`,
+    // SDK 6: a drive or folder, under the Google account (the root, named by its address).
+    type: DRIVE_TYPE,
+    parent: address,
     metadata: { account_email: address, folder_id: folder },
   };
 }
 
 /**
- * The account's resources: its drive, named by the account's address; or,
- * while the Folders setting names some, one resource per folder and no drive.
+ * The account's resources: the root, the Google account; then its drive, named by the
+ * account's address; or, while the Folders setting names some, one resource per folder and no
+ * drive.
  */
 export async function discoverGoogleDriveResources(
   ctx: AccountContext,
@@ -484,23 +490,33 @@ export async function discoverGoogleDriveResources(
     throw new UpstreamProtocolError(`${SERVICE_ID}: Google names the account by no address`);
   }
   const driveRef = driveRefOf(address);
+  const name = about.user.displayName ? clean(about.user.displayName) : '';
+  // SDK 6: the root, the Google account itself, named by its address; no call acts on it.
+  const root: Resource = {
+    service: SERVICE_ID,
+    ref: address,
+    displayName: name === '' ? address : `${name} <${address}>`,
+    type: ACCOUNT_TYPE,
+  };
   const folders = readFolders(accountSettingOf(ctx, FOLDERS_SETTING));
   if (folders.invalid.length > 0) {
     throw folderRefused(folders.invalid[0]!, 'is neither a Drive folder link nor a folder id');
   }
   if (folders.ids.length > 0) {
-    const resources: Resource[] = [];
+    const resources: Resource[] = [root];
     for (const folder of folders.ids) {
       resources.push(await folderResource(ctx, driveRef, address, folder));
     }
     return resources;
   }
-  const name = about.user.displayName ? clean(about.user.displayName) : '';
   return [
+    root,
     {
       service: SERVICE_ID,
       ref: driveRef,
       displayName: name === '' ? address : `${name} <${address}>`,
+      type: DRIVE_TYPE,
+      parent: address,
       metadata: { account_email: address },
     },
   ];

@@ -5,19 +5,31 @@
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { ACCOUNT_TYPE, DRIVE_TYPE, SERVICE_ID, TOOL } from './identity.ts';
+
+/** The account's root: the account itself, named by its address. */
+export const EXAMPLE_ACCOUNT: Resource = {
+  service: SERVICE_ID,
+  ref: 'alice@acme.example',
+  displayName: 'Alice <alice@acme.example>',
+  type: ACCOUNT_TYPE,
+};
 
 export const EXAMPLE_DRIVE: Resource = {
   service: SERVICE_ID,
   ref: 'alice~acme.example',
   displayName: 'Alice <alice@acme.example>',
   metadata: { account_email: 'alice@acme.example' },
+  type: DRIVE_TYPE,
+  parent: EXAMPLE_ACCOUNT.ref,
 };
 export const EXAMPLE_OTHER_DRIVE: Resource = {
   service: SERVICE_ID,
   ref: 'bob~acme.example',
   displayName: 'Bob <bob@acme.example>',
   metadata: { account_email: 'bob@acme.example' },
+  type: DRIVE_TYPE,
+  parent: 'bob@acme.example',
 };
 
 /** A folder of Alice's drive the owner named in the account's Folders setting. */
@@ -26,29 +38,31 @@ export const EXAMPLE_FOLDER: Resource = {
   ref: 'alice~acme.example/1FoLdEr_x-2',
   displayName: 'My Drive / Clients / Acme (alice@acme.example)',
   metadata: { account_email: 'alice@acme.example', folder_id: '1FoLdEr_x-2' },
+  type: DRIVE_TYPE,
+  parent: EXAMPLE_ACCOUNT.ref,
 };
 
-export const googleDriveExamples: ToolSamples = samplesOn([EXAMPLE_DRIVE], {
+export const googleDriveExamples: ToolSamples = samplesOn([EXAMPLE_ACCOUNT, EXAMPLE_DRIVE], {
   [TOOL.listFolder]: [
     { args: {} },
     { args: { drive: 'alice~acme.example', folderId: '1FoLdEr_x-2' } },
     // Two drives in the mission: the call names one.
     {
       args: { folderId: 'root' },
-      resources: [EXAMPLE_DRIVE, EXAMPLE_OTHER_DRIVE],
+      resources: [EXAMPLE_ACCOUNT, EXAMPLE_DRIVE, EXAMPLE_OTHER_DRIVE],
       expectDenied: true,
     },
   ],
   [TOOL.searchFiles]: [
     { args: { query: 'quarterly report' } },
     // A folder of the drive: the search is kept under it.
-    { args: { query: 'quarterly report' }, resources: [EXAMPLE_FOLDER] },
+    { args: { query: 'quarterly report' }, resources: [EXAMPLE_ACCOUNT, EXAMPLE_FOLDER] },
   ],
   [TOOL.readFile]: [
     { args: { fileId: '1AbCdEfGh_ijk-LmN' } },
     {
       args: { drive: 'alice~acme.example/1FoLdEr_x-2', fileId: '1AbCdEfGh_ijk-LmN' },
-      resources: [EXAMPLE_DRIVE, EXAMPLE_FOLDER],
+      resources: [EXAMPLE_ACCOUNT, EXAMPLE_DRIVE, EXAMPLE_FOLDER],
     },
     { args: { drive: 'carol~acme.example', fileId: '1AbCdEfGh_ijk-LmN' }, expectDenied: true },
   ],

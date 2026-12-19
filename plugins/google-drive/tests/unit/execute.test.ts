@@ -169,9 +169,17 @@ describe('credential and failures', () => {
     expect(await discoverGoogleDriveResources(context(fetch))).toEqual([
       {
         service: SERVICE_ID,
+        ref: 'alice@acme.example',
+        displayName: 'Alice <alice@acme.example>',
+        type: 'account',
+      },
+      {
+        service: SERVICE_ID,
         ref: 'alice~acme.example',
         displayName: 'Alice <alice@acme.example>',
         metadata: { account_email: 'alice@acme.example' },
+        type: 'drive',
+        parent: 'alice@acme.example',
       },
     ]);
   });

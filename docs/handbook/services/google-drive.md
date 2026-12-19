@@ -3,7 +3,8 @@ title: Google Drive plugin
 tracks:
   - plugins/google-drive/src/
   - plugins/google-drive/package.json
-last_reviewed: 2026-12-16
+  - plugins/google-drive/porting/
+last_reviewed: 2026-12-18
 ---
 
 # Google Drive plugin — handbook
@@ -13,8 +14,14 @@ last_reviewed: 2026-12-16
 the client serving `google` on the instance: Vaubaan's installed-app client on a local instance
 ([local-instance-carries-installed-oauth-clients](../../decisions/local-instance-carries-installed-oauth-clients.md)),
 a broker or an own client elsewhere ([broker contract](../oauth-broker-contract.md)). One resource
-per account, its drive, or one per folder the owner names; no service label. Rules common to every
-plugin: [services README](README.md).
+per account, its drive, or one per folder the owner names; no service label. 2.0.0 declares SDK 6
+([ADR](../../decisions/plugin-sdk-6-declares-resource-types-actions-and-parts.md)): the Google
+account is the root, each drive or folder a resource of type `drive` under it. Discovery lists
+the root first (type `account`, ref the account's address); `readDriveCall` never resolves to
+it, and `parts` declines with `ROOT_UNKNOWN` when the root is missing (an account discovered
+before 2.0.0: reconnect it). Rules common to every plugin: [services README](README.md).
+
+The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in the introduction above.
 
 <!-- resource-tree:begin -->
 
@@ -49,6 +56,12 @@ google account  · root, the account itself
   that an item lies under a folder.
 - [`src/risk-catalog.yaml`](../../../plugins/google-drive/src/risk-catalog.yaml) — four risks in two
   macro-actions: `read` (`file-list`, `file-read`) and `write` (`folder-create`, `file-upload`).
+- SDK 6: [`src/resource-types.ts`](../../../plugins/google-drive/src/resource-types.ts) (root
+  `account`, then `drive`), [`src/actions.yaml`](../../../plugins/google-drive/src/actions.yaml) (the
+  same four ids), [`src/parts.ts`](../../../plugins/google-drive/src/parts.ts) (one part per call, on
+  the drive or folder `readDriveCall` resolved), [`src/demo.ts`](../../../plugins/google-drive/src/demo.ts)
+  and [`porting/action-ids.yaml`](../../../plugins/google-drive/porting/action-ids.yaml) (only the
+  fallback `google-drive.uncategorized-write` falls).
 
 ## Invariants
 
@@ -89,6 +102,35 @@ name), and no whole-drive resource; an entry that names no folder fails the refr
 - A call on a folder without `folderId` / `parentId` acts on the folder itself.
 - Memo within one call only: a search of 50 results in one folder costs the search plus one
   request per distinct parent on the way up.
+
+## Demo data, use cases and default limits
+
+`src/demo.ts` is the demo data (Alice, office manager of an invented design studio, two folders in
+the Folders setting) and the use cases; `tests/unit/sdk6.test.ts` replays them and fails when a
+call does not split or a busy day passes a default limit. A busy day is a heavy working day of one
+assistant agent on one Google account: twenty questions answered from the documents (two searches,
+two files read each), six client folders browsed before a call, three reports filed, one project
+folder set up.
+
+The rule of the margin (lot 8, from risk model §4.6): default limit = the busy day × 2 for row 1
+(harmless), × 1.5 for row 2, × 1.25 for row 3, × 1 for row 4 (cannot be repaired), rounded up to
+the next of 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250,
+300, … The templates then multiply by 1, 3 and 10 (Careful, Trusting, Autonomous). Rate ceilings
+are the service's speed and did not change.
+
+| Action                                                   | Row | Busy day | Default limit |
+| -------------------------------------------------------- | --- | -------- | ------------- |
+| List folders and search files (`google-drive.file-list`) | 1   | 55       | 120 per day   |
+| Read what a file holds (`google-drive.file-read`)        | 1   | 52       | 120 per day   |
+| Create a folder (`google-drive.folder-create`)           | 1   | 1        | 2 per day     |
+| Upload a file (`google-drive.file-upload`)               | 3   | 4        | 5 per day     |
+
+The use cases, calls per run × runs:
+
+- `answer-from-a-document` — 2 searches, 2 reads; 20 runs.
+- `prepare-a-client-call` — 2 folder listings, 2 reads; 6 runs.
+- `file-the-weekly-report` — 1 listing, 1 upload; 3 runs.
+- `set-up-a-project-folder` — 1 folder created, 1 upload; 1 run.
 
 ## Traps
 
