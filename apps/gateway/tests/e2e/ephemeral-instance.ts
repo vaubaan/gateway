@@ -58,6 +58,7 @@ import { RAILWAY_GRAPHQL_URL } from '@vaubaan/plugin-railway';
 import { VERCEL_API_BASE } from '@vaubaan/plugin-vercel';
 import { SUPABASE_API_BASE } from '@vaubaan/plugin-supabase';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
+import type { TrustLevel } from '@vaubaan/policy-engine';
 
 import type { MacroActionTrustLevels } from '../../src/lib/missions/macro-actions';
 import { getRoot, type GatewayRoot } from '../../src/server/compose/root';
@@ -65,7 +66,14 @@ import { serializeSecret } from '../../src/server/accounts';
 import type { AccountRecord } from '../../src/server/store/types';
 import { createGithubAccount } from '../support/accounts/github';
 import { seedAccount } from '../support/missions/testing';
-import { heldBy, rightsAtTrustLevels, sortAccount } from '../support/store/labels';
+import {
+  heldBy,
+  keepMainApart,
+  MAIN_LABEL,
+  rightsAtTemplate,
+  rightsAtTrustLevels,
+  sortAccount,
+} from '../support/store/labels';
 import type { UserRecord } from '../../src/server/store/types';
 import {
   seedDayOfWork,
@@ -407,7 +415,8 @@ const DEVELOPER_ROOT_TRUST_LEVELS = {
 } as const;
 
 /**
- * Sorts a GitHub account into the label `develop`, every branch now and later, with the
+ * Sorts a GitHub account into the label `develop`, every branch but main now and later (main
+ * in its own label, `keepMainApart`), with the
  * rights the plugin's branch macro-actions give at `DEVELOPER_TRUST_LEVELS`, and root with
  * those its root macro-actions give at `DEVELOPER_ROOT_TRUST_LEVELS` (each label decides its
  * level); returns the draft account picking both.
@@ -419,13 +428,18 @@ function developerLabels(
   const github = root.registry.get('github');
   if (!github) throw new Error('the github plugin is not registered');
   const catalog = github.plugin.catalog;
+  // SDK 6 keeps main apart by its label: main's branch-write is the 5.x merge-protected right.
+  const branches = rightsAtTrustLevels(catalog, DEVELOPER_TRUST_LEVELS);
+  const write = branches['github.feature-branch-write'];
   sortAccount(root.store, accountId, {
-    labels: {
-      develop: { when: ['name *'], rights: rightsAtTrustLevels(catalog, DEVELOPER_TRUST_LEVELS) },
+    labels: keepMainApart(branches, 'develop'),
+    // Creating a branch is root's (github.branch-create), granted as writing one.
+    account: {
+      ...rightsAtTrustLevels(catalog, DEVELOPER_ROOT_TRUST_LEVELS),
+      ...(write !== undefined ? { 'github.branch-create': write } : {}),
     },
-    account: rightsAtTrustLevels(catalog, DEVELOPER_ROOT_TRUST_LEVELS),
   });
-  return { account_id: accountId, labels: ['develop', '*root'] };
+  return { account_id: accountId, labels: [MAIN_LABEL, 'develop', '*root'] };
 }
 
 /**
@@ -756,7 +770,14 @@ async function main(): Promise<void> {
         const plugin = root.registry.get(account.service);
         if (!plugin) throw new Error(`the ${account.service} plugin is not registered`);
         const rightsAt = (levels: MacroActionTrustLevels) => {
-          const rights = rightsAtTrustLevels(plugin.plugin.catalog, levels);
+          // SDK 6, one level everywhere: that template over the plugin's actions, as the rights
+          // editor shows it; otherwise the 5.x macro-actions' rights, ported when written.
+          const one = [...new Set(Object.values(levels))];
+          const { actions } = plugin.plugin;
+          const rights =
+            actions !== undefined && one.length === 1
+              ? rightsAtTemplate(actions, one[0] as TrustLevel)
+              : rightsAtTrustLevels(plugin.plugin.catalog, levels);
           for (const [risk, quota] of Object.entries(body.quotas ?? {})) {
             const right = rights[risk];
             if (right === undefined) continue;
