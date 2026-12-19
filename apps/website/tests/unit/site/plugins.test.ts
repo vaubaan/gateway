@@ -60,6 +60,14 @@ beforeAll(async () => {
   githubPlugin = await importPlugin(REPO_ROOT, 'plugins/github');
 }, 60_000);
 
+/** The plugin as a 5.x one: without its SDK 6 parts, the page refuses a fallback-only sample. */
+function fiveX(plugin: ServicePlugin | undefined): ServicePlugin {
+  if (!plugin) throw new Error('plugin not loaded');
+  const { parts, ...rest } = plugin;
+  void parts;
+  return rest;
+}
+
 describe('the plugin catalog of the site', () => {
   it('lists every plugin folder of the repository but the kit', () => {
     const expected = pluginFolders()
@@ -287,9 +295,8 @@ describe('the plugin catalog of the site', () => {
     }
   });
 
-  it('fails the build when a sample lands only on the fallback, or classify refuses it', () => {
-    const github = githubPlugin;
-    if (!github) throw new Error('github plugin not loaded');
+  it('fails the build when a sample of a 5.x plugin lands only on the fallback, or classify refuses it', () => {
+    const github = fiveX(githubPlugin);
     const fallbackOnly = {
       ...github,
       examples: { github__list_branches: [{ args: {} }] },
@@ -309,8 +316,7 @@ describe('the plugin catalog of the site', () => {
   });
 
   it('names the plugin, the tool and the sample when the build fails', () => {
-    const github = githubPlugin;
-    if (!github) throw new Error('github plugin not loaded');
+    const github = fiveX(githubPlugin);
     const second = {
       ...github,
       examples: { github__list_branches: [{ args: {} }, { args: { nowhere: true } }] },
@@ -322,6 +328,29 @@ describe('the plugin catalog of the site', () => {
     expect(() => sitePluginInfo(second, 'plugins/github', 'x')).toThrow(
       /plugin 'github'[\s\S]*'github__list_branches' sample #2 slice #1: 'github\.nowhere\[x\]\.W' lands only on the fallback/,
     );
+  });
+
+  it('leaves out of the 5.x page a sample of an SDK 6 plugin its catalog decides only on the fallback', () => {
+    const github = githubPlugin;
+    if (!github) throw new Error('github plugin not loaded');
+    const real = github.examples?.['github__list_branches']?.[0];
+    if (!real) throw new Error('github has no list_branches sample');
+    const sdk6 = {
+      ...github,
+      examples: { github__list_branches: [{ args: { nowhere: true } }, real] },
+      classify: (
+        tool: string,
+        args: Readonly<Record<string, unknown>>,
+        ...rest: Parameters<ServicePlugin['classify']> extends [string, unknown, ...infer R]
+          ? R
+          : never
+      ) =>
+        args['nowhere'] === true
+          ? { slices: [parseSlice('github.nowhere[x].W')] }
+          : github.classify(tool, args, ...rest),
+    } satisfies ServicePlugin;
+    const info = sitePluginInfo(sdk6, 'plugins/github', 'x');
+    expect(info.examples.map((e) => e.sample)).toEqual([2]);
   });
 
   it('says what a Careful mission does with each example, gate by gate, from the policy engine', () => {

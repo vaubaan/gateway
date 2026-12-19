@@ -63,8 +63,9 @@ export interface RuleCondition {
   /**
    * The value is the account's own, read when the rule is written (at connection and by the
    * migration): `metadata` names a key of the metadata discovery gave the resource's parent
-   * (`account_email` on a mailbox), matched exactly. When the account has no such value the
-   * rule is not written: what it would have caught stays Unsorted, with no rights (P783: the
+   * (`account_email` on a mailbox), matched exactly; a list of strings (a CalDAV server's
+   * `account_addresses`) matches when the field equals any one of them. When the account has
+   * no such value (absent, empty string, empty list) the rule is not written: what it would have caught stays Unsorted, with no rights (P783: the
    * mailbox's own address, a rule `name is <account_email>` to `self`, never a built-in).
    */
   readonly from?: { readonly metadata: string };
