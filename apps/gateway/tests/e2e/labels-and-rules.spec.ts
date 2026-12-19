@@ -13,8 +13,9 @@
  * - she renames stable: nothing moves, the mission keeps its pick under the new name, and the
  *   agent still reads feature/billing;
  * - the list of branches puts each in its label;
- * - a new connection lands on the same page, on its plugin's presets: picking one shows what
- *   each rule catches before saving, the rules are ordinary ones after, the labels closed;
+ * - a new connection lands on the same page with its plugin's default rules already written
+ *   (risk model §2.3): ordinary rules, no preset offered, the labels granting nothing, what
+ *   they catch none of in Unsorted;
  * - a rule added to a label catches what was in no label; a branch is put in a label by hand,
  *   found by name (an exact rule on top); a rule moved down by keyboard and one dragged change
  *   where a branch is, the preview names the move, and the agent's next call follows;
@@ -187,33 +188,19 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
   await expect(page).toHaveURL(/\/accounts\/[0-9a-f-]{36}\?connect=labels/);
   await expect(page.getByRole('heading', { name: SECOND, level: 1 })).toBeVisible();
   const step = page.getByTestId('sorting-editor');
-  await expect(step.getByTestId('no-label-count')).toContainText(
-    '3 branches in Unsorted: no agent can touch them.',
-  );
-  await expect(step.getByTestId('no-rule-yet')).toContainText('No rule yet');
-  // An account with no rule opens on its plugin's presets, none picked. Picking one fills the
-  // rules and their labels, and the server reads back what each catches before anything is
-  // saved; the labels it creates start closed.
-  const presets = step.getByTestId('presets');
-  await expect(presets.getByTestId('preset-none')).toBeChecked();
-  await presets.getByTestId('preset-main-and-releases').check();
-  await expect(step.getByTestId('rule-sentence')).toHaveText([
-    'name matches main or name matches release/*',
-    'name matches *',
-  ]);
-  await expect(step.getByTestId('rule-catches')).toHaveText(['catches 1', 'catches 2']);
-  await expect(step.getByTestId('sorting-moves')).toContainText('main moves into prod');
-  await step.getByTestId('save-sorting').click();
-  await expect(step.getByTestId('sorting-changes')).toContainText('Saved');
-  // Ordinary rules now, edited in place; the presets are no longer offered.
+  // The plugin's default rules were written at connection: Protected and Work, ordinary rules
+  // edited in place, no preset offered, both labels granting nothing yet. A branch none of
+  // them names stays in Unsorted.
   await expect(step.getByTestId('rule')).toHaveCount(2);
   await expect(step.getByTestId('presets')).toHaveCount(0);
-  await expect(step.getByTestId('no-label-count')).toHaveText(
-    'Every one of the branches is in a label.',
+  await expect(step.getByTestId('no-label-count')).toContainText(
+    '1 branch in Unsorted: no agent can touch it.',
   );
-  await expect(step.getByTestId('label-rights-prod').getByTestId('rights-summary')).toHaveText(
-    'grants nothing yet',
-  );
+  for (const label of ['protected', 'work']) {
+    await expect(
+      step.getByTestId(`label-rights-${label}`).getByTestId('rights-summary'),
+    ).toHaveText('grants nothing yet');
+  }
   await page.getByTestId('connect-labels').getByRole('link', { name: 'Connect' }).click();
   await expect(page.getByRole('heading', { name: SECOND, level: 1 })).toBeVisible();
 });
