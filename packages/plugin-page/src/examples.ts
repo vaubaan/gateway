@@ -279,6 +279,13 @@ function atCareful(
   return { outcome, gates };
 }
 
+/** A slice the 5.x catalog decides only through its fallback. */
+function onlyOnFallback(indexed: IndexedRiskCatalog, slice: Slice): boolean {
+  const fallbacks = new Set(indexed.entries.filter((e) => e.fallback).map((e) => e.entry.id));
+  const risks = risksTouchedBy(slice, indexed);
+  return risks.length > 0 && risks.every((id) => fallbacks.has(id));
+}
+
 /** The findings on one emitted slice: it matches a catalog entry other than the fallback. */
 function sliceFindings(indexed: IndexedRiskCatalog, slice: Slice, where: string): string[] {
   const fallbacks = new Set(indexed.entries.filter((e) => e.fallback).map((e) => e.entry.id));
@@ -299,6 +306,10 @@ function titleOf(plugin: ServicePlugin, tool: string): string {
  * The worked examples of a plugin, in the order it declares them. A sample
  * the plugin expects its classifier to refuse is a test of the refusal, not
  * a call the page shows: it is checked (it must be refused) and left out.
+ * A plugin that declares its SDK 6 parts may have samples its 5.x catalog
+ * decides only through the fallback (an action SDK 6 added, which the kit's
+ * coverage requires a sample of): those are left out of the 5.x page, not
+ * refused. Goes with the 5.x contract.
  * Throws `ExampleError` with every finding when one sample fails.
  */
 export function classifyExamples(plugin: ServicePlugin): ExampleInfo[] {
@@ -324,6 +335,12 @@ export function classifyExamples(plugin: ServicePlugin): ExampleInfo[] {
       }
       if (outcome.slices.length === 0) {
         findings.push(`${where}: classify returned no slice`);
+        return;
+      }
+      if (
+        plugin.parts !== undefined &&
+        outcome.slices.some((slice) => onlyOnFallback(indexed, slice))
+      ) {
         return;
       }
       const sliceIssues = outcome.slices.flatMap((slice, s) =>
