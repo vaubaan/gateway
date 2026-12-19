@@ -10,7 +10,7 @@ tracks:
   - deploy/docker/Dockerfile
   - deploy/compose.yaml
   - .gitattributes
-last_reviewed: 2026-12-01
+last_reviewed: 2026-12-19
 ---
 
 # Coding workflow
@@ -18,7 +18,7 @@ last_reviewed: 2026-12-01
 Trunk-based on `main`. One developer and the agents of several parallel conversations work on short
 branches named after their intent; the agent checks its own work, waits for a green CI on its
 branch, then moves `main` forward itself. Nobody reviews a pull request, and none is opened.
-Releases are tags a maintainer pushes on `main`. Decision:
+Releases are tags a maintainer pushes on `main`, or on a `release/*` branch (below). Decision:
 [repository-layout-and-contribution-workflow](../decisions/repository-layout-and-contribution-workflow.md).
 v4 documents are deleted; git and the tag `v4-final` are the archive.
 
@@ -122,7 +122,9 @@ v4 documents are deleted; git and the tag `v4-final` are the archive.
 
 - `main` is the trunk. Its protection refuses a force-push, a deletion and a merge commit (linear
   history), and asks for no pull request. Every release, the pre-releases included, is tagged on
-  `main`; there is no release branch.
+  `main`, unless it must ship from an older tag than `main`'s head: then it is cut on a
+  `release/<name>` branch off that tag, its fixes ported to `main` too, and tagged there.
+  `release.yml` refuses a tag whose commit is on neither `main` nor an `origin/release/*` branch.
 - A work branch is named after what it delivers, with the commit type as prefix:
   `feat/<intent-slug>` (the slug of its intent in `docs/intents/`), `fix/<what>`, `docs/<what>`,
   `refactor/<what>`, `test/<what>`, `ci/<what>`, `chore/<what>`, `harn/<what>` (harness pillars and
