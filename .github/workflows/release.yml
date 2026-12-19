@@ -48,8 +48,9 @@ env:
   # The only event that publishes. Jobs repeat the expression in `if:` because
   # `env` is not available there.
   PUBLISH: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
-  # Every release, pre-releases included, is cut from main.
-  RELEASE_BRANCH: main
+  # A release is cut from main, or from a release/* branch when it must ship
+  # from an older tag than main's head (coding-workflow.md, "Branch model").
+  RELEASE_BRANCHES: main, release/*
 
 jobs:
   # What is about to ship, decided once: version, pre-release or not, image
@@ -80,7 +81,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # every tag, and main
+          fetch-depth: 0 # every tag, main and the release/* branches
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -102,12 +103,14 @@ jobs:
           PRERELEASE: ${{ steps.plan.outputs.prerelease }}
           TAG: ${{ github.ref_name }}
         run: |
-          if git rev-parse --verify --quiet "refs/remotes/origin/${RELEASE_BRANCH}" >/dev/null \
-            && git merge-base --is-ancestor HEAD "refs/remotes/origin/${RELEASE_BRANCH}"; then
-            echo "The commit of ${TAG} is on ${RELEASE_BRANCH}."
-            exit 0
-          fi
-          echo "::error title=Release refused::The commit of ${TAG} is not on ${RELEASE_BRANCH}. Release tags are cut from ${RELEASE_BRANCH}."
+          refs=$(git for-each-ref --format='%(refname)' refs/remotes/origin/main 'refs/remotes/origin/release/*')
+          for ref in $refs; do
+            if git merge-base --is-ancestor HEAD "$ref"; then
+              echo "The commit of ${TAG} is on ${ref#refs/remotes/origin/}."
+              exit 0
+            fi
+          done
+          echo "::error title=Release refused::The commit of ${TAG} is on none of: ${RELEASE_BRANCHES}. Release tags are cut from main or a release/* branch."
           exit 1
       - name: Image name and commit stamp
         id: names
