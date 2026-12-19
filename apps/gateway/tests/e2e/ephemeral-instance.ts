@@ -59,6 +59,7 @@ import { VERCEL_API_BASE } from '@vaubaan/plugin-vercel';
 import { SUPABASE_API_BASE } from '@vaubaan/plugin-supabase';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 import type { TrustLevel } from '@vaubaan/policy-engine';
+import { ROOT_LEVEL } from '@vaubaan/shared';
 
 import type { MacroActionTrustLevels } from '../../src/lib/missions/macro-actions';
 import { getRoot, type GatewayRoot } from '../../src/server/compose/root';
@@ -769,13 +770,18 @@ async function main(): Promise<void> {
         if (!account) throw new Error(`no account ${body.account_id}`);
         const plugin = root.registry.get(account.service);
         if (!plugin) throw new Error(`the ${account.service} plugin is not registered`);
-        const rightsAt = (levels: MacroActionTrustLevels) => {
-          // SDK 6, one level everywhere: that template over the plugin's actions, as the rights
-          // editor shows it; otherwise the 5.x macro-actions' rights, ported when written.
+        const rightsAt = (levels: MacroActionTrustLevels, root: boolean) => {
+          // SDK 6, one level on every group of the label (each macro-action of its level named):
+          // that template over the plugin's actions, as the rights editor shows it; otherwise the
+          // 5.x macro-actions' rights, ported when written. A group left out grants nothing.
           const one = [...new Set(Object.values(levels))];
+          const groups = (plugin.plugin.catalog.macro_actions ?? [])
+            .filter((macro) => (macro.level === ROOT_LEVEL) === root)
+            .map((macro) => macro.id);
+          const everyGroup = groups.every((id) => id in levels);
           const { actions } = plugin.plugin;
           const rights =
-            actions !== undefined && one.length === 1
+            actions !== undefined && one.length === 1 && everyGroup
               ? rightsAtTemplate(actions, one[0] as TrustLevel)
               : rightsAtTrustLevels(plugin.plugin.catalog, levels);
           for (const [risk, quota] of Object.entries(body.quotas ?? {})) {
@@ -789,10 +795,10 @@ async function main(): Promise<void> {
           labels: Object.fromEntries(
             Object.entries(body.labels ?? {}).map(([name, label]) => [
               name,
-              { when: label.when, rights: rightsAt(label.levels) },
+              { when: label.when, rights: rightsAt(label.levels, false) },
             ]),
           ),
-          ...(body.account ? { account: rightsAt(body.account) } : {}),
+          ...(body.account ? { account: rightsAt(body.account, true) } : {}),
         });
         sendJson(res, 200, { ok: true });
         return;

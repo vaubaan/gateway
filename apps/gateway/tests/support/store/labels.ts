@@ -207,9 +207,17 @@ export function rightsAtTemplate(
  * The plugin's porting table (`plugins/<service>/porting/action-ids.yaml`): each SDK 5 id that
  * is no action any more, and its successor or `tombe`. Empty for a plugin not ported yet.
  */
-const PORTING_TABLES = new Map<string, Readonly<Record<string, string>>>();
+interface PortingTable {
+  readonly formerIds: Readonly<Record<string, string>>;
+  readonly mostPermissive: Readonly<Record<string, readonly string[]>>;
+  readonly grantWith: Readonly<Record<string, readonly string[]>>;
+}
 
-function portingTableOf(service: string): Readonly<Record<string, string>> {
+const NO_TABLE: PortingTable = { formerIds: {}, mostPermissive: {}, grantWith: {} };
+
+const PORTING_TABLES = new Map<string, PortingTable>();
+
+function portingTableOf(service: string): PortingTable {
   const known = PORTING_TABLES.get(service);
   if (known !== undefined) return known;
   const table = readPortingTable(service);
@@ -217,34 +225,80 @@ function portingTableOf(service: string): Readonly<Record<string, string>> {
   return table;
 }
 
-function readPortingTable(service: string): Readonly<Record<string, string>> {
-  if (!/^[a-z0-9-]+$/.test(service)) return {};
-  const path = fileURLToPath(
+function portingTablePath(service: string): string {
+  return fileURLToPath(
     new URL(`../../../../../plugins/${service}/porting/action-ids.yaml`, import.meta.url),
   );
-  if (!existsSync(path)) return {};
-  const table = parseYaml(readFileSync(path, 'utf8')) as { former_ids?: Record<string, string> };
-  return table.former_ids ?? {};
+}
+
+function readPortingTable(service: string): PortingTable {
+  if (!/^[a-z0-9-]+$/.test(service)) return NO_TABLE;
+  const path = portingTablePath(service);
+  if (!existsSync(path)) return NO_TABLE;
+  const table = parseYaml(readFileSync(path, 'utf8')) as {
+    former_ids?: Record<string, string>;
+    most_permissive?: Record<string, string[]>;
+    grant_with?: Record<string, string[]>;
+  };
+  return {
+    formerIds: table.former_ids ?? {},
+    mostPermissive: table.most_permissive ?? {},
+    grantWith: table.grant_with ?? {},
+  };
+}
+
+/**
+ * A qualified SDK 5 id (`vercel[prod].deploy`) through its base id (`vercel.deploy`) when its
+ * plugin is ported (handbook plugin-sdk-6-porting, "Rights of merged ids": the qualifier
+ * becomes a rule field or a type, never part of an action id); as written otherwise.
+ */
+function baseIdOf(id: string, service?: string): string {
+  const match = /^([a-z0-9-]+)\[[^\]]*\](\..+)$/.exec(id);
+  if (match === null) return id;
+  const base = `${match[1]}${match[2]}`;
+  return existsSync(portingTablePath(service ?? match[1] ?? '')) ? base : id;
 }
 
 /**
  * SDK 5 rights renamed to the plugin's SDK 6 action ids (each id's service when none is given),
- * as the porting table says: an id the table drops goes, ids merged into one action keep the
- * strictest of the rights the label holds (asks when one asked, the lowest quota). Unlike the
- * release's migration (handbook plugin-sdk-6-porting, "Rights of merged ids"), an id the label
- * does not hold does not take the merged right away: a fixture knows what its label holds, and
- * one whose label used to cover main keeps main apart (`keepMainApart`).
+ * as the porting table says: a qualified id goes through its base id, an id the table drops
+ * goes, ids merged into one action keep the strictest of the rights the label holds (asks when
+ * one asked, the lowest quota), or the most permissive for an action the table names in
+ * `most_permissive`; an action of `grant_with` is given the most permissive of its partners'
+ * rights on a label holding one. Unlike the release's migration (handbook
+ * plugin-sdk-6-porting, "Rights of merged ids"), an id the label does not hold does not take
+ * the merged right away: a fixture's one 5.x id says what its label does, and one whose label
+ * used to cover main keeps main apart (`keepMainApart`). The migration's own tests prove that
+ * merging never widens.
  */
 export function portedRights(
   rights: Readonly<Record<string, RightSpec>>,
   service?: string,
 ): Record<string, RightSpec> {
   const out: Record<string, RightSpec> = {};
-  for (const [id, spec] of Object.entries(rights)) {
-    const successor = portingTableOf(service ?? id.split('.')[0] ?? '')[id] ?? id;
+  const services = new Set<string>();
+  for (const [qualified, spec] of Object.entries(rights)) {
+    const id = baseIdOf(qualified, service);
+    const owner = service ?? id.split('.')[0] ?? '';
+    services.add(owner);
+    const table = portingTableOf(owner);
+    const successor = table.formerIds[id] ?? id;
     if (successor === 'tombe') continue;
-    const held = out[successor];
-    out[successor] = held === undefined ? spec : strictest(held, spec);
+    const kept = out[successor];
+    out[successor] =
+      kept === undefined
+        ? spec
+        : successor in table.mostPermissive
+          ? mostPermissive(kept, spec)
+          : strictest(kept, spec);
+  }
+  for (const owner of services) {
+    for (const [action, partners] of Object.entries(portingTableOf(owner).grantWith)) {
+      if (out[action] !== undefined) continue;
+      const held = partners.flatMap((partner) => out[partner] ?? []);
+      const [first, ...others] = held;
+      if (first !== undefined) out[action] = others.reduce(mostPermissive, first);
+    }
   }
   return out;
 }
@@ -252,18 +306,31 @@ export function portedRights(
 /**
  * github in SDK 6 keeps main apart by its label (`actions.yaml`: `branch-write` takes the place of
  * `feature-branch-write` and `merge-protected`): a 5.x fixture's rights for a label covering
- * every branch, as two labels, main first. Main's `branch-write` is the old `merge-protected`
- * right, the other branches' the old `feature-branch-write` right.
+ * every branch, as two labels, main first. Main's `github.branch-write` is the old
+ * `merge-protected` right, the other branches' the old `feature-branch-write` right, each
+ * written as the SDK 6 id (none when the old id was not held).
  */
 export function keepMainApart(
   rights: Readonly<Record<string, RightSpec>>,
   branches = 'every-branch',
 ): Record<string, LabelSpec> {
-  const without = (id: string) =>
-    Object.fromEntries(Object.entries(rights).filter(([k]) => k !== id));
+  const writing = (keep: string, drop: string): Record<string, RightSpec> => {
+    const out: Record<string, RightSpec> = {};
+    for (const [id, spec] of Object.entries(rights)) {
+      if (id === drop) continue;
+      out[id === keep ? 'github.branch-write' : id] = spec;
+    }
+    return out;
+  };
   return {
-    [MAIN_LABEL]: { when: ['name main'], rights: without('github.feature-branch-write') },
-    [branches]: { when: ['name *'], rights: without('github.merge-protected') },
+    [MAIN_LABEL]: {
+      when: ['name main'],
+      rights: writing('github.merge-protected', 'github.feature-branch-write'),
+    },
+    [branches]: {
+      when: ['name *'],
+      rights: writing('github.feature-branch-write', 'github.merge-protected'),
+    },
   };
 }
 
@@ -283,6 +350,18 @@ export function withBranchCreate(
 
 /** The label `keepMainApart` puts main in. */
 export const MAIN_LABEL = 'main';
+
+function mostPermissive(a: RightSpec, b: RightSpec): RightSpec {
+  const full = (spec: RightSpec) => (typeof spec === 'string' ? { gate: spec } : spec);
+  const x = full(a);
+  const y = full(b);
+  const unbounded = x.quota === undefined || y.quota === undefined;
+  return {
+    gate: (x.gate ?? 'auto') === 'auto' || (y.gate ?? 'auto') === 'auto' ? 'auto' : 'approval',
+    ...(unbounded ? {} : { quota: Math.max(x.quota ?? 0, y.quota ?? 0) }),
+    ...(x.periodSeconds !== undefined ? { periodSeconds: x.periodSeconds } : {}),
+  };
+}
 
 function strictest(a: RightSpec, b: RightSpec): RightSpec {
   const full = (spec: RightSpec) => (typeof spec === 'string' ? { gate: spec } : spec);
