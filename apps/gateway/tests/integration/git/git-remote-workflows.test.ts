@@ -212,7 +212,8 @@ describe('what the inspection lets through', () => {
     expect(outcome.result.code, outcome.result.stderr).toBe(0);
     expect(outcome.created).toBe(true);
     expect([...((await lastPush(coder))?.risks_touched ?? [])].sort()).toEqual([
-      'github.feature-branch-write',
+      'github.branch-create',
+      'github.branch-write',
       'github.git-push',
     ]);
   });

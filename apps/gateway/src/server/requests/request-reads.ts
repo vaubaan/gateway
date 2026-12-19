@@ -8,6 +8,7 @@
 import { shownArguments } from './masked-arguments';
 import { servicePagesOf } from './service-pages';
 import { serializeSlice } from '@vaubaan/policy-engine';
+import type { CallAuditEntry } from '@vaubaan/gateway-core';
 import {
   lineKeyOf,
   type MissionPolicyEntry,
@@ -431,7 +432,7 @@ export class RequestReads {
         // Secrets shown as a fingerprint, a value too long to read cut; the replay is whole.
         arguments: shownArguments(this.deps.registry, tool, openArguments),
         arguments_erased: !open,
-        slices: audited ? audited.slices_executed.map(serializeSlice) : null,
+        slices: audited ? touchedOf(audited) : null,
         risks,
         service_pages: servicePagesOf(this.deps.registry, tool, openArguments),
       },
@@ -651,4 +652,11 @@ function grantedOf(approval: ApprovalRecord, now: Date): GrantedApproval {
         ? 'expired'
         : 'usable',
   };
+}
+
+/** What an audited call touched, as the request view lists it: its parts, else its slices. */
+function touchedOf(audited: Pick<CallAuditEntry, 'parts' | 'slices_executed'>): readonly string[] {
+  return audited.parts
+    ? audited.parts.map((part) => `${part.action} · ${part.resource}`)
+    : audited.slices_executed.map(serializeSlice);
 }

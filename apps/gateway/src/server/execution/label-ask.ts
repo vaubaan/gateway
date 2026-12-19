@@ -15,9 +15,10 @@
  * on its label like any other: the service says it no longer exists. One the account does not
  * list yet (a branch made since the last discovery) is placed by the account's rules as
  * discovery would list it (its name, its level): in a label the mission does not hold, "add
- * this label" is raised; in Unsorted it is `resource-unsorted` with no request, there being no
- * row to sort until discovery records it (gap: SDK 5.x gives no way to write that row at the
- * call; lot 7). One of the instance's own resources is `call-declined`, nothing asked
+ * this label" is raised; in Unsorted, an SDK 6 plugin's part gives its type and fields, so the
+ * resource is written to the account's resources at that call and "sort this resource" is
+ * raised for it like any other (spec §3.1); an SDK 5.x slice gives no such reading, so it is
+ * `resource-unsorted` with no request until discovery records it. One of the instance's own resources is `call-declined`, nothing asked
  * (spec §3.3 bis). A resource placed in no label at all, or in a label the mission holds that
  * the stage still refused, is an incoherence of the reads: the stage throws, and the pipeline
  * refuses the call fail closed (risk model §8), naming the stage and the error class.
@@ -45,6 +46,8 @@ import {
   refusalDocUrl,
   requestCappedSentence,
   requestRaisedSentence,
+  splitCall,
+  splitsIntoParts,
   unsortedSentence,
   type CallRequest,
   type LabelNotInMissionRefusal,
@@ -55,6 +58,7 @@ import {
 } from '@vaubaan/gateway-core';
 
 import {
+  NAME_FIELD,
   qualifiedItemsOnSlice,
   type PluginRegistry,
   type ServicePlugin,
@@ -71,7 +75,14 @@ import { DAILY_CAP, type RaisedRequest } from '../store/repositories/request-rai
 import type { CreateRequestInput } from '../store/repositories/requests';
 import type { AccountRecord, AccountResourceRecord, RequestSort } from '../store/types';
 import { missionResourceOf } from './mission-context';
-import { citedRefs, classifyAccountOf, classifySafely, doorMismatch } from './resource-stage';
+import {
+  citedRefs,
+  classifyAccountOf,
+  classifySafely,
+  doorMismatch,
+  partsAccountOf,
+  withRoot,
+} from './resource-stage';
 
 export interface LabelAskDeps {
   readonly store: Pick<Store, 'accounts' | 'accountSorting' | 'requests'>;
@@ -151,6 +162,7 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
       if (holderId === undefined) {
         throw new PlacementIncoherentError('a resource of the account is placed in no label');
       }
+      let resourceId = listed ? known.id : null;
       const raise = (
         sort: RequestSort,
         input: Pick<CreateRequestInput, 'labelId' | 'arguments'>,
@@ -158,12 +170,26 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
         raiseFor(deps, ctx, call, {
           sort,
           accountId: account.id,
-          ...(listed ? { resourceId: known.id } : {}),
+          ...(resourceId !== null ? { resourceId } : {}),
           ...input,
         });
 
       if (sorting.unsorted.some((u) => u.id === holderId) && !listed) {
-        return { ok: false, refusal: notListedRefusal(refusal, refusal.account, cited) };
+        if (sources === null || !splitsIntoParts(sources)) {
+          return { ok: false, refusal: notListedRefusal(refusal, refusal.account, cited) };
+        }
+        // SDK 6: a resource first met in a call is written at that call, in Unsorted where
+        // the rules leave it, so "sort this resource" has a resource to name.
+        const [row] = await deps.store.accounts.upsertDiscoveredResources(account.id, [
+          {
+            ref: known.ref,
+            displayName: known.displayName,
+            level: known.level,
+            ...(known.fields !== null ? { fields: known.fields } : {}),
+          },
+        ]);
+        if (!row) throw new PlacementIncoherentError('a first-met resource was not written');
+        resourceId = row.id;
       }
       if (sorting.unsorted.some((u) => u.id === holderId)) {
         // In Unsorted: "sort this resource".
@@ -218,7 +244,7 @@ const NOT_LISTED_ID = '(not listed yet)';
  * call's own parts with its name and level. `undefined` otherwise.
  */
 function notListedYet(
-  plugin: Pick<ServicePlugin, 'paths' | 'classify'> | null,
+  plugin: ServicePlugin | null,
   ctx: MissionContext,
   call: CallRequest,
   account: AccountRecord,
@@ -227,8 +253,30 @@ function notListedYet(
 ): AccountResourceRecord | undefined {
   const mission = ctx.accounts.find((a) => a.id === account.id);
   if (plugin === null || mission === undefined) return undefined;
+  if (splitsIntoParts(plugin)) {
+    // SDK 6: the part naming it, read on its type and the fields the call gives (§3.1, §6).
+    const split = splitCall(
+      plugin,
+      call.tool,
+      call.args,
+      withRoot(
+        discovered.map((r) => missionResourceOf(account, r)),
+        plugin,
+        mission,
+      ),
+      partsAccountOf(mission),
+    );
+    if ('declined' in split) return undefined;
+    const part = split.parts.find((p) => p.resource === cited);
+    if (part === undefined) return undefined;
+    return notListedRecord(account, cited, {
+      level: part.type,
+      displayName: part.fields?.[NAME_FIELD] ?? cited,
+      fields: part.fields ?? null,
+    });
+  }
   const outcome = classifySafely(
-    plugin as ServicePlugin,
+    plugin,
     call,
     discovered.map((r) => missionResourceOf(account, r)),
     mission,
@@ -238,16 +286,27 @@ function notListedYet(
     .flatMap((slice) => qualifiedItemsOnSlice(plugin.paths, slice))
     .find((i) => i.ref === cited && i.ident !== null);
   if (item?.ident == null) return undefined;
+  return notListedRecord(account, cited, {
+    level: item.level,
+    displayName: item.ident,
+    fields: null,
+  });
+}
+
+/** A resource the account does not list yet, as discovery would list it. */
+function notListedRecord(
+  account: AccountRecord,
+  cited: string,
+  read: Pick<AccountResourceRecord, 'level' | 'displayName' | 'fields'>,
+): AccountResourceRecord {
   return {
     id: NOT_LISTED_ID,
     accountId: account.id,
     ref: cited,
     labels: [],
     serviceLabel: null,
-    level: item.level,
+    ...read,
     parentRef: null,
-    fields: null,
-    displayName: item.ident,
     discoveredAt: new Date(0).toISOString(),
     metadata: null,
     ownerMetadata: null,

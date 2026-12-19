@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 
-import type { CallPathStep } from '@vaubaan/gateway-core';
+import type { AuditPart, CallPathStep } from '@vaubaan/gateway-core';
 import type { Slice } from '@vaubaan/shared';
 
 import { InvariantError } from '../errors.ts';
@@ -48,6 +48,37 @@ export function parseWhere(text: string | null): CallPathStep[] | null {
     throw new InvariantError('audit.where_json: expected a list of { level, word, ref, name }');
   }
   return value;
+}
+
+function isAuditPart(value: unknown): value is AuditPart {
+  if (typeof value !== 'object' || value === null) return false;
+  const v = value as Partial<Record<keyof AuditPart, unknown>>;
+  return (
+    typeof v.resource === 'string' &&
+    typeof v.type === 'string' &&
+    typeof v.action === 'string' &&
+    (v.label === null || typeof v.label === 'string')
+  );
+}
+
+/** `audit.parts_json`; `null` for an SDK 5.x entry, one refused before the split, or older. */
+export function parseParts(text: string | null): AuditPart[] | null {
+  const value = parseJson(text);
+  if (value === null) return null;
+  if (!Array.isArray(value) || !value.every(isAuditPart)) {
+    throw new InvariantError(
+      'audit.parts_json: expected a list of { resource, type, action, label }',
+    );
+  }
+  return value;
+}
+
+/** Where a call entry acted: the path it named (`where_json`) and its parts (`parts_json`). */
+export function parsePlaces(row: {
+  readonly where_json: string | null;
+  readonly parts_json: string | null;
+}): { where: CallPathStep[] | null; parts: AuditPart[] | null } {
+  return { where: parseWhere(row.where_json), parts: parseParts(row.parts_json) };
 }
 
 /** A distinct accepted set: its sorted members and its content address. */

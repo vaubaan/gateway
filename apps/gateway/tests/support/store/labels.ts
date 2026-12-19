@@ -13,9 +13,14 @@
  *
  * A condition is `<field> <glob>`, `!` before the field negates it; a label's conditions are
  * ORed unless `operator: 'and'`. Labels are tried in the order written, first match wins.
- * A right is its gate, or `{ gate?, quota?, periodSeconds? }`.
+ * A right is its gate, or `{ gate?, quota?, periodSeconds? }`. An SDK 5 id of a ported plugin
+ * is renamed to its action id as the release's migration does (`portedRights`).
  */
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import type { MissionPolicyEntry, RiskCatalog } from '@vaubaan/shared';
+import { parse as parseYaml } from 'yaml';
 
 import type { RuleCondition, RuleOperator } from '../../../src/lib/labels/sorting.ts';
 import { enumerateCatalog } from '../../../src/lib/missions/catalog-view.ts';
@@ -24,6 +29,7 @@ import {
   prefillOfTrustLevels,
   type MacroActionTrustLevels,
 } from '../../../src/lib/missions/macro-actions.ts';
+import { UnknownRiskIdError } from '../../../src/server/store/errors.ts';
 import type { Store } from '../../../src/server/store/index.ts';
 import {
   BUILTIN_LABEL_NAMES,
@@ -71,8 +77,8 @@ export function conditionOf(text: string): RuleCondition {
   return { field: body.slice(0, space), glob: body.slice(space + 1), negated };
 }
 
-function rightsOf(label: string, rights: Readonly<Record<string, RightSpec>> = {}) {
-  return Object.entries(rights).map(([riskId, spec]) => {
+function rightsOf(label: string, rights: Readonly<Record<string, RightSpec>> = {}, port = true) {
+  return Object.entries(port ? portedRights(rights) : rights).map(([riskId, spec]) => {
     const full = typeof spec === 'string' ? { gate: spec } : spec;
     return {
       label,
@@ -94,7 +100,7 @@ export function sortAccount(
   let fallback: string | undefined;
   const levelOf = (label: LabelSpec) =>
     label.level ?? spec.level ?? (fallback ??= knownType(store, accountId));
-  const input: SortingInput = {
+  const inputOf = (port: boolean): SortingInput => ({
     labels: labels.map(([name, label]) => ({ name, level: levelOf(label) })),
     rules: labels.flatMap(([name, label]) =>
       label.when && label.when.length > 0
@@ -108,13 +114,36 @@ export function sortAccount(
         : [],
     ),
     rights: [
-      ...labels.flatMap(([name, label]) => rightsOf(name, label.rights)),
-      ...rightsOf(BUILTIN_LABEL_NAMES.root, spec.account),
+      ...labels.flatMap(([name, label]) => rightsOf(name, label.rights, port)),
+      ...rightsOf(BUILTIN_LABEL_NAMES.root, spec.account, port),
     ],
     ...(spec.confirmedBy !== undefined ? { confirmedBy: spec.confirmedBy } : {}),
-  };
-  const sorting = store.accountSorting.replaceSorting(accountId, input);
+  });
+  const sorting = replacePorted(store, accountId, inputOf);
   return Object.fromEntries(sorting.labels.map((label) => [label.name, label.id]));
+}
+
+/**
+ * The sorting written with its rights ported (`portedRights`); a store whose catalog refuses
+ * only ids the port made (a test list such as `TEST_RISK_IDS`, which knows no plugin) gets
+ * the ids as the test wrote them.
+ */
+function replacePorted(
+  store: Pick<Store, 'accountSorting'>,
+  accountId: string,
+  inputOf: (port: boolean) => SortingInput,
+) {
+  const ported = inputOf(true);
+  try {
+    return store.accountSorting.replaceSorting(accountId, ported);
+  } catch (err) {
+    const written = new Set(inputOf(false).rights.map((r) => r.riskId));
+    const madeByPort = (id: string) => !written.has(id);
+    if (err instanceof UnknownRiskIdError && err.riskIds.every(madeByPort)) {
+      return store.accountSorting.replaceSorting(accountId, inputOf(false));
+    }
+    throw err;
+  }
 }
 
 /** A label's rights from policy lines as a mission used to carry them, each on `periodSeconds`. */
@@ -153,7 +182,101 @@ export function rightsAtTrustLevels(
     trustLevels,
     [],
   );
+  // Still the 5.x ids: `sortAccount` ports them, after `keepMainApart` could split them.
   return rightsOfLines(lines);
+}
+
+/**
+ * The plugin's porting table (`plugins/<service>/porting/action-ids.yaml`): each SDK 5 id that
+ * is no action any more, and its successor or `tombe`. Empty for a plugin not ported yet.
+ */
+const PORTING_TABLES = new Map<string, Readonly<Record<string, string>>>();
+
+function portingTableOf(service: string): Readonly<Record<string, string>> {
+  const known = PORTING_TABLES.get(service);
+  if (known !== undefined) return known;
+  const table = readPortingTable(service);
+  PORTING_TABLES.set(service, table);
+  return table;
+}
+
+function readPortingTable(service: string): Readonly<Record<string, string>> {
+  if (!/^[a-z0-9-]+$/.test(service)) return {};
+  const path = fileURLToPath(
+    new URL(`../../../../../plugins/${service}/porting/action-ids.yaml`, import.meta.url),
+  );
+  if (!existsSync(path)) return {};
+  const table = parseYaml(readFileSync(path, 'utf8')) as { former_ids?: Record<string, string> };
+  return table.former_ids ?? {};
+}
+
+/**
+ * SDK 5 rights renamed to the plugin's SDK 6 action ids (each id's service when none is given),
+ * as the porting table says: an id the table drops goes, ids merged into one action keep the
+ * strictest of the rights the label holds (asks when one asked, the lowest quota). Unlike the
+ * release's migration (handbook plugin-sdk-6-porting, "Rights of merged ids"), an id the label
+ * does not hold does not take the merged right away: a fixture knows what its label holds, and
+ * one whose label used to cover main keeps main apart (`keepMainApart`).
+ */
+export function portedRights(
+  rights: Readonly<Record<string, RightSpec>>,
+  service?: string,
+): Record<string, RightSpec> {
+  const out: Record<string, RightSpec> = {};
+  for (const [id, spec] of Object.entries(rights)) {
+    const successor = portingTableOf(service ?? id.split('.')[0] ?? '')[id] ?? id;
+    if (successor === 'tombe') continue;
+    const held = out[successor];
+    out[successor] = held === undefined ? spec : strictest(held, spec);
+  }
+  return out;
+}
+
+/**
+ * github in SDK 6 keeps main apart by its label (`actions.yaml`: `branch-write` takes the place of
+ * `feature-branch-write` and `merge-protected`): a 5.x fixture's rights for a label covering
+ * every branch, as two labels, main first. Main's `branch-write` is the old `merge-protected`
+ * right, the other branches' the old `feature-branch-write` right.
+ */
+export function keepMainApart(
+  rights: Readonly<Record<string, RightSpec>>,
+  branches = 'every-branch',
+): Record<string, LabelSpec> {
+  const without = (id: string) =>
+    Object.fromEntries(Object.entries(rights).filter(([k]) => k !== id));
+  return {
+    [MAIN_LABEL]: { when: ['name main'], rights: without('github.feature-branch-write') },
+    [branches]: { when: ['name *'], rights: without('github.merge-protected') },
+  };
+}
+
+/**
+ * github in SDK 6 splits a call that makes a branch into a create on the repository, the root
+ * (`github.branch-create`, an action no 5.x id reaches), and the write on the branch. A fixture
+ * of root's rights grants creating wherever it grants writing a branch, as one write did in 5.x.
+ */
+export function withBranchCreate(
+  rights: Readonly<Record<string, RightSpec>>,
+): Record<string, RightSpec> {
+  const write = rights['github.branch-write'] ?? rights['github.feature-branch-write'];
+  return write === undefined || rights['github.branch-create'] !== undefined
+    ? { ...rights }
+    : { ...rights, 'github.branch-create': write };
+}
+
+/** The label `keepMainApart` puts main in. */
+export const MAIN_LABEL = 'main';
+
+function strictest(a: RightSpec, b: RightSpec): RightSpec {
+  const full = (spec: RightSpec) => (typeof spec === 'string' ? { gate: spec } : spec);
+  const x = full(a);
+  const y = full(b);
+  const quotas = [x.quota, y.quota].filter((q): q is number => q !== undefined);
+  return {
+    gate: x.gate === 'approval' || y.gate === 'approval' ? 'approval' : 'auto',
+    ...(quotas.length > 0 ? { quota: Math.min(...quotas) } : {}),
+    ...(x.periodSeconds !== undefined ? { periodSeconds: x.periodSeconds } : {}),
+  };
 }
 
 /**

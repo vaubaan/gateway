@@ -24,7 +24,8 @@ import { levelOfService, sortAccount, type LabelSpec } from '../../support/store
 export const OPERATOR_EMAIL = 'ops@example.com';
 export const READ = 'github.read-code';
 export const PR = 'github.create-pr';
-export const MERGE = 'github.merge-protected';
+/** A merge onto main: in SDK 6, the write on main's branch (github `branch-write`). */
+export const MERGE = 'github.branch-write';
 export const DAY_SECONDS = 86_400;
 
 /** Never stored anywhere readable: the suites look for it in what the pages receive. */

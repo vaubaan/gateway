@@ -28,6 +28,9 @@ import {
 import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-actions';
 import type { AccountRecord } from '../../../src/server/store/types';
 import {
+  keepMainApart,
+  withBranchCreate,
+  MAIN_LABEL,
   rightsAtTrustLevels,
   rightsOfLines,
   sortAccount,
@@ -223,12 +226,12 @@ export async function openGitRig(options: GitRigOptions = {}): Promise<GitRig> {
     }
     if (rightsKeyOf.get(target.id) !== key) {
       sortAccount(store, target.id, {
-        labels: { [EVERY_BRANCH]: { when: ['name *'], rights } },
-        account: rights,
+        labels: keepMainApart(rights, EVERY_BRANCH),
+        account: withBranchCreate(rights),
       });
       rightsKeyOf.set(target.id, key);
     }
-    return { account_id: target.id, labels: [EVERY_BRANCH, '*root'] };
+    return { account_id: target.id, labels: [MAIN_LABEL, EVERY_BRANCH, '*root'] };
   };
   const rightsOf = (
     composition: Readonly<Record<string, string>> | readonly MissionPolicyEntry[],

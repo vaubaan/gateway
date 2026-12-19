@@ -63,6 +63,7 @@ export {
   reasonOf,
   ROW_OF_REASON,
   rowOf,
+  templateRights,
   TRUST_LEVEL_BUDGET_FACTOR,
   TRUST_LEVEL_GATES,
   TRUST_LEVELS,
@@ -87,6 +88,8 @@ export type { GateWord, WhyAxis } from './risk-words.ts';
 export type {
   Reason,
   Row,
+  TemplateAction,
+  TemplateRight,
   TrustLevel,
   TrustLevelCandidate,
   TrustLevelLine,

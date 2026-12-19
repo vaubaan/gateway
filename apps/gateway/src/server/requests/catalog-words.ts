@@ -11,6 +11,7 @@ import { macroActionsOf, unqualifyRiskId } from '@vaubaan/policy-engine';
 import { parseRiskId, type RiskCatalog, type RiskId } from '@vaubaan/shared';
 
 import { enumerateCatalog } from '../../lib/missions/catalog-view';
+import { catalogOfPlugin } from '../accounts/actions-catalog';
 
 /** A macro-action a request is about, as the inbox names it: "Set up" on Stripe. */
 export interface RequestAction {
@@ -25,9 +26,11 @@ type Registry = Pick<PluginRegistry, 'get'>;
 const labels = new WeakMap<RiskCatalog, ReadonlyMap<RiskId, string>>();
 const actions = new WeakMap<RiskCatalog, ReadonlyMap<RiskId, { id: string; label: string }>>();
 
+/** The catalog of the risk's plugin: its SDK 6 actions' (`catalogOfPlugin`), else its own. */
 function catalogOf(registry: Registry, riskId: RiskId) {
   const service = parseRiskId(riskId)?.service;
-  return service ? registry.get(service)?.plugin : undefined;
+  const plugin = service ? registry.get(service)?.plugin : undefined;
+  return plugin ? { catalog: catalogOfPlugin(plugin), displayName: plugin.displayName } : undefined;
 }
 
 /** The catalog label of a risk (of its base for `gmail[partners].send-to`); its id when gone. */

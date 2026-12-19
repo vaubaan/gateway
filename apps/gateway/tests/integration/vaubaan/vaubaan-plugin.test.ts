@@ -165,7 +165,7 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       expect(gh.labels.map((l) => l.name)).toEqual(['*root', 'code', 'infra']);
       const code = gh.labels.find((l) => l.name === 'code')!;
       expect(code.resources.map((r) => r.ref).sort()).toEqual(['acme/app', 'acme/web']);
-      expect(code.rights.map((r) => r.risk_id)).toContain('github.feature-branch-write');
+      expect(code.rights.map((r) => r.risk_id)).toContain('github.branch-write');
       expect(gh.labels.find((l) => l.name === '*root')?.rights).toEqual([]);
       expect(gh.in_unsorted).toEqual([]);
       await agent.close();

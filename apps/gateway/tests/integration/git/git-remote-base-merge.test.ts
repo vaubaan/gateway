@@ -105,7 +105,8 @@ describe('a new branch on top of a large merge already at GitHub', () => {
       .at(-1);
     expect(push?.decision).toBe('allowed');
     expect([...(push?.risks_touched ?? [])].sort()).toEqual([
-      'github.feature-branch-write',
+      'github.branch-create',
+      'github.branch-write',
       'github.git-push',
     ]);
   });

@@ -15,7 +15,7 @@ import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-act
 import { budgetMissionOf } from '../../../src/server/budget';
 import type { AuditCallRecord } from '../../../src/server/store';
 import { line, type IssuedMission } from '../../support/execution/testing';
-import { rightsAtTrustLevels, sortAccount } from '../../support/store/labels';
+import { rightsAtTrustLevels, sortAccount, withBranchCreate } from '../../support/store/labels';
 import {
   ACCOUNT_TOKEN,
   DEVELOPER_TRUST_LEVELS,
@@ -156,7 +156,8 @@ describe('push', () => {
     expect(push?.request_bytes).toBeGreaterThan(50);
     expect(push?.response_bytes).toBeGreaterThan(0);
     expect([...(push?.risks_touched ?? [])].sort()).toEqual([
-      'github.feature-branch-write',
+      'github.branch-create',
+      'github.branch-write',
       'github.git-push',
     ]);
     // A fast-forward on the same branch.
@@ -184,7 +185,7 @@ describe('push', () => {
         release: { when: ['name release/*'], rights },
         dev: { when: ['name *'], rights },
       },
-      account: rights,
+      account: withBranchCreate(rights),
     });
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Other branches',
@@ -218,7 +219,7 @@ describe('push', () => {
     const result = await rig.git(repo, ['push', 'origin', 'main'], developer.token);
     expect(result.code).not.toBe(0);
     expect(result.stderr).toContain(
-      "[remote rejected] main -> main (permission github.merge-protected is not in this mission's label — ",
+      "[remote rejected] main -> main (permission github.branch-write is not in this mission's label — ",
     );
     expect(await rig.host.refOf(REPOSITORY, 'refs/heads/main')).toBe(main);
     expect(
@@ -369,8 +370,11 @@ describe('push', () => {
 
   it('an annotated tag of a commit no branch reaches is refused: no history in common', async () => {
     const repo = await clone(developer);
+    // Rights of their own, so a sibling account of the repository: the plugin's ceiling on
+    // `github.create-release` (2 calls a minute, account-wide) was met by the tags above.
     const release = await rig.mission({
       policy: [
+        line('github.read-meta'),
         line('github.read-code'),
         line('github.read-repository'),
         line('github.git-push'),
@@ -416,8 +420,9 @@ describe('push', () => {
     const push = (await auditOf(owner)).filter((e) => e.tool === PUSH).at(-1);
     expect(push).toMatchObject({ decision: 'allowed' });
     expect([...(push?.risks_touched ?? [])].sort()).toEqual([
+      'github.branch-create',
+      'github.branch-write',
       'github.git-push',
-      'github.merge-protected',
     ]);
     // Nothing to compare with: the tip's whole tree was read instead.
     expect(rig.host.requests.some((r) => r.path.endsWith('?recursive=1'))).toBe(true);

@@ -15,7 +15,7 @@ import { loadMissionContext } from '../../../src/server/execution/mission-contex
 import { MissionService, type MissionDraft } from '../../../src/server/missions';
 import { seedAccount } from '../../support/missions/testing';
 import { ManualClock } from '../../../src/server/store/clock';
-import { rightsAtTrustLevels } from '../../support/store/labels';
+import { portedRights, rightsAtTrustLevels } from '../../support/store/labels';
 import { agePastStaleGrace } from '../../support/store/testing';
 import { labelled, sortInto } from './labelled';
 import { buildTestRoot, seedInstance, type SeededInstance } from './support';
@@ -60,11 +60,13 @@ describe('missions: issue, rotate, revoke', () => {
     };
   }
 
-  /** The risk ids of `work`'s rights, as the trust levels prefilled them. */
+  /** The action ids of `work`'s rights, as the trust levels prefilled them, ported. */
   function workRights(): string[] {
     const github = root.registry.get('github');
     if (!github) throw new Error('github is not registered');
-    return Object.keys(rightsAtTrustLevels(github.plugin.catalog, DEVELOPER_TRUST_LEVELS));
+    return Object.keys(
+      portedRights(rightsAtTrustLevels(github.plugin.catalog, DEVELOPER_TRUST_LEVELS)),
+    );
   }
   const labelId = (accountId: string, name: string) =>
     root.store.accountSorting.sortingOf(accountId).labels.find((l) => l.name === name)?.id;

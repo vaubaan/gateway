@@ -40,7 +40,8 @@ export async function buildEmptyRegistry(): Promise<PluginRegistry> {
 }
 
 /**
- * `CatalogIndex` over the registry's catalogs. A base id (`acme.thing-write`)
+ * `CatalogIndex` over the registry's catalogs. An SDK 6 plugin's id exists when it is one of
+ * its declared actions. A base id (`acme.thing-write`)
  * exists when its service is registered and its catalog has the entry; an
  * env-qualified id (`acme[prod].thing-write`) exists when, in addition, the
  * entry is env-scoped and lists that environment in `acceptable_in_envs`.
@@ -55,6 +56,11 @@ export class RegistryCatalogIndex implements CatalogIndex {
     if (!parsed) return false;
     const registered = this.registry.get(parsed.service);
     if (!registered) return false;
+    // SDK 6: a right names a declared action, never qualified (risk model §4.4).
+    const actions = registered.plugin.actions;
+    if (actions !== undefined) {
+      return parsed.env === null && actions.some((action) => action.id === riskId);
+    }
     const entry = findRiskEntry(registered.catalog, baseRiskId(riskId));
     if (!entry) return false;
     if (parsed.env === null) return true;

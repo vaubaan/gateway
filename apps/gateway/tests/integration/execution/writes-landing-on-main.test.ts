@@ -102,14 +102,16 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
     },
   );
 
-  it("refuses moving a pull request's base to main: the plugin cannot name the head", async () => {
+  it("refuses moving a pull request's base to main: a proposal to main, whose label the mission does not hold", async () => {
     const { upstream, mission } = await onFeatureOnly(['dev', '*root']);
     const body = await rig!.call(mission, 'github__update_pull_request', {
       ...REPO,
       pull_number: 1,
       base: 'main',
     });
-    expect(body.error?.message).toContain('Vaubaan rejected the call');
+    // SDK 6: the new base is a part on main (`github.create-pr`), as when it was opened.
+    expect(body.error?.data?.code).toBe('label-not-in-mission');
+    expect(body.error?.data?.cited_ref).toBe('acme/app:main');
     expect(upstream.calls).toEqual([]);
   });
 

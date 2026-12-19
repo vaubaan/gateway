@@ -119,7 +119,8 @@ describe('a new branch is reviewed from the branch it was built on', () => {
     expect(result.code, result.stderr).toBe(0);
     expect(await rig.host.refOf(REPOSITORY, 'refs/heads/feature/probe')).toBe(sha);
     expect([...((await lastPush())?.risks_touched ?? [])].sort()).toEqual([
-      'github.feature-branch-write',
+      'github.branch-create',
+      'github.branch-write',
       'github.git-push',
     ]);
   });

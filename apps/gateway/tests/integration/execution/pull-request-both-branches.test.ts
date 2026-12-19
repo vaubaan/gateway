@@ -187,8 +187,9 @@ describe('opening a pull request from feat/x into main', () => {
     const body = await open('wip/y');
     expect(body.error?.data?.code).toBe('resource-unsorted');
     expect(body.error?.data?.cited_ref).toBe('acme/app:wip/y');
-    // Not listed by the account yet: nothing to sort until discovery records it.
-    expect(body.error?.data?.request_id).toBeNull();
+    // SDK 6: the first call that meets it lists it (its type and parent known from the part),
+    // and raises the request to sort it.
+    expect(body.error?.data?.request_id).toEqual(expect.any(String));
     expect(upstream.calls).toEqual([]);
   });
 

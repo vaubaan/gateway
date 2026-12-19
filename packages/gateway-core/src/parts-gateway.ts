@@ -14,6 +14,7 @@
  */
 import type { RiskId } from '@vaubaan/shared';
 import {
+  QUALIFIED_REF_SEPARATOR,
   rootTypeOf,
   type Part,
   type PartsAccount,
@@ -22,6 +23,7 @@ import {
   type ServicePlugin,
 } from '@vaubaan/plugin-sdk';
 
+import type { AuditPart } from './audit.ts';
 import { holdingsLabel, type CallVerdict, type HoldingToJudge } from './risk-gateway.ts';
 
 /** What of a plugin the decision on parts reads. */
@@ -57,7 +59,22 @@ export function splitCall(
     return { declined: `the plugin failed to split the call: ${errorText(err)}` };
   }
   if ('declined' in outcome) return outcome;
-  return outcome.parts.length === 0 ? { declined: NO_PART_REASON } : outcome;
+  if (outcome.parts.length === 0) return { declined: NO_PART_REASON };
+  return { ...outcome, parts: outcome.parts.map((part) => namedPart(part, plugin.resourceTypes)) };
+}
+
+/**
+ * A part with its `name` field: as the plugin gave it, else its identifier, the ref past its
+ * parent's for a type whose ref is under the parent (`acme/web:feat/x` → `feat/x`,
+ * `refUnderParent`), the ref itself otherwise. A rule on `name` then reads a resource the
+ * account does not list yet as it reads a listed one (risk model §6).
+ */
+function namedPart(part: Part, types: PartsSplitter['resourceTypes']): Part {
+  if (part.fields?.['name'] !== undefined) return part;
+  const underParent = types.find((t) => t.id === part.type)?.refUnderParent === true;
+  const at = underParent ? part.resource.lastIndexOf(QUALIFIED_REF_SEPARATOR) : -1;
+  const name = at >= 0 ? part.resource.slice(at + 1) : part.resource;
+  return { ...part, fields: { ...part.fields, name } };
 }
 
 function errorText(err: unknown): string {
@@ -105,9 +122,16 @@ export function evaluatePartsForHoldings(input: {
   if (outcome.parts.length === 0) return { kind: 'classify-denied', reason: NO_PART_REASON };
   const rootType = rootTypeOf(input.resourceTypes)?.id;
   const actions = unique(outcome.parts.map((part) => part.action));
+  const placements = outcome.parts.map((part) => holdingsOf(part, holdings, rootType));
+  const parts: AuditPart[] = outcome.parts.map((part, i) => ({
+    resource: part.resource,
+    type: part.type,
+    action: part.action,
+    label: placements[i]?.[0]?.label ?? null,
+  }));
   const byHolding = new Map<PartHolding, RiskId[]>();
-  for (const part of outcome.parts) {
-    const placed = holdingsOf(part, holdings, rootType);
+  for (const [i, part] of outcome.parts.entries()) {
+    const placed = placements[i] ?? [];
     if (placed.length === 0) {
       const onRoot = part.type === rootType;
       return {
@@ -116,6 +140,7 @@ export function evaluatePartsForHoldings(input: {
         missing_risks: [],
         risks_touched: actions,
         executed_slices: [],
+        parts,
         hint: onRoot
           ? 'This call acts on the account as a whole, which only the root label of the account allows, and this mission does not hold it.'
           : `This call reaches '${part.resource}' on this account, in a label this mission does not hold.`,
@@ -148,24 +173,28 @@ export function evaluatePartsForHoldings(input: {
       kind: 'allow',
       risks_touched: actions,
       executed_slices: [],
+      parts,
       holding_ids,
       accepted_risks,
       holding_risks,
     };
   }
   const missing_risks = unique(refused.flatMap((r) => r.missing));
-  const hint = refused
-    .map(
-      ({ holding, missing }) =>
-        `${labelOf(holding)} of this account does not grant ${missing.map((a) => `'${a}'`).join(', ')}.`,
-    )
-    .join(' ');
+  // The 5.x wording (policy-engine `denied`), with parts where it named slices.
+  const where = refused
+    .map(({ holding, missing }) => `${missing.join(', ')} in ${labelOf(holding)}`)
+    .join('; ');
+  const hint =
+    `this mission does not accept [${missing_risks.join(', ')}] (${where}). ` +
+    `Parts: ${outcome.parts.map((p) => `${p.action} on ${p.resource}`).join(' ; ')}. ` +
+    `Restrict the operation, or ask a user of the account to grant the action to the label, with this refusal's request.`;
   return {
     kind: 'deny',
     code: 'action-not-granted',
     missing_risks,
     risks_touched: actions,
     executed_slices: [],
+    parts,
     hint,
     holding_ids,
     accepted_risks,
@@ -194,7 +223,7 @@ function holdingsOf(
 }
 
 function labelOf(holding: PartHolding): string {
-  return holding.label !== undefined ? `The label "${holding.label}"` : holdingsLabel([holding]);
+  return holding.label !== undefined ? `the label "${holding.label}"` : holdingsLabel([holding]);
 }
 
 function unique<T>(values: readonly T[]): T[] {
