@@ -141,7 +141,8 @@ acceptance:
 
 ## Keep my mission's count against the label's quotas
 
-status: proposed
+status: implemented
+anchors: apps/gateway/src/server/budget/refusal-requests.ts, apps/gateway/src/server/requests/apply-claim.ts, apps/gateway/tests/integration/requests/five-refusals.test.ts, apps/gateway/tests/integration/requests/request-handlers.test.ts
 requires: mission, quota, request
 acceptance:
 

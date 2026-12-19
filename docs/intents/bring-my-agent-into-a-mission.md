@@ -62,7 +62,8 @@ spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
 
 ## Read what a refusal means
 
-status: proposed
+status: implemented
+anchors: packages/gateway-core/src/errors.ts, packages/shared/src/refusal.ts, apps/website/content/docs/reference/refusals.mdx, apps/website/src/content/references.ts, apps/gateway/migrations/0079_refusal_codes_five.sql, apps/gateway/tests/integration/requests/five-refusals.test.ts, packages/gateway-core/tests/unit/errors.test.ts
 relieves: an-agent-that-keeps-hitting-walls
 requires: mission
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface

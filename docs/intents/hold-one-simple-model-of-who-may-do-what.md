@@ -87,8 +87,9 @@ acceptance:
 
 ### Ask for more with one request
 
-status: proposed
+status: implemented
 requires: request, mission, label
+anchors: apps/gateway/src/server/store/repositories/request-raise.ts, apps/gateway/src/server/execution/request-tool.ts, apps/gateway/src/server/execution/label-ask.ts, apps/gateway/src/server/execution/grant-ask.ts, apps/gateway/src/server/requests/sorting-decision.ts, apps/gateway/migrations/0077_one_request.sql, apps/gateway/tests/integration/requests/five-refusals.test.ts, apps/gateway/tests/integration/requests/grant-action.test.ts, apps/gateway/tests/integration/requests/sort-resource.test.ts, apps/gateway/tests/integration/requests/label-request.test.ts, apps/gateway/src/server/execution/request-tool.test.ts
 relieves: an-agent-that-keeps-hitting-walls
 acceptance:
 
