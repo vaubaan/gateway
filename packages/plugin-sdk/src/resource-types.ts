@@ -69,6 +69,7 @@ export interface RuleCondition {
    * mailbox's own address, a rule `name is <account_email>` to `self`, never a built-in).
    */
   readonly from?: { readonly metadata: string };
+  /** Negates it; with `from`, only in an `and` rule (none of the account's values). */
   readonly not?: boolean;
 }
 
@@ -236,6 +237,11 @@ function defaultRuleIssues(
     }
     if (condition.from !== undefined) {
       if (condition.glob !== undefined) issues.push(`${where}: glob or from, not both`);
+      // "None of the account's values" cannot be one OR rule: written apart, what it would
+      // have kept out would fall to a later rule, and to rights meant for another label.
+      if (condition.not === true && rule.operator === 'or') {
+        issues.push(`${where}: a negated from in an 'or' rule cannot be written; use 'and'`);
+      }
       const from = condition.from;
       if (!isRecord(from) || typeof from.metadata !== 'string' || from.metadata === '') {
         issues.push(`${where}.from: { metadata: <a key of the parent's metadata> }`);

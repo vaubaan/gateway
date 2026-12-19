@@ -238,10 +238,10 @@ describe('fieldsOfResource', () => {
     expect(of({ serviceLabel: 'preview' })('region')).toBeNull();
   });
 
-  it('reads the level discovery listed the resource at, and nothing for an undeclared field', () => {
+  it('reads the level discovery listed the resource at, and an undeclared field as unknown (risk model §6)', () => {
     expect(of({ level: 'list' })('level')).toBe('list');
     expect(of({})('level')).toBeNull();
-    expect(of({ serviceLabel: 'preview' })('mode')).toBeNull();
+    expect(of({ serviceLabel: 'preview' })('mode')).toBeUndefined();
     expect(of({})('name')).toBe('prod');
     expect(of({})('identifier')).toBe('proj');
   });

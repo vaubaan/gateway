@@ -2,22 +2,58 @@
  * What an account's plugin declares for its rules, read for the sorting page and its edits:
  * the fields a condition may test, the resource types a label may hold, the presets.
  */
-import { ruleFieldNames, type PathsDeclaration } from '@vaubaan/plugin-sdk';
+import {
+  rootTypeOf,
+  ruleFieldNames,
+  type PathsDeclaration,
+  type ResourceType,
+} from '@vaubaan/plugin-sdk';
 
 import type { SortingDraft, SortingFieldView, SortingPresetView } from './sorting-service';
 
-/** The fields a rule may test on the plugin's accounts (`ruleFieldNames`). */
-export function offeredFieldNames(paths: PathsDeclaration | null): string[] {
-  return paths ? ruleFieldNames(paths) : ['name', 'identifier'];
+/**
+ * The fields a rule may test on the plugin's accounts (`ruleFieldNames`); SDK 6, its types'
+ * own: each one's fields and its parent (which the placement does not read yet: a rule on it
+ * decides nothing, risk model §16). A rule on any other field is refused where it is written.
+ */
+export function offeredFieldNames(
+  paths: PathsDeclaration | null,
+  types?: readonly ResourceType[],
+): string[] {
+  const own = types === undefined ? [] : typeFields(types).map((f) => f.name);
+  return paths ? [...new Set([...ruleFieldNames(paths), ...own])] : ['name', 'identifier', ...own];
+}
+
+/** SDK 6: the rule fields of the types below the root, then their parents, each once. */
+function typeFields(types: readonly ResourceType[]): SortingFieldView[] {
+  const root = rootTypeOf(types);
+  const below = types.filter((t) => t !== root);
+  const fields = below.flatMap((t) =>
+    (t.fields ?? []).map((f) => ({ name: f.name, word: f.word, values: f.values ?? null })),
+  );
+  const parents = below.flatMap((t) => {
+    const parent = t.parent === undefined ? undefined : types.find((p) => p.id === t.parent);
+    return parent
+      ? [{ name: parent.id, word: parent.word.one, values: null, unread: true as const }]
+      : [];
+  });
+  const seen = new Set<string>();
+  return [...fields, ...parents].filter((f) => !seen.has(f.name) && seen.add(f.name));
 }
 
 /** The fields a condition may test on the plugin's accounts, each in its word. */
-export function fieldsOf(paths: PathsDeclaration | null): SortingFieldView[] {
-  const names = offeredFieldNames(paths);
+export function fieldsOf(
+  paths: PathsDeclaration | null,
+  types?: readonly ResourceType[],
+): SortingFieldView[] {
+  const names = offeredFieldNames(paths, types);
   const declared = new Map((paths?.ruleFields ?? []).map((f) => [f.name, f]));
+  const own = new Map((types === undefined ? [] : typeFields(types)).map((f) => [f.name, f]));
   return names.map((name) => {
     const field = declared.get(name);
     if (field) return { name, word: field.word, values: field.values };
+    const typed = own.get(name);
+    if (typed) return typed;
     if (name === 'name') return { name, word: paths?.nameWord ?? 'name', values: null };
     // The level discovery listed a resource at: one of the grant's levels.
     if (name === 'level') return { name, word: name, values: [...(paths?.grant ?? [])] };

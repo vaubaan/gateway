@@ -180,13 +180,15 @@ acceptance:
 
 ### Start from a plugin's default rules
 
-status: proposed
+status: implemented
 requires: rule, label, preset
+anchors: apps/gateway/src/server/accounts/default-rules.ts, apps/gateway/src/server/accounts/connect.ts, packages/plugin-sdk/src/resource-types.ts, apps/gateway/src/server/accounts/default-rules.test.ts, apps/gateway/tests/integration/accounts/token-connect.test.ts
 acceptance:
 
 - A plugin ships default rules and labels written at connection, edited like any other; no preset is offered or picked
 - The default labels start with no rights; nothing links the account to the plugin's default rules afterwards, so a new version of the plugin rewrites nothing on an account already connected
-- A default rule that names a field its type does not declare stops the plugin at build and at load
+- A default rule that names a field its type does not declare stops the plugin at build and at load, and so does a negated account value (`from`) in an OR rule, which cannot be written as one rule
+- A default rule reading the account's own value (`from`) is written with that value, read from the first discovery; with no such value it is not written, and what it would catch stays in Unsorted
 
 ## Read the model's twelve words everywhere
 

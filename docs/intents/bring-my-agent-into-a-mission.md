@@ -3,7 +3,7 @@ title: Bring my agent into a mission
 status: proposed
 actors: [developer, consultant, teammate]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-19
 ---
 
 # Bring my agent into a mission
@@ -84,6 +84,20 @@ acceptance:
 
 - The tool list a mission's agent receives leaves out the tools whose actions no label of the mission allows
 - A tool hidden this way still answers with its refusal code if called by name
+- Pending the owner (P824, 2026-12-19): hiding a tool cuts the one way to ask for more, a refused call; until then the tool list keeps every tool and the catalog marks them (next intent)
+
+## See in the catalog which tools my mission can never call
+
+status: proposed
+relieves: an-agent-that-keeps-hitting-walls
+requires: mission, label, right
+spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
+acceptance:
+
+- `GET /mcp/catalog` marks a tool not callable when no action of its tool's actions is granted by a label the mission picks, root included, on any account of the service the mission holds: a call of it can never succeed, since every part carries one of those actions and every part must be granted
+- `tools/list` keeps listing every tool of a served account, so a refused call can still ask for the right it lacks
+- A tool marked so still answers a call with its refusal code and the request it raises
+- The exact filter, by the parts a call's arguments give, stays an open point of the risk model (§16)
 
 ## Let my agent find the resources of its mission
 

@@ -12,6 +12,7 @@ import {
   LEVEL_FIELD,
   NAME_FIELD,
   labelOfResource,
+  undecidableRule,
   resourceFields,
   withLabelLevels,
   type FieldReader,
@@ -48,7 +49,8 @@ export function levelOfResource(
  * listed it at, the field discovery gave it (SDK 6, `Resource.fields`), else the source its plugin declares for the field (ADR
  * a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-14): the
  * service label discovery gave it at that level, else the field's stated default; or a
- * key of its metadata. A field the plugin does not declare reads nothing.
+ * key of its metadata. A field neither given nor declared is unknown (`undefined`): a rule it
+ * decides places nothing (risk model §6).
  */
 export function fieldsOfResource(
   sources: FieldSources,
@@ -64,7 +66,9 @@ export function fieldsOfResource(
     const discovered = resource.fields?.[field];
     if (discovered !== undefined) return discovered;
     const declared = sources?.ruleFields?.find((f) => f.name === field);
-    if (!declared) return null;
+    // Neither given nor declared (a field of the parent type, a field the plugin does not
+    // read): unknown, so a rule it decides is undecidable and places nothing (§6 step 3).
+    if (!declared) return undefined;
     const from = declared.from;
     if ('metadata' in from) {
       const value = resource.metadata?.[from.metadata];
@@ -193,4 +197,32 @@ export function partFieldReader(
         : field === NAME_FIELD
           ? (part.fields?.[NAME_FIELD] ?? part.resource)
           : part.fields?.[field];
+}
+
+/** The rule that leaves a listed resource in Unsorted because it cannot decide (§6), or `null`. */
+export interface UndecidedRule {
+  /** Its position in the account's rules, from 1. */
+  readonly position: number;
+  /** The label it fills; `null`: a rule into no label. */
+  readonly label: string | null;
+  /** The field it tests that the gateway cannot read on this resource. */
+  readonly field: string;
+}
+
+/**
+ * The undecidable rule before the one that would catch `resource`, named as the refusal and
+ * the "sort this resource" page show it: a field neither its row nor its plugin gives, or a
+ * parent's name the placement does not read yet (risk model §6, §16).
+ */
+export function undecidedRuleOf(
+  sorting: Pick<AccountSorting, 'labels' | 'rules'>,
+  sources: FieldSources,
+  resource: Parameters<typeof fieldsOfResource>[1],
+): UndecidedRule | null {
+  const rules = rulesOf(sorting, sources);
+  const stop = undecidableRule(rules, fieldsOfResource(sources, resource));
+  if (stop === null) return null;
+  const labelId = rules[stop.index]?.labelId ?? null;
+  const label = sorting.labels.find((l) => l.id === labelId)?.name ?? null;
+  return { position: stop.index + 1, label, field: stop.field };
 }

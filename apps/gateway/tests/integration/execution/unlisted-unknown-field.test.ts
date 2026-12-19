@@ -118,3 +118,73 @@ describe('a branch the account does not list yet, under a rule on its protection
     expect((await rig!.call(key, WRITE, WRITE_ARGS)).error).toBeUndefined();
   });
 });
+
+/**
+ * A listed branch under a rule the gateway cannot read on it (risk model §6, §16): a field its
+ * type does not have (written by hand before fields were checked at writing), or its parent
+ * repository's name, which the placement does not read yet. That rule cannot decide, so the
+ * rule after it does not either: Unsorted, and the refusal names the rule to change.
+ */
+describe('a listed branch under a rule that cannot decide', () => {
+  let rig: ExecutionInstance | undefined;
+  afterEach(async () => {
+    await rig?.close();
+    rig = undefined;
+  });
+
+  async function refusalUnder(first: string) {
+    const upstream: MockFetch = mockFetch([
+      { method: 'PUT', url: /\/contents\//, body: { commit: { sha: 'def' } } },
+    ]);
+    rig = await executionInstance({ plugins: [githubPlugin], deps: { serviceFetch: upstream } });
+    const github = await createGithubAccount(rig.root.store, {
+      firstUserId: rig.ada.id,
+      displayName: 'acme-org',
+      token: PAT,
+      repository: 'acme/app',
+      branches: ['main', 'feat/x'],
+    });
+    sortAccount(rig.root.store, github.id, {
+      labels: {
+        prod: { when: [first], rights: BRANCHES },
+        dev: { when: ['name feat/*'], rights: BRANCHES },
+      },
+    });
+    const issued = await rig.root.missions.service.issue(rig.ada, {
+      name: 'Build features',
+      accounts: [{ account_id: github.id, labels: ['dev', '*root'] }],
+    });
+    if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
+    const key = {
+      mission: issued.mission,
+      token: issued.token.secret,
+      prefix: issued.token.prefix,
+    };
+    const body = await rig.call(key, WRITE, { ...WRITE_ARGS, branch: 'feat/x' });
+    expect(writes(upstream)).toEqual([]);
+    // The "sort this resource" it raises shows the user the same rule.
+    const [request] = await rig.root.store.requests.listForMission(issued.mission.id);
+    expect(request?.sort).toBe('sort-resource');
+    const facts = await rig.root.accounts.sortingRequests.sortFacts(
+      github.id,
+      request!.resourceId!,
+    );
+    return { body, undecided: facts?.undecided };
+  }
+
+  const writes = (upstream: MockFetch) => upstream.calls.filter((c) => c.method === 'PUT');
+
+  it('a hand-written rule on a field branches do not have: Unsorted, the rule named', async () => {
+    const { body, undecided } = await refusalUnder('visibility public');
+    expect(body.error?.data?.code).toBe('resource-unsorted');
+    expect(body.error?.data?.hint).toContain('Rule 1, into "prod", tests "visibility"');
+    expect(undecided).toEqual({ position: 1, label: 'prod', field: 'visibility' });
+  });
+
+  it("a rule on the parent repository's name: Unsorted until the placement reads it (§16)", async () => {
+    const { body, undecided } = await refusalUnder('repository acme/app');
+    expect(body.error?.data?.code).toBe('resource-unsorted');
+    expect(body.error?.data?.hint).toContain('Rule 1, into "prod", tests "repository"');
+    expect(undecided).toEqual({ position: 1, label: 'prod', field: 'repository' });
+  });
+});

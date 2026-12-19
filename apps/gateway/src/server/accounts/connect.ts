@@ -46,6 +46,7 @@ import type {
 } from './account-views';
 import { serializeSecret, type BrokerGrant } from './credential-codec';
 import { withStoredSecrets } from './stored-secrets';
+import { defaultSortingOf } from './default-rules';
 import { DISCOVERY_TIMEOUT_MS, isTransportFailure, type AccountDiscovery } from './discovery';
 import { ConnectError } from './errors';
 import { namedByService, serviceFailureReason } from './failure-reason';
@@ -567,6 +568,14 @@ export class AccountConnect {
       });
     } else if (first.error) {
       discovery = await this.discovery.recordDiscovery(account.id, 0, first.error);
+    }
+    // SDK 6: the plugin's default rules, once, on a new account (risk model §2.3); a
+    // reconnected account keeps its own.
+    if (!options.reconnectId) {
+      const sorting = defaultSortingOf(plugin, first.resources ?? []);
+      if (sorting !== null && sorting.labels.length > 0) {
+        this.deps.store.accountSorting.replaceSorting(account.id, sorting);
+      }
     }
 
     // Its items no longer found cleaned; a holding they leave empty holds the unlabelled items.

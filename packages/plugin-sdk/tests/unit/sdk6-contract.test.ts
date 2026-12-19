@@ -214,12 +214,19 @@ describe('the tree of resource types', () => {
         },
         { label: 'x', operator: 'and' as const, when: [{ field: 'name', from: { metadata: '' } }] },
         { label: 'y', operator: 'and' as const, when: [{ field: 'name' }] },
+        {
+          label: 'z',
+          operator: 'or' as const,
+          when: [{ field: 'name', from: { metadata: 'account_email' }, not: true }],
+        },
       ],
     };
     const issues = resourceTypeIssues([mailbox, both]).join('\n');
     expect(issues).toContain('glob or from, not both');
     expect(issues).toContain("from: { metadata: <a key of the parent's metadata> }");
     expect(issues).toContain('glob: required (or from)');
+    // "None of the account's values" is one AND rule; an OR rule cannot say it.
+    expect(issues).toContain("a negated from in an 'or' rule cannot be written; use 'and'");
   });
 
   it('refuses a declared field that takes the name or the parent', () => {

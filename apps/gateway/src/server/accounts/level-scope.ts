@@ -64,6 +64,8 @@ export function labelPathsOf(
     root: root ? { ...plugin.paths.root, word: root.word } : plugin.paths.root,
     levels: own.map((type) => ({ entity: type.id, word: type.word })),
     grant: own.map((type) => type.id),
+    // Its default rules are written at connection: no preset is offered (risk model §2.3).
+    presets: [],
   };
   LABEL_PATHS.set(plugin, paths);
   return paths;

@@ -325,8 +325,11 @@ A part's resource is placed by the rules of its type on its fields:
    neither true nor false, negated or not. An undecidable rule before the rule that would catch the
    resource leaves it in Unsorted (`resource-unsorted`, nothing written, no request) until
    discovery lists it; listed, its rules place it with no one acting. In doubt, closed: never a
-   label the resource may not belong to. (A listed resource's missing value is not unknown: it
-   matches no glob, so its negation holds.)
+   label the resource may not belong to. A listed resource is read the same way: a field its row
+   does not carry and its plugin does not declare is unknown too, and the refusal names the rule
+   that cannot decide and the field it tests. A rule may test only a field its resources have
+   (one of its type's fields, or its parent); any other is refused where the rule is written,
+   the field named, and the label's page flags a stored one.
 4. **A resource just created** is recorded at once with what the plugin reads from the answer, and
    where the answer is silent, with the value under which every rule on that field treats it as
    the strictest case (a new branch: `protected`), until the discovery that follows the call reads
@@ -554,6 +557,11 @@ severity → the row and its reason; environment → a rule field, or a resource
   the default limits derived from them. Neither is checked when a gateway loads a plugin.
 
 ## 16. Open points
+
+- **A rule on a parent's name** ("repository is shop and name is main"): offered and stored, but the
+  placement does not read the parent yet, so such a rule is undecidable (§6) and what reaches it
+  stays in Unsorted; the page and the refusal say so. To do: read the parent's name on a part and a
+  listed row.
 
 - **A finer `tools/list`**: the parts of a tool depend on its arguments, so discovery cannot filter
   per tool.

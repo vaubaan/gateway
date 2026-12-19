@@ -199,6 +199,17 @@ describe('a GitHub account connected with a token', () => {
         r.hiddenEdited,
       ]),
     ).toEqual([['acme/app:main', false, false]]);
+    // The plugin's default rules, written at connection with no rights (risk model §2.3).
+    const sorting = root.store.accountSorting.sortingOf(account!.id);
+    expect(sorting.labels.filter((l) => l.builtin === null).map((l) => [l.name, l.level])).toEqual([
+      ['protected', 'branch'],
+      ['work', 'branch'],
+    ]);
+    expect(sorting.rules.map((r) => r.conditions.map((c) => c.glob))).toEqual([
+      ['main', 'release/*', 'protected'],
+      ['feature-*', 'feat/*', 'fix/*'],
+    ]);
+    expect(sorting.rights).toEqual([]);
     expect(databaseDump()).not.toContain(PAT);
     for (const call of github.calls) expect(call.headers.authorization).toBe(`Bearer ${PAT}`);
 

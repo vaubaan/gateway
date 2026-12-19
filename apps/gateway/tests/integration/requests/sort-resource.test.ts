@@ -173,6 +173,7 @@ describe('sort this resource: a user of the account puts a resource of Unsorted 
         resource: { id: scratch, ref: 'scratch', name: 'scratch', type: 'space' },
         placed: null,
         rules_href: `/accounts/${r.rig.account.id}/labels`,
+        undecided: null,
       },
       in_mission: false,
     });

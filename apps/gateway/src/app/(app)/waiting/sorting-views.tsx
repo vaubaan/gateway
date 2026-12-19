@@ -278,6 +278,16 @@ export function SortResourceBody({
           ]}
         />
       )}
+      {request.state === 'open' && facts?.undecided && (
+        <Callout tone="warn" testId="sort-undecided">
+          Rule {facts.undecided.position}
+          {facts.undecided.label === null ? '' : `, into “${facts.undecided.label}”,`} tests “
+          {facts.undecided.field}”, which the gateway cannot read on this resource: that rule cannot
+          decide, so every later rule waits and the resource stays in Unsorted. Put it in a label
+          here, or change that rule on the{' '}
+          <Link href={facts.rules_href}>labels and rules page</Link>.
+        </Callout>
+      )}
       {request.state === 'open' && facts && (
         <section aria-labelledby="your-answer" className={styles.answer}>
           <h3 id="your-answer" className={styles.answerTitle}>

@@ -65,12 +65,18 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { placementUndecided } from '../../lib/labels/sorting';
-import { partFieldReader, resourcesByLabel, rulesOf } from '../accounts/label-placement';
+import {
+  partFieldReader,
+  resourcesByLabel,
+  rulesOf,
+  undecidedRuleOf,
+} from '../accounts/label-placement';
 import { accountPublicFields } from '../accounts/mapping';
 import { isSelfResource, type InstanceConfig, type SelfResource } from '../config';
 import { NO_NOTIFICATIONS, type NotificationEvents } from '../notifications/events';
 import { requestUrl } from '../requests/url';
 import type { Store } from '../store';
+import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { Clock } from '../store/clock';
 import { DAILY_CAP, type RaisedRequest } from '../store/repositories/request-raise';
 import type { CreateRequestInput } from '../store/repositories/requests';
@@ -216,8 +222,8 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
         resourceId = row.id;
       }
       if (sorting.unsorted.some((u) => u.id === holderId)) {
-        // In Unsorted: "sort this resource".
-        const where = unsortedSentence(cited, name);
+        // In Unsorted: "sort this resource"; a rule that cannot decide it is named (§6).
+        const where = `${unsortedSentence(cited, name)}${undecidableSentence(sorting, sources, known)}`;
         if (justCreated) {
           return {
             ok: false,
@@ -595,4 +601,22 @@ function withLastSentence(refusal: Refusal, sentence: string): Refused {
     ? refusal.hint.replace(REACHER_MAY_ADD, sentence)
     : `${refusal.hint} ${sentence}`;
   return withHint(refusal, kept);
+}
+
+/**
+ * ` Rule 2, into "protected", tests "repository", which …`: the listed resource is in
+ * Unsorted because a rule before the one that would catch it cannot decide (risk model §6:
+ * a field neither its row nor its plugin gives, a parent's name the placement does not read
+ * yet, §16). Empty when no rule stops it.
+ */
+function undecidableSentence(
+  sorting: Pick<AccountSorting, 'labels' | 'rules'>,
+  plugin: ServicePlugin | null,
+  resource: AccountResourceRecord,
+): string {
+  if (resource.id === NOT_LISTED_ID) return '';
+  const stop = undecidedRuleOf(sorting, plugin?.paths ?? null, resource);
+  if (stop === null) return '';
+  const into = stop.label === null ? '' : `, into "${stop.label}",`;
+  return ` Rule ${stop.position}${into} tests "${stop.field}", which the gateway cannot read on it, so that rule cannot decide and every later rule waits: a user of the account may change that rule.`;
 }

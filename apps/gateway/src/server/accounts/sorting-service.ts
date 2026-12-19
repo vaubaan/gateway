@@ -179,6 +179,8 @@ export interface SortingFieldView {
   readonly word: string;
   /** Every value it takes, offered as a list; `null`: free text (a glob). */
   readonly values: readonly string[] | null;
+  /** SDK 6: a parent's name, which the placement does not read yet (risk model §16). */
+  readonly unread?: true;
 }
 
 export interface SortingView {
@@ -337,7 +339,7 @@ export class AccountSortingService {
           rule: p.afterRule === -1 ? null : p.afterRule + 1,
         })),
         unsorted: unsortedCounts(preview.placements, this.levelsOf(account, resources)),
-        fields: fieldsOf(paths),
+        fields: fieldsOf(paths, this.deps.registry.get(account.service)?.plugin.resourceTypes),
         rights: namedRights(sorting),
         catalog: this.catalogOf(account),
         presets: presetsOf(paths),
@@ -626,7 +628,12 @@ export class AccountSortingService {
   }
 
   private allowedFields(account: AccountRecord): ReadonlySet<string> {
-    return new Set(offeredFieldNames(this.pathsOf(account)));
+    return new Set(
+      offeredFieldNames(
+        this.pathsOf(account),
+        this.deps.registry.get(account.service)?.plugin.resourceTypes,
+      ),
+    );
   }
 
   /** Each resource's type by its reference, on an account with two types; else `null`. */

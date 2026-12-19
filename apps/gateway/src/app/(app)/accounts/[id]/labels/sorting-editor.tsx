@@ -25,7 +25,11 @@ import { Button, Callout, Checkbox, Input, LabelTag, Radio, Select } from '@/com
 import { postJson, putJson } from '@/lib/http/post-json';
 import { SORTING_WORDS } from '@/lib/vocabulary';
 import { ruleTestText } from '@/lib/labels/rule-sentence';
-import type { SortingPreviewView, SortingView } from '@/server/accounts/sorting-service';
+import type {
+  SortingFieldView,
+  SortingPreviewView,
+  SortingView,
+} from '@/server/accounts/sorting-service';
 
 import {
   changeCount,
@@ -343,20 +347,29 @@ export function SortingEditor({
                         row.rules.map((index) => {
                           const rule = draft.rules[index]!;
                           const counted = catchesOf(index);
+                          const undecidable = undecidableText(rule.conditions, view.fields);
                           return (
                             <span key={rule.key} className={styles.ruleText} data-testid="rule">
                               <span className={styles.ruleText} data-testid="rule-sentence">
                                 {ruleTestText(rule, view.fields, noun.one)}
                               </span>
-                              <span
-                                className={counted?.shadowed ? styles.ruleMetaBad : styles.ruleMeta}
-                                data-testid="rule-catches"
-                              >
-                                {counted &&
-                                  (counted.shadowed
-                                    ? SORTING_WORDS.shadowed
-                                    : SORTING_WORDS.catches(counted.catches))}
-                              </span>
+                              {undecidable !== null ? (
+                                <span className={styles.ruleMetaBad} data-testid="rule-undecidable">
+                                  {undecidable}
+                                </span>
+                              ) : (
+                                <span
+                                  className={
+                                    counted?.shadowed ? styles.ruleMetaBad : styles.ruleMeta
+                                  }
+                                  data-testid="rule-catches"
+                                >
+                                  {counted &&
+                                    (counted.shadowed
+                                      ? SORTING_WORDS.shadowed
+                                      : SORTING_WORDS.catches(counted.catches))}
+                                </span>
+                              )}
                             </span>
                           );
                         })
@@ -701,4 +714,21 @@ export function SortingEditor({
       )}
     </div>
   );
+}
+
+/**
+ * Why a rule can never decide, or `null`: a condition on a field its resources do not have
+ * (written before the field was checked, or by a plugin that dropped it), or on a parent's
+ * name, which the placement does not read yet (risk model §6, §16).
+ */
+function undecidableText(
+  conditions: readonly { readonly field: string }[],
+  fields: readonly SortingFieldView[],
+): string | null {
+  for (const condition of conditions) {
+    const field = fields.find((f) => f.name === condition.field);
+    if (!field) return SORTING_WORDS.unknownField(condition.field);
+    if (field.unread) return SORTING_WORDS.unreadField(field.word);
+  }
+  return null;
 }

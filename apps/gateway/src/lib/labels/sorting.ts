@@ -101,11 +101,26 @@ export function catchingRule(rules: readonly SortingRule[], read: FieldReader): 
 
 /** Whether an undecidable rule comes before any rule that matches: placed nowhere until known. */
 export function placementUndecided(rules: readonly SortingRule[], read: FieldReader): boolean {
-  for (const rule of rules) {
+  return undecidableRule(rules, read) !== null;
+}
+
+/**
+ * The undecidable rule that stops the placement, with the field it cannot read, or `null`:
+ * what a refusal names so a person knows which rule to change.
+ */
+export function undecidableRule(
+  rules: readonly SortingRule[],
+  read: FieldReader,
+): { readonly index: number; readonly field: string } | null {
+  for (const [index, rule] of rules.entries()) {
     const verdict = ruleVerdict(rule, read);
-    if (verdict !== false) return verdict === undefined;
+    if (verdict === true) return null;
+    if (verdict === undefined) {
+      const unknown = rule.conditions.find((c) => read(c.field) === undefined);
+      return { index, field: unknown?.field ?? '' };
+    }
   }
-  return false;
+  return null;
 }
 
 /**

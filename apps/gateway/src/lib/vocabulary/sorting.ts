@@ -49,6 +49,12 @@ export const SORTING_WORDS = {
   noRuleYet: 'No rule yet: every resource is in Unsorted, and no call is allowed.',
   catches: (count: number): string => `catches ${formatNumber(count)}`,
   shadowed: 'catches nothing: earlier rules take all it matches',
+  /** A stored rule on a field its resources do not have: it can never decide. */
+  unknownField: (field: string): string =>
+    `tests "${field}", which these resources do not have: it decides nothing, and what reaches it stays in Unsorted. Remove it or change the field.`,
+  /** A rule on a parent's name, which the gateway does not read yet (risk model §16). */
+  unreadField: (word: string): string =>
+    `tests the ${word}, which the gateway does not read yet: it decides nothing, and what reaches it stays in Unsorted.`,
   addRule: '+ Add a rule',
   addCondition: '+ Add a condition',
   edit: 'Edit',

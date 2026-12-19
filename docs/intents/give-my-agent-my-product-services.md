@@ -3,7 +3,7 @@ title: Give my agent my product's services
 status: proposed
 actors: [developer, team-lead]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-12
+last_reviewed: 2026-12-19
 ---
 
 # Give my agent my product's services
@@ -301,7 +301,7 @@ acceptance:
 - Discovery records each GitHub branch's protection as a rule field, `protection` = `protected` or `unprotected`, read again at every discovery; the old `protected` mark (a yes/no only the SDK 3 suggestions read) does not come back.
 - The rule editor offers `protection` beside the name, and a rule `protection` = `protected` → prod catches every branch GitHub protects today, `main` included, whatever its name.
 - The plugin's default rules, written when an account is connected, put protected branches in prod and the rest in dev; both labels start with no rights, and an account connected before keeps its own rules.
-- A branch GitHub starts or stops protecting changes label at the next discovery, with nothing done by hand; a branch made since the last discovery is placed by the rules that read its name only, until discovery reads its protection.
+- A branch GitHub starts or stops protecting changes label at the next discovery, with nothing done by hand; a branch made since the last discovery is placed by the rules that read its name only when no earlier rule reads its protection; otherwise it is in Unsorted until discovery reads its protection (risk model §6). A branch created through the gateway is recorded protected until then, and a refusal on it says it was just created.
 - Rules written before, by the labels migration or by hand, keep catching what they caught: none names `protection` until a user of the account writes it.
 
 ## Let my agent work on my TikTok

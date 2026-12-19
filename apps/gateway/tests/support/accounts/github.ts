@@ -85,6 +85,10 @@ export async function syncGithubBranches(
       ref: branchRef(repository, name),
       displayName: name,
       serviceLabel: null,
+      // As discovery lists a branch: its protection is a rule field (risk model §2.3).
+      fields: {
+        protection: options.protectedBranches?.includes(name) ? 'protected' : 'unprotected',
+      },
       metadata: {
         repository,
         default: i === 0,

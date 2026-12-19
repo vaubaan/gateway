@@ -108,7 +108,7 @@ export function labelHoldingsOf(input: {
                     ? item.ref
                     : field === LEVEL_FIELD
                       ? levelOfResource(input.sources, item.level)
-                      : null,
+                      : undefined,
               );
               const rule = sorting.rules[index];
               return rule?.labelId === label.id;

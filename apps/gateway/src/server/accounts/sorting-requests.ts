@@ -23,7 +23,12 @@ import { isSelfResource, type SelfResource } from '../config';
 import type { Store } from '../store';
 import type { AccountSorting, SortingLabelRecord } from '../store/repositories/account-sorting';
 import type { AccountRecord } from '../store/types';
-import { levelOfResource, resourcesByLabel } from './label-placement';
+import {
+  levelOfResource,
+  resourcesByLabel,
+  undecidedRuleOf,
+  type UndecidedRule,
+} from './label-placement';
 import { labelPathsOf } from './level-scope';
 import { labelNames, namedRights, sortingCatalogOf } from './sorting-drafts';
 import type {
@@ -71,6 +76,8 @@ export interface SortFacts {
   readonly placed: { readonly id: string; readonly name: string } | null;
   /** The account's labels and rules page, where a broader rule is written. */
   readonly rules_href: string;
+  /** The rule that cannot decide it and so leaves it in Unsorted (§6); `null`: none. */
+  readonly undecided: UndecidedRule | null;
 }
 
 /** Why a yes cannot be written as asked, before anything is: the request page's sentence. */
@@ -180,6 +187,7 @@ export class SortingRequests {
         .sort((a, b) => a.name.localeCompare(b.name)),
       placed: holder ? { id: holder.id, name: holder.name } : null,
       rules_href: `${accountPath(account.id)}/labels`,
+      undecided: holder ? null : undecidedRuleOf(sorting, paths, resource),
     };
   }
 
