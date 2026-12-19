@@ -3,7 +3,7 @@ title: Meta Ads plugin
 tracks:
   - plugins/meta-ads/src/
   - plugins/meta-ads/README.md
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-19
 ---
 
 # Meta Ads plugin — handbook
@@ -67,6 +67,9 @@ and the refusal do.
   Lists go through `/act_<id>/…`, so they never leave the account.
 - **Created paused**: `status` is not an argument of `create_campaign`; the plugin sends `PAUSED`.
   Activating is `activate`, the highest risk (not accepted at Careful).
+- **Budget sharing always sent**: `create_campaign` sends `is_adset_budget_sharing_enabled` on
+  every creation, `0` when the argument is left out or false, `1` when true. The campaign carries
+  no budget of its own (the tool takes none), so Meta requires the field.
 - **The token never reaches the agent**: it travels in `Authorization: Bearer`; answers lose
   `paging.next` and `paging.previous` (Meta writes `access_token=` into them; `paging.cursors.after`
   is kept for the next page) and any occurrence of the token's value is replaced.
@@ -90,6 +93,13 @@ and the refusal do.
   a plugin release.
 - A budget on a campaign (Advantage campaign budget) and on its ad sets are exclusive at Meta: a
   change on the wrong level is Meta's 400, passed to the agent.
+- **Since Graph API v24, a campaign without a campaign budget must say whether its ad sets share
+  their budget**: without `is_adset_budget_sharing_enabled` Meta answers 400, code 100, subcode
+  4834011, "Must specify True or False in is_adset_budget_sharing_enabled field" (every
+  `create_campaign` failed so before 1.0.2). Sharing cannot be turned on once the campaign runs,
+  only off; with a campaign budget it is Meta's error 4834002.
+- **Form booleans**: Meta's campaign reference sends `is_adset_budget_sharing_enabled=0`, its
+  budget sharing guide `"True"`; the plugin sends `0` / `1`, the reference's spelling.
 
 ## Outside the repo
 
@@ -118,8 +128,27 @@ and the refusal do.
   user ("Select your app from the drop-down menu"), Marketing API › Authorization (standard access
   for one's own ad accounts).
 - The owner labels each ad account and fills its two ceilings in the gateway.
+- Budget sharing sources, read 2026-12-19 on developers.facebook.com (_fallback: the context7
+  plugin is not in this conversation's missions; account requested_): Marketing API › Reference ›
+  Ad Account › Campaigns (`/docs/marketing-api/reference/ad-account/campaigns/`: the
+  `is_adset_budget_sharing_enabled=0` example, `execution_options` `validate_only`) and Bidding ›
+  Ad set budget sharing (`/documentation/ads-commerce/marketing-api/bidding/guides/adset-budget-sharing`:
+  required since v24.0 without a campaign budget, 20%, error 4834011).
 
 ## Debug
+
+- **Check a creation without creating anything**: Meta runs the validation and changes nothing
+  when the call carries `execution_options=["validate_only"]` (campaign reference); it answers
+  `{"success": true}` when it would accept the creation. The plugin never sends it (not an
+  argument); by hand, with the person's token:
+
+  ```sh
+  curl -X POST "https://graph.facebook.com/v27.0/act_<id>/campaigns" \
+    -H "Authorization: Bearer <token>" \
+    -F name=check -F objective=OUTCOME_TRAFFIC -F status=PAUSED \
+    -F 'special_ad_categories=[]' -F is_adset_budget_sharing_enabled=0 \
+    -F 'execution_options=["validate_only"]'
+  ```
 
 - `has no max_daily_budget ceiling` → set `["50"]` (your amount) on the ad account's page.
 - `… is above the ceiling …` → the mission cannot go higher; the owner raises the ceiling.

@@ -162,6 +162,11 @@ export const metaAdsTools: readonly McpToolDeclaration[] = [
         },
         description: 'The special ad categories the ads fall in; none when omitted.',
       },
+      is_adset_budget_sharing_enabled: {
+        type: 'boolean',
+        description:
+          "Whether Meta may move up to 20% of an ad set's daily budget to the campaign's other ad sets. Off when omitted; it cannot be turned on later.",
+      },
     },
     ['name', 'objective'],
   ),

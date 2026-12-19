@@ -9,6 +9,14 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Meta Ads plugin 1.0.2: `create_campaign` creates campaigns again.** Since Graph API v24 Meta
+  refuses a campaign without a budget of its own unless it says whether its ad sets share their
+  budget (400, subcode 4834011); every creation failed. The plugin now always sends
+  `is_adset_budget_sharing_enabled`, off by default; the agent may turn it on with the new
+  optional argument of the same name.
+
 ### Changed
 
 - **What no rule places is in the Unsorted label of its type.** Each resource type of an account

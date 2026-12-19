@@ -5,7 +5,7 @@ status: draft
 
 # Meta Ads service — spec
 
-> **Status:** draft, 2026-12-01. _What_ the Meta Ads service exposes and _why_; _how_: the
+> **Status:** draft, 2026-12-01; budget sharing 2026-12-19. _What_ the Meta Ads service exposes and _why_; _how_: the
 > [Meta Ads handbook](../handbook/services/meta-ads.md). Vocabulary:
 > [vaubaan-gateway](./vaubaan-gateway.md) §0; risk model:
 > [gateway-risk-model](./gateway-risk-model.md).
@@ -33,6 +33,9 @@ authenticates: the ad accounts its system user was given.
 - **Status** — `ACTIVE` (spending) or `PAUSED`; deleting and archiving are out of scope.
 - **Daily budget** — what an ad set or a campaign may spend per day, in the account's currency.
 - **Bid** — the amount an ad set bids per result, when its strategy takes one.
+- **Budget sharing** — on a campaign whose ad sets carry the budget, Meta may move up to 20% of an
+  ad set's daily budget to its sibling ad sets of the same campaign; set when the campaign is
+  created, and Meta requires it be said either way (since Graph API v24).
 - **Ceilings** — per ad account, `max_daily_budget` and `max_bid`, in **major units of the
   account's currency** (`["50"]` is 50 EUR on a EUR account); set by the owner, **empty at
   discovery**.
@@ -76,6 +79,9 @@ with its name and currency; the owner may label it and fills its ceilings.
   refusal names the ceiling and the currency ("ceiling 50 EUR/day, in major units of the account's
   currency").
 - An activation commits whatever budget the object carries: it is the highest risk.
+- **Budget sharing is off unless the agent asks for it** when it creates a campaign: it moves
+  money between ad sets of one campaign, never above what their budgets add up to, so it needs no
+  ceiling of its own. A created campaign always says whether it shares, false included.
 
 ## 5. Risk catalog
 
@@ -97,7 +103,8 @@ No risk is qualified by a label: staging versus production is which ad accounts 
 2. Ids are digits; anything else is refused, never escaped.
 3. Refused at classification: an unknown tool; an argument the tool does not declare; an account
    outside the mission; a budget or a bid with an empty ceiling, above it, or not a positive
-   amount; a campaign created with any status but `PAUSED`; an unknown objective.
+   amount; a campaign created with any status but `PAUSED`; an unknown objective; a budget sharing
+   choice that is neither true nor false.
 
 ## 7. Guarantees at execution
 
