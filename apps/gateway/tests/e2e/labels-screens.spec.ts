@@ -196,7 +196,7 @@ test('the account page and the mission editor read a large account without a wal
   const details = page.getByTestId('label-details');
   await expect(details).toContainText('Change it there');
   await expect(details.locator('select, input')).toHaveCount(0);
-  await details.getByTestId('rights-group-ship').getByTestId('group-toggle').click();
+  await details.getByTestId('rights-group-github.branch-write').getByTestId('group-toggle').click();
   await expect(details.getByTestId('right-line').first()).toBeVisible();
   await snapPart(details, 'mission-details');
   await noWideControl(page.locator('main'), 700);

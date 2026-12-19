@@ -138,13 +138,13 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   expect(await page.content()).not.toContain(MOCK_GITHUB.token);
 
   // ── 3. The user sorts the account; a mission picks one label ──────────────
-  // The default branch alone in `main`, every other in `branches`; both at Read Trusting and
-  // Propose Careful. Root, the whole repository, at Read the repository Trusting and Discuss
+  // The default branch alone in `main` at Read Trusting (SDK 6: no write on it, branch-write is
+  // one action), every other in `branches` at Read Trusting and Propose Careful. Root, the whole repository, at Read the repository Trusting and Discuss
   // Careful, with a limit small enough to be reached in this test on read-repository.
   const levels = { read: 'trusting', propose: 'careful' } as const;
   await setAccountLabels(request, accountId, {
     labels: {
-      main: { when: ['name main'], levels },
+      main: { when: ['name main'], levels: { read: 'trusting' } },
       branches: { when: ['name *'], levels },
     },
     account: { 'read-repository': 'trusting', discuss: 'careful' },
