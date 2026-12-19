@@ -54,6 +54,8 @@ const provider = {
   /** code → the S256 challenge the authorize URL carried for it */
   codes: new Map<string, string>(),
   revoked: new Set<string>(),
+  /** The refresh tokens the code exchange answered, in order. */
+  issued: [] as string[],
 };
 let providerServer: Server;
 
@@ -81,13 +83,13 @@ function providerAnswer(
     if (challenge === undefined || s256(form.code_verifier ?? '') !== challenge) {
       return { status: 400, body: { error: 'invalid_grant' } };
     }
+    const refreshToken = `rt_${randomBytes(8).toString('hex')}`;
+    if (!provider.noRefreshToken) provider.issued.push(refreshToken);
     return {
       status: 200,
       body: {
         access_token: 'at_first',
-        ...(provider.noRefreshToken
-          ? {}
-          : { refresh_token: `rt_${randomBytes(8).toString('hex')}` }),
+        ...(provider.noRefreshToken ? {} : { refresh_token: refreshToken }),
         expires_in: 3599,
         scope: SCOPES.join(' '),
         token_type: 'Bearer',
@@ -206,6 +208,7 @@ beforeEach(() => {
   provider.down = false;
   provider.noRefreshToken = false;
   provider.calls = [];
+  provider.issued = [];
 });
 
 // ---- the gateway's side and the browser's ---------------------------------
@@ -342,7 +345,11 @@ describe('a flow from start to redeem', () => {
       account: 'alice@acme.example',
       scopes: SCOPES,
     });
-    expect(String(redeemed.json?.refresh_token)).not.toContain('rt_');
+    // The provider's own refresh token, the full string: the sealed blob is random base64url and
+    // may hold "rt_" by chance.
+    const issued = provider.issued.at(-1) ?? '';
+    expect(issued).toMatch(/^rt_[0-9a-f]{16}$/);
+    expect(String(redeemed.json?.refresh_token)).not.toContain(issued);
     // What the instance stores refreshes for it.
     const refreshed = await api('/token', {
       provider: 'google',
