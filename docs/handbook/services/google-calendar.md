@@ -2,8 +2,9 @@
 title: Google Calendar plugin
 tracks:
   - plugins/google-calendar/src/
+  - plugins/google-calendar/porting/
   - plugins/google-calendar/package.json
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-18
 ---
 
 # Google Calendar plugin — handbook
@@ -14,7 +15,22 @@ instance is enrolled with
 ([google-calendar-through-an-oauth-broker](../../decisions/google-calendar-through-an-oauth-broker.md),
 [oauth-broker-stateless-in-an-attested-enclave](../../decisions/oauth-broker-stateless-in-an-attested-enclave.md),
 [broker contract](../oauth-broker-contract.md)). One resource per calendar; no service label. Rules
-common to every plugin: [services README](README.md).
+common to every plugin: [services README](README.md). 2.0.0 declares SDK 6 ([ADR](../../decisions/plugin-sdk-6-declares-resource-types-actions-and-parts.md)):
+the Google account is the root, holding the calendar list and free/busy; each calendar is a
+resource of type `calendar` under it. Discovery lists the root first (type `account`, ref the
+address of the primary calendar, `me` when there is none); `calendarsOf` never counts it as a
+calendar. `parts` declines every call with `ROOT_UNKNOWN` when the root is missing (reconnect the account). SDK 6 files: `src/resource-types.ts`, `src/actions.yaml` (the same ids),
+`src/parts.ts`, `src/demo.ts`, and `porting/action-ids.yaml` (only the fallback
+`google-calendar.uncategorized-write` falls). Each person or meeting room an event invites is an
+attendee under the calendar, named by the call, sorted by the user's rules on the address and
+its `domain` (decision A): `google-calendar.invite` on each, the account itself left out. A
+calendar is not the root, so the type is `underParent`: an attendee's ref is
+`<calendar ref>:<address>`. The
+two zone invitations drop in the porting table; `porting/zone-labels.yaml` turns each calendar's
+`internal_domains` into the attendee label `internal`. On the attendee, a default rule `name is <account_email>` (the value read from the calendar's metadata when the rule is written: when the account is added, and by the migration) sends the account's own address to the label `self`, which starts with no rights; without that value the rule is not written and the address stays Unsorted (P783: no built-in correspondent) (an invitation leaves the account out, so it catches nothing today). A meeting room, internal in 5.x by its
+Google domain, is Unsorted until the user sorts it.
+
+The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in the introduction above.
 
 <!-- resource-tree:begin -->
 
@@ -71,6 +87,45 @@ google account  · root, the account itself
 - A calendar ref is its id with `@` written `~`; calendars whose id holds a `#` (holidays,
   birthdays, contacts) are not discovered. The path carries the id, percent-encoded, after
   `pathSegment` refused `/ ? # %`.
+
+## Demo data, use cases and default limits
+
+`src/demo.ts` is the demo data (Nora, who leads sales at an invented furniture maker, her primary
+calendar and the sales team's) and the use cases; `tests/unit/sdk6.test.ts` replays them and fails
+when a call does not split or a busy day passes a default limit. A busy day is a heavy day of one
+assistant agent on her account: the agenda looked at five times, rooms booked for the team,
+clients invited, meetings moved and cancelled with their guests told, invitations answered, focus
+time blocked. Every room or person invited is an attendee part; the calendars carry what discovery
+writes on them (her address, her company's domain).
+
+The rule of the margin (lot 8, from risk model §4.6): default limit = the busy day × 2 for row 1
+(harmless), × 1.5 for row 2, × 1.25 for row 3, × 1 for row 4 (cannot be repaired), rounded up to
+the next of 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120, 150, 200, 250,
+300, … The templates then multiply by 1, 3 and 10 (Careful, Trusting, Autonomous). Rate ceilings
+are the service's speed and did not change.
+
+| Action                                                                                         | Row | Busy day | Default limit |
+| ---------------------------------------------------------------------------------------------- | --- | -------- | ------------- |
+| List the calendars of the mission (`google-calendar.calendar-list`)                            | 1   | 5        | 10 per day    |
+| Read events (titles, times, places, guests, descriptions) (`google-calendar.event-read`)       | 2   | 22       | 40 per day    |
+| Read when people are free or busy (`google-calendar.free-busy-read`)                           | 1   | 7        | 15 per day    |
+| Create events (`google-calendar.event-create`)                                                 | 1   | 9        | 20 per day    |
+| Change events (time, title, description, place, guests) (`google-calendar.event-change`)       | 3   | 5        | 8 per day     |
+| Delete events (`google-calendar.event-delete`)                                                 | 3   | 1        | 2 per day     |
+| Answer invitations (accept, maybe, decline) (`google-calendar.event-respond`)                  | 1   | 6        | 12 per day    |
+| Invite an attendee (`google-calendar.invite`)                                                  | 4   | 8        | 8 per day     |
+| Let Google email the guests about a change or a cancellation (`google-calendar.notify-guests`) | 4   | 6        | 6 per day     |
+
+The use cases, calls per run, and runs in a busy day:
+
+- `look-at-the-agenda` — 1 list_calendars, 2 list_events; 5 runs.
+- `book-a-room-for-the-team` — 1 suggest_time, 1 create_event; 4 runs.
+- `meet-a-client` — 1 suggest_time, 1 create_event; 3 runs.
+- `move-a-meeting` — 1 get_event, 1 update_event; 4 runs.
+- `add-a-guest` — 1 get_event, 1 update_event; 1 run.
+- `answer-invitations` — 1 search_events, 1 respond_to_event; 6 runs.
+- `block-focus-time` — 1 create_event; 2 runs.
+- `cancel-a-meeting` — 1 get_event, 1 delete_event; 1 run.
 
 ## Traps
 

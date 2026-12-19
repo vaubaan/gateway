@@ -12,12 +12,19 @@
  * The YAML catalog is loaded here, once, at import.
  */
 
-import { catalogPathNextTo, definePlugin, loadCatalogFile } from '@vaubaan/plugin-sdk';
+import {
+  catalogPathNextTo,
+  definePlugin,
+  loadActionsYaml,
+  loadCatalogFile,
+} from '@vaubaan/plugin-sdk';
 
 import { classifyGoogleCalendar } from './classify.ts';
 import { googleCalendarCredential } from './credential.ts';
 import { googleCalendarDataModel } from './data-model.ts';
 import { googleCalendarPaths } from './paths.ts';
+import { googleCalendarToolActions, partsOfGoogleCalendar } from './parts.ts';
+import { googleCalendarResourceTypes } from './resource-types.ts';
 import { discoverGoogleCalendarResources, executeGoogleCalendar } from './execute.ts';
 import { GOOGLE_CALENDAR_ICON, GOOGLE_CALENDAR_ICON_COLOR } from './icon.ts';
 import { googleCalendarExamples } from './examples.ts';
@@ -29,13 +36,19 @@ import { googleCalendarTools } from './tools.ts';
 // (docs/handbook/plugin-sdk.md).
 export const googleCalendarCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+export const googleCalendarActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  googleCalendarResourceTypes,
+);
+
 export const googleCalendarPlugin = definePlugin({
   id: SERVICE_ID,
   displayName: 'Google Calendar',
   icon: GOOGLE_CALENDAR_ICON,
   iconColor: GOOGLE_CALENDAR_ICON_COLOR,
   // Always equal to `version` in this plugin's package.json (a test checks it).
-  version: '1.0.0',
+  version: '2.0.0',
   description:
     "Google Calendar through Google's Calendar API: read the agenda, suggest a time, create, change and delete events, answer invitations — one resource per calendar.",
   summary:
@@ -51,6 +64,10 @@ export const googleCalendarPlugin = definePlugin({
   catalog: googleCalendarCatalog.catalog,
   credential: googleCalendarCredential,
   classify: classifyGoogleCalendar,
+  resourceTypes: googleCalendarResourceTypes,
+  actions: googleCalendarActions,
+  toolActions: googleCalendarToolActions,
+  parts: partsOfGoogleCalendar,
   execute: executeGoogleCalendar,
   discoverResources: discoverGoogleCalendarResources,
 });
@@ -76,7 +93,12 @@ export {
   type GuestZone,
 } from './call.ts';
 export { slicesOf } from './classify.ts';
-export { EXAMPLE_PRIMARY, EXAMPLE_TEAM, googleCalendarExamples } from './examples.ts';
+export {
+  EXAMPLE_ACCOUNT,
+  EXAMPLE_PRIMARY,
+  EXAMPLE_TEAM,
+  googleCalendarExamples,
+} from './examples.ts';
 export { REQUIRED_SCOPES, googleCalendarCredential } from './credential.ts';
 export {
   CALENDAR_API_REFUSED,
@@ -113,3 +135,6 @@ export {
   TOOL,
 } from './identity.ts';
 export { MAX_EVENTS_PER_PAGE, MAX_FREE_BUSY_PEOPLE } from './tools.ts';
+export { ACTION, googleCalendarToolActions, partsOfGoogleCalendar } from './parts.ts';
+export { googleCalendarResourceTypes } from './resource-types.ts';
+export { ACCOUNT_TYPE, CALENDAR_TYPE } from './identity.ts';

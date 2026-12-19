@@ -395,10 +395,19 @@ describe('discovery', () => {
     expect(requestOf(fetch.calls[0]!).query).toEqual({ maxResults: '250' });
     expect(fetch.calls[0]?.headers.authorization).toBe(`Bearer ${TOKEN}`);
     expect(resources).toEqual([
+      // SDK 6: the root, the Google account, named by the primary calendar's address.
+      {
+        service: SERVICE_ID,
+        ref: 'alice@acme.example',
+        displayName: 'alice@acme.example',
+        type: 'account',
+      },
       {
         service: SERVICE_ID,
         ref: 'alice~acme.example',
         displayName: 'Alice',
+        type: 'calendar',
+        parent: 'alice@acme.example',
         metadata: {
           primary: true,
           access_role: 'owner',
@@ -410,6 +419,8 @@ describe('discovery', () => {
         service: SERVICE_ID,
         ref: TEAM,
         displayName: 'Team',
+        type: 'calendar',
+        parent: 'alice@acme.example',
         metadata: {
           primary: false,
           access_role: 'writer',
@@ -421,7 +432,7 @@ describe('discovery', () => {
   });
 
   test('a consumer account is not its own company: no internal domain is seeded', () => {
-    const [cal] = resourcesOf([
+    const [, cal] = resourcesOf([
       { id: 'alice@gmail.com', name: 'Alice', primary: true, accessRole: 'owner' },
     ]);
     expect(cal?.metadata?.internal_domains).toEqual([]);

@@ -25,6 +25,7 @@ import {
 
 import { calendarIdOf, calendarRefFromArgument, eventId, parseAddress } from './identifiers.ts';
 import {
+  ACCOUNT_TYPE,
   ADDRESS_LIST_ARGUMENTS,
   ATTENDEE_FIELDS,
   ATTENDEE_OBJECTS_ARGUMENT,
@@ -58,8 +59,10 @@ export type CalendarCall =
       readonly calendar: string | null;
       /** The event the call names, `null` when it names none. */
       readonly event: string | null;
-      /** The zones of the people the call invites, each once. */
+      /** The zones of the people the call invites, each once (the 5.x classifier's). */
       readonly guests: readonly GuestZone[];
+      /** The addresses the call invites, lower-cased, the account itself left out (SDK 6). */
+      readonly invited: readonly string[];
       /** Whether Google will email the event's current guests (a change or a deletion). */
       readonly notifiesGuests: boolean;
       /**
@@ -83,9 +86,9 @@ const RESOURCE_DOMAIN = 'resource.calendar.google.com';
 /** A date of an all-day event (`2026-11-03`). */
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The mission's Google calendars, in mission order. */
+/** The mission's Google calendars, in mission order; never the root, the Google account (SDK 6). */
 export function calendarsOf(resources: readonly Resource[]): Resource[] {
-  return resources.filter((r) => r.service === SERVICE_ID);
+  return resources.filter((r) => r.service === SERVICE_ID && r.type !== ACCOUNT_TYPE);
 }
 
 /** The primary calendar of the mission, if it holds it (`metadata.primary`). */
@@ -154,10 +157,13 @@ function readAttendees(
   name: string,
   value: unknown,
   zoning: Zoning,
-): { readonly attendees: unknown[]; readonly zones: Set<GuestZone> } | { readonly denied: string } {
+):
+  | { readonly attendees: unknown[]; readonly zones: Set<GuestZone>; readonly invited: string[] }
+  | { readonly denied: string } {
   if (!Array.isArray(value)) return { denied: `${name}: expected a list of attendees.` };
   const zones = new Set<GuestZone>();
   const attendees: unknown[] = [];
+  const invited: string[] = [];
   for (const [i, raw] of value.entries()) {
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
       return { denied: `${name}[${i}]: expected an attendee object { email }.` };
@@ -178,10 +184,13 @@ function readAttendees(
       return { denied: `${name}[${i}].optional: expected true or false.` };
     }
     const zone = zoneOf(parsed.address, parsed.domain, zoning);
-    if (zone) zones.add(zone);
+    if (zone) {
+      zones.add(zone);
+      invited.push(parsed.address);
+    }
     attendees.push({ ...attendee, email: parsed.address });
   }
-  return { attendees, zones };
+  return { attendees, zones, invited };
 }
 
 /** A list of addresses, each exactly one (`removedAttendeeEmails`, `attendeeEmails`). */
@@ -280,6 +289,7 @@ export function readCalendarCall(
   const forwarded: Record<string, unknown> = {};
   let event: string | null = null;
   const guests = new Set<GuestZone>();
+  const invited: string[] = [];
   for (const [name, schema] of Object.entries(properties)) {
     const value = args[name];
     if (value === undefined) {
@@ -299,6 +309,7 @@ export function readCalendarCall(
       const read = readAttendees(name, value, zoning);
       if ('denied' in read) return read;
       read.zones.forEach((z) => guests.add(z));
+      invited.push(...read.invited);
       forwarded[name] = read.attendees;
       continue;
     }
@@ -336,6 +347,7 @@ export function readCalendarCall(
       calendar: calendar?.ref ?? null,
       event,
       guests: [...guests].sort(),
+      invited,
       notifiesGuests,
       arguments: forwarded,
     },

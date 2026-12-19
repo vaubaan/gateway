@@ -8,7 +8,7 @@
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { ACCOUNT_TYPE, CALENDAR_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 
 export const PRIMARY_ID = 'alice@acme.example';
 export const PRIMARY = 'alice~acme.example';
@@ -19,11 +19,20 @@ export const EVENT = '7kd8h3j2l1m0n9b8v7c6x5z4a3';
 
 const zoning = { account_email: PRIMARY_ID, internal_domains: ['acme.example'] };
 
+/** The root (SDK 6): the Google account, named by its address. */
+export const EXAMPLE_ACCOUNT: Resource = {
+  service: SERVICE_ID,
+  ref: PRIMARY_ID,
+  displayName: PRIMARY_ID,
+  type: ACCOUNT_TYPE,
+};
 /** The primary calendar of a Workspace account. */
 export const EXAMPLE_PRIMARY: Resource = {
   service: SERVICE_ID,
   ref: PRIMARY,
   displayName: 'Alice',
+  type: CALENDAR_TYPE,
+  parent: PRIMARY_ID,
   metadata: { primary: true, access_role: 'owner', ...zoning },
 };
 /** A team calendar of the same account. */
@@ -31,37 +40,52 @@ export const EXAMPLE_TEAM: Resource = {
   service: SERVICE_ID,
   ref: TEAM,
   displayName: 'Team',
+  type: CALENDAR_TYPE,
+  parent: PRIMARY_ID,
   metadata: { primary: false, access_role: 'writer', ...zoning },
 };
 
 const at = { startTime: '2026-11-03T10:00:00Z', endTime: '2026-11-03T11:00:00Z' };
 const range = { timeMin: '2026-11-03T08:00:00Z', timeMax: '2026-11-03T18:00:00Z' };
 
-export const googleCalendarExamples: ToolSamples = samplesOn([EXAMPLE_PRIMARY, EXAMPLE_TEAM], {
-  [TOOL.listCalendars]: [{ args: {} }],
-  [TOOL.listEvents]: [
-    { args: { calendarId: TEAM, ...range, orderBy: 'startTime', maxResults: 10 } },
-    { args: { calendarId: OTHER }, expectDenied: true },
-  ],
-  [TOOL.searchEvents]: [{ args: { q: 'quarterly review' } }],
-  [TOOL.getEvent]: [{ args: { calendarId: PRIMARY_ID, eventId: EVENT } }],
-  [TOOL.suggestTime]: [
-    { args: { attendeeEmails: ['bob@acme.example'], ...range, durationMinutes: 30 } },
-  ],
-  [TOOL.createEvent]: [
-    { args: { summary: 'Focus', ...at } },
-    {
-      args: {
-        summary: 'Sync',
-        ...at,
-        attendees: [{ email: 'bob@acme.example' }, { email: 'carol@customer.example' }],
+export const googleCalendarExamples: ToolSamples = samplesOn(
+  [EXAMPLE_ACCOUNT, EXAMPLE_PRIMARY, EXAMPLE_TEAM],
+  {
+    [TOOL.listCalendars]: [{ args: {} }],
+    [TOOL.listEvents]: [
+      { args: { calendarId: TEAM, ...range, orderBy: 'startTime', maxResults: 10 } },
+      { args: { calendarId: OTHER }, expectDenied: true },
+    ],
+    [TOOL.searchEvents]: [{ args: { q: 'quarterly review' } }],
+    [TOOL.getEvent]: [{ args: { calendarId: PRIMARY_ID, eventId: EVENT } }],
+    [TOOL.suggestTime]: [
+      { args: { attendeeEmails: ['bob@acme.example'], ...range, durationMinutes: 30 } },
+    ],
+    [TOOL.createEvent]: [
+      { args: { summary: 'Focus', ...at } },
+      {
+        args: {
+          summary: 'Sync',
+          ...at,
+          attendees: [{ email: 'bob@acme.example' }, { email: 'carol@customer.example' }],
+        },
       },
-    },
-  ],
-  [TOOL.updateEvent]: [
-    { args: { eventId: EVENT, summary: 'Sync (moved)', ...at } },
-    { args: { eventId: EVENT, calendarId: TEAM, location: 'Room 2', sendUpdates: 'none' } },
-  ],
-  [TOOL.deleteEvent]: [{ args: { eventId: EVENT, sendUpdates: 'none' } }],
-  [TOOL.respondToEvent]: [{ args: { eventId: EVENT, responseStatus: 'accepted' } }],
-});
+    ],
+    [TOOL.updateEvent]: [
+      { args: { eventId: EVENT, summary: 'Sync (moved)', ...at } },
+      { args: { eventId: EVENT, calendarId: TEAM, location: 'Room 2', sendUpdates: 'none' } },
+      {
+        args: {
+          eventId: EVENT,
+          addedAttendees: [{ email: 'dan@acme.example' }, { email: 'erin@customer.example' }],
+        },
+      },
+    ],
+    [TOOL.deleteEvent]: [
+      { args: { eventId: EVENT, sendUpdates: 'none' } },
+      // Google emails the event's guests of the cancellation.
+      { args: { eventId: EVENT } },
+    ],
+    [TOOL.respondToEvent]: [{ args: { eventId: EVENT, responseStatus: 'accepted' } }],
+  },
+);
