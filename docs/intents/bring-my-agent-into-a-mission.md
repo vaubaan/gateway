@@ -74,18 +74,6 @@ acceptance:
 - That page lists every refusal code the gateway emits, with the request each one raises and who answers it
 - The answers outside the five refusals (`rate-limited`, `account-ambiguous`, `account-unavailable`, `mission-revoked`, `wrong-credential-kind`, `tool-unavailable`, `call-declined`) raise no request, and the codes and URL fields the five replaced are never sent
 
-## List only the tools a mission can call
-
-status: proposed
-relieves: an-agent-that-keeps-hitting-walls
-requires: mission
-spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
-acceptance:
-
-- The tool list a mission's agent receives leaves out the tools whose actions no label of the mission allows
-- A tool hidden this way still answers with its refusal code if called by name
-- Pending the owner (P824, 2026-12-19): hiding a tool cuts the one way to ask for more, a refused call; until then the tool list keeps every tool and the catalog marks them (next intent)
-
 ## See in the catalog which tools my mission can never call
 
 status: implemented
