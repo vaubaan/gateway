@@ -16,6 +16,76 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   SDK as a start would; one refused fails it. `release:prepare` now also refuses a catalog that
   lags the repository: a plugin of `plugins/` missing from the index or older there (coding
   workflow, "Cutting a release").
+- **`vaubaan__request`, the agent's one request tool.** Given a request of its mission, by id or
+  URL, it reads the state, stores the agent's reason (the last replacing the one before), and with
+  `timeout_seconds` waits for the answer (ADR bounded-wait-for-a-decision).
+
+### Changed
+
+- **What no rule places is in the Unsorted label of its type.** Each resource type of an account
+  has a built-in label, Unsorted, with no rights, picked by no mission; the sorting page says
+  Unsorted where it said "no label", type by type. A rule may send what it matches to Unsorted.
+- **Every label stores its type; upgrade through v2.0.0-alpha.52 first.** Migration 0073 rebuilds
+  `labels`: root is stored as `root`, "open" is gone, the type is required, one Unsorted label per
+  account and type. It stops, applying nothing, on a store whose labels the start of
+  v2.0.0-alpha.52 did not type; `migrate-labels` refuses a store past it. `model-check.mjs`
+  counts what 0073 would stop on (handbook gateway-release-and-migration).
+- **A rule into Unsorted points at the Unsorted label of its type.** Migration 0074 makes every
+  rule's label required: a rule "into no label" now points at Unsorted, copied once per other type
+  on an account with two; on such an account the sorting page offers one Unsorted per type. It
+  stops, dropping nothing, on a rule in no label on an account with no resource and no label
+  (`model-check.mjs` on v2.0.0-alpha.52 counts them). `migration-dry-run.mjs` reports 0073 and 0074.
+- **A mission lasts until it is revoked.** A mission has no end date any more: migration 0075
+  turns the missions that had ended into revoked ones, closed at their end, and keeps only active
+  and revoked. `mission-inactive` becomes `mission-revoked`; the end dates, `extend-expiry` and
+  `outlives-calling-mission` are gone from the store, the pages and the `vaubaan` tools. A call
+  through a revoked account is refused like a resource outside the mission; `account-revoked`
+  stays a loss cause, an audit act and a connect error. Migration 0076 rewrites the stored codes.
+- **A refused call raises at most one request, of five sorts.** Sort this resource, add this
+  label, grant this action, reset the counter, approve this call: the sort follows from the
+  failed condition, and the refusal carries `request_id` and `request_url`. An open request of the
+  same mission, sort and subject is reused; at most ten new ones of the first three sorts per
+  mission per rolling 24 hours. Any user of the account answers; a yes is that user's own edit of
+  the account's sorting. Migration 0077 converts the stored requests (claims, approval and label
+  requests), closes the one-call permission requests, deletes the account requests and drops the
+  permission-refusal tables (ADR a-refused-call-raises-one-request-of-five-sorts).
+- **A label of an account outside the mission is asked for by calling on its resource.** When
+  exactly one account of the tool's service holds the cited resource in a user label, the refusal
+  raises "add this label" on that account without naming it; a yes by a user of that account who
+  reaches the mission brings the label and its account. An edit that makes an add-label moot
+  closes it as "no longer needed".
+- **Five refusals, one per failed condition.** `resource-unsorted`, `label-not-in-mission`,
+  `action-not-granted`, `limit-reached`, `approval-required`, each with its request and a
+  `doc_url`; an instance's own resource is `call-declined`. `risk-not-accepted`,
+  `budget-exhausted`, `resource-not-in-mission`, `claim_url` and `approval_url` are no longer on
+  the wire. The plugin's rate ceiling is judged first, per account whatever the mission, and
+  counts nothing; the per-mission rate window leaves the label's rights. Migration 0079 rewrites
+  the stored codes and drops `label_rights.rate_limit` and `rate_window_seconds`.
+
+### Removed
+
+- **Placement at first sight.** A resource lands where the rules put it, in Unsorted when none
+  does; "sort this resource", raised at a refused call, is the one way to ask. Migration 0078
+  turns every held resource into an exact rule into its account's Unsorted label of its type, at
+  the top of the rules, and drops `resource_holds` and the rule's "new ones" choice. It stops,
+  applying nothing, on a hold whose type has no Unsorted label; the dry run names the account
+  before (handbook gateway-release-and-migration).
+- **The one-call permission and the older request tools.** `vaubaan__request_permission`,
+  `vaubaan__request_account`, `vaubaan__request_status` and `vaubaan__wait_for_request` are gone,
+  with account asks and their pages: `vaubaan__request` and the requests a refusal raises replace
+  them.
+
+### Fixed
+
+- **The Intel Mac app's disk image is retried once.** On macos-15-intel the bundler ended every
+  release since 2.0.0-alpha.51 with "hdiutil: detach: timeout for DiskArbitration expired", and the
+  release attached no app at all. The build turns Spotlight indexing off and, on a first failure,
+  force-detaches what the bundler left and runs it once more (handbook desktop-app).
+
+## [2.0.0-alpha.53] - 2026-12-19
+
+### Added
+
 - **The migration dry run reads the plugins at start.** After the migrations, for each service
   the copy holds accounts for, it shows the plugin version the new image's start would take
   (installed, pinned, compiled or the catalog version the release pins) and whether it loads,
@@ -36,22 +106,6 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   (the SDK's first complaint) on their page and on Now, and calls through them are refused
   with that sentence. A pin so refused is left out the same way, and so is a version the start
   installs for its accounts and then refuses (handbook plugin-loading).
-
-### Changed
-
-- **What no rule places is in the Unsorted label of its type.** Each resource type of an account
-  has a built-in label, Unsorted, with no rights, picked by no mission; the sorting page says
-  Unsorted where it said "no label", type by type. A rule may send what it matches to Unsorted.
-- **Every label stores its type; upgrade through v2.0.0-alpha.52 first.** Migration 0073 rebuilds
-  `labels`: root is stored as `root`, "open" is gone, the type is required, one Unsorted label per
-  account and type. It stops, applying nothing, on a store whose labels the start of
-  v2.0.0-alpha.52 did not type; `migrate-labels` refuses a store past it. `model-check.mjs`
-  counts what 0073 would stop on (handbook gateway-release-and-migration).
-- **A rule into Unsorted points at the Unsorted label of its type.** Migration 0074 makes every
-  rule's label required: a rule "into no label" now points at Unsorted, copied once per other type
-  on an account with two; on such an account the sorting page offers one Unsorted per type. It
-  stops, dropping nothing, on a rule in no label on an account with no resource and no label
-  (`model-check.mjs` on v2.0.0-alpha.52 counts them). `migration-dry-run.mjs` reports 0073 and 0074.
 
 ## [2.0.0-alpha.52] - 2026-12-18
 
@@ -5157,7 +5211,8 @@ permission Workflows …`, with nothing sent to GitHub (it used to be stored at 
   package with a review date, and an audit that printed nothing is a broken gate, not a
   pass.
 
-[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.52...HEAD
+[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.53...HEAD
+[2.0.0-alpha.53]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.52...v2.0.0-alpha.53
 [2.0.0-alpha.52]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.51...v2.0.0-alpha.52
 [2.0.0-alpha.51]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.50...v2.0.0-alpha.51
 [2.0.0-alpha.50]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.49...v2.0.0-alpha.50
