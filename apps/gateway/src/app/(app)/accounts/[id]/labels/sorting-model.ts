@@ -168,6 +168,16 @@ export function withPreset(draft: Draft, preset: SortingPresetView, newKey: () =
  * resource alone whatever the rules below say. A name a pattern cannot match exactly (empty,
  * or holding `*` or `,`) makes the rule test the identifier (`exactConditionOf`). `label` is a label's key, `null` for no label.
  */
+/**
+ * The resources a person may put in a label by hand ("Put in…"): every one but the account
+ * itself, an SDK 6 account's root resource, which stays in the built-in label root whatever the
+ * rules say (risk model §2.3, §4.7): an exact rule on its name would only catch another
+ * resource of the same name.
+ */
+export function placeableByHand(resources: SortingView['resources']): SortingView['resources'] {
+  return resources.filter((r) => r.root !== true);
+}
+
 export function withResourcePlaced(
   draft: Draft,
   resource: { readonly ref: string; readonly name: string },

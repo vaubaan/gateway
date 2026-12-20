@@ -105,10 +105,11 @@ describe('self resources: never reachable by a mission', () => {
       mission,
       token as never,
       root.config.selfResources,
+      () => null,
     );
     expect(withSelf.accounts[0]?.hosts_instance).toBe(true);
     expect(withSelf.resources.map((r) => r.ref)).not.toContain(SELF);
-    const without = await loadMissionContext(root.store, mission, token as never, []);
+    const without = await loadMissionContext(root.store, mission, token as never, [], () => null);
     expect(without.accounts[0]?.hosts_instance).toBe(false);
     expect(without.resources.map((r) => r.ref)).toContain(SELF);
   });

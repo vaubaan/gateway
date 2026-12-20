@@ -137,24 +137,37 @@ interface TypeGroup {
 }
 
 /**
- * The items type by type, in the grant's order, those of no known type last; `null` on an
- * account of one type, read as one list. A type the account holds nothing of is left out.
+ * The items type by type: the account itself first (an SDK 6 account's root resource, in its
+ * root word), then the grant's order, those of no known type last; `null` on an account of
+ * one type, read as one list. A type the account holds nothing of is left out.
  */
 export function typeGroups(
   items: readonly AccountResourceRecord[],
   levels: readonly { readonly name: string; readonly word: string; readonly other: string }[],
+  root: { readonly refs: ReadonlySet<string>; readonly word: string } = {
+    refs: new Set(),
+    word: 'account',
+  },
 ): TypeGroup[] | null {
   if (levels.length < 2) return null;
   const known = new Set(levels.map((l) => l.name));
-  const groups: TypeGroup[] = levels.map((l) => ({
-    id: l.name,
-    word: { one: l.word, other: l.other },
-    items: items.filter((item) => item.level === l.name),
-  }));
+  const below = items.filter((item) => !root.refs.has(item.ref));
+  const groups: TypeGroup[] = [
+    {
+      id: 'root',
+      word: { one: root.word, other: root.word },
+      items: items.filter((item) => root.refs.has(item.ref)),
+    },
+    ...levels.map((l) => ({
+      id: l.name,
+      word: { one: l.word, other: l.other },
+      items: below.filter((item) => item.level === l.name),
+    })),
+  ];
   groups.push({
     id: 'unknown',
     word: null,
-    items: items.filter((item) => item.level === null || !known.has(item.level)),
+    items: below.filter((item) => item.level === null || !known.has(item.level)),
   });
   return groups.filter((g) => g.items.length > 0);
 }
@@ -201,6 +214,14 @@ export function ItemsSection({
 
   const labelCell = (item: AccountResourceRecord) => {
     const where = placed.get(item.ref);
+    // The account itself is in the built-in label root, read "root" (risk model §4.7).
+    if (where?.root === true) {
+      return (
+        <span data-testid={`label-cell-${item.ref}`}>
+          <LabelTag name="root" />
+        </span>
+      );
+    }
     if (!where || where.label === null) {
       return <span className={shared.quiet}>{SORTING_WORDS.noLabelChoice}</span>;
     }
@@ -304,7 +325,10 @@ export function ItemsSection({
       </>
     );
   };
-  const groups = typeGroups(items, sorting?.account.levels ?? []);
+  const groups = typeGroups(items, sorting?.account.levels ?? [], {
+    refs: new Set((sorting?.resources ?? []).filter((r) => r.root === true).map((r) => r.ref)),
+    word: sorting?.account.root_word ?? 'account',
+  });
 
   return (
     <Section

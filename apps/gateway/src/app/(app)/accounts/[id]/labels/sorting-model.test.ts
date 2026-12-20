@@ -13,6 +13,7 @@ import {
   problemOf,
   rightsChangedLabels,
   withPreset,
+  placeableByHand,
   withResourcePlaced,
 } from './sorting-model';
 import { sortingRuleSentence } from '@/lib/labels/rule-sentence';
@@ -337,5 +338,19 @@ describe('the labels table and the save bar of the account page', () => {
     expect(rightsChangedLabels({ ...saved, rights: [] }, saved).sort()).toEqual(
       ['*root', 'L-dev', 'L-prod'].sort(),
     );
+  });
+});
+
+describe('putting a resource in a label by hand', () => {
+  it('never offers the account itself, which stays in the built-in label root', () => {
+    const resources: SortingView['resources'] = [
+      { ref: 'acme/app', name: 'acme/app', label: '*root', rule: null, root: true },
+      { ref: 'acme/app:main', name: 'main', label: 'work', rule: 1 },
+      { ref: 'acme/app:feat/a', name: 'feat/a', label: null, rule: null },
+    ];
+    expect(placeableByHand(resources).map((r) => r.ref)).toEqual([
+      'acme/app:main',
+      'acme/app:feat/a',
+    ]);
   });
 });

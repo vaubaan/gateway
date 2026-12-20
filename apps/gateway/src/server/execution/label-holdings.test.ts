@@ -104,6 +104,7 @@ const read = (picks: string[], isSelf: (r: AccountResourceRecord) => boolean = (
     picks,
     discovered: DISCOVERED,
     isSelf,
+    rootType: undefined,
   });
 
 describe('labelHoldingsOf', () => {
@@ -176,6 +177,7 @@ describe('labelHoldingsOf', () => {
       picks: ['L-prod', 'L-dev'],
       discovered: [],
       isSelf: () => false,
+      rootType: undefined,
     }).holdings;
     const [secrets, variables] = ['L-prod', 'L-dev'].map((id) => holdings.find((h) => h.id === id));
     const item = { ref: 'secrets:DEPLOY_KEY', ident: 'DEPLOY_KEY' };

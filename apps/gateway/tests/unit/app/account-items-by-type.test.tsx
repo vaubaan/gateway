@@ -47,7 +47,12 @@ const RESOURCES = [
   resource('mail.acme.com', 'domain'),
 ];
 
-function render(levels: SortingView['account']['levels'], resources = RESOURCES): string {
+function render(
+  levels: SortingView['account']['levels'],
+  resources = RESOURCES,
+  placed: SortingView['resources'] = [],
+  rootWord = 'account',
+): string {
   const detail = {
     account: { id: 'b', displayName: 'newsletters' },
     resources,
@@ -55,7 +60,11 @@ function render(levels: SortingView['account']['levels'], resources = RESOURCES)
     discovery: null,
     service_label: 'Brevo',
   } as unknown as AccountDetail;
-  const sorting = { account: { levels }, resources: [], labels: [] } as unknown as SortingView;
+  const sorting = {
+    account: { levels, root_word: rootWord },
+    resources: placed,
+    labels: [],
+  } as unknown as SortingView;
   return renderToStaticMarkup(
     <ItemsSection
       detail={detail}
@@ -102,5 +111,31 @@ describe("an account's resources by resource type", () => {
       ['domain', ['acme.com']],
       ['unknown', ['old']],
     ]);
+  });
+
+  it('reads the account itself first, in the built-in label root, never in an unknown type', () => {
+    // A Vercel account (SDK 6): the team is the root, projects and environments below it.
+    const levels = [
+      { name: 'project', word: 'project', other: 'projects' },
+      { name: 'environment', word: 'environment', other: 'environments' },
+    ];
+    const items = [resource('web', 'project'), resource('team_e2e', 'team')];
+    const placed = [
+      { ref: 'team_e2e', name: 'team_e2e', label: '*root', rule: null, root: true as const },
+      { ref: 'web', name: 'web', label: 'projects', rule: 1 },
+    ];
+    expect(
+      typeGroups(items, levels, { refs: new Set(['team_e2e']), word: 'team' })?.map((g) => [
+        g.id,
+        g.items.map((i) => i.ref),
+      ]),
+    ).toEqual([
+      ['root', ['team_e2e']],
+      ['project', ['web']],
+    ]);
+    const html = render(levels, items, placed, 'team');
+    expect(text(html)).not.toContain('not known');
+    const [, cell = ''] = html.split('data-testid="label-cell-team_e2e"');
+    expect(text(cell)).toMatch(/^>?root/);
   });
 });

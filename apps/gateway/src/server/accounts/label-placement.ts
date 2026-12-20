@@ -126,21 +126,27 @@ export function labelLevelsOf(
  * of the instance's own hosting is in no label at all; a stale one keeps its placement and is
  * judged on its label like any other (§8: the service says it no longer exists); a resource no
  * rule places is in the Unsorted label of its type, which carries no rights and no mission
- * picks. The one placement the engine, issuance and the mission page read.
+ * picks. The account itself, an SDK 6 account's root resource (`rootType`,
+ * `labelledRootTypeOf`), is in the built-in label root whatever the rules say (§2.3): the
+ * label the engine judges a part on it by. The one placement the engine, issuance and the
+ * mission page read.
  */
 export function resourcesByLabel(
   sources: FieldSources,
   sorting: AccountSorting,
   discovered: readonly AccountResourceRecord[],
   isSelf: (r: AccountResourceRecord) => boolean,
+  rootType: string | undefined,
 ): Map<string, AccountResourceRecord[]> {
   const rules = rulesOf(sorting, sources);
   const unsortedOf = unsortedLabelsOf(sorting);
+  const rootLabel = sorting.labels.find((l) => l.builtin === 'root')?.id;
   const byLabel = new Map<string, AccountResourceRecord[]>();
   for (const resource of discovered) {
     // A stale resource keeps its placement (risk model §8): the service says it is gone.
     if (isSelf(resource)) continue;
-    const placed = labelOfResource(rules, fieldsOfResource(sources, resource));
+    const onRoot = rootType !== undefined && resource.level === rootType ? rootLabel : undefined;
+    const placed = onRoot ?? labelOfResource(rules, fieldsOfResource(sources, resource));
     const labelId = placed ?? unsortedOf(levelOfResource(sources, resource.level));
     if (labelId === null) continue;
     byLabel.set(labelId, [...(byLabel.get(labelId) ?? []), resource]);

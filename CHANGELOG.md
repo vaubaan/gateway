@@ -52,6 +52,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Fixed
 
+- **The account itself shows in its root label, never in Unsorted.** On an SDK 6 account (a
+  GitHub repository, a Vercel team), the root resource was read through the rules: it showed as
+  unsorted, or in a label of branches that a rule like `name *` caught it in, and "Put in…"
+  offered to place it by hand; a mission listed it among a branch label's resources (issuance, the
+  mission page, the kit). It is now in the built-in label root everywhere, caught by no rule and
+  never offered by hand; what a call on it is judged by does not change.
 - **The migration dry run reads the configuration's pins without `--db`.** It loaded the
   configuration a second time for the plugins section, after the first load had scrubbed its
   secrets from the environment; that load failed and the section always said "pins: not read, no

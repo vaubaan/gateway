@@ -401,6 +401,7 @@ describe('holdings through the execution door', () => {
       instance.root.store.accountSorting.sortingOf(twin.id),
       resources,
       () => false,
+      undefined,
     );
     expect(placed.get(second)?.map((r) => r.ref)).toContain('beta-fork');
     // Judged by set 2 from the next call on.

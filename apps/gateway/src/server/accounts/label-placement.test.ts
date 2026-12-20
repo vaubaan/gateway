@@ -84,6 +84,7 @@ describe('resourcesByLabel', () => {
         resource('news-held', 'list'),
       ],
       () => false,
+      undefined,
     );
     expect(byRef(placed)).toEqual({
       'L-news': ['news-fr'],
@@ -102,6 +103,7 @@ describe('resourcesByLabel', () => {
         resource('untyped', null),
       ],
       (r) => r.ref === 'self',
+      undefined,
     );
     expect(byRef(placed)).toEqual({ 'U-list': ['gone'] });
   });
@@ -113,8 +115,28 @@ describe('resourcesByLabel', () => {
       unsorted: [{ id: 'U-space', accountId: 'acc', level: 'space' }],
     };
     expect(
-      byRef(resourcesByLabel({ grant: ['space'] }, oneType, [resource('a', null)], () => false)),
+      byRef(
+        resourcesByLabel(
+          { grant: ['space'] },
+          oneType,
+          [resource('a', null)],
+          () => false,
+          undefined,
+        ),
+      ),
     ).toEqual({ 'U-space': ['a'] });
+  });
+
+  it('puts the account itself in the root label, which no rule takes it out of', () => {
+    // The root resource matches `news-*`, as a GitHub repository matches `name *`.
+    const placed = resourcesByLabel(
+      TWO_TYPES,
+      SORTING,
+      [resource('news-team', 'team'), resource('news-fr', 'list')],
+      () => false,
+      'team',
+    );
+    expect(byRef(placed)).toEqual({ 'L-root': ['news-team'], 'L-news': ['news-fr'] });
   });
 });
 

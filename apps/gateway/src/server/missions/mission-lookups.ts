@@ -34,7 +34,13 @@ import { gitRemoteBase } from '../git/paths';
 import { catalogOfAccount } from '../../lib/authority/catalog-authority';
 import { enumerateCatalog } from '../../lib/missions/catalog-view';
 import { catalogOfPlugin, levelScopeOfActions } from '../accounts/actions-catalog';
-import { labelPathsOf, levelOfLabel, levelScopeOf, rootWordOf } from '../accounts/level-scope';
+import {
+  labelledRootTypeOf,
+  labelPathsOf,
+  levelOfLabel,
+  levelScopeOf,
+  rootWordOf,
+} from '../accounts/level-scope';
 import { actionLinesOf, type ActionRight } from '../../lib/labels/rights';
 import { macroActionsOf } from '../../lib/missions/macro-actions';
 import { resourceNounOf } from '../../lib/services/resource-noun';
@@ -137,7 +143,13 @@ export class MissionLookups {
     const sorting = this.deps.store.accountSorting.sortingOf(account.id);
     const paths = this.deps.registry.get(account.service)?.plugin.paths ?? null;
     const isSelf = (r: AccountResourceRecord) => this.isSelf(account.service, r);
-    const placed = resourcesByLabel(paths, sorting, resources, isSelf);
+    const placed = resourcesByLabel(
+      paths,
+      sorting,
+      resources,
+      isSelf,
+      labelledRootTypeOf(this.deps.registry.get(account.service)?.plugin),
+    );
     // Every label, root included: a mission picks it like the others.
     const rootWord = rootWordOf(this.deps.registry.get(account.service)?.plugin);
     return sorting.labels.map((label) => ({
@@ -345,6 +357,7 @@ export class MissionLookups {
         sorting,
         discovered,
         (r) => this.isSelf(account.service, r),
+        labelledRootTypeOf(this.deps.registry.get(account.service)?.plugin),
       );
       const rows = new Map(this.risksOf(account.service, account.id).map((r) => [r.risk_id, r]));
       const picked = new Set(c.labelIds);

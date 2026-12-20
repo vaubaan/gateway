@@ -94,7 +94,13 @@ describe('missions: issue, rotate, revoke', () => {
     // A mission is born with one key, named after its creator.
     expect(verified.token.name).toBe(`key of ${seeded.ada.email}`);
     expect(verified.token.prefix).toBe(first.token.prefix);
-    const ctx = await loadMissionContext(root.store, verified.mission, verified.token, []);
+    const ctx = await loadMissionContext(
+      root.store,
+      verified.mission,
+      verified.token,
+      [],
+      () => null,
+    );
     expect(checkMissionActive(ctx)).toBeNull();
 
     const rotated = await missions.rotate(seeded.ada, first.mission.id);
@@ -114,7 +120,7 @@ describe('missions: issue, rotate, revoke', () => {
     expect(after).toMatchObject({ outcome: 'retired', reason: 'revoked' });
     if (after.outcome !== 'retired') throw new Error('expected a retired token');
     const refusal = checkMissionActive(
-      await loadMissionContext(root.store, after.mission, after.token, []),
+      await loadMissionContext(root.store, after.mission, after.token, [], () => null),
     );
     expect(refusal).toMatchObject({ code: 'mission-revoked' });
     // The token replaced by rotation stays what it was: replaced, not revoked.
@@ -171,7 +177,13 @@ describe('missions: issue, rotate, revoke', () => {
     // keeps its label (risk model §8: the service says it is gone).
     const reloaded = await root.store.missions.getById(mission.id);
     expect(reloaded?.accounts).toEqual(mission.accounts);
-    const ctx = await loadMissionContext(root.store, reloaded!, tokenOf(token.prefix), []);
+    const ctx = await loadMissionContext(
+      root.store,
+      reloaded!,
+      tokenOf(token.prefix),
+      [],
+      () => null,
+    );
     expect(ctx.resources.map((r) => r.ref).sort()).toEqual([
       'acme/app',
       'acme/infra',
@@ -203,7 +215,13 @@ describe('missions: issue, rotate, revoke', () => {
       { ref: 'acme/app', displayName: 'acme/app' },
       { ref: 'acme/infra', displayName: 'acme/infra' },
     ]);
-    const ctx = await loadMissionContext(root.store, mission, tokenOf(token.prefix), []);
+    const ctx = await loadMissionContext(
+      root.store,
+      mission,
+      tokenOf(token.prefix),
+      [],
+      () => null,
+    );
     const reachable = ctx.resources.map((r) => r.ref).sort();
     expect(reachable).toEqual(['acme/app', 'acme/infra', 'acme/web']);
     const detail = await missions.get(seeded.ada, mission.id);

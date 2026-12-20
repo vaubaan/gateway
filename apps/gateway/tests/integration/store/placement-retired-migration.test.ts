@@ -163,7 +163,13 @@ describe('migration 0078: the holds become exact rules into Unsorted', () => {
     const out: Record<string, string> = {};
     // The Depot plugin grants one type: a resource listed without one is of it.
     const paths = { grant: ['space'] };
-    for (const [labelId, resources] of resourcesByLabel(paths, sorting, discovered, () => false)) {
+    for (const [labelId, resources] of resourcesByLabel(
+      paths,
+      sorting,
+      discovered,
+      () => false,
+      undefined,
+    )) {
       for (const r of resources) out[r.ref] = names.get(labelId) ?? labelId;
     }
     return out;

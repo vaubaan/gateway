@@ -170,6 +170,20 @@ requires: label, rule, resource, level
 anchors: apps/gateway/src/lib/labels/sorting.ts, apps/gateway/src/server/accounts/sorting-declared.ts, apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/src/server/accounts/sorting-handlers.ts, apps/gateway/src/server/accounts/label-placement.ts, apps/gateway/src/server/execution/label-holdings.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-model.ts, packages/plugin-sdk/src/rule-declaration.ts, apps/gateway/tests/integration/accounts/one-type-per-label.test.ts, apps/gateway/src/lib/labels/sorting.test.ts
 spec: ../spec/gateway-risk-model.md
 
+### Read the account itself in the root label, never in Unsorted
+
+status: implemented
+requires: label, resource, rule
+relieves: a-mission-on-production-i-know-nothing-about
+anchors: apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/src/server/accounts/label-placement.ts, apps/gateway/src/server/accounts/level-scope.ts, apps/gateway/src/lib/labels/sorting-preview.ts, apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-model.ts, apps/gateway/tests/integration/accounts/root-in-root-label.test.ts, apps/gateway/tests/unit/app/account-items-by-type.test.tsx
+spec: ../spec/gateway-risk-model.md
+acceptance:
+
+- On an SDK 6 account, the resource of the root type (the account itself: a GitHub repository, a Vercel team) shows in the built-in root label, whatever the rules say: on the account page, in the sorting preview, in the labels a new mission may pick, on the mission page and in the kit
+- No rule places it: a rule that would match it (such as `name *`) does not take it into a label of another type
+- It is never counted in Unsorted, and the page offers no "Put in…" for it; an exact rule on its name places nothing
+- The engine's decision is unchanged: a part on the root type is judged by the root label
+
 ### Give a label only the actions of its type
 
 status: implemented

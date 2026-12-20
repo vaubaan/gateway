@@ -71,6 +71,19 @@ export function labelPathsOf(
   return paths;
 }
 
+/**
+ * The root type of an SDK 6 plugin whose labels hold the types below it: the account itself,
+ * which is in the built-in label root whatever the rules say (risk model §2.3, §4.7).
+ * `undefined` for a 5.x plugin and for one of the root type alone (vaubaan), whose labels hold
+ * that type.
+ */
+export function labelledRootTypeOf(
+  plugin: Pick<ServicePlugin, 'resourceTypes'> | null | undefined,
+): string | undefined {
+  const types = plugin?.resourceTypes ?? [];
+  return types.length > 1 ? rootTypeOf(types)?.id : undefined;
+}
+
 /** How a person reads the built-in label of this plugin's accounts: its root word. */
 export function rootWordOf(
   plugin: Pick<ServicePlugin, 'paths' | 'resourceTypes'> | undefined,

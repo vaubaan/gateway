@@ -38,7 +38,7 @@ import type {
   MissionResource,
   MissionHolding,
 } from '@vaubaan/gateway-core';
-import { qualifyingLevels, type PathsDeclaration } from '@vaubaan/plugin-sdk';
+import { qualifyingLevels, type PathsDeclaration, type ServicePlugin } from '@vaubaan/plugin-sdk';
 import type { IdentifierLabel, MissionPolicyEntry } from '@vaubaan/shared';
 
 import { periodOf } from '../budget';
@@ -51,6 +51,7 @@ import {
 } from '../accounts/mapping';
 import type { Store } from '../store';
 import { singleResourceOf } from '../accounts/label-placement';
+import { labelledRootTypeOf } from '../accounts/level-scope';
 import { labelHoldingsOf } from './label-holdings';
 import type {
   AccountLabelRecord,
@@ -120,9 +121,13 @@ export async function loadMissionContext(
   token: AuthenticatedToken,
   /** The instance's own resources: never part of a mission's context. */
   selfResources: readonly SelfResource[],
-  /** A service's plugin declaration: its qualifying levels and its rule fields' sources. */
-  pathsOf: (service: string) => PathsDeclaration | null = () => null,
+  /**
+   * A service's plugin: its `paths` (qualifying levels, rule fields' sources) and its resource
+   * types (the account itself, in the root label: `labelledRootTypeOf`); `null`: none loaded.
+   */
+  pluginOf: (service: string) => Pick<ServicePlugin, 'paths' | 'resourceTypes'> | null,
 ): Promise<MissionContext> {
+  const pathsOf = (service: string): PathsDeclaration | null => pluginOf(service)?.paths ?? null;
   const accounts: MissionAccount[] = [];
   const resources: MissionResource[] = [];
   const holdings: MissionHolding[] = [];
@@ -143,6 +148,7 @@ export async function loadMissionContext(
     const held = labelHoldingsOf({
       accountId: account.id,
       sources: pathsOf(account.service),
+      rootType: labelledRootTypeOf(pluginOf(account.service)),
       sorting: store.accountSorting.sortingOf(account.id),
       picks: store.accountSorting.pickedLabels(mission.id, account.id),
       discovered,

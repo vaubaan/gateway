@@ -100,7 +100,7 @@ describe('a 5.x label right outside its level', () => {
           mission,
           verified.token,
           [],
-          (id) => root.registry.get(id)?.plugin.paths ?? null,
+          (id) => root.registry.get(id)?.plugin ?? null,
         );
         const passed = new Set<string>();
         for (const { tool, sample } of samples) {

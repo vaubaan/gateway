@@ -67,11 +67,19 @@ export function labelHoldingsOf(input: {
   readonly picks: readonly string[];
   readonly discovered: readonly AccountResourceRecord[];
   readonly isSelf: (r: AccountResourceRecord) => boolean;
+  /** The account itself, in the built-in label root (`labelledRootTypeOf`); `undefined`: none. */
+  readonly rootType: string | undefined;
 }): LabelHoldings {
   const { accountId, sorting } = input;
   const picked = new Set(input.picks);
   const rules = rulesOf(sorting, input.sources);
-  const placed = resourcesByLabel(input.sources, sorting, input.discovered, input.isSelf);
+  const placed = resourcesByLabel(
+    input.sources,
+    sorting,
+    input.discovered,
+    input.isSelf,
+    input.rootType,
+  );
   const reachedBy = new Map([...placed].filter(([labelId]) => picked.has(labelId)));
   const holdings: MissionHolding[] = [];
   const policy: MissionPolicyEntry[] = [];

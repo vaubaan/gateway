@@ -29,7 +29,7 @@ import {
   undecidedRuleOf,
   type UndecidedRule,
 } from './label-placement';
-import { labelPathsOf } from './level-scope';
+import { labelledRootTypeOf, labelPathsOf } from './level-scope';
 import { labelNames, namedRights, sortingCatalogOf } from './sorting-drafts';
 import type {
   AccountSortingService,
@@ -173,8 +173,12 @@ export class SortingRequests {
     const paths = registered ? labelPathsOf(registered) : null;
     const type = levelOfResource(paths, resource.level);
     const typed = (paths?.grant.length ?? 0) > 1;
-    const placed = resourcesByLabel(paths, sorting, discovered, (r) =>
-      isSelfResource(this.deps.selfResources, account.service, r.ref),
+    const placed = resourcesByLabel(
+      paths,
+      sorting,
+      discovered,
+      (r) => isSelfResource(this.deps.selfResources, account.service, r.ref),
+      labelledRootTypeOf(registered),
     );
     const holder = sorting.labels.find(
       (l) => l.builtin === null && (placed.get(l.id) ?? []).some((r) => r.id === resource.id),

@@ -81,7 +81,7 @@ import type {
 } from '../store/repositories/account-sorting';
 import type { AccountRecord } from '../store/types';
 import type { AuditWriter } from '@vaubaan/gateway-core';
-import { labelPathsOf, levelOfLabel, rootWordOf } from './level-scope';
+import { labelledRootTypeOf, labelPathsOf, levelOfLabel, rootWordOf } from './level-scope';
 import { toIso, type Clock } from '../store/clock';
 import { fieldsOfResource, rulesOf, singleResourceOf } from './label-placement';
 
@@ -173,6 +173,11 @@ export interface SortingResourceView {
   readonly label: string | null;
   /** The position of the rule that caught it, from 1; `null`: none. */
   readonly rule: number | null;
+  /**
+   * The account itself, an SDK 6 account's root resource: in the built-in label root
+   * whatever the rules say, never put in a label by hand (risk model §2.3, §4.7).
+   */
+  readonly root?: true;
 }
 
 /** A field a rule's condition may test, in the service's word. */
@@ -281,9 +286,10 @@ export class AccountSortingService {
     const account = await this.deps.owned(actor, accountId);
     if (!account) return { ok: false, reason: 'not-found' };
     const sorting = this.deps.store.accountSorting.sortingOf(account.id);
-    const resources = await this.resourcesOf(account);
+    const resources = await this.resourcesOf(account, sorting);
     const rules = rulesOf(sorting, this.pathsOf(account));
     const preview = sortingPreview(rules, rules, resources);
+    const rootRefs = new Set(resources.filter((r) => r.fixed !== undefined).map((r) => r.ref));
     const nameOf = labelNames(sorting);
     const pickers = this.missionsByLabel(sorting.labels.map((l) => l.id));
     const paths = this.pathsOf(account);
@@ -340,6 +346,7 @@ export class AccountSortingService {
           name: p.name,
           label: p.after === null ? null : (nameOf.get(p.after) ?? null),
           rule: p.afterRule === -1 ? null : p.afterRule + 1,
+          ...(rootRefs.has(p.ref) ? { root: true as const } : {}),
         })),
         unsorted: unsortedCounts(preview.placements, this.levelsOf(account, resources)),
         fields: fieldsOf(paths, this.deps.registry.get(account.service)?.plugin.resourceTypes),
@@ -424,7 +431,7 @@ export class AccountSortingService {
     const moved = sortingPreview(
       rulesNow(before),
       rulesNow(after),
-      await this.resourcesOf(account),
+      await this.resourcesOf(account, before),
     );
     const rightsOf = (s: AccountSorting, labelId: string) =>
       JSON.stringify(
@@ -468,7 +475,7 @@ export class AccountSortingService {
       throw err;
     }
     const before = rulesOf(sorting, this.pathsOf(account));
-    const resources = await this.resourcesOf(account);
+    const resources = await this.resourcesOf(account, sorting);
     const preview = sortingPreview(before, after.rules, resources);
     const levelOf = this.levelsOf(account, resources);
     const nameOfKey = new Map<string, string>(labelNames(sorting));
@@ -656,9 +663,19 @@ export class AccountSortingService {
     return new Map(resources.map((r) => [r.ref, typed ? (r.read(LEVEL_FIELD) ?? null) : null]));
   }
 
-  /** The account's live resources, the instance's own left out. */
-  private async resourcesOf(account: AccountRecord): Promise<PreviewResource[]> {
+  /**
+   * The account's live resources, the instance's own left out. On an SDK 6 account the root
+   * resource, the account itself, is in the built-in label root whatever the rules say (risk
+   * model §2.3, §4.7: labels hold the types below the root, and the engine judges a part on the
+   * root by the root label): no rule places it, Unsorted never counts it.
+   */
+  private async resourcesOf(
+    account: AccountRecord,
+    sorting: Pick<AccountSorting, 'labels'>,
+  ): Promise<PreviewResource[]> {
     const listed = await this.deps.store.accounts.listResources(account.id);
+    const rootType = labelledRootTypeOf(this.deps.registry.get(account.service)?.plugin);
+    const rootLabel = sorting.labels.find((l) => l.builtin === 'root')?.id;
     return listed
       .filter(
         (r) =>
@@ -668,6 +685,9 @@ export class AccountSortingService {
         ref: r.ref,
         name: r.displayName,
         read: fieldsOfResource(this.pathsOf(account), r),
+        ...(rootType !== undefined && rootLabel !== undefined && r.level === rootType
+          ? { fixed: rootLabel }
+          : {}),
       }));
   }
 

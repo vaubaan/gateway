@@ -229,7 +229,7 @@ export class MissionAdmission {
             mission,
             verified.token,
             this.deps.config.selfResources,
-            (service) => this.deps.registry?.get(service)?.plugin.paths ?? null,
+            (service) => this.deps.registry?.get(service)?.plugin ?? null,
           );
           this.missionsByContext.set(context, mission);
           return { kind: 'mission-token', context };

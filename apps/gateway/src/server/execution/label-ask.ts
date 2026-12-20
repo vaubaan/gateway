@@ -71,6 +71,7 @@ import {
   rulesOf,
   undecidedRuleOf,
 } from '../accounts/label-placement';
+import { labelledRootTypeOf } from '../accounts/level-scope';
 import { accountPublicFields } from '../accounts/mapping';
 import { isSelfResource, type InstanceConfig, type SelfResource } from '../config';
 import { NO_NOTIFICATIONS, type NotificationEvents } from '../notifications/events';
@@ -184,6 +185,7 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
         sorting,
         listed ? discovered : [known],
         (r) => isSelf(r.ref),
+        labelledRootTypeOf(sources),
       );
       // Where the cited resource is now: the server's reading, never the agent's word.
       const holderId = [...placed].find(([, resources]) =>
@@ -536,6 +538,7 @@ async function outsideAsk(
     sorting,
     discovered,
     (r) => isSelfResource(deps.selfResources, account.service, r.ref),
+    labelledRootTypeOf(deps.registry.get(account.service)?.plugin),
   );
   const holderId = [...placed].find(([, rs]) => rs.some((r) => r.id === known.id))?.[0];
   const label = sorting.labels.find((l) => l.builtin === null && l.id === holderId);

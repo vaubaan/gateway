@@ -20,6 +20,11 @@ export interface PreviewResource {
   readonly ref: string;
   readonly name: string;
   readonly read: FieldReader;
+  /**
+   * The label key it is in whatever the rules say: an SDK 6 account's root resource, the
+   * account itself, in the built-in label root (risk model §2.3, §4.7). No rule reads it.
+   */
+  readonly fixed?: string;
 }
 
 /** Rules whose `labelId` is a label key (an id, or `new:<name>`). */
@@ -61,6 +66,10 @@ export function sortingPreview(
   resources: readonly PreviewResource[],
 ): SortingPreview {
   const placements = resources.map((resource): Placement => {
+    if (resource.fixed !== undefined) {
+      const { ref, name, fixed } = resource;
+      return { ref, name, before: fixed, after: fixed, afterRule: -1 };
+    }
     const was = catchingRule(before, resource.read);
     const will = catchingRule(after, resource.read);
     const kept = (rules: PreviewRules, index: number): string | null =>
@@ -76,7 +85,7 @@ export function sortingPreview(
   const moves = placements.filter((p) => p.before !== p.after);
   const rules = after.map((rule, index): RulePreview => {
     const catches = placements.filter((p) => p.afterRule === index).length;
-    const matchesAlone = resources.some((r) => ruleMatches(rule, r.read));
+    const matchesAlone = resources.some((r) => r.fixed === undefined && ruleMatches(rule, r.read));
     return { catches, shadowed: catches === 0 && matchesAlone };
   });
   const touched = new Set<string>();

@@ -40,6 +40,7 @@ import {
   rightsChangedLabels,
   bodyOf,
   withPreset,
+  placeableByHand,
   withResourcePlaced,
   type Draft,
   type DraftRule,
@@ -542,10 +543,10 @@ export function SortingEditor({
               onRules={setRules}
             />
           )}
-          {view.resources.length > 0 && (
+          {placeableByHand(view.resources).length > 0 && (
             <ByHand
               draft={draft}
-              resources={view.resources}
+              resources={placeableByHand(view.resources)}
               noun={noun}
               onPlace={(resource, label) => {
                 setDone(false);
