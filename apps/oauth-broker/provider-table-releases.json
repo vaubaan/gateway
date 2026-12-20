@@ -6,5 +6,9 @@
   {
     "version": "0.6.0",
     "providers_sha256": "b4052ad0e4b09e6e84e93dd2996a2f53c3c166952a4c397fb11a05ac30b799c2"
+  },
+  {
+    "version": "0.6.1",
+    "providers_sha256": "b4052ad0e4b09e6e84e93dd2996a2f53c3c166952a4c397fb11a05ac30b799c2"
   }
 ]

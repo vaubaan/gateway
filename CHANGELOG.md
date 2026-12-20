@@ -9,6 +9,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Changed
+
+- **The OAuth broker on the rebuilt Node 26.15.1 base** (`@vaubaan/oauth-broker` 0.6.1):
+  `node:26.15.1-bookworm-slim` at its new multi-architecture digest, as the gateway since
+  2.0.0-alpha.54. Its provider table is unchanged.
+
 ## [2.0.0-alpha.54] - 2026-12-20
 
 ### Added

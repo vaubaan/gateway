@@ -8,7 +8,8 @@
  * `provider-table-releases.json` records, per broker version, the SHA-256 of
  * the table its image runs. Changing the table means a new entry: the bumped
  * `package.json` version and the new digest, then the `oauth-broker-v<version>`
- * tag and its deployment (docs/handbook/oauth-broker.md, "Releasing").
+ * tag and its deployment (docs/handbook/oauth-broker.md, "Releasing"). A
+ * release that keeps the table (a new base image) is recorded too, same digest.
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -60,7 +61,8 @@ describe('the provider table the broker releases', () => {
     expect(latest.version).toBe(packageVersion);
   });
 
-  it('gets a higher version each time it changes', () => {
+  // A release that leaves the table as it was (a new base image) records the same digest.
+  it('gets a higher version at each release', () => {
     for (const [i, release] of releases.entries()) {
       expect(release.providers_sha256).toMatch(/^[0-9a-f]{64}$/);
       if (i === 0) continue;
@@ -69,9 +71,6 @@ describe('the provider table the broker releases', () => {
         isAfter(release.version, previous.version),
         `${release.version} after ${previous.version}`,
       ).toBe(true);
-      expect(release.providers_sha256, `${release.version} records a new table`).not.toBe(
-        previous.providers_sha256,
-      );
     }
   });
 });

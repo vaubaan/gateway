@@ -8,7 +8,7 @@ tracks:
   - apps/oauth-broker/tests/
   - packages/oauth-providers/
   - .github/workflows/oauth-broker-image.yml
-last_reviewed: 2026-12-03
+last_reviewed: 2026-12-20
 ---
 
 # OAuth broker — handbook
@@ -171,7 +171,9 @@ seeing every token that passes; the gateways say the broker is not attested.
    `invalid_scope` until it runs the new image. `apps/oauth-broker/provider-table-releases.json`
    records the table's SHA-256 per broker version; `provider-table-released.test.ts` fails until a
    new entry names the bumped version and the new digest (its message gives the digest).
-1. Bump `apps/oauth-broker/package.json` `version` and the CHANGELOG in a PR; once merged, push tag
+1. Bump `apps/oauth-broker/package.json` `version` and the CHANGELOG, and add the version to
+   `provider-table-releases.json` (the same digest when the table did not change: a new base image,
+   which the gateway's Dockerfile shares); once merged, push tag
    `oauth-broker-v<version>` (the workflow builds twice and compares, pushes, signs with cosign,
    publishes a non-latest release with the digest).
 2. The digest is the Confidential Space measurement: add it to the gateway's
