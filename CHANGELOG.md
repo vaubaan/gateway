@@ -9,8 +9,43 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+### Added
+
+- **The SDK 6 contract, beside 5.x** (`@vaubaan/plugin-sdk`, lot 7). A plugin may declare its
+  resource types from a root, the actions of each type, the actions each tool may carry, and how
+  a call splits into parts (one resource and one action each), with demo data and use cases that
+  set its default limits. `vaubaan`, `ssh`, the template and `github` declare it (github 8.0.0,
+  ssh 4.0.0, vaubaan 2.0.0); every other plugin stays on 5.x until lot 8 ports it, and no ported
+  plugin is pinned in the catalog before the release of the switch to 6.0.0.
+- **A call of an SDK 6 plugin is decided on its parts.** Each part's resource is placed in a
+  label by the account's rules, then its right, limit and ask are read; a call the plugin splits
+  into no part is refused `call-declined`, never sent to a catch-all action. The audit keeps the
+  parts (`audit.parts_json`, migration 0081). A resource keeps its parent and the fields its rules
+  read (`account_resources.parent_ref`, `fields_json`, migration 0080).
+- **A plugin's default rules are written when an account is connected**, labels with no rights;
+  no preset is offered for an SDK 6 plugin. A rule that cannot decide (a field the call does not
+  give) leaves the resource in Unsorted, and the refusal and the "sort this resource" page name
+  that rule.
+- **A creation outside the mission is warned first**: an SDK 6 creating call places the new
+  resource's name by the rules before it runs; one that would land outside the mission needs
+  `vaubaan_confirm_create`. The created resource is reached at once, or asks to be sorted once
+  discovered.
+- **`/mcp/catalog` marks the tools no picked label can ever let pass** (`callable: false`);
+  `tools/list` keeps every tool, so a refused call can still raise its request (P824).
+- **The porting kit**: `port-actions`, each plugin's `porting/action-ids.yaml`,
+  `porting/zone-labels.yaml` and `porting/qualifiers.yaml` (a 5.x qualified right such as
+  `vercel[prod].deploy` goes only to its qualifier's label, never to the base id), checked by
+  `assertPortingTable`, `assertZoneLabels` and `assertQualifiers`; the porting guide
+  (`docs/handbook/plugin-sdk-6-porting.md`).
+
 ### Changed
 
+- **On an SDK 6 account, a label offers the actions of its type only.** A right on another
+  type's action is refused at save, naming the action and the label's type (risk model §4.7).
+- **An SDK 6 plugin is described without 5.x qualifiers**: `definePlugin` builds its catalog
+  without `acceptable_in_envs` and `vector_overrides`, which stay in its `risk-catalog.yaml` as
+  the record the migration of rights reads. SDK 6 refuses `paths.serviceLabels` and a qualifying
+  label level, and an SDK 6 account has no `account_labels`.
 - **The OAuth broker on the rebuilt Node 26.15.1 base** (`@vaubaan/oauth-broker` 0.6.1):
   `node:26.15.1-bookworm-slim` at its new multi-architecture digest, as the gateway since
   2.0.0-alpha.54. Its provider table is unchanged.
@@ -21,6 +56,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   configuration a second time for the plugins section, after the first load had scrubbed its
   secrets from the environment; that load failed and the section always said "pins: not read, no
   configuration (plugins.dir)". The configuration is now loaded once and passed down.
+- **Opening a label gives it only its own level's actions; the mission's lines now match the
+  label's preview.**
 
 ## [2.0.0-alpha.54] - 2026-12-20
 

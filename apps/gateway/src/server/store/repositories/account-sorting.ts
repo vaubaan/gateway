@@ -16,9 +16,15 @@ import {
   type RuleCondition,
   type RuleOperator,
 } from '../../../lib/labels/sorting.ts';
-import { assertKnownRiskIds } from '../catalog-index.ts';
+import { assertKnownRiskIds, rightsOutsideTheirType } from '../catalog-index.ts';
 import { withImmediateTransaction, type StoreDb } from '../db.ts';
-import { LabelHeldError, LabelWriteError, SortingStaleError, type LabelHolder } from '../errors.ts';
+import {
+  LabelHeldError,
+  LabelWriteError,
+  SortingStaleError,
+  WrongTypeRightsError,
+  type LabelHolder,
+} from '../errors.ts';
 import { nowIso, parseEnum, type RepoContext } from './context.ts';
 import { createVersionPrimitives } from './mission-versions.ts';
 
@@ -454,6 +460,21 @@ export function createAccountSortingRepo(ctx: RepoContext): AccountSortingRepo {
             }
             claimed.add(label.id);
           }
+        }
+        // A label offers the actions of its type only (risk model §4.7): refused before any write.
+        const levelOfLabel = new Map<string, string>([
+          [BUILTIN_LABEL_NAMES.root, ROOT_LEVEL],
+          ...input.labels.map((label) => [label.name, label.level] as const),
+        ]);
+        const strays = rightsOutsideTheirType(ctx.catalog, input.rights, (name) =>
+          levelOfLabel.get(name),
+        );
+        const [stray] = strays;
+        if (stray !== undefined) {
+          throw new WrongTypeRightsError(
+            strays,
+            `${stray.label}: ${stray.riskId} is an action of ${stray.level}, and this label holds ${levelOfLabel.get(stray.label) ?? ''}: a label offers the actions of its type only`,
+          );
         }
         const resolved = input.labels.map((label) => {
           const level = label.level;

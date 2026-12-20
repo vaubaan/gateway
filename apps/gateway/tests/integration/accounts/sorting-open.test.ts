@@ -5,8 +5,9 @@
  *
  * What is proven here:
  *
- *   - an owner opens a label with no right: every macro-action at the trust level, the other
- *     labels' rights kept; audited as `account-sorting-changed`, the label and level named;
+ *   - an owner opens a label with no right: every macro-action of its level at the trust level
+ *     (risk model §4.7, as its preview shows them), the other labels' rights kept; audited as
+ *     `account-sorting-changed`, the label and level named;
  *   - a label that already has rights is refused (`label-already-open`), nothing written: an
  *     owner's lines are never overwritten;
  *   - the write is the save's, on the revision read with the sorting: another user's save
@@ -21,6 +22,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { rightsAtTrustLevels } from '../../../src/lib/labels/rights';
+import { catalogInScope, scopeOfLabel } from '../../../src/lib/labels/rights-groups';
 import type { TrustLevel } from '../../../src/lib/missions/macro-actions';
 import { line } from '../../support/execution/testing';
 import { authorityRig, type AuthorityRig } from '../authority/support';
@@ -96,7 +98,11 @@ describe('one label of an account opened at a trust level', () => {
     );
     const byRisk = <T extends { riskId: string }>(lines: readonly T[]) =>
       [...lines].sort((a, b) => a.riskId.localeCompare(b.riskId));
-    const prefilled = rightsAtTrustLevels(view.catalog, careful, 'scratch');
+    // Only the actions of the label's level, as its preview shows them (risk model §4.7).
+    const level = view.labels.find((l) => l.name === 'scratch')?.level ?? null;
+    const scoped = catalogInScope(view.catalog, scopeOfLabel(view.catalog, level));
+    expect(scoped.risks.length).toBeLessThan(view.catalog.risks.length);
+    const prefilled = rightsAtTrustLevels(scoped, careful, 'scratch');
     expect(prefilled.length).toBeGreaterThan(0);
     expect(byRisk(view.rights.filter((r) => r.label === 'scratch'))).toEqual(byRisk(prefilled));
     const stored = rightsOf(sorted.scratch!);

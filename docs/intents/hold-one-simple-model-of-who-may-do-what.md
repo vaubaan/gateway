@@ -170,6 +170,20 @@ requires: label, rule, resource, level
 anchors: apps/gateway/src/lib/labels/sorting.ts, apps/gateway/src/server/accounts/sorting-declared.ts, apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/src/server/accounts/sorting-handlers.ts, apps/gateway/src/server/accounts/label-placement.ts, apps/gateway/src/server/execution/label-holdings.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-model.ts, packages/plugin-sdk/src/rule-declaration.ts, apps/gateway/tests/integration/accounts/one-type-per-label.test.ts, apps/gateway/src/lib/labels/sorting.test.ts
 spec: ../spec/gateway-risk-model.md
 
+### Give a label only the actions of its type
+
+status: implemented
+requires: label, rights, mission
+relieves: a-mission-on-production-i-know-nothing-about
+anchors: apps/gateway/src/server/store/repositories/account-sorting.ts, apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/src/server/compose/registry.ts, apps/gateway/src/server/store/catalog-index.ts, apps/gateway/tests/integration/accounts/rights-of-its-type.test.ts, apps/gateway/tests/integration/execution/out-of-level-rights.test.ts
+spec: ../spec/gateway-risk-model.md
+acceptance:
+
+- On an SDK 6 account, a right on an action of another type than the label's is refused at save, with a message naming the action, its type and the label; nothing is written
+- What a label's rights show is what a mission picking it carries: the same rights, line for line
+- Opening a label at a trust level gives it only its own level's actions, on a 5.x account as on an SDK 6 one
+- On a 5.x account, a right stored outside its label's level never lets a call pass that the level refuses: proved on every sample call of each 5.x plugin sorted below root, kept as a guard until 5.x goes
+
 ### Test a field of a resource's parent in a rule
 
 status: proposed

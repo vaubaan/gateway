@@ -9,7 +9,7 @@
  * checks what spans several plugins (unique ids, unique tool names).
  */
 
-import { creatingToolsOf, sdk6Issues } from './sdk6-declaration.ts';
+import { creatingToolsOf, declaresSdk6, sdk6Issues } from './sdk6-declaration.ts';
 import {
   isServiceId,
   ROOT_LEVEL,
@@ -571,10 +571,33 @@ function sampleIssues(samples: unknown, tools: ReadonlySet<unknown>): string[] {
 /**
  * Validate and freeze a plugin definition. Throws `PluginDefinitionError`
  * with every issue, so a broken plugin fails at import time, not at the
- * first call.
+ * first call. An SDK 6 plugin's catalog is built without its qualifiers.
  */
 export function definePlugin<P extends ServicePlugin>(definition: P): P {
   const issues = pluginIssues(definition);
   if (issues.length > 0) throw new PluginDefinitionError(String(definition.id), issues);
-  return Object.freeze(definition);
+  return Object.freeze(declaresSdk6(definition) ? withoutQualifiers(definition) : definition);
+}
+
+/**
+ * The plugin with a catalog whose risks lose `acceptable_in_envs` and `vector_overrides`
+ * (handbook plugin-sdk-6-porting, "Qualified rights"): an SDK 6 plugin declares no service
+ * label, so no 5.x reader (mission lines, catalog view, plugin page, site) may describe it
+ * qualified. The words stay in `src/risk-catalog.yaml`, the record `assertQualifiers` reads.
+ */
+function withoutQualifiers<P extends ServicePlugin>(plugin: P): P {
+  const risks = plugin.catalog.risks;
+  if (!risks.some((r) => r.acceptable_in_envs !== undefined || r.vector_overrides !== undefined)) {
+    return plugin;
+  }
+  return {
+    ...plugin,
+    catalog: {
+      ...plugin.catalog,
+      risks: risks.map((risk) => {
+        const { acceptable_in_envs: _envs, vector_overrides: _overrides, ...rest } = risk;
+        return rest;
+      }),
+    },
+  };
 }

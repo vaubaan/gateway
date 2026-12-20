@@ -23,10 +23,11 @@ import {
   isBrokeredSpec,
   PluginRegistry,
   PluginRegistryError,
+  rootTypeOf,
   type ServicePlugin,
 } from '@vaubaan/plugin-sdk';
 import { findRiskEntry, isAcceptableInEnv, isEnvScopedEntry } from '@vaubaan/policy-engine';
-import { baseRiskId, parseRiskId, type RiskId } from '@vaubaan/shared';
+import { baseRiskId, parseRiskId, ROOT_LEVEL, type RiskId } from '@vaubaan/shared';
 
 import { ConfigError, type InstanceConfig } from '../config';
 import { connectGuideTool } from '../execution/connect-guide';
@@ -65,6 +66,18 @@ export class RegistryCatalogIndex implements CatalogIndex {
     if (!entry) return false;
     if (parsed.env === null) return true;
     return isEnvScopedEntry(entry) && isAcceptableInEnv(entry, parsed.env);
+  }
+
+  levelOf(riskId: RiskId): readonly string[] | null {
+    const parsed = parseRiskId(riskId);
+    if (!parsed) return null;
+    const plugin = this.registry.get(parsed.service)?.plugin;
+    if (plugin?.actions === undefined || plugin.resourceTypes === undefined) return null;
+    const action = plugin.actions.find((a) => a.id === riskId);
+    if (action === undefined) return null;
+    return action.type === rootTypeOf(plugin.resourceTypes)?.id
+      ? [ROOT_LEVEL, action.type]
+      : [action.type];
   }
 }
 
@@ -188,6 +201,12 @@ export class DeferredCatalogIndex implements CatalogIndex {
       throw new Error('the catalog index is read before the plugins are loaded');
     return this.inner.has(riskId);
   }
+
+  levelOf(riskId: RiskId): readonly string[] | null {
+    if (this.inner === null)
+      throw new Error('the catalog index is read before the plugins are loaded');
+    return this.inner.levelOf?.(riskId) ?? null;
+  }
 }
 
 /**
@@ -207,5 +226,9 @@ export class KeptCatalogIndex implements CatalogIndex {
     // A wildcard, a sentinel or a malformed id is known to no catalog, kept or not.
     if (parseRiskId(riskId) === null) return false;
     return this.kept.has(baseRiskId(riskId));
+  }
+
+  levelOf(riskId: RiskId): readonly string[] | null {
+    return this.registry.levelOf?.(riskId) ?? null;
   }
 }

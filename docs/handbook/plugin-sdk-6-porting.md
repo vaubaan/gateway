@@ -246,6 +246,14 @@ The migration:
   missions that named a label now pick it;
 - service labels become resource fields (`fields_json`) of the type the plugin declares, and
   `account_labels`/`account_label_items` rows of SDK 6 plugins are deleted once converted;
+- a right a 5.x label holds outside its level (an action its level does not decide, written by
+  "open this label" before it was bounded, or by the labels migration) drops: it never let a
+  call pass (`out-of-level-rights.test.ts`, on R2 and main), and an SDK 6 label offers the actions
+  of its type only (risk model §4.7). The gateways keep them until then (Refacto, 2026-12-20). The
+  R3 dry-run report counts them per plugin on a line of their own;
+- a qualified right held on a narrower label than the root drops too (_Qualified rights_); the
+  R3 dry-run report counts them per plugin on a line of their own, for Refacto to decide gateway
+  by gateway before the switch;
 - it stops on an id no table and no action knows, and ships its dry-run report.
 
 Its tests include: a correspondent label converted gives no mission a right on an address the
@@ -312,16 +320,20 @@ A qualifier that becomes a rule field gives `field` and `value` in place of `nam
 field: mode, value: live }`, the field declared on that type. Each entry gives one rule,
 `<name|field> is <value>`, exact (no `*`).
 
-- **The 5.x record stays.** SDK 6 refuses `paths.serviceLabels`, but a ported plugin keeps its
-  catalog's `acceptable_in_envs` until 5.x is removed: it is the record of the qualifiers stores
-  hold. `strayQualifiers` does not read it on an SDK 6 plugin (the host decides it on parts and
-  never reads the catalog), and `ruleCanName` loses the level, which carries no label any more.
-  Remove `acceptable_in_envs` and `vector_overrides` only with the rest of the 5.x members.
+- **The 5.x record stays in the source.** SDK 6 refuses `paths.serviceLabels`, but a ported
+  plugin keeps `acceptable_in_envs` and `vector_overrides` in its `src/risk-catalog.yaml` until
+  5.x is removed: they are the record of the qualifiers stores hold. `definePlugin` takes them out
+  of the catalog it builds for an SDK 6 plugin, so no 5.x reader (the lines a mission is emitted
+  with, the catalog view, the plugin page, the site) describes the plugin with qualifiers it no
+  longer has; `strayQualifiers` does not read an SDK 6 plugin either, and `ruleCanName` loses the
+  level, which carries no label any more. Remove them from the YAML only with the rest of the
+  5.x members.
 - **No silent fallback.** `assertQualifiers(new URL('../../', import.meta.url), plugin)` in the
-  plugin's sdk6 test fails on a qualifier of the 5.x catalog (or of `paths.serviceLabels`, before
-  it goes) with no entry, on an entry for a word the catalog does not qualify, on a type the
-  plugin does not declare, on a field the type does not declare, and on an entry giving both or
-  neither of `name` and `field`/`value`. A plugin that qualifies nothing has no file.
+  plugin's sdk6 test reads `src/risk-catalog.yaml`, not the built catalog, and fails on a
+  qualifier of it (or of `paths.serviceLabels`, before it goes) with no entry, on an entry for a
+  word the catalog does not qualify, on a type the plugin does not declare, on a field the type
+  does not declare, and on an entry giving both or neither of `name` and `field`/`value`. A
+  plugin that qualifies nothing has no file.
 - **The migration** (lot 7, after lot 8): a right on `<service>[<q>].<id>` goes to the porting
   table's action for `<service>.<id>` (or drops on `tombe`) on the label of `<q>`'s entry, written
   on the account with its rule, the strictest when several meet; never on the label that held it

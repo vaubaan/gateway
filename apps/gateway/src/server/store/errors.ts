@@ -113,6 +113,8 @@ export const LABEL_REFUSALS = [
   'service-label',
   /** An item given by hand is not one of the account's. */
   'unknown-item',
+  /** A right on an action of another type than the label's (risk model §4.7). */
+  'wrong-type',
   /** A rule into Unsorted names no type, on an account with several or none yet. */
   'unsorted-type',
 ] as const;
@@ -165,5 +167,20 @@ export class LabelWriteError extends StoreError {
     message: string,
   ) {
     super(message);
+  }
+}
+
+/** Rights given to labels of another type than their action's (risk model §4.7), every one. */
+export class WrongTypeRightsError extends LabelWriteError {
+  constructor(
+    /** Each right refused, with its action's level. */
+    readonly rights: readonly {
+      readonly label: string;
+      readonly riskId: string;
+      readonly level: string;
+    }[],
+    message: string,
+  ) {
+    super('wrong-type', message);
   }
 }

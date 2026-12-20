@@ -6,9 +6,11 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import { definePlugin } from '@vaubaan/plugin-sdk';
 import {
   assertFieldsDescribeResources,
   assertPartsCoverage,
+  assertQualifiers,
   assertUseCases,
 } from '@vaubaan/plugin-sdk/testing';
 
@@ -51,5 +53,31 @@ describe('the template in SDK 6', () => {
     expect(partsOfTemplate(TOOL.getWidget, { workspace: 'ws-stg' }, both)).toEqual({
       declined: 'widget_id: missing or malformed',
     });
+  });
+});
+
+describe('the qualifiers of a ported plugin', () => {
+  it('qualifies nothing: no porting/qualifiers.yaml to give', () => {
+    expect(assertQualifiers(new URL('../../', import.meta.url), templatePlugin)).toBeNull();
+  });
+
+  it('are left out of the catalog definePlugin builds: no 5.x reader shows them', () => {
+    const [first, ...rest] = templatePlugin.catalog.risks;
+    if (first === undefined) throw new Error('a catalog with risks');
+    const qualified = {
+      ...templatePlugin,
+      catalog: {
+        ...templatePlugin.catalog,
+        risks: [
+          { ...first, acceptable_in_envs: ['prod'], vector_overrides: { prod: { blast: 'env' } } },
+          ...rest,
+        ],
+      },
+    } as unknown as typeof templatePlugin;
+    const built = definePlugin(qualified);
+    expect(built.catalog.risks[0]).not.toHaveProperty('acceptable_in_envs');
+    expect(built.catalog.risks[0]).not.toHaveProperty('vector_overrides');
+    expect(built.catalog.risks[0]?.id).toBe(first.id);
+    expect(built.catalog.risks).toHaveLength(templatePlugin.catalog.risks.length);
   });
 });

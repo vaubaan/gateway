@@ -160,6 +160,18 @@ describe('assertQualifiers — in a plugin sdk6 test', () => {
     );
   });
 
+  it('reads the source catalog, which keeps the qualifiers the built one drops', () => {
+    const dir = pluginDir();
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(
+      join(dir, 'src', 'risk-catalog.yaml'),
+      'service: vercel\nrisks:\n  - id: vercel.deploy\n    acceptable_in_envs: [prod]\n',
+    );
+    expect(() => assertQualifiers(dir, plugin([{ id: 'vercel.deploy' }]))).toThrow(
+      /qualifies risks with prod/,
+    );
+  });
+
   it('fails on an issue, naming the file', () => {
     const risks = [{ id: 'vercel.deploy', acceptable_in_envs: ['prod', 'staging'] }];
     expect(() => assertQualifiers(pluginDir(VERCEL), plugin(risks))).toThrow(

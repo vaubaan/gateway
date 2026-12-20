@@ -311,6 +311,7 @@ export {
   InvariantError,
   LABEL_REFUSALS,
   LabelWriteError,
+  WrongTypeRightsError,
   MigrationError,
   RuleBrokenError,
   NotFoundError,

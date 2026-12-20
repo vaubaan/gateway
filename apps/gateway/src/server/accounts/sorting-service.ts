@@ -16,8 +16,9 @@
  *            ("preview again"), a label left out that missions pick needs `confirm`; a label
  *            given with its id keeps it, renamed or not, so its missions keep it. Audited.
  *
- *   openLabel  one label opened at a trust level, every macro-action, the rest as it is: the
- *            one-line offer of the platform mission's form when "account" allows nothing yet;
+ *   openLabel  one label opened at a trust level, every macro-action of its level, the rest as
+ *            it is: the one-line offer of the platform mission's form when "account" allows
+ *            nothing yet;
  *            the same save, so the same user check and the same audit.
  *
  * Rights left out of an edit are kept, following their label through a rename.
@@ -32,6 +33,8 @@ import {
 import { suggestedName } from '../../lib/labels/catch-all-name';
 import { resourceNounOf } from '../../lib/services/resource-noun';
 import { openedAt, type SortingCatalogView } from '../../lib/labels/rights';
+import { catalogInScope, scopeOfLabel } from '../../lib/labels/rights-groups';
+import { ROOT_LEVEL } from '@vaubaan/shared';
 import type { TrustLevel } from '../../lib/missions/macro-actions';
 
 export type { SortingCatalogView };
@@ -378,7 +381,15 @@ export class AccountSortingService {
       };
     }
     const nameOf = labelNames(sorting);
-    const rights = openedAt(namedRights(sorting), this.catalogOf(account), label, level);
+    // Only the actions the label's level decides, as its preview shows them (risk model §4.7):
+    // what a mission picking it carries is what the label shows.
+    const catalog = this.catalogOf(account);
+    const paths = this.pathsOf(account);
+    const scoped = catalogInScope(
+      catalog,
+      scopeOfLabel(catalog, paths === null ? ROOT_LEVEL : levelOfLabel(paths, target)),
+    );
+    const rights = openedAt(namedRights(sorting), scoped, label, level);
     return this.write(
       actor,
       account,

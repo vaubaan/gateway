@@ -44,14 +44,15 @@ import {
 import { sortInto } from './labelled';
 import { sessionHeaders } from './support';
 
-const COMMENT = 'github.comment-write';
+/** A branch's action: a label of branches offers its type's actions only (risk model §4.7). */
+const RUN = 'github.workflow-start';
 const SUPABASE_READ = 'supabase.read-data';
 const rate = { periodSeconds: DAY_SECONDS };
 
 describe('editing a mission after issuance', () => {
   let rig: OperatorRig;
   let mission: MissionRecord;
-  /** The GitHub labels: `app` (reads 5, pull requests 2), `infra` (merges asked), `web` (comments 3). */
+  /** The GitHub labels: `app` (reads 5, pull requests 2), `infra` (merges asked), `web` (workflow runs 3). */
   let github: Record<string, string>;
   let supabase: Record<string, string>;
 
@@ -68,7 +69,7 @@ describe('editing a mission after issuance', () => {
       },
       web: {
         when: ['name acme/web'],
-        with: { rights: { [COMMENT]: { quota: 3 } } },
+        with: { rights: { [RUN]: { quota: 3 } } },
       },
     });
     supabase = sortInto(rig.root, rig.seeded.supabase.account, {
@@ -143,7 +144,7 @@ describe('editing a mission after issuance', () => {
       { accountId: rig.seeded.github.account.id, labelIds: [github.app, github.web] },
       { accountId: rig.seeded.supabase.account.id, labelIds: [supabase.staging] },
     ]);
-    // The rights are the labels' picked now: `infra`'s merge is gone, `web`'s comments come.
+    // The rights are the labels' picked now: `infra`'s merge is gone, `web`'s workflow runs come.
     const lines = new Map(budgetMissionOf(after).policy.map((p) => [p.risk_id, p]));
     expect(lines.get(READ)).toEqual({
       holding_id: github.app,
@@ -153,7 +154,7 @@ describe('editing a mission after issuance', () => {
       period_seconds: DAY_SECONDS,
     });
     expect(lines.has(MERGE)).toBe(false);
-    expect(lines.get(COMMENT)).toMatchObject({ holding_id: github.web, quota: 3 });
+    expect(lines.get(RUN)).toMatchObject({ holding_id: github.web, quota: 3 });
     expect(lines.get(SUPABASE_READ)).toMatchObject({ holding_id: supabase.staging, quota: 10 });
 
     // Same keys; what was used stays used (2 of `app`'s 5).

@@ -19,7 +19,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import type { MissionPolicyEntry, RiskCatalog } from '@vaubaan/shared';
+import { ROOT_LEVEL, type MissionPolicyEntry, type RiskCatalog } from '@vaubaan/shared';
 import { templateRights, type TemplateAction, type TrustLevel } from '@vaubaan/policy-engine';
 import { parse as parseYaml } from 'yaml';
 
@@ -30,10 +30,11 @@ import {
   prefillOfTrustLevels,
   type MacroActionTrustLevels,
 } from '../../../src/lib/missions/macro-actions.ts';
-import { UnknownRiskIdError } from '../../../src/server/store/errors.ts';
+import { UnknownRiskIdError, WrongTypeRightsError } from '../../../src/server/store/errors.ts';
 import type { Store } from '../../../src/server/store/index.ts';
 import {
   BUILTIN_LABEL_NAMES,
+  type AccountSorting,
   type RightGate,
   type SortingInput,
 } from '../../../src/server/store/repositories/account-sorting.ts';
@@ -101,8 +102,18 @@ export function sortAccount(
   let fallback: string | undefined;
   const levelOf = (label: LabelSpec) =>
     label.level ?? spec.level ?? (fallback ??= knownType(store, accountId));
+  // A label whose type the test leaves unsaid takes its rights' type on an SDK 6 account.
+  const unsaid = new Set(
+    labels
+      .filter(([, label]) => label.level === undefined && spec.level === undefined)
+      .map(([n]) => n),
+  );
+  const retyped = new Map<string, string>();
   const inputOf = (port: boolean): SortingInput => ({
-    labels: labels.map(([name, label]) => ({ name, level: levelOf(label) })),
+    labels: labels.map(([name, label]) => ({
+      name,
+      level: retyped.get(name) ?? levelOf(label),
+    })),
     rules: labels.flatMap(([name, label]) =>
       label.when && label.when.length > 0
         ? [
@@ -120,7 +131,22 @@ export function sortAccount(
     ],
     ...(spec.confirmedBy !== undefined ? { confirmedBy: spec.confirmedBy } : {}),
   });
-  const sorting = replacePorted(store, accountId, inputOf);
+  const sorting = replacePorted(store, accountId, inputOf, (strays) => {
+    let moved = false;
+    for (const name of unsaid) {
+      const levels = [
+        ...new Set(
+          strays.filter((r) => r.label === name && r.level !== ROOT_LEVEL).map((r) => r.level),
+        ),
+      ];
+      const [level] = levels;
+      if (levels.length === 1 && level !== undefined && !retyped.has(name)) {
+        retyped.set(name, level);
+        moved = true;
+      }
+    }
+    return moved;
+  });
   return Object.fromEntries(sorting.labels.map((label) => [label.name, label.id]));
 }
 
@@ -133,11 +159,24 @@ function replacePorted(
   store: Pick<Store, 'accountSorting'>,
   accountId: string,
   inputOf: (port: boolean) => SortingInput,
-) {
+  retype: (strays: WrongTypeRightsError['rights']) => boolean = () => false,
+): AccountSorting {
   const ported = inputOf(true);
   try {
     return store.accountSorting.replaceSorting(accountId, ported);
   } catch (err) {
+    // On an SDK 6 account a label offers the actions of its type only (risk model §4.7): a
+    // label whose type the test left unsaid takes its rights' type; otherwise the rights of
+    // other types, which its parts never reach (a whole 5.x catalog granted), are left out.
+    if (err instanceof WrongTypeRightsError) {
+      if (retype(err.rights)) return replacePorted(store, accountId, inputOf, retype);
+      const stray = new Set(err.rights.map((r) => `${r.label}::${r.riskId}`));
+      const own = (input: SortingInput): SortingInput => ({
+        ...input,
+        rights: input.rights.filter((r) => !stray.has(`${r.label}::${r.riskId}`)),
+      });
+      return replacePorted(store, accountId, (port) => own(inputOf(port)), retype);
+    }
     const written = new Set(inputOf(false).rights.map((r) => r.riskId));
     const madeByPort = (id: string) => !written.has(id);
     if (err instanceof UnknownRiskIdError && err.riskIds.every(madeByPort)) {
