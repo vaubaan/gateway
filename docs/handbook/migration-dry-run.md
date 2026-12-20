@@ -4,7 +4,7 @@ tracks:
   - apps/gateway/src/server/migration-dry-run/
   - apps/gateway/src/server/store/migrate.ts
   - scripts/build-commands.mjs
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-20
 ---
 
 # Migration dry run — handbook
@@ -31,7 +31,9 @@ move on a copy.
   "Plugins at start" section (intent "See on a copy which plugins a release would load"): per
   service with accounts on the migrated copy, the version the start would take and whether it
   loads; `imagePluginsAtStart` gives the image's SDK, compiled plugins, `catalog-versions.json` and
-  the configuration's `plugins.dir`, passed by `main.ts` only.
+  the configuration's `plugins.dir`, passed by `main.ts` only. It takes the configuration `cli.ts`
+  loaded, never loads it itself: `loadProcessConfig` scrubs the secrets from the environment, so a
+  second load fails on the master key and the pins read as "not read".
 
 ## Procedure
 

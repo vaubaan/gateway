@@ -76,8 +76,11 @@ export interface DryRunDeps {
   /** Tests: other migrations and reports than the image's. */
   readonly migrations?: readonly Migration[];
   readonly reports?: readonly MigrationReport[];
-  /** The plugins the start knows (`imagePluginsAtStart`); absent, no plugins section. */
-  readonly plugins?: () => PluginsAtStart;
+  /**
+   * The plugins the start knows (`imagePluginsAtStart`), given the configuration the command
+   * loaded once (`null` when none loads); absent, no plugins section.
+   */
+  readonly plugins?: (config: LoadedConfig | null) => PluginsAtStart;
 }
 
 function parseArgs(argv: readonly string[]): { db: string | null } | string {
@@ -114,19 +117,25 @@ export async function runMigrationDryRunCli(
     );
     return EXIT_NO_PERMISSION;
   }
-  let path = args.db;
-  if (path === null) {
+  // Loaded once and passed down: loading scrubs the secrets from the environment, so a second
+  // load would fail on them (the plugins section then read no pins).
+  let loaded: LoadedConfig | null = null;
+  let notConfigured: ConfigError | null = null;
+  // With --db, only the plugins section needs it.
+  if (args.db === null || deps.plugins !== undefined) {
     try {
-      path = (deps.loadConfig ?? loadProcessConfig)().config.store.path;
+      loaded = (deps.loadConfig ?? loadProcessConfig)();
     } catch (err) {
-      if (err instanceof ConfigError) {
-        io.stderr(
-          `migration-dry-run: this instance is not configured; give --db:\n${err.message}\n`,
-        );
-        return EXIT_NO_INPUT;
-      }
-      throw err;
+      if (!(err instanceof ConfigError)) throw err;
+      notConfigured = err;
     }
+  }
+  const path = args.db ?? loaded?.config.store.path ?? null;
+  if (path === null) {
+    io.stderr(
+      `migration-dry-run: this instance is not configured; give --db:\n${notConfigured?.message ?? ''}\n`,
+    );
+    return EXIT_NO_INPUT;
   }
   if (path === MEMORY_PATH || !existsSync(/* turbopackIgnore: true */ path)) {
     io.stderr(`migration-dry-run: no store at '${path}': give --db <file>.\n`);
@@ -150,7 +159,7 @@ export async function runMigrationDryRunCli(
       // On the schema the migrations made: one failed or blocked leaves none to read plugins on;
       // a report's own reason to stop does not.
       if (deps.plugins !== undefined && atSchemaOf(db, migrations)) {
-        const plugins = await readPluginsAtStart(db, installedDirFor(path), deps.plugins());
+        const plugins = await readPluginsAtStart(db, installedDirFor(path), deps.plugins(loaded));
         outcome = {
           ...outcome,
           plugins,

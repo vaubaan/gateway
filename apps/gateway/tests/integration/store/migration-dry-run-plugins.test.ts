@@ -23,7 +23,10 @@ import {
   EXIT_STOPPED,
   runMigrationDryRunCli,
 } from '../../../src/server/migration-dry-run/cli';
-import type { PluginsAtStart } from '../../../src/server/migration-dry-run/plugins-at-start';
+import {
+  imagePluginsAtStart,
+  type PluginsAtStart,
+} from '../../../src/server/migration-dry-run/plugins-at-start';
 import { openStore, SetCatalogIndex } from '../../../src/server/store';
 import { checksumOf, loadMigrations } from '../../../src/server/store/migrate';
 import { validEnv } from '../../support/config/testing';
@@ -217,5 +220,33 @@ describe('the plugins at start of the migration dry run', () => {
     );
     expect(out).toContain('  - plugins at start: acme would be set aside (2 accounts)');
     expect(out).toContain('  - plugins at start: notion would be set aside (1 account)');
+  }, 60_000);
+
+  it('reads the pins of the configuration without --db: the configuration is loaded once, before its secrets leave the environment', async () => {
+    await seed(null);
+    const pins = join(dir, 'pins');
+    mkdirSync(join(pins, 'acme'), { recursive: true });
+    for (const [file, bytes] of acmeFiles('1.0.0', await acmeBuild('1.0.0', false))) {
+      writeFileSync(join(pins, 'acme', file), bytes);
+    }
+    const env = validEnv({ VAUBAAN_STORE_PATH: path, VAUBAAN_PLUGINS_DIR: pins });
+    const saved = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, env);
+    try {
+      // The process's own configuration and the image's plugins, as main.ts wires them.
+      await runMigrationDryRunCli([], io, {
+        now: () => NOW,
+        plugins: (config) => imagePluginsAtStart(config),
+      });
+      // The load scrubbed the master key: a second load would have failed on it.
+      expect(process.env.VAUBAAN_MASTER_KEY).toBeUndefined();
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+    expect(out).toContain('  acme, 2 accounts: pinned 1.0.0 loads');
+    expect(out).not.toContain('pins: not read');
   }, 60_000);
 });

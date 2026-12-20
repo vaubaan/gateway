@@ -14,7 +14,7 @@ try {
       stderr: (text) => process.stderr.write(text),
       uid: typeof process.getuid === 'function' ? process.getuid() : null,
     },
-    { plugins: () => imagePluginsAtStart() },
+    { plugins: (config) => imagePluginsAtStart(config) },
   );
 } catch {
   // expected: runMigrationDryRunCli already answers its own failures; this is the last guard, message withheld

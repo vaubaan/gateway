@@ -15,7 +15,7 @@
  */
 import { SDK_VERSION } from '@vaubaan/plugin-sdk';
 
-import { ConfigError, loadProcessConfig, type LoadedConfig } from '../config';
+import { ConfigError, type LoadedConfig } from '../config';
 import { OUTGROWN_BY } from '../compose/outgrown-plugins';
 import { SHIPPED_PLUGINS } from '../compose/shipped-plugins';
 import { createLogger } from '../logging';
@@ -73,16 +73,13 @@ export interface PluginsAtStartReport {
 
 const quiet = createLogger({ level: 'error', redact: (s) => s, write: () => undefined });
 
-/** The image's own: its SDK, its compiled plugins, its catalog pins and the configuration's pins. */
-export function imagePluginsAtStart(
-  loadConfig: () => LoadedConfig = loadProcessConfig,
-): PluginsAtStart {
-  let plugins: LoadedConfig['config']['plugins'] | null = null;
-  try {
-    plugins = loadConfig().config.plugins;
-  } catch (err) {
-    if (!(err instanceof ConfigError)) throw err;
-  }
+/**
+ * The image's own: its SDK, its compiled plugins, its catalog pins and the configuration's pins.
+ * `loaded` is the configuration the command already loaded, `null` when there is none: loading
+ * it again here would find its secrets already scrubbed from the environment.
+ */
+export function imagePluginsAtStart(loaded: LoadedConfig | null): PluginsAtStart {
+  const plugins = loaded?.config.plugins ?? null;
   return {
     sdkVersion: SDK_VERSION,
     compiled: new Map(SHIPPED_PLUGINS.map((p) => [p.id, p.version])),

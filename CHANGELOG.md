@@ -15,6 +15,13 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   `node:26.15.1-bookworm-slim` at its new multi-architecture digest, as the gateway since
   2.0.0-alpha.54. Its provider table is unchanged.
 
+### Fixed
+
+- **The migration dry run reads the configuration's pins without `--db`.** It loaded the
+  configuration a second time for the plugins section, after the first load had scrubbed its
+  secrets from the environment; that load failed and the section always said "pins: not read, no
+  configuration (plugins.dir)". The configuration is now loaded once and passed down.
+
 ## [2.0.0-alpha.54] - 2026-12-20
 
 ### Added
