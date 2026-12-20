@@ -70,6 +70,7 @@ export * from './sdk6-declaration.ts';
 export * from './port-actions.ts';
 export * from './correspondents.ts';
 export * from './zone-labels.ts';
+export * from './qualifiers.ts';
 
 // Re-exported so a plugin can import its whole vocabulary from one place.
 export type {

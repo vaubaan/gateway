@@ -14,6 +14,7 @@ import {
 } from '@vaubaan/shared';
 
 import { isList, isRecord } from './guards.ts';
+import { declaresSdk6 } from './sdk6-declaration.ts';
 import type { ServicePlugin } from './plugin.ts';
 import { ruleDeclarationIssues } from './rule-declaration.ts';
 
@@ -344,13 +345,21 @@ export function pathsIssues(plugin: Pick<ServicePlugin, 'paths' | 'dataModel'>):
  * (`paths.serviceLabels`): only a service label qualifies a risk (risk model §4.4). One
  * line per entry, naming the stray words. `definePlugin` refuses such a catalog, and a
  * host never runs an installed or pinned build that has one: it was built before labels,
- * and is replaced from the catalog or left unserved (handbook plugin-loading). Pure; reads
- * a definition of any shape.
+ * and is replaced from the catalog or left unserved (handbook plugin-loading). Not read on
+ * an SDK 6 plugin: it declares no service label, the host decides it on parts and never reads
+ * its catalog, and its `acceptable_in_envs` stay as the record of the qualifiers stores hold,
+ * which `porting/qualifiers.yaml` converts (`assertQualifiers`). Pure; reads a definition of
+ * any shape.
  */
 export function strayQualifiers(plugin: {
   readonly paths?: unknown;
   readonly catalog?: unknown;
+  readonly resourceTypes?: unknown;
+  readonly actions?: unknown;
+  readonly toolActions?: unknown;
+  readonly parts?: unknown;
 }): string[] {
+  if (declaresSdk6(plugin)) return [];
   const declared = declaredLabelNames(plugin);
   const catalog = plugin.catalog;
   const risks = isRecord(catalog) && isList(catalog.risks) ? catalog.risks : [];

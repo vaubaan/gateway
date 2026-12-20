@@ -19,8 +19,10 @@ tracks:
   - packages/plugin-sdk/src/correspondents.ts
   - packages/plugin-sdk/src/zone-labels.ts
   - packages/plugin-sdk/src/testing/zone-labels.ts
+  - packages/plugin-sdk/src/qualifiers.ts
+  - packages/plugin-sdk/src/testing/qualifiers.ts
   - packages/plugin-sdk/src/testing/field-or-type.ts
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-20
 ---
 
 # Porting a plugin to SDK 6
@@ -199,9 +201,10 @@ no gateway reads it). `port-actions` starts it with the fallback; the author add
 - It lists every SDK 5 risk id that is no SDK 6 action id any more, with the action that takes
   its place, or `tombe` when its rights drop (the fallback `<service>.uncategorized-write`, a risk
   with no successor). An id kept as is is not listed: keep ids wherever the action is the same.
-- It lists base ids only. A qualified id a store holds (`stripe[live].charge-create`) is rewritten
-  through its base id (`stripe.charge-create`); the qualifier becomes a rule field or a type,
-  never part of an action id.
+- It lists base ids only. A qualified id a store holds (`stripe[live].charge-create`) takes the
+  action of its base id (`stripe.charge-create`), but only on the label its qualifier names in
+  `porting/qualifiers.yaml` (_Qualified rights_ below); the qualifier is never part of an
+  action id.
 - `assertPortingTable(new URL('../../', import.meta.url), plugin)` in the plugin's sdk6 test fails
   on a key that is still an action, a value that is neither an action nor `tombe`, an id of
   another service, and, while the plugin carries its 5.x catalog, an old risk id neither kept
@@ -277,6 +280,59 @@ Lot 7's tables, as the pattern:
 `github.branch-create` is new: no old id reaches it, so no right moves to it. The template has
 no table: no gateway holds rights on it, and a plugin `init` makes has no old ids.
 
+## Qualified rights
+
+A 5.x service label qualified risks: `vercel[prod].deploy` held a right on production deploys
+only, `stripe[live].charge-create` on live charges only. Stores hold such ids. Their qualifier
+becomes a type or a rule field (_Order of the work_, step 1), and the porting table maps the
+base id only, so each plugin whose 5.x catalog qualifies a risk (`acceptable_in_envs`: today
+`stripe` with `test`, `live` and `vercel` with `prod`, `preview`, `development`) delivers
+`porting/qualifiers.yaml` beside the table (Refacto, 2026-12-20). No archive carries it, no
+gateway reads it; the one migration of the release does.
+
+```yaml
+service: vercel
+qualifiers:
+  - qualifier: prod # the word between brackets in a 5.x id: vercel[prod].deploy
+    label: production # the label the migration writes on each account
+    type: environment # the type of the resources the label holds
+    name: production # its one rule: name is production
+  - qualifier: preview
+    label: preview
+    type: environment
+    name: preview
+  - qualifier: development
+    label: development
+    type: environment
+    name: development
+```
+
+A qualifier that becomes a rule field gives `field` and `value` in place of `name`: for
+`stripe`, `{ qualifier: live, label: live, type: <the type its port reads the mode on>,
+field: mode, value: live }`, the field declared on that type. Each entry gives one rule,
+`<name|field> is <value>`, exact (no `*`).
+
+- **The 5.x record stays.** SDK 6 refuses `paths.serviceLabels`, but a ported plugin keeps its
+  catalog's `acceptable_in_envs` until 5.x is removed: it is the record of the qualifiers stores
+  hold. `strayQualifiers` does not read it on an SDK 6 plugin (the host decides it on parts and
+  never reads the catalog), and `ruleCanName` loses the level, which carries no label any more.
+  Remove `acceptable_in_envs` and `vector_overrides` only with the rest of the 5.x members.
+- **No silent fallback.** `assertQualifiers(new URL('../../', import.meta.url), plugin)` in the
+  plugin's sdk6 test fails on a qualifier of the 5.x catalog (or of `paths.serviceLabels`, before
+  it goes) with no entry, on an entry for a word the catalog does not qualify, on a type the
+  plugin does not declare, on a field the type does not declare, and on an entry giving both or
+  neither of `name` and `field`/`value`. A plugin that qualifies nothing has no file.
+- **The migration** (lot 7, after lot 8): a right on `<service>[<q>].<id>` goes to the porting
+  table's action for `<service>.<id>` (or drops on `tombe`) on the label of `<q>`'s entry, written
+  on the account with its rule, the strictest when several meet; never on the label that held it
+  in 5.x, which would open every environment of a project. That label is given to a mission only
+  when it opens nothing the 5.x refused: a 5.x line held on the root (the whole account) gives it;
+  a line held on a narrower label (`web-*` projects) does not, since the qualifier label covers
+  the other projects' environments too and a rule on a parent's name is not read yet (risk model
+  §16): the right drops and the dry-run report names the mission. A stored qualified id whose
+  qualifier has no entry is never converted through its base id: the right drops and the report
+  names it.
+
 ## Traps
 
 - `port-actions` maps a risk in no macro-action to the root and says so. It copies `replaced_by`
@@ -293,3 +349,11 @@ no table: no gateway holds rights on it, and a plugin `init` makes has no old id
 
 - `npx vitest run plugins/<id>/tests/unit/sdk6.test.ts` while porting; `check:changed` before
   each commit.
+
+## Release
+
+No plugin ported to SDK 6 is pinned in the catalog before the release that carries the switch to
+6.0.0, R3 (lots 7 to 9 and the catalog the same day: plan T114/P743), not even with a `^5`
+peer dependency: a gateway on R2 or earlier would decide it on the 5.x path, without the
+qualifiers the port moved to types (Refacto, 2026-12-20). `release:check-pins` loads every pin
+with the release's SDK. A lot 8 conversation publishes nothing.

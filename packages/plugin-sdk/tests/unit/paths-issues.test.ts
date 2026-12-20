@@ -339,6 +339,12 @@ describe('strayQualifiers — only service labels qualify a risk', () => {
     ]);
   });
 
+  test('an SDK 6 plugin keeps its qualifiers as the record of the rights stores hold', () => {
+    // No service label any more: its catalog's acceptable_in_envs go to porting/qualifiers.yaml.
+    expect(strayQualifiers({ ...unlabelled, resourceTypes: [] })).toEqual([]);
+    expect(strayQualifiers({ ...unlabelled, parts: () => ({ parts: [] }) })).toEqual([]);
+  });
+
   test('definePlugin refuses a stray qualifier at build, and so does a host at load', () => {
     expect(() => definePlugin(unlabelled)).toThrow(
       /acme\.thing-write: staging, prod: only a service label of paths\.serviceLabels qualifies a risk/,

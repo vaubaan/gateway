@@ -17,4 +17,5 @@ export * from './use-cases.ts';
 export * from './parts-coverage.ts';
 export * from './porting-table.ts';
 export * from './zone-labels.ts';
+export * from './qualifiers.ts';
 export * from './field-or-type.ts';
