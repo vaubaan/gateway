@@ -9,6 +9,8 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ## [Unreleased]
 
+## [2.0.0-alpha.54] - 2026-12-20
+
 ### Added
 
 - **`npm run release:check-pins`, before a tag.** It downloads every catalog version the release
@@ -22,6 +24,9 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **Base image Node 26.15.1, rebuilt upstream** (`node:26.15.1-bookworm-slim` at its new
+  multi-architecture digest), for the gateway and the OAuth broker (the broker ships it in its own
+  release).
 - **What no rule places is in the Unsorted label of its type.** Each resource type of an account
   has a built-in label, Unsorted, with no rights, picked by no mission; the sorting page says
   Unsorted where it said "no label", type by type. A rule may send what it matches to Unsorted.
@@ -5211,7 +5216,8 @@ permission Workflows …`, with nothing sent to GitHub (it used to be stored at 
   package with a review date, and an audit that printed nothing is a broken gate, not a
   pass.
 
-[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.53...HEAD
+[Unreleased]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.54...HEAD
+[2.0.0-alpha.54]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.53...v2.0.0-alpha.54
 [2.0.0-alpha.53]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.52...v2.0.0-alpha.53
 [2.0.0-alpha.52]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.51...v2.0.0-alpha.52
 [2.0.0-alpha.51]: https://github.com/vaubaan/gateway/compare/v2.0.0-alpha.50...v2.0.0-alpha.51

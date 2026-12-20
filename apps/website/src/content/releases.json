@@ -1,7 +1,7 @@
 {
-  "gateway": "2.0.0-alpha.53",
+  "gateway": "2.0.0-alpha.54",
   "prerelease": true,
-  "date": "2026-12-19",
+  "date": "2026-12-20",
   "sdk": "5.1.0",
   "plugins": {
     "asana": "1.0.0",
