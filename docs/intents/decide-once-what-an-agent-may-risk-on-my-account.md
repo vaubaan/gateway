@@ -116,6 +116,18 @@ acceptance:
 - Closing is not answering: the edit grants nothing a request asked, the bell does not ring again, and an agent reading the request learns it may resend its call.
 - The label edit's audit record names the requests it closed, beside the missions it reached.
 
+## Read on the account page which action a git clone needs
+
+status: proposed
+requires: label, action, account
+spec: ../spec/vaubaan-gateway-03-authority.md#32-the-labels-rights-and-limits
+relieves: a-permission-that-silently-needs-a-label
+acceptance:
+
+- On a GitHub account's label editor, the action "read the code" (`github.read-code`) says it reads branches only, and that a git clone or fetch needs "read the repository" (`github.read-repository`) on the root label, the whole repository.
+- On the root label, "read the repository" says it is the action a git clone or fetch needs.
+- When a label of branches grants "read the code" and root does not grant "read the repository", the account page says a git clone by a mission on this account will be refused, and links to root's rights.
+
 ## Hold a campaign to the label of its sending domain too
 
 status: proposed
