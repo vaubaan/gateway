@@ -83,6 +83,11 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Fixed
 
+- **Supabase 7.0.2: `apply_migration` no longer says a migration that writes rows is refused on
+  prod.** That refusal ended with catalog 12 (labels): whether a row-writing migration may run on
+  a project, production included, is the mission's choice per label and trust level. Agents read
+  the old description and gave up on writes a mission allowed. The "Change data" narrative says
+  the same (catalog 14). No risk, pattern or classification changed.
 - **The account itself shows in its root label, never in Unsorted.** On an SDK 6 account (a
   GitHub repository, a Vercel team), the root resource was read through the rules: it showed as
   unsorted, or in a label of branches that a rule like `name *` caught it in, and "Put in…"

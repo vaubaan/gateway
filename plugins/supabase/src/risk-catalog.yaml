@@ -66,9 +66,12 @@
 # root macro-action `list-projects`, carrying the rights of `read-data` ; `read-data`
 # narrowed to `supabase.project[**].**.R`. Every other macro-action and the fallback at the
 # project.
+# catalog_version 14 (2026-12-20) : the narrative of `change-data` no longer says its bulk
+# writes are "never accepted on prod" (true until version 12) : a mission leaves them out or
+# keeps them asking first. No risk, pattern or macro-action changed.
 service: supabase
-catalog_version: 13
-catalog_date: 2026-12-16
+catalog_version: 14
+catalog_date: 2026-12-20
 
 risks:
   # ───────────────────────────────────────────────────────────────────────
@@ -570,9 +573,10 @@ macro_actions:
     narrative: >-
       Changing what the applications hold: rows written by migrations, files in buckets, users
       and their sign-in links. One file or one user can be put back; a mass row write or a
-      prefix-wide delete cannot, so those are separate permissions and are never accepted on
-      prod. A sign-in link, and setting a user's password, email, phone or app metadata, are
-      permissions of their own because whoever does it is that user, or grants them a role.
+      prefix-wide delete cannot, so those are separate permissions: a mission holding production
+      leaves them out or keeps them asking first. A sign-in link, and setting a user's password,
+      email, phone or app metadata, are permissions of their own because whoever does it is that
+      user, or grants them a role.
     entries:
       - risk_id: supabase.bulk-row-write
         quota: 50
