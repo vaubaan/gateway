@@ -3,7 +3,7 @@ title: Scope a mission with my own labels
 status: implemented
 actors: [developer, team-lead]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-17
+last_reviewed: 2026-12-21
 ---
 
 # Scope a mission with my own labels
@@ -116,6 +116,12 @@ acceptance:
 - A label is a name a permission can carry (lowercase letters, digits and dashes, never "unlabelled"), comma-separated patterns (`*@vendor.com, *@vendor.fr`) and addresses by hand; a pattern leaving addresses out with `!` is refused, saying it is not offered there yet.
 - A correspondent label is never granted nor named by a rule: it is not in the account page, and a mission's permission lines name it (`gmail[partners].send-to`).
 - A label a running mission's permissions name is neither renamed nor deleted while they do: the refusal names the missions; its patterns and addresses may change, and the next call reads them.
+
+## Sort my correspondents into labels on an SDK 6 account
+
+requires: account, plugin, mission
+relieves: a-permission-that-silently-needs-a-label
+anchors: apps/gateway/src/server/accounts/correspondents-sorted.ts, apps/gateway/src/server/accounts/correspondents.ts, apps/gateway/src/app/(app)/accounts/[id]/correspondents-section.tsx, packages/plugin-sdk/src/correspondents.ts, apps/gateway/tests/integration/accounts/correspondents-sorted-route.test.ts
 
 ## Reach every unlabelled item, now and later
 

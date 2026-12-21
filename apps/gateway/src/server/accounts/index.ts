@@ -27,6 +27,7 @@ import { UnlabelledAtStart } from './unlabelled-at-start';
 import { createAccountHandlers, type AccountHandlers } from './handlers';
 import type { AccountBells } from '../authority';
 import { createCorrespondentHandlers, type CorrespondentHandlers } from './correspondent-handlers';
+import { AccountCorrespondents } from './correspondents';
 import { createSortingHandlers, type SortingHandlers } from './sorting-handlers';
 import { AccountSortingService } from './sorting-service';
 import { SortingRequests } from './sorting-requests';
@@ -84,6 +85,11 @@ export interface AccountsModule {
   readonly handlers: AccountHandlers & CorrespondentHandlers & BellHandlers & SortingHandlers;
   /** An account's labels, ordered rules and rights as its users preview and save them. */
   readonly sorting: AccountSortingService;
+  /**
+   * An account's correspondent labels (`correspondents.ts`): SDK 6, the sorting's labels at
+   * the plugin's correspondent type; SDK 5.x, its `account_labels`.
+   */
+  readonly correspondents: AccountCorrespondents;
   /**
    * What the answers to "grant this action" and "sort this resource" read and write: an edit of
    * the account's sorting by the user who answers (`sorting-requests.ts`).
@@ -225,12 +231,6 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
         file,
       ),
   });
-  const correspondentHandlers = createCorrespondentHandlers({
-    publicUrl: deps.config.publicUrl,
-    authenticator: deps.authenticator,
-    correspondents: service.correspondents,
-    logger,
-  });
   const bellHandlers = createBellHandlers({
     publicUrl: deps.config.publicUrl,
     authenticator: deps.authenticator,
@@ -249,6 +249,20 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
       const account = await deps.store.accounts.getById(accountId);
       return account && (await deps.bells.isUser(actor.user, account)) ? account : null;
     },
+  });
+  const correspondents = new AccountCorrespondents(
+    { store: deps.store, registry: deps.registry, audit: deps.store.auditWriter },
+    {
+      requireUser: (actor, id) => service.requireUser(actor, id),
+      nowIso: () => service.nowIso(),
+    },
+    sorting,
+  );
+  const correspondentHandlers = createCorrespondentHandlers({
+    publicUrl: deps.config.publicUrl,
+    authenticator: deps.authenticator,
+    correspondents,
+    logger,
   });
   const sortingRequests = new SortingRequests({
     store: deps.store,
@@ -284,6 +298,7 @@ export function createAccountsModule(deps: AccountsModuleDeps): AccountsModule {
   return {
     service,
     sorting,
+    correspondents,
     sortingRequests,
     credentials,
     notices,

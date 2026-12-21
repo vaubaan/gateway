@@ -114,6 +114,12 @@ export interface ResourceType {
    * identifier (`acme/web:main`). Absent: its identifier alone is its ref.
    */
   readonly refUnderParent?: boolean;
+  /**
+   * The people a call names (`correspondentType`, guide "Correspondents"): the host offers their
+   * labels in the account's Correspondents section. Set by `correspondentType` only; at most one
+   * type of a plugin carries it.
+   */
+  readonly correspondent?: true;
   /** The rules written for this type when an account is connected, in order. */
   readonly defaultRules?: readonly DefaultRule[];
   /**
@@ -296,6 +302,10 @@ export function resourceTypeIssues(types: unknown): string[] {
   if (roots.length !== 1) {
     issues.push(`resourceTypes: exactly one root (a type with no parent), found ${roots.length}`);
   }
+  const correspondents = types.filter((type) => isRecord(type) && type.correspondent === true);
+  if (correspondents.length > 1) {
+    issues.push(`resourceTypes: at most one correspondent type, found ${correspondents.length}`);
+  }
   types.forEach((type, i) => {
     if (!isRecord(type) || typeof type.id !== 'string') return;
     const at = `resourceTypes[${i}] (${type.id})`;
@@ -330,6 +340,12 @@ export function resourceTypeIssues(types: unknown): string[] {
     }
     if (type.parent === undefined && type.refUnderParent === true) {
       issues.push(`${at}.refUnderParent: the root has no parent`);
+    }
+    if (type.correspondent !== undefined && type.correspondent !== true) {
+      issues.push(`${at}.correspondent: true, set by correspondentType`);
+    }
+    if (type.parent === undefined && type.correspondent === true) {
+      issues.push(`${at}.correspondent: the root is the account itself, never a correspondent`);
     }
     const reserved = new Set<string>([
       NAME_FIELD,

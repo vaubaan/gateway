@@ -89,6 +89,8 @@ describe("a mailbox's correspondent labels over HTTP", () => {
         pattern: '*@vendor.com, *@vendor.fr',
         identifiers: ['ceo@partner.example'],
         named_by: [],
+        editable: true,
+        rights_link: null,
       },
     ]);
     const id = created.body.labels[0]!.id;

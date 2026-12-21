@@ -44,4 +44,18 @@ export const CORRESPONDENT_WORDS = {
   byHand: 'by hand',
   /** "named by Mail bot, Triage": the running missions whose permissions name it. */
   namedBy: (missions: readonly string[]): string => `named by ${missions.join(', ')}`,
+  // SDK 6: the labels are the sorting's, at the plugin's correspondent type.
+  /** The last step of connecting: the correspondents are sorted on this page too. */
+  atConnectSorted: (other: string): string =>
+    `Your labels for the ${other} sort the addresses a call names: write them further down this page, under`,
+  ledeSorted: (other: string, service: string): string =>
+    `Your labels for the ${other}. ${service} lists none of them: a call names them, and each label holds those its patterns and addresses match. Its rights are set on the Labels page.`,
+  /** "picked by Mail bot, Triage": the running missions that pick it. */
+  pickedBy: (missions: readonly string[]): string => `picked by ${missions.join(', ')}`,
+  /** A label that carries no right yet, before its link to the Labels page. */
+  noRights: 'allows nothing yet:',
+  giveRights: 'give it rights on the Labels page',
+  /** A label whose rule the section cannot write. */
+  readOnly: 'written on the Labels page in a form this section cannot edit:',
+  editThere: 'edit it there',
 } as const;

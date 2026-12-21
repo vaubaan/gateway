@@ -214,7 +214,7 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
     await root.store.accounts.syncDiscoveredResources(post.id, [
       { ref: 'me@myorg.com', displayName: 'me@myorg.com' },
     ]);
-    const labels = root.accounts.service.correspondents;
+    const labels = root.accounts.correspondents;
     await labels.create(owner, post.id, { name: 'internal', pattern: '*@myorg.com' });
     await labels.create(owner, post.id, {
       name: 'partners',
@@ -240,7 +240,7 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
     instance.call(issued, 'post__send', { to });
 
   it('the account page offers its correspondent labels, and only on such an account', async () => {
-    const labels = instance.root.accounts.service.correspondents;
+    const labels = instance.root.accounts.correspondents;
     const shown = await labels.view(owner, post.id);
     expect(shown?.word.other).toBe('correspondents');
     expect(shown?.labels.map((l) => l.name)).toEqual(['internal', 'partners']);
@@ -272,7 +272,7 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
     const coOwner = { user: bob, groups: [] };
     // The same predicate as the account page: a co-owner opens both.
     await expect(root.accounts.service.get(coOwner, post.id)).resolves.toBeTruthy();
-    const labels = root.accounts.service.correspondents;
+    const labels = root.accounts.correspondents;
     const shown = await labels.view(coOwner, post.id);
     expect(shown?.labels.map((l) => l.name)).toEqual(['internal', 'partners']);
     await labels.create(coOwner, post.id, { name: 'press', pattern: '*@press.example' });
@@ -332,7 +332,7 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
     expect((await send(issued, 'new@client.example')).error?.data).toMatchObject({
       code: 'action-not-granted',
     });
-    await instance.root.accounts.service.correspondents.update(owner, post.id, partners, {
+    await instance.root.accounts.correspondents.update(owner, post.id, partners, {
       identifiers: ['ceo@partner.example', 'new@client.example'],
     });
     expect((await send(issued, 'new@client.example')).error).toBeUndefined();
@@ -340,7 +340,7 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
 
   it('keeps the name of a label the permissions of a running mission name', async () => {
     await issue([line('post[partners].send-to')]);
-    const labels = instance.root.accounts.service.correspondents;
+    const labels = instance.root.accounts.correspondents;
     await expect(labels.update(owner, post.id, partners, { name: 'vendors' })).rejects.toThrow(
       /written with "partners": to rename the label would rewrite what that mission may do, not only what it reaches\. Edit that mission to drop the permissions on "partners" first, then rename the label\./,
     );
@@ -356,7 +356,7 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
   });
 
   it('refuses a label name a permission cannot carry, and an address that is not one', async () => {
-    const labels = instance.root.accounts.service.correspondents;
+    const labels = instance.root.accounts.correspondents;
     await expect(
       labels.create(owner, post.id, { name: 'unlabelled', pattern: '*@x.com' }),
     ).rejects.toThrow(/never "unlabelled"/);
@@ -369,7 +369,7 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
   });
 
   it('refuses a pattern leaving names out with "!": the classifier matches it, not the gateway', async () => {
-    const labels = instance.root.accounts.service.correspondents;
+    const labels = instance.root.accounts.correspondents;
     await expect(
       labels.create(owner, post.id, { name: 'others', pattern: '*, !*@x.com' }),
     ).rejects.toThrow(/leaving names out with "!" is not offered/);

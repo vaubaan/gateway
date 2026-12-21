@@ -1,11 +1,14 @@
 'use client';
 
 /**
- * "Correspondents" on the account page of a service whose correspondents qualify permissions
- * (Gmail; spec §2.3, §4.4): a user's labels of the people mail goes to and comes from, each
- * a name, comma-separated patterns and addresses written by hand. Never granted, never a rule:
- * a mission's permission lines name them. Written over `/api/accounts/<id>/correspondents`,
- * which checks everything again (`correspondents.ts`).
+ * "Correspondents" on the account page (spec §2.3, §4.4): a user's labels of the people a
+ * call names (mail, a send, an event's guests), each a name, comma-separated patterns and
+ * addresses written by hand. SDK 5.x (`view.sorted` false): never granted, never a rule, a
+ * mission's permission lines name them. SDK 6: labels of the account's sorting at its
+ * correspondent type, picked by missions; their rights are set on the Labels page, linked from
+ * each label that carries none, and one whose rule only the Labels page can write is read-only
+ * here. Written over `/api/accounts/<id>/correspondents`, which checks everything again
+ * (`correspondents.ts`).
  */
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -79,7 +82,7 @@ export function CorrespondentsSection({
 
   function save() {
     const body = {
-      name: draft.name.trim().toLowerCase(),
+      name: draft.name.trim(),
       pattern: draft.pattern.trim() === '' ? null : draft.pattern.trim(),
       identifiers: draft.written.split(/[\n,]/).filter((value) => value.trim() !== ''),
     };
@@ -144,7 +147,10 @@ export function CorrespondentsSection({
   return (
     <Section
       title={CORRESPONDENT_WORDS.title(view.word.other)}
-      note={CORRESPONDENT_WORDS.lede(view.word.other, service)}
+      note={(view.sorted ? CORRESPONDENT_WORDS.ledeSorted : CORRESPONDENT_WORDS.lede)(
+        view.word.other,
+        service,
+      )}
       testId="account-correspondents"
       id={CORRESPONDENT_WORDS.anchor}
     >
@@ -163,17 +169,35 @@ export function CorrespondentsSection({
                 <span className={styles.lineText}>
                   {givenTo(label)}
                   {label.named_by.length > 0 &&
-                    ` · ${CORRESPONDENT_WORDS.namedBy(label.named_by.map((m) => m.name))}`}
+                    ` · ${(view.sorted ? CORRESPONDENT_WORDS.pickedBy : CORRESPONDENT_WORDS.namedBy)(label.named_by.map((m) => m.name))}`}
+                  {label.rights_link !== null && (
+                    <span data-testid="correspondent-no-rights">
+                      {' · '}
+                      {CORRESPONDENT_WORDS.noRights}{' '}
+                      <a href={label.rights_link}>{CORRESPONDENT_WORDS.giveRights}</a>
+                    </span>
+                  )}
+                  {!label.editable && (
+                    <span data-testid="correspondent-read-only">
+                      {' · '}
+                      {CORRESPONDENT_WORDS.readOnly}{' '}
+                      <a href={`#label-${encodeURIComponent(label.id)}`}>
+                        {CORRESPONDENT_WORDS.editThere}
+                      </a>
+                    </span>
+                  )}
                 </span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  aria-label={`${CORRESPONDENT_WORDS.edit} ${label.name}`}
-                  onClick={() => open(label.id, draftOf(label))}
-                >
-                  {CORRESPONDENT_WORDS.edit}
-                </Button>
+                {label.editable && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`${CORRESPONDENT_WORDS.edit} ${label.name}`}
+                    onClick={() => open(label.id, draftOf(label))}
+                  >
+                    {CORRESPONDENT_WORDS.edit}
+                  </Button>
+                )}
                 <Button
                   type="button"
                   size="sm"

@@ -6,8 +6,11 @@
  * the plugin (no `!`: the classifier matches them, not the gateway), and addresses written by
  * hand. Stored as `account_labels` of kind `user` with `account_label_identifiers` (migration
  * 0051). A label a running mission's lines name keeps its name and is not deleted while they do.
+ *
+ * On an SDK 6 account the labels are the sorting's, at the plugin's correspondent type
+ * (`correspondents-sorted.ts`); this file's `account_labels` reading leaves with SDK 5.x.
  */
-import type { ServiceWord, UserLabelLevel } from '@vaubaan/plugin-sdk';
+import type { ResourceType, ServiceWord, UserLabelLevel } from '@vaubaan/plugin-sdk';
 
 import { parseRiskId } from '@vaubaan/shared/risk-id';
 
@@ -21,6 +24,11 @@ import {
 import { LabelWriteError } from '../store/errors';
 import type { AccountLabelRecord, AccountRecord } from '../store/types';
 import type { AccountServiceDeps, Actor } from './account-views';
+import {
+  correspondentTypeOf,
+  SortedCorrespondents,
+  type CorrespondentSorting,
+} from './correspondents-sorted';
 import { ConnectError } from './errors';
 
 /** What the correspondent labels read of the account service. */
@@ -42,12 +50,21 @@ export interface CorrespondentLabelView {
   readonly pattern: string | null;
   /** The addresses given it by hand. */
   readonly identifiers: readonly string[];
-  /** The running missions whose permissions name it: it keeps its name while they do. */
+  /**
+   * The running missions whose permissions name it (SDK 5.x: it keeps its name while they do),
+   * or that pick it (SDK 6: it is not deleted while they do).
+   */
   readonly named_by: readonly NamingMission[];
+  /** `false`: its rule was written on the Labels page in a form this section cannot write. */
+  readonly editable: boolean;
+  /** SDK 6, a label carrying no right yet: its line on the Labels page; else `null`. */
+  readonly rights_link: string | null;
 }
 
 export interface CorrespondentsView {
   readonly account_id: string;
+  /** SDK 6: the labels are the sorting's, at the plugin's correspondent type; else 5.x. */
+  readonly sorted: boolean;
   /** The level's word ("correspondent" / "correspondents"). */
   readonly word: ServiceWord;
   /** The plugin's example of a pattern (`*@acme.com`). */
@@ -69,14 +86,21 @@ const invalid = (problem: string) => new ConnectError('invalid-input', problem);
 const hasControl = (value: string) => [...value].some((c) => c.charCodeAt(0) < 0x20);
 
 export class AccountCorrespondents {
+  readonly #sorted: SortedCorrespondents;
+
   constructor(
     private readonly deps: Pick<AccountServiceDeps, 'store' | 'registry' | 'audit'>,
     private readonly host: CorrespondentsHost,
-  ) {}
+    sorting: CorrespondentSorting,
+  ) {
+    this.#sorted = new SortedCorrespondents(sorting, (raw) => this.checkIdentifiers(null, raw));
+  }
 
-  /** The account's correspondent labels; `null` when its plugin declares no such level. */
+  /** The account's correspondent labels; `null` when its plugin declares no correspondents. */
   async view(actor: Actor, accountId: string): Promise<CorrespondentsView | null> {
     const account = await this.host.requireUser(actor, accountId);
+    const type = this.typeOf(account);
+    if (type) return this.#sorted.view(actor, account, type);
     const level = this.levelOf(account);
     if (!level) return null;
     const word = this.deps.registry
@@ -86,6 +110,7 @@ export class AccountCorrespondents {
     const missions = await this.runningMissions(account);
     return {
       account_id: account.id,
+      sorted: false,
       word: word ?? { one: level.level, other: level.level },
       example: level.pattern?.example ?? null,
       labels: labels.map((label) => ({
@@ -96,11 +121,15 @@ export class AccountCorrespondents {
         named_by: missions
           .filter((m) => m.names.has(label.name))
           .map(({ id, name }) => ({ id, name })),
+        editable: true,
+        rights_link: null,
       })),
     };
   }
 
   async create(actor: Actor, accountId: string, input: CorrespondentInput): Promise<void> {
+    const sorted = await this.sortedWritable(actor, accountId);
+    if (sorted) return this.#sorted.create(actor, sorted.account, sorted.type, input);
     const { account, level } = await this.writable(actor, accountId);
     const created = await this.write(() =>
       this.deps.store.labels.createUserLabel({
@@ -121,6 +150,8 @@ export class AccountCorrespondents {
     labelId: string,
     input: CorrespondentInput,
   ): Promise<void> {
+    const sorted = await this.sortedWritable(actor, accountId);
+    if (sorted) return this.#sorted.update(actor, sorted.account, sorted.type, labelId, input);
     const { account, level } = await this.writable(actor, accountId);
     const before = this.labelOf(account, level, labelId);
     const name = input.name === undefined ? undefined : this.checkName(account, input.name);
@@ -142,6 +173,8 @@ export class AccountCorrespondents {
   }
 
   async remove(actor: Actor, accountId: string, labelId: string): Promise<void> {
+    const sorted = await this.sortedWritable(actor, accountId);
+    if (sorted) return this.#sorted.remove(actor, sorted.account, sorted.type, labelId);
     const { account, level } = await this.writable(actor, accountId);
     const before = this.labelOf(account, level, labelId);
     await this.refuseWhileNamed(account, before, 'delete');
@@ -150,6 +183,11 @@ export class AccountCorrespondents {
   }
 
   // ── Reads ──────────────────────────────────────────────────────────────────
+
+  /** SDK 6: the plugin's correspondent type, whose labels are the sorting's. */
+  private typeOf(account: Pick<AccountRecord, 'service'>): ResourceType | null {
+    return correspondentTypeOf(this.deps.registry.get(account.service)?.plugin);
+  }
 
   private levelOf(account: Pick<AccountRecord, 'service'>): UserLabelLevel | null {
     const paths = this.deps.registry.get(account.service)?.plugin.paths;
@@ -192,6 +230,18 @@ export class AccountCorrespondents {
   }
 
   // ── Checks ─────────────────────────────────────────────────────────────────
+
+  /** An SDK 6 account a user may write the correspondents of, or `null` for a 5.x one. */
+  private async sortedWritable(
+    actor: Actor,
+    accountId: string,
+  ): Promise<{ account: AccountRecord; type: ResourceType } | null> {
+    const account = await this.host.requireUser(actor, accountId);
+    const type = this.typeOf(account);
+    if (!type) return null;
+    if (account.status === 'revoked') throw new ConnectError('account-revoked');
+    return { account, type };
+  }
 
   private async writable(
     actor: Actor,
@@ -254,13 +304,15 @@ export class AccountCorrespondents {
     return { glob, on: level.pattern.on };
   }
 
-  /** The identifiers given by hand: lowercased, once each. */
-  private checkIdentifiers(level: UserLabelLevel, raw: readonly string[]): string[] {
+  /** The identifiers given by hand: lowercased, once each. `null`: an SDK 6 type, always by hand. */
+  private checkIdentifiers(level: UserLabelLevel | null, raw: readonly string[]): string[] {
     const identifiers = [...new Set(raw.map((value) => value.trim().toLowerCase()))].filter(
       (value) => value !== '',
     );
     if (identifiers.length === 0) return [];
-    if (!level.byHand) throw invalid(`a ${level.level} is labelled by pattern only`);
+    if (level !== null && !level.byHand) {
+      throw invalid(`a ${level.level} is labelled by pattern only`);
+    }
     if (identifiers.length > LABEL_IDENTIFIERS_MAX) {
       throw invalid(`at most ${LABEL_IDENTIFIERS_MAX} given by hand to one label`);
     }

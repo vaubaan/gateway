@@ -163,7 +163,7 @@ export async function loadAccount(
     root.telemetry.stats.statusFor(detail.account.service),
     root.accounts.sorting.view(actor, accountId).then((r) => (r.ok ? r.value : null)),
     bellsChoice(root, actor.user.id, accountId),
-    root.accounts.service.correspondents.view(actor, accountId),
+    root.accounts.correspondents.view(actor, accountId),
   ]);
   const selfRefs = new Set(
     root.config.selfResources
@@ -492,7 +492,9 @@ export function AccountView({
               <span className={labelStyles.footNote}>{LABEL_WORDS.later}</span>
               {data.correspondents ? (
                 <span className={labelStyles.footNote} data-testid="connect-correspondents">
-                  {CORRESPONDENT_WORDS.atConnect(data.correspondents.word.other)}{' '}
+                  {(data.correspondents.sorted
+                    ? CORRESPONDENT_WORDS.atConnectSorted
+                    : CORRESPONDENT_WORDS.atConnect)(data.correspondents.word.other)}{' '}
                   <a href={`#${CORRESPONDENT_WORDS.anchor}`}>
                     {CORRESPONDENT_WORDS.title(data.correspondents.word.other)}
                   </a>

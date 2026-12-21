@@ -325,7 +325,13 @@ export function SortingEditor({
               const live = liveOf(row.key);
               const open = editing === rowKey;
               return (
-                <li key={rowKey} data-testid="label" data-label={row.builtin ?? row.name}>
+                <li
+                  key={rowKey}
+                  // A saved label's key is its id: `#label-<id>` (the Correspondents section's links).
+                  id={row.builtin === null && row.key !== null ? `label-${row.key}` : undefined}
+                  data-testid="label"
+                  data-label={row.builtin ?? row.name}
+                >
                   <div className={`${styles.grid} ${styles.row}`}>
                     <span>
                       {row.key === null ? (

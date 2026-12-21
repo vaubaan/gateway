@@ -151,7 +151,9 @@ is only as good as the use cases: a busy day too small gives limits an agent hit
 
 The people a call names (a mail's recipients and sender, an event's guests, a send's
 recipients) are resources of a type built by `correspondentType({ parent })`: named by calls,
-never listed, its name the address, `domain` a rule field, no default rule. Users sort them by
+never listed, its name the address, `domain` a rule field, no default rule. It carries
+`correspondent: true`, the mark the account page's Correspondents section reads; a plugin has
+at most one such type, never its root (`resourceTypeIssues`). Users sort them by
 rules on `domain` or on the address; an address no rule matches is Unsorted and carries no
 rights. When lists of the parent decide who it may reach and the parent is not the root (a
 sending domain, one of several mailboxes), make the type `underParent` and pass the parent's
@@ -188,22 +190,14 @@ its risks `tombe` in the porting table, and so does a zone whose members no list
 
 SDK 6 refuses `paths.serviceLabels` and a `userLabels` level that `qualifies` (`sdk6Issues`):
 a ported plugin's correspondents are a resource type, never `account_labels`, and the host
-reads no account label for its accounts. Two host gaps stay open until Gmail is ported (lot 8);
-they touch only SDK 6 missions on correspondent labels, which no gateway has before that port,
-and they must be closed with it, before the switch to 6.0.0 (Refacto, 2026-12-19):
-
-- `named_by` (`correspondents.ts` `runningMissions`) reads which missions name a label from
-  their permission lines' qualified ids (`gmail[<label>].*`). An SDK 6 mission names a
-  correspondent label by picking it (`mission_label_picks`), with plain action ids: read
-  `named_by` from the picks, so a picked label shows its missions.
-- `refuseWhileNamed` (rename and delete) uses the same reading, so it lets a picked label be
-  deleted or renamed under a running mission. On an SDK 6 account it follows the sorting
-  labels' own rule (`LabelHeldError`, a held label keeps its name and is not deleted) and the
-  correspondent screen goes through the sorting labels, not `account_labels`.
-
-The correspondents route and its tests (`correspondents-route.test.ts`, the e2e "an SDK 6
-mission names none") change with Gmail's port: they then expect the missions that pick the
-label.
+reads no account label for its accounts. On an SDK 6 account the Correspondents section goes
+through the sorting (`correspondents-sorted.ts`, step 9 of lot 7): its labels are the sorting
+labels at the marked type, `named_by` is the missions that pick each one, and a label a mission
+picks is renamed freely (it keeps its id and its picks) but not deleted from the section
+(`LabelHeldError`; the Labels page can confirm). The 5.x path (`named_by` from the lines'
+qualified ids `gmail[<label>].*`, `refuseWhileNamed`) serves only 5.x accounts and leaves with
+5.x. Tests: `correspondents-sorted-route.test.ts` on a test plugin and Resend;
+`correspondents-route.test.ts` keeps the 5.x cases until Gmail's port.
 
 ## Choices that are not mechanical
 
@@ -256,8 +250,8 @@ assembles every plugin's table. The switch to 6.0.0 (`SDK_VERSION`, `SDK_CONTRAC
 5.x check removed) waits for these conditions:
 
 - every plugin of the repository declares SDK 6 and passes its porting table;
-- `named_by` and `refuseWhileNamed` closed for `gmail[x].*` (Correspondents above): they read
-  the missions that pick a correspondent label, not qualified ids.
+- the Correspondents section on the sorting for SDK 6 accounts (Correspondents above), done
+  with step 9 of lot 7.
 
 The migration:
 

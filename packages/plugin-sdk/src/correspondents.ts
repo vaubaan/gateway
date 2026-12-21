@@ -98,6 +98,7 @@ export function correspondentType(options: {
     parent: options.parent,
     nameWord: CORRESPONDENT_NAME_WORD,
     finding: 'named',
+    correspondent: true,
     ...(options.underParent === true ? { refUnderParent: true } : {}),
     fields: [{ name: CORRESPONDENT_DOMAIN_FIELD, word: CORRESPONDENT_DOMAIN_FIELD }],
     ...(options.narrative === undefined ? {} : { narrative: options.narrative }),

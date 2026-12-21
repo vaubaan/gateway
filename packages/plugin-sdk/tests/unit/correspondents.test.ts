@@ -42,6 +42,22 @@ describe('correspondents', () => {
     expect(correspondentType({ parent: 'calendar', id: 'attendee' }).id).toBe('attendee');
   });
 
+  it('marks its type a correspondent one, which a plugin declares once and never as its root', () => {
+    const root = { id: 'mailbox', word: { one: 'mailbox', other: 'mailboxes' } };
+    const type = correspondentType({ parent: 'mailbox' });
+    expect(type.correspondent).toBe(true);
+    const attendee = correspondentType({ parent: 'mailbox', id: 'attendee' });
+    expect(resourceTypeIssues([root, type, attendee])).toContain(
+      'resourceTypes: at most one correspondent type, found 2',
+    );
+    expect(resourceTypeIssues([{ ...root, correspondent: true }, type]).join('\n')).toContain(
+      'the root is the account itself, never a correspondent',
+    );
+    expect(resourceTypeIssues([root, { ...type, correspondent: 'yes' }]).join('\n')).toContain(
+      '.correspondent: true, set by correspondentType',
+    );
+  });
+
   it('gives one part per distinct address, each with its domain', () => {
     const outcome = correspondentParts('recipient', 'brevo.send-to', [
       'Ada <ada@acme.example>',

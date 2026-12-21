@@ -383,7 +383,7 @@ const SYSTEM_REFRESH =
   'performed by the gateway during a call or a discovery, with no human actor: an administrative entry always names a user (spec §8); the outcome is in the call entry and the instance log';
 
 const accounts = (root: GatewayRoot) => root.accounts.service;
-const correspondents = (root: GatewayRoot) => root.accounts.service.correspondents;
+const correspondents = (root: GatewayRoot) => root.accounts.correspondents;
 
 /** Alice's Gmail mailbox, with the correspondent label `partners` when `labelled`. */
 interface Mailbox {
@@ -585,6 +585,17 @@ const RULES: Readonly<Record<string, Rule>> = {
   ),
   // Gmail's correspondent labels (correspondents.ts, migrations 0048 and 0051).
   'AccountCorrespondents.view': READ,
+  // Their SDK 6 path (correspondents-sorted.ts): an edit of the sorting, audited by its save.
+  'SortedCorrespondents.view': READ,
+  'SortedCorrespondents.create': exempt(
+    'the SDK 6 body of AccountCorrespondents.create, written by AccountSortingService.save',
+  ),
+  'SortedCorrespondents.update': exempt(
+    'the SDK 6 body of AccountCorrespondents.update, written by AccountSortingService.save',
+  ),
+  'SortedCorrespondents.remove': exempt(
+    'the SDK 6 body of AccountCorrespondents.remove, written by AccountSortingService.save',
+  ),
   'AccountCorrespondents.create': {
     kind: 'mutation',
     target: correspondents,

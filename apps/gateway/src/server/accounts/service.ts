@@ -20,7 +20,6 @@ import type { AccountRecord, AccountResourceRecord } from '../store/types';
 import { AccountReads } from './account-reads';
 import { AccountSettings } from './account-settings';
 import { AccountConnect } from './connect';
-import { AccountCorrespondents } from './correspondents';
 import { AccountDiscovery } from './discovery';
 import { ConnectError } from './errors';
 import { AccountOwnership } from './ownership';
@@ -100,21 +99,12 @@ export class AccountService {
   readonly #settings: AccountSettings;
   /** Revoke, the account's users (`ownership.ts`). */
   readonly #ownership: AccountOwnership;
-  /**
-   * The correspondent labels of an account (`correspondents.ts`, Gmail's): a public property
-   * rather than methods forwarded one by one.
-   */
-  readonly correspondents: AccountCorrespondents;
 
   constructor(private readonly deps: AccountServiceDeps) {
     this.#discovery = new AccountDiscovery(deps, this);
     this.#connect = new AccountConnect(deps, this, this.#discovery);
     this.#reads = new AccountReads(deps, this);
     this.#ownership = new AccountOwnership(deps, this);
-    this.correspondents = new AccountCorrespondents(deps, {
-      requireUser: (actor, id) => this.requireUser(actor, id),
-      nowIso: () => this.nowIso(),
-    });
     this.#settings = new AccountSettings(deps, {
       requireUser: (actor, id) => this.requireUser(actor, id),
     });
