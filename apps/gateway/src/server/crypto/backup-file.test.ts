@@ -288,6 +288,9 @@ describe('the encrypted backup file', () => {
       expect(written.bytes).toBeLessThan(plain.length / 10);
     });
 
+    // CPU-heavy: it encrypts and compresses every size from 0 to five chunks, in steps of 3
+    // bytes so that each chunk boundary is crossed. It went past vitest's default 5 s on a
+    // loaded CI runner (run 50780026810), hence its own timeout.
     it('round-trips every size up to five chunks, the compressed size landing on chunk boundaries', async () => {
       const keys = keysOf(1);
       const bodySizes = new Set<number>();
@@ -303,7 +306,7 @@ describe('the encrypted backup file', () => {
       // At least one compressed body was an exact multiple of the chunk size (the last
       // chunk full and final).
       expect([...bodySizes].some((size) => size > 0 && size % CHUNK === 0)).toBe(true);
-    });
+    }, 30_000);
 
     it('round-trips a large store in 1 MiB chunks, holding no more than it streams', async () => {
       const keys = keysOf(1);
