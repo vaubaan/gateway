@@ -116,7 +116,7 @@ type Prepare = (
 >;
 
 /** Reads a refusal of the accounts' side as the request page's problem. */
-function problemOf(
+export function problemOf(
   refusal: SortingRefusal | SortingRequestProblem,
   goneCode: ApprovalProblem['code'],
   invalidCode: ApprovalProblem['code'],

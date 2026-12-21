@@ -22,6 +22,8 @@ export const PROBLEM_SENTENCES: Readonly<Record<string, string>> = {
   'resource-gone': 'The resource left the account since: there is nothing to sort.',
   'sorting-changed':
     'Another user changed this account’s labels while you answered: read the request again and answer again.',
+  'nothing-to-grant':
+    'Nothing is found to grant on your accounts: you may refuse it; nothing was changed.',
   'request-not-open': 'The request was already answered, or it expired.',
   'unsupported-sort': 'That answer does not apply to this sort of request.',
 };

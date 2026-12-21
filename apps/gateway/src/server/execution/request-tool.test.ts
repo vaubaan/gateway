@@ -23,6 +23,7 @@ function request(overrides: Partial<RequestRecord> = {}): RequestRecord {
     sort: 'reset-counter',
     labelId: null,
     resourceId: null,
+    cited: null,
     reason: null,
     state: 'open',
     riskId: 'depot.write',

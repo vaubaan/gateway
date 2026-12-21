@@ -137,6 +137,6 @@ describe('the level field on an account of several types', () => {
     expect(reached.error).toBeUndefined();
     expect(upstream.calls.some((c) => /\/contacts\/lists\/12\/contacts/.test(c.url))).toBe(true);
     const other = await rig!.call(mission, 'brevo__get_list_contacts', { list_id: 13 });
-    expect(other.error?.data?.code).toBe('resource-unsorted');
+    expect(other.error?.data?.code).toBe('label-not-in-mission');
   });
 });

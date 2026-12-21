@@ -18,7 +18,7 @@ The agent never names a permission. It calls a tool, say `supabase__apply_migrat
 
 - the mission picks that label and its rights allow **every one**: the call goes on to its limits and to "ask me first";
 - they lack **any one**: the call is refused with `action-not-granted`, nothing runs, and the agent learns which permissions were missing; the refusal raises a request to grant the action to the label;
-- the mission does not pick the label: the call is refused with `label-not-in-mission`, with a request to add the label; a resource in Unsorted is refused with `resource-unsorted`, with a request to sort it.
+- the mission does not pick the label: the call is refused with `label-not-in-mission`, with a request to reach the resource; a resource in Unsorted, on an account the mission does not hold or on none is refused the same way, so the agent never learns where a resource is.
 
 A plugin classifies; it never decides. A call is all or nothing: never run in part, never changed to fit. What happens to a call from start to end: [how a call flows](/docs/concepts/how-a-call-flows).
 

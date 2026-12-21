@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createGithubAccount } from '../../support/accounts/github';
 import { executionInstance, type ExecutionInstance } from '../../support/execution/testing';
 import { rightsAtTrustLevels, sortAccount } from '../../support/store/labels';
-import { askedLabelName } from '../../support/requests/rig';
+import { citedBy } from '../../support/requests/rig';
 
 const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
 const REPO = { owner: 'acme', repo: 'app' };
@@ -127,9 +127,17 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
       title: 'Ship it',
     });
     expect(body.error?.data?.code).toBe('label-not-in-mission');
-    // P852: the refusal names no label; the request it raised asks for prod.
+    // P852, B: the refusal names no label; the request it raised cites main, which the
+    // account's rules put in prod.
     expect(body.error?.data).not.toHaveProperty('label');
-    expect(await askedLabelName(rig!.root.store, body)).toBe('prod');
+    expect(String(body.error?.data?.hint)).not.toContain('prod');
+    const cited = await citedBy(rig!.root.store, body);
+    expect(cited).toEqual({ type: 'branch', ref: 'acme/app:main' });
+    const [found] = await rig!.root.accounts.sortingRequests.findOnAccounts(
+      mission.mission.accounts.map((a) => a.accountId),
+      cited!.ref,
+    );
+    expect(found?.facts.placed?.name).toBe('prod');
     expect(upstream.calls).toEqual([]);
   });
 

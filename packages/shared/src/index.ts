@@ -99,8 +99,15 @@ export {
   patternGlobs,
 } from './label-pattern.ts';
 export type { IdentifierLabel } from './label-pattern.ts';
-export { FIVE_REFUSALS, isFiveRefusal, isRefusalCode, REFUSAL_CODES } from './refusal.ts';
-export type { FiveRefusalCode, RefusalCode } from './refusal.ts';
+export {
+  FOUR_REFUSALS,
+  isFourRefusal,
+  isRecordedRefusalCode,
+  isRefusalCode,
+  RECORDED_ONLY_REFUSAL_CODES,
+  REFUSAL_CODES,
+} from './refusal.ts';
+export type { FourRefusalCode, RecordedRefusalCode, RefusalCode } from './refusal.ts';
 export {
   acceptedRisksOf,
   CREDENTIAL_KINDS,

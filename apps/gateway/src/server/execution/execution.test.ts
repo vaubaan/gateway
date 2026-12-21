@@ -360,18 +360,19 @@ describe('several accounts of one service in a mission', () => {
     }
   });
 
-  it('refuses label-not-in-mission a resource an account holds outside the mission, listing every account reached', async () => {
+  it('refuses label-not-in-mission a resource an account holds outside the mission, listing every account reached and naming none', async () => {
     const refused = await stage.resolve(two, call('read_item', { space: 'gamma' }));
     expect(refused).toMatchObject({
       ok: false,
       refusal: {
         code: 'label-not-in-mission',
-        account: { id: 'c-b', name: 'Depot B' },
         allowed_resources: [{ ref: 'alpha' }, { ref: 'beta' }],
       },
       // P852: the ref goes on to the record and the request, never into the refusal.
-      cited_ref: 'gamma',
+      cited: { ref: 'gamma' },
     });
+    // P852 B: the agent named no account, so the refusal names none, not even the one holding it.
+    expect(refused).not.toHaveProperty('refusal.account');
     expect(refused).not.toHaveProperty('refusal.cited_ref');
   });
 

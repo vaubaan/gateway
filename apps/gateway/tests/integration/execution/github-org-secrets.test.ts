@@ -319,7 +319,7 @@ describe('An organization secret through the door', () => {
     const other = refusalOf(
       await rig.call(rig.mission, 'github_org__set_secret', { name: 'OTHER_NEW', value: VALUE }),
     );
-    expect(other).toMatchObject({ code: 'resource-unsorted' });
+    expect(other).toMatchObject({ code: 'label-not-in-mission' });
     expect(writesOf(rig)).toHaveLength(1);
   });
 });

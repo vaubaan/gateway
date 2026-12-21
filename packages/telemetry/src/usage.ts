@@ -52,10 +52,10 @@ export const WIRE_REFUSAL_NAMES = {
   /** Renamed by lot 6 (a mission has no end, only revoked; decision D3). */
   'mission-revoked': 'mission-inactive',
   /**
-   * The five refusals of lot 6, one per failed condition (risk model §8): the collector knows
-   * the three codes they replace, so two of them travel under one name.
+   * The refusals of lot 6, one per failed condition (risk model §8): the collector knows the
+   * three codes they replace. A resource the mission does not reach, Unsorted included, is one
+   * condition since P852 (option B).
    */
-  'resource-unsorted': 'resource-not-in-mission',
   'label-not-in-mission': 'resource-not-in-mission',
   'action-not-granted': 'risk-not-accepted',
   'limit-reached': 'budget-exhausted',

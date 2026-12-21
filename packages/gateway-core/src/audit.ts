@@ -13,7 +13,7 @@
  * contract between the two and must stay stable.
  */
 
-import type { AuditDecision, RefusalCode, RiskId, Slice } from '@vaubaan/shared';
+import type { AuditDecision, RecordedRefusalCode, RiskId, Slice } from '@vaubaan/shared';
 
 export type { AuditDecision } from '@vaubaan/shared';
 
@@ -70,7 +70,8 @@ export interface CallAuditEntry {
    *  set: the decision is what the gateway did; the outcome is what the
    *  service did. */
   readonly decision: AuditDecision;
-  readonly refusal_code: RefusalCode | null;
+  /** Written: a code the gateway answers; read: also one only older records hold. */
+  readonly refusal_code: RecordedRefusalCode | null;
   /** The refusal's hint, or the structural reason for a refusal that has no
    *  code (unknown tool, classifier denial, catalog missing). */
   readonly refusal_reason: string | null;
@@ -197,6 +198,10 @@ export type AdminAct =
    *  §3.4). Object: the request; `after` carries `mission_id`, `account_id`, `resource_id`,
    *  `label_id`. */
   | 'sort-request-granted'
+  /** A user's yes to "reach this resource": `object` the request; `after` its mission, the
+   *  account and resource the yes found on the user's own accounts, and what it wrote
+   *  (`label_id`, or none for a resource the mission reached already). */
+  | 'reach-request-granted'
   /** History, before account users (migration 0070): a share made or revoked. */
   | 'share-created'
   | 'share-revoked'

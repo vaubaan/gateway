@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { splitToolName, toolPrefixFor } from './mcp.ts';
-import { FIVE_REFUSALS, REFUSAL_CODES, isFiveRefusal, isRefusalCode } from './refusal.ts';
+import { FOUR_REFUSALS, REFUSAL_CODES, isFourRefusal, isRefusalCode } from './refusal.ts';
 
 describe('toolPrefixFor / splitToolName', () => {
   test('maps hyphens to underscores and back', () => {
@@ -35,9 +35,8 @@ describe('toolPrefixFor / splitToolName', () => {
 });
 
 describe('refusal codes', () => {
-  test('the five refusals first, in the order of their conditions, then the other answers', () => {
+  test('the four refusals first, in the order of their conditions, then the other answers', () => {
     expect([...REFUSAL_CODES]).toEqual([
-      'resource-unsorted',
       'label-not-in-mission',
       'action-not-granted',
       'limit-reached',
@@ -51,9 +50,10 @@ describe('refusal codes', () => {
       'tool-unavailable',
       'call-declined',
     ]);
-    expect([...FIVE_REFUSALS]).toEqual(REFUSAL_CODES.slice(0, 5));
-    expect(isFiveRefusal('rate-limited')).toBe(false);
-    expect(isFiveRefusal('limit-reached')).toBe(true);
+    expect([...FOUR_REFUSALS]).toEqual(REFUSAL_CODES.slice(0, 4));
+    expect(isFourRefusal('rate-limited')).toBe(false);
+    expect(isFourRefusal('limit-reached')).toBe(true);
+    expect(isFourRefusal('resource-unsorted')).toBe(false);
   });
   test('isRefusalCode narrows', () => {
     expect(isRefusalCode('rate-limited')).toBe(true);

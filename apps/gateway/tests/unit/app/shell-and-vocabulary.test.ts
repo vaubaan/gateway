@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { REFUSAL_CODES } from '@vaubaan/shared';
+import { RECORDED_ONLY_REFUSAL_CODES, REFUSAL_CODES } from '@vaubaan/shared';
 import { describe, expect, it } from 'vitest';
 
 import { isCurrentSection, sectionOf } from '../../../src/components/shell/nav';
@@ -265,7 +265,10 @@ describe('the words of the accounts, reference, activity and settings pages', ()
   });
 
   it('has a word for every refusal code and every administrative act of the protocol', () => {
-    expect(Object.keys(REFUSAL_WORDS).sort()).toEqual([...REFUSAL_CODES].sort());
+    // A code no longer answered keeps its word while records written before still hold it (P852).
+    expect(Object.keys(REFUSAL_WORDS).sort()).toEqual(
+      [...REFUSAL_CODES, ...RECORDED_ONLY_REFUSAL_CODES].sort(),
+    );
     for (const words of Object.values(ACT_WORDS)) expect(words.length).toBeGreaterThan(0);
     // No protocol word is printed as prose: these are the interface's own. Account is
     // both (ADR one-word-per-thing-account-service-plugin).

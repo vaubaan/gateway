@@ -13,7 +13,7 @@ import {
   lineKeyOf,
   type MissionPolicyEntry,
   type PolicyLineKey,
-  type RefusalCode,
+  type RecordedRefusalCode,
   type RequestSort,
   type RiskId,
 } from '@vaubaan/shared';
@@ -25,6 +25,7 @@ import {
   type MissionLogService,
 } from '../budget';
 import type { Subject } from '../authority';
+import { isSelfResource } from '../config';
 import { InvariantError } from '../store/errors';
 import { reaches } from '../store/reach';
 import { toIso } from '../store/clock';
@@ -35,6 +36,8 @@ import type {
   MissionRecord,
   RequestRecord,
 } from '../store/types';
+import { answersRequest, serviceOfRequest } from './answerers';
+import { findReach } from './reach-finding';
 import { approvalOptions } from './approval';
 import { claimOptions } from './claim';
 import { toolTitleOf } from '../services/tool-titles';
@@ -59,6 +62,10 @@ import {
   type LabelView,
   type GrantActionView,
   type SortResourceView,
+  type RefusedCallView,
+  type ReachFinding,
+  type ReachFound,
+  type ReachResourceView,
   type ViewResult,
 } from './request-shapes';
 import {
@@ -85,7 +92,31 @@ export class RequestReads {
    */
   private async openFor(user: Subject): Promise<RequestRecord[]> {
     const accounts = await this.deps.bells.accountIdsOf(user);
-    return this.deps.store.requests.listOpenForAccounts(accounts);
+    const own = await this.deps.store.requests.listOpenForAccounts(accounts);
+    const reach = await this.answeredBy(user, await this.deps.store.requests.listOpenReach());
+    return [...own, ...reach].sort(
+      (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+    );
+  }
+
+  /** The "reach this resource" requests among `requests` that `user` answers (spec §3.6). */
+  private async answeredBy(user: Subject, requests: readonly RequestRecord[]) {
+    const kept: RequestRecord[] = [];
+    for (const request of requests) {
+      const mission = await this.deps.store.missions.getById(request.missionId);
+      if (mission && (await answersRequest(this.answerers(), user, request, mission))) {
+        kept.push(request);
+      }
+    }
+    return kept;
+  }
+
+  private answerers() {
+    return {
+      store: this.deps.store,
+      registry: this.deps.registry,
+      isUser: (user: Subject, account: AccountRecord) => this.deps.bells.isUser(user, account),
+    };
   }
 
   /** Open requests of the accounts this user uses, which they answer, oldest first (spec §4.2). */
@@ -168,7 +199,13 @@ export class RequestReads {
     const now = this.deps.clock.now();
     const from = since.getTime();
     const accounts = await this.deps.bells.accountIdsOf(user);
-    const closed = await this.deps.store.requests.listClosedForAccounts(accounts, toIso(since));
+    const closed = [
+      ...(await this.deps.store.requests.listClosedForAccounts(accounts, toIso(since))),
+      ...(await this.answeredBy(
+        user,
+        await this.deps.store.requests.listClosedReach(toIso(since)),
+      )),
+    ];
     const missions = new Map<string, MissionRecord | null>();
     const summaries: RequestSummary[] = [];
     for (const request of closed) {
@@ -206,6 +243,9 @@ export class RequestReads {
     }
     if (request.sort === 'grant-action' || request.sort === 'sort-resource') {
       return { outcome: 'ok', view: await this.sortingView(request, mission, summary, now) };
+    }
+    if (request.sort === 'reach-resource') {
+      return { outcome: 'ok', view: await this.reachView(user, request, mission, summary, now) };
     }
     if (request.sort === 'approve-call') {
       return { outcome: 'ok', view: await this.approvalView(request, mission, summary, now) };
@@ -297,6 +337,63 @@ export class RequestReads {
   }
 
   /**
+   * Where the reader's own accounts of the tool's service hold the resource a "reach this
+   * resource" cites (`ReachFinding`): never another person's account, so a resource the reader
+   * does not see reads as one that does not exist. Read anew at each opening and each answer.
+   * The account the agent named is the only one looked at; else the reader's accounts the
+   * mission holds come first (reached on any of them wins), then the others, each offered.
+   */
+  async reachFindingOf(
+    user: Subject,
+    request: RequestRecord,
+    mission: MissionRecord,
+  ): Promise<{ finding: ReachFinding; accounts: AccountRecord[] }> {
+    const service = serviceOfRequest(this.deps, request);
+    const accounts = (await this.deps.bells.accountsOf(user)).filter(
+      (a) => a.service === service && a.status !== 'revoked',
+    );
+    const ref = request.cited?.ref ?? '';
+    if (service !== null && isSelfResource(this.deps.selfResources ?? [], service, ref)) {
+      return { finding: { kind: 'instance' }, accounts };
+    }
+    const finding = this.deps.sortingRequests
+      ? await findReach(this.deps.sortingRequests, accounts, request, mission, ref)
+      : ({ kind: 'not-found' } as const);
+    return { finding, accounts };
+  }
+
+  /** The view of "reach this resource": what the reader's own accounts hold of it (spec §3.4). */
+  private async reachView(
+    user: Subject,
+    request: RequestRecord,
+    mission: MissionRecord,
+    summary: RequestSummary,
+    now: Date,
+  ): Promise<ReachResourceView> {
+    const state = deriveMissionState(budgetMissionOf(mission), [], now);
+    const { finding, accounts } = await this.reachFindingOf(user, request, mission);
+    const canAddLabel = await this.reachesMission(user, mission);
+    const grantable = (f: ReachFound) => f.kind !== 'label' || canAddLabel;
+    const canGrant =
+      finding.kind === 'choose'
+        ? finding.candidates.some(grantable)
+        : 'facts' in finding && grantable(finding);
+    return {
+      sort: 'reach-resource',
+      request: summary,
+      mission: { id: mission.id, name: mission.name, state: state.kind, period_seconds: null },
+      asker: await this.askerOf(request),
+      reason: request.reason,
+      cited: request.cited ?? { type: 'resource', ref: '' },
+      finding,
+      accounts: accounts.map((a) => ({ id: a.id, name: a.displayName })),
+      can_grant: canGrant && state.kind !== 'revoked',
+      can_add_label: canAddLabel,
+      call: await this.sealedCallOf(request, mission, now),
+    };
+  }
+
+  /**
    * Whether `user` reaches `mission` now (`reaches`: active, a user of each of its accounts):
    * who may say yes to "add this label", which is an edit of the mission (spec §3.4).
    */
@@ -318,14 +415,6 @@ export class RequestReads {
     now: Date,
   ): Promise<LabelView> {
     const state = deriveMissionState(budgetMissionOf(mission), [], now);
-    const open = effectiveState(request, now) === 'open';
-    const openArguments = open
-      ? await this.deps.store.requests.getArguments({
-          missionId: mission.id,
-          requestId: request.id,
-        })
-      : null;
-    const tool = request.tool ?? '';
     const account = request.accountId
       ? await this.deps.store.accounts.getById(request.accountId)
       : null;
@@ -339,15 +428,32 @@ export class RequestReads {
       account: { id: request.accountId ?? '', name: account?.displayName ?? '' },
       account_joins: !mission.accounts.some((a) => a.accountId === request.accountId),
       can_grant: await this.reachesMission(user, mission),
-      call: {
-        tool,
-        fingerprint: request.fingerprint ?? '',
-        // Secrets shown as a fingerprint, a value too long to read cut; the replay is whole.
-        arguments: shownArguments(this.deps.registry, tool, openArguments),
-        arguments_erased: !open,
-        service_pages: servicePagesOf(this.deps.registry, tool, openArguments),
-      },
+      call: await this.sealedCallOf(request, mission, now),
       note: LABEL_NOTE,
+    };
+  }
+
+  /** The refused call sealed on the request, in clear while it is open, for one who answers it. */
+  private async sealedCallOf(
+    request: RequestRecord,
+    mission: MissionRecord,
+    now: Date,
+  ): Promise<RefusedCallView> {
+    const open = effectiveState(request, now) === 'open';
+    const openArguments = open
+      ? await this.deps.store.requests.getArguments({
+          missionId: mission.id,
+          requestId: request.id,
+        })
+      : null;
+    const tool = request.tool ?? '';
+    return {
+      tool,
+      fingerprint: request.fingerprint ?? '',
+      // Secrets shown as a fingerprint, a value too long to read cut; the replay is whole.
+      arguments: shownArguments(this.deps.registry, tool, openArguments),
+      arguments_erased: !open,
+      service_pages: servicePagesOf(this.deps.registry, tool, openArguments),
     };
   }
 
@@ -508,8 +614,12 @@ export class RequestReads {
     return { request, mission };
   }
 
-  /** The request when `user` is a user of the account it touches. */
+  /** The request when `user` answers it (spec §3.6): a user of the account it touches, or of the mission's for "reach this resource". */
   private async answerableRequest(user: Subject, requestId: string): Promise<RequestRecord | null> {
+    const reach = await this.deps.store.requests.getById(requestId);
+    if (reach?.sort === 'reach-resource') {
+      return (await this.answeredBy(user, [reach])).length > 0 ? reach : null;
+    }
     const found = await this.requestAndAccount(requestId);
     if (!found || !(await this.deps.bells.isUser(user, found.account))) return null;
     return found.request;
@@ -632,7 +742,8 @@ export class RequestReads {
  * The refusal a request of each sort answers, under which the audit keeps its refused call;
  * `null` for a reset, whose row keeps no call (its claim's tool is read off the mission log).
  */
-const REFUSAL_OF_SORT: Readonly<Record<RequestSort, RefusalCode | null>> = {
+const REFUSAL_OF_SORT: Readonly<Record<RequestSort, RecordedRefusalCode | null>> = {
+  'reach-resource': 'label-not-in-mission',
   'sort-resource': 'resource-unsorted',
   'add-label': 'label-not-in-mission',
   'grant-action': 'action-not-granted',

@@ -17,8 +17,8 @@
  * A *self* resource (one of the instance's own hosting, `config.selfResources`,
  * SEC 2026-10-15 H1) is left out too, whatever the mission stored: a policy
  * issued before the instance knew it, or written by hand, still cannot reach
- * it. The plugin then binds no call to it, and a call that cites it is
- * `call-declined`: nothing can be asked for it (`label-ask.ts`).
+ * it. The plugin then binds no call to it, and a call that cites it is refused like any
+ * resource the mission does not reach (`reach-ask.ts`): its request cannot be granted.
  *
  * `resources` is also what a plugin's `execute` receives (`ctx.resources`): a
  * "list" tool that filters its answer to the mission (`fly__list_apps`,

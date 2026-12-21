@@ -15,7 +15,7 @@ tracks:
   - apps/gateway/src/lib/labels/sorting.ts
   - apps/gateway/src/lib/labels/catch-all-name.ts
   - apps/gateway/src/server/accounts/label-placement.ts
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-21
 ---
 
 # Labels migration — handbook
@@ -159,7 +159,7 @@ rule places is in the Unsorted label of its type
 instance's own hosting is in no label at all, not even Unsorted. `sortingOf` reads the Unsorted rows apart
 (`AccountSorting.unsorted`, one per type) and keeps them out of `labels`: every reader that offers
 or picks labels for a mission reads `labels` only, so Unsorted is never offered and a call on a
-resource in it is refused `resource-unsorted`, with a "sort this resource" request. The rows are stored with `labels.builtin = 'unsorted'` and their type in `labels.level`, written
+resource in it is refused `label-not-in-mission` like any resource the mission does not reach, with a "reach this resource" request (`resource-unsorted` until P852). The rows are stored with `labels.builtin = 'unsorted'` and their type in `labels.level`, written
 by migration 0073: it rebuilds `labels`, lifts the trap of migration 0067 (root stored as
 `'account'`), and stops while a label has no type or an "open" row remains. 0073 makes one per type
 the store knows; every start then makes the missing ones for each type the account's plugin grants

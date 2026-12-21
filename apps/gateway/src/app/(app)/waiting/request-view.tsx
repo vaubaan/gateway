@@ -74,6 +74,7 @@ import {
   StateMark,
 } from './request-parts';
 import { LabelBody } from './label-view';
+import { ReachResourceBody } from './reach-view';
 import { GrantActionBody, SortResourceBody } from './sorting-views';
 import styles from './waiting.styles';
 
@@ -715,5 +716,6 @@ export function RequestView(props: RequestViewProps) {
     notices: <Notices {...props} view={view} />,
   };
   if (view.sort === 'grant-action') return <GrantActionBody view={view} {...parts} />;
+  if (view.sort === 'reach-resource') return <ReachResourceBody view={view} {...parts} />;
   return <SortResourceBody view={view} {...parts} />;
 }

@@ -84,6 +84,7 @@ function describeCall(
 
 /** `claim`, `approval request`: the sort as a sentence names it. */
 const NAME_OF_SORT: Readonly<Record<RequestEventDetails['request_sort'], string>> = {
+  'reach-resource': 'request to reach a resource',
   'sort-resource': 'request to sort a resource',
   'add-label': 'request for a label',
   'grant-action': 'request for an action',
@@ -108,6 +109,8 @@ function describeRequest(details: RequestEventDetails): string {
     return 'A refused call asked a user of the account for one more label';
   if (details.request_sort === 'sort-resource')
     return 'A refused call asked a user of the account to sort a resource';
+  if (details.request_sort === 'reach-resource')
+    return 'A refused call asked the users of the mission’s accounts to reach a resource';
   if (details.request_sort === 'reset-counter')
     return 'A claim was dropped in the account users’ inbox';
   const risks = details.risk_ids?.length ?? 1;

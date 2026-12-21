@@ -233,7 +233,7 @@ describe('budget stage in the pipeline — counters vs audit', () => {
   it('granted claims lower the counters; the check adds back the credits their events record', async () => {
     const requests = new RequestService({
       store: f.store,
-      registry: { get: () => undefined },
+      registry: { get: () => undefined, serviceForTool: () => null },
       bells: usersAnswer(f.store),
       publicUrl: new URL('https://gateway.example.com'),
       approvalValiditySeconds: APPROVAL_VALIDITY_SECONDS,

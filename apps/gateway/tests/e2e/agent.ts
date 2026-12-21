@@ -22,7 +22,7 @@ export interface Refusal {
 
 export type CallOutcome =
   | { readonly outcome: 'allowed'; readonly text: string }
-  | { readonly outcome: 'refused'; readonly refusal: Refusal };
+  | { readonly outcome: 'refused'; readonly refusal: Refusal; readonly message: string };
 
 export interface Agent {
   listTools(): Promise<string[]>;
@@ -56,9 +56,13 @@ export async function connectAgent(token: string, label?: string): Promise<Agent
         }
         return { outcome: 'allowed', text: content.map((part) => part.text ?? '').join('') };
       } catch (err) {
-        // A refusal is a JSON-RPC error whose `data` is the whole refusal object.
-        const data = err instanceof ProtocolError ? (err.data as Refusal | undefined) : undefined;
-        if (data && typeof data.code === 'string') return { outcome: 'refused', refusal: data };
+        // A refusal is a JSON-RPC error whose `data` is the whole refusal object, and whose
+        // message is the text the agent reads first.
+        if (!(err instanceof ProtocolError)) throw err;
+        const data = err.data as Refusal | undefined;
+        if (data && typeof data.code === 'string') {
+          return { outcome: 'refused', refusal: data, message: err.message };
+        }
         throw err;
       }
     },

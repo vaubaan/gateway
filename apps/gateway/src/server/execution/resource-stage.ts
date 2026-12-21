@@ -1,8 +1,8 @@
 /**
  * Resource stage — which account and which resource a call targets, and the
  * refusal of a resource the mission does not reach, before any risk is evaluated:
- * `label-not-in-mission` here, which `label-ask.ts` turns into `resource-unsorted`
- * when the resource is in Unsorted (risk model §8).
+ * `label-not-in-mission` here, the same wherever the resource is and whether it exists, for
+ * which `reach-ask.ts` raises "reach this resource" (risk model §8; P852, option B).
  *
  * The account: a tool belongs to one plugin (`registry.serviceForTool`). With
  * one account of that service in the mission, `(mission, service)` names it.
@@ -42,6 +42,7 @@ import {
   splitsIntoParts,
   type PartsSplitter,
   type CallRequest,
+  type CitedResource,
   type MissionAccount,
   type MissionContext,
   type MissionResource,
@@ -64,6 +65,7 @@ import { splitToolName, type Slice } from '@vaubaan/shared';
 
 import { isRetiredWay, retiredWayReason } from '../accounts/mapping';
 import type { AccountsRepo } from '../store';
+import { typeOfCited } from './cited-type';
 import { qualifiedReading } from './later-items';
 import { missionResourceOf } from './mission-context';
 import { explainPendingItems, type ItemsPending } from './pending-items';
@@ -96,6 +98,15 @@ export function citedRefs(slices: readonly Slice[], known: ReadonlySet<string>):
     }
   }
   return cited;
+}
+
+/**
+ * The answer to a call on a service the mission holds no account of: it depends on the mission
+ * alone, never on what the call names, and asks nothing (no account outside the mission is read;
+ * spec §3.3 bis). The one way on is a person's edit of the mission.
+ */
+export function noAccountOfService(tool: string, service: string): string {
+  return `tool '${tool}' belongs to ${service}, and this mission holds no ${service} account. If your task needs one, tell the human: a person who reaches the mission may add a label of a ${service} account to it (Edit mission), and your next call reaches it.`;
 }
 
 /**
@@ -158,7 +169,6 @@ function readParts(
   account: MissionAccount,
   own: { readonly allowed: readonly MissionResource[]; readonly known: readonly MissionResource[] },
   ctx: MissionContext,
-  alone: boolean,
 ): AccountReading {
   const outcome = splitCall(
     plugin,
@@ -172,7 +182,7 @@ function readParts(
   if ('declined' in outcome) {
     return outcome.unknown === undefined
       ? { kind: 'none', resource: null }
-      : { kind: 'unknown', ref: outcome.unknown.ref };
+      : { kind: 'unknown', type: outcome.unknown.type, ref: outcome.unknown.ref };
   }
   const rootType = rootTypeOf(plugin.resourceTypes)?.id;
   const knownRefs = new Set(own.known.map((r) => r.ref));
@@ -184,12 +194,16 @@ function readParts(
       named ??= reached;
       continue;
     }
-    if (knownRefs.has(part.resource)) return { kind: 'foreign', ref: part.resource };
-    // Not listed yet: where the account's rules put it now, on the call's fields.
+    if (knownRefs.has(part.resource)) {
+      return { kind: 'foreign', type: part.type, ref: part.resource };
+    }
+    // Not listed yet: where the account's rules put it now, on the call's fields. Placed in no
+    // label the mission holds, it reads as a value no resource bears, one account or several:
+    // with several, `none` would end in account-ambiguous and tell it apart (P852, option B).
     const placed = ctx.holdings.some(
       (h) => h.account_id === account.id && h.places_part?.(part) === true,
     );
-    if (!placed && alone) return { kind: 'foreign', ref: part.resource };
+    if (!placed) return { kind: 'foreign', type: part.type, ref: part.resource };
   }
   return named === undefined
     ? { kind: 'none', resource: null }
@@ -305,9 +319,9 @@ type AccountReading =
   /** The call names resources the mission reaches on this account. */
   | { readonly kind: 'named'; readonly resource: MissionResource | null }
   /** The call names a resource this account holds that the mission does not reach. */
-  | { readonly kind: 'foreign'; readonly ref: string }
+  | ({ readonly kind: 'foreign' } & CitedResource)
   /** SDK 6: the plugin declined a value no resource of the account carries (`unknownResource`). */
-  | { readonly kind: 'unknown'; readonly ref: string }
+  | ({ readonly kind: 'unknown' } & CitedResource)
   /** The call names an item no one can check (`later-items.ts`): refused with `reason`. */
   | { readonly kind: 'unchecked'; readonly reason: string }
   /** The call names nothing of this account; `resource` is its only one, if so. */
@@ -341,23 +355,23 @@ export function createResourceStage(deps: ResourceStageDeps): ResourceStage {
 function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
   /**
    * `label-not-in-mission` for a resource the account lists outside the mission (`foreign`) or
-   * for a value it does not list at all (`unknown`): the same refusal, the ref kept off it
-   * (P852, option B); only a listed one goes on to the request (`label-ask.ts`).
+   * for a value it does not list at all (`unknown`): the same refusal, the type and the ref the
+   * call gave kept off it for the request (`reach-ask.ts`) and the record (P852, option B).
+   * It names the account the agent named (`vaubaan_account`), and none otherwise.
    */
   function notInMission(
-    reading: { readonly kind: 'foreign' | 'unknown'; readonly ref: string },
-    account: MissionAccount,
+    cited: CitedResource,
+    named: MissionAccount | undefined,
     allowed: readonly MissionResource[],
   ): ResourceResolution {
     return {
       ok: false,
       refusal: refuse.labelNotInMission({
-        account: { id: account.id, name: account.display_name },
-        ...(account.holds_labels === true ? { holds_labels: true } : {}),
+        ...(named ? { account: { id: named.id, name: named.display_name } } : {}),
+        ...(named?.holds_labels === true ? { holds_labels: true } : {}),
         allowed_resources: allowed.map(resourceView),
       }),
-      cited_ref: reading.ref,
-      ...(reading.kind === 'unknown' ? { unknown: true as const } : {}),
+      cited: { type: cited.type, ref: cited.ref },
     };
   }
 
@@ -384,8 +398,6 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
     own: Pool,
     shown: Pool,
     ctx: MissionContext,
-    /** The mission holds no other account of the service. */
-    alone = own === shown,
   ): AccountReading {
     const allowedRefs = new Set(own.allowed.map((r) => r.ref));
     const knownRefs = new Set(own.known.map((r) => r.ref));
@@ -393,14 +405,16 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
     const qualified = (slices: readonly Slice[]) =>
       qualifiedReading({ paths: plugin.paths, slices, account, ctx, ...own });
 
-    if (splitsIntoParts(plugin)) return readParts(plugin, call, account, own, ctx, alone);
+    if (splitsIntoParts(plugin)) return readParts(plugin, call, account, own, ctx);
     const narrow = classifySafely(plugin, call, shown.allowed, account);
     if ('slices' in narrow) {
       const items = qualified(narrow.slices);
       if (items !== null) return items;
       const cited = citedRefs(narrow.slices, knownRefs);
       const foreign = cited.find((ref) => !allowedRefs.has(ref));
-      if (foreign !== undefined) return { kind: 'foreign', ref: foreign };
+      if (foreign !== undefined) {
+        return { kind: 'foreign', type: typeOfCited(narrow.slices, foreign), ref: foreign };
+      }
       const resource = own.allowed.find((r) => cited.includes(r.ref));
       return resource === undefined
         ? { kind: 'none', resource: only }
@@ -413,7 +427,9 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
         const items = qualified(wide.slices);
         if (items !== null && items.kind !== 'named') return items;
         const foreign = citedRefs(wide.slices, knownRefs).find((ref) => !allowedRefs.has(ref));
-        if (foreign !== undefined) return { kind: 'foreign', ref: foreign };
+        if (foreign !== undefined) {
+          return { kind: 'foreign', type: typeOfCited(wide.slices, foreign), ref: foreign };
+        }
       }
     }
     return { kind: 'none', resource: null };
@@ -437,10 +453,7 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
       const candidates = ctx.accounts.filter((c) => c.service === plugin.id);
       const first = candidates[0];
       if (first === undefined) {
-        return {
-          ok: false,
-          reason: `tool '${call.tool}' belongs to ${plugin.displayName}, and this mission holds no ${plugin.displayName} account.`,
-        };
+        return { ok: false, reason: noAccountOfService(call.tool, plugin.displayName) };
       }
 
       // A tool the account's way of connecting cannot run (a token where the
@@ -462,7 +475,7 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
         const reading = read(plugin, call, account, pool, pool, ctx);
         if (reading.kind === 'unchecked') return { ok: false, reason: reading.reason };
         if (reading.kind === 'foreign' || reading.kind === 'unknown') {
-          return notInMission(reading, account, allowedOn(ctx, account));
+          return notInMission(reading, asked, allowedOn(ctx, account));
         }
         return { ok: true, target: { account, resource: reading.resource } };
       };
@@ -496,17 +509,14 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
       const unchecked = readings.find(({ reading }) => reading.kind === 'unchecked')?.reading;
       if (unchecked?.kind === 'unchecked') return { ok: false, reason: unchecked.reason };
       if (asked !== undefined) {
+        // Only a resource the mission reaches is told to be another account's: one outside it
+        // is answered like a value no account lists (P852, option B).
         const elsewhere = readings.find(
-          ({ account, reading }) =>
-            account.id !== asked.id && reading.kind !== 'none' && reading.kind !== 'unknown',
+          ({ account, reading }) => account.id !== asked.id && reading.kind === 'named',
         );
         if (elsewhere === undefined) return on(asked);
         const ref =
-          elsewhere.reading.kind === 'foreign'
-            ? elsewhere.reading.ref
-            : elsewhere.reading.kind === 'named'
-              ? (elsewhere.reading.resource?.ref ?? '')
-              : '';
+          elsewhere.reading.kind === 'named' ? (elsewhere.reading.resource?.ref ?? '') : '';
         return {
           ok: false,
           reason: `the call names '${ref}', held by the ${plugin.displayName} account '${elsewhere.account.display_name}', while ${ACCOUNT_ARGUMENT} names '${asked.display_name}'. One call runs with one account: drop ${ACCOUNT_ARGUMENT}, or name the account that holds the resource.`,
@@ -519,18 +529,20 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
       // account that replaced a disconnected one on a repository takes its calls.
       const servingNaming = naming.filter(({ account }) => account.lost === undefined);
       const named = servingNaming.length > 0 ? servingNaming : naming;
-      const foreign = readings.flatMap(({ account, reading }) =>
-        reading.kind === 'foreign' ? [{ account, ref: reading.ref }] : [],
+      // A resource outside the mission on one account and a value no account lists read
+      // alike (P852, option B): neither names an account, neither stops another from naming.
+      const cited = readings.flatMap(({ reading }) =>
+        reading.kind === 'foreign' || reading.kind === 'unknown' ? [reading] : [],
       );
       const [chosen] = named;
-      if (chosen !== undefined && named.length === 1 && foreign.length === 0) {
+      if (chosen !== undefined && named.length === 1) {
         return within(chosen.account, chosen.resource);
       }
-      const [outside] = foreign;
-      if (outside !== undefined && named.length === 0) {
+      const [firstCited] = cited;
+      if (firstCited !== undefined && named.length === 0) {
         // Every resource the mission reaches on the service, whichever account holds it.
         const allowed = candidates.flatMap((account) => allowedOn(ctx, account));
-        return notInMission({ kind: 'foreign', ref: outside.ref }, outside.account, allowed);
+        return notInMission(firstCited, undefined, allowed);
       }
       // A call naming nothing goes to the only account that still serves the
       // mission, a lost one being refused by the pipeline anyway.
@@ -544,7 +556,7 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
         refusal: refuse.accountAmbiguous({
           service: plugin.id,
           service_label: plugin.displayName,
-          names_several: named.length + foreign.length > 1,
+          names_several: named.length > 1,
           accounts: (serving.length > 0 ? serving.map((r) => r.account) : candidates).map(
             (account) => ({
               id: account.id,

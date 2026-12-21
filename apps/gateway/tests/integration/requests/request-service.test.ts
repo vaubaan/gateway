@@ -48,7 +48,7 @@ describe('RequestService', () => {
     requests = new RequestService({
       store: f.store,
       // No plugin registered: labels fall back to the risk ids.
-      registry: { get: () => undefined },
+      registry: { get: () => undefined, serviceForTool: () => null },
       bells: usersAnswer(f.store),
       publicUrl: PUBLIC_URL,
       approvalValiditySeconds: APPROVAL_VALIDITY_SECONDS,

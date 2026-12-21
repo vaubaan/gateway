@@ -34,6 +34,7 @@ export const MISSION_STATUSES = membersOf<MissionStatus>({
 });
 
 export const REQUEST_SORTS = membersOf<RequestSort>({
+  'reach-resource': true,
   'sort-resource': true,
   'add-label': true,
   'grant-action': true,
@@ -72,6 +73,7 @@ export const ADMIN_ACTS = membersOf<AdminAct>({
   'account-request-granted': true,
   'action-request-granted': true,
   'sort-request-granted': true,
+  'reach-request-granted': true,
   'account-renamed': true,
   'share-created': true,
   'share-revoked': true,

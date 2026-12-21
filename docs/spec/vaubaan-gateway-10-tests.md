@@ -23,7 +23,7 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
     count, concurrent agents on one token; the rate ceiling counting nothing;
   - the approval (§3.5): binding to the exact argument fingerprint, single use, expiry, whole
     refusal of a call with several asking parts, erasure of arguments after decision;
-  - the five refusals and the other answers: every code, field and `hint`, at most one request each;
+  - the four refusals and the other answers: every code, field and `hint`, at most one request each;
   - credential separation (§6): a web session at the execution surface, a token on a request,
     refused unambiguously; the self rule of a mission holding a Vaubaan account;
   - sign-in accounts (§6): the memory-hard hash verifies the password only; lockout counts wrong

@@ -89,35 +89,26 @@ acceptance:
 
 status: implemented
 requires: request, mission, label
-anchors: apps/gateway/src/server/store/repositories/request-raise.ts, apps/gateway/src/server/execution/request-tool.ts, apps/gateway/src/server/execution/label-ask.ts, apps/gateway/src/server/execution/grant-ask.ts, apps/gateway/src/server/requests/sorting-decision.ts, apps/gateway/migrations/0077_one_request.sql, apps/gateway/tests/integration/requests/five-refusals.test.ts, apps/gateway/tests/integration/requests/grant-action.test.ts, apps/gateway/tests/integration/requests/sort-resource.test.ts, apps/gateway/tests/integration/requests/label-request.test.ts, apps/gateway/src/server/execution/request-tool.test.ts
+anchors: apps/gateway/src/server/store/repositories/request-raise.ts, apps/gateway/src/server/execution/request-tool.ts, apps/gateway/src/server/execution/reach-ask.ts, apps/gateway/src/server/execution/grant-ask.ts, apps/gateway/src/server/requests/sorting-decision.ts, apps/gateway/migrations/0077_one_request.sql, apps/gateway/tests/integration/requests/four-refusals.test.ts, apps/gateway/tests/integration/requests/grant-action.test.ts, apps/gateway/tests/integration/requests/reach-resource-unsorted.test.ts, apps/gateway/tests/integration/requests/reach-resource.test.ts, apps/gateway/src/server/execution/request-tool.test.ts
 relieves: an-agent-that-keeps-hitting-walls
 acceptance:
 
-- A refused call raises at most one request, whose sort follows from the failed condition: sort this resource, add this label, grant this action, reset the counter, approve this call
+- A refused call raises at most one request, whose sort follows from the failed condition: reach this resource, add this label (the root, on a call naming no resource), grant this action, reset the counter, approve this call
 - The gateway raises the request with the refusal, which carries its URL and id; an open request of the same mission, sort and subject is reused, and the agent never chooses the sort
 - The agent follows its request with one tool, `vaubaan__request`: it reads the state, adds its reason, or waits for the answer; claim, permission request, placement, account request and rule proposal are retired
 - Any user of the account answers; one answer settles the request, and the users of the account whose bell is lit are rung
-- Sort this resource writes a rule that places the resource in a label of its type, the user picking which; grant this action gives the label the right, with its limit, period and ask, for every mission that holds it, and shows those missions first
-- At most ten new requests of the sorts sort this resource, add this label and grant this action per mission per rolling 24 hours; a refusal past that raises none and says so
+- Reach this resource, found in Unsorted, writes a rule that places the resource in a label of its type, the user picking which; grant this action gives the label the right, with its limit, period and ask, for every mission that holds it, and shows those missions first
+- At most ten new requests of the sorts reach this resource, add this label and grant this action per mission per rolling 24 hours; a refusal past that raises none and says so
 - An answer never runs the call: the agent sends it again
 
 ### Ask for a resource my agent's mission does not reach without telling it whether the resource exists
 
-status: proposed
+status: implemented
 requires: mission-token
 creates: permission-request
 relieves: an-agent-that-keeps-hitting-walls
+anchors: apps/gateway/src/server/execution/reach-ask.ts, apps/gateway/src/server/execution/resource-stage.ts, apps/gateway/src/server/requests/reach-decision.ts, apps/gateway/src/server/requests/answerers.ts, apps/gateway/src/server/requests/request-reads.ts, apps/gateway/src/app/(app)/waiting/reach-view.tsx, apps/gateway/src/server/notifications/dispatch.ts, apps/gateway/migrations/0082_reach_resource.sql, apps/gateway/tests/integration/requests/reach-resource-github.test.ts, apps/gateway/tests/integration/requests/reach-resource.test.ts, apps/gateway/tests/integration/requests/reach-resource-unsorted.test.ts, apps/gateway/tests/integration/requests/four-refusals.test.ts, apps/gateway/tests/e2e/reach-request.spec.ts
 spec: ../spec/vaubaan-gateway-03-authority.md#33-bis-asking-for-more-one-request
-acceptance:
-
-- A call refused on a resource outside the mission raises one request of the sort reach this resource, which carries only the type and the ref the agent gave, whether the resource is in a label the mission does not hold, in Unsorted, on an account the mission does not hold, or listed by no account; it replaces add this label and sort this resource when they come from a refusal (decision P852, option B; Refacto, 2026-12-21)
-- The four cases give the agent the same answer, byte for byte: the code `label-not-in-mission`, the same hint, the same request sentence, the same answer of `vaubaan__request`, and the same final answer when the request is refused
-- What the agent receives names only the account the agent named itself (an argument, or the connection it picked), never one read off the resource found; when it named none, the refusal carries no account in any of the four cases, an account the mission does not hold included, also when the mission holds several accounts of the service
-- The gateway finds the resource when the creator answers, not when the request is raised: the creator's screen shows the label to add, Unsorted to sort, or "not found on this account" with refuse as its only button
-- A request for a resource no account lists is never refused on its own: it waits for the creator, like any other
-- A request may aim at a resource the mission already reaches, which the gateway could not place for the call (a service created since the last discovery, environments never listed): the creator's screen then offers to rediscover the account, then to grant or refuse, never an empty screen
-- It counts against the ten new requests per mission per rolling 24 hours like the others
-- `vaubaan__request` answers the agent only pending, granted or refused: no sort, ref, label or reason; grant this action, approve this call and reset the counter are unchanged
 
 ### Keep a plugin's ceiling outside the five refusals
 

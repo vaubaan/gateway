@@ -20,6 +20,7 @@ import {
   type IssuedMission,
   type RpcBody,
 } from '../../support/execution/testing';
+import { citedBy } from '../../support/requests/rig';
 import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-actions';
 import { heldBy, rightsAtTrustLevels } from '../../support/store/labels';
 
@@ -185,14 +186,20 @@ describe('Follow deployments through the door: reads at root, the review under R
     expect(postsOf(rig)).toEqual([]);
   });
 
-  it('a review declared on a branch the mission does not hold is refused naming it; nothing leaves', async () => {
+  it('a review declared on a branch the mission does not hold is refused, its request citing it; nothing leaves', async () => {
     rig = await openRig({ 'run-ci': 'autonomous' });
-    const refusal = refusalOf(
-      await rig.call(rig.mission, 'github__review_pending_deployments', review('feature/x')),
+    const body = await rig.call(
+      rig.mission,
+      'github__review_pending_deployments',
+      review('feature/x'),
     );
-    expect(refusal).toMatchObject({
-      code: 'resource-unsorted',
-      cited_ref: 'acme/app:feature/x',
+    const refusal = refusalOf(body);
+    expect(refusal).toMatchObject({ code: 'label-not-in-mission' });
+    expect(refusal).not.toHaveProperty('cited_ref');
+    expect(String(refusal.hint)).not.toContain('feature/x');
+    expect(await citedBy(rig.root.store, body)).toEqual({
+      type: 'branch',
+      ref: 'acme/app:feature/x',
     });
     expect(rig.upstream.calls).toHaveLength(0);
   });

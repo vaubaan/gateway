@@ -26,6 +26,8 @@ export interface RequestRow {
   account_id: string | null;
   label_id: string | null;
   resource_id: string | null;
+  cited_type: string | null;
+  cited_ref: string | null;
   reason: string | null;
 }
 
@@ -33,10 +35,14 @@ export const COLUMNS = `r.id, r.mission_id, r.mission_log_id, r.sort, r.state, r
   r.tool, r.fingerprint,
   CASE WHEN r.args_blob IS NULL THEN 0 ELSE 1 END AS has_args, r.created_at, r.expires_at,
   r.decided_at, r.decided_by_user_id, r.decision_json, r.account_id,
-  r.label_id, r.resource_id, r.reason`;
+  r.label_id, r.resource_id, r.cited_type, r.cited_ref, r.reason`;
 
-/** The sorts about no action: no risk, no line ("add this label", "sort this resource"). */
-export const ACTIONLESS: ReadonlySet<RequestSort> = new Set(['add-label', 'sort-resource']);
+/** The sorts about no action: no risk, no line ("reach this resource", "add this label"…). */
+export const ACTIONLESS: ReadonlySet<RequestSort> = new Set([
+  'reach-resource',
+  'add-label',
+  'sort-resource',
+]);
 
 /**
  * The risks a request lists, read off its lines: a migration that rewrites a
@@ -77,6 +83,10 @@ export function toRecord(ctx: RepoContext, row: RequestRow): RequestRecord {
     sort: parseEnum(REQUEST_SORTS, row.sort, 'requests.sort'),
     labelId: row.label_id,
     resourceId: row.resource_id,
+    cited:
+      row.cited_type !== null && row.cited_ref !== null
+        ? { type: row.cited_type, ref: row.cited_ref }
+        : null,
     reason: row.reason,
     state: parseEnum(REQUEST_STATES, row.state, 'requests.state'),
     riskId: riskIds[0] ?? row.risk_id,

@@ -52,13 +52,14 @@ describe('qualifiedReading — a call against the branches held', () => {
   it('a known branch the mission does not hold is foreign, named', () => {
     expect(read(['github.repo[acme/web].branch[release-1].W'])).toEqual({
       kind: 'foreign',
+      type: 'branch',
       ref: 'acme/web:release-1',
     });
   });
 
   it("a branch made since the last discovery is reached by a held label's pattern only", () => {
     const later = ['github.repo[acme/web].branch[feat/x].W'];
-    expect(read(later)).toEqual({ kind: 'foreign', ref: 'acme/web:feat/x' });
+    expect(read(later)).toEqual({ kind: 'foreign', type: 'branch', ref: 'acme/web:feat/x' });
     expect(read(later, { pattern: { glob: 'feat/*', on: 'name' } })).toEqual({
       kind: 'named',
       resource: null,
@@ -87,7 +88,7 @@ describe('qualifiedReading — a call against the branches held', () => {
         allowed: [],
         known,
       }),
-    ).toEqual({ kind: 'foreign', ref: 'acme/web' });
+    ).toEqual({ kind: 'foreign', type: 'repo', ref: 'acme/web' });
   });
 });
 

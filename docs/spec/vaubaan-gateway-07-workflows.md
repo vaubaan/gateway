@@ -113,8 +113,8 @@ same call again.
 ### 7.7 bis Ask for more
 
 The agent calls on a resource that is Unsorted, in a label its mission does not hold, or with an
-action its label does not grant: the refusal raises the matching request (sort this resource, add
-this label, grant this action) and the agent follows it with its request tool, adding why the task
+action its label does not grant: the refusal raises the matching request (reach this resource,
+grant this action), the first the same wherever the resource is and whether it exists and the agent follows it with its request tool, adding why the task
 needs it. A user of the account says yes or no; a yes places the resource, adds the label (and its
 account) to the mission, or grants the action on the label for every mission holding it.
 

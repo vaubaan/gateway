@@ -210,11 +210,21 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
       .catch((err: unknown) => err);
     expect(outside).toBeInstanceOf(ProtocolError);
     expect((outside as ProtocolError).code).toBe(-32603);
-    expect((outside as ProtocolError).data).toMatchObject({
-      code: 'resource-unsorted',
-      cited_ref: 'acme/app:feature/x',
-      account: { id: instance.github.id, name: 'acme-org' },
+    const refused = (outside as ProtocolError).data as Record<string, unknown>;
+    expect(refused).toMatchObject({
+      code: 'label-not-in-mission',
       allowed_resources: [{ ref: 'acme/app:main' }],
+    });
+    expect(typeof refused.hint).toBe('string');
+    expect(typeof refused.request_url).toBe('string');
+    // The refusal names neither the ref nor the account the agent did not name (P852, B): the
+    // request it raised cites the ref.
+    expect(refused).not.toHaveProperty('cited_ref');
+    expect(refused).not.toHaveProperty('account');
+    const request = await instance.root.store.requests.getById(refused.request_id as string);
+    expect(request).toMatchObject({
+      sort: 'reach-resource',
+      cited: { type: 'branch', ref: 'acme/app:feature/x' },
     });
 
     const write = await client

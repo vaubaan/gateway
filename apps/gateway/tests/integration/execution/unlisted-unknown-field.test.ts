@@ -2,8 +2,9 @@
  * A resource the account does not list yet is placed by its rules on what the call gives:
  * its type and its name (risk model §6). A rule reading a field only discovery gives (a
  * branch's protection) cannot be told true or false: an undecidable rule before the one that
- * would catch the resource leaves it in Unsorted (`resource-unsorted`, no request, nothing
- * written) until the account lists it; listed, its rules place it with no one acting. In
+ * would catch the resource leaves it in Unsorted (`label-not-in-mission`, as any resource the
+ * mission does not reach, one "reach this resource" citing it, nothing written on the account)
+ * until the account lists it; listed, its rules place it with no one acting. In
  * doubt, closed: never the rights of a label the resource may not belong to. Through the real
  * execution door, the real GitHub plugin, a mocked upstream (never GitHub).
  */
@@ -14,7 +15,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createGithubAccount } from '../../support/accounts/github';
 import { executionInstance, type ExecutionInstance } from '../../support/execution/testing';
 import { sortAccount, type LabelSpec } from '../../support/store/labels';
-import { askedLabelName } from '../../support/requests/rig';
+import { citedBy } from '../../support/requests/rig';
 
 const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
 const REPO = { owner: 'acme', repo: 'app' };
@@ -78,10 +79,14 @@ describe('a branch the account does not list yet, under a rule on its protection
       'dev',
     );
     const before = await rig!.call(key, WRITE, WRITE_ARGS);
-    expect(before.error?.data?.code).toBe('resource-unsorted');
+    expect(before.error?.data?.code).toBe('label-not-in-mission');
     expect(before.error?.data?.request ?? null).toBeNull();
     expect(writes(upstream)).toEqual([]);
-    expect(await rig!.root.store.requests.listForMission(issued.mission.id)).toEqual([]);
+    // P852, B: one "reach this resource", citing the branch the call gave.
+    const requests = await rig!.root.store.requests.listForMission(issued.mission.id);
+    expect(requests.map((r) => [r.sort, r.cited])).toEqual([
+      ['reach-resource', { type: 'branch', ref: 'acme/app:feat/new' }],
+    ]);
     // Nothing written: the account still does not list it.
     const listed = await rig!.root.store.accounts.listResources(accountId);
     expect(listed.map((r) => r.ref)).not.toContain('acme/app:feat/new');
@@ -93,7 +98,7 @@ describe('a branch the account does not list yet, under a rule on its protection
   });
 
   it('listed protected, the same branch is in prod, which the mission does not pick', async () => {
-    const { upstream, key, list } = await mission(
+    const { upstream, key, list, accountId } = await mission(
       {
         prod: { when: ['protection protected'], rights: BRANCHES },
         dev: { when: ['name feat/*'], rights: BRANCHES },
@@ -103,9 +108,17 @@ describe('a branch the account does not list yet, under a rule on its protection
     await list('protected');
     const body = await rig!.call(key, WRITE, WRITE_ARGS);
     expect(body.error?.data?.code).toBe('label-not-in-mission');
-    // P852: the refusal names no label; the request it raised asks for prod.
+    // P852, B: the refusal names no label; the request it raised cites the branch, which the
+    // account's rules put in prod.
     expect(body.error?.data).not.toHaveProperty('label');
-    expect(await askedLabelName(rig!.root.store, body)).toBe('prod');
+    expect(String(body.error?.data?.hint)).not.toContain('prod');
+    const cited = await citedBy(rig!.root.store, body);
+    expect(cited).toEqual({ type: 'branch', ref: 'acme/app:feat/new' });
+    const [found] = await rig!.root.accounts.sortingRequests.findOnAccounts(
+      [accountId],
+      cited!.ref,
+    );
+    expect(found?.facts.placed?.name).toBe('prod');
     expect(writes(upstream)).toEqual([]);
   });
 
@@ -115,7 +128,7 @@ describe('a branch the account does not list yet, under a rule on its protection
       'open',
     );
     const before = await rig!.call(key, WRITE, WRITE_ARGS);
-    expect(before.error?.data?.code).toBe('resource-unsorted');
+    expect(before.error?.data?.code).toBe('label-not-in-mission');
     expect(writes(upstream)).toEqual([]);
     await list('unprotected');
     expect((await rig!.call(key, WRITE, WRITE_ARGS)).error).toBeUndefined();
@@ -126,7 +139,8 @@ describe('a branch the account does not list yet, under a rule on its protection
  * A listed branch under a rule the gateway cannot read on it (risk model §6, §16): a field its
  * type does not have (written by hand before fields were checked at writing), or its parent
  * repository's name, which the placement does not read yet. That rule cannot decide, so the
- * rule after it does not either: Unsorted, and the refusal names the rule to change.
+ * rule after it does not either: Unsorted, refused as any resource outside the mission, and the
+ * "reach this resource" it raises names the rule to change (P852, option B).
  */
 describe('a listed branch under a rule that cannot decide', () => {
   let rig: ExecutionInstance | undefined;
@@ -165,29 +179,36 @@ describe('a listed branch under a rule that cannot decide', () => {
     };
     const body = await rig.call(key, WRITE, { ...WRITE_ARGS, branch: 'feat/x' });
     expect(writes(upstream)).toEqual([]);
-    // The "sort this resource" it raises shows the user the same rule.
+    // The "reach this resource" it raises (P852, B) cites the branch; opened, it finds it on
+    // the account and shows the user the same rule.
     const [request] = await rig.root.store.requests.listForMission(issued.mission.id);
-    expect(request?.sort).toBe('sort-resource');
-    const facts = await rig.root.accounts.sortingRequests.sortFacts(
-      github.id,
-      request!.resourceId!,
+    expect(request).toMatchObject({
+      sort: 'reach-resource',
+      cited: { type: 'branch', ref: 'acme/app:feat/x' },
+    });
+    const [found] = await rig.root.accounts.sortingRequests.findOnAccounts(
+      [github.id],
+      request!.cited!.ref,
     );
-    return { body, undecided: facts?.undecided };
+    return { body, undecided: found?.facts.undecided };
   }
 
   const writes = (upstream: MockFetch) => upstream.calls.filter((c) => c.method === 'PUT');
 
-  it('a hand-written rule on a field branches do not have: Unsorted, the rule named', async () => {
+  it('a hand-written rule on a field branches do not have: Unsorted, the request names the rule', async () => {
     const { body, undecided } = await refusalUnder('visibility public');
-    expect(body.error?.data?.code).toBe('resource-unsorted');
-    expect(body.error?.data?.hint).toContain('Rule 1, into "prod", tests "visibility"');
+    expect(body.error?.data?.code).toBe('label-not-in-mission');
+    // The refusal tells nothing of where the branch is: the request names the rule.
+    expect(body.error?.data?.hint).not.toContain('Rule 1');
+    expect(body.error?.data?.hint).not.toContain('prod');
     expect(undecided).toEqual({ position: 1, label: 'prod', field: 'visibility' });
   });
 
   it("a rule on the parent repository's name: Unsorted until the placement reads it (§16)", async () => {
     const { body, undecided } = await refusalUnder('repository acme/app');
-    expect(body.error?.data?.code).toBe('resource-unsorted');
-    expect(body.error?.data?.hint).toContain('Rule 1, into "prod", tests "repository"');
+    expect(body.error?.data?.code).toBe('label-not-in-mission');
+    expect(body.error?.data?.hint).not.toContain('Rule 1');
+    expect(body.error?.data?.hint).not.toContain('prod');
     expect(undecided).toEqual({ position: 1, label: 'prod', field: 'repository' });
   });
 });

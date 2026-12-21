@@ -40,6 +40,14 @@ export interface DispatchDeps {
   readonly users: { getById(id: string): Promise<UserRecord | null> };
   readonly accountUsers: { usersOf(accountId: string): Promise<{ readonly userId: string }[]> };
   readonly requests: { getById(id: string): Promise<RequestRecord | null> };
+  /**
+   * The accounts whose users answer a request (`requests/answerers.ts`): its own, or the
+   * mission's accounts of the tool's service for "reach this resource".
+   */
+  readonly answeringAccounts: (
+    request: RequestRecord,
+    mission: MissionRecord,
+  ) => Promise<readonly AccountRecord[]>;
   /** Who answers the account's requests now (spec §3.6): `AccountBells.rungOf`. */
   readonly rungOf: (account: AccountRecord) => Promise<readonly string[]>;
   /** Every administrator's user id. */
@@ -101,18 +109,27 @@ export function createNotificationDispatch(deps: DispatchDeps): NotificationEven
   }
 
   /**
-   * The request, its mission, and the users of the account it touches; `null` for a
-   * request of the old model, which touches none, or one whose account or mission is gone.
+   * The request, its mission, and whose bells ring: the users of the accounts that answer it,
+   * and for "reach this resource" the mission's creator, who always answers it, when they use
+   * none of those accounts (and so have no bell to mute there). `null` when
+   * no one answers it (an account or the mission gone, a request of the old model).
    */
   async function addressed(requestId: string, missionId: string) {
     const request = await deps.requests.getById(requestId);
-    if (!request?.accountId) return null;
-    const [mission, account] = await Promise.all([
-      deps.missions.getById(missionId),
-      deps.accounts.getById(request.accountId),
-    ]);
-    if (!mission || !account) return null;
-    return { request, mission, rung: await deps.rungOf(account) };
+    const mission = request ? await deps.missions.getById(missionId) : null;
+    if (!request || !mission) return null;
+    const accounts = await deps.answeringAccounts(request, mission);
+    const reach = request.sort === 'reach-resource';
+    if (accounts.length === 0 && !reach) return null;
+    const rung = new Set<string>();
+    const users = new Set<string>();
+    for (const account of accounts) {
+      for (const id of await deps.rungOf(account)) rung.add(id);
+      for (const user of await deps.accountUsers.usersOf(account.id)) users.add(user.userId);
+    }
+    // The creator answers it always; one who uses an answering account hears it by its bell.
+    if (reach && !users.has(mission.creatorUserId)) rung.add(mission.creatorUserId);
+    return { request, mission, rung: [...rung] };
   }
 
   return {

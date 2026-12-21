@@ -153,10 +153,13 @@ export const ACTIVITY_PERIODS = {
   all: 'All',
 } as const;
 
-/** Why a call was refused, in a few words. Keyed by the protocol's refusal code. */
+/**
+ * Why a call was refused, in a few words. Keyed by the refusal code a record may hold:
+ * `resource-unsorted` only in records written before P852 (option B).
+ */
 export const REFUSAL_WORDS = {
   'resource-unsorted': 'resource in Unsorted',
-  'label-not-in-mission': 'label not in this mission',
+  'label-not-in-mission': 'resource not reached by this mission',
   'action-not-granted': 'action not granted to the label',
   'limit-reached': 'limit reached',
   'approval-required': 'asked first',
@@ -191,6 +194,7 @@ export const ACT_WORDS = {
   'account-request-granted': 'added an account to a mission, as its agent asked',
   'action-request-granted': 'gave a label an action, as an agent asked',
   'sort-request-granted': 'sorted a resource into a label, as an agent asked',
+  'reach-request-granted': 'let a mission reach a resource, as an agent asked',
   'account-renamed': 'renamed an account',
   'share-created': 'gave access',
   'share-revoked': 'removed an access',

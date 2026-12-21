@@ -2,23 +2,40 @@
  * The plugin's rate ceiling (risk model §4bis, §8; intent "Keep a plugin's ceiling outside the
  * five refusals"): a speed the plugin declares for its service's API, applied per account and
  * per action whatever the mission, judged right after the call is split into parts and before
- * the five refusals. Over it, the call is `rate-limited` with `retry_after_seconds`: it raises
+ * the refusals. Over it, the call is `rate-limited` with `retry_after_seconds`: it raises
  * no request and counts nothing against any label's limit. Only a call that reaches the
  * service is recorded against it.
  *
+ * A call on a resource the mission does not reach is never judged against it (P852, option B):
+ * the ceiling is per account, and judging it would tell the agent which account holds the
+ * resource, or that it exists. With the window full, such a call is refused
+ * `label-not-in-mission` alike wherever the resource is, and it consumes nothing of the window.
+ *
  * The Depot rig with a ceiling of two reads a minute per account: `staging` (app-staging)
- * grants reads; no rule sorts `scratch`, in Unsorted. The mission picks `staging`.
+ * grants reads, `prod` (app-prod) is a label the mission does not hold; no rule sorts `scratch`,
+ * in Unsorted; "Depot far", of Ada alone and not in the mission, holds `far`; nothing holds
+ * `nowhere`. The mission picks `staging`.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { IssuedMission, RpcBody } from '../../support/execution/testing';
-import { requestRig, type RequestRig } from '../../support/requests/rig';
+import { refusalShape, requestRig, type RequestRig } from '../../support/requests/rig';
 import { sortAccount } from '../../support/store/labels';
 
 const CEILING = 2;
 const READ = 'depot.read';
 const ON_STAGING = { space: 'app-staging' };
 const ON_SCRATCH = { space: 'scratch' };
+/**
+ * The places on the mission's account of a resource it does not reach: one refusal for all
+ * (P852). On an account the mission does not hold and listed by no account are the other two
+ * places on SDK 6 (`reach-resource-github.test.ts`); the Depot plugin is SDK 5.x, which
+ * declines those itself (the last test here).
+ */
+const NOT_REACHED = {
+  'in a label the mission does not hold': { space: 'app-prod' },
+  'in Unsorted': ON_SCRATCH,
+};
 
 describe("a plugin's rate ceiling, outside the five refusals", () => {
   let r: RequestRig;
@@ -28,8 +45,16 @@ describe("a plugin's rate ceiling, outside the five refusals", () => {
     sortAccount(r.rig.root.store, r.rig.account.id, {
       labels: {
         staging: { when: ['identifier app-staging'], rights: { [READ]: { gate: 'auto', quota } } },
+        prod: { when: ['identifier app-prod'], rights: { [READ]: 'auto' } },
       },
     });
+  /** "Depot far", Ada's, labelling `far`. */
+  const farAccount = async () => {
+    const far = await r.account({ name: 'Depot far', users: [r.rig.ada], refs: ['far'] });
+    sortAccount(r.rig.root.store, far.id, {
+      labels: { 'far-label': { when: ['identifier far'], rights: { [READ]: 'auto' } } },
+    });
+  };
 
   beforeEach(async () => {
     r = await requestRig({ ceilings: { [READ]: CEILING } });
@@ -65,13 +90,20 @@ describe("a plugin's rate ceiling, outside the five refusals", () => {
     expect(body.error?.data?.doc_url).toBeUndefined();
   };
 
-  it('over the ceiling on a resource in Unsorted: rate-limited, no request', async () => {
+  it('(a) with the window full, a listed resource the mission does not reach is refused label-not-in-mission alike wherever it is, never rate-limited', async () => {
     label(100);
     mission = await r.issued(['staging']);
     await fill();
-    const body = await read(ON_SCRATCH);
-    expectRateLimited(body);
-    expect(await requests()).toEqual([]);
+    const shapes = new Set<string>();
+    for (const args of Object.values(NOT_REACHED)) {
+      const body = await read(args);
+      expect(body.error?.data?.code).toBe('label-not-in-mission');
+      expect(body.error?.data).not.toHaveProperty('retry_after_seconds');
+      shapes.add(refusalShape(body));
+    }
+    expect(shapes.size).toBe(1);
+    // The window stays full for what the mission reaches.
+    expectRateLimited(await read(ON_STAGING));
   });
 
   it('over the ceiling with the limit reached: rate-limited, the counter unchanged, no request', async () => {
@@ -96,16 +128,30 @@ describe("a plugin's rate ceiling, outside the five refusals", () => {
     expect(await requests(other)).toEqual([]);
   });
 
-  it('under the ceiling the five apply, and a refused call is not counted against it', async () => {
+  it('(b) under the ceiling the refusals apply, and a call refused on a resource the mission does not reach consumes nothing of the window', async () => {
     label(100);
     mission = await r.issued(['staging']);
     for (let n = 0; n < CEILING + 1; n += 1) {
-      const body = await read(ON_SCRATCH);
-      expect(body.error?.data?.code).toBe('resource-unsorted');
-      expect(typeof body.error?.data?.request_id).toBe('string');
+      for (const args of Object.values(NOT_REACHED)) {
+        const body = await read(args);
+        expect(body.error?.data?.code).toBe('label-not-in-mission');
+        expect(typeof body.error?.data?.request_id).toBe('string');
+      }
     }
     // Nothing reached the service: the two reads the ceiling allows still pass.
     await fill();
     expectRateLimited(await read(ON_STAGING));
+  });
+
+  it('SDK 5.x only, pre-existing on main, removed at step 17: a space the mission’s account does not list, on another account or on none, is declined by the 5.x plugin itself, naming it, before the ceiling', async () => {
+    label(100);
+    await farAccount();
+    mission = await r.issued(['staging']);
+    await fill();
+    for (const space of ['far', 'nowhere']) {
+      const body = await read({ space });
+      expect(body.error?.data).toEqual({ reason: `space '${space}' is not part of this mission.` });
+    }
+    expect(await requests()).toEqual([]);
   });
 });

@@ -137,9 +137,10 @@ are the only ones the model has.
   same counters. A call may carry a free-form **agent label**, copied into the audit, with no effect
   on the decision.
 - **Request** — raised by one refused call, answered by any user of the account the failed part
-  touches (invariant 7); one answer settles it. Its **sort** follows from the failed condition
-  (§3.4): sort this resource, add this label, grant this action, reset the counter, approve this
-  call. It is open, granted, refused or expired.
+  touches (invariant 7), or for "reach this resource" of the service's accounts in the mission; one
+  answer settles it. Its **sort** follows from the failed condition
+  (§3.4): reach this resource, add this label (an account's root), grant this action, reset the
+  counter, approve this call. It is open, granted, refused or expired.
 
 **Plain words of the model**, with their everyday meaning:
 
@@ -241,8 +242,8 @@ still use them for the code until it moves.
 | Trust-raise proposal             | gone                                                                     |
 | Claim                            | request "reset the counter"                                              |
 | Approval request                 | request "approve this call"                                              |
-| Permission request               | request "add this label" or "grant this action"                          |
-| Placement                        | request "sort this resource"                                             |
+| Permission request               | request "reach this resource" or "grant this action"                     |
+| Placement                        | request "reach this resource"                                            |
 | Account request, rule proposal   | gone: adding a label brings its account                                  |
 | Mission expiry                   | gone: a mission lasts until revoked                                      |
 | Unowned account                  | account without user                                                     |

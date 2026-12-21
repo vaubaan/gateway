@@ -180,7 +180,7 @@ describe('one resource type per label', () => {
       prefix: issued.token.prefix,
     };
     const list = await rig!.call(mission, 'brevo__get_list_contacts', { list_id: 12 });
-    expect(list.error?.data?.code).toBe('resource-unsorted');
+    expect(list.error?.data?.code).toBe('label-not-in-mission');
   });
 
   it("reads in the preview of a rule edit each resource's type, and the account's types in their words", async () => {

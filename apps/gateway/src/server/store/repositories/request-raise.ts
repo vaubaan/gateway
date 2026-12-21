@@ -15,7 +15,7 @@ import { insertRequestSync, type InsertRequestInput, type RequestInput } from '.
 
 /**
  * What raising a request gave (spec §3.3 bis): the open request of the same mission, sort and
- * subject, reused, or a new one; or none, past the daily cap of the first three sorts.
+ * subject, reused, or a new one; or none, past the daily cap of the capped sorts.
  */
 export type RaisedRequest =
   | { readonly status: 'raised'; readonly record: RequestRecord; readonly opened: boolean }
@@ -25,7 +25,12 @@ export type RaisedRequest =
  * The sorts the daily cap bounds (spec §3.3 bis): at most `DAILY_CAP` new ones per mission per
  * rolling 24 hours.
  */
-export const CAPPED_SORTS: readonly RequestSort[] = ['sort-resource', 'add-label', 'grant-action'];
+export const CAPPED_SORTS: readonly RequestSort[] = [
+  'reach-resource',
+  'sort-resource',
+  'add-label',
+  'grant-action',
+];
 export const DAILY_CAP = 10;
 const DAY_MS = 24 * 60 * 60_000;
 
@@ -35,7 +40,8 @@ const DAY_MS = 24 * 60 * 60_000;
  * and the fingerprint of its arguments — and must cover every gated line the call needs
  * approved (`lines`): an open request that lists fewer is not reused, since granting it would
  * not let the call through. "Add this label" is keyed by the label, "grant this action" by its
- * line, "sort this resource" by the resource.
+ * line, "sort this resource" by the resource, "reach this resource" by the type and ref the
+ * agent gave and the account it named.
  */
 export type OpenRequestLookup =
   | { readonly sort: 'reset-counter'; readonly line: RequestLine }
@@ -52,7 +58,14 @@ export type OpenRequestLookup =
     ))
   | { readonly sort: 'add-label'; readonly labelId: string }
   | { readonly sort: 'grant-action'; readonly line: RequestLine }
-  | { readonly sort: 'sort-resource'; readonly resourceId: string };
+  | { readonly sort: 'sort-resource'; readonly resourceId: string }
+  /** The type and ref the agent gave, and the account it named (none: `null`). */
+  | {
+      readonly sort: 'reach-resource';
+      readonly type: string;
+      readonly ref: string;
+      readonly accountId: string | null;
+    };
 
 const OPEN = `r.mission_id = ? AND r.sort = ? AND r.state = 'open' AND r.expires_at > ?`;
 const HAS_LINE = `EXISTS (SELECT 1 FROM request_lines l
@@ -68,6 +81,9 @@ const SELECT_OPEN_OF_LABEL = `SELECT ${COLUMNS} FROM requests r
   WHERE ${OPEN} AND r.label_id = ? ORDER BY r.created_at LIMIT 1`;
 const SELECT_OPEN_OF_RESOURCE = `SELECT ${COLUMNS} FROM requests r
   WHERE ${OPEN} AND r.resource_id = ? ORDER BY r.created_at LIMIT 1`;
+const SELECT_OPEN_OF_CITED = `SELECT ${COLUMNS} FROM requests r
+  WHERE ${OPEN} AND r.cited_type = ? AND r.cited_ref = ? AND r.account_id IS ?
+  ORDER BY r.created_at LIMIT 1`;
 
 /**
  * Synchronous lookup of a still-open request, meant to run inside an already-open
@@ -80,9 +96,9 @@ export function findOpenRequestSync(
   lookup: OpenRequestLookup,
   now: Iso,
 ): RequestRecord | null {
-  const one = (sql: string, ...params: string[]): RequestRecord | null => {
+  const one = (sql: string, ...params: (string | null)[]): RequestRecord | null => {
     const row = ctx.db
-      .prepare<string[], RequestRow>(sql)
+      .prepare<(string | null)[], RequestRow>(sql)
       .get(missionId, lookup.sort, now, ...params);
     return row ? toRecord(ctx, row) : null;
   };
@@ -97,6 +113,8 @@ export function findOpenRequestSync(
       return one(SELECT_OPEN_OF_LABEL, lookup.labelId);
     case 'sort-resource':
       return one(SELECT_OPEN_OF_RESOURCE, lookup.resourceId);
+    case 'reach-resource':
+      return one(SELECT_OPEN_OF_CITED, lookup.type, lookup.ref, lookup.accountId);
     case 'approve-call':
       return findOpenApprovalSync(ctx, missionId, lookup, now);
   }
@@ -163,6 +181,13 @@ function lookupOf(input: RequestInput): OpenRequestLookup {
     case 'sort-resource':
       if (!input.resourceId) throw new InvariantError('a request to sort a resource names it');
       return { sort: 'sort-resource', resourceId: input.resourceId };
+    case 'reach-resource':
+      if (!input.cited) throw new InvariantError('a request to reach a resource names it');
+      return {
+        sort: 'reach-resource',
+        ...input.cited,
+        accountId: input.accountId ?? null,
+      };
   }
 }
 

@@ -71,14 +71,13 @@ describe('DecisionReport', () => {
   });
 
   it.each([
-    ['resource-unsorted', 'resource-not-in-mission'],
     ['label-not-in-mission', 'resource-not-in-mission'],
     ['action-not-granted', 'risk-not-accepted'],
     ['limit-reached', 'budget-exhausted'],
     ['approval-required', 'approval-required'],
     ['rate-limited', 'rate-limited'],
   ])(
-    'sends the refusal %s under the collector name %s (lot 6, the five refusals)',
+    'sends the refusal %s under the collector name %s (lot 6, the four refusals)',
     (code, wire) => {
       expect(createDecisionReport({ ...DECISION, decision: code })?.decision).toBe(wire);
       expect(DECISION_OUTCOMES).toContain(wire);

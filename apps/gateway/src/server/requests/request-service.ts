@@ -45,6 +45,7 @@ import {
 import { ClaimProblemError, applyClaim } from './apply-claim';
 import { RequestReads } from './request-reads';
 import { decideLabelRequest } from './label-decision';
+import { decideReachRequest } from './reach-decision';
 import { decideGrantAction, decideSortResource } from './sorting-decision';
 
 const MS_PER_SECOND = 1000;
@@ -117,6 +118,10 @@ export class RequestService {
         );
       case 'sort-resource':
         return decideSortResource(this.deps, this.reads, user, requestId, raw, (request) =>
+          this.tellAnswered(request),
+        );
+      case 'reach-resource':
+        return decideReachRequest(this.deps, this.reads, user, requestId, raw, (request) =>
           this.tellAnswered(request),
         );
     }

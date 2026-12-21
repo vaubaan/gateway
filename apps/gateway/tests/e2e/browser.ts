@@ -273,12 +273,12 @@ export async function seedBellsScenario(
 }
 
 /** The label request spec's cast, account (two labels, Rosalind the only bell lit) and mission. */
-export async function seedLabelRequestScenario(
+export async function seedReachRequestScenario(
   request: APIRequestContext,
   name: string,
 ): Promise<SmallMission & { account_id: string }> {
-  const response = await request.post(controlUrl('/label-request-scenario'), { data: { name } });
-  if (!response.ok()) throw new Error(`label-request-scenario answered ${response.status()}`);
+  const response = await request.post(controlUrl('/reach-request-scenario'), { data: { name } });
+  if (!response.ok()) throw new Error(`reach-request-scenario answered ${response.status()}`);
   return (await response.json()) as SmallMission & { account_id: string };
 }
 

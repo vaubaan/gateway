@@ -234,7 +234,7 @@ describe('one more action: a user of the account grants the label the missing ac
 });
 
 describe('one more action: never for the instance’s own resources (edge 6)', () => {
-  it('a call on one of them raises nothing', async () => {
+  it('a call on one of them never asks for an action: it is refused as a resource the mission does not reach (P852)', async () => {
     const r = await requestRig({ env: { VAUBAAN_SELF_RESOURCES: 'depot:app-prod' } });
     try {
       sortAccount(r.rig.root.store, r.rig.account.id, {
@@ -245,8 +245,10 @@ describe('one more action: never for the instance’s own resources (edge 6)', (
       });
       const mission = await r.issued(['staging']);
       const refused = await r.rig.call(mission, WRITE_TOOL, { space: 'app-prod' });
-      expect(refused.error?.data?.request_id).toBeUndefined();
-      expect(await r.rig.root.store.requests.listForMission(mission.mission.id)).toEqual([]);
+      expect(refused.error?.data?.code).toBe('label-not-in-mission');
+      const raised = await r.rig.root.store.requests.listForMission(mission.mission.id);
+      expect(raised.map((q) => q.sort)).toEqual(['reach-resource']);
+      expect(raised.some((q) => q.sort === 'grant-action')).toBe(false);
     } finally {
       await r.rig.close();
     }

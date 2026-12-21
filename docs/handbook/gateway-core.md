@@ -6,7 +6,7 @@ tracks:
   - packages/shared/src/domain.ts
   - packages/shared/src/refusal.ts
   - packages/shared/src/risk.ts
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-21
 ---
 
 # Gateway core — handbook
@@ -82,9 +82,15 @@ and the call pipeline whose stages the application fills
   entry built elsewhere (a host tool, a test) may omit them, and the
   store writes `NULL`. A byte count is a fact for Activity's Overview, never a
   limit.
-- The five refusals (`FIVE_REFUSALS`, in their order) carry `request_id`, `request_url` (`null`
+- The four refusals (`FOUR_REFUSALS`, in their order) carry `request_id`, `request_url` (`null`
   when none was raised) and `doc_url` (`refusalDocUrl`: `REFUSALS_PAGE_URL#<code>`); no other
-  code carries them. A placement deny of the risk gateway is `label-not-in-mission`, the rest
+  code carries them. `resource-unsorted` is no longer built (`RECORDED_ONLY_REFUSAL_CODES`):
+  only records written before P852 hold it, so a reader types the stored code
+  `RecordedRefusalCode`, a writer `RefusalCode`.
+- A resource refusal carries no fact of the resource (P852): `labelNotInMission` names an
+  account only when the agent named it, and the stage hands what the call cited (`cited`,
+  `CitedResource` in `cited.ts`: type and ref as given) beside the refusal, to the record and
+  the host's "reach this resource", never into it. A placement deny of the risk gateway is `label-not-in-mission`, the rest
   `action-not-granted`.
 - An `action-not-granted` refusal naming missing risks carries the request the host raised
   (`verdict.request`: `request_id`, `request_url`, `label`, its sentence already in the hint);

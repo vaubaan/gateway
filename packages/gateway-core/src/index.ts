@@ -28,7 +28,6 @@ export {
   REACHER_MAY_ADD,
   requestCappedSentence,
   requestRaisedSentence,
-  unsortedSentence,
   isRefusal,
   isUnavailableAccountStatus,
   REFUSAL_RPC_CODE,
@@ -50,7 +49,6 @@ export type {
   LabelNotInMissionRefusal,
   LimitReachedRefusal,
   RateLimitedRefusal,
-  ResourceUnsortedRefusal,
   ToolUnavailableRefusal,
 } from './errors.ts';
 export {
@@ -137,5 +135,6 @@ export type {
   RiskStage,
   UpstreamStage,
 } from './pipeline.ts';
+export type { CitedResource } from './cited.ts';
 export { jsonBytes, jsonMeter, requestBytesOf } from './bytes.ts';
 export type { CallBytes, CallMeter } from './bytes.ts';

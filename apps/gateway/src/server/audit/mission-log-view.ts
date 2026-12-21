@@ -43,11 +43,9 @@
  * keeps the latest events, which the mission page shows.
  */
 import {
-  isFiveRefusal,
   lineKeyOf,
   parseEventDetails,
   policyLineKey,
-  type FiveRefusalCode,
   type Gate,
   type MissionPolicyEntry,
   type PolicyLineKey,
@@ -56,16 +54,23 @@ import {
   type RiskId,
   type MissionLogEventDetails,
 } from '@vaubaan/shared';
+import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import type { AccountBells, Subject } from '../authority';
 import type { MissionState } from '../budget';
 import type { MissionDetail, MissionService, Row } from '../missions';
 import { missionChangeClauses } from '../../lib/missions/change-words';
+import { answersRequest } from '../requests/answerers';
 import { isDecidable } from '../requests/state';
 import { inboxRequestPath } from '../requests/url';
 import type { AgentLabelActivity, AgentLabelSeen, Store, TokenHolderActivity } from '../store';
 import type { Clock } from '../store/clock';
-import type { EventRecord, RequestRecord, MissionLogCounterRecord } from '../store/types';
+import type {
+  AccountRecord,
+  EventRecord,
+  RequestRecord,
+  MissionLogCounterRecord,
+} from '../store/types';
 
 /**
  * How many of the latest events the view holds: the mission page shows a few of
@@ -137,8 +142,9 @@ export interface MissionLogEventView {
   readonly remaining: Readonly<Record<RiskId, number>> | null;
   readonly request_id: string | null;
   /**
-   * The sort of the request `request_id` names. A refused call does not store
-   * it: it follows from the refusal code (`requestSortOfRefusal`).
+   * The sort of the request `request_id` names. A refused call does not store it, and its
+   * code no longer says it (`label-not-in-mission` raises "reach this resource" or an account
+   * root's "add this label"): it is read off the request.
    */
   readonly request_sort: RequestSort | null;
   /** How a `request` event closed (refused, expired); `null` for the dropped one. */
@@ -255,10 +261,12 @@ export interface MissionLogView {
 }
 
 export interface MissionLogViewDeps {
-  readonly store: Pick<Store, 'missionLogs' | 'requests' | 'audit' | 'users'>;
+  readonly store: Pick<Store, 'missionLogs' | 'requests' | 'audit' | 'users' | 'accounts'>;
   readonly missions: Pick<MissionService, 'get'>;
   /** Who answers each account's requests (spec §3.6). */
-  readonly bells: Pick<AccountBells, 'accountIdsOf'>;
+  readonly bells: Pick<AccountBells, 'accountIdsOf' | 'isUser'>;
+  /** A tool's service: who answers a "reach this resource" (`requests/answerers.ts`). */
+  readonly registry: Pick<PluginRegistry, 'serviceForTool'>;
   readonly clock: Clock;
 }
 
@@ -287,9 +295,27 @@ export class MissionLogViewService {
     const holderActivity: MissionLogHolderActivity[] = [];
     for (const row of byHolder) holderActivity.push(holderActivityView(row, names));
     holderActivity.sort(byActivityThenLabel);
-    // A request is linked for a user of the account it touches, creator or not.
+    // A request is linked for one who answers it (spec §3.6): a user of the account it
+    // touches, creator or not; for "reach this resource", the mission's answerers.
     const answered = new Set(await this.deps.bells.accountIdsOf(user));
-    const answers = (r: RequestRecord) => r.accountId !== null && answered.has(r.accountId);
+    const answerers = {
+      store: this.deps.store,
+      registry: this.deps.registry,
+      isUser: (u: Subject, a: AccountRecord) => this.deps.bells.isUser(u, a),
+    };
+    const reachAnswered = new Set<string>();
+    for (const r of requests) {
+      if (
+        r.sort === 'reach-resource' &&
+        (await answersRequest(answerers, user, r, detail.mission))
+      ) {
+        reachAnswered.add(r.id);
+      }
+    }
+    const answers = (r: RequestRecord) =>
+      r.sort === 'reach-resource'
+        ? reachAnswered.has(r.id)
+        : r.accountId !== null && answered.has(r.accountId);
 
     return {
       mission: { id: detail.mission.id, name: detail.mission.name },
@@ -297,7 +323,7 @@ export class MissionLogViewService {
       missionLog: missionLog ? { id: missionLog.id, created_at: missionLog.createdAt } : null,
       risks: riskRows(detail, counters),
       periods: periodRows(detail, counters),
-      events: await this.eventViews(latest, names),
+      events: await this.eventViews(latest, names, new Map(requests.map((r) => [r.id, r.sort]))),
       open_requests: await Promise.all(
         requests
           .filter((r) => isDecidable(r, now))
@@ -331,12 +357,13 @@ export class MissionLogViewService {
   private async eventViews(
     events: readonly EventRecord[],
     names: HolderNames,
+    requestSorts: RequestSorts,
   ): Promise<MissionLogEventView[]> {
     const views: MissionLogEventView[] = [];
     for (const event of events) {
       const actorEmail = event.actorUserId ? await names.email(event.actorUserId) : null;
       const ref = holderRefOfEvent(event);
-      views.push(eventView(event, actorEmail, ref && names.view(ref)));
+      views.push(eventView(event, actorEmail, requestSorts, ref && names.view(ref)));
     }
     return views;
   }
@@ -513,7 +540,13 @@ function countsOrNull(counts: Readonly<Record<RiskId, number>>): Record<RiskId, 
   return Object.keys(counts).length > 0 ? { ...counts } : null;
 }
 
-function detailFields(parsed: MissionLogEventDetails | null): EventDetailFields {
+/** The sort of each request of the mission, by its id: what a refused call's event points to. */
+export type RequestSorts = ReadonlyMap<string, RequestSort>;
+
+function detailFields(
+  parsed: MissionLogEventDetails | null,
+  requestSorts: RequestSorts,
+): EventDetailFields {
   if (!parsed) return NO_DETAIL;
   switch (parsed.kind) {
     case 'call-allowed':
@@ -532,7 +565,7 @@ function detailFields(parsed: MissionLogEventDetails | null): EventDetailFields 
         refusal_code: parsed.details.refusal_code,
         request_id: parsed.details.request_id,
         request_sort: parsed.details.request_id
-          ? requestSortOfRefusal(parsed.details.refusal_code)
+          ? (requestSorts.get(parsed.details.request_id) ?? null)
           : null,
       };
     case 'request':
@@ -600,22 +633,6 @@ function detailFields(parsed: MissionLogEventDetails | null): EventDetailFields 
   }
 }
 
-/**
- * The sort of the request a refused call points to: each of the five refusals raises its own
- * (risk model §8); no other refusal carries a request.
- */
-const REQUEST_SORT_OF_REFUSAL: Readonly<Record<FiveRefusalCode, RequestSort>> = {
-  'resource-unsorted': 'sort-resource',
-  'label-not-in-mission': 'add-label',
-  'action-not-granted': 'grant-action',
-  'limit-reached': 'reset-counter',
-  'approval-required': 'approve-call',
-};
-
-function requestSortOfRefusal(code: string): RequestSort | null {
-  return isFiveRefusal(code) ? REQUEST_SORT_OF_REFUSAL[code] : null;
-}
-
 /** The risk of the event's own column, then those a call event lists. */
 function riskIdsOf(event: EventRecord, parsed: MissionLogEventDetails | null): RiskId[] {
   const ids =
@@ -634,6 +651,7 @@ function riskIdsOf(event: EventRecord, parsed: MissionLogEventDetails | null): R
 export function eventView(
   event: EventRecord,
   actorEmail: string | null,
+  requestSorts: RequestSorts,
   holder: MissionLogHolderView | null = null,
 ): MissionLogEventView {
   const parsed = parseEventDetails(event.kind, event.details);
@@ -644,7 +662,7 @@ export function eventView(
     risk_ids: riskIdsOf(event, parsed),
     actor_email: actorEmail,
     holder,
-    ...detailFields(parsed),
+    ...detailFields(parsed, requestSorts),
   };
 }
 

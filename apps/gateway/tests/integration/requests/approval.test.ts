@@ -78,7 +78,7 @@ describe('approval gate: refusal, decision, replay', () => {
     requests = new RequestService({
       store: f.store,
       // No plugin registered: labels fall back to the risk ids.
-      registry: { get: () => undefined },
+      registry: { get: () => undefined, serviceForTool: () => null },
       bells: usersAnswer(f.store),
       publicUrl: PUBLIC_URL,
       approvalValiditySeconds: APPROVAL_VALIDITY_SECONDS,
@@ -507,7 +507,7 @@ describe('approval gate: refusal, decision, replay', () => {
     it('the delay is the operator-configured one', async () => {
       const short = new RequestService({
         store: f.store,
-        registry: { get: () => undefined },
+        registry: { get: () => undefined, serviceForTool: () => null },
         bells: usersAnswer(f.store),
         publicUrl: PUBLIC_URL,
         approvalValiditySeconds: 30,

@@ -134,10 +134,8 @@ export function parseBootstrapRefusals(bootstrap: string): {
 
 /** What the person does next, per code: the only part of the page written here. */
 export const PERSON_NEXT: Readonly<Record<RefusalCode, string>> = {
-  'resource-unsorted':
-    "Open the link, or **Waiting for you** (a user of the account answers, at most ten requests to sort a resource, add a label or grant an action per mission a day): pick the label the resource goes to and a rule for it alone is written, or write a broader one on the account's rules page. It may land in a label the mission does not hold: the agent's next call then asks for that label.",
   'label-not-in-mission':
-    'Open the link, or **Waiting for you**: a yes adds that label to the mission, as an edit would; only a user of every account of the mission gives it. The label may be of an account of the same service the mission does not hold: a yes then brings the account too, and whoever is not a user of it no longer reaches the mission. With no link, an account disconnected took its labels out of the mission: add a label of the account that replaces it with **Edit mission**.',
+    "Open the link, or **Waiting for you** (a user of the mission's accounts of the service, or its creator, answers; at most ten requests to reach a resource, add a label or grant an action per mission a day). The page looks for the resource on your own accounts only, on the account the agent named if it named one, else on those the mission holds first; several others listing it are each offered, and you pick the one a yes touches. In a label the mission does not hold, a yes adds that label, as an edit would, and only a user of every account of the mission gives it (of an account the mission does not hold, the account joins too); in Unsorted, pick the label it goes to and a rule for it alone is written; not found on your accounts, or a resource of this instance, you may only refuse. With no link, the mission holds no account of the service, or an account disconnected took its labels out of the mission: add one with **Edit mission**.",
   'action-not-granted':
     "Open the link, or **Waiting for you** (a user of the label's account answers): the request names the label and the action, and the other missions holding the label, which the new right reaches too. Set its limit, period and ask, or refuse. Grant it only if the task needs it; a user of the account changes it later on the account's rules page.",
   'limit-reached':
@@ -168,15 +166,7 @@ export const PERSON_NEXT: Readonly<Record<RefusalCode, string>> = {
  * engine (`evaluateCall`), so its example hint is left out.
  */
 const EXAMPLES: Readonly<Record<RefusalCode, Refusal>> = {
-  'resource-unsorted': refuse.resourceUnsorted({
-    cited_ref: 'acme/billing',
-    account: { id: 'acc_02', name: 'acme' },
-    allowed_resources: [{ ref: 'acme/web', labels: [], display_name: null }],
-    request: { id: 'req_01', url: 'https://your-domain/r/req_01' },
-    hint: "Resource 'acme/billing' is in Unsorted on account 'acme': no rule of the account sorts it. A request to sort it was raised: give https://your-domain/r/req_01 to the human.",
-  }),
   'label-not-in-mission': refuse.labelNotInMission({
-    account: { id: 'acc_02', name: 'acme' },
     allowed_resources: [{ ref: 'acme/web', labels: [], display_name: null }],
   }),
   'action-not-granted': refuse.actionNotGranted({

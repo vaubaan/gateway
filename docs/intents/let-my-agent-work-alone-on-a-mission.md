@@ -190,6 +190,8 @@ acceptance:
 - `vaubaan__request_permission` with that `refusal_id` opens a permission request that names the label or the account to add, and the creator sees it in their inbox.
 - Once the creator adds it, the same call goes through; refused, the call stays refused and nothing in the mission changes.
 
+Replaced by "Ask for a resource my agent's mission does not reach without telling it whether the resource exists" ([hold-one-simple-model-of-who-may-do-what](hold-one-simple-model-of-who-may-do-what.md)).
+
 ## Answer when it reaches what I kept
 
 ### Hear on my phone that a yes waits for me

@@ -1,4 +1,4 @@
-import type { NotificationEvents } from '../notifications/events';
+import { NO_NOTIFICATIONS, type NotificationEvents } from '../notifications/events';
 import { createConnectGuideTool } from './connect-guide';
 /**
  * Execution MCP door (spec §4.1, §2.4, §6, §7.5): the pipeline
@@ -30,7 +30,7 @@ import { AccountCredentialCache } from './credential-cache';
 import { CreatedResources } from './created-resources';
 import { ExecutionDoor } from './door';
 import { createResourceStage } from './resource-stage';
-import { withLabelAsk } from './label-ask';
+import { withReachAsk } from './reach-ask';
 import { pluginCeiling } from './ceiling';
 import { SlidingWindowRateLimiter, type SlidingWindows } from '../rate-limit';
 import { withCallPath } from './call-path';
@@ -129,9 +129,9 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
     nowMs: () => clock.now().getTime(),
   });
   const stages: ExecutionStages = {
-    // A resource the mission does not reach: the refusal raises "sort this resource" or "add
-    // this label" (spec §3.3 bis), unless the call is over the plugin's ceiling.
-    resources: withLabelAsk(
+    // A resource the mission does not reach: the refusal raises "reach this resource" (spec §3.3
+    // bis), the same wherever it is and whether it exists (P852, option B).
+    resources: withReachAsk(
       ceiling.withCeiling(
         createResourceStage({
           registry: deps.registry,
@@ -142,13 +142,12 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
       ),
       {
         store: deps.store,
-        selfResources: deps.config.selfResources,
         registry: deps.registry,
         config: deps.config,
         clock,
-        notifications: deps.notifications,
-        awaitingDiscovery: (accountId, ref) =>
-          deps.accounts.discoveryAfterCall.awaits(accountId, ref),
+        notifications: deps.notifications ?? NO_NOTIFICATIONS,
+        awaitingDiscovery: (missionId, accountId, ref) =>
+          deps.accounts.discoveryAfterCall.awaits(missionId, accountId, ref),
       },
     ),
     // An action missing from a label the mission holds: the refusal raises "grant this

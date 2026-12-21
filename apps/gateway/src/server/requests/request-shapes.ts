@@ -58,7 +58,7 @@ export interface RequestServiceDeps {
    */
   readonly sortingRequests?: Pick<
     SortingRequests,
-    'grantFacts' | 'prepareGrant' | 'sortFacts' | 'prepareSort' | 'refusalOf'
+    'grantFacts' | 'prepareGrant' | 'sortFacts' | 'prepareSort' | 'refusalOf' | 'findOnAccounts'
   >;
   /**
    * Who answers the requests of each account (spec §3.6): a request is read, answered and
@@ -67,8 +67,8 @@ export interface RequestServiceDeps {
   readonly bells: RequestAnswerers;
   /** `approvals.expiry` of the configuration: how long a granted approval stays usable. */
   readonly approvalValiditySeconds: number;
-  /** Risk labels come from the plugins' catalogs, the single service list. */
-  readonly registry: Pick<PluginRegistry, 'get'>;
+  /** Risk labels come from the plugins' catalogs, the single service list; a tool names its service. */
+  readonly registry: Pick<PluginRegistry, 'get' | 'serviceForTool'>;
   /** The instance's own resources (`config.selfResources`): never an account's one resource. */
   readonly selfResources?: readonly SelfResource[];
   /** `InstanceConfig.publicUrl` — the origin of every request URL. */
@@ -357,7 +357,54 @@ export interface SortResourceView {
   /** Whether the label the resource is in now is one this mission holds. */
   readonly in_mission: boolean;
 }
-export type RequestView = ClaimView | ApprovalView | LabelView | GrantActionView | SortResourceView;
+/** One of the reader's accounts that lists the resource a "reach this resource" cites. */
+export interface ReachFound {
+  readonly kind: 'label' | 'unsorted' | 'reached';
+  readonly account: { readonly id: string; readonly name: string };
+  readonly facts: SortFacts;
+}
+/**
+ * What the reader's own accounts of the service hold of a "reach this resource" (ADR
+ * a-refused-resource-raises-one-reach-request-telling-nothing-of-it), read when they open it,
+ * on the account the agent named alone if it named one, else on the reader's accounts the
+ * mission holds first:
+ * - `label`: in a label the mission does not hold; a yes adds that label;
+ * - `unsorted`: in Unsorted; a yes sorts it into one of the account's labels;
+ * - `reached`: the mission reaches it already (created since, or never listed when refused); a
+ *   rediscovery of the reader's accounts first, then a yes that writes nothing;
+ * - `choose`: on none the mission holds, but on several of the reader's other accounts, each
+ *   `label` or `unsorted`: the reader picks one, none is picked for them, and a yes touches it
+ *   alone;
+ * - `not-found`: none of the reader's accounts lists it, whether it exists elsewhere or not;
+ * - `instance`: a resource of this instance; it cannot be granted.
+ * Only a refusal answers the last two.
+ */
+export type ReachFinding =
+  | ReachFound
+  | { readonly kind: 'choose'; readonly candidates: readonly ReachFound[] }
+  | { readonly kind: 'not-found' | 'instance' };
+
+/** A user's view of "reach this resource" (spec §3.4). */
+export interface ReachResourceView {
+  readonly sort: 'reach-resource';
+  readonly request: RequestSummary;
+  readonly mission: RequestMissionView;
+  readonly asker: RequestAsker | null;
+  readonly reason: string | null;
+  /** The type and the ref the agent's call gave, as it gave them. */
+  readonly cited: { readonly type: string; readonly ref: string };
+  readonly finding: ReachFinding;
+  /** The reader's accounts of the service, each one they may rediscover. */
+  readonly accounts: readonly { readonly id: string; readonly name: string }[];
+  /** The reader may say yes to what `finding` offers (a label is added only by one who reaches the mission). */
+  readonly can_grant: boolean;
+  /** The reader reaches the mission, so may add a label to it: which `choose` candidates they may pick. */
+  readonly can_add_label: boolean;
+  readonly call: RefusedCallView;
+}
+
+export type RequestView =
+  ClaimView | ApprovalView | LabelView | GrantActionView | SortResourceView | ReachResourceView;
 
 export type ViewResult =
   | { readonly outcome: 'ok'; readonly view: RequestView }

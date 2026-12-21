@@ -4,7 +4,7 @@
  * Spec: docs/spec/vaubaan-gateway.md §4.1 ("classification by the plugin,
  * intersection with the catalog, check `risks_touched ⊆ accepted_risks`,
  * budget check, upstream credential mint, forward, audit"), risk model §8
- * (the plugin's rate ceiling, then the five refusals in their order), §2.3
+ * (the plugin's rate ceiling, then the four refusals in their order), §2.3
  * (account and mission states), §6 (three credentials, one trust domain),
  * §8 (one audit entry per call, allowed or refused).
  *
@@ -13,7 +13,7 @@
  *   authenticate(bearer, door)      wrong-credential-kind  (this module)
  *   mission state                   mission-revoked        (this module)
  *   resource resolution             rate-limited (the plugin's ceiling, judged first),
- *                                   resource-unsorted, label-not-in-mission (ResourceStage)
+ *                                   label-not-in-mission (ResourceStage)
  *   account availability            label-not-in-mission, account-unavailable (this module)
  *   classify + risk decision        action-not-granted     (RiskStage over risk-gateway.ts)
  *   counter / gate                  limit-reached, approval-required (BudgetStage)
@@ -55,6 +55,7 @@
 import { acceptedRisksOf, type McpToolContent, type RiskId } from '@vaubaan/shared';
 import type { AuditWriter, CallAuditEntry } from './audit.ts';
 import { jsonMeter, type CallMeter } from './bytes.ts';
+import type { CitedResource } from './cited.ts';
 import {
   AuthError,
   isRefusal,
@@ -270,10 +271,8 @@ export type ResourceResolution =
   | {
       readonly ok: false;
       readonly refusal: Refusal;
-      /** The ref the call names, off the refusal (P852): for the record and the request. */
-      readonly cited_ref?: string;
-      /** No resource of the account carries `cited_ref`: nothing to place or ask. */
-      readonly unknown?: true;
+      /** What the call names, off the refusal (P852): for the record and the reach request. */
+      readonly cited?: CitedResource;
     }
   | { readonly ok: false; readonly reason: string };
 
@@ -646,7 +645,7 @@ export class CallPipeline {
     const resolved = attempt.value;
     if (!resolved.ok) {
       return 'refusal' in resolved
-        ? this.refused({ ...base, resource_ref: resolved.cited_ref ?? null }, resolved.refusal)
+        ? this.refused({ ...base, resource_ref: resolved.cited?.ref ?? null }, resolved.refusal)
         : this.rejected(base, resolved.reason, auditReason(resolved.reason, call.args));
     }
     const { target } = resolved;

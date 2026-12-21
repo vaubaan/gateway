@@ -415,7 +415,8 @@ export interface RequestRecord {
   readonly id: string;
   readonly missionId: string;
   /** The account the request touches, whose users answer it (migration 0059); `null`
-   *  for a request of the old model. */
+   *  for a request of the old model. "Reach this resource": the account the agent named, if
+   *  any; its answerers are the mission's (spec §3.6), whatever it holds. */
   readonly accountId: string | null;
   readonly missionLogId: string | null;
   /** What it asks, read off the condition the refused call failed (spec §3.4). */
@@ -424,6 +425,12 @@ export interface RequestRecord {
   readonly labelId: string | null;
   /** "Sort this resource": the resource; "add this label": the resource the call cited. */
   readonly resourceId: string | null;
+  /**
+   * "Reach this resource": the type and the ref the agent's call gave, never what the gateway
+   * found (ADR a-refused-resource-raises-one-reach-request-telling-nothing-of-it); `null` for
+   * the other sorts.
+   */
+  readonly cited: { readonly type: string; readonly ref: string } | null;
   /** The agent's reason, its own text (spec §3.3 bis); the last one given. */
   readonly reason: string | null;
   readonly state: RequestState;

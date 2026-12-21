@@ -19,7 +19,7 @@ import {
   type RequestSort,
   type MissionLogEventKind,
 } from './domain.ts';
-import { isRefusalCode, type RefusalCode } from './refusal.ts';
+import { isRecordedRefusalCode, type RecordedRefusalCode } from './refusal.ts';
 import type { RiskId } from './risk.ts';
 
 /** What every call event carries, allowed or refused. */
@@ -55,7 +55,7 @@ export interface CallAllowedEventDetails extends CallEventDetails {
 }
 
 export interface CallRefusedEventDetails extends CallEventDetails {
-  readonly refusal_code: RefusalCode;
+  readonly refusal_code: RecordedRefusalCode;
   /** The request the refusal points to; `null` when it asks nothing of the creator. */
   readonly request_id: string | null;
 }
@@ -321,13 +321,15 @@ function isCountsByRisk(value: unknown): value is Readonly<Record<RiskId, number
   return isFields(value) && Object.values(value).every(isCount);
 }
 
-const REQUEST_SORTS: readonly RequestSort[] = [
-  'sort-resource',
-  'add-label',
-  'grant-action',
-  'reset-counter',
-  'approve-call',
-];
+const REQUEST_SORT_SET: Readonly<Record<RequestSort, true>> = {
+  'reach-resource': true,
+  'sort-resource': true,
+  'add-label': true,
+  'grant-action': true,
+  'reset-counter': true,
+  'approve-call': true,
+};
+const REQUEST_SORTS = Object.keys(REQUEST_SORT_SET);
 
 function isRequestSort(value: unknown): value is RequestSort {
   return isText(value) && (REQUEST_SORTS as readonly string[]).includes(value);
@@ -371,7 +373,7 @@ function isCallRefused(d: Fields): d is Fields & CallRefusedEventDetails {
   return (
     isCallDetails(d) &&
     isText(d.refusal_code) &&
-    isRefusalCode(d.refusal_code) &&
+    isRecordedRefusalCode(d.refusal_code) &&
     isTextOrNull(d.request_id)
   );
 }

@@ -36,7 +36,7 @@ import {
   type AuditDecision,
   type CallPathStep,
 } from '@vaubaan/gateway-core';
-import type { RefusalCode, RequestSort, RiskId } from '@vaubaan/shared';
+import type { RecordedRefusalCode, RequestSort, RiskId } from '@vaubaan/shared';
 
 import type { AuditCursor, AuditRecord, AuditScope, AuditSearch, Store } from '../store';
 import type { AccountRecord, MissionRecord } from '../store/types';
@@ -98,7 +98,7 @@ export interface AuditCallView {
    */
   readonly arguments_hash: string | null;
   readonly decision: AuditDecision;
-  readonly refusal_code: RefusalCode | null;
+  readonly refusal_code: RecordedRefusalCode | null;
   readonly refusal_reason: string | null;
   readonly risks_touched: readonly RiskId[];
   /** Remaining quota per touched risk after the call; `null` when the budget was not consulted. */
@@ -644,6 +644,7 @@ async function actorView(userId: string, names: NameCache): Promise<AuditAdminVi
 
 /** What a person answered, by the request's sort, in the words of the pages. */
 const REQUEST_WHAT: Readonly<Record<RequestSort, string>> = {
+  'reach-resource': 'a resource for',
   'sort-resource': 'a resource for',
   'add-label': 'a label for',
   'grant-action': 'an action for',

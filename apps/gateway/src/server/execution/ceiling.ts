@@ -20,7 +20,6 @@
 import type {
   CallRequest,
   MissionAccount,
-  MissionContext,
   ResourceStage,
   UpstreamStage,
 } from '@vaubaan/gateway-core';
@@ -181,17 +180,14 @@ function ceilingReader(deps: CeilingDeps) {
   };
 }
 
-/** The account of the mission a resolution names: its target, or the one a refusal names. */
+/** The account of the mission a resolution names: its target; none for a refusal. */
 function accountOf(
-  ctx: MissionContext,
   resolution: Awaited<ReturnType<ResourceStage['resolve']>>,
 ): MissionAccount | null {
-  if (resolution.ok) return resolution.target.account;
-  if (!('refusal' in resolution)) return null;
-  const { refusal } = resolution;
-  if (refusal.code !== 'label-not-in-mission' && refusal.code !== 'resource-unsorted') return null;
-  const id = refusal.account?.id;
-  return id === undefined ? null : (ctx.accounts.find((a) => a.id === id) ?? null);
+  // A resource the mission does not reach is never judged against the ceiling: it reaches no
+  // service, and a part for a listed resource beside none for an unknown value would tell the
+  // agent which one exists once the window is full (P852, option B).
+  return resolution.ok ? resolution.target.account : null;
 }
 
 /** The two halves of the ceiling: the judgement on the resource stage, the record on upstream. */
@@ -205,7 +201,7 @@ export function pluginCeiling(deps: CeilingDeps): {
     withCeiling: (stage) => ({
       async resolve(ctx, call) {
         const resolution = await stage.resolve(ctx, call);
-        const account = accountOf(ctx, resolution);
+        const account = accountOf(resolution);
         if (account === null) return resolution;
         const now = nowMs();
         for (const { key, limit } of await ceilingsFor(call, account)) {

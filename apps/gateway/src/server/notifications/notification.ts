@@ -104,6 +104,7 @@ export function line(text: string): string {
 }
 
 const REQUEST_WORDS: Readonly<Record<RequestNotificationSort, string>> = {
+  'reach-resource': 'asks to reach a resource',
   'sort-resource': 'asks to sort a resource',
   'add-label': 'asks for one more label',
   'grant-action': 'asks for one more action',
@@ -112,6 +113,7 @@ const REQUEST_WORDS: Readonly<Record<RequestNotificationSort, string>> = {
 };
 
 const REQUEST_NAMES: Readonly<Record<RequestNotificationSort, string>> = {
+  'reach-resource': 'request to reach a resource',
   'sort-resource': 'request to sort a resource',
   'add-label': 'request for a label',
   'grant-action': 'request for an action',

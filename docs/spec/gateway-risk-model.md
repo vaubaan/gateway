@@ -304,8 +304,9 @@ resource, no right, no template. Unsorted is never offered.
 - Speed is the plugin's: a plugin may declare, per action, a **rate ceiling** protecting the
   service's API, applied to every call of that action on an account whatever the mission. No user
   sets or raises it. A call over it is answered `rate-limited` with `retry_after_seconds`: not one of
-  the five refusals, it raises no request, counts nothing against the limit and leaves its audit
-  record.
+  the four refusals, it raises no request, counts nothing against the limit and leaves its audit
+  record. A call on a resource the mission does not reach is not judged against it: it reaches no
+  service, and the ceiling would tell a listed resource from a value no account lists.
 - Scope caps (narrowing a call's arguments) are not enforced, so shipped plugins declare none
   ([scope-caps-amplification-axis](../decisions/scope-caps-amplification-axis.md)).
 
@@ -323,8 +324,8 @@ A part's resource is placed by the rules of its type on its fields:
 2. **Otherwise the fields discovery gave** the resource.
 3. **A field neither gives is unknown, and a rule it decides is undecidable**: a condition on it is
    neither true nor false, negated or not. An undecidable rule before the rule that would catch the
-   resource leaves it in Unsorted (`resource-unsorted`, nothing written, no request) until
-   discovery lists it; listed, its rules place it with no one acting. In doubt, closed: never a
+   resource leaves it in Unsorted (refused like any resource the mission does not reach, nothing
+   written) until discovery lists it; listed, its rules place it with no one acting. In doubt, closed: never a
    label the resource may not belong to. A listed resource is read the same way: a field its row
    does not carry and its plugin does not declare is unknown too, and the refusal names the rule
    that cannot decide and the field it tests. A rule may test only a field its resources have
@@ -484,14 +485,16 @@ never listed.
 | The plugin refused the call                      | `call-declined`, with the plugin's reason              |
 | The plugin returned no part                      | `call-declined`: a gap of the plugin                   |
 | Over the plugin's rate ceiling                   | `rate-limited`, with `retry_after_seconds`; no request |
-| A part's resource is Unsorted                    | Refused `resource-unsorted`: "sort this resource"      |
-| A part's label is not in the mission             | Refused `label-not-in-mission`: "add this label"       |
+| A part's resource is not reached                 | Refused `label-not-in-mission`: "reach this resource"  |
+| The account's root is not in the mission         | Refused `label-not-in-mission`: "add this label"       |
 | A part's action is not in its label's rights     | Refused `action-not-granted`: "grant this action"      |
 | A part's counter is at its limit                 | Refused `limit-reached`: "reset the counter"           |
 | A part's right asks and the call is not approved | Refused `approval-required`: "approve this call"       |
 | Every part passes                                | Allowed, counted, executed                             |
 
-- **The five refusals** are named after the condition that failed, with no alias. Conditions are
+- **The four refusals** are named after the condition that failed, with no alias. A resource in a
+  label the mission does not hold, in Unsorted, on an account the mission does not hold, or listed
+  by no account is one condition, answered alike (spec §3.3 bis). Conditions are
   checked in this order over every part; the first that fails on any part names the refusal, and
   one request lists every part that failed it.
 - **All or nothing**: no partial execution, no step-up, a call never modifies the mission.
@@ -518,7 +521,7 @@ two calls racing for the last count give one allow and one refusal.
 
 ## 11. Refusals go up to a human
 
-The agent cannot widen its mission nor a label; each of the five refusals raises at most one
+The agent cannot widen its mission nor a label; each of the four refusals raises at most one
 request, answered by a user of the account ([vaubaan-gateway](./vaubaan-gateway.md) §3.3 bis–§3.6).
 
 ## 12. Audit
@@ -536,8 +539,9 @@ macro-action → action; risk catalog → the plugin's actions; slice → part; 
 resource type; virtual leaf (`merge-into`) → an action (merge); vector → facts; fallback entry,
 "Anything else" → gone (§4.3); label-scoped entry, service label, qualifying level → rule field
 (§4.4); trust level → template; base budget → default limit; trust-raise proposal → gone;
-`risk-not-accepted` → `action-not-granted`; `resource-not-in-mission` → `resource-unsorted` or
-`label-not-in-mission`; `budget-exhausted` → `limit-reached`. In decisions written before v5:
+`risk-not-accepted` → `action-not-granted`; `resource-not-in-mission`, then `resource-unsorted` →
+`label-not-in-mission`; "sort this resource", "add this label" for a resource → "reach this
+resource"; `budget-exhausted` → `limit-reached`. In decisions written before v5:
 binding → resource; root or project-scoped token → mission; child token, delegation chain → none;
 mint → issue; gates `allow` / `confirm` / `deny` → granted or not, then ask no / yes; tier → row;
 severity → the row and its reason; environment → a rule field, or a resource type of its own.

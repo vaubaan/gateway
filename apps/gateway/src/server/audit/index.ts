@@ -6,6 +6,7 @@
  */
 import type { AccountBells } from '../authority';
 import { MissionLogRetention } from '../budget/retention';
+import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 import type { CredentialKind } from '@vaubaan/shared';
 
 import type { InstanceConfig } from '../config';
@@ -39,7 +40,9 @@ export interface AuditModuleDeps {
   /** How a group is named to a person (`root.groupNames`). */
   readonly groupNames: Pick<GroupNames, 'text'>;
   /** Who answers each account's requests: a mission's activity links only those (spec §3.6). */
-  readonly bells: Pick<AccountBells, 'accountIdsOf'>;
+  readonly bells: Pick<AccountBells, 'accountIdsOf' | 'isUser'>;
+  /** A tool's service: who answers a "reach this resource" (`requests/answerers.ts`). */
+  readonly registry: Pick<PluginRegistry, 'serviceForTool'>;
 }
 
 export function createAuditModule(deps: AuditModuleDeps): AuditModule {
@@ -50,6 +53,7 @@ export function createAuditModule(deps: AuditModuleDeps): AuditModule {
       store: deps.store,
       missions: deps.missions,
       bells: deps.bells,
+      registry: deps.registry,
       clock,
     }),
     overview: new ActivityOverviewService({

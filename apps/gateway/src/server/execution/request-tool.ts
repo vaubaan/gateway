@@ -42,7 +42,7 @@ export const REASON_MAX_LENGTH = 1000;
 export function requestTool(maxSeconds: number): ListToolsResult['tools'][number] {
   return {
     name: REQUEST_TOOL_NAME,
-    description: `Follow a request of this mission: read whether it is open, granted, refused or expired, and what to do next. Give a reason to tell the person why you need it (only while it is open; the last reason replaces the one before). Give timeout_seconds to wait: answers as soon as it is granted, refused or expires, or after timeout_seconds (at most ${maxSeconds}) with the state then; call again to keep waiting, or change course. Send a progressToken to receive a heartbeat every ${WAIT_HEARTBEAT_MS / MS_PER_SECOND} s while waiting. Opens no request.`,
+    description: `Follow a request of this mission: read whether it is open, granted, refused or expired (a request to reach a resource reads pending, granted or refused), and what to do next. Give a reason to tell the person why you need it (only while it is open; the last reason replaces the one before). Give timeout_seconds to wait: answers as soon as it is granted, refused or expires, or after timeout_seconds (at most ${maxSeconds}) with the state then; call again to keep waiting, or change course. Send a progressToken to receive a heartbeat every ${WAIT_HEARTBEAT_MS / MS_PER_SECOND} s while waiting. Opens no request.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -118,6 +118,39 @@ export interface RequestStateView {
   readonly hint: string;
 }
 
+/**
+ * What the agent reads of a "reach this resource" (ADR
+ * a-refused-resource-raises-one-reach-request-telling-nothing-of-it): pending, granted or
+ * refused, an expired one read as refused, and its expiry. No sort, ref, label, reason or usual
+ * answering time: nothing tells where the resource is, or whether it exists.
+ */
+export interface ReachStateView {
+  readonly request_id: string;
+  readonly state: 'pending' | 'granted' | 'refused';
+  readonly request_url: string;
+  /** While pending: when it expires unanswered. */
+  readonly expires_at: string | null;
+  readonly hint: string;
+}
+
+const REACH_HINTS: Readonly<Record<ReachStateView['state'], string>> = {
+  pending: `Not answered yet. Call ${REQUEST_TOOL_NAME} with timeout_seconds to wait for the answer, or with a reason to tell the person why you need it; or go on with work that does not need it.`,
+  granted: 'Granted: replay the call.',
+  refused:
+    'Refused, or not answered in time. Do not replay the call: stop this action, or ask the person what to do instead.',
+};
+
+function reachViewOf(request: RequestRecord, state: RequestStatus, url: string): ReachStateView {
+  const reach = state === 'open' ? 'pending' : state === 'granted' ? 'granted' : 'refused';
+  return {
+    request_id: request.id,
+    state: reach,
+    request_url: url,
+    expires_at: state === 'open' ? request.expiresAt : null,
+    hint: REACH_HINTS[reach],
+  };
+}
+
 const result = (body: object, isError = false): CallToolResult => ({
   ...(isError ? { isError: true } : {}),
   content: [{ type: 'text', text: JSON.stringify(body) }],
@@ -162,8 +195,11 @@ export class RequestTool {
     return request && request.missionId === ctx.mission.id ? request : null;
   }
 
-  private async viewOf(request: RequestRecord): Promise<RequestStateView> {
+  private async viewOf(request: RequestRecord): Promise<RequestStateView | ReachStateView> {
     const state = effectiveState(request, this.deps.clock.now());
+    if (request.sort === 'reach-resource') {
+      return reachViewOf(request, state, requestUrl(this.deps.publicUrl, request.id));
+    }
     const approval =
       state === 'granted' && request.sort === 'approve-call'
         ? await this.deps.store.approvals.getByRequest(request.id)
@@ -194,12 +230,15 @@ export class RequestTool {
     extra: object = {},
   ): Promise<CallToolResult> {
     const view = await this.viewOf(request);
+    const closed = effectiveState(request, this.deps.clock.now());
     return result({
       ...view,
       ...(reasonAdded === undefined ? {} : { reason_added: reasonAdded }),
       ...extra,
       ...(reasonAdded === false
-        ? { hint: `${reasonRefusedSentence(view.state)} ${view.hint}` }
+        ? {
+            hint: `${reasonRefusedSentence(request.sort === 'reach-resource' ? 'refused' : closed)} ${view.hint}`,
+          }
         : {}),
     });
   }

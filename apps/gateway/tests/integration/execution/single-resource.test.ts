@@ -106,7 +106,7 @@ describe('an account of one resource', () => {
     const mission = await issued(r, [ACCOUNT]);
     expect((await r.call(mission, 'depot__whoami', {})).error).toBeUndefined();
     const self = await r.call(mission, 'depot__read_item', { space: 'inbox' });
-    expect(self.error?.data).toMatchObject({ code: 'call-declined' });
+    expect(self.error?.data).toMatchObject({ code: 'label-not-in-mission' });
     expect(r.depot.calls.map((c) => c.tool)).toEqual(['depot__whoami']);
   });
 

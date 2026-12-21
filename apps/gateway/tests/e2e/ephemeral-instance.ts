@@ -28,7 +28,7 @@
  *     through `MissionService.verifyToken`, `small-mission` (a mission of Ada
  *     with a two-action quota and its token), `developer-mission` (a mission
  *     composed from the GitHub plugin's macro-actions at their trust levels
- *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `bells-scenario` (an account with two users and a mission of the first on it, for the bells spec), `label-request-scenario` (the same cast, the account sorted into two labels and only the added user rung, for the label request spec), `account-request-scenario` (the same cast, a mission on one of the first user's two GitHub accounts, the other with the added user, for the account request spec), `users-scenario` (a user with a
+ *     (`DEVELOPER_TRUST_LEVELS`), for a user of their own, and its token), `bells-scenario` (an account with two users and a mission of the first on it, for the bells spec), `reach-request-scenario` (the same cast, the account sorted into two labels and only the added user rung, and a second account of the first user alone outside the mission, for the reach request spec), `account-request-scenario` (the same cast, a mission on one of the first user's two GitHub accounts, the other with the added user, for the account request spec), `users-scenario` (a user with a
  *     GitHub account, with `supabase` a Supabase one, the people she adds and the operator, for
  *     the users and team specs), `labels-scenario` (the labels spec's user and her GitHub
  *     account), `gmail-account` (a Gmail mailbox of hers, for the correspondent labels), `gmail-mission` (a mission of hers that picks one of them), `github-account` (a GitHub account of Ada's on the mocked repository,
@@ -859,10 +859,11 @@ async function main(): Promise<void> {
         });
         return;
       }
-      if (url.pathname === `${CONTROL_PREFIX}/label-request-scenario` && req.method === 'POST') {
-        // The label request spec: Emmy's GitHub account, Rosalind added as a user, sorted into
-        // `feature` (feature/billing) and `release` (release-1), each accepting reads; only
-        // Rosalind's bell is on. Emmy's mission picks `feature`.
+      if (url.pathname === `${CONTROL_PREFIX}/reach-request-scenario` && req.method === 'POST') {
+        // The reach request spec: Emmy's GitHub account, Rosalind added as a user, sorted into
+        // `feature` (feature/billing) and `release` (release-1, release-2), each accepting reads, main in
+        // Unsorted; only Rosalind's bell is on. Emmy's mission picks `feature`. Emmy's second
+        // account, hers alone and not in the mission, lists `far` in `far-label`.
         const { name } = JSON.parse(await readBody(req)) as { name: string };
         const [creator, added] = await Promise.all(
           [E2E_BELL_CREATOR, E2E_BELL_ADDED].map((user) =>
@@ -874,8 +875,15 @@ async function main(): Promise<void> {
             }),
           ),
         );
-        if (!creator || !added) throw new Error('the label request cast was not created');
-        const account = await seedGithub(root, creator.id, `${name} account`);
+        if (!creator || !added) throw new Error('the reach request cast was not created');
+        const account = await createGithubAccount(root.store, {
+          firstUserId: creator.id,
+          displayName: `${name} account`,
+          token: MOCK_GITHUB.token,
+          repository: MOCK_GITHUB.repository,
+          branches: [...MOCK_GITHUB.branches.map((b) => b.name), 'release-2'],
+          protectedBranches: MOCK_GITHUB.branches.filter((b) => b.protected).map((b) => b.name),
+        });
         await root.accounts.service.addUser({ user: creator }, account.id, added.email);
         const github = root.registry.get('github');
         if (!github) throw new Error('the github plugin is not registered');
@@ -883,7 +891,7 @@ async function main(): Promise<void> {
         sortAccount(root.store, account.id, {
           labels: {
             feature: { when: ['name feature/billing'], rights: reads },
-            release: { when: ['name release-1'], rights: reads },
+            release: { when: ['name release-*'], rights: reads },
           },
           account: reads,
         });
@@ -891,6 +899,16 @@ async function main(): Promise<void> {
         const lit = await root.authority.bells.setBell(creator, account, added.id, true);
         const quiet = await root.authority.bells.setBell(creator, account, creator.id, false);
         if (!lit.ok || !quiet.ok) throw new Error('the bells were not switched');
+        const far = await createGithubAccount(root.store, {
+          firstUserId: creator.id,
+          displayName: `${name} far`,
+          token: MOCK_GITHUB.token,
+          repository: MOCK_GITHUB.repository,
+          branches: ['far'],
+        });
+        sortAccount(root.store, far.id, {
+          labels: { 'far-label': { when: ['name far'], rights: reads } },
+        });
         const issued = await root.missions.service.issue(creator, {
           name,
           accounts: [{ account_id: account.id, labels: ['feature', '*root'] }],

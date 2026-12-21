@@ -73,9 +73,10 @@ describe('self resources: never reachable by a mission', () => {
 
     const refused = await instance.call(mission, 'depot__read_item', { space: SELF });
     expect(refused.error).toBeDefined();
-    expect(refused.error?.data).toMatchObject({ code: 'call-declined' });
-    expect(String(refused.error?.data?.reason)).toContain(SELF);
-    expect(refused.error?.data?.request_url).toBeUndefined();
+    // P852 B: the common refusal and its "reach this resource", whose page offers refuse only.
+    expect(refused.error?.data).toMatchObject({ code: 'label-not-in-mission' });
+    expect(JSON.stringify(refused.error)).not.toContain(SELF);
+    expect(typeof refused.error?.data?.request_url).toBe('string');
     expect(instance.depot.calls.length).toBe(seen);
 
     // The other spaces of the same label still work.
@@ -88,7 +89,8 @@ describe('self resources: never reachable by a mission', () => {
     const mission = await picking(['host', 'any']);
     const seen = instance.depot.calls.length;
     const refused = await instance.call(mission, 'depot__read_item', { space: SELF });
-    expect(refused.error?.data).toMatchObject({ code: 'call-declined' });
+    expect(refused.error?.data).toMatchObject({ code: 'label-not-in-mission' });
+    expect(JSON.stringify(refused.error)).not.toContain(SELF);
     expect(instance.depot.calls.length).toBe(seen);
   });
 

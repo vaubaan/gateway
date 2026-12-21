@@ -12,7 +12,7 @@ tracks:
   - deploy/docker/Dockerfile
   - deploy/compose.yaml
   - deploy/config/
-last_reviewed: 2026-11-14
+last_reviewed: 2026-12-21
 ---
 
 # Instance configuration, crypto and composition root — handbook
@@ -38,7 +38,13 @@ How the process starts from configuration alone and wires its modules. Spec:
 - **Self resources** (`RAILWAY_PROJECT_ID`, `FLY_APP_NAME`, `self_resources`)
   are reached by no mission: every reader of mission resources calls
   `isSelfResource`, which also matches an item qualified by a self resource
-  (`owner/repo:main` of the repository `owner/repo`, `topRefOf`).
+  (`owner/repo:main` of the repository `owner/repo`, `topRefOf`). A call on one gets the
+  common refusal of a resource the mission does not reach and a "reach this resource" whose
+  page offers refuse only (P852, [requests](requests.md)), never a sentence naming it.
+- **Who answers a request is wired, not stored, for a reach** (`compose/wire-modules.ts`): the
+  notifications get `answeringAccounts` and the audit module the plugin registry, since the
+  users who answer a `reach-resource` follow from the tool's service and the mission's
+  accounts of it (`requests/answerers.ts`), not from `requests.account_id`.
 - Sealed columns are listed once (`store.sealedBlobs`): the boot probe and
   `reseal` see only those. The account id is the AEAD associated data.
 - Logs carry an error's class and frames, never its message.

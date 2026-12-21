@@ -151,17 +151,15 @@ const NEVER_WORK_AROUND =
 
 /** What the agent does when its task needs an account the mission does not hold (spec §3.3 bis). */
 export const ACCOUNT_REQUEST_LINE =
-  'A resource of an account the mission does not hold is asked for by calling on it: a refusal with a `request_url` asks to add its label, and its account with it. No such URL: tell the person which service and why. Do not look for another way in.';
+  'A resource of an account the mission does not hold is asked for by calling on it through an account of its service the mission holds: the refusal with a `request_url` asks to reach it, and a yes brings its account. When the mission holds no account of the service, the refusal says so: tell the person which service and why; a person who reaches the mission may add a label of such an account. Do not look for another way in.';
 
 /**
  * What the agent does on each structured refusal (spec §4.1). Keyed by the
  * closed set of codes, so a new code fails to compile until it has its line.
  */
 export const REFUSAL_GUIDANCE: Readonly<Record<RefusalCode, string>> = {
-  'resource-unsorted':
-    'the resource the call cites is in Unsorted: no rule of its account sorts it, so no mission reaches it. When the refusal carries a `request_url`, a request to sort it was raised: only if your task needs it, give that URL to the human and follow it with `vaubaan__request` (a `timeout_seconds` to wait for the answer, a `reason` to tell the person why you need it); a user of the account puts it in a label. Send the call again after a yes: it may land in a label this mission does not hold, and the refusal then asks to add that label. A `request_url` of `null`: no request was raised (the hint says why); tell the human.',
   'label-not-in-mission':
-    "the label the resource is in is not one of this mission's (of one of its accounts, or of an account of the same service the mission does not hold), or the account was disconnected and its labels left the mission (`allowed_resources` empty; keep using the other accounts). When the refusal carries a `request_url`, a request to add that label (`label` names it) was raised: only if your task needs it, give that URL to the human and follow it with `vaubaan__request`; a user of the account who reaches the mission answers it. Send the call again after a yes. A `request_url` of `null`: no request was raised (the hint says why); use one of the refs listed (`allowed_resources`), or tell the human.",
+    'the mission does not reach a resource the call names: the answer is the same whether it sits in a label the mission does not hold, in Unsorted, on an account the mission does not hold, or does not exist, so it tells you none of these. It also answers a call naming no resource on an account whose root the mission does not hold, and an account disconnected, whose labels left the mission (`allowed_resources` empty; keep using the other accounts). When the refusal carries a `request_url`, a request was raised: only if your task needs it, give that URL to the human and follow it with `vaubaan__request`, which answers pending, granted or refused; a person who reaches the mission answers it. Send the call again after a yes. A `request_url` of `null`: no request was raised (the hint says why); use one of the refs listed (`allowed_resources`), or tell the human.',
   'action-not-granted':
     'the label the call reached does not allow this action. Do not look for another way to obtain the same effect. When the refusal carries a `request_url`, a request to grant that action to the label was raised: only if the assigned task requires it, give that URL to the human and follow it with `vaubaan__request` (a `timeout_seconds` to wait for the answer, a `reason` to tell the person why you need it); a user of the account may grant it, for every mission holding the label. Send the call again after a yes. A `request_url` of `null` means no request was raised (the mission reached its daily cap of requests): tell the human.',
   'limit-reached':
@@ -464,7 +462,7 @@ export function shortInstructions(input: BootstrapKitInput, endpoint: string): s
     ACCOUNT_REQUEST_LINE,
     '',
     'When a call is refused, it changed nothing. The error carries a `code` and a `hint`: read the hint and do what it says.',
-    '- `resource-unsorted`, `label-not-in-mission`, `action-not-granted`: with a `request_url`, if your task needs it, give the URL to the person and follow it with `vaubaan__request`; send the call again after a yes. Without one, follow the hint.',
+    '- `label-not-in-mission`, `action-not-granted`: with a `request_url`, if your task needs it, give the URL to the person and follow it with `vaubaan__request`; send the call again after a yes. Without one, follow the hint.',
     '- `limit-reached`: a limit is reached. Give `request_url` to the person and go on with what does not need it; do not retry in a loop.',
     '- `approval-required`: the person asked to be asked first. Give them `request_url`, then call `vaubaan__request` with it and a `timeout_seconds`; once granted, send the same call again with exactly the same arguments.',
     '- `rate-limited`: wait `retry_after_seconds`, then retry once.',

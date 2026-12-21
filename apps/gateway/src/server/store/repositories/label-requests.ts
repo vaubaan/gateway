@@ -88,31 +88,32 @@ export function createLabelRequests(ctx: RepoContext, decideOpen: DecideOpen) {
 
   return {
     /**
-     * Decides an open "add this label" in one `BEGIN IMMEDIATE` transaction: the state change
-     * and, for a yes, the label's pick and the mission's version. `apply` is synchronous; if it
-     * throws, nothing is written.
+     * Decides an open "add this label", or a "reach this resource" whose yes adds a label, in one
+     * `BEGIN IMMEDIATE` transaction: the state change and, for a yes, the label's pick and the
+     * mission's version. `apply` is synchronous; if it throws, nothing is written.
      */
     async decideLabel<R extends RequestDecisionOutcome>(
       id: string,
+      sort: 'add-label' | 'reach-resource',
       decidedByUserId: string,
       apply: (ctx: LabelDecisionContext) => R,
     ): Promise<RequestDecisionResult<R>> {
       const now = nowIso(ctx);
       return withImmediateTransaction(db, () =>
-        decideOpen(id, 'add-label', decidedByUserId, now, (request, missionLog) =>
+        decideOpen(id, sort, decidedByUserId, now, (request, missionLog) =>
           apply(labelContext(request, missionLog, decidedByUserId, now)),
         ),
       );
     },
     /**
-     * Decides an open "grant this action" or "sort this resource" in one `BEGIN IMMEDIATE`
-     * transaction: the state change and, for a yes, what `apply` writes (the account's sorting,
+     * Decides an open "grant this action", "sort this resource" or "reach this resource" (a yes
+     * that sorts it, or writes nothing) in one `BEGIN IMMEDIATE` transaction: the state change and, for a yes, what `apply` writes (the account's sorting,
      * through its own writer). `apply` is synchronous; if it throws, nothing is written, so the
      * first answer settles and a second finds the request answered.
      */
     async decideSorting<R extends RequestDecisionOutcome>(
       id: string,
-      sort: 'grant-action' | 'sort-resource',
+      sort: 'grant-action' | 'sort-resource' | 'reach-resource',
       decidedByUserId: string,
       apply: (ctx: SortingDecisionContext) => R,
     ): Promise<RequestDecisionResult<R>> {

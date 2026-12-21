@@ -104,6 +104,8 @@ export class DiscoveryAfterCall {
   private stopped = false;
   /** The refs a creating call recorded, per account, until their discovery has run. */
   private readonly awaiting = new Map<string, Map<string, number>>(); // single-process only
+  /** The missions whose call created each awaited ref, per account (P852: their own only). */
+  private readonly createdBy = new Map<string, Map<string, Set<string>>>(); // single-process only
   /** Wakes the retries waiting on the default timer, so `stop()` does not wait for them. */
   private readonly sleepers = new Set<() => void>();
 
@@ -143,6 +145,7 @@ export class DiscoveryAfterCall {
   schedule(accountId: string, cause: ScheduledCause): void {
     if (this.stopped) return;
     this.track(accountId, cause.createdRefs ?? [], 1);
+    this.recordCreator(accountId, cause.createdRefs ?? [], cause.missionId);
     const current = this.inFlight.get(accountId);
     if (current) {
       // The latest call names the cause: one queued discovery covers them all. A
@@ -179,11 +182,23 @@ export class DiscoveryAfterCall {
   }
 
   /**
-   * Whether a creating call recorded `ref` and the discovery that reads its facts has not run
-   * yet: a refusal on it then says so (risk model §6, a resource just created).
+   * Whether a creating call of `missionId` recorded `ref` and the discovery that reads its facts
+   * has not run yet: a refusal on it then says so (risk model §6, a resource just created). A
+   * resource another mission created reads as any other (ADR
+   * a-refused-resource-raises-one-reach-request-telling-nothing-of-it).
    */
-  awaits(accountId: string, ref: string): boolean {
-    return (this.awaiting.get(accountId)?.get(ref) ?? 0) > 0;
+  awaits(missionId: string, accountId: string, ref: string): boolean {
+    return (
+      (this.awaiting.get(accountId)?.get(ref) ?? 0) > 0 &&
+      this.createdBy.get(accountId)?.get(ref)?.has(missionId) === true
+    );
+  }
+
+  private recordCreator(accountId: string, refs: readonly string[], missionId: string): void {
+    if (refs.length === 0) return;
+    const byRef = this.createdBy.get(accountId) ?? new Map<string, Set<string>>();
+    for (const ref of refs) byRef.set(ref, (byRef.get(ref) ?? new Set()).add(missionId));
+    this.createdBy.set(accountId, byRef);
   }
 
   private track(accountId: string, refs: readonly string[], by: 1 | -1): void {
@@ -192,10 +207,16 @@ export class DiscoveryAfterCall {
     for (const ref of refs) {
       const left = (counts.get(ref) ?? 0) + by;
       if (left > 0) counts.set(ref, left);
-      else counts.delete(ref);
+      else {
+        counts.delete(ref);
+        this.createdBy.get(accountId)?.delete(ref);
+      }
     }
     if (counts.size > 0) this.awaiting.set(accountId, counts);
-    else this.awaiting.delete(accountId);
+    else {
+      this.awaiting.delete(accountId);
+      this.createdBy.delete(accountId);
+    }
   }
 
   /** Resolves when no discovery is in flight or queued (tests, shutdown). */
@@ -209,6 +230,7 @@ export class DiscoveryAfterCall {
   async stop(): Promise<void> {
     this.stopped = true;
     this.awaiting.clear();
+    this.createdBy.clear();
     for (const entry of this.inFlight.values()) entry.queued = null;
     for (const wake of [...this.sleepers]) wake();
     await this.idle();

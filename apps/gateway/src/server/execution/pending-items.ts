@@ -35,11 +35,7 @@ function joined(sentence: string, refused: string): string {
 }
 
 /** The refusals of the resource stage that an item not listed yet can cause. */
-const ITEM_REFUSALS: ReadonlySet<string> = new Set([
-  'label-not-in-mission',
-  'resource-unsorted',
-  'account-ambiguous',
-]);
+const ITEM_REFUSALS: ReadonlySet<string> = new Set(['label-not-in-mission', 'account-ambiguous']);
 
 /**
  * `resolution`, or a refusal that leads with why the account's items are not listed:

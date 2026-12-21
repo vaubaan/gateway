@@ -285,7 +285,7 @@ no gateway reads it). `port-actions` starts it with the fallback; the author add
   another service, and, while the plugin carries its 5.x catalog, an old risk id neither kept
   nor listed.
 
-Once lot 8 is done, lot 7 writes **one SQL migration** of the release (range 0090–0095) that
+Once lot 8 is done, lot 7 writes **one SQL migration** of the release (numbered in the commit that creates it, after 0082, the reach sort) that
 assembles every plugin's table. The switch to 6.0.0 (`SDK_VERSION`, `SDK_CONTRACT_SINCE`, the
 5.x check removed) waits for these conditions:
 

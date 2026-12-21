@@ -93,7 +93,7 @@ user cannot save one without them.
   plus headroom that shrinks as the action gets harder to undo (risk model §4.6).
 - **The rate ceiling is the plugin's.** A plugin may declare, per action, how fast any account may
   call it, to protect the service's API. No user sets it. A call over the ceiling is answered
-  `rate-limited` with `retry_after_seconds`: outside the five refusals, it opens no request, counts
+  `rate-limited` with `retry_after_seconds`: outside the four refusals, it opens no request, counts
   nothing against the limit and leaves its audit record (invariant 9).
 - **Editing a label.** Any user of the account edits a label's rights, its rules and its name at any
   time; the edit is checked like a save, applies from the next call to every mission holding the
@@ -126,29 +126,48 @@ sort and subject is reused rather than raised again.
   request, it reads its state, adds the agent's reason (marked as the agent's text), or waits for
   the answer up to a delay it chooses under the instance's ceiling (§4.1). There is no claim, no
   permission request, no placement, no account request and no rule proposal; a label of an account
-  the mission does not hold is asked for by calling on its resource, and adding it brings its
-  account.
+  the mission does not hold is asked for by calling on its resource through an account of its
+  service the mission holds, and adding it brings its account. A mission holding no account of
+  the tool's service is told so, whatever the call names, and nothing is asked.
 - An answer never executes the call; the agent sends it again, identically for an approved call.
-- At most ten new requests of the sorts "sort this resource", "add this label" and "grant this
-  action" per mission per rolling 24 hours; a refusal past that raises none and says so.
-- The instance's own resources cannot be asked for.
+- At most ten new requests of the sorts "reach this resource" and "grant this action" per mission
+  per rolling 24 hours; a refusal past that raises none and says so.
+- **Nothing of a resource the mission does not reach** reaches the agent
+  ([a-refused-resource-raises-one-reach-request-telling-nothing-of-it](../decisions/a-refused-resource-raises-one-reach-request-telling-nothing-of-it.md)):
+  in a label the mission does not hold, in Unsorted, on an account the mission does not hold, or
+  listed by no account, the call gets the same refusal and raises the same "reach this resource",
+  which carries only the type and the ref the agent gave and the account it named, if any. The
+  gateway looks for the resource when the request is answered, never when it is raised; the
+  request is never closed because nothing was found, and the agent reads only pending, granted or
+  refused of it. A resource a call of the same mission created, before discovery reads it, is the
+  one exception: the refusal says so and asks nothing. A call naming no resource, on an account
+  of the mission whose root the mission does not hold, raises "add this label" for that root.
+- The instance's own resources cannot be granted.
 
-### 3.4 The five sorts
+### 3.4 The sorts
 
-| Failed condition                        | Request sort       | What a grant does                                                       |
-| --------------------------------------- | ------------------ | ----------------------------------------------------------------------- |
-| The resource is Unsorted                | Sort this resource | A rule places it in a label of its type, the user picking which         |
-| The label is not in the mission         | Add this label     | The label joins the mission                                             |
-| The action is not in the label's rights | Grant this action  | The label gains the right, for every mission that holds it              |
-| The limit is reached                    | Reset the counter  | This mission's counter of that label and action restarts for the period |
-| The right asks first                    | Approve this call  | This exact call passes once (§3.5)                                      |
+| Failed condition                         | Request sort        | What a grant does                                                                                                     |
+| ---------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| The resource is not reached              | Reach this resource | In Unsorted: a rule places it in a label of its type, the user picking which; in a label: the label joins the mission |
+| The account's root is not in the mission | Add this label      | The root joins the mission                                                                                            |
+| The action is not in the label's rights  | Grant this action   | The label gains the right, for every mission that holds it                                                            |
+| The limit is reached                     | Reset the counter   | This mission's counter of that label and action restarts for the period                                               |
+| The right asks first                     | Approve this call   | This exact call passes once (§3.5)                                                                                    |
 
-- A request names what the gateway read off the refused part — the resource, the label, the
-  action — never what the agent says.
-- **Sort this resource** writes an ordinary rule (an exact-name rule by default); the user may write
+- A request names what the gateway read off the refused part — the label, the action — never what
+  the agent says; "reach this resource" alone names the type and the ref the agent gave, and is
+  resolved when answered.
+- **Reach this resource** shows the person answering where the resource is on their own accounts
+  of the service, never on another's: the label to add or Unsorted to sort, with grant; a
+  resource the mission already reaches, with a rediscovery of their accounts; otherwise "not found
+  on your accounts", or "a resource of this instance: it cannot be granted", refuse alone. It is
+  looked for on the account the agent named alone, if it named one; otherwise on the person's
+  accounts the mission holds first, then on their others, each of which is offered when several
+  list it, none picked for them: the yes touches the one they pick, checked again when it arrives.
+- **Sorting a resource** writes an ordinary rule (an exact-name rule by default); the user may write
   a broader one instead. The resource lands where the rules put it, which may still not be in the
   mission.
-- **Add this label** is judged as an edit of the mission by the user answering; the mission's
+- **Adding a label**, the root's or a resource's, is judged as an edit of the mission by the user answering; the mission's
   History records it under their name. Its account joins the mission with it; users who are not
   users of that account no longer reach the mission.
 - **Grant this action** shows the label's other missions, which the new right reaches too; the user
@@ -180,7 +199,9 @@ sort and subject is reused rather than raised again.
 ### 3.6 Who answers: the users of the account, and the bell
 
 - **Any user of the account answers** a request on it (invariant 7): the account of the part that
-  failed. The first answer settles it; one yes is enough. The audit names who answered.
+  failed. "Reach this resource" belongs to the mission: the users of every account of its service
+  in the mission answer it, and the mission's creator always may. The first answer settles it;
+  one yes is enough. The audit names who answered.
 - **The bell.** Each user has a bell per account. A request rings every user of its account whose
   bell is on. Anyone mutes or lights their own bell with one click on the account; the last user
   with a lit bell cannot mute it before lighting someone else's (§2.3).

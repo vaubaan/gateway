@@ -1,23 +1,20 @@
 /**
- * One more label (spec §3.3 bis, §3.4; intent "Answer a request for one more label or account").
- * A call refused `label-not-in-mission` because its resource is in a label of the account
- * the mission did not pick raises an "add this label" request, whose id and URL the refusal
- * carries; a user of the account may add that label to the mission. Its edges:
+ * Reach this resource (spec §3.3 bis, §3.4; ADR
+ * a-refused-resource-raises-one-reach-request-telling-nothing-of-it; P852, option B). A call
+ * refused `label-not-in-mission` raises a "reach this resource" request citing only the type and
+ * the ref the call gave, whose id and URL the refusal carries. A person who answers it reads,
+ * on their own accounts, where the resource is; here, in a label the mission does not hold, so a
+ * yes adds that label (`reach-resource-screen.test.ts` holds the other findings). Its edges:
  *
- *   1. derived  the label is the server's reading of the refused resource, never the agent's;
- *               the same refusal again reuses the open request; past the daily cap of
- *               requests none is raised, and the refusal says so;
- *   2. Unsorted a resource no rule sorts raises "sort this resource" instead
- *               (`sort-resource.test.ts`);
- *   3. self     the instance's own resources: the self refusal comes first, nothing to ask;
- *   4. yes      adds exactly that label (and its account, should the mission not hold it), a
- *               version authored by the user who answered (`permission-request`), an audit entry; the
- *               refused call then passes;
+ *   1. raised   cites what the call gave, never the server's reading; the same refusal again
+ *               reuses the open request; past the daily cap none is raised, and it says so;
+ *   3. self     the instance's own resource: the common refusal, its request only refused;
+ *   4. yes      adds exactly the label the answerer's account holds it in (and that account,
+ *               should the mission not hold it), a version authored by the user who answered
+ *               (`permission-request`), an audit entry; the refused call then passes;
  *   5. no       a refusal changes nothing in the mission;
- *   6. who      only the account's users answer: an owner narrowed out, and the creator
- *               when not a user of the account, are refused; a yes also needs a user who
- *               reaches the mission (`outside-account.test.ts`, with a label of an account the
- *               mission does not hold).
+ *   6. who      the users of the mission's accounts of the service and its creator answer,
+ *               nobody else; a yes adding a label also needs a user who reaches the mission.
  *
  * The Depot rig: Ada's account, sorted here into `staging` (app-staging), `prod` (app-prod)
  * and `scratch` (scratch), each accepting reads. The mission picks `staging`.
@@ -37,7 +34,7 @@ import {
 import { keyRotation } from '../../support/store/key-rotation';
 import { sortAccount } from '../../support/store/labels';
 import type { UserRecord } from '../../../src/server/store/types';
-import { askedLabelName } from '../../support/requests/rig';
+import { citedBy } from '../../support/requests/rig';
 
 const READ_TOOL = 'depot__read_item';
 const READ = 'depot.read';
@@ -66,7 +63,7 @@ async function issued(
   return { mission: result.mission, token: result.token.secret, prefix: result.token.prefix };
 }
 
-describe('one more label: a user of the account adds the label a refused resource is in', () => {
+describe('reach this resource: a yes adds the label the answerer finds it in', () => {
   let rig: ExecutionInstance;
   let ids: Record<string, string>;
   let mission: IssuedMission;
@@ -106,23 +103,26 @@ describe('one more label: a user of the account adds the label a refused resourc
     }));
   const versions = () => rig.root.store.missionVersions.list(mission.mission.id);
 
-  it('edge 1: the label asked for is the server’s reading of the refused resource, never the agent’s', async () => {
+  it('edge 1: the request cites the type and the ref the call gave, never a label or an account the server read', async () => {
     const refused = await rig.call(mission, READ_TOOL, ON_SCRATCH);
     expect(refused.error?.data).toMatchObject({
       code: 'label-not-in-mission',
       request_id: expect.any(String) as unknown,
       request_url: expect.stringContaining('/r/') as unknown,
     });
-    // P852: the refusal names no label; the request it raised asks for scratch.
+    // P852: the refusal names no label, no account, no ref; the request cites what the call gave.
     expect(refused.error?.data).not.toHaveProperty('label');
-    expect(await askedLabelName(rig.root.store, refused)).toBe('scratch');
-    expect(String(refused.error?.data?.hint)).toContain('A request to add that label was raised');
+    expect(refused.error?.data).not.toHaveProperty('account');
+    expect(refused.error?.data).not.toHaveProperty('cited_ref');
+    expect(await citedBy(rig.root.store, refused)).toEqual({ type: 'space', ref: 'scratch' });
+    expect(String(refused.error?.data?.hint)).toContain('A request to reach it was raised');
     const requestId = raisedBy(refused);
     const request = await rig.root.store.requests.getById(requestId);
     expect(request).toMatchObject({
-      sort: 'add-label',
-      labelId: ids.scratch,
-      accountId: rig.account.id,
+      sort: 'reach-resource',
+      labelId: null,
+      resourceId: null,
+      accountId: null,
       riskId: null,
       reason: null,
     });
@@ -132,7 +132,7 @@ describe('one more label: a user of the account adds the label a refused resourc
     const first = await asked();
     expect(await asked()).toBe(first);
     const rows = (await rig.root.store.requests.listForMission(mission.mission.id)).filter(
-      (r) => r.sort === 'add-label',
+      (r) => r.sort === 'reach-resource',
     );
     expect(rows.map((r) => r.id)).toEqual([first]);
   });
@@ -157,10 +157,10 @@ describe('one more label: a user of the account adds the label a refused resourc
     });
     expect(refused.error?.data).not.toHaveProperty('label');
     expect(String(refused.error?.data?.hint)).toContain('No request was raised');
-    const labels = (await rig.root.store.requests.listForMission(mission.mission.id)).filter(
-      (r) => r.sort === 'add-label',
+    const reach = (await rig.root.store.requests.listForMission(mission.mission.id)).filter(
+      (r) => r.sort === 'reach-resource',
     );
-    expect(labels).toHaveLength(0);
+    expect(reach).toHaveLength(0);
   });
 
   it('the agent’s reason is stored on the request, the last one replacing the first, with one audit entry each', async () => {
@@ -190,21 +190,32 @@ describe('one more label: a user of the account adds the label a refused resourc
     expect(await rig.root.store.audit.list({ act: 'request-reason-added' })).toHaveLength(2);
   });
 
-  it('the refused call is sealed into the request, read by a user of the account', async () => {
+  it('the refused call is sealed into the request, read by one who answers it', async () => {
     const requestId = await asked();
     const seen = await rig.root.requests.service.view(bob, requestId);
     expect(seen).toMatchObject({
       outcome: 'ok',
-      view: { sort: 'add-label', call: { tool: READ_TOOL, arguments_erased: false } },
+      view: { sort: 'reach-resource', call: { tool: READ_TOOL, arguments_erased: false } },
     });
-    if (seen.outcome !== 'ok' || seen.view.sort !== 'add-label') throw new Error('no label view');
+    if (seen.outcome !== 'ok' || seen.view.sort !== 'reach-resource') throw new Error('no view');
     expect(JSON.stringify(seen.view.call.arguments)).toContain('scratch');
     expect(JSON.stringify(seen.view.call.arguments)).toContain('notes');
   });
 
-  it('edge 4: a co-owner’s yes adds exactly that label, a version by the user who answered, an audit entry; the replay passes', async () => {
+  it('edge 4: a co-owner’s yes adds exactly the label their account holds it in, a version by the user who answered, an audit entry; the replay passes', async () => {
     const requestId = await asked();
     const before = await versions();
+    expect(await rig.root.requests.service.view(bob, requestId)).toMatchObject({
+      outcome: 'ok',
+      view: {
+        finding: {
+          kind: 'label',
+          account: { id: rig.account.id },
+          facts: { placed: { id: ids.scratch } },
+        },
+        can_grant: true,
+      },
+    });
 
     const decided = await rig.root.requests.service.decide(bob, requestId, { resolution: 'grant' });
     expect(decided).toMatchObject({ ok: true, request: { state: 'granted' } });
@@ -218,12 +229,12 @@ describe('one more label: a user of the account adds the label a refused resourc
       cause: 'permission-request',
       author: { kind: 'person', userId: bob.id },
     });
-    const audit = await rig.root.store.audit.list({ act: 'label-request-granted' });
+    const audit = await rig.root.store.audit.list({ act: 'reach-request-granted' });
     expect(audit).toHaveLength(1);
     expect(audit[0]).toMatchObject({
       user_id: bob.id,
       object: { type: 'request', id: requestId },
-      after: { mission_id: mission.mission.id, label_id: ids.scratch },
+      after: { mission_id: mission.mission.id, account_id: rig.account.id, label_id: ids.scratch },
     });
 
     const calls = rig.depot.calls.length;
@@ -293,7 +304,7 @@ describe('one more label: a user of the account adds the label a refused resourc
       problem: { code: 'mission-closed' },
     });
     expect({ picks: await picks(), versions: (await versions()).length }).toEqual(before);
-    expect(await rig.root.store.audit.list({ act: 'label-request-granted' })).toHaveLength(0);
+    expect(await rig.root.store.audit.list({ act: 'reach-request-granted' })).toHaveLength(0);
   });
 
   it('edge 4: a yes the creator’s own edit could not make is refused, and writes nothing', async () => {
@@ -347,7 +358,7 @@ describe('one more label: a user of the account adds the label a refused resourc
     expect(after).toHaveLength(before.versions + 1);
     expect(after[0]).toMatchObject({ cause: 'edit', author: { userId: rig.ada.id } });
     expect((await rig.root.store.requests.getById(requestId))?.state).toBe('open');
-    expect(await rig.root.store.audit.list({ act: 'label-request-granted' })).toHaveLength(0);
+    expect(await rig.root.store.audit.list({ act: 'reach-request-granted' })).toHaveLength(0);
   });
 
   it('edge 5: a refusal changes nothing in the mission; the call stays refused', async () => {
@@ -359,12 +370,12 @@ describe('one more label: a user of the account adds the label a refused resourc
     });
     expect(decided).toMatchObject({ ok: true, request: { state: 'refused' } });
     expect({ picks: await picks(), versions: (await versions()).length }).toEqual(before);
-    expect(await rig.root.store.audit.list({ act: 'label-request-granted' })).toHaveLength(0);
+    expect(await rig.root.store.audit.list({ act: 'reach-request-granted' })).toHaveLength(0);
     const again = await rig.call(mission, READ_TOOL, ON_SCRATCH);
     expect(again.error?.data?.code).toBe('label-not-in-mission');
   });
 
-  it('edge 6: only the account’s users answer: never someone who uses nothing of it; any user does, bell off or on', async () => {
+  it('edge 6: the users of the mission’s accounts of the service answer, bell off or on, and its creator: never someone who uses none of them', async () => {
     const carol = await rig.root.store.users.upsertFromIdp({
       issuer: 'http://idp.test',
       subject: 'idp|carol',
@@ -396,9 +407,28 @@ describe('one more label: a user of the account adds the label a refused resourc
       await rig.root.requests.service.decide(carol, requestId, { resolution: 'grant' }),
     ).toMatchObject({ ok: true, request: { state: 'granted' } });
   });
+  it('edge 6: the mission’s creator answers even once no user of its accounts: may refuse, cannot add a label', async () => {
+    const carol = await rig.root.store.users.upsertFromIdp({
+      issuer: 'http://idp.test',
+      subject: 'idp|carol',
+      email: 'carol@example.com',
+      displayName: 'Carol',
+    });
+    await rig.root.store.accountUsers.add(rig.account.id, carol.id);
+    const hers = await issued(rig, carol, ['staging']);
+    const requestId = await asked(hers);
+    expect(await rig.root.store.accountUsers.remove(rig.account.id, carol.id)).toBe('removed');
+    expect(await rig.root.requests.service.view(carol, requestId)).toMatchObject({
+      outcome: 'ok',
+      view: { sort: 'reach-resource', finding: { kind: 'not-found' }, can_grant: false },
+    });
+    expect(
+      await rig.root.requests.service.decide(carol, requestId, { resolution: 'refuse' }),
+    ).toMatchObject({ ok: true, request: { state: 'refused' } });
+  });
 });
 
-describe('one more label: never the instance’s own resources (edge 3)', () => {
+describe('reach this resource: the instance’s own resources (edge 3)', () => {
   const SELF = 'app-prod';
   let rig: ExecutionInstance;
 
@@ -415,20 +445,34 @@ describe('one more label: never the instance’s own resources (edge 3)', () => 
     await rig.close();
   });
 
-  it('edge 3: the self refusal comes first: nothing to ask, whatever label a rule names', async () => {
+  it('edge 3: refused like any resource the mission does not reach; its request reads “cannot be granted” and takes only a refusal', async () => {
     const mission = await issued(rig, rig.ada, ['staging']);
     const before = rig.depot.calls.length;
+    const elsewhere = await rig.call(mission, READ_TOOL, { space: 'scratch', item: 'x' });
 
     const refused = await rig.call(mission, READ_TOOL, { space: SELF, item: 'x' });
-    expect(refused.error?.data?.code).toBe('call-declined');
-    expect(refused.error?.data?.request_id).toBeUndefined();
+    expect(refused.error?.data?.code).toBe('label-not-in-mission');
     expect(refused.error?.data?.label).toBeUndefined();
-    expect(String(refused.error?.data?.reason)).toContain('hosts this gateway itself');
+    // Nothing tells the agent it is the instance's: the same refusal as one in Unsorted.
+    const shape = (body: RpcBody) =>
+      JSON.stringify(body.error).split(String(body.error?.data?.request_id)).join('<request>');
+    expect(shape(refused)).toBe(shape(elsewhere));
     expect(rig.depot.calls.length).toBe(before);
+    const id = raisedBy(refused);
+    expect(await rig.root.requests.service.view(rig.ada, id)).toMatchObject({
+      outcome: 'ok',
+      view: { finding: { kind: 'instance' }, can_grant: false },
+    });
+    expect(
+      await rig.root.requests.service.decide(rig.ada, id, { resolution: 'grant' }),
+    ).toMatchObject({ ok: false, reason: 'invalid', problem: { code: 'nothing-to-grant' } });
+    expect(
+      await rig.root.requests.service.decide(rig.ada, id, { resolution: 'refuse' }),
+    ).toMatchObject({ ok: true, request: { state: 'refused' } });
   });
 });
 
-describe('one more label across a master-key rotation', () => {
+describe('reach this resource across a master-key rotation', () => {
   it('re-seals the refused call on the request: the user reads it, the replay runs', async () => {
     const rotation = await keyRotation();
     const rig = await executionInstance({ deps: rotation.deps });
@@ -445,7 +489,7 @@ describe('one more label across a master-key rotation', () => {
       await rotation.rotate(rig.root.store);
       expect(await rig.root.requests.service.view(rig.ada, requestId)).toMatchObject({
         outcome: 'ok',
-        view: { sort: 'add-label', call: { arguments: ON_SCRATCH, arguments_erased: false } },
+        view: { sort: 'reach-resource', call: { arguments: ON_SCRATCH, arguments_erased: false } },
       });
       expect(
         await rig.root.requests.service.decide(rig.ada, requestId, { resolution: 'grant' }),

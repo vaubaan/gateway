@@ -11,13 +11,15 @@
 
 export const REFUSAL_CODES = [
   /**
-   * The five refusals, named after the condition that failed, in the order they are
+   * The four refusals, named after the condition that failed, in the order they are
    * checked over every part (risk model §8). Each raises at most one request and carries
    * its `request_url` and `request_id`.
    */
-  /** A part's resource is in Unsorted: "sort this resource". */
-  'resource-unsorted',
-  /** A part's label is not in the mission: "add this label". */
+  /**
+   * The mission does not reach a resource the call names, wherever it is and whether it
+   * exists: "reach this resource" (spec §3.3 bis); or an account's root it does not hold:
+   * "add this label".
+   */
   'label-not-in-mission',
   /** A part's action is not in its label's rights: "grant this action". */
   'action-not-granted',
@@ -30,11 +32,11 @@ export const REFUSAL_CODES = [
    * resource, or resources of two of them. Names each account and its resources.
    */
   'account-ambiguous',
-  /** Over the plugin's rate ceiling on the account: not one of the five, raises no request. */
+  /** Over the plugin's rate ceiling on the account: not one of the four, raises no request. */
   'rate-limited',
   /**
    * A creating call whose parts are granted names a resource the account's rules put where
-   * the mission will not reach it (risk model §4.7): not one of the five, raises no request,
+   * the mission will not reach it (risk model §4.7): not one of the four, raises no request,
    * counts nothing; the same call sent again with `vaubaan_confirm_create: true` creates it.
    */
   'creation-outside-mission',
@@ -59,17 +61,30 @@ export function isRefusalCode(raw: string): raw is RefusalCode {
   return (REFUSAL_CODES as readonly string[]).includes(raw);
 }
 
-/** The five refusals, in the order their conditions are checked (risk model §8). */
-export const FIVE_REFUSALS = [
-  'resource-unsorted',
+/**
+ * A code the gateway no longer answers, still held by records written before it went (ADR
+ * a-refused-resource-raises-one-reach-request-telling-nothing-of-it), until the release's one
+ * migration rewrites them: read, never written.
+ */
+export const RECORDED_ONLY_REFUSAL_CODES = ['resource-unsorted'] as const;
+
+/** A refusal code as a stored record may hold it: an answered one, or one recorded only. */
+export type RecordedRefusalCode = RefusalCode | (typeof RECORDED_ONLY_REFUSAL_CODES)[number];
+
+export function isRecordedRefusalCode(raw: string): raw is RecordedRefusalCode {
+  return isRefusalCode(raw) || (RECORDED_ONLY_REFUSAL_CODES as readonly string[]).includes(raw);
+}
+
+/** The four refusals, in the order their conditions are checked (risk model §8). */
+export const FOUR_REFUSALS = [
   'label-not-in-mission',
   'action-not-granted',
   'limit-reached',
   'approval-required',
 ] as const satisfies readonly RefusalCode[];
 
-export type FiveRefusalCode = (typeof FIVE_REFUSALS)[number];
+export type FourRefusalCode = (typeof FOUR_REFUSALS)[number];
 
-export function isFiveRefusal(code: string): code is FiveRefusalCode {
-  return (FIVE_REFUSALS as readonly string[]).includes(code);
+export function isFourRefusal(code: string): code is FourRefusalCode {
+  return (FOUR_REFUSALS as readonly string[]).includes(code);
 }

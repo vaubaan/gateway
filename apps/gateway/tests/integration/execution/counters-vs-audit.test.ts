@@ -148,13 +148,20 @@ describe('structural: mission log counters agree with the audit', () => {
       const codes = new Set(entries.map((e) => e.refusal_code));
       for (const code of [
         'action-not-granted',
-        'resource-unsorted',
+        'label-not-in-mission',
         'rate-limited',
         'approval-required',
         null,
       ]) {
         expect(codes.has(code as never)).toBe(true);
       }
+      // A ceiling judges only a call the mission reaches, one bound for the service: never a
+      // refusal on a resource outside it (P852, option B: the ceiling is no oracle).
+      const limited = entries.filter((e) => e.refusal_code === 'rate-limited');
+      for (const entry of limited) {
+        expect([null, 'app-staging', 'scratch']).toContain(entry.resource_ref);
+      }
+      expect(new Set(limited.map((e) => e.tool))).not.toContain('nope__tool');
 
       // No quota was overrun, and the counted total is the audited total.
       // Per label, no quota was overrun; per risk, the labels together tell the total.

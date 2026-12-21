@@ -79,7 +79,7 @@ export async function decideLabelRequest(
 
   let result;
   try {
-    result = await deps.store.requests.decideLabel(requestId, user.id, (ctx) => {
+    result = await deps.store.requests.decideLabel(requestId, 'add-label', user.id, (ctx) => {
       const { request } = ctx;
       if (decision.resolution === 'grant' && holds(ctx.missionNow())) {
         // Moot: the label is there (already, or added meanwhile). No grant, nothing written.

@@ -36,6 +36,7 @@ import {
   type NotificationsModule,
   type PushTransport,
 } from '../notifications';
+import { answeringAccountsOf } from '../requests/answerers';
 import { createUsualAnswerReader } from '../requests/usual-answer';
 import { createRequestWatch } from '../requests/watch';
 import { toolTitleOf } from '../services/tool-titles';
@@ -206,6 +207,8 @@ export async function wireModules(
       users: store.users,
       accountUsers: store.accountUsers,
       requests: store.requests,
+      answeringAccounts: (request, mission) =>
+        answeringAccountsOf({ store, registry }, request, mission),
       // Read when a request opens or closes, long after the authority below is built.
       rungOf: (account) => authority.bells.rungOf(account),
       administrators: async () =>
@@ -350,6 +353,7 @@ export async function wireModules(
     logger,
     groupNames,
     bells: authority.bells,
+    registry,
   });
   opened.push(() => audit.retention.stop());
   await audit.retention.start();

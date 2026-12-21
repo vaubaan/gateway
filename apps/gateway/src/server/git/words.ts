@@ -21,8 +21,6 @@ const urlOf = (url: string | null | undefined): string => (url ? ` — ${url}` :
 
 /** The one-line reason of a refusal. Keyed by code, so a new code fails to compile. */
 const LINE_OF: { readonly [C in Refusal['code']]: (r: Extract<Refusal, { code: C }>) => string } = {
-  'resource-unsorted': (r) =>
-    `repository ${r.cited_ref} is in Unsorted, which no mission reaches${urlOf(r.request_url)}`,
   'label-not-in-mission': (r) =>
     `this mission does not reach a repository this call names${urlOf(r.request_url)}`,
   'action-not-granted': (r) =>

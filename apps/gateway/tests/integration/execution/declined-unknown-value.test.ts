@@ -9,16 +9,14 @@
  * (listed, outside the mission) and `ghost` (listed nowhere):
  *
  *   - both are refused `label-not-in-mission`, never a protocol error without a code;
- *   - the hint reads the same up to its last sentence: `api` raised "add this label", `ghost`
- *     raised nothing (no resource to ask for). That sentence, and with it `request_id` and
- *     `request_url`, are the same only with the request model of the next commit, which
- *     raises one request for both (intent "Ask for a resource my agent's mission does not
- *     reach without telling it whether the resource exists"): not asserted here;
+ *   - the whole refusal is the same byte for byte, the request's id aside: each raised one
+ *     "reach this resource" citing the ref the call gave (intent "Ask for a resource my agent's
+ *     mission does not reach without telling it whether the resource exists");
  *   - neither carries the ref nor the label, in a field or in the hint; the account and the
  *     resources the mission reaches are the same;
  *   - the record of each call keeps the ref the agent gave.
  */
-import { NOT_REACHED, REACHER_MAY_ADD, type CallAuditEntry } from '@vaubaan/gateway-core';
+import { NOT_REACHED, type CallAuditEntry } from '@vaubaan/gateway-core';
 import { APP_TYPE, flyPlugin, ORGANIZATION_TYPE } from '@vaubaan/plugin-fly';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -29,6 +27,7 @@ import {
   type IssuedMission,
   type RpcBody,
 } from '../../support/execution/testing';
+import { citedBy, refusalShape } from '../../support/requests/rig';
 import { rightsAtTrustLevels, sortAccount } from '../../support/store/labels';
 
 const ORG = 'acme';
@@ -95,9 +94,11 @@ describe('a value the account lists nowhere, answered as a resource outside the 
     return records.map((entry) => entry.resource_ref);
   }
 
-  it('answers a value no resource carries as one outside the mission: same code and hint, no ref, no label', async () => {
-    const outside = refusalOf(await instance.call(mission, 'fly__get_app', { app: 'api' }));
-    const unknown = refusalOf(await instance.call(mission, 'fly__get_app', { app: 'ghost' }));
+  it('answers a value no resource carries as one outside the mission: same refusal byte for byte, no ref, no label', async () => {
+    const outsideBody = await instance.call(mission, 'fly__get_app', { app: 'api' });
+    const unknownBody = await instance.call(mission, 'fly__get_app', { app: 'ghost' });
+    const outside = refusalOf(outsideBody);
+    const unknown = refusalOf(unknownBody);
 
     for (const refusal of [outside, unknown]) {
       expect(refusal.code).toBe('label-not-in-mission');
@@ -110,13 +111,13 @@ describe('a value the account lists nowhere, answered as a resource outside the 
     expect(unknown.allowed_resources).toEqual(outside.allowed_resources);
     expect(unknown.doc_url).toBe(outside.doc_url);
 
-    // The same hint up to its last sentence, the request's, which only the next commit makes
-    // the same: `ghost` asks nothing yet, `api` raised "add this label".
-    const unknownHint = String(unknown.hint);
-    expect(unknownHint.endsWith(` ${REACHER_MAY_ADD}`)).toBe(true);
-    const context = unknownHint.slice(0, -REACHER_MAY_ADD.length);
-    expect(String(outside.hint).startsWith(context)).toBe(true);
-    expect(String(outside.hint).slice(context.length)).toMatch(/^A request .* was raised: give /);
+    // The same refusal, its last sentence and request URL included, the request's id aside.
+    expect(refusalShape(unknownBody)).toBe(refusalShape(outsideBody));
+    expect(await citedBy(instance.root.store, outsideBody)).toEqual({ type: APP_TYPE, ref: 'api' });
+    expect(await citedBy(instance.root.store, unknownBody)).toEqual({
+      type: APP_TYPE,
+      ref: 'ghost',
+    });
 
     // The record of each call keeps the ref the agent gave.
     expect((await recordedRefs()).sort()).toEqual(['api', 'ghost']);

@@ -227,6 +227,27 @@ export class SortingRequests {
     return this.deps.sorting.prepare(actor, accountId, { ...draft, rules: [rule, ...draft.rules] });
   }
 
+  /**
+   * Each of `accountIds` that lists `ref` now, in their order, and where the resource is on it
+   * (a "reach this resource" opened by a user of those accounts); empty when none does. An
+   * instance's own resource is listed by none.
+   */
+  async findOnAccounts(
+    accountIds: readonly string[],
+    ref: string,
+  ): Promise<{ readonly account: AccountRecord; readonly facts: SortFacts }[]> {
+    const listing: { readonly account: AccountRecord; readonly facts: SortFacts }[] = [];
+    for (const accountId of accountIds) {
+      const found = (await this.deps.store.accounts.listResources(accountId)).find(
+        (r) => r.ref === ref && r.staleSince === null,
+      );
+      const facts = found ? await this.sortFacts(accountId, found.id) : null;
+      const account = facts ? await this.deps.store.accounts.getById(accountId) : null;
+      if (facts && account) listing.push({ account, facts });
+    }
+    return listing;
+  }
+
   private async resourceOf(accountId: string, resourceId: string) {
     const account = await this.deps.store.accounts.getById(accountId);
     if (!account) return null;

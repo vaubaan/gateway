@@ -26,8 +26,8 @@ telemetry decision linked from §9. A question an ADR settles leaves §11.2.
   cannot be muted; deactivating a user is never blocked, and an account left with no user waits for
   an administrator (§2.3).
 - **The rate ceiling is the plugin's.** Not a right, not settable by users; a call it cuts is
-  `rate-limited`, outside the five refusals (§3.2).
-- **The agent's contract.** One request tool and five refusal codes named after their failing
+  `rate-limited`, outside the four refusals (§3.2).
+- **The agent's contract.** One request tool and four refusal codes named after their failing
   condition, no alias (§4.1).
 - **What the upgrade keeps of who is rung and who holds a mission** (P761, closed). The bells are
   lit for the people notified today, beyond the groups unfolded (§7.1). A mission's member who is not

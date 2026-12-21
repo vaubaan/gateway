@@ -59,7 +59,7 @@ describe('a freshly connected account', () => {
         path: 'README.md',
         ref,
       });
-      expect(read.error?.data?.code).toBe('resource-unsorted');
+      expect(read.error?.data?.code).toBe('label-not-in-mission');
     }
     expect(upstream.calls).toEqual([]);
   });

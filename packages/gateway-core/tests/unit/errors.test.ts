@@ -23,7 +23,12 @@ import {
   type Refusal,
 } from '../../src/errors.ts';
 import { REFUSAL_CODES, type RefusalCode } from '../../src/types.ts';
-import { FIVE_REFUSALS, isFiveRefusal } from '@vaubaan/shared';
+import {
+  FOUR_REFUSALS,
+  isFourRefusal,
+  isRecordedRefusalCode,
+  isRefusalCode,
+} from '@vaubaan/shared';
 
 const slice: Slice = {
   service: 'github',
@@ -38,14 +43,6 @@ const slice: Slice = {
 
 /** One refusal per code, built with every field set. */
 const SAMPLES: Record<RefusalCode, () => Refusal> = {
-  'resource-unsorted': () =>
-    refuse.resourceUnsorted({
-      cited_ref: 'acme/billing',
-      account: { id: 'con_1', name: 'GitHub (acme)' },
-      allowed_resources: [{ ref: 'acme/api', labels: [], display_name: 'API' }],
-      request: { id: 'req_sort_1', url: 'https://gateway.example.test/r/req_sort_1' },
-      hint: "Resource 'acme/billing' of account 'GitHub (acme)' is in Unsorted. A request to sort it was raised.",
-    }),
   'label-not-in-mission': () =>
     refuse.labelNotInMission({
       account: { id: 'con_1', name: 'GitHub (acme)' },
@@ -136,9 +133,9 @@ const SAMPLES: Record<RefusalCode, () => Refusal> = {
 };
 
 describe('refusal codes', () => {
-  test('there are exactly thirteen codes and a builder sample for each', () => {
-    expect(REFUSAL_CODES).toHaveLength(13);
-    expect(new Set(REFUSAL_CODES).size).toBe(13);
+  test('there are exactly twelve codes and a builder sample for each', () => {
+    expect(REFUSAL_CODES).toHaveLength(12);
+    expect(new Set(REFUSAL_CODES).size).toBe(12);
     expect(Object.keys(SAMPLES).sort()).toEqual([...REFUSAL_CODES].sort());
   });
 
@@ -155,7 +152,7 @@ describe('refusal codes', () => {
     },
   );
 
-  test.each(FIVE_REFUSALS)(
+  test.each(FOUR_REFUSALS)(
     '%s carries its request (id and URL, or null) and its anchor on the refusals page',
     (code) => {
       const r = SAMPLES[code]() as Refusal & {
@@ -180,7 +177,7 @@ describe('refusal codes', () => {
   });
 
   test('the other answers raise no request and carry no anchor', () => {
-    for (const code of REFUSAL_CODES.filter((c) => !isFiveRefusal(c))) {
+    for (const code of REFUSAL_CODES.filter((c) => !isFourRefusal(c))) {
       const r = SAMPLES[code]() as unknown as Record<string, unknown>;
       expect(Object.hasOwn(r, 'request_url')).toBe(false);
       expect(Object.hasOwn(r, 'doc_url')).toBe(false);
@@ -189,26 +186,21 @@ describe('refusal codes', () => {
 });
 
 describe('refusal fields', () => {
-  test('resource-unsorted: cited ref, account, the request raised, the host hint kept', () => {
-    const r = SAMPLES['resource-unsorted']();
-    if (r.code !== 'resource-unsorted') throw new Error('wrong code');
-    expect(r.cited_ref).toBe('acme/billing');
-    expect(r.account).toEqual({ id: 'con_1', name: 'GitHub (acme)' });
-    expect(r.request_id).toBe('req_sort_1');
-    expect(r.request_url).toBe('https://gateway.example.test/r/req_sort_1');
-    expect(r.hint).toContain('Unsorted');
+  test('resource-unsorted is answered no more: read off a record written before, never built', () => {
+    expect(isRefusalCode('resource-unsorted')).toBe(false);
+    expect(isRecordedRefusalCode('resource-unsorted')).toBe(true);
+    expect(isRecordedRefusalCode('resource-not-in-mission')).toBe(false);
+    expect(Object.hasOwn(refuse, 'resourceUnsorted')).toBe(false);
   });
 
-  test('resource-unsorted: none raised reads null', () => {
-    const r = refuse.resourceUnsorted({
-      cited_ref: 'x',
-      account: { id: 'c', name: 'C' },
-      allowed_resources: [],
-      request: null,
-      hint: 'No request was raised for this resource.',
+  test('label-not-in-mission without an account the agent named names none, in its fields or hint', () => {
+    const r = refuse.labelNotInMission({
+      allowed_resources: [{ ref: 'acme/api', labels: [], display_name: 'API' }],
     });
+    expect(r).not.toHaveProperty('account');
+    expect(r.hint.startsWith(`${NOT_REACHED} The mission may touch: acme/api.`)).toBe(true);
+    expect(r.hint).not.toContain('On account');
     expect(r.request_id).toBeNull();
-    expect(r.request_url).toBeNull();
   });
 
   test('action-not-granted: missing risks, executed slices, the engine hint names the risks', () => {
@@ -434,8 +426,8 @@ describe('a mission token that stopped working', () => {
     expect(expired.message).toMatch(
       /^this mission token expired at 2026-12-14T10:00:00\.000Z\. .*human/,
     );
-    // The thirteen refusal codes are untouched.
-    expect(REFUSAL_CODES).toHaveLength(13);
+    // The twelve refusal codes are untouched.
+    expect(REFUSAL_CODES).toHaveLength(12);
   });
 
   test('an unknown bearer carries no reason: nothing is said about a token that was never proven', () => {

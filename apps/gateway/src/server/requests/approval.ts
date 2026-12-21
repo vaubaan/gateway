@@ -70,6 +70,10 @@ export const APPROVAL_PROBLEM_CODES = [
   'resource-gone',
   /** "Grant this action" or "sort this resource": another user changed the account's labels meanwhile. */
   'sorting-changed',
+  /** "Reach this resource": the reader's accounts do not hold it, or it is the instance's own. */
+  'nothing-to-grant',
+  /** "Reach this resource": the yes names no account, or one the reader's search does not offer. */
+  'invalid-account',
 ] as const;
 export type ApprovalProblemCode = (typeof APPROVAL_PROBLEM_CODES)[number];
 

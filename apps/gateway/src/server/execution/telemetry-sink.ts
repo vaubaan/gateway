@@ -28,7 +28,7 @@
  */
 import type { AuditEntry, AuditWriter } from '@vaubaan/gateway-core';
 import type { ServicePlugin } from '@vaubaan/plugin-sdk';
-import type { RefusalCode, RiskId } from '@vaubaan/shared';
+import { isRefusalCode, type RefusalCode, type RiskId } from '@vaubaan/shared';
 
 /** What `plugin.execute` ended with: its result, or what was thrown at the end of the retries. */
 export type PluginOutcome =
@@ -85,7 +85,13 @@ export function withDecisionTelemetry(
       try {
         sink.callDecided({
           tool: entry.tool,
-          decision: entry.decision === 'allowed' ? 'allowed' : entry.refusal_code,
+          // A record being written holds a code the gateway answers, never one recorded only.
+          decision:
+            entry.decision === 'allowed'
+              ? 'allowed'
+              : entry.refusal_code !== null && isRefusalCode(entry.refusal_code)
+                ? entry.refusal_code
+                : null,
           risksTouched: entry.risks_touched,
           gated: entry.approval_id !== null || entry.refusal_code === 'approval-required',
         });

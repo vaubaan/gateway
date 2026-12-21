@@ -122,16 +122,25 @@ export function raisedBy(refused: RpcBody, code: string): string {
 }
 
 /**
- * The name of the label the request a `label-not-in-mission` refusal raised asks to add: the
- * refusal itself names no label (P852, option B), the request does.
+ * What the "reach this resource" a `label-not-in-mission` refusal raised cites: the type and the
+ * ref the call gave (P852, option B). The refusal names neither, nor any label: the request does.
  */
-export async function askedLabelName(
-  store: Pick<Store, 'requests' | 'accountSorting'>,
+export async function citedBy(
+  store: Pick<Store, 'requests'>,
   refused: RpcBody,
-): Promise<string | undefined> {
+): Promise<{ readonly type: string; readonly ref: string } | null> {
   const request = await store.requests.getById(raisedBy(refused, 'label-not-in-mission'));
-  if (request?.accountId == null) throw new Error('the request a refusal carries names no account');
-  return store.accountSorting
-    .sortingOf(request.accountId)
-    .labels.find((label) => label.id === request.labelId)?.name;
+  if (request?.sort !== 'reach-resource') throw new Error('the refusal raised no reach request');
+  return request.cited;
+}
+
+/**
+ * A refusal as the agent reads it, byte for byte, with the id of the request it raised masked
+ * (in `request_id`, `request_url` and the hint): two refusals of different resources compare
+ * equal when nothing else tells them apart (P852, option B).
+ */
+export function refusalShape(refused: RpcBody): string {
+  const wire = JSON.stringify(refused.error);
+  const id = refused.error?.data?.request_id;
+  return typeof id === 'string' ? wire.split(id).join('<request>') : wire;
 }

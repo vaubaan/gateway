@@ -253,15 +253,22 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
 
   // The two refusals a day of work may meet without anything being wrong:
   // a resource outside the mission, a risk the creator did not accept.
-  // Another repository than the account's: the reader of the call rejects it.
-  await expect(
-    executor.call('github__list_branches', {
-      owner: LEFT_OUT.split('/')[0],
-      repo: LEFT_OUT.split('/')[1],
-    }),
-  ).rejects.toThrow(
-    `github repository '${LEFT_OUT}' is not the repository of this account, ${REPOSITORY}`,
-  );
+  // Another repository than the account's: a value no resource bears, answered like a
+  // resource outside the mission, naming nothing of it (P852), with a request to reach it:
+  // the same refusal, byte for byte (code, hint, text, link), as a repository that exists nowhere.
+  const refusalOn = async (repository: string) => {
+    const [owner, repo] = repository.split('/');
+    const outcome = await executor.call('github__list_branches', { owner, repo });
+    if (outcome.outcome !== 'refused') throw new Error(`a call on ${repository} was allowed`);
+    const id = outcome.refusal.request_id;
+    if (typeof id !== 'string') throw new Error(`no request raised for ${repository}`);
+    const whole = JSON.stringify({ message: outcome.message, refusal: outcome.refusal });
+    return whole.split(id).join('<request>');
+  };
+  const leftOut = await refusalOn(LEFT_OUT);
+  expect(JSON.parse(leftOut)).toMatchObject({ refusal: { code: 'label-not-in-mission' } });
+  expect(leftOut).not.toContain(LEFT_OUT);
+  expect(await refusalOn('acme/exists-nowhere')).toBe(leftOut);
   const notAccepted = await executor.call(PROTECTED_WRITE, {
     owner: OWNER,
     repo: REPO,
@@ -294,9 +301,11 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
     `on ${MISSION} reached a limit`,
   );
   await expect(page.getByTestId('claim-budget')).toContainText(`${QUOTA} of ${QUOTA}`);
-  // The claim, and the two requests to grant an action the refused release and the refused
-  // write on main raised (grant-action): every refusal of a missing right asks for it.
-  await expect(page.getByTestId('open-request-count')).toHaveText('3');
+  // The claim, the two requests to grant an action the refused release and the refused write
+  // on main raised (grant-action), and the two "reach this resource" raised by the refusals of
+  // LEFT_OUT and of acme/exists-nowhere in step 4 (P852, B: every refusal of a resource raises
+  // one; the second call is the one the byte-for-byte comparison makes).
+  await expect(page.getByTestId('open-request-count')).toHaveText('5');
   await snap(page, 'cutover-claim');
   // The creator resets the counter of this risk, for the current period; no number to choose.
   await expect(page.getByTestId('answer-extend-quota')).toHaveCount(0);
@@ -304,8 +313,9 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await page.getByRole('button', { name: 'Reset the counter' }).click();
   await expect(page.getByTestId('request-decided')).toBeVisible();
   await expect(page.getByTestId('request-state')).toHaveText('answered');
-  // The claim answered, the two requests for an action still wait.
-  await expect(page.getByTestId('open-request-count')).toHaveText('2');
+  // The claim answered, the two requests for an action and the two "reach this resource" of
+  // step 4 (LEFT_OUT, acme/exists-nowhere; P852, B) wait: answering a claim closes no other.
+  await expect(page.getByTestId('open-request-count')).toHaveText('4');
 
   // ── 7. The replay passes, with the same token ─────────────────────────────
   // The counter went back to zero: the quota again, not more; the refusal opens a claim of its own.
@@ -323,10 +333,11 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await expect(page.getByRole('heading', { name: 'Activity', level: 1 })).toBeVisible();
   const entries = page.getByTestId('audit-table').locator('tbody tr[data-row]');
   const calls = entries.filter({ hasText: 'github__list_branches' });
-  // Four allowed, one rejected outside the mission, two refused on the limit.
-  await expect(calls).toHaveCount(7);
+  // Four allowed, two refused outside the mission (LEFT_OUT, and acme/exists-nowhere, the call
+  // the byte-for-byte comparison of step 4 adds), two refused on the limit.
+  await expect(calls).toHaveCount(8);
   await expect(calls.filter({ hasText: 'limit reached' })).toHaveCount(2);
-  await expect(calls.filter({ hasText: AGENT_LABEL })).toHaveCount(7);
+  await expect(calls.filter({ hasText: AGENT_LABEL })).toHaveCount(8);
   await expect(entries.filter({ hasText: PROTECTED_WRITE })).toContainText(
     'action not granted to the label',
   );
@@ -396,12 +407,13 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await creator.goto(secondClaimUrl);
   await expect(creator).toHaveURL(/\/waiting\/[0-9a-f-]{36}$/);
   await expect(creator.getByTestId('user-menu')).toContainText(E2E_CUTOVER_USER.email);
-  // The home shows it too, beside the two requests for an action, answerable from there.
+  // The home shows it too, beside the two requests for an action and the two "reach this
+  // resource" of step 4 (LEFT_OUT, acme/exists-nowhere; P852, B), answerable from there.
   const secondClaimId = new URL(secondClaimUrl).pathname.split('/').pop() ?? '';
   await creator.goto('/');
   await expect(
     creator.getByTestId('now-waiting').locator('[data-testid^="now-waiting-"]'),
-  ).toHaveCount(3);
+  ).toHaveCount(5);
   const secondClaimRow = creator.getByTestId(`now-waiting-${secondClaimId}`);
   await expect(secondClaimRow).toContainText(`${MISSION} reached its`);
   await secondClaimRow.getByRole('link', { name: 'Answer' }).click();
@@ -425,13 +437,14 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await expect(creator).toHaveURL(/\/waiting\/[0-9a-f-]{36}\?decided=1$/);
   await expect(creator.getByTestId('claim-outcome')).toContainText('You reset the counter');
   await expect(creator.getByTestId('limit-answer')).toHaveCount(0);
-  // The same key goes on; the claim left the home, only the two requests for an action wait.
+  // The same key goes on; the claim left the home, the two requests for an action and the two
+  // "reach this resource" of step 4 (P852, B) wait.
   expect(await listBranches()).toMatchObject({ outcome: 'allowed' });
   await creator.goto('/');
   await expect(creator.getByTestId(`now-waiting-${secondClaimId}`)).toHaveCount(0);
   await expect(
     creator.getByTestId('now-waiting').locator('[data-testid^="now-waiting-"]'),
-  ).toHaveCount(2);
+  ).toHaveCount(4);
   await expect(creator.getByTestId('now-waiting')).not.toContainText(`${MISSION} reached its`);
   await creator.context().close();
 });

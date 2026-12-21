@@ -116,8 +116,16 @@ describe('execution door: discovery after a creating call', () => {
     const mission = await instance.issue({ policy: [line(READ)], holds: 'staging' });
 
     const body = await instance.call(mission, 'depot__read_item', { space: 'app-prod' });
-    expect(body.error?.data?.code).toBe('resource-unsorted');
-    expect(body.error?.data?.hint).toContain(
+    expect(body.error?.data?.code).toBe('label-not-in-mission');
+    // P852, B: what the mission holds on an account is told only of the account the agent named,
+    // so the answer does not depend on which account lists the resource.
+    expect(body.error?.data?.hint).not.toContain('an item labelled later');
+    const named = await instance.call(mission, 'depot__read_item', {
+      space: 'app-prod',
+      vaubaan_account: 'Depot main',
+    });
+    expect(named.error?.data?.code).toBe('label-not-in-mission');
+    expect(named.error?.data?.hint).toContain(
       "an item labelled later is reached from the next call, one relabelled out of it no longer is. A resource this mission creates through the gateway lands where the account's rules place it.",
     );
   });

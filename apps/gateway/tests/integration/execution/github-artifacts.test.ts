@@ -23,6 +23,7 @@ import {
   type IssuedMission,
   type RpcBody,
 } from '../../support/execution/testing';
+import { citedBy } from '../../support/requests/rig';
 import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-actions';
 import { heldBy, rightsAtTrustLevels } from '../../support/store/labels';
 
@@ -203,16 +204,17 @@ describe('Fetch what a run produced through the door', () => {
 
   it('reading an artifact of a run on a branch the mission does not hold is refused; nothing leaves', async () => {
     rig = await openRig({ read: 'autonomous' }, 'feature/x');
-    const refusal = refusalOf(
-      await rig.call(rig.mission, 'github__read_artifact', {
-        ...repo,
-        artifact_id: 11,
-        branch: 'feature/x',
-      }),
-    );
-    expect(refusal).toMatchObject({
-      code: 'resource-unsorted',
-      cited_ref: 'acme/app:feature/x',
+    const body = await rig.call(rig.mission, 'github__read_artifact', {
+      ...repo,
+      artifact_id: 11,
+      branch: 'feature/x',
+    });
+    const refusal = refusalOf(body);
+    expect(refusal).toMatchObject({ code: 'label-not-in-mission' });
+    expect(refusal).not.toHaveProperty('cited_ref');
+    expect(await citedBy(rig.root.store, body)).toEqual({
+      type: 'branch',
+      ref: 'acme/app:feature/x',
     });
     expect(rig.upstream.calls).toHaveLength(0);
   });

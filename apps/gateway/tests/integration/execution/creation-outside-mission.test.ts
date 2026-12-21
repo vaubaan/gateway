@@ -117,9 +117,9 @@ describe('a creating call whose name lands outside the mission', () => {
     return sorting.labels.find((label) => label.id === id)?.name;
   };
 
-  const discovered = async (accountId: string, ref: string) => {
+  const discovered = async (missionId: string, accountId: string, ref: string) => {
     await rig!.root.accounts.discoveryAfterCall.idle();
-    expect(rig!.root.accounts.discoveryAfterCall.awaits(accountId, ref)).toBe(false);
+    expect(rig!.root.accounts.discoveryAfterCall.awaits(missionId, accountId, ref)).toBe(false);
   };
 
   const created = (upstream: MockFetch) =>
@@ -134,7 +134,7 @@ describe('a creating call whose name lands outside the mission', () => {
     expect((await rig!.call(key, WRITE, writeOn('feat/new'))).error).toBeUndefined();
   });
 
-  it('a name created into Unsorted is written at once; its next call, once discovered, asks to sort it', async () => {
+  it('a name created into Unsorted is written at once; its next call, once discovered, asks to reach it (P852)', async () => {
     const { issued, key, accountId } = await mission('auto', false, ['main', 'feat/x', 'foo']);
     await rig!.call(key, CREATE, { ...REPO, branch: 'foo' });
     expect((await rig!.call(key, CREATE, { ...REPO, branch: 'foo', ...CONFIRM })).error).toBe(
@@ -142,11 +142,13 @@ describe('a creating call whose name lands outside the mission', () => {
     );
     const rows = await rig!.root.store.accounts.listResources(accountId);
     expect(rows.map((r) => r.ref)).toContain('acme/app:foo');
-    await discovered(accountId, 'acme/app:foo');
+    await discovered(issued.mission.id, accountId, 'acme/app:foo');
     const body = await rig!.call(key, WRITE, writeOn('foo'));
-    expect(body.error?.data?.code).toBe('resource-unsorted');
+    expect(body.error?.data?.code).toBe('label-not-in-mission');
     const requests = await rig!.root.store.requests.listForMission(issued.mission.id);
-    expect(requests.map((r) => r.sort)).toEqual(['sort-resource']);
+    expect(requests.map((r) => [r.sort, r.cited?.ref])).toEqual([
+      ['reach-resource', 'acme/app:foo'],
+    ]);
   });
 
   it('warns on a name that lands in Unsorted: nothing sent, nothing counted, no request', async () => {

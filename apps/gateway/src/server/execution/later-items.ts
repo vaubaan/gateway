@@ -8,8 +8,8 @@
  *
  *   - known and reached: the call names it;
  *   - known and not reached, or unknown and reached by no label the mission holds now
- *     and later: `label-not-in-mission`, naming it (`resource-unsorted` once
- *     `label-ask.ts` finds the account does not list it yet);
+ *     and later: `label-not-in-mission`, which raises "reach this resource"
+ *     (`reach-ask.ts`);
  *   - unknown (a branch made since the last discovery) and matched by the pattern of a
  *     label a holding keeps now and later: reached, never on an account that reaches the
  *     instance's own hosting (its items are all left out);
@@ -29,6 +29,8 @@ import type { Slice } from '@vaubaan/shared';
 
 import { matchesPattern, type LabelPatternTarget } from '../../lib/labels/labels';
 
+import { typeOfCited } from './cited-type';
+
 /** Whether a label's pattern reaches an item named on a call's path that the account does not know yet. */
 export function reachesLater(pattern: {
   readonly glob: string;
@@ -41,7 +43,7 @@ export function reachesLater(pattern: {
 /** How a call reads against the qualified items of one account. */
 export type QualifiedReading =
   | { readonly kind: 'named'; readonly resource: MissionResource | null }
-  | { readonly kind: 'foreign'; readonly ref: string }
+  | { readonly kind: 'foreign'; readonly type: string; readonly ref: string }
   | { readonly kind: 'unchecked'; readonly reason: string };
 
 /**
@@ -86,7 +88,7 @@ export function qualifiedReading(input: {
         knownRefs.has(item.ref) ||
         !later({ ref: item.ref, ident: item.ident, level: item.level })
       ) {
-        return { kind: 'foreign', ref: item.ref };
+        return { kind: 'foreign', type: item.level, ref: item.ref };
       }
     }
   }
@@ -105,7 +107,9 @@ export function qualifiedReading(input: {
   if (inside !== undefined) return { kind: 'named', resource: null };
   const theAccountItself =
     account.sorted_by_labels === true && account.hosts_instance !== true && parents.size === 1;
-  return theAccountItself ? { kind: 'named', resource: null } : { kind: 'foreign', ref: parent };
+  return theAccountItself
+    ? { kind: 'named', resource: null }
+    : { kind: 'foreign', type: typeOfCited(slices, parent), ref: parent };
 }
 
 /** Whether a label held now and later on the account reaches an item it does not know yet. */

@@ -10,7 +10,7 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
 ## 5. Composition
 
 - **[gateway-risk-model](./gateway-risk-model.md)** — the decision model: resource types, actions,
-  parts, rule fields, rows and templates, rate ceilings, the five refusals. This spec adds who sorts,
+  parts, rule fields, rows and templates, rate ceilings, the four refusals. This spec adds who sorts,
   who reaches a mission, the requests and the mission log. Scope caps are not enforced: shipped
   plugins declare none
   ([scope-caps-amplification-axis](../decisions/scope-caps-amplification-axis.md)).

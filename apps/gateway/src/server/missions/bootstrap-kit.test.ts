@@ -153,17 +153,17 @@ describe('buildBootstrapKit', () => {
     expect(REFUSAL_GUIDANCE['approval-required']).toContain('Give `request_url` to the human');
     expect(REFUSAL_GUIDANCE['mission-revoked']).toContain('a new mission is needed');
     expect(REFUSAL_GUIDANCE['mission-revoked']).not.toMatch(/orphan|without access/);
-    expect(REFUSAL_GUIDANCE['label-not-in-mission']).toContain('the account was disconnected');
-    // "Grant this action" and "sort this resource" (spec §3.3 bis): give the URL, follow it.
-    for (const code of [
-      'resource-unsorted',
-      'action-not-granted',
-      'label-not-in-mission',
-    ] as const) {
+    expect(REFUSAL_GUIDANCE['label-not-in-mission']).toContain(
+      'an account disconnected, whose labels left the mission',
+    );
+    // "Grant this action" and "reach this resource" (spec §3.3 bis): give the URL, follow it.
+    for (const code of ['action-not-granted', 'label-not-in-mission'] as const) {
       expect(REFUSAL_GUIDANCE[code]).toContain('`request_url`');
       expect(REFUSAL_GUIDANCE[code]).toContain('`vaubaan__request`');
     }
-    expect(REFUSAL_GUIDANCE['resource-unsorted']).toContain('Unsorted');
+    // One answer wherever the resource is, Unsorted included (P852): the guidance says so.
+    expect(REFUSAL_GUIDANCE['label-not-in-mission']).toContain('Unsorted');
+    expect(REFUSAL_GUIDANCE['label-not-in-mission']).toContain('does not exist');
     expect(kit.agent_instructions).toContain('Never work around a refusal');
     expect(kit.agent_instructions).toContain('give that URL to the human as is');
   });

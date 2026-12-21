@@ -191,14 +191,14 @@ describe('execution door: the call pipeline', () => {
           (await labelled.call(mission, 'depot__write_item', { space: 'app-staging' })).error,
         ).toBeUndefined();
         const before = await labelled.call(mission, 'depot__write_item', { space: 'scratch' });
-        expect(before.error?.data).toMatchObject({ code: 'resource-unsorted' });
+        expect(before.error?.data).toMatchObject({ code: 'label-not-in-mission' });
 
         // The service now gives `scratch` the label and moves `app-staging` to prod.
         await discover({ 'app-staging': 'prod', 'app-prod': 'prod', scratch: 'staging' });
         const joined = await labelled.call(mission, 'depot__write_item', { space: 'scratch' });
         expect(joined.error).toBeUndefined();
         const left = await labelled.call(mission, 'depot__write_item', { space: 'app-staging' });
-        expect(left.error?.data).toMatchObject({ code: 'resource-unsorted' });
+        expect(left.error?.data).toMatchObject({ code: 'label-not-in-mission' });
         // Nothing was written into the mission: it still picks the label alone.
         const stored = await labelled.root.store.missions.getById(mission.mission.id);
         expect(pickedOf(labelled, stored)).toEqual([{ name: 'staging', rules: 1 }]);
@@ -240,7 +240,7 @@ describe('execution door: the call pipeline', () => {
   });
 
   describe('structured refusals — every code, every field, the hint', () => {
-    it('covers the thirteen codes of the spec', () => {
+    it('covers the twelve codes of the spec', () => {
       // `account-ambiguous` is exercised in several-accounts.test.ts, `creation-outside-mission`
       // in creation-outside-mission.test.ts, `call-declined` in
       // call-declined.test.ts, `tool-unavailable` in src/server/execution/unavailable-tools.test.ts
@@ -256,7 +256,6 @@ describe('execution door: the call pipeline', () => {
           'mission-revoked',
           'rate-limited',
           'creation-outside-mission',
-          'resource-unsorted',
           'label-not-in-mission',
           'action-not-granted',
           'wrong-credential-kind',
@@ -320,16 +319,25 @@ describe('execution door: the call pipeline', () => {
       expect((await callEntries(mission))[0]?.arguments_hash).toBe(refusal.fingerprint);
     });
 
-    it('resource-unsorted: the cited ref, the account, the allowed resources — before any risk', async () => {
+    it('a resource in Unsorted: label-not-in-mission with the allowed resources, before any risk, raising one reach-resource', async () => {
       const mission = await instance.issue({ policy: [line(READ)], spaces: ['scratch'] });
 
       const body = await instance.call(mission, 'depot__read_item', { space: 'app-prod' });
 
-      const refusal = refusalOf(body, 'resource-unsorted');
+      const refusal = refusalOf(body, 'label-not-in-mission');
       expect(refusal.request_url).toMatch(new RegExp(`^${TEST_PUBLIC_URL}/r/`));
-      expect(refusal.doc_url).toBe('https://vaubaan.com/docs/reference/refusals#resource-unsorted');
-      expect(refusal.cited_ref).toBe('app-prod');
-      expect(refusal.account).toEqual({ id: instance.account.id, name: 'Depot main' });
+      expect(refusal.doc_url).toBe(
+        'https://vaubaan.com/docs/reference/refusals#label-not-in-mission',
+      );
+      // P852, B: neither the ref nor the account the agent did not name is on the refusal; the
+      // request cites the ref, the record of the call keeps it.
+      expect(refusal).not.toHaveProperty('cited_ref');
+      expect(refusal).not.toHaveProperty('account');
+      expect(refusal.hint).not.toContain('app-prod');
+      const requests = await instance.root.store.requests.listForMission(mission.mission.id);
+      expect(requests.map((r) => [r.id, r.sort, r.cited, r.accountId])).toEqual([
+        [refusal.request_id, 'reach-resource', { type: 'space', ref: 'app-prod' }, null],
+      ]);
       expect(refusal.allowed_resources).toEqual([
         { ref: 'scratch', labels: ['staging', 'everything'], display_name: 'scratch' },
       ]);
@@ -337,7 +345,8 @@ describe('execution door: the call pipeline', () => {
       const [entry] = await callEntries(mission);
       expect(entry).toMatchObject({
         decision: 'refused',
-        refusal_code: 'resource-unsorted',
+        refusal_code: 'label-not-in-mission',
+        resource_ref: 'app-prod',
         risks_touched: [],
         slices_executed: [],
       });
@@ -383,9 +392,15 @@ describe('execution door: the call pipeline', () => {
 
         const body = await empty.call(mission, 'depot__read_item', { space: 'late' });
         expect(body.error?.data).toMatchObject({
-          code: 'resource-unsorted',
-          cited_ref: 'late',
+          code: 'label-not-in-mission',
           allowed_resources: [],
+        });
+        expect(body.error?.data).not.toHaveProperty('cited_ref');
+        expect(
+          (await empty.root.store.requests.listForMission(mission.mission.id))[0]?.cited,
+        ).toEqual({
+          type: 'space',
+          ref: 'late',
         });
         // An account-level tool needs no resource.
         expect((await empty.call(mission, 'depot__whoami')).error).toBeUndefined();

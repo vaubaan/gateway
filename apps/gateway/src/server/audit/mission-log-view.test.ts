@@ -35,6 +35,7 @@ describe('eventView', () => {
         },
       },
       'ada@example.com',
+      new Map(),
     );
     expect(shown).toEqual({
       id: 'e-1',
@@ -80,6 +81,7 @@ describe('eventView', () => {
           details: null,
         },
         null,
+        new Map(),
       ),
     ).toMatchObject({ risk_ids: [], tool: null, remaining: null });
   });
@@ -103,6 +105,7 @@ describe('eventView', () => {
         },
       },
       'ada@example.com',
+      new Map(),
     );
     expect(shown).toEqual({
       id: 'e-3',
@@ -131,5 +134,37 @@ describe('eventView', () => {
       dimension: null,
       expires_at: null,
     });
+  });
+
+  it("reads a refused call's request sort off the request, never off its code (P852)", () => {
+    const refused = (requestId: string | null) =>
+      eventView(
+        {
+          id: 'e-4',
+          missionLogId: 's-1',
+          ts: '2026-10-13T09:00:00.000Z',
+          kind: 'call-refused',
+          riskId: null,
+          holdingId: null,
+          actorUserId: null,
+          details: {
+            tool: 'github__get_file_contents',
+            fingerprint: 'sha256:abc',
+            risk_ids: [],
+            agent_label: null,
+            refusal_code: 'label-not-in-mission',
+            request_id: requestId,
+          },
+        },
+        null,
+        new Map([
+          ['req-reach', 'reach-resource'],
+          ['req-root', 'add-label'],
+        ]),
+      );
+    expect(refused('req-reach')).toMatchObject({ request_sort: 'reach-resource' });
+    expect(refused('req-root')).toMatchObject({ request_sort: 'add-label' });
+    expect(refused('req-gone')).toMatchObject({ request_sort: null });
+    expect(refused(null)).toMatchObject({ request_id: null, request_sort: null });
   });
 });

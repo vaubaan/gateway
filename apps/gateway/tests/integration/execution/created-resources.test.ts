@@ -23,6 +23,7 @@ import {
   type IssuedMission,
   WHOLE_ACCOUNT_LABEL,
 } from '../../support/execution/testing';
+import { JUST_CREATED_SENTENCE } from '../../../src/server/execution/reach-ask';
 
 /** `depot__create_space` has no risk of its own: the fallback write covers it. */
 const CREATE = 'depot.uncategorized-write';
@@ -127,8 +128,49 @@ describe('execution door: a resource the mission creates is recorded where the r
     expect(await rowOf('fresh')).toBeDefined();
     // The rules put `fresh` in no label the mission picks: refused, as any space outside it.
     const read = await instance.call(mission, 'depot__read_item', { space: 'fresh' });
-    expect(read.error?.data).toMatchObject({ code: 'resource-unsorted', cited_ref: 'fresh' });
+    expect(read.error?.data).toMatchObject({ code: 'label-not-in-mission', request_id: null });
+    // P852, B: the ref stays off the refusal, the record of the call keeps it; created by this
+    // mission before its discovery ran, it raises no request (the just-created sentence).
+    expect(read.error?.data).not.toHaveProperty('cited_ref');
+    expect(read.error?.data?.hint).toContain(JUST_CREATED_SENTENCE);
+    expect(await instance.root.store.requests.listForMission(mission.mission.id)).toEqual([]);
+    const calls = await instance.root.store.audit.list({
+      missionId: mission.mission.id,
+      kind: 'call',
+    });
+    expect(calls.find((e) => e.kind === 'call' && e.decision === 'refused')).toMatchObject({
+      resource_ref: 'fresh',
+    });
     expect(await picksOf(mission)).toEqual(mission.mission.accounts);
+  });
+
+  it('another mission calling what this one just created, before its discovery ran, gets the common refusal and raises its request (P852)', async () => {
+    const creator = await instance.issue({
+      policy: [line(CREATE), line(READ)],
+      spaces: ['scratch'],
+      accountWide: true,
+    });
+    const other = await instance.issue({
+      policy: [line(CREATE), line(READ)],
+      spaces: ['scratch'],
+      accountWide: true,
+    });
+    instance.depot.scriptDiscovery(async () => [...SEEDED]);
+    createsSpace('fresh');
+    expect(
+      (await instance.call(creator, 'depot__create_space', { space: 'fresh' })).error,
+    ).toBeUndefined();
+    const read = await instance.call(other, 'depot__read_item', { space: 'fresh' });
+    expect(read.error?.data).toMatchObject({
+      code: 'label-not-in-mission',
+      request_id: expect.any(String) as unknown,
+    });
+    expect(read.error?.data?.hint).not.toContain(JUST_CREATED_SENTENCE);
+    const raised = await instance.root.store.requests.listForMission(other.mission.id);
+    expect(raised.map((q) => [q.sort, q.cited?.ref])).toEqual([['reach-resource', 'fresh']]);
+    // The creator's own call still gets the exception.
+    const own = await instance.call(creator, 'depot__read_item', { space: 'fresh' });
+    expect(own.error?.data?.hint).toContain(JUST_CREATED_SENTENCE);
   });
 
   it('the discovery that does not list it yet does not mark it stale, and looks again', async () => {

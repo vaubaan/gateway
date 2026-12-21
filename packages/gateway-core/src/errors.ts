@@ -21,7 +21,7 @@ import { usualAnswerSentence, type UsualAnswerView } from './usual-answer.ts';
 import {
   isRefusalCode,
   type AccountStatus,
-  type FiveRefusalCode,
+  type FourRefusalCode,
   type JsonRpcError,
   type JsonRpcSuccess,
   type RateLimit,
@@ -48,49 +48,41 @@ interface RefusalBase<C extends RefusalCode> {
 export const REFUSALS_PAGE_URL = 'https://vaubaan.com/docs/reference/refusals';
 
 /** The anchor of one code on the refusals page. */
-export function refusalDocUrl(code: FiveRefusalCode): string {
+export function refusalDocUrl(code: FourRefusalCode): string {
   return `${REFUSALS_PAGE_URL}#${code}`;
 }
 
 /**
- * What every one of the five refusals carries (risk model §8, spec §4.1): the request it
+ * What every one of the four refusals carries (risk model §8, spec §4.1): the request it
  * raised — `null` with its URL when none was (the daily cap, or nothing anyone could grant,
  * which the hint says) — and the page that explains the code.
  */
-interface FiveRefusalBase<C extends FiveRefusalCode> extends RefusalBase<C> {
+interface FourRefusalBase<C extends FourRefusalCode> extends RefusalBase<C> {
   readonly request_id: string | null;
   readonly request_url: string | null;
   readonly doc_url: string;
 }
 
-/** The part's resource is in Unsorted: the request asks a user to sort it ("sort this resource"). */
-export interface ResourceUnsortedRefusal extends FiveRefusalBase<'resource-unsorted'> {
-  /** The ref the arguments cited. */
-  readonly cited_ref: string;
-  /** The account of the mission holding the resource. */
-  readonly account: { readonly id: string; readonly name: string };
-  /** The resources the mission may touch on that account. */
-  readonly allowed_resources: readonly ReachedResourceView[];
-}
-
 /**
- * The call names a resource the mission does not reach: one the account lists outside the
- * mission, or one it does not list at all, answered alike (P852, option B): neither the ref nor
- * the label it is in reaches the agent, the record of the call keeps them.
+ * The call names a resource the mission does not reach — in a label it does not hold, in
+ * Unsorted, on an account it does not hold, or listed by no account — answered alike, raising
+ * "reach this resource" (P852, option B; ADR
+ * a-refused-resource-raises-one-reach-request-telling-nothing-of-it); or it names no resource
+ * on an account whose root the mission does not hold, raising "add this label" for that root.
+ * Neither the ref nor a label it is in reaches the agent; the record of the call keeps the ref.
  */
-export interface LabelNotInMissionRefusal extends FiveRefusalBase<'label-not-in-mission'> {
+export interface LabelNotInMissionRefusal extends FourRefusalBase<'label-not-in-mission'> {
   /**
-   * The account of the mission holding the resource. Absent when the resource belongs to an
-   * account the mission does not hold: the agent learns nothing of accounts outside its mission
-   * (neither name nor id, nor the label); the request's page names them to the person.
+   * The account the agent named (`vaubaan_account`), or, for a call on an account's root, that
+   * account. Absent otherwise: never an account read off the resource.
    */
   readonly account?: { readonly id: string; readonly name: string };
-  /** The resources the mission may touch on that account (on the service, for an account outside it). */
+  /** The resources the mission may touch on that account, or on the tool's service when none. */
   readonly allowed_resources: readonly ReachedResourceView[];
 }
 
 /** The action is not in the label's rights: the request asks to grant it ("grant this action"). */
-export interface ActionNotGrantedRefusal extends FiveRefusalBase<'action-not-granted'> {
+export interface ActionNotGrantedRefusal extends FourRefusalBase<'action-not-granted'> {
   readonly missing_risks: readonly RiskId[];
   readonly executed_slices: readonly Slice[];
   /** The label the action is missing from, when the refusal asked for it. */
@@ -105,7 +97,7 @@ export interface RaisedRequestFields {
 }
 
 /** The mission's counter is at the label's limit: the request asks to reset it ("reset the counter"). */
-export interface LimitReachedRefusal extends FiveRefusalBase<'limit-reached'> {
+export interface LimitReachedRefusal extends FourRefusalBase<'limit-reached'> {
   readonly risk_id: RiskId;
   /** The label's limit for the period. */
   readonly quota: number;
@@ -121,7 +113,7 @@ export interface LimitReachedRefusal extends FiveRefusalBase<'limit-reached'> {
 }
 
 /** A right asks first: the request asks to approve this exact call ("approve this call"). */
-export interface ApprovalRequiredRefusal extends FiveRefusalBase<'approval-required'> {
+export interface ApprovalRequiredRefusal extends FourRefusalBase<'approval-required'> {
   /** The first of `risk_ids`. */
   readonly risk_id: RiskId;
   /**
@@ -239,7 +231,6 @@ export interface WrongCredentialKindRefusal extends RefusalBase<'wrong-credentia
 }
 
 export type Refusal =
-  | ResourceUnsortedRefusal
   | LabelNotInMissionRefusal
   | ActionNotGrantedRefusal
   | LimitReachedRefusal
@@ -288,7 +279,7 @@ const ACCEPTED_AT: Readonly<Record<BearerKind, string>> = {
 
 /**
  * The last sentence of a `label-not-in-mission` hint from the resource stage: the gateway
- * replaces it when it knows more (where the resource is: `label-ask.ts`).
+ * replaces it with the request it raised (`reach-ask.ts`), or the cap's sentence.
  */
 /**
  * The first sentence of a `label-not-in-mission` hint, the same whether the resource the call
@@ -320,48 +311,19 @@ export function requestRaisedSentence(input: {
   return `${input.asked} was raised: give ${input.url} to the human; ${input.yes}. To learn the answer, call \`vaubaan__request\` with this URL and a \`timeout_seconds\` (add a \`reason\` to tell the person why you need it). Send the call again after a yes; do not retry before.`;
 }
 
-/**
- * What a `resource-unsorted` hint says of a resource in Unsorted (spec §3.1): no rule of
- * its account sorts it, so no mission reaches it until a user puts it in a label.
- */
-export function unsortedSentence(cited: string, account: string): string {
-  return `Resource '${cited}' of account '${account}' is in Unsorted: no rule of the account sorts it, so no mission reaches it.`;
-}
-
 /** The sentence a refusal ends with when the daily cap kept it from raising a request. */
 export function requestCappedSentence(cap: number): string {
-  return `No request was raised: this mission already raised ${cap} requests to sort a resource, add a label or grant an action in the last 24 hours. Tell the human; do not retry in a loop.`;
+  return `No request was raised: this mission already raised ${cap} requests to reach a resource, add a label or grant an action in the last 24 hours. Tell the human; do not retry in a loop.`;
 }
 
 export const refuse = {
-  resourceUnsorted(input: {
-    cited_ref: string;
-    account: { id: string; name: string };
-    allowed_resources: readonly ReachedResourceView[];
-    /** The "sort this resource" request the host raised, or `null`: none was raised. */
-    request: { readonly id: string; readonly url: string } | null;
-    /** Where the resource is and what to do, composed by the host that raised the request. */
-    hint: string;
-  }): ResourceUnsortedRefusal {
-    return {
-      code: 'resource-unsorted',
-      cited_ref: input.cited_ref,
-      account: { id: input.account.id, name: input.account.name },
-      allowed_resources: input.allowed_resources,
-      request_id: input.request?.id ?? null,
-      request_url: input.request?.url ?? null,
-      doc_url: refusalDocUrl('resource-unsorted'),
-      hint: input.hint,
-    };
-  },
-
   /**
-   * The resource stage's answer for a resource of an account of the mission the mission does
-   * not reach: no request yet. The host reads where the resource is (`label-ask.ts`) and raises
-   * the request, or answers `resource-unsorted` when it is in Unsorted.
+   * The resource stage's answer for a resource the mission does not reach: no request yet. The
+   * host raises "reach this resource" (`reach-ask.ts`) with the type and ref the call gave.
    */
   labelNotInMission(input: {
-    account: { id: string; name: string };
+    /** The account the agent named; absent, the hint names none. */
+    account?: { id: string; name: string };
     allowed_resources: readonly ReachedResourceView[];
     /** The mission holds labels on the account: what it reaches is read at each call. */
     holds_labels?: boolean;
@@ -380,14 +342,14 @@ export const refuse = {
         : '';
     return {
       code: 'label-not-in-mission',
-      account: { id: input.account.id, name: input.account.name },
+      ...(input.account ? { account: { id: input.account.id, name: input.account.name } } : {}),
       allowed_resources: input.allowed_resources,
       request_id: input.request?.request_id ?? null,
       request_url: input.request?.request_url ?? null,
       doc_url: refusalDocUrl('label-not-in-mission'),
       hint:
         input.hint ??
-        `${NOT_REACHED} On account '${input.account.name}', the mission may touch: ${allowed}.${labels} A resource this mission creates through the gateway lands where the account's rules place it. For one created elsewhere, use one of these refs. ${REACHER_MAY_ADD}`,
+        `${NOT_REACHED} ${input.account ? `On account '${input.account.name}', the` : 'The'} mission may touch: ${allowed}.${labels} A resource this mission creates through the gateway lands where the account's rules place it. For one created elsewhere, use one of these refs. ${REACHER_MAY_ADD}`,
     };
   },
 

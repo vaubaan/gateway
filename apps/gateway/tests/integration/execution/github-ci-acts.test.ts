@@ -20,6 +20,7 @@ import {
   type IssuedMission,
   type RpcBody,
 } from '../../support/execution/testing';
+import { citedBy } from '../../support/requests/rig';
 import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-actions';
 import { heldBy, rightsAtTrustLevels } from '../../support/store/labels';
 
@@ -149,18 +150,20 @@ describe('Run CI through the door: start, re-run and cancel on a branch the miss
     expect(again?.url).toBe(`${API}/actions/runs/42/rerun`);
   });
 
-  it('a re-run on a branch the mission does not hold is refused naming the branch; nothing leaves', async () => {
+  it('a re-run on a branch the mission does not hold is refused, its request citing the branch; nothing leaves', async () => {
     rig = await openRig({ 'run-ci': 'autonomous' }, 'feature/x');
-    const refusal = refusalOf(
-      await rig.call(rig.mission, 'github__cancel_workflow_run', {
-        ...repo,
-        run_id: 42,
-        branch: 'feature/x',
-      }),
-    );
-    expect(refusal).toMatchObject({
-      code: 'resource-unsorted',
-      cited_ref: 'acme/app:feature/x',
+    const body = await rig.call(rig.mission, 'github__cancel_workflow_run', {
+      ...repo,
+      run_id: 42,
+      branch: 'feature/x',
+    });
+    const refusal = refusalOf(body);
+    expect(refusal).toMatchObject({ code: 'label-not-in-mission' });
+    expect(refusal).not.toHaveProperty('cited_ref');
+    expect(String(refusal.hint)).not.toContain('feature/x');
+    expect(await citedBy(rig.root.store, body)).toEqual({
+      type: 'branch',
+      ref: 'acme/app:feature/x',
     });
     expect(rig.upstream.calls).toHaveLength(0);
   });

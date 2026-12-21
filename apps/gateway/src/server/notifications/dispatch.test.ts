@@ -52,6 +52,8 @@ function setup() {
     ['r1', { id: 'r1', sort: 'approve-call', accountId: 'c2', decidedByUserId: null }],
     ['r2', { id: 'r2', sort: 'approve-call', accountId: 'c2', decidedByUserId: 'bob' }],
     ['r0', { id: 'r0', sort: 'approve-call', accountId: null, decidedByUserId: null }],
+    // A "reach this resource" naming no account: the mission's, answered on c2.
+    ['r3', { id: 'r3', sort: 'reach-resource', accountId: null, decidedByUserId: null }],
   ]);
   const runner = createBackgroundRunner(logger);
   const events = createNotificationDispatch({
@@ -70,6 +72,12 @@ function setup() {
       usersOf: async (id) => (accountUsers.get(id) ?? []).map((userId) => ({ userId })),
     },
     requests: { getById: async (id) => (requests.get(id) as RequestRecord | undefined) ?? null },
+    // A request's own account; "reach this resource" is answered on the team account c2.
+    answeringAccounts: async (request) => {
+      const id = request.sort === 'reach-resource' ? 'c2' : request.accountId;
+      const account = id ? (accounts.get(id) as AccountRecord | undefined) : undefined;
+      return account ? [account] : [];
+    },
     // Who the team account rings: Bob, Cyd and a departed user. Ada created the missions.
     rungOf: async (account) => (account.id === 'c2' ? ['bob', 'cyd', 'gone'] : ['ada']),
     administrators: async () => ['cyd', 'gone'],
@@ -127,6 +135,17 @@ describe('notification dispatch', () => {
       mission: 'Release train',
       path: '/r/r2',
     });
+  });
+
+  it('rings a "reach this resource" to the users of the mission\'s accounts of the service and to its creator, whatever account it names (P852)', async () => {
+    const { events, recipients } = setup();
+    events.requestOpened({
+      requestId: 'r3',
+      missionId: 'm1',
+      request: 'reach-resource',
+      tool: 'github__merge_pull_request',
+    });
+    expect(await recipients()).toEqual(['ada', 'bob', 'cyd']);
   });
 
   it('tells every user a request rang that it expired: nobody answered it', async () => {

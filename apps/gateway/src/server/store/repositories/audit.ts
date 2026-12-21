@@ -19,7 +19,7 @@ import type {
   AuditEntry,
   CallAuditEntry,
 } from '@vaubaan/gateway-core';
-import { isRefusalCode, type RefusalCode } from '@vaubaan/shared';
+import { isRecordedRefusalCode, type RecordedRefusalCode } from '@vaubaan/shared';
 import { withImmediateTransaction } from '../db.ts';
 import { acceptedSetOf, parsePlaces, parseSlices, type AcceptedSet } from './audit-json.ts';
 import {
@@ -134,7 +134,7 @@ export interface CallLookup {
   /** `arguments_hash`: the canonical fingerprint of the call's arguments. */
   readonly argumentsHash: string;
   /** Only entries refused with this code. */
-  readonly refusalCode?: RefusalCode;
+  readonly refusalCode?: RecordedRefusalCode;
 }
 
 export interface AuditSearch {
@@ -664,7 +664,7 @@ export function createAuditRepo(ctx: RepoContext): AuditRepo {
         ? risks.filter((r) => r.accepted).map((r) => r.riskId)
         : acceptedSetMembers(row.accepted_set_id);
     const refusalCode = row.refusal_code;
-    if (refusalCode !== null && !isRefusalCode(refusalCode)) {
+    if (refusalCode !== null && !isRecordedRefusalCode(refusalCode)) {
       throw new InvariantError(`audit.refusal_code: unexpected value '${refusalCode}'`);
     }
     return {

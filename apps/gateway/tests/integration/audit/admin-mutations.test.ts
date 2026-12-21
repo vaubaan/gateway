@@ -614,6 +614,7 @@ const RULES: Readonly<Record<string, Rule>> = {
   'SortingRequests.grantFacts': READ,
   'SortingRequests.sortFacts': READ,
   'SortingRequests.refusalOf': READ,
+  'SortingRequests.findOnAccounts': READ,
   'SortingRequests.prepareGrant': exempt(
     'the body of AccountSortingService.prepare for a "grant this action" answer, classified there',
   ),
@@ -1129,6 +1130,7 @@ const RULES: Readonly<Record<string, Rule>> = {
   'RequestService.answered': READ,
   'RequestService.view': READ,
   'RequestReads.inbox': READ,
+  'RequestReads.reachFindingOf': READ,
   'RequestReads.openCount': READ,
   'RequestReads.waiting': READ,
   'RequestReads.answered': READ,

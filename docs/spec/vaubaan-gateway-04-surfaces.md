@@ -10,7 +10,7 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
 ## 4. Format / Layout
 
 > States the target model ([the-ideal-model-is-the-reference-target](../decisions/the-ideal-model-is-the-reference-target.md)):
-> twelve words, five refusals, one request tool, any user of an account answers.
+> twelve words, four refusals, one request tool, any user of an account answers.
 
 ### 4.1 Execution surface
 
@@ -37,13 +37,14 @@ agents speak git, the git remote of §4.1 ter: same token, admission, decision a
   counters, upstream credential mint with the account's key, forward, audit. Arguments that are not
   JSON values (a non-finite number…) are refused before any stage, audited, nothing counted. The
   audit copy of a structural refusal reason replaces argument values with `[argument]`.
-- **The five refusals**, named after the condition that failed (§3.4, risk model §8), with no
-  alias. Each lists the parts that failed it (resource, its type in the service's word, action,
-  label), raises at most one request and carries its URL and id, with an agent-readable `hint` in the
+- **The four refusals**, named after the condition that failed (§3.4, risk model §8), with no
+  alias. Each but `label-not-in-mission` lists the parts that failed it (resource, its type in the
+  service's word, action, label), raises at most one request and carries its URL and id, with an agent-readable `hint` in the
   error's text as well as in its structured fields (a client may show the agent the text alone):
-  - `resource-unsorted`: the resource is in Unsorted; the request asks a user to sort it.
-  - `label-not-in-mission`: the resource's label is not one of the mission's; the request asks to
-    add it, naming its account.
+  - `label-not-in-mission`: the mission does not reach a resource the call names, wherever it is
+    or whether it exists (§3.3 bis); the request asks to reach it, and names no resource, label or
+    account the agent did not name. A call naming no resource, on an account whose root the
+    mission does not hold, asks to add that root.
   - `action-not-granted`: the label's rights do not hold the action; the request asks to grant it.
   - `limit-reached`: the mission's counter for that label and action reached its limit; the label's
     limit for the period, the mission's count, the end of the period; the request asks to reset the
@@ -250,13 +251,15 @@ the (i) itself never leaves the page.
   its page; a refusal may be given from the row.
 - **Waiting for you** — the inbox of the open requests on the accounts I am a user of, whether or
   not my bell rings (§3.6). Each request has its own page at the URL the refusal carries: its sort,
-  the mission, the account, the resource and its label, the action, the call (tool and, for "approve
+  the mission, the account, the resource and its label (for "reach this resource", as found on my
+  own accounts of the service when I open it, §3.4), the action, the call (tool and, for "approve
   this call", the arguments in clear, secret values as a fingerprint), the action's row, the room
   left, the agent's reason when it gave one, and what each answer does. **A yes is given on this page
   only.** Its statement is the plugin's label of the action plus the tool and arguments by name,
-  never a sentence composed from arguments. "Sort this resource" offers the labels of its type and
-  writes a rule; "grant this action" sets its limit, period and ask and names the other missions it
-  reaches; "add this label" says which users would stop reaching the mission. A request already
+  never a sentence composed from arguments. "Reach this resource" offers, for a resource in Unsorted,
+  the labels of its type and writes a rule, and for one in a label, says which users would stop
+  reaching the mission; "grant this action" sets its limit, period and ask and names the other missions it
+  reaches; "add this label" (an account's root) says which users would stop reaching the mission. A request already
   answered by another user shows who answered; anyone who is not a user of that account reads one
   sentence and nothing of it.
 - **Missions** — every mission I reach, and below them, greyed out, those holding a label of an
@@ -596,7 +599,7 @@ command, in the interface's words (commands, variable, tool names and codes keep
 2. The client's MCP configuration (instance URL, authorization header referencing the variable).
 3. An instruction block for the agent: the token's name, the mission's labels by account with
    their resource refs (and that later resources the rules place in them are reached), each label's
-   rights with their limits and asks, what to do on each of the five refusals and on `rate-limited`
+   rights with their limits and asks, what to do on each of the four refusals and on `rate-limited`
    (hand the request URL to the person, follow it with the request tool, never work around it) and
    when the token itself stops working.
 4. When the mission holds repositories served by the git remote: a credential helper reading the

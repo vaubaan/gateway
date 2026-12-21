@@ -76,6 +76,8 @@ export interface RequestInput {
   readonly labelId?: string;
   /** "Sort this resource": the resource; "add this label": the resource the call cited. */
   readonly resourceId?: string;
+  /** "Reach this resource": the type and the ref the agent's call gave, nothing found. */
+  readonly cited?: { readonly type: string; readonly ref: string };
 }
 
 /** Input of the asynchronous `create`: clear arguments, sealed by the repository. */
@@ -149,6 +151,10 @@ export interface RequestsRepo extends LabelRequestsRepo {
    * `since`, latest first: what their users' "Answered today" counts.
    */
   listClosedForAccounts(accountIds: readonly string[], since: Iso): Promise<RequestRecord[]>;
+  /** Every open "reach this resource" (the mission's, read apart: `requests/answerers.ts`). */
+  listOpenReach(): Promise<RequestRecord[]>;
+  /** Every "reach this resource" a decision or the expiry closed at or after `since`. */
+  listClosedReach(since: Iso): Promise<RequestRecord[]>;
   listForMission(missionId: string): Promise<RequestRecord[]>;
   /**
    * The resets and approvals of a mission a person granted or refused, latest
@@ -214,8 +220,8 @@ export async function prepareRequestArguments(
 
 const INSERT_OPEN = `INSERT INTO requests (id, mission_id, mission_log_id, sort, state, risk_id,
     risk_ids_json, tool, fingerprint, args_blob, key_version, created_at, expires_at, label_id,
-    resource_id)
-  VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+    resource_id, cited_type, cited_ref)
+  VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
 /** Synchronous insert, meant to run inside an already-open write transaction. */
 export function insertRequestSync(
@@ -233,8 +239,17 @@ export function insertRequestSync(
   if (actionless && (input.riskId !== undefined || input.riskIds?.length || input.lines?.length)) {
     throw new InvariantError(`a request '${input.sort}' is about no action`);
   }
-  if (actionless && !input.accountId) {
+  // "Reach this resource" belongs to the mission: its account is the agent's, if it named one.
+  if (actionless && input.sort !== 'reach-resource' && !input.accountId) {
     throw new InvariantError(`a request '${input.sort}' names its account`);
+  }
+  if ((input.sort === 'reach-resource') !== (input.cited !== undefined)) {
+    throw new InvariantError(
+      'a request to reach a resource, and it alone, names what the call cited',
+    );
+  }
+  if (input.sort === 'reach-resource' && (input.labelId || input.resourceId)) {
+    throw new InvariantError('a request to reach a resource names nothing the gateway found');
   }
   if (input.sort === 'add-label' && !input.labelId) {
     throw new InvariantError('a request to add a label names it');
@@ -295,6 +310,8 @@ export function insertRequestSync(
         string,
         string | null,
         string | null,
+        string | null,
+        string | null,
       ]
     >(INSERT_OPEN)
     .run(
@@ -312,6 +329,8 @@ export function insertRequestSync(
       input.expiresAt,
       input.labelId ?? null,
       input.resourceId ?? null,
+      input.cited?.type ?? null,
+      input.cited?.ref ?? null,
     );
   const insertLine = ctx.db.prepare<[string, string, string]>(
     `INSERT INTO request_lines (request_id, holding_id, risk_id) VALUES (?, ?, ?)
@@ -320,7 +339,7 @@ export function insertRequestSync(
   for (const line of lines) insertLine.run(id, line.holdingId, line.riskId);
   ctx.db
     .prepare<[string | null, string]>('UPDATE requests SET account_id = ? WHERE id = ?')
-    .run(input.accountId ?? accountOfLines(ctx, id), id);
+    .run(input.accountId ?? (input.sort === 'reach-resource' ? null : accountOfLines(ctx, id)), id);
   return requireRow(getRequestRecord(ctx, id) ?? undefined, 'request', id);
 }
 

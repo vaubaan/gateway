@@ -74,7 +74,7 @@ acceptance:
 
 status: implemented
 requires: rule, resource, label, request
-anchors: packages/gateway-core/src/parts-gateway.ts, packages/gateway-core/src/call-arguments.ts, apps/gateway/src/server/execution/label-holdings.ts, apps/gateway/src/server/execution/label-ask.ts, apps/gateway/src/server/accounts/discovery-after-call.ts, apps/gateway/src/server/execution/created-resources.ts, plugins/github/src/created.ts, apps/gateway/tests/integration/execution/creation-outside-mission.test.ts, apps/gateway/tests/integration/execution/unlisted-unknown-field.test.ts
+anchors: packages/gateway-core/src/parts-gateway.ts, packages/gateway-core/src/call-arguments.ts, apps/gateway/src/server/execution/label-holdings.ts, apps/gateway/src/server/execution/reach-ask.ts, apps/gateway/src/server/accounts/discovery-after-call.ts, apps/gateway/src/server/execution/created-resources.ts, plugins/github/src/created.ts, apps/gateway/tests/integration/execution/creation-outside-mission.test.ts, apps/gateway/tests/integration/execution/unlisted-unknown-field.test.ts
 relieves: an-agent-that-keeps-hitting-walls
 acceptance:
 
@@ -170,7 +170,7 @@ acceptance:
 ## Keep my mission's count against the label's quotas
 
 status: implemented
-anchors: apps/gateway/src/server/budget/refusal-requests.ts, apps/gateway/src/server/requests/apply-claim.ts, apps/gateway/tests/integration/requests/five-refusals.test.ts, apps/gateway/tests/integration/requests/request-handlers.test.ts
+anchors: apps/gateway/src/server/budget/refusal-requests.ts, apps/gateway/src/server/requests/apply-claim.ts, apps/gateway/tests/integration/requests/four-refusals.test.ts, apps/gateway/tests/integration/requests/request-handlers.test.ts
 requires: mission, quota, request
 acceptance:
 
@@ -182,12 +182,12 @@ acceptance:
 
 status: implemented
 requires: request, mission, label, account
-anchors: apps/gateway/src/server/execution/label-ask.ts, apps/gateway/src/server/requests/label-decision.ts, apps/gateway/src/server/missions/mission-edits.ts, apps/gateway/src/server/store/repositories/label-requests.ts, apps/gateway/src/app/(app)/waiting/label-view.tsx, apps/gateway/tests/integration/requests/label-request.test.ts, apps/gateway/tests/e2e/label-request.spec.ts
+anchors: apps/gateway/src/server/execution/reach-ask.ts, apps/gateway/src/server/requests/reach-decision.ts, apps/gateway/src/server/requests/label-decision.ts, apps/gateway/src/server/missions/mission-edits.ts, apps/gateway/src/server/store/repositories/label-requests.ts, apps/gateway/src/app/(app)/waiting/reach-view.tsx, apps/gateway/src/app/(app)/waiting/label-view.tsx, apps/gateway/tests/integration/requests/reach-resource.test.ts, apps/gateway/tests/e2e/reach-request.spec.ts
 relieves: an-agent-that-keeps-hitting-walls
 acceptance:
 
-- A call refused because its resource is in a label of a mission account the mission does not pick carries a reference the agent can ask with; the request names the label, which the gateway reads off the refused resource, never off the agent's words.
-- A resource in "no label", or one of the instance's own, carries no reference; the agent is told an owner sorts the first, and that the second is out of reach.
+- A call refused because its resource is in a label the mission does not pick carries a reference the agent can ask with; the request page names the label, which the gateway reads off the resource on the answering user's own accounts, never off the agent's words, and the refusal never names it (see "Ask for a resource my agent's mission does not reach without telling it whether the resource exists").
+- A resource in "no label", or one of the instance's own, gets the same refusal and the same request; its page offers to sort the first, and only to refuse the second.
 - A user of that account answers yes or no. A yes adds exactly that label, judged as the mission's creator's own edit would be, and the mission's history shows it under the name of the user who answered; a no changes nothing.
 - The request page fits on one screen: the refused call, the agent's words, and what a yes adds, named by the label, never as a list of permission ids; yes and no sit right under it.
 - No table of the mission's permissions is on the page.

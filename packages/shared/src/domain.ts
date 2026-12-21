@@ -316,10 +316,19 @@ export interface MissionLogCounter {
 
 /**
  * What a request asks, read off the condition a refused call failed (spec §3.4; ADR
- * a-refused-call-raises-one-request-of-five-sorts): the agent never chooses it.
+ * a-refused-call-raises-one-request-of-five-sorts): the agent never chooses it. A resource
+ * the mission does not reach raises `reach-resource` (ADR
+ * a-refused-resource-raises-one-reach-request-telling-nothing-of-it); `sort-resource` and
+ * `add-label` for a resource are rows raised before it, kept until the release's one
+ * migration, and `add-label` still asks for an account's root.
  */
 export type RequestSort =
-  'sort-resource' | 'add-label' | 'grant-action' | 'reset-counter' | 'approve-call';
+  | 'reach-resource'
+  | 'sort-resource'
+  | 'add-label'
+  | 'grant-action'
+  | 'reset-counter'
+  | 'approve-call';
 export type RequestStatus = 'open' | 'granted' | 'refused' | 'expired';
 
 /** A message from the executor to the creator, dropped by the gateway. */

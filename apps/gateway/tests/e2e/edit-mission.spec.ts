@@ -95,8 +95,15 @@ test('the creator edits a running mission, the same key sees it at its next call
 
   // Same key: the branch that left the mission is refused from the next call.
   const refused = await readApp();
-  expect(refused).toMatchObject({ outcome: 'refused' });
-  if (refused.outcome === 'refused') expect(refused.refusal.code).toBe('label-not-in-mission');
+  if (refused.outcome !== 'refused') throw new Error('the branch that left was still read');
+  expect(refused.refusal.code).toBe('label-not-in-mission');
+  const requestId = String(refused.refusal.request_id);
+  const stateOfRequest = async () => {
+    const answer = await executor.call('vaubaan__request', { request: requestId });
+    if (answer.outcome !== 'allowed') throw new Error('vaubaan__request refused');
+    return (JSON.parse(answer.text) as { state: string }).state;
+  };
+  expect(await stateOfRequest()).toBe('pending');
 
   // ── History: a second edit, three versions, newest first ───────────────
   await rename(page, issued.mission_id, 'Read the billing code, second edit');
@@ -122,12 +129,16 @@ test('the creator edits a running mission, the same key sees it at its next call
   await expect(v4).toContainText('Version 4 · Restored from version 1');
   await expect(v4).toContainText('Current');
   await expect(history.locator('li[data-testid^="mission-version-"]')).toHaveCount(4);
-  // Its first name again. The refused read raised a request to add `main`; the restore puts
-  // `main` back, which leaves that request moot: closed, nothing waits any more (spec §3.2).
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Read the billing code');
-  await expect(page.getByTestId('mission-state')).toHaveCount(0);
+  // Its first name again. The refused read raised a request to reach `main`; the restore puts
+  // `main` back, and no edit closes a "reach this resource" (P852, option A): it still waits,
+  // and its answerer will read "already reached by this mission".
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Read the billing code');
+  await expect(page.getByTestId('mission-state')).toHaveText('Waiting for you');
+  expect(await stateOfRequest()).toBe('pending');
   // Same key: a rollback replaces no key, and the branch is the mission's again.
   expect(await readApp()).toMatchObject({ outcome: 'allowed' });
+  // Served, and still nobody answered it: the request waits for a person.
+  expect(await stateOfRequest()).toBe('pending');
 
   // The mission's record says the change in words.
   await page.goto(`/activity/record?mission=${issued.mission_id}`);
