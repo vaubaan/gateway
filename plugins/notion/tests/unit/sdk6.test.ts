@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  assertDeclinesNameNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
   assertPortingTable,
@@ -41,6 +42,7 @@ describe('notion in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(notionPlugin)).not.toThrow();
+    expect(() => assertDeclinesNameNothing(notionPlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each rule field: no field names a child', () => {
