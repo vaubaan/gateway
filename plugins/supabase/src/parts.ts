@@ -14,6 +14,7 @@
  *   + storage objects, signed URLs               + storage-object-read (+ storage-signed-url-read)
  *   + auth users, edge functions                 + auth-read-users, + functions-read
  *   a migration: tables, rows, policies, roles   migration-write, bulk-row-write, policy-write, …
+ *   write_sql: rows alone                        bulk-row-write (any other statement: as a migration)
  *   storage, auth, functions, secrets writes     their own actions
  *   a preview branch deleted or reset            branch-delete, branch-reset
  *   list the mission's projects                  list-projects, on the account
@@ -192,6 +193,14 @@ export const supabaseToolActions: Readonly<Record<string, readonly string[]>> = 
   [TOOL.applyMigration]: [
     ACTION.migrationWrite,
     ACTION.bulkRowWrite,
+    ACTION.policyWrite,
+    ACTION.dbRoleWrite,
+    ACTION.extensionWrite,
+  ],
+  // The same five actions as a migration (ADR free-sql-writes-read-by-the-migration-reader).
+  [TOOL.writeSql]: [
+    ACTION.bulkRowWrite,
+    ACTION.migrationWrite,
     ACTION.policyWrite,
     ACTION.dbRoleWrite,
     ACTION.extensionWrite,

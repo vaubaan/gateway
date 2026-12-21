@@ -353,10 +353,15 @@ A call returns every part it has (a pull request and both branches); all are req
 
 ### 7.2 Tools deliberately left out
 
-1. **Free-form SQL is read-only, guaranteed by the service**, not proven by the plugin; writes go
-   through dedicated tools, migrations are read statement by statement and fail closed. **Reading
-   schemas the service manages** (auth users, secret vault, storage internals) is an action of its
-   own, decided by what the SQL names; a query the plugin cannot read with confidence has it too.
+1. **Free-form SQL that reads is read-only, guaranteed by the service**, not proven by the plugin.
+   **Reading schemas the service manages** (auth users, secret vault, storage internals) is an
+   action of its own, decided by what the SQL names; a query the plugin cannot read with
+   confidence has it too. **Free-form SQL that writes** is a tool of its own, never the reading
+   one, and records no migration
+   ([ADR](../decisions/free-sql-writes-read-by-the-migration-reader.md)): like a migration, it is
+   read statement by statement against an allow-list. Row writes alone take the bulk row write
+   alone; every other statement takes the action a migration would give it; SQL the plugin cannot
+   read takes every write action at once.
 
 ### 7.2bis Acting on CI
 

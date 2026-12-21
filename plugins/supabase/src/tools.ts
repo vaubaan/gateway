@@ -96,6 +96,19 @@ export const supabaseTools: readonly McpToolDeclaration[] = [
       required: ['project_ref', 'name', 'query'],
     },
   },
+  {
+    name: TOOL.writeSql,
+    description:
+      'Write rows in SQL : INSERT, UPDATE, DELETE, TRUNCATE. Backed by POST /v1/projects/{ref}/database/query, the writable endpoint : nothing is recorded in the migration history (use apply_migration for schema changes the project keeps). The SQL is read like a migration : row writes alone need the bulk row write alone ; any other statement (DDL, RLS, privileges, extensions) needs what a migration would ; SQL the gateway cannot read statement by statement (DO blocks, function bodies, CTEs, SET, COPY, bare SELECT) needs every write permission. Whether it may run on a given project (production included) is for the mission to decide. execute_sql stays read-only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...projectArg,
+        query: { type: 'string', description: 'The SQL to run, one or more statements.' },
+      },
+      required: ['project_ref', 'query'],
+    },
+  },
 
   // ─── preview branches ──────────────────────────────────────────────────────
   {

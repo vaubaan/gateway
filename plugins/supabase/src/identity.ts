@@ -29,6 +29,7 @@ export const TOOL = {
   executeSql: `${TOOL_PREFIX}execute_sql`,
   getAdvisors: `${TOOL_PREFIX}get_advisors`,
   applyMigration: `${TOOL_PREFIX}apply_migration`,
+  writeSql: `${TOOL_PREFIX}write_sql`,
   listBranches: `${TOOL_PREFIX}list_branches`,
   getBranch: `${TOOL_PREFIX}get_branch`,
   deleteBranch: `${TOOL_PREFIX}delete_branch`,

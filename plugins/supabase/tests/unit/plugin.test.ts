@@ -91,9 +91,9 @@ describe('supabase plugin — structural kit', () => {
     });
   });
 
-  test('declares 49 tools, the same set the classifier knows', () => {
+  test('declares 50 tools, the same set the classifier knows', () => {
     const declared = supabasePlugin.tools.map((t) => t.name).sort();
-    expect(declared).toHaveLength(49);
+    expect(declared).toHaveLength(50);
     expect(declared).toEqual([...SUPABASE_CLASSIFIED_TOOLS].sort());
   });
 
@@ -108,7 +108,7 @@ describe('supabase plugin — structural kit', () => {
       resources: [staging],
       cardinalities: false,
     });
-    expect(report.toolsChecked).toBe(49);
+    expect(report.toolsChecked).toBe(50);
     // No sample lands on the fallback : every write a tool can make has a
     // dedicated catalog entry (ADR fallback-risk-only-when-uncategorized).
     expect(report.fallbackHits).toEqual([]);
@@ -129,7 +129,7 @@ describe('supabase plugin — structural kit', () => {
       resources: [staging],
       context: (fetch, resources) => execCtx(fetch, resources),
     });
-    expect(report.toolsChecked).toBe(49);
+    expect(report.toolsChecked).toBe(50);
     // Found by running the samples : the arguments that are a segment of a request path.
     expect([...new Set(report.pathIdentifiers.map((p) => p.argument))].sort()).toEqual([
       'function_slug',

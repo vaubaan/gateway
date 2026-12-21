@@ -60,7 +60,7 @@
  * the catalog entry `supabase.read-managed-schemas` names it, and no argument
  * of a tool can spell it into a slice.
  *
- * ─── apply_migration : one slice per write class, fail closed ───────────
+ * ─── apply_migration and write_sql : one slice per write class, fail closed ─
  *
  * A migration is arbitrary SQL. `migration-sql.ts` reads it against an
  * allow-list of statement shapes : the schema write is always emitted, plus
@@ -69,11 +69,14 @@
  * not recognised (dynamic SQL, function body, CTE, unknown command…) every
  * class is emitted, so the mission needs all of them. A query that is not a
  * non-empty string is denied.
+ *
+ * `write_sql` reads its SQL with the same reader : the same slices, except that
+ * SQL made only of row writes (INSERT, UPDATE, DELETE, TRUNCATE, with BEGIN /
+ * COMMIT around them) emits no schema write, so it needs the bulk row write alone.
  */
 
 import {
   declaredArgumentsOf,
-  identSegment,
   isList,
   isRecord,
   undeclaredArgumentDenial,
@@ -98,7 +101,8 @@ import {
   sliceName,
   tableSchemas,
 } from './identifiers.ts';
-import { readMigrationSql, type MigrationWriteClass } from './migration-sql.ts';
+import { i, n, project, slice, UNNAMED } from './slice-helpers.ts';
+import { migrationSlices, writeSqlSlices } from './sql-slices.ts';
 import { readQuerySql } from './query-sql.ts';
 import { supabaseTools } from './tools.ts';
 
@@ -130,38 +134,8 @@ function arg(name: string, grammar: (value: unknown) => string | null): Record<s
   return { [name]: (args) => grammar(args[name]) };
 }
 
-// ─── slice helpers ──────────────────────────────────────────────────────────
-
-function n(value: string): SliceSegment {
-  return { kind: 'name', value };
-}
-/**
- * An identifier segment. Bucket ids, object paths, secret names and e-mail addresses
- * may hold characters the slice grammar has no place for (`@`, `+`, `:`) : such a value
- * is emitted as `ANY_IDENT` (`identSegment`), so the slice the audit stores reads back
- * as itself.
- */
-function i(value: string): SliceSegment {
-  return identSegment(value);
-}
-
-/**
- * The marker of an identifier the risk does not depend on (the schema and
- * table a migration writes, the buckets a listing reads) : a literal, like
- * `bulk`, that the catalog's `[*]` matches and no specific pattern does. Not
- * the SDK's `ANY_IDENT` : an executed `[*]` stands for every instance, so
- * `schema[*]` would meet `schema[managed]` and price every query as a read
- * of the managed schemas.
- */
-const UNNAMED = i('any');
 /** The schema marker of a read that reaches the schemas Supabase manages. */
 const MANAGED = 'managed';
-function slice(path: readonly SliceSegment[], action: 'R' | 'W'): Slice {
-  return { service: SERVICE_ID, path: [...path], action };
-}
-function project(ref: string): SliceSegment[] {
-  return [n('project'), i(ref)];
-}
 
 function missing(name: string): string {
   return `${name}: missing or malformed.`;
@@ -170,37 +144,6 @@ function missing(name: string): string {
 /** A SQL text the classifier accepts to read : a non-blank string. */
 function sqlText(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value : null;
-}
-
-// ─── apply_migration : one slice per write class ───────────────────────────
-
-/** The slice of each write class a migration may take on top of the schema write. */
-function migrationClassSlice(cls: MigrationWriteClass, ref: string): Slice {
-  switch (cls) {
-    case 'bulk-row':
-      return slice(
-        [...project(ref), n('schema'), UNNAMED, n('table'), UNNAMED, n('row'), i('bulk')],
-        'W',
-      );
-    case 'policy':
-      return slice([...project(ref), n('policy'), UNNAMED], 'W');
-    case 'db-role':
-      return slice([...project(ref), n('db-role'), UNNAMED], 'W');
-    case 'extension':
-      return slice([...project(ref), n('extension'), UNNAMED], 'W');
-  }
-}
-
-/**
- * The schema write, plus one slice per class the SQL takes — every class
- * when a statement is not recognised (`readMigrationSql` fails closed).
- */
-function migrationSlices(query: string, ref: string): Slice[] {
-  const schemaWrite = slice([...project(ref), n('schema'), UNNAMED, n('table'), UNNAMED], 'W');
-  return [
-    schemaWrite,
-    ...readMigrationSql(query).classes.map((cls) => migrationClassSlice(cls, ref)),
-  ];
 }
 
 // ─── per-tool producers ─────────────────────────────────────────────────────
@@ -280,6 +223,14 @@ const TOOLS: Readonly<Record<string, ToolDescriptor>> = {
     produce: (_id, ref, args) => {
       const query = sqlText(args.query);
       return query === null ? missing('query') : migrationSlices(query, ref);
+    },
+  },
+  // Free-form SQL that writes, on the writable endpoint, without a migration record.
+  [TOOL.writeSql]: {
+    plane: 'db',
+    produce: (_id, ref, args) => {
+      const query = sqlText(args.query);
+      return query === null ? missing('query') : writeSqlSlices(query, ref);
     },
   },
   // Always R : the read-only endpoint enforces it. The data read, plus the managed

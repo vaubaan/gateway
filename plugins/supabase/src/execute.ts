@@ -22,6 +22,8 @@
  *   - `execute_sql`, `list_tables` and `list_migrations` go through the
  *     **read-only** query endpoint : Postgres refuses any mutation there,
  *     which is what lets the classifier emit a read slice for opaque SQL ;
+ *     `write_sql` alone goes through the writable query endpoint
+ *     (`/database/query`), classified by the migration reader ;
  *   - the target project is resolved **once**, by the classifier's own
  *     `resolveProjectRef(args, ctx.resources)` : every URL is built from its
  *     answer, never from `args.project_ref`, so a call reaches the project
@@ -481,6 +483,9 @@ async function callManagement(
         name: args.name,
         query: args.query,
       });
+    // The writable query endpoint : no row lands in the migration history.
+    case TOOL.writeSql:
+      return mgmt(`/projects/${ref}/database/query`, 'POST', { query: String(args.query) });
 
     // ─── preview branches ───────────────────────────────────────────────────
     case TOOL.listBranches:

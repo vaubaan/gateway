@@ -54,11 +54,12 @@ actions:
     label: Bulk write on a table
     reason: >-
       Mass INSERT, UPDATE/DELETE without or with a wide WHERE, TRUNCATE, DROP TABLE or
-      COLUMN inside a migration. No automatic rollback, high blast. Once refused on prod
+      COLUMN, in a migration or through `write_sql` (any row write there counts as one).
+      No automatic rollback, high blast. Once refused on prod
       by the catalog : a mission holding a production project should leave it out or keep
       it under approval.
     facts: { reversibility: costly, blast: bulk, data: data, cost: moderate, visibility: internal }
-    default_limit: { limit: 3, period_seconds: 86400 }
+    default_limit: { limit: 8, period_seconds: 86400 }
     rate_ceiling: { calls: 10, window_seconds: 60 }
 
   - id: supabase.migration-write
@@ -90,7 +91,7 @@ actions:
     label: Create or modify Postgres roles
     reason: >-
       Credential posture : CREATE / ALTER / DROP ROLE, GRANT, REVOKE, default privileges.
-      Reached through `apply_migration`.
+      Reached through `apply_migration` or `write_sql`.
     facts:
       {
         reversibility: reversible,
@@ -107,7 +108,7 @@ actions:
     label: Enable or disable a Postgres extension
     reason: >-
       Shifts the available SQL surface. Some extensions (`pg_net`, `http`) open outbound
-      exfiltration. Reached through `apply_migration`.
+      exfiltration. Reached through `apply_migration` or `write_sql`.
     facts:
       {
         reversibility: reversible,

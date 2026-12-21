@@ -3,7 +3,7 @@ title: Give my agent my product's services
 status: proposed
 actors: [developer, team-lead]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-21
 ---
 
 # Give my agent my product's services
@@ -260,16 +260,11 @@ Spec: [risk model](../spec/gateway-risk-model.md).
 
 ### Write rows of a mission's project in SQL, without a migration
 
-status: proposed
+status: implemented
 requires: mission, resource
 relieves: an-agent-that-keeps-hitting-walls
+anchors: plugins/supabase/src/tools.ts, plugins/supabase/src/classify.ts, plugins/supabase/src/migration-sql.ts, plugins/supabase/src/execute.ts, plugins/supabase/src/parts.ts, plugins/supabase/tests/unit/write-sql.test.ts
 spec: ../spec/gateway-risk-model.md#72-tools-deliberately-left-out
-acceptance:
-
-- An INSERT, UPDATE or DELETE sent through the new SQL write tool changes the rows, and `supabase_migrations.schema_migrations` holds no new row afterwards.
-- `execute_sql` keeps its read-only guarantee: it still calls the read-only endpoint only, its parts are still reads only, and a write sent to it changes nothing.
-- The write tool's SQL is classified by the migration reader: a recognised INSERT, UPDATE or DELETE needs `supabase.bulk-row-write`, each other class the reader finds adds its own action, and SQL the reader cannot read needs every write class, `supabase.bulk-row-write` included.
-- A mission that does not hold `supabase.bulk-row-write` gets a `risk-not-accepted` refusal with a request link, and nothing reaches Supabase.
 
 ## Sort a service's resources where their stakes differ
 

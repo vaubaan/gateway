@@ -167,6 +167,7 @@ describe('risk-catalog.yaml — coverage lint', () => {
     supabase__delete_branch: { project_ref: BRANCH_REF },
     supabase__reset_branch: { project_ref: BRANCH_REF },
     supabase__execute_sql: { ...p, query: 'select 1' },
+    supabase__write_sql: { ...p, query: 'delete from x where id = 1;' },
     supabase__list_buckets: p,
     supabase__get_storage_config: p,
     supabase__update_storage_config: p,

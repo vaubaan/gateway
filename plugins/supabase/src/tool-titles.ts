@@ -20,6 +20,7 @@ export const supabaseToolTitles: Readonly<Record<string, string>> = {
   [TOOL.executeSql]: 'Run a read-only SQL query',
   [TOOL.getAdvisors]: 'Read the advisors',
   [TOOL.applyMigration]: 'Apply a database migration',
+  [TOOL.writeSql]: 'Write rows in SQL, without a migration',
   [TOOL.listBranches]: 'List preview branches',
   [TOOL.getBranch]: "Read a preview branch's database settings",
   [TOOL.deleteBranch]: 'Delete a preview branch',

@@ -66,7 +66,9 @@ account  · root, the account itself
 - [`src/classify.ts`](../../../plugins/supabase/src/classify.ts) — pure; readers shared with execute.
 - [`src/migration-sql.ts`](../../../plugins/supabase/src/migration-sql.ts),
   [`src/query-sql.ts`](../../../plugins/supabase/src/query-sql.ts),
-  [`src/sql-tokens.ts`](../../../plugins/supabase/src/sql-tokens.ts) — the SQL allow-list readers.
+  [`src/sql-tokens.ts`](../../../plugins/supabase/src/sql-tokens.ts) — the SQL allow-list readers;
+  [`src/sql-slices.ts`](../../../plugins/supabase/src/sql-slices.ts) turns a reading into the slices
+  of `apply_migration` and `write_sql`.
 - [`src/execute.ts`](../../../plugins/supabase/src/execute.ts) and
   [`src/redact.ts`](../../../plugins/supabase/src/redact.ts) — requests, redaction.
 - [`src/parts.ts`](../../../plugins/supabase/src/parts.ts) — SDK 6: the parts of a call, from the
@@ -130,6 +132,14 @@ account  · root, the account itself
 - A line comment ends at `\n` **or** `\r`, as in PostgreSQL; waiting for `\n` alone would hide what
   follows a bare carriage return.
 - A column type change is a bulk row write (it rewrites every row; `USING` can overwrite values).
+- **`write_sql`** reads its SQL with the same reader
+  ([ADR](../../decisions/free-sql-writes-read-by-the-migration-reader.md)) and posts it to the
+  writable `POST /v1/projects/{ref}/database/query`, so no version lands in
+  `supabase_migrations.schema_migrations`. The one difference with a migration: SQL made only of
+  INSERT, UPDATE, DELETE, TRUNCATE (bare `BEGIN` / `COMMIT` allowed) emits no schema write, so it
+  needs `bulk-row-write` alone (`rowsOnly` in `readMigrationSql`). Even a one-row UPDATE counts as
+  a bulk write: the reader cannot bound a `WHERE`. Unrecognised SQL is all five, schema write
+  included. The token permission is Database at Read and write.
 - **Reading a query** (`readQuerySql`): `execute_sql` runs on the read-only endpoint (as do
   `list_tables`, `list_migrations`); the reader decides **by what the SQL names, never by the role's
   grants** (undocumented). A qualifier is folded to lower case (`"AUTH".users` is `auth`). Unread,
@@ -172,14 +182,14 @@ multiply it by 1, 3 or 10 (Careful, Trusting, Autonomous), so a low default stay
 rate ceilings are the 5.x rate limits, unchanged: they protect the service's API, never a user's
 right.
 
-Use cases (runs per busy day): find the projects, read the tables and query the rows behind a support ticket (15), read the auth users and sessions of the app (6), apply a migration on staging, then on the preview branch of its pull request (4), backfill a column and add its row-level security policy in one migration (2), grant a role and enable an extension on a new project (1), check the preview branch of a pull request, reset it, or delete it once merged (3), list, upload, share and remove files of the uploads bucket (8), create a bucket, change its settings and the storage limits, drop an old bucket (1), send a magic link, fix an email, or create and remove a test user (3), change the auth settings, an SSO provider and a third-party auth (1), read, edit and deploy an edge function, and set its secret (4), create a new edge function with its secret, or retire an old one (1), read the project settings and its anon key for the app (1).
+Use cases (runs per busy day): find the projects, read the tables and query the rows behind a support ticket (15), read the auth users and sessions of the app (6), correct the rows a support ticket points at, without a migration (3), apply a migration on staging, then on the preview branch of its pull request (4), backfill a column and add its row-level security policy in one migration (2), grant a role and enable an extension on a new project (1), check the preview branch of a pull request, reset it, or delete it once merged (3), list, upload, share and remove files of the uploads bucket (8), create a bucket, change its settings and the storage limits, drop an old bucket (1), send a magic link, fix an email, or create and remove a test user (3), change the auth settings, an SSO provider and a third-party auth (1), read, edit and deploy an edge function, and set its secret (4), create a new edge function with its secret, or retire an old one (1), read the project settings and its anon key for the app (1).
 
 | Action                                                                                         | Row | Busy day | Default limit |
 | ---------------------------------------------------------------------------------------------- | --- | -------- | ------------- |
-| Read data and schema (`supabase.read-data`)                                                    | 1   | 139      | 300 per day   |
+| Read data and schema (`supabase.read-data`)                                                    | 1   | 142      | 300 per day   |
 | List the mission's projects (`supabase.list-projects`)                                         | 1   | 15       | 30 per day    |
 | Read the schemas Supabase manages, through SQL (`supabase.read-managed-schemas`)               | 2   | 6        | 10 per day    |
-| Bulk write on a table (`supabase.bulk-row-write`)                                              | 3   | 2        | 3 per day     |
+| Bulk write on a table (`supabase.bulk-row-write`)                                              | 3   | 5        | 8 per day     |
 | Apply a migration (DDL) (`supabase.migration-write`)                                           | 3   | 12       | 15 per day    |
 | Change RLS (CREATE/ALTER/DROP POLICY) (`supabase.policy-write`)                                | 3   | 2        | 3 per day     |
 | Create or modify Postgres roles (`supabase.db-role-write`)                                     | 2   | 1        | 2 per day     |
@@ -256,6 +266,9 @@ Use cases (runs per busy day): find the projects, read the tables and query the 
 ## Debug
 
 - A migration asks for all five write risks → one statement is off the allow-list; split it.
+- `write_sql` on a data fix asks for more than `bulk-row-write` → a statement beside the row
+  writes is not one: a schema statement adds `migration-write`, a `SELECT` or `SET` makes it all
+  five. Send the row writes alone.
 - `execute_sql` on an application table asks for `read-managed-schemas` → the query is unread.
 - A preview branch refused `label-not-in-mission` → the mission does not hold the label
   `preview`, or the branch is not discovered yet: `list_branches` on its project.

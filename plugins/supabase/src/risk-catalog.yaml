@@ -69,9 +69,12 @@
 # catalog_version 14 (2026-12-20) : the narrative of `change-data` no longer says its bulk
 # writes are "never accepted on prod" (true until version 12) : a mission leaves them out or
 # keeps them asking first. No risk, pattern or macro-action changed.
+# catalog_version 15 (2026-12-21) : `write_sql` (ADR free-sql-writes-read-by-the-migration-reader)
+# reaches the bulk row, role and extension writes : their reasons say so. No risk, pattern or
+# macro-action changed.
 service: supabase
-catalog_version: 14
-catalog_date: 2026-12-20
+catalog_version: 15
+catalog_date: 2026-12-21
 
 risks:
   # ───────────────────────────────────────────────────────────────────────
@@ -150,8 +153,8 @@ risks:
     label: Bulk write on a table
     reason: >-
       Mass INSERT, UPDATE/DELETE without or with a wide WHERE, TRUNCATE,
-      DROP TABLE or COLUMN inside a migration. No automatic rollback, high
-      blast. Once refused on prod by the catalog : a mission holding a
+      DROP TABLE or COLUMN, in a migration or through `write_sql` (any row
+      write there counts as one). No automatic rollback, high blast. Once refused on prod by the catalog : a mission holding a
       production project should leave it out or keep it under approval.
     matches: supabase.project[**].schema[**].table[**].row[bulk].W
     vector:
@@ -196,7 +199,7 @@ risks:
     label: Create or modify Postgres roles
     reason: >-
       Credential posture : CREATE / ALTER / DROP ROLE, GRANT, REVOKE,
-      default privileges. Reached through `apply_migration`.
+      default privileges. Reached through `apply_migration` or `write_sql`.
     matches: supabase.project[**].db-role[**].W
     vector:
       reversibility: reversible
@@ -209,7 +212,8 @@ risks:
     label: Enable or disable a Postgres extension
     reason: >-
       Shifts the available SQL surface. Some extensions (`pg_net`, `http`)
-      open outbound exfiltration. Reached through `apply_migration`.
+      open outbound exfiltration. Reached through `apply_migration` or
+      `write_sql`.
     matches: supabase.project[**].extension[**].W
     vector:
       reversibility: reversible
@@ -571,12 +575,12 @@ macro_actions:
     label: 'Change data'
     description: 'Rows, storage objects, users and sign-in links.'
     narrative: >-
-      Changing what the applications hold: rows written by migrations, files in buckets, users
-      and their sign-in links. One file or one user can be put back; a mass row write or a
-      prefix-wide delete cannot, so those are separate permissions: a mission holding production
-      leaves them out or keeps them asking first. A sign-in link, and setting a user's password,
-      email, phone or app metadata, are permissions of their own because whoever does it is that
-      user, or grants them a role.
+      Changing what the applications hold: rows written by migrations or in SQL, files in
+      buckets, users and their sign-in links. One file or one user can be put back; a mass row
+      write or a prefix-wide delete cannot, so those are separate permissions: a mission holding
+      production leaves them out or keeps them asking first. A sign-in link, and setting a user's
+      password, email, phone or app metadata, are permissions of their own because whoever does
+      it is that user, or grants them a role.
     entries:
       - risk_id: supabase.bulk-row-write
         quota: 50

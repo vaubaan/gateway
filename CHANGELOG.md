@@ -11,6 +11,13 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Added
 
+- **Supabase 8.1.0: `write_sql`, SQL that writes rows without a migration.** It runs on the
+  writable query endpoint, so nothing lands in the project's migration history; `execute_sql`
+  stays read-only. Its SQL is read like a migration's: row writes alone need the bulk row write
+  alone, any other statement what a migration would, and SQL the gateway cannot read every write
+  permission at once. The bulk row write's default limit rises to 8 a day (a new use case: correct
+  the rows a support ticket points at). The token needs Database at Read and write (Full access
+  already sets it).
 - **The SDK 6 contract, beside 5.x** (`@vaubaan/plugin-sdk`, lot 7). A plugin may declare its
   resource types from a root, the actions of each type, the actions each tool may carry, and how
   a call splits into parts (one resource and one action each), with demo data and use cases that

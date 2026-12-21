@@ -113,8 +113,9 @@ export const supabaseCredential: ApiKeyCredentialSpec = {
       { name: 'Advisors', access: 'read', tools: [TOOL.getAdvisors], category: PROJECT },
       {
         name: 'Database',
-        access: 'read',
-        tools: [TOOL.listTables, TOOL.listMigrations, TOOL.executeSql],
+        // `write_sql` runs on the writable query endpoint (`POST /database/query`).
+        access: 'read-write',
+        tools: [TOOL.listTables, TOOL.listMigrations, TOOL.executeSql, TOOL.writeSql],
         category: DATABASE,
       },
       {

@@ -86,6 +86,18 @@ export const supabaseDemo = definePluginDemo({
       ],
     },
     {
+      id: 'correct-rows-after-a-ticket',
+      title: 'Correct the rows a support ticket points at, without a migration',
+      runsPerBusyDay: 3,
+      calls: [
+        { tool: TOOL.executeSql, args: { ...prod, query: 'select * from orders where id = 42;' } },
+        {
+          tool: TOOL.writeSql,
+          args: { ...prod, query: "update orders set status = 'refunded' where id = 42;" },
+        },
+      ],
+    },
+    {
       id: 'backfill-and-secure-a-table',
       title: 'Backfill a column and add its row-level security policy in one migration',
       runsPerBusyDay: 2,

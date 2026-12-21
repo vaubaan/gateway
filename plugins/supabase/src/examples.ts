@@ -62,6 +62,14 @@ export const supabaseExamples: ToolSamples = samplesOn([EXAMPLE_ACCOUNT, EXAMPLE
     { args: p, expectDenied: true },
   ],
   [TOOL.getAdvisors]: [{ args: { ...p, type: 'security' } }],
+  [TOOL.writeSql]: [
+    { args: { ...p, query: "UPDATE orders SET status = 'refunded' WHERE id = 42;" } },
+    { args: { ...p, query: 'CREATE TABLE notes(id int); INSERT INTO notes VALUES (1);' } },
+    { args: { ...p, query: 'grant select on orders to anon;' } },
+    { args: { ...p, query: 'create extension if not exists vector;' } },
+    { args: { ...p, query: 'create policy p on orders using (true);' } },
+    { args: p, expectDenied: true },
+  ],
   [TOOL.applyMigration]: [
     { args: { ...p, name: 'ddl', query: 'CREATE TABLE x(id int);' } },
     {

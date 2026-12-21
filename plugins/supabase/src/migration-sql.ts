@@ -1,6 +1,7 @@
 /**
- * Reading of the SQL body of `supabase__apply_migration` : which write
- * classes does it take, on top of the schema write every migration is ?
+ * Reading of the SQL body of `supabase__apply_migration` and of `supabase__write_sql` :
+ * which write classes does it take, on top of the schema write every migration is ?
+ * `write_sql` adds no schema write when the SQL only writes rows (`rowsOnly`).
  *
  * Handbook : docs/handbook/services/supabase.md, "Reading a migration".
  *
@@ -55,22 +56,45 @@ export interface MigrationSqlReading {
   readonly recognised: boolean;
   /** The classes taken ; every class when `recognised` is `false`. */
   readonly classes: readonly MigrationWriteClass[];
+  /**
+   * `true` when every statement is a recognised row write (INSERT, UPDATE, DELETE,
+   * TRUNCATE) or a bare BEGIN / COMMIT, and there is at least one row write : the
+   * SQL changes rows and nothing of the schema. `false` whenever `recognised` is.
+   */
+  readonly rowsOnly: boolean;
 }
+
+/** The leading words of a statement that only writes rows, once `classesOf` recognised it. */
+const ROW_WRITE_HEADS: ReadonlySet<string> = new Set(['insert', 'update', 'delete', 'truncate']);
+const TRANSACTION_HEADS: ReadonlySet<string> = new Set(['begin', 'commit']);
 
 /** Read a migration body. Never throws ; anything unreadable is `recognised: false`. */
 export function readMigrationSql(query: string): MigrationSqlReading {
   const statements = tokenise(query);
   if (statements === null) return UNRECOGNISED;
   const taken = new Set<MigrationWriteClass>();
+  let rowWrites = 0;
+  let otherStatements = 0;
   for (const statement of statements) {
     const classes = classesOf(statement);
     if (classes === null) return UNRECOGNISED;
     for (const c of classes) taken.add(c);
+    const head = word(statement, 0) ?? '';
+    if (ROW_WRITE_HEADS.has(head)) rowWrites += 1;
+    else if (!TRANSACTION_HEADS.has(head)) otherStatements += 1;
   }
-  return { recognised: true, classes: MIGRATION_WRITE_CLASSES.filter((c) => taken.has(c)) };
+  return {
+    recognised: true,
+    classes: MIGRATION_WRITE_CLASSES.filter((c) => taken.has(c)),
+    rowsOnly: rowWrites > 0 && otherStatements === 0,
+  };
 }
 
-const UNRECOGNISED: MigrationSqlReading = { recognised: false, classes: MIGRATION_WRITE_CLASSES };
+const UNRECOGNISED: MigrationSqlReading = {
+  recognised: false,
+  classes: MIGRATION_WRITE_CLASSES,
+  rowsOnly: false,
+};
 
 // ─── token helpers ──────────────────────────────────────────────────────────
 
