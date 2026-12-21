@@ -3,8 +3,9 @@
 /**
  * "Correspondents" on the account page (spec §2.3, §4.4): a user's labels of the people a
  * call names (mail, a send, an event's guests), each a name, comma-separated patterns and
- * addresses written by hand. SDK 5.x (`view.sorted` false): never granted, never a rule, a
- * mission's permission lines name them. SDK 6: labels of the account's sorting at its
+ * addresses written by hand, one part per kind (Outlook: the people of the mailbox, the
+ * attendees of the calendars). SDK 5.x (`view.sorted` false): one part, never granted, never a
+ * rule, a mission's permission lines name them. SDK 6: labels of the account's sorting at each
  * correspondent type, picked by missions; their rights are set on the Labels page, linked from
  * each label that carries none, and one whose rule only the Labels page can write is read-only
  * here. Written over `/api/accounts/<id>/correspondents`, which checks everything again
@@ -16,7 +17,11 @@ import { useState } from 'react';
 import { Button, Field, Input, LabelTag, Section, Textarea } from '@/components/ui';
 import { deleteJson, patchJson, postJson } from '@/lib/http/post-json';
 import { ACTIONS, CORRESPONDENT_WORDS } from '@/lib/vocabulary';
-import type { CorrespondentLabelView, CorrespondentsView } from '@/server/accounts/correspondents';
+import type {
+  CorrespondentLabelView,
+  CorrespondentPart,
+  CorrespondentsView,
+} from '@/server/accounts/correspondents';
 
 import styles from './labels/labels.styles';
 
@@ -53,6 +58,33 @@ export function CorrespondentsSection({
   service: string;
   view: CorrespondentsView;
 }) {
+  return (
+    <div id={CORRESPONDENT_WORDS.anchor} data-testid="account-correspondents">
+      {view.parts.map((part) => (
+        <CorrespondentPartSection
+          key={part.type}
+          url={url}
+          service={service}
+          sorted={view.sorted}
+          part={part}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** One kind of correspondent: its labels, a form to write one. */
+function CorrespondentPartSection({
+  url,
+  service,
+  sorted,
+  part,
+}: {
+  url: string;
+  service: string;
+  sorted: boolean;
+  part: CorrespondentPart;
+}) {
   const router = useRouter();
   // `null`: closed; `'new'` or a label id: the form open on it.
   const [editing, setEditing] = useState<string | null>(null);
@@ -82,6 +114,7 @@ export function CorrespondentsSection({
 
   function save() {
     const body = {
+      ...(editing === 'new' ? { type: part.type } : {}),
       name: draft.name.trim(),
       pattern: draft.pattern.trim() === '' ? null : draft.pattern.trim(),
       identifiers: draft.written.split(/[\n,]/).filter((value) => value.trim() !== ''),
@@ -96,9 +129,13 @@ export function CorrespondentsSection({
 
   const form = (
     <div className={styles.editor} data-testid="correspondent-form">
-      <Field label={CORRESPONDENT_WORDS.name} htmlFor="correspondent-name" shape="a-z, 0-9, -">
+      <Field
+        label={CORRESPONDENT_WORDS.name}
+        htmlFor={`correspondent-name-${part.type}`}
+        shape="a-z, 0-9, -"
+      >
         <Input
-          id="correspondent-name"
+          id={`correspondent-name-${part.type}`}
           value={draft.name}
           onChange={(e) => set({ name: e.target.value })}
           mono
@@ -107,20 +144,23 @@ export function CorrespondentsSection({
       </Field>
       <Field
         label={CORRESPONDENT_WORDS.patterns}
-        htmlFor="correspondent-pattern"
+        htmlFor={`correspondent-pattern-${part.type}`}
         shape={CORRESPONDENT_WORDS.patternsShape}
       >
         <Input
-          id="correspondent-pattern"
+          id={`correspondent-pattern-${part.type}`}
           value={draft.pattern}
-          placeholder={view.example ?? undefined}
+          placeholder={part.example ?? undefined}
           onChange={(e) => set({ pattern: e.target.value })}
           mono
         />
       </Field>
-      <Field label={CORRESPONDENT_WORDS.written(view.word.other)} htmlFor="correspondent-written">
+      <Field
+        label={CORRESPONDENT_WORDS.written(part.word.other)}
+        htmlFor={`correspondent-written-${part.type}`}
+      >
         <Textarea
-          id="correspondent-written"
+          id={`correspondent-written-${part.type}`}
           value={draft.written}
           rows={3}
           onChange={(e) => set({ written: e.target.value })}
@@ -146,20 +186,20 @@ export function CorrespondentsSection({
 
   return (
     <Section
-      title={CORRESPONDENT_WORDS.title(view.word.other)}
-      note={(view.sorted ? CORRESPONDENT_WORDS.ledeSorted : CORRESPONDENT_WORDS.lede)(
-        view.word.other,
+      title={CORRESPONDENT_WORDS.title(part.word.other)}
+      note={(sorted ? CORRESPONDENT_WORDS.ledeSorted : CORRESPONDENT_WORDS.lede)(
+        part.word.other,
         service,
       )}
-      testId="account-correspondents"
-      id={CORRESPONDENT_WORDS.anchor}
+      testId={`correspondents-${part.type}`}
+      id={CORRESPONDENT_WORDS.partAnchor(part.type)}
     >
       <div className={styles.panel}>
-        {view.labels.length === 0 ? (
+        {part.labels.length === 0 ? (
           <p className={styles.quiet}>{CORRESPONDENT_WORDS.none}</p>
         ) : (
           <ul className={styles.list}>
-            {view.labels.map((label) => (
+            {part.labels.map((label) => (
               <li
                 key={label.id}
                 className={styles.line}
@@ -169,7 +209,7 @@ export function CorrespondentsSection({
                 <span className={styles.lineText}>
                   {givenTo(label)}
                   {label.named_by.length > 0 &&
-                    ` · ${(view.sorted ? CORRESPONDENT_WORDS.pickedBy : CORRESPONDENT_WORDS.namedBy)(label.named_by.map((m) => m.name))}`}
+                    ` · ${(sorted ? CORRESPONDENT_WORDS.pickedBy : CORRESPONDENT_WORDS.namedBy)(label.named_by.map((m) => m.name))}`}
                   {label.rights_link !== null && (
                     <span data-testid="correspondent-no-rights">
                       {' · '}

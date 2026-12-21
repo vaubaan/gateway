@@ -1,15 +1,15 @@
 /**
  * The correspondent labels of an SDK 6 account (intent "Sort my correspondents into labels on
  * an SDK 6 account"; guide plugin-sdk-6-porting, "Correspondents"): labels of the sorting that
- * hold the plugin's correspondent type (`correspondentType`, marked `correspondent: true`),
- * read and written through the account's sorting (`AccountSortingService`), never as
- * `account_labels`.
+ * hold one of the plugin's correspondent types (`correspondentType`, marked `correspondent:
+ * true`, at most one under a parent), one part of the section per type, read and written
+ * through the account's sorting (`AccountSortingService`), never as `account_labels`.
  *
- * A label is one rule limited to that type: an OR of conditions on the address (`name`), each
+ * A label is one rule limited to its type: an OR of conditions on the address (`name`), each
  * pattern a glob, each address given by hand an exact one. A label whose rules were changed on
  * the Labels page into what the section cannot write (several rules, AND, a negation, another
  * field) is listed read-only and never flattened. A new label's rule goes after the last rule
- * of a correspondent label, else first. The missions that pick a label name it; a rename keeps
+ * of a label of its type, else first. The missions that pick a label name it; a rename keeps
  * their picks (the label keeps its id), a delete is refused while one picks it
  * (`LabelHeldError`): no confirmation is offered here, the Labels page has it. Rights are set
  * on the Labels page only: a label that carries none says so, with a link to it there.
@@ -23,6 +23,7 @@ import type { Actor } from './account-views';
 import type {
   CorrespondentInput,
   CorrespondentLabelView,
+  CorrespondentPart,
   CorrespondentsView,
 } from './correspondents';
 import { ConnectError } from './errors';
@@ -38,9 +39,11 @@ import type {
 /** What the section reads and writes of the sorting. */
 export type CorrespondentSorting = Pick<AccountSortingService, 'view' | 'save'>;
 
-/** The plugin's correspondent type, or `null` when it declares none. */
-export function correspondentTypeOf(plugin: ServicePlugin | null | undefined): ResourceType | null {
-  return plugin?.resourceTypes?.find((type) => type.correspondent === true) ?? null;
+/** The plugin's correspondent types, in its order; none for a plugin that marks none. */
+export function correspondentTypesOf(
+  plugin: ServicePlugin | null | undefined,
+): readonly ResourceType[] {
+  return plugin?.resourceTypes?.filter((type) => type.correspondent === true) ?? [];
 }
 
 /** Where a label's rights are set: its line on the account's Labels page. */
@@ -88,12 +91,19 @@ export class SortedCorrespondents {
   async view(
     actor: Actor,
     account: AccountRecord,
-    type: ResourceType,
+    types: readonly ResourceType[],
   ): Promise<CorrespondentsView> {
     const view = this.unwrap(await this.sorting.view(actor, account.id));
     return {
       account_id: account.id,
       sorted: true,
+      parts: types.map((type) => this.partOf(view, account, type)),
+    };
+  }
+
+  private partOf(view: SortingView, account: AccountRecord, type: ResourceType): CorrespondentPart {
+    return {
+      type: type.id,
       word: type.word,
       example: null,
       labels: this.labelsOf(view, type).map((label) => {
@@ -141,12 +151,12 @@ export class SortedCorrespondents {
   async update(
     actor: Actor,
     account: AccountRecord,
-    type: ResourceType,
+    types: readonly ResourceType[],
     labelId: string,
     input: CorrespondentInput,
   ): Promise<void> {
     const view = this.unwrap(await this.sorting.view(actor, account.id));
-    const label = this.labelOf(view, type, labelId);
+    const { label, type } = this.labelOf(view, types, labelId);
     const rules = draftRulesOf(view);
     const shown = written(rules.filter((r) => r.label === label.name));
     if (shown === null) throw invalid(READ_ONLY);
@@ -172,11 +182,11 @@ export class SortedCorrespondents {
   async remove(
     actor: Actor,
     account: AccountRecord,
-    type: ResourceType,
+    types: readonly ResourceType[],
     labelId: string,
   ): Promise<void> {
     const view = this.unwrap(await this.sorting.view(actor, account.id));
-    const label = this.labelOf(view, type, labelId);
+    const { label } = this.labelOf(view, types, labelId);
     const draft = this.draftOf(view);
     await this.save(actor, account, {
       ...draft,
@@ -191,10 +201,13 @@ export class SortedCorrespondents {
     return view.labels.filter((l) => l.builtin === null && l.level === type.id);
   }
 
-  private labelOf(view: SortingView, type: ResourceType, labelId: string) {
-    const label = this.labelsOf(view, type).find((l) => l.id === labelId);
-    if (!label) throw new ConnectError('not-found');
-    return label;
+  /** A label of one of the marked types, with its type: the part that shows it. */
+  private labelOf(view: SortingView, types: readonly ResourceType[], labelId: string) {
+    for (const type of types) {
+      const label = this.labelsOf(view, type).find((l) => l.id === labelId);
+      if (label) return { label, type };
+    }
+    throw new ConnectError('not-found');
   }
 
   /** The account's labels as an edit writes them: their level only where the plugin grants two. */
@@ -212,7 +225,7 @@ export class SortedCorrespondents {
     return view.account.levels.length > 1 ? { level: type.id } : {};
   }
 
-  /** After the last rule of a correspondent label, else first. */
+  /** After the last rule of a label of its type, else first. */
   private insertAt(
     view: SortingView,
     type: ResourceType,

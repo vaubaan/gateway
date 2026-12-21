@@ -32,6 +32,9 @@ import {
   type AuditRig,
 } from '../../../../integration/audit/support';
 import { buildTestRoot, PUBLIC_URL, seedInstance } from '../../../../integration/missions/support';
+import { LEVEL, POST, postPlugin } from '../../../../support/accounts/post-plugin';
+import { seedAccount } from '../../../../support/missions/testing';
+import { REPOSITORY_PLUGINS } from '../../../../support/plugins/repository';
 
 export { PUBLIC_URL };
 import { browserSubscription } from '../../../../support/notifications/testing';
@@ -46,7 +49,11 @@ export interface Rig extends AuditRig {
   readonly mission: MissionRecord;
   /** An open claim on `mission`, addressed to Ada. */
   readonly claimId: string;
-  /** Ada's correspondent label `partners` on her Gmail mailbox. */
+  /**
+   * Ada's mailbox on the 5.x fixture `post` (Gmail's former shape), and its correspondent label
+   * `partners`. They leave with the 5.x removal, with the 5.x code of `correspondents.ts`.
+   */
+  readonly mailboxId: string;
   readonly partners: string;
 }
 
@@ -228,29 +235,26 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
   }),
   'accounts.handlers.createCorrespondent': json('user', 201, (rig, headers) =>
     rig.root.accounts.handlers.createCorrespondent(
-      post(`/api/accounts/${rig.seeded.gmail.account.id}/correspondents`, headers, {
+      post(`/api/accounts/${rig.mailboxId}/correspondents`, headers, {
+        type: LEVEL,
         name: 'press',
       }),
-      rig.seeded.gmail.account.id,
+      rig.mailboxId,
     ),
   ),
   'accounts.handlers.updateCorrespondent': json('user', 200, (rig, headers) =>
     rig.root.accounts.handlers.updateCorrespondent(
-      post(`/api/accounts/${rig.seeded.gmail.account.id}/correspondents/${rig.partners}`, headers, {
+      post(`/api/accounts/${rig.mailboxId}/correspondents/${rig.partners}`, headers, {
         name: 'vendors',
       }),
-      rig.seeded.gmail.account.id,
+      rig.mailboxId,
       rig.partners,
     ),
   ),
   'accounts.handlers.deleteCorrespondent': json('user', 200, (rig, headers) =>
     rig.root.accounts.handlers.deleteCorrespondent(
-      post(
-        `/api/accounts/${rig.seeded.gmail.account.id}/correspondents/${rig.partners}`,
-        headers,
-        {},
-      ),
-      rig.seeded.gmail.account.id,
+      post(`/api/accounts/${rig.mailboxId}/correspondents/${rig.partners}`, headers, {}),
+      rig.mailboxId,
       rig.partners,
     ),
   ),
@@ -876,12 +880,19 @@ export async function buildRig(): Promise<Rig> {
   const root = await buildTestRoot({
     env: { VAUBAAN_ADMIN_EMAILS: OPERATOR_EMAIL },
     deps: {
+      bundled: [...REPOSITORY_PLUGINS, postPlugin()],
       serviceFetch: async () => {
         throw new Error('no sign-in provider is reachable from a test');
       },
     },
   });
   const seeded = await seedInstance(root);
+  const mailbox = await seedAccount(root.store, {
+    service: POST,
+    firstUserId: seeded.ada.id,
+    displayName: 'Ada mailbox',
+    resources: [],
+  });
   const operator = await root.store.users.upsertFromIdp({
     issuer: 'http://idp.test',
     subject: 'idp|ops',
@@ -898,8 +909,8 @@ export async function buildRig(): Promise<Rig> {
     throw new Error('expected the third pull request to open a claim');
   }
   const partners = await root.store.labels.createUserLabel({
-    accountId: seeded.gmail.account.id,
-    level: 'correspondent',
+    accountId: mailbox.account.id,
+    level: LEVEL,
     name: 'partners',
     pattern: { glob: '*@vendor.com', on: 'identifier' },
     itemIds: [],
@@ -909,6 +920,7 @@ export async function buildRig(): Promise<Rig> {
     operator,
     mission,
     claimId: refused.result.request_id,
+    mailboxId: mailbox.account.id,
     partners: partners.id,
   };
 }

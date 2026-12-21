@@ -2,9 +2,9 @@
  * The correspondent labels of an SDK 6 account over HTTP (intent "Sort my correspondents into
  * labels on an SDK 6 account"; `correspondents-sorted.ts`): `GET` / `POST
  * /api/accounts/<id>/correspondents`, `PATCH` / `DELETE …/<labelId>`, over the real
- * composition root. The plugin is a test one: Fly with a correspondent type made by
- * `correspondentType` under its root, and no 5.x qualifying level, in place of Fly; Resend, on
- * main with its recipients, shows a label that carries rights.
+ * composition root. The plugin is a test one, in place of Fly: Fly with two correspondent types
+ * made by `correspondentType` (Outlook's shape: one under the root, one under each app) and no
+ * 5.x qualifying level; Resend, on main with its recipients, shows a label that carries rights.
  *
  * What is proven here:
  *
@@ -17,10 +17,13 @@
  *     read-only, and a write to it is refused, the rule untouched;
  *   - the missions that pick a label are listed; renamed, it stays picked; deleted, it is
  *     refused while one picks it, the refusal naming the mission;
+ *   - one part per correspondent type, in its word: a label holds the type of the part it is
+ *     written in, its rule after the other rules of that type; a type that is not a part, or
+ *     none, is refused;
  *   - an account whose plugin declares no correspondent type, and a stranger, read 404.
  */
 import resendPlugin from '@vaubaan/plugin-resend';
-import flyPlugin, { ORGANIZATION_TYPE } from '@vaubaan/plugin-fly';
+import flyPlugin, { APP_TYPE, ORGANIZATION_TYPE } from '@vaubaan/plugin-fly';
 import { correspondentType, type ServicePlugin } from '@vaubaan/plugin-sdk';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -34,13 +37,23 @@ import { sortAccount } from '../../support/store/labels';
 import { ADA, sessionHeaders, testRootDeps } from '../missions/support';
 
 const CORRESPONDENT = 'correspondent';
+const ATTENDEE = 'attendee';
 
-/** An SDK 6 plugin with the people its calls name: a correspondent type, no qualifying level. */
+/**
+ * An SDK 6 plugin with two kinds of people its calls name, Outlook's shape: correspondents
+ * under the root, attendees under each app; no qualifying level.
+ */
 const post: ServicePlugin = {
   ...flyPlugin,
   resourceTypes: [
     ...(flyPlugin.resourceTypes ?? []),
     correspondentType({ parent: ORGANIZATION_TYPE }),
+    correspondentType({
+      parent: APP_TYPE,
+      underParent: true,
+      id: ATTENDEE,
+      word: { one: ATTENDEE, other: `${ATTENDEE}s` },
+    }),
   ],
 };
 
@@ -111,18 +124,20 @@ describe("an SDK 6 account's correspondent labels over HTTP", () => {
 
   it('writes a label of the sorting at the correspondent type, one rule on the address; audited', async () => {
     const created = await call('POST', {
+      type: CORRESPONDENT,
       name: 'partners',
       pattern: '*@vendor.com, *@vendor.fr',
       identifiers: ['CEO@partner.example', ''],
     });
     expect(created.status).toBe(201);
-    expect(created.body).toMatchObject({
-      sorted: true,
+    expect(created.body).toMatchObject({ sorted: true });
+    expect(created.body.parts[0]).toMatchObject({
+      type: CORRESPONDENT,
       word: { one: CORRESPONDENT, other: `${CORRESPONDENT}s` },
       example: null,
     });
-    const id = created.body.labels[0]!.id;
-    expect(created.body.labels).toEqual([
+    const id = created.body.parts[0]!.labels[0]!.id;
+    expect(created.body.parts[0]!.labels).toEqual([
       {
         id,
         name: 'partners',
@@ -148,7 +163,7 @@ describe("an SDK 6 account's correspondent labels over HTTP", () => {
 
     const updated = await call('PATCH', { name: 'vendors', pattern: null }, { labelId: id });
     expect(updated.status).toBe(200);
-    expect(updated.body.labels).toEqual([
+    expect(updated.body.parts[0]!.labels).toEqual([
       expect.objectContaining({
         id,
         name: 'vendors',
@@ -158,7 +173,7 @@ describe("an SDK 6 account's correspondent labels over HTTP", () => {
     ]);
     const deleted = await call('DELETE', undefined, { labelId: id });
     expect(deleted.status).toBe(200);
-    expect(deleted.body.labels).toEqual([]);
+    expect(deleted.body.parts[0]!.labels).toEqual([]);
     expect(sortingOf(accountId).labels.some((l) => l.id === id)).toBe(false);
     expect(await sortingEdits()).toBe(3);
     expect(accountLabels(accountId)).toBe(0);
@@ -173,7 +188,7 @@ describe("an SDK 6 account's correspondent labels over HTTP", () => {
     });
     const before = JSON.stringify(sortingOf(accountId).rules);
     const listed = await call('GET');
-    expect(listed.body.labels).toEqual([
+    expect(listed.body.parts[0]!.labels).toEqual([
       expect.objectContaining({ id: ids.careful, name: 'careful', editable: false }),
     ]);
     const refused = await call('PATCH', { pattern: '*@acme.example' }, { labelId: ids.careful });
@@ -183,8 +198,12 @@ describe("an SDK 6 account's correspondent labels over HTTP", () => {
   });
 
   it('lists the missions picking a label; renamed, it stays picked; deleted, it is refused', async () => {
-    const created = await call('POST', { name: 'partners', pattern: '*@vendor.com' });
-    const id = created.body.labels[0]!.id;
+    const created = await call('POST', {
+      type: CORRESPONDENT,
+      name: 'partners',
+      pattern: '*@vendor.com',
+    });
+    const id = created.body.parts[0]!.labels[0]!.id;
     const issued = await root.missions.service.issue(ada, {
       name: 'Mail to partners',
       accounts: [{ account_id: accountId, labels: ['partners'] }],
@@ -192,10 +211,14 @@ describe("an SDK 6 account's correspondent labels over HTTP", () => {
     if (!issued.ok) throw new Error(JSON.stringify(issued));
     const mission = { id: issued.mission.id, name: 'Mail to partners' };
 
-    expect((await call('GET')).body.labels[0]?.named_by).toEqual([mission]);
+    expect((await call('GET')).body.parts[0]!.labels[0]?.named_by).toEqual([mission]);
     const renamed = await call('PATCH', { name: 'vendors' }, { labelId: id });
     expect(renamed.status).toBe(200);
-    expect(renamed.body.labels[0]).toMatchObject({ id, name: 'vendors', named_by: [mission] });
+    expect(renamed.body.parts[0]!.labels[0]).toMatchObject({
+      id,
+      name: 'vendors',
+      named_by: [mission],
+    });
 
     const deleted = await call('DELETE', undefined, { labelId: id });
     expect(deleted.status).toBe(400);
@@ -206,7 +229,9 @@ describe("an SDK 6 account's correspondent labels over HTTP", () => {
 
     const widened = await call('PATCH', { pattern: '*@vendor.com, *@vendor.fr' }, { labelId: id });
     expect(widened.status).toBe(200);
-    expect(widened.body.labels[0]).toMatchObject({ pattern: '*@vendor.com, *@vendor.fr' });
+    expect(widened.body.parts[0]!.labels[0]).toMatchObject({
+      pattern: '*@vendor.com, *@vendor.fr',
+    });
   });
 
   it("serves Resend's recipients: a label with rights carries no link, one without does", async () => {
@@ -227,14 +252,65 @@ describe("an SDK 6 account's correspondent labels over HTTP", () => {
     });
     const listed = await call('GET', undefined, { account: resend.account.id });
     expect(listed.status).toBe(200);
-    expect(listed.body.word).toEqual(recipient!.word);
-    expect(listed.body.labels).toEqual([
+    expect(listed.body.parts.map((part) => part.word)).toEqual([recipient!.word]);
+    expect(listed.body.parts[0]!.labels).toEqual([
       expect.objectContaining({ id: ids.team, rights_link: null, editable: true }),
       expect.objectContaining({
         id: ids.others,
         rights_link: labelLink(resend.account.id, ids.others!),
       }),
     ]);
+  });
+
+  it('shows one part per correspondent type; a label holds the type of the part it is written in', async () => {
+    const listed = await call('GET');
+    expect(listed.body.parts.map((part) => [part.type, part.word.other])).toEqual([
+      [CORRESPONDENT, `${CORRESPONDENT}s`],
+      [ATTENDEE, `${ATTENDEE}s`],
+    ]);
+    await call('POST', { type: CORRESPONDENT, name: 'partners', pattern: '*@vendor.com' });
+    const guests = await call('POST', {
+      type: ATTENDEE,
+      name: 'guests',
+      pattern: '*@guest.example',
+    });
+    expect(guests.status).toBe(201);
+    expect(guests.body.parts[0]!.labels.map((l) => l.name)).toEqual(['partners']);
+    expect(guests.body.parts[1]!.labels.map((l) => l.name)).toEqual(['guests']);
+    const press = await call('POST', {
+      type: CORRESPONDENT,
+      name: 'press',
+      pattern: '*@press.example',
+    });
+    expect(press.body.parts[0]!.labels.map((l) => l.name)).toEqual(['partners', 'press']);
+
+    const sorting = sortingOf(accountId);
+    const levelOf = (name: string) => sorting.labels.find((l) => l.name === name)?.level;
+    expect([levelOf('partners'), levelOf('press'), levelOf('guests')]).toEqual([
+      CORRESPONDENT,
+      CORRESPONDENT,
+      ATTENDEE,
+    ]);
+    // A new label's rule goes after the last rule of its own type, else first: `guests`, the
+    // first attendee label, before every rule; `press` after `partners`.
+    const nameOf = (labelId: string | null) => sorting.labels.find((l) => l.id === labelId)?.name;
+    expect(sorting.rules.map((r) => nameOf(r.labelId)).filter(Boolean)).toEqual([
+      'guests',
+      'partners',
+      'press',
+    ]);
+
+    const guestsId = guests.body.parts[1]!.labels[0]!.id;
+    const renamed = await call('PATCH', { name: 'visitors' }, { labelId: guestsId });
+    expect(renamed.body.parts[1]!.labels.map((l) => l.name)).toEqual(['visitors']);
+    expect((await call('DELETE', undefined, { labelId: guestsId })).body.parts[1]!.labels).toEqual(
+      [],
+    );
+
+    const nowhere = await call('POST', { type: 'organization', name: 'x', pattern: '*@x.example' });
+    expect(nowhere.status).toBe(400);
+    expect(nowhere.body.message).toBe(`a new label goes to one of: ${CORRESPONDENT}, ${ATTENDEE}`);
+    expect((await call('POST', { name: 'x', pattern: '*@x.example' })).status).toBe(400);
   });
 
   it('reads 404 on an account with no correspondent type, and for a stranger', async () => {
@@ -245,14 +321,19 @@ describe("an SDK 6 account's correspondent labels over HTTP", () => {
       resources: [{ ref: 'acme/app', displayName: 'acme/app' }],
     });
     expect((await call('GET', undefined, { account: github.account.id })).status).toBe(404);
-    expect((await call('POST', { name: 'x' }, { account: github.account.id })).status).toBe(404);
+    expect(
+      (await call('POST', { type: CORRESPONDENT, name: 'x' }, { account: github.account.id }))
+        .status,
+    ).toBe(404);
     const stranger = await root.store.users.upsertFromIdp({
       issuer: ADA.issuer,
       subject: 'idp|stranger',
       email: 'stranger@example.com',
     });
     expect((await call('GET', undefined, { user: stranger })).status).toBe(404);
-    expect((await call('POST', { name: 'partners' }, { user: stranger })).status).toBe(404);
+    expect(
+      (await call('POST', { type: CORRESPONDENT, name: 'partners' }, { user: stranger })).status,
+    ).toBe(404);
     expect(await sortingEdits()).toBe(0);
   });
 });

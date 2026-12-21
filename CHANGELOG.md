@@ -41,14 +41,17 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 ### Changed
 
 - **The Correspondents section serves SDK 6 accounts, on their labels.** On an account whose
-  plugin declares a correspondent type (`correspondentType`, now marked `correspondent: true`,
-  at most one per plugin), the section writes labels of the account's sorting at that type: one
+  plugin declares correspondent types (`correspondentType`, now marked `correspondent: true`,
+  at most one under a parent), the section shows one part per type (Outlook: the people of the
+  mailbox, the attendees of its calendars) and writes labels of the account's sorting at it: one
   rule of patterns and addresses each, the missions that pick it listed, and a line linking a
   label with no right to the Labels page, where its rights are set. A label whose rule the
   Labels page wrote in another form is shown read-only, never flattened. Resend's and Brevo's
   recipients get the section now, a calendar's attendees when it is ported. On such an account a label a
   mission picks may now be renamed (it keeps its picks); deleting it is still refused while one
-  picks it.
+  picks it. `GET /api/accounts/<id>/correspondents` answers `{ account_id, sorted, parts }`, one
+  part per type with its labels, and `POST` takes the `type` of the part the label goes to (5.x
+  accounts too: their one level).
 - **A refusal of an SDK 6 plugin's split names and counts no resource, and a resource the call
   leaves out is never deduced.** `parts` sees every resource of the account, the mission's and
   the others: a refusal repeats only what the agent gave and points to the plugin's list tool. A

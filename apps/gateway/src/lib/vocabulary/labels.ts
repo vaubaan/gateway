@@ -23,6 +23,8 @@ export const LABEL_WORDS = {
 export const CORRESPONDENT_WORDS = {
   /** The section's anchor on the account page, linked from the last step of connecting. */
   anchor: 'correspondents',
+  /** The anchor of one part of the section (one correspondent type). */
+  partAnchor: (type: string): string => `correspondents-${type}`,
   /** The last step of connecting Gmail: the labels of the correspondents are set elsewhere. */
   atConnect: (other: string): string =>
     `Your labels for the ${other} are no rule: name them further down this page, under`,

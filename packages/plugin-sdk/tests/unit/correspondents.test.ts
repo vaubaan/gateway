@@ -42,14 +42,22 @@ describe('correspondents', () => {
     expect(correspondentType({ parent: 'calendar', id: 'attendee' }).id).toBe('attendee');
   });
 
-  it('marks its type a correspondent one, which a plugin declares once and never as its root', () => {
+  it('marks its type a correspondent one, at most one under a parent and never the root', () => {
     const root = { id: 'mailbox', word: { one: 'mailbox', other: 'mailboxes' } };
     const type = correspondentType({ parent: 'mailbox' });
     expect(type.correspondent).toBe(true);
     const attendee = correspondentType({ parent: 'mailbox', id: 'attendee' });
     expect(resourceTypeIssues([root, type, attendee])).toContain(
-      'resourceTypes: at most one correspondent type, found 2',
+      "resourceTypes: at most one correspondent type under 'mailbox', found 2",
     );
+    // Outlook's shape: the people of the mailbox, the attendees of each calendar.
+    const calendar = {
+      id: 'calendar',
+      word: { one: 'calendar', other: 'calendars' },
+      parent: 'mailbox',
+    };
+    const guests = correspondentType({ parent: 'calendar', id: 'attendee', underParent: true });
+    expect(resourceTypeIssues([root, type, calendar, guests])).toEqual([]);
     expect(resourceTypeIssues([{ ...root, correspondent: true }, type]).join('\n')).toContain(
       'the root is the account itself, never a correspondent',
     );

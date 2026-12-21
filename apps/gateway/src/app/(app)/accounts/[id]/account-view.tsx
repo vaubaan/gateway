@@ -11,6 +11,7 @@
  * tested below only choose what is displayed.
  */
 import Link from 'next/link';
+import { Fragment } from 'react';
 
 import shared from '@/components/accounts/account.styles';
 import { AccountState, credentialKindLabel, NoticeBanner } from '@/components/accounts/parts';
@@ -494,10 +495,19 @@ export function AccountView({
                 <span className={labelStyles.footNote} data-testid="connect-correspondents">
                   {(data.correspondents.sorted
                     ? CORRESPONDENT_WORDS.atConnectSorted
-                    : CORRESPONDENT_WORDS.atConnect)(data.correspondents.word.other)}{' '}
-                  <a href={`#${CORRESPONDENT_WORDS.anchor}`}>
-                    {CORRESPONDENT_WORDS.title(data.correspondents.word.other)}
-                  </a>
+                    : CORRESPONDENT_WORDS.atConnect)(
+                    data.correspondents.parts.map((part) => part.word.other).join(' and '),
+                  )}{' '}
+                  {data.correspondents.parts.map((part, i, parts) => (
+                    <Fragment key={part.type}>
+                      {i > 0 ? ', ' : null}
+                      <a
+                        href={`#${parts.length === 1 ? CORRESPONDENT_WORDS.anchor : CORRESPONDENT_WORDS.partAnchor(part.type)}`}
+                      >
+                        {CORRESPONDENT_WORDS.title(part.word.other)}
+                      </a>
+                    </Fragment>
+                  ))}
                 </span>
               ) : null}
               <ButtonLink href={base} variant="primary">

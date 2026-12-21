@@ -121,7 +121,7 @@ acceptance:
 
 requires: account, plugin, mission
 relieves: a-permission-that-silently-needs-a-label
-anchors: apps/gateway/src/server/accounts/correspondents-sorted.ts, apps/gateway/src/server/accounts/correspondents.ts, apps/gateway/src/app/(app)/accounts/[id]/correspondents-section.tsx, packages/plugin-sdk/src/correspondents.ts, apps/gateway/tests/integration/accounts/correspondents-sorted-route.test.ts
+anchors: apps/gateway/src/server/accounts/correspondents-sorted.ts, apps/gateway/src/server/accounts/correspondents.ts, apps/gateway/src/server/accounts/correspondent-handlers.ts, apps/gateway/src/app/(app)/accounts/[id]/correspondents-section.tsx, packages/plugin-sdk/src/correspondents.ts, apps/gateway/tests/integration/accounts/correspondents-sorted-route.test.ts
 
 ## Reach every unlabelled item, now and later
 

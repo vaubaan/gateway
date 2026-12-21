@@ -1,10 +1,10 @@
 /**
- * The JSON handlers of an account's correspondent labels (`correspondents.ts`; Gmail's
- * correspondents). The Next route handlers under `src/app/api/accounts/[id]/correspondents`
+ * The JSON handlers of an account's correspondent labels (`correspondents.ts`: one part per
+ * correspondent type of the plugin). The Next route handlers under `src/app/api/accounts/[id]/correspondents`
  * are one-line adapters. Every answer of a write is the view after it.
  *
- *   GET    /api/accounts/<id>/correspondents              the labels, who names each
- *   POST   /api/accounts/<id>/correspondents              { name, pattern?, identifiers? }
+ *   GET    /api/accounts/<id>/correspondents              the parts, their labels, who names each
+ *   POST   /api/accounts/<id>/correspondents              { type, name, pattern?, identifiers? }
  *   PATCH  /api/accounts/<id>/correspondents/<labelId>    { name?, pattern?, identifiers? }
  *   DELETE /api/accounts/<id>/correspondents/<labelId>
  *
@@ -48,7 +48,7 @@ function json(status: number, body: unknown): Response {
 
 const INVALID_BODY = {
   error: 'invalid-input',
-  message: 'The body is `{ "name", "pattern"?, "identifiers"? }`.',
+  message: 'The body is `{ "type", "name", "pattern"?, "identifiers"? }` (no `type` on an update).',
 };
 
 /** The body as a label input, or `null` when it is not one. */
@@ -61,7 +61,8 @@ async function inputOf(request: Request): Promise<CorrespondentInput | null> {
     return null;
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
-  const { name, pattern, identifiers } = raw as Record<string, unknown>;
+  const { type, name, pattern, identifiers } = raw as Record<string, unknown>;
+  if (type !== undefined && typeof type !== 'string') return null;
   if (name !== undefined && typeof name !== 'string') return null;
   if (pattern !== undefined && pattern !== null && typeof pattern !== 'string') return null;
   if (
@@ -71,6 +72,7 @@ async function inputOf(request: Request): Promise<CorrespondentInput | null> {
     return null;
   }
   return {
+    ...(type !== undefined ? { type } : {}),
     ...(name !== undefined ? { name } : {}),
     ...(pattern !== undefined ? { pattern } : {}),
     ...(identifiers !== undefined ? { identifiers } : {}),
@@ -120,7 +122,9 @@ export function createCorrespondentHandlers(deps: CorrespondentHandlerDeps): Cor
       const actor = await writer(request);
       if (actor instanceof Response) return actor;
       const input = await inputOf(request);
-      if (!input || input.name === undefined) return json(400, INVALID_BODY);
+      if (!input || input.name === undefined || input.type === undefined) {
+        return json(400, INVALID_BODY);
+      }
       return answer(actor, accountId, 201, () => service.create(actor, accountId, input));
     },
 
@@ -128,7 +132,7 @@ export function createCorrespondentHandlers(deps: CorrespondentHandlerDeps): Cor
       const actor = await writer(request);
       if (actor instanceof Response) return actor;
       const input = await inputOf(request);
-      if (!input) return json(400, INVALID_BODY);
+      if (!input || input.type !== undefined) return json(400, INVALID_BODY);
       return answer(actor, accountId, 200, () => service.update(actor, accountId, labelId, input));
     },
 

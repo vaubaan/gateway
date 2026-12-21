@@ -25,7 +25,7 @@ import { LabelWriteError } from '../store/errors';
 import type { AccountLabelRecord, AccountRecord } from '../store/types';
 import type { AccountServiceDeps, Actor } from './account-views';
 import {
-  correspondentTypeOf,
+  correspondentTypesOf,
   SortedCorrespondents,
   type CorrespondentSorting,
 } from './correspondents-sorted';
@@ -61,19 +61,29 @@ export interface CorrespondentLabelView {
   readonly rights_link: string | null;
 }
 
-export interface CorrespondentsView {
-  readonly account_id: string;
-  /** SDK 6: the labels are the sorting's, at the plugin's correspondent type; else 5.x. */
-  readonly sorted: boolean;
-  /** The level's word ("correspondent" / "correspondents"). */
+/** One kind of correspondent of the account and its labels: a part of the section. */
+export interface CorrespondentPart {
+  /** SDK 6: the marked resource type; SDK 5.x: the qualifying level. What a new label holds. */
+  readonly type: string;
+  /** Its word ("correspondent" / "correspondents", "attendee" / "attendees"). */
   readonly word: ServiceWord;
   /** The plugin's example of a pattern (`*@acme.com`). */
   readonly example: string | null;
   readonly labels: readonly CorrespondentLabelView[];
 }
 
+export interface CorrespondentsView {
+  readonly account_id: string;
+  /** SDK 6: the labels are the sorting's, at the plugin's correspondent types; else 5.x. */
+  readonly sorted: boolean;
+  /** One per correspondent type the plugin marks (SDK 5.x: its one qualifying level). */
+  readonly parts: readonly CorrespondentPart[];
+}
+
 /** A label as a user writes it; an absent field stays on an update. */
 export interface CorrespondentInput {
+  /** The part a new label goes to (`CorrespondentPart.type`): required on a create, read on no update. */
+  readonly type?: string;
   readonly name?: string;
   readonly pattern?: string | null;
   readonly identifiers?: readonly string[];
@@ -99,8 +109,8 @@ export class AccountCorrespondents {
   /** The account's correspondent labels; `null` when its plugin declares no correspondents. */
   async view(actor: Actor, accountId: string): Promise<CorrespondentsView | null> {
     const account = await this.host.requireUser(actor, accountId);
-    const type = this.typeOf(account);
-    if (type) return this.#sorted.view(actor, account, type);
+    const types = this.typesOf(account);
+    if (types.length > 0) return this.#sorted.view(actor, account, types);
     const level = this.levelOf(account);
     if (!level) return null;
     const word = this.deps.registry
@@ -111,26 +121,37 @@ export class AccountCorrespondents {
     return {
       account_id: account.id,
       sorted: false,
-      word: word ?? { one: level.level, other: level.level },
-      example: level.pattern?.example ?? null,
-      labels: labels.map((label) => ({
-        id: label.id,
-        name: label.name,
-        pattern: label.pattern?.glob ?? null,
-        identifiers: label.identifiers ?? [],
-        named_by: missions
-          .filter((m) => m.names.has(label.name))
-          .map(({ id, name }) => ({ id, name })),
-        editable: true,
-        rights_link: null,
-      })),
+      parts: [
+        {
+          type: level.level,
+          word: word ?? { one: level.level, other: level.level },
+          example: level.pattern?.example ?? null,
+          labels: labels.map((label) => ({
+            id: label.id,
+            name: label.name,
+            pattern: label.pattern?.glob ?? null,
+            identifiers: label.identifiers ?? [],
+            named_by: missions
+              .filter((m) => m.names.has(label.name))
+              .map(({ id, name }) => ({ id, name })),
+            editable: true,
+            rights_link: null,
+          })),
+        },
+      ],
     };
   }
 
   async create(actor: Actor, accountId: string, input: CorrespondentInput): Promise<void> {
     const sorted = await this.sortedWritable(actor, accountId);
-    if (sorted) return this.#sorted.create(actor, sorted.account, sorted.type, input);
+    if (sorted) {
+      const type = sorted.types.find((t) => t.id === input.type);
+      if (!type)
+        throw invalid(`a new label goes to one of: ${sorted.types.map((t) => t.id).join(', ')}`);
+      return this.#sorted.create(actor, sorted.account, type, input);
+    }
     const { account, level } = await this.writable(actor, accountId);
+    if (input.type !== level.level) throw invalid(`a new label goes to: ${level.level}`);
     const created = await this.write(() =>
       this.deps.store.labels.createUserLabel({
         accountId: account.id,
@@ -151,7 +172,7 @@ export class AccountCorrespondents {
     input: CorrespondentInput,
   ): Promise<void> {
     const sorted = await this.sortedWritable(actor, accountId);
-    if (sorted) return this.#sorted.update(actor, sorted.account, sorted.type, labelId, input);
+    if (sorted) return this.#sorted.update(actor, sorted.account, sorted.types, labelId, input);
     const { account, level } = await this.writable(actor, accountId);
     const before = this.labelOf(account, level, labelId);
     const name = input.name === undefined ? undefined : this.checkName(account, input.name);
@@ -174,7 +195,7 @@ export class AccountCorrespondents {
 
   async remove(actor: Actor, accountId: string, labelId: string): Promise<void> {
     const sorted = await this.sortedWritable(actor, accountId);
-    if (sorted) return this.#sorted.remove(actor, sorted.account, sorted.type, labelId);
+    if (sorted) return this.#sorted.remove(actor, sorted.account, sorted.types, labelId);
     const { account, level } = await this.writable(actor, accountId);
     const before = this.labelOf(account, level, labelId);
     await this.refuseWhileNamed(account, before, 'delete');
@@ -184,9 +205,9 @@ export class AccountCorrespondents {
 
   // ── Reads ──────────────────────────────────────────────────────────────────
 
-  /** SDK 6: the plugin's correspondent type, whose labels are the sorting's. */
-  private typeOf(account: Pick<AccountRecord, 'service'>): ResourceType | null {
-    return correspondentTypeOf(this.deps.registry.get(account.service)?.plugin);
+  /** SDK 6: the plugin's correspondent types, whose labels are the sorting's. */
+  private typesOf(account: Pick<AccountRecord, 'service'>): readonly ResourceType[] {
+    return correspondentTypesOf(this.deps.registry.get(account.service)?.plugin);
   }
 
   private levelOf(account: Pick<AccountRecord, 'service'>): UserLabelLevel | null {
@@ -235,12 +256,12 @@ export class AccountCorrespondents {
   private async sortedWritable(
     actor: Actor,
     accountId: string,
-  ): Promise<{ account: AccountRecord; type: ResourceType } | null> {
+  ): Promise<{ account: AccountRecord; types: readonly ResourceType[] } | null> {
     const account = await this.host.requireUser(actor, accountId);
-    const type = this.typeOf(account);
-    if (!type) return null;
+    const types = this.typesOf(account);
+    if (types.length === 0) return null;
     if (account.status === 'revoked') throw new ConnectError('account-revoked');
-    return { account, type };
+    return { account, types };
   }
 
   private async writable(

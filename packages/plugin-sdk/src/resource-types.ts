@@ -116,8 +116,8 @@ export interface ResourceType {
   readonly refUnderParent?: boolean;
   /**
    * The people a call names (`correspondentType`, guide "Correspondents"): the host offers their
-   * labels in the account's Correspondents section. Set by `correspondentType` only; at most one
-   * type of a plugin carries it.
+   * labels in the account's Correspondents section, one part per marked type. Set by
+   * `correspondentType` only; at most one type under a given parent carries it.
    */
   readonly correspondent?: true;
   /** The rules written for this type when an account is connected, in order. */
@@ -302,9 +302,18 @@ export function resourceTypeIssues(types: unknown): string[] {
   if (roots.length !== 1) {
     issues.push(`resourceTypes: exactly one root (a type with no parent), found ${roots.length}`);
   }
-  const correspondents = types.filter((type) => isRecord(type) && type.correspondent === true);
-  if (correspondents.length > 1) {
-    issues.push(`resourceTypes: at most one correspondent type, found ${correspondents.length}`);
+  const parentsOfCorrespondents = types.flatMap((type) =>
+    isRecord(type) && type.correspondent === true && typeof type.parent === 'string'
+      ? [type.parent]
+      : [],
+  );
+  for (const parent of new Set(parentsOfCorrespondents)) {
+    const count = parentsOfCorrespondents.filter((p) => p === parent).length;
+    if (count > 1) {
+      issues.push(
+        `resourceTypes: at most one correspondent type under '${parent}', found ${count}`,
+      );
+    }
   }
   types.forEach((type, i) => {
     if (!isRecord(type) || typeof type.id !== 'string') return;

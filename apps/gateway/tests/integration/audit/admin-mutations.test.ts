@@ -17,8 +17,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { AdminAct, AdminObjectType } from '@vaubaan/gateway-core';
-import { createRegistry } from '@vaubaan/plugin-sdk';
-import gmailPlugin from '@vaubaan/plugin-gmail';
+import { correspondentType, createRegistry, type ServicePlugin } from '@vaubaan/plugin-sdk';
+import flyPlugin, { ORGANIZATION_TYPE } from '@vaubaan/plugin-fly';
 import vaubaanPlugin, { type VaubaanCaller } from '@vaubaan/plugin-vaubaan';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 import ts from 'typescript';
@@ -31,6 +31,8 @@ import { memoryStoreDeps } from '../../support/compose/testing';
 import { loadInstanceConfig } from '../../../src/server/config';
 import { validEnv } from '../../support/config/testing';
 import { type Actor } from '../../../src/server/accounts';
+import { SortedCorrespondents } from '../../../src/server/accounts/correspondents-sorted';
+import { LEVEL, POST, postPlugin } from '../../support/accounts/post-plugin';
 import {
   API_KEY_SPEC,
   SSH_KEY_SPEC,
@@ -182,7 +184,8 @@ async function openRig(): Promise<Rig> {
         }),
         fixturePlugin({ id: 'oauthco', credential: OAUTH_SPEC }),
         vaubaanPlugin,
-        gmailPlugin,
+        postPlugin(),
+        CORRESPONDED,
       ]),
     serviceFetch: service,
     // The identity-provider form checks the issuer's discovery document before saving.
@@ -385,24 +388,58 @@ const SYSTEM_REFRESH =
 const accounts = (root: GatewayRoot) => root.accounts.service;
 const correspondents = (root: GatewayRoot) => root.accounts.correspondents;
 
-/** Alice's Gmail mailbox, with the correspondent label `partners` when `labelled`. */
+/** An SDK 6 plugin whose people a call names are a correspondent type: Fly with one. */
+const CORRESPONDED: ServicePlugin = {
+  ...flyPlugin,
+  resourceTypes: [
+    ...(flyPlugin.resourceTypes ?? []),
+    correspondentType({ parent: ORGANIZATION_TYPE }),
+  ],
+};
+
+/**
+ * Alice's mailbox on the 5.x fixture `post` (Gmail's former shape), with the correspondent
+ * label `partners` when `labelled`. It leaves with the 5.x removal, with the 5.x code of
+ * `correspondents.ts`.
+ */
 interface Mailbox {
   readonly account: AccountRecord;
   readonly partners: string;
 }
 async function mailbox(rig: Rig, labelled = true): Promise<Mailbox> {
   const account = await rig.root.store.accounts.create({
-    service: 'gmail',
+    service: POST,
     firstUserId: rig.alice.user.id,
     displayName: 'Alice mailbox',
     credential: JSON.stringify({ kind: 'test', note: 'never sent upstream' }),
   });
   if (!labelled) return { account, partners: '' };
   await correspondents(rig.root).create(rig.alice, account.id, {
+    type: LEVEL,
     name: 'partners',
     pattern: '*@vendor.com',
   });
   return { account, partners: rig.root.store.labels.labelIdOf(account.id, 'partners') ?? '' };
+}
+
+/** Alice's SDK 6 account with a correspondent type, with the sorting label `partners` when `labelled`. */
+async function sortedMailbox(rig: Rig, labelled = true): Promise<Mailbox> {
+  const account = await rig.root.store.accounts.create({
+    service: CORRESPONDED.id,
+    firstUserId: rig.alice.user.id,
+    displayName: 'Alice organization',
+    credential: JSON.stringify({ kind: 'test', note: 'never sent upstream' }),
+  });
+  if (!labelled) return { account, partners: '' };
+  await correspondents(rig.root).create(rig.alice, account.id, {
+    type: 'correspondent',
+    name: 'partners',
+    pattern: '*@vendor.com',
+  });
+  const partners = rig.root.store.accountSorting
+    .sortingOf(account.id)
+    .labels.find((l) => l.name === 'partners');
+  return { account, partners: partners?.id ?? '' };
 }
 const signInAccounts = (root: GatewayRoot) => root.auth.signInAccounts;
 const LOCAL_OBJECT = 'sign-in-account:local';
@@ -583,25 +620,47 @@ const RULES: Readonly<Record<string, Rule>> = {
   'SortingRequests.prepareSort': exempt(
     'the body of AccountSortingService.prepare for a "sort this resource" answer, classified there',
   ),
-  // Gmail's correspondent labels (correspondents.ts, migrations 0048 and 0051).
+  // The 5.x correspondent labels (correspondents.ts, migrations 0048 and 0051), on `post`.
   'AccountCorrespondents.view': READ,
   // Their SDK 6 path (correspondents-sorted.ts): an edit of the sorting, audited by its save.
   'SortedCorrespondents.view': READ,
-  'SortedCorrespondents.create': exempt(
-    'the SDK 6 body of AccountCorrespondents.create, written by AccountSortingService.save',
-  ),
-  'SortedCorrespondents.update': exempt(
-    'the SDK 6 body of AccountCorrespondents.update, written by AccountSortingService.save',
-  ),
-  'SortedCorrespondents.remove': exempt(
-    'the SDK 6 body of AccountCorrespondents.remove, written by AccountSortingService.save',
-  ),
+  'SortedCorrespondents.create': {
+    kind: 'mutation',
+    target: () => SortedCorrespondents.prototype,
+    prepare: (rig) => sortedMailbox(rig, false),
+    drive: (rig, { account }: Mailbox) =>
+      correspondents(rig.root).create(rig.alice, account.id, {
+        type: 'correspondent',
+        name: 'partners',
+        pattern: '*@vendor.com',
+      }),
+    writes: { act: 'account-sorting-changed', object: 'account', actor: 'alice' },
+  },
+  'SortedCorrespondents.update': {
+    kind: 'mutation',
+    target: () => SortedCorrespondents.prototype,
+    prepare: (rig) => sortedMailbox(rig),
+    drive: (rig, { account, partners }: Mailbox) =>
+      correspondents(rig.root).update(rig.alice, account.id, partners, { name: 'vendors' }),
+    writes: { act: 'account-sorting-changed', object: 'account', actor: 'alice' },
+  },
+  'SortedCorrespondents.remove': {
+    kind: 'mutation',
+    target: () => SortedCorrespondents.prototype,
+    prepare: (rig) => sortedMailbox(rig),
+    drive: (rig, { account, partners }: Mailbox) =>
+      correspondents(rig.root).remove(rig.alice, account.id, partners),
+    writes: { act: 'account-sorting-changed', object: 'account', actor: 'alice' },
+  },
   'AccountCorrespondents.create': {
     kind: 'mutation',
     target: correspondents,
     prepare: (rig) => mailbox(rig, false),
     drive: (rig, { account }: Mailbox) =>
-      correspondents(rig.root).create(rig.alice, account.id, { name: 'partners' }),
+      correspondents(rig.root).create(rig.alice, account.id, {
+        type: LEVEL,
+        name: 'partners',
+      }),
     writes: { act: 'account-label-changed', object: 'account', actor: 'alice' },
   },
   'AccountCorrespondents.update': {

@@ -3,9 +3,10 @@
  * §4.4; ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment
  * "Gmail's correspondents qualify its permissions").
  *
- * The fixture service `post` has Gmail's shape: a mailbox granted whole, its
- * correspondents labelled by the owner (by address pattern or by hand) and never listed,
- * and a `send` whose permission is written per label (`post[partners].send-to`):
+ * The fixture service `post` (SDK 5.x, `support/accounts/post-plugin.ts`) has Gmail's former
+ * shape: a mailbox granted whole, its correspondents labelled by the owner (by address pattern
+ * or by hand) and never listed, and a `send` whose permission is written per label
+ * (`post[partners].send-to`):
  *
  *   - the classifier reads the owner's labels at the call, and the host resolves the label
  *     a slice names against the account's own labels;
@@ -16,14 +17,7 @@
  *   - the executor reads the same labels the classifier read;
  *   - the creator's authority and the issuance catalog enumerate the account's labels.
  */
-import {
-  createRegistry,
-  definePlugin,
-  labelsOfIdentifier,
-  type ServicePlugin,
-} from '@vaubaan/plugin-sdk';
-import { apiKeyCredentialFixture } from '@vaubaan/plugin-sdk/testing';
-import { parseSlice } from '@vaubaan/policy-engine';
+import { createRegistry } from '@vaubaan/plugin-sdk';
 import type { MissionPolicyEntry } from '@vaubaan/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -38,160 +32,7 @@ import {
   type IssuedMission,
 } from '../../support/execution/testing';
 import { heldBy, rightsOfLines } from '../../support/store/labels';
-
-const POST = 'post';
-const LEVEL = 'correspondent';
-const SEND = `${POST}.send-to`;
-const READ = `${POST}.read-mailbox`;
-
-const VECTOR = {
-  reversibility: 'reversible',
-  blast: 'single',
-  data: 'data',
-  cost: 'free',
-  visibility: 'internal',
-} as const;
-
-const RATE = { max: 60, window_seconds: 60 };
-
-function postPlugin(): ServicePlugin {
-  return definePlugin({
-    id: POST,
-    displayName: 'Post',
-    version: '0.0.1',
-    description: 'Fixture mail service of the correspondent labels tests.',
-    tools: [
-      {
-        name: `${POST}__send`,
-        description: 'Send a mail.',
-        inputSchema: {
-          type: 'object' as const,
-          properties: { to: { type: 'array', items: { type: 'string' } } },
-        },
-      },
-      {
-        name: `${POST}__search`,
-        description: 'Search the mailbox.',
-        inputSchema: { type: 'object' as const, properties: {} },
-      },
-    ],
-    paths: {
-      root: { word: { one: 'account', other: 'accounts' } },
-      levels: [
-        { entity: 'mailbox', word: { one: 'mailbox', other: 'mailboxes' } },
-        { entity: LEVEL, word: { one: 'correspondent', other: 'correspondents' } },
-      ],
-      grant: ['mailbox'],
-      userLabels: [
-        {
-          level: LEVEL,
-          pattern: { on: 'identifier', example: '*@acme.com' },
-          byHand: true,
-          qualifies: true,
-        },
-      ],
-      ruleCanName: [],
-    },
-    dataModel: {
-      service: POST,
-      planes: [
-        {
-          slug: 'mail',
-          entities: [
-            { name: 'mailbox', parent: null, cardinalities: ['one'], description: 'A mailbox.' },
-            {
-              name: LEVEL,
-              parent: 'mailbox',
-              cardinalities: ['one', 'unbounded'],
-              description: 'Someone mail goes to.',
-            },
-            {
-              name: 'thread',
-              parent: 'mailbox',
-              cardinalities: ['one', 'unbounded'],
-              description: 'A thread.',
-            },
-            {
-              name: 'send-to',
-              parent: LEVEL,
-              cardinalities: ['one'],
-              description: 'A mail sent to them.',
-            },
-          ],
-        },
-      ],
-    },
-    catalog: {
-      service: POST,
-      risks: [
-        {
-          id: READ,
-          label: 'Read the mailbox',
-          reason: 'Reads.',
-          matches: `${POST}.mailbox.**.R`,
-          vector: VECTOR,
-        },
-        {
-          id: SEND,
-          label: 'Send to correspondents',
-          reason: 'A mail leaves.',
-          matches: `${POST}.mailbox.${LEVEL}[*].send-to.W`,
-          qualified_by: LEVEL,
-          vector: { ...VECTOR, reversibility: 'irreversible' },
-        },
-        {
-          id: `${POST}.uncategorized-write`,
-          label: 'Uncategorized write',
-          reason: 'Catch-all.',
-          matches: `${POST}.**.W`,
-          fallback: true,
-          levels: ['mailbox'],
-          vector: { ...VECTOR, reversibility: 'costly', blast: 'env' },
-        },
-      ],
-      macro_actions: [
-        {
-          id: 'search',
-          label: 'Search',
-          level: 'mailbox',
-          description: 'Read the mailbox.',
-          entries: [{ risk_id: READ, quota: 100, rate_limit: RATE }],
-        },
-        {
-          id: 'send',
-          label: 'Send',
-          level: 'mailbox',
-          per_label: 'Send to {label}',
-          description: 'Send mail.',
-          entries: [{ risk_id: SEND, quota: 100, rate_limit: RATE }],
-        },
-      ],
-    },
-    credential: apiKeyCredentialFixture([{ name: 'token', label: 'Token', secret: true }]),
-    classify(name, args, resources, account) {
-      if (!resources.some((r) => r.service === POST)) return { denied: 'no mailbox' };
-      if (name === `${POST}__search`)
-        return { slices: [parseSlice(`${POST}.mailbox.thread[*].R`)] };
-      const to = Array.isArray(args.to) ? args.to.map(String) : [];
-      if (to.length === 0) return { denied: 'no recipient' };
-      const labels = [
-        ...new Set(
-          to.flatMap((address) => labelsOfIdentifier(account?.labels ?? [], LEVEL, address)),
-        ),
-      ];
-      return {
-        slices: labels.map((label) => parseSlice(`${POST}.mailbox.${LEVEL}[${label}].send-to.W`)),
-      };
-    },
-    async execute(ctx, name) {
-      const labels = (ctx.labels ?? []).map((label) => label.name);
-      return { content: [{ type: 'text', text: JSON.stringify({ tool: name, labels }) }] };
-    },
-    async discoverResources() {
-      return [];
-    },
-  });
-}
+import { LEVEL, POST, postPlugin, READ } from '../../support/accounts/post-plugin';
 
 describe('labels of the correspondents qualify the permissions of a call', () => {
   let instance: ExecutionInstance;
@@ -215,8 +56,9 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
       { ref: 'me@myorg.com', displayName: 'me@myorg.com' },
     ]);
     const labels = root.accounts.correspondents;
-    await labels.create(owner, post.id, { name: 'internal', pattern: '*@myorg.com' });
+    await labels.create(owner, post.id, { type: LEVEL, name: 'internal', pattern: '*@myorg.com' });
     await labels.create(owner, post.id, {
+      type: LEVEL,
       name: 'partners',
       pattern: '*@vendor.com, *@vendor.fr',
       identifiers: ['CEO@partner.example'],
@@ -242,9 +84,9 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
   it('the account page offers its correspondent labels, and only on such an account', async () => {
     const labels = instance.root.accounts.correspondents;
     const shown = await labels.view(owner, post.id);
-    expect(shown?.word.other).toBe('correspondents');
-    expect(shown?.labels.map((l) => l.name)).toEqual(['internal', 'partners']);
-    expect(shown?.labels.find((l) => l.name === 'partners')).toMatchObject({
+    expect(shown?.parts[0]?.word.other).toBe('correspondents');
+    expect(shown?.parts[0]?.labels.map((l) => l.name)).toEqual(['internal', 'partners']);
+    expect(shown?.parts[0]?.labels.find((l) => l.name === 'partners')).toMatchObject({
       pattern: '*@vendor.com, *@vendor.fr',
       identifiers: ['ceo@partner.example'],
     });
@@ -274,9 +116,15 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
     await expect(root.accounts.service.get(coOwner, post.id)).resolves.toBeTruthy();
     const labels = root.accounts.correspondents;
     const shown = await labels.view(coOwner, post.id);
-    expect(shown?.labels.map((l) => l.name)).toEqual(['internal', 'partners']);
-    await labels.create(coOwner, post.id, { name: 'press', pattern: '*@press.example' });
-    expect((await labels.view(coOwner, post.id))?.labels.map((l) => l.name)).toContain('press');
+    expect(shown?.parts[0]?.labels.map((l) => l.name)).toEqual(['internal', 'partners']);
+    await labels.create(coOwner, post.id, {
+      type: LEVEL,
+      name: 'press',
+      pattern: '*@press.example',
+    });
+    expect((await labels.view(coOwner, post.id))?.parts[0]?.labels.map((l) => l.name)).toContain(
+      'press',
+    );
   });
 
   it('enumerates the account labels, and "not labelled", in the authority and the issuance', async () => {
@@ -349,7 +197,7 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
     );
     // Its pattern and its list may change: the permissions keep their meaning.
     await labels.update(owner, post.id, partners, { pattern: '*@vendor.com' });
-    expect((await labels.view(owner, post.id))?.labels[1]).toMatchObject({
+    expect((await labels.view(owner, post.id))?.parts[0]?.labels[1]).toMatchObject({
       name: 'partners',
       pattern: '*@vendor.com',
     });
@@ -358,20 +206,24 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
   it('refuses a label name a permission cannot carry, and an address that is not one', async () => {
     const labels = instance.root.accounts.correspondents;
     await expect(
-      labels.create(owner, post.id, { name: 'unlabelled', pattern: '*@x.com' }),
+      labels.create(owner, post.id, { type: LEVEL, name: 'unlabelled', pattern: '*@x.com' }),
     ).rejects.toThrow(/never "unlabelled"/);
     await expect(
-      labels.create(owner, post.id, { name: 'my_team', pattern: '*@x.com' }),
+      labels.create(owner, post.id, { type: LEVEL, name: 'my_team', pattern: '*@x.com' }),
     ).rejects.toThrow(/lowercase letters, digits and dashes/);
     await expect(
-      labels.create(owner, post.id, { name: 'board', identifiers: ['two words@x.com'] }),
+      labels.create(owner, post.id, {
+        type: LEVEL,
+        name: 'board',
+        identifiers: ['two words@x.com'],
+      }),
     ).rejects.toThrow(/is not one identifier/);
   });
 
   it('refuses a pattern leaving names out with "!": the classifier matches it, not the gateway', async () => {
     const labels = instance.root.accounts.correspondents;
     await expect(
-      labels.create(owner, post.id, { name: 'others', pattern: '*, !*@x.com' }),
+      labels.create(owner, post.id, { type: LEVEL, name: 'others', pattern: '*, !*@x.com' }),
     ).rejects.toThrow(/leaving names out with "!" is not offered/);
     await expect(
       labels.update(owner, post.id, partners, { pattern: '*@vendor.com, !boss@vendor.com' }),

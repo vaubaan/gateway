@@ -152,8 +152,10 @@ is only as good as the use cases: a busy day too small gives limits an agent hit
 The people a call names (a mail's recipients and sender, an event's guests, a send's
 recipients) are resources of a type built by `correspondentType({ parent })`: named by calls,
 never listed, its name the address, `domain` a rule field, no default rule. It carries
-`correspondent: true`, the mark the account page's Correspondents section reads; a plugin has
-at most one such type, never its root (`resourceTypeIssues`). Users sort them by
+`correspondent: true`, the mark the account page's Correspondents section reads, one part of
+the section per marked type (Outlook: the people of the mailbox, the attendees of the
+calendars). A plugin has at most one such type under a given parent, never its root
+(`resourceTypeIssues`). Users sort them by
 rules on `domain` or on the address; an address no rule matches is Unsorted and carries no
 rights. When lists of the parent decide who it may reach and the parent is not the root (a
 sending domain, one of several mailboxes), make the type `underParent` and pass the parent's
