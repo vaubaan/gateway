@@ -112,6 +112,18 @@ acceptance:
 - A plugin that gives no hint gets the gateway's default one; the reason is never lost
 - The record of the call says the plugin declined it, apart from a failure of the service
 
+### Read a code and a hint when a plugin declines to split my agent's call
+
+status: proposed
+requires: mission-token
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
+acceptance:
+
+- A call an SDK 6 plugin declines while splitting it, or splits into no part, is answered like the gateway's own refusals: the code `call-declined`, the plugin's reason and a hint saying what to change, never a protocol error that carries the reason alone
+- The reason reaches the agent as the plugin wrote it, and the hint names no resource the call did not name
+- The record of the call says the plugin declined it, with the code `call-declined`
+
 ### Not pay for a call the plugin declined before reaching the service
 
 status: proposed
