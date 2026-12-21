@@ -106,13 +106,13 @@ describe('SDK_VERSION', () => {
     };
     expect(SDK_VERSION).toBe(manifest.version);
   });
-  it('builds a 5.x plugin for 5.x hosts only: 5.0 starts a new run-time contract', () => {
-    // The resource tree: a 5.0 build declares its root and levels, and no `open` tools.
-    expect(SDK_CONTRACT_SINCE).toBe('5.0.0');
-    expect(sdkBuildRange('5.0.0')).toBe('^5.0.0');
-    expect(sdkBuildRange('5.2.1')).toBe('^5.2.1');
-    // A later major that keeps the contract still names every major since 5.0.
-    expect(sdkBuildRange('6.1.0')).toBe('^5.0.0 || ^6.1.0');
-    expect(sdkBuildRange('7.0.0')).toBe('^5.0.0 || ^6.0.0 || ^7.0.0');
+  it('builds a 6.x plugin for 6.x hosts only: 6.0 starts a new run-time contract', () => {
+    // Resource types, actions and parts: a 6.0 build declares what only a 6.x host reads.
+    expect(SDK_CONTRACT_SINCE).toBe('6.0.0');
+    expect(sdkBuildRange('6.0.0')).toBe('^6.0.0');
+    expect(sdkBuildRange('6.2.1')).toBe('^6.2.1');
+    // A later major that keeps the contract still names every major since 6.0.
+    expect(sdkBuildRange('7.1.0')).toBe('^6.0.0 || ^7.1.0');
+    expect(sdkBuildRange('8.0.0')).toBe('^6.0.0 || ^7.0.0 || ^8.0.0');
   });
 });

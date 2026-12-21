@@ -163,6 +163,13 @@ push passes when the mission holds any), and `noAccountDataTools` and the "open"
 `assertLevelsMatchExamples(plugin)` proves the levels with the routing the host uses
 (`levelsOfSlice`, exported by the SDK and imported by the host); every plugin's suite runs it and
 the catalog's publish runs it on the archive.
+**6.0 breaks it again** (ADR [plugin-sdk-6-declares-resource-types-actions-and-parts](../decisions/plugin-sdk-6-declares-resource-types-actions-and-parts.md)):
+a 6.0 build declares resource types, actions and how a call splits into parts, which only a 6.x
+host reads. `SDK_CONTRACT_SINCE` is `6.0.0`: a 6.x build declares `^6.0.0`, a 5.x gateway refuses
+it, and a 6.0 gateway refuses every 5.x build by its range; an installed one is replaced from the
+catalog at the start. The 5.x members a plugin still carries (its catalog, `classify`) go at
+step 17 of lot 7. A gateway checks a catalog archive's range before its signature, so the
+catalog-signed fixture waits for the release (gateway-release-and-migration, "R3").
 
 **Release day of a contract break.** The gateway's tests that install a catalog-signed plugin
 read `apps/gateway/tests/fixtures/sigstore/notion-v*.tgz`. A local build cannot replace it: the

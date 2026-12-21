@@ -48,8 +48,9 @@ SDK 6.0.0 states the target's contract and starts a new contract (`SDK_CONTRACT_
   `execute`, and `Resource.env`. Kept: refs written under the parent, the `!` of a rule
   condition, `Resource.type` (ex `level`), `resourceCreatingTools` and `createdResources`.
 - A host of SDK 6 loads 6.x builds only, and replaces older ones from the catalog at start.
-  Plugins not yet ported stay out of the build until lot 8 ports them (`PENDING_SDK6`). No release
-  goes out before that list is empty.
+  No release goes out before every plugin of the repository is ported. Lot 8 ported all of them
+  before the switch, so the list of plugins kept out of the build (`PENDING_SDK6`) was never
+  written (amendment 2026-12-21).
 - The gateway decides on parts: Unsorted, label, right, limit, ask (spec §8). Default rules are
   written at connection. The rate ceiling sits beside the right, never in it (D2, D11).
 
