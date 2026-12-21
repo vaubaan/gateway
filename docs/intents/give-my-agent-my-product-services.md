@@ -254,6 +254,23 @@ acceptance:
 - The field is sent when it is false too
 - Any other value than true or false is refused at classification
 
+## Let my agent change my Supabase data in SQL
+
+Spec: [risk model](../spec/gateway-risk-model.md).
+
+### Write rows of a mission's project in SQL, without a migration
+
+status: proposed
+requires: mission, resource
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/gateway-risk-model.md#72-tools-deliberately-left-out
+acceptance:
+
+- An INSERT, UPDATE or DELETE sent through the new SQL write tool changes the rows, and `supabase_migrations.schema_migrations` holds no new row afterwards.
+- `execute_sql` keeps its read-only guarantee: it still calls the read-only endpoint only, its parts are still reads only, and a write sent to it changes nothing.
+- The write tool's SQL is classified by the migration reader: a recognised INSERT, UPDATE or DELETE needs `supabase.bulk-row-write`, each other class the reader finds adds its own action, and SQL the reader cannot read needs every write class, `supabase.bulk-row-write` included.
+- A mission that does not hold `supabase.bulk-row-write` gets a `risk-not-accepted` refusal with a request link, and nothing reaches Supabase.
+
 ## Sort a service's resources where their stakes differ
 
 Spec: [risk model, the plugin contract](../spec/gateway-risk-model.md). Settled by the operator

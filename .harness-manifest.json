@@ -6,7 +6,7 @@
     "codex-cli",
     "opencode"
   ],
-  "renderedAt": "2026-12-20T20:23:21.144Z",
+  "renderedAt": "2026-12-21T00:01:18.697Z",
   "files": [
     ".agents/skills/harn-canvas-review/SKILL.md",
     ".agents/skills/harn-decision-record-writer/SKILL.md",
@@ -116,7 +116,7 @@
     ".opencode/commands/harn-workflow.md": "620488913f49b49b92698aa83b8194ab5bb7bfdf85441875b8d52fde1dba775a",
     "AGENTS.md": "f50577b1e3f21b49768ae746460649823c22dc9c5628de22cb9cee084ebaa889",
     "CLAUDE.md": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49",
-    "docs/intents/README.md": "f48fe5fd91e0ce1a809103193ea557cf7e4debda4f8cc76dcc88885f0c613cf4",
-    "docs/profiles/README.md": "ae31fb144fc4ba63478219ae16ac2fd92b271a405c178431c9add64e9faeebae"
+    "docs/intents/README.md": "1b27ba1b8a8d3fd892a4601c57020993c876dc05df4478e6663ef3d0bd087c8f",
+    "docs/profiles/README.md": "c292e2c3e8742b46896009821c1bfcfad411dde41aee8f021756b80daa835bc6"
   }
 }
