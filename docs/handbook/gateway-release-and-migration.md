@@ -74,3 +74,29 @@ What happens after the tag: who moves each hosted gateway to the new image, in w
 3. npm kit: `publish-plugin-kit.yml` only stages; the operator approves with 2FA. SDK first, then the CLI once `plugins/_template` is on the new SDK (the CLI build copies it).
 4. Same day: catalog, gateway release, gateways updated — a gateway on the old SDK cannot install the republished plugins.
 5. When the release breaks the agent contract: client gateways before the dogfood (the cloud mission goes through the dogfood).
+
+### R3: tests waiting for the signed notion 6.x
+
+The switch to SDK 6.0.0 (lot 7) waits on its stacked branch with the rights migration and the
+5.x removal. The gateway checks a catalog archive's SDK range, then its signature, then its
+version, and the one catalog-signed archive the tests hold (`apps/gateway/tests/fixtures/sigstore/notion-v1.0.0.tgz`) declares `^5.0.0`: until the catalog publishes a signed notion 6.x, the tests below fail on that branch,
+and they alone. Nothing skips them. On R3's day, after the owner's go and the catalog's
+publication, one last commit puts the signed notion 6.x in the fixture (procedure in
+[plugin-sdk](plugin-sdk.md), "Release day of a contract break", without its flag), moves
+`apps/gateway/src/server/plugins/catalog-versions.json` to the published 6.x versions, and removes
+this section; then both CI runs green on the first try, the merge, `npm run release:check-pins`,
+and only then the tag.
+
+| File (`apps/gateway/tests/integration/plugins/`) | Test                                                                                                                                         | What it waits for                                             |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `signatures.test.ts`                             | installs the catalog’s notion, signed by Vaubaan, over the image’s own                                                                       | the signed archive installed, trust `vaubaan`                 |
+| `install-from-catalog.test.ts`                   | keeps the catalog’s archive pending, signed by Vaubaan, and audits where it came from                                                        | the signed archive kept pending                               |
+| `install-from-catalog.test.ts`                   | refuses another version than the one asked for, and keeps nothing                                                                            | a signed archive within the range, to reach the version check |
+| `install-from-catalog.test.ts`                   | reserves the ids the versions feed names to the catalog’s signature, at upload                                                               | the signed archive accepted at upload                         |
+| `install-from-catalog.test.ts`                   | updates a plugin in one act, with nothing typed, activating the version already downloaded                                                   | the signed archive pending, then activated                    |
+| `install-when-first-connected.test.ts`           | installs it for anyone and loads it at once, then keeps it at the next start                                                                 | the signed archive installed and loaded                       |
+| `install-when-first-connected.test.ts`           | takes the newest listed version whose SDK range this gateway runs                                                                            | a listed signed version within the range, installed           |
+| `restore-at-start.test.ts`                       | installs it from the catalog before the accounts are read, audited as the start (at: start)                                                  | the pinned signed archive loading at the start                |
+| `restore-at-start.test.ts`                       | installs it when plugins.enabled names it, though no image carries it yet                                                                    | the pinned signed archive loading at the start                |
+| `outgrown-before-labels.test.ts`                 | replaces an installed one at the start by the catalog version this release knows, audited as the start and shown on Administration › Plugins | the known catalog version loading as the replacement          |
+| `outgrown-before-labels.test.ts`                 | keeps the replaced version as a previous one, names it in the audit entry of the replacement, and in one info log line                       | the same replacement                                          |

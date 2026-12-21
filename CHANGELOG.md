@@ -47,6 +47,12 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **SDK 6.0 breaks the run-time contract** (`@vaubaan/plugin-sdk` 6.0.0, `SDK_CONTRACT_SINCE`
+  6.0.0). A 6.x build declares `^6.0.0` alone: this gateway refuses every 5.x build by its range,
+  and at its start replaces an installed one from the catalog version the release knows, or sets
+  its service aside; a 5.x gateway refuses the 6.x builds. Every plugin of the repository is
+  ported, so none is kept out of the build. The catalog publishes the 6.x builds the same day as
+  this release.
 - **An SDK 6 plugin's `execute` reads the account's root, whether or not the mission picks the
   root label** (`ExecuteContext.root`, required: the root `parts` split the call on, `null` on a
   5.x plugin or when it is missing or ambiguous). It is there to read only (a calendar home, a

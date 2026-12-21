@@ -14,10 +14,11 @@
  *   - a version the catalog's index lists for an SDK this gateway does not run is never
  *     downloaded: the administrator reads which gateway to update to.
  */
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { SDK_VERSION } from '@vaubaan/plugin-sdk';
 import { manifestOfFiles, packArchive, readArchive } from '@vaubaan/plugin-sdk/archive';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -36,13 +37,14 @@ function unsignedNotion(version = '1.0.0'): Uint8Array {
   const files = new Map(
     [...readArchive(NOTION).files].filter(([path]) => !path.startsWith('vaubaan-manifest')),
   );
-  if (version !== '1.0.0') {
-    const pkg = JSON.parse(new TextDecoder().decode(files.get('package.json'))) as Record<
-      string,
-      unknown
-    >;
-    files.set('package.json', encode(JSON.stringify({ ...pkg, version })));
-  }
+  // Built for this host's SDK: the host checks the range before the signature, so the archive
+  // reaches the signature check, which refuses it unsigned.
+  const pkg = JSON.parse(new TextDecoder().decode(files.get('package.json'))) as Record<
+    string,
+    unknown
+  >;
+  const peerDependencies = { '@vaubaan/plugin-sdk': `^${SDK_VERSION}` };
+  files.set('package.json', encode(JSON.stringify({ ...pkg, version, peerDependencies })));
   files.set(
     'vaubaan-manifest.json',
     encode(JSON.stringify(manifestOfFiles(files, 'notion', version))),
@@ -157,7 +159,11 @@ describe('installing a catalog version in one click', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  const kept = (): string[] => readdirSync(join(dir, 'plugins')).filter((n) => !n.startsWith('.'));
+  /** The archives kept on disk; none while no install has written the folder. */
+  const kept = (): string[] =>
+    existsSync(join(dir, 'plugins'))
+      ? readdirSync(join(dir, 'plugins')).filter((n) => !n.startsWith('.'))
+      : [];
 
   it('keeps the catalog’s archive pending, signed by Vaubaan, and audits where it came from', async () => {
     served.set('notion-v1.0.0/notion-v1.0.0.tgz', NOTION);

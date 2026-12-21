@@ -77,8 +77,9 @@ host action), `plugins/ssh` (a root with no action, every part on the host), `pl
 8. **The version** — the plugin's major goes up (`package.json` and `definePlugin`'s `version`),
    as at the SDK 3, 4 and 5 switches.
 
-Then `PENDING_SDK6` loses the plugin's id (the host switch adds that list), and its 5.x members
-go when 5.x is removed.
+Its 5.x members (the catalog, `classify`, the qualifiers file) go when 5.x is removed (step 17
+of lot 7). Every plugin of the repository was ported before the switch to 6.0.0, so no list keeps
+an unported plugin out of the build.
 
 ## The root
 
@@ -286,8 +287,10 @@ no gateway reads it). `port-actions` starts it with the fallback; the author add
   nor listed.
 
 Once lot 8 is done, lot 7 writes **one SQL migration** of the release (numbered in the commit that creates it, after 0082, the reach sort) that
-assembles every plugin's table. The switch to 6.0.0 (`SDK_VERSION`, `SDK_CONTRACT_SINCE`, the
-5.x check removed) waits for these conditions:
+assembles every plugin's table. The switch to 6.0.0 (`SDK_VERSION` and `SDK_CONTRACT_SINCE` at
+6.0.0: `sdkBuildRange` gives `^6` alone and the loader refuses every 5.x build, which the start
+replaces from the catalog or sets aside; the 5.x code itself goes at step 17) waits for these
+conditions, both met on 2026-12-21:
 
 - every plugin of the repository declares SDK 6 and passes its porting table;
 - the Correspondents section on the sorting for SDK 6 accounts (Correspondents above), done

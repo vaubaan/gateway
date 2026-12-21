@@ -11,7 +11,7 @@
  * checks it) : bump both together (docs/handbook/plugin-sdk.md "Versions of
  * the SDK").
  */
-export const SDK_VERSION = '5.1.0';
+export const SDK_VERSION = '6.0.0';
 
 /**
  * The first SDK whose run-time contract this one keeps (ADR
@@ -25,9 +25,12 @@ export const SDK_VERSION = '5.1.0';
  * refuses 4.x builds and a 4.x host 3.x builds, which it replaces from the catalog at start.
  * 5.0 breaks it again (ADR a-plugin-declares-its-resource-tree-from-root): a 5.0 build declares
  * its tree (`paths.root`, a level on every macro-action) and no `open` tools, so a 4.x host
- * refuses 5.x builds and a 5.x host 4.x builds.
+ * refuses 5.x builds and a 5.x host 4.x builds. 6.0 breaks it again (ADR
+ * plugin-sdk-6-declares-resource-types-actions-and-parts): a 6.0 build declares resource types
+ * and actions and splits a call into parts, which only a 6.x host reads, so a 5.x host refuses
+ * 6.x builds and a 6.x host 5.x builds, which it replaces from the catalog at start.
  */
-export const SDK_CONTRACT_SINCE = '5.0.0';
+export const SDK_CONTRACT_SINCE = '6.0.0';
 
 /**
  * The range a plugin built with the SDK `sdkVersion` declares

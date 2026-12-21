@@ -444,19 +444,19 @@ describe('sdkInRange', () => {
     expect(sdkInRange('3.0.0', '^3.1.0')).toBe(false);
   });
 
-  it('runs on this 5.1 host 5.x builds only: 5.0 starts a new contract (the resource tree)', () => {
-    expect(SDK_VERSION).toBe('5.1.0');
-    // Before: a 4.6 host ran every 4.x build up to 4.6, and refuses a 5.0 build.
-    expect(sdkInRange('4.6.0', '^4.0.0', '4.0.0')).toBe(true);
-    expect(sdkInRange('4.6.0', '^5.0.0', '4.0.0')).toBe(false);
-    // After: no 4.x build, whatever it declares; every 5.x build up to this host.
-    for (const range of ['^4.0.0', '^4.6.0', '^3.0.0 || ^4.0.0']) {
+  it('runs on this 6.0 host 6.x builds only: 6.0 starts a new contract (resource types, actions, parts)', () => {
+    expect(SDK_VERSION).toBe('6.0.0');
+    // Before: a 5.1 host ran every 5.x build up to 5.1, and refuses a 6.0 build.
+    expect(sdkInRange('5.1.0', '^5.0.0', '5.0.0')).toBe(true);
+    expect(sdkInRange('5.1.0', '^6.0.0', '5.0.0')).toBe(false);
+    // After: no 5.x build, whatever it declares (the catalog's 1.0.0 builds declare ^5.0.0);
+    // every 6.0 build.
+    for (const range of ['^5.0.0', '^5.1.0', '^4.0.0 || ^5.0.0']) {
       expect(sdkInRange(SDK_VERSION, range)).toBe(false);
     }
-    expect(sdkInRange(SDK_VERSION, '^5.0.0')).toBe(true);
-    expect(sdkInRange(SDK_VERSION, '^5.1.0')).toBe(true);
-    expect(sdkInRange(SDK_VERSION, '^5.2.0')).toBe(false);
-    // A 5.0 host (alpha.51) refuses a build made with 5.1: it reaches the catalog with this host.
-    expect(sdkInRange('5.0.0', '^5.1.0', '5.0.0')).toBe(false);
+    expect(sdkInRange(SDK_VERSION, '^6.0.0')).toBe(true);
+    expect(sdkInRange(SDK_VERSION, '^6.1.0')).toBe(false);
+    // A 5.1 host (alpha.54) refuses a 6.0 build: it reaches the catalog with this host (R3).
+    expect(sdkInRange('5.1.0', '^6.0.0', '5.0.0')).toBe(false);
   });
 });

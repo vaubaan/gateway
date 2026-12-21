@@ -195,6 +195,13 @@ describe('signatures decide what an instance installs', () => {
     const r = await start();
     const files = new Map(readArchive(NOTION).files);
     files.set('index.js', encode('export default {};\n'));
+    // Its range changed too, to this host's: the host checks the range before the signature, so
+    // the archive reaches the signature check, which must refuse it.
+    const pkg = JSON.parse(new TextDecoder().decode(files.get('package.json'))) as {
+      peerDependencies: Record<string, string>;
+    };
+    pkg.peerDependencies['@vaubaan/plugin-sdk'] = `^${SDK_VERSION}`;
+    files.set('package.json', encode(JSON.stringify(pkg)));
     // A new manifest over the changed files: the catalog's signature no longer covers it.
     const { ARCHIVE_MANIFEST_FILE: m } = { ARCHIVE_MANIFEST_FILE };
     const rest = new Map([...files].filter(([path]) => !path.startsWith('vaubaan-manifest')));

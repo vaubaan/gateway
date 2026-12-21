@@ -416,7 +416,14 @@ describe('the command-line scripts', () => {
         schema: 1,
         generated_at: '2026-12-01T08:00:00Z',
         plugins: {
-          vercel: { name: 'Vercel', version: '4.2.2', sha256: 'b'.repeat(64), sdk: '^5.0.0' },
+          // Built for the SDK of this release: a release refuses a catalog version its SDK
+          // cannot run (the test below with ^99.0.0), as SDK 6.0 does the 5.x builds.
+          vercel: {
+            name: 'Vercel',
+            version: '4.2.2',
+            sha256: 'b'.repeat(64),
+            sdk: `^${SDK_VERSION}`,
+          },
         },
       }),
     );
