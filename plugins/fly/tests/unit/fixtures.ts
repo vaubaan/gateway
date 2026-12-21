@@ -8,6 +8,8 @@ import type { MockRoute } from '@vaubaan/plugin-sdk/testing';
 
 import { FLY_API_BASE } from '../../src/token.ts';
 import { API_TOKEN_FIELD, ORG_SLUG_FIELD, SERVICE_ID } from '../../src/identity.ts';
+import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
+import underTest from '../../src/index.ts';
 
 export const ORG = 'vaubaan';
 export const DIGEST = 'a'.repeat(64);
@@ -50,7 +52,12 @@ export function context(
   resources: readonly Resource[] = [acme],
   settings: Record<string, string> = {},
 ): ExecuteContext {
-  return { credential: credential(), settings, fetch, resources };
+  return executeContextOf(underTest, {
+    credential: credential(),
+    settings,
+    fetch,
+    resources,
+  });
 }
 
 export const config = (image: string = IMAGE, mounts: unknown[] = []) => ({

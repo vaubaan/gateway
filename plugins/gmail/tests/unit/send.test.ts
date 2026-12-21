@@ -16,9 +16,9 @@ import {
   type Resource,
   serializeSlice,
 } from '@vaubaan/plugin-sdk';
-import { mockFetch, rowOf, risksTouchedBy } from '@vaubaan/plugin-sdk/testing';
+import { mockFetch, rowOf, risksTouchedBy, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
-import {
+import underTest, {
   GMAIL_SMTP_HOST,
   GMAIL_SMTP_PORT,
   GmailSmtpError,
@@ -55,15 +55,16 @@ const LABELS = [
 const labelled = { fields: {}, labels: LABELS };
 const account = { email: MAILBOX, appPassword: PASSWORD };
 
-const ctx = (): ExecuteContext => ({
-  credential: {
-    kind: 'api-key',
-    fields: { email: MAILBOX, app_password: 'abcd efgh ijkl mnop' },
-    metadata: {},
-  },
-  fetch: mockFetch([]),
-  resources: [mailbox],
-});
+const ctx = (): ExecuteContext =>
+  executeContextOf(underTest, {
+    credential: {
+      kind: 'api-key',
+      fields: { email: MAILBOX, app_password: 'abcd efgh ijkl mnop' },
+      metadata: {},
+    },
+    fetch: mockFetch([]),
+    resources: [mailbox],
+  });
 
 const NOW = new Date('2026-10-31T09:30:00.000Z');
 const DRAFT = '18c2a9f0e1d2b3c1';

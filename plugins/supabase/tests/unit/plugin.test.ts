@@ -20,6 +20,7 @@ import {
   mockFetch,
   policyFromMacroActions,
   type ToolSamples,
+  executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
 import {
@@ -60,8 +61,10 @@ const connCtx = (
   ...overrides,
 });
 
-const execCtx = (fetch: typeof globalThis.fetch, resources: readonly Resource[] = [staging]) =>
-  ({ ...connCtx(fetch), resources }) satisfies ExecuteContext;
+const execCtx = (
+  fetch: typeof globalThis.fetch,
+  resources: readonly Resource[] = [staging],
+): ExecuteContext => executeContextOf(supabasePlugin, { ...connCtx(fetch), resources });
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Structural kit

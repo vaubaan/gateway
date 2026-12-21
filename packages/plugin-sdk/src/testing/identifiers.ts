@@ -35,6 +35,7 @@ import type { Resource } from '@vaubaan/shared';
 import type { ExecuteContext, ServicePlugin } from '../plugin.ts';
 import { sampleAccount } from '../samples.ts';
 import { PluginAssertionError, type ToolSamples } from './assertions.ts';
+import { executeContextOf } from './execute-context.ts';
 import { mockFetch, type MockFetch, type MockRoute } from './mock-fetch.ts';
 
 /**
@@ -54,8 +55,14 @@ export const HOSTILE_IDENTIFIERS: readonly string[] = [
 ];
 
 export interface IdentifierProofOptions {
-  /** The execution context of the plugin around the recording `fetch`. */
-  readonly context: (fetch: MockFetch, resources: readonly Resource[]) => ExecuteContext;
+  /**
+   * The execution context of the plugin around the recording `fetch`; the kit adds the root as
+   * the host does (`executeContextOf`).
+   */
+  readonly context: (
+    fetch: MockFetch,
+    resources: readonly Resource[],
+  ) => Omit<ExecuteContext, 'root'>;
   /** Resources of the samples that declare none. */
   readonly resources?: readonly Resource[];
   /**
@@ -161,7 +168,11 @@ async function requestsOf(
   ]);
   run.options.elsewhere?.reset();
   try {
-    await run.plugin.execute(run.options.context(fetch, resources), tool, args);
+    await run.plugin.execute(
+      executeContextOf(run.plugin, run.options.context(fetch, resources)),
+      tool,
+      args,
+    );
   } catch {
     // A service failure, or a refusal thrown : only what was sent is read.
   }

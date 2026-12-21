@@ -18,10 +18,10 @@
 import { describe, expect, test } from 'vitest';
 
 import { serializeSlice, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
-import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
+import { mockFetch, type MockFetch, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 import { classifyUpstashRedis, pathIdent, resolveDatabase } from '../../src/classify.ts';
-import { upstashRedisPlugin, UPSTASH_MANAGEMENT_API } from '../../src/index.ts';
+import underTest, { upstashRedisPlugin, UPSTASH_MANAGEMENT_API } from '../../src/index.ts';
 import { named } from './named.ts';
 
 const HOSTILE: readonly string[] = [
@@ -63,7 +63,7 @@ function permissiveFetch(): MockFetch {
 }
 
 function ctx(fetch: MockFetch, resources: readonly Resource[] = [database]): ExecuteContext {
-  return {
+  return executeContextOf(underTest, {
     credential: {
       kind: 'api-key',
       fields: { email: 'ops@acme.com', api_key: 'upstash_key_123' },
@@ -71,7 +71,7 @@ function ctx(fetch: MockFetch, resources: readonly Resource[] = [database]): Exe
     },
     fetch,
     resources,
-  };
+  });
 }
 
 /** `execute`, the call naming the first database given when it names none (`named`). */

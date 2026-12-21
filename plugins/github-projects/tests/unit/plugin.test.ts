@@ -28,9 +28,10 @@ import {
   refusalText,
   risksTouchedBy,
   type ToolSamples,
+  executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
-import {
+import underTest, {
   EXAMPLE_OTHER_PROJECT,
   EXAMPLE_PROJECT,
   PROJECT_UNKNOWN,
@@ -66,7 +67,7 @@ const credential = {
 const ctx = (
   fetch: typeof globalThis.fetch,
   resources: readonly Resource[] = [project],
-): ExecuteContext => ({ credential, fetch, resources });
+): ExecuteContext => executeContextOf(underTest, { credential, fetch, resources });
 
 describe('github-projects plugin — structural kit', () => {
   const SAMPLES: ToolSamples = githubProjectsPlugin.examples;

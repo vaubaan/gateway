@@ -29,6 +29,7 @@ import {
   declining,
   expectCredentialKind,
   isRecord,
+  resourcesWithRoot,
   type AccountContext,
   type ExecuteContext,
   type Guard,
@@ -125,7 +126,7 @@ export function executeOutlook(
   args: Args,
 ): Promise<McpToolResult> {
   return declining(async () => {
-    const read = readOutlookCall(tool, args, ctx.resources);
+    const read = readOutlookCall(tool, args, resourcesWithRoot(ctx));
     if ('denied' in read) throw new ExecutorRefusal(read.denied);
     return CALENDAR_TOOLS.has(tool) ? executeCalendar(ctx, read.call) : executeMail(ctx, read.call);
   });

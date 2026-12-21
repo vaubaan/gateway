@@ -71,6 +71,14 @@ relieves: interrupted-all-the-time-or-not-when-it-mattered
 delivers: my-agent-works-alone-on-real-things, the-recap-prepared-while-i-do-something-else
 spec: ../spec/vaubaan-gateway-07-workflows.md#75-execute
 
+### Let my agent act on what its mission holds even when the mission leaves the account's root out
+
+status: implemented
+requires: mission-token, mission
+relieves: an-agent-that-keeps-hitting-walls
+anchors: apps/gateway/src/server/execution/account-root.ts, apps/gateway/src/server/execution/upstream-stage.ts, apps/gateway/src/server/git/upstream.ts, packages/plugin-sdk/src/plugin.ts, packages/plugin-sdk/src/testing/execute-context.ts, apps/gateway/tests/integration/execution/root-in-execute.test.ts
+spec: ../spec/vaubaan-gateway-07-workflows.md#75-execute
+
 ### Read what my agent did
 
 status: implemented

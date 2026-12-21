@@ -32,7 +32,7 @@ import type {
   Resource,
 } from '@vaubaan/plugin-sdk';
 
-import {
+import underTest, {
   createSshPlugin,
   fingerprintOf,
   hostKeyMatches,
@@ -45,6 +45,7 @@ import {
   type SshTarget,
   type SshTransport,
 } from '../../src/index.ts';
+import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 // ─── a real SSH server on loopback ───────────────────────────────────────────
 
@@ -329,11 +330,11 @@ describe('plugin.execute / discoverResources — a credential without a pin neve
   test.each(UNPINNED)('execute refuses a credential with %s', async (_label, fields) => {
     const transport = recordingTransport();
     const plugin = createSshPlugin({ transport });
-    const ctx: ExecuteContext = {
+    const ctx: ExecuteContext = executeContextOf(underTest, {
       credential: credentialWith(fields),
       fetch: noFetch,
       resources: [resource],
-    };
+    });
     await expect(plugin.execute(ctx, 'ssh__exec', { host: HOST, cmd: 'uptime' })).rejects.toThrow(
       /'host_key_fingerprint' is missing or is not a 'SHA256:…' fingerprint/,
     );
@@ -362,11 +363,11 @@ describe('plugin.execute / discoverResources — a credential without a pin neve
   test('the pin the transport receives is the pin of the credential, on every call', async () => {
     const transport = recordingTransport();
     const plugin = createSshPlugin({ transport });
-    const ctx: ExecuteContext = {
+    const ctx: ExecuteContext = executeContextOf(underTest, {
       credential: credentialWith({ ...BASE_FIELDS, host_key_fingerprint: `${REAL_PIN}=` }),
       fetch: noFetch,
       resources: [resource],
-    };
+    });
     await plugin.execute(ctx, 'ssh__exec', { host: HOST, cmd: 'uptime' });
     await plugin.execute(ctx, 'ssh__exec', { host: HOST, cmd: 'uptime' });
     await plugin.discoverResources(ctx);

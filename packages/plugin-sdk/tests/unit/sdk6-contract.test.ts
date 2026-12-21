@@ -16,6 +16,7 @@ import {
   creatingToolsOf,
   sdk6Issues,
   resourceTypeIssues,
+  resourcesWithRoot,
   rootResourceOf,
   ROOT_UNKNOWN,
   ruleFieldNamesOf,
@@ -410,6 +411,14 @@ describe('the root and the default limits', () => {
     expect(rootResourceOf([second, root], TYPES)).toBeUndefined();
     // The refusal parts then gives names neither and counts neither.
     expect(ROOT_UNKNOWN).not.toMatch(/acme|\d/);
+  });
+
+  it('reads a call in execute against the reached resources and the root, never twice', () => {
+    const root = { ref: ACCOUNT_ROOT_REF, type: TYPES[0]!.id };
+    const child = { ref: 'x', type: 'branch', parent: ACCOUNT_ROOT_REF };
+    expect(resourcesWithRoot({ resources: [child], root })).toEqual([child, root]);
+    expect(resourcesWithRoot({ resources: [root, child], root })).toEqual([root, child]);
+    expect(resourcesWithRoot({ resources: [child], root: null })).toEqual([child]);
   });
 
   it('hands the demo metadata to parts as discovery would', () => {

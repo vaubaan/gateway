@@ -17,7 +17,7 @@ import {
   type ExecuteContext,
   type Resource,
 } from '@vaubaan/plugin-sdk';
-import { mockFetch } from '@vaubaan/plugin-sdk/testing';
+import { mockFetch, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 import {
   MAX_GMAIL_ID_LENGTH,
@@ -26,7 +26,7 @@ import {
   gmailId,
   labelRef,
 } from '../../src/classify.ts';
-import { createGmailPlugin } from '../../src/index.ts';
+import underTest, { createGmailPlugin } from '../../src/index.ts';
 import { fakeGmail, message } from './fake-imap.ts';
 
 const mailbox: Resource = {
@@ -137,7 +137,7 @@ async function execute(tool: string, args: Record<string, unknown>) {
       threadId: BigInt(`0x${ids.thread_id}`).toString(),
     }),
   ]);
-  const ctx: ExecuteContext = {
+  const ctx: ExecuteContext = executeContextOf(underTest, {
     credential: {
       kind: 'api-key',
       fields: { email: 'me@myorg.com', app_password: 'abcdefghijklmnop' },
@@ -145,7 +145,7 @@ async function execute(tool: string, args: Record<string, unknown>) {
     },
     fetch: mockFetch([]),
     resources: [mailbox],
-  };
+  });
   const result = await createGmailPlugin({ transport }).execute(ctx, tool, args);
   return { transport, result };
 }

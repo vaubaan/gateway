@@ -26,6 +26,7 @@ import {
   mockFetch,
   policyFromMacroActions,
   risksTouchedBy,
+  executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
 import {
@@ -44,6 +45,7 @@ import defaultExport, {
   muxPlugin,
   withholdStreamKeys,
 } from '../../src/index.ts';
+import underTest from '../../src/index.ts';
 
 const prod = EXAMPLE_PRODUCTION;
 const dev = EXAMPLE_DEVELOPMENT;
@@ -54,15 +56,16 @@ const BASIC = `Basic ${Buffer.from('tok-id-123:tok-secret-xyz').toString('base64
 const ctx = (
   fetch: typeof globalThis.fetch,
   resources: readonly Resource[] = [prod],
-): ExecuteContext => ({
-  credential: {
-    kind: 'api-key',
-    fields: { [TOKEN_ID_FIELD]: 'tok-id-123', [TOKEN_SECRET_FIELD]: 'tok-secret-xyz' },
-    metadata: {},
-  },
-  fetch,
-  resources,
-});
+): ExecuteContext =>
+  executeContextOf(underTest, {
+    credential: {
+      kind: 'api-key',
+      fields: { [TOKEN_ID_FIELD]: 'tok-id-123', [TOKEN_SECRET_FIELD]: 'tok-secret-xyz' },
+      metadata: {},
+    },
+    fetch,
+    resources,
+  });
 
 const slices = (
   tool: string,

@@ -12,6 +12,7 @@ import {
   mockFetch,
   type MockRoute,
   type RecordedCall,
+  executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
 import railwayPlugin, {
@@ -124,7 +125,11 @@ async function failureOf(
   credential: CredentialSecret = PASTED,
 ): Promise<UpstreamAuthError> {
   const failure = await railwayPlugin
-    .execute({ ...ctx(fetch, credential), resources: [] }, tool, {})
+    .execute(
+      executeContextOf(railwayPlugin, { ...ctx(fetch, credential), resources: [] }),
+      tool,
+      {},
+    )
     .then(() => null)
     .catch((err: unknown) => err);
   expect(failure).toBeInstanceOf(UpstreamAuthError);
@@ -238,7 +243,7 @@ describe('railway token — execution', () => {
   test('an MCP-server tool runs with the token as Bearer on mcp.railway.com', async () => {
     const fetch = mockFetch([mcpRoute('vaubaan: me')]);
     const result = await railwayPlugin.execute(
-      { ...ctx(fetch), resources: [] },
+      executeContextOf(railwayPlugin, { ...ctx(fetch), resources: [] }),
       'railway__whoami',
       {},
     );

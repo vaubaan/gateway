@@ -98,6 +98,17 @@ go when 5.x is removed.
   host, one workspace). A call that leaves it out is declined (see _What a refusal of parts()
   says_). The root is not such a default: it is the account, read by `rootResourceOf`.
 - The demo data lists the root first and gives every other resource its `parent`.
+- `execute` gets the account's root in `ctx.root` (`rootResourceOf` over what discovery
+  listed; `null` when it is missing or ambiguous), whether or not the mission picks the root
+  label (Refacto, 2026-12-21). It is there to read only: `execute` may read its ref or its
+  metadata to resolve where a call goes (a calendar home, a mailbox), never act on it. What
+  the mission reaches stays `ctx.resources`; the root carries no right there, its actions were
+  decided by `parts`, so a call that acts on the root is refused before `execute` unless the
+  mission picks the root label. A plugin that reads a call again in `execute` reads it against
+  `resourcesWithRoot(ctx)`: `ctx.resources` plus the root when the mission leaves it out
+  (Google Calendar's `primary`, Outlook's `default` and its mailbox). The field is required: a test builds its context with the kit's
+  `executeContextOf(plugin, { … })`, which reads the root among the resources it
+  is given as the host does, and the identifiers kit adds it to its `context` option itself.
 
 ## What a refusal of parts() says
 

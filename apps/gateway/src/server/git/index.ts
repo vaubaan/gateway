@@ -22,7 +22,7 @@ import { createGitUpstreamStage, gitMeter, RelayJobs } from './upstream';
 
 export interface GitModuleDeps {
   readonly config: Pick<InstanceConfig, 'git'>;
-  readonly store: Pick<Store, 'pendingRefs'>;
+  readonly store: Pick<Store, 'pendingRefs' | 'accounts'>;
   readonly registry: PluginRegistry;
   readonly execution: Pick<ExecutionModule, 'door' | 'stages' | 'credentialCache'>;
   readonly accounts: Pick<AccountsModule, 'credentials'>;
@@ -56,6 +56,7 @@ export function createGitModule(deps: GitModuleDeps): GitModule {
       plugins: stages.upstream,
       credentials,
       credentialCache,
+      accounts: deps.store.accounts,
       logger,
     }),
     meter: gitMeter,
@@ -70,6 +71,7 @@ export function createGitModule(deps: GitModuleDeps): GitModule {
     inFlight: inMemoryInFlightPushes(),
     credentials,
     credentialCache,
+    accounts: deps.store.accounts,
     logger,
     ...(deps.callGate ? { callGate: deps.callGate } : {}),
   });
@@ -78,6 +80,7 @@ export function createGitModule(deps: GitModuleDeps): GitModule {
     registry: deps.registry,
     credentials,
     credentialCache,
+    accounts: deps.store.accounts,
     clock,
     logger,
     ...(deps.sweepIntervalMs !== undefined ? { intervalMs: deps.sweepIntervalMs } : {}),

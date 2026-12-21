@@ -16,9 +16,9 @@ import {
   type ExecuteContext,
   type Resource,
 } from '@vaubaan/plugin-sdk';
-import { mockFetch, type MockRoute } from '@vaubaan/plugin-sdk/testing';
+import { mockFetch, type MockRoute, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
-import { upstashRedisPlugin, UPSTASH_MANAGEMENT_API } from '../../src/index.ts';
+import underTest, { upstashRedisPlugin, UPSTASH_MANAGEMENT_API } from '../../src/index.ts';
 import { named } from './named.ts';
 
 const DATABASE_ID = 'db-abc-123';
@@ -31,15 +31,16 @@ const database: Resource = {
   displayName: 'app-cache',
 };
 
-const ctx = (fetch: typeof globalThis.fetch): ExecuteContext => ({
-  credential: {
-    kind: 'api-key',
-    fields: { email: 'ops@acme.com', api_key: 'upstash_key_123' },
-    metadata: {},
-  },
-  fetch,
-  resources: [database],
-});
+const ctx = (fetch: typeof globalThis.fetch): ExecuteContext =>
+  executeContextOf(underTest, {
+    credential: {
+      kind: 'api-key',
+      fields: { email: 'ops@acme.com', api_key: 'upstash_key_123' },
+      metadata: {},
+    },
+    fetch,
+    resources: [database],
+  });
 
 /** `execute`, the call naming the first database given when it names none (`named`). */
 const run = (c: ExecuteContext, tool: string, args: Record<string, unknown>) =>

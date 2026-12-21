@@ -12,9 +12,9 @@ import {
   type McpToolResult,
   type Resource,
 } from '@vaubaan/plugin-sdk';
-import { mockFetch } from '@vaubaan/plugin-sdk/testing';
+import { mockFetch, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
-import {
+import underTest, {
   buildDraft,
   createGmailPlugin,
   encodeHeaderValue,
@@ -68,15 +68,16 @@ function seeded(): FakeGmail {
   ]);
 }
 
-const ctx = (resources: readonly Resource[] = [mailbox], email = MAILBOX): ExecuteContext => ({
-  credential: {
-    kind: 'api-key',
-    fields: { email, app_password: 'abcd efgh ijkl mnop' },
-    metadata: {},
-  },
-  fetch: mockFetch([]),
-  resources,
-});
+const ctx = (resources: readonly Resource[] = [mailbox], email = MAILBOX): ExecuteContext =>
+  executeContextOf(underTest, {
+    credential: {
+      kind: 'api-key',
+      fields: { email, app_password: 'abcd efgh ijkl mnop' },
+      metadata: {},
+    },
+    fetch: mockFetch([]),
+    resources,
+  });
 
 const NOW = new Date('2026-10-24T09:30:00.000Z');
 

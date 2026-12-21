@@ -8,9 +8,14 @@ import sodium from 'libsodium-wrappers-sumo';
 import { beforeAll, describe, expect, test } from 'vitest';
 
 import type { ExecuteContext, McpToolResult } from '@vaubaan/plugin-sdk';
-import { mockFetch, type MockFetch, type MockRoute } from '@vaubaan/plugin-sdk/testing';
-
 import {
+  mockFetch,
+  type MockFetch,
+  type MockRoute,
+  executeContextOf,
+} from '@vaubaan/plugin-sdk/testing';
+
+import underTest, {
   EXAMPLE_SECRET,
   EXAMPLE_VARIABLE,
   GITHUB_API_BASE,
@@ -28,15 +33,16 @@ const TOKEN = `github_pat_${'a'.repeat(40)}`;
 /** A value no request but the sealed box, no answer and no refusal may hold. */
 const VALUE = 'npm_SECRET-VALUE-MARKER-9d2c';
 
-const ctx = (fetch: MockFetch): ExecuteContext => ({
-  credential: {
-    kind: 'api-key',
-    fields: { [TOKEN_FIELD]: TOKEN, [ORGANIZATION_FIELD]: 'acme' },
-    metadata: {},
-  },
-  fetch,
-  resources: [EXAMPLE_SECRET, EXAMPLE_VARIABLE],
-});
+const ctx = (fetch: MockFetch): ExecuteContext =>
+  executeContextOf(underTest, {
+    credential: {
+      kind: 'api-key',
+      fields: { [TOKEN_FIELD]: TOKEN, [ORGANIZATION_FIELD]: 'acme' },
+      metadata: {},
+    },
+    fetch,
+    resources: [EXAMPLE_SECRET, EXAMPLE_VARIABLE],
+  });
 
 const run = (fetch: MockFetch, tool: string, args: Record<string, unknown>) =>
   githubOrgPlugin.execute(ctx(fetch), tool, args);

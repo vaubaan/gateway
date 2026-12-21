@@ -32,9 +32,10 @@ import {
   resourceEnvResolver,
   risksTouchedBy,
   type ToolSamples,
+  executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
-import {
+import underTest, {
   classifySsh,
   createSshPlugin,
   DISCOVERY_PROBE,
@@ -116,12 +117,13 @@ function ok(stdout: string, exit_code = 0, stderr = ''): ExecResult {
 const execCtx = (
   resources: readonly Resource[] = [staging],
   signal?: AbortSignal,
-): ExecuteContext => ({
-  credential,
-  fetch: () => Promise.reject(new Error('ssh plugin must not use fetch')),
-  resources,
-  ...(signal ? { signal } : {}),
-});
+): ExecuteContext =>
+  executeContextOf(underTest, {
+    credential,
+    fetch: () => Promise.reject(new Error('ssh plugin must not use fetch')),
+    resources,
+    ...(signal ? { signal } : {}),
+  });
 const connCtx = (): AccountContext => ({
   credential,
   fetch: () => Promise.reject(new Error('ssh plugin must not use fetch')),

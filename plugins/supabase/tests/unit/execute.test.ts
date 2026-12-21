@@ -10,9 +10,9 @@
 import { describe, expect, test } from 'vitest';
 
 import type { CredentialSecret, ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
-import { mockFetch, type MockRoute } from '@vaubaan/plugin-sdk/testing';
+import { mockFetch, type MockRoute, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
-import { SUPABASE_API_BASE } from '../../src/index.ts';
+import underTest, { SUPABASE_API_BASE } from '../../src/index.ts';
 import { supabasePlugin } from './naming-project.ts';
 import { resultJson, resultText, sentQuery } from './support.ts';
 
@@ -32,11 +32,12 @@ const credential: CredentialSecret = {
   metadata: {},
 };
 
-const execCtx = (fetch: typeof globalThis.fetch): ExecuteContext => ({
-  credential,
-  fetch,
-  resources: [project],
-});
+const execCtx = (fetch: typeof globalThis.fetch): ExecuteContext =>
+  executeContextOf(underTest, {
+    credential,
+    fetch,
+    resources: [project],
+  });
 
 /** Run one tool against a single-route Management API mock ; returns the recorded call and the result. */
 async function runMgmt(route: MockRoute, tool: string, args: Record<string, unknown>) {
@@ -88,7 +89,11 @@ describe('executeSupabase — list_projects', () => {
       metadata: { parent_project_ref: REF, git_branch: 'feature/login', persistent: false },
     };
     const result = await supabasePlugin.execute(
-      { credential, fetch, resources: [project, other, located, branch] },
+      executeContextOf(supabasePlugin, {
+        credential,
+        fetch,
+        resources: [project, other, located, branch],
+      }),
       'supabase__list_projects',
       {},
     );
@@ -134,11 +139,12 @@ describe('executeSupabase — preview branches', () => {
     displayName: 'Acme / app-staging / feature/login',
     metadata: { parent_project_ref: REF, git_branch: 'feature/login', persistent: false },
   };
-  const withBranch = (fetch: typeof globalThis.fetch): ExecuteContext => ({
-    credential,
-    fetch,
-    resources: [project, branch],
-  });
+  const withBranch = (fetch: typeof globalThis.fetch): ExecuteContext =>
+    executeContextOf(underTest, {
+      credential,
+      fetch,
+      resources: [project, branch],
+    });
   const listed = [
     { project_ref: REF, name: 'main', is_default: true, status: 'FUNCTIONS_DEPLOYED' },
     {

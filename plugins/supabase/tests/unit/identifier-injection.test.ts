@@ -15,10 +15,10 @@
 import { describe, expect, test } from 'vitest';
 
 import { serializeSlice, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
-import { mockFetch, type MockRoute } from '@vaubaan/plugin-sdk/testing';
+import { mockFetch, type MockRoute, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 import { classifySupabase } from './naming-project.ts';
-import { SUPABASE_API_BASE } from '../../src/index.ts';
+import underTest, { SUPABASE_API_BASE } from '../../src/index.ts';
 import { supabasePlugin } from './naming-project.ts';
 import { resultText, sentQuery } from './support.ts';
 
@@ -36,11 +36,12 @@ const project: Resource = {
 const execCtx = (
   fetch: typeof globalThis.fetch,
   resources: readonly Resource[] = [project],
-): ExecuteContext => ({
-  credential: { kind: 'api-key', fields: { access_token: 'sbp_access' }, metadata: {} },
-  fetch,
-  resources,
-});
+): ExecuteContext =>
+  executeContextOf(underTest, {
+    credential: { kind: 'api-key', fields: { access_token: 'sbp_access' }, metadata: {} },
+    fetch,
+    resources,
+  });
 
 const API_KEYS_URL = `${MGMT}/api-keys`;
 

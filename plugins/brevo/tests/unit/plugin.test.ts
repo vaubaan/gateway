@@ -25,6 +25,7 @@ import {
   mockFetch,
   policyFromMacroActions,
   risksTouchedBy,
+  executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
 import { API_KEY_FIELD, BREVO_API_BASE, SERVICE_ID, TOOL } from '../../src/identity.ts';
@@ -38,6 +39,7 @@ import defaultExport, {
   parseAddress,
   targetedList,
 } from '../../src/index.ts';
+import underTest from '../../src/index.ts';
 
 const domain = EXAMPLE_DOMAIN;
 const list = EXAMPLE_LIST;
@@ -48,11 +50,12 @@ const body = { subject: 'Hello', htmlContent: '<p>Hello</p>' };
 const ctx = (
   fetch: typeof globalThis.fetch,
   resources: readonly Resource[] = mission,
-): ExecuteContext => ({
-  credential: { kind: 'api-key', fields: { [API_KEY_FIELD]: 'xkeysib-test' }, metadata: {} },
-  fetch,
-  resources,
-});
+): ExecuteContext =>
+  executeContextOf(underTest, {
+    credential: { kind: 'api-key', fields: { [API_KEY_FIELD]: 'xkeysib-test' }, metadata: {} },
+    fetch,
+    resources,
+  });
 
 const slices = (
   tool: string,

@@ -20,7 +20,8 @@ import {
   TEAM_ID,
 } from '../../src/examples.ts';
 import { CALENDAR_API_BASE } from '../../src/identity.ts';
-import { googleCalendarPlugin } from '../../src/index.ts';
+import underTest, { googleCalendarPlugin } from '../../src/index.ts';
+import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 // The ids and calendars the plugin's `examples` run on (`src/examples.ts`).
 // The root comes first: 'primary' resolves from it (handbook, "What a refusal of parts() says").
@@ -33,7 +34,7 @@ export function context(
   resources: readonly Resource[] = [root, primary, team],
   scopes: readonly string[] = [],
 ): ExecuteContext {
-  return {
+  return executeContextOf(underTest, {
     credential: {
       kind: 'oauth2',
       accessToken: TOKEN,
@@ -44,7 +45,7 @@ export function context(
     },
     fetch,
     resources,
-  };
+  });
 }
 
 /** The URL of a path of the API, the calendar id percent-encoded as the executor writes it. */

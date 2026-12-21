@@ -25,6 +25,7 @@ import {
   mockFetch,
   policyFromMacroActions,
   risksTouchedBy,
+  executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
 import { GRAPH_API_BASE, SERVICE_ID, TOKEN_FIELD, TOOL } from '../../src/identity.ts';
@@ -39,6 +40,7 @@ import defaultExport, {
   metaAdsPlugin as definedPlugin,
 } from '../../src/index.ts';
 import { classifyMetaAds, metaAdsPlugin } from './naming-ad-account.ts';
+import underTest from '../../src/index.ts';
 
 const account = EXAMPLE_ACCOUNT;
 const A = '1234567890';
@@ -48,11 +50,12 @@ const TOKEN = 'EAAtesttoken123';
 const ctx = (
   fetch: typeof globalThis.fetch,
   resources: readonly Resource[] = [account],
-): ExecuteContext => ({
-  credential: { kind: 'api-key', fields: { [TOKEN_FIELD]: TOKEN }, metadata: {} },
-  fetch,
-  resources,
-});
+): ExecuteContext =>
+  executeContextOf(underTest, {
+    credential: { kind: 'api-key', fields: { [TOKEN_FIELD]: TOKEN }, metadata: {} },
+    fetch,
+    resources,
+  });
 
 const slices = (
   tool: string,

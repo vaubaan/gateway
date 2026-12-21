@@ -17,9 +17,9 @@ import {
   type ExecuteContext,
   type Resource,
 } from '@vaubaan/plugin-sdk';
-import { mockFetch, type MockRoute } from '@vaubaan/plugin-sdk/testing';
+import { mockFetch, type MockRoute, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
-import {
+import underTest, {
   SERVICE_ID,
   SUPABASE_API_BASE,
   TOOL,
@@ -44,7 +44,7 @@ function connCtx(fetch: typeof globalThis.fetch): AccountContext {
 }
 
 function execCtx(fetch: typeof globalThis.fetch): ExecuteContext {
-  return { ...connCtx(fetch), resources: [project] };
+  return executeContextOf(underTest, { ...connCtx(fetch), resources: [project] });
 }
 
 const serviceRole: MockRoute = {

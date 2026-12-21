@@ -36,6 +36,7 @@ import {
   context,
   primary,
   requestOf,
+  root,
 } from './fixtures.ts';
 
 const PRIMARY_EVENTS = `/calendars/${encodeURIComponent(PRIMARY_ID)}/events`;
@@ -506,7 +507,23 @@ describe('discovery', () => {
 });
 
 describe('a mission that holds the calendar without the root', () => {
-  // execute receives only the reached resources: the root is absent unless picked. Lot 7 passes
-  // it read-only before R3 (Refacto, 2026-12-21); then 'primary' resolves here unchanged.
-  test.todo("'primary' resolves from the root that lot 7 passes to execute, read-only");
+  // execute receives the reached resources, and the account's root read-only in ctx.root
+  // whether or not the mission picks it (Refacto, 2026-12-21; guide plugin-sdk-6-porting).
+  test("'primary' resolves from the root that the host passes to execute, read-only", async () => {
+    const fetch = mockFetch([{ url: () => true, body: { items: [] } }]);
+    const held = { ...context(fetch, [primary]), root };
+    expect(held.resources).toEqual([primary]);
+    const result = await executeGoogleCalendar(held, TOOL.listEvents, { calendarId: 'primary' });
+    expect(result.isError ?? false).toBe(false);
+    expect(fetch.calls.map((c) => requestOf(c).path)).toEqual([PRIMARY_EVENTS]);
+    expect(held.resources).toEqual([primary]);
+  });
+
+  test("without the root in ctx.root, 'primary' names nothing and no request leaves", async () => {
+    const fetch = mockFetch([]);
+    const bare = { ...context(fetch, [primary]), root: null };
+    const result = await executeGoogleCalendar(bare, TOOL.listEvents, { calendarId: 'primary' });
+    expect(result.isError).toBe(true);
+    expect(fetch.calls).toHaveLength(0);
+  });
 });

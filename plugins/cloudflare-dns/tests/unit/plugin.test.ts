@@ -22,9 +22,10 @@ import {
   mockFetch,
   policyFromMacroActions,
   type ToolSamples,
+  executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
-import {
+import underTest, {
   CLOUDFLARE_API_BASE,
   MAX_DISCOVERED_ZONES,
   classifyCloudflareDns,
@@ -404,7 +405,7 @@ describe('executeCloudflareDns with mockFetch', () => {
   const ctx = (
     fetch: typeof globalThis.fetch,
     resources: readonly Resource[] = [exampleCom],
-  ): ExecuteContext => ({ credential, fetch, resources });
+  ): ExecuteContext => executeContextOf(underTest, { credential, fetch, resources });
   const text = (r: { content: readonly unknown[] }) => (r.content[0] as { text: string }).text;
   /** The message of a call the executor declined : an `isError` result, never a throw. */
   const refusalOf = (r: { content: readonly unknown[]; isError?: boolean }): string => {

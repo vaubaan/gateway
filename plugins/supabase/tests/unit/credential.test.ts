@@ -6,13 +6,14 @@
 import { describe, expect, test } from 'vitest';
 
 import { UpstreamAuthError, type AccountContext, type ExecuteContext } from '@vaubaan/plugin-sdk';
-import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
+import { mockFetch, type MockFetch, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 import supabasePlugin, {
   SUPABASE_API_BASE,
   supabaseCredential,
   verifySupabaseToken,
 } from '../../src/index.ts';
+import underTest from '../../src/index.ts';
 
 const PAT = 'sbp_fc0123456789abcdef0123456789abcdef0123';
 const REF = 'tlqgxnezmthbpzhdwxgi';
@@ -179,7 +180,10 @@ describe('supabase token — discovery and execution', () => {
     ]);
     const resources = await supabasePlugin.discoverResources(ctx(fetch));
     expect(resources.map((r) => r.ref)).toEqual(['account', REF]);
-    const exec: ExecuteContext = { ...ctx(fetch), resources };
+    const exec: ExecuteContext = executeContextOf(underTest, {
+      ...ctx(fetch),
+      resources,
+    });
     const result = await supabasePlugin.execute(exec, 'supabase__get_project', {
       project_ref: REF,
     });

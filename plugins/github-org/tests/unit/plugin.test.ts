@@ -25,6 +25,7 @@ import {
   mockFetch,
   policyFromMacroActions,
   risksTouchedBy,
+  executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
 import {
@@ -311,7 +312,7 @@ describe("A repository is named 'owner/name'; one outside the organization is re
   test('execute refuses another owner with no request sent', async () => {
     const fetch = mockFetch([]);
     const result = await githubOrgPlugin.execute(
-      { credential, fetch, resources: HELD },
+      executeContextOf(githubOrgPlugin, { credential, fetch, resources: HELD }),
       TOOL.setSecret,
       { name: 'A', value: VALUE, visibility: 'selected', repositories: ['other/web'] },
     );
@@ -352,7 +353,11 @@ describe('hostile identifiers, by hand', () => {
       ).toMatch(/repositor/);
       const fetch = mockFetch([]);
       const run = (tool: string, args: Record<string, unknown>) =>
-        githubOrgPlugin.execute({ credential, fetch, resources: HELD }, tool, args);
+        githubOrgPlugin.execute(
+          executeContextOf(githubOrgPlugin, { credential, fetch, resources: HELD }),
+          tool,
+          args,
+        );
       expect((await run(TOOL.getVariable, { name: hostile })).isError).toBe(true);
       expect(
         (await run(TOOL.setVariableRepositories, { name: 'A', repositories: [`acme/${hostile}`] }))

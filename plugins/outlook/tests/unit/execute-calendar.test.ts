@@ -17,7 +17,9 @@ import {
   executeOutlook,
   mailboxResource,
 } from '../../src/execute.ts';
+import { EXAMPLE_ACCOUNT, EXAMPLE_DEFAULT_CALENDAR, EXAMPLE_MAILBOX } from '../../src/examples.ts';
 import { SERVICE_ID, TOOL } from '../../src/identity.ts';
+import { MAILBOX_MISSING } from '../../src/mission-resources.ts';
 import { ACCOUNT, CALENDAR, EVENT, context, mailbox, requestOf } from './fixtures.ts';
 
 function json(result: { readonly content: readonly { type: string; text?: string }[] }): unknown {
@@ -432,8 +434,38 @@ describe('discovery', () => {
 });
 
 describe('a mission that holds the calendar or the mailbox without the root', () => {
-  // execute receives only the reached resources: the root is absent unless picked. Lot 7 passes
-  // it read-only before R3 (Refacto, 2026-12-21); then these resolve here unchanged.
-  test.todo("'default' resolves from the root's default_calendar that lot 7 passes to execute");
-  test.todo("a mail call without mailbox resolves from the root's account_email passed to execute");
+  // execute receives the reached resources, and the account's root read-only in ctx.root
+  // whether or not the mission picks it (Refacto, 2026-12-21; guide plugin-sdk-6-porting).
+  const held = [EXAMPLE_MAILBOX, EXAMPLE_DEFAULT_CALENDAR];
+  const range = { start: '2026-11-05T08:00:00Z', end: '2026-11-05T18:00:00Z' };
+
+  test("'default' resolves from the root's default_calendar that the host passes to execute", async () => {
+    const fetch = mockFetch([{ method: 'GET', url: () => true, body: { value: [] } }]);
+    const ctx = { ...context(fetch, held), root: EXAMPLE_ACCOUNT };
+    const result = await executeOutlook(ctx, TOOL.listEvents, { calendar: 'default', ...range });
+    expect(result.isError ?? false).toBe(false);
+    expect(requestOf(fetch.calls[0]!).path).toBe('/me/calendar/calendarView');
+    expect(ctx.resources).toEqual(held);
+
+    const none = mockFetch([]);
+    const bare = { ...context(none, held), root: null };
+    const refused = await executeOutlook(bare, TOOL.listEvents, { calendar: 'default', ...range });
+    expect(refused.isError).toBe(true);
+    expect(none.calls).toHaveLength(0);
+  });
+
+  test("a mail call without mailbox resolves from the root's account_email passed to execute", async () => {
+    const fetch = mockFetch([{ method: 'GET', url: () => true, body: { value: [] } }]);
+    const ctx = { ...context(fetch, held), root: EXAMPLE_ACCOUNT };
+    const result = await executeOutlook(ctx, TOOL.listFolders, {});
+    expect(result.isError ?? false).toBe(false);
+    expect(fetch.calls).toHaveLength(1);
+
+    const none = mockFetch([]);
+    const bare = { ...context(none, held), root: null };
+    const refused = await executeOutlook(bare, TOOL.listFolders, {});
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused.content)).toContain(MAILBOX_MISSING);
+    expect(none.calls).toHaveLength(0);
+  });
 });

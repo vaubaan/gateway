@@ -18,6 +18,8 @@ import {
   WORKSPACE,
 } from '../../src/examples.ts';
 import { PAT_FIELD, SERVICE_ID } from '../../src/identity.ts';
+import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
+import underTest from '../../src/index.ts';
 
 // The ids and projects the plugin's `examples` run on (`src/examples.ts`).
 export { OTHER_PROJECT, PARENT_SAMPLE, PROJECT, SECTION, TASK, USER, WORKSPACE };
@@ -46,11 +48,11 @@ export function ctx(
   fetch: typeof globalThis.fetch,
   resources: readonly Resource[] = [project],
 ): ExecuteContext {
-  return {
+  return executeContextOf(underTest, {
     credential: { kind: 'api-key', fields: { [PAT_FIELD]: TOKEN }, metadata: {} },
     fetch,
     resources,
-  };
+  });
 }
 
 const ref = (gid: string) => ({ gid });

@@ -5,6 +5,8 @@
  */
 import type { AccountContext, ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
 import type { MockFetch } from '@vaubaan/plugin-sdk/testing';
+import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
+import underTest from '../../src/index.ts';
 
 /** A fine-grained token of the shape the field accepts ; it opens nothing. */
 export const PAT = 'github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyz';
@@ -49,5 +51,9 @@ export function executeCtx(
   resources: readonly Resource[] = [appRepo],
   overrides: Partial<ExecuteContext> = {},
 ): ExecuteContext {
-  return { ...accountCtx(fetch, { credential: repoCredential }), resources, ...overrides };
+  return executeContextOf(underTest, {
+    ...accountCtx(fetch, { credential: repoCredential }),
+    resources,
+    ...overrides,
+  });
 }

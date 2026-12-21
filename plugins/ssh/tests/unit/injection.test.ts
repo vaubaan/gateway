@@ -18,7 +18,7 @@ import { describe, expect, test } from 'vitest';
 
 import { serializeSlice, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
 
-import {
+import underTest, {
   classifySsh,
   createSshPlugin,
   hasBrace,
@@ -30,6 +30,7 @@ import {
   type ExecResult,
   type SshTransport,
 } from '../../src/index.ts';
+import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 const HOST = 'vps-1.example.com';
 const FINGERPRINT = 'SHA256:' + 'A'.repeat(43);
@@ -78,11 +79,12 @@ function recordingTransport(): SshTransport & { calls: { host: string; cmd: stri
   };
 }
 
-const ctx = (resources: readonly Resource[], host = HOST): ExecuteContext => ({
-  credential: credentialFor(host),
-  fetch: () => Promise.reject(new Error('ssh plugin must not use fetch')),
-  resources,
-});
+const ctx = (resources: readonly Resource[], host = HOST): ExecuteContext =>
+  executeContextOf(underTest, {
+    credential: credentialFor(host),
+    fetch: () => Promise.reject(new Error('ssh plugin must not use fetch')),
+    resources,
+  });
 
 /** `execute` over a recording transport ; a throw counts as a refusal. */
 async function execute(

@@ -26,9 +26,10 @@ import {
   refusalText,
   resourceEnvResolver,
   type ToolSamples,
+  executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
-import {
+import underTest, {
   STRIPE_API_BASE,
   classifyStripe as classifyStripeOf,
   stripeCatalog,
@@ -236,11 +237,12 @@ describe('executeStripe with mockFetch', () => {
   const ctx = (
     fetch: typeof globalThis.fetch,
     resources: readonly Resource[] = both,
-  ): ExecuteContext => ({
-    credential,
-    fetch,
-    resources,
-  });
+  ): ExecuteContext =>
+    executeContextOf(underTest, {
+      credential,
+      fetch,
+      resources,
+    });
   const text = (r: { content: readonly unknown[] }) => (r.content[0] as { text: string }).text;
 
   test('picks the live key for the live resource and strips the account argument', async () => {

@@ -7,7 +7,13 @@ import type { ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
 import type { MockRoute, RecordedCall } from '@vaubaan/plugin-sdk/testing';
 
 import { isAccountTool } from '../../src/classify.ts';
-import { VERCEL_API_BASE, VERCEL_MCP_URL, classifyVercel, vercelPlugin } from '../../src/index.ts';
+import underTest, {
+  VERCEL_API_BASE,
+  VERCEL_MCP_URL,
+  classifyVercel,
+  vercelPlugin,
+} from '../../src/index.ts';
+import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 export const TEAM = 'team_abc';
 export const app: Resource = { service: 'vercel', ref: 'prj_abc', displayName: 'app' };
@@ -49,7 +55,7 @@ export function ctx(
   fetch: typeof globalThis.fetch,
   resources: readonly Resource[] = [app],
 ): ExecuteContext {
-  return { credential, fetch, resources };
+  return executeContextOf(underTest, { credential, fetch, resources });
 }
 
 /** One SSE frame carrying the JSON-RPC answer to the recorded request. */

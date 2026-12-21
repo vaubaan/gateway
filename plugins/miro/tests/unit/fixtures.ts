@@ -18,7 +18,8 @@ import {
   OTHER_BOARD,
 } from '../../src/examples.ts';
 import { MIRO_MCP_URL } from '../../src/identity.ts';
-import { miroPlugin } from '../../src/index.ts';
+import underTest, { miroPlugin } from '../../src/index.ts';
+import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 // The ids and boards the plugin's `examples` run on (`src/examples.ts`).
 export { BOARD, BOARD_ID, BOARD_URL, COMMENT, ITEM, OTHER_BOARD, retro, workshop };
@@ -29,7 +30,7 @@ export function context(
   fetch: MockFetch | typeof globalThis.fetch,
   resources: readonly Resource[] = [workshop],
 ): ExecuteContext {
-  return {
+  return executeContextOf(underTest, {
     credential: {
       kind: 'oauth2',
       accessToken: TOKEN,
@@ -40,7 +41,7 @@ export function context(
     },
     fetch,
     resources,
-  };
+  });
 }
 
 /** The JSON-RPC request a recorded call carried. */

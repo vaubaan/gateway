@@ -8,7 +8,8 @@ import type { MockFetch, MockRoute, RecordedCall, ToolSamples } from '@vaubaan/p
 
 import { EXAMPLE_DRIVE as alice, EXAMPLE_OTHER_DRIVE as bob } from '../../src/examples.ts';
 import { GRAPH_API_BASE, SCOPES } from '../../src/identity.ts';
-import { oneDrivePlugin } from '../../src/index.ts';
+import underTest, { oneDrivePlugin } from '../../src/index.ts';
+import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 export { alice, bob };
 
@@ -21,7 +22,7 @@ export function context(
   resources: readonly Resource[] = [alice],
   scopes: readonly string[] = [SCOPES.userRead, SCOPES.filesReadWrite],
 ): ExecuteContext {
-  return {
+  return executeContextOf(underTest, {
     credential: {
       kind: 'oauth2',
       accessToken: TOKEN,
@@ -32,7 +33,7 @@ export function context(
     },
     fetch,
     resources,
-  };
+  });
 }
 
 /** The path and the query of a recorded call, the query as an object. */

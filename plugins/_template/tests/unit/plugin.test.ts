@@ -27,6 +27,7 @@ import {
   policyFromMacroActions,
   risksTouchedBy,
   type ToolSamples,
+  executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
 import { MALFORMED_WIDGET_ID, WORKSPACE_MISSING } from '../../src/classify.ts';
@@ -37,6 +38,7 @@ import defaultExport, {
   templateCatalog,
   templatePlugin,
 } from '../../src/index.ts';
+import underTest from '../../src/index.ts';
 
 const staging: Resource = {
   service: SERVICE_ID,
@@ -256,11 +258,12 @@ describe('executeTemplate with mockFetch', () => {
   const ctx = (
     fetch: typeof globalThis.fetch,
     resources: readonly Resource[] = [staging],
-  ): ExecuteContext => ({
-    credential: { kind: 'api-key', fields: { [API_KEY_FIELD]: 'k-123' }, metadata: {} },
-    fetch,
-    resources,
-  });
+  ): ExecuteContext =>
+    executeContextOf(underTest, {
+      credential: { kind: 'api-key', fields: { [API_KEY_FIELD]: 'k-123' }, metadata: {} },
+      fetch,
+      resources,
+    });
 
   test('sends the bearer, returns the service payload as text', async () => {
     const fetch = mockFetch([

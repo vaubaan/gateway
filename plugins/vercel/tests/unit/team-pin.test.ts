@@ -15,11 +15,16 @@
  * reason, and the list is checked against the schemas.
  */
 import { describe, expect, test } from 'vitest';
-import { mockFetch, type MockFetch, type RecordedCall } from '@vaubaan/plugin-sdk/testing';
+import {
+  mockFetch,
+  type MockFetch,
+  type RecordedCall,
+  executeContextOf,
+} from '@vaubaan/plugin-sdk/testing';
 
 import { UNBOUND_TOOLS } from '../../src/classify.ts';
 import { TEAMLESS_UPSTREAM_TOOLS } from '../../src/execute.ts';
-import { TOOL, vercelPlugin, VERCEL_API_BASE } from '../../src/index.ts';
+import underTest, { TOOL, vercelPlugin, VERCEL_API_BASE } from '../../src/index.ts';
 import { REST_READ_TOOLS } from '../../src/rest-reads.ts';
 import { isCustomTool } from '../../src/tools.ts';
 import type { ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
@@ -239,15 +244,16 @@ describe('project pin — an account scoped to one project', () => {
   const projectCtx = (
     fetch: typeof globalThis.fetch,
     resources: readonly Resource[] = [owned],
-  ): ExecuteContext => ({
-    credential: {
-      kind: 'api-key',
-      fields: { token: 'vcp_secret', project_id: 'prj_abc' },
-      metadata: {},
-    },
-    fetch,
-    resources,
-  });
+  ): ExecuteContext =>
+    executeContextOf(underTest, {
+      credential: {
+        kind: 'api-key',
+        fields: { token: 'vcp_secret', project_id: 'prj_abc' },
+        metadata: {},
+      },
+      fetch,
+      resources,
+    });
 
   test.each(TOOLS)(
     '%s names no team and never reaches the MCP server (it rejects a project token)',

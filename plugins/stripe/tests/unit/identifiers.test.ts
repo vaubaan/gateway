@@ -12,11 +12,17 @@
 import { describe, expect, test } from 'vitest';
 
 import { serializeSlice, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
-import { mockFetch, type MockFetch, refusalText } from '@vaubaan/plugin-sdk/testing';
+import {
+  mockFetch,
+  type MockFetch,
+  refusalText,
+  executeContextOf,
+} from '@vaubaan/plugin-sdk/testing';
 
 import { classifyStripe } from './naming-mode.ts';
 import { stripePlugin } from './naming-mode.ts';
 import { stripeAccountRef, stripeId } from '../../src/resources.ts';
+import underTest from '../../src/index.ts';
 
 const HOSTILE: readonly string[] = [
   '..',
@@ -49,11 +55,11 @@ function permissiveFetch(): MockFetch {
 }
 
 function ctx(fetch: MockFetch, resources: readonly Resource[] = [testResource]): ExecuteContext {
-  return {
+  return executeContextOf(underTest, {
     credential: { kind: 'api-key', fields: { test_key: 'sk_test_abc123' }, metadata: {} },
     fetch,
     resources,
-  };
+  });
 }
 
 function classify(tool: string, args: Record<string, unknown>): string[] | { denied: string } {

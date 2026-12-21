@@ -9,6 +9,7 @@ import { vercelPlugin } from '@vaubaan/plugin-vercel';
 import { describe, expect, it } from 'vitest';
 
 import { createDemoServices, DEMO_VERCEL_PROJECTS, DEMO_VERCEL_TEAM } from '../../demo/services';
+import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 const credential = {
   kind: 'api-key' as const,
@@ -58,7 +59,11 @@ describe('demo: simulated Vercel', () => {
   it('answers a REST tool and a rewrapped tool of the shipped plugin', async () => {
     const { services, resources } = await connected();
     const [project] = DEMO_VERCEL_PROJECTS;
-    const ctx = { credential, appConfig: {}, fetch: services.fetch, resources };
+    const ctx = executeContextOf(vercelPlugin, {
+      credential,
+      fetch: services.fetch,
+      resources,
+    });
 
     const envs = await vercelPlugin.execute(ctx, 'vercel__list_env_vars', {
       projectId: project.id,

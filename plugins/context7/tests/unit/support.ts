@@ -6,12 +6,13 @@
 import type { ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
 import type { MockFetch, MockRoute, RecordedCall } from '@vaubaan/plugin-sdk/testing';
 
-import {
+import underTest, {
   API_KEY_FIELD,
   CONTEXT7_MCP_URL,
   CONTEXT7_USAGE_URL,
   SERVICE_ID,
 } from '../../src/index.ts';
+import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 /** A key of the documented shape ; never a real one. */
 export const KEY = 'ctx7sk-test0123456789abcdefghijklmnopqrstu';
@@ -23,11 +24,11 @@ export const index: Resource = {
 };
 
 export function ctx(fetch: MockFetch, resources: readonly Resource[] = [index]): ExecuteContext {
-  return {
+  return executeContextOf(underTest, {
     credential: { kind: 'api-key', fields: { [API_KEY_FIELD]: KEY }, metadata: {} },
     fetch,
     resources,
-  };
+  });
 }
 
 /** The id of the JSON-RPC request a recorded call carried. */

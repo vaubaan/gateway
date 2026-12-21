@@ -10,10 +10,10 @@
  * No test reaches the network : an unmatched request rejects.
  */
 import { describe, expect, test } from 'vitest';
-import { mockFetch } from '@vaubaan/plugin-sdk/testing';
+import { mockFetch, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 import type { ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
 
-import { vercelPlugin, VERCEL_API_BASE } from '../../src/index.ts';
+import underTest, { vercelPlugin, VERCEL_API_BASE } from '../../src/index.ts';
 import {
   BUILD_LOGS_MAX_LIMIT,
   LIST_DEPLOYMENTS_LIMIT,
@@ -38,7 +38,7 @@ function projectCtx(
   fetch: typeof globalThis.fetch,
   resources: readonly Resource[] = [owned],
 ): ExecuteContext {
-  return {
+  return executeContextOf(underTest, {
     credential: {
       kind: 'api-key',
       fields: { token: 'vcp_secret', project_id: 'prj_abc' },
@@ -46,7 +46,7 @@ function projectCtx(
     },
     fetch,
     resources,
-  };
+  });
 }
 
 const OWN = { id: 'dpl_own', projectId: 'prj_abc', ownerId: 'team_abc', url: 'app.vercel.app' };

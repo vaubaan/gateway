@@ -16,11 +16,16 @@
 import { describe, expect, test } from 'vitest';
 
 import { serializeSlice, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
-import { declaredOnly, mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
+import {
+  declaredOnly,
+  mockFetch,
+  type MockFetch,
+  executeContextOf,
+} from '@vaubaan/plugin-sdk/testing';
 
 import { classifyCloudflareDns } from '../../src/classify.ts';
 import { CLOUDFLARE_API_BASE } from '../../src/identity.ts';
-import { cloudflareDnsPlugin } from '../../src/index.ts';
+import underTest, { cloudflareDnsPlugin } from '../../src/index.ts';
 import {
   accountIdOf,
   dnsName,
@@ -67,11 +72,11 @@ function permissiveFetch(): MockFetch {
 }
 
 function ctx(fetch: MockFetch, resources: readonly Resource[] = [zone]): ExecuteContext {
-  return {
+  return executeContextOf(underTest, {
     credential: { kind: 'api-key', fields: { api_token: 'cf_token' }, metadata: {} },
     fetch,
     resources,
-  };
+  });
 }
 
 function classify(

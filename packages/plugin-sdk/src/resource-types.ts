@@ -159,6 +159,23 @@ export function rootResourceOf<R extends { readonly type?: string }>(
   return roots.length === 1 ? roots[0] : undefined;
 }
 
+/**
+ * What `execute` reads a call against: the resources the mission reaches, and the account's
+ * root (`ExecuteContext.root`) when the mission leaves it out, so a plugin resolves from it what
+ * it names (Google Calendar's 'primary', Outlook's mailbox and `default` calendar). The root is
+ * there to read only: the call was decided on its parts, a call acting on the root never reaches
+ * `execute` without the root label, and `ctx.resources` stays what the mission reaches. Pure.
+ */
+export function resourcesWithRoot<R extends { readonly type?: string; readonly ref: string }>(ctx: {
+  readonly resources: readonly R[];
+  readonly root: R | null;
+}): readonly R[] {
+  const { root, resources } = ctx;
+  if (root === null) return resources;
+  const listed = resources.some((r) => r.type === root.type && r.ref === root.ref);
+  return listed ? resources : [...resources, root];
+}
+
 /** What `parts` answers when the account's root is missing or ambiguous among the resources. */
 export const ROOT_UNKNOWN = "the account's root is missing or ambiguous: reconnect the account";
 

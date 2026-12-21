@@ -30,7 +30,9 @@ import type { GitAccess, GitRemoteCapability, GitUpstream } from '@vaubaan/plugi
 
 import type { CredentialBroker } from '../accounts';
 import type { AccountCredentialCache } from '../execution';
+import { accountRootOf } from '../execution/account-root';
 import type { Logger } from '../logging';
+import type { AccountsRepo } from '../store/repositories/accounts';
 
 /** The repository a git request is about, and who serves it. */
 export interface GitTarget {
@@ -45,6 +47,8 @@ export interface GitTarget {
 export interface UpstreamDeps {
   readonly credentials: Pick<CredentialBroker, 'resolve' | 'contextOf'>;
   readonly credentialCache: AccountCredentialCache;
+  /** The account's resources, where the context finds the root (`accountRootOf`). */
+  readonly accounts: Pick<AccountsRepo, 'getById' | 'listResources'>;
 }
 
 /** The context the plugin receives for one git request (memory only). */
@@ -59,6 +63,7 @@ export async function executeContextFor(
   return {
     ...deps.credentials.contextOf(resolved, signal),
     resources: ctx.resources.filter((r) => r.account_id === target.account.id),
+    root: await accountRootOf(deps.accounts, resolved.plugin, target.account.id),
     credentialCache: deps.credentialCache.scopeFor(resolved.account),
   };
 }

@@ -40,6 +40,15 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **An SDK 6 plugin's `execute` reads the account's root, whether or not the mission picks the
+  root label** (`ExecuteContext.root`, required: the root `parts` split the call on, `null` on a
+  5.x plugin or when it is missing or ambiguous). It is there to read only (a calendar home, a
+  mailbox, to find where a call goes): it is not among what the mission reaches and carries no
+  right, so a call acting on the root itself is still refused without the root label. The git
+  door's contexts carry it too; `resourcesWithRoot(ctx)` is what a plugin reads a call against.
+  Google Calendar's `primary`, and Outlook's `default` calendar and mailbox, now resolve on a
+  mission that holds the calendar or the mailbox without the root. Plugin tests build their
+  contexts with the kit's `executeContextOf`.
 - **The Correspondents section serves SDK 6 accounts, on their labels.** On an account whose
   plugin declares correspondent types (`correspondentType`, now marked `correspondent: true`,
   at most one under a parent), the section shows one part per type (Outlook: the people of the

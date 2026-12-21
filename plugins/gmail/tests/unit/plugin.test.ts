@@ -26,9 +26,10 @@ import {
   mockFetch,
   policyFromMacroActions,
   type ToolSamples,
+  executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
-import {
+import underTest, {
   GMAIL_APP_PASSWORDS_URL,
   GMAIL_CLASSIFIED_TOOLS,
   createGmailPlugin,
@@ -57,10 +58,11 @@ const connCtx = (overrides: Partial<AccountContext> = {}): AccountContext => ({
   ...overrides,
 });
 
-const execCtx = (resources: readonly Resource[] = [mailbox]): ExecuteContext => ({
-  ...connCtx(),
-  resources,
-});
+const execCtx = (resources: readonly Resource[] = [mailbox]): ExecuteContext =>
+  executeContextOf(underTest, {
+    ...connCtx(),
+    resources,
+  });
 
 /** The plugin's own samples (`src/examples.ts`), on `me@myorg.com`. */
 const SAMPLES: ToolSamples = gmailPlugin.examples ?? {};

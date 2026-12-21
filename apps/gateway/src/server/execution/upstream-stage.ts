@@ -88,8 +88,10 @@ import {
   type ResolvedCredential,
 } from '../accounts';
 import type { Logger } from '../logging';
+import type { AccountsRepo } from '../store/repositories/accounts';
 import type { AccountCredentialCache } from './credential-cache';
 import { scrubSecrets, secretValuesOf } from './scrub-secrets';
+import { accountRootOf } from './account-root';
 import { NOOP_TELEMETRY_SINK, type PluginOutcome, type TelemetrySink } from './telemetry-sink';
 
 const HTTP_UNAUTHORIZED = 401;
@@ -131,6 +133,8 @@ export interface UpstreamStageDeps {
   readonly personOf?: (accountId: string) => Promise<string | null>;
   readonly credentials: Pick<CredentialBroker, 'resolve' | 'refresh' | 'contextOf'>;
   readonly credentialCache: AccountCredentialCache;
+  /** The account's resources, read at the call: where an SDK 6 `execute` finds the root. */
+  readonly accounts: Pick<AccountsRepo, 'getById' | 'listResources'>;
   readonly logger: Logger;
   /** Receives each `plugin.execute` outcome; default: a sink that does nothing. */
   readonly telemetry?: TelemetrySink;
@@ -346,7 +350,7 @@ export function createUpstreamStage(deps: UpstreamStageDeps): UpstreamStage {
     }
   }
 
-  function forward(
+  async function forward(
     resolved: ResolvedCredential,
     ctx: MissionContext,
     call: CallRequest,
@@ -360,6 +364,7 @@ export function createUpstreamStage(deps: UpstreamStageDeps): UpstreamStage {
     const context: ExecuteContext = {
       ...deps.credentials.contextOf(resolved, limits.signal),
       resources: ctx.resources.filter((r) => r.account_id === target.account.id),
+      root: await accountRootOf(deps.accounts, resolved.plugin, target.account.id),
       agentLabel: call.agent_label,
       credentialCache: deps.credentialCache.scopeFor(resolved.account),
       emitPart: relay.emit,

@@ -22,9 +22,11 @@ import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import { AccountUnavailableError, type CredentialBroker } from '../accounts';
 import type { AccountCredentialCache } from '../execution';
+import { accountRootOf } from '../execution/account-root';
 import { errorFields, type Logger } from '../logging';
 import type { PendingRefRecord, PendingRefsRepo } from '../store';
 import type { Clock } from '../store/clock';
+import type { AccountsRepo } from '../store/repositories/accounts';
 import { CLEANUP_TIMEOUT_MS } from './constants';
 import { deleteTemporaryRefs, errorName } from './temporary-refs';
 
@@ -41,6 +43,8 @@ export interface PendingRefSweeperDeps {
   readonly registry: PluginRegistry;
   readonly credentials: Pick<CredentialBroker, 'resolve' | 'contextOf'>;
   readonly credentialCache: AccountCredentialCache;
+  /** The account's resources, where the context finds the root (`accountRootOf`). */
+  readonly accounts: Pick<AccountsRepo, 'getById' | 'listResources'>;
   readonly clock: Clock;
   readonly logger: Logger;
   readonly intervalMs?: number;
@@ -71,6 +75,7 @@ export function startPendingRefSweeper(deps: PendingRefSweeperDeps): PendingRefS
       const ctx = {
         ...deps.credentials.contextOf(resolved, AbortSignal.timeout(CLEANUP_TIMEOUT_MS)),
         resources: [],
+        root: await accountRootOf(deps.accounts, resolved.plugin, first.accountId),
         credentialCache: deps.credentialCache.scopeFor(resolved.account),
       };
       const upstream = await remote.upstream(ctx, first.repository, 'write');

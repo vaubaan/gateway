@@ -18,9 +18,11 @@ import {
   type MockFetch,
   type RecordedCall,
   refusalText,
+  executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
 import { stripePlugin } from './naming-mode.ts';
+import underTest from '../../src/index.ts';
 
 const TOKEN = 'sk_test_abc123';
 
@@ -33,11 +35,11 @@ const testResource: Resource = {
 };
 
 function ctx(fetch: MockFetch): ExecuteContext {
-  return {
+  return executeContextOf(underTest, {
     credential: { kind: 'api-key', fields: { test_key: TOKEN }, metadata: {} },
     fetch,
     resources: [testResource],
-  };
+  });
 }
 
 /** Run one tool against a Stripe that answers `payload` to anything ; return the request sent. */

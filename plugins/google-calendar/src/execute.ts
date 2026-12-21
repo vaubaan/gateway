@@ -41,6 +41,7 @@ import {
   type McpToolResult,
   queryString,
   type Resource,
+  resourcesWithRoot,
   UpstreamAuthError,
   UpstreamHttpError,
 } from '@vaubaan/plugin-sdk';
@@ -163,7 +164,7 @@ export function executeGoogleCalendar(
   args: Args,
 ): Promise<McpToolResult> {
   return declining(async () => {
-    const read = readCalendarCall(tool, args, ctx.resources);
+    const read = readCalendarCall(tool, args, resourcesWithRoot(ctx));
     if ('denied' in read) throw new ExecutorRefusal(read.denied);
     const { call } = read;
     if (call.kind === 'list-calendars') return listCalendarsResult(call.calendars);
@@ -455,7 +456,7 @@ function selfOf(resources: readonly Resource[]): string {
 
 async function suggestTime(ctx: ExecuteContext, a: Args): Promise<unknown> {
   const people = Array.isArray(a.attendeeEmails) ? (a.attendeeEmails as string[]) : [];
-  const self = selfOf(ctx.resources);
+  const self = selfOf(resourcesWithRoot(ctx));
   const ids = [self, ...people.filter((p) => p !== self)];
   const answer = await request(ctx, 'POST', '/freeBusy', {
     body: { timeMin: a.timeMin, timeMax: a.timeMax, items: ids.map((id) => ({ id })) },

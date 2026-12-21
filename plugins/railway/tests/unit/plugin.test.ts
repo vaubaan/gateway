@@ -27,9 +27,10 @@ import {
   policyFromMacroActions,
   refusalText,
   type ToolSamples,
+  executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
-import {
+import underTest, {
   RAILWAY_AGENT_HINT,
   RAILWAY_GRAPHQL_URL,
   RAILWAY_MCP_URL,
@@ -95,7 +96,7 @@ const connCtx = (
 const execCtx = (
   fetch: typeof globalThis.fetch,
   resources: readonly Resource[] = [staging],
-): ExecuteContext => ({ ...connCtx(fetch), resources });
+): ExecuteContext => executeContextOf(underTest, { ...connCtx(fetch), resources });
 
 /** An SSE-framed JSON-RPC answer, as mcp.railway.com sends it. */
 function sseFrame(call: { json: unknown }, result: unknown): string {

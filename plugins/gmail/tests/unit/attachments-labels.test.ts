@@ -12,9 +12,9 @@ import {
   type McpToolResult,
   type Resource,
 } from '@vaubaan/plugin-sdk';
-import { mockFetch } from '@vaubaan/plugin-sdk/testing';
+import { mockFetch, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
-import {
+import underTest, {
   attachmentsOf,
   bodyPartOf,
   classifyGmail,
@@ -63,15 +63,16 @@ function seeded(): FakeGmail {
   ]);
 }
 
-const ctx = (): ExecuteContext => ({
-  credential: {
-    kind: 'api-key',
-    fields: { email: MAILBOX, app_password: 'abcdefghijklmnop' },
-    metadata: {},
-  },
-  fetch: mockFetch([]),
-  resources: [mailbox],
-});
+const ctx = (): ExecuteContext =>
+  executeContextOf(underTest, {
+    credential: {
+      kind: 'api-key',
+      fields: { email: MAILBOX, app_password: 'abcdefghijklmnop' },
+      metadata: {},
+    },
+    fetch: mockFetch([]),
+    resources: [mailbox],
+  });
 
 const run = (t: FakeGmail, tool: string, args: Record<string, unknown>): Promise<McpToolResult> =>
   createGmailPlugin({ transport: t }).execute(ctx(), tool, args);

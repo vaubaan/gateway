@@ -171,6 +171,7 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
           (await deps.store.accountUsers.usersOf(accountId)).find((u) => u.active)?.userId ?? null,
         credentials: deps.accounts.credentials,
         credentialCache,
+        accounts: deps.store.accounts,
         logger,
         telemetry: deps.telemetry,
         callTimeoutSeconds: deps.config.execution.callTimeoutSeconds,

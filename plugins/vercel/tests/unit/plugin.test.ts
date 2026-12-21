@@ -25,9 +25,10 @@ import {
   mockFetch,
   type RecordedCall,
   type ToolSamples,
+  executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
-import {
+import underTest, {
   classifyVercel,
   PROJECT_ID_MISSING,
   DISCOVERY_MAX_PAGES,
@@ -54,7 +55,7 @@ function ctx(
   fetch: typeof globalThis.fetch,
   resources: readonly Resource[] = [app],
 ): ExecuteContext {
-  return { credential, fetch, resources };
+  return executeContextOf(underTest, { credential, fetch, resources });
 }
 
 /** One SSE frame carrying the JSON-RPC answer to the recorded request. */

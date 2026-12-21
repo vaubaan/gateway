@@ -8,10 +8,10 @@
  * No test reaches the network : an unmatched request rejects.
  */
 import { describe, expect, test } from 'vitest';
-import { mockFetch, type MockRoute } from '@vaubaan/plugin-sdk/testing';
+import { mockFetch, type MockRoute, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 import type { ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
 
-import { VERCEL_API_BASE } from '../../src/index.ts';
+import underTest, { VERCEL_API_BASE } from '../../src/index.ts';
 import {
   automationBypassSecret,
   PREVIEW_FETCH_MAX_BYTES,
@@ -27,7 +27,7 @@ const SECRET = 'bypass_s3cret_value_0123456789abcd';
 const owned: Resource = { ...app, metadata: { team_id: 'team_abc' } };
 
 function projectCtx(fetch: typeof globalThis.fetch): ExecuteContext {
-  return {
+  return executeContextOf(underTest, {
     credential: {
       kind: 'api-key',
       fields: { token: 'vcp_secret', project_id: 'prj_abc' },
@@ -35,7 +35,7 @@ function projectCtx(fetch: typeof globalThis.fetch): ExecuteContext {
     },
     fetch,
     resources: [owned],
-  };
+  });
 }
 
 const lookup = (projectId = 'prj_abc'): MockRoute => ({

@@ -8,9 +8,10 @@
  */
 import type { ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
 import type { MockFetch, MockRoute, RecordedCall } from '@vaubaan/plugin-sdk/testing';
-import { mockFetch } from '@vaubaan/plugin-sdk/testing';
+import { mockFetch, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 import { NOTION_MCP_URL, PRIVATE_REF, SERVICE_ID } from '../../src/identity.ts';
+import underTest from '../../src/index.ts';
 
 export const TOKEN = 'notion-access-token-1234567890';
 
@@ -208,7 +209,7 @@ export function context(
   fetch: MockFetch | typeof globalThis.fetch,
   resources: readonly Resource[] = [engineering],
 ): ExecuteContext {
-  return {
+  return executeContextOf(underTest, {
     credential: {
       kind: 'oauth2',
       accessToken: TOKEN,
@@ -219,5 +220,5 @@ export function context(
     },
     fetch,
     resources,
-  };
+  });
 }

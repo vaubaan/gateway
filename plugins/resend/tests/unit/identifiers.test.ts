@@ -14,11 +14,16 @@
 import { describe, expect, test } from 'vitest';
 
 import { serializeSlice, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
-import { mockFetch, type MockFetch, refusalText } from '@vaubaan/plugin-sdk/testing';
+import {
+  mockFetch,
+  type MockFetch,
+  refusalText,
+  executeContextOf,
+} from '@vaubaan/plugin-sdk/testing';
 
 import { classifyResend } from '../../src/classify.ts';
 import { RESEND_API_BASE } from '../../src/execute.ts';
-import { resendPlugin } from '../../src/index.ts';
+import underTest, { resendPlugin } from '../../src/index.ts';
 import { contactSelector, domainName, pathIdent } from '../../src/resources.ts';
 
 const HOSTILE: readonly string[] = [
@@ -83,11 +88,11 @@ function permissiveFetch(
 }
 
 function ctx(fetch: MockFetch, resources: readonly Resource[] = mission): ExecuteContext {
-  return {
+  return executeContextOf(underTest, {
     credential: { kind: 'api-key', fields: { api_key: 're_abc_123' }, metadata: {} },
     fetch,
     resources,
-  };
+  });
 }
 
 function classify(

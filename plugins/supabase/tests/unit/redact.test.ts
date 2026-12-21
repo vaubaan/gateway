@@ -9,9 +9,9 @@
 import { describe, expect, test } from 'vitest';
 
 import type { CredentialSecret, ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
-import { mockFetch } from '@vaubaan/plugin-sdk/testing';
+import { mockFetch, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
-import {
+import underTest, {
   AUTH_CONFIG_PUBLIC_FIELDS,
   REDACTED_VALUE,
   SUPABASE_API_BASE,
@@ -31,11 +31,12 @@ const credential: CredentialSecret = {
   fields: { access_token: 'sbp_access' },
   metadata: {},
 };
-const execCtx = (fetch: typeof globalThis.fetch): ExecuteContext => ({
-  credential,
-  fetch,
-  resources: [project],
-});
+const execCtx = (fetch: typeof globalThis.fetch): ExecuteContext =>
+  executeContextOf(underTest, {
+    credential,
+    fetch,
+    resources: [project],
+  });
 
 /** An auth config answer as Supabase sends it, secrets in clear. */
 const AUTH_CONFIG = {

@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import { serializeSlice } from '@vaubaan/plugin-sdk';
-import { mockFetch, risksTouchedBy } from '@vaubaan/plugin-sdk/testing';
+import { executeContextOf, mockFetch, risksTouchedBy } from '@vaubaan/plugin-sdk/testing';
 import { PluginRegistry } from '@vaubaan/plugin-sdk';
 
 import { vercelPlugin, VERCEL_API_BASE } from '../../src/index.ts';
@@ -205,7 +205,7 @@ describe('executeVercel — get_firewall_config on a project without a firewall 
       },
     ]);
     const result = await executeOnProject(
-      {
+      executeContextOf(vercelPlugin, {
         credential: {
           kind: 'api-key',
           fields: { token: 'vcp_secret', project_id: 'prj_abc' },
@@ -213,7 +213,7 @@ describe('executeVercel — get_firewall_config on a project without a firewall 
         },
         fetch,
         resources: [app],
-      },
+      }),
       'vercel__get_firewall_config',
       {},
     );

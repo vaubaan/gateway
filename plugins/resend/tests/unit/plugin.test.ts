@@ -28,9 +28,10 @@ import {
   refusalText,
   resourceEnvResolver,
   type ToolSamples,
+  executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
-import {
+import underTest, {
   RESEND_API_BASE,
   classifyResend,
   parseAddress,
@@ -486,7 +487,7 @@ const credential = { kind: 'api-key' as const, fields: { api_key: 're_abc_123' }
 const ctxOf = (
   fetch: typeof globalThis.fetch,
   resources: readonly Resource[] = mission,
-): ExecuteContext => ({ credential, fetch, resources });
+): ExecuteContext => executeContextOf(underTest, { credential, fetch, resources });
 const textOf = (r: { content: readonly unknown[] }) => (r.content[0] as { text: string }).text;
 const jsonOf = (r: { content: readonly unknown[] }) => JSON.parse(textOf(r)) as unknown;
 

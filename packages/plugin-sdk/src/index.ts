@@ -54,6 +54,7 @@ export {
   RESOURCE_TYPE_NARRATIVE_MAX_LENGTH,
   resourceTypeIssues,
   resourceTypeOf,
+  resourcesWithRoot,
   ROOT_UNKNOWN,
   rootResourceOf,
   rootTypeOf,

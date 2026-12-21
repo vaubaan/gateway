@@ -14,6 +14,7 @@ import { describe, expect, test } from 'vitest';
 import type { ClassifyOutcome, ExecuteContext, ServicePlugin } from '../../src/index.ts';
 import {
   assertIdentifiersRefused,
+  executeContextOf,
   HOSTILE_IDENTIFIERS,
   PluginAssertionError,
   type MockFetch,
@@ -26,11 +27,12 @@ const SAMPLES: ToolSamples = {
   acme__update_thing: [{ args: { space: 'sp-1', thing_id: 't-9', name: 'New name' } }],
 };
 
-const context = (fetch: MockFetch): ExecuteContext => ({
-  credential: { kind: 'api-key', fields: { api_key: 'k' }, metadata: {} },
-  fetch,
-  resources: [],
-});
+const context = (fetch: MockFetch): ExecuteContext =>
+  executeContextOf(acmePlugin, {
+    credential: { kind: 'api-key', fields: { api_key: 'k' }, metadata: {} },
+    fetch,
+    resources: [],
+  });
 
 const ident = (value: unknown): string | null =>
   typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : null;

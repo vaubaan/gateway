@@ -14,9 +14,10 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import type { AccountContext, ExecuteContext, McpToolResult, Resource } from '@vaubaan/plugin-sdk';
 
-import { createCaldavPlugin } from '../../src/index.ts';
+import underTest, { createCaldavPlugin } from '../../src/index.ts';
 import { TOOL } from '../../src/identity.ts';
 import { PASSWORD, USER, plainServer, type FakeCaldavServer } from './fake-caldav.ts';
+import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 let http: Server;
 let fake: FakeCaldavServer;
@@ -81,7 +82,10 @@ test('verify, discover, create, list, read, change and delete over HTTP', async 
 
   const resources = await plugin.discoverResources(ctx());
   const work = zoned(resources.find((r) => r.ref === 'work')!);
-  const exec: ExecuteContext = { ...ctx(), resources: [work] };
+  const exec: ExecuteContext = executeContextOf(underTest, {
+    ...ctx(),
+    resources: [work],
+  });
 
   const created = out(
     await plugin.execute(exec, TOOL.createEvent, {

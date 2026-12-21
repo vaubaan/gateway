@@ -5,6 +5,7 @@
  */
 
 export * from './mock-fetch.ts';
+export * from './execute-context.ts';
 export * from './assertions.ts';
 export * from './identifiers.ts';
 export * from './property.ts';

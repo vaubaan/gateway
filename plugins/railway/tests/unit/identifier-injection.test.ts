@@ -12,9 +12,14 @@
 import { describe, expect, test } from 'vitest';
 
 import { serializeSlice, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
-import { mockFetch, type MockRoute, refusalText } from '@vaubaan/plugin-sdk/testing';
-
 import {
+  mockFetch,
+  type MockRoute,
+  refusalText,
+  executeContextOf,
+} from '@vaubaan/plugin-sdk/testing';
+
+import underTest, {
   RAILWAY_GRAPHQL_URL,
   RAILWAY_MCP_URL,
   classifyRailway,
@@ -54,11 +59,12 @@ const classify = railwayPlugin.classify;
 const execCtx = (
   fetch: typeof globalThis.fetch,
   resources: readonly Resource[] = [project],
-): ExecuteContext => ({
-  credential: { kind: 'api-key', fields: { api_token: 'rlwy_at' }, metadata: {} },
-  fetch,
-  resources,
-});
+): ExecuteContext =>
+  executeContextOf(underTest, {
+    credential: { kind: 'api-key', fields: { api_token: 'rlwy_at' }, metadata: {} },
+    fetch,
+    resources,
+  });
 
 /** The MCP server and the GraphQL API, answering anything : a test then reads what was sent. */
 const upstream: readonly MockRoute[] = [

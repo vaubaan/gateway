@@ -2,6 +2,8 @@
 import type { ApiKeySecret, AccountContext, ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
 
 import { PASSWORD, USER, type FakeCaldavServer } from './fake-caldav.ts';
+import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
+import underTest from '../../src/index.ts';
 
 export const ORIGIN = 'https://cal.example.com';
 export const HOME = `${ORIGIN}/dav/calendars/ada/`;
@@ -51,10 +53,11 @@ export const connCtx = (
 export const execCtx = (
   server: FakeCaldavServer,
   resources: readonly Resource[] = [work],
-): ExecuteContext => ({
-  ...connCtx(server),
-  resources,
-});
+): ExecuteContext =>
+  executeContextOf(underTest, {
+    ...connCtx(server),
+    resources,
+  });
 
 const CRLF = '\r\n';
 

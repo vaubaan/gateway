@@ -8,7 +8,8 @@ import type { ToolSamples } from '@vaubaan/plugin-sdk/testing';
 
 import { ACCOUNT, EXAMPLE_ACCOUNT, EXAMPLE_OTHER_ACCOUNT } from '../../src/examples.ts';
 import { API_KEY_FIELD } from '../../src/identity.ts';
-import { axonautPlugin } from '../../src/index.ts';
+import underTest, { axonautPlugin } from '../../src/index.ts';
+import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 export { ACCOUNT };
 
@@ -21,11 +22,11 @@ export function ctx(
   fetch: typeof globalThis.fetch,
   resources: readonly Resource[] = [account],
 ): ExecuteContext {
-  return {
+  return executeContextOf(underTest, {
     credential: { kind: 'api-key', fields: { [API_KEY_FIELD]: KEY }, metadata: {} },
     fetch,
     resources,
-  };
+  });
 }
 
 /** At least one realistic call per tool: the plugin's `examples`. */

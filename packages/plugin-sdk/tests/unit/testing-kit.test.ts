@@ -9,6 +9,7 @@ import {
   assertCatalogCoverage,
   assertNoWildcard,
   assertPluginWellFormed,
+  executeContextOf,
   mockFetch,
 } from '../../src/testing/index.ts';
 import { ACME_API, acmePlugin } from '../fixtures/acme/acme-plugin.ts';
@@ -200,11 +201,12 @@ describe('assertNoWildcard / assertPluginWellFormed', () => {
 });
 
 describe('mockFetch', () => {
-  const ctx = (fetch: typeof globalThis.fetch): ExecuteContext => ({
-    credential: { kind: 'api-key', fields: { api_key: 'secret-k' }, metadata: {} },
-    fetch,
-    resources: [staging],
-  });
+  const ctx = (fetch: typeof globalThis.fetch): ExecuteContext =>
+    executeContextOf(acmePlugin, {
+      credential: { kind: 'api-key', fields: { api_key: 'secret-k' }, metadata: {} },
+      fetch,
+      resources: [staging],
+    });
 
   test('routes by method and URL, records calls, serializes JSON bodies', async () => {
     const fetch = mockFetch([

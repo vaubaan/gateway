@@ -26,6 +26,7 @@ import {
   mockFetch,
   policyFromMacroActions,
   risksTouchedBy,
+  executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
 import { API_KEY_FIELD, REGION_FIELD, REGION_HOSTS, SERVICE_ID, TOOL } from '../../src/identity.ts';
@@ -36,6 +37,7 @@ import defaultExport, {
   posthogPlugin as definedPlugin,
 } from '../../src/index.ts';
 import { classifyPosthog, posthogPlugin } from './naming-project.ts';
+import underTest from '../../src/index.ts';
 
 const prod = EXAMPLE_PROD;
 const staging = EXAMPLE_STAGING;
@@ -46,15 +48,16 @@ const ctx = (
   fetch: typeof globalThis.fetch,
   resources: readonly Resource[] = [prod],
   region = 'us',
-): ExecuteContext => ({
-  credential: {
-    kind: 'api-key',
-    fields: { [API_KEY_FIELD]: 'phx_test', [REGION_FIELD]: region },
-    metadata: {},
-  },
-  fetch,
-  resources,
-});
+): ExecuteContext =>
+  executeContextOf(underTest, {
+    credential: {
+      kind: 'api-key',
+      fields: { [API_KEY_FIELD]: 'phx_test', [REGION_FIELD]: region },
+      metadata: {},
+    },
+    fetch,
+    resources,
+  });
 
 const slices = (
   tool: string,

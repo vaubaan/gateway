@@ -27,9 +27,10 @@ import {
   policyFromMacroActions,
   resourceEnvResolver,
   type ToolSamples,
+  executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
-import {
+import underTest, {
   basicAuthHeader,
   classifyUpstashRedis,
   LIST_DATABASES_NOTE,
@@ -72,7 +73,12 @@ function ctx(
   resources: readonly Resource[] = [cache],
   logger?: PluginLogger,
 ): ExecuteContext {
-  return { credential, fetch, resources, ...(logger ? { logger } : {}) };
+  return executeContextOf(underTest, {
+    credential,
+    fetch,
+    resources,
+    ...(logger ? { logger } : {}),
+  });
 }
 
 const DATABASE_URL = `${UPSTASH_MANAGEMENT_API}/redis/database/db-abc-123`;

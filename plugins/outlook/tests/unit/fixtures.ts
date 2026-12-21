@@ -21,7 +21,8 @@ import {
   MESSAGE,
 } from '../../src/examples.ts';
 import { GRAPH_API_BASE } from '../../src/identity.ts';
-import { outlookPlugin } from '../../src/index.ts';
+import underTest, { outlookPlugin } from '../../src/index.ts';
+import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 // The ids and the mailbox the plugin's `examples` run on (`src/examples.ts`).
 export { ACCOUNT, ATTACHMENT, CALENDAR, DRAFT, EVENT, FOLDER, MAILBOX, MESSAGE };
@@ -37,7 +38,7 @@ export function context(
   resources: readonly Resource[] = mission,
   scopes: readonly string[] = [],
 ): ExecuteContext {
-  return {
+  return executeContextOf(underTest, {
     credential: {
       kind: 'oauth2',
       accessToken: TOKEN,
@@ -48,7 +49,7 @@ export function context(
     },
     fetch,
     resources,
-  };
+  });
 }
 
 export function graphUrl(path: string): string {
