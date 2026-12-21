@@ -12,12 +12,15 @@
  *   - a hand placement (an exact rule on its name, as "Put in…" wrote one) moves it nowhere:
  *     the edit's preview names no move and no Unsorted for it;
  *   - the mission says the same (`resourcesByLabel`): issuance lists it in the root label, and
- *     the mission page and the kit read a label of branches with its branches only.
+ *     the mission page and the kit read a label of branches with its branches only;
+ *   - a mission picking root alone holds the repository, so its git remote is given where an
+ *     agent and a person read it: the catalog's `git_remote`, the mission card's section, the kit.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { GatewayRoot } from '../../../src/server/compose/root';
 import type { SortingDraft } from '../../../src/server/accounts/sorting-service';
+import { missionCardSection } from '../../../src/server/missions/card-section';
 import { sortInto } from '../missions/labelled';
 import { ADA, buildTestRoot, seedInstance, type SeededInstance } from '../missions/support';
 
@@ -144,5 +147,52 @@ describe('the account itself, in the root label', () => {
     const detail = await root.missions.service.get(seeded.ada, issued.mission.id);
     const work = detail?.accounts[0]?.labels.find((l) => l.name === 'work');
     expect(work?.resources.map((r) => r.ref).sort()).toEqual(branches);
+  });
+
+  it('gives the git remote of the repository to a mission picking root alone', async () => {
+    sortInto(
+      root,
+      seeded.github.account,
+      { work: { when: ['name *'] } },
+      { rights: { 'github.read-repository': { quota: 5, periodSeconds: 86_400 } } },
+    );
+    const issued = await root.missions.service.issue(seeded.ada, {
+      name: 'Clone the repository',
+      accounts: [{ account_id: seeded.github.account.id, labels: ['*root'] }],
+    });
+    if (!issued.ok) throw new Error(JSON.stringify(issued));
+    const remote = `${root.config.publicUrl.origin}/git/github/${REPOSITORY}.git`;
+
+    // The catalog: the repository, the one resource of the root label, carries its remote.
+    const response = await root.execution.handlers.catalog(
+      new Request(`${root.config.publicUrl.origin}/mcp/catalog`, {
+        headers: { authorization: `Bearer ${issued.token.secret}` },
+      }),
+    );
+    const catalog = (await response.json()) as {
+      accounts: { service: string; resources: { ref: string; git_remote?: string }[] }[];
+    };
+    const github = catalog.accounts.find((c) => c.service === 'github');
+    expect(github?.resources.map(({ ref, git_remote }) => ({ ref, git_remote }))).toEqual([
+      { ref: REPOSITORY, git_remote: remote },
+    ]);
+
+    // The mission card: its GitHub section gives the remote.
+    const detail = await root.missions.service.get(seeded.ada, issued.mission.id);
+    const account = detail?.accounts.find((a) => a.id === seeded.github.account.id);
+    expect(account?.resources.map((r) => r.ref)).toEqual([REPOSITORY]);
+    const section = missionCardSection({
+      registry: root.registry,
+      publicUrl: root.config.publicUrl,
+      service: 'github',
+      items: (account?.resources ?? []).map((r) => ({ ref: r.ref, name: r.ref })),
+    });
+    expect(section?.lines).toContainEqual({ text: REPOSITORY, value: remote });
+
+    // The kit: the clone line and the Git section of the instructions.
+    expect(issued.kit.git).toContain(`git clone '${remote}'`);
+    expect(issued.kit.agent_instructions).toContain(
+      `This gateway is your git remote: \`${remote}\``,
+    );
   });
 });
