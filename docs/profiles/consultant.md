@@ -4,7 +4,7 @@ status: hypothesis
 evidence:
   - ../research/2026-11-20-facade.md
   - ../research/2026-11-19-personas.md
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-21
 ---
 
 # A consultant whose assistant works on their mail, notes and calendar
@@ -15,6 +15,8 @@ to a client without them. They hold the same seats as the developer (evaluator, 
 creator) on other services; the façade gives them a journey of their own because what blocks them
 differs: no terminal, no configuration file. Desk research only, and none of their services has
 yet run against the real service: a few consultants trying the desktop app would validate it.
+The pain of the invoices sent by hand comes from the operator's own mission on 2026-12-21, where
+sending PDF invoices had to be given up.
 
 ## Pains
 
@@ -23,6 +25,7 @@ yet run against the real service: a few consultants trying the desktop app would
 - **A configuration file to edit** — desktop assistants expect a sign-in or a bridge, not a header pasted into a file.
 - **My own Google client to create** — the calendar needs an OAuth client registered at Google, which I cannot make.
 - **Services nobody ran for real** — my mail, notes and calendar have never been tried against the real service.
+- **Invoices I send by hand** — the assistant cannot attach the PDF invoice to the mail, so I give up and send it myself.
 
 ## Gains
 

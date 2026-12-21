@@ -29,6 +29,7 @@ mail required beside the send right to the recipients.
 
 status: proposed
 requires: account, resource, label, rule
+relieves: invoices-i-send-by-hand
 spec: ../spec/gateway-risk-model.md#75-gmail--one-mailbox-correspondents-sorted-by-rules
 acceptance:
 
@@ -42,6 +43,7 @@ acceptance:
 
 status: proposed
 requires: account, resource, label, rule
+relieves: invoices-i-send-by-hand
 spec: ../spec/gateway-risk-model.md#75-gmail--one-mailbox-correspondents-sorted-by-rules
 acceptance:
 
