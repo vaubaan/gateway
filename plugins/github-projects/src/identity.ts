@@ -12,6 +12,9 @@ import { toolPrefixFor } from '@vaubaan/plugin-sdk';
 /** The service id. Tool prefix : `github_projects__`. */
 export const SERVICE_ID = 'github-projects';
 
+/** The root type: the account's one project. */
+export const PROJECT_TYPE = 'project';
+
 const prefix = toolPrefixFor(SERVICE_ID);
 
 /** The MCP tool names. Declared in `tools.ts`, dispatched in `classify.ts` and `execute.ts`. */

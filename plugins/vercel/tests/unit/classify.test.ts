@@ -17,12 +17,16 @@
 import { describe, expect, test } from 'vitest';
 import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
 
-import { classifyVercel } from '../../src/classify.ts';
+import { classifyVercel, isAccountTool, PROJECT_ID_MISSING } from '../../src/classify.ts';
 
 const resource: Resource = { service: 'vercel', ref: 'prj_abc', displayName: 'prj_abc' };
 
+/** A project tool names its project (never deduced) : `prj_abc` unless the call names its own. */
+const onProject = (tool: string, args: Record<string, unknown>) =>
+  isAccountTool(tool) || 'projectId' in args ? args : { projectId: 'prj_abc', ...args };
+
 function classify(tool: string, args: Record<string, unknown> = {}) {
-  const result = classifyVercel(tool, args, [resource]);
+  const result = classifyVercel(tool, onProject(tool, args), [resource]);
   if ('denied' in result) {
     throw new Error(`unexpected denial: ${result.denied}`);
   }
@@ -221,7 +225,11 @@ describe('classifyVercel — bug-fix #1 : upsert_env_var fan-out', () => {
     [true],
   ])('target=%j → refused, never classified on the readable part alone', (target) => {
     expect(
-      classifyVercel('vercel__upsert_env_var', { key: 'K', value: 'x', target }, [resource]),
+      classifyVercel(
+        'vercel__upsert_env_var',
+        { projectId: 'prj_abc', key: 'K', value: 'x', target },
+        [resource],
+      ),
     ).toEqual({
       denied:
         "target: expected an array of 'production', 'preview' or 'development' (omit it for all three)",
@@ -300,20 +308,22 @@ describe('classifyVercel — toolbar surface', () => {
 
 describe('classifyVercel — one spelling per argument, the one of the schema', () => {
   test('project_id is not an argument : it names no project, and the call that carries it is refused', () => {
-    expect(classifyVercel('vercel__get_project', { project_id: 'prj_other' }, [resource])).toEqual({
+    expect(
+      classifyVercel('vercel__get_project', { projectId: 'prj_abc', project_id: 'prj_other' }, [
+        resource,
+      ]),
+    ).toEqual({
       denied:
         "project_id: not an argument of 'vercel__get_project' — nothing classifies it, so it is not sent.",
     });
-    // The project is resolved first : with two projects the missing `projectId` is what is said.
+    // The project is resolved first : the missing `projectId` is what is said.
     expect(
       classifyVercel('vercel__get_project', { project_id: 'prj_abc' }, [
         resource,
         { service: 'vercel', ref: 'prj_site', displayName: 'site' },
       ]),
     ).toEqual({
-      denied: expect.stringContaining(
-        'projectId: argument missing and the mission touches 2 Vercel projects — name one',
-      ) as string,
+      denied: PROJECT_ID_MISSING,
     });
   });
 
@@ -321,13 +331,17 @@ describe('classifyVercel — one spelling per argument, the one of the schema', 
     // The other spelling is not read : the domain is missing, and `execute`
     // would refuse the call for the same reason.
     expect(
-      classifyVercel('vercel__verify_project_domain', { name: 'staging' }, [resource]),
+      classifyVercel('vercel__verify_project_domain', { projectId: 'prj_abc', name: 'staging' }, [
+        resource,
+      ]),
     ).toEqual({ denied: 'domain: missing or malformed domain name' });
-    expect(classifyVercel('vercel__add_project_domain', { domain: 'staging' }, [resource])).toEqual(
-      {
-        denied: 'name: missing or malformed domain name',
-      },
-    );
+    expect(
+      classifyVercel('vercel__add_project_domain', { projectId: 'prj_abc', domain: 'staging' }, [
+        resource,
+      ]),
+    ).toEqual({
+      denied: 'name: missing or malformed domain name',
+    });
   });
 });
 
@@ -340,9 +354,8 @@ describe('classifyVercel — denials', () => {
   test('projectId outside the mission resources → denied', () => {
     const result = classifyVercel('vercel__get_project', { projectId: 'prj_unbound' }, [resource]);
     expect(result).toEqual({
-      denied: expect.stringContaining(
-        "vercel project 'prj_unbound' is not a resource of this mission.",
-      ) as string,
+      denied:
+        "projectId: 'prj_unbound' is not a known Vercel project; name one with projectId. vercel__list_projects lists the ones you can name.",
     });
   });
 });

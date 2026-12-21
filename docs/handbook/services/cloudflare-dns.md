@@ -129,7 +129,9 @@ Trusting, Autonomous). The rate ceilings are Cloudflare's speed, unchanged.
   sets to Cloudflare's name; the display name only as fallback, since the owner may relabel it),
   compared after `dnsName` on both sides (DNS is case-insensitive: `Example.COM.` is
   `example.com`; no prefix or subdomain match). A name two mission zones share (same domain in two
-  accounts) is refused, asking for the id. Refusals name up to ten mission zones as `name (id)`.
+  accounts) is refused, asking for the id. A call without `zone_id` is refused, even on an account
+  of one zone; no refusal names or counts a zone: `parts` sees every zone of the account, so a
+  refusal repeats only what the agent gave and points to `list_zones` (handbook plugin-sdk-6-porting, "What a refusal of parts() says").
 - **`list_zones` sends no request**: it answers the mission's zones from `ctx.resources` (id, name,
   account). Filtering one page of `GET /zones` (20 by default) to the mission dropped mission zones
   as soon as the account held more; walking every page would read the other zones only to drop
@@ -151,7 +153,7 @@ Trusting, Autonomous). The rate ceilings are Cloudflare's speed, unchanged.
   an empty label are not, and make the write critical.
 - `list_zones` returning fewer zones than the dashboard is expected (mission zones only); a zone
   added to Cloudflare after the account's discovery is not a resource until rediscovered.
-- `a.b` as `zone_id` is a DNS name, so it is refused as "not a zone of this mission", not as
+- `a.b` as `zone_id` is a DNS name, so it is refused as "not a known Cloudflare DNS zone", not as
   malformed; a name never reaches the URL or the slice, only the matched resource's ref does.
 
 ## Outside the repo
@@ -164,9 +166,11 @@ Trusting, Autonomous). The rate ceilings are Cloudflare's speed, unchanged.
 
 ## Debug
 
-- `zone_id: argument missing and the mission touches 2 … zones` → pass `zone_id` (id or name).
-- `zone_id: 'z9' is not a Cloudflare DNS zone of this mission` → add the zone to the mission.
-- `zone_id: 2 … zones of this mission are named '…'` → pass the id the refusal lists.
+- `zone_id: argument missing` → pass `zone_id` (id or name); `list_zones` gives them.
+- `zone_id: 'z9' is not a known Cloudflare DNS zone` → not in the account's discovery: refresh
+  the resources; a zone outside the mission is refused by the host, after the split.
+- `zone_id: '…' names more than one Cloudflare DNS zone` → same domain in two accounts; pass the
+  id `list_zones` gives.
 - Update or delete refused on `critical-record-write` → `type`/`name` missing, or apex / wildcard /
   MX / NS: name an ordinary record fully, or hold the risk.
 - `the record is a critical record (…) but the call declared an ordinary one` → repeat with the real

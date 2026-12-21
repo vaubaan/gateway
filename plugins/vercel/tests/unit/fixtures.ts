@@ -6,11 +6,38 @@
 import type { ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
 import type { MockRoute, RecordedCall } from '@vaubaan/plugin-sdk/testing';
 
-import { VERCEL_API_BASE, VERCEL_MCP_URL } from '../../src/index.ts';
+import { isAccountTool } from '../../src/classify.ts';
+import { VERCEL_API_BASE, VERCEL_MCP_URL, classifyVercel, vercelPlugin } from '../../src/index.ts';
 
 export const TEAM = 'team_abc';
 export const app: Resource = { service: 'vercel', ref: 'prj_abc', displayName: 'app' };
 export const site: Resource = { service: 'vercel', ref: 'prj_site', displayName: 'site' };
+
+/**
+ * A project tool names its project : it is never deduced, not even the mission's only one
+ * (handbook plugin-sdk-6-porting, "What a refusal of parts() says"). The suites' calls name
+ * `app` unless they name their own project or leave it out on purpose (`projectId: undefined`).
+ */
+export function onProject(
+  tool: string,
+  args: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  return isAccountTool(tool) || 'projectId' in args ? args : { projectId: app.ref, ...args };
+}
+
+/** `vercelPlugin.execute`, the call naming its project as `onProject` says. */
+export const executeOnProject = (
+  context: ExecuteContext,
+  tool: string,
+  args: Readonly<Record<string, unknown>>,
+) => vercelPlugin.execute(context, tool, onProject(tool, args));
+
+/** `classifyVercel`, the call naming its project as `onProject` says. */
+export const classifyOnProject = (
+  tool: string,
+  args: Readonly<Record<string, unknown>>,
+  resources: readonly Resource[],
+) => classifyVercel(tool, onProject(tool, args), resources);
 
 export const credential = {
   kind: 'api-key' as const,

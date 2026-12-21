@@ -40,7 +40,7 @@ export const PROJECT_ID_PROPERTY = {
   type: 'string',
   description:
     'The Vercel project the call acts on : its id (`prj_…`) or its name, one of the projects of the mission ' +
-    '(`vercel__list_projects` lists them). Optional when the mission holds one Vercel project ; required otherwise.',
+    '(`vercel__list_projects` lists them). Required.',
 } as const;
 
 /** The declared schema of a rewrapped tool (see the module comment). */

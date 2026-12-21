@@ -28,7 +28,11 @@ export const EXAMPLE_PROD: Resource = {
 };
 
 export const templateExamples: ToolSamples = samplesOn([EXAMPLE_STAGING], {
-  [TOOL.listWidgets]: [{ args: { workspace: 'ws-stg' } }, { args: {} }],
+  [TOOL.listWidgets]: [
+    { args: { workspace: 'ws-stg' } },
+    // A call that names no workspace is declined, even when the account holds only one.
+    { args: {}, expectDenied: true },
+  ],
   [TOOL.getWidget]: [
     { args: { workspace: 'ws-prd', widget_id: 'w1' }, resources: [EXAMPLE_STAGING, EXAMPLE_PROD] },
     // A workspace the mission does not hold is refused by the classifier.

@@ -11,13 +11,13 @@ import { describe, expect, test } from 'vitest';
 import { mockFetch, type MockRoute } from '@vaubaan/plugin-sdk/testing';
 import type { ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
 
-import { vercelPlugin, VERCEL_API_BASE } from '../../src/index.ts';
+import { VERCEL_API_BASE } from '../../src/index.ts';
 import {
   automationBypassSecret,
   PREVIEW_FETCH_MAX_BYTES,
   PROTECTION_BYPASS_HEADER,
 } from '../../src/preview-fetch.ts';
-import { app, isMcpCall, text } from './fixtures.ts';
+import { app, isMcpCall, text, executeOnProject } from './fixtures.ts';
 
 const TOOL = 'vercel__web_fetch_vercel_url';
 const HOST = 'app-hawie8e7w-acme.vercel.app';
@@ -68,7 +68,7 @@ const json = (result: { content: readonly unknown[] }): Record<string, unknown> 
 describe('project mode — web_fetch_vercel_url is served by the plugin', () => {
   test('verifies the deployment, reads the project, then the page ; never the MCP server', async () => {
     const fetch = mockFetch([lookup(), project(), page()]);
-    const result = await vercelPlugin.execute(projectCtx(fetch), TOOL, { url: PAGE });
+    const result = await executeOnProject(projectCtx(fetch), TOOL, { url: PAGE });
     expect(result.isError).toBeUndefined();
     expect(fetch.calls.map((c) => c.url)).toEqual([
       `${VERCEL_API_BASE}/v13/deployments/${HOST}`,
@@ -87,7 +87,7 @@ describe('project mode — web_fetch_vercel_url is served by the plugin', () => 
 
   test('the token goes to the API only, never to the deployment', async () => {
     const fetch = mockFetch([lookup(), project(), page()]);
-    await vercelPlugin.execute(projectCtx(fetch), TOOL, { url: PAGE });
+    await executeOnProject(projectCtx(fetch), TOOL, { url: PAGE });
     const pageCall = fetch.calls[2]!;
     expect(pageCall.headers.authorization).toBeUndefined();
     expect(JSON.stringify(pageCall.headers)).not.toContain('vcp_secret');
@@ -102,14 +102,14 @@ describe('project mode — web_fetch_vercel_url is served by the plugin', () => 
       }),
       page(),
     ]);
-    const result = await vercelPlugin.execute(projectCtx(fetch), TOOL, { url: PAGE });
+    const result = await executeOnProject(projectCtx(fetch), TOOL, { url: PAGE });
     expect(fetch.calls[2]!.headers[PROTECTION_BYPASS_HEADER]).toBe(SECRET);
     expect(JSON.stringify(result)).not.toContain(SECRET);
   });
 
   test('a protected preview without a secret is refused with what the owner does', async () => {
     const fetch = mockFetch([lookup(), project(), page(401, 'Authentication Required')]);
-    const result = await vercelPlugin.execute(projectCtx(fetch), TOOL, { url: PAGE });
+    const result = await executeOnProject(projectCtx(fetch), TOOL, { url: PAGE });
     expect(result.isError).toBe(true);
     expect(text(result)).toContain('Protection Bypass for Automation');
   });
@@ -120,7 +120,7 @@ describe('project mode — web_fetch_vercel_url is served by the plugin', () => 
       project({ [SECRET]: { scope: 'automation-bypass' } }),
       page(401, 'nope'),
     ]);
-    const result = await vercelPlugin.execute(projectCtx(fetch), TOOL, { url: PAGE });
+    const result = await executeOnProject(projectCtx(fetch), TOOL, { url: PAGE });
     expect(result.isError).toBeUndefined();
     expect(json(result).status).toBe(401);
     expect(JSON.stringify(result)).not.toContain(SECRET);
@@ -132,7 +132,7 @@ describe('project mode — web_fetch_vercel_url is served by the plugin', () => 
       project(),
       page(307, '', { location: 'https://evil.example/' }),
     ]);
-    const result = await vercelPlugin.execute(projectCtx(fetch), TOOL, { url: PAGE });
+    const result = await executeOnProject(projectCtx(fetch), TOOL, { url: PAGE });
     expect(fetch.calls).toHaveLength(3);
     expect(json(result)).toMatchObject({
       status: 307,
@@ -142,7 +142,7 @@ describe('project mode — web_fetch_vercel_url is served by the plugin', () => 
 
   test('a URL of another project is refused before the project or the page is read', async () => {
     const fetch = mockFetch([lookup('prj_other'), project(), page()]);
-    const result = await vercelPlugin.execute(projectCtx(fetch), TOOL, { url: PAGE });
+    const result = await executeOnProject(projectCtx(fetch), TOOL, { url: PAGE });
     expect(result.isError).toBe(true);
     expect(text(result)).toContain("does not belong to vercel project 'prj_abc'");
     expect(fetch.calls).toHaveLength(1);
@@ -150,11 +150,11 @@ describe('project mode — web_fetch_vercel_url is served by the plugin', () => 
 
   test('an http URL is read over https ; a URL with a port is refused', async () => {
     const fetch = mockFetch([lookup(), project(), page()]);
-    await vercelPlugin.execute(projectCtx(fetch), TOOL, { url: `http://${HOST}/robots.txt` });
+    await executeOnProject(projectCtx(fetch), TOOL, { url: `http://${HOST}/robots.txt` });
     expect(fetch.calls[2]!.url).toBe(PAGE);
 
     const ported = mockFetch([lookup(), project(), page()]);
-    const refused = await vercelPlugin.execute(projectCtx(ported), TOOL, {
+    const refused = await executeOnProject(projectCtx(ported), TOOL, {
       url: `https://${HOST}:8443/robots.txt`,
     });
     expect(refused.isError).toBe(true);
@@ -164,7 +164,7 @@ describe('project mode — web_fetch_vercel_url is served by the plugin', () => 
   test('a page past the bound is cut and said so', async () => {
     const big = 'a'.repeat(PREVIEW_FETCH_MAX_BYTES + 10);
     const fetch = mockFetch([lookup(), project(), page(200, big)]);
-    const result = await vercelPlugin.execute(projectCtx(fetch), TOOL, { url: PAGE });
+    const result = await executeOnProject(projectCtx(fetch), TOOL, { url: PAGE });
     const answer = json(result);
     expect(answer.truncated).toBe(true);
     expect((answer.body as string).length).toBe(PREVIEW_FETCH_MAX_BYTES);

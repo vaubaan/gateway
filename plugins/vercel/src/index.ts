@@ -66,7 +66,7 @@ export const vercelPlugin = definePlugin({
   displayName: 'Vercel',
   icon: VERCEL_ICON,
   iconColor: VERCEL_ICON_COLOR,
-  version: '6.0.0',
+  version: '6.1.0',
   description:
     'Runtime hosting plane — projects, deployments, logs, env vars, custom domains, firewall, preview comments.',
   summary:
@@ -98,6 +98,7 @@ export const vercelPlugin = definePlugin({
 
 export default vercelPlugin;
 
+export { PROJECT_ID_MISSING } from './classify.ts';
 export {
   classifyVercel,
   discoverVercelResources,

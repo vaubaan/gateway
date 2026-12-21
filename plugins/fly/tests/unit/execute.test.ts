@@ -10,6 +10,7 @@ import { mockFetch, refusalText, type MockRoute } from '@vaubaan/plugin-sdk/test
 
 import { TOOL } from '../../src/identity.ts';
 import {
+  APP_MISSING,
   EXEC_OUTPUT_MAX,
   FLY_LOGS_BASE,
   MAX_DISCOVERED_APPS,
@@ -41,8 +42,21 @@ const run = (
   settings: Record<string, string> = {},
 ) => {
   const fetch = mockFetch(routes);
-  return { fetch, result: flyPlugin.execute(context(fetch, resources, settings), tool, args) };
+  return {
+    fetch,
+    result: flyPlugin.execute(context(fetch, resources, settings), tool, onApp(tool, args)),
+  };
 };
+
+/** The organization's tools name no app. */
+const ORG_TOOLS: ReadonlySet<string> = new Set([TOOL.listRegions, TOOL.listApps, TOOL.createApp]);
+
+/**
+ * An app tool names its app (never deduced) : `acme-gw` unless the call names its own or
+ * leaves it out on purpose (`app: undefined`).
+ */
+const onApp = (tool: string, args: Record<string, unknown>) =>
+  ORG_TOOLS.has(tool) || 'app' in args ? args : { app: 'acme-gw', ...args };
 
 const textOf = async (promise: Promise<{ content: readonly unknown[]; isError?: boolean }>) => {
   const result = await promise;
@@ -67,7 +81,9 @@ describe('requests', () => {
   test('a token pasted without its scheme is sent with FlyV1', async () => {
     const fetch = mockFetch([{ url: `${API}/apps/acme-gw`, body: {} }]);
     const bare = credential({ api_token: 'fm2_abcdefghijklmnopqrstuvwxyz' });
-    await flyPlugin.execute({ ...context(fetch), credential: bare }, TOOL.getApp, {});
+    await flyPlugin.execute({ ...context(fetch), credential: bare }, TOOL.getApp, {
+      app: 'acme-gw',
+    });
     expect(fetch.calls[0]!.headers.authorization).toBe('FlyV1 fm2_abcdefghijklmnopqrstuvwxyz');
   });
 
@@ -726,9 +742,12 @@ describe('the token check at paste', () => {
 describe('the mission scope', () => {
   test('an app of the account outside the mission is never touched', async () => {
     const { fetch, result } = run([], TOOL.getApp, { app: 'canary-gw' });
-    expect(await refusalText(result)).toBe("app 'canary-gw' is not an app of this mission");
+    expect(await refusalText(result)).toBe(
+      "app: 'canary-gw' is not a known Fly app; name one with app. fly__list_apps lists the ones you can name.",
+    );
     expect(fetch.calls).toHaveLength(0);
-    const two = run([], TOOL.getApp, {}, [acme, canary]);
-    expect(await refusalText(two.result)).toMatch(/name one/);
+    const two = run([], TOOL.getApp, { app: undefined }, [acme, canary]);
+    expect(await refusalText(two.result)).toBe(APP_MISSING);
+    expect(two.fetch.calls).toHaveLength(0);
   });
 });

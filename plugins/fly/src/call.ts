@@ -127,31 +127,27 @@ function ownApps(resources: readonly Resource[]): Resource[] {
 }
 
 /**
- * The app a call targets : `args.app` must be a well-formed app name and one
- * of the mission's apps ; absent, the mission's single app ; otherwise a
- * denial. A resource whose ref is not an app name is never used.
+ * The app a call targets : `args.app`, a well-formed app name and one of the apps given. A
+ * missing `app` is never deduced, not even the only app, and a refusal names no app and
+ * counts none : `parts` receives every app of the organization, the mission's and the others
+ * (handbook plugin-sdk-6-porting, "What a refusal of parts() says").
  */
 export function resolveApp(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): Resource | Denial {
-  const own = ownApps(resources);
-  if (args.app !== undefined) {
-    const name = appName(args.app);
-    if (!name) return deny('app: malformed app name');
-    const found = own.find((r) => r.ref === name);
-    return found ?? deny(`app '${name}' is not an app of this mission`);
-  }
-  if (own.length === 1) {
-    const only = own[0]!;
-    return appName(only.ref) ? only : deny('app: the app of this mission is not a Fly app name');
-  }
-  return deny(
-    own.length === 0
-      ? 'app: argument missing and the mission has no Fly app'
-      : `app: argument missing and the mission has ${own.length} Fly apps — name one`,
-  );
+  if (args.app === undefined) return deny(APP_MISSING);
+  const name = appName(args.app);
+  if (!name) return deny('app: malformed app name');
+  const found = ownApps(resources).find((r) => r.ref === name);
+  return found ?? deny(`app: '${name}' is not a known Fly app; name one with app. ${LIST_HINT}`);
 }
+
+/** Where the agent finds the apps it may name : the list answers within the mission. */
+const LIST_HINT = `${TOOL.listApps} lists the ones you can name.`;
+
+/** The refusal of a call that names no app. */
+export const APP_MISSING = `app: argument missing; name one with app. ${LIST_HINT}`;
 
 /** The org slug the mission's apps share, or `null`. */
 export function orgOf(resources: readonly Resource[]): string | null {

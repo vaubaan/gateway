@@ -29,6 +29,7 @@ import {
 
 import {
   classifyVercel,
+  PROJECT_ID_MISSING,
   DISCOVERY_MAX_PAGES,
   TOOL,
   vercelAuth,
@@ -169,30 +170,34 @@ describe('classifyVercel — project resolution against mission resources', () =
     return out.slices.map(serializeSlice);
   };
 
-  test('projectId defaults to the single Vercel resource of the mission', () => {
-    expect(slices('vercel__get_project', {}, [app, foreign])).toEqual([
+  test('projectId is never deduced, even from the single Vercel resource of the mission', () => {
+    expect(classifyVercel('vercel__get_project', {}, [app, foreign])).toEqual({
+      denied: PROJECT_ID_MISSING,
+    });
+    expect(slices('vercel__get_project', { projectId: 'prj_abc' }, [app, foreign])).toEqual([
       'vercel.project[prj_abc].project-settings.R',
     ]);
     // The URL is not proof of ownership : `execute` verifies the deployment
     // belongs to this project before the upstream call (binding.test.ts).
     expect(
-      slices('vercel__get_access_to_vercel_url', { url: 'https://x.vercel.app/' }, [app]),
+      slices(
+        'vercel__get_access_to_vercel_url',
+        { projectId: 'prj_abc', url: 'https://x.vercel.app/' },
+        [app],
+      ),
     ).toEqual(['vercel.project[prj_abc].env[*].deployment[*].bypass-token.W']);
   });
 
   test('refuses a project the mission does not hold, an ambiguous or missing one, a malformed ref', () => {
     expect(classifyVercel('vercel__get_project', { projectId: 'prj_other' }, [app])).toEqual({
-      denied: expect.stringContaining(
-        "vercel project 'prj_other' is not a resource of this mission.",
-      ) as string,
+      denied:
+        "projectId: 'prj_other' is not a known Vercel project; name one with projectId. vercel__list_projects lists the ones you can name.",
     });
     expect(classifyVercel('vercel__list_env_vars', {}, [app, site])).toEqual({
-      denied: expect.stringContaining(
-        'projectId: argument missing and the mission touches 2 Vercel projects — name one',
-      ) as string,
+      denied: PROJECT_ID_MISSING,
     });
     expect(classifyVercel('vercel__list_env_vars', {}, [foreign])).toEqual({
-      denied: 'projectId: argument missing and the mission touches no Vercel project',
+      denied: PROJECT_ID_MISSING,
     });
     expect(classifyVercel('vercel__list_env_vars', { projectId: 'prj abc' }, [app])).toEqual({
       denied: 'projectId: malformed project ref',
@@ -217,13 +222,13 @@ describe('classifyVercel — project resolution against mission resources', () =
     // Two mission projects of that name (two teams) : the id is asked for.
     const twin: Resource = { service: 'vercel', ref: 'prj_twin', displayName: 'site' };
     const ambiguous = classifyVercel('vercel__get_project', { projectId: 'site' }, [site, twin]);
-    expect('denied' in ambiguous ? ambiguous.denied : null).toMatch(
-      /^projectId: 2 Vercel projects of this mission are named 'site' — name one by its id/,
+    expect('denied' in ambiguous ? ambiguous.denied : null).toBe(
+      "projectId: 'site' names more than one Vercel project; name it by its id. vercel__list_projects lists the ones you can name.",
     );
-    // A name outside the mission is refused like an id, and the refusal names the mission's projects.
+    // A name outside the mission is refused like an id, and the refusal names no project.
     const refused = classifyVercel('vercel__get_project', { projectId: 'other' }, [app, site]);
     expect('denied' in refused ? refused.denied : null).toBe(
-      "vercel project 'other' is not a resource of this mission. Projects of this mission: app (prj_abc), site (prj_site) — vercel__list_projects lists them.",
+      "projectId: 'other' is not a known Vercel project; name one with projectId. vercel__list_projects lists the ones you can name.",
     );
   });
 
@@ -233,9 +238,8 @@ describe('classifyVercel — project resolution against mission resources', () =
       'vercel.account.project[*].R',
     ]);
     expect(classifyVercel('vercel__list_projects', { projectId: 'prj_other' }, [app])).toEqual({
-      denied: expect.stringContaining(
-        "vercel project 'prj_other' is not a resource of this mission.",
-      ) as string,
+      denied:
+        "projectId: 'prj_other' is not a known Vercel project; name one with projectId. vercel__list_projects lists the ones you can name.",
     });
   });
 
@@ -248,15 +252,19 @@ describe('classifyVercel — project resolution against mission resources', () =
   test('upsert with an unknown target is refused ; a deploy is on prod whatever the arguments', () => {
     const refused = classifyVercel(
       'vercel__upsert_env_var',
-      { key: 'K', value: 'v', target: ['nope'] },
+      { projectId: 'prj_abc', key: 'K', value: 'v', target: ['nope'] },
       [app],
     );
     expect('denied' in refused ? refused.denied : null).toMatch(/^target: expected an array of/);
-    expect(slices('vercel__deploy_to_vercel', {}, [app])).toEqual([
+    expect(slices('vercel__deploy_to_vercel', { projectId: 'prj_abc' }, [app])).toEqual([
       'vercel.project[prj_abc].env[prod].deployment.W',
     ]);
     // The upstream deploy tool has no `target` : naming one is refused, never ignored.
-    expect(classifyVercel('vercel__deploy_to_vercel', { target: 'preview' }, [app])).toEqual({
+    expect(
+      classifyVercel('vercel__deploy_to_vercel', { projectId: 'prj_abc', target: 'preview' }, [
+        app,
+      ]),
+    ).toEqual({
       denied:
         "target: not an argument of 'vercel__deploy_to_vercel' — nothing classifies it, so it is not sent.",
     });
@@ -412,7 +420,12 @@ describe('executeVercel with mockFetch', () => {
     });
   });
 
-  test('fills projectId from the single mission project on a custom REST tool', async () => {
+  test('never fills projectId from the single mission project on a custom REST tool', async () => {
+    const never = mockFetch([]);
+    const missing = await vercelPlugin.execute(ctx(never), 'vercel__list_env_vars', {});
+    expect(missing.isError).toBe(true);
+    expect((missing.content[0] as { text: string }).text).toContain(PROJECT_ID_MISSING);
+    expect(never.calls).toHaveLength(0);
     const fetch = mockFetch([
       {
         method: 'GET',
@@ -420,7 +433,9 @@ describe('executeVercel with mockFetch', () => {
         body: { envs: [{ id: 'env_1', key: 'K' }] },
       },
     ]);
-    const result = await vercelPlugin.execute(ctx(fetch), 'vercel__list_env_vars', {});
+    const result = await vercelPlugin.execute(ctx(fetch), 'vercel__list_env_vars', {
+      projectId: 'prj_abc',
+    });
     expect(result.isError).toBeUndefined();
     expect(JSON.parse((result.content[0] as { text: string }).text)).toEqual({
       envs: [{ id: 'env_1', key: 'K' }],
@@ -676,7 +691,7 @@ describe('executeVercel — request shapes of the custom REST tools', () => {
       { rootDirectory: 'app' },
     );
     expect(result.isError).toBe(true);
-    expect(text(result)).toMatch(/projectId: argument missing and the mission touches 2/);
+    expect(text(result)).toContain(PROJECT_ID_MISSING);
     expect(fetch.calls).toHaveLength(0);
   });
 

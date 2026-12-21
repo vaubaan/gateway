@@ -11,9 +11,10 @@
  * 2026-11-16.
  */
 
-import type { Resource } from '@vaubaan/plugin-sdk';
+import { rootResourceOf, type Resource } from '@vaubaan/plugin-sdk';
 
 import { EXCLUDED_TOOL, SERVICE_ID, TOOL } from './identity.ts';
+import { githubProjectsResourceTypes } from './resource-types.ts';
 
 // ─── grammars ──────────────────────────────────────────────────────────────
 
@@ -207,9 +208,11 @@ function ownProjects(resources: readonly Resource[]): Resource[] {
 }
 
 /**
- * The project a call targets : `args.project` when given, which must read as
- * `<org>/<number>` and be one of the mission's projects (never the single
- * project as a silent substitute) ; absent, the mission's single project.
+ * The project a call targets : the account's one project, the root discovery lists with the
+ * root type. `args.project`, when given, must read as `<org>/<number>` and be that project ;
+ * absent, the root is the target : it is the account itself, never a resource deduced among
+ * several. A refusal repeats only what the agent gave (handbook plugin-sdk-6-porting, "What a
+ * refusal of parts() says").
  */
 export function resolveProject(args: Args, resources: readonly Resource[]): Read<ProjectTarget> {
   const own = ownProjects(resources);
@@ -218,19 +221,19 @@ export function resolveProject(args: Args, resources: readonly Resource[]): Read
     if (named === null) return { denied: MALFORMED_PROJECT };
     return own.some((r) => r.ref === named.ref)
       ? named
-      : { denied: `project '${named.ref}' is not selected in this mission` };
+      : {
+          denied: `project: '${named.ref}' is not this account's project; ${TOOL.getProject} reads it.`,
+        };
   }
-  if (own.length === 1) {
-    const single = projectRef(own[0]!.ref);
-    return single ?? { denied: `the mission's project '${own[0]!.ref}' is not a project ref` };
-  }
-  return {
-    denied:
-      own.length === 0
-        ? 'project: argument missing and the mission holds no GitHub project'
-        : `project: argument missing and the mission holds ${own.length} projects — name one`,
-  };
+  // The account's declared root, never "the only resource" found in its list.
+  const root = rootResourceOf(own, githubProjectsResourceTypes);
+  if (root === undefined) return { denied: PROJECT_UNKNOWN };
+  return projectRef(root.ref) ?? { denied: PROJECT_UNKNOWN };
 }
+
+/** The refusal of a call that names no project when discovery listed no single root project. */
+export const PROJECT_UNKNOWN =
+  "project: this account's project is missing or ambiguous as last discovered; ask the account owner to refresh its resources.";
 
 // ─── arguments ─────────────────────────────────────────────────────────────
 

@@ -6,17 +6,19 @@
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { PROJECT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 
 export const EXAMPLE_PROJECT: Resource = {
   service: SERVICE_ID,
   ref: 'acme/12',
   displayName: 'Roadmap',
+  type: PROJECT_TYPE,
 };
 export const EXAMPLE_OTHER_PROJECT: Resource = {
   service: SERVICE_ID,
   ref: 'acme/7',
   displayName: 'Support',
+  type: PROJECT_TYPE,
 };
 
 export const githubProjectsExamples: ToolSamples = samplesOn([EXAMPLE_PROJECT], {
@@ -40,10 +42,10 @@ export const githubProjectsExamples: ToolSamples = samplesOn([EXAMPLE_PROJECT], 
   [TOOL.addProjectDraft]: [{ args: { project: 'acme/12', title: 'Spike: rate limits' } }],
   [TOOL.updateProjectItem]: [
     { args: { project: 'acme/12', item_id: '981', fields: [{ id: 4011, value: '98236657' }] } },
-    // Two projects in the mission : the call names one.
+    // No project discovered as the account's root : nothing is taken in its place.
     {
       args: { item_id: '981', fields: [{ id: 4011, value: null }] },
-      resources: [EXAMPLE_PROJECT, EXAMPLE_OTHER_PROJECT],
+      resources: [],
       expectDenied: true,
     },
   ],

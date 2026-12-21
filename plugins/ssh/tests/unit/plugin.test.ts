@@ -52,6 +52,7 @@ import {
   parseOptions,
   profileCommandLine,
   splitCommandLine,
+  HOST_MISSING,
   SshHostKeyMismatchError,
   sshExamples,
   sshPlugin,
@@ -126,16 +127,18 @@ const connCtx = (): AccountContext => ({
   fetch: () => Promise.reject(new Error('ssh plugin must not use fetch')),
 });
 
+/** The call on `HOST` unless it names its own host or leaves it out on purpose (`host: undefined`). */
+const onHost = (args: Record<string, unknown>) => ('host' in args ? args : { host: HOST, ...args });
 const slices = (
   args: Record<string, unknown>,
   resources: readonly Resource[] = [staging],
 ): string[] => {
-  const out = classifySsh('ssh__exec', args, resources);
+  const out = classifySsh('ssh__exec', onHost(args), resources);
   if ('denied' in out) throw new Error(out.denied);
   return out.slices.map(serializeSlice);
 };
 const denied = (args: Record<string, unknown>, resources: readonly Resource[] = [staging]) => {
-  const out = classifySsh('ssh__exec', args, resources);
+  const out = classifySsh('ssh__exec', onHost(args), resources);
   return 'denied' in out ? out.denied : null;
 };
 
@@ -229,8 +232,8 @@ describe('ssh plugin — structural kit', () => {
 // ─── classifier ──────────────────────────────────────────────────────────────
 
 describe('classifySsh — host resolution against mission resources', () => {
-  test('host defaults to the single SSH resource of the mission', () => {
-    expect(slices({ cmd: 'uptime' })).toEqual([`ssh.host[${HOST}].command.R`]);
+  test('a call without host is refused, even when the mission holds a single SSH host', () => {
+    expect(denied({ host: undefined, cmd: 'uptime' })).toBe(HOST_MISSING);
   });
 
   test('an explicit host picks among several resources', () => {
@@ -241,14 +244,10 @@ describe('classifySsh — host resolution against mission resources', () => {
 
   test('refuses a host the mission does not hold, an ambiguous or absent one, a malformed ref', () => {
     expect(denied({ host: OTHER, cmd: 'ls' })).toBe(
-      `host '${OTHER}' is not a host of this mission`,
+      `host: '${OTHER}' is not a known SSH host; name one with host, its hostname or IP as the accounts of your mission list it.`,
     );
-    expect(denied({ cmd: 'ls' }, [staging, prod])).toBe(
-      'host: argument missing and the mission touches 2 SSH hosts — name one',
-    );
-    expect(denied({ cmd: 'ls' }, [])).toBe(
-      'host: argument missing and the mission touches no SSH host',
-    );
+    expect(denied({ host: undefined, cmd: 'ls' }, [staging, prod])).toBe(HOST_MISSING);
+    expect(denied({ host: undefined, cmd: 'ls' }, [])).toBe(HOST_MISSING);
     expect(denied({ host: 'a b', cmd: 'ls' })).toBe('host: malformed ref');
     expect(denied({ host: 42, cmd: 'ls' })).toBe('host: malformed ref');
   });
@@ -394,7 +393,7 @@ describe("classifySsh — a host label is the person's own: it never qualifies a
   ])(
     'a destructive write on a host %s needs ssh.exec-write and ssh.exec-destructive',
     (_label, host) => {
-      const out = classifySsh('ssh__exec', { cmd: 'rm -rf /srv/old' }, [host]);
+      const out = classifySsh('ssh__exec', { host: host.ref, cmd: 'rm -rf /srv/old' }, [host]);
       if ('denied' in out) throw new Error(out.denied);
       const decision = evaluateCall({
         executed_slices: out.slices,
@@ -412,7 +411,7 @@ describe("classifySsh — a host label is the person's own: it never qualifies a
   );
 
   test('a read needs only ssh.exec-read, whatever the label', () => {
-    const out = classifySsh('ssh__exec', { cmd: 'uptime' }, [prod]);
+    const out = classifySsh('ssh__exec', { host: prod.ref, cmd: 'uptime' }, [prod]);
     if ('denied' in out) throw new Error(out.denied);
     const decision = evaluateCall({
       executed_slices: out.slices,
@@ -445,7 +444,7 @@ describe('missions from macro-actions — evaluated through the policy engine, n
 
   /** What a mission holding exactly `policy` does with `cmd` on `host`. */
   const verdict = (policy: readonly MissionPolicyEntry[], cmd: string, host: Resource): Verdict => {
-    const out = classifySsh('ssh__exec', { cmd }, [host]);
+    const out = classifySsh('ssh__exec', { host: host.ref, cmd }, [host]);
     if ('denied' in out) return 'denied';
     const decision = evaluateCall({
       executed_slices: out.slices,
@@ -1138,7 +1137,7 @@ describe('execute over an injected transport', () => {
   test('runs the command on the credential host with the default timeout, returns stdout, stderr and the exit code', async () => {
     const transport = fakeTransport(() => ok('ok\n', 0, 'warn\n'));
     const plugin = createSshPlugin({ transport });
-    const result = await plugin.execute(execCtx(), 'ssh__exec', { cmd: 'uptime' });
+    const result = await plugin.execute(execCtx(), 'ssh__exec', { host: HOST, cmd: 'uptime' });
     expect(result.isError).toBeUndefined();
     expect(transport.calls).toHaveLength(1);
     expect(transport.calls[0]!.cmd).toBe('uptime');
@@ -1156,6 +1155,7 @@ describe('execute over an injected transport', () => {
     const plugin = createSshPlugin({ transport });
     const controller = new AbortController();
     await plugin.execute(execCtx([staging], controller.signal), 'ssh__exec', {
+      host: HOST,
       cmd: 'sleep 1',
       timeout_s: 9999,
     });
@@ -1165,7 +1165,7 @@ describe('execute over an injected transport', () => {
 
   test('a non-zero exit is a normal result, not an error', async () => {
     const plugin = createSshPlugin({ transport: fakeTransport(() => ok('', 2, 'no such file')) });
-    const result = await plugin.execute(execCtx(), 'ssh__exec', { cmd: 'ls /nope' });
+    const result = await plugin.execute(execCtx(), 'ssh__exec', { host: HOST, cmd: 'ls /nope' });
     expect(result.isError).toBeUndefined();
     expect(result.structuredContent).toMatchObject({ exit_code: 2 });
   });
@@ -1192,7 +1192,7 @@ describe('execute over an injected transport', () => {
     await expect(plugin.execute(execCtx(), 'ssh__nope', { cmd: 'ls' })).resolves.toEqual(
       refusalResult("unknown tool 'ssh__nope'"),
     );
-    await expect(plugin.execute(execCtx(), 'ssh__exec', { cmd: '' })).resolves.toEqual(
+    await expect(plugin.execute(execCtx(), 'ssh__exec', { host: HOST, cmd: '' })).resolves.toEqual(
       refusalResult('cmd: a non-empty string is required'),
     );
     await expect(
@@ -1208,7 +1208,9 @@ describe('execute over an injected transport', () => {
     const auth = createSshPlugin({
       transport: fakeTransport(() => new UpstreamAuthError('authentication failed', 401)),
     });
-    await expect(auth.execute(execCtx(), 'ssh__exec', { cmd: 'ls' })).rejects.toMatchObject({
+    await expect(
+      auth.execute(execCtx(), 'ssh__exec', { host: HOST, cmd: 'ls' }),
+    ).rejects.toMatchObject({
       name: 'UpstreamAuthError',
       upstreamStatus: 401,
     });
@@ -1217,12 +1219,16 @@ describe('execute over an injected transport', () => {
         () => new SshHostKeyMismatchError(HOST, FINGERPRINT, 'SHA256:other'),
       ),
     });
-    await expect(pin.execute(execCtx(), 'ssh__exec', { cmd: 'ls' })).rejects.toMatchObject({
+    await expect(
+      pin.execute(execCtx(), 'ssh__exec', { host: HOST, cmd: 'ls' }),
+    ).rejects.toMatchObject({
       name: 'SshHostKeyMismatchError',
       expected: FINGERPRINT,
     });
     const slow = createSshPlugin({ transport: fakeTransport(() => new Error('timed out')) });
-    await expect(slow.execute(execCtx(), 'ssh__exec', { cmd: 'ls' })).rejects.toThrow(/timed out/);
+    await expect(slow.execute(execCtx(), 'ssh__exec', { host: HOST, cmd: 'ls' })).rejects.toThrow(
+      /timed out/,
+    );
   });
 
   test('refuses a credential of another kind', async () => {
@@ -1231,7 +1237,7 @@ describe('execute over an injected transport', () => {
       plugin.execute(
         { ...execCtx(), credential: { kind: 'api-key', fields: { api_key: 'k' }, metadata: {} } },
         'ssh__exec',
-        { cmd: 'ls' },
+        { host: HOST, cmd: 'ls' },
       ),
     ).rejects.toMatchObject({ name: 'CredentialKindMismatch' });
   });

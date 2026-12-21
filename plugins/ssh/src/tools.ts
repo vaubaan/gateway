@@ -2,8 +2,7 @@
  * MCP tools of the `ssh` service.
  *
  * One tool : `ssh__exec`. The host is a mission resource named by its ref
- * (hostname or IP) ; it may be omitted when the mission holds a single SSH
- * host. The command line is classified by `src/classify.ts` before it runs.
+ * (hostname or IP), always given. The command line is classified by `src/classify.ts` before it runs.
  */
 
 import type { McpToolDeclaration } from '@vaubaan/plugin-sdk';
@@ -24,8 +23,7 @@ export const sshTools: readonly McpToolDeclaration[] = [
       properties: {
         host: {
           type: 'string',
-          description:
-            'Resource ref of the host (hostname or IP as discovered on the account). Optional when the mission holds exactly one SSH host.',
+          description: 'Resource ref of the host (hostname or IP as discovered on the account).',
         },
         cmd: { type: 'string', description: 'Shell command line to run on the host.' },
         timeout_s: {
@@ -33,7 +31,7 @@ export const sshTools: readonly McpToolDeclaration[] = [
           description: `Timeout in seconds (default ${DEFAULT_TIMEOUT_S}, max ${MAX_TIMEOUT_S}).`,
         },
       },
-      required: ['cmd'],
+      required: ['host', 'cmd'],
     },
   },
 ];

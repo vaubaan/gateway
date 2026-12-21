@@ -20,10 +20,9 @@
 import type { PartsOutcome, Resource } from '@vaubaan/plugin-sdk';
 
 import { isDenied, readProjectCall, type ProjectCall } from './call.ts';
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { PROJECT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 
-/** The root type: the account's one project. */
-export const PROJECT_TYPE = 'project';
+export { PROJECT_TYPE };
 
 const a = (name: string) => `${SERVICE_ID}.${name}`;
 

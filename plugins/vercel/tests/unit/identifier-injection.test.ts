@@ -12,7 +12,6 @@ import { describe, expect, test } from 'vitest';
 import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 
-import { classifyVercel } from '../../src/classify.ts';
 import { vercelPlugin, VERCEL_API_BASE } from '../../src/index.ts';
 import {
   app,
@@ -23,6 +22,8 @@ import {
   isMcpCall,
   mcpRoute,
   TEAM,
+  executeOnProject,
+  classifyOnProject,
 } from './fixtures.ts';
 
 /** Values no identifier position may let through. */
@@ -46,7 +47,7 @@ function slicesOf(
   args: Record<string, unknown>,
   resources: readonly Resource[] = [app],
 ): string[] {
-  const out = classifyVercel(tool, args, resources);
+  const out = classifyOnProject(tool, args, resources);
   if ('denied' in out) throw new Error(`unexpected denial: ${out.denied}`);
   return out.slices.map(serializeSlice);
 }
@@ -56,7 +57,7 @@ function isDenied(
   args: Record<string, unknown>,
   resources: readonly Resource[] = [app],
 ): boolean {
-  return 'denied' in classifyVercel(tool, args, resources);
+  return 'denied' in classifyOnProject(tool, args, resources);
 }
 
 /** `execute` declines the call itself and no request leaves. */
@@ -67,7 +68,7 @@ async function expectRefusedWithoutCall(
   label?: string,
 ): Promise<void> {
   const fetch = mockFetch([]);
-  const result = await vercelPlugin.execute(ctx(fetch, resources), tool, args);
+  const result = await executeOnProject(ctx(fetch, resources), tool, args);
   expect(result.isError, label).toBe(true);
   expect(fetch.calls, label).toHaveLength(0);
 }
@@ -161,7 +162,7 @@ describe('vercel identifiers — a value that could leave its position is refuse
 
 describe('vercel identifiers — the dot-segment reproductions', () => {
   test('remove_project_domain `..` never becomes DELETE /v9/projects/{id}/', async () => {
-    expect(classifyVercel('vercel__remove_project_domain', { domain: '..' }, [app])).toEqual({
+    expect(classifyOnProject('vercel__remove_project_domain', { domain: '..' }, [app])).toEqual({
       denied: 'domain: missing or malformed domain name',
     });
     await expectRefusedWithoutCall('vercel__remove_project_domain', { domain: '..' });
@@ -172,7 +173,7 @@ describe('vercel identifiers — the dot-segment reproductions', () => {
   });
 
   test('delete_env_var `..` never becomes DELETE /v9/projects/{id}/env', async () => {
-    expect(classifyVercel('vercel__delete_env_var', { id: '..' }, [app])).toEqual({
+    expect(classifyOnProject('vercel__delete_env_var', { id: '..' }, [app])).toEqual({
       denied: 'id: missing or malformed env var id',
     });
     await expectRefusedWithoutCall('vercel__delete_env_var', { id: '..' });
@@ -192,7 +193,7 @@ describe('vercel identifiers — legitimate shapes keep working, and the request
       `vercel.project[prj_abc].domain[${seg}].W`,
     ]);
     const fetch = mockFetch([{ method: 'DELETE', url: /./, body: {} }]);
-    await vercelPlugin.execute(ctx(fetch), 'vercel__remove_project_domain', { domain });
+    await executeOnProject(ctx(fetch), 'vercel__remove_project_domain', { domain });
     expect(fetch.calls.map((c) => c.url)).toEqual([
       `${VERCEL_API_BASE}/v9/projects/prj_abc/domains/${domain}?teamId=${TEAM}`,
     ]);
@@ -228,7 +229,7 @@ describe('vercel identifiers — legitimate shapes keep working, and the request
       `vercel.project[prj_abc].env[prod].env-var[${id}].W`,
     );
     const fetch = mockFetch([{ method: 'DELETE', url: /./, body: {} }]);
-    await vercelPlugin.execute(ctx(fetch), 'vercel__delete_env_var', { id });
+    await executeOnProject(ctx(fetch), 'vercel__delete_env_var', { id });
     expect(fetch.calls.map((c) => c.url)).toEqual([
       `${VERCEL_API_BASE}/v9/projects/prj_abc/env/${id}?teamId=${TEAM}`,
     ]);
@@ -243,7 +244,7 @@ describe('vercel identifiers — legitimate shapes keep working, and the request
         deploymentRoute(key, { id: 'dpl_own', projectId: 'prj_abc', ownerId: TEAM }),
         mcpRoute,
       ]);
-      const result = await vercelPlugin.execute(ctx(fetch), 'vercel__get_runtime_logs', {
+      const result = await executeOnProject(ctx(fetch), 'vercel__get_runtime_logs', {
         deploymentId: key,
       });
       expect(result.isError).toBeUndefined();
@@ -296,7 +297,7 @@ describe('vercel identifiers — values that only travel in a JSON body or a que
         'vercel.project[prj_abc].firewall.firewall-rule[*].W',
       ]);
       const fetch = mockFetch([{ method: 'PATCH', url: /./, body: {} }]);
-      await vercelPlugin.execute(ctx(fetch), 'vercel__remove_firewall_rule', { ruleId });
+      await executeOnProject(ctx(fetch), 'vercel__remove_firewall_rule', { ruleId });
       expect(
         fetch.calls.map((c) => c.url),
         label,
@@ -326,7 +327,7 @@ describe('vercel identifiers — values that only travel in a JSON body or a que
       'vercel.project[prj_abc].env[preview].env-var[*].W',
     ]);
     const fetch = mockFetch([{ method: 'POST', url: /./, body: {} }]);
-    await vercelPlugin.execute(ctx(fetch), 'vercel__upsert_env_var', {
+    await executeOnProject(ctx(fetch), 'vercel__upsert_env_var', {
       key,
       value: 'v',
       target: ['preview'],

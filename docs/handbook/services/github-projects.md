@@ -63,7 +63,8 @@ GitHub plugin models.
 
 ## Tool → slice
 
-`project` is `<org>/<number>`; absent, the mission's single project. Ids are positive integers,
+`project` is `<org>/<number>`; absent, the account's root, the one project
+(`rootResourceOf`, never "the only resource" of the list). Ids are positive integers,
 as a JSON number or its digits.
 
 | Tool                      | Request                          | Slice                                          | Risk          |
@@ -184,7 +185,9 @@ through the API: creating one destroys nothing.
 
 - 403 at paste or on every call → the token lacks Projects, or the organization requires an
   administrator to approve fine-grained tokens and has not approved this one.
-- `project 'acme/12' is not selected in this mission` → the mission holds the project under
+- `project: 'acme/12' is not this account's project` → the account's project is listed under
   GitHub's spelling (`Acme/12`): call with it, or omit `project`.
+- `project: this account's project is missing or ambiguous as last discovered` → discovery has
+  listed no root project, or two: refresh the account's resources.
 - An item read without its issue's title or body → the token lacks Issues / Pull requests read on
   that repository.

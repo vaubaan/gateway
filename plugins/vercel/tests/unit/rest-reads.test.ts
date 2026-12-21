@@ -21,7 +21,16 @@ import {
 } from '../../src/rest-reads.ts';
 import { REDACTED_VALUE } from '../../src/redact.ts';
 import { isCustomTool } from '../../src/tools.ts';
-import { app, ctx, deploymentRoute, isMcpCall, mcpRoute, site, text } from './fixtures.ts';
+import {
+  app,
+  ctx,
+  deploymentRoute,
+  isMcpCall,
+  mcpRoute,
+  site,
+  text,
+  executeOnProject,
+} from './fixtures.ts';
 
 const owned: Resource = { ...app, metadata: { team_id: 'team_abc' } };
 
@@ -76,7 +85,7 @@ describe('project mode — the essential reads go to the REST API', () => {
         },
       },
     ]);
-    const result = await vercelPlugin.execute(projectCtx(fetch), 'vercel__get_project', {});
+    const result = await executeOnProject(projectCtx(fetch), 'vercel__get_project', {});
     expect(result.isError).toBeUndefined();
     expect(fetch.calls.map((c) => c.url)).toEqual([`${VERCEL_API_BASE}/v9/projects/prj_abc`]);
     expect(json(result)).toMatchObject({
@@ -97,7 +106,7 @@ describe('project mode — the essential reads go to the REST API', () => {
         body: { deployments: [{ uid: 'dpl_1' }], pagination: { count: 1, next: null } },
       },
     ]);
-    const result = await vercelPlugin.execute(projectCtx(fetch), 'vercel__list_deployments', {
+    const result = await executeOnProject(projectCtx(fetch), 'vercel__list_deployments', {
       since: 1700000000000,
       until: 1800000000000.7,
     });
@@ -120,11 +129,7 @@ describe('project mode — the essential reads go to the REST API', () => {
     'list_deployments %j : an unreadable timestamp is refused before any request',
     async (args) => {
       const fetch = mockFetch([]);
-      const result = await vercelPlugin.execute(
-        projectCtx(fetch),
-        'vercel__list_deployments',
-        args,
-      );
+      const result = await executeOnProject(projectCtx(fetch), 'vercel__list_deployments', args);
       expect(result.isError).toBe(true);
       expect(fetch.calls).toHaveLength(0);
     },
@@ -132,7 +137,7 @@ describe('project mode — the essential reads go to the REST API', () => {
 
   test('get_deployment answers the binding lookup itself : one request, no teamId', async () => {
     const fetch = mockFetch([lookup('dpl_x', OWN)]);
-    const result = await vercelPlugin.execute(projectCtx(fetch), 'vercel__get_deployment', {
+    const result = await executeOnProject(projectCtx(fetch), 'vercel__get_deployment', {
       idOrUrl: 'dpl_x',
     });
     expect(result.isError).toBeUndefined();
@@ -153,11 +158,10 @@ describe('project mode — the essential reads go to the REST API', () => {
         ],
       },
     ]);
-    const result = await vercelPlugin.execute(
-      projectCtx(fetch),
-      'vercel__get_deployment_build_logs',
-      { idOrUrl: 'https://app.vercel.app/x', limit: 5000 },
-    );
+    const result = await executeOnProject(projectCtx(fetch), 'vercel__get_deployment_build_logs', {
+      idOrUrl: 'https://app.vercel.app/x',
+      limit: 5000,
+    });
     expect(result.isError).toBeUndefined();
     const url = new URL(fetch.calls[1]!.url);
     expect(url.pathname).toBe('/v3/deployments/dpl_own/events');
@@ -181,13 +185,13 @@ describe('project mode — the essential reads go to the REST API', () => {
       lookup('dpl_x', OWN),
       { method: 'GET', url: /\/v3\/deployments\/dpl_own\/events\?/, body: [] },
     ]);
-    await vercelPlugin.execute(projectCtx(fetch), 'vercel__get_deployment_build_logs', {
+    await executeOnProject(projectCtx(fetch), 'vercel__get_deployment_build_logs', {
       idOrUrl: 'dpl_x',
     });
     expect(new URL(fetch.calls[1]!.url).searchParams.get('limit')).toBe('100');
 
     const refused = mockFetch([lookup('dpl_x', OWN)]);
-    const result = await vercelPlugin.execute(
+    const result = await executeOnProject(
       projectCtx(refused),
       'vercel__get_deployment_build_logs',
       { idOrUrl: 'dpl_x', limit: 0 },
@@ -200,13 +204,13 @@ describe('project mode — the essential reads go to the REST API', () => {
     '%s : a deployment of another project, or one the token cannot see, is refused',
     async (tool) => {
       const foreign = mockFetch([lookup('dpl_x', { ...OWN, projectId: 'prj_victim' })]);
-      const r1 = await vercelPlugin.execute(projectCtx(foreign), tool, { idOrUrl: 'dpl_x' });
+      const r1 = await executeOnProject(projectCtx(foreign), tool, { idOrUrl: 'dpl_x' });
       expect(r1.isError).toBe(true);
       expect(text(r1)).toMatch(/does not belong to vercel project 'prj_abc'/);
       expect(foreign.calls).toHaveLength(1);
 
       const hidden = mockFetch([lookup('dpl_x', null)]);
-      const r2 = await vercelPlugin.execute(projectCtx(hidden), tool, { idOrUrl: 'dpl_x' });
+      const r2 = await executeOnProject(projectCtx(hidden), tool, { idOrUrl: 'dpl_x' });
       expect(r2.isError).toBe(true);
       expect(text(r2)).toMatch(/could not be verified/);
       expect(hidden.calls).toHaveLength(1);
@@ -215,7 +219,7 @@ describe('project mode — the essential reads go to the REST API', () => {
 
   test('another project, even one the mission holds, is refused before any request', async () => {
     const fetch = mockFetch([]);
-    const result = await vercelPlugin.execute(
+    const result = await executeOnProject(
       projectCtx(fetch, [owned, site]),
       'vercel__list_deployments',
       { projectId: 'prj_site' },
@@ -238,14 +242,14 @@ describe('project mode — every other rewrapped tool is refused before any requ
 
   test.each(refused)('%s', async (tool) => {
     const fetch = mockFetch([]);
-    const result = await vercelPlugin.execute(projectCtx(fetch), tool, {});
+    const result = await executeOnProject(projectCtx(fetch), tool, {});
     expect(result.isError).toBe(true);
     expect(fetch.calls).toHaveLength(0);
   });
 
   test('the message says why, and which account runs the tool', async () => {
     const fetch = mockFetch([]);
-    const result = await vercelPlugin.execute(projectCtx(fetch), 'vercel__get_runtime_logs', {});
+    const result = await executeOnProject(projectCtx(fetch), 'vercel__get_runtime_logs', {});
     expect(text(result)).toContain(
       "Vercel's MCP server does not accept a token scoped to one project",
     );
@@ -264,7 +268,7 @@ describe('team mode — the same reads go to the REST API under the account team
         body: { id: 'prj_abc', name: 'app', env: [{ key: 'K', type: 'plain', value: 'secret' }] },
       },
     ]);
-    const result = await vercelPlugin.execute(ctx(fetch), 'vercel__get_project', {});
+    const result = await executeOnProject(ctx(fetch), 'vercel__get_project', {});
     expect(result.isError).toBeUndefined();
     expect(fetch.calls).toHaveLength(1);
     expect(json(result)).toMatchObject({
@@ -277,7 +281,7 @@ describe('team mode — the same reads go to the REST API under the account team
     const fetch = mockFetch([
       { method: 'GET', url: /\/v6\/deployments\?/, body: { deployments: [] } },
     ]);
-    await vercelPlugin.execute(ctx(fetch), 'vercel__list_deployments', {});
+    await executeOnProject(ctx(fetch), 'vercel__list_deployments', {});
     const url = new URL(fetch.calls[0]!.url);
     expect(Object.fromEntries(url.searchParams)).toEqual({
       projectId: 'prj_abc',
@@ -288,7 +292,7 @@ describe('team mode — the same reads go to the REST API under the account team
 
   test('get_deployment answers the lookup under the team ; build logs read the events', async () => {
     const one = mockFetch([deploymentRoute('dpl_x', OWN)]);
-    const r1 = await vercelPlugin.execute(ctx(one), 'vercel__get_deployment', { idOrUrl: 'dpl_x' });
+    const r1 = await executeOnProject(ctx(one), 'vercel__get_deployment', { idOrUrl: 'dpl_x' });
     expect(json(r1)).toEqual(OWN);
     expect(one.calls).toHaveLength(1);
 
@@ -296,7 +300,7 @@ describe('team mode — the same reads go to the REST API under the account team
       deploymentRoute('dpl_x', OWN),
       { method: 'GET', url: /\/v3\/deployments\/dpl_own\/events\?/, body: [] },
     ]);
-    const r2 = await vercelPlugin.execute(ctx(logs), 'vercel__get_deployment_build_logs', {
+    const r2 = await executeOnProject(ctx(logs), 'vercel__get_deployment_build_logs', {
       idOrUrl: 'dpl_x',
     });
     expect(r2.isError).toBeUndefined();
@@ -307,7 +311,7 @@ describe('team mode — the same reads go to the REST API under the account team
   test('list_projects answers the mission projects of the account, no request', async () => {
     const fetch = mockFetch([]);
     const other: Resource = { service: 'github', ref: 'acme/repo', displayName: 'repo' };
-    const result = await vercelPlugin.execute(
+    const result = await executeOnProject(
       ctx(fetch, [teamOwned, site, other]),
       'vercel__list_projects',
       {},
@@ -324,7 +328,7 @@ describe('team mode — the same reads go to the REST API under the account team
 
   test('a project token lists its project the same way', async () => {
     const fetch = mockFetch([]);
-    const result = await vercelPlugin.execute(projectCtx(fetch), 'vercel__list_projects', {});
+    const result = await executeOnProject(projectCtx(fetch), 'vercel__list_projects', {});
     expect(result.isError).toBeUndefined();
     expect((json(result) as { projects: { id: string }[] }).projects.map((p) => p.id)).toEqual([
       'prj_abc',
@@ -333,7 +337,7 @@ describe('team mode — the same reads go to the REST API under the account team
 
   test('get_runtime_logs is still forwarded to the MCP server', async () => {
     const fetch = mockFetch([mcpRoute]);
-    await vercelPlugin.execute(ctx(fetch), 'vercel__get_runtime_logs', {});
+    await executeOnProject(ctx(fetch), 'vercel__get_runtime_logs', {});
     expect(fetch.calls).toHaveLength(1);
     expect(isMcpCall(fetch.calls[0]!)).toBe(true);
   });

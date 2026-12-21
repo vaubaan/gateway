@@ -125,13 +125,14 @@ Trusting, Autonomous). The rate ceilings are Railway's speed, unchanged.
   `metadata.services`. A resource with no list (older discovery) is denied until refreshed, never
   read as "no service".
 - `P` is `projectId` if it names a mission resource by its ref **or its exact display name** (the
-  Railway project name; no case folding, no prefix), else the single Railway project, else the
-  project whose environments contain `environmentId`, else denied. The request always carries `P`'s
+  Railway project name; no case folding, no prefix), else the project whose environments contain
+  `environmentId`, else denied, even on an account of one project. The request always carries `P`'s
   id, never the name given. A name two mission projects share is refused (ask for the id).
 - `locateProject` (via `resolveTarget`) is the one resolver for classify and execute: a lookup added
   on one side only sends a project the slices did not name.
-- Every refusal of a target names the mission's projects as `name (id)`, ten at most, and points to
-  `list-projects`: the agent must be able to act on it without guessing.
+- No refusal of a target names or counts a project: `parts` sees every project of the account, so
+  a refusal repeats only what the agent gave and points to `list-projects`, which answers within
+  the mission (handbook plugin-sdk-6-porting, "What a refusal of parts() says").
 - **`list-projects` never reaches Railway**: it answers the mission's projects from `ctx.resources`
   (id, name, environments, services). Railway's answer is free text over every project
   the token sees; filtering it would trust its format to keep the others out. A project created
@@ -203,12 +204,10 @@ Trusting, Autonomous). The rate ceilings are Railway's speed, unchanged.
 
 ## Debug
 
-- `projectId: argument required — the mission touches N Railway projects` → several projects, no
-  `projectId`, no `environmentId`; the refusal lists them.
-- `environmentId: not an environment of a Railway project of this mission as last discovered` →
-  several projects and an `environmentId` found in none: another project's, or created after
-  discovery (refresh resources).
-- `projectId: N Railway projects of this mission are named '…'` → duplicate names (e.g. across
+- `projectId: argument missing` → no `projectId`, no `environmentId`; `list-projects` gives them.
+- `environmentId: '…' is not a known environment of one Railway project` → an `environmentId`
+  found in no project: created after discovery (refresh resources), or mistyped.
+- `projectId: '…' names more than one Railway project` → duplicate names (e.g. across
   workspaces); pass the id.
 - `not an environment/service of railway project` → another project's, or created after discovery
   (refresh); `… are unknown` → resource predates the metadata field (refresh once).

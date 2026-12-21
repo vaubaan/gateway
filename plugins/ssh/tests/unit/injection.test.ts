@@ -22,6 +22,7 @@ import {
   classifySsh,
   createSshPlugin,
   hasBrace,
+  HOST_MISSING,
   hasGlob,
   hostRef,
   lexCommandLine,
@@ -121,7 +122,7 @@ describe('host — a hostname or an IPv4 address, nothing else', () => {
 
   test('a single resource whose ref is hostile names no host', async () => {
     for (const [at, v] of NAMED) {
-      // No `host` argument : the ref of the mission's single resource is used as it is.
+      // No `host` argument : refused, the mission's single resource is never taken in its place.
       const mission = [resource(v)];
       expect(classifySsh('ssh__exec', { cmd: 'uptime' }, mission), at).toHaveProperty('denied');
       const { refused, calls } = await execute({ cmd: 'uptime' }, mission);
@@ -184,7 +185,12 @@ describe('host — a hostname or an IPv4 address, nothing else', () => {
     ]) {
       expect(hostRef(host), host).toBe(host);
       const mission = [resource(host)];
-      for (const args of [{ cmd: 'uptime' }, { host, cmd: 'uptime' }]) {
+      // Left out, the mission's single host is never taken in its place.
+      expect(classifySsh('ssh__exec', { cmd: 'uptime' }, mission), host).toEqual({
+        denied: HOST_MISSING,
+      });
+      expect((await execute({ cmd: 'uptime' }, mission)).calls, host).toHaveLength(0);
+      for (const args of [{ host, cmd: 'uptime' }]) {
         const outcome = classifySsh('ssh__exec', args, mission);
         if ('denied' in outcome) throw new Error(`${host}: ${outcome.denied}`);
         expect(outcome.slices.map(serializeSlice), host).toEqual([`ssh.host[${host}].command.R`]);
@@ -206,8 +212,10 @@ describe('host — a hostname or an IPv4 address, nothing else', () => {
 
   test('a host that is not the host of the credential opens no connection', async () => {
     const mission = [resource('10.0.0.7')];
-    expect(classifySsh('ssh__exec', { cmd: 'uptime' }, mission)).toHaveProperty('slices');
-    const { refused, calls } = await execute({ cmd: 'uptime' }, mission);
+    expect(classifySsh('ssh__exec', { host: '10.0.0.7', cmd: 'uptime' }, mission)).toHaveProperty(
+      'slices',
+    );
+    const { refused, calls } = await execute({ host: '10.0.0.7', cmd: 'uptime' }, mission);
     expect(refused).toBe(true);
     expect(calls).toHaveLength(0);
   });
@@ -218,8 +226,8 @@ describe('cmd — what is sent is what was classified', () => {
 
   test('a hostile command line is refused, or sent as it is and never as a read', async () => {
     for (const [at, v] of NAMED) {
-      const outcome = classifySsh('ssh__exec', { cmd: v }, mission);
-      const { refused, calls } = await execute({ cmd: v }, mission);
+      const outcome = classifySsh('ssh__exec', { host: HOST, cmd: v }, mission);
+      const { refused, calls } = await execute({ host: HOST, cmd: v }, mission);
       if ('denied' in outcome) {
         expect(refused, at).toBe(true);
         expect(calls, at).toHaveLength(0);
@@ -243,8 +251,8 @@ describe('cmd — what is sent is what was classified', () => {
       'echo été',
     ]) {
       const at = label(cmd);
-      expect(classifySsh('ssh__exec', { cmd }, mission), at).toHaveProperty('slices');
-      const { refused, calls } = await execute({ cmd }, mission);
+      expect(classifySsh('ssh__exec', { host: HOST, cmd }, mission), at).toHaveProperty('slices');
+      const { refused, calls } = await execute({ host: HOST, cmd }, mission);
       expect(refused, at).toBe(false);
       expect(calls, at).toEqual([{ host: HOST, cmd }]);
     }
@@ -253,8 +261,8 @@ describe('cmd — what is sent is what was classified', () => {
   test('a blank, overlong or non-string command line runs nothing', async () => {
     for (const cmd of ['', ' ', '\n', '\t \n', 'x'.repeat(16 * 1024 + 1), 42, null, ['uptime']]) {
       const at = label(cmd);
-      expect(classifySsh('ssh__exec', { cmd }, mission), at).toHaveProperty('denied');
-      const { refused, calls } = await execute({ cmd }, mission);
+      expect(classifySsh('ssh__exec', { host: HOST, cmd }, mission), at).toHaveProperty('denied');
+      const { refused, calls } = await execute({ host: HOST, cmd }, mission);
       expect(refused, at).toBe(true);
       expect(calls, at).toHaveLength(0);
     }
@@ -273,7 +281,7 @@ describe('cmd — a character outside the BMP does not hide a glob or a brace', 
     'the glob of %j is seen',
     (line) => {
       expect(hasGlob(word(line))).toBe(true);
-      const outcome = classifySsh('ssh__exec', { cmd: line }, mission);
+      const outcome = classifySsh('ssh__exec', { host: HOST, cmd: line }, mission);
       if ('denied' in outcome) throw new Error(outcome.denied);
       expect(outcome.slices.map(serializeSlice)).not.toContain(READ);
     },
@@ -284,7 +292,7 @@ describe('cmd — a character outside the BMP does not hide a glob or a brace', 
     "ls '\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}\u{1F600}'{,/x}",
   ])('the brace of %j is seen', (line) => {
     expect(hasBrace(word(line))).toBe(true);
-    const outcome = classifySsh('ssh__exec', { cmd: line }, mission);
+    const outcome = classifySsh('ssh__exec', { host: HOST, cmd: line }, mission);
     if ('denied' in outcome) throw new Error(outcome.denied);
     expect(outcome.slices.map(serializeSlice)).not.toContain(READ);
   });

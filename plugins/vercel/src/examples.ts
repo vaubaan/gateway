@@ -37,7 +37,11 @@ export const vercelExamples: ToolSamples = samplesOn([EXAMPLE_TEAM, EXAMPLE_PROJ
   [TOOL.listTeams]: [{ args: {} }],
   [TOOL.listProjects]: [{ args: { teamId: 'team_abc' } }],
   [TOOL.checkDomainAvailabilityAndPrice]: [{ args: { names: ['example.com'] } }],
-  [TOOL.getProject]: [{ args: { ...p, teamId: 'team_abc' } }, { args: {} }],
+  [TOOL.getProject]: [
+    { args: { ...p, teamId: 'team_abc' } },
+    // A call that names no project is declined, even when the account holds only one.
+    { args: {}, expectDenied: true },
+  ],
   [TOOL.listProjectDomains]: [{ args: p }],
   [TOOL.listDeployments]: [{ args: p }],
   [TOOL.getDeployment]: [{ args: { ...p, idOrUrl: 'dpl_1' } }],
@@ -46,11 +50,11 @@ export const vercelExamples: ToolSamples = samplesOn([EXAMPLE_TEAM, EXAMPLE_PROJ
     { args: { ...p, deploymentId: 'dpl_1' } },
     { args: { ...p, environment: 'production' } },
   ],
-  [TOOL.webFetchVercelUrl]: [{ args: { url: 'https://app-git-main.vercel.app/' } }],
+  [TOOL.webFetchVercelUrl]: [{ args: { ...p, url: 'https://app-git-main.vercel.app/' } }],
   [TOOL.listToolbarThreads]: [{ args: p }],
   [TOOL.listEnvVars]: [{ args: p }, { args: { ...p, decrypt: true } }],
-  [TOOL.deployToVercel]: [{ args: p }, { args: {} }],
-  [TOOL.getAccessToVercelUrl]: [{ args: { url: 'https://app-git-main.vercel.app/' } }],
+  [TOOL.deployToVercel]: [{ args: p }, { args: {}, expectDenied: true }],
+  [TOOL.getAccessToVercelUrl]: [{ args: { ...p, url: 'https://app-git-main.vercel.app/' } }],
   [TOOL.upsertEnvVar]: [
     { args: { ...p, key: 'K', value: 'v', target: ['preview'] } },
     { args: { ...p, key: 'K', value: 'v' } },

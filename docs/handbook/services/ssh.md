@@ -69,6 +69,8 @@ login  · root, the account itself
 - `host` goes through one grammar, `hostRef`, in classify, execute and the credential: never an
   option (`-oProxyCommand=…`), never `.` / `..`. Refused, never escaped
   ([ADR](../../decisions/plugin-identifiers-one-grammar-for-classify-and-execute.md)).
+- **`host` is required**, even on an account of one host: the host is a type below the root
+  (the login), so it is never deduced, and a refusal names no host (handbook plugin-sdk-6-porting, "What a refusal of parts() says").
 - **The host key is pinned in the credential**: no trust on first use. The transport refuses a
   target without a well-formed `SHA256:` pin before any socket, and a mismatch ends the handshake
   before the key pair is offered. No path skips the verifier (`tests/unit/host-key-pinning.test.ts`

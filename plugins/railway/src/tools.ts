@@ -47,8 +47,8 @@ export const PROJECT_ID_PROPERTY = {
   type: 'string',
   description:
     `The Railway project the call acts on : its id (UUID) or its name, one of the projects of the mission ` +
-    `(\`${TOOL.listProjects}\` lists them). Optional when the mission holds one Railway project ; ` +
-    'required otherwise, unless an environmentId names an environment of one of them.',
+    `(\`${TOOL.listProjects}\` lists them). Required, unless an environmentId names an environment ` +
+    'of one of them.',
 } as const;
 
 /** What `list-projects` answers in this gateway, appended to the upstream description. */

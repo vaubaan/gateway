@@ -78,7 +78,10 @@ first by discovery with the constant ref `organization` and the account's org sl
 **`app`** under it. Machines, volumes, secrets, addresses and certificates are actions on the
 app, not resources: Fly makes and destroys machines on every deploy, so no label could keep
 them. Every app starts in `apps`, with no rights. `ownApps` (in `call.ts`) leaves the root out,
-so a call naming `app: organization` is refused like any app outside the mission.
+so a call naming `app: organization` is refused like any app outside the mission. An app tool
+without `app` is refused, even on an organization of one app; no refusal names or counts an app:
+`parts` sees every app of the organization, so a refusal repeats only what the agent gave and
+points to `list_apps` (handbook plugin-sdk-6-porting, "What a refusal of parts() says").
 
 [`src/parts.ts`](../../../plugins/fly/src/parts.ts) first runs `readFlyCall` (the reader
 `execute` sends from, the image checked against the account's allowed prefixes) and declines what

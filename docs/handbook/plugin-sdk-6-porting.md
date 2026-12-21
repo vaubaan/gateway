@@ -70,7 +70,8 @@ host action), `plugins/ssh` (a root with no action, every part on the host), `pl
    porting table (`assertPortingTable`, see _Rights of merged ids_), one value per resource of
    each field (`assertFieldsDescribeResources`: a field the calls give one resource two values
    of, like a Vercel project's `environment`, names a child and should be a type, spec §2.3),
-   and the few splits a reviewer will ask about (see `plugins/github/tests/unit/sdk6.test.ts`).
+   and the few splits a reviewer will ask about (see `plugins/github/tests/unit/sdk6.test.ts`), and
+   `assertDeclinesNameNothing` (see _What a refusal of parts() says_).
 7. **Discovery** — list the root first, then give each resource its `type`, `parent` and the
    `fields` the rules read (see _The root_).
 8. **The version** — the plugin's major goes up (`package.json` and `definePlugin`'s `version`),
@@ -93,9 +94,43 @@ go when 5.x is removed.
   root with the id the service gives it; a constant ref (`ACCOUNT_ROOT_REF`) carries nothing to
   read (railway, cloudflare-dns and fly keep theirs until 5.x is removed). A form field (github's `repository`) may check that a call targets the
   account; the part still names the root resource's ref.
-- A plugin that defaults to "the one resource" (one host, one workspace) leaves the root out of
-  that count; see `resolveHost` in `plugins/ssh/src/classify.ts`.
+- `parts` never takes a resource the call does not name: no "the one resource" default (one
+  host, one workspace). A call that leaves it out is declined (see _What a refusal of parts()
+  says_). The root is not such a default: it is the account, read by `rootResourceOf`.
 - The demo data lists the root first and gives every other resource its `parent`.
+
+## What a refusal of parts() says
+
+`parts` receives every resource the account lists, the mission's and the others (the host needs
+them all to place a part, risk model §3.1). So what it answers must not depend on the others
+(Refacto, 2026-12-20, after lot 8d found Upstash naming databases outside the mission):
+
+- **A refusal names no resource and counts none.** No "Projects of this mission: web (prj_1),
+  …", no "the mission touches 3 projects", no "2 zones are named example.com". It repeats only
+  what the agent gave and points to the plugin's list tool, which answers within the mission:
+  `<arg>: argument missing; name one with <arg>. <list tool> lists the ones you can name.` and
+  `<arg>: '<value given>' is not a known <type>; name one with <arg>. <list tool> lists …`.
+- **A resource the call leaves out is never deduced.** Not the account's only project, host or
+  zone: that one may be outside the mission, and the refusal that follows would name a ref the
+  agent never gave. One criterion decides whether an argument may be left out:
+  1. the resource is the account's **root type** (github-projects' project, a company file one
+     key opens): the part targets the root, and the call needs no argument;
+  2. otherwise (a type below the root, of which an account could hold several: an ssh host, a
+     Vercel project), the argument is **required**, and a call without it is declined as
+     missing, even when the account holds one.
+
+  In both cases the root's ref never comes from a search for "the only resource of this type"
+  in the account's list: it comes from the root itself, a constant (Context7's `index`,
+  `ACCOUNT_ROOT_REF`) or the account's declared root (`rootResourceOf(resources, types)`, which
+  answers nothing when two resources carry the root type: never the first). A
+  child named by the call (an environment) may give its parent.
+
+- **The kit checks it.** `assertDeclinesNameNothing(plugin)` in `tests/unit/sdk6.test.ts` runs
+  every sample, `expectDenied` ones included, and each again with an argument that names one of
+  its resources left out. Beside the sample's resources it adds decoys, clones of them with a
+  unique ref and name (and the facts naming a resource made unique), one per type below the root:
+  a refusal must read the same with them, never name one, and on an account of the root and the
+  decoys alone a call that leaves its resource out must neither land on a decoy nor name it.
 
 ## Default limits
 

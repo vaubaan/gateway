@@ -26,40 +26,44 @@ import type { ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
 
 import { app, ctx, forwardedArgs, isMcpCall, mcpRoute, site, TEAM } from './fixtures.ts';
 
-/** One valid call per declared tool, without `teamId`. */
+/** One valid call per declared tool, without `teamId` ; a project tool names its project. */
 const SAMPLES: Readonly<Record<string, Record<string, unknown>>> = {
   vercel__search_vercel_documentation: { topic: 'routing' },
-  vercel__deploy_to_vercel: {},
+  vercel__deploy_to_vercel: { projectId: 'prj_abc' },
   vercel__list_projects: {},
-  vercel__get_project: {},
-  vercel__list_deployments: {},
-  vercel__get_deployment: { idOrUrl: 'dpl_1' },
-  vercel__get_deployment_build_logs: { idOrUrl: 'dpl_1' },
-  vercel__get_runtime_logs: { deploymentId: 'dpl_1' },
-  vercel__get_access_to_vercel_url: { url: 'https://app-git-main.vercel.app/' },
-  vercel__web_fetch_vercel_url: { url: 'https://app-git-main.vercel.app/' },
+  vercel__get_project: { projectId: 'prj_abc' },
+  vercel__list_deployments: { projectId: 'prj_abc' },
+  vercel__get_deployment: { projectId: 'prj_abc', idOrUrl: 'dpl_1' },
+  vercel__get_deployment_build_logs: { projectId: 'prj_abc', idOrUrl: 'dpl_1' },
+  vercel__get_runtime_logs: { projectId: 'prj_abc', deploymentId: 'dpl_1' },
+  vercel__get_access_to_vercel_url: {
+    projectId: 'prj_abc',
+    url: 'https://app-git-main.vercel.app/',
+  },
+  vercel__web_fetch_vercel_url: { projectId: 'prj_abc', url: 'https://app-git-main.vercel.app/' },
   vercel__list_teams: {},
   vercel__check_domain_availability_and_price: { names: ['example.com'] },
-  vercel__list_toolbar_threads: {},
-  vercel__update_project_settings: { framework: 'nextjs' },
-  vercel__disconnect_git: {},
-  vercel__upsert_env_var: { key: 'K', value: 'v', target: ['preview'] },
-  vercel__list_env_vars: {},
-  vercel__delete_env_var: { id: 'env_1' },
-  vercel__list_project_domains: {},
-  vercel__add_project_domain: { name: 'www.example.com' },
-  vercel__verify_project_domain: { domain: 'www.example.com' },
-  vercel__remove_project_domain: { domain: 'www.example.com' },
-  vercel__get_firewall_config: {},
-  vercel__toggle_firewall: { enabled: true },
+  vercel__list_toolbar_threads: { projectId: 'prj_abc' },
+  vercel__update_project_settings: { projectId: 'prj_abc', framework: 'nextjs' },
+  vercel__disconnect_git: { projectId: 'prj_abc' },
+  vercel__upsert_env_var: { projectId: 'prj_abc', key: 'K', value: 'v', target: ['preview'] },
+  vercel__list_env_vars: { projectId: 'prj_abc' },
+  vercel__delete_env_var: { projectId: 'prj_abc', id: 'env_1' },
+  vercel__list_project_domains: { projectId: 'prj_abc' },
+  vercel__add_project_domain: { projectId: 'prj_abc', name: 'www.example.com' },
+  vercel__verify_project_domain: { projectId: 'prj_abc', domain: 'www.example.com' },
+  vercel__remove_project_domain: { projectId: 'prj_abc', domain: 'www.example.com' },
+  vercel__get_firewall_config: { projectId: 'prj_abc' },
+  vercel__toggle_firewall: { projectId: 'prj_abc', enabled: true },
   vercel__upsert_firewall_rule: {
+    projectId: 'prj_abc',
     name: 'r',
     active: true,
     conditionGroup: [],
     action: { type: 'deny' },
   },
-  vercel__remove_firewall_rule: { ruleId: 'rule_1' },
-  vercel__manage_ip_blocking: { operation: 'insert', ip: '10.0.0.1' },
+  vercel__remove_firewall_rule: { projectId: 'prj_abc', ruleId: 'rule_1' },
+  vercel__manage_ip_blocking: { projectId: 'prj_abc', operation: 'insert', ip: '10.0.0.1' },
 };
 
 const TOOLS = vercelPlugin.tools.map((t) => t.name);
@@ -206,13 +210,16 @@ describe('team pin — the tools that cannot carry a team are reviewed one by on
     expect(forwardedArgs(teams.calls[0]!)).toEqual({ teamId: TEAM });
 
     const deploy = vercel();
-    await vercelPlugin.execute(ctx(deploy), 'vercel__deploy_to_vercel', {});
+    await vercelPlugin.execute(ctx(deploy), 'vercel__deploy_to_vercel', { projectId: 'prj_abc' });
     expect(forwardedArgs(deploy.calls[0]!)).toEqual({ teamId: TEAM, projectId: 'prj_abc' });
   });
 
   test('a custom REST tool takes the team from the credential, in the query', async () => {
     const fetch = vercel();
-    await vercelPlugin.execute(ctx(fetch), 'vercel__list_env_vars', { teamId: TEAM });
+    await vercelPlugin.execute(ctx(fetch), 'vercel__list_env_vars', {
+      projectId: 'prj_abc',
+      teamId: TEAM,
+    });
     expect(fetch.calls.map((c) => c.url)).toEqual([
       `${VERCEL_API_BASE}/v10/projects/prj_abc/env?teamId=${TEAM}`,
     ]);
@@ -304,14 +311,19 @@ describe('project pin — an account scoped to one project', () => {
 
   test('a deployment is looked up without teamId, bound to the project, and that lookup answers', async () => {
     const fetch = vercel();
-    await vercelPlugin.execute(projectCtx(fetch), 'vercel__get_deployment', { idOrUrl: 'dpl_1' });
+    await vercelPlugin.execute(projectCtx(fetch), 'vercel__get_deployment', {
+      projectId: 'prj_abc',
+      idOrUrl: 'dpl_1',
+    });
     expect(fetch.calls.map((c) => c.url)).toEqual([`${VERCEL_API_BASE}/v13/deployments/dpl_1`]);
   });
 
   test('no request depends on the team discovery read', async () => {
     for (const tool of ['vercel__get_project', 'vercel__list_env_vars']) {
       const fetch = vercel();
-      const result = await vercelPlugin.execute(projectCtx(fetch, [app]), tool, {});
+      const result = await vercelPlugin.execute(projectCtx(fetch, [app]), tool, {
+        projectId: 'prj_abc',
+      });
       expect(result.isError, tool).toBeUndefined();
       expect(fetch.calls).toHaveLength(1);
     }

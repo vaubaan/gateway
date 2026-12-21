@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   assertFieldsDescribeResources,
+  assertDeclinesNameNothing,
   assertPartsCoverage,
   assertPortingTable,
   assertUseCases,
@@ -35,6 +36,7 @@ describe('github-projects in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(githubProjectsPlugin)).not.toThrow();
+    expect(() => assertDeclinesNameNothing(githubProjectsPlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each of its fields: no field should be a type', () => {
@@ -75,7 +77,8 @@ describe('github-projects in SDK 6', () => {
 
   it('declines what its reader refuses: another project, a bad id, the excluded list', () => {
     expect(partsOfGithubProjects(TOOL.getProject, { project: 'nordwind/4' }, resources)).toEqual({
-      declined: "project 'nordwind/4' is not selected in this mission",
+      declined:
+        "project: 'nordwind/4' is not this account's project; github_projects__get_project reads it.",
     });
     expect(
       partsOfGithubProjects(TOOL.deleteProjectItem, { project, item_id: '01' }, resources),

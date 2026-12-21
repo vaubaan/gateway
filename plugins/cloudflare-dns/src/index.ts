@@ -46,7 +46,7 @@ export const cloudflareDnsPlugin = definePlugin({
   displayName: 'Cloudflare DNS',
   icon: CLOUDFLARE_DNS_ICON,
   iconColor: CLOUDFLARE_DNS_ICON_COLOR,
-  version: '6.0.0',
+  version: '6.1.0',
   description:
     'DNS zones and records on Cloudflare : records, BIND import / export, zone settings, ' +
     'DNSSEC and cache purge — one resource per zone.',
@@ -103,6 +103,7 @@ export {
   recordSensitivity,
   recordType,
   resolveZoneResource,
+  ZONE_ID_MISSING,
   zoneNameOf,
   type RecordSensitivity,
 } from './resources.ts';

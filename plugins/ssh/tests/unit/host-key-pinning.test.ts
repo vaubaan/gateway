@@ -334,7 +334,7 @@ describe('plugin.execute / discoverResources — a credential without a pin neve
       fetch: noFetch,
       resources: [resource],
     };
-    await expect(plugin.execute(ctx, 'ssh__exec', { cmd: 'uptime' })).rejects.toThrow(
+    await expect(plugin.execute(ctx, 'ssh__exec', { host: HOST, cmd: 'uptime' })).rejects.toThrow(
       /'host_key_fingerprint' is missing or is not a 'SHA256:…' fingerprint/,
     );
     expect(transport.calls).toHaveLength(0);
@@ -367,8 +367,8 @@ describe('plugin.execute / discoverResources — a credential without a pin neve
       fetch: noFetch,
       resources: [resource],
     };
-    await plugin.execute(ctx, 'ssh__exec', { cmd: 'uptime' });
-    await plugin.execute(ctx, 'ssh__exec', { cmd: 'uptime' });
+    await plugin.execute(ctx, 'ssh__exec', { host: HOST, cmd: 'uptime' });
+    await plugin.execute(ctx, 'ssh__exec', { host: HOST, cmd: 'uptime' });
     await plugin.discoverResources(ctx);
     expect(transport.calls.map((t) => t.hostKeyFingerprint)).toEqual([
       REAL_PIN,

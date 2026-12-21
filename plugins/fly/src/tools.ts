@@ -2,7 +2,7 @@
  * MCP tools of the `fly` service.
  *
  * Every tool that acts on an app takes `app`, the app name — one of the
- * mission's Fly apps ; absent, the mission's single app. The `properties` of
+ * mission's Fly apps ; absent, the call is refused. The `properties` of
  * each schema are the whole argument surface of the tool : the classifier
  * refuses any other argument (handbook).
  */
@@ -15,8 +15,7 @@ type Schema = Readonly<Record<string, unknown>>;
 
 const APP: Schema = {
   type: 'string',
-  description:
-    'The Fly app name, one of the apps of the mission. Optional when the mission has one app.',
+  description: 'The Fly app name, one of the apps of the mission. Required.',
 };
 const MACHINE_ID: Schema = { type: 'string', description: 'The machine id (from list_machines).' };
 const VOLUME_ID: Schema = { type: 'string', description: 'The volume id (`vol_…`).' };
@@ -44,13 +43,15 @@ function tool(
   properties: Readonly<Record<string, Schema>>,
   required: readonly string[] = [],
 ): McpToolDeclaration {
+  // A tool on an app always names it: the app is never deduced (handbook services/fly.md).
+  const all = 'app' in properties && !required.includes('app') ? ['app', ...required] : required;
   return {
     name,
     description,
     inputSchema: {
       type: 'object',
       properties: { ...properties },
-      ...(required.length > 0 ? { required: [...required] } : {}),
+      ...(all.length > 0 ? { required: [...all] } : {}),
     },
   };
 }

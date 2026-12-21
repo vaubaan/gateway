@@ -9,7 +9,7 @@
  */
 import type { ResourceType } from '@vaubaan/plugin-sdk';
 
-import { PROJECT_TYPE } from './parts.ts';
+import { PROJECT_TYPE } from './identity.ts';
 
 export const githubProjectsResourceTypes: readonly ResourceType[] = [
   {

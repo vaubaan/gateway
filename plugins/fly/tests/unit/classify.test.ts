@@ -16,7 +16,7 @@ import {
 import { mockFetch, risksTouchedByAll } from '@vaubaan/plugin-sdk/testing';
 
 import { TOOL } from '../../src/identity.ts';
-import { classifyFly, flyCatalog, flyPaths, flyPlugin } from '../../src/index.ts';
+import { APP_MISSING, classifyFly, flyCatalog, flyPaths, flyPlugin } from '../../src/index.ts';
 import { DIGEST, IMAGE, acme, app, canary, config, context } from './fixtures.ts';
 
 function slices(
@@ -119,9 +119,9 @@ describe("the account's organization", () => {
   });
 
   test("the account's organization is the one an app call cites", () => {
-    expect(cite(TOOL.getApp, {}, [acme], { fields: { org_slug: 'vaubaan' } })).toEqual([
-      'fly.org[vaubaan].app[acme-gw].R',
-    ]);
+    expect(
+      cite(TOOL.getApp, { app: 'acme-gw' }, [acme], { fields: { org_slug: 'vaubaan' } }),
+    ).toEqual(['fly.org[vaubaan].app[acme-gw].R']);
   });
 
   test('a missing or malformed field leaves the organization to the resources, else any', () => {
@@ -147,29 +147,26 @@ describe("the account's organization", () => {
 });
 
 describe('app resolution', () => {
-  test('the named app must be one of the mission; absent, the single app', () => {
+  test('the named app must be one of the mission; absent, refused, never the single app', () => {
     expect(slices(TOOL.getApp, { app: 'canary-gw' }, [acme, canary])).toEqual([
       'fly.org[vaubaan].app[canary-gw].R',
     ]);
-    expect(slices(TOOL.getApp, {})).toEqual([`${A}.R`]);
+    expect(slices(TOOL.getApp, { app: 'acme-gw' })).toEqual([`${A}.R`]);
+    expect(denial(TOOL.getApp, {})).toBe(APP_MISSING);
     expect(denial(TOOL.getApp, { app: 'canary-gw' })).toBe(
-      "app 'canary-gw' is not an app of this mission",
+      "app: 'canary-gw' is not a known Fly app; name one with app. fly__list_apps lists the ones you can name.",
     );
-    expect(denial(TOOL.getApp, {}, [acme, canary])).toBe(
-      'app: argument missing and the mission has 2 Fly apps — name one',
-    );
-    expect(denial(TOOL.getApp, {}, [])).toBe(
-      'app: argument missing and the mission has no Fly app',
-    );
+    expect(denial(TOOL.getApp, {}, [acme, canary])).toBe(APP_MISSING);
+    expect(denial(TOOL.getApp, {}, [])).toBe(APP_MISSING);
     const foreign: Resource = { ...acme, service: 'railway' };
     expect(denial(TOOL.getApp, { app: 'acme-gw' }, [foreign])).toBe(
-      "app 'acme-gw' is not an app of this mission",
+      "app: 'acme-gw' is not a known Fly app; name one with app. fly__list_apps lists the ones you can name.",
     );
   });
 
   test('the app is checked before the arguments', () => {
     expect(denial(TOOL.getApp, { app: 'other', force: true })).toBe(
-      "app 'other' is not an app of this mission",
+      "app: 'other' is not a known Fly app; name one with app. fly__list_apps lists the ones you can name.",
     );
     expect(denial(TOOL.getApp, { app: 'acme-gw', force: true })).toMatch(/^force: not an argument/);
   });
@@ -477,9 +474,8 @@ describe('refusals', () => {
 
   test('a resource whose ref is not an app name is never used', () => {
     const dotted: Resource = { ...acme, ref: '..' };
-    expect(denial(TOOL.getApp, {}, [dotted])).toBe(
-      'app: the app of this mission is not a Fly app name',
-    );
+    // Left out, the dotted resource is never taken in its place.
+    expect(denial(TOOL.getApp, {}, [dotted])).toBe(APP_MISSING);
     expect(denial(TOOL.getApp, { app: '..' }, [dotted])).toBe('app: malformed app name');
   });
 });

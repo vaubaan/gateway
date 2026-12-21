@@ -3,9 +3,8 @@
  *
  * Naming : `<service>__<verb>_<noun>`, service id with `-` turned into `_`.
  * The names are built once in `identity.ts` (`TOOL`) from the service id.
- * Every tool takes the `workspace` ref explicitly ; the classifier falls
- * back to the mission's single workspace when the argument is absent and
- * refuses a ref that is not one of the mission's resources.
+ * Every tool takes the `workspace` ref explicitly ; a call without it, or with
+ * a ref that is not one of the resources given, is refused, naming none.
  */
 
 import type { McpToolDeclaration } from '@vaubaan/plugin-sdk';

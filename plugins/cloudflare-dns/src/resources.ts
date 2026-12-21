@@ -104,19 +104,21 @@ export function zoneNameOf(resource: Resource): string | null {
 }
 
 /**
- * Which zone a call targets : the explicit `zone_id` argument, else the
- * mission's single Cloudflare DNS zone. Anything else is refused — never
- * mapped to a broad slice — and the refusal names the mission's zones.
+ * Which zone a call targets : the `zone_id` argument, one of the zones given. Anything
+ * else is refused — never mapped to a broad slice — and a missing `zone_id` is never
+ * deduced, not even the only zone. A refusal names no zone and counts none : `parts`
+ * receives every zone of the account, the mission's and the others (handbook
+ * plugin-sdk-6-porting, "What a refusal of parts() says"), so it repeats only what the
+ * agent gave and points to `list_zones`.
  *
- * `zone_id` names one of the mission's zones by its id (the resource's ref,
- * matched as given) or by its DNS name (`zoneNameOf`, the name Cloudflare
- * listed at discovery). A DNS name is case-insensitive : both sides are read
- * by `dnsName` (lower case, no trailing dot) and must then be equal, so
- * `Example.COM.` names `example.com` and nothing else. A name that two zones
- * of the mission carry (the same domain in two accounts) is refused, asking
- * for the id. Whichever branch found it, the answer is the resource, whose
- * ref is path-safe (`pathIdent`) : it is the zone segment of the request
- * path and of the slice — the name given never reaches either.
+ * `zone_id` names a zone by its id (the resource's ref, matched as given) or by its DNS
+ * name (`zoneNameOf`, the name Cloudflare listed at discovery). A DNS name is
+ * case-insensitive : both sides are read by `dnsName` (lower case, no trailing dot) and
+ * must then be equal, so `Example.COM.` names `example.com` and nothing else. A name that
+ * two zones carry (the same domain in two accounts) is refused, asking for the id.
+ * Whichever branch found it, the answer is the resource, whose ref is path-safe
+ * (`pathIdent`) : it is the zone segment of the request path and of the slice — the name
+ * given never reaches either.
  */
 export function resolveZoneResource(
   args: Readonly<Record<string, unknown>>,
@@ -124,46 +126,35 @@ export function resolveZoneResource(
 ): ResolvedZone {
   const own = zonesOf(resources);
   const explicit = args.zone_id;
-  if (explicit !== undefined && explicit !== null && explicit !== '') {
-    const byRef = own.find((r) => r.ref === explicit);
-    if (byRef !== undefined) return pathSafe(byRef);
-    const name = dnsName(explicit);
-    const byName = name === null ? [] : own.filter((r) => dnsName(zoneNameOf(r)) === name);
-    if (byName.length === 1) return pathSafe(byName[0]!);
-    if (byName.length > 1) {
-      return {
-        denied: `zone_id: ${byName.length} Cloudflare DNS zones of this mission are named '${name}' — name one by its id. ${missionZonesHint(own)}`,
-      };
-    }
-    const zoneId = pathIdent(explicit);
-    if (zoneId === null && name === null) return { denied: MALFORMED_ZONE_ID };
+  if (explicit === undefined || explicit === null || explicit === '') {
+    return { denied: ZONE_ID_MISSING };
+  }
+  const byRef = own.find((r) => r.ref === explicit);
+  if (byRef !== undefined) return pathSafe(byRef);
+  const name = dnsName(explicit);
+  const byName = name === null ? [] : own.filter((r) => dnsName(zoneNameOf(r)) === name);
+  if (byName.length === 1) return pathSafe(byName[0]!);
+  if (byName.length > 1) {
     return {
-      denied: `zone_id: '${zoneId ?? name}' is not a Cloudflare DNS zone of this mission. ${missionZonesHint(own)}`,
+      denied: `zone_id: '${name}' names more than one Cloudflare DNS zone; name it by its id. ${LIST_HINT}`,
     };
   }
-  if (own.length === 1) return pathSafe(own[0]!);
+  const zoneId = pathIdent(explicit);
+  if (zoneId === null && name === null) return { denied: MALFORMED_ZONE_ID };
   return {
-    denied:
-      own.length === 0
-        ? 'zone_id: argument missing and the mission touches no Cloudflare DNS zone'
-        : `zone_id: argument missing and the mission touches ${own.length} Cloudflare DNS zones — name one by its id or its name. ${missionZonesHint(own)}`,
+    denied: `zone_id: '${zoneId ?? name}' is not a known Cloudflare DNS zone; name one with zone_id. ${LIST_HINT}`,
   };
 }
+
+/** Where the agent finds the zones it may name : the list answers within the mission. */
+const LIST_HINT = `${TOOL.listZones} lists the ones you can name.`;
+
+/** The refusal of a call that names no zone. */
+export const ZONE_ID_MISSING = `zone_id: argument missing; name one with zone_id. ${LIST_HINT}`;
 
 /** The resource, when its ref may be a path segment. */
 function pathSafe(resource: Resource): ResolvedZone {
   return pathIdent(resource.ref) === null ? { denied: MALFORMED_ZONE_ID } : { resource };
-}
-
-/** Most zones a refusal names ; `list_zones` lists them all. */
-const HINT_MAX_ZONES = 10;
-
-/** The mission's zones, as a refusal names them : `name (id)`. */
-function missionZonesHint(own: readonly Resource[]): string {
-  if (own.length === 0) return 'The mission holds no Cloudflare DNS zone of this account.';
-  const shown = own.slice(0, HINT_MAX_ZONES).map((r) => `${zoneNameOf(r) ?? '?'} (${r.ref})`);
-  const more = own.length > HINT_MAX_ZONES ? `, and ${own.length - HINT_MAX_ZONES} more` : '';
-  return `Zones of this mission: ${shown.join(', ')}${more} — ${TOOL.listZones} lists them.`;
 }
 
 /**

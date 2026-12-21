@@ -33,6 +33,7 @@ import {
 import {
   EXAMPLE_OTHER_PROJECT,
   EXAMPLE_PROJECT,
+  PROJECT_UNKNOWN,
   EXCLUDED_LIST_PROJECTS,
   EXCLUDED_TOOL,
   GITHUB_API_BASE,
@@ -229,18 +230,23 @@ describe('classifyGithubProjects', () => {
     expect(touched(view!)).toEqual(['github-projects.board-shape']);
   });
 
-  test('the project : named and selected, or the single one; anything else refused', () => {
+  test("the project : the one named, or the account's root; anything else refused", () => {
     expect(slices(TOOL.getProject, { project: 'acme/7' }, [project, other])).toEqual([
       `${SERVICE_ID}.project[acme/7].R`,
     ]);
     expect(denied(TOOL.getProject, { project: 'acme/7' })).toBe(
-      "project 'acme/7' is not selected in this mission",
+      "project: 'acme/7' is not this account's project; github_projects__get_project reads it.",
     );
-    expect(denied(TOOL.getProject, {}, [project, other])).toMatch(/holds 2 projects — name one/);
-    expect(denied(TOOL.getProject, {}, [])).toMatch(/holds no GitHub project/);
+    expect(slices(TOOL.getProject, {}, [project])).toEqual([`${SERVICE_ID}.project[acme/12].R`]);
+    expect(denied(TOOL.getProject, {}, [])).toBe(PROJECT_UNKNOWN);
+    // Two projects listed as the root : ambiguous, never the first, and neither is named.
+    expect(denied(TOOL.getProject, {}, [project, other])).toBe(PROJECT_UNKNOWN);
+    // A project discovery did not list as the root is never taken for the one missing.
+    const { type: _untyped, ...bare } = project;
+    expect(denied(TOOL.getProject, {}, [bare])).toBe(PROJECT_UNKNOWN);
     const foreign: Resource = { service: 'github', ref: 'acme/7', displayName: 'Foreign' };
     expect(denied(TOOL.getProject, { project: 'acme/7' }, [project, foreign])).toMatch(
-      /not selected/,
+      /is not this account's project/,
     );
     for (const bad of ['acme', 'acme/0', 'acme/012', '/12', 'ac me/12', '../12', 'acme/12/x', 12]) {
       expect(denied(TOOL.getProject, { project: bad })).toBe(MALFORMED_PROJECT);
@@ -432,9 +438,9 @@ describe('executeGithubProjects with mockFetch', () => {
     const run = (tool: string, args: Record<string, unknown>, resources = [project]) =>
       refusalText(githubProjectsPlugin.execute(ctx(fetch, resources), tool, args));
     expect(await run(TOOL.getProject, { project: 'acme/7' })).toBe(
-      "project 'acme/7' is not selected in this mission",
+      "project: 'acme/7' is not this account's project; github_projects__get_project reads it.",
     );
-    expect(await run(TOOL.getProject, {}, [project, other])).toMatch(/name one/);
+    expect(await run(TOOL.getProject, {}, [])).toBe(PROJECT_UNKNOWN);
     for (const hostile of ['..', '%2e%2e', '%2f', 'a/../b', '1?x=1#y']) {
       expect(await run(TOOL.getProjectItem, { item_id: hostile })).toBe(MALFORMED_ITEM_ID);
       expect(await run(TOOL.deleteProjectItem, { item_id: hostile })).toBe(MALFORMED_ITEM_ID);

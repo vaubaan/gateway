@@ -4,9 +4,8 @@
  * Spec     : docs/spec/gateway-risk-model.md §7 ; docs/spec/vaubaan-gateway.md §10.
  * Handbook : docs/handbook/services/ssh.md.
  *
- * Pure. The host is a mission resource : named by `host`, or the mission's
- * single SSH host when the argument is absent ; a host the mission does not
- * hold, an ambiguous or malformed one, is `denied`. The command line is
+ * Pure. The host is a mission resource named by `host`, never deduced when
+ * the argument is absent ; an absent, unknown or malformed host is `denied`. The command line is
  * profiled by `command/profile.ts` and becomes :
  *
  *   ssh.host[<ref>].command.R                 a whitelisted read is present
@@ -96,11 +95,12 @@ export function classifySsh(
 }
 
 /**
- * The host a call targets. Whether it comes from the `host` argument or from
- * the mission's single SSH resource, the ref goes through `hostRef` — the
- * grammar of the credential's own `host` field — before it reaches a slice :
- * only a hostname or an IPv4 address names a host, and anything else is
- * refused, never escaped.
+ * The host a call targets : the `host` argument, one of the hosts given. The ref goes
+ * through `hostRef` — the grammar of the credential's own `host` field — before it reaches
+ * a slice : only a hostname or an IPv4 address names a host, and anything else is refused,
+ * never escaped. A missing `host` is never deduced, not even the only host, and a refusal
+ * names no host : `parts` receives every host of the account, the mission's and the others
+ * (handbook plugin-sdk-6-porting, "What a refusal of parts() says").
  */
 function resolveHost(
   args: Readonly<Record<string, unknown>>,
@@ -112,20 +112,16 @@ function resolveHost(
     const explicit = hostRef(args.host);
     if (explicit === null) return { denied: 'host: malformed ref' };
     if (!own.some((r) => r.ref === explicit)) {
-      return { denied: `host '${explicit}' is not a host of this mission` };
+      return { denied: `host: '${explicit}' is not a known SSH host; ${NAME_A_HOST}` };
     }
     return { ref: explicit };
   }
-  if (own.length === 1) {
-    const single = hostRef(own[0]!.ref);
-    return single === null
-      ? { denied: "host: the ref of the mission's SSH host is malformed" }
-      : { ref: single };
-  }
-  return {
-    denied:
-      own.length === 0
-        ? 'host: argument missing and the mission touches no SSH host'
-        : `host: argument missing and the mission touches ${own.length} SSH hosts — name one`,
-  };
+  return { denied: HOST_MISSING };
 }
+
+/** How the agent names a host : the mission's accounts list the ones it may name. */
+const NAME_A_HOST =
+  'name one with host, its hostname or IP as the accounts of your mission list it.';
+
+/** The refusal of a call that names no host. */
+export const HOST_MISSING = `host: argument missing; ${NAME_A_HOST}`;

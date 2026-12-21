@@ -218,8 +218,10 @@ under Trusting.
   page's answer. The secret never reaches the agent. Team mode still forwards to the MCP server.
 - **A project is named by its id or its name** (`resolveProject`): the resource's `ref` (`prj_…`)
   or its `displayName` (Vercel's project slug, as discovered); a name two mission projects share is
-  refused, asking for the id. The slice and every request carry the id. Refusals name the mission's
-  projects (`name (id)`, ten at most).
+  refused, asking for the id. The slice and every request carry the id. A project tool without
+  `projectId` is refused, even on an account of one project; no refusal names or counts a project:
+  `parts` sees every project of the team, so a refusal repeats only what the agent gave and points
+  to `list_projects` (handbook plugin-sdk-6-porting, "What a refusal of parts() says").
 - **Declared schema ≠ forward schema** (`tools.ts`): every project-rooted rewrapped tool declares
   `projectId` to the agent even when Vercel's schema lacks it (`get_deployment`, the URL tools),
   and no tool lists `teamId` as required. What is sent follows the frozen upstream schema

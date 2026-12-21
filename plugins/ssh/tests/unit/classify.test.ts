@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 
 import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
 
-import { classifySsh } from '../../src/classify.ts';
+import { classifySsh, HOST_MISSING } from '../../src/classify.ts';
 import { looksLikeSecretFileRead } from '../../src/command/secret-paths.ts';
 
 function host(ref: string, env?: string): Resource {
@@ -38,25 +38,24 @@ describe('classifySsh — argument validation', () => {
 
   test('refuses a call without host when the mission holds no SSH host', () => {
     const r = classifySsh('ssh__exec', { cmd: 'ls' }, NO_RESOURCES);
-    expect(r).toEqual({ denied: 'host: argument missing and the mission touches no SSH host' });
+    expect(r).toEqual({ denied: HOST_MISSING });
   });
 
   test('refuses a call without host when the mission holds several SSH hosts', () => {
     const r = classifySsh('ssh__exec', { cmd: 'ls' }, MISSION);
-    expect(r).toEqual({
-      denied: 'host: argument missing and the mission touches 3 SSH hosts — name one',
-    });
+    expect(r).toEqual({ denied: HOST_MISSING });
   });
 
-  test('a call without host resolves to the single SSH host of the mission', () => {
-    const r = classifySsh('ssh__exec', { cmd: 'ls' }, [STAGING]);
-    if ('denied' in r) throw new Error(`expected slices, got denial: ${r.denied}`);
-    expect(r.slices.map(serializeSlice)).toEqual([command('staging-vps', '.R')]);
+  test('refuses a call without host even when the mission holds a single SSH host', () => {
+    expect(classifySsh('ssh__exec', { cmd: 'ls' }, [STAGING])).toEqual({ denied: HOST_MISSING });
   });
 
   test('refuses a host the mission does not hold', () => {
     const r = classifySsh('ssh__exec', { host: 'elsewhere', cmd: 'ls' }, MISSION);
-    expect(r).toEqual({ denied: "host 'elsewhere' is not a host of this mission" });
+    expect(r).toEqual({
+      denied:
+        "host: 'elsewhere' is not a known SSH host; name one with host, its hostname or IP as the accounts of your mission list it.",
+    });
   });
 
   test('refuses a call without cmd', () => {

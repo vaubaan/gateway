@@ -9,8 +9,8 @@
  * directly. Any name listed here is routed by `execute.ts` to REST instead of
  * the JSON-RPC forward.
  *
- * Every custom tool takes the project ref (`projectId`) explicitly ; the
- * classifier falls back to the mission's single project when it is absent.
+ * Every custom tool takes the project ref (`projectId`) explicitly ; a call
+ * without it is refused.
  * `teamId` is always the account's team : an explicit different value is
  * refused by `execute`.
  */

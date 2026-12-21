@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
 import {
   assertFieldsDescribeResources,
+  assertDeclinesNameNothing,
   assertPartsCoverage,
   assertPortingTable,
   assertQualifiers,
@@ -17,7 +18,7 @@ import {
 } from '@vaubaan/plugin-sdk/testing';
 
 import vercelDemo from '../../src/demo.ts';
-import vercelPlugin, { ACTION, partsOfVercel, TOOL } from '../../src/index.ts';
+import vercelPlugin, { ACTION, PROJECT_ID_MISSING, partsOfVercel, TOOL } from '../../src/index.ts';
 
 const resources = demoResources(vercelPlugin, vercelDemo);
 const web = { projectId: 'prj_web' };
@@ -47,6 +48,7 @@ describe('vercel in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(vercelPlugin)).not.toThrow();
+    expect(() => assertDeclinesNameNothing(vercelPlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each of its fields: no field should be a type', () => {
@@ -113,9 +115,8 @@ describe('vercel in SDK 6', () => {
     expect(partsOfVercel(TOOL.listTeams, {}, noRoot)).toEqual({ declined: ROOT_UNKNOWN });
   });
 
-  it('names one project of two only when the call names it', () => {
-    const declined = parts(TOOL.getProject, {});
-    expect('declined' in declined && declined.declined).toContain('2 Vercel projects');
+  it('names one project of two only when the call names it, and never counts them', () => {
+    expect(parts(TOOL.getProject, {})).toEqual({ declined: PROJECT_ID_MISSING });
     expect(parts(TOOL.getProject, { projectId: 'docs' })).toEqual({
       parts: [{ type: 'project', resource: 'prj_docs', action: ACTION.readProject }],
     });

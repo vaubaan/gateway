@@ -25,12 +25,14 @@ export const EXAMPLE_STAGING_HOST: Resource = {
 
 export const sshExamples: ToolSamples = samplesOn([EXAMPLE_STAGING_HOST], {
   [TOOL.exec]: [
-    { args: { cmd: 'uptime' } },
+    { args: { host: EXAMPLE_HOST, cmd: 'uptime' } },
     { args: { host: EXAMPLE_HOST, cmd: 'cat /etc/shadow' } },
-    { args: { cmd: 'touch /tmp/x' } },
-    { args: { cmd: 'rm -rf /srv/app/releases/old' } },
-    { args: { cmd: 'sudo apt-get install -y nginx' } },
-    { args: { cmd: 'systemctl restart nginx' } },
+    { args: { host: EXAMPLE_HOST, cmd: 'touch /tmp/x' } },
+    { args: { host: EXAMPLE_HOST, cmd: 'rm -rf /srv/app/releases/old' } },
+    { args: { host: EXAMPLE_HOST, cmd: 'sudo apt-get install -y nginx' } },
+    { args: { host: EXAMPLE_HOST, cmd: 'systemctl restart nginx' } },
     { args: { host: OTHER_HOST, cmd: 'ls' }, expectDenied: true },
+    // A call that names no host is declined, even when the account holds only one.
+    { args: { cmd: 'uptime' }, expectDenied: true },
   ],
 });

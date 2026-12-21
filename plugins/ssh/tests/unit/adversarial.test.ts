@@ -31,7 +31,7 @@ const PRIVILEGE = '.privilege.W';
 const ALL = [SECRET, W, DESTRUCTIVE, PACKAGE, SERVICE, PRIVILEGE] as const;
 
 function suffixes(cmd: string): string[] {
-  const out = classifySsh('ssh__exec', { cmd }, MISSION);
+  const out = classifySsh('ssh__exec', { host: HOST, cmd }, MISSION);
   if ('denied' in out) throw new Error(`expected slices, got denial: ${out.denied}`);
   const prefix = `ssh.host[${HOST}].command`;
   return out.slices.map(serializeSlice).map((s) => s.slice(prefix.length));
@@ -266,7 +266,7 @@ describe('classifySsh — conservative shapes stay conservative, plain shapes st
 describe('classifySsh — a line without a command is refused', () => {
   test('only a comment, only operators, only blanks', () => {
     for (const cmd of ['# nothing', ';;', ' \n # still nothing', '( )', '&&']) {
-      expect(classifySsh('ssh__exec', { cmd }, MISSION), JSON.stringify(cmd)).toEqual({
+      expect(classifySsh('ssh__exec', { host: HOST, cmd }, MISSION), JSON.stringify(cmd)).toEqual({
         denied: 'cmd: no command found on the line',
       });
     }

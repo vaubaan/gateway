@@ -4,11 +4,12 @@
  * `FLY_APP_NAME` names the instance's app, as Fly sets it in every machine.
  *
  * A mission picking only root lists the organization's apps ("Browse the organization"), a
- * root call charged to root; a call naming the instance's app, or leaving the app out where that app is
- * the only one the account knows, is refused `call-declined` and nothing reaches
- * Fly; with a label "name *" picked too, the instance's app is still in no label.
+ * root call charged to root; a call naming the instance's app is refused `call-declined`, and one
+ * leaving the app out is refused for the missing argument, never read as that app even where it is
+ * the only one the account knows: nothing reaches Fly; with a label "name *" picked too, the
+ * instance's app is still in no label.
  */
-import { flyPlugin } from '@vaubaan/plugin-fly';
+import { APP_MISSING, flyPlugin } from '@vaubaan/plugin-fly';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -125,11 +126,13 @@ describe('the Fly app hosting the instance, on a mission picking root', () => {
     }
   });
 
-  it("refuses a call leaving the app out where the instance's app is the account's only one", async () => {
+  it("refuses a call leaving the app out, even where the instance's app is the account's only one", async () => {
     rig = await openRig([SELF]);
     const mission = await rig.picking(['*root']);
     const refused = await rig.instance.call(mission, 'fly__get_app', {});
-    expect(refused.error?.data).toMatchObject({ code: 'call-declined' });
+    // The app is never deduced (SDK 6): the plugin declines before any label is read.
+    expect(refused.error?.data).toMatchObject({ reason: APP_MISSING });
+    expect(String(refused.error?.data?.reason)).not.toContain(SELF);
     expect(rig.upstream.calls).toEqual([]);
   });
 });

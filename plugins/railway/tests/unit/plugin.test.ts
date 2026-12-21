@@ -37,6 +37,7 @@ import {
   environmentsOf,
   railwayPlugin,
 } from '../../src/index.ts';
+import { PROJECT_ID_MISSING } from '../../src/classify.ts';
 import { environmentResources, projectsOf } from '../../src/environments.ts';
 import { railwayPaths } from '../../src/paths.ts';
 
@@ -103,6 +104,10 @@ function sseFrame(call: { json: unknown }, result: unknown): string {
 }
 
 // ─── Structural kit ──────────────────────────────────────────────────────────
+
+/** Where a refusal points the agent : the list answers within the mission, naming nothing itself. */
+const LIST_HINT_TEXT =
+  'railway__list-projects lists the ones you can name, with their environments and services.';
 
 describe('railway plugin — structural kit', () => {
   test('every permission its examples touch sits at its group’s level: root or the environment', () => {
@@ -266,10 +271,11 @@ describe('the plugin classifier on environment resources', () => {
     expect(itemRefsOfSlice(railwayPaths, out.slices[1]!)).toContain(`${SHOP}:${SHOP_STG}`);
   });
 
-  test('projectId defaults to the single Railway project, ignoring other services', () => {
-    expect(slices('railway__list-services', {}, [foreign, staging])).toEqual([
-      `railway.project[${PROJECT_STG}].environment[${ENV_STG}].service[*].R`,
-    ]);
+  test('projectId is never deduced, even from the single Railway project ; other services are ignored', () => {
+    expect(denied('railway__list-services', {}, [foreign, staging])).toBe(PROJECT_ID_MISSING);
+    expect(
+      slices('railway__list-services', { projectId: PROJECT_STG }, [foreign, staging]),
+    ).toEqual([`railway.project[${PROJECT_STG}].environment[${ENV_STG}].service[*].R`]);
   });
 
   test('accept-deploy finds its project through the discovered environments', () => {
@@ -284,10 +290,15 @@ describe('the plugin classifier on environment resources', () => {
     ]);
     // ENV_PRD is an environment of a project the mission does not select.
     expect(denied('railway__accept-deploy', { environmentId: ENV_PRD })).toBe(
-      `environmentId: not an environment of railway project '${PROJECT_STG}'.`,
+      `environmentId: '${ENV_PRD}' is not a known environment of one Railway project — ` +
+        'pass an environmentId of one, or name the project in projectId (its id or its name) ; ' +
+        `an environment created since appears once the account owner refreshes the resources. ${LIST_HINT_TEXT}`,
     );
+    expect(
+      denied('railway__accept-deploy', { projectId: PROJECT_STG, environmentId: ENV_PRD }),
+    ).toBe(`environmentId: not an environment of railway project '${PROJECT_STG}'.`);
     expect(denied('railway__accept-deploy', {})).toBe(
-      'environmentId: required, it is the only id the request carries to name the target.',
+      `environmentId: required, it is the only id the request carries to name the target. ${LIST_HINT_TEXT}`,
     );
     expect(denied('railway__accept-deploy', { environmentId: 42 })).toBe(
       'environmentId: malformed ref.',
@@ -310,50 +321,47 @@ describe('the plugin classifier on environment resources', () => {
       const out = classifyRailway(tool, args, [undiscovered]);
       return 'denied' in out ? out.denied : `allowed with ${out.slices.length} slice(s)`;
     };
-    expect(deniedOn('railway__accept-deploy', { environmentId: ENV_STG })).toMatch(
+    const named = { projectId: undiscovered.ref };
+    expect(deniedOn('railway__accept-deploy', { ...named, environmentId: ENV_STG })).toMatch(
       /^environmentId: the environments of railway project '.+' are unknown/,
     );
-    expect(deniedOn('railway__list-variables', { environmentId: ENV_STG })).toMatch(
+    expect(deniedOn('railway__list-variables', { ...named, environmentId: ENV_STG })).toMatch(
       /^environmentId: the environments of railway project '.+' are unknown/,
     );
     // `list-services` fans out to the project's environments: none known, refused too.
-    expect(deniedOn('railway__list-services', {})).toMatch(
+    expect(deniedOn('railway__list-services', named)).toMatch(
       /^railway__list-services: the environments of railway project '.+' are unknown/,
     );
   });
 
-  test('a resource that names no project is not read: the mission touches no Railway project', () => {
+  test('a resource that names no project is not read: no Railway project is known', () => {
     const projectless: Resource = { ...staging, metadata: { environment: 'staging' } };
-    expect(denied('railway__list-services', {}, [projectless])).toMatch(
-      /touches no Railway project/,
-    );
+    expect(denied('railway__list-services', {}, [projectless])).toBe(PROJECT_ID_MISSING);
     expect(denied('railway__list-services', { projectId: PROJECT_STG }, [projectless])).toMatch(
-      /is not a resource of this mission/,
+      /is not a known Railway project/,
     );
   });
 
-  test('refuses an unknown project, an ambiguous target, a mission without Railway project', () => {
-    const hint = `Projects of this mission: api (staging) (${PROJECT_STG}), api (prod) (${PROJECT_PRD}) — railway__list-projects lists them with their environments and services.`;
+  test('refuses an unknown project, a missing target, a mission without Railway project, naming none', () => {
+    const hint = LIST_HINT_TEXT;
     expect(denied('railway__list-services', { projectId: PROJECT_PRD })).toBe(
-      `railway project '${PROJECT_PRD}' is not a resource of this mission. Projects of this mission: api (staging) (${PROJECT_STG}) — railway__list-projects lists them with their environments and services.`,
+      `projectId: '${PROJECT_PRD}' is not a known Railway project; name one with projectId. ${LIST_HINT_TEXT}`,
     );
-    expect(denied('railway__list-services', {}, [staging, prod])).toBe(
-      `projectId: argument required — the mission touches 2 Railway projects — name one by its id or its name. ${hint}`,
-    );
+    expect(denied('railway__list-services', {}, [staging, prod])).toBe(PROJECT_ID_MISSING);
     // accept-deploy: what to pass instead, an environment of one of the projects or the project.
     expect(
       denied('railway__accept-deploy', { environmentId: 'unknown-env' }, [staging, prod]),
     ).toBe(
-      'environmentId: not an environment of a Railway project of this mission as last discovered — ' +
-        'pass an environmentId of one of them, or name the project in projectId (its id or its name) ; ' +
+      "environmentId: 'unknown-env' is not a known environment of one Railway project — " +
+        'pass an environmentId of one, or name the project in projectId (its id or its name) ; ' +
         `an environment created since appears once the account owner refreshes the resources. ${hint}`,
     );
     expect(denied('railway__accept-deploy', {}, [staging, prod])).toBe(
       `environmentId: required, it is the only id the request carries to name the target. ${hint}`,
     );
-    expect(denied('railway__list-services', {}, [foreign])).toMatch(/touches no Railway project/);
-    expect(denied('railway__list-services', { projectId: 42 })).toMatch(
-      /^projectId: malformed ref, and not the name of a project of this mission\. Projects of this mission: /,
+    expect(denied('railway__list-services', {}, [foreign])).toBe(PROJECT_ID_MISSING);
+    expect(denied('railway__list-services', { projectId: 42 })).toBe(
+      `projectId: malformed ref, and not the name of a known project. ${LIST_HINT_TEXT}`,
     );
   });
 
@@ -540,7 +548,9 @@ describe('executeRailway with mockFetch', () => {
         respond: (c) => sseFrame(c, { content: [{ type: 'text', text: '[{"id":"s1"}]' }] }),
       },
     ]);
-    const result = await railwayPlugin.execute(execCtx(fetch), 'railway__list-services', {});
+    const result = await railwayPlugin.execute(execCtx(fetch), 'railway__list-services', {
+      projectId: PROJECT_STG,
+    });
     expect(result).toEqual({ content: [{ type: 'text', text: '[{"id":"s1"}]' }] });
     const call = fetch.calls[0]!;
     expect(call.headers.authorization).toBe('Bearer rlwy_at');
@@ -552,33 +562,33 @@ describe('executeRailway with mockFetch', () => {
     });
   });
 
-  test('fills projectId from the single mission project when the tool takes one', async () => {
+  test('never fills projectId from the single mission project ; sends the project an environment names', async () => {
     const fetch = mockFetch([
       {
         url: RAILWAY_MCP_URL,
         respond: (c) => sseFrame(c, { content: [{ type: 'text', text: 'ok' }] }),
       },
     ]);
-    await railwayPlugin.execute(execCtx(fetch), 'railway__list-services', {});
-    expect((fetch.calls[0]!.json as { params: { arguments: unknown } }).params.arguments).toEqual({
-      projectId: PROJECT_STG,
-    });
+    expect(
+      await refusalText(railwayPlugin.execute(execCtx(fetch), 'railway__list-services', {})),
+    ).toBe(PROJECT_ID_MISSING);
+    expect(fetch.calls).toHaveLength(0);
     // accept-deploy has no projectId in its schema : arguments are forwarded untouched.
     await railwayPlugin.execute(execCtx(fetch), 'railway__accept-deploy', {
       environmentId: ENV_STG,
     });
-    expect((fetch.calls[1]!.json as { params: { arguments: unknown } }).params.arguments).toEqual({
+    expect((fetch.calls[0]!.json as { params: { arguments: unknown } }).params.arguments).toEqual({
       environmentId: ENV_STG,
     });
   });
 
-  test('requires projectId when the mission touches several projects', async () => {
+  test('requires projectId when the mission touches several projects, naming none', async () => {
     const never = mockFetch([]);
     expect(
       await refusalText(
         railwayPlugin.execute(execCtx(never, [staging, prod]), 'railway__list-services', {}),
       ),
-    ).toMatch(/projectId: argument required/);
+    ).toBe(PROJECT_ID_MISSING);
   });
 
   test('appends the staged-changes hint to railway-agent answers', async () => {
@@ -771,7 +781,10 @@ describe('executeRailway with mockFetch', () => {
 
   test('GraphQL errors are an UpstreamProtocolError naming the operation ; a 401 an UpstreamAuthError', async () => {
     const errors = mockFetch([
-      { url: RAILWAY_GRAPHQL_URL, body: { errors: [{ message: 'project not found' }] } },
+      {
+        url: RAILWAY_GRAPHQL_URL,
+        body: { errors: [{ message: 'project not found' }] },
+      },
     ]);
     const failed = railwayPlugin.execute(execCtx(errors), 'railway__list-variables', {
       environmentId: ENV_STG,
@@ -917,7 +930,11 @@ describe("an agent finds its mission's projects", () => {
   test('a name is matched exactly, never loosely', () => {
     for (const projectId of ['API (PROD)', 'api', 'api (prod) ', 'prod']) {
       const out = railwayPlugin.classify('railway__list-services', { projectId }, [staging, prod]);
-      expect('denied' in out && out.denied, projectId).toMatch(/Projects of this mission: /);
+      // Refused, repeating only what the agent gave, and naming no project of the mission.
+      expect('denied' in out && out.denied, projectId).toMatch(
+        /is not a known Railway project|malformed ref/,
+      );
+      expect('denied' in out && out.denied, projectId).not.toMatch(/api \(staging\)/);
     }
   });
 
@@ -926,9 +943,9 @@ describe("an agent finds its mission's projects", () => {
       staging,
       twin,
     ]);
-    expect('denied' in out && out.denied).toMatch(
-      /^projectId: 2 Railway projects of this mission are named 'api \(staging\)' — name one by its id\./,
-    );
+    expect(out).toEqual({
+      denied: `projectId: 'api (staging)' names more than one Railway project; name it by its id. ${LIST_HINT_TEXT}`,
+    });
     // The id still reaches either.
     expect(
       railwayPlugin.classify('railway__list-services', { projectId: PROJECT_OTHER }, [
@@ -943,7 +960,7 @@ describe("an agent finds its mission's projects", () => {
           projectId: 'api (staging)',
         }),
       ),
-    ).toMatch(/name one by its id/);
+    ).toMatch(/names more than one Railway project; name it by its id/);
     expect(never.calls).toHaveLength(0);
   });
 
@@ -988,7 +1005,7 @@ describe("an agent finds its mission's projects", () => {
     }
   });
 
-  test('a refusal names ten projects at most, then how many more', () => {
+  test('a refusal names and counts no project, however many the account holds', () => {
     const many: Resource[] = Array.from({ length: 12 }, (_, i) =>
       environmentResources({
         id: `00000000-0000-4000-8000-0000000001${String(i).padStart(2, '0')}`,
@@ -999,8 +1016,8 @@ describe("an agent finds its mission's projects", () => {
     ).flat();
     const out = railwayPlugin.classify('railway__list-services', {}, many);
     const text = 'denied' in out ? out.denied : '';
-    expect(text).toMatch(/p9 \([^)]+\), and 2 more — railway__list-projects lists them/);
-    expect(text).not.toMatch(/p10/);
+    expect(text).toBe(PROJECT_ID_MISSING);
+    expect(text).not.toMatch(/p\d|12/);
   });
 });
 

@@ -57,7 +57,11 @@ export const railwayExamples: ToolSamples = samplesOn(
     [TOOL.whoami]: [{ args: {} }],
     [TOOL.listProjects]: [{ args: {} }],
     [TOOL.createProject]: [{ args: { name: 'new' } }],
-    [TOOL.listServices]: [{ args: { projectId: EXAMPLE_PROJECT_STAGING } }, { args: {} }],
+    [TOOL.listServices]: [
+      { args: { projectId: EXAMPLE_PROJECT_STAGING } },
+      // A call that names no project is declined, even when the account holds only one.
+      { args: {}, expectDenied: true },
+    ],
     [TOOL.listDeployments]: [
       { args: { ...onStaging, limit: 10 } },
       // Naming no environment, no label could decide it (SDK 5.0).

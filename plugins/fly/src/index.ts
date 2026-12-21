@@ -43,7 +43,7 @@ export const flyPlugin = definePlugin({
   displayName: 'Fly.io',
   icon: FLY_ICON,
   iconColor: FLY_ICON_COLOR,
-  version: '2.0.0',
+  version: '2.1.0',
   description:
     'Apps on Fly.io: machines, images, volumes and snapshots, secrets, IP addresses and ' +
     'certificates — one resource per app.',
@@ -89,7 +89,7 @@ export {
 export { ACTION, flyToolActions, partsOfFly } from './parts.ts';
 export { flyResourceTypes } from './resource-types.ts';
 export { APP_TYPE, ORGANIZATION_REF, ORGANIZATION_TYPE } from './identity.ts';
-export { readFlyCall, resolveApp } from './call.ts';
+export { APP_MISSING, readFlyCall, resolveApp } from './call.ts';
 export { createdFlyResources } from './created.ts';
 export {
   EXEC_OUTPUT_MAX,

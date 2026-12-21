@@ -40,6 +40,24 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
 
 ### Changed
 
+- **A refusal of an SDK 6 plugin's split names and counts no resource, and a resource the call
+  leaves out is never deduced.** `parts` sees every resource of the account, the mission's and
+  the others: a refusal repeats only what the agent gave and points to the plugin's list tool. A
+  resource below the root must be named, even on an account that holds one; the root is read from
+  the account's declared root or a constant, never from "the only resource" of the list;
+  `rootResourceOf` answers nothing when two resources carry the root type, and `parts` declines
+  with `ROOT_UNKNOWN` (now "missing or ambiguous"), never taking the first.
+  `assertDeclinesNameNothing` (`@vaubaan/plugin-sdk/testing`) checks it with decoys cloned from
+  the samples' resources. Per plugin:
+  - cloudflare-dns 6.1.0: `zone_id` required; no zone named or counted in a refusal;
+  - vercel 6.1.0: `projectId` required on project tools; no project named or counted;
+  - railway 8.1.0: `projectId` or an `environmentId` that names its project required; no project
+    named or counted;
+  - fly 2.1.0: `app` required on app tools; no app counted;
+  - github-projects 2.1.0: the project is the account's root, read with `rootResourceOf`;
+  - ssh 4.1.0: `host` required, in the tool's schema too;
+  - the template 0.6.0: `workspace` required.
+
 - **On an SDK 6 account, a label offers the actions of its type only.** A right on another
   type's action is refused at save, naming the action and the label's type (risk model §4.7).
 - **An SDK 6 plugin is described without 5.x qualifiers**: `definePlugin` builds its catalog

@@ -21,6 +21,7 @@ import { declaredOnly } from '@vaubaan/plugin-sdk/testing';
 
 import { classifyCloudflareDns } from '../../src/classify.ts';
 import { cloudflareDnsDataModel } from '../../src/data-model.ts';
+import { ZONE_ID_MISSING } from '../../src/resources.ts';
 import { cloudflareDnsTools } from '../../src/tools.ts';
 
 const zone: Resource = {
@@ -186,7 +187,7 @@ describe('classifyCloudflareDns — writes (zone delete)', () => {
 
 describe('classifyCloudflareDns — account propagation from the zone resource', () => {
   test('account_id from the resource metadata appears in slices', () => {
-    expect(classify('cloudflare_dns__get_zone', {}, [zone])).toEqual([
+    expect(classify('cloudflare_dns__get_zone', { zone_id: 'z1' }, [zone])).toEqual([
       'cloudflare-dns.account[acct_cf123].zone[z1].R',
     ]);
   });
@@ -197,7 +198,7 @@ describe('classifyCloudflareDns — account propagation from the zone resource',
       ref: 'z1',
       displayName: 'example.com',
     };
-    expect(classify('cloudflare_dns__get_zone', {}, [noAccount])).toEqual([
+    expect(classify('cloudflare_dns__get_zone', { zone_id: 'z1' }, [noAccount])).toEqual([
       'cloudflare-dns.account[*].zone[z1].R',
     ]);
   });
@@ -308,22 +309,23 @@ describe('classifyCloudflareDns — identifiers that reach the URL path', () => 
     }
   });
 
-  test('a mission zone whose ref is not path-safe is never targeted, even as the single zone', () => {
+  test('a mission zone whose ref is not path-safe is never targeted', () => {
     const unsafe: Resource = { ...zone, ref: '..' };
-    for (const args of [{}, { zone_id: '..' }]) {
-      expect(classifyCloudflareDns('cloudflare_dns__delete_zone', args, [unsafe])).toEqual({
-        denied: 'zone_id: malformed zone id',
-      });
-    }
+    expect(
+      classifyCloudflareDns('cloudflare_dns__delete_zone', { zone_id: '..' }, [unsafe]),
+    ).toEqual({ denied: 'zone_id: malformed zone id' });
+    // Left out, the unsafe zone is never taken in its place.
+    expect(classifyCloudflareDns('cloudflare_dns__delete_zone', {}, [unsafe])).toEqual({
+      denied: ZONE_ID_MISSING,
+    });
   });
 
-  test('an empty or null zone_id falls back to the single zone of the mission', () => {
-    expect(classify('cloudflare_dns__get_zone', { zone_id: '' })).toEqual([
-      'cloudflare-dns.account[acct_cf123].zone[z1].R',
-    ]);
-    expect(classify('cloudflare_dns__get_zone', { zone_id: null })).toEqual([
-      'cloudflare-dns.account[acct_cf123].zone[z1].R',
-    ]);
+  test('an absent, empty or null zone_id is refused, even with a single zone', () => {
+    for (const args of [{}, { zone_id: '' }, { zone_id: null }]) {
+      expect(classifyCloudflareDns('cloudflare_dns__get_zone', args, [zone])).toEqual({
+        denied: ZONE_ID_MISSING,
+      });
+    }
   });
 });
 

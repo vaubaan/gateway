@@ -28,6 +28,7 @@ import {
   pathIdent,
   recordSensitivity,
   recordType,
+  ZONE_ID_MISSING,
 } from '../../src/resources.ts';
 
 const HOSTILE: readonly string[] = [
@@ -192,8 +193,8 @@ describe('`zone_id` — the zone segment of the request path', () => {
       await expectRefused(
         tool,
         declared(tool, { zone_id: 'a.b', record_id: RECORD_ID }),
-        `zone_id: 'a.b' is not a Cloudflare DNS zone of this mission. Zones of this mission: example.com (${ZONE_ID}) — cloudflare_dns__list_zones lists them.`,
-        /'a\.b' is not a Cloudflare DNS zone of this mission/,
+        "zone_id: 'a.b' is not a known Cloudflare DNS zone; name one with zone_id. cloudflare_dns__list_zones lists the ones you can name.",
+        /'a\.b' is not a known Cloudflare DNS zone/,
       );
     });
 
@@ -218,15 +219,21 @@ describe('`zone_id` — the zone segment of the request path', () => {
     test(`${tool} : a hostile ref is refused even when the mission zone carries it`, async () => {
       for (const ref of ['..', '.', 'a/../b', `${ZONE_ID}/..`, '%2e%2e', 'a.b']) {
         const poisoned: Resource = { ...zone, ref };
-        for (const args of [{ record_id: RECORD_ID }, { zone_id: ref, record_id: RECORD_ID }]) {
-          await expectRefused(
-            tool,
-            declared(tool, args),
-            'zone_id: malformed zone id',
-            /zone_id: malformed zone id/,
-            [poisoned],
-          );
-        }
+        await expectRefused(
+          tool,
+          declared(tool, { zone_id: ref, record_id: RECORD_ID }),
+          'zone_id: malformed zone id',
+          /zone_id: malformed zone id/,
+          [poisoned],
+        );
+        // Left out, the poisoned zone is never taken in its place : the argument is missing.
+        await expectRefused(
+          tool,
+          declared(tool, { record_id: RECORD_ID }),
+          ZONE_ID_MISSING,
+          /zone_id: argument missing/,
+          [poisoned],
+        );
       }
     });
   }
@@ -254,12 +261,14 @@ describe('`zone_id` — the zone segment of the request path', () => {
     });
   }
 
-  test('an empty or null zone_id is the single zone of the mission, for classify and execute alike', async () => {
+  test('an empty or null zone_id is missing, never the single zone of the mission, for classify and execute alike', async () => {
     for (const zone_id of ['', null, undefined]) {
-      expect(classify('cloudflare_dns__get_zone', { zone_id })).toEqual([`${ROOT}.R`]);
-      const fetch = permissiveFetch();
-      await cloudflareDnsPlugin.execute(ctx(fetch), 'cloudflare_dns__get_zone', { zone_id });
-      expect(fetch.calls.map((c) => c.url)).toEqual([`${CLOUDFLARE_API_BASE}/zones/${ZONE_ID}`]);
+      await expectRefused(
+        'cloudflare_dns__get_zone',
+        { zone_id },
+        ZONE_ID_MISSING,
+        /zone_id: argument missing/,
+      );
     }
   });
 });
@@ -311,7 +320,7 @@ describe('the `account_id` of a zone — a slice ident, never a request', () => 
     for (const account_id of [...HOSTILE, '']) {
       const odd: Resource = { ...zone, metadata: { account_id, zone_name: 'example.com' } };
       expect(accountIdOf(odd)).toBeNull();
-      expect(classify('cloudflare_dns__get_zone', {}, [odd])).toEqual([
+      expect(classify('cloudflare_dns__get_zone', { zone_id: ZONE_ID }, [odd])).toEqual([
         `cloudflare-dns.account[*].zone[${ZONE_ID}].R`,
       ]);
       expect(classify('cloudflare_dns__list_zones', {}, [odd])).toEqual([

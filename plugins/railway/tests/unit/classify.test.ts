@@ -28,7 +28,7 @@ import {
   type Slice,
 } from '@vaubaan/plugin-sdk';
 
-import { classifyRailway } from '../../src/classify.ts';
+import { classifyRailway, PROJECT_ID_MISSING } from '../../src/classify.ts';
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
@@ -406,27 +406,26 @@ describe('classifyRailway — denied paths', () => {
     expect(result).toEqual({ denied: "unknown railway tool 'railway__yolo'." });
   });
 
-  test('multiple resources, no projectId arg → ambiguous denied', () => {
+  test('multiple resources, no projectId arg → denied as missing, naming and counting none', () => {
     const result = classifyRailway('railway__list-services', {}, [
       stagingResource(),
       { ...prodResource(), ref: '00000000-0000-4000-8000-000000000099' },
     ]);
-    expect('denied' in result && result.denied).toMatch(
-      /^projectId: argument required — the mission touches 2 Railway projects — name one by its id or its name\. Projects of this mission: .+ \(00000000-0000-4000-8000-000000000099\)/,
-    );
+    expect(result).toEqual({ denied: PROJECT_ID_MISSING });
   });
 
   test('projectId arg not among the resources → denied', () => {
     const result = classifyRailway('railway__list-services', { projectId: 'unbound-project-id' }, [
       stagingResource(),
     ]);
-    expect('denied' in result && result.denied).toMatch(
-      /^railway project 'unbound-project-id' is not a resource of this mission\. Projects of this mission: /,
-    );
+    expect(result).toEqual({
+      denied:
+        "projectId: 'unbound-project-id' is not a known Railway project; name one with projectId. railway__list-projects lists the ones you can name, with their environments and services.",
+    });
   });
 
-  test('single resource auto-fills projectId', () => {
+  test('a single resource never fills projectId : the argument is missing', () => {
     const result = classifyRailway('railway__list-services', {}, [stagingResource()]);
-    expect('slices' in result).toBe(true);
+    expect(result).toEqual({ denied: PROJECT_ID_MISSING });
   });
 });

@@ -137,20 +137,24 @@ export const ACCOUNT_ROOT_REF = 'account';
 
 /**
  * The account's root resource among the resources discovery listed (and the host hands
- * `parts`): the one of the root type. `undefined` when it is missing: `parts` then declines
- * (the account is reconnected). A part on the root names its ref, never a constant of the
- * plugin's module. Pure.
+ * `parts`): the one of the root type. `undefined` when it is missing, and when two or more
+ * carry the root type: an account has one root, so an ambiguous one is never resolved by
+ * taking the first (handbook plugin-sdk-6-porting, "What a refusal of parts() says"). `parts`
+ * then declines with `ROOT_UNKNOWN`, naming none (the account is reconnected). A part on the
+ * root names its ref, never a constant of the plugin's module. Pure.
  */
 export function rootResourceOf<R extends { readonly type?: string }>(
   resources: readonly R[],
   types: readonly ResourceType[],
 ): R | undefined {
   const root = rootTypeOf(types);
-  return root === undefined ? undefined : resources.find((resource) => resource.type === root.id);
+  if (root === undefined) return undefined;
+  const roots = resources.filter((resource) => resource.type === root.id);
+  return roots.length === 1 ? roots[0] : undefined;
 }
 
-/** What `parts` answers when the account's root is not among the resources. */
-export const ROOT_UNKNOWN = "the account's root is unknown: reconnect the account";
+/** What `parts` answers when the account's root is missing or ambiguous among the resources. */
+export const ROOT_UNKNOWN = "the account's root is missing or ambiguous: reconnect the account";
 
 /** The type of an id. Pure. */
 export function resourceTypeOf(

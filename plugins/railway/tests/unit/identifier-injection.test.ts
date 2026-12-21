@@ -303,7 +303,7 @@ describe('railway identifiers — execute runs on the target the classifier reso
       const fetch = mockFetch(upstream);
       expect(
         await refusalText(railwayPlugin.execute(execCtx(fetch, [project, other]), tool, args)),
-      ).toMatch(/^environmentId: not an environment of a Railway project of this mission/);
+      ).toMatch(/^environmentId: '[^']+' is not a known environment of one Railway project/);
       expect(fetch.calls).toHaveLength(0);
     },
   );

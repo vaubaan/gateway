@@ -13,10 +13,9 @@
  *   - The resource is the Railway **project** (UUID). Project-scoped tools
  *     take `projectId` explicitly, the id or the exact name (display name)
  *     of a resource of the mission, and the request carries its id ; when
- *     absent, the classifier falls back to the mission's single Railway
- *     project, or to the project whose discovered environments contain the
- *     `environmentId` argument. Anything else is denied, and the refusal
- *     names the mission's projects so the agent can pick one.
+ *     absent, the project is the one whose discovered environments contain
+ *     the `environmentId` argument. Anything else is denied, never the only
+ *     project, and the refusal names no project : it points to list-projects.
  *   - `environmentId` is forwarded upstream as given, so it must designate
  *     an environment of the project the call is classified on : it is
  *     checked against the environments discovery stored on that project
@@ -303,20 +302,11 @@ export interface Denial {
   readonly denied: string;
 }
 
-/** The refusal of a project-scoped call on a mission that holds no Railway project of this account. */
-export const NO_RAILWAY_PROJECT =
-  'projectId: the mission touches no Railway project of this account.';
+/** Where the agent finds the projects it may name : the list answers within the mission. */
+const LIST_HINT = `${TOOL.listProjects} lists the ones you can name, with their environments and services.`;
 
-/** Most projects a refusal names ; `list-projects` lists them all. */
-const HINT_MAX_PROJECTS = 10;
-
-/** The mission's projects, as a refusal names them : `name (id)`, then where to read them all. */
-export function missionProjectsHint(own: readonly Resource[]): string {
-  if (own.length === 0) return 'The mission holds no Railway project of this account.';
-  const shown = own.slice(0, HINT_MAX_PROJECTS).map((r) => `${r.displayName} (${r.ref})`);
-  const more = own.length > HINT_MAX_PROJECTS ? `, and ${own.length - HINT_MAX_PROJECTS} more` : '';
-  return `Projects of this mission: ${shown.join(', ')}${more} — ${TOOL.listProjects} lists them with their environments and services.`;
-}
+/** The refusal of a project-scoped call that names neither its project nor an environment of it. */
+export const PROJECT_ID_MISSING = `projectId: argument missing; name one with projectId. ${LIST_HINT}`;
 
 /**
  * What a project-scoped call runs on, as `classify` and `execute` both read
@@ -444,12 +434,14 @@ function readService(
 }
 
 /**
- * The mission's Railway project the call targets : explicit, single, or found
- * by environment. Explicit, `projectId` names a resource of the mission by
- * its ref or by its exact display name (the project's name) — never a
- * partial or case-folded match — and the answer is the resource, whose ref
- * the request carries. A name two mission projects share is refused : the
- * agent names one by its id. Every refusal names the mission's projects.
+ * The Railway project the call targets : named by `projectId`, or by the environment
+ * `environmentId` names. `projectId` names one of the projects given by its ref or by its
+ * exact display name (the project's name) — never a partial or case-folded match — and the
+ * answer is the resource, whose ref the request carries. A name two projects share is
+ * refused : the agent names one by its id. A project the call names neither way is never
+ * deduced, not even the only one, and a refusal names no project and counts none : `parts`
+ * receives every project of the account, the mission's and the others (handbook
+ * plugin-sdk-6-porting, "What a refusal of parts() says").
  */
 function locateProject(
   tool: string,
@@ -466,43 +458,35 @@ function locateProject(
     if (byName.length === 1) return byName[0]!;
     if (byName.length > 1) {
       return {
-        denied: `projectId: ${byName.length} Railway projects of this mission are named '${String(given)}' — name one by its id. ${missionProjectsHint(own)}`,
+        denied: `projectId: '${String(given)}' names more than one Railway project; name it by its id. ${LIST_HINT}`,
       };
     }
     const explicit = railwayId(given);
     if (explicit === null) {
       return {
-        denied: `projectId: malformed ref, and not the name of a project of this mission. ${missionProjectsHint(own)}`,
+        denied: `projectId: malformed ref, and not the name of a known project. ${LIST_HINT}`,
       };
     }
     return {
-      denied: `railway project '${explicit}' is not a resource of this mission. ${missionProjectsHint(own)}`,
+      denied: `projectId: '${explicit}' is not a known Railway project; name one with projectId. ${LIST_HINT}`,
     };
   }
 
-  if (own.length === 1) return own[0]!;
-  if (own.length === 0) return { denied: NO_RAILWAY_PROJECT };
-
-  // Several projects and no projectId : the environment, when given, names its project.
+  // No projectId : the environment, when given, names its project.
   if (args.environmentId !== undefined) {
+    if (railwayId(args.environmentId) === null) return { denied: 'environmentId: malformed ref.' };
     const byEnv = own.filter((r) => environmentsOf(r).some((e) => e.id === args.environmentId));
     if (byEnv.length === 1) return byEnv[0]!;
-    if (byEnv.length === 0) {
-      return {
-        denied:
-          `environmentId: not an environment of a Railway project of this mission as last discovered — ` +
-          `pass an environmentId of one of them, or name the project in projectId (its id or its name) ; ` +
-          `an environment created since appears once the account owner refreshes the resources. ${missionProjectsHint(own)}`,
-      };
-    }
-  } else if (TOOLS_ADDRESSED_BY_ENVIRONMENT.has(tool)) {
     return {
-      denied: `${ENVIRONMENT_REQUIRED} ${missionProjectsHint(own)}`,
+      denied:
+        `environmentId: '${String(args.environmentId)}' is not a known environment of one Railway project — ` +
+        `pass an environmentId of one, or name the project in projectId (its id or its name) ; ` +
+        `an environment created since appears once the account owner refreshes the resources. ${LIST_HINT}`,
     };
   }
-  return {
-    denied: `projectId: argument required — the mission touches ${own.length} Railway projects — name one by its id or its name. ${missionProjectsHint(own)}`,
-  };
+  if (TOOLS_ADDRESSED_BY_ENVIRONMENT.has(tool))
+    return { denied: `${ENVIRONMENT_REQUIRED} ${LIST_HINT}` };
+  return { denied: PROJECT_ID_MISSING };
 }
 
 /**

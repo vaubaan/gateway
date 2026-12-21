@@ -69,13 +69,11 @@ export function classifyTemplate(
 }
 
 /**
- * The workspace a call targets, for `classify` and `execute` alike :
- *
- *   - `args.workspace` given : it must be a well-formed ref AND one of the
- *     mission's resources of this service — anything else is refused (fail
- *     closed, never the single resource as a silent substitute) ;
- *   - absent : the mission's single workspace, or a refusal when it holds
- *     none or several.
+ * The workspace a call targets, for `parts`, `classify` and `execute` alike: `args.workspace`,
+ * a well-formed ref of one of the workspaces given. Anything else is refused, naming no
+ * resource and counting none, and a missing one is never deduced, not even the only one
+ * (handbook plugin-sdk-6-porting, "What a refusal of parts() says": `parts` sees every
+ * workspace of the account, the mission's and the others).
  */
 export function resolveWorkspace(
   args: Readonly<Record<string, unknown>>,
@@ -83,18 +81,13 @@ export function resolveWorkspace(
 ): { ref: string } | { denied: string } {
   // The workspaces: the account, the root discovery lists above them, is never a call's.
   const own = resources.filter((r) => r.service === SERVICE_ID && r.type !== ACCOUNT_TYPE);
-  if (args.workspace !== undefined) {
-    const explicit = pathIdent(args.workspace);
-    if (!explicit) return { denied: 'workspace: malformed ref' };
-    return own.some((r) => r.ref === explicit)
-      ? { ref: explicit }
-      : { denied: `workspace '${explicit}' is not selected in this mission` };
-  }
-  if (own.length === 1) return { ref: own[0]!.ref };
-  return {
-    denied:
-      own.length === 0
-        ? 'workspace: argument missing and the mission touches no workspace of this service'
-        : `workspace: argument missing and the mission touches ${own.length} workspaces — name one`,
-  };
+  if (args.workspace === undefined) return { denied: WORKSPACE_MISSING };
+  const explicit = pathIdent(args.workspace);
+  if (!explicit) return { denied: 'workspace: malformed ref' };
+  return own.some((r) => r.ref === explicit)
+    ? { ref: explicit }
+    : { denied: `workspace: '${explicit}' is not a known workspace; name one with workspace.` };
 }
+
+/** The refusal of a call that names no workspace. */
+export const WORKSPACE_MISSING = 'workspace: argument missing; name one with workspace.';

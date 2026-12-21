@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { definePlugin } from '@vaubaan/plugin-sdk';
 import {
   assertFieldsDescribeResources,
+  assertDeclinesNameNothing,
   assertPartsCoverage,
   assertQualifiers,
   assertUseCases,
@@ -24,8 +25,9 @@ import templatePlugin, {
 } from '../../src/index.ts';
 
 describe('the template in SDK 6', () => {
-  it('covers every tool and every action with its samples', () => {
+  it('covers every tool and every action with its samples, and its declines name nothing', () => {
     expect(() => assertPartsCoverage(templatePlugin)).not.toThrow();
+    expect(() => assertDeclinesNameNothing(templatePlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each of its fields: no field should be a type', () => {
@@ -48,7 +50,7 @@ describe('the template in SDK 6', () => {
       parts: [{ type: 'workspace', resource: 'ws-prd', action: ACTION.delete }],
     });
     expect(partsOfTemplate(TOOL.updateWidget, { widget_id: 'w1' }, both)).toEqual({
-      declined: 'workspace: argument missing and the mission touches 2 workspaces — name one',
+      declined: 'workspace: argument missing; name one with workspace.',
     });
     expect(partsOfTemplate(TOOL.getWidget, { workspace: 'ws-stg' }, both)).toEqual({
       declined: 'widget_id: missing or malformed',

@@ -3,7 +3,7 @@
  * API for organization projects (`/orgs/{org}/projectsV2/{number}/…`).
  *
  * Every tool takes `project`, `<organization>/<number>` ; absent, the
- * mission's single project. Ids are positive integers, as a number or as its
+ * account's root project. Ids are positive integers, as a number or as its
  * digits. Left out : `list_projects` (`excludedTools`, `identity.ts`).
  */
 

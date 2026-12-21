@@ -8,10 +8,10 @@ import { describe, expect, test } from 'vitest';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 
 import { VERCEL_API_BASE } from '../../src/identity.ts';
-import { vercelPlugin } from '../../src/index.ts';
+
 import { redactProjectPayload, redactProjectResult } from '../../src/project-redact.ts';
 import { REDACTED_VALUE } from '../../src/redact.ts';
-import { ctx, text } from './fixtures.ts';
+import { ctx, text, executeOnProject } from './fixtures.ts';
 
 const HOOK_URL = 'https://api.vercel.com/v1/integrations/deploy/prj_abc/hook-secret';
 
@@ -104,7 +104,7 @@ describe('executeVercel — project reads', () => {
         body: PROJECT,
       },
     ]);
-    const result = await vercelPlugin.execute(ctx(fetch), 'vercel__get_project', {});
+    const result = await executeOnProject(ctx(fetch), 'vercel__get_project', {});
     const serialized = JSON.stringify(result);
     expect(serialized).toContain('prj_abc');
     expectNoLeak(serialized);
@@ -112,7 +112,7 @@ describe('executeVercel — project reads', () => {
 
   test('vercel__list_projects reads no project object : nothing to leak', async () => {
     const fetch = mockFetch([]);
-    const result = await vercelPlugin.execute(ctx(fetch), 'vercel__list_projects', {});
+    const result = await executeOnProject(ctx(fetch), 'vercel__list_projects', {});
     expect(fetch.calls).toHaveLength(0);
     expect(JSON.parse(text(result))).toMatchObject({ projects: [{ id: 'prj_abc', name: 'app' }] });
   });
@@ -136,7 +136,7 @@ describe('executeVercel — update_project_settings answers the project redacted
         body: { ...PROJECT, ...settings },
       },
     ]);
-    const result = await vercelPlugin.execute(ctx(fetch), 'vercel__update_project_settings', {
+    const result = await executeOnProject(ctx(fetch), 'vercel__update_project_settings', {
       projectId: 'prj_abc',
       ...settings,
     });

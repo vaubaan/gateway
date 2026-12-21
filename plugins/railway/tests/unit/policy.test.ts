@@ -329,11 +329,21 @@ describe('railway environmentId — must belong to the resolved project', () => 
   test('accept-deploy on an environment of a project outside the mission is refused', () => {
     const verdict = decide(
       'railway__accept-deploy',
-      { environmentId: OTHER_ENV_ID },
+      { projectId: PROJECT, environmentId: OTHER_ENV_ID },
       [project()],
       accepted,
     );
     expect(outcome(verdict)).toBe(foreignEnvironment);
+    // Without projectId, the single project is never taken : the environment names none.
+    const alone = decide(
+      'railway__accept-deploy',
+      { environmentId: OTHER_ENV_ID },
+      [project()],
+      accepted,
+    );
+    expect(outcome(alone)).toMatch(
+      /^classify-denied: environmentId: '[^']+' is not a known environment of one Railway project/,
+    );
   });
 
   test.each([
@@ -365,7 +375,12 @@ describe('railway environmentId — must belong to the resolved project', () => 
       /^classify-denied: environmentId: the environments of railway project '.*' are unknown/;
     expect(
       outcome(
-        decide('railway__accept-deploy', { environmentId: ENV_ID }, [undiscovered], accepted),
+        decide(
+          'railway__accept-deploy',
+          { projectId: PROJECT, environmentId: ENV_ID },
+          [undiscovered],
+          accepted,
+        ),
       ),
     ).toMatch(unknown);
     expect(

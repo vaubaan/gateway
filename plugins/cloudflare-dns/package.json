@@ -1,6 +1,6 @@
 {
   "name": "@vaubaan/plugin-cloudflare-dns",
-  "version": "6.0.0",
+  "version": "6.1.0",
   "private": true,
   "type": "module",
   "description": "Vaubaan Gateway plugin for Cloudflare DNS — zones and records, one resource per zone",

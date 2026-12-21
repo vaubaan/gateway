@@ -31,6 +31,7 @@ import {
   cloudflareDnsPlugin,
   isCriticalRecord,
   recordSensitivity,
+  ZONE_ID_MISSING,
 } from '../../src/index.ts';
 
 const BASE = CLOUDFLARE_API_BASE;
@@ -124,10 +125,8 @@ describe('cloudflare-dns plugin — structural kit', () => {
 });
 
 describe('classifyCloudflareDns — zone resolution', () => {
-  test('the single zone of the mission is the target ; account from metadata', () => {
-    expect(slices('cloudflare_dns__get_zone', {})).toEqual([
-      'cloudflare-dns.account[acct1].zone[z1].R',
-    ]);
+  test('the zone named is the target, never the only one taken in its place ; account from metadata', () => {
+    expect(denied('cloudflare_dns__get_zone', {})).toBe(ZONE_ID_MISSING);
     expect(slices('cloudflare_dns__get_zone', { zone_id: 'z1' })).toEqual([
       'cloudflare-dns.account[acct1].zone[z1].R',
     ]);
@@ -140,21 +139,19 @@ describe('classifyCloudflareDns — zone resolution', () => {
     ]);
   });
 
-  test('refuses an ambiguous, absent, unknown or malformed zone', () => {
+  test('refuses an absent, unknown or malformed zone, naming none and counting none', () => {
     const both = [exampleCom, exampleOrg];
     expect(denied('cloudflare_dns__get_zone', {}, both)).toBe(
-      'zone_id: argument missing and the mission touches 2 Cloudflare DNS zones — name one by its id or its name. ' +
-        'Zones of this mission: example.com (z1), example.org (z2) — cloudflare_dns__list_zones lists them.',
+      'zone_id: argument missing; name one with zone_id. cloudflare_dns__list_zones lists the ones you can name.',
     );
-    expect(denied('cloudflare_dns__get_zone', {}, [])).toBe(
-      'zone_id: argument missing and the mission touches no Cloudflare DNS zone',
-    );
+    expect(denied('cloudflare_dns__get_zone', {}, [])).toBe(ZONE_ID_MISSING);
     expect(denied('cloudflare_dns__get_zone', { zone_id: 'z9' }, both)).toBe(
-      "zone_id: 'z9' is not a Cloudflare DNS zone of this mission. " +
-        'Zones of this mission: example.com (z1), example.org (z2) — cloudflare_dns__list_zones lists them.',
+      "zone_id: 'z9' is not a known Cloudflare DNS zone; name one with zone_id. " +
+        'cloudflare_dns__list_zones lists the ones you can name.',
     );
-    expect(denied('cloudflare_dns__get_zone', { zone_id: 'secret.io' }, both)).toMatch(
-      /^zone_id: 'secret\.io' is not a Cloudflare DNS zone of this mission\. Zones of this mission: /,
+    expect(denied('cloudflare_dns__get_zone', { zone_id: 'secret.io' }, both)).toBe(
+      "zone_id: 'secret.io' is not a known Cloudflare DNS zone; name one with zone_id. " +
+        'cloudflare_dns__list_zones lists the ones you can name.',
     );
     expect(denied('cloudflare_dns__get_zone', { zone_id: 'z 1' })).toBe(
       'zone_id: malformed zone id',
@@ -176,26 +173,27 @@ describe('classifyCloudflareDns — zone resolution', () => {
     ]);
     // A name is matched whole : no prefix, suffix or subdomain.
     expect(denied('cloudflare_dns__get_zone', { zone_id: 'www.example.org' }, both)).toMatch(
-      /not a Cloudflare DNS zone of this mission/,
+      /is not a known Cloudflare DNS zone/,
     );
     expect(denied('cloudflare_dns__get_zone', { zone_id: 'example' }, both)).toMatch(
-      /not a Cloudflare DNS zone of this mission/,
+      /is not a known Cloudflare DNS zone/,
     );
   });
 
-  test('a name two zones of the mission share asks for the id ; the hint stops at ten zones', () => {
+  test('a name two zones share asks for the id ; a refusal names and counts no zone', () => {
     const twin: Resource = {
       ...exampleCom,
       ref: 'z8',
       metadata: { account_id: 'acct2', zone_name: 'example.com' },
     };
     expect(denied('cloudflare_dns__get_zone', { zone_id: 'example.com' }, [exampleCom, twin])).toBe(
-      "zone_id: 2 Cloudflare DNS zones of this mission are named 'example.com' — name one by its id. " +
-        'Zones of this mission: example.com (z1), example.com (z8) — cloudflare_dns__list_zones lists them.',
+      "zone_id: 'example.com' names more than one Cloudflare DNS zone; name it by its id. " +
+        'cloudflare_dns__list_zones lists the ones you can name.',
     );
     expect(slices('cloudflare_dns__get_zone', { zone_id: 'z8' }, [exampleCom, twin])).toEqual([
       'cloudflare-dns.account[acct2].zone[z8].R',
     ]);
+    // However many zones the account holds, a refusal names none and counts none.
     const many = Array.from({ length: 12 }, (_, i): Resource => ({
       service: 'cloudflare-dns',
       ref: `z${i}`,
@@ -203,13 +201,13 @@ describe('classifyCloudflareDns — zone resolution', () => {
       metadata: { zone_name: `d${i}.com` },
     }));
     const refusal = denied('cloudflare_dns__get_zone', {}, many);
-    expect(refusal).toContain('d9.com (z9), and 2 more — cloudflare_dns__list_zones lists them.');
-    expect(refusal).not.toContain('d10.com');
+    expect(refusal).toBe(ZONE_ID_MISSING);
+    expect(refusal).not.toMatch(/d\d+\.com|z\d|12/);
   });
 
   test('ignores resources of other services ; account[*] when the metadata lacks it', () => {
     const bare: Resource = { service: 'cloudflare-dns', ref: 'z7', displayName: 'bare.io' };
-    expect(slices('cloudflare_dns__get_zone', {}, [github, bare])).toEqual([
+    expect(slices('cloudflare_dns__get_zone', { zone_id: 'z7' }, [github, bare])).toEqual([
       'cloudflare-dns.account[*].zone[z7].R',
     ]);
   });
@@ -284,7 +282,7 @@ describe('classifyCloudflareDns — record writes', () => {
     expect(
       slices(
         'cloudflare_dns__create_record',
-        { type: 'A', name: 'www.example.com', content: 'x' },
+        { zone_id: 'z8', type: 'A', name: 'www.example.com', content: 'x' },
         [nameless],
       ),
     ).toEqual([
@@ -328,7 +326,7 @@ describe('classifyCloudflareDns — record writes', () => {
     expect(
       slices(
         'cloudflare_dns__delete_record',
-        { record_id: 'r1', type: 'A', name: 'www.example.com' },
+        { zone_id: 'z8', record_id: 'r1', type: 'A', name: 'www.example.com' },
         [nameless],
       ),
     ).toEqual([
@@ -485,14 +483,14 @@ describe('executeCloudflareDns with mockFetch', () => {
           {},
         ),
       ),
-    ).toMatch(/touches 2 Cloudflare DNS zones/);
+    ).toBe(`cloudflare-dns: ${ZONE_ID_MISSING}`);
     expect(
       refusalOf(
         await cloudflareDnsPlugin.execute(ctx(fetch), 'cloudflare_dns__get_zone', {
           zone_id: 'z9',
         }),
       ),
-    ).toMatch(/not a Cloudflare DNS zone of this mission/);
+    ).toMatch(/is not a known Cloudflare DNS zone/);
     expect(fetch.calls).toHaveLength(0);
   });
 
@@ -560,7 +558,9 @@ describe('executeCloudflareDns with mockFetch', () => {
     ['cloudflare_dns__list_zones', { 'account.id': 'other' }, 'an argument with a malformed name'],
   ])(
     '%s %j : the argument it does not declare is refused by classify and by execute, nothing is sent',
-    async (tool, args, label) => {
+    async (tool, given, label) => {
+      // A zone tool names its zone (never deduced), so the refusal read is the argument's.
+      const args = tool === 'cloudflare_dns__list_zones' ? given : { zone_id: 'z1', ...given };
       const reason = `${label}: not an argument of '${tool}' — nothing classifies it, so it is not sent.`;
       expect(classifyCloudflareDns(tool, args, [exampleCom])).toEqual({ denied: reason });
       const fetch = mockFetch([]);
@@ -612,9 +612,17 @@ describe('executeCloudflareDns with mockFetch', () => {
     const unsafe: Resource = { ...exampleCom, ref: '..' };
     expect(
       refusalOf(
-        await cloudflareDnsPlugin.execute(ctx(fetch, [unsafe]), 'cloudflare_dns__delete_zone', {}),
+        await cloudflareDnsPlugin.execute(ctx(fetch, [unsafe]), 'cloudflare_dns__delete_zone', {
+          zone_id: '..',
+        }),
       ),
     ).toMatch(/zone_id: malformed zone id/);
+    // Left out, the unsafe mission zone is never taken in its place.
+    expect(
+      refusalOf(
+        await cloudflareDnsPlugin.execute(ctx(fetch, [unsafe]), 'cloudflare_dns__delete_zone', {}),
+      ),
+    ).toBe(`cloudflare-dns: ${ZONE_ID_MISSING}`);
     expect(fetch.calls).toHaveLength(0);
   });
 

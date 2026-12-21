@@ -10,7 +10,7 @@
 import { describe, expect, test } from 'vitest';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 
-import { classifyVercel, UNBOUND_TOOLS } from '../../src/classify.ts';
+import { UNBOUND_TOOLS } from '../../src/classify.ts';
 import { vercelPlugin, VERCEL_API_BASE } from '../../src/index.ts';
 import { isCustomTool } from '../../src/tools.ts';
 import {
@@ -23,6 +23,8 @@ import {
   site,
   TEAM,
   text,
+  executeOnProject,
+  classifyOnProject,
 } from './fixtures.ts';
 
 const OWN = { id: 'dpl_own', projectId: 'prj_abc', ownerId: TEAM };
@@ -54,7 +56,7 @@ describe('executeVercel — a deployment-addressed tool runs only on a deploymen
     '$tool : a deployment of another project is refused, nothing reaches the MCP server',
     async ({ tool, args, key }) => {
       const fetch = mockFetch([deploymentRoute(key, FOREIGN), mcpRoute]);
-      const result = await vercelPlugin.execute(ctx(fetch), tool, args);
+      const result = await executeOnProject(ctx(fetch), tool, args);
       expect(result.isError).toBe(true);
       expect(text(result)).toMatch(/does not belong to vercel project 'prj_abc'/);
       expect(fetch.calls).toHaveLength(1);
@@ -67,7 +69,7 @@ describe('executeVercel — a deployment-addressed tool runs only on a deploymen
     '$tool : a deployment the pinned team cannot see (404) is refused',
     async ({ tool, args, key }) => {
       const fetch = mockFetch([deploymentRoute(key, null), mcpRoute]);
-      const result = await vercelPlugin.execute(ctx(fetch), tool, args);
+      const result = await executeOnProject(ctx(fetch), tool, args);
       expect(result.isError).toBe(true);
       expect(text(result)).toMatch(/could not be verified/);
       expect(fetch.calls.filter(isMcpCall)).toHaveLength(0);
@@ -79,7 +81,7 @@ describe('executeVercel — a deployment-addressed tool runs only on a deploymen
     async ({ tool, args, key }) => {
       const events = { method: 'GET', url: /\/v3\/deployments\/dpl_own\/events\?/, body: [] };
       const fetch = mockFetch([deploymentRoute(key, OWN), events, mcpRoute]);
-      const result = await vercelPlugin.execute(ctx(fetch), tool, args);
+      const result = await executeOnProject(ctx(fetch), tool, args);
       expect(result.isError).toBeUndefined();
       // `get_deployment` answers the lookup itself ; the build logs read the events (`rest-reads.ts`).
       if (tool === 'vercel__get_deployment') expect(fetch.calls).toHaveLength(1);
@@ -97,13 +99,13 @@ describe('executeVercel — a deployment-addressed tool runs only on a deploymen
       deploymentRoute('app-git-main.vercel.app', OWN),
       { method: 'GET', url: /\/v3\/deployments\/dpl_own\/events\?/, body: [] },
     ]);
-    await vercelPlugin.execute(ctx(fetch), 'vercel__get_deployment_build_logs', {
+    await executeOnProject(ctx(fetch), 'vercel__get_deployment_build_logs', {
       idOrUrl: 'https://app-git-main.vercel.app/some/path',
     });
     expect(new URL(fetch.calls[1]!.url).pathname).toBe('/v3/deployments/dpl_own/events');
 
     const logs = mockFetch([deploymentRoute('dpl_x', OWN), mcpRoute]);
-    await vercelPlugin.execute(ctx(logs), 'vercel__get_runtime_logs', { deploymentId: 'dpl_x' });
+    await executeOnProject(ctx(logs), 'vercel__get_runtime_logs', { deploymentId: 'dpl_x' });
     expect(forwardedArgs(logs.calls[1]!)).toEqual({
       deploymentId: 'dpl_own',
       projectId: 'prj_abc',
@@ -113,7 +115,7 @@ describe('executeVercel — a deployment-addressed tool runs only on a deploymen
 
   test('the URL tools forward the normalised URL whose host was verified', async () => {
     const fetch = mockFetch([deploymentRoute('app-git-main.vercel.app', OWN), mcpRoute]);
-    await vercelPlugin.execute(ctx(fetch), 'vercel__get_access_to_vercel_url', {
+    await executeOnProject(ctx(fetch), 'vercel__get_access_to_vercel_url', {
       url: 'https://APP-git-main.vercel.app\\@evil.vercel.app',
     });
     expect(forwardedArgs(fetch.calls[1]!)).toEqual({
@@ -129,7 +131,7 @@ describe('executeVercel — a deployment-addressed tool runs only on a deploymen
       { id: 42, projectId: ['prj_abc'] },
     ]) {
       const fetch = mockFetch([deploymentRoute('dpl_x', answer), mcpRoute]);
-      const result = await vercelPlugin.execute(ctx(fetch), 'vercel__get_deployment', {
+      const result = await executeOnProject(ctx(fetch), 'vercel__get_deployment', {
         idOrUrl: 'dpl_x',
       });
       expect(result.isError, JSON.stringify(answer)).toBe(true);
@@ -140,7 +142,7 @@ describe('executeVercel — a deployment-addressed tool runs only on a deploymen
   test('a 403 on the lookup is a refusal, not an expired account ; a 401 still is', async () => {
     const lookup = /\/v13\/deployments\/dpl_x\?/;
     const forbidden = mockFetch([{ method: 'GET', url: lookup, status: 403, body: {} }, mcpRoute]);
-    const result = await vercelPlugin.execute(ctx(forbidden), 'vercel__get_deployment', {
+    const result = await executeOnProject(ctx(forbidden), 'vercel__get_deployment', {
       idOrUrl: 'dpl_x',
     });
     expect(result.isError).toBe(true);
@@ -149,7 +151,7 @@ describe('executeVercel — a deployment-addressed tool runs only on a deploymen
 
     const unauthorized = mockFetch([{ method: 'GET', url: lookup, status: 401, body: {} }]);
     await expect(
-      vercelPlugin.execute(ctx(unauthorized), 'vercel__get_deployment', { idOrUrl: 'dpl_x' }),
+      executeOnProject(ctx(unauthorized), 'vercel__get_deployment', { idOrUrl: 'dpl_x' }),
     ).rejects.toMatchObject({ name: 'UpstreamAuthError', upstreamStatus: 401 });
   });
 
@@ -157,7 +159,7 @@ describe('executeVercel — a deployment-addressed tool runs only on a deploymen
     const lookup = /\/v13\/deployments\/dpl_x\?/;
     const broken = mockFetch([{ method: 'GET', url: lookup, status: 503, body: {} }, mcpRoute]);
     await expect(
-      vercelPlugin.execute(ctx(broken), 'vercel__get_deployment', { idOrUrl: 'dpl_x' }),
+      executeOnProject(ctx(broken), 'vercel__get_deployment', { idOrUrl: 'dpl_x' }),
     ).rejects.toMatchObject({ name: 'UpstreamHttpError', status: 503 });
     expect(broken.calls.filter(isMcpCall)).toHaveLength(0);
   });
@@ -181,7 +183,7 @@ describe('executeVercel — a deployment-addressed tool runs only on a deploymen
     '%s %j : an unreadable deployment argument is refused before any network call',
     async (tool, args) => {
       const fetch = mockFetch([]);
-      const result = await vercelPlugin.execute(ctx(fetch), tool, args);
+      const result = await executeOnProject(ctx(fetch), tool, args);
       expect(result.isError).toBe(true);
       expect(fetch.calls).toHaveLength(0);
     },
@@ -189,27 +191,23 @@ describe('executeVercel — a deployment-addressed tool runs only on a deploymen
 
   test('get_runtime_logs without deploymentId needs no lookup : the project is forced', async () => {
     const fetch = mockFetch([mcpRoute]);
-    await vercelPlugin.execute(ctx(fetch), 'vercel__get_runtime_logs', {});
+    await executeOnProject(ctx(fetch), 'vercel__get_runtime_logs', {});
     expect(fetch.calls).toHaveLength(1);
     expect(forwardedArgs(fetch.calls[0]!)).toEqual({ projectId: 'prj_abc', teamId: TEAM });
   });
 
   test('with several mission projects the named one is the one the deployment must belong to', async () => {
     const wrong = mockFetch([deploymentRoute('dpl_x', OWN), mcpRoute]);
-    const refused = await vercelPlugin.execute(
-      ctx(wrong, [app, site]),
-      'vercel__get_runtime_logs',
-      {
-        projectId: 'site',
-        deploymentId: 'dpl_x',
-      },
-    );
+    const refused = await executeOnProject(ctx(wrong, [app, site]), 'vercel__get_runtime_logs', {
+      projectId: 'site',
+      deploymentId: 'dpl_x',
+    });
     expect(refused.isError).toBe(true);
     expect(text(refused)).toMatch(/does not belong to vercel project 'prj_site'/);
     expect(wrong.calls.filter(isMcpCall)).toHaveLength(0);
 
     const right = mockFetch([deploymentRoute('dpl_x', OWN), mcpRoute]);
-    await vercelPlugin.execute(ctx(right, [app, site]), 'vercel__get_access_to_vercel_url', {
+    await executeOnProject(ctx(right, [app, site]), 'vercel__get_access_to_vercel_url', {
       projectId: 'app',
       url: 'https://dpl_x/',
     });
@@ -217,11 +215,15 @@ describe('executeVercel — a deployment-addressed tool runs only on a deploymen
     expect(forwardedArgs(right.calls[1]!)).toEqual({ url: 'https://dpl_x/' });
 
     const none = mockFetch([]);
-    const ambiguous = await vercelPlugin.execute(ctx(none, [app, site]), 'vercel__get_deployment', {
+    const ambiguous = await executeOnProject(ctx(none, [app, site]), 'vercel__get_deployment', {
+      projectId: undefined,
       idOrUrl: 'dpl_x',
     });
     expect(ambiguous.isError).toBe(true);
-    expect(text(ambiguous)).toContain('Projects of this mission: app (prj_abc), site (prj_site)');
+    expect(text(ambiguous)).toContain(
+      'projectId: argument missing; name one with projectId. vercel__list_projects lists the ones you can name.',
+    );
+    expect(text(ambiguous)).not.toMatch(/prj_abc|prj_site/);
     expect(none.calls).toHaveLength(0);
   });
 
@@ -241,7 +243,7 @@ describe('executeVercel — a deployment-addressed tool runs only on a deploymen
         { method: 'GET', url: /\/v13\/deployments\//, body: FOREIGN },
         mcpRoute,
       ]);
-      const result = await vercelPlugin.execute(ctx(fetch), tool.name, { [arg]: value });
+      const result = await executeOnProject(ctx(fetch), tool.name, { [arg]: value });
       expect(result.isError, tool.name).toBe(true);
       expect(fetch.calls.filter(isMcpCall), tool.name).toHaveLength(0);
     }
@@ -267,7 +269,7 @@ describe('thread-addressed tools cannot be bound to a project : refused', () => 
   });
 
   test.each(THREAD_TOOLS)('%s is denied by the classifier', (tool) => {
-    const out = classifyVercel(tool, { projectId: 'prj_abc', threadId: 'thr_1' }, [app]);
+    const out = classifyOnProject(tool, { projectId: 'prj_abc', threadId: 'thr_1' }, [app]);
     expect('denied' in out ? out.denied : null).toMatch(
       /cannot be bound to a project of this mission/,
     );
@@ -275,7 +277,7 @@ describe('thread-addressed tools cannot be bound to a project : refused', () => 
 
   test.each(THREAD_TOOLS)('%s is refused by execute before any network call', async (tool) => {
     const fetch = mockFetch([]);
-    const result = await vercelPlugin.execute(ctx(fetch), tool, {
+    const result = await executeOnProject(ctx(fetch), tool, {
       threadId: 'thr_1',
       messageId: 'msg_1',
       markdown: 'x',
@@ -289,7 +291,7 @@ describe('thread-addressed tools cannot be bound to a project : refused', () => 
 
   test('list_toolbar_threads stays available, always filtered on the mission project', async () => {
     const fetch = mockFetch([mcpRoute]);
-    await vercelPlugin.execute(ctx(fetch), 'vercel__list_toolbar_threads', { status: 'open' });
+    await executeOnProject(ctx(fetch), 'vercel__list_toolbar_threads', { status: 'open' });
     expect(forwardedArgs(fetch.calls[0]!)).toEqual({
       status: 'open',
       projectId: 'prj_abc',
@@ -308,7 +310,7 @@ describe('executeVercel — the project is the one the classifier resolved', () 
       ['vercel__drop_everything', {}],
     ] as const) {
       const fetch = mockFetch([]);
-      const result = await vercelPlugin.execute(ctx(fetch), tool, args);
+      const result = await executeOnProject(ctx(fetch), tool, args);
       expect(result.isError, tool).toBe(true);
       expect(fetch.calls, tool).toHaveLength(0);
     }

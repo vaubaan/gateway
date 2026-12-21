@@ -5,8 +5,8 @@
  * Spec     : docs/spec/gateway-risk-model.md §3, §7.
  * Handbook : docs/handbook/services/ssh.md.
  *
- * Pure. The host is named by `host`, or is the mission's single SSH host when the argument
- * is absent (`resolveExecArgs`, shared with `execute`, so what runs is what was split). The
+ * Pure. The host is named by `host`, never deduced when it is absent (`resolveExecArgs`,
+ * shared with `execute`, so what runs is what was split). The
  * command line is profiled by `command/profile.ts`, and each class it shows is one part on
  * the host:
  *

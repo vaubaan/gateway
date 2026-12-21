@@ -17,6 +17,7 @@ import {
   sdk6Issues,
   resourceTypeIssues,
   rootResourceOf,
+  ROOT_UNKNOWN,
   ruleFieldNamesOf,
   type ActionDeclaration,
   type ResourceType,
@@ -399,6 +400,16 @@ describe('the root and the default limits', () => {
     const child = { ref: 'x', type: 'branch', parent: ACCOUNT_ROOT_REF };
     expect(rootResourceOf([child, root], TYPES)).toBe(root);
     expect(rootResourceOf([child], TYPES)).toBeUndefined();
+  });
+
+  it('never takes the first of two roots: an ambiguous root is no root', () => {
+    const root = { ref: ACCOUNT_ROOT_REF, type: TYPES[0]!.id };
+    const second = { ref: 'acme/7', type: TYPES[0]!.id };
+    const child = { ref: 'x', type: 'branch', parent: ACCOUNT_ROOT_REF };
+    expect(rootResourceOf([root, second, child], TYPES)).toBeUndefined();
+    expect(rootResourceOf([second, root], TYPES)).toBeUndefined();
+    // The refusal parts then gives names neither and counts neither.
+    expect(ROOT_UNKNOWN).not.toMatch(/acme|\d/);
   });
 
   it('hands the demo metadata to parts as discovery would', () => {

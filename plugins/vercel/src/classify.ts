@@ -13,9 +13,8 @@
  *
  * Conventions :
  *   - the project ref comes from `projectId`, the id or the name of a
- *     resource of the mission, and the slice names its id ; absent, it falls
- *     back to the mission's single Vercel project, and is refused when the
- *     mission holds several. `execute` resolves the project with the same
+ *     resource of the mission, and the slice names its id ; absent, it is
+ *     refused, never deduced. `execute` resolves the project with the same
  *     function (`resolveProject`) ;
  *   - account-level tools (docs search, teams, projects list, registrar
  *     lookup) need no project ;
@@ -309,12 +308,13 @@ export function isClassifiedTool(tool: string): boolean {
 }
 
 /**
- * Resolve the project a call touches. The explicit argument wins and must
- * name one of the mission's Vercel resources, by its id (`prj_…`) or by its
- * name (the resource's display name, Vercel's project slug) : the answer is
- * always the resource's id, a `pathIdent`. Absent, the mission's single
- * Vercel project applies ; anything else is a refusal that names the
- * mission's projects, so the agent can pick one.
+ * Resolve the project a call touches : `projectId`, one of the Vercel projects given, by its
+ * id (`prj_…`) or by its name (the resource's display name, Vercel's project slug) ; the
+ * answer is always the resource's id, a `pathIdent`. A missing `projectId` is never deduced,
+ * not even the only project, and a refusal names no project and counts none : `parts`
+ * receives every project of the account, the mission's and the others (handbook
+ * plugin-sdk-6-porting, "What a refusal of parts() says"), so it repeats only what the agent
+ * gave and points to `list_projects`.
  */
 export function resolveProject(
   args: Readonly<Record<string, unknown>>,
@@ -323,30 +323,22 @@ export function resolveProject(
 ): { ref: string | null } | { denied: string } {
   // The team, the account's root, and the environments are no projects (SDK 6 discovery).
   const own = resources.filter((r) => r.service === SERVICE_ID && !NOT_A_PROJECT.has(r.type ?? ''));
-  if (args.projectId !== undefined) {
-    const given = args.projectId;
-    const byRef = own.find((r) => r.ref === given);
-    if (byRef !== undefined) return refOf(byRef);
-    const byName = own.filter((r) => r.displayName === given);
-    if (byName.length === 1) return refOf(byName[0]!);
-    if (byName.length > 1) {
-      return {
-        denied: `projectId: ${byName.length} Vercel projects of this mission are named '${String(given)}' — name one by its id. ${missionProjectsHint(own)}`,
-      };
-    }
-    const explicit = pathIdent(given);
-    if (explicit === null) return { denied: 'projectId: malformed project ref' };
+  if (args.projectId === undefined)
+    return required ? { denied: PROJECT_ID_MISSING } : { ref: null };
+  const given = args.projectId;
+  const byRef = own.find((r) => r.ref === given);
+  if (byRef !== undefined) return refOf(byRef);
+  const byName = own.filter((r) => r.displayName === given);
+  if (byName.length === 1) return refOf(byName[0]!);
+  if (byName.length > 1) {
     return {
-      denied: `vercel project '${explicit}' is not a resource of this mission. ${missionProjectsHint(own)}`,
+      denied: `projectId: '${String(given)}' names more than one Vercel project; name it by its id. ${LIST_HINT}`,
     };
   }
-  if (!required) return { ref: null };
-  if (own.length === 1) return refOf(own[0]!);
+  const explicit = pathIdent(given);
+  if (explicit === null) return { denied: 'projectId: malformed project ref' };
   return {
-    denied:
-      own.length === 0
-        ? 'projectId: argument missing and the mission touches no Vercel project'
-        : `projectId: argument missing and the mission touches ${own.length} Vercel projects — name one by its id or its name. ${missionProjectsHint(own)}`,
+    denied: `projectId: '${explicit}' is not a known Vercel project; name one with projectId. ${LIST_HINT}`,
   };
 }
 
@@ -358,16 +350,11 @@ function refOf(resource: Resource): { ref: string } | { denied: string } {
     : { ref };
 }
 
-/** Most projects a refusal names ; `list_projects` lists them all. */
-const HINT_MAX_PROJECTS = 10;
+/** Where the agent finds the projects it may name : the list answers within the mission. */
+const LIST_HINT = `${TOOL.listProjects} lists the ones you can name.`;
 
-/** The mission's projects, as a refusal names them : `name (id)`. */
-function missionProjectsHint(own: readonly Resource[]): string {
-  if (own.length === 0) return 'The mission holds no Vercel project of this account.';
-  const shown = own.slice(0, HINT_MAX_PROJECTS).map((r) => `${r.displayName} (${r.ref})`);
-  const more = own.length > HINT_MAX_PROJECTS ? `, and ${own.length - HINT_MAX_PROJECTS} more` : '';
-  return `Projects of this mission: ${shown.join(', ')}${more} — ${TOOL.listProjects} lists them.`;
-}
+/** The refusal of a call that names no project. */
+export const PROJECT_ID_MISSING = `projectId: argument missing; name one with projectId. ${LIST_HINT}`;
 
 const DECLARED_ARGUMENTS = declaredArgumentsOf(vercelTools);
 /** Checked here, then dropped and written again by `execute` (`pinArgs`) : never forwarded as given. */

@@ -1,6 +1,6 @@
 {
   "name": "@vaubaan/plugin-ssh",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "private": true,
   "type": "module",
   "description": "Vaubaan Gateway plugin for bash over SSH — pinned host key, read whitelist, writes priced by command class",
