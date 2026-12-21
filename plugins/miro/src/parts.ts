@@ -23,6 +23,7 @@
  */
 
 import {
+  declinedOf,
   ROOT_UNKNOWN,
   rootResourceOf,
   type PartsOutcome,
@@ -93,7 +94,7 @@ export function partsOfMiro(
   resources: readonly Resource[],
 ): PartsOutcome {
   const read = readMiroCall(tool, args, resources);
-  if ('denied' in read) return { declined: read.denied };
+  if ('denied' in read) return declinedOf(read);
   const call = read.call;
   if (call.kind === 'list-boards' || ON_TEAM[call.upstream]) {
     const root = rootResourceOf(resources, miroResourceTypes);

@@ -245,9 +245,7 @@ describe('classifySsh — host resolution against mission resources', () => {
   });
 
   test('refuses a host the mission does not hold, an ambiguous or absent one, a malformed ref', () => {
-    expect(denied({ host: OTHER, cmd: 'ls' })).toBe(
-      `host: '${OTHER}' is not a known SSH host; name one with host, its hostname or IP as the accounts of your mission list it.`,
-    );
+    expect(denied({ host: OTHER, cmd: 'ls' })).toBe(`'${OTHER}' is not a known host`);
     expect(denied({ host: undefined, cmd: 'ls' }, [staging, prod])).toBe(HOST_MISSING);
     expect(denied({ host: undefined, cmd: 'ls' }, [])).toBe(HOST_MISSING);
     expect(denied({ host: 'a b', cmd: 'ls' })).toBe('host: malformed ref');

@@ -24,7 +24,7 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import type { AuditPart } from './audit.ts';
-import { refuse, type CreationOutsideMissionRefusal } from './errors.ts';
+import { NOT_REACHED, refuse, type CreationOutsideMissionRefusal } from './errors.ts';
 import { holdingsLabel, type CallVerdict, type HoldingToJudge } from './risk-gateway.ts';
 
 /** What of a plugin the decision on parts reads. */
@@ -109,7 +109,9 @@ export type PartHolding = Pick<
  * The verdict of a call split into parts, judged against the holdings of its account
  * (risk model §8, in order, over every part):
  *
- *   - declined by the plugin, or split into no part: `classify-denied`, answered
+ *   - declined by the plugin on a value no resource of the account carries
+ *     (`unknownResource`): `label-not-in-mission`, as for a resource outside the mission;
+ *   - declined otherwise, or split into no part: `classify-denied`, answered
  *     `call-declined` with the reason;
  *   - a part on the root goes to the built-in label root; the mission not holding it is
  *     `label-not-in-mission` (`missing_root`);
@@ -126,6 +128,23 @@ export type PartHolding = Pick<
  * Unsorted is the resource stage's answer, before this one: a part reaching it here was
  * already refused there.
  */
+/**
+ * A resource the mission does not reach, listed outside it or listed nowhere: the same answer,
+ * which names neither the ref nor its type (P852, option B).
+ */
+function notReached(actions: readonly RiskId[]): Extract<CallVerdict, { kind: 'deny' }> {
+  return {
+    kind: 'deny',
+    code: 'label-not-in-mission',
+    missing_risks: [],
+    risks_touched: actions,
+    executed_slices: [],
+    hint: NOT_REACHED,
+    holding_ids: [],
+    accepted_risks: [],
+  };
+}
+
 export function evaluatePartsForHoldings(input: {
   readonly outcome: PartsOutcome;
   readonly holdings: readonly PartHolding[];
@@ -140,7 +159,11 @@ export function evaluatePartsForHoldings(input: {
   readonly placeOnAccount?: (part: Part) => string | null | undefined;
 }): CallVerdict {
   const { outcome, holdings } = input;
-  if ('declined' in outcome) return { kind: 'classify-denied', reason: outcome.declined };
+  if ('declined' in outcome) {
+    // A value no resource of the account carries: answered as a resource outside the mission.
+    if (outcome.unknown !== undefined) return notReached([]);
+    return { kind: 'classify-denied', reason: outcome.declined };
+  }
   if (outcome.parts.length === 0) return { kind: 'classify-denied', reason: NO_PART_REASON };
   const rootType = rootTypeOf(input.resourceTypes)?.id;
   const actions = unique(outcome.parts.map((part) => part.action));
@@ -155,7 +178,7 @@ export function evaluatePartsForHoldings(input: {
   for (const [i, part] of outcome.parts.entries()) {
     const placed = placements[i] ?? [];
     if (placed.length === 0) {
-      const onRoot = part.type === rootType;
+      if (part.type !== rootType) return { ...notReached(actions), parts };
       return {
         kind: 'deny',
         code: 'label-not-in-mission',
@@ -163,10 +186,8 @@ export function evaluatePartsForHoldings(input: {
         risks_touched: actions,
         executed_slices: [],
         parts,
-        hint: onRoot
-          ? 'This call acts on the account as a whole, which only the root label of the account allows, and this mission does not hold it.'
-          : `This call reaches '${part.resource}' on this account, in a label this mission does not hold.`,
-        ...(onRoot ? { missing_root: true as const } : {}),
+        hint: 'This call acts on the account as a whole, which only the root label of the account allows, and this mission does not hold it.',
+        missing_root: true,
         holding_ids: [],
         accepted_risks: [],
       };

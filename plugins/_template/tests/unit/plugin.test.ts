@@ -162,15 +162,15 @@ describe('classifyTemplate', () => {
     // The mission holds `ws-stg` only : naming `ws-prd` must not classify
     // (and must not silently fall back to the single resource).
     expect(classifyTemplate(TOOL.listWidgets, { workspace: 'ws-prd' }, [staging])).toEqual({
-      denied: "workspace: 'ws-prd' is not a known workspace; name one with workspace.",
+      denied: "'ws-prd' is not a known workspace",
     });
     expect(
       classifyTemplate(TOOL.updateWidget, { workspace: 'ws-prd', widget_id: 'w1' }, [staging]),
-    ).toEqual({ denied: "workspace: 'ws-prd' is not a known workspace; name one with workspace." });
+    ).toEqual({ denied: "'ws-prd' is not a known workspace" });
     // A resource of another service carrying the same ref does not count.
     const foreign: Resource = { service: 'other', ref: 'ws-prd', displayName: 'Foreign' };
     expect(classifyTemplate(TOOL.listWidgets, { workspace: 'ws-prd' }, [staging, foreign])).toEqual(
-      { denied: "workspace: 'ws-prd' is not a known workspace; name one with workspace." },
+      { denied: "'ws-prd' is not a known workspace" },
     );
   });
 
@@ -369,7 +369,7 @@ describe('executeTemplate with mockFetch', () => {
     expect(foreign.content).toEqual([
       {
         type: 'text',
-        text: "workspace: 'ws-prd' is not a known workspace; name one with workspace.",
+        text: "'ws-prd' is not a known workspace",
       },
     ]);
     const ambiguous = await templatePlugin.execute(

@@ -175,15 +175,10 @@ export function checkMissionActive(ctx: MissionContext): Refusal | null {
  *  account;
  *  `account-unavailable` when the account is `expired`, or without user: no active user is
  *  left on it (spec §2.3). */
-export function checkAccountAvailable(
-  account: MissionAccount,
-  /** The resource the call names; the account itself when it names none. */
-  citedRef: string | null,
-): Refusal | null {
+export function checkAccountAvailable(account: MissionAccount): Refusal | null {
   const name = { id: account.id, name: account.display_name };
   if (account.lost !== undefined || account.status === 'revoked') {
     return refuse.labelNotInMission({
-      cited_ref: citedRef ?? account.display_name,
       account: name,
       allowed_resources: [],
       hint: `Account '${account.display_name}' was revoked: its labels left this mission, which serves through its other accounts. Nothing can be asked for it and no request was raised; do not retry through it. Tell the human if your task needs this account.`,
@@ -272,7 +267,14 @@ export interface CallTarget {
  */
 export type ResourceResolution =
   | { readonly ok: true; readonly target: CallTarget }
-  | { readonly ok: false; readonly refusal: Refusal }
+  | {
+      readonly ok: false;
+      readonly refusal: Refusal;
+      /** The ref the call names, off the refusal (P852): for the record and the request. */
+      readonly cited_ref?: string;
+      /** No resource of the account carries `cited_ref`: nothing to place or ask. */
+      readonly unknown?: true;
+    }
   | { readonly ok: false; readonly reason: string };
 
 export interface ResourceStage {
@@ -644,7 +646,7 @@ export class CallPipeline {
     const resolved = attempt.value;
     if (!resolved.ok) {
       return 'refusal' in resolved
-        ? this.refused(base, resolved.refusal)
+        ? this.refused({ ...base, resource_ref: resolved.cited_ref ?? null }, resolved.refusal)
         : this.rejected(base, resolved.reason, auditReason(resolved.reason, call.args));
     }
     const { target } = resolved;
@@ -654,7 +656,7 @@ export class CallPipeline {
       resource_ref: target.resource?.ref ?? null,
     };
 
-    const unavailable = checkAccountAvailable(target.account, target.resource?.ref ?? null);
+    const unavailable = checkAccountAvailable(target.account);
     if (unavailable) return this.refused(entry, unavailable);
     return { target, entry };
   }
@@ -699,10 +701,7 @@ export class CallPipeline {
         };
         return this.refused(
           judged,
-          refusalOfDeny(verdict, target.resource?.ref ?? target.account.display_name, {
-            id: target.account.id,
-            name: target.account.display_name,
-          }),
+          refusalOfDeny(verdict, { id: target.account.id, name: target.account.display_name }),
         );
       }
       case 'allow':

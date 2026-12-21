@@ -24,6 +24,7 @@ export function classifyPosthog(
   resources: readonly Resource[],
 ): ClassifyOutcome {
   const call = readCall(tool, args, resources);
-  if ('denied' in call) return call;
+  // The 5.x outcome: the reason alone (`unknown` is what `parts` hands the host).
+  if ('denied' in call) return { denied: call.denied };
   return { slices: call.slices };
 }

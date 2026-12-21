@@ -468,10 +468,12 @@ describe('execution door: the call pipeline', () => {
 
       const refusal = refusalOf(body, 'label-not-in-mission');
       expect(refusal).toMatchObject({
-        cited_ref: 'scratch',
         account: { id: instance.account.id, name: 'Depot main' },
         allowed_resources: [],
       });
+      // P852: the ref stays off the refusal; the record of the call keeps it.
+      expect(refusal).not.toHaveProperty('cited_ref');
+      expect((await callEntries(mission))[0]?.resource_ref).toBe('scratch');
       expect(body.error?.data).not.toHaveProperty('final');
       expect(typeof refusal.hint).toBe('string');
       // Derived for this request only: the door wrote no verdict.

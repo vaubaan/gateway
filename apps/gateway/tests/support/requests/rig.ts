@@ -20,6 +20,7 @@ import {
 } from '../notifications/testing';
 import { serializeSecret } from '../../../src/server/accounts';
 import { unsortedLevelsOf } from '../../../src/server/accounts/label-placement';
+import type { Store } from '../../../src/server/store';
 import type { AccountRecord, UserRecord } from '../../../src/server/store/types';
 
 export interface RequestRig {
@@ -118,4 +119,19 @@ export function raisedBy(refused: RpcBody, code: string): string {
   const id = refused.error.data.request_id;
   if (typeof id !== 'string') throw new Error(`no request raised: ${JSON.stringify(refused)}`);
   return id;
+}
+
+/**
+ * The name of the label the request a `label-not-in-mission` refusal raised asks to add: the
+ * refusal itself names no label (P852, option B), the request does.
+ */
+export async function askedLabelName(
+  store: Pick<Store, 'requests' | 'accountSorting'>,
+  refused: RpcBody,
+): Promise<string | undefined> {
+  const request = await store.requests.getById(raisedBy(refused, 'label-not-in-mission'));
+  if (request?.accountId == null) throw new Error('the request a refusal carries names no account');
+  return store.accountSorting
+    .sortingOf(request.accountId)
+    .labels.find((label) => label.id === request.labelId)?.name;
 }

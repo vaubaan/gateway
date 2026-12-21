@@ -270,9 +270,7 @@ describe('classifyMetaAds', () => {
     expect(slices(TOOL.listCampaigns, { ad_account: `act_${A}` })).toEqual([
       `meta-ads.account[${A}].campaign[*].R`,
     ]);
-    expect(denied(TOOL.listCampaigns, { ad_account: '999' })).toBe(
-      "ad_account: '999' is not a known ad account; name one with ad_account. meta_ads__list_ad_accounts lists the ones you can name.",
-    );
+    expect(denied(TOOL.listCampaigns, { ad_account: '999' })).toBe("'999' is not a known account");
     // Never the one ad account of the case: the call names it.
     expect(classifyMetaAdsOf(TOOL.listCampaigns, {}, [account])).toEqual({
       denied:

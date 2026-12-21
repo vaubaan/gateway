@@ -419,8 +419,8 @@ describe('classifyRailway — denied paths', () => {
       stagingResource(),
     ]);
     expect(result).toEqual({
-      denied:
-        "projectId: 'unbound-project-id' is not a known Railway project; name one with projectId. railway__list-projects lists the ones you can name, with their environments and services.",
+      denied: "'unbound-project-id' is not a known project",
+      unknown: { type: 'project', ref: 'unbound-project-id' },
     });
   });
 

@@ -27,6 +27,7 @@
 
 import {
   ROOT_UNKNOWN,
+  declinedOf,
   rootResourceOf,
   type Part,
   type PartsOutcome,
@@ -82,7 +83,7 @@ export function partsOfAsana(
   resources: readonly Resource[],
 ): PartsOutcome {
   const call = readCall(tool, args, resources);
-  if ('denied' in call) return { declined: call.denied };
+  if ('denied' in call) return declinedOf(call);
   if (call.op === 'listProjects') {
     const root = rootResourceOf(resources, asanaResourceTypes);
     if (!root) return { declined: ROOT_UNKNOWN };

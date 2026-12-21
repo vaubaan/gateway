@@ -105,9 +105,12 @@ async function expectRefused(
   args: Record<string, unknown>,
   reason: string,
   resources: readonly Resource[] = [database],
+  unknown?: { type: string; ref: string },
 ): Promise<void> {
   const label = `${tool} ${JSON.stringify(args).slice(0, 80)}`;
-  expect(classify(tool, args, resources), label).toEqual({ denied: reason });
+  expect(classify(tool, args, resources), label).toEqual(
+    unknown === undefined ? { denied: reason } : { denied: reason, unknown },
+  );
   const fetch = permissiveFetch();
   const result = await run(ctx(fetch, resources), tool, args);
   expect(result.isError, label).toBe(true);
@@ -168,8 +171,9 @@ describe('the database — a segment of the Management API path', () => {
       await expectRefused(
         tool,
         { ...rest, databaseId: 'db-other' },
-        "databaseId: 'db-other' is not a known Upstash database id or unique name; name one with databaseId by its id. " +
-          'upstash_redis__list_databases lists the ones you can name.',
+        "'db-other' is not a known database",
+        [database],
+        { type: 'database', ref: 'db-other' },
       );
     });
 

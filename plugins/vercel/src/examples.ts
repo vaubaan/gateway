@@ -43,6 +43,8 @@ export const vercelExamples: ToolSamples = samplesOn([EXAMPLE_TEAM, EXAMPLE_PROJ
     { args: { ...p, teamId: 'team_abc' } },
     // A call that names no project is declined, even when the account holds only one.
     { args: {}, expectDenied: true },
+    // A project the account does not hold: an unknown value, said with unknownResource.
+    { args: { projectId: 'prj_unknown' }, expectDenied: true },
   ],
   [TOOL.listProjectDomains]: [{ args: p }],
   [TOOL.listDeployments]: [{ args: p }],

@@ -68,8 +68,8 @@ describe('ssh in SDK 6', () => {
     expect(
       partsOfSsh('ssh__exec', { host: '10.0.0.7', cmd: 'ls' }, [EXAMPLE_STAGING_HOST]),
     ).toEqual({
-      declined:
-        "host: '10.0.0.7' is not a known SSH host; name one with host, its hostname or IP as the accounts of your mission list it.",
+      declined: "'10.0.0.7' is not a known host",
+      unknown: { type: 'host', ref: '10.0.0.7' },
     });
   });
 });

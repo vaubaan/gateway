@@ -14,6 +14,7 @@ import {
   REFUSAL_RPC_CODE,
   isRefusal,
   isUnavailableAccountStatus,
+  NOT_REACHED,
   refuse,
   refusalDocUrl,
   refusalToRpcError,
@@ -47,7 +48,6 @@ const SAMPLES: Record<RefusalCode, () => Refusal> = {
     }),
   'label-not-in-mission': () =>
     refuse.labelNotInMission({
-      cited_ref: 'acme/billing',
       account: { id: 'con_1', name: 'GitHub (acme)' },
       allowed_resources: [
         { ref: 'acme/api', labels: [], display_name: 'API' },
@@ -265,20 +265,20 @@ describe('refusal fields', () => {
     expect(r.hint).toMatch(/Nothing was executed and nothing is held/);
   });
 
-  test('label-not-in-mission: cited ref, account, allowed resources listed in the hint, no request yet', () => {
+  test('label-not-in-mission: no ref (P852), account, allowed resources listed in the hint, no request yet', () => {
     const r = SAMPLES['label-not-in-mission']();
     if (r.code !== 'label-not-in-mission') throw new Error('wrong code');
-    expect(r.cited_ref).toBe('acme/billing');
+    expect(r).not.toHaveProperty('cited_ref');
+    expect(r).not.toHaveProperty('label');
     expect(r.account).toEqual({ id: 'con_1', name: 'GitHub (acme)' });
     expect(r.allowed_resources.map((x) => x.ref)).toEqual(['acme/api', 'acme/web']);
     expect(r.request_id).toBeNull();
-    expect(r.hint).toContain('acme/billing');
+    expect(r.hint.startsWith(NOT_REACHED)).toBe(true);
     expect(r.hint).toContain('acme/api, acme/web');
   });
 
   test('label-not-in-mission: empty selection says "no resource"', () => {
     const r = refuse.labelNotInMission({
-      cited_ref: 'x',
       account: { id: 'c', name: 'C' },
       allowed_resources: [],
     });
@@ -287,7 +287,6 @@ describe('refusal fields', () => {
 
   test('label-not-in-mission: a selection says a person who reaches the mission can add the resource to it', () => {
     const r = refuse.labelNotInMission({
-      cited_ref: 'new-board',
       account: { id: 'con_1', name: 'Miro (acme)' },
       allowed_resources: [{ ref: 'old-board', labels: [], display_name: null }],
     });
@@ -301,13 +300,12 @@ describe('refusal fields', () => {
 
   test('label-not-in-mission: a mission holding a label says that what it reaches is read at each call', () => {
     const r = refuse.labelNotInMission({
-      cited_ref: 'new-app',
       account: { id: 'con_1', name: 'Fly (acme)' },
       allowed_resources: [{ ref: 'web', labels: ['prod'], display_name: null }],
       holds_labels: true,
     });
     expect(r.code).toBe('label-not-in-mission');
-    expect(r.cited_ref).toBe('new-app');
+    expect(r.hint).not.toContain('new-app');
     expect(r.hint).toContain(
       'It also reaches, at each call, every item that then carries a label it holds: an item labelled later is reached from the next call, one relabelled out of it no longer is.',
     );

@@ -27,7 +27,11 @@ const FOREIGN_RESOURCE: Resource = { service: 'github', ref: 'acme/app', display
 
 export const cloudflareDnsExamples: ToolSamples = samplesOn([ACCOUNT_RESOURCE, EXAMPLE_ZONE], {
   [TOOL.listZones]: [{ args: {} }, { args: {}, resources: [FOREIGN_RESOURCE], expectDenied: true }],
-  [TOOL.getZone]: [{ args: { zone_id: 'z1' } }],
+  [TOOL.getZone]: [
+    { args: { zone_id: 'z1' } },
+    // A zone the account does not hold: refused as unknown, nothing said of the others.
+    { args: { zone_id: 'z9' }, expectDenied: true },
+  ],
   [TOOL.listRecords]: [{ args: { zone_id: 'z1', type: 'A' } }],
   [TOOL.getRecord]: [{ args: { zone_id: 'z1', record_id: 'r1' } }],
   [TOOL.exportRecords]: [{ args: { zone_id: 'z1' } }],

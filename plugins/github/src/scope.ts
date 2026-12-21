@@ -17,7 +17,13 @@
  * Pure : no IO.
  */
 
-import { qualifiedRef, topRefOf, type Resource } from '@vaubaan/plugin-sdk';
+import {
+  qualifiedRef,
+  topRefOf,
+  unknownResource,
+  type Denial,
+  type Resource,
+} from '@vaubaan/plugin-sdk';
 
 import { ownerName, repoFullName, repoName, type RepoTarget } from './call.ts';
 import { SERVICE_ID } from './identity.ts';
@@ -39,9 +45,8 @@ export interface GithubScope {
   readonly branches: readonly Resource[];
 }
 
-export interface Denied {
-  readonly denied: string;
-}
+/** A refusal, with the unknown value it names when it is one (`unknownResource`). */
+export type Denied = Denial;
 
 /** A full commit SHA: a revision naming no branch. */
 const FULL_SHA = /^[0-9a-f]{40}$/i;
@@ -104,10 +109,10 @@ export function matchRepository(
 ): RepoTarget | Denied {
   const own = scope.repository;
   if (own === null) return { denied: NOT_ONE_REPOSITORY };
-  if (!wellFormed || named.toLowerCase() !== own.ref.toLowerCase()) {
-    return {
-      denied: `github repository '${named.slice(0, 120)}' is not the repository of this account, ${own.ref}.`,
-    };
+  // A malformed name names no repository at all: a refusal of its own, never the unknown one.
+  if (!wellFormed) return { denied: `'${named.slice(0, 120)}' is not an owner/repo name` };
+  if (named.toLowerCase() !== own.ref.toLowerCase()) {
+    return unknownResource(REPOSITORY_TYPE, named);
   }
   return own;
 }

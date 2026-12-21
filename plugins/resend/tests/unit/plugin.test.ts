@@ -192,12 +192,10 @@ describe('classifyResend — the from domain is the resource', () => {
   test('a from outside the mission, or malformed, is refused — never widened', () => {
     expect(
       denied('resend__send_email', { from: 'x@acme.com', to: ['a@acme.com'], subject: 's' }),
-    ).toBe(
-      "from: 'acme.com' is not a known sending domain; send from one. resend__list_domains lists the ones you can name.",
-    );
+    ).toBe("from: 'acme.com' is not a known sending-domain");
     expect(
       denied('resend__send_email', { from: 'x@mail.notifications.acme.com', to: ['a@acme.com'] }),
-    ).toMatch(/is not a known sending domain/);
+    ).toMatch(/is not a known sending-domain/);
     expect(denied('resend__send_email', { to: ['a@acme.com'], subject: 's' })).toBe(
       'from: missing or malformed address',
     );
@@ -205,7 +203,7 @@ describe('classifyResend — the from domain is the resource', () => {
       'from: missing or malformed address',
     );
     expect(denied('resend__send_email', { from: FROM, to: ['a@acme.com'] }, [newsletter])).toMatch(
-      /is not a known sending domain/,
+      /is not a known sending-domain/,
     );
   });
 
@@ -337,9 +335,7 @@ describe('classifyResend — batch sends', () => {
       denied('resend__send_batch_emails', {
         emails: [email(FROM, 'a@acme.com'), email('x@other.com', 'a@acme.com')],
       }),
-    ).toBe(
-      "emails[1].from: 'other.com' is not a known sending domain; send from one. resend__list_domains lists the ones you can name.",
-    );
+    ).toBe("emails[1].from: 'other.com' is not a known sending-domain");
     expect(
       denied('resend__send_batch_emails', {
         emails: [{ ...email(FROM, 'a@acme.com'), attachments: [{}] }],
@@ -359,7 +355,7 @@ describe('classifyResend — domains, segments, contacts', () => {
     ]);
     expect(slices('resend__create_domain', { name: 'mail.acme.com' })).toEqual(['resend.domain.W']);
     expect(denied('resend__delete_domain', { domain: 'acme.com' })).toBe(
-      "domain: 'acme.com' is not a known sending domain; name one with domain. resend__list_domains lists the ones you can name.",
+      "'acme.com' is not a known sending-domain",
     );
     expect(denied('resend__update_domain', { domain: 'a b' })).toBe(
       'domain: missing or malformed ref',
@@ -377,7 +373,7 @@ describe('classifyResend — domains, segments, contacts', () => {
     ]);
     expect(slices('resend__create_segment', { name: 'Beta' })).toEqual(['resend.segment.W']);
     expect(denied('resend__get_segment', { segment_id: 'seg_other' })).toBe(
-      "segment_id: 'seg_other' is not a known segment; name one with segment_id. resend__list_segments lists the ones you can name.",
+      "'seg_other' is not a known segment",
     );
     // A domain ref is not a segment id : a dotted name is not one path segment.
     expect(denied('resend__get_segment', { segment_id: 'notifications.acme.com' })).toBe(
@@ -456,7 +452,7 @@ describe('classifyResend — broadcasts', () => {
 
   test('the from of a broadcast must be on a mission domain ; the segment must be in the mission', () => {
     expect(denied('resend__create_broadcast', { ...seg, from: 'x@other.com', subject: 's' })).toBe(
-      "from: 'other.com' is not a known sending domain; send from one. resend__list_domains lists the ones you can name.",
+      "from: 'other.com' is not a known sending-domain",
     );
     expect(denied('resend__create_broadcast', { ...seg, subject: 's' })).toBe(
       'from: missing or malformed address',
@@ -661,7 +657,7 @@ describe('executeResend with mockFetch', () => {
           subject: 's',
         }),
       ),
-    ).toMatch(/is not a known sending domain/);
+    ).toMatch(/is not a known sending-domain/);
     expect(
       await refusalText(
         resendPlugin.execute(ctxOf(fetch), 'resend__create_broadcast', {

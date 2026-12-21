@@ -25,6 +25,7 @@
 
 import {
   correspondentParts,
+  declinedOf,
   ROOT_UNKNOWN,
   rootResourceOf,
   type Part,
@@ -58,7 +59,7 @@ export function partsOfCaldav(
   if (rootResourceOf(resources, caldavResourceTypes) === undefined)
     return { declined: ROOT_UNKNOWN };
   const read = readCaldavCall(tool, args, resources);
-  if ('denied' in read) return { declined: read.denied };
+  if ('denied' in read) return declinedOf(read);
   const { call } = read;
   const on = (calendar: string, action: string): Part => ({
     type: CALENDAR_TYPE,

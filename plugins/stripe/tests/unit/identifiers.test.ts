@@ -269,15 +269,15 @@ describe('`account` — the resource the call runs on', () => {
 
   test('a well-formed account outside the mission is refused by both', async () => {
     expect(classify('stripe__get_balance', { account: 'acct_2/test' })).toEqual({
-      denied:
-        "account: 'acct_2/test' is not a known Stripe mode; name one with account. The mission's catalog (GET /mcp/catalog) lists the ones you can name.",
+      denied: "'acct_2/test' is not a known mode",
+      unknown: { type: 'mode', ref: 'acct_2/test' },
     });
     const fetch = permissiveFetch();
     expect(
       await refusalText(
         stripePlugin.execute(ctx(fetch), 'stripe__get_balance', { account: 'acct_2/test' }),
       ),
-    ).toMatch('is not a known Stripe mode');
+    ).toMatch('is not a known mode');
     expect(fetch.calls).toHaveLength(0);
   });
 });

@@ -103,8 +103,8 @@ describe('mux in SDK 6', () => {
     expect(
       partsOfMux(TOOL.getAsset, { environment: 'env-other', asset_id: 'a1' }, resources),
     ).toEqual({
-      declined:
-        "environment: 'env-other' is not the environment of this account; leave environment out, the call runs on the account's own",
+      declined: "'env-other' is not a known environment",
+      unknown: { type: 'environment', ref: 'env-other' },
     });
     expect(
       'declined' in partsOfMux(TOOL.createAsset, { url: 'http://x.example/a.mp4' }, resources),

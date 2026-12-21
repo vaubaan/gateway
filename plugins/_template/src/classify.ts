@@ -19,14 +19,16 @@
 
 import {
   parseSlice,
+  unknownResource,
   type ClassifyOutcome,
+  type Denial,
   type Resource,
   PATH_IDENT,
   pathIdent,
 } from '@vaubaan/plugin-sdk';
 
 import { SERVICE_ID, TOOL } from './identity.ts';
-import { ACCOUNT_TYPE } from './resource-types.ts';
+import { ACCOUNT_TYPE, WORKSPACE_TYPE } from './resource-types.ts';
 
 /** The SDK's path identifier grammar, re-exported for this plugin's modules. */
 export { PATH_IDENT, pathIdent };
@@ -40,7 +42,7 @@ export function classifyTemplate(
   resources: readonly Resource[],
 ): ClassifyOutcome {
   const workspace = resolveWorkspace(args, resources);
-  if ('denied' in workspace) return workspace;
+  if ('denied' in workspace) return { denied: workspace.denied };
   const ws = workspace.ref;
 
   switch (tool) {
@@ -78,7 +80,7 @@ export function classifyTemplate(
 export function resolveWorkspace(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
-): { ref: string } | { denied: string } {
+): { ref: string } | Denial {
   // The workspaces: the account, the root discovery lists above them, is never a call's.
   const own = resources.filter((r) => r.service === SERVICE_ID && r.type !== ACCOUNT_TYPE);
   if (args.workspace === undefined) return { denied: WORKSPACE_MISSING };
@@ -86,7 +88,7 @@ export function resolveWorkspace(
   if (!explicit) return { denied: 'workspace: malformed ref' };
   return own.some((r) => r.ref === explicit)
     ? { ref: explicit }
-    : { denied: `workspace: '${explicit}' is not a known workspace; name one with workspace.` };
+    : unknownResource(WORKSPACE_TYPE, explicit);
 }
 
 /** The refusal of a call that names no workspace. */

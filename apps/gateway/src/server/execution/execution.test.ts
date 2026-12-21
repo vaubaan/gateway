@@ -366,11 +366,13 @@ describe('several accounts of one service in a mission', () => {
       ok: false,
       refusal: {
         code: 'label-not-in-mission',
-        cited_ref: 'gamma',
         account: { id: 'c-b', name: 'Depot B' },
         allowed_resources: [{ ref: 'alpha' }, { ref: 'beta' }],
       },
+      // P852: the ref goes on to the record and the request, never into the refusal.
+      cited_ref: 'gamma',
     });
+    expect(refused).not.toHaveProperty('refusal.cited_ref');
   });
 
   it('sends a call naming nothing to the only account that still serves the mission', async () => {

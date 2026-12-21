@@ -11,9 +11,9 @@
  * 2026-11-16.
  */
 
-import { rootResourceOf, type Resource } from '@vaubaan/plugin-sdk';
+import { rootResourceOf, unknownResource, type Denial, type Resource } from '@vaubaan/plugin-sdk';
 
-import { EXCLUDED_TOOL, SERVICE_ID, TOOL } from './identity.ts';
+import { EXCLUDED_TOOL, PROJECT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { githubProjectsResourceTypes } from './resource-types.ts';
 
 // ─── grammars ──────────────────────────────────────────────────────────────
@@ -185,9 +185,9 @@ export type ProjectCall = { readonly project: ProjectTarget } & (
 );
 
 type Args = Readonly<Record<string, unknown>>;
-type Read<T> = T | { readonly denied: string };
+type Read<T> = T | Denial;
 
-function isDenied<T>(read: Read<T>): read is { readonly denied: string } {
+function isDenied<T>(read: Read<T>): read is Denial {
   return typeof read === 'object' && read !== null && 'denied' in read;
 }
 
@@ -221,9 +221,7 @@ export function resolveProject(args: Args, resources: readonly Resource[]): Read
     if (named === null) return { denied: MALFORMED_PROJECT };
     return own.some((r) => r.ref === named.ref)
       ? named
-      : {
-          denied: `project: '${named.ref}' is not this account's project; ${TOOL.getProject} reads it.`,
-        };
+      : unknownResource(PROJECT_TYPE, String(args.project));
   }
   // The account's declared root, never "the only resource" found in its list.
   const root = rootResourceOf(own, githubProjectsResourceTypes);

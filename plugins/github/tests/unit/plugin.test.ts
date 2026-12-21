@@ -402,7 +402,7 @@ describe('github credential spec — a fine-grained token', () => {
     expect(
       classifyGithub('github__list_branches', { owner: 'acme', repo: 'lib' }, [appRepo], account),
     ).toEqual({
-      denied: "github repository 'acme/lib' is not the repository of this account, acme/app.",
+      denied: "'acme/lib' is not a known repository",
     });
     const ok = classifyGithub(
       'github__list_branches',

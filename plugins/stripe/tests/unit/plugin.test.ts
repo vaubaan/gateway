@@ -143,7 +143,7 @@ describe('classifyStripe — resource resolution', () => {
     expect(denied('stripe__get_balance', {}, both)).toMatch(/^account: argument missing; /);
     expect(denied('stripe__get_balance', {}, [])).toMatch(/^account: argument missing; /);
     expect(denied('stripe__get_balance', { account: 'acct_9/live' }, both)).toMatch(
-      /is not a known Stripe mode/,
+      /is not a known mode/,
     );
     expect(denied('stripe__get_balance', { account: 'acct 1' }, both)).toBe(
       'account: malformed ref',

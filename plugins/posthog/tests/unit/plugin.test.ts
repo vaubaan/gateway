@@ -214,10 +214,7 @@ describe('classifyPosthog', () => {
     expect(slices(TOOL.dashboardsGetAll, { project: 67890 }, [prod, staging])).toEqual([
       'posthog.project[67890].dashboard[*].R',
     ]);
-    const unknown = {
-      denied:
-        "project: '67890' is not a known PostHog project; name one with project. The mission's catalog (GET /mcp/catalog) lists the projects you can name.",
-    };
+    const unknown = { denied: "'67890' is not a known project" };
     expect(classifyPosthog(TOOL.dashboardsGetAll, { project: '67890' }, [prod])).toEqual(unknown);
     const foreign: Resource = { service: 'other', ref: '67890', displayName: 'x' };
     expect(classifyPosthog(TOOL.dashboardsGetAll, { project: '67890' }, [prod, foreign])).toEqual(

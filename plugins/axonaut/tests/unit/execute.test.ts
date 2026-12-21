@@ -315,7 +315,7 @@ describe('failures and declines', () => {
     );
     expect(
       await refusalText(run(fetch, TOOL.getCompany, { account: '777', company_id: '1' })),
-    ).toBe("account: '777' is not the company file of this connection; leave account out.");
+    ).toBe("'777' is not a known company-file");
     expect(await refusalText(run(fetch, TOOL.updateTicket, { ticket_id: '19' }))).toMatch(
       /^nothing to update/,
     );

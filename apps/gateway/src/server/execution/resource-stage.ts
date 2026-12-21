@@ -168,7 +168,12 @@ function readParts(
     partsAccountOf(account),
   );
   // The parts say what the call touches: no "only resource" stands in for a call on the root.
-  if ('declined' in outcome) return { kind: 'none', resource: null };
+  // A value no resource of the account carries is answered as one outside the mission (P852).
+  if ('declined' in outcome) {
+    return outcome.unknown === undefined
+      ? { kind: 'none', resource: null }
+      : { kind: 'unknown', ref: outcome.unknown.ref };
+  }
   const rootType = rootTypeOf(plugin.resourceTypes)?.id;
   const knownRefs = new Set(own.known.map((r) => r.ref));
   const onResources = outcome.parts.filter((part) => part.type !== rootType);
@@ -301,6 +306,8 @@ type AccountReading =
   | { readonly kind: 'named'; readonly resource: MissionResource | null }
   /** The call names a resource this account holds that the mission does not reach. */
   | { readonly kind: 'foreign'; readonly ref: string }
+  /** SDK 6: the plugin declined a value no resource of the account carries (`unknownResource`). */
+  | { readonly kind: 'unknown'; readonly ref: string }
   /** The call names an item no one can check (`later-items.ts`): refused with `reason`. */
   | { readonly kind: 'unchecked'; readonly reason: string }
   /** The call names nothing of this account; `resource` is its only one, if so. */
@@ -332,19 +339,25 @@ export function createResourceStage(deps: ResourceStageDeps): ResourceStage {
 
 /** The resource stage over the items the accounts list. */
 function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
+  /**
+   * `label-not-in-mission` for a resource the account lists outside the mission (`foreign`) or
+   * for a value it does not list at all (`unknown`): the same refusal, the ref kept off it
+   * (P852, option B); only a listed one goes on to the request (`label-ask.ts`).
+   */
   function notInMission(
-    citedRef: string,
+    reading: { readonly kind: 'foreign' | 'unknown'; readonly ref: string },
     account: MissionAccount,
     allowed: readonly MissionResource[],
   ): ResourceResolution {
     return {
       ok: false,
       refusal: refuse.labelNotInMission({
-        cited_ref: citedRef,
         account: { id: account.id, name: account.display_name },
         ...(account.holds_labels === true ? { holds_labels: true } : {}),
         allowed_resources: allowed.map(resourceView),
       }),
+      cited_ref: reading.ref,
+      ...(reading.kind === 'unknown' ? { unknown: true as const } : {}),
     };
   }
 
@@ -448,8 +461,8 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
         const pool = await poolOf(account, ctx);
         const reading = read(plugin, call, account, pool, pool, ctx);
         if (reading.kind === 'unchecked') return { ok: false, reason: reading.reason };
-        if (reading.kind === 'foreign') {
-          return notInMission(reading.ref, account, allowedOn(ctx, account));
+        if (reading.kind === 'foreign' || reading.kind === 'unknown') {
+          return notInMission(reading, account, allowedOn(ctx, account));
         }
         return { ok: true, target: { account, resource: reading.resource } };
       };
@@ -484,7 +497,8 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
       if (unchecked?.kind === 'unchecked') return { ok: false, reason: unchecked.reason };
       if (asked !== undefined) {
         const elsewhere = readings.find(
-          ({ account, reading }) => account.id !== asked.id && reading.kind !== 'none',
+          ({ account, reading }) =>
+            account.id !== asked.id && reading.kind !== 'none' && reading.kind !== 'unknown',
         );
         if (elsewhere === undefined) return on(asked);
         const ref =
@@ -516,7 +530,7 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
       if (outside !== undefined && named.length === 0) {
         // Every resource the mission reaches on the service, whichever account holds it.
         const allowed = candidates.flatMap((account) => allowedOn(ctx, account));
-        return notInMission(outside.ref, outside.account, allowed);
+        return notInMission({ kind: 'foreign', ref: outside.ref }, outside.account, allowed);
       }
       // A call naming nothing goes to the only account that still serves the
       // mission, a lost one being refused by the pipeline anyway.

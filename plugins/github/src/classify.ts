@@ -113,11 +113,11 @@ export function classifyGithub(
   const scope = githubScopeOf(repository, resources);
   if (isGitTool(tool)) {
     const git = readGitCall(tool, args, scope);
-    if ('denied' in git) return git;
+    if ('denied' in git) return { denied: git.denied };
     return { slices: gitSlicesOf(git) };
   }
   const call = readGithubCall(tool, args, scope);
-  if ('denied' in call) return call;
+  if ('denied' in call) return { denied: call.denied };
   return { slices: slicesOf(call) };
 }
 

@@ -44,12 +44,58 @@ export interface CreatedName {
 }
 
 /**
+ * A value of the call that no resource of the account carries: the type its argument names,
+ * as the plugin declares it, and the value as the agent gave it. The host answers it as it
+ * answers a resource the account lists outside the mission, so the agent cannot tell one that
+ * exists elsewhere from one that exists nowhere (P852, option B): the reason the plugin wrote
+ * never reaches the agent.
+ */
+export interface UnknownResource {
+  readonly type: string;
+  readonly ref: string;
+}
+
+/**
  * The result of `parts`: the call's parts, with what it creates, or the plugin's own refusal
- * (unknown or retired tool, arguments no part can be built from), with its reason.
+ * (unknown or retired tool, arguments no part can be built from), with its reason, and what
+ * it names when the refusal is a value no resource of the account carries
+ * (`unknownResource`).
  */
 export type PartsOutcome =
   | { readonly parts: readonly Part[]; readonly creates?: CreatedName }
-  | { readonly declined: string };
+  | { readonly declined: string; readonly unknown?: UnknownResource };
+
+/** A plugin's refusal while reading a call: its reason, and the unknown value it names. */
+export interface Denial {
+  readonly denied: string;
+  readonly unknown?: UnknownResource;
+}
+
+/** The longest stretch of the agent's value a reason repeats. */
+const REPEATED_VALUE_MAX = 120;
+
+/**
+ * The refusal of a value no resource of the account carries, the one way a plugin says it
+ * (the kit fails a decline that says "is not a known" without it): `type` is the resource
+ * type the argument names, as the plugin declares it, never the type of a resource found;
+ * `value` the agent's value as given.
+ */
+export function unknownResource(
+  type: string,
+  value: string,
+): Denial & { unknown: UnknownResource } {
+  return {
+    denied: `'${value.slice(0, REPEATED_VALUE_MAX)}' is not a known ${type}`,
+    unknown: { type, ref: value },
+  };
+}
+
+/** A plugin's refusal as `parts` returns it: the reason, and the unknown value it names. */
+export function declinedOf(denial: Denial): PartsOutcome {
+  return denial.unknown === undefined
+    ? { declined: denial.denied }
+    : { declined: denial.denied, unknown: denial.unknown };
+}
 
 /**
  * What `parts` may know of the account a call goes through: the non-secret fields of the
@@ -66,8 +112,8 @@ export interface PartsAccount {
  * is unknown, whose action is not declared or sits on another type, whose action is not in
  * its tool's `toolActions`, an empty resource, a field its type does not have; a `creates`
  * from a tool not in `creatingTools`, naming an unknown type, or a type whose parent is not
- * the type of a part. An outcome with
- * no part is a finding too: the gap of the plugin the host answers `call-declined`. Pure.
+ * the type of a part; an unknown value (`unknownResource`) of a type not declared. An outcome
+ * with no part is a finding too: the gap of the plugin the host answers `call-declined`. Pure.
  */
 export function partIssues(
   outcome: PartsOutcome,
@@ -80,7 +126,12 @@ export function partIssues(
     readonly creatingTools?: readonly string[];
   },
 ): string[] {
-  if ('declined' in outcome) return [];
+  if ('declined' in outcome) {
+    const named = outcome.unknown?.type;
+    return named === undefined || resourceTypeOf(declaration.resourceTypes, named)
+      ? []
+      : [`${tool}: unknownResource names '${named}', which is no resource type`];
+  }
   const { resourceTypes, actions, toolActions } = declaration;
   const issues: string[] = [];
   if (outcome.parts.length === 0) issues.push(`${tool}: no part (the host answers call-declined)`);

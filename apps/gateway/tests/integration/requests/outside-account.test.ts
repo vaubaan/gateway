@@ -20,6 +20,7 @@
  * The Depot rig: "Depot main" (Ada, Bob) labels app-staging `staging`, which the mission picks;
  * "Depot far" (Carol, Ada) labels `far` `far-label`; its `loose` is in Unsorted.
  */
+import { NOT_REACHED } from '@vaubaan/gateway-core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { DAILY_CAP } from '../../../src/server/store/repositories/request-raise';
@@ -75,7 +76,6 @@ describe('a label of an account the mission does not hold, asked for by calling 
     const refused = await read();
     expect(refused.error?.data).toMatchObject({
       code: NOT_IN_MISSION,
-      cited_ref: 'far',
       request_id: expect.any(String) as unknown,
       request_url: expect.stringContaining('/r/') as unknown,
     });
@@ -84,11 +84,14 @@ describe('a label of an account the mission does not hold, asked for by calling 
     const data = JSON.stringify(refused.error?.data);
     expect(refused.error?.data).not.toHaveProperty('account');
     expect(refused.error?.data).not.toHaveProperty('label');
+    // Nor the ref (P852, option B): the request carries it.
+    expect(refused.error?.data).not.toHaveProperty('cited_ref');
     for (const secret of [far.id, 'Depot far', 'far-label', ids['far-label']!]) {
       expect(data).not.toContain(secret);
     }
     const hint = String(refused.error?.data?.hint);
-    expect(hint).toContain("Resource 'far' belongs to an account this mission does not hold.");
+    expect(hint.startsWith(NOT_REACHED)).toBe(true);
+    expect(hint).not.toContain("'far'");
     expect(hint).toContain('and the account with it');
     const id = raisedBy(refused, NOT_IN_MISSION);
     expect(await r.rig.root.store.requests.getById(id)).toMatchObject({
@@ -268,7 +271,8 @@ describe('a label of an account the mission does not hold: a mission with no acc
       });
       const mission = await r.issued(['staging']);
       const refused = await r.rig.call(mission, 'acme__list_things', { space: 'far' });
-      expect(refused.error?.data).toMatchObject({ code: NOT_IN_MISSION, cited_ref: 'far' });
+      expect(refused.error?.data).toMatchObject({ code: NOT_IN_MISSION });
+      expect(refused.error?.data).not.toHaveProperty('cited_ref');
       expect(JSON.stringify(refused.error?.data)).not.toContain(acme.id);
       expect(refused.error?.data).not.toHaveProperty('label');
       const request = await r.rig.root.store.requests.getById(raisedBy(refused, NOT_IN_MISSION));

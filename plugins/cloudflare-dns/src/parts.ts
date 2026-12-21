@@ -18,6 +18,7 @@
  */
 
 import {
+  declinedOf,
   type Part,
   type PartsOutcome,
   type Resource,
@@ -25,7 +26,7 @@ import {
   rootResourceOf,
 } from '@vaubaan/plugin-sdk';
 
-import { classifyCloudflareDns } from './classify.ts';
+import { readCloudflareDnsCall } from './classify.ts';
 import { ACCOUNT_TYPE, SERVICE_ID, TOOL, ZONE_TYPE } from './identity.ts';
 import { cloudflareDnsResourceTypes } from './resource-types.ts';
 import { recordSensitivity, resolveZoneResource, zoneNameOf } from './resources.ts';
@@ -78,8 +79,8 @@ export function partsOfCloudflareDns(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): PartsOutcome {
-  const classified = classifyCloudflareDns(tool, args, resources);
-  if ('denied' in classified) return { declined: classified.denied };
+  const classified = readCloudflareDnsCall(tool, args, resources);
+  if ('denied' in classified) return declinedOf(classified);
 
   if (tool === TOOL.listZones) {
     const root = rootResourceOf(resources, cloudflareDnsResourceTypes);

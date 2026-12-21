@@ -121,6 +121,14 @@ them all to place a part, risk model §3.1). So what it answers must not depend 
   what the agent gave and points to the plugin's list tool, which answers within the mission:
   `<arg>: argument missing; name one with <arg>. <list tool> lists the ones you can name.` and
   `<arg>: '<value given>' is not a known <type>; name one with <arg>. <list tool> lists …`.
+- **A value that names no resource of the account is declined with `unknownResource(type, value)`**
+  (P852, option B, the owner, 2026-12-21). The gateway answers it as it answers a resource the
+  account lists outside the mission: `label-not-in-mission`, a hint that names neither the type
+  nor the ref, and neither the ref nor the label in the refusal, so the agent cannot tell a
+  resource that exists elsewhere from one that exists nowhere. Write nothing in the decline the
+  gateway could pass on: it does not reach the agent. Any other decline (an argument missing, a
+  malformed value, a guard) keeps its own text and never names a resource. The kit requires the
+  helper wherever a decline says a value is not a known resource.
 - **A refusal states no fact of a resource either, not only no name** (Refacto, 2026-12-21, after
   lot 8c found Meta Ads giving an ad account's ceiling). A resource the agent names may be outside
   the mission: no ceiling, currency or setting of it, nor whether one is set, goes into a refusal.

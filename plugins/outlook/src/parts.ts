@@ -21,6 +21,7 @@
 
 import {
   correspondentParts,
+  declinedOf,
   ROOT_UNKNOWN,
   rootResourceOf,
   type Part,
@@ -168,12 +169,12 @@ export function partsOfOutlook(
   if (root === undefined) return { declined: ROOT_UNKNOWN };
   if (tool === TOOL.listCalendars || tool === TOOL.suggestTime) {
     const read = readOutlookCall(tool, args, resources);
-    if ('denied' in read) return { declined: read.denied };
+    if ('denied' in read) return declinedOf(read);
     const action = tool === TOOL.listCalendars ? ACTION.calendarList : ACTION.freeBusyRead;
     return { parts: [{ type: ACCOUNT_TYPE, resource: root.ref, action }] };
   }
   const read = readOutlookCall(tool, args, resources);
-  if ('denied' in read) return { declined: read.denied };
+  if ('denied' in read) return declinedOf(read);
   const split = CALENDAR_TOOLS.has(tool) ? calendarParts(read.call) : mailParts(read.call);
   if ('declined' in split) return split;
   if (split.parts.length === 0) return { declined: `${SERVICE_ID}: '${tool}' has no part` };

@@ -806,7 +806,8 @@ describe('classifySupabase — strict-fail', () => {
   test('project_ref outside the mission resources → denied', () => {
     const r = classifySupabase('supabase__get_project', { project_ref: 'rogue-ref' }, [staging]);
     expect(r).toEqual({
-      denied: `project_ref: 'rogue-ref' is not a known Supabase project; name one with project_ref. supabase__list_projects lists the ones you can name. A preview branch opened a moment ago becomes known once supabase__list_branches on its project has listed it.`,
+      denied: `'rogue-ref' is not a known project`,
+      unknown: { type: 'project', ref: 'rogue-ref' },
     });
   });
 
@@ -853,7 +854,8 @@ describe('classifySupabase — strict-fail', () => {
     const vercel = { service: 'vercel', ref: 'prj_x', env: 'prod', displayName: 'shop' } as const;
     const r = classifySupabase('supabase__get_project', { project_ref: 'shop' }, [staging, vercel]);
     expect(r).toEqual({
-      denied: `project_ref: 'shop' is not a known Supabase project; name one with project_ref. supabase__list_projects lists the ones you can name. A preview branch opened a moment ago becomes known once supabase__list_branches on its project has listed it.`,
+      denied: `'shop' is not a known project`,
+      unknown: { type: 'project', ref: 'shop' },
     });
   });
 

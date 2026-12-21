@@ -17,7 +17,14 @@ import {
 } from '@vaubaan/plugin-sdk/testing';
 
 import railwayDemo from '../../src/demo.ts';
-import railwayPlugin, { ACTION, partsOfRailway, TOOL } from '../../src/index.ts';
+import railwayPlugin, {
+  ACCOUNT_REF,
+  ACTION,
+  environmentResources,
+  partsOfRailway,
+  PROJECT_TYPE,
+  TOOL,
+} from '../../src/index.ts';
 
 const resources = demoResources(railwayPlugin, railwayDemo);
 const PROJECT = 'nw-api';
@@ -101,8 +108,65 @@ describe('railway in SDK 6', () => {
     expect(partsOfRailway(TOOL.whoami, {}, withoutRoot)).toEqual({ declined: ROOT_UNKNOWN });
   });
 
-  it('declines what the reader refuses, with its sentence', () => {
-    const out = parts(TOOL.redeploy, { ...staging, serviceId: 'svc-elsewhere' });
-    expect('declined' in out ? out.declined : '').toMatch(/not a service of railway project/);
+  it('declines a service the project does not list as the project, as named, unknown (P852)', () => {
+    expect(parts(TOOL.redeploy, { ...staging, serviceId: 'svc-elsewhere' })).toEqual({
+      declined: `'${PROJECT}' is not a known project`,
+      unknown: { type: 'project', ref: PROJECT },
+    });
+  });
+
+  it('declines an environment not under the project given as unknown, whichever project holds it; a matching pair splits', () => {
+    // parts() reads every project of the account, the mission's or not (P852, option B).
+    const billing = [
+      {
+        service: 'railway',
+        ref: 'nw-billing',
+        type: PROJECT_TYPE,
+        parent: ACCOUNT_REF,
+        displayName: 'billing',
+      },
+      ...environmentResources({
+        id: 'nw-billing',
+        name: 'billing',
+        environments: [{ id: 'nw-env-billing', name: 'production' }],
+        services: [],
+      }),
+    ];
+    const crossed = { projectId: PROJECT, environmentId: 'nw-env-billing' };
+    const unknown = {
+      declined: "'nw-env-billing' is not a known environment",
+      unknown: { type: 'environment', ref: 'nw-env-billing' },
+    };
+    // Held by another project of the account, or by none: the same outcome.
+    expect(partsOfRailway(TOOL.listVariables, crossed, [...resources, ...billing])).toEqual(
+      unknown,
+    );
+    expect(partsOfRailway(TOOL.listVariables, crossed, resources)).toEqual(unknown);
+    // A project whose discovery listed no environment: the same outcome, no fact of it told.
+    const bare = billing.map((r) => ({ ...r, metadata: { ...r.metadata, environments: [] } }));
+    expect(partsOfRailway(TOOL.listVariables, crossed, [...resources, ...bare])).toEqual(unknown);
+    // An environment id two projects of the account list, named alone: the same unknown.
+    const twin = environmentResources({
+      id: 'nw-billing-2',
+      name: 'billing-2',
+      environments: [{ id: 'nw-env-billing', name: 'production' }],
+      services: [],
+    });
+    expect(
+      partsOfRailway(TOOL.listVariables, { environmentId: 'nw-env-billing' }, [
+        ...resources,
+        ...billing,
+        ...twin,
+      ]),
+    ).toEqual(unknown);
+    // The pair that matches splits into the environment's part.
+    const matching = partsOfRailway(
+      TOOL.listVariables,
+      { projectId: 'nw-billing', environmentId: 'nw-env-billing' },
+      [...resources, ...billing],
+    );
+    expect('parts' in matching && matching.parts.map((p) => p.resource)).toContain(
+      'nw-billing:nw-env-billing',
+    );
   });
 });

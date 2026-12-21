@@ -18,7 +18,13 @@
  * a label allowing only the harder act gains nothing it could not do before the port.
  */
 
-import type { Part, PartsOutcome, Resource, Slice } from '@vaubaan/plugin-sdk';
+import {
+  declinedOf,
+  type Part,
+  type PartsOutcome,
+  type Resource,
+  type Slice,
+} from '@vaubaan/plugin-sdk';
 
 import { readCall } from './call.ts';
 import { ENVIRONMENT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
@@ -65,7 +71,7 @@ export function partsOfMux(
   resources: readonly Resource[],
 ): PartsOutcome {
   const call = readCall(tool, args, resources);
-  if ('denied' in call) return { declined: call.denied };
+  if ('denied' in call) return declinedOf(call);
   const actions = new Set(call.slices.flatMap(actionsOfSlice));
   if (actions.size === 0) return { declined: `${tool}: no action of the plugin names this call` };
   const parts: Part[] = [...actions].map((action) => ({

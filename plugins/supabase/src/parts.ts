@@ -23,7 +23,7 @@
  * widens no label (the sdk6 test checks every sample against the 5.x classifier).
  */
 
-import { ROOT_UNKNOWN, rootResourceOf } from '@vaubaan/plugin-sdk';
+import { declinedOf, ROOT_UNKNOWN, rootResourceOf } from '@vaubaan/plugin-sdk';
 import type { PartsOutcome, Resource, Slice } from '@vaubaan/plugin-sdk';
 
 import { classifySupabase } from './classify.ts';
@@ -157,7 +157,8 @@ export function partsOfSupabase(
   resources: readonly Resource[],
 ): PartsOutcome {
   const read = classifySupabase(tool, args, resources);
-  if ('denied' in read) return { declined: read.denied };
+  // The classifier returns the project's refusal whole, its unknown value with it.
+  if ('denied' in read) return declinedOf(read);
   if (tool === TOOL.listProjects) {
     // The mission's projects, answered by the gateway: a root action.
     const root = rootResourceOf(resources, supabaseResourceTypes);

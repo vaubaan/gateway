@@ -21,13 +21,16 @@
 import {
   ANY_IDENT,
   declaredArgumentsOf,
+  type Denial,
   undeclaredArgumentDenial,
+  unknownResource,
   type Resource,
   type Slice,
   type SliceSegment,
 } from '@vaubaan/plugin-sdk';
 
 import { SERVICE_ID, TOOL } from './identity.ts';
+import { AD_ACCOUNT_TYPE } from './resource-types.ts';
 import {
   CEILINGS,
   amountOf,
@@ -58,7 +61,7 @@ export interface MetaAdsCall {
   readonly request: GraphRequest | null;
 }
 
-export type Denied = { readonly denied: string };
+export type Denied = Denial;
 
 const LEVELS = ['campaign', 'adset', 'ad'] as const;
 type Level = (typeof LEVELS)[number];
@@ -179,11 +182,7 @@ export function resolveAccount(
   const found = resources.find(
     (r) => r.service === SERVICE_ID && (r.type ?? 'account') === 'account' && r.ref === value,
   );
-  return found
-    ? { resource: found }
-    : {
-        denied: `ad_account: '${value}' is not a known ad account; name one with ad_account. ${PICK_AD_ACCOUNT}`,
-      };
+  return found ? { resource: found } : unknownResource(AD_ACCOUNT_TYPE, String(args.ad_account));
 }
 
 /**

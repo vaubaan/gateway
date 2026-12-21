@@ -101,6 +101,24 @@ acceptance:
 - At most ten new requests of the sorts sort this resource, add this label and grant this action per mission per rolling 24 hours; a refusal past that raises none and says so
 - An answer never runs the call: the agent sends it again
 
+### Ask for a resource my agent's mission does not reach without telling it whether the resource exists
+
+status: proposed
+requires: mission-token
+creates: permission-request
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/vaubaan-gateway-03-authority.md#33-bis-asking-for-more-one-request
+acceptance:
+
+- A call refused on a resource outside the mission raises one request of the sort reach this resource, which carries only the type and the ref the agent gave, whether the resource is in a label the mission does not hold, in Unsorted, on an account the mission does not hold, or listed by no account; it replaces add this label and sort this resource when they come from a refusal (decision P852, option B; Refacto, 2026-12-21)
+- The four cases give the agent the same answer, byte for byte: the code `label-not-in-mission`, the same hint, the same request sentence, the same answer of `vaubaan__request`, and the same final answer when the request is refused
+- What the agent receives names only the account the agent named itself (an argument, or the connection it picked), never one read off the resource found; when it named none, the refusal carries no account in any of the four cases, an account the mission does not hold included, also when the mission holds several accounts of the service
+- The gateway finds the resource when the creator answers, not when the request is raised: the creator's screen shows the label to add, Unsorted to sort, or "not found on this account" with refuse as its only button
+- A request for a resource no account lists is never refused on its own: it waits for the creator, like any other
+- A request may aim at a resource the mission already reaches, which the gateway could not place for the call (a service created since the last discovery, environments never listed): the creator's screen then offers to rediscover the account, then to grant or refuse, never an empty screen
+- It counts against the ten new requests per mission per rolling 24 hours like the others
+- `vaubaan__request` answers the agent only pending, granted or refused: no sort, ref, label or reason; grant this action, approve this call and reset the counter are unchanged
+
 ### Keep a plugin's ceiling outside the five refusals
 
 status: implemented

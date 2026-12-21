@@ -253,7 +253,8 @@ describe('classifyUpstashRedis — database resolution against mission resources
     expect(
       classifyUpstashRedis('upstash_redis__get', { databaseId: 'db-other', key: 'k' }, [cache]),
     ).toEqual({
-      denied: `databaseId: 'db-other' is not a known Upstash database id or unique name; name one with databaseId by its id. ${PICK_HINT}`,
+      denied: "'db-other' is not a known database",
+      unknown: { type: 'database', ref: 'db-other' },
     });
     expect(classifyUpstashRedis('upstash_redis__get', { key: 'k' }, [cache, queue])).toEqual({
       denied: 'databaseId: argument missing; name one with databaseId. ' + PICK_HINT,
@@ -293,7 +294,9 @@ describe('classifyUpstashRedis — database resolution against mission resources
     ).toBe(true);
   });
 
-  test('a name two mission databases share is refused, asking for the id', () => {
+  test('a name two databases of the account share is answered as a name no database bears; each id still names its own', () => {
+    // parts() reads every database of the account, the mission's or not: telling a shared name
+    // apart would say a second one exists (P852, option B).
     const twin: Resource = { ...queue, displayName: 'app-cache' };
     expect(
       classifyUpstashRedis('upstash_redis__get', { databaseId: 'app-cache', key: 'k' }, [
@@ -301,9 +304,8 @@ describe('classifyUpstashRedis — database resolution against mission resources
         twin,
       ]),
     ).toEqual({
-      denied:
-        "databaseId: 'app-cache' is not a known Upstash database id or unique name; name one with databaseId by its id. " +
-        PICK_HINT,
+      denied: "'app-cache' is not a known database",
+      unknown: { type: 'database', ref: 'app-cache' },
     });
     // The id still names each of them.
     expect(
@@ -334,7 +336,8 @@ describe('classifyUpstashRedis — database resolution against mission resources
     expect(
       classifyUpstashRedis('upstash_redis__list_databases', { databaseId: 'db-other' }, [cache]),
     ).toEqual({
-      denied: `databaseId: 'db-other' is not a known Upstash database id or unique name; name one with databaseId by its id. ${PICK_HINT}`,
+      denied: "'db-other' is not a known database",
+      unknown: { type: 'database', ref: 'db-other' },
     });
   });
 

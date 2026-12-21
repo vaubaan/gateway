@@ -26,7 +26,7 @@
  * delete under 5.x, and must not through the port.
  */
 
-import type { PartsOutcome, Resource, Slice } from '@vaubaan/plugin-sdk';
+import { declinedOf, type PartsOutcome, type Resource, type Slice } from '@vaubaan/plugin-sdk';
 
 import { readCall } from './call.ts';
 import { COMPANY_FILE_TYPE, SERVICE_ID, TOOL } from './identity.ts';
@@ -103,7 +103,7 @@ export function partsOfAxonaut(
   resources: readonly Resource[],
 ): PartsOutcome {
   const call = readCall(tool, args, resources);
-  if ('denied' in call) return { declined: call.denied };
+  if ('denied' in call) return declinedOf(call);
   const actions: string[] = [];
   for (const touch of call.slices) {
     const action = actionOfTouch(touch);

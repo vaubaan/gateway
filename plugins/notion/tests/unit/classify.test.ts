@@ -77,7 +77,7 @@ describe('the space of a call', () => {
 
   test('a space not among those given, or not a space, is refused', () => {
     expect(denied(TOOL.search, { space: SALES, query: 'x' })).toBe(
-      `space: '${SALES}' is not a known Notion space; name one with space. ${PICK}`,
+      `'${SALES}' is not a known space`,
     );
     expect(denied(TOOL.search, { space: 'Engineering', query: 'x' })).toMatch(
       /teamspace id or "private"/,
@@ -105,8 +105,8 @@ describe('the space of a call', () => {
     expect(slices(TOOL.fetch, { ...docs, space: ENGINEERING }, [engineering])).toEqual([
       'notion.docs.R',
     ]);
-    expect(denied(TOOL.fetch, { ...docs, space: SALES }, [engineering])).toMatch(
-      /is not a known Notion space/,
+    expect(denied(TOOL.fetch, { ...docs, space: SALES }, [engineering])).toBe(
+      `'${SALES}' is not a known space`,
     );
   });
 });
@@ -291,7 +291,7 @@ describe('refusals of the reader', () => {
     const base = { page_or_database_ids: [ENG_DEEP] };
     expect(
       denied(TOOL.movePages, { ...base, new_parent: { page_id: ENG_TOP }, to_space: SALES }),
-    ).toMatch(/is not a known Notion space/);
+    ).toBe(`'${SALES}' is not a known space`);
     expect(denied(TOOL.movePages, { ...base, new_parent: { type: 'workspace' } })).toMatch(
       /to_space must be "private"/,
     );

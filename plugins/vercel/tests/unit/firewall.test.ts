@@ -77,8 +77,8 @@ describe('classifyVercel — firewall tools', () => {
   test('a firewall tool on a project outside the mission is denied', () => {
     expect(classifyOnProject('vercel__toggle_firewall', { projectId: 'prj_other' }, [app])).toEqual(
       {
-        denied:
-          "projectId: 'prj_other' is not a known Vercel project; name one with projectId. vercel__list_projects lists the ones you can name.",
+        denied: "'prj_other' is not a known project",
+        unknown: { type: 'project', ref: 'prj_other' },
       },
     );
   });

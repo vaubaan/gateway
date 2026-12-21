@@ -7,11 +7,18 @@
  * of the mission's, and any value outside its grammar.
  */
 
-import type { Resource } from '@vaubaan/plugin-sdk';
+import { type Denial, type Resource, unknownResource } from '@vaubaan/plugin-sdk';
 
 import { splitRef } from './folders.ts';
 import { driveRefFromArgument, fileId, itemName, searchText, textMimeType } from './identifiers.ts';
-import { ACCOUNT_TYPE, DRIVE_ARGUMENT, ROOT_FOLDER, SERVICE_ID, TOOL } from './identity.ts';
+import {
+  ACCOUNT_TYPE,
+  DRIVE_ARGUMENT,
+  DRIVE_TYPE,
+  ROOT_FOLDER,
+  SERVICE_ID,
+  TOOL,
+} from './identity.ts';
 import { MAX_PAGE_SIZE, MAX_UPLOAD_BYTES, googleDriveTools } from './tools.ts';
 
 /** What a call asks, read once. */
@@ -55,7 +62,7 @@ export const DRIVE_MISSING = `${DRIVE_ARGUMENT}: argument missing; name one with
 export function resolveDrive(
   value: unknown,
   resources: readonly Resource[],
-): { readonly drive: Resource } | { readonly denied: string } {
+): { readonly drive: Resource } | Denial {
   if (value === undefined) return { denied: DRIVE_MISSING };
   const ref = driveRefFromArgument(value);
   if (ref === null) {
@@ -66,18 +73,14 @@ export function resolveDrive(
   const drive = resources.find(
     (r) => r.service === SERVICE_ID && r.type !== ACCOUNT_TYPE && r.ref === ref,
   );
-  return drive
-    ? { drive }
-    : {
-        denied: `${DRIVE_ARGUMENT}: '${ref}' is not a known drive or folder; name one with ${DRIVE_ARGUMENT}. ${LIST_HINT}`,
-      };
+  return drive ? { drive } : unknownResource(DRIVE_TYPE, String(value));
 }
 
 export function readDriveCall(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
-): { readonly call: DriveCall } | { readonly denied: string } {
+): { readonly call: DriveCall } | Denial {
   const declaration = googleDriveTools.find((t) => t.name === tool);
   if (!declaration) return { denied: `unknown tool '${tool}'` };
   const properties = declaration.inputSchema.properties ?? {};

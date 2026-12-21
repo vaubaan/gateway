@@ -105,7 +105,7 @@ describe('resend in SDK 6', () => {
         to: ['a@b.example'],
         subject: 's',
       }),
-    ).toMatch(/is not a known sending domain/);
+    ).toMatch(/is not a known sending-domain/);
     expect(declined(TOOL.sendEmail, { from: FROM, to: ['a@b.example, c@d.example'] })).not.toBe(
       null,
     );

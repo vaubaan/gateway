@@ -15,6 +15,7 @@
  */
 
 import {
+  declinedOf,
   type ClassifyAccount,
   type Part,
   type PartsOutcome,
@@ -115,7 +116,7 @@ export function partsOfFly(
   account?: ClassifyAccount,
 ): PartsOutcome {
   const call = readFlyCall(tool, args, resources, account);
-  if (isDenial(call)) return { declined: call.denied };
+  if (isDenial(call)) return declinedOf(call);
 
   const organizationAction = ORGANIZATION_ACTION[tool];
   if (organizationAction !== undefined) {

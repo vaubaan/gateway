@@ -75,8 +75,8 @@ describe('asana in SDK 6', () => {
 
   it('never takes the account or a workspace for a project', () => {
     expect(partsOfAsana(TOOL.getProject, { project: '1209000000000010' }, resources)).toEqual({
-      declined:
-        "project: '1209000000000010' is not a known Asana project; name one with project. asana__list_projects lists the ones you can name.",
+      declined: "'1209000000000010' is not a known project",
+      unknown: { type: 'project', ref: '1209000000000010' },
     });
     expect(partsOfAsana(TOOL.getProject, {}, resources)).toHaveProperty('declined');
   });

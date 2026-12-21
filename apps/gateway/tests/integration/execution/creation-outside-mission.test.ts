@@ -13,6 +13,8 @@ import { githubPlugin } from '@vaubaan/plugin-github';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { resourcesByLabel } from '../../../src/server/accounts/label-placement';
+import { labelledRootTypeOf } from '../../../src/server/accounts/level-scope';
 import { createGithubAccount } from '../../support/accounts/github';
 import { executionInstance, type ExecutionInstance } from '../../support/execution/testing';
 import { sortAccount, type RightSpec } from '../../support/store/labels';
@@ -100,6 +102,21 @@ describe('a creating call whose name lands outside the mission', () => {
     message: 'm',
   });
   /** Until the discovery the creation scheduled has run. */
+  /** The name of the label the server places a resource of the account in, by its rules. */
+  const placedIn = async (accountId: string, ref: string): Promise<string | undefined> => {
+    const { store } = rig!.root;
+    const sorting = store.accountSorting.sortingOf(accountId);
+    const placed = resourcesByLabel(
+      githubPlugin.paths ?? null,
+      sorting,
+      await store.accounts.listResources(accountId),
+      () => false,
+      labelledRootTypeOf(githubPlugin),
+    );
+    const id = [...placed].find(([, rows]) => rows.some((r) => r.ref === ref))?.[0];
+    return sorting.labels.find((label) => label.id === id)?.name;
+  };
+
   const discovered = async (accountId: string, ref: string) => {
     await rig!.root.accounts.discoveryAfterCall.idle();
     expect(rig!.root.accounts.discoveryAfterCall.awaits(accountId, ref)).toBe(false);
@@ -186,7 +203,7 @@ describe('a creating call whose name lands outside the mission', () => {
 
   it('records a new branch as protected until discovery reads it: no right of unprotected branches', async () => {
     // GitHub may protect feat/locked by a pattern from its creation; its answer does not say.
-    const { upstream, key } = await mission('auto', true);
+    const { upstream, key, accountId } = await mission('auto', true);
     // `prod` reads the protection before `dev` reads the name: the rules cannot place the new
     // name, so the warning, a hint that grants and blocks nothing, stays silent (§6).
     const made = await rig!.call(key, CREATE, { ...REPO, branch: 'feat/locked' });
@@ -202,7 +219,10 @@ describe('a creating call whose name lands outside the mission', () => {
       message: 'm',
     });
     expect(write.error?.data?.code).toBe('label-not-in-mission');
-    expect(write.error?.data?.label).toBe('prod');
+    // P852: the refusal names no label; just created, it asks nothing either. The label is
+    // where the server places the branch it recorded: its row, under the account's rules.
+    expect(write.error?.data).not.toHaveProperty('label');
+    expect(await placedIn(accountId, 'acme/app:feat/locked')).toBe('prod');
     expect(write.error?.data?.request_url ?? null).toBeNull();
     expect(String(write.error?.data?.hint)).toContain('just created');
     expect(String(write.error?.data?.hint)).toContain('Retry in a few seconds');

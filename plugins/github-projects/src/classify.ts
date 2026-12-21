@@ -21,7 +21,7 @@ export function classifyGithubProjects(
   resources: readonly Resource[],
 ): ClassifyOutcome {
   const call = readProjectCall(tool, args, resources);
-  if (isDenied(call)) return call;
+  if (isDenied(call)) return { denied: call.denied };
   return { slices: slicesOf(call).map((s) => parseSlice(s)) };
 }
 

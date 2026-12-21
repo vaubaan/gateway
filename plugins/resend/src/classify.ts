@@ -174,7 +174,7 @@ function resolveSend(args: Args, resources: readonly Resource[], where = ''): Se
   const from = parseAddress(args.from);
   if (!from) return { denied: `${where}from: missing or malformed address` };
   const target = resolveDomain(from.domain, resources);
-  if ('denied' in target) return { denied: `${where}${target.denied}` };
+  if ('denied' in target) return { ...target, denied: `${where}from: ${target.denied}` };
   const collected = collectRecipients(args);
   if ('denied' in collected) return { denied: `${where}${collected.denied}` };
   if (collected.recipients.length === 0) {
@@ -189,7 +189,7 @@ function checkBroadcastFrom(args: Args, resources: readonly Resource[]): Denied 
   const from = parseAddress(args.from);
   if (!from) return { denied: 'from: malformed address' };
   const target = resolveDomain(from.domain, resources);
-  return 'denied' in target ? target : null;
+  return 'denied' in target ? { ...target, denied: `from: ${target.denied}` } : null;
 }
 
 /** A broadcast create or update must stay a draft : no `send` (whatever its value), no schedule. */
@@ -364,7 +364,7 @@ export function classifyResend(
       if ('denied' in sent) return sent;
       // The domain it sends from, which `execute` checks against the broadcast it reads.
       const sender = resolveDomainArg(args.sender_domain, resources);
-      return 'denied' in sender ? { denied: `sender_domain: ${sender.denied}` } : sent;
+      return 'denied' in sender ? { ...sender, denied: `sender_domain: ${sender.denied}` } : sent;
     }
     case TOOL.deleteBroadcast:
       return broadcastSlice('W', args, resources, 'delete');

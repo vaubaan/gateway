@@ -354,8 +354,8 @@ describe('classifyVercel — denials', () => {
   test('projectId outside the mission resources → denied', () => {
     const result = classifyVercel('vercel__get_project', { projectId: 'prj_unbound' }, [resource]);
     expect(result).toEqual({
-      denied:
-        "projectId: 'prj_unbound' is not a known Vercel project; name one with projectId. vercel__list_projects lists the ones you can name.",
+      denied: "'prj_unbound' is not a known project",
+      unknown: { type: 'project', ref: 'prj_unbound' },
     });
   });
 });

@@ -24,10 +24,10 @@
  * more segments) and are not resources ; sent emails are not resources either.
  */
 
-import { PATH_IDENT, pathIdent } from '@vaubaan/plugin-sdk';
-import type { Resource } from '@vaubaan/plugin-sdk';
+import { PATH_IDENT, pathIdent, unknownResource } from '@vaubaan/plugin-sdk';
+import type { Denial, Resource } from '@vaubaan/plugin-sdk';
 
-import { SEGMENT_TYPE, SENDING_DOMAIN_TYPE, SERVICE_ID, TOOL } from './identity.ts';
+import { SEGMENT_TYPE, SENDING_DOMAIN_TYPE, SERVICE_ID } from './identity.ts';
 
 /** The SDK's path identifier grammar, re-exported for this plugin's modules. */
 export { PATH_IDENT, pathIdent };
@@ -149,7 +149,7 @@ function stringList(value: unknown): readonly string[] {
     .filter((s) => s.length > 0);
 }
 
-export type Resolved = { readonly resource: Resource } | { readonly denied: string };
+export type Resolved = { readonly resource: Resource } | Denial;
 
 /**
  * The sending-domain resource a `from` domain names. Exact match on the
@@ -159,11 +159,7 @@ export type Resolved = { readonly resource: Resource } | { readonly denied: stri
 export function resolveDomain(fromDomain: string, resources: readonly Resource[]): Resolved {
   const ref = domainRef(fromDomain);
   const found = domainResources(resources).find((r) => r.ref === ref);
-  return found
-    ? { resource: found }
-    : {
-        denied: `from: '${ref}' is not a known sending domain; send from one. ${TOOL.listDomains} lists the ones you can name.`,
-      };
+  return found ? { resource: found } : unknownResource(SENDING_DOMAIN_TYPE, ref);
 }
 
 /** The domain resource an explicit `domain` argument names (domain tools). */
@@ -171,11 +167,7 @@ export function resolveDomainArg(value: unknown, resources: readonly Resource[])
   const ref = domainName(value);
   if (ref === null) return { denied: 'domain: missing or malformed ref' };
   const found = domainResources(resources).find((r) => r.ref === ref);
-  return found
-    ? { resource: found }
-    : {
-        denied: `domain: '${ref}' is not a known sending domain; name one with domain. ${TOOL.listDomains} lists the ones you can name.`,
-      };
+  return found ? { resource: found } : unknownResource(SENDING_DOMAIN_TYPE, ref);
 }
 
 /**
@@ -187,11 +179,7 @@ export function resolveSegmentArg(value: unknown, resources: readonly Resource[]
   const ref = pathIdent(value);
   if (ref === null) return { denied: 'segment_id: missing or malformed ref' };
   const found = segmentResources(resources).find((r) => r.ref === ref);
-  return found
-    ? { resource: found }
-    : {
-        denied: `segment_id: '${ref}' is not a known segment; name one with segment_id. ${TOOL.listSegments} lists the ones you can name.`,
-      };
+  return found ? { resource: found } : unknownResource(SEGMENT_TYPE, ref);
 }
 
 export type ResolvedDomainId = { readonly id: string } | { readonly denied: string };

@@ -327,7 +327,8 @@ describe('holdings through the execution door', () => {
     const issued = await issue([line(READ), line(PROFILE)], [line(READ), line(PROFILE)]);
     const refused = await instance.call(issued, 'twin__whoami');
     // No right is missing on a label the mission picks: the label itself is missing.
-    expect(refused.error?.data).toMatchObject({ code: 'label-not-in-mission', label: 'root' });
+    expect(refused.error?.data).toMatchObject({ code: 'label-not-in-mission' });
+    expect(refused.error?.data).not.toHaveProperty('label');
     expect(String(refused.error?.data?.hint)).toContain(
       'This call acts on the account as a whole (it names no single resource), which only the root label of the account allows, and this mission does not hold it',
     );

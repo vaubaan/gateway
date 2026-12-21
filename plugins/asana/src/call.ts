@@ -11,7 +11,7 @@
  * read, so it is never sent.
  */
 
-import type { Resource } from '@vaubaan/plugin-sdk';
+import { unknownResource, type Denial, type Resource } from '@vaubaan/plugin-sdk';
 
 import {
   MAX_LONG_TEXT,
@@ -101,7 +101,7 @@ export type AsanaCall =
     }
   | { readonly op: 'deleteTask'; readonly project: string; readonly task: string };
 
-export type ReadOutcome = AsanaCall | { readonly denied: string };
+export type ReadOutcome = AsanaCall | Denial;
 
 /** The refusal sentence of an identifier or value outside its grammar. */
 export function malformed(argument: string, expected: string): string {
@@ -122,18 +122,14 @@ const PICK_PROJECT = `${TOOL.listProjects} lists the ones you can name.`;
 export function resolveProject(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
-): ResolvedProject | { readonly denied: string } {
+): ResolvedProject | Denial {
   if (args.project === undefined) {
     return { denied: `project: argument missing; name one with project. ${PICK_PROJECT}` };
   }
   const explicit = asanaGid(args.project);
   if (!explicit) return { denied: malformed('project', GID_WORDS) };
   const found = projectResources(resources).find((r) => r.ref === explicit);
-  return found
-    ? { ref: explicit, resource: found }
-    : {
-        denied: `project: '${explicit}' is not a known Asana project; name one with project. ${PICK_PROJECT}`,
-      };
+  return found ? { ref: explicit, resource: found } : unknownResource(PROJECT_TYPE, explicit);
 }
 
 /** The mission's projects whose ref is a gid : what `list_projects` answers. */

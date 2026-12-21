@@ -129,6 +129,11 @@ export const resendExamples: ToolSamples = samplesOn(EXAMPLE_MISSION, {
       args: { from: FROM, to: ['alice@acme.com'], subject: 'hi', headers: { Bcc: 'x@e.io' } },
       expectDenied: true,
     },
+    // A domain the account does not hold: an unknown value, said with unknownResource.
+    {
+      args: { from: 'x@unknown-domain.example', to: ['alice@acme.com'], subject: 'hi' },
+      expectDenied: true,
+    },
   ],
   [TOOL.sendBatchEmails]: [
     { args: { emails: [{ from: FROM, to: ['alice@acme.com'], subject: 'hi' }] } },
@@ -140,13 +145,28 @@ export const resendExamples: ToolSamples = samplesOn(EXAMPLE_MISSION, {
         ],
       },
     },
+    {
+      args: {
+        emails: [
+          { from: FROM, to: ['bob@partner.com'], subject: 'hi' },
+          { from: 'x@unknown-domain.example', to: ['bob@partner.com'], subject: 'hi' },
+        ],
+      },
+      expectDenied: true,
+    },
   ],
   [TOOL.createDomain]: [{ args: { name: 'mail.acme.com' } }],
   [TOOL.updateDomain]: [{ args: { domain: 'notifications.acme.com', tls: 'enforced' } }],
-  [TOOL.deleteDomain]: [{ args: { domain: 'staging.acme.dev' } }],
+  [TOOL.deleteDomain]: [
+    { args: { domain: 'staging.acme.dev' } },
+    { args: { domain: 'unknown-domain.example' }, expectDenied: true },
+  ],
   [TOOL.verifyDomain]: [{ args: { domain: 'staging.acme.dev' } }],
   [TOOL.createSegment]: [{ args: { name: 'Beta' } }],
-  [TOOL.deleteSegment]: [{ args: { segment_id: 'seg_test' } }],
+  [TOOL.deleteSegment]: [
+    { args: { segment_id: 'seg_test' } },
+    { args: { segment_id: 'seg_unknown' }, expectDenied: true },
+  ],
   [TOOL.createContact]: [
     { args: { email: 'new@example.com' } },
     { args: { email: 'new@example.com', ...seg } },
@@ -158,6 +178,7 @@ export const resendExamples: ToolSamples = samplesOn(EXAMPLE_MISSION, {
   [TOOL.createBroadcast]: [
     { args: { ...seg, from: FROM, subject: 'News' } },
     { args: { ...seg, from: FROM, subject: 'News', send: true }, expectDenied: true },
+    { args: { ...seg, from: 'x@unknown-domain.example', subject: 'News' }, expectDenied: true },
   ],
   [TOOL.updateBroadcast]: [
     { args: { ...seg, id: 'brd_1', subject: 'News 2' } },
@@ -166,6 +187,10 @@ export const resendExamples: ToolSamples = samplesOn(EXAMPLE_MISSION, {
   [TOOL.sendBroadcast]: [
     { args: { ...seg, id: 'brd_1', sender_domain: 'notifications.acme.com' } },
     { args: { ...seg, id: 'brd_1' }, expectDenied: true },
+    {
+      args: { ...seg, id: 'brd_1', sender_domain: 'unknown-domain.example' },
+      expectDenied: true,
+    },
   ],
   [TOOL.deleteBroadcast]: [{ args: { ...seg, id: 'brd_1' } }],
   [TOOL.describeZones]: [{ args: {} }],

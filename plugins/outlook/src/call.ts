@@ -17,6 +17,7 @@
 import {
   argumentTypeIssue,
   declaredArgumentsOf,
+  type Denial,
   type McpToolDeclaration,
   type Resource,
   undeclaredArgumentDenial,
@@ -132,7 +133,7 @@ export interface OutlookCall {
   readonly range: { readonly start: number; readonly end: number } | null;
 }
 
-export type OutlookCallOutcome = { readonly call: OutlookCall } | { readonly denied: string };
+export type OutlookCallOutcome = { readonly call: OutlookCall } | Denial;
 
 const DECLARATION_OF = new Map(outlookTools.map((t) => [t.name, t] as const));
 const DECLARED_ARGUMENTS = declaredArgumentsOf(outlookTools);
@@ -408,7 +409,7 @@ function calendarTarget(
   args: Args,
   resources: readonly Resource[],
   d: Draft,
-): { readonly zoning: MailboxMetadata } | { readonly denied: string } {
+): { readonly zoning: MailboxMetadata } | Denial {
   if (tool === TOOL.listCalendars || tool === TOOL.suggestTime) {
     // The account's address from its root, never off a calendar of the list.
     return { zoning: calendarZoning(undefined, resources) };

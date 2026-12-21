@@ -147,12 +147,10 @@ describe('classifyCloudflareDns — zone resolution', () => {
     );
     expect(denied('cloudflare_dns__get_zone', {}, [])).toBe(ZONE_ID_MISSING);
     expect(denied('cloudflare_dns__get_zone', { zone_id: 'z9' }, both)).toBe(
-      "zone_id: 'z9' is not a known Cloudflare DNS zone; name one with zone_id. " +
-        'cloudflare_dns__list_zones lists the ones you can name.',
+      "'z9' is not a known zone",
     );
     expect(denied('cloudflare_dns__get_zone', { zone_id: 'secret.io' }, both)).toBe(
-      "zone_id: 'secret.io' is not a known Cloudflare DNS zone; name one with zone_id. " +
-        'cloudflare_dns__list_zones lists the ones you can name.',
+      "'secret.io' is not a known zone",
     );
     expect(denied('cloudflare_dns__get_zone', { zone_id: 'z 1' })).toBe(
       'zone_id: malformed zone id',
@@ -174,10 +172,10 @@ describe('classifyCloudflareDns — zone resolution', () => {
     ]);
     // A name is matched whole : no prefix, suffix or subdomain.
     expect(denied('cloudflare_dns__get_zone', { zone_id: 'www.example.org' }, both)).toMatch(
-      /is not a known Cloudflare DNS zone/,
+      /is not a known zone/,
     );
     expect(denied('cloudflare_dns__get_zone', { zone_id: 'example' }, both)).toMatch(
-      /is not a known Cloudflare DNS zone/,
+      /is not a known zone/,
     );
   });
 
@@ -491,7 +489,7 @@ describe('executeCloudflareDns with mockFetch', () => {
           zone_id: 'z9',
         }),
       ),
-    ).toMatch(/is not a known Cloudflare DNS zone/);
+    ).toMatch(/is not a known zone/);
     expect(fetch.calls).toHaveLength(0);
   });
 

@@ -639,9 +639,7 @@ describe('executeSupabase — the target project is resolved like the classifier
     const result = await supabasePlugin.execute(execCtx(fetch), 'supabase__get_project', {
       project_ref: OTHER_REF,
     });
-    expect(resultText(result)).toBe(
-      `project_ref: '${OTHER_REF}' is not a known Supabase project; name one with project_ref. supabase__list_projects lists the ones you can name. A preview branch opened a moment ago becomes known once supabase__list_branches on its project has listed it.`,
-    );
+    expect(resultText(result)).toBe(`'${OTHER_REF}' is not a known project`);
   });
 
   test('a non-string query never reaches the SQL endpoints', async () => {

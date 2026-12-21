@@ -153,21 +153,15 @@ describe('app resolution', () => {
     ]);
     expect(slices(TOOL.getApp, { app: 'acme-gw' })).toEqual([`${A}.R`]);
     expect(denial(TOOL.getApp, {})).toBe(APP_MISSING);
-    expect(denial(TOOL.getApp, { app: 'canary-gw' })).toBe(
-      "app: 'canary-gw' is not a known Fly app; name one with app. fly__list_apps lists the ones you can name.",
-    );
+    expect(denial(TOOL.getApp, { app: 'canary-gw' })).toBe("'canary-gw' is not a known app");
     expect(denial(TOOL.getApp, {}, [acme, canary])).toBe(APP_MISSING);
     expect(denial(TOOL.getApp, {}, [])).toBe(APP_MISSING);
     const foreign: Resource = { ...acme, service: 'railway' };
-    expect(denial(TOOL.getApp, { app: 'acme-gw' }, [foreign])).toBe(
-      "app: 'acme-gw' is not a known Fly app; name one with app. fly__list_apps lists the ones you can name.",
-    );
+    expect(denial(TOOL.getApp, { app: 'acme-gw' }, [foreign])).toBe("'acme-gw' is not a known app");
   });
 
   test('the app is checked before the arguments', () => {
-    expect(denial(TOOL.getApp, { app: 'other', force: true })).toBe(
-      "app: 'other' is not a known Fly app; name one with app. fly__list_apps lists the ones you can name.",
-    );
+    expect(denial(TOOL.getApp, { app: 'other', force: true })).toBe("'other' is not a known app");
     expect(denial(TOOL.getApp, { app: 'acme-gw', force: true })).toMatch(/^force: not an argument/);
   });
 

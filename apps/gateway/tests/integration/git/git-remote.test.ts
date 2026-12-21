@@ -9,6 +9,8 @@ import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { NOT_REACHED } from '@vaubaan/gateway-core';
+
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-actions';
@@ -125,7 +127,7 @@ describe('clone and fetch', () => {
     expect((await rig.git(repo, ['rev-parse', 'origin/main'], null)).stdout.trim()).toBe(sha);
   });
 
-  it('refuses a repository outside the mission, naming it', async () => {
+  it('refuses a repository the account does not list as one outside the mission, naming none (P852)', async () => {
     const dir = rig.workdir();
     const result = await rig.git(
       dir,
@@ -133,10 +135,12 @@ describe('clone and fetch', () => {
       developer.token,
     );
     expect(result.code).not.toBe(0);
-    // One account, one repository (github 6.0.0): the account says which one it is.
-    expect(result.stderr).toContain(
-      `github repository '${OTHER_REPOSITORY}' is not the repository of this account, ${REPOSITORY}`,
-    );
+    // One account, one repository (github 6.0.0): any other is answered as one outside the
+    // mission, and the refusal names neither it nor the account's own.
+    expect(result.stderr).toContain('this mission does not reach a repository this call names');
+    expect(result.stderr).toContain(NOT_REACHED);
+    expect(result.stderr).not.toContain(`'${OTHER_REPOSITORY}'`);
+    expect(result.stderr).not.toContain(`'${REPOSITORY}'`);
   });
 });
 
@@ -528,7 +532,8 @@ describe('keys', () => {
     );
     expect(result.code).not.toBe(0);
     // Its labels left the mission: the repository is outside it, never `account-revoked`.
-    expect(result.stderr).toMatch(/is not in this mission/);
+    expect(result.stderr).toContain('this mission does not reach a repository this call names');
+    expect(result.stderr).toMatch(/was revoked: its labels left this mission/);
     const other = await rig.call(
       { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix },
       'depot__read_item',

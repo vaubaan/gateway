@@ -56,7 +56,11 @@ function gitUpdate(
 }
 
 export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
-  [TOOL.listBranches]: [{ args: { ...repo } }],
+  [TOOL.listBranches]: [
+    { args: { ...repo } },
+    // Another repository than the account's: refused as unknown, nothing said of the account's.
+    { args: { owner: 'acme', repo: 'lib' }, expectDenied: true },
+  ],
   [TOOL.listCommits]: [
     { args: { ...repo } },
     { args: { ...repo, sha: feature } },
@@ -275,7 +279,10 @@ export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
     { args: { ...repo, release_id: 1, target_commitish: 'a'.repeat(40), asset_id: 7 } },
   ],
   // The git remote's two tools : their arguments are the host's review.
-  [TOOL.gitFetch]: [{ args: { repository: 'acme/app', step: 'pack' } }],
+  [TOOL.gitFetch]: [
+    { args: { repository: 'acme/app', step: 'pack' } },
+    { args: { repository: 'acme/lib', step: 'pack' }, expectDenied: true },
+  ],
   [TOOL.gitPush]: [
     {
       args: {

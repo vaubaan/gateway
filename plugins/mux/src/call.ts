@@ -14,16 +14,18 @@
 import {
   ANY_IDENT,
   declaredArgumentsOf,
+  type Denial,
   pathIdent,
   ROOT_UNKNOWN,
   rootResourceOf,
   undeclaredArgumentDenial,
+  unknownResource,
   type Resource,
   type Slice,
   type SliceSegment,
 } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { ENVIRONMENT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { muxResourceTypes } from './resource-types.ts';
 import { muxTools } from './tools.ts';
 
@@ -42,7 +44,7 @@ export interface MuxCall {
   readonly request: MuxRequest;
 }
 
-export type Denied = { readonly denied: string };
+export type Denied = Denial;
 
 /** The playback policies a tool may ask for ; `drm` needs a DRM configuration and is out of scope. */
 const POLICIES = ['public', 'signed'] as const;
@@ -112,9 +114,7 @@ export function resolveEnvironment(
     if (ref === null) return { denied: 'environment: malformed Mux environment id' };
     return root?.ref === ref
       ? { ref }
-      : {
-          denied: `environment: '${ref}' is not the environment of this account; leave environment out, the call runs on the account's own`,
-        };
+      : unknownResource(ENVIRONMENT_TYPE, String(args.environment));
   }
   return root === undefined ? { denied: ROOT_UNKNOWN } : { ref: root.ref };
 }

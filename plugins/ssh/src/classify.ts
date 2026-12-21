@@ -27,12 +27,19 @@
  * qualifier of the risk).
  */
 
-import { parseSlice, type ClassifyOutcome, type Resource, type Slice } from '@vaubaan/plugin-sdk';
+import {
+  parseSlice,
+  unknownResource,
+  type ClassifyOutcome,
+  type Denial,
+  type Resource,
+  type Slice,
+} from '@vaubaan/plugin-sdk';
 
 import { MAX_CMD_LENGTH, profileCommandLine } from './command/profile.ts';
 import { hostRef } from './credential.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
-import { LOGIN_TYPE } from './resource-types.ts';
+import { HOST_TYPE, LOGIN_TYPE } from './resource-types.ts';
 
 export interface ExecArgs {
   readonly host: string;
@@ -48,7 +55,7 @@ export interface ExecArgs {
 export function resolveExecArgs(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
-): ExecArgs | { denied: string } {
+): ExecArgs | Denial {
   const host = resolveHost(args, resources);
   if ('denied' in host) return host;
   const cmd = args.cmd;
@@ -105,14 +112,14 @@ export function classifySsh(
 function resolveHost(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
-): { ref: string } | { denied: string } {
+): { ref: string } | Denial {
   // The hosts: the login, the root discovery lists above them, is never a call's host.
   const own = resources.filter((r) => r.service === SERVICE_ID && r.type !== LOGIN_TYPE);
   if (args.host !== undefined) {
     const explicit = hostRef(args.host);
     if (explicit === null) return { denied: 'host: malformed ref' };
     if (!own.some((r) => r.ref === explicit)) {
-      return { denied: `host: '${explicit}' is not a known SSH host; ${NAME_A_HOST}` };
+      return unknownResource(HOST_TYPE, explicit);
     }
     return { ref: explicit };
   }

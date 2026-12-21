@@ -24,7 +24,7 @@ const LINE_OF: { readonly [C in Refusal['code']]: (r: Extract<Refusal, { code: C
   'resource-unsorted': (r) =>
     `repository ${r.cited_ref} is in Unsorted, which no mission reaches${urlOf(r.request_url)}`,
   'label-not-in-mission': (r) =>
-    `repository ${r.cited_ref} is not in this mission: its label is not one the mission holds${urlOf(r.request_url)}`,
+    `this mission does not reach a repository this call names${urlOf(r.request_url)}`,
   'action-not-granted': (r) =>
     `${r.missing_risks.length === 1 ? 'permission' : 'permissions'} ${r.missing_risks.join(', ')} ${r.missing_risks.length === 1 ? 'is' : 'are'} not in this mission's label${urlOf(r.request_url)}`,
   'limit-reached': (r) => `limit of ${r.risk_id} reached — ${r.request_url}`,

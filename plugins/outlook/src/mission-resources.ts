@@ -3,7 +3,7 @@
  * `mailbox` or `calendar` argument names, and the zoning a calendar tool reads. Pure; read
  * by `call.ts` (handbook docs/handbook/services/outlook.md).
  */
-import { rootResourceOf, type Resource } from '@vaubaan/plugin-sdk';
+import { type Denial, rootResourceOf, type Resource, unknownResource } from '@vaubaan/plugin-sdk';
 
 import { parseAddress } from './address.ts';
 import { mailboxRefOf } from './identifiers.ts';
@@ -13,6 +13,7 @@ import {
   CALENDAR_TYPE,
   DEFAULT_CALENDAR,
   MAILBOX_ARGUMENT,
+  MAILBOX_TYPE,
   SERVICE_ID,
   TOOL,
 } from './identity.ts';
@@ -79,13 +80,11 @@ export function calendarsOf(resources: readonly Resource[]): Resource[] {
 export function resolveCalendar(
   calendar: string,
   resources: readonly Resource[],
-): { readonly calendar: Resource } | { readonly denied: string } {
+): { readonly calendar: Resource } | Denial {
   const ref = calendar === DEFAULT_CALENDAR ? rootFact(resources, 'default_calendar') : calendar;
   const found = ref === null ? undefined : calendarsOf(resources).find((r) => r.ref === ref);
   if (found !== undefined) return { calendar: found };
-  return {
-    denied: `${CALENDAR_ARGUMENT}: '${calendar.slice(0, 80)}' is not a known calendar; name one with ${CALENDAR_ARGUMENT}. ${CALENDAR_HINT}`,
-  };
+  return unknownResource(CALENDAR_TYPE, calendar);
 }
 
 /**
@@ -96,7 +95,7 @@ export function resolveCalendar(
 export function resolveMailbox(
   value: unknown,
   resources: readonly Resource[],
-): { readonly mailbox: Resource } | { readonly denied: string } {
+): { readonly mailbox: Resource } | Denial {
   if (value === undefined) {
     const own = accountMailboxOf(resources);
     return own ? { mailbox: own } : { denied: MAILBOX_MISSING };
@@ -111,12 +110,7 @@ export function resolveMailbox(
     ref = mailboxRefOf(address.address);
   }
   const mailbox = mailboxesOf(resources).find((m) => m.ref === ref);
-  if (!mailbox) {
-    return {
-      denied: `${MAILBOX_ARGUMENT}: '${ref.slice(0, 80)}' is not a known mailbox; name one with ${MAILBOX_ARGUMENT}. ${MAILBOX_HINT}`,
-    };
-  }
-  return { mailbox };
+  return mailbox ? { mailbox } : unknownResource(MAILBOX_TYPE, value);
 }
 
 /**

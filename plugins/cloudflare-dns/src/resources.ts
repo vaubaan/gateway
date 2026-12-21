@@ -16,10 +16,10 @@
  * the owner may label zones later, but no catalog risk is env-scoped.
  */
 
-import { PATH_IDENT, pathIdent } from '@vaubaan/plugin-sdk';
-import type { Resource } from '@vaubaan/plugin-sdk';
+import { PATH_IDENT, pathIdent, unknownResource } from '@vaubaan/plugin-sdk';
+import type { Denial, Resource } from '@vaubaan/plugin-sdk';
 
-import { ACCOUNT_REF, ACCOUNT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
+import { ACCOUNT_REF, ACCOUNT_TYPE, SERVICE_ID, TOOL, ZONE_TYPE } from './identity.ts';
 
 /** The SDK's path identifier grammar, re-exported for this plugin's modules. */
 export { PATH_IDENT, pathIdent };
@@ -67,7 +67,7 @@ export const CRITICAL_RECORD_TYPES: ReadonlySet<string> = new Set(['MX', 'NS']);
 
 export type RecordSensitivity = 'critical' | 'regular';
 
-export type ResolvedZone = { readonly resource: Resource } | { readonly denied: string };
+export type ResolvedZone = { readonly resource: Resource } | Denial;
 
 const MALFORMED_ZONE_ID = 'zone_id: malformed zone id';
 
@@ -141,9 +141,7 @@ export function resolveZoneResource(
   }
   const zoneId = pathIdent(explicit);
   if (zoneId === null && name === null) return { denied: MALFORMED_ZONE_ID };
-  return {
-    denied: `zone_id: '${zoneId ?? name}' is not a known Cloudflare DNS zone; name one with zone_id. ${LIST_HINT}`,
-  };
+  return unknownResource(ZONE_TYPE, String(explicit));
 }
 
 /** Where the agent finds the zones it may name : the list answers within the mission. */

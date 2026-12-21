@@ -10,7 +10,9 @@ import {
   declaredArgumentsOf,
   isRecord,
   undeclaredArgumentDenial,
+  unknownResource,
   type ClassifyAccount,
+  type Denial,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
@@ -26,13 +28,9 @@ import {
   slug,
   volumeName,
 } from './identifiers.ts';
-import { ORG_SLUG_FIELD, ORGANIZATION_TYPE, SERVICE_ID, TOOL } from './identity.ts';
+import { APP_TYPE, ORG_SLUG_FIELD, ORGANIZATION_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { imagePrefixesOfAccount } from './settings.ts';
 import { flyTools } from './tools.ts';
-
-export interface Denial {
-  readonly denied: string;
-}
 
 /** Resource metadata keys written by discovery and read here. */
 export const META = {
@@ -140,7 +138,7 @@ export function resolveApp(
   const name = appName(args.app);
   if (!name) return deny('app: malformed app name');
   const found = ownApps(resources).find((r) => r.ref === name);
-  return found ?? deny(`app: '${name}' is not a known Fly app; name one with app. ${LIST_HINT}`);
+  return found ?? unknownResource(APP_TYPE, name);
 }
 
 /** Where the agent finds the apps it may name : the list answers within the mission. */

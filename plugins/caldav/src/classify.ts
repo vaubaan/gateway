@@ -35,14 +35,16 @@ import {
   declaredArgumentsOf,
   identSegment,
   undeclaredArgumentDenial,
+  unknownResource,
   type ClassifyOutcome,
+  type Denial,
   type Resource,
   type Slice,
   type SliceSegment,
 } from '@vaubaan/plugin-sdk';
 
 import { collectAttendees, type EmailAddress } from './address.ts';
-import { ACCOUNT_TYPE, CALDAV_PLUGIN_ID, CALDAV_TOOLS, TOOL } from './identity.ts';
+import { ACCOUNT_TYPE, CALDAV_PLUGIN_ID, CALDAV_TOOLS, CALENDAR_TYPE, TOOL } from './identity.ts';
 import { eventTime, readRange, timeZoneName, type EventTime, type EventTimeKind } from './times.ts';
 import { caldavTools } from './tools.ts';
 
@@ -172,7 +174,7 @@ export interface EventInput {
   readonly attendees?: readonly EmailAddress[];
 }
 
-type Problem = { readonly denied: string };
+type Problem = Denial;
 
 function textField(
   args: Readonly<Record<string, unknown>>,
@@ -313,16 +315,12 @@ export const CALENDAR_MISSING = `calendar: argument missing; name one with calen
 export function resolveCalendar(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
-): Resource | { denied: string } {
+): Resource | Denial {
   if (args.calendar === undefined) return { denied: CALENDAR_MISSING };
   const ref = calendarRef(args.calendar);
   if (ref === null) return { denied: `calendar: malformed; name one with calendar. ${LIST_HINT}` };
   const found = ownCalendars(resources).find((r) => r.ref === ref);
-  return (
-    found ?? {
-      denied: `calendar: '${ref}' is not a known calendar; name one with calendar. ${LIST_HINT}`,
-    }
-  );
+  return found ?? unknownResource(CALENDAR_TYPE, ref);
 }
 
 // ─── Slices ────────────────────────────────────────────────────────────────
@@ -516,6 +514,6 @@ export function classifyCaldav(
   resources: readonly Resource[],
 ): ClassifyOutcome {
   const read = readCaldavCall(tool, args, resources);
-  if ('denied' in read) return read;
+  if ('denied' in read) return { denied: read.denied };
   return { slices: slicesOf(read.call) };
 }

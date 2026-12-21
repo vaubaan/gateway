@@ -28,6 +28,7 @@
  */
 
 import {
+  declinedOf,
   ROOT_UNKNOWN,
   rootResourceOf,
   type Part,
@@ -112,7 +113,7 @@ export function partsOfUpstashRedis(
   }
   // Account tools accept a databaseId too (it is then checked, not used).
   const database = resolveDatabase(args, resources, !ACCOUNT_TOOL_NAMES.has(tool));
-  if ('denied' in database) return { declined: database.denied };
+  if ('denied' in database) return declinedOf(database);
   if (ACCOUNT_TOOL_NAMES.has(tool)) {
     const root = rootResourceOf(resources, upstashRedisResourceTypes);
     if (!root) return { declined: ROOT_UNKNOWN };

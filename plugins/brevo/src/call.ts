@@ -24,12 +24,16 @@ import {
   ANY_IDENT,
   declaredArgumentsOf,
   undeclaredArgumentDenial,
+  unknownResource,
+  type Denial,
   type Resource,
+  type UnknownResource,
   type Slice,
   type SliceSegment,
 } from '@vaubaan/plugin-sdk';
 
 import { SERVICE_ID, TOOL } from './identity.ts';
+import { LIST_TYPE, SENDING_DOMAIN_TYPE } from './resource-types.ts';
 import { brevoTools } from './tools.ts';
 import {
   displayName,
@@ -86,7 +90,7 @@ export interface BrevoCall {
   readonly recipients?: readonly string[];
 }
 
-export type Denied = { readonly denied: string };
+export type Denied = Denial;
 
 /** Most recipients of one email (`to` ∪ `cc` ∪ `bcc`) ; more is a batch or a campaign. */
 export const MAX_RECIPIENTS = 50;
@@ -103,10 +107,24 @@ const ID = /^[1-9][0-9]{0,17}$/;
 // Arguments
 // ─────────────────────────────────────────────────────────────────────────────
 
-class Refused extends Error {}
+/** A refusal thrown while reading, with the unknown value it names, if any. */
+class Refused extends Error {
+  constructor(
+    message: string,
+    readonly unknown?: UnknownResource,
+  ) {
+    super(message);
+  }
+}
 
 function refuse(message: string): never {
   throw new Refused(message);
+}
+
+/** The refusal of a value no resource of the account carries (`unknownResource`). */
+function refuseUnknown(type: string, value: string): never {
+  const { denied, unknown } = unknownResource(type, value);
+  throw new Refused(denied, unknown);
 }
 
 /** A Brevo numeric id (list, campaign), as a number. */
@@ -215,10 +233,7 @@ function senderOf(
   if (args.sender === undefined) refuse('sender: required');
   const { person: sender, address } = person(args.sender, 'sender');
   const resource = domainResources(resources).find((r) => r.ref === address.domain);
-  if (resource === undefined)
-    refuse(
-      `sender: '${address.domain}' is not a known sending domain; ${TOOL.listDomains} lists the ones you can send from`,
-    );
+  if (resource === undefined) refuseUnknown(SENDING_DOMAIN_TYPE, address.domain);
   return { person: sender, resource };
 }
 
@@ -226,9 +241,7 @@ function senderOf(
 function listOf(value: unknown, resources: readonly Resource[], name = 'list_id'): number {
   const id = requiredId({ [name]: value }, name);
   if (!listResources(resources).some((r) => r.ref === String(id))) {
-    refuse(
-      `${name}: '${id}' is not a known contact list; ${TOOL.listLists} lists the ones you can name`,
-    );
+    refuseUnknown(LIST_TYPE, String(id));
   }
   return id;
 }
@@ -238,9 +251,7 @@ function domainOf(value: unknown, resources: readonly Resource[], field = 'domai
   const ref = domainName(value);
   if (ref === null) refuse(`${field}: expected a domain name`);
   if (!domainResources(resources).some((r) => r.ref === ref)) {
-    refuse(
-      `${field}: '${ref}' is not a known sending domain; ${TOOL.listDomains} lists the ones you can name`,
-    );
+    refuseUnknown(SENDING_DOMAIN_TYPE, ref);
   }
   return ref;
 }
@@ -341,7 +352,11 @@ export function readCall(
   try {
     return readTool(tool, args, resources);
   } catch (error) {
-    if (error instanceof Refused) return { denied: error.message };
+    if (error instanceof Refused) {
+      return error.unknown === undefined
+        ? { denied: error.message }
+        : { denied: error.message, unknown: error.unknown };
+    }
     throw error;
   }
 }

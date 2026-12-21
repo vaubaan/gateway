@@ -16,9 +16,10 @@
  * refused by the classifier, so a live call is never judged as a test one.
  */
 
-import type { Resource } from '@vaubaan/plugin-sdk';
+import { unknownResource, type Denial, type Resource } from '@vaubaan/plugin-sdk';
 
 import { SERVICE_ID } from './identity.ts';
+import { MODE_TYPE } from './parts.ts';
 
 export const STRIPE_MODES = ['test', 'live'] as const;
 export type StripeMode = (typeof STRIPE_MODES)[number];
@@ -131,7 +132,7 @@ export function keyMatchesMode(key: string, mode: StripeMode): boolean {
   return new RegExp(`^(sk|rk)_${mode}_[A-Za-z0-9]+$`).test(key);
 }
 
-export type ResolvedResource = { readonly resource: Resource } | { readonly denied: string };
+export type ResolvedResource = { readonly resource: Resource } | Denial;
 
 /** Where a refused call finds the modes it may name: Stripe has no tool that lists them. */
 const PICK_MODE = "The mission's catalog (GET /mcp/catalog) lists the ones you can name.";
@@ -156,9 +157,5 @@ export function resolveStripeResource(
   const found = resources.find(
     (r) => r.service === SERVICE_ID && (r.type ?? 'mode') === 'mode' && r.ref === ref,
   );
-  return found
-    ? { resource: found }
-    : {
-        denied: `account: '${ref}' is not a known Stripe mode; name one with account. ${PICK_MODE}`,
-      };
+  return found ? { resource: found } : unknownResource(MODE_TYPE, ref);
 }

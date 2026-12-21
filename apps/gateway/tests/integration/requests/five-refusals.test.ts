@@ -19,7 +19,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { TEST_PUBLIC_URL, type IssuedMission, type RpcBody } from '../../support/execution/testing';
-import { requestRig, type RequestRig } from '../../support/requests/rig';
+import { askedLabelName, requestRig, type RequestRig } from '../../support/requests/rig';
 import { sortAccount } from '../../support/store/labels';
 
 const DOC = 'https://vaubaan.com/docs/reference/refusals';
@@ -101,7 +101,9 @@ describe('the five refusals: one condition each, one request each', () => {
   it('2. a resource in a label the mission does not hold: label-not-in-mission, "add this label"', async () => {
     const body = await call('depot__read_item', { space: 'app-prod' });
     await expectRaised(body, 'label-not-in-mission', 'add-label');
-    expect(body.error?.data?.label).toBe('prod');
+    // P852: the refusal names no label; the request it raised asks for prod.
+    expect(body.error?.data).not.toHaveProperty('label');
+    expect(await askedLabelName(r.rig.root.store, body)).toBe('prod');
   });
 
   it('3. an action the label does not grant: action-not-granted, "grant this action"', async () => {

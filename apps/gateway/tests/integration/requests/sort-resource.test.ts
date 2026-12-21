@@ -220,7 +220,8 @@ describe('sort this resource: a user of the account puts a resource of Unsorted 
       view: { facts: { placed: { id: ids.prod, name: 'prod' } }, in_mission: false },
     });
     const replay = await read();
-    expect(replay.error?.data).toMatchObject({ code: NOT_IN_MISSION, label: 'prod' });
+    expect(replay.error?.data).toMatchObject({ code: NOT_IN_MISSION });
+    expect(replay.error?.data).not.toHaveProperty('label');
     const raised = await r.rig.root.store.requests.getById(raisedBy(replay, NOT_IN_MISSION));
     expect(raised).toMatchObject({ sort: 'add-label', labelId: ids.prod });
   });

@@ -176,7 +176,6 @@ const EXAMPLES: Readonly<Record<RefusalCode, Refusal>> = {
     hint: "Resource 'acme/billing' is in Unsorted on account 'acme': no rule of the account sorts it. A request to sort it was raised: give https://your-domain/r/req_01 to the human.",
   }),
   'label-not-in-mission': refuse.labelNotInMission({
-    cited_ref: 'acme/billing',
     account: { id: 'acc_02', name: 'acme' },
     allowed_resources: [{ ref: 'acme/web', labels: [], display_name: null }],
   }),

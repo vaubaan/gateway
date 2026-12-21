@@ -85,7 +85,12 @@ const range = { start: '2026-11-05T08:00:00Z', end: '2026-11-05T18:00:00Z' };
 
 export const outlookExamples: ToolSamples = samplesOn(EXAMPLE_MISSION, {
   [TOOL.describeZones]: [{ args: {} }],
-  [TOOL.listFolders]: [{ args: {} }, { args: { parent: FOLDER } }],
+  [TOOL.listFolders]: [
+    { args: {} },
+    { args: { parent: FOLDER } },
+    // A mailbox no resource of the account carries: refused as one outside the mission.
+    { args: { mailbox: 'mallory@elsewhere.example' }, expectDenied: true },
+  ],
   [TOOL.searchMessages]: [
     { args: { query: 'from:bob@contoso.example is:unread' } },
     { args: { query: 'from:noreply@contoso.example' } },

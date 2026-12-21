@@ -588,13 +588,11 @@ function acceptedAcross(
  */
 export function refusalOfDeny(
   verdict: Extract<CallVerdict, { kind: 'deny' }>,
-  citedRef: string,
   account: { readonly id: string; readonly name: string },
 ): Refusal {
   const { request } = verdict;
   if (verdict.code === 'label-not-in-mission') {
     return refuse.labelNotInMission({
-      cited_ref: citedRef,
       account,
       allowed_resources: [],
       ...(request ? { request } : {}),

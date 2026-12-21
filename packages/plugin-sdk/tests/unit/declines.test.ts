@@ -10,7 +10,13 @@ import { describe, expect, it } from 'vitest';
 
 import type { Resource } from '@vaubaan/shared';
 
-import type { PartsOutcome, ResourceType, ServicePlugin } from '../../src/index.ts';
+import {
+  declinedOf,
+  unknownResource,
+  type PartsOutcome,
+  type ResourceType,
+  type ServicePlugin,
+} from '../../src/index.ts';
 import { assertDeclinesTellNothing, declineIssues } from '../../src/testing/index.ts';
 
 const TYPES: readonly ResourceType[] = [
@@ -132,7 +138,7 @@ describe('assertDeclinesTellNothing', () => {
       const deploy = found(resources, args.project);
       return deploy !== undefined
         ? onDeploy(deploy)
-        : { declined: `project: '${String(args.project)}' is not a known project.` };
+        : declinedOf(unknownResource('deploy', String(args.project)));
     });
     expect(declineIssues(plugin)).toEqual([]);
     expect(() => assertDeclinesTellNothing(plugin)).not.toThrow();
@@ -225,5 +231,51 @@ describe('assertDeclinesTellNothing: no fact either', () => {
     expect(declineIssues(plugin, { noFacts: 'none' })).toContainEqual(
       expect.stringMatching(/^declares noFacts \("none"\) but 1 declined sample\(s\) carry facts/),
     );
+  });
+});
+
+describe('assertDeclinesTellNothing: an unknown value through unknownResource', () => {
+  /** Declines an account the sample's resources do not hold, in the plugin's own words or not. */
+  const declining = (decline: (account: string) => PartsOutcome): ServicePlugin =>
+    pluginOn([TEAM, ADS], (_tool, args, resources) =>
+      resources.some((r) => r.ref === args.account) ? onAds : decline(String(args.account)),
+    );
+  const withUnknown = (plugin: ServicePlugin): ServicePlugin => ({
+    ...plugin,
+    examples: {
+      acme__spend: [
+        ...(plugin.examples?.['acme__spend'] ?? []).filter((s) => s.expectDenied !== true),
+        { args: { account: 'act-404', amount: 10 }, resources: [TEAM, ADS], expectDenied: true },
+      ],
+    },
+  });
+
+  it('fails on a plugin that says a value is not a known resource in its own words', () => {
+    const plugin = withUnknown(
+      declining((account) => ({ declined: `account: '${account}' is not a known ad account` })),
+    );
+    expect(declineIssues(plugin)).toContainEqual(
+      expect.stringMatching(
+        /^acme__spend sample 2: the decline says a value is not a known resource without unknownResource/,
+      ),
+    );
+  });
+
+  it("fails on one that says it is not the account's own in its own words", () => {
+    const plugin = withUnknown(
+      declining((account) => ({ declined: `'${account}' is not the ad account of this team` })),
+    );
+    expect(declineIssues(plugin)).toContainEqual(expect.stringMatching(/without unknownResource/));
+  });
+
+  it('passes one that says it with unknownResource, which carries the type and the value', () => {
+    const plugin = withUnknown(
+      declining((account) => declinedOf(unknownResource('deploy', account))),
+    );
+    expect(declineIssues(plugin)).toEqual([]);
+    expect(declinedOf(unknownResource('deploy', 'act-404'))).toEqual({
+      declined: "'act-404' is not a known deploy",
+      unknown: { type: 'deploy', ref: 'act-404' },
+    });
   });
 });

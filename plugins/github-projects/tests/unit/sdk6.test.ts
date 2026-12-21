@@ -82,8 +82,8 @@ describe('github-projects in SDK 6', () => {
 
   it('declines what its reader refuses: another project, a bad id, the excluded list', () => {
     expect(partsOfGithubProjects(TOOL.getProject, { project: 'nordwind/4' }, resources)).toEqual({
-      declined:
-        "project: 'nordwind/4' is not this account's project; github_projects__get_project reads it.",
+      declined: "'nordwind/4' is not a known project",
+      unknown: { type: 'project', ref: 'nordwind/4' },
     });
     expect(
       partsOfGithubProjects(TOOL.deleteProjectItem, { project, item_id: '01' }, resources),

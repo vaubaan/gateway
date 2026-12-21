@@ -16,7 +16,7 @@
  * other. A call the plugin cannot read is declined with its reason, never split broadly.
  */
 
-import { pathIdent, type PartsOutcome, type Resource } from '@vaubaan/plugin-sdk';
+import { declinedOf, pathIdent, type PartsOutcome, type Resource } from '@vaubaan/plugin-sdk';
 
 import { MALFORMED_WIDGET_ID, resolveWorkspace } from './classify.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
@@ -43,7 +43,7 @@ export function partsOfTemplate(
   const action = ACTION_OF_TOOL[tool];
   if (action === undefined) return { declined: `unknown tool '${tool}'` };
   const workspace = resolveWorkspace(args, resources);
-  if ('denied' in workspace) return { declined: workspace.denied };
+  if ('denied' in workspace) return declinedOf(workspace);
   if (tool !== TOOL.listWidgets && !pathIdent(args.widget_id)) {
     return { declined: MALFORMED_WIDGET_ID };
   }

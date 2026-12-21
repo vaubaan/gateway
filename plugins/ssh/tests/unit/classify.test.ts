@@ -53,8 +53,8 @@ describe('classifySsh — argument validation', () => {
   test('refuses a host the mission does not hold', () => {
     const r = classifySsh('ssh__exec', { host: 'elsewhere', cmd: 'ls' }, MISSION);
     expect(r).toEqual({
-      denied:
-        "host: 'elsewhere' is not a known SSH host; name one with host, its hostname or IP as the accounts of your mission list it.",
+      denied: "'elsewhere' is not a known host",
+      unknown: { type: 'host', ref: 'elsewhere' },
     });
   });
 

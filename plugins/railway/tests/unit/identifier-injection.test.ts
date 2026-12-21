@@ -309,7 +309,7 @@ describe('railway identifiers — execute runs on the target the classifier reso
       const fetch = mockFetch(upstream);
       expect(
         await refusalText(railwayPlugin.execute(execCtx(fetch, [project, other]), tool, args)),
-      ).toMatch(/^environmentId: '[^']+' is not a known environment of one Railway project/);
+      ).toMatch(/^'[^']+' is not a known environment$/);
       expect(fetch.calls).toHaveLength(0);
     },
   );
@@ -532,7 +532,13 @@ describe('railway arguments — a tool takes what its schema declares, nothing e
 
 describe('railway serviceId — bound to the project the mission holds (threat model A18)', () => {
   const FOREIGN_SERVICE = '00000000-0000-4000-8000-0000000000bb';
-  const NOT_A_SERVICE = `serviceId: not a service of railway project '${PROJECT}' as last discovered ; a service created since then appears once the account owner refreshes the resources.`;
+  // P852: a service the project does not list, or none listed, is the project as the agent
+  // named it, unknown (no fact of a discovery told).
+  const NOT_A_SERVICE = `'${PROJECT}' is not a known project`;
+  const NOT_A_SERVICE_OUTCOME = {
+    denied: NOT_A_SERVICE,
+    unknown: { type: 'project', ref: PROJECT },
+  };
 
   // Every tool that takes a `serviceId`, with the other arguments it needs.
   const WITH_SERVICE: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
@@ -550,7 +556,7 @@ describe('railway serviceId — bound to the project the mission holds (threat m
     '%s : a service of another project is refused by classify and by execute, no request',
     async (tool, args) => {
       const call = { ...args, serviceId: FOREIGN_SERVICE };
-      expect(classify(tool, call, [project])).toEqual({ denied: NOT_A_SERVICE });
+      expect(classify(tool, call, [project])).toEqual(NOT_A_SERVICE_OUTCOME);
       const fetch = mockFetch(upstream);
       const result = await railwayPlugin.execute(execCtx(fetch), tool, call);
       expect(result.isError).toBe(true);
@@ -575,7 +581,7 @@ describe('railway serviceId — bound to the project the mission holds (threat m
     }) as [Resource];
     const call = { ...base, serviceId: FOREIGN_SERVICE };
     expect(classify('railway__redeploy', call, [project, otherWithService])).toEqual({
-      denied: NOT_A_SERVICE,
+      ...NOT_A_SERVICE_OUTCOME,
     });
     await expectRefusedWithoutCall('railway__redeploy', call, [project, otherWithService]);
   });
@@ -590,9 +596,7 @@ describe('railway serviceId — bound to the project the mission holds (threat m
     };
     const call = { ...base, serviceId: SERVICE };
     const outcome = classifyRailway('railway__redeploy', call, [undiscoveredProject]);
-    expect(outcome).toEqual({
-      denied: `serviceId: the services of railway project '${PROJECT}' are unknown ; ask the account owner to refresh the resources of the account.`,
-    });
+    expect(outcome).toEqual(NOT_A_SERVICE_OUTCOME);
     // An environment resource without `services`: refused by both all the same, nothing sent.
     const { services: _services, ...noServices } = project.metadata ?? {};
     const undiscovered: Resource = { ...project, metadata: noServices };
@@ -610,7 +614,7 @@ describe('railway serviceId — bound to the project the mission holds (threat m
       services: [],
     }) as [Resource];
     expect(classify('railway__redeploy', { ...base, serviceId: SERVICE }, [empty])).toEqual({
-      denied: NOT_A_SERVICE,
+      ...NOT_A_SERVICE_OUTCOME,
     });
   });
 

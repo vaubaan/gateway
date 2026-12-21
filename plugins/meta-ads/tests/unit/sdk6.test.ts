@@ -89,8 +89,8 @@ describe('meta-ads in SDK 6', () => {
     const accounts = resources.filter((r) => r.type === 'account');
     expect(partsOfMetaAds(TOOL.listAdAccounts, {}, accounts)).toEqual({ declined: ROOT_UNKNOWN });
     expect(partsOfMetaAds(TOOL.listAds, { ad_account: '61550000000042' }, resources)).toEqual({
-      declined:
-        "ad_account: '61550000000042' is not a known ad account; name one with ad_account. meta_ads__list_ad_accounts lists the ones you can name.",
+      declined: "'61550000000042' is not a known account",
+      unknown: { type: 'account', ref: '61550000000042' },
     });
   });
   it('declines an amount on an ad account outside the mission without a fact of it', () => {

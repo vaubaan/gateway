@@ -40,6 +40,7 @@
  * the cited resource now (`resourcesByLabel`), never the agent's word.
  */
 import {
+  NOT_REACHED,
   REACHER_MAY_ADD,
   fingerprintArguments,
   refuse,
@@ -113,7 +114,7 @@ export interface LabelAskDeps {
 export const JUST_CREATED_SENTENCE =
   'This resource was just created and the account is reading its facts at the service (discovery in progress): it is held where they are known to put it only once that is done. Retry in a few seconds; nothing was asked.';
 
-type Refused = ResourceResolution & { refusal: Refusal };
+type Refused = Extract<ResourceResolution, { refusal: Refusal }>;
 
 /**
  * Two reads of one call disagree on where a resource is: placed in no label (never after
@@ -134,153 +135,169 @@ export function withLabelAsk(stage: ResourceStage, deps: LabelAskDeps): Resource
       if (resolution.ok || !('refusal' in resolution)) {
         return (await outsideAsk(deps, ctx, call, resolution)) ?? resolution;
       }
-      const { refusal } = resolution;
+      const { refusal, cited_ref: cited } = resolution;
       if (refusal.code !== 'label-not-in-mission') return resolution;
-      if (refusal.account === undefined) return resolution;
-      const account = await deps.store.accounts.getById(refusal.account.id);
-      if (!account) return resolution;
-      const cited = refusal.cited_ref;
-      const name = refusal.account.name;
-      const isSelf = (ref: string): boolean =>
-        isSelfResource(deps.selfResources, account.service, ref);
-      // First: the instance's own resources. No mission reaches them, nothing is asked.
-      if (isSelf(cited)) {
-        return {
-          ok: false,
-          refusal: refuse.callDeclined({
-            tool: call.tool,
-            account: refusal.account,
-            reason: `'${cited}' is a resource of this instance: it hosts this gateway itself, so no mission reaches it and nothing can be asked for it.`,
-            hint: 'Do not retry, and do not look for another way to it.',
-          }),
-        };
+      // A value the account lists nowhere (P852): nothing to place, nothing asked.
+      if (refusal.account === undefined || cited === undefined || resolution.unknown === true) {
+        return resolution;
       }
-      const discovered = await deps.store.accounts.listResources(account.id);
-      const sources = deps.registry.get(account.service)?.plugin ?? null;
-      const known =
-        discovered.find((r) => r.ref === cited) ??
-        notListedYet(sources, ctx, call, account, discovered, cited);
-      if (!known) {
-        // Not listed, and not an item of the call the rules could place: in Unsorted.
-        return { ok: false, refusal: notListedRefusal(refusal, refusal.account, cited) };
-      }
-      const sorting = deps.store.accountSorting.sortingOf(account.id);
-      const listed = known.id !== NOT_LISTED_ID;
-      // Recorded by the call that created it, strictest until discovery reads its facts
-      // (risk model §6): a refusal that may lift by itself, so it says so and asks nothing.
-      const justCreated = listed && deps.awaitingDiscovery?.(account.id, cited) === true;
-      // SDK 6: a rule reads a field the call does not give, before the rule that would catch
-      // it: placed nowhere until discovery lists it; nothing to sort, nothing written (§6).
-      if (
-        !listed &&
-        placementUndecided(
-          rulesOf(sorting, sources?.paths ?? null),
-          partFieldReader({ type: known.level ?? '', resource: cited, fields: known.fields }),
-        )
-      ) {
-        return { ok: false, refusal: undecidedRefusal(refusal, refusal.account, cited) };
-      }
-      const placed = resourcesByLabel(
-        sources?.paths ?? null,
-        sorting,
-        listed ? discovered : [known],
-        (r) => isSelf(r.ref),
-        labelledRootTypeOf(sources),
-      );
-      // Where the cited resource is now: the server's reading, never the agent's word.
-      const holderId = [...placed].find(([, resources]) =>
-        resources.some((r) => r.id === known.id),
-      )?.[0];
-      if (holderId === undefined) {
-        throw new PlacementIncoherentError('a resource of the account is placed in no label');
-      }
-      let resourceId = listed ? known.id : null;
-      const raise = (
-        sort: RequestSort,
-        input: Pick<CreateRequestInput, 'labelId' | 'arguments'>,
-      ): Promise<RaisedRequest> =>
-        raiseFor(deps, ctx, call, {
-          sort,
-          accountId: account.id,
-          ...(resourceId !== null ? { resourceId } : {}),
-          ...input,
-        });
-
-      if (sorting.unsorted.some((u) => u.id === holderId) && !listed) {
-        if (sources === null || !splitsIntoParts(sources)) {
-          return { ok: false, refusal: notListedRefusal(refusal, refusal.account, cited) };
-        }
-        // SDK 6: a resource first met in a call is written at that call, in Unsorted where
-        // the rules leave it, so "sort this resource" has a resource to name.
-        const [row] = await deps.store.accounts.upsertDiscoveredResources(account.id, [
-          {
-            ref: known.ref,
-            displayName: known.displayName,
-            level: known.level,
-            ...(known.fields !== null ? { fields: known.fields } : {}),
-          },
-        ]);
-        if (!row) throw new PlacementIncoherentError('a first-met resource was not written');
-        resourceId = row.id;
-      }
-      if (sorting.unsorted.some((u) => u.id === holderId)) {
-        // In Unsorted: "sort this resource"; a rule that cannot decide it is named (§6).
-        const where = `${unsortedSentence(cited, name)}${undecidableSentence(sorting, sources, known)}`;
-        if (justCreated) {
-          return {
-            ok: false,
-            refusal: refuse.resourceUnsorted({
-              cited_ref: cited,
-              account: refusal.account,
-              allowed_resources: refusal.allowed_resources,
-              request: null,
-              hint: withLastSentence(refusal, `${where} ${JUST_CREATED_SENTENCE}`).refusal.hint,
-            }),
-          };
-        }
-        const raised = await raise('sort-resource', {});
-        const request =
-          raised.status === 'capped'
-            ? null
-            : { id: raised.record.id, url: requestUrl(deps.config.publicUrl, raised.record.id) };
-        const sentence =
-          request === null
-            ? requestCappedSentence(DAILY_CAP)
-            : requestRaisedSentence({
-                asked: 'A request to sort it',
-                yes: 'a user of the account may put it in a label of its type, which may still not be one this mission holds (your next call then says so)',
-                url: request.url,
-              });
-        return {
-          ok: false,
-          refusal: refuse.resourceUnsorted({
-            cited_ref: cited,
-            account: refusal.account,
-            allowed_resources: refusal.allowed_resources,
-            request,
-            hint: withLastSentence(refusal, `${where} ${sentence}`).refusal.hint,
-          }),
-        };
-      }
-      const label = sorting.labels.find((l) => l.builtin === null && l.id === holderId);
-      const picked = new Set(deps.store.accountSorting.pickedLabels(ctx.mission.id, account.id));
-      if (!label || picked.has(label.id)) {
-        throw new PlacementIncoherentError(
-          label
-            ? 'a resource in a label the mission holds was found outside the mission'
-            : 'a resource of the account is placed in a built-in label',
-        );
-      }
-      // In a label the mission does not hold: "add this label".
-      const where = `Resource '${cited}' is in the label "${label.name}" of account '${name}', which this mission does not hold.`;
-      if (justCreated) {
-        const hint = withLastSentence(refusal, `${where} ${JUST_CREATED_SENTENCE}`).refusal.hint;
-        return { ok: false, refusal: { ...refusal, label: label.name, hint } };
-      }
-      const raised = await raise('add-label', { labelId: label.id, arguments: call.args });
-      return labelAsked(deps, refusal, where, raised, label.name, ADD_LABEL_YES);
+      const answered = await askForListed(deps, ctx, call, refusal, refusal.account, cited);
+      // The ref stays off the refusal and goes on to the record of the call.
+      return answered.ok || !('refusal' in answered) ? answered : { ...answered, cited_ref: cited };
     },
   };
+}
+
+/**
+ * The request of a resource the account lists outside the mission, after the resource stage's
+ * `label-not-in-mission`: where the cited resource is now decides it (see the header).
+ */
+async function askForListed(
+  deps: LabelAskDeps,
+  ctx: MissionContext,
+  call: CallRequest,
+  refusal: LabelNotInMissionRefusal,
+  mission: { readonly id: string; readonly name: string },
+  cited: string,
+): Promise<ResourceResolution> {
+  const resolution: ResourceResolution = { ok: false, refusal, cited_ref: cited };
+  const account = await deps.store.accounts.getById(mission.id);
+  if (!account) return resolution;
+  const name = mission.name;
+  const isSelf = (ref: string): boolean => isSelfResource(deps.selfResources, account.service, ref);
+  // First: the instance's own resources. No mission reaches them, nothing is asked.
+  if (isSelf(cited)) {
+    return {
+      ok: false,
+      refusal: refuse.callDeclined({
+        tool: call.tool,
+        account: mission,
+        reason: `'${cited}' is a resource of this instance: it hosts this gateway itself, so no mission reaches it and nothing can be asked for it.`,
+        hint: 'Do not retry, and do not look for another way to it.',
+      }),
+    };
+  }
+  const discovered = await deps.store.accounts.listResources(account.id);
+  const sources = deps.registry.get(account.service)?.plugin ?? null;
+  const known =
+    discovered.find((r) => r.ref === cited) ??
+    notListedYet(sources, ctx, call, account, discovered, cited);
+  if (!known) {
+    // Not listed, and not an item of the call the rules could place: in Unsorted.
+    return { ok: false, refusal: notListedRefusal(refusal, mission, cited) };
+  }
+  const sorting = deps.store.accountSorting.sortingOf(account.id);
+  const listed = known.id !== NOT_LISTED_ID;
+  // Recorded by the call that created it, strictest until discovery reads its facts
+  // (risk model §6): a refusal that may lift by itself, so it says so and asks nothing.
+  const justCreated = listed && deps.awaitingDiscovery?.(account.id, cited) === true;
+  // SDK 6: a rule reads a field the call does not give, before the rule that would catch
+  // it: placed nowhere until discovery lists it; nothing to sort, nothing written (§6).
+  if (
+    !listed &&
+    placementUndecided(
+      rulesOf(sorting, sources?.paths ?? null),
+      partFieldReader({ type: known.level ?? '', resource: cited, fields: known.fields }),
+    )
+  ) {
+    return { ok: false, refusal: undecidedRefusal(refusal, mission, cited) };
+  }
+  const placed = resourcesByLabel(
+    sources?.paths ?? null,
+    sorting,
+    listed ? discovered : [known],
+    (r) => isSelf(r.ref),
+    labelledRootTypeOf(sources),
+  );
+  // Where the cited resource is now: the server's reading, never the agent's word.
+  const holderId = [...placed].find(([, resources]) =>
+    resources.some((r) => r.id === known.id),
+  )?.[0];
+  if (holderId === undefined) {
+    throw new PlacementIncoherentError('a resource of the account is placed in no label');
+  }
+  let resourceId = listed ? known.id : null;
+  const raise = (
+    sort: RequestSort,
+    input: Pick<CreateRequestInput, 'labelId' | 'arguments'>,
+  ): Promise<RaisedRequest> =>
+    raiseFor(deps, ctx, call, {
+      sort,
+      accountId: account.id,
+      ...(resourceId !== null ? { resourceId } : {}),
+      ...input,
+    });
+
+  if (sorting.unsorted.some((u) => u.id === holderId) && !listed) {
+    if (sources === null || !splitsIntoParts(sources)) {
+      return { ok: false, refusal: notListedRefusal(refusal, mission, cited) };
+    }
+    // SDK 6: a resource first met in a call is written at that call, in Unsorted where
+    // the rules leave it, so "sort this resource" has a resource to name.
+    const [row] = await deps.store.accounts.upsertDiscoveredResources(account.id, [
+      {
+        ref: known.ref,
+        displayName: known.displayName,
+        level: known.level,
+        ...(known.fields !== null ? { fields: known.fields } : {}),
+      },
+    ]);
+    if (!row) throw new PlacementIncoherentError('a first-met resource was not written');
+    resourceId = row.id;
+  }
+  if (sorting.unsorted.some((u) => u.id === holderId)) {
+    // In Unsorted: "sort this resource"; a rule that cannot decide it is named (§6).
+    const where = `${unsortedSentence(cited, name)}${undecidableSentence(sorting, sources, known)}`;
+    if (justCreated) {
+      return {
+        ok: false,
+        refusal: refuse.resourceUnsorted({
+          cited_ref: cited,
+          account: mission,
+          allowed_resources: refusal.allowed_resources,
+          request: null,
+          hint: withLastSentence(refusal, `${where} ${JUST_CREATED_SENTENCE}`).refusal.hint,
+        }),
+      };
+    }
+    const raised = await raise('sort-resource', {});
+    const request =
+      raised.status === 'capped'
+        ? null
+        : { id: raised.record.id, url: requestUrl(deps.config.publicUrl, raised.record.id) };
+    const sentence =
+      request === null
+        ? requestCappedSentence(DAILY_CAP)
+        : requestRaisedSentence({
+            asked: 'A request to sort it',
+            yes: 'a user of the account may put it in a label of its type, which may still not be one this mission holds (your next call then says so)',
+            url: request.url,
+          });
+    return {
+      ok: false,
+      refusal: refuse.resourceUnsorted({
+        cited_ref: cited,
+        account: mission,
+        allowed_resources: refusal.allowed_resources,
+        request,
+        hint: withLastSentence(refusal, `${where} ${sentence}`).refusal.hint,
+      }),
+    };
+  }
+  const label = sorting.labels.find((l) => l.builtin === null && l.id === holderId);
+  const picked = new Set(deps.store.accountSorting.pickedLabels(ctx.mission.id, account.id));
+  if (!label || picked.has(label.id)) {
+    throw new PlacementIncoherentError(
+      label
+        ? 'a resource in a label the mission holds was found outside the mission'
+        : 'a resource of the account is placed in a built-in label',
+    );
+  }
+  // In a label the mission does not hold: "add this label". The refusal names neither the
+  // resource nor its label (P852, option B): the request's page names them to the person.
+  if (justCreated) return withLastSentence(refusal, JUST_CREATED_SENTENCE);
+  const raised = await raise('add-label', { labelId: label.id, arguments: call.args });
+  return labelAsked(deps, refusal, raised, 'A request to add that label', ADD_LABEL_YES);
 }
 
 /** The id of a resource the account does not list yet, placed as discovery would list it. */
@@ -438,31 +455,18 @@ async function raiseFor(
 function labelAsked(
   deps: Pick<LabelAskDeps, 'config'>,
   refusal: LabelNotInMissionRefusal,
-  where: string,
   raised: RaisedRequest,
-  /** The label's name, for a label of an account of the mission; never for one outside it. */
-  label: string | undefined,
+  /** What was raised, as the sentence says it. */
+  what: string,
   yes: string,
 ): Refused {
-  if (raised.status === 'capped') return asked(refusal, where, null, label);
+  if (raised.status === 'capped') return asked(refusal, null);
   const url = requestUrl(deps.config.publicUrl, raised.record.id);
-  return asked(
-    refusal,
-    where,
-    {
-      id: raised.record.id,
-      url,
-      sentence: requestRaisedSentence({
-        asked:
-          label === undefined
-            ? 'A request to add the label it is in'
-            : 'A request to add that label',
-        yes,
-        url,
-      }),
-    },
-    label,
-  );
+  return asked(refusal, {
+    id: raised.record.id,
+    url,
+    sentence: requestRaisedSentence({ asked: what, yes, url }),
+  });
 }
 
 /**
@@ -551,12 +555,10 @@ async function outsideAsk(
     arguments: call.args,
   });
   // Nothing of the account outside the mission reaches the agent: neither its name nor its id,
-  // nor the label's name — the request's page names them to the person (spec §3.3 bis: the
-  // refusal carries the request's URL).
-  const where = `Resource '${known.ref}' belongs to an account this mission does not hold.`;
+  // nor the label's name, nor the ref — the request's page names them to the person (spec
+  // §3.3 bis: the refusal carries the request's URL; P852).
   const refusal: LabelNotInMissionRefusal = {
     code: 'label-not-in-mission',
-    cited_ref: known.ref,
     request_id: null,
     request_url: null,
     doc_url: refusalDocUrl('label-not-in-mission'),
@@ -565,21 +567,26 @@ async function outsideAsk(
       labels: r.labels ?? [],
       display_name: r.displayName,
     })),
-    hint: `${where} ${REACHER_MAY_ADD}`,
+    hint: `${NOT_REACHED} ${REACHER_MAY_ADD}`,
   };
-  return labelAsked(deps, refusal, where, raised, undefined, ADD_ACCOUNT_LABEL_YES);
+  const answered = labelAsked(
+    deps,
+    refusal,
+    raised,
+    'A request to add the label it is in',
+    ADD_ACCOUNT_LABEL_YES,
+  );
+  return { ...answered, cited_ref: known.ref };
 }
 
 /**
  * The refusal of a call that raised a request (`raised`), or that the daily cap kept from raising
- * one (`null`): its id and URL, the label when the resource is in one, and a hint saying where
- * the resource is and what to do.
+ * one (`null`): its id and URL, and the stage's hint ending with what to do; neither the
+ * resource nor its label (P852).
  */
 function asked(
   refusal: LabelNotInMissionRefusal,
-  where: string,
   raised: { readonly id: string; readonly url: string; readonly sentence: string } | null,
-  label?: string,
 ): Refused {
   const sentence = raised?.sentence ?? requestCappedSentence(DAILY_CAP);
   return {
@@ -588,8 +595,7 @@ function asked(
       ...refusal,
       request_id: raised?.id ?? null,
       request_url: raised?.url ?? null,
-      ...(label === undefined ? {} : { label }),
-      hint: withLastSentence(refusal, `${where} ${sentence}`).refusal.hint,
+      hint: withLastSentence(refusal, sentence).refusal.hint,
     },
   };
 }

@@ -19,6 +19,6 @@ export function classifyBrevo(
   resources: readonly Resource[],
 ): ClassifyOutcome {
   const call = readCall(tool, args, resources);
-  if ('denied' in call) return call;
+  if ('denied' in call) return { denied: call.denied };
   return { slices: call.slices };
 }

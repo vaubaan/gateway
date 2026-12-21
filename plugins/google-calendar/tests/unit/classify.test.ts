@@ -169,7 +169,7 @@ describe('refusals', () => {
     expect(denied(TOOL.listEvents, {})).toBe(CALENDAR_MISSING);
     expect(denied(TOOL.listEvents, {}, [root, primary])).toBe(CALENDAR_MISSING);
     expect(denied(TOOL.listEvents, { calendarId: 'bob@acme.example' })).toMatch(
-      /'bob~acme.example' is not a known calendar/,
+      /'bob@acme.example' is not a known calendar/,
     );
     expect(
       denied(TOOL.listEvents, { calendarId: 'en.french#holiday@group.v.calendar.google.com' }),

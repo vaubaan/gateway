@@ -20,6 +20,7 @@
 
 import {
   correspondentParts,
+  declinedOf,
   ROOT_UNKNOWN,
   rootResourceOf,
   type Part,
@@ -105,7 +106,7 @@ export function partsOfBrevo(
   resources: readonly Resource[],
 ): PartsOutcome {
   const call = readCall(tool, args, resources);
-  if ('denied' in call) return { declined: call.denied };
+  if ('denied' in call) return declinedOf(call);
   const root = rootResourceOf(resources, brevoResourceTypes);
   if (root === undefined) return { declined: ROOT_UNKNOWN };
   const parts: Part[] = [];

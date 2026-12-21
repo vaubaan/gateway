@@ -480,8 +480,8 @@ describe('classifyResend — resource propagation', () => {
       both,
     );
     expect(result).toEqual({
-      denied:
-        "from: 'acme.com' is not a known sending domain; send from one. resend__list_domains lists the ones you can name.",
+      denied: "from: 'acme.com' is not a known sending-domain",
+      unknown: { type: 'sending-domain', ref: 'acme.com' },
     });
   });
 });
@@ -489,8 +489,8 @@ describe('classifyResend — resource propagation', () => {
 describe('classifyResend — denials', () => {
   const send = { from: FROM, to: ['alice@acme.com'], subject: 'hi' };
   const notASendingDomain = {
-    denied:
-      "from: 'notifications.acme.com' is not a known sending domain; send from one. resend__list_domains lists the ones you can name.",
+    denied: "from: 'notifications.acme.com' is not a known sending-domain",
+    unknown: { type: 'sending-domain', ref: 'notifications.acme.com' },
   };
 
   test('unknown tool -> denied', () => {
@@ -506,8 +506,8 @@ describe('classifyResend — denials', () => {
     const other: Resource = { ...prodDomain, service: 'stripe' };
     expect(classifyResend('resend__send_email', send, [other])).toEqual(notASendingDomain);
     expect(classifyResend('resend__get_domain', { domain: prodDomain.ref }, [other])).toEqual({
-      denied:
-        "domain: 'notifications.acme.com' is not a known sending domain; name one with domain. resend__list_domains lists the ones you can name.",
+      denied: "'notifications.acme.com' is not a known sending-domain",
+      unknown: { type: 'sending-domain', ref: 'notifications.acme.com' },
     });
   });
 });
@@ -555,8 +555,8 @@ describe('classifyResend — spec §7.2 examples', () => {
         mission,
       ),
     ).toEqual({
-      denied:
-        "sender_domain: domain: 'other.example' is not a known sending domain; name one with domain. resend__list_domains lists the ones you can name.",
+      denied: "sender_domain: 'other.example' is not a known sending-domain",
+      unknown: { type: 'sending-domain', ref: 'other.example' },
     });
   });
 

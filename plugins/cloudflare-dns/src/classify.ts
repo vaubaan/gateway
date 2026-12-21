@@ -40,6 +40,7 @@ import {
   declaredArgumentsOf,
   undeclaredArgumentDenial,
   type ClassifyOutcome,
+  type Denial,
   type Resource,
   type Slice,
   type SliceSegment,
@@ -105,11 +106,25 @@ function unknownTool(tool: string): string {
   return `unknown ${SERVICE_ID} tool '${tool}'.`;
 }
 
+/** `ServicePlugin.classify`: the slices of the call, or its refusal, the reason alone. */
 export function classifyCloudflareDns(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): ClassifyOutcome {
+  const read = readCloudflareDnsCall(tool, args, resources);
+  return 'denied' in read ? { denied: read.denied } : read;
+}
+
+/**
+ * The call read as `classify` reads it, its refusal carrying the unknown value it names
+ * (`unknownResource`), for `parts`.
+ */
+export function readCloudflareDnsCall(
+  tool: string,
+  args: Readonly<Record<string, unknown>>,
+  resources: readonly Resource[],
+): { readonly slices: readonly Slice[] } | Denial {
   if (!KNOWN_TOOLS.has(tool)) return { denied: unknownTool(tool) };
 
   if (tool === TOOL.listZones) {

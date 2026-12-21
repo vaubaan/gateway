@@ -63,7 +63,7 @@ describe('the mailbox', () => {
       slices(TOOL.listFolders, { mailbox: 'bob@contoso.example' }, [root, mailbox, other]),
     ).toEqual(['outlook.mailbox[bob~contoso.example].folder[*].R']);
     expect(denied(TOOL.listFolders, { mailbox: 'bob@contoso.example' })).toMatch(
-      /'bob~contoso.example' is not a known mailbox/,
+      /'bob@contoso.example' is not a known mailbox/,
     );
     expect(denied(TOOL.listFolders, { mailbox: 'a@b@c.example' })).toMatch(/exactly one address/);
     expect(denied(TOOL.listFolders, { mailbox: 7 })).toMatch(/expected a string/);

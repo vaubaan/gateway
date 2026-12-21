@@ -97,8 +97,8 @@ describe('stripe in SDK 6', () => {
 
   it('never takes the account itself for a mode, and never deduces one', () => {
     expect(partsOfStripe(TOOL.getBalance, { account: 'acct_lumen' }, resources)).toEqual({
-      declined:
-        "account: 'acct_lumen' is not a known Stripe mode; name one with account. The mission's catalog (GET /mcp/catalog) lists the ones you can name.",
+      declined: "'acct_lumen' is not a known mode",
+      unknown: { type: 'mode', ref: 'acct_lumen' },
     });
     const oneMode = resources.filter((r) => !r.ref.endsWith('/test'));
     expect(partsOfStripe(TOOL.getBalance, {}, oneMode)).toEqual({

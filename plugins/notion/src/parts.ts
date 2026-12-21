@@ -28,6 +28,7 @@
  */
 
 import {
+  declinedOf,
   ROOT_UNKNOWN,
   rootResourceOf,
   type Part,
@@ -97,7 +98,7 @@ export function partsOfNotion(
   resources: readonly Resource[],
 ): PartsOutcome {
   const read = readNotionCall(tool, args, resources);
-  if ('denied' in read) return { declined: read.denied };
+  if ('denied' in read) return declinedOf(read);
   const { call } = read;
   const onRoot = (action: string): PartsOutcome => {
     const root = rootResourceOf(resources, notionResourceTypes);

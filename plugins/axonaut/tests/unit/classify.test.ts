@@ -170,11 +170,11 @@ describe('the account', () => {
     expect(slices(TOOL.getTask, { account: ACCOUNT, task_id: '1' })).toEqual([`${A}.task[1].R`]);
     // Another id is refused, even when a resource carries it: the root alone is the account.
     expect(denied(TOOL.getTask, { account: '777', task_id: '1' }, [account, otherAccount])).toBe(
-      "account: '777' is not the company file of this connection; leave account out.",
+      "'777' is not a known company-file",
     );
     const foreign: Resource = { service: 'other', ref: '777', displayName: 'Foreign' };
     expect(denied(TOOL.getTask, { account: '777', task_id: '1' }, [account, foreign])).toBe(
-      "account: '777' is not the company file of this connection; leave account out.",
+      "'777' is not a known company-file",
     );
   });
 

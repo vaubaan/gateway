@@ -54,7 +54,9 @@ import {
   ANY_IDENT,
   declaredArgumentsOf,
   undeclaredArgumentDenial,
+  unknownResource,
   type ClassifyOutcome,
+  type Denial,
   type Resource,
   type Slice,
   type SliceSegment,
@@ -62,7 +64,7 @@ import {
   pathIdent,
 } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, NOT_A_PROJECT, TOOL } from './identity.ts';
+import { SERVICE_ID, NOT_A_PROJECT, PROJECT_TYPE, TOOL } from './identity.ts';
 import {
   ACCOUNT_TOOLS,
   UNBOUND_TOOLS,
@@ -82,10 +84,6 @@ export type VercelEnv = (typeof VERCEL_ENVS)[number];
 // ─────────────────────────────────────────────────────────────────────────────
 // Identifier grammars — one per kind, shared with `execute`
 // ─────────────────────────────────────────────────────────────────────────────
-
-interface Denial {
-  readonly denied: string;
-}
 
 /** Longest domain name the DNS carries. */
 const DOMAIN_MAX_LENGTH = 253;
@@ -320,7 +318,7 @@ export function resolveProject(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
   required: boolean,
-): { ref: string | null } | { denied: string } {
+): { ref: string | null } | Denial {
   // The team, the account's root, and the environments are no projects (SDK 6 discovery).
   const own = resources.filter((r) => r.service === SERVICE_ID && !NOT_A_PROJECT.has(r.type ?? ''));
   if (args.projectId === undefined)
@@ -337,9 +335,7 @@ export function resolveProject(
   }
   const explicit = pathIdent(given);
   if (explicit === null) return { denied: 'projectId: malformed project ref' };
-  return {
-    denied: `projectId: '${explicit}' is not a known Vercel project; name one with projectId. ${LIST_HINT}`,
-  };
+  return unknownResource(PROJECT_TYPE, explicit);
 }
 
 /** The resource's id as the call sends it : it reaches the request path like an argument does. */

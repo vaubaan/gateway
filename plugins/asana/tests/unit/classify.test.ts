@@ -119,7 +119,7 @@ describe('classifyAsana — refusals', () => {
   });
 
   test('a project outside the mission, of another service, missing or ambiguous', () => {
-    const unknown = `project: '${OTHER_PROJECT}' is not a known Asana project; name one with project. asana__list_projects lists the ones you can name.`;
+    const unknown = `'${OTHER_PROJECT}' is not a known project`;
     expect(denied(TOOL.getProject, { project: OTHER_PROJECT })).toBe(unknown);
     const foreign: Resource = { service: 'other', ref: OTHER_PROJECT, displayName: 'x' };
     expect(denied(TOOL.getProject, { project: OTHER_PROJECT }, [project, foreign])).toBe(unknown);

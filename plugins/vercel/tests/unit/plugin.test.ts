@@ -191,8 +191,8 @@ describe('classifyVercel — project resolution against mission resources', () =
 
   test('refuses a project the mission does not hold, an ambiguous or missing one, a malformed ref', () => {
     expect(classifyVercel('vercel__get_project', { projectId: 'prj_other' }, [app])).toEqual({
-      denied:
-        "projectId: 'prj_other' is not a known Vercel project; name one with projectId. vercel__list_projects lists the ones you can name.",
+      denied: "'prj_other' is not a known project",
+      unknown: { type: 'project', ref: 'prj_other' },
     });
     expect(classifyVercel('vercel__list_env_vars', {}, [app, site])).toEqual({
       denied: PROJECT_ID_MISSING,
@@ -228,9 +228,7 @@ describe('classifyVercel — project resolution against mission resources', () =
     );
     // A name outside the mission is refused like an id, and the refusal names no project.
     const refused = classifyVercel('vercel__get_project', { projectId: 'other' }, [app, site]);
-    expect('denied' in refused ? refused.denied : null).toBe(
-      "projectId: 'other' is not a known Vercel project; name one with projectId. vercel__list_projects lists the ones you can name.",
-    );
+    expect('denied' in refused ? refused.denied : null).toBe("'other' is not a known project");
   });
 
   test('account-level tools need no project but still refuse a foreign projectId', () => {
@@ -239,8 +237,8 @@ describe('classifyVercel — project resolution against mission resources', () =
       'vercel.account.project[*].R',
     ]);
     expect(classifyVercel('vercel__list_projects', { projectId: 'prj_other' }, [app])).toEqual({
-      denied:
-        "projectId: 'prj_other' is not a known Vercel project; name one with projectId. vercel__list_projects lists the ones you can name.",
+      denied: "'prj_other' is not a known project",
+      unknown: { type: 'project', ref: 'prj_other' },
     });
   });
 

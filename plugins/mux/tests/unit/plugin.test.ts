@@ -213,8 +213,7 @@ describe('classifyMux', () => {
     ]);
     expect(slices(TOOL.listAssets, {}, [dev])).toEqual(['mux.environment[env-dev-1].asset[*].R']);
     expect(classifyMux(TOOL.listAssets, { environment: 'env-dev-1' }, [prod])).toEqual({
-      denied:
-        "environment: 'env-dev-1' is not the environment of this account; leave environment out, the call runs on the account's own",
+      denied: "'env-dev-1' is not a known environment",
     });
     // Two environments are two accounts: a call is never sent to the one left over.
     expect(classifyMux(TOOL.listAssets, {}, [prod, dev])).toEqual({ denied: ROOT_UNKNOWN });

@@ -20,6 +20,7 @@
  */
 
 import {
+  declinedOf,
   ROOT_UNKNOWN,
   rootResourceOf,
   type PartsOutcome,
@@ -58,7 +59,7 @@ export function partsOfGoogleDrive(
   if (rootResourceOf(resources, googleDriveResourceTypes) === undefined)
     return { declined: ROOT_UNKNOWN };
   const read = readDriveCall(tool, args, resources);
-  if ('denied' in read) return { declined: read.denied };
+  if ('denied' in read) return declinedOf(read);
   return { parts: [{ type: DRIVE_TYPE, resource: read.call.drive.ref, action }] };
 }
 

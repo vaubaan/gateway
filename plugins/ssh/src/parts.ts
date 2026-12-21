@@ -19,7 +19,7 @@
  * A line the profiler cannot see through fails closed: every class but the plain read.
  */
 
-import type { Part, PartsOutcome, Resource } from '@vaubaan/plugin-sdk';
+import { declinedOf, type Part, type PartsOutcome, type Resource } from '@vaubaan/plugin-sdk';
 
 import { resolveExecArgs } from './classify.ts';
 import { profileCommandLine } from './command/profile.ts';
@@ -43,7 +43,7 @@ export function partsOfSsh(
 ): PartsOutcome {
   if (tool !== TOOL.exec) return { declined: `unknown tool '${tool}'` };
   const exec = resolveExecArgs(args, resources);
-  if ('denied' in exec) return { declined: exec.denied };
+  if ('denied' in exec) return declinedOf(exec);
   const profile = profileCommandLine(exec.cmd);
   if (profile === null) return { declined: 'cmd: no command found on the line' };
   const parts: Part[] = [];

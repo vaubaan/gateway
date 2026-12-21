@@ -110,10 +110,11 @@ describe('a revoked account removes only its part of a mission', () => {
     const refused = await instance.call(mission, 'depot__read_item', { space: 'scratch' });
     expect(refused.error?.data).toMatchObject({
       code: 'label-not-in-mission',
-      cited_ref: 'scratch',
       allowed_resources: [],
       account: { id: instance.account.id, name: 'Depot main' },
     });
+    // P852: the ref stays off the refusal.
+    expect(refused.error?.data).not.toHaveProperty('cited_ref');
     expect(instance.depot.calls).toHaveLength(0);
 
     const served = await instance.call(mission, 'acme__list_things', { space: 'main' });

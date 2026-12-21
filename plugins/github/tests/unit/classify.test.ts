@@ -677,9 +677,7 @@ describe('classifyGithub — structural denials', () => {
       { owner: 'someone-else', repo: 'private' },
       resources,
     );
-    expect(expectDenied(r)).toBe(
-      "github repository 'someone-else/private' is not the repository of this account, sbw-vaubaan/gateway.",
-    );
+    expect(expectDenied(r)).toBe("'someone-else/private' is not a known repository");
   });
 
   test("the account's repository, case aside, in the account's spelling", () => {

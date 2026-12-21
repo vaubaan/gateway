@@ -742,9 +742,7 @@ describe('the token check at paste', () => {
 describe('the mission scope', () => {
   test('an app of the account outside the mission is never touched', async () => {
     const { fetch, result } = run([], TOOL.getApp, { app: 'canary-gw' });
-    expect(await refusalText(result)).toBe(
-      "app: 'canary-gw' is not a known Fly app; name one with app. fly__list_apps lists the ones you can name.",
-    );
+    expect(await refusalText(result)).toBe("'canary-gw' is not a known app");
     expect(fetch.calls).toHaveLength(0);
     const two = run([], TOOL.getApp, { app: undefined }, [acme, canary]);
     expect(await refusalText(two.result)).toBe(APP_MISSING);

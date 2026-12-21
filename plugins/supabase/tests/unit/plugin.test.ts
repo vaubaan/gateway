@@ -147,7 +147,8 @@ describe('supabase plugin — structural kit', () => {
     expect(
       supabasePlugin.classify('supabase__get_project', { project_ref: PROD_REF }, [staging]),
     ).toEqual({
-      denied: `project_ref: '${PROD_REF}' is not a known Supabase project; name one with project_ref. supabase__list_projects lists the ones you can name. A preview branch opened a moment ago becomes known once supabase__list_branches on its project has listed it.`,
+      denied: `'${PROD_REF}' is not a known project`,
+      unknown: { type: 'project', ref: PROD_REF },
     });
     const missing = {
       denied:

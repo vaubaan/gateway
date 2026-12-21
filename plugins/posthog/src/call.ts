@@ -18,13 +18,16 @@
 import {
   ANY_IDENT,
   declaredArgumentsOf,
+  type Denial,
   undeclaredArgumentDenial,
+  unknownResource,
   type Resource,
   type Slice,
   type SliceSegment,
 } from '@vaubaan/plugin-sdk';
 
 import { SERVICE_ID, TOOL } from './identity.ts';
+import { PROJECT_TYPE } from './parts.ts';
 import { posthogTools } from './tools.ts';
 
 /** A request to PostHog, relative to `/api/projects/<project>/`. */
@@ -43,7 +46,7 @@ export interface PosthogCall {
   readonly request: PosthogRequest;
 }
 
-export type Denied = { readonly denied: string };
+export type Denied = Denial;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Grammars
@@ -108,11 +111,7 @@ export function resolveProject(
   const known = resources.some(
     (r) => r.service === SERVICE_ID && (r.type ?? 'project') === 'project' && r.ref === ref,
   );
-  return known
-    ? { ref }
-    : {
-        denied: `project: '${ref}' is not a known PostHog project; name one with project. ${PICK_PROJECT}`,
-      };
+  return known ? { ref } : unknownResource(PROJECT_TYPE, String(args.project));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

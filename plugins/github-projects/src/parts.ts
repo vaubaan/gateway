@@ -17,7 +17,7 @@
  *   create_project_field, create_project_view                       github-projects.board-shape
  */
 
-import type { PartsOutcome, Resource } from '@vaubaan/plugin-sdk';
+import { declinedOf, type PartsOutcome, type Resource } from '@vaubaan/plugin-sdk';
 
 import { isDenied, readProjectCall, type ProjectCall } from './call.ts';
 import { PROJECT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
@@ -55,7 +55,7 @@ export function partsOfGithubProjects(
   resources: readonly Resource[],
 ): PartsOutcome {
   const call = readProjectCall(tool, args, resources);
-  if (isDenied(call)) return { declined: call.denied };
+  if (isDenied(call)) return declinedOf(call);
   return {
     parts: [{ type: PROJECT_TYPE, resource: call.project.ref, action: ACTION_OF_KIND[call.kind] }],
   };

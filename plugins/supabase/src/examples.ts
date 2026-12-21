@@ -53,7 +53,12 @@ const b = { project_ref: BRANCH_REF };
 
 export const supabaseExamples: ToolSamples = samplesOn([EXAMPLE_ACCOUNT, EXAMPLE_STAGING_PROJECT], {
   [TOOL.listProjects]: [{ args: {} }, { args: p, expectDenied: true }],
-  [TOOL.getProject]: [{ args: p }, { args: {}, expectDenied: true }],
+  [TOOL.getProject]: [
+    { args: p },
+    { args: {}, expectDenied: true },
+    // A project the account does not hold: an unknown value, said with unknownResource.
+    { args: { project_ref: 'unknownprojectref00' }, expectDenied: true },
+  ],
   [TOOL.getAnonKey]: [{ args: p }],
   [TOOL.listTables]: [{ args: { ...p, schemas: ['public', 'app'] } }],
   [TOOL.listMigrations]: [{ args: p }],

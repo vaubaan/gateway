@@ -19,15 +19,18 @@
 import {
   argumentTypeIssue,
   declaredArgumentsOf,
+  type Denial,
   type Resource,
   rootResourceOf,
   undeclaredArgumentDenial,
+  unknownResource,
 } from '@vaubaan/plugin-sdk';
 
 import { calendarIdOf, calendarRefFromArgument, eventId, parseAddress } from './identifiers.ts';
 import { googleCalendarResourceTypes } from './resource-types.ts';
 import {
   ACCOUNT_TYPE,
+  CALENDAR_TYPE,
   ADDRESS_LIST_ARGUMENTS,
   ATTENDEE_FIELDS,
   ATTENDEE_OBJECTS_ARGUMENT,
@@ -75,7 +78,7 @@ export type CalendarCall =
       readonly arguments: Readonly<Record<string, unknown>>;
     };
 
-export type CalendarCallOutcome = { readonly call: CalendarCall } | { readonly denied: string };
+export type CalendarCallOutcome = { readonly call: CalendarCall } | Denial;
 
 const DECLARATION_OF = new Map(googleCalendarTools.map((t) => [t.name, t] as const));
 const DECLARED_ARGUMENTS = declaredArgumentsOf(googleCalendarTools);
@@ -117,11 +120,9 @@ function primaryOf(resources: readonly Resource[]): Resource | undefined {
 export function resolveCalendar(
   value: unknown,
   resources: readonly Resource[],
-): { readonly calendar: Resource } | { readonly denied: string } {
+): { readonly calendar: Resource } | Denial {
   if (value === undefined) return { denied: CALENDAR_MISSING };
-  const unknown = (given: string) => ({
-    denied: `${CALENDAR_ARGUMENT}: '${given}' is not a known calendar; name one with ${CALENDAR_ARGUMENT}. ${LIST_HINT}`,
-  });
+  const unknown = (given: string) => unknownResource(CALENDAR_TYPE, given);
   if (value === PRIMARY_KEYWORD) {
     const primary = primaryOf(resources);
     return primary ? { calendar: primary } : unknown(PRIMARY_KEYWORD);
@@ -133,7 +134,7 @@ export function resolveCalendar(
     };
   }
   const calendar = calendarsOf(resources).find((c) => c.ref === ref);
-  return calendar ? { calendar } : unknown(ref);
+  return calendar ? { calendar } : unknown(String(value));
 }
 
 /** The lists a calendar's zoning reads (owner-edited `metadata`). */

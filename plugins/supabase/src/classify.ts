@@ -80,13 +80,16 @@ import {
   isList,
   isRecord,
   undeclaredArgumentDenial,
+  unknownResource,
   type ClassifyOutcome,
+  type Denial,
   type Resource,
   type Slice,
   type SliceSegment,
 } from '@vaubaan/plugin-sdk';
 
 import { SERVICE_ID, TOOL, projectUrl } from './identity.ts';
+import { PROJECT_TYPE } from './resource-types.ts';
 import {
   advisorType,
   base64Text,
@@ -589,7 +592,7 @@ const PICK_PROJECT = `${TOOL.listProjects} lists the ones you can name.`;
 export function resolveProjectRef(
   args: Args,
   resources: readonly Resource[],
-): { ref: string } | { denied: string } {
+): { ref: string } | Denial {
   if (args.projectRef !== undefined) {
     return { denied: 'projectRef: unknown argument, name the project with project_ref.' };
   }
@@ -611,9 +614,7 @@ export function resolveProjectRef(
   }
   const explicit = projectRefIdent(given);
   if (explicit === null) return { denied: missing('project_ref') };
-  return {
-    denied: `project_ref: '${explicit}' is not a known Supabase project; name one with project_ref. ${PICK_PROJECT} A preview branch opened a moment ago becomes known once ${TOOL.listBranches} on its project has listed it.`,
-  };
+  return unknownResource(PROJECT_TYPE, explicit);
 }
 
 /**

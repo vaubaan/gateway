@@ -37,6 +37,7 @@ import {
 import { keyRotation } from '../../support/store/key-rotation';
 import { sortAccount } from '../../support/store/labels';
 import type { UserRecord } from '../../../src/server/store/types';
+import { askedLabelName } from '../../support/requests/rig';
 
 const READ_TOOL = 'depot__read_item';
 const READ = 'depot.read';
@@ -109,10 +110,12 @@ describe('one more label: a user of the account adds the label a refused resourc
     const refused = await rig.call(mission, READ_TOOL, ON_SCRATCH);
     expect(refused.error?.data).toMatchObject({
       code: 'label-not-in-mission',
-      label: 'scratch',
       request_id: expect.any(String) as unknown,
       request_url: expect.stringContaining('/r/') as unknown,
     });
+    // P852: the refusal names no label; the request it raised asks for scratch.
+    expect(refused.error?.data).not.toHaveProperty('label');
+    expect(await askedLabelName(rig.root.store, refused)).toBe('scratch');
     expect(String(refused.error?.data?.hint)).toContain('A request to add that label was raised');
     const requestId = raisedBy(refused);
     const request = await rig.root.store.requests.getById(requestId);
@@ -149,10 +152,10 @@ describe('one more label: a user of the account adds the label a refused resourc
     const refused = await rig.call(mission, READ_TOOL, ON_SCRATCH);
     expect(refused.error?.data).toMatchObject({
       code: 'label-not-in-mission',
-      label: 'scratch',
       request_id: null,
       request_url: null,
     });
+    expect(refused.error?.data).not.toHaveProperty('label');
     expect(String(refused.error?.data?.hint)).toContain('No request was raised');
     const labels = (await rig.root.store.requests.listForMission(mission.mission.id)).filter(
       (r) => r.sort === 'add-label',

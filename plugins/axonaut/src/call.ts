@@ -22,13 +22,15 @@ import {
   ANY_IDENT,
   ROOT_UNKNOWN,
   rootResourceOf,
+  unknownResource,
+  type Denial,
   type Resource,
   type Slice,
   type SliceSegment,
 } from '@vaubaan/plugin-sdk';
 
 import { axonautId, readArguments, type ProductLine, type Values } from './fields.ts';
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { COMPANY_FILE_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { axonautResourceTypes } from './resource-types.ts';
 import { TOOL_SPEC_BY_NAME } from './tools.ts';
 
@@ -54,7 +56,7 @@ export interface AxonautCall {
   readonly request: AxonautRequest;
 }
 
-export type CallReading = AxonautCall | { readonly denied: string };
+export type CallReading = AxonautCall | Denial;
 
 // ─── The account ─────────────────────────────────────────────────────────
 
@@ -67,18 +69,14 @@ export type CallReading = AxonautCall | { readonly denied: string };
 export function resolveAccount(
   args: Args,
   resources: readonly Resource[],
-): { readonly ref: string } | { readonly denied: string } {
+): { readonly ref: string } | Denial {
   const root = rootResourceOf(resources, axonautResourceTypes);
   const ref = root === undefined ? null : axonautId(root.ref);
   if (ref === null) return { denied: ROOT_UNKNOWN };
   if (args.account !== undefined) {
     const explicit = axonautId(args.account);
     if (explicit === null) return { denied: 'account: malformed Axonaut id' };
-    if (explicit !== ref) {
-      return {
-        denied: `account: '${explicit}' is not the company file of this connection; leave account out.`,
-      };
-    }
+    if (explicit !== ref) return unknownResource(COMPANY_FILE_TYPE, explicit);
   }
   return { ref };
 }

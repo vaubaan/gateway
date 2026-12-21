@@ -61,6 +61,8 @@ export const railwayExamples: ToolSamples = samplesOn(
       { args: { projectId: EXAMPLE_PROJECT_STAGING } },
       // A call that names no project is declined, even when the account holds only one.
       { args: {}, expectDenied: true },
+      // A project the account does not hold : an unknown value, said with unknownResource.
+      { args: { projectId: '00000000-0000-4000-8000-0000000000ff' }, expectDenied: true },
     ],
     [TOOL.listDeployments]: [
       { args: { ...onStaging, limit: 10 } },

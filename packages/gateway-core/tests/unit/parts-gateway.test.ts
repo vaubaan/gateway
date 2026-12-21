@@ -14,6 +14,7 @@ import {
   type PartHolding,
   type PartsSplitter,
 } from '../../src/parts-gateway.ts';
+import { NOT_REACHED } from '../../src/errors.ts';
 
 const TYPES: readonly ResourceType[] = [
   { id: 'account', word: 'account', nameWord: 'login' },
@@ -146,11 +147,32 @@ describe('evaluatePartsForHoldings', () => {
     ).toMatchObject({ kind: 'deny', code: 'label-not-in-mission', missing_root: true });
   });
 
-  test('a resource no held label reaches is label-not-in-mission', () => {
+  test('a resource no held label reaches is label-not-in-mission, its hint naming neither ref nor type', () => {
     expect(judge([part('branch', 'acme/shop:dev', 'github.branch-read')])).toMatchObject({
       kind: 'deny',
       code: 'label-not-in-mission',
+      hint: NOT_REACHED,
     });
+  });
+
+  test('a value no resource of the account carries is answered as a resource outside the mission (P852)', () => {
+    const unknown = evaluatePartsForHoldings({
+      outcome: {
+        declined: "'acme/ghost' is not a known branch",
+        unknown: { type: 'branch', ref: 'acme/ghost' },
+      },
+      holdings: [ROOT],
+      resourceTypes: TYPES,
+    });
+    const outside = judge([part('branch', 'acme/shop:dev', 'github.branch-read')]);
+    expect(unknown).toMatchObject({
+      kind: 'deny',
+      code: 'label-not-in-mission',
+      hint: NOT_REACHED,
+    });
+    expect(unknown.kind === 'deny' && outside.kind === 'deny' && unknown.hint).toBe(
+      outside.kind === 'deny' && outside.hint,
+    );
   });
 
   test('a resource the account does not list yet lands where the rules place it', () => {

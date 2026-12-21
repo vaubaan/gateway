@@ -312,6 +312,14 @@ describe("a call's parts", () => {
     ]);
   });
 
+  it('refuses an unknown value of a type the plugin does not declare', () => {
+    const unknown = (type: string) => ({ declined: 'x', unknown: { type, ref: 'r' } });
+    expect(partIssues(unknown('nope'), 'acme__branch', plugin)).toEqual([
+      "acme__branch: unknownResource names 'nope', which is no resource type",
+    ]);
+    expect(partIssues(unknown(plugin.resourceTypes[0]!.id), 'acme__branch', plugin)).toEqual([]);
+  });
+
   it('counts no part at all as the gap the host answers call-declined', () => {
     expect(partIssues({ parts: [] }, 'acme__read', plugin)).toEqual([
       'acme__read: no part (the host answers call-declined)',

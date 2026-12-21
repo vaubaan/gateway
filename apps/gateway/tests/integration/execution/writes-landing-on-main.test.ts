@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createGithubAccount } from '../../support/accounts/github';
 import { executionInstance, type ExecutionInstance } from '../../support/execution/testing';
 import { rightsAtTrustLevels, sortAccount } from '../../support/store/labels';
+import { askedLabelName } from '../../support/requests/rig';
 
 const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
 const REPO = { owner: 'acme', repo: 'app' };
@@ -111,7 +112,9 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
     });
     // SDK 6: the new base is a part on main (`github.create-pr`), as when it was opened.
     expect(body.error?.data?.code).toBe('label-not-in-mission');
-    expect(body.error?.data?.cited_ref).toBe('acme/app:main');
+    // P852: the ref stays off the refusal; the request it raised names the resource.
+    expect(body.error?.data).not.toHaveProperty('cited_ref');
+    expect(body.error?.data?.request_id).toEqual(expect.any(String));
     expect(upstream.calls).toEqual([]);
   });
 
@@ -124,7 +127,9 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
       title: 'Ship it',
     });
     expect(body.error?.data?.code).toBe('label-not-in-mission');
-    expect(body.error?.data?.label).toBe('prod');
+    // P852: the refusal names no label; the request it raised asks for prod.
+    expect(body.error?.data).not.toHaveProperty('label');
+    expect(await askedLabelName(rig!.root.store, body)).toBe('prod');
     expect(upstream.calls).toEqual([]);
   });
 

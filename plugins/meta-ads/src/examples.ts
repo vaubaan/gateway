@@ -35,7 +35,11 @@ export const metaAdsExamples: ToolSamples = samplesOn([EXAMPLE_BUSINESS, EXAMPLE
   [TOOL.getCampaign]: [{ args: { ad_account: '1234567890', campaign_id: '120200000000000001' } }],
   [TOOL.listAdSets]: [{ args: { ad_account: '1234567890', campaign_id: '120200000000000001' } }],
   [TOOL.getAdSet]: [{ args: { ad_account: '1234567890', adset_id: '120200000000000002' } }],
-  [TOOL.listAds]: [{ args: { ad_account: '1234567890' } }],
+  [TOOL.listAds]: [
+    { args: { ad_account: '1234567890' } },
+    // An ad account no resource of the account carries: refused as one outside the mission.
+    { args: { ad_account: '9999999999' }, expectDenied: true },
+  ],
   [TOOL.getAd]: [{ args: { ad_account: '1234567890', ad_id: '120200000000000003' } }],
   [TOOL.getInsights]: [
     { args: { ad_account: '1234567890', level: 'campaign', date_preset: 'last_7d' } },

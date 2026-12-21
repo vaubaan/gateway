@@ -38,7 +38,11 @@ export const stripeExamples: ToolSamples = samplesOn([EXAMPLE_LIVE_MODE], {
   [TOOL.listInvoices]: [{ args: { account: live } }],
   [TOOL.listCharges]: [{ args: { account: live } }],
   [TOOL.listPaymentIntents]: [{ args: { account: live } }],
-  [TOOL.getBalance]: [{ args: { account: live } }],
+  [TOOL.getBalance]: [
+    { args: { account: live } },
+    // A mode the account does not hold: an unknown value, said with unknownResource.
+    { args: { account: 'acct_unknown/live' }, expectDenied: true },
+  ],
   [TOOL.listEvents]: [{ args: { account: live } }],
   [TOOL.listCoupons]: [{ args: { account: live } }],
   [TOOL.retrieveCoupon]: [{ args: { account: live, id: 'SUMMER-25' } }],

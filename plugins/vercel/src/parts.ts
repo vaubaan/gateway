@@ -23,6 +23,7 @@
  */
 
 import {
+  declinedOf,
   type Part,
   type PartsOutcome,
   qualifiedRef,
@@ -125,14 +126,15 @@ export function partsOfVercel(
   resources: readonly Resource[],
 ): PartsOutcome {
   const read = classifyVercel(tool, args, resources);
-  if ('denied' in read) return { declined: read.denied };
+  // The classifier returns the project's refusal whole, its unknown value with it.
+  if ('denied' in read) return declinedOf(read);
   if (ACCOUNT_TOOLS.has(tool)) {
     const team = rootResourceOf(resources, vercelResourceTypes);
     if (team === undefined) return { declined: ROOT_UNKNOWN };
     return { parts: [{ type: TEAM_TYPE, resource: team.ref, action: TEAM_ACTION[tool]! }] };
   }
   const project = resolveProject(args, resources, true);
-  if ('denied' in project) return { declined: project.denied };
+  if ('denied' in project) return declinedOf(project);
   if (project.ref === null) return { declined: `${tool}: no project` };
   const ref = project.ref;
   const on = (action: string): Part => ({ type: PROJECT_TYPE, resource: ref, action });

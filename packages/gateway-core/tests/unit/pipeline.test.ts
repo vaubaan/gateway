@@ -209,11 +209,11 @@ describe('checkMissionActive', () => {
 
 describe('checkAccountAvailable', () => {
   test('an active account with an active user passes', () => {
-    expect(checkAccountAvailable(account, null)).toBeNull();
+    expect(checkAccountAvailable(account)).toBeNull();
   });
 
   test('expired refuses naming the users who reconnect it', () => {
-    const r = checkAccountAvailable({ ...account, status: 'expired' }, null);
+    const r = checkAccountAvailable({ ...account, status: 'expired' });
     expect(r?.code).toBe('account-unavailable');
     if (r?.code === 'account-unavailable') {
       expect(r.status).toBe('expired');
@@ -222,24 +222,25 @@ describe('checkAccountAvailable', () => {
   });
 
   test('an account no active user is left on refuses without-user (spec §2.3)', () => {
-    const r = checkAccountAvailable({ ...account, users: [] }, null);
+    const r = checkAccountAvailable({ ...account, users: [] });
     expect(r).toMatchObject({ code: 'account-unavailable', status: 'without-user', users: [] });
   });
 
   test('revoked, or lost to the mission: its labels left the mission, the call is outside it', () => {
-    const revoked = checkAccountAvailable({ ...account, status: 'revoked' }, 'acme/app');
+    const revoked = checkAccountAvailable({ ...account, status: 'revoked' });
     expect(revoked).toMatchObject({
       code: 'label-not-in-mission',
-      cited_ref: 'acme/app',
       account: { id: account.id },
       allowed_resources: [],
     });
-    const lost = checkAccountAvailable({ ...account, lost: 'account-revoked' }, null);
+    // P852: the refusal carries no ref, whichever resource the call named.
+    expect(revoked).not.toHaveProperty('cited_ref');
+    const lost = checkAccountAvailable({ ...account, lost: 'account-revoked' });
     expect(lost).toMatchObject({
       code: 'label-not-in-mission',
-      cited_ref: account.display_name,
       allowed_resources: [],
     });
+    expect(lost).not.toHaveProperty('cited_ref');
     expect(lost).not.toHaveProperty('final');
   });
 });
@@ -396,7 +397,6 @@ describe('CallPipeline', () => {
   test('resource outside the mission: refused before any risk is evaluated', async () => {
     let risksEvaluated = false;
     const refusal = refuse.labelNotInMission({
-      cited_ref: 'prj_other',
       account: { id: 'con_1', name: account.display_name },
       allowed_resources: [{ ref: 'prj_x', labels: ['staging'], display_name: 'API staging' }],
     });

@@ -53,7 +53,9 @@
 import {
   ANY_IDENT,
   isList,
+  unknownResource,
   type ClassifyOutcome,
+  type Denial,
   type Resource,
   type Slice,
   type SliceSegment,
@@ -61,7 +63,7 @@ import {
   pathIdent,
 } from '@vaubaan/plugin-sdk';
 
-import { ACCOUNT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
+import { ACCOUNT_TYPE, DATABASE_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { ACCOUNT_TOOL_NAMES, DATA_TOOL_NAMES, MANAGEMENT_TOOL_NAMES } from './tools.ts';
 
 /** The SDK's path identifier grammar, re-exported for this plugin's modules. */
@@ -636,7 +638,7 @@ export function resolveDatabase(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
   required: boolean,
-): { ref: string | null } | { denied: string } {
+): { ref: string | null } | Denial {
   // The account, the root (SDK 6), is never a database.
   const own = resources.filter((r) => r.service === SERVICE_ID && r.type !== ACCOUNT_TYPE);
   const given = databaseArg(args);
@@ -651,10 +653,8 @@ export function resolveDatabase(
   if (byName.length === 1) return refOf(byName[0]!);
   const explicit = pathIdent(given);
   if (explicit === null) return { denied: MALFORMED_DATABASE };
-  // Unknown and shared names get one sentence: how many databases bear a name is not told.
-  return {
-    denied: `databaseId: '${explicit}' is not a known Upstash database id or unique name; name one with databaseId by its id. ${PICK_HINT}`,
-  };
+  // Unknown and shared names get one refusal: how many databases bear a name is not told.
+  return unknownResource(DATABASE_TYPE, explicit);
 }
 
 /** The resource's id as the call sends it : it reaches the request path like an argument does. */

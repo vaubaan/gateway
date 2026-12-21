@@ -73,10 +73,12 @@ export interface ResourceUnsortedRefusal extends FiveRefusalBase<'resource-unsor
   readonly allowed_resources: readonly ReachedResourceView[];
 }
 
-/** The part's label is not in the mission: the request asks to add it ("add this label"). */
+/**
+ * The call names a resource the mission does not reach: one the account lists outside the
+ * mission, or one it does not list at all, answered alike (P852, option B): neither the ref nor
+ * the label it is in reaches the agent, the record of the call keeps them.
+ */
 export interface LabelNotInMissionRefusal extends FiveRefusalBase<'label-not-in-mission'> {
-  /** The ref the arguments cited. */
-  readonly cited_ref: string;
   /**
    * The account of the mission holding the resource. Absent when the resource belongs to an
    * account the mission does not hold: the agent learns nothing of accounts outside its mission
@@ -85,11 +87,6 @@ export interface LabelNotInMissionRefusal extends FiveRefusalBase<'label-not-in-
   readonly account?: { readonly id: string; readonly name: string };
   /** The resources the mission may touch on that account (on the service, for an account outside it). */
   readonly allowed_resources: readonly ReachedResourceView[];
-  /**
-   * The name of the label the resource is in, when it is in one of the labels of an account of
-   * the mission; never for an account outside it.
-   */
-  readonly label?: string;
 }
 
 /** The action is not in the label's rights: the request asks to grant it ("grant this action"). */
@@ -293,6 +290,13 @@ const ACCEPTED_AT: Readonly<Record<BearerKind, string>> = {
  * The last sentence of a `label-not-in-mission` hint from the resource stage: the gateway
  * replaces it when it knows more (where the resource is: `label-ask.ts`).
  */
+/**
+ * The first sentence of a `label-not-in-mission` hint, the same whether the resource the call
+ * names is listed outside the mission or listed nowhere (P852, option B): no ref, no type.
+ */
+export const NOT_REACHED =
+  'This mission does not reach a resource this call names on this account.';
+
 export const REACHER_MAY_ADD =
   'If your task needs another, tell the human: a person who reaches the mission may give it the label that holds it (your key stays the same and your next call reaches it).';
 
@@ -357,7 +361,6 @@ export const refuse = {
    * the request, or answers `resource-unsorted` when it is in Unsorted.
    */
   labelNotInMission(input: {
-    cited_ref: string;
     account: { id: string; name: string };
     allowed_resources: readonly ReachedResourceView[];
     /** The mission holds labels on the account: what it reaches is read at each call. */
@@ -377,16 +380,14 @@ export const refuse = {
         : '';
     return {
       code: 'label-not-in-mission',
-      cited_ref: input.cited_ref,
       account: { id: input.account.id, name: input.account.name },
       allowed_resources: input.allowed_resources,
       request_id: input.request?.request_id ?? null,
       request_url: input.request?.request_url ?? null,
-      ...(input.request ? { label: input.request.label } : {}),
       doc_url: refusalDocUrl('label-not-in-mission'),
       hint:
         input.hint ??
-        `Resource '${input.cited_ref}' is not part of this mission on account '${input.account.name}'. The mission may touch: ${allowed}.${labels} A resource this mission creates through the gateway lands where the account's rules place it. For one created elsewhere, use one of these refs. ${REACHER_MAY_ADD}`,
+        `${NOT_REACHED} On account '${input.account.name}', the mission may touch: ${allowed}.${labels} A resource this mission creates through the gateway lands where the account's rules place it. For one created elsewhere, use one of these refs. ${REACHER_MAY_ADD}`,
     };
   },
 

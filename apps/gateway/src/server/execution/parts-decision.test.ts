@@ -3,7 +3,12 @@
  * each part is judged in the label holding its resource, against that label's rights, which
  * name action ids; a call the plugin declines is `call-declined`, never sent to a catch-all.
  */
-import type { CallRequest, MissionAccount, MissionContext } from '@vaubaan/gateway-core';
+import {
+  NOT_REACHED,
+  type CallRequest,
+  type MissionAccount,
+  type MissionContext,
+} from '@vaubaan/gateway-core';
 import githubPlugin from '@vaubaan/plugin-github';
 import { createRegistry } from '@vaubaan/plugin-sdk';
 import { describe, expect, it } from 'vitest';
@@ -174,8 +179,22 @@ describe('the decision on parts', () => {
 
   it("a call the plugin declines is call-declined with the plugin's reason", async () => {
     const verdict = await evaluate(
+      call('github__get_file_contents', { owner: 'e ve', repo: 'x', path: 'a' }),
+    );
+    expect(verdict).toMatchObject({
+      kind: 'classify-denied',
+      reason: "'e ve/x' is not an owner/repo name",
+    });
+  });
+
+  it('a repository the account does not list is answered as one outside the mission (P852)', async () => {
+    const verdict = await evaluate(
       call('github__get_file_contents', { owner: 'eve', repo: 'x', path: 'a' }),
     );
-    expect(verdict.kind).toBe('classify-denied');
+    expect(verdict).toMatchObject({
+      kind: 'deny',
+      code: 'label-not-in-mission',
+      hint: NOT_REACHED,
+    });
   });
 });

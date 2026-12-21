@@ -235,9 +235,7 @@ describe('classifyGithubProjects', () => {
     expect(slices(TOOL.getProject, { project: 'acme/7' }, [project, other])).toEqual([
       `${SERVICE_ID}.project[acme/7].R`,
     ]);
-    expect(denied(TOOL.getProject, { project: 'acme/7' })).toBe(
-      "project: 'acme/7' is not this account's project; github_projects__get_project reads it.",
-    );
+    expect(denied(TOOL.getProject, { project: 'acme/7' })).toBe("'acme/7' is not a known project");
     expect(slices(TOOL.getProject, {}, [project])).toEqual([`${SERVICE_ID}.project[acme/12].R`]);
     expect(denied(TOOL.getProject, {}, [])).toBe(PROJECT_UNKNOWN);
     // Two projects listed as the root : ambiguous, never the first, and neither is named.
@@ -247,7 +245,7 @@ describe('classifyGithubProjects', () => {
     expect(denied(TOOL.getProject, {}, [bare])).toBe(PROJECT_UNKNOWN);
     const foreign: Resource = { service: 'github', ref: 'acme/7', displayName: 'Foreign' };
     expect(denied(TOOL.getProject, { project: 'acme/7' }, [project, foreign])).toMatch(
-      /is not this account's project/,
+      /is not a known project/,
     );
     for (const bad of ['acme', 'acme/0', 'acme/012', '/12', 'ac me/12', '../12', 'acme/12/x', 12]) {
       expect(denied(TOOL.getProject, { project: bad })).toBe(MALFORMED_PROJECT);
@@ -439,7 +437,7 @@ describe('executeGithubProjects with mockFetch', () => {
     const run = (tool: string, args: Record<string, unknown>, resources = [project]) =>
       refusalText(githubProjectsPlugin.execute(ctx(fetch, resources), tool, args));
     expect(await run(TOOL.getProject, { project: 'acme/7' })).toBe(
-      "project: 'acme/7' is not this account's project; github_projects__get_project reads it.",
+      "'acme/7' is not a known project",
     );
     expect(await run(TOOL.getProject, {}, [])).toBe(PROJECT_UNKNOWN);
     for (const hostile of ['..', '%2e%2e', '%2f', 'a/../b', '1?x=1#y']) {

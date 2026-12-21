@@ -19,7 +19,13 @@
  * - A branch name is the part's resource as GitHub spells it: no name is "any" any more.
  */
 
-import type { Part, PartsAccount, PartsOutcome, Resource } from '@vaubaan/plugin-sdk';
+import {
+  declinedOf,
+  type Part,
+  type PartsAccount,
+  type PartsOutcome,
+  type Resource,
+} from '@vaubaan/plugin-sdk';
 
 import {
   isWorkflowPath,
@@ -119,11 +125,11 @@ export function partsOfGithub(
   const scope = githubScopeOf(repository, resources);
   if (isGitTool(tool)) {
     const git = readGitCall(tool, args, scope);
-    if ('denied' in git) return { declined: git.denied };
+    if ('denied' in git) return declinedOf(git);
     return { parts: gitPartsOf(git) };
   }
   const call = readGithubCall(tool, args, scope);
-  if ('denied' in call) return { declined: call.denied };
+  if ('denied' in call) return declinedOf(call);
   return partsOfCall(call, repository);
 }
 

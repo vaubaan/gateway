@@ -24,6 +24,7 @@
 import {
   ROOT_UNKNOWN,
   correspondentParts,
+  declinedOf,
   rootResourceOf,
   type Part,
   type PartsOutcome,
@@ -150,12 +151,13 @@ function draftParts(args: Args, resources: readonly Resource[]): Outcome {
 }
 
 /** A broadcast send: its segment, and broadcast-from on the required `sender_domain`. */
-function broadcastSendParts(args: Args, resources: readonly Resource[]): Outcome {
+function broadcastSendParts(args: Args, resources: readonly Resource[]): PartsOutcome {
   const segment = segmentPart(args, resources, ACTION.broadcastSend);
   if (segment === null) return { declined: 'segment_id: unreadable' };
   if (domainName(args.sender_domain) === null) return { declined: SENDER_DOMAIN_REQUIRED };
   const domain = resolveDomainArg(args.sender_domain, resources);
-  if ('denied' in domain) return { declined: `sender_domain: ${domain.denied}` };
+  if ('denied' in domain)
+    return declinedOf({ ...domain, denied: `sender_domain: ${domain.denied}` });
   return { parts: [segment, onDomain(domain.resource.ref, ACTION.broadcastFrom)] };
 }
 
@@ -172,10 +174,10 @@ function onRoot(
   return { parts, creates: { type: creates.type, parent: root.ref, name } };
 }
 
-function onNamedDomain(args: Args, resources: readonly Resource[], action: string): Outcome {
+function onNamedDomain(args: Args, resources: readonly Resource[], action: string): PartsOutcome {
   const domain = resolveDomainArg(args.domain, resources);
   return 'denied' in domain
-    ? { declined: domain.denied }
+    ? declinedOf(domain)
     : { parts: [onDomain(domain.resource.ref, action)] };
 }
 
@@ -190,7 +192,8 @@ export function partsOfResend(
   resources: readonly Resource[],
 ): PartsOutcome {
   const read = classifyResend(tool, args, resources);
-  if ('denied' in read) return { declined: read.denied };
+  // The classifier returns a resolver's refusal whole, its unknown value with it.
+  if ('denied' in read) return declinedOf(read);
   switch (tool) {
     case TOOL.getEmail:
       return onRoot(resources, ACTION.readEmailStatus);

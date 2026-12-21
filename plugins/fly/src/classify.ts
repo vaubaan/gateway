@@ -181,7 +181,7 @@ export function classifyFly(
   account?: ClassifyAccount,
 ): ClassifyOutcome {
   const call = readFlyCall(tool, args, resources, account);
-  if (isDenial(call)) return call;
+  if (isDenial(call)) return { denied: call.denied };
   const slices = readSlices(call) ?? writeSlices(call);
   // A tool of the list that maps to nothing is a defect of this module : refuse it.
   if (slices.length === 0) return { denied: `unknown tool '${tool}'` };

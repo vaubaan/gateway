@@ -22,6 +22,7 @@
  *      `create-pr`, never both in each): root lacking its right refuses; the strictest gate
  *      of the levels asks; each label's quota counts the call for its own right only.
  */
+import { NOT_REACHED } from '@vaubaan/gateway-core';
 import { githubPlugin } from '@vaubaan/plugin-github';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -125,15 +126,27 @@ describe('opening a pull request from feat/x into main', () => {
     return out;
   }
 
-  /** The refusal names `label` as the one the mission lacks, with the request it raised to add it. */
-  function expectLacking(body: RpcBody, label: string, branch: string): void {
-    expect(body.error?.data?.code).toBe('label-not-in-mission');
-    expect(body.error?.data?.cited_ref).toBe(`acme/app:${branch}`);
-    expect(body.error?.data?.label).toBe(label);
-    expect(String(body.error?.data?.hint)).toContain(
-      `is in the label "${label}" of account 'acme-org', which this mission does not hold`,
-    );
-    expect(body.error?.data?.request_id).toEqual(expect.any(String));
+  /**
+   * The refusal names neither the ref nor `label` (P852, option B); the request it raised adds
+   * `label`, for the resource on `branch`.
+   */
+  async function expectLacking(body: RpcBody, label: string, branch: string): Promise<void> {
+    const data = body.error?.data;
+    expect(data?.code).toBe('label-not-in-mission');
+    expect(data).not.toHaveProperty('cited_ref');
+    expect(data).not.toHaveProperty('label');
+    expect(String(data?.hint).startsWith(NOT_REACHED)).toBe(true);
+    expect(String(data?.hint)).not.toContain(`label "${label}"`);
+    expect(data?.request_id).toEqual(expect.any(String));
+    const { store } = rig!.root;
+    const request = await store.requests.getById(String(data?.request_id));
+    expect(request?.sort).toBe('add-label');
+    const accountId = request?.accountId;
+    if (accountId == null) throw new Error('the request names no account');
+    const sorting = store.accountSorting.sortingOf(accountId);
+    expect(sorting.labels.find((l) => l.id === request!.labelId)?.name).toBe(label);
+    const resources = await store.accounts.listResources(accountId);
+    expect(resources.find((r) => r.id === request!.resourceId)?.ref).toBe(`acme/app:${branch}`);
   }
 
   it("edge 1: with root, main's label and feat/x's label, it passes and reaches GitHub once", async () => {
@@ -147,7 +160,7 @@ describe('opening a pull request from feat/x into main', () => {
 
   it('edge 2: without main\'s label it is refused naming "prod", and nothing reaches GitHub', async () => {
     const { upstream, open } = await missionPicking(['dev', '*root']);
-    expectLacking(await open('feat/x'), 'prod', 'main');
+    await expectLacking(await open('feat/x'), 'prod', 'main');
     expect(upstream.calls).toEqual([]);
   });
 
@@ -161,7 +174,7 @@ describe('opening a pull request from feat/x into main', () => {
 
   it('edge 3: without feat/x\'s label it is refused naming "dev", and nothing reaches GitHub', async () => {
     const { upstream, open } = await missionPicking(['prod', '*root']);
-    expectLacking(await open('feat/x'), 'dev', 'feat/x');
+    await expectLacking(await open('feat/x'), 'dev', 'feat/x');
     expect(upstream.calls).toEqual([]);
   });
 
@@ -203,7 +216,7 @@ describe('opening a pull request from feat/x into main', () => {
 
   it('edge 6: a head equal to its base names one branch, decided on its label', async () => {
     const refused = await missionPicking(['dev', '*root']);
-    expectLacking(await refused.open('main', 'main'), 'prod', 'main');
+    await expectLacking(await refused.open('main', 'main'), 'prod', 'main');
     expect(refused.upstream.calls).toEqual([]);
     await rig?.close();
     const held = await missionPicking(['prod', '*root']);
@@ -213,7 +226,7 @@ describe('opening a pull request from feat/x into main', () => {
 
   it('edge 7: with both branch labels missing, it is refused on the head first, one label to ask for', async () => {
     const { upstream, open } = await missionPicking(['docs', '*root']);
-    expectLacking(await open('feat/x'), 'dev', 'feat/x');
+    await expectLacking(await open('feat/x'), 'dev', 'feat/x');
     expect(upstream.calls).toEqual([]);
   });
 

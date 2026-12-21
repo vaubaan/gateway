@@ -257,9 +257,8 @@ describe('classifyUpstashRedis — denials', () => {
       [database],
     );
     expect(result).toEqual({
-      denied:
-        "databaseId: 'db-unbound' is not a known Upstash database id or unique name; name one with databaseId by its id. " +
-        'upstash_redis__list_databases lists the ones you can name.',
+      denied: "'db-unbound' is not a known database",
+      unknown: { type: 'database', ref: 'db-unbound' },
     });
   });
 });

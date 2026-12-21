@@ -29,6 +29,7 @@
 
 import {
   correspondentParts,
+  declinedOf,
   ROOT_UNKNOWN,
   rootResourceOf,
   type Part,
@@ -83,7 +84,7 @@ export function partsOfGoogleCalendar(
   const root = rootResourceOf(resources, googleCalendarResourceTypes);
   if (root === undefined) return { declined: ROOT_UNKNOWN };
   const read = readCalendarCall(tool, args, resources);
-  if ('denied' in read) return { declined: read.denied };
+  if ('denied' in read) return declinedOf(read);
   const { call } = read;
   if (call.kind === 'list-calendars' || call.bare === BARE_TOOL.suggestTime) {
     const action = call.kind === 'list-calendars' ? ACTION.calendarList : ACTION.freeBusyRead;

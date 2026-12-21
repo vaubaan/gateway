@@ -198,8 +198,8 @@ describe('`zone_id` — the zone segment of the request path', () => {
       await expectRefused(
         tool,
         declared(tool, { zone_id: 'a.b', record_id: RECORD_ID }),
-        "zone_id: 'a.b' is not a known Cloudflare DNS zone; name one with zone_id. cloudflare_dns__list_zones lists the ones you can name.",
-        /'a\.b' is not a known Cloudflare DNS zone/,
+        "'a.b' is not a known zone",
+        /'a\.b' is not a known zone/,
       );
     });
 

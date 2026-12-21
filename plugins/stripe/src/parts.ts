@@ -26,7 +26,13 @@
  * the sdk6 test checks every sample against the 5.x classifier.
  */
 
-import type { PartsOutcome, Resource, SliceSegment, Slice } from '@vaubaan/plugin-sdk';
+import {
+  declinedOf,
+  type PartsOutcome,
+  type Resource,
+  type SliceSegment,
+  type Slice,
+} from '@vaubaan/plugin-sdk';
 
 import {
   DECLARED_ARGUMENTS,
@@ -151,7 +157,7 @@ export function partsOfStripe(
   const malformed = malformedStripeArgument(tool, args);
   if (malformed !== null) return { declined: malformed };
   const target = resolveStripeResource(args, modesOf(resources));
-  if ('denied' in target) return { declined: target.denied };
+  if ('denied' in target) return declinedOf(target);
   const mode = modeOf(target.resource);
   if (mode === null) {
     return { declined: `account: cannot determine the test/live mode of '${target.resource.ref}'` };

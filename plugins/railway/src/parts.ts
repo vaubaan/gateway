@@ -23,6 +23,7 @@
  */
 
 import {
+  declinedOf,
   type Part,
   type PartsOutcome,
   qualifiedRef,
@@ -31,7 +32,13 @@ import {
   rootResourceOf,
 } from '@vaubaan/plugin-sdk';
 
-import { classifyRailway, environmentsOf, readVariableWrite, resolveTarget } from './classify.ts';
+import {
+  classifyRailway,
+  environmentsOf,
+  readVariableWrite,
+  resolveTarget,
+  unknownGiven,
+} from './classify.ts';
 import { projectsOf } from './environments.ts';
 import { ACCOUNT_TYPE, ENVIRONMENT_TYPE, PROJECT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { railwayResourceTypes } from './resource-types.ts';
@@ -73,7 +80,8 @@ export function partsOfRailway(
 ): PartsOutcome {
   const projects = projectsOf(resources);
   const classified = classifyRailway(tool, args, projects);
-  if ('denied' in classified) return { declined: classified.denied };
+  // A refusal of the target is returned whole by the classifier, its unknown value with it.
+  if ('denied' in classified) return declinedOf(classified);
 
   if (tool === TOOL.whoami || tool === TOOL.listProjects || tool === TOOL.createProject) {
     const root = rootResourceOf(resources, railwayResourceTypes);
@@ -91,7 +99,7 @@ export function partsOfRailway(
   const actions = ENVIRONMENT_ACTIONS[tool];
   if (actions === undefined) return { declined: `unknown railway tool '${tool}'.` };
   const target = resolveTarget(tool, args, projects);
-  if ('denied' in target) return { declined: target.denied };
+  if ('denied' in target) return declinedOf(target);
   const project = target.project.ref;
   // The environment the call names, else every environment of the project (the classifier
   // refuses a project whose environments are unknown wherever the call needs them).
@@ -99,11 +107,8 @@ export function partsOfRailway(
     target.environmentId !== null
       ? [target.environmentId]
       : environmentsOf(target.project).map((env) => env.id);
-  if (environments.length === 0) {
-    return {
-      declined: `the environments of railway project '${project}' are unknown ; ask the account owner to refresh the resources of the account.`,
-    };
-  }
+  // None listed: no fact of discovery on a project the mission may not reach (P852).
+  if (environments.length === 0) return declinedOf(unknownGiven(args));
 
   const write = readVariableWrite(tool, args);
   const replacesAll = write !== null && !('denied' in write) && write.replacesAll;

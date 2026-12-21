@@ -18,9 +18,12 @@
 import {
   argumentTypeIssue,
   declaredArgumentsOf,
+  type Denial,
   isRecord,
   undeclaredArgumentDenial,
+  unknownResource,
   type Resource,
+  type UnknownResource,
 } from '@vaubaan/plugin-sdk';
 
 import { notionId } from './ids.ts';
@@ -28,6 +31,7 @@ import {
   PRIVATE_REF,
   SERVICE_ID,
   SPACE_ARGUMENT,
+  SPACE_TYPE,
   TOOL,
   UPSTREAM_TOOL,
   WORKSPACE_TYPE,
@@ -117,7 +121,7 @@ export type NotionCall =
       readonly arguments: Readonly<Record<string, unknown>>;
     };
 
-export type NotionCallOutcome = { readonly call: NotionCall } | { readonly denied: string };
+export type NotionCallOutcome = { readonly call: NotionCall } | Denial;
 
 const DECLARATION_OF = new Map(notionTools.map((t) => [t.name, t] as const));
 const DECLARED_ARGUMENTS = declaredArgumentsOf(notionTools);
@@ -151,21 +155,26 @@ export function resolveSpace(
   name: string,
   value: unknown,
   resources: readonly Resource[],
-): { readonly space: string } | { readonly denied: string } {
+): { readonly space: string } | Denial {
   if (value === undefined) {
     return { denied: `${name}: argument missing; name one with ${name}. ${PICK_SPACE}` };
   }
   const ref = spaceRef(value);
   if (ref === null) return { denied: `${name}: expected a teamspace id or "private".` };
-  if (!spacesOf(resources).some((r) => r.ref === ref)) {
-    return {
-      denied: `${name}: '${ref}' is not a known Notion space; name one with ${name}. ${PICK_SPACE}`,
-    };
-  }
+  if (!spacesOf(resources).some((r) => r.ref === ref))
+    return unknownResource(SPACE_TYPE, String(value));
   return { space: ref };
 }
 
-class Refused extends Error {}
+/** A refusal thrown while reading a call, with the unknown value it names, if any. */
+class Refused extends Error {
+  constructor(
+    message: string,
+    readonly unknown?: UnknownResource,
+  ) {
+    super(message);
+  }
+}
 
 const DOCS_PREFIX = 'notion://docs/';
 
@@ -217,7 +226,7 @@ function readDocsFetch(
   let space: string | null = null;
   if (args[SPACE_ARGUMENT] !== undefined) {
     const resolved = resolveSpace(SPACE_ARGUMENT, args[SPACE_ARGUMENT], resources);
-    if ('denied' in resolved) refuse(resolved.denied);
+    if ('denied' in resolved) refuse(resolved);
     space = resolved.space;
   }
   return {
@@ -233,8 +242,9 @@ function readDocsFetch(
   };
 }
 
-function refuse(sentence: string): never {
-  throw new Refused(sentence);
+function refuse(sentence: string | Denial): never {
+  if (typeof sentence === 'string') throw new Refused(sentence);
+  throw new Refused(sentence.denied, sentence.unknown);
 }
 
 /** An id or a Notion URL ending in one, canonical ; refused otherwise. */
@@ -287,7 +297,11 @@ export function readNotionCall(
   try {
     return { call: readForward(tool, args, resources) };
   } catch (err) {
-    if (err instanceof Refused) return { denied: err.message };
+    if (err instanceof Refused) {
+      return err.unknown === undefined
+        ? { denied: err.message }
+        : { denied: err.message, unknown: err.unknown };
+    }
     throw err;
   }
 }
@@ -302,7 +316,7 @@ function readForward(tool: string, args: Args, resources: readonly Resource[]): 
     return readDocsFetch(tool, upstream, forwarded, args, resources);
   }
   const resolved = resolveSpace(SPACE_ARGUMENT, args[SPACE_ARGUMENT], resources);
-  if ('denied' in resolved) refuse(resolved.denied);
+  if ('denied' in resolved) refuse(resolved);
   const { space } = resolved;
 
   const targets: Target[] = [];
@@ -449,7 +463,7 @@ function readForward(tool: string, args: Args, resources: readonly Resource[]): 
     }
     case UPSTREAM_TOOL.movePages: {
       const resolvedTo = resolveSpace('to_space', args.to_space ?? args[SPACE_ARGUMENT], resources);
-      if ('denied' in resolvedTo) refuse(resolvedTo.denied);
+      if ('denied' in resolvedTo) refuse(resolvedTo);
       const to = resolvedTo.space;
       const pages = pageList('page_or_database_ids', forwarded.page_or_database_ids);
       forwarded.page_or_database_ids = pages;

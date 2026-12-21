@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createGithubAccount } from '../../support/accounts/github';
 import { executionInstance, type ExecutionInstance } from '../../support/execution/testing';
 import { sortAccount, type LabelSpec } from '../../support/store/labels';
+import { askedLabelName } from '../../support/requests/rig';
 
 const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
 const REPO = { owner: 'acme', repo: 'app' };
@@ -102,7 +103,9 @@ describe('a branch the account does not list yet, under a rule on its protection
     await list('protected');
     const body = await rig!.call(key, WRITE, WRITE_ARGS);
     expect(body.error?.data?.code).toBe('label-not-in-mission');
-    expect(body.error?.data?.label).toBe('prod');
+    // P852: the refusal names no label; the request it raised asks for prod.
+    expect(body.error?.data).not.toHaveProperty('label');
+    expect(await askedLabelName(rig!.root.store, body)).toBe('prod');
     expect(writes(upstream)).toEqual([]);
   });
 

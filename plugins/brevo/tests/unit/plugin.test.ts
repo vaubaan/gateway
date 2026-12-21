@@ -225,7 +225,7 @@ describe('recipient zoning', () => {
         to: [{ email: 'bob@acme.com' }],
         ...body,
       }),
-    ).toMatch(/is not a known sending domain/);
+    ).toMatch(/is not a known sending-domain/);
     for (const email of ['x@evil.example, bob@acme.com', 'Bob <bob@acme.com>', 'bob@acme', '']) {
       expect(denied(TOOL.sendEmail, { sender, to: [{ email }], ...body }), email).toMatch(
         /malformed address/,
@@ -267,11 +267,9 @@ describe('recipient zoning', () => {
 
 describe('lists, contacts and campaigns', () => {
   test('a list outside the mission is refused', () => {
-    expect(denied(TOOL.getListContacts, { list_id: 99 })).toBe(
-      "list_id: '99' is not a known contact list; brevo__list_lists lists the ones you can name",
-    );
+    expect(denied(TOOL.getListContacts, { list_id: 99 })).toBe("'99' is not a known list");
     expect(denied(TOOL.createContact, { email: 'a@b.io', list_ids: [99] })).toMatch(
-      /not a known contact list/,
+      /not a known list/,
     );
   });
 
@@ -505,10 +503,10 @@ describe('transactional templates', () => {
 
   test('a domain or a new sender off the mission is refused ; an empty update too', () => {
     expect(denied(TOOL.getTemplate, { domain: 'other.example', template_id: 3 })).toMatch(
-      /not a known sending domain/,
+      /not a known sending-domain/,
     );
     expect(denied(TOOL.updateTemplate, { ...ref, sender: { email: 'x@other.example' } })).toMatch(
-      /not a known sending domain/,
+      /not a known sending-domain/,
     );
     expect(denied(TOOL.updateTemplate, ref)).toMatch(/nothing to change/);
     expect(

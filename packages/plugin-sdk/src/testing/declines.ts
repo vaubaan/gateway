@@ -15,7 +15,10 @@
  *   - with every fact of the sample's resources (their fields and metadata, the named
  *     resource's included) given another value of the same kind, a decline carries none of
  *     them and reads the same when it declined before: it states no fact, nor whether one is
- *     set (Refacto, 2026-12-21).
+ *     set (Refacto, 2026-12-21);
+ *   - a decline that says a value is not a known resource (or not the account's own) says
+ *     it with `unknownResource(type, value)`, which the host answers as it answers a resource
+ *     outside the mission (P852, option B).
  *
  * A check that changes no fact proves nothing: a plugin none of whose declined samples carries
  * a fact fails, unless it declares `{ noFacts: '<reason>' }` (its resources hold no fact a
@@ -157,6 +160,9 @@ export interface DeclineCheckOptions {
 }
 
 /** Every finding; empty when no decline depends on resources outside the mission. Pure. */
+/** How a decline says a value names no resource of the account: only `unknownResource` may. */
+const UNKNOWN_SAID = /\bis not (a known|the (\S+ ){1,3}of this|this account's)\b/;
+
 export function declineIssues(plugin: ServicePlugin, options: DeclineCheckOptions = {}): string[] {
   const parts = plugin.parts;
   if (parts === undefined || plugin.resourceTypes === undefined) {
@@ -183,6 +189,11 @@ export function declineIssues(plugin: ServicePlugin, options: DeclineCheckOption
       const given = samples.flatMap((s) => valuesOf(s.args));
       const kept = new Set([...names, ...given]);
       const before = parts(tool, sample.args, resources, account);
+      if ('declined' in before && UNKNOWN_SAID.test(before.declined) && !before.unknown) {
+        issues.push(
+          `${at}: the decline says a value is not a known resource without unknownResource(type, value) ("${before.declined}")`,
+        );
+      }
       let declinedHere = false;
       for (const up of [true, false]) {
         const facts = withOtherFacts(resources, kept, up);

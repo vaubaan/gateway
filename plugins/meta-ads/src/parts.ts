@@ -18,7 +18,7 @@
  * amount above them is declined, whatever the labels allow.
  */
 
-import { ROOT_UNKNOWN, rootResourceOf } from '@vaubaan/plugin-sdk';
+import { declinedOf, ROOT_UNKNOWN, rootResourceOf } from '@vaubaan/plugin-sdk';
 import type { PartsOutcome, Resource, Slice } from '@vaubaan/plugin-sdk';
 
 import { readCall } from './call.ts';
@@ -57,7 +57,7 @@ export function partsOfMetaAds(
   resources: readonly Resource[],
 ): PartsOutcome {
   const call = readCall(tool, args, resources);
-  if ('denied' in call) return { declined: call.denied };
+  if ('denied' in call) return declinedOf(call);
   if (call.account === null) {
     // The list of the mission's ad accounts: a root action, answered by the gateway.
     const root = rootResourceOf(resources, metaAdsResourceTypes);

@@ -37,7 +37,12 @@ const d = { databaseId: EXAMPLE_DATABASE.ref };
 export const upstashRedisExamples: ToolSamples = samplesOn([EXAMPLE_ACCOUNT, EXAMPLE_DATABASE], {
   [TOOL.listDatabases]: [{ args: {} }],
   // Without databaseId a call is refused, even with one database given (never deduced).
-  [TOOL.getDatabase]: [{ args: d }, { args: {}, expectDenied: true }],
+  [TOOL.getDatabase]: [
+    { args: d },
+    { args: {}, expectDenied: true },
+    // A database the account does not hold: an unknown value, said with unknownResource.
+    { args: { databaseId: 'db-unknown' }, expectDenied: true },
+  ],
   [TOOL.getDatabaseStats]: [{ args: d }],
   [TOOL.createDatabase]: [{ args: { name: 'new-cache', region: 'eu-west-1' } }],
   [TOOL.deleteDatabase]: [{ args: d }],

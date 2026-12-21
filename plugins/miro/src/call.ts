@@ -18,8 +18,10 @@
 import {
   argumentTypeIssue,
   declaredArgumentsOf,
+  type Denial,
   type Resource,
   undeclaredArgumentDenial,
+  unknownResource,
 } from '@vaubaan/plugin-sdk';
 
 import { boardOf, boardUrlOf, commentId, itemId } from './identifiers.ts';
@@ -57,7 +59,7 @@ export type MiroCall =
       readonly arguments: Readonly<Record<string, unknown>>;
     };
 
-export type MiroCallOutcome = { readonly call: MiroCall } | { readonly denied: string };
+export type MiroCallOutcome = { readonly call: MiroCall } | Denial;
 
 const KNOWN_TOOLS: ReadonlySet<string> = new Set(miroTools.map((t) => t.name));
 /** The gateway's declaration of each tool : what an agent may send. */
@@ -92,7 +94,7 @@ function boardsOf(resources: readonly Resource[]): Resource[] {
 export function resolveBoard(
   value: unknown,
   resources: readonly Resource[],
-): { readonly board: string } | { readonly denied: string } {
+): { readonly board: string } | Denial {
   const ref = boardOf(value);
   if (ref === null) {
     return {
@@ -100,9 +102,7 @@ export function resolveBoard(
     };
   }
   if (!boardsOf(resources).some((r) => r.ref === ref)) {
-    return {
-      denied: `${BOARD_ARGUMENT}: '${ref}' is not a known Miro board; name one with ${BOARD_ARGUMENT}. ${TOOL.listBoards} lists the ones you can name.`,
-    };
+    return unknownResource(BOARD_TYPE, String(value));
   }
   return { board: ref };
 }

@@ -324,7 +324,8 @@ describe('railway environmentId — must belong to the resolved project', () => 
     environments: [{ id: OTHER_ENV_ID, name: 'production' }],
     services: [{ id: SERVICE, name: 'api' }],
   }) as [Resource];
-  const foreignEnvironment = `classify-denied: environmentId: not an environment of railway project '${PROJECT}'.`;
+  // Not under the project given: the unknown value, whatever other project holds it (P852).
+  const foreignEnvironment = `classify-denied: '${OTHER_ENV_ID}' is not a known environment`;
 
   test('accept-deploy on an environment of a project outside the mission is refused', () => {
     const verdict = decide(
@@ -341,9 +342,7 @@ describe('railway environmentId — must belong to the resolved project', () => 
       [project()],
       accepted,
     );
-    expect(outcome(alone)).toMatch(
-      /^classify-denied: environmentId: '[^']+' is not a known environment of one Railway project/,
-    );
+    expect(outcome(alone)).toMatch(/^classify-denied: '[^']+' is not a known environment$/);
   });
 
   test.each([
@@ -371,8 +370,8 @@ describe('railway environmentId — must belong to the resolved project', () => 
       displayName: 'api/main',
       metadata: { project: { id: PROJECT, name: 'api' }, services: [{ id: SERVICE, name: 'api' }] },
     };
-    const unknown =
-      /^classify-denied: environmentId: the environments of railway project '.*' are unknown/;
+    // P852: no fact of discovery on the project, which may be outside the mission.
+    const unknown = /^classify-denied: '[^']+' is not a known environment$/;
     expect(
       outcome(
         decide(
@@ -394,7 +393,7 @@ describe('railway environmentId — must belong to the resolved project', () => 
     ).toMatch(unknown);
     // `list-services` fans out to the project's environments : none known, it is refused too.
     expect(outcome(decide(...CALLS.listServices, [undiscovered], accepted))).toMatch(
-      /^classify-denied: railway__list-services: the environments of railway project '.*' are unknown/,
+      /^classify-denied: '[^']+' is not a known project$/,
     );
   });
 

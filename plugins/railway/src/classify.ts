@@ -70,13 +70,15 @@
 import {
   declaredArgumentsOf,
   undeclaredArgumentDenial,
+  unknownResource,
   type ClassifyOutcome,
+  type Denial,
   type Resource,
   type Slice,
   type SliceSegment,
 } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { ENVIRONMENT_TYPE, PROJECT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { railwayTools, TOOLS_NAMING_ENVIRONMENT, UNBOUND_ARGUMENTS } from './tools.ts';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -250,7 +252,7 @@ export function classifyRailway(
 
   const service: SliceSegment =
     target.serviceId === null ? wildOne() : { kind: 'ident', value: target.serviceId };
-  if (kind === 'read-runtime-services') return servicesFanOut(target.project);
+  if (kind === 'read-runtime-services') return servicesFanOut(target.project, args);
   return classifyProjectScoped(kind, target.project.ref, target.environmentId, service, write);
 }
 
@@ -261,15 +263,12 @@ export function classifyRailway(
  * mission must hold every environment of the project (SDK 5.0, P715 §3.4). A project whose
  * environments are unknown is refused.
  */
-function servicesFanOut(project: Resource): ClassifyOutcome {
+function servicesFanOut(
+  project: Resource,
+  args: Readonly<Record<string, unknown>>,
+): ClassifyOutcome {
   const environments = environmentsOf(project);
-  if (environments.length === 0) {
-    return {
-      denied:
-        `${TOOL.listServices}: the environments of railway project '${project.ref}' are unknown ; ` +
-        `ask the account owner to refresh the resources of the account.`,
-    };
-  }
+  if (environments.length === 0) return unknownGiven(args);
   const slices = environments.flatMap((env) => {
     const envId = railwayId(env.id);
     return envId === null
@@ -298,9 +297,7 @@ function servicesFanOut(project: Resource): ClassifyOutcome {
 // Resource resolution
 // ─────────────────────────────────────────────────────────────────────────────
 
-export interface Denial {
-  readonly denied: string;
-}
+export type { Denial };
 
 /** Where the agent finds the projects it may name : the list answers within the mission. */
 const LIST_HINT = `${TOOL.listProjects} lists the ones you can name, with their environments and services.`;
@@ -415,20 +412,11 @@ function readService(
   if (args.serviceId === undefined) return { id: null };
   const serviceId = railwayId(args.serviceId);
   if (serviceId === null) return { denied: 'serviceId: malformed ref.' };
+  // Services are facts of the project, no resource type: an unknown one, or none listed, is
+  // the project as the agent named it, unknown (P852, option B; no fact of discovery told).
   const known = servicesOf(project);
-  if (known === null) {
-    return {
-      denied:
-        `serviceId: the services of railway project '${project.ref}' are unknown ; ` +
-        `ask the account owner to refresh the resources of the account.`,
-    };
-  }
-  if (!known.some((service) => service.id === serviceId)) {
-    return {
-      denied:
-        `serviceId: not a service of railway project '${project.ref}' as last discovered ; ` +
-        `a service created since then appears once the account owner refreshes the resources.`,
-    };
+  if (known === null || !known.some((service) => service.id === serviceId)) {
+    return unknownGiven(args);
   }
   return { id: serviceId };
 }
@@ -443,6 +431,16 @@ function readService(
  * receives every project of the account, the mission's and the others (handbook
  * plugin-sdk-6-porting, "What a refusal of parts() says").
  */
+/**
+ * The value the agent named the project by, unknown: its `projectId`, else the `environmentId`
+ * that found the project (`locateProject` finds it by no other way). Never what was deduced.
+ */
+export function unknownGiven(args: Readonly<Record<string, unknown>>): Denial {
+  return args.projectId !== undefined
+    ? unknownResource(PROJECT_TYPE, String(args.projectId))
+    : unknownResource(ENVIRONMENT_TYPE, String(args.environmentId));
+}
+
 function locateProject(
   tool: string,
   args: Readonly<Record<string, unknown>>,
@@ -456,20 +454,16 @@ function locateProject(
     if (byRef !== undefined) return byRef;
     const byName = own.filter((r) => r.displayName === given);
     if (byName.length === 1) return byName[0]!;
-    if (byName.length > 1) {
-      return {
-        denied: `projectId: '${String(given)}' names more than one Railway project; name it by its id. ${LIST_HINT}`,
-      };
-    }
+    // A name two projects of the account share: parts() sees them all, the mission's or not,
+    // so telling it apart would say a second one exists (P852, option B).
+    if (byName.length > 1) return unknownResource(PROJECT_TYPE, String(given));
     const explicit = railwayId(given);
     if (explicit === null) {
       return {
         denied: `projectId: malformed ref, and not the name of a known project. ${LIST_HINT}`,
       };
     }
-    return {
-      denied: `projectId: '${explicit}' is not a known Railway project; name one with projectId. ${LIST_HINT}`,
-    };
+    return unknownResource(PROJECT_TYPE, explicit);
   }
 
   // No projectId : the environment, when given, names its project.
@@ -477,12 +471,8 @@ function locateProject(
     if (railwayId(args.environmentId) === null) return { denied: 'environmentId: malformed ref.' };
     const byEnv = own.filter((r) => environmentsOf(r).some((e) => e.id === args.environmentId));
     if (byEnv.length === 1) return byEnv[0]!;
-    return {
-      denied:
-        `environmentId: '${String(args.environmentId)}' is not a known environment of one Railway project — ` +
-        `pass an environmentId of one, or name the project in projectId (its id or its name) ; ` +
-        `an environment created since appears once the account owner refreshes the resources. ${LIST_HINT}`,
-    };
+    // Held by none, or by more than one project of the account: the same answer (P852).
+    return unknownResource(ENVIRONMENT_TYPE, String(args.environmentId));
   }
   if (TOOLS_ADDRESSED_BY_ENVIRONMENT.has(tool))
     return { denied: `${ENVIRONMENT_REQUIRED} ${LIST_HINT}` };
@@ -509,15 +499,10 @@ function readEnvironment(
   const environmentId = railwayId(args.environmentId);
   if (environmentId === null) return { denied: 'environmentId: malformed ref.' };
   const known = environmentsOf(project);
-  if (known.length === 0) {
-    return {
-      denied:
-        `environmentId: the environments of railway project '${project.ref}' are unknown ; ` +
-        `ask the account owner to refresh the resources of the account.`,
-    };
-  }
+  // None listed under the project given, or not this one: parts() sees every project of the
+  // account, the mission's or not, so no fact of its discovery is told (P852, option B).
   if (!known.some((e) => e.id === environmentId)) {
-    return { denied: `environmentId: not an environment of railway project '${project.ref}'.` };
+    return unknownResource(ENVIRONMENT_TYPE, environmentId);
   }
   return { id: environmentId };
 }
