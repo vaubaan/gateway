@@ -182,7 +182,7 @@ describe('the decision on parts', () => {
       call('github__get_file_contents', { owner: 'e ve', repo: 'x', path: 'a' }),
     );
     expect(verdict).toMatchObject({
-      kind: 'classify-denied',
+      kind: 'parts-declined',
       reason: "'e ve/x' is not an owner/repo name",
     });
   });

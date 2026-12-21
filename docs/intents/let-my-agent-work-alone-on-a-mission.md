@@ -3,7 +3,7 @@ title: Let my agent work alone on a mission
 status: proposed
 actors: [developer, consultant]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-13
+last_reviewed: 2026-12-21
 ---
 
 # Let my agent work alone on a mission
@@ -122,17 +122,11 @@ acceptance:
 
 ### Read a code and a hint when a plugin declines to split my agent's call
 
-status: proposed
+status: implemented
 requires: mission-token
+anchors: packages/plugin-sdk/src/parts.ts, packages/plugin-sdk/src/testing/declines.ts, packages/gateway-core/src/parts-gateway.ts, packages/gateway-core/src/risk-gateway.ts, packages/gateway-core/src/pipeline.ts, apps/gateway/src/server/execution/resource-stage.ts, apps/gateway/tests/integration/execution/declined-unknown-value.test.ts, apps/gateway/tests/integration/execution/parts-declined.test.ts, apps/gateway/tests/integration/requests/reach-resource-github.test.ts
 relieves: an-agent-that-keeps-hitting-walls
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
-acceptance:
-
-- A plugin says a value names no resource of the account with the SDK's `unknownResource(type, value)`, and the kit requires it of every SDK 6 plugin wherever a decline says a value is not a known resource
-- A call that names a resource the account does not list is answered like one that names a resource the account lists outside the mission: the code `label-not-in-mission` and the hint `This mission does not reach a resource this call names on this account.`, followed by the usual sentence of the request raised or of the cap, never a protocol error that carries the reason alone (decision P852, option B, the owner, 2026-12-21; Refacto)
-- That refusal carries neither the ref nor the label to the agent, whichever case it answers; the record of the call keeps them
-- Any other call an SDK 6 plugin declines while splitting it (an argument missing, a malformed value, a guard), or splits into no part, keeps a refusal of its own: a documented code and a hint saying what to change; the reason reaches the agent as the plugin wrote it and names no resource the call did not name
-- The record of the call says the plugin declined it, with its code
 
 ### Not pay for a call the plugin declined before reaching the service
 

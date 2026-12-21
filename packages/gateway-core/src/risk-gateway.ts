@@ -109,7 +109,19 @@ export type CallVerdict =
        */
       request?: RaisedRequestFields;
     } & HoldingsJudged)
+  /** SDK 5.x: the plugin's classifier denied the call; a structural rejection until step 17. */
   | { kind: 'classify-denied'; reason: string }
+  /**
+   * SDK 6: the plugin declined to split the call (not on a value no resource carries), or split
+   * it into no part: answered `call-declined` with its reason (risk model §8; spec §4.1).
+   */
+  | {
+      kind: 'parts-declined';
+      /** What the agent reads. */
+      reason: string;
+      /** What the record keeps: the reason, but the full text of a split that threw. */
+      audited: string;
+    }
   | ({
       kind: 'creation-outside-mission';
       /** The refusal, as the agent reads it: what would be created and where it lands. */
@@ -588,9 +600,10 @@ function acceptedAcross(
  */
 export function refusalOfDeny(
   verdict: Extract<CallVerdict, { kind: 'deny' }>,
-  account: { readonly id: string; readonly name: string },
+  on: { readonly id: string; readonly display_name: string },
 ): Refusal {
   const { request } = verdict;
+  const account = { id: on.id, name: on.display_name };
   if (verdict.code === 'label-not-in-mission') {
     return refuse.labelNotInMission({
       account,
@@ -605,5 +618,24 @@ export function refusalOfDeny(
     executed_slices: verdict.executed_slices,
     hint: unasked ? `${verdict.hint} ${LABEL_USERS_GRANT}` : verdict.hint,
     request,
+  });
+}
+
+/**
+ * The refusal of a call an SDK 6 plugin declined to split, or split into no part (risk model
+ * §8; spec §4.1): `call-declined`, the plugin's reason as it wrote it, the host's default hint.
+ * The record keeps the hint `told: 'record'` gives, the full text of a split that threw, its
+ * argument values removed, as for any text a plugin wrote. The SDK 5.x classifier's denial stays a structural rejection until step 17.
+ */
+export function refusalOfDeclined(
+  verdict: Extract<CallVerdict, { kind: 'parts-declined' }>,
+  tool: string,
+  on: { readonly id: string; readonly display_name: string },
+  told: 'agent' | 'record',
+): Refusal {
+  return refuse.callDeclined({
+    tool,
+    account: { id: on.id, name: on.display_name },
+    reason: told === 'agent' ? verdict.reason : verdict.audited,
   });
 }

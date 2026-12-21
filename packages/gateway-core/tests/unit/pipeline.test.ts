@@ -361,6 +361,27 @@ describe('CallPipeline', () => {
     expect(audit.calls[0]!.refusal_reason).toBe('bad: [argument]!');
   });
 
+  test('an SDK 6 plugin declining to split: call-declined with its reason and the default hint, the code in the audit entry, no argument value there', async () => {
+    const reason = "'secrets/prod.env' is not a file of this repository";
+    const { p, audit } = pipeline({
+      risks: { evaluate: async () => ({ kind: 'parts-declined', reason, audited: reason }) },
+    });
+    const out = await p.execute(ctx, { ...call, args: { path: 'secrets/prod.env' } });
+    expect(out.kind).toBe('refused');
+    if (out.kind !== 'refused') return;
+    expect(out.refusal).toEqual({
+      code: 'call-declined',
+      tool: call.tool,
+      account: { id: account.id, name: account.display_name },
+      reason,
+      hint: `The plugin of account '${account.display_name}' declined '${call.tool}': ${reason} Change what the reason names and call again, or stop this action; retrying the same call gets the same answer.`,
+    });
+    const entry = audit.calls[0]!;
+    expect(entry).toMatchObject({ decision: 'refused', refusal_code: 'call-declined' });
+    expect(entry.refusal_reason).not.toContain('secrets/prod.env');
+    expect(entry.refusal_reason).toContain("'[argument]' is not a file of this repository");
+  });
+
   test('the audit copy of a structural reason is bounded', async () => {
     const { p, audit } = pipeline({
       risks: { evaluate: async () => ({ kind: 'classify-denied', reason: 'x'.repeat(5000) }) },

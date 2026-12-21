@@ -209,8 +209,9 @@ describe('opening a pull request from feat/x into main', () => {
   it('edge 6: a fork head (owner:branch) names no branch of the repository: refused, nothing sent', async () => {
     const { upstream, open } = await missionPicking(['dev', 'prod', 'docs', '*root']);
     const body = await open('octo:feat/x');
-    expect(body.error?.message).toContain('Vaubaan rejected the call');
-    expect(String(body.error?.message)).toContain('by no single name');
+    // The plugin declines the split: call-declined with its reason (risk model §8), no bare -32602.
+    expect(body.error?.data?.code).toBe('call-declined');
+    expect(String(body.error?.data?.reason)).toContain('by no single name');
     expect(upstream.calls).toEqual([]);
   });
 

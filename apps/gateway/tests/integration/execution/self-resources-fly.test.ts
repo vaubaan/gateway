@@ -131,8 +131,9 @@ describe('the Fly app hosting the instance, on a mission picking root', () => {
     rig = await openRig([SELF]);
     const mission = await rig.picking(['*root']);
     const refused = await rig.instance.call(mission, 'fly__get_app', {});
-    // The app is never deduced (SDK 6): the plugin declines before any label is read.
-    expect(refused.error?.data).toMatchObject({ reason: APP_MISSING });
+    // The app is never deduced (SDK 6): the plugin declines before any label is read, answered
+    // call-declined with its reason (risk model §8), never a bare protocol error.
+    expect(refused.error?.data).toMatchObject({ code: 'call-declined', reason: APP_MISSING });
     expect(String(refused.error?.data?.reason)).not.toContain(SELF);
     expect(rig.upstream.calls).toEqual([]);
   });

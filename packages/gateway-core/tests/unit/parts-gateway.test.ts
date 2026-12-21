@@ -7,6 +7,7 @@ import type { Part, PartsOutcome, ResourceType } from '@vaubaan/plugin-sdk';
 
 import {
   NO_PART_REASON,
+  SPLIT_FAILED_REASON,
   evaluatePartsForHoldings,
   splitCall,
   splitsIntoParts,
@@ -77,7 +78,11 @@ describe('splitCall', () => {
       {},
       [],
     );
-    expect(outcome).toEqual({ declined: 'the plugin failed to split the call: boom' });
+    // The agent reads a fixed reason; the exception's text is for the record only.
+    expect(outcome).toEqual({
+      declined: SPLIT_FAILED_REASON,
+      failed: 'the plugin failed to split the call: boom',
+    });
   });
 
   test('a creation from a tool not in creatingTools is declined: a gap of the plugin', () => {
@@ -106,8 +111,27 @@ describe('evaluatePartsForHoldings', () => {
         holdings: [ROOT],
         resourceTypes: TYPES,
       }),
-    ).toEqual({ kind: 'classify-denied', reason: 'no such tool' });
-    expect(judge([])).toEqual({ kind: 'classify-denied', reason: NO_PART_REASON });
+    ).toEqual({ kind: 'parts-declined', reason: 'no such tool', audited: 'no such tool' });
+    expect(judge([])).toEqual({
+      kind: 'parts-declined',
+      reason: NO_PART_REASON,
+      audited: NO_PART_REASON,
+    });
+    // A split that threw: the agent reads the fixed reason, the record the exception's text.
+    expect(
+      evaluatePartsForHoldings({
+        outcome: {
+          declined: SPLIT_FAILED_REASON,
+          failed: 'the plugin failed to split the call: x',
+        },
+        holdings: [ROOT],
+        resourceTypes: TYPES,
+      }),
+    ).toEqual({
+      kind: 'parts-declined',
+      reason: SPLIT_FAILED_REASON,
+      audited: 'the plugin failed to split the call: x',
+    });
   });
 
   test('every part granted in its label: allowed, each holding charged for its own actions', () => {

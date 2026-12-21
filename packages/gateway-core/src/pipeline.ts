@@ -64,7 +64,7 @@ import {
   type Refusal,
 } from './errors.ts';
 import { fingerprintArguments, unfaithfulArgument } from './fingerprint.ts';
-import { refusalOfDeny, type CallVerdict } from './risk-gateway.ts';
+import { refusalOfDeclined, refusalOfDeny, type CallVerdict } from './risk-gateway.ts';
 import {
   describeUpstreamFailure,
   UPSTREAM_ERROR_SUMMARY_MAX_LENGTH,
@@ -369,10 +369,8 @@ function argumentValues(args: unknown, out: Set<string>): Set<string> {
  * first, and the whole is bounded.
  */
 export function auditReason(reason: string, args: unknown): string {
-  // One pass, longest value first: replaced one after the other, a short value would
-  // be found again inside a placeholder already written.
-  // Only the values the reason actually holds make the pattern: the arguments can be
-  // large, the reason is a sentence.
+  // One pass, longest first, so a short value is never found in a placeholder already written;
+  // only the values the reason holds make the pattern (the arguments can be large).
   const values = [...argumentValues(args, new Set())]
     .filter((value) => value.length <= reason.length && reason.includes(value))
     .sort((a, b) => b.length - a.length);
@@ -679,8 +677,13 @@ export class CallPipeline {
           `risk catalog for '${target.account.service}' is not loaded; refusing (fail closed).`,
           HOST_BUILT,
         );
-      case 'classify-denied':
+      case 'classify-denied': // SDK 5.x, until step 17
         return this.rejected(entry, verdict.reason, auditReason(verdict.reason, call.args));
+      case 'parts-declined': {
+        const refusal = refusalOfDeclined(verdict, call.tool, target.account, 'agent');
+        const { hint } = refusalOfDeclined(verdict, call.tool, target.account, 'record');
+        return this.refused({ ...entry, refusal_reason: auditReason(hint, call.args) }, refusal);
+      }
       case 'creation-outside-mission':
         // Before the limit and the approval: nothing counted, no request (risk model §4.7).
         return this.refused(
@@ -698,10 +701,7 @@ export class CallPipeline {
           risks_touched: verdict.risks_touched,
           ...judgedFields(verdict),
         };
-        return this.refused(
-          judged,
-          refusalOfDeny(verdict, { id: target.account.id, name: target.account.display_name }),
-        );
+        return this.refused(judged, refusalOfDeny(verdict, target.account));
       }
       case 'allow':
         return {
@@ -840,7 +840,7 @@ export class CallPipeline {
       ...base,
       decision: 'refused',
       refusal_code: refusal.code,
-      refusal_reason: refusal.hint,
+      refusal_reason: base.refusal_reason ?? refusal.hint,
     };
     await this.deps.audit.write(entry);
     return { kind: 'refused', refusal, audit: entry };

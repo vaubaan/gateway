@@ -91,6 +91,8 @@ export {
 export type { CallVerdict, HoldingToJudge } from './risk-gateway.ts';
 export {
   NO_PART_REASON,
+  SPLIT_FAILED_REASON,
+  type SplitOutcome,
   evaluatePartsForHoldings,
   splitCall,
   splitsIntoParts,

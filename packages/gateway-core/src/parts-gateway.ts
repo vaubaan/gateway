@@ -48,9 +48,21 @@ export const NO_PART_REASON =
   'the plugin split this call into no part, so nothing on the account can allow it: a gap of the plugin, never sent to a catch-all action';
 
 /**
+ * The reason the agent reads when the plugin's split threw: fixed, since an exception's text is
+ * not written for the agent and may carry an internal detail or a fact of a resource. The full
+ * text goes to the record only (`SplitOutcome.failed`).
+ */
+export const SPLIT_FAILED_REASON = 'the plugin could not read this call';
+
+/** The plugin's split, or its refusal; `failed`: the split threw, its full text for the record. */
+export type SplitOutcome =
+  | Exclude<PartsOutcome, { readonly declined: string }>
+  | (Extract<PartsOutcome, { readonly declined: string }> & { readonly failed?: string });
+
+/**
  * The plugin's split of a call: its parts, or its refusal. A split that throws is the
- * plugin's refusal, never trusted (`parts` is pure and total by contract); a split into no
- * part is declined with `NO_PART_REASON`.
+ * plugin's refusal, never trusted (`parts` is pure and total by contract), answered with
+ * `SPLIT_FAILED_REASON`; a split into no part is declined with `NO_PART_REASON`.
  */
 export function splitCall(
   plugin: PartsSplitter,
@@ -58,12 +70,13 @@ export function splitCall(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
   account?: PartsAccount,
-): PartsOutcome {
+): SplitOutcome {
   let outcome: PartsOutcome;
   try {
     outcome = plugin.parts(tool, args, resources, account);
   } catch (err) {
-    return { declined: `the plugin failed to split the call: ${errorText(err)}` };
+    const failed = `the plugin failed to split the call: ${errorText(err)}`;
+    return { declined: SPLIT_FAILED_REASON, failed };
   }
   if ('declined' in outcome) return outcome;
   if (outcome.parts.length === 0) return { declined: NO_PART_REASON };
@@ -111,7 +124,7 @@ export type PartHolding = Pick<
  *
  *   - declined by the plugin on a value no resource of the account carries
  *     (`unknownResource`): `label-not-in-mission`, as for a resource outside the mission;
- *   - declined otherwise, or split into no part: `classify-denied`, answered
+ *   - declined otherwise, or split into no part: `parts-declined`, answered
  *     `call-declined` with the reason;
  *   - a part on the root goes to the built-in label root; the mission not holding it is
  *     `label-not-in-mission` (`missing_root`);
@@ -146,7 +159,7 @@ function notReached(actions: readonly RiskId[]): Extract<CallVerdict, { kind: 'd
 }
 
 export function evaluatePartsForHoldings(input: {
-  readonly outcome: PartsOutcome;
+  readonly outcome: SplitOutcome;
   readonly holdings: readonly PartHolding[];
   readonly resourceTypes: PartsSplitter['resourceTypes'];
   /** The agent sent `vaubaan_confirm_create: true`: a creation outside the mission goes on. */
@@ -162,9 +175,15 @@ export function evaluatePartsForHoldings(input: {
   if ('declined' in outcome) {
     // A value no resource of the account carries: answered as a resource outside the mission.
     if (outcome.unknown !== undefined) return notReached([]);
-    return { kind: 'classify-denied', reason: outcome.declined };
+    return {
+      kind: 'parts-declined',
+      reason: outcome.declined,
+      audited: outcome.failed ?? outcome.declined,
+    };
   }
-  if (outcome.parts.length === 0) return { kind: 'classify-denied', reason: NO_PART_REASON };
+  if (outcome.parts.length === 0) {
+    return { kind: 'parts-declined', reason: NO_PART_REASON, audited: NO_PART_REASON };
+  }
   const rootType = rootTypeOf(input.resourceTypes)?.id;
   const actions = unique(outcome.parts.map((part) => part.action));
   const placements = outcome.parts.map((part) => holdingsOf(part, holdings, rootType));
