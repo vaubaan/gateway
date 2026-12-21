@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  assertDeclinesNameNothing,
+  assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
   assertPortingTable,
@@ -40,7 +40,7 @@ describe('upstash-redis in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(upstashRedisPlugin)).not.toThrow();
-    expect(() => assertDeclinesNameNothing(upstashRedisPlugin)).not.toThrow();
+    expect(() => assertDeclinesTellNothing(upstashRedisPlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each rule field: no field names a child', () => {

@@ -168,6 +168,14 @@ acceptance:
 - A service's alias the agent writes (`primary`, `default`) resolves from the account's declared root alone, never by searching the other resources' facts, and a refusal never says what it stands for; left out, the argument stays required
 - The plugin kit checks it on every sample of every SDK 6 plugin: the same refusal with and without resources cloned from the samples' own, and no decoy named or targeted when the argument is left out
 
+### Have the kit prove that a decline tells my agent no fact of what its mission does not reach
+
+status: implemented
+requires: mission-token
+anchors: packages/plugin-sdk/src/testing/declines.ts, packages/plugin-sdk/tests/unit/declines.test.ts, plugins/brevo/src/zones.ts, plugins/github/tests/unit/sdk6.test.ts, plugins/vaubaan/tests/unit/sdk6.test.ts
+relieves: a-token-that-can-do-anything
+spec: ../spec/gateway-risk-model.md
+
 ### Let my agent ask for the label or the account a refusal says the mission lacks
 
 status: deprecated

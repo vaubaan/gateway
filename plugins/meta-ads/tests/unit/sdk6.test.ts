@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
 
 import {
-  assertDeclinesNameNothing,
+  assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
   assertPortingTable,
@@ -48,7 +48,7 @@ describe('meta-ads in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(metaAdsPlugin)).not.toThrow();
-    expect(() => assertDeclinesNameNothing(metaAdsPlugin)).not.toThrow();
+    expect(() => assertDeclinesTellNothing(metaAdsPlugin)).not.toThrow();
   });
 
   it('gives, for every sample, the actions the 5.x classifier gave as risks', () => {

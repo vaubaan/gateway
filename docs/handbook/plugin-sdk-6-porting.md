@@ -71,7 +71,7 @@ host action), `plugins/ssh` (a root with no action, every part on the host), `pl
    each field (`assertFieldsDescribeResources`: a field the calls give one resource two values
    of, like a Vercel project's `environment`, names a child and should be a type, spec §2.3),
    and the few splits a reviewer will ask about (see `plugins/github/tests/unit/sdk6.test.ts`), and
-   `assertDeclinesNameNothing` (see _What a refusal of parts() says_).
+   `assertDeclinesTellNothing` (see _What a refusal of parts() says_).
 7. **Discovery** — list the root first, then give each resource its `type`, `parent` and the
    `fields` the rules read (see _The root_).
 8. **The version** — the plugin's major goes up (`package.json` and `definePlugin`'s `version`),
@@ -154,12 +154,19 @@ them all to place a part, risk model §3.1). So what it answers must not depend 
   required: an alias is a word the agent writes, never an implicit default (handbooks
   google-calendar and outlook).
 
-- **The kit checks it.** `assertDeclinesNameNothing(plugin)` in `tests/unit/sdk6.test.ts` runs
+- **The kit checks it.** `assertDeclinesTellNothing(plugin)` in `tests/unit/sdk6.test.ts` runs
   every sample, `expectDenied` ones included, and each again with an argument that names one of
   its resources left out. Beside the sample's resources it adds decoys, clones of them with a
   unique ref and name (and the facts naming a resource made unique), one per type below the root:
   a refusal must read the same with them, never name one, and on an account of the root and the
   decoys alone a call that leaves its resource out must neither land on a decoy nor name it.
+  Then it gives every fact of the sample's resources (fields and metadata, the named resource's
+  included) another value of the same kind: a refusal must read the same, and carry none of
+  them. A check that changes no fact proves nothing, so a plugin none of whose declined samples
+  carries a fact fails, unless it passes `{ noFacts: '<reason>' }`: its resources hold no fact
+  a refusal could tell (GitHub Projects' one project), said in the reason. Give the declined samples the
+  facts the real resources carry (a Vercel project's production branch, an Axonaut company's
+  currency) before reaching for the exemption.
 
 ## Default limits
 

@@ -15,7 +15,7 @@ import {
   type ToolSamples,
 } from '@vaubaan/plugin-sdk';
 
-import { MAILBOX_TYPE, SERVICE_ID, TOOL } from './identity.ts';
+import { CORRESPONDENT_TYPE, DOMAIN_FIELD, MAILBOX_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { CORRESPONDENT_LEVEL } from './paths.ts';
 
 export const MAILBOX = 'me@myorg.com';
@@ -49,6 +49,19 @@ export const EXAMPLE_OTHER_MAILBOX: Resource = {
   service: SERVICE_ID,
   ref: 'support@myorg.com',
   displayName: 'support@myorg.com',
+};
+
+/**
+ * A correspondent the account lists under the mailbox, with the domain field discovery gives
+ * it: a declined sample carries it, so the kit's facts check runs on a correspondent too.
+ */
+export const EXAMPLE_CORRESPONDENT: Resource = {
+  service: SERVICE_ID,
+  ref: 'colleague@myorg.com',
+  displayName: 'colleague@myorg.com',
+  type: CORRESPONDENT_TYPE,
+  parent: MAILBOX,
+  fields: { [DOMAIN_FIELD]: 'myorg.com' },
 };
 
 /** The samples of every tool, ids in the grammar (16 lower-case hexadecimal digits at most). */
@@ -102,6 +115,7 @@ export const gmailExamples: ToolSamples = samplesOn(
       { args: { subject: 's', body: 'b' }, expectDenied: true },
       {
         args: { to: ['evil@evil.example, colleague@myorg.com'], subject: 's', body: 'b' },
+        resources: [EXAMPLE_MAILBOX, EXAMPLE_CORRESPONDENT],
         expectDenied: true,
       },
     ],

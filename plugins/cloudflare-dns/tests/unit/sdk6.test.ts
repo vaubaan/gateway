@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
 import {
   assertFieldsDescribeResources,
-  assertDeclinesNameNothing,
+  assertDeclinesTellNothing,
   assertPartsCoverage,
   assertPortingTable,
   assertUseCases,
@@ -35,7 +35,7 @@ describe('cloudflare-dns in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(cloudflareDnsPlugin)).not.toThrow();
-    expect(() => assertDeclinesNameNothing(cloudflareDnsPlugin)).not.toThrow();
+    expect(() => assertDeclinesTellNothing(cloudflareDnsPlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each of its fields: no field should be a type', () => {

@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  assertDeclinesNameNothing,
+  assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
   assertPortingTable,
@@ -56,7 +56,7 @@ describe('stripe in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(stripePlugin)).not.toThrow();
-    expect(() => assertDeclinesNameNothing(stripePlugin)).not.toThrow();
+    expect(() => assertDeclinesTellNothing(stripePlugin)).not.toThrow();
   });
 
   it('replays its use cases on its demo data, under its default limits', () => {

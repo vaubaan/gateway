@@ -28,6 +28,8 @@ export const EXAMPLE_DATABASE: Resource = {
   parent: EXAMPLE_ACCOUNT.ref,
   env: 'staging',
   displayName: 'app-cache',
+  // What discovery writes: a refusal must tell none of it.
+  metadata: { region: 'eu-west-1', endpoint: 'apt-cat-31337.upstash.io', state: 'active' },
 };
 
 const d = { databaseId: EXAMPLE_DATABASE.ref };

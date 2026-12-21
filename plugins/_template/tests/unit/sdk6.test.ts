@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { definePlugin } from '@vaubaan/plugin-sdk';
 import {
   assertFieldsDescribeResources,
-  assertDeclinesNameNothing,
+  assertDeclinesTellNothing,
   assertPartsCoverage,
   assertQualifiers,
   assertUseCases,
@@ -27,7 +27,7 @@ import templatePlugin, {
 describe('the template in SDK 6', () => {
   it('covers every tool and every action with its samples, and its declines name nothing', () => {
     expect(() => assertPartsCoverage(templatePlugin)).not.toThrow();
-    expect(() => assertDeclinesNameNothing(templatePlugin)).not.toThrow();
+    expect(() => assertDeclinesTellNothing(templatePlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each of its fields: no field should be a type', () => {

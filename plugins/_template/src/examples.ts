@@ -19,12 +19,16 @@ export const EXAMPLE_STAGING: Resource = {
   ref: 'ws-stg',
   env: 'staging',
   displayName: 'Staging',
+  // What discovery writes on a workspace: a refusal must tell none of it.
+  fields: { plan: 'team' },
 };
 export const EXAMPLE_PROD: Resource = {
   service: SERVICE_ID,
   ref: 'ws-prd',
   env: 'prod',
   displayName: 'Prod',
+  // What discovery writes on a workspace: a refusal must tell none of it.
+  fields: { plan: 'team' },
 };
 
 export const templateExamples: ToolSamples = samplesOn([EXAMPLE_STAGING], {

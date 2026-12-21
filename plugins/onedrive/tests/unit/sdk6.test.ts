@@ -10,7 +10,7 @@ import { ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
 
 import {
   assertPartsCoverage,
-  assertDeclinesNameNothing,
+  assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPortingTable,
   assertUseCases,
@@ -35,7 +35,12 @@ describe('onedrive in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(oneDrivePlugin)).not.toThrow();
-    expect(() => assertDeclinesNameNothing(oneDrivePlugin)).not.toThrow();
+    expect(() =>
+      assertDeclinesTellNothing(oneDrivePlugin, {
+        noFacts:
+          "its only facts are names the agent writes, which the decoy check covers: account_email is the root's ref, folder_id the folder's id",
+      }),
+    ).not.toThrow();
   });
 
   it('replays its use cases on its demo data, every action reached, each default limit the busy day with its row headroom', () => {

@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  assertDeclinesNameNothing,
+  assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
   assertPortingTable,
@@ -35,7 +35,7 @@ describe('asana in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(asanaPlugin)).not.toThrow();
-    expect(() => assertDeclinesNameNothing(asanaPlugin)).not.toThrow();
+    expect(() => assertDeclinesTellNothing(asanaPlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each rule field: no field names a child', () => {

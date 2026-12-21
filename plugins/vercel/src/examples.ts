@@ -28,6 +28,8 @@ export const EXAMPLE_PROJECT: Resource = {
   displayName: 'app',
   type: PROJECT_TYPE,
   parent: EXAMPLE_TEAM.ref,
+  // What discovery writes: a refusal must tell none of it.
+  metadata: { team_id: EXAMPLE_TEAM.ref, team_slug: 'acme', framework: 'nextjs' },
 };
 
 const p = { projectId: EXAMPLE_PROJECT.ref };

@@ -21,6 +21,14 @@ export const EXAMPLE_STAGING_HOST: Resource = {
   ref: EXAMPLE_HOST,
   env: 'staging',
   displayName: `deploy@${EXAMPLE_HOST}:22`,
+  // What discovery writes: a refusal must tell none of it.
+  metadata: {
+    user: 'deploy',
+    port: 22,
+    host_key_fingerprint: 'SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8',
+    hostname: 'vps-1',
+    kernel: 'Linux 6.8.0-45-generic',
+  },
 };
 
 export const sshExamples: ToolSamples = samplesOn([EXAMPLE_STAGING_HOST], {

@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  assertDeclinesNameNothing,
+  assertDeclinesTellNothing,
   assertPartsCoverage,
   assertPortingTable,
   assertFieldsDescribeResources,
@@ -30,7 +30,7 @@ describe('ssh in SDK 6', () => {
 
   it('covers its tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(sshPlugin)).not.toThrow();
-    expect(() => assertDeclinesNameNothing(sshPlugin)).not.toThrow();
+    expect(() => assertDeclinesTellNothing(sshPlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each of its fields: no field should be a type', () => {

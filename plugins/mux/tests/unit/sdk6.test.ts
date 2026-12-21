@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  assertDeclinesNameNothing,
+  assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
   assertPortingTable,
@@ -45,7 +45,7 @@ describe('mux in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(muxPlugin)).not.toThrow();
-    expect(() => assertDeclinesNameNothing(muxPlugin)).not.toThrow();
+    expect(() => assertDeclinesTellNothing(muxPlugin)).not.toThrow();
   });
 
   it('gives, for every sample, the actions the 5.x classifier gave as risks', () => {

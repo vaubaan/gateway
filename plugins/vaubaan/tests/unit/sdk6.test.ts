@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ACCOUNT_ROOT_REF, ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
 import {
+  assertDeclinesTellNothing,
   assertPartsCoverage,
   assertPortingTable,
   assertFieldsDescribeResources,
@@ -33,6 +34,14 @@ describe('vaubaan in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(vaubaanPlugin)).not.toThrow();
+  });
+
+  it('tells the agent nothing of what its mission does not reach when it declines a call', () => {
+    expect(() =>
+      assertDeclinesTellNothing(vaubaanPlugin, {
+        noFacts: 'its one resource, the gateway account, is the root and carries no fact',
+      }),
+    ).not.toThrow();
   });
 
   it('gives each resource one value of each of its fields: no field should be a type', () => {

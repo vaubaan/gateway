@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   assertFieldsDescribeResources,
-  assertDeclinesNameNothing,
+  assertDeclinesTellNothing,
   assertPartsCoverage,
   assertPortingTable,
   assertUseCases,
@@ -36,7 +36,12 @@ describe('github-projects in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(githubProjectsPlugin)).not.toThrow();
-    expect(() => assertDeclinesNameNothing(githubProjectsPlugin)).not.toThrow();
+    expect(() =>
+      assertDeclinesTellNothing(githubProjectsPlugin, {
+        noFacts:
+          'its one resource, the project, is the account itself and discovery writes no fact on it',
+      }),
+    ).not.toThrow();
   });
 
   it('gives each resource one value of each of its fields: no field should be a type', () => {

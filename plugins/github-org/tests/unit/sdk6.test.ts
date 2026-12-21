@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { ACCOUNT_ROOT_REF, ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
 import {
   assertFieldsDescribeResources,
+  assertDeclinesTellNothing,
   assertPartsCoverage,
   assertPortingTable,
   assertUseCases,
@@ -35,6 +36,10 @@ describe('github-org in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(githubOrgPlugin)).not.toThrow();
+  });
+
+  it('tells the agent nothing of what its mission does not reach when it declines a call', () => {
+    expect(() => assertDeclinesTellNothing(githubOrgPlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each of its fields: no field should be a type', () => {

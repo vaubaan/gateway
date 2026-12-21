@@ -21,7 +21,8 @@ export const EXAMPLE_ACCOUNT: Resource = {
   ref: ACCOUNT,
   type: COMPANY_FILE_TYPE,
   displayName: 'Acme SAS',
-  metadata: { account_id: ACCOUNT, company_name: 'Acme SAS' },
+  // What discovery writes (`user_email` too): a refusal must tell none of it.
+  metadata: { account_id: ACCOUNT, company_name: 'Acme SAS', user_email: 'alice@acme.example' },
 };
 /** An account of another connection, for the tests of a foreign `account` id. */
 export const EXAMPLE_OTHER_ACCOUNT: Resource = {

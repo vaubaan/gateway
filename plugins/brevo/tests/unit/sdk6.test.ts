@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
 import {
-  assertDeclinesNameNothing,
+  assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
   assertPortingTable,
@@ -62,7 +62,7 @@ describe('brevo in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(brevoPlugin)).not.toThrow();
-    expect(() => assertDeclinesNameNothing(brevoPlugin)).not.toThrow();
+    expect(() => assertDeclinesTellNothing(brevoPlugin)).not.toThrow();
   });
 
   it('gives every call that sends nothing the actions the 5.x classifier gave as risks', () => {

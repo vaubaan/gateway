@@ -68,6 +68,16 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   picks it. `GET /api/accounts/<id>/correspondents` answers `{ account_id, sorted, parts }`, one
   part per type with its labels, and `POST` takes the `type` of the part the label goes to (5.x
   accounts too: their one level).
+- **The kit proves a refusal of `parts()` states no fact of a resource either.**
+  `assertDeclinesTellNothing(plugin, options?)` (renamed from `assertDeclinesNameNothing`, no
+  alias) also gives every fact of the samples' resources (fields, metadata) another value, numbers
+  once well above and once well below: a refusal must carry none of them and read the same. A
+  plugin none of whose declined samples carries a fact fails unless it declares
+  `{ noFacts: '<reason>' }`; one whose samples belie its exemption fails too. Samples now carry
+  the facts discovery writes (`_template`, axonaut, context7, mux, ssh, upstash-redis, vercel, and a
+  Gmail correspondent's domain);
+  github, github-org and vaubaan run the check; Brevo tells a list from a sending domain by its
+  declared type, no longer by `metadata.kind`.
 - **A refusal of an SDK 6 plugin's split names and counts no resource, and a resource the call
   leaves out is never deduced.** `parts` sees every resource of the account, the mission's and
   the others: a refusal repeats only what the agent gave and points to the plugin's list tool. A
@@ -75,7 +85,7 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   the account's declared root or a constant, never from "the only resource" of the list;
   `rootResourceOf` answers nothing when two resources carry the root type, and `parts` declines
   with `ROOT_UNKNOWN` (now "missing or ambiguous"), never taking the first.
-  `assertDeclinesNameNothing` (`@vaubaan/plugin-sdk/testing`) checks it with decoys cloned from
+  `assertDeclinesTellNothing` (`@vaubaan/plugin-sdk/testing`) checks it with decoys cloned from
   the samples' resources. Per plugin:
   - cloudflare-dns 6.1.0: `zone_id` required; no zone named or counted in a refusal;
   - vercel 6.1.0: `projectId` required on project tools; no project named or counted;

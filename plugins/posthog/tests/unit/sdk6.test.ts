@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  assertDeclinesNameNothing,
+  assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
   assertPortingTable,
@@ -46,7 +46,12 @@ describe('posthog in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(posthogPlugin)).not.toThrow();
-    expect(() => assertDeclinesNameNothing(posthogPlugin)).not.toThrow();
+    expect(() =>
+      assertDeclinesTellNothing(posthogPlugin, {
+        noFacts:
+          'discovery writes no fact on the organization or its projects, only their ids and names',
+      }),
+    ).not.toThrow();
   });
 
   it('gives, for every sample, the actions the 5.x classifier gave as risks', () => {

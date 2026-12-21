@@ -70,6 +70,7 @@ describe('callPath — the path a call named, level by level', () => {
         ref: '12',
         displayName: 'newsletter-fr',
         level: 'list',
+        type: 'list',
         metadata: { kind: 'list' },
       },
     ]);

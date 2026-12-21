@@ -14,6 +14,7 @@
 import type { Resource } from '@vaubaan/plugin-sdk';
 
 import { SERVICE_ID } from './identity.ts';
+import { LIST_TYPE, SENDING_DOMAIN_TYPE } from './resource-types.ts';
 
 export const TO_ZONES = ['internal', 'allowlist', 'external-unbounded'] as const;
 export type ToZone = (typeof TO_ZONES)[number];
@@ -117,10 +118,11 @@ export function worstZone(recipients: readonly EmailAddress[], config: ZoneConfi
 
 export type BrevoResourceKind = 'domain' | 'list';
 
+/** What a resource is, from its declared type (SDK 6), never from a fact of its metadata. */
 export function kindOf(resource: Resource): BrevoResourceKind | null {
   if (resource.service !== SERVICE_ID) return null;
-  const kind = resource.metadata?.kind;
-  return kind === 'domain' || kind === 'list' ? kind : null;
+  if (resource.type === SENDING_DOMAIN_TYPE) return 'domain';
+  return resource.type === LIST_TYPE ? 'list' : null;
 }
 
 export function domainResources(resources: readonly Resource[]): Resource[] {

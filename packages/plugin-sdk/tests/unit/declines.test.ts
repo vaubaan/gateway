@@ -1,15 +1,17 @@
 /**
  * The kit's check that a refusal of `parts()` tells nothing of the account's other resources
- * (`assertDeclinesNameNothing`; handbook plugin-sdk-6-porting, "What a refusal of parts()
+ * (`assertDeclinesTellNothing`; handbook plugin-sdk-6-porting, "What a refusal of parts()
  * says"), on invented plugins: one that names what its resources' metadata carries, one that
- * counts, one that takes the only resource for the one missing, and one that does none of it.
+ * counts, one that takes the only resource for the one missing, one that states a fact of a
+ * resource or words its refusal after one, one whose samples carry no fact, and one that does
+ * none of it.
  */
 import { describe, expect, it } from 'vitest';
 
 import type { Resource } from '@vaubaan/shared';
 
 import type { PartsOutcome, ResourceType, ServicePlugin } from '../../src/index.ts';
-import { assertDeclinesNameNothing, declineIssues } from '../../src/testing/index.ts';
+import { assertDeclinesTellNothing, declineIssues } from '../../src/testing/index.ts';
 
 const TYPES: readonly ResourceType[] = [
   { id: 'team', word: { one: 'team', other: 'teams' } },
@@ -63,7 +65,7 @@ const onDeploy = (deploy: Resource): PartsOutcome => ({
   parts: [{ resource: deploy.ref, type: 'deploy', action: 'acme.deploy' }],
 });
 
-describe('assertDeclinesNameNothing', () => {
+describe('assertDeclinesTellNothing', () => {
   it('fails on a plugin that names the projects its resources carry in their metadata', () => {
     const plugin = pluginWith((_tool, args, resources) => {
       const deploy = found(resources, args.project);
@@ -74,7 +76,9 @@ describe('assertDeclinesNameNothing', () => {
     expect(declineIssues(plugin)).toContain(
       'acme__deploy sample 2: the decline names a resource the call does not name',
     );
-    expect(() => assertDeclinesNameNothing(plugin)).toThrow(/reads the account's other resources/);
+    expect(() => assertDeclinesTellNothing(plugin)).toThrow(
+      /tells what the mission does not reach/,
+    );
   });
 
   it('fails on a plugin that counts them', () => {
@@ -131,6 +135,95 @@ describe('assertDeclinesNameNothing', () => {
         : { declined: `project: '${String(args.project)}' is not a known project.` };
     });
     expect(declineIssues(plugin)).toEqual([]);
-    expect(() => assertDeclinesNameNothing(plugin)).not.toThrow();
+    expect(() => assertDeclinesTellNothing(plugin)).not.toThrow();
+  });
+});
+
+/** An ad account whose metadata carries its ceiling, as Meta Ads' accounts carry theirs. */
+const ADS: Resource = {
+  service: 'acme',
+  ref: 'act-1',
+  displayName: 'Ads',
+  type: 'deploy',
+  parent: 'team',
+  metadata: { ceiling: '50', currency: 'EUR' },
+};
+
+function pluginOn(resources: readonly Resource[], parts: Parts): ServicePlugin {
+  return {
+    id: 'acme',
+    tools: [{ name: 'acme__spend' }],
+    resourceTypes: TYPES,
+    parts,
+    examples: {
+      acme__spend: [
+        { args: { account: 'act-1', amount: 10 }, resources },
+        { args: { account: 'act-1', amount: 900 }, resources, expectDenied: true },
+      ],
+    },
+  } as unknown as ServicePlugin;
+}
+
+const ceilingOf = (resources: readonly Resource[]) =>
+  Number(resources.find((r) => r.ref === 'act-1')?.metadata?.ceiling);
+
+const onAds: PartsOutcome = {
+  parts: [{ resource: 'act-1', type: 'deploy', action: 'acme.spend' }],
+};
+
+describe('assertDeclinesTellNothing: no fact either', () => {
+  it('fails on a plugin that states a fact of a resource in its refusal', () => {
+    const plugin = pluginOn([TEAM, ADS], (_tool, args, resources) =>
+      Number(args.amount) <= ceilingOf(resources)
+        ? onAds
+        : { declined: `amount: over the ceiling of ${String(ceilingOf(resources))} EUR` },
+    );
+    expect(declineIssues(plugin)).toContainEqual(
+      expect.stringMatching(/^acme__spend sample 2: the decline states a fact of a resource/),
+    );
+    expect(() => assertDeclinesTellNothing(plugin)).toThrow(
+      /tells what the mission does not reach/,
+    );
+  });
+
+  it('fails on a plugin whose refusal reads differently as a fact changes', () => {
+    const plugin = pluginOn([TEAM, ADS], (_tool, args, resources) => {
+      if (Number(args.amount) <= 100) return onAds;
+      return { declined: ceilingOf(resources) < 100 ? 'amount: far too high' : 'amount: too high' };
+    });
+    expect(declineIssues(plugin)).toContainEqual(
+      expect.stringMatching(
+        /^acme__spend sample 2: the decline depends on the facts of a resource/,
+      ),
+    );
+  });
+
+  it('fails on a plugin none of whose declined samples carries a fact: the check would prove nothing', () => {
+    const bare = { ...ADS, metadata: undefined };
+    const plugin = pluginOn([TEAM, bare], (_tool, args) =>
+      Number(args.amount) <= 100 ? onAds : { declined: 'amount: above what this mission allows' },
+    );
+    expect(declineIssues(plugin)).toContainEqual(
+      expect.stringMatching(/^no declined sample carries a fact, so the check proves nothing/),
+    );
+  });
+
+  it('passes it once it declares, with a reason, that its resources hold no fact', () => {
+    const bare = { ...ADS, metadata: undefined };
+    const plugin = pluginOn([TEAM, bare], (_tool, args) =>
+      Number(args.amount) <= 100 ? onAds : { declined: 'amount: above what this mission allows' },
+    );
+    expect(declineIssues(plugin, { noFacts: 'its accounts carry no fact' })).toEqual([]);
+    expect(declineIssues(plugin, { noFacts: '  ' })).toContain('declares noFacts without a reason');
+  });
+
+  it('fails on an exemption its declined samples belie: they carry facts', () => {
+    const plugin = pluginOn([TEAM, ADS], (_tool, args) =>
+      Number(args.amount) <= 100 ? onAds : { declined: 'amount: above what this mission allows' },
+    );
+    expect(declineIssues(plugin)).toEqual([]);
+    expect(declineIssues(plugin, { noFacts: 'none' })).toContainEqual(
+      expect.stringMatching(/^declares noFacts \("none"\) but 1 declined sample\(s\) carry facts/),
+    );
   });
 });

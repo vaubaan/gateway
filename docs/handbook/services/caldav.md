@@ -102,7 +102,7 @@ account  · root, the account itself
 
 ## What a refusal of parts() says
 
-`parts` receives every resource of the account, the mission's and the others, so a refusal repeats only what the agent gave and points to where it finds what it may name: it names no resource and counts none (porting guide, "What a refusal of parts() says"; `assertDeclinesNameNothing` in `tests/unit/sdk6.test.ts`). A calendar is a type below the root, so `calendar` is **required** on every event tool, even on an account holding one (`CALENDAR_MISSING`), and an id that is not one of the resources given is declined as not known, repeating the id; both point to `caldav__list_calendars`, which answers within the mission. `list_calendars` acts on the root: an account holding no calendar lists none, and no refusal says so.
+`parts` receives every resource of the account, the mission's and the others, so a refusal repeats only what the agent gave and points to where it finds what it may name: it names no resource and counts none (porting guide, "What a refusal of parts() says"; `assertDeclinesTellNothing` in `tests/unit/sdk6.test.ts`). A calendar is a type below the root, so `calendar` is **required** on every event tool, even on an account holding one (`CALENDAR_MISSING`), and an id that is not one of the resources given is declined as not known, repeating the id; both point to `caldav__list_calendars`, which answers within the mission. `list_calendars` acts on the root: an account holding no calendar lists none, and no refusal says so.
 
 ## Demo data, use cases and default limits
 

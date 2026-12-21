@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  assertDeclinesNameNothing,
+  assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
   assertPortingTable,
@@ -61,7 +61,7 @@ describe('resend in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(resendPlugin)).not.toThrow();
-    expect(() => assertDeclinesNameNothing(resendPlugin)).not.toThrow();
+    expect(() => assertDeclinesTellNothing(resendPlugin)).not.toThrow();
   });
 
   it('gives each resource one value of each rule field: no field names a child', () => {

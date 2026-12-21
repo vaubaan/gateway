@@ -13,6 +13,8 @@ export const EXAMPLE_PRODUCTION: Resource = {
   type: ENVIRONMENT_TYPE,
   env: 'prod',
   displayName: 'Production',
+  // What discovery writes: a refusal must tell none of it.
+  metadata: { environmentType: 'production' },
 };
 export const EXAMPLE_DEVELOPMENT: Resource = {
   service: SERVICE_ID,
@@ -20,6 +22,8 @@ export const EXAMPLE_DEVELOPMENT: Resource = {
   type: ENVIRONMENT_TYPE,
   env: 'dev',
   displayName: 'Development',
+  // What discovery writes: a refusal must tell none of it.
+  metadata: { environmentType: 'development' },
 };
 
 const ASSET = 'Xw3BnVq01oa4cE00x8c1';

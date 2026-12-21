@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
 
 import {
-  assertDeclinesNameNothing,
+  assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
   assertPortingTable,
@@ -51,7 +51,7 @@ describe('supabase in SDK 6', () => {
 
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(supabasePlugin)).not.toThrow();
-    expect(() => assertDeclinesNameNothing(supabasePlugin)).not.toThrow();
+    expect(() => assertDeclinesTellNothing(supabasePlugin)).not.toThrow();
   });
 
   it('gives, for every sample, the actions the 5.x classifier gave as risks', () => {
