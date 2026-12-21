@@ -4,7 +4,11 @@ name: ci
 # its green or red (docs/decisions/ci-in-parallel-jobs-and-one-verdict-per-commit.md).
 # The repository is public, so its minutes on GitHub's standard runners are
 # free: the checks run as parallel jobs, not as one job in series, and the
-# longest of them sets the length of a run.
+# longest of them sets the length of a run. The heaviest jobs (`types`, `lint`,
+# `coverage`, `docker`) run on the organization's larger runner
+# `vaubaan-runner-16core-64GB`, whose minutes are billed: a pull request keeps
+# `types` and `lint` on `ubuntu-latest`, so a Dependabot or outside change never
+# spends them (docs/workflow/coding-workflow.md, "CI pipeline").
 #
 #   pull request (ready)   every gate but the browser (job `audit` sums them up)
 #   pull request (draft)   nothing: a draft is work in progress
@@ -216,7 +220,8 @@ jobs:
   types:
     needs: plan
     if: needs.plan.outputs.checks == 'true' && needs.plan.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    # The larger runner, but on a pull request (header).
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'vaubaan-runner-16core-64GB' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -247,7 +252,8 @@ jobs:
   lint:
     needs: plan
     if: needs.plan.outputs.checks == 'true' && needs.plan.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    # The larger runner, but on a pull request (header).
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-latest' || 'vaubaan-runner-16core-64GB' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -435,7 +441,8 @@ jobs:
     if: >-
       github.workflow == 'ci' &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-latest
+    # Never on a pull request (the `if` above): the larger runner whatever.
+    runs-on: vaubaan-runner-16core-64GB
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -478,7 +485,8 @@ jobs:
     if: >-
       github.workflow == 'ci' &&
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-latest
+    # Never on a pull request (the `if` above): the larger runner whatever.
+    runs-on: vaubaan-runner-16core-64GB
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

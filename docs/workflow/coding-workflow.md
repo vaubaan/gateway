@@ -40,6 +40,14 @@ v4 documents are deleted; git and the tag `v4-final` are the archive.
   break (type-check of the touched workspaces and their dependents, ESLint and Prettier on the
   changed files, the related Vitest tests (and those that run the changed code in a child process, `SPAWNING_TESTS`), the harness linters, the Next build and its standalone tests when the build's inputs changed, and, with Docker, Semgrep as CI runs it); `npm run ci` is the full run (lint
   only through the script: it needs the script's heap), about 30 minutes on a small machine.
+- **The heaviest jobs run on the larger runner** `vaubaan-runner-16core-64GB` (16 cores, 64 GB),
+  an organization runner hosted by GitHub: `types` and `lint` on every event but a pull request,
+  `coverage` and `docker` (never on a pull request) always. Its minutes are billed, unlike those of
+  the standard runners: a pull request (Dependabot's, an outside contributor's) keeps `types` and
+  `lint` on `ubuntu-latest`, so no one outside the team spends them. Every other job stays on the
+  standard runners: they last a minute or less, or, for `unit` and `e2e`, are already sharded.
+  Tools that read the workflows learn the label from `.github/actionlint.yaml`. The runner's
+  group must allow this public repository: otherwise its jobs wait queued, they do not fail.
 - **Every branch push runs the gate** (the checks and `e2e`, side by side). A push to `main` reuses that verdict: the commit
   `main` moves to is the one the branch run checked, so `plan` finds its green run and every other
   job stands down; a commit without one (rebased after its run, or pushed straight to `main`) is

@@ -1,0 +1,5 @@
+# Runner labels actionlint cannot know: the organization's larger runner
+# (ci.yml, jobs `types`, `lint`, `coverage`, `docker`).
+self-hosted-runner:
+  labels:
+    - vaubaan-runner-16core-64GB
