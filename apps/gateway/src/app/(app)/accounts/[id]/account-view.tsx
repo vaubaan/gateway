@@ -240,7 +240,7 @@ export function AccountView({
     readonly item: string | null;
     readonly rename: boolean;
   };
-  /** The connect flow's last step (`?connect=labels`): the labels, then "Connect". */
+  /** The connect flow's last step (`?connect=labels`): the labels, ending on a note, no button. */
   connecting?: boolean;
   /** One more note above the lists (why the dialog did not open). */
   note?: React.ReactNode;
@@ -510,9 +510,6 @@ export function AccountView({
                   ))}
                 </span>
               ) : null}
-              <ButtonLink href={base} variant="primary">
-                {LABEL_WORDS.connect}
-              </ButtonLink>
             </div>
           ) : null}
         </SortingEditor>

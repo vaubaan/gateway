@@ -86,8 +86,8 @@ test('from a first account, connected like any other, to the first governed call
 
   // A first account like any other: its labels, then its rules, nothing set in advance.
   await expect(page.getByTestId('connect-labels')).toBeVisible();
-  // One step since Lot 6: the account page on its labels, ending on "Connect".
-  await page.getByTestId('connect-labels').getByRole('link', { name: 'Connect' }).click();
+  // One step since Lot 6: the account page itself on its labels, ending on a note, no button.
+  await expect(page.getByTestId('connect-labels').getByRole('link')).toHaveCount(0);
   // The account's page: no mission was filled in or created for it.
   await expect(page.getByRole('heading', { name: ACCOUNT, level: 1 })).toBeVisible();
   const missions = page.getByTestId('account-missions');

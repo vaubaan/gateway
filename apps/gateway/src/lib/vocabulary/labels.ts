@@ -11,7 +11,6 @@ function capitalizeFirst(text: string): string {
 
 export const LABEL_WORDS = {
   later: 'You can change these rules later, on the account page.',
-  connect: 'Connect',
   /** A mission row on the account page that picks none of its own labels. */
   noLabelHere: 'no label of this account',
 } as const;

@@ -108,12 +108,12 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await page.getByLabel(/^Repository/).fill(REPOSITORY);
   await page.getByRole('button', { name: 'Check and connect' }).click();
   // A first account, no mission yet: the connect flow's two steps like any other account,
-  // the labels then the rules (spec §7.2); "Connect" leads to the account's page.
+  // the labels then the rules (spec §7.2); the account's page itself.
   await expect(page).toHaveURL(/\/accounts\/[0-9a-f-]{36}\?connect=labels/);
   await expect(page.getByText('Connected', { exact: true })).toBeVisible();
   await snap(page, 'cutover-connect-labels');
-  // One step since Lot 6: the account page on its labels, ending on "Connect".
-  await page.getByTestId('connect-labels').getByRole('link', { name: 'Connect' }).click();
+  // One step since Lot 6: the account page itself on its labels, ending on a note, no button.
+  await expect(page.getByTestId('connect-labels').getByRole('link')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: ACCOUNT, level: 1 })).toBeVisible();
   const accountId = /\/accounts\/([^/?#]+)/.exec(new URL(page.url()).pathname)?.[1] ?? '';
   // The normal state is not labelled; the header says who uses it.

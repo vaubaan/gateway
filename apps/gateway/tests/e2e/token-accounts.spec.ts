@@ -32,14 +32,12 @@ test.beforeEach(async ({ context, request }) => {
 
 /**
  * A new connection lands on the connect flow's two steps, the labels then the rules
- * (spec §7.2), a first account like any other; "Connect" on the rules leads to the
- * account's page.
+ * (spec §7.2), a first account like any other: the account's page itself, on its labels.
  */
 async function openTheNewAccount(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/accounts\/[^/?#]+\?connect=labels/);
-  // One step since Lot 6: the account page on its labels, ending on "Connect".
-  await page.getByTestId('connect-labels').getByRole('link', { name: 'Connect' }).click();
-  await expect(page).toHaveURL(/\/accounts\/[^/?#]+$/);
+  // One step since Lot 6: the account page itself on its labels, ending on a note, no button.
+  await expect(page.getByTestId('connect-labels').getByRole('link')).toHaveCount(0);
 }
 
 async function signIn(page: Page, returnTo = '/accounts'): Promise<void> {

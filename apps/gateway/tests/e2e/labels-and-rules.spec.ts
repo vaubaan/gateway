@@ -179,7 +179,7 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
   const cell = page.getByTestId(`label-cell-${mockBranchRef('feature/billing')}`);
   await expect(cell).toHaveText('steady');
 
-  // ── A new connection lands on the same editor, ending on "Connect" ────────
+  // ── A new connection lands on the same editor, ending on a note, no button ─
   await page.goto('/accounts/new/github');
   await page.getByLabel(/^Name/).fill(SECOND);
   await page.getByLabel(/Fine-grained personal access token/).fill(MOCK_GITHUB.token);
@@ -201,8 +201,11 @@ test('edit a rule in place: the preview says what moves, the mission keeps its l
       step.getByTestId(`label-rights-${label}`).getByTestId('rights-summary'),
     ).toHaveText('grants nothing yet');
   }
-  await page.getByTestId('connect-labels').getByRole('link', { name: 'Connect' }).click();
-  await expect(page.getByRole('heading', { name: SECOND, level: 1 })).toBeVisible();
+  // The account is connected and the editor saves as it goes: nothing to click to finish.
+  await expect(page.getByTestId('connect-labels')).toContainText(
+    'You can change these rules later, on the account page.',
+  );
+  await expect(page.getByTestId('connect-labels').getByRole('link')).toHaveCount(0);
 });
 
 test('no label gets its rule, a branch is put by hand, rules are reordered: the next call follows', async ({

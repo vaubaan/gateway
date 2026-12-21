@@ -3,7 +3,7 @@
  * §7.2; §7.3): its labels and the rules that fill them, what an agent may do on each, the
  * missions that use it, then its users and its credential. Anyone else reads "not found".
  * `?connect=labels` is where a new connection lands (`connectLabelsPath`): the same page, its
- * labels ending on "Connect".
+ * labels ending on a note that they can change later: no button, the account is connected.
  *
  * `?label=<id>` opens the Label cell of one item (a label given by hand), `?item=<id>`
  * the item's other settings (name, hidden); `?rename=1` the account's rename form. The page
