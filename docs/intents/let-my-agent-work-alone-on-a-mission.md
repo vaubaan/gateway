@@ -120,9 +120,10 @@ relieves: an-agent-that-keeps-hitting-walls
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
 acceptance:
 
-- A call an SDK 6 plugin declines while splitting it, or splits into no part, is answered like the gateway's own refusals: the code `call-declined`, the plugin's reason and a hint saying what to change, never a protocol error that carries the reason alone
+- A call an SDK 6 plugin declines while splitting it, or splits into no part, is answered like the gateway's own refusals: a documented code and a hint saying what to change, never a protocol error that carries the reason alone; the code is the one decision P852 sets
 - The reason reaches the agent as the plugin wrote it, and the hint names no resource the call did not name
-- The record of the call says the plugin declined it, with the code `call-declined`
+- The record of the call says the plugin declined it, with that same code
+- Decision P852 (the existence oracle: whether a ref the account lists outside the mission and a ref that exists nowhere get the same answer; open with the owner, 2026-12-21) fixes the code before this is built
 
 ### Not pay for a call the plugin declined before reaching the service
 
