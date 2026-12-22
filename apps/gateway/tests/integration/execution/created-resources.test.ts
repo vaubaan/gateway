@@ -299,6 +299,34 @@ describe('execution door: a resource the mission creates is recorded where the r
     expect(await picksOf(mission)).toEqual(mission.mission.accounts);
   });
 
+  it('a creating answer naming a listed space without its parent or rule fields keeps the ones the row has', async () => {
+    const { accounts } = instance.root.store;
+    // As a discovery lists it: a parent and an `env` rule field a label's rule reads.
+    await accounts.upsertDiscoveredResources(instance.account.id, [
+      { ref: 'scratch', displayName: 'scratch', parentRef: 'org-a', fields: { env: 'staging' } },
+    ]);
+    expect(await rowOf('scratch')).toMatchObject({
+      parentRef: 'org-a',
+      fields: { env: 'staging' },
+    });
+    const mission = await instance.issue({
+      policy: [line(CREATE)],
+      wholeAccount: true,
+      accountWide: true,
+    });
+    instance.depot.scriptDiscovery(async () => [...SEEDED]);
+
+    // The answer names the space and nothing of its parent or fields.
+    createsSpace('scratch', 'Scratch upstream');
+    expect(
+      (await instance.call(mission, 'depot__create_space', { space: 'scratch' })).error,
+    ).toBeUndefined();
+    expect(await rowOf('scratch')).toMatchObject({
+      parentRef: 'org-a',
+      fields: { env: 'staging' },
+    });
+  });
+
   it('its activity says what the mission created, whether or not its labels reach it', async () => {
     const mission = await instance.issue({
       policy: [line(CREATE), line(READ)],

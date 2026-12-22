@@ -91,9 +91,16 @@ export class CreatedResources {
       if (created.length === 0) return [];
       const rows = await this.deps.store.accounts.upsertDiscoveredResources(
         accountId,
-        // An answer that names no service label keeps the one a known row has.
-        withDiscoveryLabels(created, plugin).map(({ serviceLabel, ...item }) =>
-          serviceLabel == null ? item : { ...item, serviceLabel },
+        // An answer that names no service label, no parent or no rule field keeps the one a
+        // known row has: `usableResourcesOf` reads a missing one as `null`, which takes it away
+        // on a discovery (`mergeDiscovered` keeps only what is absent).
+        withDiscoveryLabels(created, plugin).map(
+          ({ serviceLabel, parentRef, fields, ...item }) => ({
+            ...item,
+            ...(serviceLabel == null ? {} : { serviceLabel }),
+            ...(parentRef == null ? {} : { parentRef }),
+            ...(fields == null ? {} : { fields }),
+          }),
         ),
       );
       const refs = rows.map((r) => r.ref);
