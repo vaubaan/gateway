@@ -18,7 +18,7 @@ import {
   type PluginHealth,
 } from './health';
 import type { PluginWithHealth } from './plugin-pages';
-import type { LevelBudgets, MacroActionInfo, PluginInfo, RiskInfo } from './plugins';
+import type { ActionInfo, PluginInfo, ResourceTypeInfo, TemplateLines } from './plugins';
 
 /** The folder of a plugin the site loaded (`plugins/github`): the site always knows it. */
 export function siteDir(plugin: Pick<PluginInfo, 'dir'>): string {
@@ -161,71 +161,52 @@ export function pluginsJson(
   )}\n`;
 }
 
-function rateJson(max: number, windowSeconds: number): Record<string, number> {
-  return { max, window_seconds: windowSeconds };
-}
-
-/** The line of each trust level: `gate` null when the level leaves the permission out. */
-function levelsJson(levels: LevelBudgets): Record<string, unknown> {
+/** What each template writes for an action: `gate` null when the template grants nothing. */
+function templatesJson(templates: TemplateLines): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(levels).map(([level, line]) => [
-      level,
-      {
-        gate: line.gate,
-        gate_word: line.gateWord,
-        quota: line.quota,
-        rate_limit: rateJson(line.rateMax, line.rateWindowSeconds),
-      },
+    Object.entries(templates).map(([template, line]) => [
+      template,
+      { gate: line.gate, gate_word: line.gateWord, limit: line.limit },
     ]),
   );
 }
 
-function riskJson(r: RiskInfo): Record<string, unknown> {
+function typeJson(t: ResourceTypeInfo): Record<string, unknown> {
   return {
-    id: r.id,
-    label: r.label,
-    reason: r.reason,
-    row: r.row,
-    row_reason: r.rowReason,
-    kind: r.kind,
-    vector: r.vector,
-    undo: r.undo,
-    rate_ceiling_per_minute: r.rateCeilingPerMinute,
-    patterns: r.patterns,
-    facts: r.facts,
-    acceptable_in_envs: r.acceptableInEnvs,
-    label_variants: r.labelVariants.map((v) => ({
-      label: v.label,
-      words: v.words,
-      vector: v.vector,
-      facts: v.facts,
-      row: v.row,
-      row_reason: v.rowReason,
-      undo: v.undo,
-      acceptable: v.acceptable,
+    id: t.id,
+    word: t.word,
+    parent: t.parent,
+    name_word: t.nameWord,
+    fields: t.fields,
+    finding: t.finding,
+    correspondent: t.correspondent,
+    narrative: t.narrative,
+    default_rules: t.defaultRules.map((rule) => ({
+      label: rule.label,
+      operator: rule.operator,
+      when: rule.when.map((c) => ({ field: c.field, glob: c.glob, from: c.from, not: c.not })),
     })),
-    fallback: r.fallback,
-    deprecated: r.deprecated,
-    replaced_by: r.replacedBy,
   };
 }
 
-function macroActionJson(action: MacroActionInfo): Record<string, unknown> {
+function actionJson(a: ActionInfo): Record<string, unknown> {
   return {
-    id: action.id,
-    label: action.label,
-    description: action.description,
-    narrative: action.narrative,
-    entries: action.entries.map((e) => ({
-      risk_id: e.riskId,
-      quota: e.quota,
-      rate_limit: rateJson(e.rateMax, e.rateWindowSeconds),
-      trust_levels: levelsJson(e.levels),
-      label_trust_levels: e.labelLevels.map((row) => ({
-        label: row.label,
-        trust_levels: levelsJson(row.levels),
-      })),
-    })),
+    id: a.id,
+    type: a.type,
+    label: a.label,
+    reason: a.reason,
+    row: a.row,
+    row_reason: a.rowReason,
+    facts: a.facts,
+    fact_words: a.factWords,
+    default_limit: { limit: a.defaultLimit.limit, period_seconds: a.defaultLimit.periodSeconds },
+    rate_ceiling: a.rateCeiling
+      ? { calls: a.rateCeiling.calls, window_seconds: a.rateCeiling.windowSeconds }
+      : null,
+    tools: a.tools,
+    templates: templatesJson(a.templates),
+    deprecated: a.deprecated,
+    replaced_by: a.replacedBy,
   };
 }
 
@@ -236,74 +217,50 @@ function pluginJson(p: PluginWithHealth): Record<string, unknown> {
     name: p.name,
     version: p.version,
     description: p.description,
-    summary: p.summary,
     icon: p.icon,
     icon_color: p.iconColor,
-    resource_noun: p.grantWord,
     page: absolute(`/plugins/${p.id}`),
     source: `${GITHUB_REPO}/tree/main/${siteDir(p)}`,
     health: healthJson(p.health),
     counts: {
-      permissions: p.counts.permissions,
-      macro_actions: p.counts.macroActions,
+      resource_types: p.counts.types,
+      actions: p.counts.actions,
       tools: p.counts.tools,
       excluded_tools: p.counts.excludedTools,
       examples: p.counts.examples,
     },
+    resource_types: p.types.map(typeJson),
+    actions: p.actions.map(actionJson),
     tools: p.tools.map((t) => ({
       name: t.name,
       title: t.title,
       description: t.description,
-      touches: t.touches,
+      actions: t.actions,
     })),
     excluded_tools: p.excludedTools,
-    data_model: {
-      planes: p.dataModel.planes.map((plane) => ({
-        slug: plane.slug,
-        description: plane.description,
-        entities: plane.entities.map((e) => ({
-          name: e.name,
-          parent: e.parent,
-          cardinalities: e.cardinalities,
-          description: e.description,
-          carries_labels: e.carriesLabels,
-          touched: e.touched,
-        })),
-      })),
-    },
-    labels: p.labels,
-    risks: p.risks.map(riskJson),
-    macro_actions: p.macroActions.map(macroActionJson),
-    anything_else: p.anythingElse ? macroActionJson(p.anythingElse) : null,
-    retired: p.retired,
+    use_cases: p.useCases
+      ? {
+          cases: p.useCases.cases.map((c) => ({
+            id: c.id,
+            title: c.title,
+            runs_per_busy_day: c.runsPerBusyDay,
+          })),
+          busy_day: p.useCases.busyDay,
+        }
+      : null,
     examples: p.examples.map((e) => ({
       tool: e.tool,
       title: e.title,
       sample: e.sample,
       args: e.args,
-      slices: e.slices,
-      permissions: e.permissions,
-      at_careful: {
-        outcome: e.atCareful.outcome,
-        gates: e.atCareful.gates.map((g) => ({ risk_id: g.riskId, gate: g.gate })),
-      },
-      in_worked_mission: e.inWorkedMission,
-    })),
-    worked_mission: {
-      trust_level: p.workedMission.trustLevel,
-      macro_actions: p.workedMission.macroActions,
-      lines: p.workedMission.lines.map((line) => ({
-        risk_id: line.riskId,
-        gate: line.gate,
-        row: line.row,
-        quota: line.quota,
-        rate_limit: rateJson(line.rateMax, line.rateWindowSeconds),
+      parts: e.parts.map((part) => ({
+        type: part.type,
+        resource: part.resource,
+        action: part.action,
+        careful: part.careful,
       })),
-      left_out: p.workedMission.leftOut.map((l) => ({ risk_id: l.riskId, row: l.row })),
-      can: p.workedMission.can,
-      asks_first: p.workedMission.asksFirst,
-      cannot: p.workedMission.cannot,
-    },
+      declined: e.declined,
+    })),
     credentials: p.credentials.map((c) => ({
       kind: c.kind,
       client_source: c.clientSource,

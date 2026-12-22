@@ -3,7 +3,7 @@ title: GitHub plugin
 tracks:
   - plugins/github/src/
   - plugins/github/README.md
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 ---
 
 # GitHub plugin — handbook
@@ -131,11 +131,18 @@ whole repository  · root, the account itself
   Requests are built field by field, so an undeclared argument is ignored, not refused.
 - **One spelling per risk-selecting argument**: file paths canonical (no leading `/`, `.`, `..`,
   empty segment or backslash), so the `workflow-via-file` marker never depends on how GitHub
-  resolves a path; branches are bare names (`refs/…`, `heads/…` refused). A value GitHub answers is
-  held to the same grammar (the default branch read by `create_branch`).
-- **`merge_pull_request` is classified on the declared `base`** (the default branch when absent),
-  which GitHub's endpoint does not take: the dispatcher reads the PR and declines when its real
-  base differs.
+  resolves a path; branches are bare names (`refs/…`, `heads/…` refused).
+- **The source of a copy is read** (risk model §2.1, 2026-12-23): `create_branch` reads the branch
+  it copies (`from_branch`, or the default branch discovery marks; the dispatcher sends that base,
+  never asking GitHub), `merge_pull_request` its `head`, `create_release` the branch it is cut from
+  (`target_commitish` or the default one; a commit SHA is declined). Each is a `read-code` part, so
+  a mission not reading the source is refused `label-not-in-mission`.
+- **`merge_pull_request` is decided on the declared `base` (the default branch when absent) and
+  `head` (required)**, which GitHub's endpoint does not take: the dispatcher reads the PR and
+  declines when its real base or head differs, or when its head is in another repository (a fork,
+  or a fork deleted since: `head.repo` null).
+- **`create_release` from a branch that is also a tag is refused** before anything is created:
+  GitHub could cut it from the tag, not the branch the parts read (`octokit-dispatch.ts`).
 - **A CI act is classified on the branch it runs on** (risk model §7.2bis):
   `branch[B].workflow-dispatch[W].W` (`run_workflow`, `ref` or the default branch),
   `branch[B].run-rerun[N].W` (`rerun_workflow_run`, `rerun_failed_jobs`, one risk
@@ -233,17 +240,17 @@ whole repository  · root, the account itself
   SDK 3.2): the host matches it on the slice `repo[owner/repo].branch[name]`. A protection call
   names its branch (`branch[B].protection`); nothing else is checked as held in the plugin. The
   default branch is the shown branch whose metadata says `default: true`; with none shown (no
-  discovery yet, or a mission holding no branch), a call defaulting to it is refused, a
+  discovery yet, or a mission holding no branch), a call defaulting to it is declined as an
+  unknown branch, which the gateway answers as a branch outside the mission (P852), a
   `create_release` without `target_commitish` included.
 - **A pull request opened is decided on root and the labels of both its branches** (risk
   model §7.4): `pull_request.W` names no branch (root, `pr-write`), and `branch[<head>].propose-to[<base>].W`
   names the head and, the level declaring `alsoNamedBy: ['propose-to']`, the base too. A mission
   missing the base's label is refused `label-not-in-mission` naming it (`main`'s "prod"), with
   the reference to ask for it; two missing, the head is named first. A fork head (`owner:branch`)
-  is `branch[*]`: refused, no one can check it. A merge is decided on its base alone
-  (`branch[<base>].merge-into.W`, no `pull_request[N]` slice since 7.0.0: `merge-protected`,
-  `feature-branch-write` on a working branch); a new base by `update_pull_request` names no head,
-  refused the same way.
+  is `branch[*]`: refused, no one can check it. A merge writes on its base
+  (`branch-write`, no pull-request part) and reads its head; a new base by `update_pull_request`
+  names no head, refused the same way.
 - **A revision is a branch name or a full 40-hex commit id** (`GitAt`, `revisionOf`): `ref`,
   `sha` and `target_commitish` refuse a tag, a short id or `HEAD~2`, which no branch check could
   read; an omitted one is sent as the default branch's name.
@@ -274,7 +281,7 @@ whole repository  · root, the account itself
 
 ## Traps
 
-- **Discovery stops at 1,000 branches** (`DISCOVERY_MAX_PAGES` × `DISCOVERY_PAGE_SIZE`, `execute.ts`) and returns what it read as if complete: on a repository with more, the branches past the cap go stale, and the gateway's start then deletes them ([missions](../missions.md), "The start's repair deletes items"). Known limit of alpha.41 (operator repositories are far below); the next plugin release throws at the cap instead (intent scope-a-mission-with-my-own-labels, "Never take a capped discovery for a complete one").
+- **Discovery stops at 1,000 branches** (`DISCOVERY_MAX_PAGES` × `DISCOVERY_PAGE_SIZE`, `execute.ts`) and returns what it read as if complete: on a repository with more, the branches past the cap go stale, and the gateway's start then deletes them ([missions](../missions.md), "The start's repair deletes items"). Known limit of alpha.41 (operator repositories are far below); the next plugin release throws at the cap instead (intent scope-a-mission-with-my-own-labels, "Never take a capped discovery for a complete one"). Past the cap a branch is neither listed, nor a base of a push's review, nor a source a push may copy from (`provenance`): a push built on it is refused (known limit, Refacto 2026-12-23).
 
 - Octokit's `encodeURIComponent` leaves `.` and `..`, which URL parsers then drop: `path: '..'` on
   `delete_file` would send `DELETE /repos/{owner}/{repo}/`. Hence grammars, never escapes.
@@ -443,6 +450,7 @@ whole repository  · root, the account itself
 - "The branches of owner/repo are still being read / could not be read after the gateway's
   update" → the start's discovery of the branches (above) is running or failed: refresh the
   account from its page (reconnect it first when GitHub refused the key).
-- "…is omitted, so the call acts on the default branch… which this mission does not hold" → the
-  mission holds no default branch: name a held branch, or no discovery has shown which branch is
-  the default yet.
+- A call that names no branch (`ref`, `sha`, `base`, `target_commitish` omitted) refused
+  `label-not-in-mission` → it acts on the default branch, and the mission does not hold it, or no
+  discovery has marked one yet (`scope.ts`, `defaultBranchOf`: an unknown branch, P852, so the
+  agent cannot tell the two apart): name a held branch, or refresh the account.

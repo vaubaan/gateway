@@ -137,8 +137,8 @@ describe('gmail plugin — SDK kit', () => {
     });
     expect(report.toolsChecked).toBe(14);
     expect(report.pathIdentifiers).toEqual([]);
-    expect(report.refusedByClassify).toBeGreaterThan(0);
-    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedByClassify);
+    expect(report.refusedBySplit).toBeGreaterThan(0);
+    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
 });
 // ─────────────────────────────────────────────────────────────────────────────

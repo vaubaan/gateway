@@ -5,7 +5,6 @@ tracks:
   - apps/gateway/src/server/budget/retention.ts
   - apps/gateway/src/server/store/repositories/audit.ts
   - apps/gateway/src/server/store/repositories/audit-json.ts
-  - apps/gateway/src/server/execution/call-path.ts
   - apps/gateway/src/server/store/repositories/mission-logs.ts
   - apps/gateway/src/app/(app)/activity/
   - apps/gateway/src/app/(app)/missions/[id]/activity/
@@ -44,7 +43,7 @@ How the record is read (Activity's Overview and Record, the activity of one miss
   accounts. Entries written before keep `refusal_code: resource-unsorted`
   (`RecordedRefusalCode`): read and worded, never written again.
 - **A new object type does not compile until labelled**: `objectLabel` is a `switch` over `AdminObjectType` with no `default`. A share is labelled through the account its entry names (`account_id` in `before`/`after`): the store reads a share only with its account.
-- **"Where" is the path the call named, written when it is decided** (migration 0049, `audit.where_json`): the execution module's writer `withCallPath` (`server/execution/call-path.ts`) reads the account's plugin `paths.levels` and the call's slices, keeps each level as far as every slice names one same identifier there (a wildcard, a list or two slices that differ end it; a level no slice names is passed over, so a Brevo list reads under no domain and a GitHub organisation variable after the secrets level), each item with its name then (the resource's display name, the service's word for a label read on the path). A failure to read it is logged (`call path not recorded`) and the entry is written without it. `On` (`activity/record/cells.tsx`) draws account › each level; an entry without a path (before 0049, or refused before it was classified) draws account › its `resource_ref`, as it was.
+- **"Where" is the path a 5.x call named** (migration 0049, `audit.where_json`): it was written from the plugin's `paths.levels` and the call's slices. An SDK 6 call has parts, not slices, and is written without it (lot 7: the writer left with the 5.x path). `On` (`activity/record/cells.tsx`) draws account › each level of an entry that has one; any other entry (before 0049, refused before it was classified, or of SDK 6) draws account › its `resource_ref`.
 - **A change reads in words from the keys it holds**, not per act (`changeLines`): an unknown key is printed under its own name, never dropped.
 - **The server holds no sentence** for a mission's events on its own page: typed `MissionLogEventView` fields only (`parseEventDetails`), worded by `eventWords`; a kind from a later version prints as stored.
 - **An act the code no longer knows is history, not corruption.** `audit` refuses UPDATE, so retired acts stay (the `gate-opened` / `gate-changed` of the gates labels replaced, the `account-rule-changed` of the "Never in the same mission" rules migration 0066 dropped, kept by every gateway moved to labels): the reader turns any stored act outside `ADMIN_ACTS` into `unknown-act` with `stored_act` ("made a change this version no longer describes"; the detail shows the stored word), and `append` refuses to write `unknown-act`. An unknown `kind` or `object_type` is still refused as a corrupt row (`audit/history-acts.test.ts`, `store/corrupt-rows.test.ts`).

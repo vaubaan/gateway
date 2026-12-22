@@ -1,17 +1,17 @@
 /**
  * `assertIdentifiersRefused` — the kit's behavioural proof that what a plugin
- * executes is what it classified (ADR
+ * executes is what its split read (ADR
  * plugin-identifiers-one-grammar-for-classify-and-execute).
  *
  * The fixture plugin `acme` is written the way the defect was : it puts its
  * arguments in the request path as they come. The kit must find it, and must
- * pass the same plugin once one grammar guards `classify` and `execute`.
+ * pass the same plugin once one grammar guards its split (`parts()`) and
+ * `execute`.
  */
 
-import { parseSlice } from '@vaubaan/policy-engine';
 import { describe, expect, test } from 'vitest';
 
-import type { ClassifyOutcome, ExecuteContext, ServicePlugin } from '../../src/index.ts';
+import type { ExecuteContext, PartsOutcome, ServicePlugin } from '../../src/index.ts';
 import {
   assertIdentifiersRefused,
   executeContextOf,
@@ -38,25 +38,28 @@ const ident = (value: unknown): string | null =>
   typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value) ? value : null;
 
 type Execute = ServicePlugin['execute'];
+type Split = NonNullable<ServicePlugin['parts']>;
 
-/** `acme` with one grammar for its two identifiers, in `classify` and wherever `guard` says. */
-function acmeWith(parts: {
-  readonly classify?: ServicePlugin['classify'];
-  readonly execute?: Execute;
-}): ServicePlugin {
-  return { ...acmePlugin, ...parts };
+/** `acme` with the split and the executor given. */
+function acmeWith(members: { readonly parts?: Split; readonly execute?: Execute }): ServicePlugin {
+  return { ...acmePlugin, ...members };
 }
 
-const guardedClassify: ServicePlugin['classify'] = (tool, args): ClassifyOutcome => {
+const guardedParts: Split = (tool, args): PartsOutcome => {
   const space = ident(args.space);
-  if (space === null) return { denied: 'space: malformed' };
+  if (space === null) return { declined: 'space: malformed' };
   if (tool === 'acme__list_things') {
-    return { slices: [parseSlice(`acme.space[${space}].thing[*].R`)] };
+    return { parts: [{ type: 'space', resource: space, action: 'acme.read-things' }] };
   }
   const thing = ident(args.thing_id);
-  if (thing === null) return { denied: 'thing_id: malformed' };
-  return { slices: [parseSlice(`acme.space[${space}].thing[${thing}].W`)] };
+  if (thing === null) return { declined: 'thing_id: malformed' };
+  return { parts: [{ type: 'space', resource: space, action: 'acme.write-things' }] };
 };
+
+/** A split that accepts every call : it reads no identifier. */
+const acceptsAll: Split = () => ({
+  parts: [{ type: 'space', resource: 'sp-1', action: 'acme.read-things' }],
+});
 
 const send = async (ctx: ExecuteContext, method: string, path: string, body?: unknown) => {
   await ctx.fetch(`${ACME_API}${path}`, {
@@ -96,8 +99,8 @@ async function findingsOf(plugin: ServicePlugin, options = {}): Promise<readonly
 }
 
 describe('assertIdentifiersRefused', () => {
-  test('passes a plugin whose classify and execute share one grammar, and says what it ran', async () => {
-    const plugin = acmeWith({ classify: guardedClassify, execute: guardedExecute });
+  test('passes a plugin whose split and execute share one grammar, and says what it ran', async () => {
+    const plugin = acmeWith({ parts: guardedParts, execute: guardedExecute });
     const report = await assertIdentifiersRefused(plugin, SAMPLES, { context });
     expect(report.toolsChecked).toBe(2);
     // space (twice), thing_id, name : the name travels in the body and is checked too.
@@ -110,25 +113,27 @@ describe('assertIdentifiersRefused', () => {
       { tool: 'acme__update_thing', argument: 'thing_id' },
     ]);
     // Every hostile identifier was refused on both sides ; a hostile name is free text.
-    expect(report.refusedByClassify).toBe(3 * HOSTILE_IDENTIFIERS.length);
+    expect(report.refusedBySplit).toBe(3 * HOSTILE_IDENTIFIERS.length);
     expect(report.nothingSent).toBe(3 * HOSTILE_IDENTIFIERS.length);
   });
 
   test('finds the fixture plugin, which interpolates what it is given', async () => {
-    const findings = await findingsOf(acmePlugin);
+    const findings = await findingsOf(acmeWith({ parts: acceptsAll }));
     expect(findings.some((f) => f.includes('a request carries a dot segment'))).toBe(true);
     expect(findings.some((f) => f.includes('reaches a request URL verbatim'))).toBe(true);
   });
 
-  test('finds a grammar applied in classify only : refused, yet sent', async () => {
-    const findings = await findingsOf(acmeWith({ classify: guardedClassify, execute: rawExecute }));
+  test('finds a grammar applied in the split only : declined, yet sent', async () => {
+    const findings = await findingsOf(acmeWith({ parts: guardedParts, execute: rawExecute }));
     expect(findings).toContainEqual(
       expect.stringMatching(
-        /^'acme__list_things' sample #1, space = "\.\.": classify refuses it, execute sends 1 request\(s\)/,
+        /^'acme__list_things' sample #1, space = "\.\.": the split declines it, execute sends 1 request\(s\)/,
       ),
     );
     // One finding at least per hostile value of each of the three identifier positions.
-    const refusedYetSent = findings.filter((f) => f.includes('classify refuses it, execute sends'));
+    const refusedYetSent = findings.filter((f) =>
+      f.includes('the split declines it, execute sends'),
+    );
     expect(refusedYetSent).toHaveLength(3 * HOSTILE_IDENTIFIERS.length);
   });
 
@@ -136,10 +141,7 @@ describe('assertIdentifiersRefused', () => {
     // `encodeURIComponent` turns `a/../b` into one segment, and leaves `..` as it is.
     const escaping: Execute = async (ctx, tool, args) =>
       send(ctx, 'GET', `/spaces/${encodeURIComponent(String(args.space))}/things`);
-    const acceptsAll: ServicePlugin['classify'] = () => ({
-      slices: [parseSlice('acme.space[*].thing[*].R')],
-    });
-    const findings = await findingsOf(acmeWith({ classify: acceptsAll, execute: escaping }), {
+    const findings = await findingsOf(acmeWith({ parts: acceptsAll, execute: escaping }), {
       exempt: { acme__update_thing: { thing_id: 'not sent by this double', name: 'free text' } },
     });
     const about = (value: string) =>
@@ -155,10 +157,7 @@ describe('assertIdentifiersRefused', () => {
     // Trims what it does not like : "repair" instead of refusal.
     const repairing: Execute = async (ctx, tool, args) =>
       send(ctx, 'GET', `/spaces/${String(args.space).replace(/[^A-Za-z0-9-]/g, '')}/things`);
-    const acceptsAll: ServicePlugin['classify'] = () => ({
-      slices: [parseSlice('acme.space[*].thing[*].R')],
-    });
-    const findings = await findingsOf(acmeWith({ classify: acceptsAll, execute: repairing }), {
+    const findings = await findingsOf(acmeWith({ parts: acceptsAll, execute: repairing }), {
       exempt: { acme__update_thing: { thing_id: 'not sent by this double', name: 'free text' } },
     });
     expect(findings).toContainEqual(
@@ -166,20 +165,27 @@ describe('assertIdentifiersRefused', () => {
     );
   });
 
-  test('a classifier that throws is a finding, not a pass', async () => {
-    const throwing: ServicePlugin['classify'] = (tool, args) => {
+  test('a split that throws is a finding, not a pass', async () => {
+    const throwing: Split = (tool, args) => {
       if (ident(args.space) === null) throw new Error('boom');
-      return guardedClassify(tool, args, []);
+      return guardedParts(tool, args, []);
     };
-    const findings = await findingsOf(acmeWith({ classify: throwing, execute: guardedExecute }));
+    const findings = await findingsOf(acmeWith({ parts: throwing, execute: guardedExecute }));
     expect(findings).toContainEqual(
-      expect.stringContaining('classify threw instead of refusing (boom)'),
+      expect.stringContaining('the split threw instead of declining (boom)'),
     );
+  });
+
+  test('a plugin with no parts() has no proof : it is a finding, not a pass', async () => {
+    const { parts: _none, ...withoutParts } = acmeWith({ execute: guardedExecute });
+    expect(await findingsOf(withoutParts)).toEqual([
+      'SDK 6: the plugin declares no parts, the proof has no split to run',
+    ]);
   });
 
   test('refuses to pass on nothing : no identifier seen in a path must be stated, with its reason', async () => {
     const silent: Execute = async () => declined;
-    const plugin = acmeWith({ classify: guardedClassify, execute: silent });
+    const plugin = acmeWith({ parts: guardedParts, execute: silent });
     expect(await findingsOf(plugin)).toEqual([expect.stringContaining('the proof ran on nothing')]);
     const report = await assertIdentifiersRefused(plugin, SAMPLES, {
       context,
@@ -188,14 +194,14 @@ describe('assertIdentifiersRefused', () => {
     expect(report.pathIdentifiers).toEqual([]);
     // Stated wrongly, it is refused as well.
     expect(
-      await findingsOf(acmeWith({ classify: guardedClassify, execute: guardedExecute }), {
+      await findingsOf(acmeWith({ parts: guardedParts, execute: guardedExecute }), {
         pathIdentifiers: { none: 'wrong' },
       }),
     ).toEqual([expect.stringContaining('declared without identifier in a request path')]);
   });
 
-  test('leaves out the samples the classifier refuses, the undeclared tools and the exempt arguments', async () => {
-    const plugin = acmeWith({ classify: guardedClassify, execute: guardedExecute });
+  test('leaves out the samples the split declines, the undeclared tools and the exempt arguments', async () => {
+    const plugin = acmeWith({ parts: guardedParts, execute: guardedExecute });
     const report = await assertIdentifiersRefused(
       plugin,
       {
@@ -223,7 +229,7 @@ describe('assertIdentifiersRefused', () => {
       if (!shard) throw new Error('no shard');
       return send(ctx, 'GET', `/${shard}/spaces/${space}/things`);
     };
-    const plugin = acmeWith({ classify: guardedClassify, execute: twoSteps });
+    const plugin = acmeWith({ parts: guardedParts, execute: twoSteps });
     const only = { acme__list_things: SAMPLES.acme__list_things ?? [] };
     await expect(assertIdentifiersRefused(plugin, only, { context })).rejects.toThrow(
       /the proof ran on nothing/,

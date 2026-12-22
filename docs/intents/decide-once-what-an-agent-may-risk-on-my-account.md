@@ -3,7 +3,7 @@ title: Decide once what an agent may risk on my account
 status: proposed
 actors: [developer, team-lead, consultant, teammate]
 spec: ../spec/vaubaan-gateway.md
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-23
 ---
 
 # Decide once what an agent may risk on my account
@@ -87,6 +87,23 @@ acceptance:
 - No sandbox or welcome label exists; a resource whose name the service picks is placed by the rules once created.
 - The name and resource type come from the plugin's own reading of the creating call, the same reading that gives the call's parts, never a second one; a call whose name the plugin cannot read is a call whose name the service picks.
 
+## Copy into a new resource only what the mission reads
+
+status: proposed
+requires: resource, part, label, mission
+spec: ../spec/gateway-risk-model.md#21-what-a-plugin-says-about-each-type
+acceptance:
+
+- A GitHub `create_branch` is split into the creation on the repository and a `read-code` part on the branch it copies: `from_branch` when given, else the branch discovery marks as the default one.
+- A mission that holds the repository's creation but not the source branch is refused (`label-not-in-mission`), with `from_branch` given and without it, and raises a request to reach the source; nothing is created.
+- The branch created is the one the parts judged: the call sends that base to GitHub, never one GitHub answers at the time of the call.
+- A GitHub `merge_pull_request` names its `head`, read like any source (`read-code`); a call without it is declined, its hint saying to add `head`, and the merge is refused when the pull request's real head is another branch, or a fork's.
+- A GitHub `create_release` reads the branch `target_commitish` names, or the default branch discovery marks when it is absent; a `target_commitish` that is no known branch (a commit SHA) is declined.
+- An Outlook `create_reply_draft` reads the message it quotes as `get_message` does (`read-any-sender`).
+- A Supabase `reset_branch` reads the schema of the parent project discovery records; a parent outside the mission is refused, one discovery does not know is declined.
+- A GitHub Projects `add_project_item` adds a draft only; an existing issue or pull request, whose repository the plugin cannot judge, is declined (the owner's choice is pending in P924; drafts only by default).
+- A copy from a branch the mission reads goes on as before: created, placed by the rules.
+
 ## Say what an agent may do on each label
 
 status: implemented
@@ -101,7 +118,7 @@ acceptance:
 - A call naming resources of several labels (a pull request from dev into prod) passes only if each label accepts its action; the strictest gate applies, and the call counts against the quota of each label.
 - A call on an action set to ask first is answered by a user of the account with one of two answers: approve this call (single-use, bound to the tool and its arguments) or refuse. No answer opens the action for the rest of a period or for other calls; only an owner changing the label's right does.
 - Any owner edits a label; the change applies from the next call to every mission that holds it, and the audit holds before and after and the missions it reached.
-- Each macro-action the editor names links to its card in the service's Reference, `/reference/<service>#macro-<id>`.
+- Each action the editor names links to its card in the service's Reference, `/reference/<service>#action-<id>`.
 
 ## Have a label edit close the requests it makes moot
 
@@ -139,16 +156,20 @@ acceptance:
 - A Resend broadcast created or updated with a `from` address has the same two parts, on its segment and on its sending domain
 - A mission whose domain label allows sending and whose list label allows campaigns creates the campaign as before, and each label's limit counts its own part once
 
-## Read what a macro-action holds in the service's Reference
+## Read on the service's page which action each tool needs
 
 status: implemented
-requires: rights, macro-action, plugin
-anchors: apps/gateway/src/lib/services/links.ts, packages/plugin-page/src/macro-actions.ts, packages/plugin-page/src/MacroActionCover.tsx, apps/website/src/content/plugin-pages.ts, packages/plugin-page/tests/unit/service-page.test.tsx
-spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
+requires: plugin, resource-type, action, rule-field, part
+anchors: packages/plugin-page/src/info.ts, packages/plugin-page/src/page-data.ts, packages/plugin-page/src/ServicePage.tsx, packages/plugin-page/src/anchors.ts, apps/website/src/content/plugins.ts, apps/website/src/content/plugin-pages.ts, apps/gateway/src/server/plugins/service-page.ts, apps/gateway/src/lib/services/links.ts, apps/gateway/src/components/labels/rights-groups.tsx, packages/plugin-page/tests/unit/service-page.test.tsx, apps/website/tests/unit/site/plugins.test.ts, apps/gateway/tests/unit/app/reference-page.test.tsx
+spec: ../spec/website.md#23-plugins--plugins-pluginsid
 acceptance:
 
-- On a service's page, the site's `/plugins/<id>` and the gateway's `/reference/<id>`, each macro-action card lists its permissions by their label and the tools that usually touch them: Brevo's "Run campaigns" names `brevo__send_campaign`.
-- Following a link from the gateway lands on the permission or the macro-action it names, scrolled into view. The links themselves are the label's rights line ("Write a mission as a role by picking accounts and labels").
+- On a service's page, the site's `/plugins/<id>` and the gateway's `/reference/<id>`, the model shows the plugin's resource types from the root, each with its rule fields, whether it is listed or named by calls, and the default rules it is connected with: GitHub's branch shows `protection` and its default rule placing `main` in `protected`.
+- The actions are grouped by resource type, the root first; each card gives its row and reason, the plugin's reason, its default limit a day, its rate ceiling when declared, and the tools that may carry it: GitHub's "Write on a branch" (`github.branch-write`) names `github__push_files`.
+- The map has one column per resource type and one toggle, the template; no service-label toggle, no macro-action and no permission word is left on the page.
+- "A few calls" shows each declared example split by the plugin's parts (type, resource, action) and what a Careful label does with each; an example the plugin declines shows its reason.
+- Section 6 is "Use cases and default limits": on the site, each use case with how often a busy day runs it and the calls a busy day makes per action; on the gateway, which never loads a plugin's demo, the default limits and the tools left out only. Retired actions name their replacement; a plugin without resource types, actions and parts has no page.
+- Following a link from the gateway — a request, an Activity row, a label's rights line — lands on the action's card (`#action-<id>`) or its type (`#type-<id>`), scrolled into view.
 
 ## Write a mission as a role by picking accounts and labels
 
@@ -159,8 +180,8 @@ anchors: apps/gateway/src/server/missions/draft-schema.ts, apps/gateway/src/serv
 acceptance:
 
 - The mission form picks accounts, then labels within each (all by default); it shows no action, gate or quota to set.
-- Each label reads its rights, read-only, in one line per macro-action: the trust level its owners gave it (Careful, Trusting, Autonomous), or "set by hand" when its lines match none, and the actions that ask first; `vaubaan__list_my_accounts` gives an agent the same, per label.
-- On an account card, on the mission form and on the mission page, each action that asks first a rights line names links to its entry in the service's Reference, `/reference/<service>#risk-<id>` (in a new tab on the form, so the mission being written is kept); the rights end with a "Details" link to the service's macro-actions, `/reference/<service>#macro-actions`, even on a label that grants nothing yet.
+- Each label reads its rights, read-only, in one line per action: the trust level its owners gave it (Careful, Trusting, Autonomous), or "set by hand" when its lines match none, and the actions that ask first; `vaubaan__list_my_accounts` gives an agent the same, per label.
+- On an account card, on the mission form and on the mission page, each action a label's rights line names links to its card in the service's Reference, `/reference/<service>#action-<id>` (in a new tab on the form, so the mission being written is kept).
 - «Build new features outside finance» is written by not adding the payment account, or by unticking its `finance` label; the mission page reads the role back as its accounts and labels.
 - A mission has no end by default; "Set an end" is there for a truly one-off role.
 - A mission has as many tokens as it needs, each under its own name, and each token may be given its own expiry, replaced or revoked without changing the mission; the mission page lists each token's expiry.

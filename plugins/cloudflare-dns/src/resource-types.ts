@@ -18,6 +18,7 @@ export const cloudflareDnsResourceTypes: readonly ResourceType[] = [
   },
   {
     id: ZONE_TYPE,
+    example: '*.dev',
     word: { one: 'zone', other: 'zones' },
     parent: ACCOUNT_TYPE,
     defaultRules: [{ label: 'zones', operator: 'or', when: [{ field: 'name', glob: '*' }] }],

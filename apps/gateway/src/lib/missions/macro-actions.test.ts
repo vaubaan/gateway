@@ -20,10 +20,9 @@ import { ACME_CATALOG, ACME_RESOURCES, acmeAccount } from '../../../tests/suppor
  * account a mission issues on no longer carries them.
  */
 function acmeActions(overrides: Partial<MacroActionAccount> = {}): MacroActionAccount {
-  const { risks, label_on_call } = acmeAccount();
+  const { risks } = acmeAccount();
   return {
     risks,
-    label_on_call,
     authority: risks.map((r) => r.risk_id),
     macro_actions: macroActionsOf(ACME_CATALOG),
     ...overrides,

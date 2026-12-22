@@ -15,6 +15,7 @@ export const oneDriveResourceTypes: readonly ResourceType[] = [
   { id: ACCOUNT_TYPE, word: { one: 'microsoft account', other: 'microsoft accounts' } },
   {
     id: DRIVE_TYPE,
+    example: '*@contoso.com',
     word: { one: 'drive or folder', other: 'drives or folders' },
     parent: ACCOUNT_TYPE,
     narrative:

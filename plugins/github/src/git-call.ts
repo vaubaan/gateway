@@ -162,6 +162,13 @@ function readUpdate(u: unknown): GitTargetUpdate | Denied {
   if (files === null || workflowFiles === null || files.length > MAX_GIT_UPDATE_FILES) {
     return { denied: `${GIT_PUSH_TOOL}: '${printableRef(u.ref)}' has a malformed list of files` };
   }
+  // The branches its commits come from (`provenance`): each a branch name, read on its label.
+  const reads = stringList(u.reads);
+  if (reads === null || reads.some((name) => branchName(name) !== name)) {
+    return {
+      denied: `${GIT_PUSH_TOOL}: '${printableRef(u.ref)}' has a malformed list of branches read`,
+    };
+  }
   return {
     ...pushed,
     update: {
@@ -172,6 +179,7 @@ function readUpdate(u: unknown): GitTargetUpdate | Denied {
       commits,
       files,
       workflow_files: workflowFiles,
+      reads,
     },
   };
 }

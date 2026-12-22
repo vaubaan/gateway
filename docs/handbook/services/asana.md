@@ -6,7 +6,6 @@ last_synced: 2026-12-16
 tracks:
   - plugins/asana/src/
   - plugins/asana/tests/unit/
-  - plugins/asana/porting/
   - plugins/asana/package.json
   - plugins/asana/README.md
 ---
@@ -210,7 +209,7 @@ No tool reaches the fallback (`fallbackHits` is empty in `plugin.test.ts`).
   could not delete under 5.x; one action alone would widen it through the port.
 - **Search reads the workspace from the project's parent** (SDK 6), the metadata
   `workspace_gid` only for an SDK 5 resource; both go through `asanaGid`.
-- **Porting table** ([`porting/action-ids.yaml`](../../../plugins/asana/porting/action-ids.yaml)):
+- **Porting table** (frozen in [migration 0083's inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json)):
   every action keeps its id; the fallback `asana.uncategorized-write` falls (`tombe`).
 - **Use cases** ([`src/demo.ts`](../../../plugins/asana/src/demo.ts), replayed by
   `tests/unit/sdk6.test.ts`), on a heavy day of an agent that runs a team's board: plan the day

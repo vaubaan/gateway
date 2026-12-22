@@ -207,7 +207,19 @@ describe('an account connected a way the plugin no longer offers', () => {
           ...(credential_kind ? { credential_kind } : {}),
         },
       ],
-      resources: [],
+      // SDK 6: the call's parts name the space `s`; the mission reaches it.
+      resources: [
+        {
+          id: 'r-s',
+          account_id: 'c-dual',
+          service: 'dual',
+          type: 'space',
+          ref: 's',
+          displayName: 's',
+          discovered_at: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+      holdings: [],
       policy: [{ risk_id: 'dual.read-things' }],
     }) as unknown as MissionContext;
 

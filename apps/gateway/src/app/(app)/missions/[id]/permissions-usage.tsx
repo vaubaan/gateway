@@ -16,7 +16,7 @@ import {
 import { formatNumber, gateWordOf, reachedOnAccount, usage, usedColumn } from '@/lib/vocabulary';
 import type { MissionDetail } from '@/server/missions';
 import type { CatalogRisk } from '@/lib/missions/model';
-import { riskReferencePath } from '@/lib/services/links';
+import { actionReferencePath } from '@/lib/services/links';
 
 import styles from '../missions.styles';
 
@@ -74,7 +74,7 @@ export function PermissionsUsage({
           risk
             ? {
                 reason: risk.reason,
-                referenceHref: riskReferencePath(entry.risk_id) ?? undefined,
+                referenceHref: actionReferencePath(entry.risk_id) ?? undefined,
               }
             : undefined
         }

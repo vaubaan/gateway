@@ -105,18 +105,11 @@ export const githubProjectsTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.addProjectItem,
     description:
-      'Add an existing issue or pull request to the project, by owner + repo + number or by its id (content_id).',
+      'Add a draft issue to the project, as add_project_draft. It adds a draft only: an existing issue or pull request (type, content_id, owner + repo + number) is not added, its repository cannot be judged.',
     inputSchema: {
       type: 'object',
-      properties: {
-        ...projectArg,
-        type: { type: 'string', enum: ['Issue', 'PullRequest'] },
-        owner: { type: 'string', description: 'Owner of the repository.' },
-        repo: { type: 'string', description: 'Repository name.' },
-        number: id('Issue or pull request number.'),
-        content_id: id('The issue or pull request id, instead of owner + repo + number.'),
-      },
-      required: ['type'],
+      properties: { ...projectArg, title: { type: 'string' }, body: { type: 'string' } },
+      required: ['title'],
     },
   },
   {
@@ -247,7 +240,7 @@ export const githubProjectsToolTitles: Readonly<Record<string, string>> = {
   [TOOL.listProjectItems]: 'List the items of the project',
   [TOOL.getProjectItem]: 'Read an item',
   [TOOL.listProjectViewItems]: 'List the items of a view',
-  [TOOL.addProjectItem]: 'Add an issue or pull request',
+  [TOOL.addProjectItem]: 'Add a draft item',
   [TOOL.addProjectDraft]: 'Add a draft issue',
   [TOOL.updateProjectItem]: "Change an item's fields",
   [TOOL.deleteProjectItem]: 'Remove an item from the project',

@@ -225,7 +225,7 @@ function numberOf(
 ): Read<number> {
   const ok =
     typeof value === 'number' &&
-    Number.isFinite(value) &&
+    // Finite bounds refuse Infinity, -Infinity and NaN.
     value >= min &&
     value <= max &&
     (!whole || Number.isInteger(value));

@@ -66,6 +66,13 @@ export interface GitReviewedUpdate extends GitRefUpdate {
   readonly files: readonly string[];
   /** The subset of `files` that are CI workflow definitions. */
   readonly workflow_files: readonly string[];
+  /**
+   * The branches (names, `feature/x`) the update's commits come from, other than the ref it
+   * writes: each is read, a part of the push like every other (risk model §2.1, "the source of
+   * a copy is read"; ADR gateway-as-git-remote, amendment 2026-12-23). Found by `provenance`
+   * before the pack is stored; empty for a delete and for a plugin without `provenance`.
+   */
+  readonly reads: readonly string[];
 }
 
 /**
@@ -78,6 +85,17 @@ export interface GitInspectedUpdate {
   readonly ref: string;
   readonly workflow_files: readonly string[];
 }
+
+/** Where one written ref's commits come from: the branches it reads. */
+export interface GitProvenanceUpdate {
+  readonly ref: string;
+  readonly reads: readonly string[];
+}
+
+export type GitProvenance =
+  | { readonly ok: true; readonly updates: readonly GitProvenanceUpdate[] }
+  /** A commit traced to no branch the mission reaches, or a bound passed: refused, nothing stored. */
+  | { readonly ok: false; readonly reason: string };
 
 export type GitReview =
   | { readonly ok: true; readonly updates: readonly GitReviewedUpdate[] }
@@ -164,6 +182,21 @@ export interface GitRemoteCapability {
     updates: readonly GitRefUpdate[],
     objects: GitPackObjects,
   ): Promise<readonly GitInspectedUpdate[]>;
+  /**
+   * Where the commits of each written ref come from, decided from the push's own objects
+   * (`objects`) BEFORE the pack is stored at the service: walked from `new` through the
+   * commits the pack carries, each parent it does not carry must be reachable from the head of
+   * a branch of the mission (`ctx.resources`), never any other branch of the service. The
+   * branches found are the update's `reads`, parts of the same call (risk model §2.1). An
+   * update it cannot trace, or a bound passed, is `ok: false`: the push is refused with nothing
+   * stored. A throw refuses the push. Reads only. Absent: the plugin's pushes copy nothing.
+   */
+  provenance?(
+    ctx: ExecuteContext,
+    repository: string,
+    updates: readonly GitRefUpdate[],
+    objects: GitPackObjects,
+  ): Promise<GitProvenance>;
   /**
    * Whether the service credential of this account can carry the push,
    * asked once the mission has decided on what the inspection found and

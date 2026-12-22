@@ -352,6 +352,24 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
             { ref: 'app-staging', env: null, display_name: 'app-staging' },
             { ref: 'scratch', env: null, display_name: 'scratch' },
           ],
+          // The label the mission holds and its rule (spec §4.1 "Catalog", P893).
+          labels: [
+            {
+              type: 'space',
+              labels: ['mission-1'],
+              rules: [
+                {
+                  rank: 1,
+                  label: 'mission-1',
+                  operator: 'or',
+                  when: [
+                    { field: 'identifier', glob: 'app-staging', negated: false },
+                    { field: 'identifier', glob: 'scratch', negated: false },
+                  ],
+                },
+              ],
+            },
+          ],
         },
       ]);
       expect(catalog.budget).toEqual([

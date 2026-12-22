@@ -11,11 +11,12 @@ import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
+  executeContextOf,
+  mockFetch,
 } from '@vaubaan/plugin-sdk/testing';
-import { ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
+import { ROOT_UNKNOWN, type Resource } from '@vaubaan/plugin-sdk';
 
 import upstashRedisDemo from '../../src/demo.ts';
 import { TOOL } from '../../src/identity.ts';
@@ -29,15 +30,30 @@ const actions = (tool: string, args: Record<string, unknown>) => {
   if ('declined' in outcome) throw new Error(outcome.declined);
   return outcome.parts.map((part) => `${part.type}:${part.resource}:${part.action}`);
 };
+/** What execute answers on `on`, with a fetch that fails the test on any request. */
+const executeRefusal = async (
+  tool: string,
+  args: Record<string, unknown>,
+  on: readonly Resource[] = resources,
+) => {
+  const fetch = mockFetch([]);
+  const ctx = executeContextOf(upstashRedisPlugin, {
+    credential: {
+      kind: 'api-key',
+      fields: { email: 'ops@example.com', api_key: 'upstash_key_123' },
+      metadata: {},
+    },
+    fetch,
+    resources: on,
+  });
+  const result = await upstashRedisPlugin.execute(ctx, tool, args);
+  expect(fetch.calls).toHaveLength(0);
+  expect(result.isError).toBe(true);
+  return (result.content[0] as { text: string }).text;
+};
 const onCache = (...names: string[]) => names.map((action) => `database:${CACHE}:${action}`);
 
 describe('upstash-redis in SDK 6', () => {
-  it('keeps its porting table: only the catch-all falls', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), upstashRedisPlugin),
-    ).not.toThrow();
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(upstashRedisPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(upstashRedisPlugin)).not.toThrow();
@@ -112,5 +128,78 @@ describe('upstash-redis in SDK 6', () => {
         ACTION.executeArbitrary,
       ),
     );
+  });
+
+  it('declines a name two databases of the account share exactly as a name no database bears, and still splits each by its id', async () => {
+    const cache = resources.find((r) => r.ref === CACHE)!;
+    // A second database of the account bearing the cache's name, in the mission or not.
+    const twin: Resource = { ...cache, ref: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f' };
+    const account = [...resources, twin];
+    const name = cache.displayName;
+    const unknown = partsOfUpstashRedis(TOOL.get, { databaseId: 'no-such-db', key: 'k' }, account);
+    const shared = partsOfUpstashRedis(TOOL.get, { databaseId: name, key: 'k' }, account);
+    expect(shared).toEqual({
+      declined: `'${name}' is not a known database`,
+      unknown: { type: 'database', ref: name },
+    });
+    expect('declined' in shared && shared.declined.replace(name, 'no-such-db')).toBe(
+      'declined' in unknown && unknown.declined,
+    );
+    expect(await executeRefusal(TOOL.get, { databaseId: name, key: 'k' }, account)).toBe(
+      'declined' in shared && shared.declined,
+    );
+    // The same name on an account where it is unique, and each id on the twin account, split.
+    expect(actions(TOOL.get, { databaseId: name, key: 'k' })).toEqual(
+      onCache(ACTION.readDatabaseMetadata, ACTION.readData),
+    );
+    for (const ref of [CACHE, twin.ref]) {
+      expect(partsOfUpstashRedis(TOOL.get, { databaseId: ref, key: 'k' }, account)).toEqual({
+        parts: [ACTION.readDatabaseMetadata, ACTION.readData].map((action) => ({
+          type: 'database',
+          resource: ref,
+          action,
+        })),
+      });
+    }
+  });
+
+  it('gives every call that can make a key go away a delete-data part, so write-data alone never runs it', () => {
+    const db = { databaseId: CACHE };
+    const run = (command: unknown): [string, Record<string, unknown>] => [
+      TOOL.execute,
+      { ...db, command },
+    ];
+    const disguised: [string, Record<string, unknown>][] = [
+      run(['EXPIRE', 'k', '1']),
+      run(['PEXPIRE', 'k', '1']),
+      run(['SET', 'k', 'v', 'EX', '1']),
+      run(['SETEX', 'k', '1', 'v']),
+      run(['RENAME', 'k', 'trash']),
+      run(['LMOVE', 'l', 'trash', 'LEFT', 'RIGHT']),
+      run(['SMOVE', 's', 'trash', 'm']),
+      run(['RPOPLPUSH', 'l', 'trash']),
+      run([
+        ['SET', 'k', 'v'],
+        ['EXPIRE', 'k', '1'],
+      ]),
+      [TOOL.expire, { ...db, key: 'k', seconds: 1 }],
+      [TOOL.set, { ...db, key: 'k', value: 'v', ex: 1 }],
+      [TOOL.set, { ...db, key: 'k', value: 'v', px: 1 }],
+    ];
+    for (const [tool, args] of disguised) {
+      expect(actions(tool, args), JSON.stringify(args)).toEqual(
+        onCache(ACTION.writeData, ACTION.deleteData),
+      );
+    }
+    // What write-data alone still does: values that stay.
+    for (const [tool, args] of [
+      run(['SET', 'k', 'v']),
+      run(['SET', 'k', 'v', 'KEEPTTL']),
+      run(['INCR', 'n']),
+      run(['PERSIST', 'k']),
+      [TOOL.set, { ...db, key: 'k', value: 'v' }],
+    ] as [string, Record<string, unknown>][]) {
+      expect(actions(tool, args), JSON.stringify(args)).toEqual(onCache(ACTION.writeData));
+    }
   });
 });

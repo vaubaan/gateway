@@ -10,21 +10,17 @@ import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
-  risksTouchedByAll,
+  executeContextOf,
+  mockFetch,
 } from '@vaubaan/plugin-sdk/testing';
 
+import { API_KEY_FIELD, REGION_FIELD } from '../../src/identity.ts';
+
 import posthogDemo from '../../src/demo.ts';
-import posthogPlugin, {
-  classifyPosthog,
-  posthogCatalog,
-  posthogExamples,
-  ACTION,
-  partsOfPosthog,
-  TOOL,
-} from '../../src/index.ts';
+import posthogPlugin, { posthogExamples, ACTION, partsOfPosthog, TOOL } from '../../src/index.ts';
+import { PINNED_PARTS } from './pinned-parts.ts';
 
 const resources = demoResources(posthogPlugin, posthogDemo);
 const parts = (tool: string, args: Record<string, unknown>) => {
@@ -33,13 +29,25 @@ const parts = (tool: string, args: Record<string, unknown>) => {
   return outcome.parts;
 };
 
-describe('posthog in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), posthogPlugin),
-    ).not.toThrow();
+/** What execute answers to a call, with a fetch that fails the test on any request. */
+const executeRefusal = async (tool: string, args: Record<string, unknown>) => {
+  const fetch = mockFetch([]);
+  const ctx = executeContextOf(posthogPlugin, {
+    credential: {
+      kind: 'api-key',
+      fields: { [API_KEY_FIELD]: 'phx_test', [REGION_FIELD]: 'us' },
+      metadata: {},
+    },
+    fetch,
+    resources,
   });
+  const result = await posthogPlugin.execute(ctx, tool, args);
+  expect(fetch.calls).toHaveLength(0);
+  expect(result.isError).toBe(true);
+  return (result.content[0] as { text: string }).text;
+};
 
+describe('posthog in SDK 6', () => {
   it('gives every resource one value of each rule field: no field names a child', () => {
     expect(() => assertFieldsDescribeResources(posthogPlugin, posthogDemo)).not.toThrow();
   });
@@ -54,19 +62,27 @@ describe('posthog in SDK 6', () => {
     ).not.toThrow();
   });
 
-  it('gives, for every sample, the actions the 5.x classifier gave as risks', () => {
+  // Option A (lot 7, step 17b): each sample's exact parts, pinned once from the 5.x
+  // classifier and read against actions.yaml; the regression test of parts() without it.
+  it('gives every sample exactly its pinned parts, and declines those it declines', () => {
+    expect(Object.keys(PINNED_PARTS).sort()).toEqual(Object.keys(posthogExamples).sort());
     for (const [tool, samples] of Object.entries(posthogExamples)) {
-      for (const sample of samples) {
-        if (sample.expectDenied) continue;
-        const old = classifyPosthog(tool, sample.args, sample.resources ?? []);
-        if ('denied' in old) throw new Error(`${tool}: ${old.denied}`);
-        const risks = risksTouchedByAll(old.slices, posthogCatalog.indexed).filter(
-          (id) => id !== 'posthog.uncategorized-write',
-        );
+      const pinned = PINNED_PARTS[tool] ?? [];
+      expect(samples.length, tool).toBe(pinned.length);
+      samples.forEach((sample, i) => {
         const outcome = partsOfPosthog(tool, sample.args, sample.resources ?? []);
-        if ('declined' in outcome) throw new Error(`${tool}: ${outcome.declined}`);
-        expect(new Set(outcome.parts.map((p) => p.action)), tool).toEqual(new Set(risks));
-      }
+        const expected = pinned[i];
+        if (sample.expectDenied || expected === null) {
+          expect(sample.expectDenied === true && expected === null, `${tool}[${i}]`).toBe(true);
+          expect(outcome, `${tool}[${i}]`).toHaveProperty('declined');
+          return;
+        }
+        if ('declined' in outcome) throw new Error(`${tool}[${i}]: ${outcome.declined}`);
+        expect(
+          outcome.parts.map((part) => [part.type, part.resource, part.action]),
+          `${tool}[${i}]`,
+        ).toEqual(expected);
+      });
     }
   });
 
@@ -102,5 +118,33 @@ describe('posthog in SDK 6', () => {
     expect(partsOfPosthog(TOOL.dashboardsGetAll, { project: 'account' }, resources)).toEqual({
       declined: 'project: expected the numeric id of a PostHog project',
     });
+  });
+
+  it('declines an annotation asked on the organization: scope is no argument of the call', async () => {
+    const args = {
+      project: '41001',
+      content: 'c',
+      date_marker: '2026-12-01T09:00:00Z',
+      scope: 'organization',
+    };
+    const outcome = partsOfPosthog(TOOL.annotationCreate, args, resources);
+    expect('declined' in outcome && outcome.declined).toMatch(/scope/);
+    expect(await executeRefusal(TOOL.annotationCreate, args)).toBe(
+      'declined' in outcome ? outcome.declined : '',
+    );
+  });
+
+  it('declines a tool of the posthog prefix it does not declare, and an undeclared project_id', async () => {
+    const unknown = partsOfPosthog('posthog__switch-project', { project: '41001' }, resources);
+    expect(unknown).toEqual({ declined: "unknown tool 'posthog__switch-project'" });
+    expect(await executeRefusal('posthog__switch-project', { project: '41001' })).toBe(
+      "unknown tool 'posthog__switch-project'",
+    );
+    const args = { project: '41001', id: 7, project_id: '41002' };
+    const extra = partsOfPosthog(TOOL.dashboardGet, args, resources);
+    expect('declined' in extra && extra.declined).toMatch(/project_id/);
+    expect(await executeRefusal(TOOL.dashboardGet, args)).toBe(
+      'declined' in extra ? extra.declined : '',
+    );
   });
 });

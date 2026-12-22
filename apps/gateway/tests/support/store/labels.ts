@@ -242,7 +242,6 @@ export function rightsAtTrustLevels(
     {
       risks,
       authority: risks.map((r) => r.risk_id),
-      label_on_call: true,
       macro_actions: macroActionsOf(catalog),
     },
     trustLevels,

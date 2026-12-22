@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { TOKENS } from '@vaubaan/design-tokens';
 
 import { DRAWING_FACTS_FILE, drawingFacts } from '../../../src/content/drawing-facts';
-import { loadPlugins } from '../../../src/content/plugins';
+import { discoverPluginDirs, importPlugin } from '../../../src/content/plugins';
 import { REPO_ROOT } from '../../../src/content/repo';
 import { DRAWING_NAMES, drawingAssets, drawingInfo, PROJECTS } from '../../../src/site/drawings';
 
@@ -24,7 +24,15 @@ describe('the drawings', () => {
       readFileSync(join(REPO_ROOT, DRAWING_FACTS_FILE), 'utf8'),
     );
     expect(committed).toEqual(
-      JSON.parse(JSON.stringify(drawingFacts(await loadPlugins(REPO_ROOT)))),
+      JSON.parse(
+        JSON.stringify(
+          drawingFacts(
+            await Promise.all(
+              discoverPluginDirs(REPO_ROOT).map(async (dir) => importPlugin(REPO_ROOT, dir)),
+            ),
+          ),
+        ),
+      ),
     );
   }, 60_000);
 

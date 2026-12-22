@@ -38,8 +38,8 @@ import type {
   MissionResource,
   MissionHolding,
 } from '@vaubaan/gateway-core';
-import { qualifyingLevels, type PathsDeclaration, type ServicePlugin } from '@vaubaan/plugin-sdk';
-import type { IdentifierLabel, MissionPolicyEntry } from '@vaubaan/shared';
+import type { ServicePlugin } from '@vaubaan/plugin-sdk';
+import type { MissionPolicyEntry } from '@vaubaan/shared';
 
 import { periodOf } from '../budget';
 import { isSelfResource, type SelfResource } from '../config';
@@ -52,16 +52,11 @@ import {
 import type { Store } from '../store';
 import { labelledRootTypeOf } from '../accounts/level-scope';
 import { labelHoldingsOf } from './label-holdings';
-import type {
-  AccountLabelRecord,
-  AccountRecord,
-  AccountResourceRecord,
-  MissionRecord,
-} from '../store/types';
+import type { AccountRecord, AccountResourceRecord, MissionRecord } from '../store/types';
 
 export type MissionContextStore = Pick<
   Store,
-  'accounts' | 'accountUsers' | 'labels' | 'accountSorting' | 'users' | 'missionLogs'
+  'accounts' | 'accountUsers' | 'accountSorting' | 'users' | 'missionLogs'
 >;
 
 /** The shared `AccountResource` of a stored row — what `classify` and `execute` receive. */
@@ -88,28 +83,6 @@ export function missionResourceOf(
   };
 }
 
-/**
- * The account's labels at the levels that qualify permissions (Gmail's correspondents),
- * as the classifier and the executor read them: name, level, globs, identifiers.
- */
-function qualifierLabelsOf(
-  labels: readonly AccountLabelRecord[],
-  levels: readonly string[],
-): { labels?: IdentifierLabel[] } {
-  const qualifying = labels.filter(
-    (label) => label.kind === 'user' && levels.includes(label.level),
-  );
-  if (qualifying.length === 0) return {};
-  return {
-    labels: qualifying.map((label) => ({
-      name: label.name,
-      level: label.level,
-      pattern: label.pattern?.glob ?? null,
-      identifiers: label.identifiers ?? [],
-    })),
-  };
-}
-
 /** The pipeline's period of a stored mission; the mapping lives in `budget/mapping.ts`. */
 export { periodOf };
 
@@ -121,12 +94,11 @@ export async function loadMissionContext(
   /** The instance's own resources: never part of a mission's context. */
   selfResources: readonly SelfResource[],
   /**
-   * A service's plugin: its `paths` (qualifying levels, rule fields' sources) and its resource
-   * types (the account itself, in the root label: `labelledRootTypeOf`); `null`: none loaded.
+   * A service's plugin: its resource types (the account itself, in the root label:
+   * `labelledRootTypeOf`); `null`: none loaded.
    */
-  pluginOf: (service: string) => Pick<ServicePlugin, 'paths' | 'resourceTypes'> | null,
+  pluginOf: (service: string) => Pick<ServicePlugin, 'resourceTypes'> | null,
 ): Promise<MissionContext> {
-  const pathsOf = (service: string): PathsDeclaration | null => pluginOf(service)?.paths ?? null;
   const accounts: MissionAccount[] = [];
   const resources: MissionResource[] = [];
   const holdings: MissionHolding[] = [];
@@ -138,15 +110,10 @@ export async function loadMissionContext(
     // simply gives the mission nothing to call.
     if (!account) continue;
     const discovered = await store.accounts.listResources(account.id);
-    // Only a 5.x plugin's qualifying levels read the account's own labels (`account_labels`):
-    // an SDK 6 plugin declares none (`sdk6Issues`), so nothing is read for it.
-    const qualifying = qualifyingLevelsOf(pathsOf(account.service));
-    const labels = qualifying.length === 0 ? [] : store.labels.labelsOf(account.id);
     const isSelf = (r: AccountResourceRecord): boolean =>
       isSelfResource(selfResources, account.service, r.ref);
     const held = labelHoldingsOf({
       accountId: account.id,
-      sources: pathsOf(account.service),
       rootType: labelledRootTypeOf(pluginOf(account.service)),
       sorting: store.accountSorting.sortingOf(account.id),
       picks: store.accountSorting.pickedLabels(mission.id, account.id),
@@ -161,11 +128,11 @@ export async function loadMissionContext(
       public_fields: accountPublicFields(account),
       // Read at this call: a user's change applies from the next one, with no refresh.
       settings: account.settings,
-      ...qualifierLabelsOf(labels, qualifying),
       // Any resource it reaches, selected or not, stale or not: the credential still reaches it.
       hosts_instance: discovered.some((r) => isSelfResource(selfResources, account.service, r.ref)),
       holds_labels: true,
       place_part: held.placePart,
+      catalog_labels: held.catalogLabels,
       sorted_by_labels: true,
       // A revoked account's part of the mission is lost: its status is final.
       ...(account.status === 'revoked' ? { lost: 'account-revoked' as const } : {}),
@@ -191,9 +158,4 @@ export async function loadMissionContext(
     policy,
     missionLog: missionLog ? { id: missionLog.id, started_at: missionLog.createdAt } : null,
   };
-}
-
-/** The levels whose labels qualify permissions, by the plugin's declaration; none without one. */
-function qualifyingLevelsOf(paths: PathsDeclaration | null): readonly string[] {
-  return paths ? qualifyingLevels(paths) : [];
 }

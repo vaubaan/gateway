@@ -12,6 +12,8 @@
 import type { VaubaanRefusal } from '@vaubaan/plugin-vaubaan';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { branchRef } from '../../support/accounts/github';
+
 import type {
   AccountsAnswer,
   EditedMissionAnswer,
@@ -164,7 +166,10 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       const gh = data.accounts.find((c) => c.account_id === github)!;
       expect(gh.labels.map((l) => l.name)).toEqual(['*root', 'code', 'infra']);
       const code = gh.labels.find((l) => l.name === 'code')!;
-      expect(code.resources.map((r) => r.ref).sort()).toEqual(['acme/app', 'acme/web']);
+      expect(code.resources.map((r) => r.ref).sort()).toEqual([
+        branchRef('acme/app', 'main'),
+        branchRef('acme/app', 'web'),
+      ]);
       expect(code.rights.map((r) => r.risk_id)).toContain('github.branch-write');
       expect(gh.labels.find((l) => l.name === '*root')?.rights).toEqual([]);
       expect(gh.in_unsorted).toEqual([]);
@@ -188,10 +193,13 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
 
     it('get_catalog reads any shipped catalog, its own included, and refuses an unknown service', async () => {
       const agent = await rig.agentOf(ADA);
-      const own = await agent.call<{ risks: { risk_id: string }[] }>('get_catalog', {
-        service: 'vaubaan',
-      });
-      expect(own.data.risks.map((r) => r.risk_id)).toContain('vaubaan.mission-issue');
+      const own = await agent.call<{
+        actions: { id: string; type: string }[];
+        resource_types: { id: string }[];
+      }>('get_catalog', { service: 'vaubaan' });
+      expect(own.data.actions.map((a) => a.id)).toContain('vaubaan.mission-issue');
+      expect(own.data).not.toHaveProperty('risks');
+      expect(own.data).not.toHaveProperty('macro_actions');
       const unknown = await agent.call<Refused>('get_catalog', { service: 'nope' });
       expect(unknown.data.error.code).toBe('unknown-service');
       await agent.close();
@@ -209,7 +217,10 @@ describe('vaubaan plugin — the tools of a platform management mission', () => 
       expect(isError).toBe(false);
       expect(data).toMatchObject({ ok: true, issues: [] });
       expect(data.accounts[0]?.labels.map((l) => l.name)).toEqual(['code']);
-      expect(data.accounts[0]?.reached.map((r) => r.ref).sort()).toEqual(['acme/app', 'acme/web']);
+      expect(data.accounts[0]?.reached.map((r) => r.ref).sort()).toEqual([
+        branchRef('acme/app', 'main'),
+        branchRef('acme/app', 'web'),
+      ]);
       expect(data).not.toHaveProperty('uncovered');
       expect(await rig.root.store.missions.listForCreator(rig.seeded.ada.id)).toEqual(before);
       await agent.close();

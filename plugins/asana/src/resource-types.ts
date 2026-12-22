@@ -26,6 +26,7 @@ export const asanaResourceTypes: readonly ResourceType[] = [
   },
   {
     id: PROJECT_TYPE,
+    example: 'client-*',
     word: { one: 'project', other: 'projects' },
     parent: WORKSPACE_TYPE,
     fields: [{ name: 'team', word: 'team' }],

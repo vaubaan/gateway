@@ -1,13 +1,12 @@
 /**
  * The identifier grammars of the `miro` service, and the proof that the
- * board URL sent to Miro is the gateway's : built from the classified ref and
- * item, whatever the agent wrote.
+ * board URL sent to Miro is the gateway's : built from the ref and item the
+ * split read, whatever the agent wrote.
  */
 import { describe, expect, test } from 'vitest';
 
 import { mockFetch, refusalText } from '@vaubaan/plugin-sdk/testing';
 
-import { classifyMiro } from '../../src/classify.ts';
 import { executeMiro } from '../../src/execute.ts';
 import {
   boardIdOfUrl,
@@ -19,6 +18,7 @@ import {
   miroIdOf,
 } from '../../src/identifiers.ts';
 import { TOOL } from '../../src/identity.ts';
+import { miroPlugin } from '../../src/index.ts';
 import {
   BOARD,
   BOARD_ID,
@@ -67,7 +67,7 @@ describe('grammars', () => {
   });
 });
 
-describe('`board` and `item_id` — what classify refuses, execute does not send, and the URL sent is the gateway’s', () => {
+describe('`board` and `item_id` — what the split declines, execute does not send, and the URL sent is the gateway’s', () => {
   test('a refused board or item sends nothing', async () => {
     for (const args of [
       { board: 'https://miro.com.evil.example/app/board/uXjVOD6LSME=/' },
@@ -79,7 +79,7 @@ describe('`board` and `item_id` — what classify refuses, execute does not send
       { board: BOARD, item_id: '..' },
       { board: BOARD, item_id: '%2f' },
     ]) {
-      expect('denied' in classifyMiro(TOOL.canvasReadAsSvg, args, [workshop])).toBe(true);
+      expect('declined' in miroPlugin.parts(TOOL.canvasReadAsSvg, args, [workshop])).toBe(true);
       const fetch = mockFetch([mcpRoute(() => textResult('ok'))]);
       const text = await refusalText(executeMiro(context(fetch), TOOL.canvasReadAsSvg, args));
       expect(text.length, JSON.stringify(args)).toBeGreaterThan(0);
@@ -87,7 +87,7 @@ describe('`board` and `item_id` — what classify refuses, execute does not send
     }
   });
 
-  test('a board given as a URL with its own query reaches Miro as the bare board URL and the classified item', async () => {
+  test('a board given as a URL with its own query reaches Miro as the bare board URL and the item the split read', async () => {
     const fetch = mockFetch([mcpRoute(() => textResult('ok'))]);
     await executeMiro(context(fetch), TOOL.canvasReadAsSvg, {
       board: `${BOARD_URL}?moveToWidget=999&share_link_id=x`,

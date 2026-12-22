@@ -138,7 +138,8 @@ actions:
     reason: >-
       `reset_branch` : Supabase rebuilds the branch's database from the project's
       migrations ; the data it held is lost. Repairs a branch whose setup failed without
-      closing the pull request. Only on the branch itself.
+      closing the pull request. Only on the branch itself ; the call also reads its source,
+      the parent project (`supabase.read-data` on it).
     facts: { reversibility: costly, blast: env, data: data, cost: free, visibility: internal }
     default_limit: { limit: 4, period_seconds: 86400 }
     rate_ceiling: { calls: 5, window_seconds: 60 }

@@ -23,14 +23,12 @@ import {
 import type { CatalogRisk, LabelActionLine, LabelRight } from '../missions/model';
 
 /**
- * The account's risks and macro-actions (Gmail's per label of a level that qualifies them),
- * and whether a call names its service labels (Vercel's `env[...]`): what a label's rights are
- * written from, the same catalog a mission reads.
+ * The account's risks and macro-actions: what a label's rights are written from, the same
+ * catalog a mission reads.
  */
 export interface SortingCatalogView {
   readonly risks: readonly CatalogRisk[];
   readonly macro_actions: readonly MacroAction[];
-  readonly label_on_call: boolean;
   /**
    * The permissions each level of the plugin's tree decides (ADR
    * a-plugin-declares-its-resource-tree-from-root): root's, then each grant level's, the
@@ -74,8 +72,6 @@ export function rightsAtTrustLevels(
     {
       risks: catalog.risks,
       authority: catalog.risks.map((r) => r.risk_id),
-      // A user writes the rights of every environment, whatever the label holds today.
-      label_on_call: true,
       macro_actions: catalog.macro_actions,
     },
     levels,

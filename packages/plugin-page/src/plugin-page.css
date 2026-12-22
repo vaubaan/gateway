@@ -9,12 +9,11 @@
  * gateway in `reference.module.css`), light and dark; a near-black service
  * mark takes the ink on dark paper, by the system's scheme or `data-theme`.
  *
- * Static HTML: the trust level, the environment and the shape of the key are
- * radio groups placed before what they switch; the rules below show one state
- * with `:checked ~`. The environments and the alternatives are numbered
- * (`env-0`…, `alt-0`…): ENV_TOGGLE_MAX (6) and CREDENTIAL_ALTERNATIVES_MAX (4)
- * of them are written. A permission's or a macro-action's anchor (`#risk-…`,
- * `#macro-…`), when it is the target of the address, is outlined.
+ * Static HTML: the template and the shape of the key are radio groups placed
+ * before what they switch; the rules below show one state with `:checked ~`.
+ * The alternatives are numbered (`alt-0`…): CREDENTIAL_ALTERNATIVES_MAX (4) of
+ * them are written. An action's or a resource type's anchor (`#action-…`,
+ * `#type-…`), when it is the target of the address, is outlined.
  */
 
 /* What the page's own elements look like, whatever the app's base styles. */
@@ -96,11 +95,11 @@
   color: var(--pp-ink-2);
 }
 
-.plugin-page :is([id^='risk-'], [id^='macro-']) {
+.plugin-page :is([id^='action-'], [id^='type-']) {
   scroll-margin-top: var(--pp-space-12);
 }
 
-.plugin-page :is([id^='risk-'], [id^='macro-']):target {
+.plugin-page :is([id^='action-'], [id^='type-']):target {
   outline: 2px solid var(--pp-accent);
   outline-offset: 2px;
 }
@@ -238,10 +237,6 @@
   font-size: var(--pp-text-lg);
 }
 
-.plugin-page .pp-s > p:not(.pp-intro, .pp-k, .pp-sum, .pp-foot, .pp-legend, .pp-dtree, .pp-tcount) {
-  max-width: var(--pp-measure);
-}
-
 .plugin-page .pp-plain {
   margin: var(--pp-space-2) 0 0;
   padding-left: 20px;
@@ -313,97 +308,11 @@
   display: block;
 }
 
-/* 1 · The model */
+/* 2 · The model: the resource types as nested boxes, from the root */
 .plugin-page .pp-acct {
   padding: var(--pp-space-4) 18px 20px;
   border: 1.5px solid var(--pp-ink);
   border-radius: 14px;
-}
-
-.plugin-page .pp-tagline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 10px;
-  margin: 0 0 var(--pp-space-3);
-}
-
-.plugin-page .pp-tagline b,
-.plugin-page .pp-ptag b {
-  font-size: var(--pp-text-xs);
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-}
-
-.plugin-page .pp-tagline span,
-.plugin-page .pp-ptag span {
-  color: var(--pp-ink-2);
-  font-size: var(--pp-text-sm);
-}
-
-.plugin-page .pp-planes {
-  display: grid;
-  gap: var(--pp-space-3);
-}
-
-.plugin-page .pp-planes.p2 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.plugin-page .pp-planes.p3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.plugin-page .pp-planes.p4 {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.plugin-page .pp-plane {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-  padding: var(--pp-space-3) 14px 14px;
-  border: 1px dashed var(--pp-line-strong);
-  border-radius: 12px;
-  background: var(--pp-paper-side);
-}
-
-.plugin-page .pp-ptag {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-}
-
-.plugin-page .pp-ptag b {
-  color: var(--pp-ink-3);
-}
-
-.plugin-page .pp-ptag b code {
-  text-transform: none;
-  letter-spacing: 0;
-}
-
-.plugin-page .pp-roots {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--pp-space-3);
-}
-
-.plugin-page .pp-root {
-  flex: 1 1 200px;
-  min-width: 0;
-}
-
-.plugin-page .pp-root.main {
-  flex: 4 1 420px;
-}
-
-.plugin-page .pp-planes.p3 .pp-root.main,
-.plugin-page .pp-planes.p4 .pp-root.main {
-  flex-basis: 100%;
 }
 
 .plugin-page .pp-bx {
@@ -415,6 +324,16 @@
   border: 1px solid var(--pp-line-strong);
   border-radius: 9px;
   background: var(--pp-paper);
+}
+
+.plugin-page .pp-bx.res {
+  border: 2px solid var(--pp-accent);
+}
+
+/* A type whose resources calls name and nothing lists: dashed. */
+.plugin-page .pp-bx.named {
+  border-style: dashed;
+  background: transparent;
 }
 
 .plugin-page .pp-hd {
@@ -429,29 +348,9 @@
   font-size: var(--pp-text-sm);
 }
 
-.plugin-page .pp-cm {
-  display: inline-flex;
-  gap: 2px;
-}
-
-.plugin-page .pp-cm i {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 3px;
-  border: 1px solid var(--pp-line-strong);
-  border-radius: var(--pp-radius-sm);
-  color: var(--pp-ink-2);
-  font-family: var(--pp-font-mono);
-  font-size: 11px;
-  font-style: normal;
-  line-height: 1;
-}
-
-.plugin-page .pp-bx.res {
-  border: 2px solid var(--pp-accent);
+.plugin-page .pp-wd {
+  color: var(--pp-ink-3);
+  font-size: var(--pp-text-xs);
 }
 
 .plugin-page .pp-lbl {
@@ -463,6 +362,36 @@
   font-weight: var(--pp-weight-strong);
 }
 
+.plugin-page .pp-tf {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px var(--pp-space-3);
+  margin: 0;
+  font-size: var(--pp-text-xs);
+}
+
+.plugin-page .pp-tf dt {
+  color: var(--pp-ink-3);
+}
+
+.plugin-page .pp-tf dd {
+  margin: 0;
+  color: var(--pp-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.plugin-page ol.pp-rules {
+  margin: 0;
+  padding-left: 1.4em;
+  list-style: decimal;
+  color: var(--pp-ink-2);
+  font-size: var(--pp-text-xs);
+}
+
+.plugin-page ol.pp-rules li + li {
+  margin-top: 2px;
+}
+
 .plugin-page .pp-kids {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
@@ -470,105 +399,24 @@
   gap: var(--pp-space-2);
 }
 
-.plugin-page .pp-planes.p3 .pp-kids,
-.plugin-page .pp-planes.p4 .pp-kids {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.plugin-page .pp-chain {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.plugin-page .pp-lf {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 4px 1px 7px;
-  border: 1px solid var(--pp-line);
-  border-radius: var(--pp-radius-md);
-  background: var(--pp-paper-side);
-  font-family: var(--pp-font-mono);
-  font-size: var(--pp-text-xs);
-}
-
-.plugin-page .pp-bx.carrier,
-.plugin-page .pp-lf.carrier {
-  border: 2px solid var(--pp-env-ink);
-}
-
-.plugin-page .pp-bx.envlike,
-.plugin-page .pp-lf.envlike {
-  outline: 2px dashed var(--pp-ink-3);
-  outline-offset: 2px;
-}
-
-.plugin-page .pp-bx.ghost,
-.plugin-page .pp-lf.ghost {
-  border-style: dashed;
-  background: transparent;
-}
-
-.plugin-page .pp-envs {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.plugin-page .pp-env {
-  padding: 0 6px;
-  border: 1px solid var(--pp-env-line);
-  border-radius: var(--pp-radius-sm);
-  background: var(--pp-env-bg);
-  color: var(--pp-env-ink);
-  font-family: var(--pp-font-mono);
-  font-size: 12px;
-  font-weight: var(--pp-weight-strong);
-  line-height: 18px;
-}
-
-.plugin-page .pp-legend {
+.plugin-page ul.pp-legend {
   display: flex;
   flex-wrap: wrap;
   gap: var(--pp-space-2) 18px;
   margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
   color: var(--pp-ink-2);
   font-size: var(--pp-text-xs);
 }
 
-.plugin-page .pp-legend > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.plugin-page .pp-sw {
-  display: inline-block;
-  width: 14px;
-  height: 14px;
-  border-radius: var(--pp-radius-sm);
-}
-
-.plugin-page .pp-sw.res {
-  border: 2px solid var(--pp-accent);
-}
-
-.plugin-page .pp-sw.env {
-  border: 2px solid var(--pp-env-ink);
-}
-
-.plugin-page .pp-sw.env.none {
-  border: 2px dashed var(--pp-ink-3);
-}
-
-.plugin-page .pp-sw.ghost {
-  border: 1px dashed var(--pp-ink-3);
+.plugin-page ul.pp-legend li + li {
+  margin-top: 0;
 }
 
 .plugin-page .pp-defs {
   display: grid;
-  grid-template-columns: 1fr 1fr 2fr;
+  grid-template-columns: 1fr 2fr;
   gap: 14px;
   margin-top: var(--pp-space-4);
 }
@@ -587,115 +435,63 @@
   font-size: var(--pp-text-base);
 }
 
-.plugin-page .pp-def p,
-.plugin-page .pp-def dd {
+.plugin-page .pp-def p {
   margin: 0;
   color: var(--pp-ink-2);
   font-size: var(--pp-text-sm);
 }
 
-.plugin-page .pp-def dl {
-  display: grid;
-  grid-template-columns: 90px minmax(0, 1fr);
-  gap: 6px var(--pp-space-3);
-  margin: 6px 0 0;
+/* 3 · Actions: one group per type, one card per action */
+.plugin-page .pp-grp + .pp-grp {
+  margin-top: var(--pp-space-6);
 }
 
-.plugin-page .pp-def dt {
+.plugin-page .pp-grp > :is(h3, h4) small {
+  color: var(--pp-ink-3);
   font-size: var(--pp-text-xs);
-  font-weight: var(--pp-weight-strong);
+  font-weight: var(--pp-weight-regular);
 }
 
-/* 2 · Macro-actions */
-.plugin-page .pp-strip {
+.plugin-page ol.pp-cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--pp-space-4);
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: var(--pp-space-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.plugin-page .pp-strip.n1 {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.plugin-page .pp-strip.n2 {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.plugin-page .pp-strip.n3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.plugin-page .pp-strip.n5 {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-
-.plugin-page .pp-vc {
+.plugin-page .pp-ac {
   display: flex;
   flex-direction: column;
-  gap: var(--pp-space-2);
-  padding: var(--pp-space-4) var(--pp-space-4) 18px;
+  gap: 6px;
+  padding: var(--pp-space-3) var(--pp-space-4) 14px;
   border: 1px solid var(--pp-line-strong);
   border-radius: 12px;
 }
 
-.plugin-page li.pp-vc + li.pp-vc {
+.plugin-page li.pp-ac + li.pp-ac {
   margin-top: 0;
 }
 
-.plugin-page .pp-vc :is(h3, h4) {
+.plugin-page .pp-ac p {
   margin: 0;
+}
+
+.plugin-page .pp-al b {
   font-size: var(--pp-text-card);
-}
-
-.plugin-page .pp-vc p {
-  margin: 0;
-}
-
-.plugin-page .pp-n {
-  color: var(--pp-ink-3);
-  font-family: var(--pp-font-mono);
-  font-size: 12px;
 }
 
 .plugin-page .pp-ds {
   color: var(--pp-ink-2);
   font-size: var(--pp-text-sm);
-  font-weight: var(--pp-weight-strong);
 }
 
-.plugin-page .pp-nv {
-  font-size: 0.9375rem;
-  line-height: 1.55;
-}
-
-.plugin-page .pp-ct {
-  margin-top: auto !important;
-  padding-top: 6px;
-  color: var(--pp-ink-3);
-  font-size: var(--pp-text-xs);
-}
-
-.plugin-page .pp-cov {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+.plugin-page .pp-ac .pp-facts {
   margin-top: auto;
 }
 
-.plugin-page .pp-cov .pp-ct {
-  margin-top: 0 !important;
-}
-
-.plugin-page .pp-cvl {
-  font-size: var(--pp-text-xs);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-/* 3 · The map: the bar, the toggles, the grid */
+/* 4 · The map: the bar, the toggle, the grid */
 .plugin-page .pp-bar {
   position: sticky;
   top: 0;
@@ -751,10 +547,6 @@
   border-radius: 50%;
 }
 
-.plugin-page .pp-envf label::before {
-  border-color: var(--pp-env-ink);
-}
-
 .plugin-page .pp-bar label small {
   color: var(--pp-ink-3);
   font-family: var(--pp-font-mono);
@@ -777,18 +569,10 @@
   font-size: var(--pp-text-sm);
 }
 
-.plugin-page .pp-dtree {
-  max-width: 110ch;
-  margin: 0 0 14px;
-  color: var(--pp-ink-2);
-  font-size: var(--pp-text-sm);
-  line-height: 1.5;
-}
-
 /* The checked label: ink on paper reversed, both themes. */
-.plugin-page #lvl-c:checked ~ * label[for='lvl-c'],
-.plugin-page #lvl-t:checked ~ * label[for='lvl-t'],
-.plugin-page #lvl-a:checked ~ * label[for='lvl-a'],
+.plugin-page #tpl-c:checked ~ * label[for='tpl-c'],
+.plugin-page #tpl-t:checked ~ * label[for='tpl-t'],
+.plugin-page #tpl-a:checked ~ * label[for='tpl-a'],
 .plugin-page #alt-0:checked ~ * label[for='alt-0'],
 .plugin-page #alt-1:checked ~ * label[for='alt-1'],
 .plugin-page #alt-2:checked ~ * label[for='alt-2'],
@@ -798,48 +582,25 @@
   color: var(--pp-paper);
 }
 
-.plugin-page #lvl-c:checked ~ * label[for='lvl-c'] small,
-.plugin-page #lvl-t:checked ~ * label[for='lvl-t'] small,
-.plugin-page #lvl-a:checked ~ * label[for='lvl-a'] small {
+.plugin-page #tpl-c:checked ~ * label[for='tpl-c'] small,
+.plugin-page #tpl-t:checked ~ * label[for='tpl-t'] small,
+.plugin-page #tpl-a:checked ~ * label[for='tpl-a'] small {
   color: var(--pp-paper);
 }
 
-.plugin-page #lvl-c:checked ~ * label[for='lvl-c']::before,
-.plugin-page #lvl-t:checked ~ * label[for='lvl-t']::before,
-.plugin-page #lvl-a:checked ~ * label[for='lvl-a']::before,
+.plugin-page #tpl-c:checked ~ * label[for='tpl-c']::before,
+.plugin-page #tpl-t:checked ~ * label[for='tpl-t']::before,
+.plugin-page #tpl-a:checked ~ * label[for='tpl-a']::before,
 .plugin-page #alt-0:checked ~ * label[for='alt-0']::before,
 .plugin-page #alt-1:checked ~ * label[for='alt-1']::before,
 .plugin-page #alt-2:checked ~ * label[for='alt-2']::before,
-.plugin-page #alt-3:checked ~ * label[for='alt-3']::before,
-.plugin-page #env-0:checked ~ * label[for='env-0']::before,
-.plugin-page #env-1:checked ~ * label[for='env-1']::before,
-.plugin-page #env-2:checked ~ * label[for='env-2']::before,
-.plugin-page #env-3:checked ~ * label[for='env-3']::before,
-.plugin-page #env-4:checked ~ * label[for='env-4']::before,
-.plugin-page #env-5:checked ~ * label[for='env-5']::before {
+.plugin-page #alt-3:checked ~ * label[for='alt-3']::before {
   border: 4px solid var(--pp-paper);
 }
 
-.plugin-page #env-0:checked ~ * label[for='env-0'],
-.plugin-page #env-1:checked ~ * label[for='env-1'],
-.plugin-page #env-2:checked ~ * label[for='env-2'],
-.plugin-page #env-3:checked ~ * label[for='env-3'],
-.plugin-page #env-4:checked ~ * label[for='env-4'],
-.plugin-page #env-5:checked ~ * label[for='env-5'] {
-  border-color: var(--pp-env-ink);
-  background: var(--pp-env-ink);
-  color: var(--pp-paper);
-}
-
-.plugin-page #lvl-c:focus-visible ~ * label[for='lvl-c'],
-.plugin-page #lvl-t:focus-visible ~ * label[for='lvl-t'],
-.plugin-page #lvl-a:focus-visible ~ * label[for='lvl-a'],
-.plugin-page #env-0:focus-visible ~ * label[for='env-0'],
-.plugin-page #env-1:focus-visible ~ * label[for='env-1'],
-.plugin-page #env-2:focus-visible ~ * label[for='env-2'],
-.plugin-page #env-3:focus-visible ~ * label[for='env-3'],
-.plugin-page #env-4:focus-visible ~ * label[for='env-4'],
-.plugin-page #env-5:focus-visible ~ * label[for='env-5'],
+.plugin-page #tpl-c:focus-visible ~ * label[for='tpl-c'],
+.plugin-page #tpl-t:focus-visible ~ * label[for='tpl-t'],
+.plugin-page #tpl-a:focus-visible ~ * label[for='tpl-a'],
 .plugin-page #alt-0:focus-visible ~ * label[for='alt-0'],
 .plugin-page #alt-1:focus-visible ~ * label[for='alt-1'],
 .plugin-page #alt-2:focus-visible ~ * label[for='alt-2'],
@@ -847,63 +608,15 @@
   box-shadow: var(--pp-focus-ring);
 }
 
-/* One state shown: the values of the chosen level (and environment). */
-.plugin-page .q,
-.plugin-page .qe,
-.plugin-page .eo,
-.plugin-page .et {
+/* One state shown: the values of the chosen template. */
+.plugin-page .q {
   display: none;
 }
 
-.plugin-page #lvl-c:checked ~ * .q.l-c,
-.plugin-page #lvl-t:checked ~ * .q.l-t,
-.plugin-page #lvl-a:checked ~ * .q.l-a,
-.plugin-page #lvl-c:checked ~ #env-0:checked ~ * .qe.l-c.e-0,
-.plugin-page #lvl-t:checked ~ #env-0:checked ~ * .qe.l-t.e-0,
-.plugin-page #lvl-a:checked ~ #env-0:checked ~ * .qe.l-a.e-0,
-.plugin-page #lvl-c:checked ~ #env-1:checked ~ * .qe.l-c.e-1,
-.plugin-page #lvl-t:checked ~ #env-1:checked ~ * .qe.l-t.e-1,
-.plugin-page #lvl-a:checked ~ #env-1:checked ~ * .qe.l-a.e-1,
-.plugin-page #lvl-c:checked ~ #env-2:checked ~ * .qe.l-c.e-2,
-.plugin-page #lvl-t:checked ~ #env-2:checked ~ * .qe.l-t.e-2,
-.plugin-page #lvl-a:checked ~ #env-2:checked ~ * .qe.l-a.e-2,
-.plugin-page #lvl-c:checked ~ #env-3:checked ~ * .qe.l-c.e-3,
-.plugin-page #lvl-t:checked ~ #env-3:checked ~ * .qe.l-t.e-3,
-.plugin-page #lvl-a:checked ~ #env-3:checked ~ * .qe.l-a.e-3,
-.plugin-page #lvl-c:checked ~ #env-4:checked ~ * .qe.l-c.e-4,
-.plugin-page #lvl-t:checked ~ #env-4:checked ~ * .qe.l-t.e-4,
-.plugin-page #lvl-a:checked ~ #env-4:checked ~ * .qe.l-a.e-4,
-.plugin-page #lvl-c:checked ~ #env-5:checked ~ * .qe.l-c.e-5,
-.plugin-page #lvl-t:checked ~ #env-5:checked ~ * .qe.l-t.e-5,
-.plugin-page #lvl-a:checked ~ #env-5:checked ~ * .qe.l-a.e-5,
-.plugin-page #env-0:checked ~ * .et.e-0,
-.plugin-page #env-1:checked ~ * .et.e-1,
-.plugin-page #env-2:checked ~ * .et.e-2,
-.plugin-page #env-3:checked ~ * .et.e-3,
-.plugin-page #env-4:checked ~ * .et.e-4,
-.plugin-page #env-5:checked ~ * .et.e-5 {
+.plugin-page #tpl-c:checked ~ * .q.t-c,
+.plugin-page #tpl-t:checked ~ * .q.t-t,
+.plugin-page #tpl-a:checked ~ * .q.t-a {
   display: inline;
-}
-
-.plugin-page #env-0:checked ~ * .eo.e-0,
-.plugin-page #env-1:checked ~ * .eo.e-1,
-.plugin-page #env-2:checked ~ * .eo.e-2,
-.plugin-page #env-3:checked ~ * .eo.e-3,
-.plugin-page #env-4:checked ~ * .eo.e-4,
-.plugin-page #env-5:checked ~ * .eo.e-5 {
-  display: flex;
-}
-
-/* A permission the catalog does not accept on the chosen environment: dashed. */
-.plugin-page #env-0:checked ~ * .pp-ch.pref.e-0,
-.plugin-page #env-1:checked ~ * .pp-ch.pref.e-1,
-.plugin-page #env-2:checked ~ * .pp-ch.pref.e-2,
-.plugin-page #env-3:checked ~ * .pp-ch.pref.e-3,
-.plugin-page #env-4:checked ~ * .pp-ch.pref.e-4,
-.plugin-page #env-5:checked ~ * .pp-ch.pref.e-5 {
-  border-style: dashed;
-  border-color: var(--pp-ink-3);
-  background: transparent;
 }
 
 .plugin-page .pp-gridwrap {
@@ -1168,7 +881,6 @@
   color: var(--pp-bad);
 }
 
-.plugin-page .pp-sum,
 .plugin-page .pp-foot {
   max-width: 110ch;
   margin: 14px 0 0;
@@ -1176,7 +888,13 @@
   font-size: var(--pp-text-sm);
 }
 
-/* 4–7 · Tables */
+/* The sum line of each type, under its column. */
+.plugin-page .pp-grid tfoot td.pp-sum {
+  color: var(--pp-ink-2);
+  font-size: var(--pp-text-xs);
+}
+
+/* 5–8 · Tables */
 .plugin-page table.pp-tbl {
   margin-top: 6px;
   font-size: var(--pp-text-sm);
@@ -1260,7 +978,7 @@
   padding: 0;
 }
 
-/* 8 · Connecting an account: the kind, the administrator's block, the reach, the
+/* 9 · Connecting an account: the kind, the administrator's block, the reach, the
    shapes of the key, the steps with their path chips and screenshots, the facts. */
 .plugin-page .connect-kind {
   display: flex;
@@ -1415,47 +1133,19 @@
   overflow-wrap: anywhere;
 }
 
-/* A narrower page: the planes and cards stack, the map scrolls sideways with its rows pinned. */
-@media (max-width: 1100px) {
-  .plugin-page .pp-planes.p3,
-  .plugin-page .pp-planes.p4,
-  .plugin-page .pp-strip.n4,
-  .plugin-page .pp-strip.n5 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .plugin-page .pp-defs {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .plugin-page .pp-def.wide {
-    grid-column: span 2;
-  }
-}
+/* A narrower page: the boxes and cards stack, the map scrolls sideways with its rows pinned. */
 
 @media (max-width: 760px) {
   .plugin-page .pp-title :is(h1, h2) {
     font-size: var(--pp-text-title);
   }
 
-  .plugin-page .pp-planes.p2,
-  .plugin-page .pp-planes.p3,
-  .plugin-page .pp-planes.p4,
-  .plugin-page .pp-strip,
-  .plugin-page .pp-strip.n2,
-  .plugin-page .pp-strip.n3,
-  .plugin-page .pp-strip.n4,
-  .plugin-page .pp-strip.n5,
   .plugin-page .pp-defs {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .plugin-page .pp-def.wide {
     grid-column: auto;
-  }
-
-  .plugin-page .pp-root.main {
-    flex-basis: 100%;
   }
 
   .plugin-page .pp-kids {

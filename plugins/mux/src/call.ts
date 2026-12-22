@@ -249,7 +249,6 @@ export function readCall(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): MuxCall | Denied {
-  if (!DECLARED.has(tool)) return { denied: `unknown tool '${tool}'` };
   const undeclared = undeclaredArgumentDenial(DECLARED, tool, args);
   if (undeclared !== null) return { denied: undeclared };
   const environment = resolveEnvironment(args, resources);

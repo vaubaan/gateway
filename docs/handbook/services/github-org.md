@@ -150,7 +150,7 @@ every other call one part per action on its secret or variable, named or not yet
 with its bare name as the field `name` (the gateway would otherwise name it by its whole ref,
 `secrets:DEPLOY_NEW`, and a rule `name DEPLOY_*` would not place it). The actions keep their 5.x
 ids and splits (checked sample by sample against the 5.x classifier); the catch-all
-`github-org.uncategorized-write` drops (`porting/action-ids.yaml`), and the two listings no
+`github-org.uncategorized-write` drops (migration 0083's frozen inputs), and the two listings no
 longer carry the rights of `read` (`carries_rights_of` has no SDK 6 form).
 
 Use cases ([`src/demo.ts`](../../../plugins/github-org/src/demo.ts), the invented Nordwind

@@ -161,10 +161,7 @@ describe('migration 0078: the holds become exact rules into Unsorted', () => {
       ),
     );
     const out: Record<string, string> = {};
-    // The Depot plugin grants one type: a resource listed without one is of it.
-    const paths = { grant: ['space'] };
     for (const [labelId, resources] of resourcesByLabel(
-      paths,
       sorting,
       discovered,
       () => false,
@@ -232,7 +229,8 @@ describe('migration 0078: the holds become exact rules into Unsorted', () => {
     migrate();
     expect(placed('a1')).toEqual({
       'app-never': 'Unsorted',
-      'app-asked': 'Unsorted',
+      // Listed without a type, it is in no label until discovery gives it one: the placement
+      // reads no type from the plugin (Lot 7, step 17b). Its rule into Unsorted still stands.
       'app-star': 'Unsorted',
       'app-free': 'apps',
     });

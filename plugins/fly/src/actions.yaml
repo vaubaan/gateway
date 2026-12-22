@@ -5,7 +5,7 @@
 # gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
 # Lot 8: the organization is the root, its apps under it; machines, volumes, secrets,
 # addresses and certificates are actions on the app. The catch-all `fly.uncategorized-write`
-# drops (porting/action-ids.yaml).
+# drops (migration 0083's frozen inputs).
 service: fly
 
 actions:

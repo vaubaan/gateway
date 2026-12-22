@@ -7,7 +7,9 @@
  *
  * Pure. The call is read once by `readProjectCall` (`call.ts`), the reader `execute` sends
  * from: the project, every id and every argument are checked there, and a call it cannot
- * read is declined. Each call is one part on its project, the root:
+ * read is declined. `add_project_item` adds a draft only: a call naming an existing issue or
+ * pull request is declined there (P924), its repository a type this plugin does not have. Each
+ * call is one part on its project, the root:
  *
  *   get_project, list_project_fields, get_project_field,
  *   list_project_items, get_project_item, list_project_view_items   github-projects.read
@@ -41,7 +43,6 @@ const ACTION_OF_KIND: Readonly<Record<ProjectCall['kind'], string>> = {
   'list-items': ACTION.read,
   'get-item': ACTION.read,
   'list-view-items': ACTION.read,
-  'add-item': ACTION.itemAdd,
   'add-draft': ACTION.itemAdd,
   'update-item': ACTION.itemWrite,
   'delete-item': ACTION.itemDelete,

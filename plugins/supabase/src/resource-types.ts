@@ -25,6 +25,7 @@ export const supabaseResourceTypes: readonly ResourceType[] = [
   },
   {
     id: PROJECT_TYPE,
+    example: '*-staging',
     word: { one: 'project', other: 'projects' },
     parent: ACCOUNT_TYPE,
     fields: [{ name: PROJECT_KIND_FIELD, word: 'branch type', values: ['main', 'preview'] }],

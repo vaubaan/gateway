@@ -11,13 +11,15 @@
  * fill its permissions; each permission's behaviour is a select and its limit an input. There
  * is no Custom button: a row changed by hand reads "custom", with no preset lit. In read mode
  * the same cells are static. Every change goes up through the callbacks: nothing is held here
- * but which rows are opened.
+ * but which rows are opened. Each opened line's action links to its card in the service's
+ * Reference (`#action-<id>`, spec §4.2), in a new tab where the page holds a form (`newTab`).
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { Checkbox, Icon, NumberInput, Select } from '@/components/ui';
 import { granted, toneOf, type RightsGroup, type RightsLine } from '@/lib/labels/rights-groups';
 import { TRUST_LEVELS, type TrustLevel } from '@/lib/missions/macro-actions';
+import { actionReferencePath } from '@/lib/services/links';
 import { cn } from '@/lib/utils';
 import {
   formatNumber,
@@ -60,6 +62,7 @@ export function RightsGroups({
   labelWord,
   edit,
   initiallyOpen = [],
+  newTab = false,
 }: {
   groups: readonly RightsGroup[];
   mode: 'read' | 'edit';
@@ -71,7 +74,10 @@ export function RightsGroups({
   edit?: RightsGroupsEdit;
   /** The groups shown opened at first. */
   initiallyOpen?: readonly string[];
+  /** Open the Reference links in a new tab: the page holds a form being written. */
+  newTab?: boolean;
 }) {
+  const away = newTab ? { target: '_blank', rel: 'noopener' } : {};
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set(initiallyOpen));
   const editing = mode === 'edit' && edit !== undefined;
   const shown = editing ? groups : granted(groups);
@@ -196,7 +202,11 @@ export function RightsGroups({
                         data-risk={line.riskId}
                         data-gate={line.gate ?? OUT}
                       >
-                        <td className={styles.permission}>{line.name}</td>
+                        <td className={styles.permission}>
+                          <ReferenceLink riskId={line.riskId} away={away}>
+                            {line.name}
+                          </ReferenceLink>
+                        </td>
                         <td>
                           {editing ? (
                             <GateSelect line={line} edit={edit} />
@@ -294,5 +304,24 @@ function LimitInput({ line, edit }: { line: RightsLine; edit: RightsGroupsEdit }
       />
       {line.periodSeconds === undefined ? null : periodWord(line.periodSeconds)}
     </span>
+  );
+}
+
+/** An action's name, linked to its card in the Reference; plain text for an id that is none. */
+function ReferenceLink({
+  riskId,
+  away,
+  children,
+}: {
+  riskId: string;
+  away: { target?: string; rel?: string };
+  children: ReactNode;
+}) {
+  const href = actionReferencePath(riskId);
+  if (href === null) return <>{children}</>;
+  return (
+    <a href={href} data-testid="right-reference" {...away}>
+      {children}
+    </a>
   );
 }

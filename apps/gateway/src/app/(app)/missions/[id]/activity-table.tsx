@@ -13,7 +13,7 @@ import Link from 'next/link';
 import { LocalDate } from '@/components/LocalDate';
 import { AgentLabel, DataTable, Mono, type Column, type RowTone } from '@/components/ui';
 import type { MissionLogEventView } from '@/server/audit';
-import { riskReferencePath } from '@/lib/services/links';
+import { actionReferencePath } from '@/lib/services/links';
 
 import styles from '../missions.styles';
 import { waitingFor } from '@/lib/vocabulary';
@@ -91,7 +91,7 @@ export function ActivityTable({
                 <span key={risk} className={styles.permissionLine}>
                   {labels.get(risk) ?? ''}
                   <span className={styles.sub}>
-                    <Mono quiet href={riskReferencePath(risk) ?? undefined}>
+                    <Mono quiet href={actionReferencePath(risk) ?? undefined}>
                       {risk}
                     </Mono>
                     {left !== undefined && ` · ${left} left`}

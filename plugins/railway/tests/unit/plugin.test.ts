@@ -172,10 +172,10 @@ describe('railway plugin — structural kit', () => {
     expect(report.fallbackHits).toEqual([]);
   });
 
-  // What is executed is what was classified (SDK kit) : every string argument of
-  // every sample above is fed the hostile identifiers, through `classify` and
+  // What is executed is what was split (SDK kit) : every string argument of
+  // every sample above is fed the hostile identifiers, through `parts` and
   // through `execute`. The finer cases are in this plugin's identifier tests.
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(railwayPlugin, SAMPLES, {
       resources: [staging],
       context: (fetch, resources) => execCtx(fetch, resources),
@@ -187,8 +187,8 @@ describe('railway plugin — structural kit', () => {
     // Found by running the samples : the arguments that are a segment of a request path.
     expect([...new Set(report.pathIdentifiers.map((p) => p.argument))].sort()).toEqual([]);
     // Whatever classify refused, execute sent nothing for.
-    expect(report.refusedByClassify).toBeGreaterThan(0);
-    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedByClassify);
+    expect(report.refusedBySplit).toBeGreaterThan(0);
+    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
 });
 

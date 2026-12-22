@@ -31,6 +31,7 @@ export const githubOrgResourceTypes: readonly ResourceType[] = [
   },
   {
     id: SECRET_TYPE,
+    example: 'DEPLOY_*',
     word: { one: 'secret', other: 'secrets' },
     parent: ORGANIZATION_TYPE,
     fields: [visibility],
@@ -40,6 +41,7 @@ export const githubOrgResourceTypes: readonly ResourceType[] = [
   },
   {
     id: VARIABLE_TYPE,
+    example: 'DEPLOY_*',
     word: { one: 'variable', other: 'variables' },
     parent: ORGANIZATION_TYPE,
     fields: [visibility],

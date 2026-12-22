@@ -4,7 +4,7 @@
 # §7.5 (one mailbox, correspondents sorted by rules).
 # Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`, then settled by hand: the
 # three actions that depend on who sit on the correspondent; the built-in self and automated
-# zones, the catch-all and the batch label write are gone (porting/action-ids.yaml). Never
+# zones, the catch-all and the batch label write are gone (migration 0083's frozen inputs). Never
 # rename nor remove an id: deprecate it.
 # Default limits: the busy day of the use cases in `demo.ts` with the margin of its row
 # (docs/handbook/services/gmail.md, "Demo data, use cases and default limits").

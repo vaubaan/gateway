@@ -37,7 +37,7 @@ export const brevoCredential: ApiKeyCredentialSpec = {
       secret: true,
       placeholder: 'xkeysib-…',
       pattern: '^xkeysib-[A-Za-z0-9-]+$',
-      help: 'A v3 API key; not an SMTP key, not an MCP server key. Recipient zones are set per domain after connecting.',
+      help: 'A v3 API key; not an SMTP key, not an MCP server key. After connecting, sort the recipients into labels by rules on the address or its domain, on the account page.',
     },
   ],
   guide: {

@@ -85,6 +85,8 @@ export async function syncGithubBranches(
       ref: branchRef(repository, name),
       displayName: name,
       serviceLabel: null,
+      // As GitHub 6.0.0's discovery lists a branch: with its type, which the placement reads.
+      level: 'branch',
       // As discovery lists a branch: its protection is a rule field (risk model §2.3).
       fields: {
         protection: options.protectedBranches?.includes(name) ? 'protected' : 'unprotected',

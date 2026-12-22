@@ -151,49 +151,60 @@ repository. The kit's skills and scaffold link to it rather than restate it.
 Each shipped plugin has a page generated from its folder; a plugin is listed because it exists in
 the repository. The page (the "Atlas" layout, decided 2026-11-13) shows how the service is
 modelled, in the gateway's own words: **every word comes from a plugin field or a fixed
-template** over one — the plugin's declaration, data model, catalog, examples and credential, the
-policy engine (rows, reasons, gate sentences, trust levels, budgets) and the collector. Each
-section opens with a numbered kicker ("3 · The map"), in order:
+template** over one — the plugin's declaration (resource types, actions, the actions each tool
+carries, examples, use cases, credential), the decision model's rows, reasons, templates and
+default limits ([gateway-risk-model](./gateway-risk-model.md) §4.6), and the collector. The
+header carries no number; each section after it opens with a numbered kicker, the model first
+("3 · The map"), in order:
 
 1. **Header** — the service mark, name, version, the plugin's description, and the counts line:
-   permissions, macro-actions, tools (and the git remote), gateways running it.
-2. **The model** — "How <Service> is modelled": "<N> planes, <M> things." and a fixed sentence;
-   the data model as nested boxes: the account (the summary's account sentence), each plane
-   (slug and description), its entities nested by containment with their cardinality marks
-   (1 / n / \*), the levels a mission is granted (named with the service's word) highlighted,
-   the level carrying service labels marked (with those labels and their effect), entities no
-   classified example touches dashed, each entity's description behind an (i); a legend; then
-   the **Account**, **Levels** and **Labels** callouts (the summary's sentences; the service
-   labels, where each is read — from each call or given at discovery — and what it does at the
-   service, or that the service has none; the levels where a person gives labels of their own).
-3. **Macro-actions** — "What an agent does at <Service>: <N> macro-actions", a fixed sentence,
-   one card per macro-action in catalog order: number, label, description, narrative
-   ([gateway-risk-model](./gateway-risk-model.md) §4.6), its permissions by their label, each
-   a link to its anchor on the page, and the tools that usually touch them, so the card answers
-   "which macro-action covers this tool?".
-4. **The map** — every permission placed by macro-action (columns) and by its row of the tree,
-   worst first (Cannot be repaired, Repairable at a price, Worth a look, Harmless),
-   each row tinted and named by its word (no glyph: the word carries the order), with the sentence of what the trust levels do with it. A chip
-   is a permission: its label, its reason (rows 2–4), the catalog's reason behind an (i), and
-   for the chosen trust level "yes / ask me / no · <quota> a day" (the base budget ×1, ×3, ×10),
-   written for a day, the default period; a sum line per level and the period note. Two
-   **toggles**: the trust level (Careful ×1 default, Trusting ×3, Autonomous ×10, each with its
-   one-line description), and — only when the catalog qualifies risks by a service label — the
-   service label (the catalog's, production first). A permission accepted per service label takes
-   the vector of the chosen one; one the catalog does not accept there reads "no · never on
-   <label>", dashed. The fallback is not on the map. The page never
-   says "tier", and prints no severity word.
-5. **A few calls** — the plugin's declared examples
-   ([ADR](../decisions/plugin-contract-and-credential-spec.md), amendment 2026-11-05) run
-   through `classify` when the site is built; shown: for each macro-action, the first example
-   whose permissions all belong to it, then the first one Careful leaves out — the call, the
-   slices, the permissions they touch, what a Careful mission does —, with a link to all of them
-   as code. The site never writes a slice by hand.
-6. **Anything else** — the fallback, its row and reason and the three levels' gates and quotas;
-   then the tools the plugin **deliberately leaves out** (`excludedTools`), each with its reason.
-7. **Tools** — the count, why a mission is made of macro-actions and not tools, and the list (what
-   each does, what it usually touches) in a scrolling box; the git remote when the plugin is one.
-8. **Retired permissions**, when there are some.
+   actions, tools (and the git remote), gateways running it.
+2. **The model** — "How <Service> is modelled": "<N> kinds of resource." and a fixed sentence;
+   the resource-type tree as nested boxes, from the root — the account itself, named with the
+   service's word — down to each child type: its word (one / several), its name in the service's
+   word (`nameWord`), the **rule fields** a label's rules may test on it (with their closed values,
+   or "free text"), whether its resources are listed by the account or only named by calls
+   (`finding: named`), and its **narrative** behind an (i) ([gateway-risk-model](./gateway-risk-model.md)
+   §4.6). A type carrying a person's correspondents is marked as such. Under each type, the
+   **default rules** the plugin writes when an account is connected ("main, release/\*, or
+   protected → `protected`"), as a short ordered list. A legend; then the **Account** and
+   **Labels** callouts: what one account of the service is (the root), and that a label is a
+   person's rules over these fields — the page never names a label of its own.
+3. **Actions** — "What an agent does at <Service>: <N> actions", a fixed sentence, then one
+   group per resource type, the root first, in the tree's order; in each group one card per
+   action in declaration order: its label, its row's name and, in quiet type, its reason (none in
+   row 1), the action's own `reason`, its default limit ("<n> a day"), its rate ceiling when
+   declared ("at most <n> calls a minute, whatever the mission"), and the tools that may carry it
+   (read from `toolActions`), so the card answers "which action does this tool need?". Each card
+   has its anchor (`#action-<id>`), each type its own (`#type-<id>`). Deprecated actions are not
+   here (section 8).
+4. **The map** — every live action placed by its resource type (columns, the root first) and by
+   its row (lines, hardest to repair first: Cannot be repaired, Repairable at a price, Worth a
+   look, Harmless), each line tinted and named by its word (no glyph: the word carries the order),
+   with the sentence of what the templates do with it. A chip is an action: its label, its reason
+   (rows 2–4), the action's `reason` behind an (i), and for the chosen template "yes / ask me /
+   no · <quota> a day" (the default limit ×1, ×3, ×10, sized for a day); a sum line per type
+   and the period note. One **toggle**: the template (Careful ×1 default, Trusting ×3,
+   Autonomous ×10, each with its one-line description). The page never says "tier", and prints
+   no severity word.
+5. **A few calls** — the plugin's declared examples run through `parts()` when the site is built;
+   shown: for each resource type, the first example whose parts all sit on it, then the first one
+   Careful leaves out — the call, its parts (type, resource, action), what a Careful label does
+   with each —, then the first one the plugin declines, with the plugin's reason; and a link to
+   all of them as code. The site never writes a part by hand.
+6. **Use cases and default limits** — the plugin's documented use cases, each with the calls
+   one busy ordinary day makes per action, and the default limit each action derives from them
+   ([gateway-risk-model](./gateway-risk-model.md) §4.6); until a plugin has replayed its use
+   cases, the sentence that its limits are the ones it ships. Then the tools the plugin
+   **deliberately leaves out** (`excludedTools`), each with its reason. The use cases are the
+   site's alone: a gateway never loads a plugin's demo, so its Reference shows this section with
+   the default limits and the tools left out only.
+7. **Tools** — the count, why a label's rights are made of actions and not tools, and the list
+   (what each does, the actions it may carry) in a scrolling box; the git remote when the plugin
+   is one.
+8. **Retired actions**, when there are some: each deprecated action, its label, and the action
+   that takes its place when named (`replacedBy`); a sentence that labels allowing it keep
+   working and that no template grants it.
 9. **Connecting an account** — the whole guide, inline (anchor `#connect`), from the plugin's
    declaration alone, the same the gateway's connect screen shows. It opens with the **kind
    badge**, numbered so a reader learns there are only three: "1 of 3 · a key you create and
@@ -218,23 +229,26 @@ section opens with a numbered kicker ("3 · The map"), in order:
    scopes. A screenshot ships only under a licence that allows redistribution with attribution
    ([ADR](../decisions/plugin-contract-and-credential-spec.md), amendment 2026-11-13); the
    plugin list's foot credits the documentation they come from.
-10. **Health** (§2.4) and **Links**: connect, handbook, catalog as code, source, Markdown twin.
+10. **Health** (§2.4) and **Links**: connect, handbook, actions as code, source, Markdown twin.
 
-Sections 1–8 are **one implementation shared with the gateway**, whose Reference shows exactly
+Sections 1–9 are **one implementation shared with the gateway**, whose Reference shows exactly
 this page for the plugin version an instance runs ([vaubaan-gateway](./vaubaan-gateway.md) §4.2):
 the page data and the view are built from a loaded plugin, and what is the site's alone — the
 crumbs, the gateways on the counts line, health, links, the foot naming the twin, where a link
 or a screenshot goes — is handed in by the site. Nothing of either app is written in the shared
-page.
+page. A plugin without resource types, actions and `parts()` has no page: it does not load
+(SDK 6 host).
 
-Static HTML (§2.6): each toggle is a CSS-only radio group; every state is in the HTML and the style
-sheet shows one. At phone width the model's boxes stack and the map scrolls sideways in its own
-box, the row column pinned; the page never scrolls sideways. Light and dark themes, both AA.
+Static HTML (§2.6): the template toggle is a CSS-only radio group; every state is in the HTML and
+the style sheet shows one. At phone width the model's boxes stack and the map scrolls sideways in
+its own box, the row column pinned; the page never scrolls sideways. Light and dark themes, both
+AA.
 
 The site restates nothing of the gateway by hand (§1.1, no second source of truth; the [website
 handbook](../handbook/website.md) names the imports and the two sentences it must mirror). The
-Markdown twin keeps the same order: the model as an outline, the map as one list per row with
-each permission's reason and its gates and quotas at every level and under every service label.
+Markdown twin keeps the same order: the model as an outline (types, fields, narratives), the
+actions per type, the map as one list per row with each action's reason and its gates and quotas
+under every template.
 
 ### 2.4 Plugin health — `/plugins/health` and on each plugin page
 
@@ -299,15 +313,18 @@ A model must find the site, quote it correctly and act on it without a browser.
 - **Markdown beside every page** at its path + `.md` and on `Accept: text/markdown`, from the same
   source; `/llms.txt` (index) and `/llms-full.txt` (user docs, plugins, trust center);
   `/plugins.json` with the plugin pages' data. Whatever repeats a plugin page carries the same
-  health figures as the page, refreshed with it (§2.4). Each permission of `/plugins.json` carries
-  its `row` (1 to 4, [gateway-risk-model](./gateway-risk-model.md) §4.6) and `row_reason` (the
-  branch of the tree, `null` in row 1), per service label too (`env_variants`); its `vector` has the
-  five facts. Since 2026-11-13 there is no `severity` and no `tier` field, and the worked mission's
-  lines and left-out risks carry `row` instead of `tier`. Each plugin carries its
-  `data_model` (planes, entities, cardinalities, descriptions, whether an example touches it)
-  and the declaration on its paths (levels in the service's words, the grant, service labels with
-  where each is read and its effect, the levels a person labels, what a rule may name); a way of connecting carries its `alternatives`, each with its own steps, its
-  `steps` being the shared ones.
+  health figures as the page, refreshed with it (§2.4). Each plugin of `/plugins.json` carries its
+  resource types from the root (word, parent, name word, rule fields with their values, listed or
+  named by calls, correspondent, narrative, default rules); each action its type, label, reason,
+  `row` (1 to 4, [gateway-risk-model](./gateway-risk-model.md) §4.6) and `row_reason` (the branch
+  of the tree, `null` in row 1), its five facts, its default limit, its rate ceiling when declared,
+  the tools that may carry it, what each template writes for it, and, when retired, the action
+  that replaces it; the tools with their actions and the ones left out; the declared examples
+  with the parts the plugin split each into and what a Careful label does with each, or the
+  plugin's reason when it declines one; the use cases with the calls of a busy day per action.
+  No `severity`, `tier`, permission, macro-action, data
+  model or service label field. A way of connecting carries its `alternatives`, each with its own
+  steps, its `steps` being the shared ones.
 - **Answers first**: each page opens with a quotable defining sentence; a "How Vaubaan compares"
   page and a Q&A block on the landing.
 - **Structured data** on the landing, docs pages and Q&A; a sitemap with real dates; canonical URLs.

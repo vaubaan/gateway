@@ -24,6 +24,7 @@ export const templateResourceTypes: readonly ResourceType[] = [
   { id: ACCOUNT_TYPE, word: { one: 'account', other: 'accounts' } },
   {
     id: WORKSPACE_TYPE,
+    example: 'prod-*',
     word: { one: 'workspace', other: 'workspaces' },
     parent: ACCOUNT_TYPE,
     fields: [{ name: 'plan', word: 'plan', values: PLANS }],

@@ -13,6 +13,7 @@ import { ENVIRONMENT_TYPE } from './identity.ts';
 export const muxResourceTypes: readonly ResourceType[] = [
   {
     id: ENVIRONMENT_TYPE,
+    example: 'prod*',
     word: { one: 'environment', other: 'environments' },
     narrative:
       'One Mux environment: its videos, uploads, live streams and playback metrics. Importing is billed; a public playback id lets anyone with the link watch, and is an action apart from a signed one; deleting a video or a live stream cannot be undone, so each delete also needs the write it ends.',

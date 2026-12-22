@@ -202,3 +202,42 @@ describe('RightsGroups', () => {
     expect(render('read')).toMatch(/data-open="true"><svg[^>]*rotate-90/);
   });
 });
+
+describe('each line links to its action in the service’s Reference', () => {
+  it('in both modes, the action of a line links to its card, `/reference/<service>#action-<id>`, the qualifier dropped', () => {
+    for (const mode of ['read', 'edit'] as const) {
+      const page = render(mode);
+      expect(page, mode).toContain('href="/reference/sb#action-sb.read-data"');
+      expect(page, mode).toContain('href="/reference/sb#action-sb.migration"');
+      expect(page, mode).not.toContain('target="_blank"');
+    }
+    const qualified = renderToStaticMarkup(
+      <RightsGroups
+        groups={[
+          { ...groups[0]!, lines: [{ ...groups[0]!.lines[0]!, riskId: 'sb[prod].read-data' }] },
+        ]}
+        mode="read"
+        idPrefix="q"
+        labelWord="prod"
+        initiallyOpen={['query']}
+      />,
+    );
+    expect(qualified).toContain('href="/reference/sb#action-sb.read-data"');
+  });
+
+  it('opens it in a new tab where the page holds a mission being written', () => {
+    const page = renderToStaticMarkup(
+      <RightsGroups
+        groups={groups}
+        mode="read"
+        idPrefix="n"
+        labelWord="prod"
+        initiallyOpen={opened}
+        newTab
+      />,
+    );
+    expect(page).toContain(
+      'href="/reference/sb#action-sb.read-data" data-testid="right-reference" target="_blank" rel="noopener"',
+    );
+  });
+});

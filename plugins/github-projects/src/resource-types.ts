@@ -14,6 +14,7 @@ import { PROJECT_TYPE } from './identity.ts';
 export const githubProjectsResourceTypes: readonly ResourceType[] = [
   {
     id: PROJECT_TYPE,
+    example: 'roadmap-*',
     word: { one: 'project', other: 'projects' },
     narrative:
       "A board of an organization: its items, the values of their fields, its fields and views. Reading lands issue and pull request text written by others in the agent's context. Adding, changing and removing a card are three actions, a removal because it cannot be undone; creating a field or a view is one more, because GitHub offers no API to remove it.",

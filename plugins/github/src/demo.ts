@@ -133,7 +133,10 @@ export const githubDemo = definePluginDemo({
       runsPerBusyDay: 2,
       calls: [
         { tool: TOOL.getPullRequest, args: { ...repo, pull_number: 12 } },
-        { tool: TOOL.mergePullRequest, args: { ...repo, pull_number: 12, base: 'main' } },
+        {
+          tool: TOOL.mergePullRequest,
+          args: { ...repo, pull_number: 12, head: 'fix/cart-total', base: 'main' },
+        },
       ],
     },
     {

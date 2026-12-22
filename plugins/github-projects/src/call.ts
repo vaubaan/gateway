@@ -109,15 +109,6 @@ export interface FieldValue {
   readonly value: string | number | null;
 }
 
-export type ItemContent =
-  | { readonly type: 'Issue' | 'PullRequest'; readonly id: number }
-  | {
-      readonly type: 'Issue' | 'PullRequest';
-      readonly owner: string;
-      readonly repo: string;
-      readonly number: number;
-    };
-
 export interface SelectOption {
   readonly name: string;
   readonly color: string;
@@ -172,7 +163,6 @@ export type ProjectCall = { readonly project: ProjectTarget } & (
       readonly page: Page;
       readonly fields: readonly number[];
     }
-  | { readonly kind: 'add-item'; readonly content: ItemContent }
   | { readonly kind: 'add-draft'; readonly title: string; readonly body?: string }
   | {
       readonly kind: 'update-item';
@@ -199,6 +189,14 @@ export const MALFORMED_VIEW_NUMBER = 'view_number: missing or not a positive int
 export const MALFORMED_PROJECT = "project: not '<organization>/<project number>'";
 export const EXCLUDED_LIST_PROJECTS =
   'list_projects reads every project of the organization; this account is one project: call get_project.';
+/**
+ * `add_project_item` adds a draft only (risk model §2.1, "the source of a copy is read"; P924,
+ * drafts only until the owner chooses): an existing issue or pull request is a copy of a
+ * resource of a repository, a type this plugin does not have, so its source cannot be judged.
+ * The sentence names no resource the call gave.
+ */
+export const DRAFT_ONLY =
+  'add_project_item adds a draft only: an existing issue or pull request is not added (its repository cannot be judged); give a title for a draft.';
 
 // ─── the project ───────────────────────────────────────────────────────────
 
@@ -282,44 +280,34 @@ function readValues(value: unknown): Read<readonly FieldValue[]> {
       return { denied: shape };
     const e = entry as Record<string, unknown>;
     const id = positiveId(e.id);
-    if (id === null || !('value' in e) || values.some((v) => v.id === id)) return { denied: shape };
+    if (id === null || values.some((v) => v.id === id)) return { denied: shape };
     const v = e.value;
     if (v === null || (typeof v === 'number' && Number.isFinite(v))) {
       values.push({ id, value: v });
     } else if (typeof v === 'string' && boundedText(v, MAX_VALUE_LENGTH) !== null) {
       values.push({ id, value: v });
     } else {
+      // Anything else, an absent value (undefined) among them.
       return { denied: shape };
     }
   }
   return values;
 }
 
-/** Owner and repository names, GitHub's grammar (as the GitHub plugin's `call.ts`). */
-const OWNER = /^[A-Za-z0-9_-]{1,39}$/;
-const REPO = /^[A-Za-z0-9._-]{1,100}$/;
+/** The arguments that name an existing issue or pull request: refused by `add_project_item`. */
+const CONTENT_ARGS = ['type', 'content_id', 'owner', 'repo', 'number'] as const;
 
-function readContent(args: Args): Read<ItemContent> {
-  const type = args.type;
-  if (type !== 'Issue' && type !== 'PullRequest') {
-    return { denied: "type: 'Issue' or 'PullRequest'" };
-  }
-  const byRepo = args.owner !== undefined || args.repo !== undefined || args.number !== undefined;
-  if (args.content_id !== undefined) {
-    if (byRepo) return { denied: 'content_id, or owner + repo + number: not both' };
-    const id = positiveId(args.content_id);
-    return id === null ? { denied: 'content_id: a positive integer' } : { type, id };
-  }
-  const owner = typeof args.owner === 'string' && OWNER.test(args.owner) ? args.owner : null;
-  const repo =
-    typeof args.repo === 'string' && REPO.test(args.repo) && !/^\.+$/.test(args.repo)
-      ? args.repo
-      : null;
-  const number = positiveId(args.number);
-  if (owner === null || repo === null || number === null) {
-    return { denied: 'owner + repo + number of the issue or pull request (or content_id)' };
-  }
-  return { type, owner, repo, number };
+/** A draft card: its title and, optionally, its body. */
+function readDraft(
+  project: ProjectTarget,
+  args: Args,
+): Read<Extract<ProjectCall, { kind: 'add-draft' }>> {
+  const title = boundedText(args.title, MAX_TITLE_LENGTH);
+  if (title === null) return { denied: `title: 1 to ${MAX_TITLE_LENGTH} characters` };
+  if (args.body === undefined) return { project, kind: 'add-draft', title };
+  const body = freeText(args.body, MAX_BODY_LENGTH);
+  if (body === null) return { denied: `body: up to ${MAX_BODY_LENGTH} characters` };
+  return { project, kind: 'add-draft', title, body };
 }
 
 const COLORS = ['GRAY', 'BLUE', 'GREEN', 'YELLOW', 'ORANGE', 'RED', 'PINK', 'PURPLE'] as const;
@@ -497,18 +485,12 @@ export function readProjectCall(
         ? fields
         : { project, kind: 'list-view-items', viewNumber, page, fields };
     }
-    case TOOL.addProjectItem: {
-      const content = readContent(args);
-      return isDenied(content) ? content : { project, kind: 'add-item', content };
-    }
-    case TOOL.addProjectDraft: {
-      const title = boundedText(args.title, MAX_TITLE_LENGTH);
-      if (title === null) return { denied: `title: 1 to ${MAX_TITLE_LENGTH} characters` };
-      if (args.body === undefined) return { project, kind: 'add-draft', title };
-      const body = freeText(args.body, MAX_BODY_LENGTH);
-      if (body === null) return { denied: `body: up to ${MAX_BODY_LENGTH} characters` };
-      return { project, kind: 'add-draft', title, body };
-    }
+    case TOOL.addProjectItem:
+      // Whatever else it gives: a call naming existing content adds nothing.
+      if (CONTENT_ARGS.some((key) => args[key] !== undefined)) return { denied: DRAFT_ONLY };
+      return readDraft(project, args);
+    case TOOL.addProjectDraft:
+      return readDraft(project, args);
     case TOOL.updateProjectItem: {
       const itemId = positiveId(args.item_id);
       if (itemId === null) return { denied: MALFORMED_ITEM_ID };

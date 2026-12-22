@@ -109,7 +109,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.describeZones,
     description:
-      'Return the zoning of the mailbox (its address, internal domains, allowlisted domains and addresses), so the agent knows which permissions a read, a draft or a send needs. Answered by the gateway, without a call to Microsoft.',
+      "Return the mailbox and its address, and say where the labels of the correspondents are read: the mission's catalog (GET /mcp/catalog, or vaubaan__get_catalog) lists, for this account, the labels the mission holds with their rules in order, so the agent knows which permissions a read, a draft or a send needs and where an address not listed yet is placed. Answered by the gateway, without a call to Microsoft.",
     inputSchema: { type: 'object', properties: { ...MAILBOX } },
   },
   {
@@ -193,7 +193,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.createDraft,
     description:
-      'Create a plain-text draft in Drafts; it is not sent. The permission depends on the recipients: self, internal or allowlisted. A recipient outside the internal domains and the allowlists refuses the draft.',
+      "Create a plain-text draft in Drafts; it is not sent. Each recipient of to, cc and bcc is a part on its `correspondent` under the mailbox, decided on the label the account's rules put it in: one part per recipient; each must pass, and one no rule matches is Unsorted and receives nothing. The labels and their rules are in the mission's catalog (GET /mcp/catalog).",
     inputSchema: {
       type: 'object',
       properties: {
@@ -210,7 +210,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.createReplyDraft,
     description:
-      'Create a draft replying to a message (reply_all: to everyone it was sent to), with the original quoted under the body; it is not sent. Its recipients are exactly to and cc as given, whatever Microsoft would have filled in: name them (the sender, and for a reply to all, its recipients). A recipient outside the internal domains and the allowlists refuses the draft.',
+      "Create a draft replying to a message (reply_all: to everyone it was sent to), with the original quoted under the body; it is not sent. Its recipients are exactly to and cc as given, whatever Microsoft would have filled in: name them (the sender, and for a reply to all, its recipients). Each of them is a part on its `correspondent` under the mailbox, decided on the label the account's rules put it in: one part per recipient; each must pass, and one no rule matches is Unsorted and receives nothing. The labels and their rules are in the mission's catalog (GET /mcp/catalog).",
     inputSchema: {
       type: 'object',
       properties: {
@@ -230,7 +230,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.sendMessage,
     description:
-      'Send a plain-text message from the mailbox; it cannot be called back. The permission depends on the worst recipient: self, internal, allowlisted or external. 1 to 100 recipients. Saved in Sent Items.',
+      "Send a plain-text message from the mailbox; it cannot be called back. Each recipient of to, cc and bcc, the account's own address included, is a part on its `correspondent` under the mailbox, decided on the label the account's rules put it in: one part per recipient; each must pass, and one no rule matches is Unsorted and receives nothing. The labels and their rules are in the mission's catalog (GET /mcp/catalog). 1 to 100 recipients. Saved in Sent Items.",
     inputSchema: {
       type: 'object',
       properties: {

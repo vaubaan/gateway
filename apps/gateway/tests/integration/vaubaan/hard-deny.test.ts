@@ -159,15 +159,21 @@ describe('vaubaan plugin — hard deny, on the object graph of the real root', (
     expect(await port.list({ id: 'nobody' })).toEqual([]);
   });
 
-  it('the catalog port is data: ids, labels and macro-actions of every shipped plugin, and no plugin', () => {
+  it('the catalog port is data: the resource types and actions of every shipped plugin, and no plugin', () => {
     const catalog = vaubaanCatalogOf(root.registry);
     expect([...catalog.services()]).toEqual([...root.registry.ids]);
     const reached = reachableFrom(catalog.get('github'));
     for (const id of root.registry.ids) {
       expect(reached.has(root.registry.require(id).plugin), id).toBe(false);
     }
-    expect(catalog.get('github')?.risks.length).toBeGreaterThan(5);
-    expect(catalog.get('github')?.macro_actions.map((a) => a.id)).toContain('anything-else');
+    const github = root.registry.require('github').plugin;
+    expect(catalog.get('github')?.actions.map((a) => a.id)).toEqual(
+      github.actions?.map((a) => a.id),
+    );
+    expect(catalog.get('github')?.resource_types[0]).toMatchObject({ parent: null });
+    expect(
+      catalog.get('github')?.actions.find((a) => a.id === 'github.branch-write')?.tools,
+    ).toContain('github__push_files');
     expect(catalog.get('nope')).toBeNull();
     for (const object of reached) expect(typeof object).not.toBe('function');
   });

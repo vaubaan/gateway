@@ -6,7 +6,7 @@
  * warned once per plugin that such a plugin is loaded. Transitional: the contract loses
  * `classify` at step 17b, and this case with it.
  *
- * The fixture is compose's `fakePlugin` (`acme`, SDK 5.x shape), beside the SDK 6 Depot.
+ * The fixture is compose's `fiveXPlugin` (`acme`, SDK 5.x shape), beside the SDK 6 Depot.
  */
 import {
   NO_PARTS_PLUGIN_REASON,
@@ -17,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { serializeSecret } from '../../../src/server/accounts';
 import type { AccountRecord } from '../../../src/server/store/types';
-import { fakePlugin } from '../../support/compose/testing';
+import { fiveXPlugin } from '../../support/compose/testing';
 import {
   executionInstance,
   type ExecutionInstance,
@@ -37,7 +37,7 @@ describe('a plugin with no parts(), after the 5.x path left', () => {
   beforeEach(async () => {
     logs.length = 0;
     instance = await executionInstance({
-      plugins: [fakePlugin()],
+      plugins: [fiveXPlugin()],
       deps: { logWrite: (_level, text) => logs.push(text) },
     });
     const { root, ada } = instance;

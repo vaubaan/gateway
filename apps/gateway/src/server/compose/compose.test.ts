@@ -64,9 +64,10 @@ describe('buildRoot', () => {
     expect(seenEncryptor).toBe(root.encryptor);
     expect(seenCatalog).toBeInstanceOf(DeferredCatalogIndex);
     expect(seenCatalog!.has('acme.read-things')).toBe(true);
-    expect(seenCatalog!.has('acme[staging].thing-write')).toBe(true);
-    expect(seenCatalog!.has('acme[dev].thing-write')).toBe(false);
-    expect(seenCatalog!.has('acme[prod].read-things')).toBe(false); // not env-scoped
+    // SDK 6: one id per action; the environment is a rule field, never a qualifier of the id.
+    expect(seenCatalog!.has('acme.thing-write')).toBe(true);
+    expect(seenCatalog!.has('acme[staging].thing-write')).toBe(false);
+    expect(seenCatalog!.has('acme[prod].read-things')).toBe(false);
     expect(seenCatalog!.has('nope.read-things')).toBe(false);
     expect(seenCatalog!.has('acme.*')).toBe(false);
     expect(root.registry.ids).toEqual(['acme']);

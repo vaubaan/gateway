@@ -583,7 +583,7 @@ export function definePlugin<P extends ServicePlugin>(definition: P): P {
  * The plugin with a catalog whose risks lose `acceptable_in_envs` and `vector_overrides`
  * (handbook plugin-sdk-6-porting, "Qualified rights"): an SDK 6 plugin declares no service
  * label, so no 5.x reader (mission lines, catalog view, plugin page, site) may describe it
- * qualified. The words stay in `src/risk-catalog.yaml`, the record `assertQualifiers` reads.
+ * qualified. The words stay in `src/risk-catalog.yaml`, until the 5.x members go.
  */
 function withoutQualifiers<P extends ServicePlugin>(plugin: P): P {
   const risks = plugin.catalog.risks;

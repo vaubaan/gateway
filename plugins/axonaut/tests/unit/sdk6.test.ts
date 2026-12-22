@@ -10,13 +10,14 @@ import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
+  mockFetch,
 } from '@vaubaan/plugin-sdk/testing';
 
 import axonautDemo from '../../src/demo.ts';
 import axonautPlugin, { ACTION, partsOfAxonaut, TOOL } from '../../src/index.ts';
+import { ctx } from './fixtures.ts';
 
 const resources = demoResources(axonautPlugin, axonautDemo);
 const actions = (tool: string, args: Record<string, unknown>) => {
@@ -26,13 +27,19 @@ const actions = (tool: string, args: Record<string, unknown>) => {
 };
 const onFile = (action: string) => `company-file:5150:${action}`;
 
-describe('axonaut in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), axonautPlugin),
-    ).not.toThrow();
-  });
+/** The reason parts declines a call with, and that execute answers it with that reason, sending nothing. */
+const declinedBoth = async (tool: string, args: Record<string, unknown>) => {
+  const outcome = partsOfAxonaut(tool, args, resources);
+  if (!('declined' in outcome)) throw new Error(`${tool}: split, expected a decline`);
+  const fetch = mockFetch([]);
+  const result = await axonautPlugin.execute(ctx(fetch, resources), tool, args);
+  expect(fetch.calls, tool).toHaveLength(0);
+  expect(result.isError, tool).toBe(true);
+  expect((result.content[0] as { text: string }).text, tool).toBe(outcome.declined);
+  return outcome.declined;
+};
 
+describe('axonaut in SDK 6', () => {
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(axonautPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(axonautPlugin)).not.toThrow();
@@ -82,5 +89,59 @@ describe('axonaut in SDK 6', () => {
     expect(partsOfAxonaut(TOOL.listTasks, { account: '20417' }, resources)).toHaveProperty(
       'declined',
     );
+  });
+
+  it('declines an outcome outside the values of its record, and execute sends none', async () => {
+    expect(
+      await declinedBoth(TOOL.setOpportunityOutcome, { opportunity_id: '124', outcome: 'won/..' }),
+    ).toBe('outcome: expected one of won, lost');
+    expect(
+      await declinedBoth(TOOL.setQuotationOutcome, { quotation_id: '553', outcome: 'won' }),
+    ).toBe('outcome: expected one of accepted, refused');
+  });
+
+  it('declines a value outside its kind before any request', async () => {
+    const cases: [string, Record<string, unknown>, RegExp | string][] = [
+      [TOOL.createCompany, { name: 'a\u0000b' }, 'name: control characters are not accepted'],
+      [TOOL.createCompany, { name: 'x'.repeat(256) }, /^name: expected/],
+      [
+        TOOL.createContact,
+        { company_id: '311', lastname: 'R', email: 'a@example.com, c@example.com' },
+        'email: expected one e-mail address',
+      ],
+      [
+        TOOL.createEvent,
+        { company_id: '311', title: 't', nature: 7 },
+        'nature: expected one of 1, 2, 3, 4, 5, 6',
+      ],
+      [
+        TOOL.updateOpportunity,
+        { opportunity_id: '124', probability: 101 },
+        /^probability: expected a number from 0 to 100/,
+      ],
+      [
+        TOOL.updateOpportunity,
+        { opportunity_id: '124', amount: Infinity },
+        /^amount: expected a number/,
+      ],
+      [
+        TOOL.updateTask,
+        { task_id: '1', end_date: '2026-11-25' },
+        'end_date: expected a date written DD/MM/YYYY',
+      ],
+      [
+        TOOL.recordPayment,
+        { invoice_id: '1', amount: 1, nature: 2, date: '05/11/2026' },
+        /^date: expected an ISO 8601 date/,
+      ],
+      [TOOL.listCompanies, { page: 0 }, /^page: expected an integer/],
+      [TOOL.listCompanies, { page: 1.5 }, /^page: expected an integer/],
+      [TOOL.listCompanies, { is_customer: 'true' }, 'is_customer: expected true or false'],
+    ];
+    for (const [tool, args, reason] of cases) {
+      const declined = await declinedBoth(tool, args);
+      if (typeof reason === 'string') expect(declined, tool).toBe(reason);
+      else expect(declined, tool).toMatch(reason);
+    }
   });
 });

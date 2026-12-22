@@ -14,7 +14,7 @@
 # the `env[<label>]` segment of the slice. Since SDK 6 no gateway qualifies a
 # risk by it (the environment is a resource under the project, `actions.yaml`):
 # `acceptable_in_envs` stays as the record of the qualified ids stores hold
-# (`vercel[prod].deploy`), which `porting/qualifiers.yaml` converts, until the
+# (`vercel[prod].deploy`), which migration 0083's frozen inputs convert, until the
 # 5.x members go.
 #
 # Rules the loader enforces : every id starts with `vercel.` ; every pattern

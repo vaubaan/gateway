@@ -3,7 +3,6 @@ title: Brevo plugin
 tracks:
   - plugins/brevo/src/
   - plugins/brevo/README.md
-  - plugins/brevo/porting/
 last_reviewed: 2026-12-18
 ---
 
@@ -51,8 +50,9 @@ account  · root, the account itself
 
 ## Start here
 
-- [`src/zones.ts`](../../../plugins/brevo/src/zones.ts) — address grammar, zone lists, worst zone,
-  resource kinds; copied from Resend's `zones.ts` and `resources.ts` (plugins share no code).
+- [`src/zones.ts`](../../../plugins/brevo/src/zones.ts) — address grammar and resource kinds, and
+  the zone lists and worst zone the 5.x reader still computes until 5.x is removed; copied from
+  Resend's `zones.ts` and `resources.ts` (plugins share no code).
 - [`src/call.ts`](../../../plugins/brevo/src/call.ts) — `readCall`, the one reader: the slices and
   the action `execute` runs (a request, a local answer, a filtered list, a checked campaign).
 - [`src/execute.ts`](../../../plugins/brevo/src/execute.ts) — filtering to the mission, the
@@ -65,13 +65,15 @@ account  · root, the account itself
 ## Invariants
 
 - **A recipient is `{ email, name? }`** and the address must be bare: no display name to parse, so
-  no string can be zoned on one address and delivered to another. A name with a control
+  no string can be decided on one address and delivered to another. A name with a control
   character, an angle bracket or a quote is refused.
 - **The sender is the resource**: its domain must be a mission domain, exactly; a subdomain is
-  another domain. The zone comes from that domain's zone lists, **empty at discovery** (every
-  recipient external until the owner fills them).
-- **At most 50 recipients per email**, 1 to 100 versions per batch; a batch emits `batch` and
-  touches `send-batch` beside the zone.
+  another domain. Each recipient is a `recipient` under that domain, decided on the label the
+  account's rules put it in (`send-to`); one no rule matches is Unsorted and receives nothing. The
+  zone lists discovery still writes on the domain feed only the 5.x classifier, until 5.x is
+  removed.
+- **At most 50 recipients per email**, 1 to 100 versions per batch; a batch adds `send-batch` on
+  the sending domain beside each recipient's `send-to`.
 - No risk is qualified by a label (spec §8): `send-email-external-unbounded` is one risk a mission
   accepts or not; the trust level per label of the domain sets whether it asks first.
 - **A campaign targets one list**: `create_campaign` sets `recipients.listIds` to the named list;
@@ -120,10 +122,10 @@ account  · root, the account itself
   declines a campaign whose sender is on another domain (`campaign N does not send from D`).
   Its recipients are the list's, never named: `campaign-from` stands beside the list's part.
 - **SDK 6: porting.** The three zone risks go to `send-from` on the domain label that held them,
-  at their most permissive (`most_permissive` in `porting/action-ids.yaml`: every send also needs
+  at their most permissive (`most_permissive` in migration 0083's frozen inputs: every send also needs
   `send-to`, so nothing widens); their recipient side becomes the labels Internal and Allowlist,
   one rule per entry of the domain's lists, naming the domain as parent
-  (`porting/zone-labels.yaml`); the external zone has none. `campaign-from` is new: the migration
+  (migration 0083's frozen inputs); the external zone has none. `campaign-from` is new: the migration
   grants it beside the missions' `campaign-draft` and `campaign-send` (`grant_with`). The
   recipients' refs are `<domain>:<address>`. Every other id is kept; the fallback drops.
 
@@ -142,25 +144,25 @@ right.
 
 Use cases (runs per busy day): send one customer a transactional email (a receipt, a reply to a ticket) (30), send the team an internal notice, with a partner in copy (6), read the delivery events of a mail a customer did not receive (8), send a batch of personalised digests to a handful of customers (2), add a new contact and put them on the newsletter, or take one off (10), draft the monthly newsletter, check it, and send it to its list (1), read how the last campaigns did (3), read a transactional template, fix its wording, or create a new one (3), read the sending domains of the mission and whom each trusts (2), send a test email from the staging domain to the team (5).
 
-| Action                                                                                   | Row | Busy day | Default limit |
-| ---------------------------------------------------------------------------------------- | --- | -------- | ------------- |
-| Read delivery events of sent emails (`brevo.read-email-events`)                          | 2   | 16       | 25 per day    |
-| List the sending domains of the mission and their recipient zones (`brevo.read-domains`) | 1   | 4        | 8 per day     |
-| List the contact lists of the mission (`brevo.list-lists`)                               | 1   | 10       | 20 per day    |
-| List the campaigns of the mission (`brevo.list-campaigns`)                               | 1   | 4        | 8 per day     |
-| List the transactional templates of the mission (`brevo.list-templates`)                 | 1   | 3        | 6 per day     |
-| Read the contacts of a list (`brevo.read-lists`)                                         | 2   | 10       | 15 per day    |
-| Read campaigns and their statistics (`brevo.read-campaigns`)                             | 1   | 7        | 15 per day    |
-| Send email from this domain (`brevo.send-from`)                                          | 3   | 43       | 60 per day    |
-| Send an email to this recipient (`brevo.send-to`)                                        | 3   | 43       | 60 per day    |
-| Send campaigns from this domain (`brevo.campaign-from`)                                  | 3   | 2        | 3 per day     |
-| Send a batch of up to 100 emails (`brevo.send-batch`)                                    | 4   | 2        | 2 per day     |
-| Create contacts (`brevo.contact-write`)                                                  | 3   | 10       | 15 per day    |
-| Change the membership of a list (`brevo.list-member-write`)                              | 3   | 30       | 40 per day    |
-| Draft a campaign (`brevo.campaign-draft`)                                                | 1   | 1        | 2 per day     |
-| Send a campaign to its list (`brevo.campaign-send`)                                      | 4   | 1        | 1 per day     |
-| Read transactional email templates (`brevo.read-templates`)                              | 1   | 3        | 6 per day     |
-| Create and change transactional email templates (`brevo.template-write`)                 | 2   | 6        | 10 per day    |
+| Action                                                                   | Row | Busy day | Default limit |
+| ------------------------------------------------------------------------ | --- | -------- | ------------- |
+| Read delivery events of sent emails (`brevo.read-email-events`)          | 2   | 16       | 25 per day    |
+| List the sending domains of the mission (`brevo.read-domains`)           | 1   | 4        | 8 per day     |
+| List the contact lists of the mission (`brevo.list-lists`)               | 1   | 10       | 20 per day    |
+| List the campaigns of the mission (`brevo.list-campaigns`)               | 1   | 4        | 8 per day     |
+| List the transactional templates of the mission (`brevo.list-templates`) | 1   | 3        | 6 per day     |
+| Read the contacts of a list (`brevo.read-lists`)                         | 2   | 10       | 15 per day    |
+| Read campaigns and their statistics (`brevo.read-campaigns`)             | 1   | 7        | 15 per day    |
+| Send email from this domain (`brevo.send-from`)                          | 3   | 43       | 60 per day    |
+| Send an email to this recipient (`brevo.send-to`)                        | 3   | 43       | 60 per day    |
+| Send campaigns from this domain (`brevo.campaign-from`)                  | 3   | 2        | 3 per day     |
+| Send a batch of up to 100 emails (`brevo.send-batch`)                    | 4   | 2        | 2 per day     |
+| Create contacts (`brevo.contact-write`)                                  | 3   | 10       | 15 per day    |
+| Change the membership of a list (`brevo.list-member-write`)              | 3   | 30       | 40 per day    |
+| Draft a campaign (`brevo.campaign-draft`)                                | 1   | 1        | 2 per day     |
+| Send a campaign to its list (`brevo.campaign-send`)                      | 4   | 1        | 1 per day     |
+| Read transactional email templates (`brevo.read-templates`)              | 1   | 3        | 6 per day     |
+| Create and change transactional email templates (`brevo.template-write`) | 2   | 6        | 10 per day    |
 
 ## Traps
 
@@ -178,13 +180,19 @@ Use cases (runs per busy day): send one customer a transactional email (a receip
 
 - An **API key** made on SMTP & API › API Keys, the MCP option off. It does not expire; deleting
   it at Brevo ends the account.
-- The owner labels each domain and list and fills each domain's zone lists in the gateway; nothing
-  in Brevo holds them.
+- The owner labels each domain and list, and sorts recipients into labels by rules on the address
+  or its domain, in the gateway; nothing in Brevo holds them.
 
 ## Debug
 
 - `sender: 'x' is not a known sending domain` → select the domain; Brevo's sender must
   be on an authenticated domain anyway.
-- Every send is `external-unbounded` → fill the domain's zone lists; `describe_zones` shows them.
+- A send refused on a recipient (`label-not-in-mission`, or `action-not-granted` on `send-to`) →
+  the address is Unsorted or in a label the mission does not hold or does not grant `send-to`:
+  sort it into a label by a rule, or grant the label; the mission's catalog shows the labels it
+  holds and their rules.
+- The agent asks who a domain sends to → `describe_zones` answers the mission's domains (ref, env)
+  and points to the mission's catalog (`GET /mcp/catalog`), where the recipient labels and their
+  rules are read (P893); it never answers the zone lists, which decide nothing in SDK 6.
 - `campaign N does not target list L alone` → the campaign was edited in Brevo to add a list or a
   segment; recreate it on one list.

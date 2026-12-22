@@ -36,8 +36,13 @@ export const githubProjectsExamples: ToolSamples = samplesOn([EXAMPLE_PROJECT], 
   [TOOL.getProjectItem]: [{ args: { project: 'acme/12', item_id: '981', fields: ['4011'] } }],
   [TOOL.listProjectViewItems]: [{ args: { project: 'acme/12', view_number: '3' } }],
   [TOOL.addProjectItem]: [
-    { args: { project: 'acme/12', type: 'Issue', owner: 'acme', repo: 'api', number: '42' } },
-    { args: { project: 'acme/12', type: 'PullRequest', content_id: '1347' } },
+    { args: { project: 'acme/12', title: 'Follow up acme/api#42' } },
+    // A draft only (P924): an existing issue or pull request is declined, whatever its form.
+    {
+      args: { project: 'acme/12', type: 'Issue', owner: 'acme', repo: 'api', number: '42' },
+      expectDenied: true,
+    },
+    { args: { project: 'acme/12', type: 'PullRequest', content_id: '1347' }, expectDenied: true },
   ],
   [TOOL.addProjectDraft]: [{ args: { project: 'acme/12', title: 'Spike: rate limits' } }],
   [TOOL.updateProjectItem]: [

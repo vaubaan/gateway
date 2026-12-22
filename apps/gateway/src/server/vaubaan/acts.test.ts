@@ -22,22 +22,70 @@ import type {
   MissionOverview,
   MissionPreview,
 } from '../missions';
-import { macroActionsOf } from '../../lib/missions/macro-actions';
 import { previewDraft } from '../../lib/missions/preview';
-import {
-  ACME_CATALOG,
-  ACME_LABELS,
-  ACME_RESOURCES,
-  acmeAccount,
-} from '../../../tests/support/missions/testing';
-import { enumerateCatalog } from '../../lib/missions/catalog-view';
+import { ACME_LABELS, ACME_RESOURCES, acmeAccount } from '../../../tests/support/missions/testing';
 import { toolResultOf, vaubaanTools, type VaubaanCaller } from '@vaubaan/plugin-vaubaan';
 import { VaubaanActs } from './acts';
 import { VAUBAAN_REFUSAL_CODES } from './refusals';
 import { createVaubaanPorts } from './index';
 import { toolSchemasDocument, VAUBAAN_INPUTS } from './inputs';
-import type { VaubaanCatalog, VaubaanMissions, VaubaanPlugins } from './ports';
+import type { ServiceCatalog, VaubaanCatalog, VaubaanMissions, VaubaanPlugins } from './ports';
 import { catalogView, accountView, missionView, previewView } from './views';
+
+/** The Acme service as get_catalog shows it (SDK 6): an account, its projects, five actions. */
+const ACME_SERVICE: ServiceCatalog = {
+  service: 'acme',
+  service_label: 'Acme',
+  resource_types: [
+    {
+      id: 'account',
+      word: { one: 'account', other: 'accounts' },
+      parent: null,
+      fields: [],
+      finding: 'listed',
+    },
+    {
+      id: 'project',
+      word: { one: 'project', other: 'projects' },
+      parent: 'account',
+      fields: [{ name: 'stage', word: 'stage', values: ['staging', 'prod'] }],
+      finding: 'listed',
+    },
+  ],
+  actions: [
+    action('acme.read', 'project', 1, null, ['acme__read']),
+    action('acme.write', 'project', 2, 'outside-change', ['acme__write']),
+    action('acme.admin', 'account', 3, 'cost', ['acme__settings']),
+    action('acme.bulk-delete', 'project', 4, 'irreversible', ['acme__purge']),
+    {
+      ...action('acme.legacy-export', 'project', 1, null, []),
+      deprecated: true,
+      replaced_by: 'acme.read',
+    },
+  ],
+};
+
+function action(
+  id: string,
+  type: string,
+  row: 1 | 2 | 3 | 4,
+  rowReason: string | null,
+  tools: string[],
+): ServiceCatalog['actions'][number] {
+  return {
+    id,
+    type,
+    label: id,
+    reason: `why ${id}`,
+    row,
+    row_reason: rowReason,
+    default_limit: { limit: 100, period_seconds: 86_400 },
+    rate_ceiling: null,
+    tools,
+    deprecated: false,
+    replaced_by: null,
+  };
+}
 
 /** The calling mission, Ada's, called with her own key. */
 const ACTOR: VaubaanCaller = { missionId: 'mission-caller', userId: 'user-ada' };
@@ -102,16 +150,7 @@ function rig(
   };
   const catalog: VaubaanCatalog = {
     services: () => ['acme'],
-    get: (service) =>
-      service === 'acme'
-        ? {
-            service: 'acme',
-            service_label: 'Acme',
-            label_on_call: false,
-            risks: enumerateCatalog(ACME_CATALOG),
-            macro_actions: macroActionsOf(ACME_CATALOG),
-          }
-        : null,
+    get: (service) => (service === 'acme' ? ACME_SERVICE : null),
   };
   const tools = new VaubaanActs({ missions, catalog, logger: silentLogger });
   const ports = createVaubaanPorts({
@@ -844,14 +883,6 @@ describe('VaubaanActs — every act is the person’s the calling mission acts f
 });
 
 describe('views', () => {
-  const CATALOG = {
-    service: 'acme',
-    service_label: 'Acme',
-    label_on_call: false,
-    risks: enumerateCatalog(ACME_CATALOG),
-    macro_actions: macroActionsOf(ACME_CATALOG),
-  };
-
   it('an account shows its labels in order, what each holds and the rights its users gave it', () => {
     const view = accountView(acmeAccount());
     expect(view).toMatchObject({
@@ -918,26 +949,40 @@ describe('views', () => {
     expect(accountView(acmeAccount({ labels: [closed] })).labels[0]?.rights).toEqual([]);
   });
 
-  it('the catalog is explicit ids; with an account, each id lists the labels that grant it', () => {
-    const plain = catalogView(CATALOG, null);
+  it('the catalog is the service in SDK 6 words: its resource types and actions; with an account, each action lists the labels that grant it', () => {
+    const plain = catalogView(ACME_SERVICE, null);
     expect(plain.account_id).toBeNull();
-    expect(plain.risks.map((risk) => risk.risk_id)).toContain('acme[prod].write');
-    expect(plain.risks.every((risk) => !('granted_on' in risk))).toBe(true);
-    const granted = catalogView(CATALOG, acmeAccount());
-    const on = (id: string) => granted.risks.find((risk) => risk.risk_id === id)?.granted_on;
-    expect(on('acme.read')).toEqual(['staging', 'prod']);
-    expect(on('acme[prod].write')).toEqual(['prod']);
-    expect(on('acme.admin')).toEqual(['*root']);
-    expect(on('acme[staging].bulk-delete')).toEqual([]);
-    // Each risk says its row and macro-action; the trust levels say what a row gets.
-    expect(plain.risks.find((risk) => risk.risk_id === 'acme[staging].bulk-delete')).toMatchObject({
+    expect(plain.resource_types.map((t) => [t.id, t.parent])).toEqual([
+      ['account', null],
+      ['project', 'account'],
+    ]);
+    expect(plain.actions.map((a) => a.id)).toEqual([
+      'acme.read',
+      'acme.write',
+      'acme.admin',
+      'acme.bulk-delete',
+      'acme.legacy-export',
+    ]);
+    expect(plain.actions.every((a) => !('granted_on' in a))).toBe(true);
+    // No 5.x word is left: no risk, no qualifier, no macro-action.
+    for (const key of ['risks', 'macro_actions', 'label_read_on_call']) {
+      expect(plain).not.toHaveProperty(key);
+    }
+    expect(plain.actions.find((a) => a.id === 'acme.bulk-delete')).toMatchObject({
+      type: 'project',
       row: 4,
-      macro_action: 'change',
+      row_reason: 'irreversible',
+      tools: ['acme__purge'],
     });
-    expect(plain.risks.find((risk) => risk.risk_id === 'acme.legacy-export')?.macro_action).toBe(
-      null,
-    );
-    expect(plain.macro_actions.map((action) => action.id)).toContain('anything-else');
+    expect(plain.actions.find((a) => a.id === 'acme.legacy-export')).toMatchObject({
+      deprecated: true,
+      replaced_by: 'acme.read',
+    });
+    const granted = catalogView(ACME_SERVICE, acmeAccount());
+    const on = (id: string) => granted.actions.find((a) => a.id === id)?.granted_on;
+    expect(on('acme.read')).toEqual(['staging', 'prod']);
+    expect(on('acme.admin')).toEqual(['*root']);
+    expect(on('acme.bulk-delete')).toEqual([]);
     expect(plain.trust_levels.careful).toEqual({
       gates: { '1': 'auto', '2': 'approval', '3': 'approval', '4': null },
       budget_factor: 1,
@@ -1042,7 +1087,9 @@ describe('tool definitions and results', () => {
     expect(text.list_my_accounts).toContain('`labels`');
     expect(text.list_my_accounts).toContain('`in_unsorted`');
     expect(text.list_my_accounts).toContain('`*root` is the built-in label');
-    expect(text.get_catalog).toContain('explicit RiskIds');
+    expect(text.get_catalog).toContain('`resource_types`');
+    expect(text.get_catalog).toContain('`actions`');
+    expect(text.get_catalog).not.toMatch(/RiskId|macro/);
     expect(text.get_catalog).toContain('`granted_on`');
     expect(text.get_catalog).toContain('nothing here is written into a mission');
     // The rights are the labels': a draft never carries one.

@@ -101,9 +101,7 @@ describe('classifyGithub — reads', () => {
       { ...baseArgs, path: 'README.md' },
       [branch('feature/x')],
     );
-    expect(expectDenied(working)).toContain(
-      `'ref' is omitted, so the call acts on the default branch of ${repoRef}, which this mission does not hold`,
-    );
+    expect(expectDenied(working)).toContain(`'${repoRef}' is not a known branch`);
   });
 
   test('a full commit SHA is read on the repository, any other revision but a branch is refused', () => {
@@ -130,7 +128,7 @@ describe('classifyGithub — reads', () => {
     ).toContain("'sha' must be a branch name or a full commit SHA");
   });
 
-  test('branch protection names its branch ; a release is cut from any branch (root, P714)', () => {
+  test('branch protection names its branch ; a release is cut from a branch, never a commit (risk model §2.1)', () => {
     const shown = [branch('feature/x')];
     expect(
       expectSlices(
@@ -141,7 +139,7 @@ describe('classifyGithub — reads', () => {
       expectDenied(
         classifyGithub('github__create_release', { ...baseArgs, tag_name: 'v1' }, shown),
       ),
-    ).toContain(`'target_commitish' is omitted, so the call acts on the default branch`);
+    ).toContain(`'${repoRef}' is not a known branch`);
     expect(
       expectSlices(
         classifyGithub(
@@ -151,15 +149,16 @@ describe('classifyGithub — reads', () => {
         ),
       ),
     ).toEqual([`github.repo[${repoRef}].release.W`, `github.repo[${repoRef}].tag[v1].W`]);
+    // A commit is declined: a release reads the branch it is cut from (risk model §2.1).
     expect(
-      expectSlices(
+      expectDenied(
         classifyGithub(
           'github__create_release',
           { ...baseArgs, tag_name: 'v1', target_commitish: 'b'.repeat(40) },
           shown,
         ),
       ),
-    ).toEqual([`github.repo[${repoRef}].release.W`, `github.repo[${repoRef}].tag[v1].W`]);
+    ).toContain("'target_commitish' must name a branch");
   });
 
   test('search_code (global, no resource lookup) → search.code.R', () => {
@@ -445,7 +444,7 @@ describe('classifyGithub — PRs, comments, releases', () => {
   test('merge_pull_request → branch[base].merge-into.W alone (no pull-request slice, P714)', () => {
     const r = classifyGithub(
       'github__merge_pull_request',
-      { ...baseArgs, pull_number: 42, base: 'main' },
+      { ...baseArgs, pull_number: 42, head: 'feature/x', base: 'main' },
       resources,
     );
     expect(expectSlices(r)).toEqual([`github.repo[${repoRef}].branch[main].merge-into.W`]);
@@ -454,7 +453,7 @@ describe('classifyGithub — PRs, comments, releases', () => {
   test('merge_pull_request without base → defaults to main', () => {
     const r = classifyGithub(
       'github__merge_pull_request',
-      { ...baseArgs, pull_number: 7 },
+      { ...baseArgs, pull_number: 7, head: 'feature/x' },
       resources,
     );
     expect(expectSlices(r)).toEqual([`github.repo[${repoRef}].branch[main].merge-into.W`]);
@@ -774,6 +773,7 @@ describe('classifyGithub — identifiers the slice grammar cannot carry are "any
             commits: 1,
             files: ['a.ts'],
             workflow_files: [],
+            reads: [],
           },
         ],
       },

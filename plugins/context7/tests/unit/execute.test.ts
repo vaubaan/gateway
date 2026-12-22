@@ -9,6 +9,8 @@ import {
   UpstreamHttpError,
   UpstreamProtocolError,
   type AccountContext,
+  type PartsOutcome,
+  type Resource,
 } from '@vaubaan/plugin-sdk';
 import { mockFetch, refusalText, type MockRoute } from '@vaubaan/plugin-sdk/testing';
 
@@ -20,7 +22,6 @@ import {
   SERVICE_ID,
   TOOL,
   TOOL_PREFIX,
-  classifyContext7,
   context7Plugin,
   executeContext7,
   verifyContext7Key,
@@ -38,6 +39,15 @@ import {
 } from './support.ts';
 
 const QUERY = 'middleware matcher';
+
+/** The plugin's split, `parts()`: what the host decides the call on. */
+function partsOf(
+  tool: string,
+  args: Record<string, unknown>,
+  resources: readonly Resource[],
+): PartsOutcome {
+  return context7Plugin.parts(tool, args, resources);
+}
 
 describe('executeContext7 — the forwarded call', () => {
   test('one JSON-RPC tools/call, prefix stripped, arguments as classified, Bearer key', async () => {
@@ -140,7 +150,7 @@ describe('executeContext7 — what it declines, before any request', () => {
     expect(fetch.calls).toHaveLength(0);
   });
 
-  test('hostile identifiers : what classify refuses, execute does not send', async () => {
+  test('hostile identifiers : what the split refuses, execute does not send', async () => {
     const hostile = [
       '..',
       '.',
@@ -158,8 +168,8 @@ describe('executeContext7 — what it declines, before any request', () => {
     ];
     for (const value of hostile) {
       const args = { libraryId: value, query: QUERY };
-      expect(classifyContext7(TOOL.queryDocs, args, [index]), value).toEqual({
-        denied: MALFORMED_LIBRARY_ID,
+      expect(partsOf(TOOL.queryDocs, args, [index]), value).toEqual({
+        declined: MALFORMED_LIBRARY_ID,
       });
       const fetch = mockFetch([]);
       expect(await refusalText(executeContext7(ctx(fetch), TOOL.queryDocs, args))).toBe(
@@ -171,9 +181,9 @@ describe('executeContext7 — what it declines, before any request', () => {
 
   test('an accepted library id is the one the request carries, unchanged', async () => {
     for (const value of ['/vercel/next.js', '/vercel/next.js/v14.3.0', '/vercel/next.js@v14.3.0']) {
-      expect(
-        'slices' in classifyContext7(TOOL.queryDocs, { libraryId: value, query: QUERY }, [index]),
-      ).toBe(true);
+      expect('parts' in partsOf(TOOL.queryDocs, { libraryId: value, query: QUERY }, [index])).toBe(
+        true,
+      );
       const fetch = mockFetch([mcpAnswers(DOCS_RESULT)]);
       await executeContext7(ctx(fetch), TOOL.queryDocs, { libraryId: value, query: QUERY });
       expect(fetch.calls.map((c) => c.url)).toEqual([CONTEXT7_MCP_URL]);

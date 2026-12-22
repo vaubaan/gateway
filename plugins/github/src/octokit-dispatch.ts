@@ -21,12 +21,13 @@
 import type { Octokit as OctokitType } from '@octokit/rest';
 import { ExecutorRefusal, UpstreamProtocolError, isList, isRecord } from '@vaubaan/plugin-sdk';
 
-import { branchName, revisionOf, type GithubCall, type RepoCall } from './call.ts';
+import { revisionOf, type GithubCall, type RepoCall } from './call.ts';
 import { deleteArtifact, listRunArtifacts } from './artifact-dispatch.ts';
 import { dispatchCiAct } from './ci-act-dispatch.ts';
 import { dispatchDeployment } from './deploy-dispatch.ts';
 import { TOOL } from './identity.ts';
 import { dispatchRelease } from './release-dispatch.ts';
+import { tagExists } from './run-branch.ts';
 import { dispatchSecrets } from './secrets-dispatch.ts';
 
 export type OctokitLike = Pick<OctokitType, 'rest' | 'request' | 'graphql'>;
@@ -146,8 +147,8 @@ export async function dispatchGithubTool(
     }
     case TOOL.createBranch: {
       // No one-shot create_branch : resolve the base ref SHA, then create a new ref.
-      const baseBranch = call.fromBranch ?? (await defaultBranchOf(octokit, call));
-      const baseRef = await octokit.rest.git.getRef({ ...repo, ref: `heads/${baseBranch}` });
+      // The base the parts read, never one GitHub answers now (risk model §2.1).
+      const baseRef = await octokit.rest.git.getRef({ ...repo, ref: `heads/${call.fromBranch}` });
       const { data } = await octokit.rest.git.createRef({
         ...repo,
         ref: `refs/heads/${call.branch}`,
@@ -378,6 +379,13 @@ export async function dispatchGithubTool(
       return data;
     }
     case TOOL.createRelease: {
+      // GitHub cuts from a tag of that name before a branch: the branch the parts read would
+      // not be the code copied.
+      if (await tagExists(octokit, repo, call.from.branch)) {
+        throw new ExecutorRefusal(
+          `${call.tool}: '${call.from.branch}' is a tag of ${call.target.ref} as well as a branch, and GitHub cuts a release from either: the gateway cannot tell it is on the branch; nothing created.`,
+        );
+      }
       const { data } = await octokit.rest.repos.createRelease({
         ...repo,
         tag_name: call.tagName,
@@ -395,25 +403,6 @@ export async function dispatchGithubTool(
       return { deleted: true, release_id: call.releaseId };
     }
   }
-}
-
-/**
- * The default branch of the repository, for a `create_branch` that names no
- * base. GitHub's answer lands in a request path like an argument would, so
- * it goes through the same grammar.
- */
-async function defaultBranchOf(octokit: OctokitLike, call: RepoCall): Promise<string> {
-  const { data } = await octokit.rest.repos.get({
-    owner: call.target.owner,
-    repo: call.target.repo,
-  });
-  const branch = branchName(data.default_branch);
-  if (branch === null) {
-    throw new UpstreamProtocolError(
-      `${call.tool}: the default branch GitHub answered for ${call.target.ref} is not a branch name; nothing created. Name the base with 'from_branch'.`,
-    );
-  }
-  return branch;
 }
 
 /**
@@ -445,6 +434,35 @@ async function assertPullRequestTargetsDeclaredBase(
       `${TOOL.mergePullRequest}: pull request #${pullNumber} targets '${actual}', not the declared base '${declared}'. Call again with base '${actual}'.`,
     );
   }
+  // The head merged is the branch the parts read, in this repository (risk model §2.1): a
+  // fork's branch is no branch of the account, which the gateway cannot read.
+  const head = headOf(pull.data);
+  if (head === undefined) {
+    throw new UpstreamProtocolError(
+      `${TOOL.mergePullRequest}: could not read the head branch of pull request #${pullNumber}; not merged.`,
+    );
+  }
+  if (head.repository !== call.target.ref.toLowerCase()) {
+    throw new ExecutorRefusal(
+      `${TOOL.mergePullRequest}: pull request #${pullNumber} merges a branch of another repository (a fork), which the gateway cannot read; not merged.`,
+    );
+  }
+  if (head.ref !== call.head) {
+    throw new ExecutorRefusal(
+      `${TOOL.mergePullRequest}: pull request #${pullNumber} merges '${head.ref}', not the declared head '${call.head}'. Call again with head '${head.ref}'.`,
+    );
+  }
+}
+
+/** The pull request's head: its branch and the repository it is in (`owner/repo`, lower case). */
+function headOf(pull: unknown): { readonly ref: string; readonly repository: string } | undefined {
+  if (!isRecord(pull) || !isRecord(pull.head)) return undefined;
+  const { ref, repo } = pull.head;
+  // A fork deleted since: GitHub answers `repo: null`, a branch of no repository the account holds.
+  const name = isRecord(repo) && typeof repo.full_name === 'string' ? repo.full_name : '';
+  return typeof ref === 'string' && ref.length > 0
+    ? { ref, repository: name.toLowerCase() }
+    : undefined;
 }
 
 /** GitHub's two mutations of the draft state ; REST has none. */

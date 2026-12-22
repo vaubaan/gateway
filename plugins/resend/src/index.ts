@@ -94,7 +94,7 @@ export {
 } from './identity.ts';
 export { ACTION, SENDER_DOMAIN_REQUIRED, partsOfResend, resendToolActions } from './parts.ts';
 export { resendResourceTypes } from './resource-types.ts';
-export { BATCH_MAX_EMAILS } from './classify.ts';
+export { BATCH_MAX_EMAILS } from './call.ts';
 export { RESEND_API_KEYS_PAGE, resendCredential, verifyResendKey } from './credential.ts';
 export {
   DISCOVERY_PAGE_SIZE,

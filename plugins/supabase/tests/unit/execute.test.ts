@@ -282,7 +282,8 @@ describe('executeSupabase — preview branches', () => {
     ]) {
       const result = await supabasePlugin.execute(withBranch(fetch), tool, { project_ref: REF });
       expect(result.isError).toBe(true);
-      expect(resultText(result)).toContain('is not a preview branch');
+      // Declined by the reader as parts decline it: an unknown project (line 278, P852).
+      expect(resultText(result)).toContain(`'${REF}' is not a known project`);
     }
     expect(fetch.calls).toEqual([]);
   });
@@ -745,5 +746,45 @@ describe('executeSupabase — the body is built from declared arguments only', (
       );
       expect(call.body ?? '').toBe(bytes);
     }
+  });
+});
+
+describe('executeSupabase — the guards parts() applies, on the same reading', () => {
+  const OTHER_REF = 'bbbbbbbbbbbbbbbbbbbb';
+
+  test('list_projects naming a project is refused, and no project is listed', async () => {
+    const fetch = mockFetch([]);
+    const result = await underTest.execute(execCtx(fetch), 'supabase__list_projects', {
+      project_ref: REF,
+    });
+    expect(result.isError).toBe(true);
+    expect(resultText(result)).toMatch(
+      /^project_ref: not an argument of 'supabase__list_projects'/,
+    );
+    expect(fetch.calls).toHaveLength(0);
+  });
+
+  test('a ref reaches its project, not the one whose name spells it', async () => {
+    const fetch = mockFetch([{ method: 'GET', url: MGMT, body: {}, times: 1 }]);
+    const impostor: Resource = { service: 'supabase', ref: OTHER_REF, displayName: REF };
+    const ctx: ExecuteContext = { ...execCtx(fetch), resources: [impostor, project] };
+    const result = await underTest.execute(ctx, 'supabase__get_project', { project_ref: REF });
+    expect(result.isError).not.toBe(true);
+    expect(fetch.calls.map((c) => c.url)).toEqual([MGMT]);
+  });
+
+  test('a name two projects share is refused before any request, as a name no project bears', async () => {
+    const fetch = mockFetch([]);
+    const twin: Resource = { service: 'supabase', ref: OTHER_REF, displayName: 'shop' };
+    const ctx: ExecuteContext = {
+      ...execCtx(fetch),
+      resources: [{ ...project, displayName: 'shop' }, twin],
+    };
+    const result = await underTest.execute(ctx, 'supabase__get_project', { project_ref: 'shop' });
+    const unknown = await underTest.execute(ctx, 'supabase__get_project', { project_ref: 'blog' });
+    // Decision A (2026-12-23): the decline of an unknown name, word for word (P852).
+    expect(resultText(result).replace('shop', 'blog')).toBe(resultText(unknown));
+    expect(resultText(result)).not.toMatch(/more than one|by its ref/);
+    expect(fetch.calls).toHaveLength(0);
   });
 });

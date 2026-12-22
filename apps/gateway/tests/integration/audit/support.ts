@@ -52,13 +52,17 @@ export function sortGithub(
   seeded: SeededInstance,
   extra: Readonly<Record<string, LabelSpec>> = {},
   accountId: string = seeded.github.account.id,
+  /** The rule of `work`: every branch unless a test leaves some out of it. */
+  workWhen: readonly string[] = ['name *'],
 ): Record<string, string> {
   const rate = { periodSeconds: DAY_SECONDS };
   return sortAccount(root.store, accountId, {
     ...levelOfService(root.registry, 'github'),
     labels: {
       work: {
-        when: ['name *'],
+        // A label of branches: its rights are actions on a branch.
+        level: 'branch',
+        when: workWhen,
         rights: {
           [READ]: { quota: 5, ...rate },
           [PR]: { quota: 2, ...rate },
@@ -249,14 +253,20 @@ export interface SeededDay {
  */
 export async function seedLongData(
   rig: AuditRig,
-  names: { readonly mission: string; readonly repository: string; readonly agent: string },
+  names: {
+    readonly mission: string;
+    readonly repository: string;
+    readonly branch: string;
+    readonly agent: string;
+  },
 ): Promise<{ readonly mission_id: string; readonly approval_id: string }> {
   const mission = await issueMission(
     rig,
     rig.seeded.ada,
     githubDraft(rig, { name: names.mission }),
   );
-  const on = { agentLabel: names.agent, resourceRef: names.repository };
+  // On the branch: a read and a merge are actions on a branch, never on the repository.
+  const on = { agentLabel: names.agent, resourceRef: `${names.repository}:${names.branch}` };
   await seedCall(rig, mission, on);
   const merge = { ...on, tool: 'github__merge_pull_request', risks: [MERGE] } as const;
   const first = await seedCall(rig, mission, { ...merge, args: { pull_number: 4071 } });

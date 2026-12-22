@@ -75,7 +75,7 @@ as a JSON number or its digits.
 | `list_project_items`      | `GET …/{n}/items`                | `project[p].item[*].R`                         | `read`        |
 | `get_project_item`        | `GET …/{n}/items/{id}`           | `project[p].item[i].R`                         | `read`        |
 | `list_project_view_items` | `GET …/{n}/views/{number}/items` | `project[p].view[v].R`, `project[p].item[*].R` | `read`        |
-| `add_project_item`        | `POST …/{n}/items`               | `project[p].item.W`                            | `item-add`    |
+| `add_project_item`        | `POST …/{n}/drafts`              | `project[p].item.W`                            | `item-add`    |
 | `add_project_draft`       | `POST …/{n}/drafts`              | `project[p].item.W`                            | `item-add`    |
 | `update_project_item`     | `PATCH …/{n}/items/{id}`         | `project[p].item[i].value[f].W`, one per field | `item-write`  |
 | `delete_project_item`     | `DELETE …/{n}/items/{id}`        | `project[p].item[i].delete.W`                  | `item-delete` |
@@ -100,21 +100,33 @@ the account is one project, the item, field and view ids are things a call chang
 never resources someone sorts. Each call is one part on the project
 ([`src/parts.ts`](../../../plugins/github-projects/src/parts.ts)), read by `readProjectCall`, the
 reader `execute` sends from. The actions keep their 5.x ids; the catch-all
-`github-projects.uncategorized-write` drops (`porting/action-ids.yaml`). What changes for a right:
+`github-projects.uncategorized-write` drops (migration 0083's frozen inputs). What changes for a right:
 writing a card is `item-write` whatever its fields: SDK 5 could narrow a mission to one field
 (`value[<Status id>]`), a right cannot.
+
+**`add_project_item` adds a draft only** (risk model §2.1, "the source of a copy is read",
+2026-12-23; P924, the owner's choice pending, drafts only by default). An existing issue or pull
+request is a copy of a resource of a repository, and this plugin has no repository type: its
+source cannot be judged. `readProjectCall` declines any call carrying `type`, `content_id`,
+`owner`, `repo` or `number`, a title beside them or not, with one fixed sentence (`DRAFT_ONLY`)
+that names nothing the call gave; `parts()`, the 5.x classifier and `execute` all read it, so no
+request is sent. A call with a `title` (and an optional `body`) adds a draft, as
+`add_project_draft` does (`POST …/{n}/drafts`). The tool's schema and description say so: what
+the agent sees changed (`title`, `body`; no content arguments). The 5.x risk catalog's label
+(`src/risk-catalog.yaml`, the generated tree above) still says "an issue, a pull request or a
+draft" until 5.x is removed; `src/actions.yaml` says "a draft".
 
 Use cases ([`src/demo.ts`](../../../plugins/github-projects/src/demo.ts), invented Nordwind
 roadmap board), one agent on one board on a heavy working day, not an average one:
 
-| Use case                                                      | Calls per run                      | Runs |
-| ------------------------------------------------------------- | ---------------------------------- | ---- |
-| Add a new issue to the board and set its status and iteration | list fields, add item, update item | 10   |
-| Move the card of a pull request as it opens, then merges      | list items, get item, update item  | 20   |
-| Read the current iteration's view for the stand-up            | get project, list view items       | 2    |
-| Write a draft card for a follow-up found while working        | add draft                          | 5    |
-| Remove a duplicate card from the board                        | get item, delete item              | 2    |
-| Add a field and a board view for a new kind of work           | create field, create view          | 1    |
+| Use case                                                          | Calls per run                                | Runs |
+| ----------------------------------------------------------------- | -------------------------------------------- | ---- |
+| Add a draft card for a new issue and set its status and iteration | list fields, add item (a draft), update item | 10   |
+| Move the card of a pull request as it opens, then merges          | list items, get item, update item            | 20   |
+| Read the current iteration's view for the stand-up                | get project, list view items                 | 2    |
+| Write a draft card for a follow-up found while working            | add draft                                    | 5    |
+| Remove a duplicate card from the board                            | get item, delete item                        | 2    |
+| Add a field and a board view for a new kind of work               | create field, create view                    | 1    |
 
 **The rule of the default limits** (common to lot 8, from the risk model
 [§4.6](../../spec/gateway-risk-model.md#46-rows-templates-and-default-limits)): the busy day of
@@ -148,8 +160,7 @@ through the API: creating one destroys nothing.
   without a read.
 - **Identifiers**: `project` by `projectRef` (organization `^[A-Za-z0-9][A-Za-z0-9-]{0,38}$`, a
   number without leading zero), then compared exactly with the mission's refs; item, field, view
-  ids by `positiveId` (digits only, safe integer); `owner`/`repo` of an added issue by the GitHub
-  plugin's grammars. Ids land in the path as digits, the organization through
+  ids by `positiveId` (digits only, safe integer). Ids land in the path as digits, the organization through
   `encodeURIComponent`; `q`, `fields` and cursors go through `URLSearchParams`.
 - **Requests are built field by field** from the checked call: an undeclared argument, or an
   extra key in a `fields` entry, is ignored, never sent.

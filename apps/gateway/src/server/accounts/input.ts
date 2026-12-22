@@ -4,7 +4,6 @@
  * user's edits on a resource. Pure functions; problems are sentences safe to
  * show (a secret value is never echoed).
  */
-import { ENV_LABEL_PATTERN } from '@vaubaan/shared';
 import {
   ACCOUNT_SETTING_MAX_LENGTH,
   type AccountSetting,
@@ -193,15 +192,6 @@ export function accountTopOf(raw: unknown): { word: string; name: string } | nul
 export { resolveReturnTo } from '../http/return-to';
 
 /**
- * The service label discovery gives an item (`live`, `preview`), in the label grammar
- * (`ENV_LABEL_PATTERN`); `null` for a blank or a word outside it.
- */
-export function serviceLabelOf(raw: string): string | null {
-  const label = raw.trim().toLowerCase();
-  return ENV_LABEL_PATTERN.test(label) ? label : null;
-}
-
-/**
  * A user's settings of an account, read against what its plugin declares
  * (ADR account-settings-live-outside-the-key): only declared names, each
  * trimmed; empty means "the plugin's default" and is left out; a value must
@@ -270,9 +260,8 @@ export function parseListValue(
 /**
  * What a plugin returned as resources (`discoverResources`, `createdResources`), as the
  * store keeps them: a resource of another service or without a ref is left out (and
- * counted), a name is cleaned, the service label the plugin gives (`Resource.env`) must
- * have a label's grammar (otherwise the item is kept without it; `withDiscoveryLabels`
- * then keeps only the labels the plugin declares); a level (`Resource.level`) is kept only
+ * counted), a name is cleaned, no service label is kept (SDK 6: `Resource.env` is not read;
+ * a word the service gives is a field of the type, `Resource.fields`); a level (`Resource.level`) is kept only
  * when it is one of the levels the plugin grants. One rule for the discovery merge and for a
  * created resource.
  */
@@ -295,25 +284,44 @@ function fieldsListed(fields: unknown): Readonly<Record<string, string>> | null 
 
 /**
  * The types a plugin's resources are stored at: the resource types an SDK 6 plugin declares,
- * else the levels an SDK 5.x plugin grants (`paths.grant`).
+ * each resource naming one of them (`required`), else the levels an SDK 5.x plugin grants
+ * (`paths.grant`), the one level standing for a resource that names none.
  */
+export interface StoredTypes {
+  readonly types: readonly string[];
+  readonly required: boolean;
+}
+
 export function storedTypesOf(plugin: {
   readonly resourceTypes?: readonly { readonly id: string }[];
   readonly paths?: { readonly grant?: readonly string[] };
-}): readonly string[] {
-  return plugin.resourceTypes?.map((t) => t.id) ?? plugin.paths?.grant ?? [];
+}): StoredTypes {
+  if (plugin.resourceTypes !== undefined) {
+    return { types: plugin.resourceTypes.map((t) => t.id), required: true };
+  }
+  return { types: plugin.paths?.grant ?? [], required: false };
 }
 
-function levelListed(level: unknown, granted: readonly string[]): string | null {
-  if (typeof level === 'string' && granted.includes(level)) return level;
-  return granted.length === 1 ? (granted[0] ?? null) : null;
+function levelListed(r: Resource, stored: StoredTypes): string | null {
+  if (stored.required) {
+    // SDK 6: a resource is stored at the type it names; the placement reads no other.
+    return typeof r.type === 'string' && stored.types.includes(r.type) ? r.type : null;
+  }
+  const level = r.type ?? r.level;
+  if (typeof level === 'string' && stored.types.includes(level)) return level;
+  return stored.types.length === 1 ? (stored.types[0] ?? null) : null;
 }
 
+/**
+ * The resources a plugin listed that the gateway can store, and the count of the others: of
+ * another service, without a ref, or, from an SDK 6 plugin, naming none of its types (no
+ * label's rule could catch it: spec risk model §4.7).
+ */
 export function usableResourcesOf(
   serviceId: string,
   resources: readonly Resource[],
   /** The types its resources may have (`storedTypesOf`). */
-  granted: readonly string[],
+  stored: StoredTypes,
 ): { readonly usable: DiscoveredResource[]; readonly unusable: number } {
   const usable: DiscoveredResource[] = [];
   let unusable = 0;
@@ -322,11 +330,17 @@ export function usableResourcesOf(
       unusable += 1;
       continue;
     }
+    const level = levelListed(r, stored);
+    if (stored.required && level === null) {
+      unusable += 1;
+      continue;
+    }
     usable.push({
       ref: r.ref,
       displayName: cleanName(r.displayName) ?? r.ref,
-      serviceLabel: typeof r.env === 'string' ? serviceLabelOf(r.env) : null,
-      level: levelListed(r.type ?? r.level, granted),
+      // SDK 6 has no service labels: a word the service gives is a field of the type.
+      serviceLabel: null,
+      level,
       parentRef: typeof r.parent === 'string' && r.parent.length > 0 ? r.parent : null,
       fields: fieldsListed(r.fields),
       metadata: r.metadata ?? null,

@@ -65,7 +65,7 @@ other call is parts on its zone, as the 5.x patterns co-matched them (checked sa
 against the 5.x classifier): every read of a zone carries `read-zone-metadata`, every record
 change `record-write`, a deletion adds `record-delete`, and an apex, wildcard, MX or NS record,
 or one whose type and name are not given, adds `critical-record-write`. The actions keep their
-5.x ids; the catch-all `cloudflare-dns.uncategorized-write` drops (`porting/action-ids.yaml`).
+5.x ids; the catch-all `cloudflare-dns.uncategorized-write` drops (migration 0083's frozen inputs).
 
 Use cases ([`src/demo.ts`](../../../plugins/cloudflare-dns/src/demo.ts), the invented Nordwind
 account and its two `.example` domains), one agent looking after the DNS on a heavy working day:
@@ -128,8 +128,10 @@ Trusting, Autonomous). The rate ceilings are Cloudflare's speed, unchanged.
   the ref matched as given first, else the zone's DNS name (`zone_name` metadata, which discovery
   sets to Cloudflare's name; the display name only as fallback, since the owner may relabel it),
   compared after `dnsName` on both sides (DNS is case-insensitive: `Example.COM.` is
-  `example.com`; no prefix or subdomain match). A name two mission zones share (same domain in two
-  accounts) is refused, asking for the id. A call without `zone_id` is refused, even on an account
+  `example.com`; no prefix or subdomain match). A name two zones of the account share (same domain in
+  two accounts) is declined exactly as a name no zone bears (`unknownResource`, the gateway
+  answers `label-not-in-mission`): telling them apart would say a second zone exists; the agent
+  calls again with the id. A call without `zone_id` is refused, even on an account
   of one zone; no refusal names or counts a zone: `parts` sees every zone of the account, so a
   refusal repeats only what the agent gave and points to `list_zones` (handbook plugin-sdk-6-porting, "What a refusal of parts() says").
 - **`list_zones` sends no request**: it answers the mission's zones from `ctx.resources` (id, name,
@@ -169,8 +171,8 @@ Trusting, Autonomous). The rate ceilings are Cloudflare's speed, unchanged.
 - `zone_id: argument missing` → pass `zone_id` (id or name); `list_zones` gives them.
 - `zone_id: 'z9' is not a known Cloudflare DNS zone` → not in the account's discovery: refresh
   the resources; a zone outside the mission is refused by the host, after the split.
-- `zone_id: '…' names more than one Cloudflare DNS zone` → same domain in two accounts; pass the
-  id `list_zones` gives.
+- `'example.com' is not a known zone` for a name `list_zones` shows → the same domain in two
+  accounts, declined like an unknown name: pass the id `list_zones` gives.
 - Update or delete refused on `critical-record-write` → `type`/`name` missing, or apex / wildcard /
   MX / NS: name an ordinary record fully, or hold the risk.
 - `the record is a critical record (…) but the call declared an ordinary one` → repeat with the real

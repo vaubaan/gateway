@@ -1,93 +1,65 @@
 /**
- * The page data of a service (website spec §2.3, gateway spec §4.2): one
- * loaded plugin — the object `definePlugin` returns, as the gateway's registry
- * holds it at boot and as the site's generator imports it at build — reduced
- * to plain data the page renders (`ServicePage`). `pluginInfo` is the one
- * builder; each app hands it what only it knows (`ServicePageContext`): where
- * a screenshot of the connect guide is served, and, on the site, the folder
- * and package the plugin came from.
+ * The page data of a service (website spec §2.3, gateway spec §4.2): one loaded plugin —
+ * the object `definePlugin` returns, as the gateway's registry holds it at boot and as the
+ * site's generator imports it at build — reduced to plain data the page renders
+ * (`ServicePage`). `pluginInfo` is the one builder; each app hands it what only it knows
+ * (`ServicePageContext`): where a screenshot of the connect guide is served, and, on the
+ * site, the folder and package the plugin came from.
  *
- * Nothing of the gateway is restated here: the row and its reason, gates,
- * budgets, "Anything else" and every word a person reads of the risk model
- * (the four rows, the reasons, the five facts and their values, the gate words) come from `@vaubaan/policy-engine`,
- * the client source from the plugin SDK, the worked examples from the
- * plugin's own `classify` (`examples.ts`). Each shape below is plain,
+ * The page is built from the plugin's SDK 6 declaration only: its resource types, its
+ * actions, the actions each tool carries (`toolActions`), its examples split by `parts()`,
+ * the tools it leaves out and its credential. A plugin without resource types, actions and
+ * `parts()` has no page (`null`). Nothing of the gateway is restated here: an action's row
+ * and its reason, the five facts and their words, what a template writes come from
+ * `@vaubaan/policy-engine` (`rowOf`, `reasonOf`, `templateRights`, the words of
+ * `risk-words.ts`), the client source from the plugin SDK. Each shape below is plain,
  * serialisable data: the site's `plugins.json` writes it out as it is.
  *
- * This entry imports the plugin SDK at run time: the page itself (`.`)
- * imports only its types, so an app that renders saved data needs no SDK.
+ * This entry imports the plugin SDK at run time: the page itself (`.`) imports only its
+ * types, so an app that renders saved data needs no SDK.
  */
 import {
   isBrokeredSpec,
+  NAME_FIELD,
+  rootTypeOf,
   screenshotAttribution,
   screenshotLicenceWords,
   screenshotSourceHost,
+  type ActionDeclaration,
   type CredentialSpec,
+  type DefaultRule,
+  type Facts,
   type GuideStep,
+  type ResourceType,
   type ServicePlugin,
+  type ServiceWord,
   type Screenshot,
   type ScreenshotLicence,
   type TokenExpiry,
   type TokenReach,
-  grantWord,
-  labelledLevels,
-  type ServiceWord,
 } from '@vaubaan/plugin-sdk';
 import {
-  ANYTHING_ELSE_MACRO_ACTION,
-  budgetAtTrustLevel,
   gateWordOf,
-  isAcceptableInEnv,
-  macroActionsOf,
-  parseSlice,
   REASON_AXIS,
   reasonOf,
-  resolveVector,
   rowOf,
-  TRUST_LEVEL_GATES,
+  templateRights,
   TRUST_LEVELS,
   WHY_LABELS,
   WHY_ORDER,
-  WHY_VALUES,
   whyValue,
-  riskKindOf,
   type GateWord,
   type Reason,
-  type RiskKind,
   type Row,
   type TrustLevel,
   type WhyAxis,
 } from '@vaubaan/policy-engine';
-import type {
-  DataModel,
-  DataModelCardinality,
-  Gate,
-  MacroAction,
-  MacroActionEntry,
-  RiskEntry,
-  RiskId,
-  RiskVector,
-} from '@vaubaan/shared';
+import type { Gate } from '@vaubaan/shared';
 
-import {
-  classifyExamples,
-  ExampleError,
-  workedMission,
-  type ExampleInfo,
-  type WorkedMission,
-} from './examples';
-import { labelsInfo, labelsNamedBy, labelWords, type LabelsInfo } from './labels-info';
+import { ExampleError, splitExamples, type ExampleInfo } from './examples';
 
 export type { Reason, Row } from '@vaubaan/policy-engine';
-export { labelWords, type LabelSource, type LabelsInfo } from './labels-info';
-export {
-  ExampleError,
-  classifyExamples,
-  workedMission,
-  type CarefulOutcome,
-  type ExampleInfo,
-  type WorkedMission,
-} from './examples';
+export { ExampleError, splitExamples, type ExampleInfo, type PartInfo } from './examples';
 
 /**
  * What only the app rendering the page knows (`pluginInfo`'s second argument).
@@ -101,141 +73,151 @@ export interface ServicePageContext {
   /** The file declaring the examples, from the repository root, when the app links it. */
   readonly examplesSource?: string | null;
   /**
-   * `strict` (the default, the site's build): a declared example that does not classify
-   * onto the plugin's own catalog throws `ExampleError`. `lenient` (a running gateway,
+   * `strict` (the default, the site's build): a declared example that does not split into
+   * the plugin's declared parts throws `ExampleError`. `lenient` (a running gateway,
    * which may load a pinned plugin built elsewhere): the page shows no example instead.
    */
   readonly examples?: 'strict' | 'lenient';
+  /**
+   * The plugin's use cases replayed on its demo data, which only the site hands in: a
+   * gateway never loads a plugin's demo (ADR plugin-sdk-6…, D7), so its Reference shows the
+   * section without them (website spec §2.3 section 6).
+   */
+  readonly useCases?: UseCasesInfo;
 }
 
-/** The undo fact in words (`WHY_VALUES.reversibility`): `easy`, `costly`, `impossible`. */
-export type UndoWord = (typeof WHY_VALUES.reversibility)[RiskVector['reversibility']];
+/** A use case of the plugin's demo (`definePluginDemo`): a classic task and how often a busy day runs it. */
+export interface UseCaseInfo {
+  readonly id: string;
+  readonly title: string;
+  readonly runsPerBusyDay: number;
+}
 
-export interface ToolInfo {
-  readonly name: string;
-  readonly title: string | null;
-  readonly description: string;
-  /** What it usually touches: the permissions its classified examples touch, catalog order. */
-  readonly touches: readonly RiskId[];
+/** The use cases, and per action the calls of one busy ordinary day they make. */
+export interface UseCasesInfo {
+  readonly cases: readonly UseCaseInfo[];
+  /** Calls a busy day makes per action id; an action no use case reaches is absent. */
+  readonly busyDay: Readonly<Record<string, number>>;
 }
 
 /**
- * One of the five facts of a permission, in the gateway interface's words
- * (style guide §2): `WHY_LABELS`, `WHY_VALUES`.
+ * One of the five facts of an action, in the gateway interface's words (style guide §2):
+ * `WHY_LABELS`, `whyValue`.
  */
 export interface FactInfo {
   readonly axis: WhyAxis;
   /** "Undo", "Blast radius"… */
   readonly label: string;
-  /** The catalog's value (`irreversible`). */
+  /** The declared value (`irreversible`). */
   readonly value: string;
   /** The value in words (`impossible`). */
   readonly word: string;
-  /** True when this fact gave the row its reason, so moved the gate (`reasonOf`): the page tints it. */
+  /** True when this fact gave the row its reason (`reasonOf`). */
   readonly movesGate: boolean;
 }
 
-/** The five facts of a vector, in the order the gateway draws them (`WHY_ORDER`). */
-export function factsOf(vector: RiskVector): FactInfo[] {
-  const reason = reasonOf(vector);
+/** The five facts of an action, in the order the gateway draws them (`WHY_ORDER`). */
+export function factsOf(facts: Facts): FactInfo[] {
+  const reason = reasonOf(facts);
   const moving = reason === null ? null : REASON_AXIS[reason];
   return WHY_ORDER.map((axis) => ({
     axis,
     label: WHY_LABELS[axis],
-    value: vector[axis],
-    word: whyValue(axis, vector[axis]),
+    value: facts[axis],
+    word: whyValue(axis, facts[axis]),
     movesGate: axis === moving,
   }));
 }
 
-function undoWordOf(vector: RiskVector): UndoWord {
-  return WHY_VALUES.reversibility[vector.reversibility];
+/** A field a label's rules may test on a resource of a type, beyond its name. */
+export interface RuleFieldInfo {
+  readonly name: string;
+  readonly word: string;
+  /** Its closed values; `null`: free text. */
+  readonly values: readonly string[] | null;
 }
 
-/**
- * A permission under one label its catalog names (`acceptable_in_envs`, `vector_overrides`):
- * a service label of the plugin, or `unlabelled` on a level whose labels qualify it.
- */
-export interface RiskLabelVariant {
-  /** The label as the id carries it (`gmail[unlabelled].draft-to`). */
+/** One condition of a default rule, with the word of the field it tests. */
+export interface RuleConditionInfo {
+  readonly field: string;
+  /** The field in the service's word: the type's `nameWord`, the parent's word, a field's word. */
+  readonly fieldWord: string;
+  /** The glob it matches, `*` any run of characters; `null` with `from`. */
+  readonly glob: string | null;
+  /** The key of the account's own metadata it is compared with; `null` with `glob`. */
+  readonly from: string | null;
+  readonly not: boolean;
+}
+
+/** A rule the plugin writes for a type when an account is connected, in its order. */
+export interface DefaultRuleInfo {
+  /** The label it puts a resource in. */
   readonly label: string;
-  /** What the label is, in words (`labelWords`): "the environment production", "anyone not labelled". */
-  readonly words: string;
-  readonly vector: RiskVector;
-  readonly facts: readonly FactInfo[];
-  /** `rowOf` under this label: what the trust levels read. */
-  readonly row: Row;
-  /** `reasonOf` under this label; `null` in row 1. */
-  readonly rowReason: Reason | null;
-  readonly undo: UndoWord;
-  /** False when `acceptable_in_envs` leaves this label out: no mission holds it there. */
-  readonly acceptable: boolean;
+  readonly operator: 'and' | 'or';
+  readonly when: readonly RuleConditionInfo[];
 }
 
-export interface RiskInfo {
+/** A resource type of the plugin's tree (`resourceTypes`). */
+export interface ResourceTypeInfo {
   readonly id: string;
+  /** What the service calls one resource of it and several. */
+  readonly word: ServiceWord;
+  /** The type it hangs from; `null` on the root, the account itself. */
+  readonly parent: string | null;
+  /** The name of a resource in the service's word (`nameWord`, else `name`). */
+  readonly nameWord: string;
+  readonly fields: readonly RuleFieldInfo[];
+  /** `listed` by the account's discovery, or `named` by calls only. */
+  readonly finding: 'listed' | 'named';
+  /** It carries a person's correspondents (`correspondentType`). */
+  readonly correspondent: boolean;
+  readonly narrative: string | null;
+  readonly defaultRules: readonly DefaultRuleInfo[];
+}
+
+/** What a template writes for an action: the ask (`null`: no right) and the limit. */
+export interface TemplateLine {
+  readonly gate: Gate | null;
+  /** The word class the page draws (`gateWordOf`; `off` when the template grants nothing). */
+  readonly gateWord: GateWord;
+  /** Calls per `periodSeconds` of the default limit; `null` when the template grants nothing. */
+  readonly limit: number | null;
+}
+
+export type TemplateLines = Readonly<Record<TrustLevel, TemplateLine>>;
+
+/** An action of the plugin (`actions`), with what the policy engine reads of it. */
+export interface ActionInfo {
+  readonly id: string;
+  /** The one resource type it acts on. */
+  readonly type: string;
   readonly label: string;
+  /** The plugin's own reason: what makes it matter. */
   readonly reason: string;
-  /** The five facts, as the catalog declares them. */
-  readonly vector: RiskVector;
-  /** The same five facts in the gateway's words, the one that moved the gate marked. */
-  readonly facts: readonly FactInfo[];
-  readonly undo: UndoWord;
-  /** `rowOf` from the policy engine: the row it is printed with, what the trust levels read. */
+  /** The five facts, as declared. */
+  readonly facts: Facts;
+  /** The same five facts in the gateway's words, the one that decided the row marked. */
+  readonly factWords: readonly FactInfo[];
+  /** `rowOf` of the policy engine. */
   readonly row: Row;
   /** `reasonOf`: the branch of the tree that decided the row; `null` in row 1. */
   readonly rowReason: Reason | null;
-  /** The catalog's per-minute ceiling (`infra_limits.calls_per_minute_max`), when declared. */
-  readonly rateCeilingPerMinute: number | null;
-  /** The slice patterns the permission covers (`matches`). */
-  readonly patterns: readonly string[];
-  readonly replacedBy: string | null;
-  /** One row per label the catalog names for this permission. */
-  readonly labelVariants: readonly RiskLabelVariant[];
-  readonly kind: RiskKind;
-  /** The only service labels this permission may be accepted for, when the catalog restricts it. */
-  readonly acceptableInEnvs: readonly string[] | null;
-  readonly fallback: boolean;
+  readonly defaultLimit: { readonly limit: number; readonly periodSeconds: number };
+  readonly rateCeiling: { readonly calls: number; readonly windowSeconds: number } | null;
   readonly deprecated: boolean;
+  readonly replacedBy: string | null;
+  /** The tools whose parts may carry it (`toolActions`), the plugin's tools first. */
+  readonly tools: readonly string[];
+  /** What each template writes for it (`templateRights`). */
+  readonly templates: TemplateLines;
 }
 
-/**
- * The line a trust level writes: the gate (`null`: left out) and the budget,
- * by the policy engine. `quota` is calls per period, the period of a mission
- * being a day unless its creator picks another: the page writes it per day.
- */
-export interface LevelBudget {
-  readonly gate: Gate | null;
-  /** The word class the gateway draws for the gate (`gateWordOf`; `off` when left out). */
-  readonly gateWord: GateWord;
-  readonly quota: number;
-  readonly rateMax: number;
-  readonly rateWindowSeconds: number;
-}
-
-export type LevelBudgets = Readonly<Record<TrustLevel, LevelBudget>>;
-
-/** One risk of a macro-action with its base budget: no gate, the trust level decides it. */
-export interface MacroActionEntryInfo {
-  readonly riskId: RiskId;
-  readonly quota: number;
-  readonly rateMax: number;
-  readonly rateWindowSeconds: number;
-  /** The line each trust level writes, for the catalog's vector. */
-  readonly levels: LevelBudgets;
-  /** The lines under each acceptable service label of the permission, whose vector may move the gate. */
-  readonly labelLevels: readonly { readonly label: string; readonly levels: LevelBudgets }[];
-}
-
-/** A macro-action of the catalog (ADR macro-actions-and-trust-levels-prefill-the-policy). */
-export interface MacroActionInfo {
-  readonly id: string;
-  readonly label: string;
+export interface ToolInfo {
+  readonly name: string;
+  readonly title: string | null;
   readonly description: string;
-  /** The catalog's prose of the macro-action (risk model §4.6), when it has one. */
-  readonly narrative: string | null;
-  /** Its risks, in the order of the catalog's `risks` (the map's order), retired ones left out. */
-  readonly entries: readonly MacroActionEntryInfo[];
+  /** The actions its parts may carry (`toolActions`), in the plugin's order. */
+  readonly actions: readonly string[];
 }
 
 /** A tool of the service the plugin deliberately leaves out (`excludedTools`). */
@@ -246,10 +228,9 @@ export interface ExcludedToolInfo {
 
 /** What the opening of a page counts; the gateways running it come from the collector. */
 export interface PluginCounts {
-  /** Permissions a mission can hold: neither the fallback nor retired ones. */
-  readonly permissions: number;
-  /** The catalog's own macro-actions ("Anything else" not counted). */
-  readonly macroActions: number;
+  /** Live actions: the deprecated ones are left out. */
+  readonly actions: number;
+  readonly types: number;
   readonly tools: number;
   readonly excludedTools: number;
   readonly examples: number;
@@ -343,25 +324,6 @@ export interface CredentialInfo {
   readonly manualRevocation: string | null;
 }
 
-/** An entity of the plugin's data model (`dataModel`), as the model section draws it. */
-export interface ModelEntityInfo {
-  readonly name: string;
-  /** The entity it nests in; `null` at the root of its plane. */
-  readonly parent: string | null;
-  readonly cardinalities: readonly DataModelCardinality[];
-  readonly description: string;
-  /** A label sits on this entity, the service's or a person's (`labelledLevels` of `paths`). */
-  readonly carriesLabels: boolean;
-  /** True when a slice of a classified example names it: some tool touches it. */
-  readonly touched: boolean;
-}
-
-export interface ModelPlaneInfo {
-  readonly slug: string;
-  readonly description: string | null;
-  readonly entities: readonly ModelEntityInfo[];
-}
-
 export interface PluginInfo {
   readonly id: string;
   readonly name: string;
@@ -371,167 +333,210 @@ export interface PluginInfo {
   /** The plugin's folder, from the repository root (`plugins/github`), when the app knows it (the site). */
   readonly dir: string | null;
   readonly description: string;
-  readonly summary: string | null;
   readonly icon: string | null;
   readonly iconColor: string | null;
-  /** The word of what a mission ticks (`grantWord` of `paths`): "repository" / "repositories". */
-  readonly grantWord: ServiceWord;
-  /** The entities a mission ticks (`paths.grant`): what a resource of an account is. */
-  readonly grantLevels: readonly string[];
-  /** Tools of the service the plugin deliberately leaves out, each with its reason. */
-  readonly excludedTools: readonly ExcludedToolInfo[];
   readonly docsUrl: string | null;
   readonly manualRevocation: string | null;
-  readonly catalogVersion: number | null;
-  readonly catalogDate: string | null;
+  /** The resource types, from the root down, each followed by its children in declaration order. */
+  readonly types: readonly ResourceTypeInfo[];
+  /** Every action, in declaration order, the deprecated ones included. */
+  readonly actions: readonly ActionInfo[];
   readonly tools: readonly ToolInfo[];
-  readonly risks: readonly RiskInfo[];
-  /** The fallback ("Anything else"): the fallback permissions at the gateway's base budget. */
-  readonly anythingElse: MacroActionInfo | null;
-  /** The ids of the retired permissions (`deprecated`), catalog order; each says its `replacedBy`. */
-  readonly retired: readonly RiskId[];
-  /** The catalog's own macro-actions, in catalog order. */
-  readonly macroActions: readonly MacroActionInfo[];
+  /** Tools of the service the plugin deliberately leaves out, each with its reason. */
+  readonly excludedTools: readonly ExcludedToolInfo[];
   readonly counts: PluginCounts;
-  /** The declared examples, classified when the site is built (`plugin-examples.ts`). */
+  /** The declared examples, split by the plugin's parts when the page is built. */
   readonly examples: readonly ExampleInfo[];
-  /** The first two macro-actions at Careful, as the policy engine expands them. */
-  readonly workedMission: WorkedMission;
   readonly credentials: readonly CredentialInfo[];
   readonly gitRemote: boolean;
-  /** The plugin's data model: its planes and their entities, declaration order. */
-  readonly dataModel: { readonly planes: readonly ModelPlaneInfo[] };
-  readonly labels: LabelsInfo;
-  /** The file declaring the examples, from the repository root, when the plugin has one. */
+  /** The file declaring the examples, from the repository root, when the app links it. */
   readonly examplesSource: string | null;
+  /** The use cases the app handed in (the site); `null` on the gateway, which never loads them. */
+  readonly useCases: UseCasesInfo | null;
 }
 
-function patternsOf(entry: Pick<RiskEntry, 'matches'>): readonly string[] {
-  return typeof entry.matches === 'string' ? [entry.matches] : entry.matches;
+/** The resource types from the root down, depth first, children in declaration order. */
+function treeOrder(types: readonly ResourceType[]): ResourceType[] {
+  const root = rootTypeOf(types);
+  if (!root) return [];
+  const ordered: ResourceType[] = [];
+  const visit = (type: ResourceType): void => {
+    ordered.push(type);
+    for (const child of types.filter((t) => t.parent === type.id)) visit(child);
+  };
+  visit(root);
+  return ordered;
 }
 
-function labelVariant(
-  entry: RiskEntry,
-  label: string,
-  paths: ServicePlugin['paths'],
-): RiskLabelVariant {
-  const vector = resolveVector(entry, label);
+function fieldWordOf(types: readonly ResourceType[], type: ResourceType, field: string): string {
+  if (field === NAME_FIELD) return type.nameWord ?? NAME_FIELD;
+  if (field === type.parent) return types.find((t) => t.id === field)?.word.one ?? field;
+  return type.fields?.find((f) => f.name === field)?.word ?? field;
+}
+
+function ruleInfo(
+  types: readonly ResourceType[],
+  type: ResourceType,
+  rule: DefaultRule,
+): DefaultRuleInfo {
   return {
-    label,
-    words: labelWords(paths, label),
-    vector: { ...vector },
-    facts: factsOf(vector),
-    row: rowOf(vector),
-    rowReason: reasonOf(vector),
-    undo: undoWordOf(vector),
-    acceptable: isAcceptableInEnv(entry, label),
+    label: rule.label,
+    operator: rule.operator,
+    when: rule.when.map((condition) => ({
+      field: condition.field,
+      fieldWord: fieldWordOf(types, type, condition.field),
+      glob: condition.glob ?? null,
+      from: condition.from?.metadata ?? null,
+      not: condition.not === true,
+    })),
   };
 }
 
-function riskInfo(entry: RiskEntry, paths: ServicePlugin['paths']): RiskInfo {
-  const row = rowOf(entry.vector);
+function typeInfo(types: readonly ResourceType[], type: ResourceType): ResourceTypeInfo {
   return {
-    id: entry.id,
-    label: entry.label,
-    reason: entry.reason,
-    vector: { ...entry.vector },
-    facts: factsOf(entry.vector),
-    undo: undoWordOf(entry.vector),
-    row,
-    rowReason: reasonOf(entry.vector),
-    rateCeilingPerMinute: entry.infra_limits?.calls_per_minute_max ?? null,
-    patterns: [...patternsOf(entry)],
-    replacedBy: entry.replaced_by ?? null,
-    labelVariants: labelsNamedBy(entry).map((label) => labelVariant(entry, label, paths)),
-    kind: riskKindOf(entry, entry.vector),
-    acceptableInEnvs: entry.acceptable_in_envs ? [...entry.acceptable_in_envs] : null,
-    fallback: entry.fallback === true,
-    deprecated: entry.deprecated === true,
+    id: type.id,
+    word: { one: type.word.one, other: type.word.other },
+    parent: type.parent ?? null,
+    nameWord: type.nameWord ?? NAME_FIELD,
+    fields: (type.fields ?? []).map((field) => ({
+      name: field.name,
+      word: field.word,
+      values: field.values ? [...field.values] : null,
+    })),
+    finding: type.finding ?? 'listed',
+    correspondent: type.correspondent === true,
+    narrative: type.narrative ?? null,
+    defaultRules: (type.defaultRules ?? []).map((rule) => ruleInfo(types, type, rule)),
   };
 }
 
-/** The line each trust level writes for a risk of this vector and base budget. */
-function levelBudgets(
-  vector: RiskVector,
-  entry: MacroActionEntry,
-  ceiling: number | null,
-): LevelBudgets {
-  const row = rowOf(vector);
-  const base = { quota: entry.quota, rate_limit: entry.rate_limit };
-  const line = (level: TrustLevel): LevelBudget => {
-    const budget = budgetAtTrustLevel(base, level, ceiling);
-    const gate = TRUST_LEVEL_GATES[level][row];
-    return {
-      gate,
-      gateWord: gate === null ? 'off' : gateWordOf(gate),
-      quota: budget.quota,
-      rateMax: budget.rate_limit.max,
-      rateWindowSeconds: budget.rate_limit.window_seconds,
-    };
+/** What each template writes for one action, by `templateRights` of the policy engine. */
+function templatesOf(action: ActionDeclaration): TemplateLines {
+  const line = (template: TrustLevel): TemplateLine => {
+    const [right] = templateRights([action], template);
+    return right
+      ? { gate: right.gate, gateWord: gateWordOf(right.gate), limit: right.limit }
+      : { gate: null, gateWord: 'off', limit: null };
   };
   const [careful, trusting, autonomous] = TRUST_LEVELS;
   return { careful: line(careful), trusting: line(trusting), autonomous: line(autonomous) };
 }
 
-function macroActionEntryInfo(
-  entry: MacroActionEntry,
-  risks: ReadonlyMap<string, RiskEntry>,
-): MacroActionEntryInfo {
-  const risk = risks.get(entry.risk_id);
-  if (risk === undefined) throw new Error(`macro-action entry '${entry.risk_id}': no such risk`);
-  const ceiling = risk.infra_limits?.calls_per_minute_max ?? null;
+function actionInfo(action: ActionDeclaration, tools: readonly string[]): ActionInfo {
   return {
-    riskId: entry.risk_id,
-    quota: entry.quota,
-    rateMax: entry.rate_limit.max,
-    rateWindowSeconds: entry.rate_limit.window_seconds,
-    levels: levelBudgets(risk.vector, entry, ceiling),
-    labelLevels: labelsNamedBy(risk)
-      .filter((label) => isAcceptableInEnv(risk, label))
-      .map((label) => ({
-        label,
-        levels: levelBudgets(resolveVector(risk, label), entry, ceiling),
-      })),
+    id: action.id,
+    type: action.type,
+    label: action.label,
+    reason: action.reason,
+    facts: { ...action.facts },
+    factWords: factsOf(action.facts),
+    row: rowOf(action.facts),
+    rowReason: reasonOf(action.facts),
+    defaultLimit: {
+      limit: action.defaultLimit.limit,
+      periodSeconds: action.defaultLimit.periodSeconds,
+    },
+    rateCeiling: action.rateCeiling
+      ? { calls: action.rateCeiling.calls, windowSeconds: action.rateCeiling.windowSeconds }
+      : null,
+    deprecated: action.deprecated === true,
+    replacedBy: action.replacedBy ?? null,
+    tools,
+    templates: templatesOf(action),
   };
+}
+
+/** The tool names `toolActions` knows, the plugin's tools first, then the others it names. */
+function toolOrder(
+  plugin: ServicePlugin,
+  toolActions: Readonly<Record<string, unknown>>,
+): string[] {
+  const declared = plugin.tools.map((tool) => tool.name);
+  return [...declared, ...Object.keys(toolActions).filter((name) => !declared.includes(name))];
+}
+
+/** The declared examples, split; none on a lenient page whose plugin does not split one. */
+function examplesOf(
+  plugin: ServicePlugin,
+  declaration: Parameters<typeof splitExamples>[1],
+  mode: ServicePageContext['examples'],
+): ExampleInfo[] {
+  if (mode !== 'lenient') return splitExamples(plugin, declaration);
+  try {
+    return splitExamples(plugin, declaration);
+  } catch (err) {
+    if (err instanceof ExampleError) return [];
+    throw err;
+  }
 }
 
 /**
- * A macro-action as the page shows it: its entries in catalog order (the
- * map's), retired permissions left out as the gateway's form leaves them out.
+ * The plain data the page shows of one plugin; `null` for a plugin without resource types,
+ * actions and `parts()`, which has no page (website spec §2.3). Throws `ExampleError` when a
+ * declared example does not split into declared parts (unless the context is `lenient`):
+ * the site's build fails rather than publish a page showing what the gateway would not do.
  */
-function macroActionInfo(
-  action: MacroAction,
-  risks: ReadonlyMap<string, RiskEntry>,
-  order: ReadonlyMap<string, number>,
-): MacroActionInfo {
-  const rank = (id: string): number => order.get(id) ?? Number.MAX_SAFE_INTEGER;
-  return {
-    id: action.id,
-    label: action.label,
-    description: action.description,
-    narrative: action.narrative ?? null,
-    entries: action.entries
-      .filter((entry) => risks.get(entry.risk_id)?.deprecated !== true)
-      .sort((a, b) => rank(a.risk_id) - rank(b.risk_id))
-      .map((entry) => macroActionEntryInfo(entry, risks)),
-  };
-}
-
-/** The permissions each tool's classified examples touch, catalog order. */
-function touchesByTool(
-  examples: readonly ExampleInfo[],
-  order: ReadonlyMap<string, number>,
-): Map<string, RiskId[]> {
-  const byTool = new Map<string, Set<RiskId>>();
-  for (const example of examples) {
-    const set = byTool.get(example.tool) ?? new Set<RiskId>();
-    for (const id of example.permissions) set.add(id);
-    byTool.set(example.tool, set);
-  }
-  const rank = (id: string): number => order.get(id) ?? Number.MAX_SAFE_INTEGER;
-  return new Map(
-    [...byTool].map(([tool, ids]) => [tool, [...ids].sort((a, b) => rank(a) - rank(b))]),
+export function pluginInfo(plugin: ServicePlugin, context: ServicePageContext): PluginInfo | null {
+  const { resourceTypes, actions, toolActions } = plugin;
+  const parts = plugin.parts?.bind(plugin);
+  if (!resourceTypes || !actions || !toolActions || !parts) return null;
+  const types = treeOrder(resourceTypes);
+  if (types.length === 0) return null;
+  const toolNames = toolOrder(plugin, toolActions);
+  const carriers = (id: string): string[] =>
+    toolNames.filter((name) => (toolActions[name] ?? []).includes(id));
+  const examples = examplesOf(
+    plugin,
+    { resourceTypes, actions, toolActions, parts },
+    context.examples,
   );
+  const excludedTools = Object.entries(plugin.excludedTools ?? {}).map(([name, reason]) => ({
+    name,
+    reason,
+  }));
+  const actionInfos = actions.map((action) => actionInfo(action, carriers(action.id)));
+  return {
+    id: plugin.id,
+    name: plugin.displayName,
+    version: plugin.version,
+    packageName: context.packageName ?? null,
+    dir: context.dir ?? null,
+    description: plugin.description ?? '',
+    icon: plugin.icon ?? null,
+    iconColor: plugin.iconColor ?? null,
+    docsUrl: plugin.docsUrl ?? null,
+    manualRevocation: plugin.manualRevocation ?? null,
+    types: types.map((type) => typeInfo(resourceTypes, type)),
+    actions: actionInfos,
+    tools: plugin.tools.map((tool) => ({
+      name: tool.name,
+      title: plugin.toolTitles?.[tool.name] ?? null,
+      description: tool.description,
+      actions: [...(toolActions[tool.name] ?? [])],
+    })),
+    excludedTools,
+    counts: {
+      actions: actionInfos.filter((action) => !action.deprecated).length,
+      types: types.length,
+      tools: plugin.tools.length,
+      excludedTools: excludedTools.length,
+      examples: examples.length,
+    },
+    examples,
+    credentials: [credentialInfo(plugin, context.figureSrc)],
+    gitRemote: plugin.gitRemote !== undefined,
+    examplesSource: context.examplesSource ?? null,
+    useCases: context.useCases
+      ? {
+          cases: context.useCases.cases.map((c) => ({
+            id: c.id,
+            title: c.title,
+            runsPerBusyDay: c.runsPerBusyDay,
+          })),
+          busyDay: { ...context.useCases.busyDay },
+        }
+      : null,
+  };
 }
 
 function clientSourceOf(spec: CredentialSpec): ClientSource {
@@ -615,117 +620,5 @@ function credentialInfo(
     docsUrl: guide?.docsUrl ?? null,
     scopes: spec.kind === 'oauth2' ? [...spec.scopes] : [],
     manualRevocation,
-  };
-}
-
-/** The entity names the slices of the classified examples go through. */
-function touchedEntities(examples: readonly ExampleInfo[]): Set<string> {
-  const names = new Set<string>();
-  for (const example of examples) {
-    for (const serialized of example.slices) {
-      for (const segment of parseSlice(serialized).path) {
-        if (segment.kind === 'name') names.add(segment.value);
-      }
-    }
-  }
-  return names;
-}
-
-function dataModelInfo(
-  model: DataModel,
-  touched: ReadonlySet<string>,
-  labelled: ReadonlySet<string>,
-): PluginInfo['dataModel'] {
-  return {
-    planes: model.planes.map((plane) => ({
-      slug: plane.slug,
-      description: plane.description ?? null,
-      entities: plane.entities.map((entity) => ({
-        name: entity.name,
-        parent: entity.parent,
-        cardinalities: [...entity.cardinalities],
-        description: entity.description,
-        carriesLabels: labelled.has(entity.name),
-        touched: touched.has(entity.name),
-      })),
-    })),
-  };
-}
-
-/** The declared examples, classified; none on a lenient page whose plugin refuses one. */
-function examplesOf(plugin: ServicePlugin, mode: ServicePageContext['examples']): ExampleInfo[] {
-  if (mode !== 'lenient') return classifyExamples(plugin);
-  try {
-    return classifyExamples(plugin);
-  } catch (err) {
-    if (err instanceof ExampleError) return [];
-    throw err;
-  }
-}
-
-/**
- * The plain data the page shows of one plugin. Throws `ExampleError` when a
- * declared example does not classify onto the plugin's own catalog (unless the
- * context is `lenient`): the site's build fails rather than publish a page
- * showing what the gateway would not do.
- */
-export function pluginInfo(plugin: ServicePlugin, context: ServicePageContext): PluginInfo {
-  const catalog = plugin.catalog;
-  const risksById = new Map(catalog.risks.map((r) => [r.id, r]));
-  const order = new Map(catalog.risks.map((r, i) => [r.id, i]));
-  const risks = catalog.risks.map((entry) => riskInfo(entry, plugin.paths));
-  const all = macroActionsOf(catalog).map((action) => macroActionInfo(action, risksById, order));
-  const macroActions = all.filter((action) => action.id !== ANYTHING_ELSE_MACRO_ACTION);
-  const examples = examplesOf(plugin, context.examples);
-  const touches = touchesByTool(examples, order);
-  const excludedTools = Object.entries(plugin.excludedTools ?? {}).map(([name, reason]) => ({
-    name,
-    reason,
-  }));
-  return {
-    id: plugin.id,
-    name: plugin.displayName,
-    version: plugin.version,
-    packageName: context.packageName ?? null,
-    dir: context.dir ?? null,
-    description: plugin.description ?? '',
-    summary: plugin.summary ?? null,
-    icon: plugin.icon ?? null,
-    iconColor: plugin.iconColor ?? null,
-    grantWord: grantWord(plugin.paths),
-    grantLevels: [...plugin.paths.grant],
-    excludedTools,
-    docsUrl: plugin.docsUrl ?? null,
-    manualRevocation: plugin.manualRevocation ?? null,
-    catalogVersion: catalog.catalog_version ?? null,
-    catalogDate: catalog.catalog_date ?? null,
-    tools: plugin.tools.map((tool) => ({
-      name: tool.name,
-      title: plugin.toolTitles?.[tool.name] ?? null,
-      description: tool.description,
-      touches: touches.get(tool.name) ?? [],
-    })),
-    risks,
-    anythingElse: all.find((action) => action.id === ANYTHING_ELSE_MACRO_ACTION) ?? null,
-    retired: risks.filter((r) => r.deprecated).map((r) => r.id),
-    macroActions,
-    counts: {
-      permissions: risks.filter((r) => !r.fallback && !r.deprecated).length,
-      macroActions: macroActions.length,
-      tools: plugin.tools.length,
-      excludedTools: excludedTools.length,
-      examples: examples.length,
-    },
-    examples,
-    workedMission: workedMission(plugin),
-    credentials: [credentialInfo(plugin, context.figureSrc)],
-    gitRemote: plugin.gitRemote !== undefined,
-    dataModel: dataModelInfo(
-      plugin.dataModel,
-      touchedEntities(examples),
-      new Set(labelledLevels(plugin.paths)),
-    ),
-    labels: labelsInfo(plugin),
-    examplesSource: context.examplesSource ?? null,
   };
 }

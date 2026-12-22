@@ -404,7 +404,6 @@ export {
   cleanName,
   echoOfForm,
   editableMetadataKeys,
-  serviceLabelOf,
   parseListValue,
   readCredentialFields,
   readCredentialForm,

@@ -24,6 +24,9 @@ export const DEFAULT_LABEL_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 /** A narrative's length at most (risk model §4.6). */
 export const RESOURCE_TYPE_NARRATIVE_MAX_LENGTH = 600;
 
+/** An example pattern's length at most (`ResourceType.example`). */
+export const RESOURCE_TYPE_EXAMPLE_MAX_LENGTH = 100;
+
 /**
  * The field every type has, which a plugin never declares: the resource's name, in the
  * type's `nameWord`. A type with a parent also offers its parent's name under the parent
@@ -104,6 +107,11 @@ export interface ResourceType {
   readonly parent?: string;
   /** The name field in the service's word (`path`, `domain`). Absent: `name`. */
   readonly nameWord?: string;
+  /**
+   * A pattern on the name the label editor shows as an example (`web-*`, `*@acme.com`): a
+   * glob, `*` for any run of characters, no space. Absent: the editor shows none.
+   */
+  readonly example?: string;
   /** Fields a rule may test beyond the name. */
   readonly fields?: readonly RuleField[];
   /** Absent: `listed`. The root is always the account itself, never `named`. */
@@ -354,6 +362,15 @@ export function resourceTypeIssues(types: unknown): string[] {
     }
     if (type.nameWord !== undefined && (typeof type.nameWord !== 'string' || !type.nameWord)) {
       issues.push(`${at}.nameWord: a word, or absent for 'name'`);
+    }
+    if (
+      type.example !== undefined &&
+      (typeof type.example !== 'string' ||
+        type.example === '' ||
+        /\s/.test(type.example) ||
+        type.example.length > RESOURCE_TYPE_EXAMPLE_MAX_LENGTH)
+    ) {
+      issues.push(`${at}.example: a pattern without spaces ('web-*'), at most 100 characters`);
     }
     if (type.finding !== undefined && type.finding !== 'listed' && type.finding !== 'named') {
       issues.push(`${at}.finding: 'listed' or 'named'`);

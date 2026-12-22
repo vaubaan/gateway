@@ -33,6 +33,7 @@ export const googleCalendarResourceTypes: readonly ResourceType[] = [
   },
   {
     id: CALENDAR_TYPE,
+    example: 'team-*',
     word: { one: 'calendar', other: 'calendars' },
     parent: ACCOUNT_TYPE,
     narrative:

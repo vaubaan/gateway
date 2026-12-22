@@ -25,6 +25,7 @@ import {
   TRANSACTION_CONTROL,
   type RedisCommandClass,
 } from '../../src/index.ts';
+import { ACTION, partsOfUpstashRedis } from '../../src/parts.ts';
 import { named } from './named.ts';
 
 const database: Resource = { service: 'upstash-redis', ref: 'db-1', displayName: 'db-1' };
@@ -35,6 +36,25 @@ const WRITE = `${KS}[*].W`;
 const DELETE = `${KS}[*].delete.W`;
 const FLUSH = `${KS}.flush.W`;
 const ARBITRARY = `${KS}[*].execute.W`;
+
+/** Each 5.x slice of a command class as the SDK 6 actions of its parts, in their order. */
+const ACTIONS_OF_SLICE: Readonly<Record<string, readonly string[]>> = {
+  [READ]: [ACTION.readDatabaseMetadata, ACTION.readData],
+  [WRITE]: [ACTION.writeData],
+  [DELETE]: [ACTION.writeData, ACTION.deleteData],
+  [FLUSH]: [ACTION.writeData, ACTION.flushDatabase],
+  [ARBITRARY]: [ACTION.writeData, ACTION.executeArbitrary],
+};
+
+/** The actions of the parts `parts()` gives the generic tool's command, every part on db-1. */
+function partActions(command: unknown): string[] {
+  const out = partsOfUpstashRedis('upstash_redis__execute', { databaseId: database.ref, command }, [
+    database,
+  ]);
+  if ('declined' in out) throw new Error(`unexpected decline: ${out.declined}`);
+  for (const part of out.parts) expect(part).toMatchObject({ type: 'database', resource: 'db-1' });
+  return out.parts.map((part) => part.action);
+}
 
 function execute(command: unknown): string[] {
   const out = classifyUpstashRedis(
@@ -276,6 +296,14 @@ describe('execute — one command', () => {
   for (const [title, command, expected] of table) {
     test(`${title} -> ${expected.map((s) => s.slice(KS.length)).join(' + ')}`, () => {
       expect(execute(command)).toEqual(expected);
+    });
+  }
+
+  for (const [title, command, expected] of table) {
+    test(`parts: ${title} splits into the actions of ${expected.map((s) => s.slice(KS.length)).join(' + ')}`, () => {
+      expect(partActions(command)).toEqual([
+        ...new Set(expected.flatMap((slice) => ACTIONS_OF_SLICE[slice]!)),
+      ]);
     });
   }
 });

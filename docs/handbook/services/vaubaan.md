@@ -29,7 +29,11 @@ Seven tools came from the retired management door (`list_my_accounts`, `get_cata
 [each-label-carries-its-rights-a-mission-picks-labels](../../decisions/each-label-carries-its-rights-a-mission-picks-labels.md))
 a draft is a name, an end and accounts each with the labels it picks (`labels` left out: all of
 them); the answers show each account's labels, their resources and their rights, which no tool
-writes. `issued_via` names the issuing mission (`mission_id`, `mission_name`, `this_mission`). Two came later
+writes. `get_catalog` answers in SDK 6 words: the plugin's `resource_types` from the root and its
+`actions` (row and its reason from the facts, default limit, rate ceiling, the tools that may
+carry each, `replaced_by`), with `granted_on` per action when an account is named, and the
+`trust_levels`; `compose/vaubaan.ts` (`serviceCatalogOf`) builds them as plain data from the
+registry's plugin, no risk id, qualifier or macro-action. `issued_via` names the issuing mission (`mission_id`, `mission_name`, `this_mission`). Two came later
 (ADR amendment 2026-11-16): `rename_mission` and `edit_mission`, the person's own "Edit mission";
 `preview_mission` with `mission_id` previews an edit, and `list_my_missions` with `mission_id` answers
 the mission as a `draft` to edit. Two more (plugin 0.5.0; ADR

@@ -11,7 +11,7 @@
  * Rules:
  *   - the call is read by `readOutlookCall`, the classifier's own reader:
  *     what is sent is built from what it returned, never from `args`;
- *   - `describe_zones` is answered from the mailbox resource;
+ *   - `describe_zones` is answered from the mailbox resource and points to the catalog;
  *   - every other tool is one to a few requests through `graph` (`httpJson`):
  *     401 / 403 `UpstreamAuthError`, another status `UpstreamHttpError`, an
  *     answer that is not JSON or not the shape a guard reads

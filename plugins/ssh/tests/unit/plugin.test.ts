@@ -36,6 +36,7 @@ import {
 } from '@vaubaan/plugin-sdk/testing';
 
 import underTest, {
+  ACTION,
   classifySsh,
   createSshPlugin,
   DISCOVERY_PROBE,
@@ -51,6 +52,7 @@ import underTest, {
   MAX_CMD_LENGTH,
   normalizeFingerprint,
   parseOptions,
+  partsOfSsh,
   profileCommandLine,
   splitCommandLine,
   HOST_MISSING,
@@ -169,10 +171,10 @@ describe('ssh plugin — structural kit', () => {
     ]);
   });
 
-  // What is executed is what was classified (SDK kit) : every string argument of
-  // every sample above is fed the hostile identifiers, through `classify` and
+  // What is executed is what was split (SDK kit) : every string argument of
+  // every sample above is fed the hostile identifiers, through `parts` and
   // through `execute`. The finer cases are in this plugin's identifier tests.
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     // The upstream is SSH : what `execute` sends is read from the transport.
     const transport = fakeTransport();
     const report = await assertIdentifiersRefused(createSshPlugin({ transport }), SAMPLES, {
@@ -188,8 +190,8 @@ describe('ssh plugin — structural kit', () => {
     // Found by running the samples : the arguments that are a segment of a request path.
     expect([...new Set(report.pathIdentifiers.map((p) => p.argument))].sort()).toEqual([]);
     // Whatever classify refused, execute sent nothing for.
-    expect(report.refusedByClassify).toBeGreaterThan(0);
-    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedByClassify);
+    expect(report.refusedBySplit).toBeGreaterThan(0);
+    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
 
   test('the fallback covers a write slice no dedicated risk matches, and only that', () => {
@@ -504,6 +506,16 @@ describe('missions from macro-actions — evaluated through the policy engine, n
           ).toBe('auto');
         }
       }
+    },
+  );
+
+  test.each(NEVER_A_READ)(
+    'parts splits %j with a part beyond the plain read, so a read-only label never runs it',
+    (cmd) => {
+      const outcome = partsOfSsh('ssh__exec', { host: HOST, cmd }, [staging]);
+      if ('declined' in outcome) throw new Error(outcome.declined);
+      expect(outcome.parts.length).toBeGreaterThan(0);
+      expect(outcome.parts.some((part) => part.action !== ACTION.read)).toBe(true);
     },
   );
 
@@ -1134,6 +1146,25 @@ describe('ssh credential spec and host key pin', () => {
 // ─── execute / discover ──────────────────────────────────────────────────────
 
 describe('execute over an injected transport', () => {
+  test('parts and execute decline a timeout_s that is not a positive finite number of seconds; nothing reaches the transport', async () => {
+    const transport = fakeTransport();
+    const plugin = createSshPlugin({ transport });
+    const reason = 'timeout_s: must be a positive number of seconds';
+    for (const timeout_s of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, '30', 'soon', null]) {
+      const args = { host: HOST, cmd: 'ls', timeout_s };
+      expect(partsOfSsh('ssh__exec', args, [staging]), String(timeout_s)).toEqual({
+        declined: reason,
+      });
+      const result = await plugin.execute(execCtx(), 'ssh__exec', args);
+      expect(result.isError, String(timeout_s)).toBe(true);
+      expect((result.content[0] as { text: string }).text, String(timeout_s)).toBe(reason);
+    }
+    expect(transport.calls).toHaveLength(0);
+    expect(
+      partsOfSsh('ssh__exec', { host: HOST, cmd: 'ls', timeout_s: 0.5 }, [staging]),
+    ).toHaveProperty('parts');
+  });
+
   test('runs the command on the credential host with the default timeout, returns stdout, stderr and the exit code', async () => {
     const transport = fakeTransport(() => ok('ok\n', 0, 'warn\n'));
     const plugin = createSshPlugin({ transport });

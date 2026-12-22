@@ -11,8 +11,8 @@ import {
   assertFieldsDescribeResources,
   assertDeclinesTellNothing,
   assertPartsCoverage,
-  assertQualifiers,
   assertUseCases,
+  partsCoverageIssues,
 } from '@vaubaan/plugin-sdk/testing';
 
 import templateDemo from '../../src/demo.ts';
@@ -28,6 +28,29 @@ describe('the template in SDK 6', () => {
   it('covers every tool and every action with its samples, and its declines name nothing', () => {
     expect(() => assertPartsCoverage(templatePlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(templatePlugin)).not.toThrow();
+  });
+
+  it('names, in the kit, a sample resource without a resource type or with an undeclared one: the gateway would store neither', () => {
+    const [tool, samples] = Object.entries(templatePlugin.examples ?? {}).find(
+      ([, list]) => (list[0]?.resources ?? []).length > 0,
+    ) ?? [undefined, undefined];
+    if (tool === undefined || samples === undefined) throw new Error('a sample with resources');
+    const [first, ...others] = samples;
+    const [resource, ...rest] = first?.resources ?? [];
+    if (first === undefined || resource === undefined) throw new Error('a sample resource');
+    const { type: _dropped, ...untyped } = resource;
+    const withResources = (resources: typeof first.resources) => ({
+      ...templatePlugin,
+      examples: { ...templatePlugin.examples, [tool]: [{ ...first, resources }, ...others] },
+    });
+    expect(partsCoverageIssues(withResources([untyped, ...rest]))).toContain(
+      `examples.${tool}[0].resources[0].type: 'undefined' is no resource type: the gateway stores no resource without one`,
+    );
+    expect(
+      partsCoverageIssues(withResources([{ ...resource, type: 'region' }, ...rest])),
+    ).toContain(
+      `examples.${tool}[0].resources[0].type: 'region' is no resource type: the gateway stores no resource without one`,
+    );
   });
 
   it('gives each resource one value of each of its fields: no field should be a type', () => {
@@ -59,10 +82,6 @@ describe('the template in SDK 6', () => {
 });
 
 describe('the qualifiers of a ported plugin', () => {
-  it('qualifies nothing: no porting/qualifiers.yaml to give', () => {
-    expect(assertQualifiers(new URL('../../', import.meta.url), templatePlugin)).toBeNull();
-  });
-
   it('are left out of the catalog definePlugin builds: no 5.x reader shows them', () => {
     const [first, ...rest] = templatePlugin.catalog.risks;
     if (first === undefined) throw new Error('a catalog with risks');

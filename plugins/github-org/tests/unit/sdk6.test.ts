@@ -10,7 +10,6 @@ import {
   assertFieldsDescribeResources,
   assertDeclinesTellNothing,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
@@ -28,12 +27,6 @@ const parts = (tool: string, args: Record<string, unknown>) =>
   partsOfGithubOrg(tool, args, resources);
 
 describe('github-org in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), githubOrgPlugin),
-    ).not.toThrow();
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(githubOrgPlugin)).not.toThrow();
   });

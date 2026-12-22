@@ -24,6 +24,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   set its default limits. `vaubaan`, `ssh`, the template and `github` declare it (github 8.0.0,
   ssh 4.0.0, vaubaan 2.0.0); every other plugin stays on 5.x until lot 8 ports it, and no ported
   plugin is pinned in the catalog before the release of the switch to 6.0.0.
+- **GitHub 8.0.0: a pull request from a fork's branch is declined.** On SDK 6 a call is decided on
+  the repository's own branches, and a fork's head (`owner:branch`) names none of them:
+  `create_pull_request` declines it, saying why, and its description tells the agent to open the
+  pull request from a branch of the repository. 7.x opened it.
 - **A call of an SDK 6 plugin is decided on its parts.** Each part's resource is placed in a
   label by the account's rules, then its right, limit and ask are read; a call the plugin splits
   into no part is refused `call-declined`, never sent to a catch-all action. The audit keeps the
@@ -39,14 +43,18 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   discovered.
 - **`/mcp/catalog` marks the tools no picked label can ever let pass** (`callable: false`);
   `tools/list` keeps every tool, so a refused call can still raise its request (P824).
-- **The porting kit**: `port-actions`, each plugin's `porting/action-ids.yaml`,
-  `porting/zone-labels.yaml` and `porting/qualifiers.yaml` (a 5.x qualified right such as
-  `vercel[prod].deploy` goes only to its qualifier's label, never to the base id), checked by
-  `assertPortingTable`, `assertZoneLabels` and `assertQualifiers`; the porting guide
-  (`docs/handbook/plugin-sdk-6-porting.md`).
+- **The SDK 6 porting guide** (`docs/handbook/plugin-sdk-6-porting.md`). Where each 5.x id of a
+  plugin goes (its successor, or nothing), its zone lists and its qualifiers (a 5.x qualified
+  right such as `vercel[prod].deploy` goes only to its qualifier's label, never to the base id)
+  are frozen in migration 0083's inputs, the one record of them.
 
 ### Changed
 
+- **`vaubaan-plugin try` shows how the plugin splits a call** (`@vaubaan/plugin-cli` 0.7.0): each
+  part with its resource type, resource and action, or the split's refusal with the plugin's
+  reason (exit 1). It decides nothing any more: `--accept` and `--trust` are gone (a usage error),
+  and so are the slices, risks and decision it printed. The scaffold's skill `vaubaan-classify`
+  becomes `vaubaan-parts`, on the split.
 - **SDK 6.0 breaks the run-time contract** (`@vaubaan/plugin-sdk` 6.0.0, `SDK_CONTRACT_SINCE`
   6.0.0). A 6.x build declares `^6.0.0` alone: this gateway refuses every 5.x build by its range,
   and at its start replaces an installed one from the catalog version the release knows, or sets

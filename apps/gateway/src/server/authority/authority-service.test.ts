@@ -7,19 +7,6 @@ import { openMemoryStore, type Store } from '../store';
 import { StubEncryptor } from '../../../tests/support/store/testing';
 import type { AccountRecord, UserRecord } from '../store/types';
 import { AccountAuthorityService } from './authority-service';
-import {
-  explicitRiskIdsOf,
-  fullCatalogRiskIds,
-  uncoveredRisks,
-} from '../../lib/authority/catalog-authority';
-
-/** The fake plugin's catalog as explicit ids: `acme.thing-write` is env-scoped. */
-const ACME_FULL = [
-  'acme.read-things',
-  'acme[staging].thing-write',
-  'acme[prod].thing-write',
-  'acme.uncategorized-write',
-];
 
 describe('AccountAuthorityService', () => {
   let store: Store;
@@ -60,16 +47,13 @@ describe('AccountAuthorityService', () => {
   }
 
   describe('a user of the account', () => {
-    it('holds the full catalog as an explicit enumeration', async () => {
+    it('holds the authority of a user of the account', async () => {
       const account = await connect(ada.id);
-      const held = await authority.authorityOf(ada, account);
-      expect(held).toEqual({
+      expect(await authority.authorityOf(ada, account)).toEqual({
         accountId: account.id,
         service: 'acme',
         basis: 'user',
-        riskIds: ACME_FULL,
       });
-      expect(held.riskIds.every((id) => !/[*?]/.test(id))).toBe(true);
     });
 
     it('is any user, all equals: the one added later holds what the first one does', async () => {
@@ -89,7 +73,6 @@ describe('AccountAuthorityService', () => {
         accountId: account.id,
         service: 'acme',
         basis: 'none',
-        riskIds: [],
       });
     });
 
@@ -116,29 +99,5 @@ describe('AccountAuthorityService', () => {
       expect(listed).toEqual([mine.id, added.id]);
       expect(listed).not.toContain(notMine.id);
     });
-  });
-});
-
-describe('explicit enumeration', () => {
-  it('expands an env-scoped entry into one id per acceptable env', () => {
-    const catalog = fakePlugin().catalog;
-    expect(fullCatalogRiskIds(catalog)).toEqual(ACME_FULL);
-    const write = catalog.risks.find((r) => r.id === 'acme.thing-write');
-    if (!write) throw new Error('fixture risk missing');
-    expect(explicitRiskIdsOf(write)).toEqual([
-      'acme[staging].thing-write',
-      'acme[prod].thing-write',
-    ]);
-  });
-
-  it('names what an authority does not cover, in request order', () => {
-    expect(
-      uncoveredRisks({ riskIds: ['a.read', 'a[staging].write'] }, [
-        'a[prod].write',
-        'a.read',
-        'a.admin',
-      ]),
-    ).toEqual(['a[prod].write', 'a.admin']);
-    expect(uncoveredRisks({ riskIds: [] }, [])).toEqual([]);
   });
 });

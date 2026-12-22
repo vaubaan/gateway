@@ -43,7 +43,7 @@ const styles: Readonly<Record<string, string>> = {
     'vb-labels-rowEditor flex flex-col gap-3 [padding:12px_16px_16px] border-b border-b-border bg-background',
   tableFoot:
     'vb-labels-tableFoot flex flex-wrap items-center gap-2 [padding:10px_16px] border-t border-t-border bg-background',
-  noLabel: 'vb-labels-noLabel ml-auto min-w-0 text-small text-refused-fg',
+  noLabel: 'vb-labels-noLabel ml-auto min-w-0 text-small text-refused-fg [overflow-wrap:anywhere]',
   everyPlaced: 'vb-labels-everyPlaced ml-auto text-small text-muted-foreground',
   held: 'vb-labels-held flex flex-wrap items-center gap-2 [padding:8px_16px] border-t border-t-border text-small',
   reorder: 'vb-labels-reorder flex flex-col gap-2 [padding:12px_16px] border-t border-t-border',

@@ -1,6 +1,6 @@
 ---
 name: vaubaan-credential
-description: Use after vaubaan-classify, to write src/credential.ts, how a person connects an account of the service: the kind of credential, its guide and verify, the check run when it is pasted. Stops for the human on the credential choice.
+description: Use after vaubaan-parts, to write src/credential.ts, how a person connects an account of the service: the kind of credential, its guide and verify, the check run when it is pasted. Stops for the human on the credential choice.
 ---
 
 # Write the credential

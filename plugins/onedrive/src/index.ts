@@ -79,9 +79,14 @@ export const oneDrivePlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default oneDrivePlugin;
 
-export { driveRefOutsideGrammar } from './classify.ts';
 export { classifyOneDrive, oneDriveDataModel, oneDrivePaths, oneDriveTools, oneDriveToolTitles };
-export { DRIVE_MISSING, readDriveCall, resolveDrive, type DriveCall } from './call.ts';
+export {
+  DRIVE_MISSING,
+  driveRefOutsideGrammar,
+  readDriveCall,
+  resolveDrive,
+  type DriveCall,
+} from './call.ts';
 export { REQUIRED_PERMISSIONS, missingScopes, oneDriveCredential } from './credential.ts';
 export {
   EXAMPLE_DRIVE,

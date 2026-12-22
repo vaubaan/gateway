@@ -1,18 +1,14 @@
 /**
- * The service reference of the web interface (spec §4.2 "Services"): one card
- * per shipped plugin for the index, and the catalog row of a risk id for the
+ * The service reference of the web interface (spec §4.2 "Reference"): one card
+ * per shipped plugin for the index, counted in its SDK 6 declaration (actions,
+ * resource types, tools), and the catalog row of a risk id for the
  * pages that list a persisted policy. The page of one service is the plugin's
  * own (`ServicePage` of `@vaubaan/plugin-page`).
  *
  * Everything here is a read-only projection of the plugin registry — the
  * single service list. Pure: no IO, no store, no credential.
  */
-import {
-  readsLabelsOnPath,
-  type PluginRegistry,
-  type RegisteredPlugin,
-  type ServiceIcon,
-} from '@vaubaan/plugin-sdk';
+import type { PluginRegistry, RegisteredPlugin, ServiceIcon } from '@vaubaan/plugin-sdk';
 import type { CredentialKind, RiskId } from '@vaubaan/shared';
 import { parseRiskId } from '@vaubaan/shared/risk-id';
 
@@ -25,12 +21,10 @@ import { type CatalogRisk } from '../missions/model';
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface ServiceCounts {
-  /** Catalog entries (the fallback included). */
-  readonly risks: number;
-  /** Explicit ids: an entry qualified by labels counts once per label. */
-  readonly risk_ids: number;
-  /** The catalog's macro-actions, "Anything else" not counted. */
-  readonly macro_actions: number;
+  /** The plugin's declared actions, the retired (`deprecated`) left out. */
+  readonly actions: number;
+  /** Its resource types, the root included. */
+  readonly types: number;
   readonly tools: number;
 }
 
@@ -45,20 +39,17 @@ export interface ServiceCard {
   /** The primary way of connecting. */
   readonly credential_kind: CredentialKind;
   readonly counts: ServiceCounts;
-  /** The planes of the data model, declaration order (`db`, `storage`, …). */
-  readonly plane_slugs: readonly string[];
 }
 
-function countsOf({ plugin }: RegisteredPlugin, risks: readonly CatalogRisk[]): ServiceCounts {
+function countsOf({ plugin }: RegisteredPlugin): ServiceCounts {
   return {
-    risks: plugin.catalog.risks.length,
-    risk_ids: risks.length,
-    macro_actions: plugin.catalog.macro_actions?.length ?? 0,
+    actions: (plugin.actions ?? []).filter((action) => action.deprecated !== true).length,
+    types: plugin.resourceTypes?.length ?? 0,
     tools: plugin.tools.length,
   };
 }
 
-function cardOf(registered: RegisteredPlugin, risks: readonly CatalogRisk[]): ServiceCard {
+function cardOf(registered: RegisteredPlugin): ServiceCard {
   const { plugin } = registered;
   return {
     id: plugin.id,
@@ -68,17 +59,14 @@ function cardOf(registered: RegisteredPlugin, risks: readonly CatalogRisk[]): Se
     // `serviceIconOf` of the SDK, spelled out.
     icon: plugin.icon ? { path: plugin.icon, color: plugin.iconColor ?? null } : null,
     credential_kind: plugin.credential.kind,
-    counts: countsOf(registered, risks),
-    plane_slugs: plugin.dataModel.planes.map((plane) => plane.slug),
+    counts: countsOf(registered),
   };
 }
 
 /** The shipped plugins, alphabetical by name. */
 export function serviceCards(registry: PluginRegistry): ServiceCard[] {
   return alphabetical(
-    registry
-      .all()
-      .map((registered) => cardOf(registered, enumerateCatalog(registered.plugin.catalog))),
+    registry.all().map((registered) => cardOf(registered)),
     (card) => card.name,
   );
 }
@@ -111,14 +99,4 @@ export function riskExplainer(registry: PluginRegistry): (riskId: RiskId) => Cat
     }
     return rows.get(riskId) ?? null;
   };
-}
-
-/**
- * Whether an item of this service needs a service label: its catalog qualifies a
- * permission by one and its plugin does not read it from the call itself.
- */
-export function needsServiceLabels(registry: PluginRegistry, service: string): boolean {
-  const plugin = registry.get(service)?.plugin;
-  if (!plugin || readsLabelsOnPath(plugin.paths)) return false;
-  return enumerateCatalog(plugin.catalog).some((risk) => risk.env !== null);
 }

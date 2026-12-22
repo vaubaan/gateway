@@ -14,6 +14,7 @@ import { describe, expect, test } from 'vitest';
 import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
 
 import { classifySsh } from '../../src/classify.ts';
+import { ACTION, partsOfSsh } from '../../src/parts.ts';
 
 const HOST = 'staging-vps';
 const MISSION: readonly Resource[] = [
@@ -35,6 +36,25 @@ function suffixes(cmd: string): string[] {
   if ('denied' in out) throw new Error(`expected slices, got denial: ${out.denied}`);
   const prefix = `ssh.host[${HOST}].command`;
   return out.slices.map(serializeSlice).map((s) => s.slice(prefix.length));
+}
+
+/** Each 5.x class suffix as the SDK 6 action of its part, in the order both emit. */
+const ACTION_OF_SUFFIX: Readonly<Record<string, string>> = {
+  [R]: ACTION.read,
+  [SECRET]: ACTION.secretFile,
+  [W]: ACTION.write,
+  [DESTRUCTIVE]: ACTION.destructive,
+  [PACKAGE]: ACTION.packageInstall,
+  [SERVICE]: ACTION.serviceControl,
+  [PRIVILEGE]: ACTION.privilege,
+};
+
+/** The actions of the parts `parts()` gives the line, every part on the host. */
+function partActions(cmd: string): string[] {
+  const out = partsOfSsh('ssh__exec', { host: HOST, cmd }, MISSION);
+  if ('declined' in out) throw new Error(`expected parts, got a decline: ${out.declined}`);
+  for (const part of out.parts) expect(part).toMatchObject({ type: 'host', resource: HOST });
+  return out.parts.map((part) => part.action);
 }
 
 type Row = readonly [cmd: string, expected: readonly string[]];
@@ -260,6 +280,18 @@ describe('classifySsh — adversarial command lines fail closed', () => {
 describe('classifySsh — conservative shapes stay conservative, plain shapes stay plain', () => {
   test.each(CONSERVATIVE)('%j', (cmd, expected) => {
     expect(suffixes(cmd)).toEqual(expected);
+  });
+});
+
+describe('partsOfSsh — a hidden or joined destructive command keeps every class it carries', () => {
+  test.each(HIDDEN)('%j', (cmd, expected) => {
+    expect(partActions(cmd)).toEqual(expected.map((suffix) => ACTION_OF_SUFFIX[suffix]));
+  });
+});
+
+describe('partsOfSsh — conservative shapes keep their parts, plain shapes stay one read', () => {
+  test.each(CONSERVATIVE)('%j', (cmd, expected) => {
+    expect(partActions(cmd)).toEqual(expected.map((suffix) => ACTION_OF_SUFFIX[suffix]));
   });
 });
 

@@ -6,27 +6,22 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
+import { ROOT_UNKNOWN, type Resource } from '@vaubaan/plugin-sdk';
 
 import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
-  risksTouchedByAll,
+  executeContextOf,
+  mockFetch,
 } from '@vaubaan/plugin-sdk/testing';
 
 import metaAdsDemo from '../../src/demo.ts';
-import metaAdsPlugin, {
-  classifyMetaAds,
-  metaAdsCatalog,
-  metaAdsExamples,
-  ACTION,
-  partsOfMetaAds,
-  TOOL,
-} from '../../src/index.ts';
+import metaAdsPlugin, { metaAdsExamples, ACTION, partsOfMetaAds, TOOL } from '../../src/index.ts';
+import { GRAPH_API_BASE, TOKEN_FIELD } from '../../src/identity.ts';
+import { PINNED_PARTS } from './pinned-parts.ts';
 
 const resources = demoResources(metaAdsPlugin, metaAdsDemo);
 const parts = (tool: string, args: Record<string, unknown>) => {
@@ -36,12 +31,6 @@ const parts = (tool: string, args: Record<string, unknown>) => {
 };
 
 describe('meta-ads in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), metaAdsPlugin),
-    ).not.toThrow();
-  });
-
   it('gives every resource one value of each rule field: no field names a child', () => {
     expect(() => assertFieldsDescribeResources(metaAdsPlugin, metaAdsDemo)).not.toThrow();
   });
@@ -51,19 +40,27 @@ describe('meta-ads in SDK 6', () => {
     expect(() => assertDeclinesTellNothing(metaAdsPlugin)).not.toThrow();
   });
 
-  it('gives, for every sample, the actions the 5.x classifier gave as risks', () => {
+  // Option A (lot 7, step 17b): each sample's exact parts, pinned once from the 5.x
+  // classifier and read against actions.yaml; the regression test of parts() without it.
+  it('gives every sample exactly its pinned parts, and declines those it declines', () => {
+    expect(Object.keys(PINNED_PARTS).sort()).toEqual(Object.keys(metaAdsExamples).sort());
     for (const [tool, samples] of Object.entries(metaAdsExamples)) {
-      for (const sample of samples) {
-        if (sample.expectDenied) continue;
-        const old = classifyMetaAds(tool, sample.args, sample.resources ?? []);
-        if ('denied' in old) throw new Error(`${tool}: ${old.denied}`);
-        const risks = risksTouchedByAll(old.slices, metaAdsCatalog.indexed).filter(
-          (id) => id !== 'meta-ads.uncategorized-write',
-        );
+      const pinned = PINNED_PARTS[tool] ?? [];
+      expect(samples.length, tool).toBe(pinned.length);
+      samples.forEach((sample, i) => {
         const outcome = partsOfMetaAds(tool, sample.args, sample.resources ?? []);
-        if ('declined' in outcome) throw new Error(`${tool}: ${outcome.declined}`);
-        expect(new Set(outcome.parts.map((p) => p.action)), tool).toEqual(new Set(risks));
-      }
+        const expected = pinned[i];
+        if (sample.expectDenied || expected === null) {
+          expect(sample.expectDenied === true && expected === null, `${tool}[${i}]`).toBe(true);
+          expect(outcome, `${tool}[${i}]`).toHaveProperty('declined');
+          return;
+        }
+        if ('declined' in outcome) throw new Error(`${tool}[${i}]: ${outcome.declined}`);
+        expect(
+          outcome.parts.map((part) => [part.type, part.resource, part.action]),
+          `${tool}[${i}]`,
+        ).toEqual(expected);
+      });
     }
   });
 
@@ -110,5 +107,99 @@ describe('meta-ads in SDK 6', () => {
     if (!('declined' in outcome)) throw new Error('expected a decline');
     for (const fact of ['9876543210', 'Decoy', 'JPY', '7777', '333'])
       expect(outcome.declined).not.toContain(fact);
+  });
+});
+
+describe('meta-ads in SDK 6: what the shared reader refuses, in parts and in execute', () => {
+  const SHOP = '2200000000001';
+  const ADSET = '120200000000000201';
+  const shop = resources.find((r) => r.ref === SHOP)!;
+  /** The demo resources, the shop ad account carrying `metadata` instead of its own. */
+  const withShop = (metadata: Record<string, unknown>) =>
+    resources.map((r) => (r.ref === SHOP ? { ...r, metadata } : r));
+  const executeOn = (fetch: ReturnType<typeof mockFetch>, on: readonly Resource[]) =>
+    executeContextOf(metaAdsPlugin, {
+      credential: { kind: 'api-key', fields: { [TOKEN_FIELD]: 'EAAtesttoken123' }, metadata: {} },
+      fetch,
+      resources: on,
+    });
+  /** parts declines the call; execute refuses it with the same reason, before any request. */
+  const reason = async (
+    tool: string,
+    args: Record<string, unknown>,
+    on: readonly Resource[] = resources,
+  ) => {
+    const outcome = partsOfMetaAds(tool, args, on);
+    if (!('declined' in outcome)) throw new Error(`${tool}: expected a decline`);
+    const fetch = mockFetch([]);
+    const result = await metaAdsPlugin.execute(executeOn(fetch, on), tool, args);
+    expect(result.isError, tool).toBe(true);
+    expect((result.content[0] as { text: string }).text, tool).toBe(outcome.declined);
+    expect(fetch.calls, tool).toHaveLength(0);
+    return outcome.declined;
+  };
+  const outside = (field: string, amount: number, ceiling: string) =>
+    `${field}: ${amount} is not within the ${ceiling} ceiling of the ad account you named; its owner sets each ceiling on the account page, in major units of the account's currency, read once the account's resources are refreshed`;
+  const budget = { ad_account: SHOP, level: 'adset', id: ADSET, daily_budget: 1 };
+  const bid = { ad_account: SHOP, adset_id: ADSET, bid_amount: 1 };
+
+  it('refuses every budget or bid change on an ad account whose ceiling is empty or malformed, in the words of an amount above it', async () => {
+    expect(parts(TOOL.setDailyBudget, budget)).toEqual([
+      { type: 'account', resource: SHOP, action: ACTION.budgetWrite },
+    ]);
+    for (const ceiling of [[], ['fifty'], ['10', '20'], '80', ['0'], undefined]) {
+      const on = withShop({ ...shop.metadata, max_daily_budget: ceiling, max_bid: ceiling });
+      expect(await reason(TOOL.setDailyBudget, budget, on), JSON.stringify(ceiling)).toBe(
+        outside('daily_budget', 1, 'max_daily_budget'),
+      );
+      expect(await reason(TOOL.setBid, bid, on), JSON.stringify(ceiling)).toBe(
+        outside('bid_amount', 1, 'max_bid'),
+      );
+    }
+  });
+
+  it('refuses an amount on an ad account whose currency is unknown or missing, in the same words', async () => {
+    for (const currency of ['XXX', 'eur', undefined]) {
+      const on = withShop({ ...shop.metadata, currency });
+      expect(await reason(TOOL.setDailyBudget, budget, on), String(currency)).toBe(
+        outside('daily_budget', 1, 'max_daily_budget'),
+      );
+    }
+  });
+
+  it('creates a campaign paused: status is no argument, and the request says PAUSED', async () => {
+    const campaign = { ad_account: SHOP, name: 'Winter sale', objective: 'OUTCOME_SALES' };
+    for (const status of ['ACTIVE', 'PAUSED']) {
+      expect(await reason(TOOL.createCampaign, { ...campaign, status }), status).toMatch(/status/);
+    }
+    expect(parts(TOOL.createCampaign, campaign)).toEqual([
+      { type: 'account', resource: SHOP, action: ACTION.createPaused },
+    ]);
+    const fetch = mockFetch([
+      { method: 'POST', url: `${GRAPH_API_BASE}/act_${SHOP}/campaigns`, body: { id: '1' } },
+    ]);
+    const result = await metaAdsPlugin.execute(
+      executeOn(fetch, resources),
+      TOOL.createCampaign,
+      campaign,
+    );
+    expect(result.isError).toBeUndefined();
+    expect(new URLSearchParams(String(fetch.calls[0]!.body)).get('status')).toBe('PAUSED');
+  });
+
+  it('takes budget sharing as true or false only', async () => {
+    const campaign = { ad_account: SHOP, name: 'Winter sale', objective: 'OUTCOME_SALES' };
+    for (const sharing of ['false', 'true', 0, 1, null]) {
+      expect(
+        await reason(TOOL.createCampaign, {
+          ...campaign,
+          is_adset_budget_sharing_enabled: sharing,
+        }),
+        String(sharing),
+      ).toBe('is_adset_budget_sharing_enabled: expected true or false');
+    }
+    expect(
+      parts(TOOL.createCampaign, { ...campaign, is_adset_budget_sharing_enabled: true }),
+    ).toEqual([{ type: 'account', resource: SHOP, action: ACTION.createPaused }]);
   });
 });

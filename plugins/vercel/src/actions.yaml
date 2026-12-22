@@ -5,7 +5,7 @@
 # gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
 # Lot 8: the team is the root, its projects under it, each project's three environments
 # under it (risk model §2.3); deploy and env-var-write sit on the environment. The catch-all
-# `vercel.uncategorized-write` drops (porting/action-ids.yaml).
+# `vercel.uncategorized-write` drops (migration 0083's frozen inputs).
 service: vercel
 
 actions:

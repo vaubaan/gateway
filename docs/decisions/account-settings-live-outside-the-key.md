@@ -45,6 +45,6 @@ connect; the operator wants such lists out of the key form.
 
 ### An owner-editable list on each resource
 
-Resource metadata lists are already editable (recipient zones). It needs no SDK change, but the
+What the owner sets on a resource is already editable (its display name, whether it is hidden). It needs no SDK change, but the
 rule becomes one per resource: a new Fly app starts from the default, and the owner edits every
 app instead of the account.

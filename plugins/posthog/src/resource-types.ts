@@ -15,6 +15,7 @@ export const posthogResourceTypes: readonly ResourceType[] = [
   { id: ACCOUNT_TYPE, word: { one: 'account', other: 'accounts' } },
   {
     id: PROJECT_TYPE,
+    example: '*-staging',
     word: { one: 'project', other: 'projects' },
     parent: ACCOUNT_TYPE,
     narrative:

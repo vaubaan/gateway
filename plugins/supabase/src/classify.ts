@@ -580,8 +580,9 @@ const PICK_PROJECT = `${TOOL.listProjects} lists the ones you can name.`;
  *   - `project_ref` names one of the Supabase projects given (the account's known ones for
  *     `parts`, the mission's for `execute`), by its ref or by its exact name ; the answer is
  *     always the resource's ref, held to the ref grammar. A name two projects share is
- *     refused (name it by its ref) ; anything else, an array or an object included, is a
- *     denial — never coerced, never skipped ;
+ *     declined exactly as a name no project bears (`unknownResource`) : telling them apart
+ *     would say a second project exists (P852), so the agent names it by its ref ; anything
+ *     else, an array or an object included, is a denial — never coerced, never skipped ;
  *   - `project_ref` absent : refused, never deduced, even when one project alone is given ;
  *   - the camelCase `projectRef` is not an argument of any tool : a call
  *     carrying it is denied, so no second spelling can name another project.
@@ -607,11 +608,6 @@ export function resolveProjectRef(
   if (byRef !== undefined) return refOf(byRef);
   const byName = own.filter((r) => r.displayName === given);
   if (byName.length === 1) return refOf(byName[0]!);
-  if (byName.length > 1) {
-    return {
-      denied: `project_ref: '${String(given)}' names more than one known Supabase project; name it by its ref. ${PICK_PROJECT}`,
-    };
-  }
   const explicit = projectRefIdent(given);
   if (explicit === null) return { denied: missing('project_ref') };
   return unknownResource(PROJECT_TYPE, explicit);
@@ -619,7 +615,10 @@ export function resolveProjectRef(
 
 /**
  * The tools that act on a preview branch itself : the resource they name must be one discovery
- * described as a branch, never a project. `execute` checks it again before acting.
+ * described as a branch. Any other ref, a project of the mission among them, is declined as an
+ * unknown project (`unknownResource`), word for word as a ref no project bears: a refusal that
+ * told them apart would say whether a ref exists outside the mission (P852; Lot 7,
+ * 2026-12-23). `execute` checks it again at Supabase before acting.
  */
 const BRANCH_ONLY_TOOLS: ReadonlySet<string> = new Set([
   TOOL.getBranch,
@@ -639,10 +638,6 @@ export function branchParentOf(ref: string, resources: readonly Resource[]): str
   if (metadata === undefined) return null;
   const parent = projectRefIdent(metadata.parent_project_ref);
   return parent !== null && parent !== ref ? parent : null;
-}
-
-function notABranch(ref: string): string {
-  return `project_ref: '${ref}' is not a preview branch. Name the branch by its own ref, as ${TOOL.listBranches} on its project lists it.`;
 }
 
 /** The resource's ref as the call sends it : a URL path segment and a host label. */
@@ -697,13 +692,16 @@ export function missionProjects(resources: readonly Resource[]): {
  * gateway's own records, so it is decided on the account's root, not on
  * each project's label. Refused when the mission holds no project.
  */
-function listProjectsOutcome(args: Args, resources: readonly Resource[]): ClassifyOutcome {
+function readListProjects(
+  args: Args,
+  resources: readonly Resource[],
+): SupabaseCallReading | Denial {
   const undeclared = undeclaredArgumentDenial(DECLARED_ARGUMENTS, TOOL.listProjects, args);
   if (undeclared !== null) return { denied: undeclared };
   if (!resources.some(isProjectResource)) {
     return { denied: 'The mission holds no Supabase project.' };
   }
-  return { slices: [slice([n(PROJECTS_LIST)], 'R')] };
+  return { slices: [slice([n(PROJECTS_LIST)], 'R')], project: null };
 }
 
 /** A project or a preview branch, never the account's root (SDK 6 lists it first). */
@@ -714,18 +712,31 @@ function isProjectResource(r: Resource): boolean {
 /** The root leaf `list_projects` reads (`supabase.projects-list.R`). */
 export const PROJECTS_LIST = 'projects-list';
 
-export function classifySupabase(
+/** One call, read once : its slices, and the project it acts on with the identifiers it carries. */
+export interface SupabaseCallReading {
+  readonly slices: Slice[];
+  /** `null` for `list_projects`, which the gateway answers from its resources. */
+  readonly project: { readonly ref: string; readonly id: ToolIdentifiers } | null;
+}
+
+/**
+ * The one reading of a call that `classifySupabase` (5.x), `partsOfSupabase` (SDK 6) and
+ * `executeSupabase` share : the project (`resolveProjectRef`), the identifiers
+ * (`readIdentifiers`), the declared arguments and the slices. A refusal here is the refusal
+ * of all three, for the same reason.
+ */
+export function readSupabaseCall(
   tool: string,
   args: Args,
   resources: readonly Resource[],
-): ClassifyOutcome {
-  if (tool === TOOL.listProjects) return listProjectsOutcome(args, resources);
+): SupabaseCallReading | Denial {
+  if (tool === TOOL.listProjects) return readListProjects(args, resources);
   const descriptor = descriptorOf(tool);
   if (!descriptor) return { denied: `unknown supabase tool '${tool}'.` };
   const target = resolveProjectRef(args, resources);
   if ('denied' in target) return target;
   if (BRANCH_ONLY_TOOLS.has(tool) && branchParentOf(target.ref, resources) === null) {
-    return { denied: notABranch(target.ref) };
+    return unknownResource(PROJECT_TYPE, target.ref);
   }
   const read = readIdentifiers(tool, args);
   if ('denied' in read) return read;
@@ -734,5 +745,15 @@ export function classifySupabase(
   const undeclared = undeclaredArgumentDenial(DECLARED_ARGUMENTS, tool, args);
   if (undeclared !== null) return { denied: undeclared };
   const produced = descriptor.produce(read.id, target.ref, args);
-  return typeof produced === 'string' ? { denied: produced } : { slices: produced };
+  if (typeof produced === 'string') return { denied: produced };
+  return { slices: produced, project: { ref: target.ref, id: read.id } };
+}
+
+export function classifySupabase(
+  tool: string,
+  args: Args,
+  resources: readonly Resource[],
+): ClassifyOutcome {
+  const read = readSupabaseCall(tool, args, resources);
+  return 'denied' in read ? read : { slices: read.slices };
 }

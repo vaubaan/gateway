@@ -2,7 +2,6 @@
 title: Context7 plugin
 tracks:
   - plugins/context7/src/
-  - plugins/context7/porting/
 last_reviewed: 2026-12-18
 ---
 
@@ -69,7 +68,7 @@ teamspace  · root, the account itself
   ([`src/parts.ts`](../../../plugins/context7/src/parts.ts), read by `readCall`), the ref taken
   from the constant, never from the resources given: a call needs no resource argument (porting
   guide, "What a refusal of parts() says").
-- **Porting table** ([`porting/action-ids.yaml`](../../../plugins/context7/porting/action-ids.yaml)):
+- **Porting table** (frozen in [migration 0083's inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json)):
   `context7.query-docs` keeps its id; the fallback `context7.uncategorized-write` falls (`tombe`).
 - **Use cases** ([`src/demo.ts`](../../../plugins/context7/src/demo.ts), replayed by
   `tests/unit/sdk6.test.ts`): checking an API while coding (resolve, two lookups, 50 runs on a

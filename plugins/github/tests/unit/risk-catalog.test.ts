@@ -242,29 +242,34 @@ const OTHER_WRITES: readonly Row[] = [
   [
     'merge_pull_request',
     'no declared base (main)',
-    { ...repo, pull_number: 1 },
+    { ...repo, pull_number: 1, head: 'feature/x' },
     ['merge-protected'],
   ],
   [
     'merge_pull_request',
     'into main',
-    { ...repo, pull_number: 1, base: 'main' },
+    { ...repo, pull_number: 1, head: 'feature/x', base: 'main' },
     ['merge-protected'],
   ],
   [
     'merge_pull_request',
     'into release-*',
-    { ...repo, pull_number: 1, base: 'release-1' },
+    { ...repo, pull_number: 1, head: 'feature/x', base: 'release-1' },
     ['merge-protected'],
   ],
   [
     'merge_pull_request',
     'into feature/*',
-    { ...repo, pull_number: 1, base: 'feature/x' },
+    { ...repo, pull_number: 1, head: 'feature/x', base: 'feature/x' },
     ['feature-branch-write'],
   ],
   // No named risk covers a merge into a branch outside both conventions : fallback.
-  ['merge_pull_request', 'into wip-x', { ...repo, pull_number: 1, base: 'wip-x' }, [FALLBACK]],
+  [
+    'merge_pull_request',
+    'into wip-x',
+    { ...repo, pull_number: 1, head: 'feature/x', base: 'wip-x' },
+    [FALLBACK],
+  ],
   ['add_issue_comment', 'on an issue', { ...repo, issue_number: 1, body: 'b' }, ['comment-write']],
   // A reply in a code-comment thread is a comment : not a pull-request write.
   [
@@ -411,6 +416,7 @@ const gitUpdate = (ref: string, kind: Kind, files: readonly string[] = ['src/a.t
   commits: kind === 'delete' ? 0 : 1,
   files: kind === 'delete' ? [] : files,
   workflow_files: files.filter((f) => f.startsWith('.github/workflows/')),
+  reads: [] as string[],
 });
 const gitPush = (...updates: ReturnType<typeof gitUpdate>[]) => ({
   repository: 'acme/app',

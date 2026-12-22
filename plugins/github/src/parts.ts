@@ -146,6 +146,9 @@ export function gitPartsOf(call: GitCall): Part[] {
 
 function gitUpdateParts(p: Parts, target: RepoTarget, ref: GitTargetUpdate): void {
   const { update } = ref;
+  // The branches its commits come from are read, a tag's as a branch's (risk model §2.1,
+  // `provenance`); a delete copies nothing and reads none.
+  for (const source of update.reads) onBranch(p, target, source, ACTION.readCode);
   if (ref.refKind !== 'branch') {
     // A tag names a commit, never a branch: a root action (risk model §7.4).
     onRoot(p, ACTION.gitPushTag);
@@ -277,8 +280,10 @@ export function partsOfCall(call: GithubCall, repository: RepoTarget | null): Pa
       branch(call.branch, ACTION.branchProtectionWrite);
       break;
     case TOOL.createBranch:
-      // Creation lives on the parent: the new branch does not exist yet (risk model §2.1).
+      // Creation lives on the parent: the new branch does not exist yet; the branch it copies is
+      // read (risk model §2.1).
       onRoot(p, ACTION.branchCreate);
+      branch(call.fromBranch, ACTION.readCode);
       return {
         parts: p.out,
         creates: { type: BRANCH_TYPE, parent: target.ref, name: call.branch },
@@ -297,8 +302,10 @@ export function partsOfCall(call: GithubCall, repository: RepoTarget | null): Pa
       if (call.files.length > 1) branch(call.branch, ACTION.bulkFileWrite);
       break;
     case TOOL.mergePullRequest:
-      // A merge writes on its base branch, and only there.
+      // A merge writes on its base branch and copies its head there: the head is read
+      // (risk model §2.1).
       branch(call.base, ACTION.branchWrite);
+      branch(call.head, ACTION.readCode);
       break;
 
     // ── Pull requests, issues, comments, labels ────────────────────────────
@@ -325,7 +332,9 @@ export function partsOfCall(call: GithubCall, repository: RepoTarget | null): Pa
 
     // ── Releases: root actions (§7.4) ──────────────────────────────────────
     case TOOL.createRelease:
+      // A release copies the branch it is cut from: that branch is read (risk model §2.1).
       onRoot(p, ACTION.createRelease);
+      branch(call.from.branch, ACTION.readCode);
       break;
     case TOOL.deleteRelease:
       onRoot(p, ACTION.deleteRelease);
@@ -408,18 +417,18 @@ export const githubToolActions: Readonly<Record<string, readonly string[]>> = {
   [TOOL.deleteVariable]: [ACTION.variableDelete],
   [TOOL.getBranchProtection]: [ACTION.readCode],
   [TOOL.updateBranchProtection]: [ACTION.branchProtectionWrite],
-  [TOOL.createBranch]: [ACTION.branchCreate],
+  [TOOL.createBranch]: [ACTION.branchCreate, ACTION.readCode],
   [TOOL.createOrUpdateFile]: [ACTION.branchWrite, ACTION.workflowWriteViaFile],
   [TOOL.deleteFile]: [ACTION.branchWrite, ACTION.workflowWriteViaFile],
   [TOOL.pushFiles]: [ACTION.branchWrite, ACTION.workflowWriteViaFile, ACTION.bulkFileWrite],
-  [TOOL.mergePullRequest]: [ACTION.branchWrite],
+  [TOOL.mergePullRequest]: [ACTION.branchWrite, ACTION.readCode],
   [TOOL.createPullRequest]: [ACTION.prWrite, ACTION.createPr],
   [TOOL.updatePullRequest]: [ACTION.prWrite, ACTION.createPr],
   [TOOL.addIssueComment]: [ACTION.commentWrite],
   [TOOL.replyToPullRequestComment]: [ACTION.commentWrite],
   [TOOL.addLabels]: [ACTION.labelWrite],
   [TOOL.updateIssue]: [ACTION.issueWrite],
-  [TOOL.createRelease]: [ACTION.createRelease],
+  [TOOL.createRelease]: [ACTION.createRelease, ACTION.readCode],
   [TOOL.deleteRelease]: [ACTION.deleteRelease],
   [TOOL.updateRelease]: [ACTION.releaseEdit, ACTION.releasePublish],
   [TOOL.uploadReleaseAsset]: [ACTION.releaseAssetUpload],
@@ -436,5 +445,6 @@ export const githubToolActions: Readonly<Record<string, readonly string[]>> = {
     ACTION.tagWrite,
     ACTION.createRelease,
     ACTION.forcePushTag,
+    ACTION.readCode,
   ],
 };

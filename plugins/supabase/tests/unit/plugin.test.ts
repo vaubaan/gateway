@@ -121,10 +121,10 @@ describe('supabase plugin — structural kit', () => {
     ]);
   });
 
-  // What is executed is what was classified (SDK kit) : every string argument of
-  // every sample above is fed the hostile identifiers, through `classify` and
+  // What is executed is what was split (SDK kit) : every string argument of
+  // every sample above is fed the hostile identifiers, through `parts` and
   // through `execute`. The finer cases are in this plugin's identifier tests.
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(supabasePlugin, SAMPLES, {
       resources: [staging],
       context: (fetch, resources) => execCtx(fetch, resources),
@@ -139,8 +139,8 @@ describe('supabase plugin — structural kit', () => {
       'type',
     ]);
     // Whatever classify refused, execute sent nothing for.
-    expect(report.refusedByClassify).toBeGreaterThan(0);
-    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedByClassify);
+    expect(report.refusedBySplit).toBeGreaterThan(0);
+    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
 
   test('project ref resolution : explicit must be a known project, never deduced', () => {

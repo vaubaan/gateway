@@ -115,7 +115,9 @@ export function zoneNameOf(resource: Resource): string | null {
  * name (`zoneNameOf`, the name Cloudflare listed at discovery). A DNS name is
  * case-insensitive : both sides are read by `dnsName` (lower case, no trailing dot) and
  * must then be equal, so `Example.COM.` names `example.com` and nothing else. A name that
- * two zones carry (the same domain in two accounts) is refused, asking for the id.
+ * two zones carry (the same domain in two accounts) is declined exactly as a name no zone
+ * bears (`unknownResource`): telling them apart would say a second zone exists (P852); the
+ * agent names the zone by its id.
  * Whichever branch found it, the answer is the resource, whose ref is path-safe
  * (`pathIdent`) : it is the zone segment of the request path and of the slice — the name
  * given never reaches either.
@@ -134,11 +136,6 @@ export function resolveZoneResource(
   const name = dnsName(explicit);
   const byName = name === null ? [] : own.filter((r) => dnsName(zoneNameOf(r)) === name);
   if (byName.length === 1) return pathSafe(byName[0]!);
-  if (byName.length > 1) {
-    return {
-      denied: `zone_id: '${name}' names more than one Cloudflare DNS zone; name it by its id. ${LIST_HINT}`,
-    };
-  }
   const zoneId = pathIdent(explicit);
   if (zoneId === null && name === null) return { denied: MALFORMED_ZONE_ID };
   return unknownResource(ZONE_TYPE, String(explicit));

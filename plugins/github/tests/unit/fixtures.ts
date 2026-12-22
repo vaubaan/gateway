@@ -26,6 +26,9 @@ export const appRepo: Resource = {
   service: 'github',
   ref: 'acme/app:main',
   displayName: 'main',
+  // SDK 6: discovery gives a branch its type and parent (execute.ts, branchResourceOf).
+  type: 'branch',
+  parent: 'acme/app',
   metadata: { repository: 'acme/app', default: true },
 };
 
@@ -35,6 +38,8 @@ export function branchesOf(names: readonly string[]): Resource[] {
     service: 'github',
     ref: `acme/app:${name}`,
     displayName: name,
+    type: 'branch',
+    parent: 'acme/app',
     metadata: { repository: 'acme/app', default: name === 'main' },
   }));
 }

@@ -12,6 +12,8 @@
  *                                 credential to present there, in memory
  *   inspect    git-inspect.ts     whether each update's tip changes the CI
  *                                 workflows, before the pack leaves the gateway
+ *   provenance git-provenance.ts  the branches each update's commits come
+ *                                 from, before the pack leaves the gateway
  *   review     git-review.ts      what each ref update brings, read at GitHub
  *   execute    git-moves.ts       the reviewed refs moved, each reported
  *   REST       git-rest.ts        the reads and writes both of them use
@@ -25,6 +27,7 @@ import { GITHUB_WEB_BASE } from './api.ts';
 import { GIT_FETCH_TOOL, GIT_PUSH_TOOL } from './git-call.ts';
 import { repositoryOf, upstream } from './git-credential.ts';
 import { inspectPack } from './git-inspect.ts';
+import { provenance } from './git-provenance.ts';
 import { compareUrl, review } from './git-review.ts';
 
 export { COMPARE_MAX_COMMITS, COMPARE_MAX_FILES } from './git-rest.ts';
@@ -61,6 +64,7 @@ export const githubGitRemoteOf = (catalog: RiskCatalog): GitRemoteCapability => 
   repositoryOf,
   upstream,
   inspectPack,
+  provenance,
   review,
   compareUrl,
   insteadOf: `${GITHUB_WEB_BASE}/`,

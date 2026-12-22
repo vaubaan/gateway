@@ -211,10 +211,12 @@ describe('what the inspection lets through', () => {
     );
     expect(outcome.result.code, outcome.result.stderr).toBe(0);
     expect(outcome.created).toBe(true);
+    // Built on main, which it reads (risk model §2.1).
     expect([...((await lastPush(coder))?.risks_touched ?? [])].sort()).toEqual([
       'github.branch-create',
       'github.branch-write',
       'github.git-push',
+      'github.read-code',
     ]);
   });
 

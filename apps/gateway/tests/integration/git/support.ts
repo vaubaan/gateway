@@ -159,6 +159,12 @@ export interface GitRig extends ExecutionInstance {
   packOf(cwd: string, revs: readonly string[]): Promise<Uint8Array>;
   /** A fresh directory for a clone. */
   workdir(): string;
+  /**
+   * What a discovery of `repository` would record now: these branches, on every account of it
+   * (a mission's resources). A branch pushed at GitHub outside any mission is a source a push
+   * may read only once discovery lists it (risk model §2.1, `provenance`).
+   */
+  discover(repository: string, branches: readonly string[]): Promise<void>;
 }
 
 export interface RawPushAnswer {
@@ -360,6 +366,13 @@ export async function openGitRig(options: GitRigOptions = {}): Promise<GitRig> {
       });
     },
     git: (cwd, args, key, extraConfig = {}) => runGit(cwd, args, home, key, extraConfig),
+    async discover(repository, branches) {
+      for (const [id, origin] of origins) {
+        if (origin.repository !== repository) continue;
+        await syncGithubBranches(store, id, repository, branches);
+        origins.set(id, { ...origin, branches });
+      }
+    },
     workdir() {
       const dir = mkdtempSync(join(tmpdir(), 'vaubaan-git-agent-'));
       scratch.push(dir);

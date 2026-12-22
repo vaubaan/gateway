@@ -34,11 +34,9 @@ export {
   SCAFFOLD_VERSION,
 } from './init.ts';
 export type { InitOptions, InitResult, PluginNames } from './init.ts';
-export { loadProjectPlugin, TRUST_LEVELS, tryCall, tryProjectCall } from './try.ts';
-export type { TryOptions, TryReport, TrustLevel } from './try.ts';
+export { loadProjectPlugin, tryCall, tryProjectCall } from './try.ts';
+export type { SplittingPlugin, TryOptions, TryReport } from './try.ts';
 export type { CliIo, Command } from './cli.ts';
-export { parseLevels } from './levels.ts';
-export { portActionsFile, PortActionsError } from './port-actions.ts';
 export { deployArchive, doorOf, MISSION_TOKEN_ENV, UPLOAD_TOOL } from './deploy.ts';
 export type { DeployOptions, DeployResult } from './deploy.ts';
 export {

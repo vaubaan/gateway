@@ -44,11 +44,15 @@ export const EXAMPLE_LABELS: readonly IdentifierLabel[] = [
     identifiers: ['ceo@partner.example'],
   },
 ];
-/** A second mailbox : a call on two mailboxes names no single one. */
+/**
+ * A second mailbox, the root type like the first : an account listing two has no single root,
+ * so a call on it is declined (`rootResourceOf` answers nothing, never the first).
+ */
 export const EXAMPLE_OTHER_MAILBOX: Resource = {
   service: SERVICE_ID,
   ref: 'support@myorg.com',
   displayName: 'support@myorg.com',
+  type: MAILBOX_TYPE,
 };
 
 /**

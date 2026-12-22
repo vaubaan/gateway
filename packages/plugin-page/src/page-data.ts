@@ -1,12 +1,12 @@
 /**
- * What a service's page shows, section by section (website spec §2.3, the
- * "Atlas" layout, sections 1–10), as plain data every rendering reads: the
- * HTML page (`ServicePage.tsx`, on the site and in the gateway's Reference)
- * and the site's Markdown twin (`pluginPageMarkdown`). Every sentence is a fixed
- * template over a plugin field: the words of the risk model come from
- * `@vaubaan/policy-engine` — the rows, their reasons and gate sentences, the
- * gates, the trust levels —; this module only places, counts and joins them.
- * The page never says "tier" and prints no severity word.
+ * What a service's page shows, section by section (website spec §2.3, the "Atlas" layout),
+ * as plain data every rendering reads: the HTML page (`ServicePage.tsx`, on the site and in
+ * the gateway's Reference) and the site's Markdown twin (`pluginPageMarkdown`). Every
+ * sentence is a fixed template over a plugin field: the words of the decision model come
+ * from `@vaubaan/policy-engine` — the rows, their reasons and the sentence of what the
+ * templates do with each, the gate words, the templates' names and hints —; this module
+ * only places, counts and joins them. The page never says "tier" and prints no severity
+ * word.
  */
 import {
   GATE_WORDS,
@@ -21,19 +21,19 @@ import {
   type TrustLevel,
 } from '@vaubaan/policy-engine';
 import type { TokenExpiry } from '@vaubaan/plugin-sdk';
-import type { DataModelCardinality } from '@vaubaan/shared';
 
-import type { CarefulOutcome, ExampleInfo } from './examples';
+import type { ExampleInfo, PartInfo } from './examples';
 import type {
+  ActionInfo,
   ConnectStepInfo,
   CredentialInfo,
-  LevelBudgets,
-  MacroActionEntryInfo,
-  ModelEntityInfo,
+  DefaultRuleInfo,
   PluginInfo,
-  RiskInfo,
+  ResourceTypeInfo,
+  RuleConditionInfo,
 } from './info';
-import { labelRuleOf, mapLabelNotes, toggleLabelsOf } from './label-notes';
+
+export { actionAnchorOf, CONNECT_ANCHOR, typeAnchorOf } from './anchors';
 
 // ---------------------------------------------------------------------------
 // Small words
@@ -45,6 +45,12 @@ export function listWords(items: readonly string[]): string {
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
+/** "a", "a or b", "a, b, or c": the conditions of an `or` rule. */
+export function orWords(items: readonly string[]): string {
+  if (items.length <= 2) return items.join(' or ');
+  return `${items.slice(0, -1).join(', ')}, or ${items[items.length - 1]}`;
+}
+
 export function capitalise(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1);
 }
@@ -53,7 +59,7 @@ export function plural(n: number, one: string, other: string): string {
   return `${n} ${n === 1 ? one : other}`;
 }
 
-/** "5,000": a quota as the gateway's interface writes it. */
+/** "5,000": a limit as the gateway's interface writes it. */
 export function figure(n: number): string {
   return n.toLocaleString('en-US');
 }
@@ -63,21 +69,38 @@ function article(word: string): string {
   return /^[aeiou]/i.test(word) ? 'An' : 'A';
 }
 
-/** A sentence ends with a period. */
-function sentence(text: string): string {
-  const trimmed = text.trim();
-  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+const DAY_SECONDS = 24 * 3600;
+
+/** A period in words: "day", "7 days", "2 hours", "90 seconds". */
+function periodWords(seconds: number): string {
+  if (seconds === DAY_SECONDS) return 'day';
+  if (seconds % DAY_SECONDS === 0) return `${seconds / DAY_SECONDS} days`;
+  if (seconds % 3600 === 0) return `${seconds / 3600} hours`;
+  return `${seconds} seconds`;
+}
+
+/** "300 a day"; "300 per 7 days" for another period. */
+export function limitWords(limit: number, periodSeconds: number): string {
+  return periodSeconds === DAY_SECONDS
+    ? `${figure(limit)} a day`
+    : `${figure(limit)} per ${periodWords(periodSeconds)}`;
+}
+
+/** "at most 120 calls a minute, whatever the mission". */
+export function ceilingWords(ceiling: NonNullable<ActionInfo['rateCeiling']>): string {
+  const per = ceiling.windowSeconds === 60 ? 'a minute' : `in ${ceiling.windowSeconds} seconds`;
+  return `at most ${plural(ceiling.calls, 'call', 'calls')} ${per}, whatever the mission`;
 }
 
 /** "Careful ×1". */
-export function levelHeading(level: TrustLevel): string {
-  return `${TRUST_LEVEL_LABELS[level]} ×${TRUST_LEVEL_BUDGET_FACTOR[level]}`;
+export function templateHeading(template: TrustLevel): string {
+  return `${TRUST_LEVEL_LABELS[template]} ×${TRUST_LEVEL_BUDGET_FACTOR[template]}`;
 }
 
 /**
- * The section numbers of the page, in order; retired permissions only when there
- * are some. `extras` are an app's own sections after connecting an account (the
- * site's health and links), numbered on.
+ * The section numbers of the page, in order, the model first ("3 · The map"); the retired
+ * actions only when there are some. `extras` are an app's own sections after connecting an
+ * account (the site's health and links), numbered on.
  */
 export function sectionNumbers<E extends string = never>(
   plugin: PluginInfo,
@@ -85,12 +108,12 @@ export function sectionNumbers<E extends string = never>(
 ): Readonly<Record<SectionId | E, number>> {
   const order: (SectionId | E)[] = [
     'model',
-    'macro-actions',
+    'actions',
     'map',
     'examples',
-    'anything-else',
+    'use-cases',
     'tools',
-    ...(plugin.retired.length > 0 ? (['retired'] as const) : []),
+    ...(retiredOf(plugin).length > 0 ? (['retired'] as const) : []),
     'connect',
     ...extras,
   ];
@@ -100,17 +123,27 @@ export function sectionNumbers<E extends string = never>(
 
 /** The sections every rendering of the page draws, in order (`retired` only when some). */
 export type SectionId =
-  | 'model'
-  | 'macro-actions'
-  | 'map'
-  | 'examples'
-  | 'anything-else'
-  | 'tools'
-  | 'retired'
-  | 'connect';
+  'model' | 'actions' | 'map' | 'examples' | 'use-cases' | 'tools' | 'retired' | 'connect';
+
+/** The kicker and the title of each section. */
+export const SECTION_KICKERS: Readonly<Record<SectionId, string>> = {
+  model: 'The model',
+  actions: 'Actions',
+  map: 'The map',
+  examples: 'A few calls',
+  'use-cases': 'Use cases and default limits',
+  tools: 'Tools',
+  retired: 'Retired actions',
+  connect: 'Connecting an account',
+};
+
+/** The live actions: the deprecated ones are only in the retired section. */
+export function liveActions(plugin: Pick<PluginInfo, 'actions'>): ActionInfo[] {
+  return plugin.actions.filter((action) => !action.deprecated);
+}
 
 // ---------------------------------------------------------------------------
-// The header
+// 1 · The header
 // ---------------------------------------------------------------------------
 
 /** The lede: what the plugin is for, then its own description. */
@@ -118,412 +151,291 @@ export function ledeOf(plugin: PluginInfo): string {
   return `The ${plugin.name} plugin lets a Vaubaan Gateway mission use ${plugin.name} without handing the agent a credential. ${plugin.description}`.trim();
 }
 
-/** "17 permissions", "4 macro-actions", "28 tools": the counts line, the gateways added by the page. */
+/** "35 actions", "61 tools and the git remote": the counts line, the gateways added by the app. */
 export function countsOf(plugin: PluginInfo): string[] {
   return [
-    plural(plugin.counts.permissions, 'permission', 'permissions'),
-    plural(plugin.counts.macroActions, 'macro-action', 'macro-actions'),
+    plural(plugin.counts.actions, 'action', 'actions'),
     plural(plugin.counts.tools, 'tool', 'tools') + (plugin.gitRemote ? ' and the git remote' : ''),
   ];
 }
 
 // ---------------------------------------------------------------------------
-// 1 · The model
+// 2 · The model
 // ---------------------------------------------------------------------------
 
-/** The mark of a cardinality in the diagram. */
-export const CARDINALITY_MARKS: Readonly<Record<DataModelCardinality, string>> = {
-  one: '1',
-  bounded: 'n',
-  unbounded: '*',
-};
-
-/** How a cardinality reads (risk model §2.1). */
-export const CARDINALITY_WORDS: Readonly<Record<DataModelCardinality, string>> = {
-  one: 'exactly one, named',
-  bounded: 'a finite, known set',
-  unbounded: 'an unknown number, possibly all',
-};
-
 export const MODEL_SENTENCE =
-  'The things that exist at the service and how they nest. Every permission is written over these; a resource of an account is one of them, named by its ref.';
+  'Each kind of resource hangs from one parent, from the account itself down. Every action acts on one kind, and a label sorts the resources of one kind by rules on the fields shown here.';
 
-export interface ModelNode {
-  readonly name: string;
-  readonly description: string;
-  readonly marks: readonly string[];
-  /** The entity a resource of an account is (a level of the plugin's `paths.grant`). */
-  readonly resource: boolean;
-  /** A label sits on it, the service's or a person's. */
-  readonly carriesLabels: boolean;
-  /** False when no classified example touches it: drawn dashed. */
-  readonly touched: boolean;
-  readonly children: readonly ModelNode[];
+/** What a field's values are, when the service gives no closed set. */
+export const FREE_TEXT = 'free text';
+
+/** How the resources of a type are found, in words. */
+export const FINDING_WORDS: Readonly<Record<ResourceTypeInfo['finding'], string>> = {
+  listed: 'listed by the account',
+  named: 'named by calls only',
+};
+
+/** The mark of a type that carries a person's correspondents. */
+export const CORRESPONDENT_WORDS = "a person's correspondents";
+
+/** The mark of the root, the account itself. */
+export const ROOT_WORDS = 'the account itself';
+
+/** The legend under the tree. */
+export const MODEL_LEGEND: readonly string[] = [
+  `${FINDING_WORDS.listed}: the gateway lists them with the account's key`,
+  `${FINDING_WORDS.named}: a call names one, and the rules place it by what the call gives`,
+  'rule fields: what a label’s rules may test, with their values',
+  'default rules: written when an account is connected, in order, the first that matches wins',
+];
+
+/** One condition of a default rule, in words: `main`, `protection protected`, `not name …`. */
+export function conditionWords(condition: RuleConditionInfo, type: ResourceTypeInfo): string {
+  const field = type.fields.find((f) => f.name === condition.field);
+  const negated = condition.not ? 'not ' : '';
+  if (condition.from !== null) {
+    return `${condition.fieldWord} ${condition.not ? 'is not' : 'is'} the account's \`${condition.from}\``;
+  }
+  const glob = condition.glob ?? '';
+  // A name, or a value of a closed field, reads as itself: "main", "protected".
+  if (condition.field === 'name' || field?.values?.includes(glob)) return `${negated}${glob}`;
+  return `${negated}${condition.fieldWord} ${glob}`;
 }
 
-export interface ModelPlane {
-  readonly slug: string;
-  readonly description: string | null;
-  readonly roots: readonly ModelNode[];
+/** "main, release/*, or protected → protected". */
+export function ruleWords(rule: DefaultRuleInfo, type: ResourceTypeInfo): string {
+  const conditions = rule.when.map((condition) => conditionWords(condition, type));
+  const joined = rule.operator === 'or' ? orWords(conditions) : conditions.join(' and ');
+  return `${joined} → ${rule.label}`;
+}
+
+/** A resource type as the model draws it, its children nested. */
+export interface TypeNode {
+  readonly type: ResourceTypeInfo;
+  readonly root: boolean;
+  /** "branch / branches". */
+  readonly words: string;
+  /** "named by its name", "named by its address". */
+  readonly name: string;
+  /** "protection: protected, unprotected", "domain: free text". */
+  readonly fields: readonly string[];
+  readonly finding: string;
+  /** The default rules, in order, in words. */
+  readonly rules: readonly string[];
+  readonly children: readonly TypeNode[];
 }
 
 export interface ModelView {
-  /** "1 plane, 22 things." */
+  readonly title: string;
+  /** "2 kinds of resource." */
   readonly counts: string;
-  readonly planes: readonly ModelPlane[];
-  /** The diagram said in one line, for a screen reader. */
+  readonly root: TypeNode | null;
+  /** The tree said in one line, for a screen reader. */
   readonly label: string;
-  /** The summary's account sentence. */
-  readonly account: string | null;
-  /** The summary's resource sentences. */
-  readonly resource: string | null;
-  /** The summary's sentences about the labels. */
-  readonly labelNotes: readonly string[];
-  readonly labelRule: string;
-  /** The labels the catalog names, each with what it is ("the environment production", "anyone not labelled"). */
-  readonly named: readonly { readonly label: string; readonly words: string }[];
-  /** The service labels, tagged on the entities that carry them. */
-  readonly tags: readonly string[];
-  readonly carriers: readonly string[];
-  /** The model marks a carrier but no catalog entry names a label of it (GitHub's branch). */
-  readonly labelsInModelOnly: boolean;
-  /** Some entity is touched by no tool: the legend says what dashed means. */
-  readonly someUntouched: boolean;
+  /** The Account callout: what one account of the service is. */
+  readonly account: string;
+  /** The Labels callout. */
+  readonly labels: string;
 }
 
-/** Whether the entity is what a resource of the service is: a level its missions tick. */
-export function isResourceEntity(name: string, grantLevels: PluginInfo['grantLevels']): boolean {
-  return grantLevels.includes(name);
-}
+/** The Labels callout: what a label is, the page naming none of its own. */
+export const LABELS_SENTENCE =
+  "A label is a person's rules over these fields, for one kind of resource: the first rule that matches a resource puts it in its label, and the label carries the rights, made of the actions below. A resource no rule matches is Unsorted and nothing reaches it. The default rules are where a connected account starts; a person edits them like any other.";
 
-/**
- * The plugin's summary cut in three: the account (its first clause), the
- * labels (the sentences that name the service's environment) and the resource (the rest).
- */
-export function summaryParts(summary: string | null): {
-  account: string | null;
-  resource: string | null;
-  labels: string[];
-} {
-  if (!summary) return { account: null, resource: null, labels: [] };
-  const sentences = summary.trim().split(/(?<=[.!?])\s+(?=[A-Z`(])/);
-  const [first = '', ...others] = sentences;
-  const cut = first.indexOf('; ');
-  const account = sentence(cut < 0 ? first : first.slice(0, cut));
-  const rest = [...(cut < 0 ? [] : [capitalise(sentence(first.slice(cut + 2)))]), ...others];
-  const labels = rest.filter((s) => /environment/i.test(s));
-  const resource = rest.filter((s) => !/environment/i.test(s));
+function nodeOf(type: ResourceTypeInfo, types: readonly ResourceTypeInfo[]): TypeNode {
   return {
-    account,
-    resource: resource.length > 0 ? resource.join(' ') : null,
-    labels,
-  };
-}
-
-function nodeOf(
-  entity: ModelEntityInfo,
-  all: readonly ModelEntityInfo[],
-  grantLevels: PluginInfo['grantLevels'],
-): ModelNode {
-  return {
-    name: entity.name,
-    description: entity.description,
-    marks: entity.cardinalities.map((c) => CARDINALITY_MARKS[c]),
-    resource: isResourceEntity(entity.name, grantLevels),
-    carriesLabels: entity.carriesLabels,
-    touched: entity.touched,
-    children: all.filter((e) => e.parent === entity.name).map((e) => nodeOf(e, all, grantLevels)),
+    type,
+    root: type.parent === null,
+    words: `${type.word.one} / ${type.word.other}`,
+    name: `named by its ${type.nameWord}`,
+    fields: type.fields.map(
+      (field) => `${field.word}: ${field.values ? field.values.join(', ') : FREE_TEXT}`,
+    ),
+    finding: type.parent === null ? ROOT_WORDS : FINDING_WORDS[type.finding],
+    rules: type.defaultRules.map((rule) => ruleWords(rule, type)),
+    children: types.filter((t) => t.parent === type.id).map((t) => nodeOf(t, types)),
   };
 }
 
 export function modelOf(plugin: PluginInfo): ModelView {
-  const planes = plugin.dataModel.planes.map((plane): ModelPlane => ({
-    slug: plane.slug,
-    description: plane.description,
-    roots: plane.entities
-      .filter((e) => e.parent === null)
-      .map((e) => nodeOf(e, plane.entities, plugin.grantLevels)),
-  }));
-  const things = plugin.dataModel.planes.reduce((n, p) => n + p.entities.length, 0);
-  const parts = summaryParts(plugin.summary);
-  const labels = plugin.labels;
-  const named = [
-    ...labels.serviceLabels,
-    ...(labels.source === 'owner'
-      ? [...new Set(plugin.risks.flatMap((r) => r.labelVariants.map((v) => v.label)))]
-      : []),
-  ];
-  const wordsOf = new Map(
-    plugin.risks.flatMap((r) => r.labelVariants.map((v) => [v.label, v.words])),
-  );
+  const rootType = plugin.types.find((type) => type.parent === null) ?? null;
+  const root = rootType ? nodeOf(rootType, plugin.types) : null;
+  const rootWord = rootType?.word.one ?? '';
   return {
-    counts: `${plural(planes.length, 'plane', 'planes')}, ${plural(things, 'thing', 'things')}.`,
-    planes,
-    label: `Diagram: ${plugin.dataModel.planes
-      .map((p) => `plane ${p.slug} with ${p.entities.map((e) => e.name).join(', ')}`)
+    title: `How ${plugin.name} is modelled`,
+    counts: `${plural(plugin.types.length, 'kind', 'kinds')} of resource.`,
+    root,
+    label: `Tree: ${plugin.types
+      .map((t) => (t.parent === null ? t.word.one : `${t.word.one} under ${t.parent}`))
       .join('; ')}`,
-    account: parts.account,
-    resource: parts.resource,
-    labelNotes: parts.labels,
-    labelRule: labelRuleOf(labels),
-    named: [...new Set(named)].map((label) => ({ label, words: wordsOf.get(label) ?? label })),
-    tags: labels.serviceLabels,
-    carriers: labels.carriers,
-    labelsInModelOnly: labels.source === 'none' && labels.carriers.length > 0,
-    someUntouched: plugin.dataModel.planes.some((p) => p.entities.some((e) => !e.touched)),
+    account: `One account of ${plugin.name} is one ${rootWord}: the root of the tree, the account itself. Every other resource of the account hangs from it.`,
+    labels: LABELS_SENTENCE,
   };
 }
 
 // ---------------------------------------------------------------------------
-// 2 · Macro-actions
+// 3 · Actions
 // ---------------------------------------------------------------------------
 
-export const MACRO_ACTIONS_SENTENCE =
-  'A mission is made of them: the person ticks the ones the task needs and sets each to a trust level.';
+export const ACTIONS_SENTENCE =
+  'An action is one thing a call can do on one kind of resource. A call is split into parts, one resource and one action each, and each part is judged on the label its resource is in; a label’s rights are made of actions.';
 
-export function macroActionsTitle(plugin: PluginInfo): string {
-  return `What an agent does at ${plugin.name}: ${plural(plugin.macroActions.length, 'macro-action', 'macro-actions')}`;
+/** What a card says when no tool's parts carry the action. */
+export const NO_TOOL = 'no tool';
+
+/** "Carried by"; before the tools of a card. */
+export const CARRIED_BY = 'Carried by';
+
+export function actionsTitle(plugin: PluginInfo): string {
+  return `What an agent does at ${plugin.name}: ${plural(plugin.counts.actions, 'action', 'actions')}`;
 }
 
-export { macroActionCover, type MacroActionCover } from './macro-actions';
+export interface ActionGroup {
+  readonly type: ResourceTypeInfo;
+  /** The live actions on the type, declaration order. */
+  readonly actions: readonly ActionInfo[];
+}
+
+/** One group per resource type, the root first, in the tree's order. */
+export function actionGroupsOf(plugin: PluginInfo): ActionGroup[] {
+  const live = liveActions(plugin);
+  return plugin.types.map((type) => ({
+    type,
+    actions: live.filter((action) => action.type === type.id),
+  }));
+}
+
+/** What a group says when no live action acts on its type. */
+export const NO_ACTION = 'No action acts on this kind of resource.';
 
 // ---------------------------------------------------------------------------
-// 3 · The map
+// 4 · The map
 // ---------------------------------------------------------------------------
 
-/** The rows of the map, worst first. */
+/** The rows of the map, hardest to repair first. */
 export const MAP_ROWS: readonly Row[] = [4, 3, 2, 1];
 
-/** A gate in one short word, in a cell of the map; the legend gives the gateway's words beside it. */
+/** A gate in one short word, on a chip of the map; the legend gives the gateway's words beside it. */
 export const GATE_SHORT: Readonly<Record<GateWord, string>> = {
   free: 'yes',
   ask: 'ask me',
   off: 'no',
 };
 
-/** What a trust level does with a permission under one service label (or under all, `env: null`). */
+/** The legend of the template toggle. */
+export const TEMPLATE_LEGEND = 'Template';
+
+/** What a template does with an action. */
 export interface CellValue {
-  readonly level: TrustLevel;
-  readonly env: string | null;
+  readonly template: TrustLevel;
   readonly gate: GateWord;
-  /** Calls a day; `null` when not included. */
-  readonly quota: number | null;
-  /** The catalog does not accept the permission under this service label. */
-  readonly never: boolean;
+  /** Calls a day; `null` when the template grants nothing. */
+  readonly limit: number | null;
+  readonly periodSeconds: number;
 }
 
-/** What follows the gate word in a cell: " · 1,000 a day", " · never on prod", or nothing. */
+/** What follows the gate word on a chip: " · 1,000 a day", or nothing. */
 export function cellSuffix(value: CellValue): string {
-  if (value.never) return ` · never on ${value.env ?? ''}`;
-  return value.quota === null ? '' : ` · ${figure(value.quota)} a day`;
+  return value.limit === null ? '' : ` · ${limitWords(value.limit, value.periodSeconds)}`;
 }
 
-/** "yes · 1,000 a day", "no", "no · never on prod". */
+/** "yes · 1,000 a day", "no". */
 export function cellWords(value: CellValue): string {
   return `${GATE_SHORT[value.gate]}${cellSuffix(value)}`;
 }
 
-/** A permission in one cell of the map: one row, for some service labels or all. */
+/** An action on the map: one row, one column. */
 export interface MapChip {
-  readonly riskId: string;
+  readonly actionId: string;
   readonly label: string;
-  /** The catalog's reason, in the tooltip. */
+  /** The plugin's reason, behind an (i). */
   readonly reason: string;
   readonly row: Row;
   /** The branch of the tree that put it in its row; `null` in the harmless row. */
   readonly rowReason: Reason | null;
-  /** The service labels this chip is drawn in; `null`: in every one (or there is no toggle). */
-  readonly envs: readonly string[] | null;
-  /** The catalog does not accept it under these service labels: dashed. */
-  readonly refused: boolean;
-  /** One per trust level, and per service label of the chip when it is held per label. */
+  /** One per template. */
   readonly values: readonly CellValue[];
 }
 
 export interface MapRowView {
   readonly row: Row;
   readonly word: string;
-  /** What the trust levels do with the row (`ROW_GATE_SENTENCES`). */
+  /** What the templates do with the row (`ROW_GATE_SENTENCES`). */
   readonly gates: string;
-  /** One cell per macro-action, in catalog order. */
+  /** One cell per resource type, in the tree's order. */
   readonly cells: readonly (readonly MapChip[])[];
 }
 
 export interface MapSum {
-  readonly level: TrustLevel;
-  readonly env: string | null;
+  readonly template: TrustLevel;
   readonly text: string;
 }
 
 export interface MapView {
-  readonly columns: readonly {
-    readonly id: string;
-    readonly label: string;
-    readonly description: string;
-  }[];
+  readonly columns: readonly ResourceTypeInfo[];
   readonly rows: readonly MapRowView[];
-  /** The service labels of the toggle, the catalog's last-named (its production) first; empty: no toggle. */
-  readonly envs: readonly string[];
-  /** The service's word for them, the toggle's legend ("environment", "mode"). */
-  readonly toggleWord: string;
-  /** The intro, cut where the page names the chosen service label ("For the chosen trust level[ and environment (…)]"). */
-  readonly introLead: string;
-  readonly introTail: string;
-  readonly sums: readonly MapSum[];
-  /** What changes from one service label to another, and what a label of the owner moves. */
-  readonly notes: readonly string[];
+  /** One list per column: the sum line of each template. */
+  readonly sums: readonly (readonly MapSum[])[];
+  readonly intro: string;
 }
 
-function levelValues(levels: LevelBudgets, env: string | null): CellValue[] {
-  return TRUST_LEVELS.map((level) => {
-    const line = levels[level];
-    return {
-      level,
-      env,
-      gate: line.gateWord,
-      quota: line.gateWord === 'off' ? null : line.quota,
-      never: false,
-    };
-  });
-}
-
-function neverValues(env: string): CellValue[] {
-  return TRUST_LEVELS.map((level) => ({ level, env, gate: 'off', quota: null, never: true }));
-}
-
-/**
- * The chips of one entry: one when it is not held per service label (or there is no
- * toggle), else one per row and reason its labels land in — a label the catalog
- * does not accept lands in the permission's own row, dashed.
- */
-function chipsOf(entry: MacroActionEntryInfo, risk: RiskInfo, envs: readonly string[]): MapChip[] {
-  const base = { riskId: risk.id, label: risk.label, reason: risk.reason };
-  if (envs.length === 0 || risk.acceptableInEnvs === null) {
-    return [
-      {
-        ...base,
-        row: risk.row,
-        rowReason: risk.rowReason,
-        envs: null,
-        refused: false,
-        values: levelValues(entry.levels, null),
-      },
-    ];
-  }
-  const groups = new Map<
-    string,
-    { row: Row; rowReason: Reason | null; refused: boolean; envs: string[]; values: CellValue[] }
-  >();
-  for (const env of envs) {
-    const accepted = risk.acceptableInEnvs.includes(env);
-    const variant = risk.labelVariants.find((v) => v.label === env);
-    const levels = entry.labelLevels.find((l) => l.label === env)?.levels;
-    const row = accepted && variant ? variant.row : risk.row;
-    const rowReason = accepted && variant ? variant.rowReason : risk.rowReason;
-    const refused = !accepted || levels === undefined;
-    const key = `${refused ? 'x' : 'o'}/${row}/${rowReason ?? ''}`;
-    const group = groups.get(key) ?? { row, rowReason, refused, envs: [], values: [] };
-    group.envs.push(env);
-    group.values.push(...(refused ? neverValues(env) : levelValues(levels, env)));
-    groups.set(key, group);
-  }
-  const single = groups.size === 1;
-  return [...groups.values()].map((g) => ({
-    ...base,
-    row: g.row,
-    rowReason: g.rowReason,
-    envs: single ? null : g.envs,
-    refused: g.refused,
-    values: g.values,
+function valuesOf(action: ActionInfo): CellValue[] {
+  return TRUST_LEVELS.map((template) => ({
+    template,
+    gate: action.templates[template].gateWord,
+    limit: action.templates[template].limit,
+    periodSeconds: action.defaultLimit.periodSeconds,
   }));
 }
 
-function sumText(level: TrustLevel, env: string | null, counts: Record<GateWord, number>): string {
+function sumText(template: TrustLevel, counts: Record<GateWord, number>): string {
   const parts = [`${GATE_WORDS.free} ${counts.free}`, `${GATE_WORDS.ask} ${counts.ask}`];
   if (counts.off > 0) parts.push(`${GATE_WORDS.off} ${counts.off}`);
-  return `${TRUST_LEVEL_LABELS[level]}${env ? ` on ${env}` : ''}: ${parts.join(', ')}.`;
+  return `${TRUST_LEVEL_LABELS[template]}: ${parts.join(', ')}.`;
 }
 
 export function mapOf(plugin: PluginInfo): MapView {
-  const risks = new Map(plugin.risks.map((r) => [r.id, r]));
-  const envs = toggleLabelsOf(plugin);
-  const word = plugin.labels.serviceWord?.one ?? 'service label';
-  // Each permission once, at its first macro-action: what the sums and notes count.
-  const firstChips = new Map<string, MapChip[]>();
-  const chipsByColumn = plugin.macroActions.map((action) =>
-    action.entries.flatMap((entry) => {
-      const risk = risks.get(entry.riskId);
-      if (!risk) return [];
-      const chips = chipsOf(entry, risk, envs);
-      if (!firstChips.has(risk.id)) firstChips.set(risk.id, chips);
-      return chips;
-    }),
-  );
+  const columns = plugin.types;
+  const live = liveActions(plugin);
+  const chip = (action: ActionInfo): MapChip => ({
+    actionId: action.id,
+    label: action.label,
+    reason: action.reason,
+    row: action.row,
+    rowReason: action.rowReason,
+    values: valuesOf(action),
+  });
   const rows = MAP_ROWS.map((row): MapRowView => ({
     row,
     word: ROW_WORDS[row],
     gates: ROW_GATE_SENTENCES[row],
-    cells: chipsByColumn.map((chips) => chips.filter((c) => c.row === row)),
+    cells: columns.map((type) =>
+      live.filter((action) => action.type === type.id && action.row === row).map(chip),
+    ),
   }));
-  const sums: MapSum[] = [];
-  for (const level of TRUST_LEVELS) {
-    for (const env of envs.length > 0 ? envs : [null]) {
+  const sums = columns.map((type) => {
+    const own = live.filter((action) => action.type === type.id);
+    return TRUST_LEVELS.map((template) => {
       const counts: Record<GateWord, number> = { free: 0, ask: 0, off: 0 };
-      for (const chips of firstChips.values()) {
-        const own = chips
-          .flatMap((c) => c.values)
-          .find((v) => v.level === level && (v.env === null || v.env === env));
-        if (own) counts[own.gate] += 1;
-      }
-      sums.push({ level, env, text: sumText(level, env, counts) });
-    }
-  }
-
-  const notes = mapLabelNotes(plugin, firstChips, envs);
-
-  const permissions = firstChips.size;
+      for (const action of own) counts[action.templates[template].gateWord] += 1;
+      return { template, text: sumText(template, counts) };
+    });
+  });
   return {
-    columns: plugin.macroActions.map((a) => ({
-      id: a.id,
-      label: a.label,
-      description: a.description,
-    })),
+    columns,
     rows,
-    envs,
-    toggleWord: word,
-    introLead: `${plural(permissions, 'permission', 'permissions')} of ${plural(plugin.macroActions.length, 'macro-action', 'macro-actions')}, in the four rows of the tree. For the chosen trust level${envs.length > 0 ? ` and ${word}` : ''}`,
-    introTail: `, each cell gives ${GATE_SHORT.free}, ${GATE_SHORT.ask} or ${GATE_SHORT.off}, and the quota a day.`,
     sums,
-    notes,
+    intro: `${plural(live.length, 'action', 'actions')} on ${plural(columns.length, 'kind', 'kinds')} of resource, in the four rows of the tree, the hardest to repair first. For the chosen template, each action gives ${GATE_SHORT.free}, ${GATE_SHORT.ask} or ${GATE_SHORT.off}, and the limit the template writes.`,
   };
 }
 
-export const DAY_NOTE =
-  "Limits are counted over a mission's period: a day unless its creator picks another, or the mission's whole life for a one-off. The figures here are per day.";
-
-/** The words of a trust level's line: the gate (when not "runs freely") and the quota a day. */
-export function levelCellWords(
-  levels: LevelBudgets,
-  level: TrustLevel,
-): { gate: GateWord; quota: string | null } {
-  const line = levels[level];
-  return { gate: line.gateWord, quota: line.gateWord === 'off' ? null : figure(line.quota) };
-}
+/** The period note under the map. */
+export const PERIOD_NOTE =
+  "A template sets each limit to the action's default limit ×1, ×3 or ×10, sized for a day: the figures here are calls a day.";
 
 // ---------------------------------------------------------------------------
-// 4 · A few calls
+// 5 · A few calls
 // ---------------------------------------------------------------------------
-
-const CAREFUL_GATE: Readonly<Record<CarefulOutcome, GateWord>> = {
-  runs: 'free',
-  'asks-first': 'ask',
-  cannot: 'off',
-};
-
-/** What a Careful mission does with the call, as a gate word. */
-export function carefulGateOf(example: ExampleInfo): GateWord {
-  return CAREFUL_GATE[example.atCareful.outcome];
-}
 
 /** A value of a call, shortened for a page: long strings cut, nested values kept. */
 function shortValue(value: unknown): unknown {
@@ -543,9 +455,18 @@ export function callWords(example: ExampleInfo): string {
   return `${example.tool} ${JSON.stringify(shortValue(example.args))}`;
 }
 
+/** The words of a part: its type, its resource, its action. */
+export function partWords(part: PartInfo, plugin: PluginInfo): string {
+  const word = plugin.types.find((type) => type.id === part.type)?.word.one ?? part.type;
+  return `${word} ${part.resource} · ${part.action}`;
+}
+
+/** What the page says of a call the plugin declines, before its reason. */
+export const DECLINED_WORDS = 'The plugin declines it';
+
 export interface CallsView {
   readonly total: number;
-  /** One per macro-action that has an example of its own, in catalog order, then the first refused at Careful. */
+  /** The first call wholly on each type, then the first Careful leaves out, then the first declined. */
   readonly rows: readonly ExampleInfo[];
   /** The sentence before the link to the examples as code. */
   readonly intro: string;
@@ -553,55 +474,80 @@ export interface CallsView {
   readonly linkLabel: string;
 }
 
+/** Whether a Careful label leaves out one of the call's parts. */
+function carefulLeavesOut(example: ExampleInfo): boolean {
+  return example.parts.some((part) => part.careful === 'off');
+}
+
 /**
- * The calls the page shows: for each macro-action, the first declared example
- * whose permissions all belong to it; then the first one Careful leaves out.
+ * The calls the page shows: for each resource type, the first declared example whose parts
+ * all sit on it; then the first one Careful leaves out; then the first the plugin declines.
  */
 export function callsOf(plugin: PluginInfo): CallsView {
   const all = plugin.examples;
   const chosen: ExampleInfo[] = [];
-  for (const action of plugin.macroActions) {
-    const own = new Set(action.entries.map((e) => e.riskId));
+  for (const type of plugin.types) {
     const pick = all.find(
       (e) =>
-        !chosen.includes(e) && e.permissions.length > 0 && e.permissions.every((id) => own.has(id)),
+        !chosen.includes(e) && e.parts.length > 0 && e.parts.every((part) => part.type === type.id),
     );
     if (pick) chosen.push(pick);
   }
-  const refused = all.find((e) => e.atCareful.outcome === 'cannot');
-  if (refused && !chosen.includes(refused)) chosen.push(refused);
+  const leftOut = all.find(carefulLeavesOut);
+  if (leftOut && !chosen.includes(leftOut)) chosen.push(leftOut);
+  const declined = all.find((e) => e.declined !== null);
+  if (declined) chosen.push(declined);
   const careful = TRUST_LEVEL_LABELS.careful;
+  const picked = [
+    'the first whose parts all sit on each kind of resource',
+    ...(leftOut ? [`the first a ${careful} label leaves out`] : []),
+    ...(declined ? ['the first the plugin declines'] : []),
+  ];
   return {
     total: all.length,
     rows: chosen,
     intro:
       all.length === 0
         ? 'This plugin declares no example yet.'
-        : `${plural(all.length, 'declared call', 'declared calls')}, run through the plugin's own classifier when this page was built; here one per macro-action${refused ? ` and the first the catalog refuses at ${careful}` : ''}.`,
+        : `${plural(all.length, 'declared call', 'declared calls')}, split into parts by the plugin itself when this page was built; here ${listWords(picked)}.`,
     linkLabel: `The ${plural(all.length, 'call', 'calls')}, as code`,
   };
 }
 
 // ---------------------------------------------------------------------------
-// 5 · Anything else
+// 6 · Use cases and default limits
 // ---------------------------------------------------------------------------
 
-/** "A call no permission covers touches `x` instead of slipping through…" */
-export function anythingElseSentence(plugin: PluginInfo): string {
-  const fallback = plugin.anythingElse?.entries ?? [];
-  if (fallback.length === 0) return 'This plugin has no fallback permission.';
-  return `A call no permission covers touches ${listWords(fallback.map((e) => `\`${e.riskId}\``))} instead of slipping through. No macro-action holds it; a person ticks it knowingly.`;
+/** Before the default limits: each action's, which a template multiplies. */
+export const DEFAULT_LIMITS_INTRO =
+  'The default limit of each action, which a template multiplies by 1, 3 or 10:';
+
+/** Before the use cases, on a page the app handed them to (the site). */
+export const USE_CASES_INTRO =
+  'The classic tasks an agent does with this plugin, replayed on invented data when this page was built: the calls one busy ordinary day makes give each action its default limit, which a template multiplies by 1, 3 or 10.';
+
+/** "Review a pull request · 6 a busy day". */
+export function useCaseWords(c: {
+  readonly title: string;
+  readonly runsPerBusyDay: number;
+}): string {
+  return `${c.title} · ${figure(c.runsPerBusyDay)} a busy day`;
+}
+
+/** The calls of a busy day for an action, on the page that has its use cases: "0" when none reach it. */
+export function busyDayOf(plugin: Pick<PluginInfo, 'useCases'>, actionId: string): number | null {
+  return plugin.useCases ? (plugin.useCases.busyDay[actionId] ?? 0) : null;
 }
 
 export const LEFT_OUT_SENTENCE =
   'Left out on purpose — tools of the service this plugin does not expose:';
 
 // ---------------------------------------------------------------------------
-// 6 · Tools
+// 7 · Tools
 // ---------------------------------------------------------------------------
 
 export const TOOLS_NOTE =
-  "A tool's permissions depend on its arguments, so a mission is made of the macro-actions above, not of tools.";
+  "A tool's actions depend on its arguments, so a label's rights are made of the actions above, not of tools.";
 
 export function toolsIntro(plugin: PluginInfo): string {
   return `${plural(plugin.tools.length, 'tool', 'tools')}. ${TOOLS_NOTE}`;
@@ -611,41 +557,31 @@ export function toolsCount(plugin: PluginInfo): string {
   return `${plural(plugin.tools.length, 'tool', 'tools')} · scroll the list`;
 }
 
+/** Under the tools of a service the gateway is also the git remote of; its link is a path of the documentation site. */
+export const GIT_REMOTE_SENTENCE =
+  "The instance is also the agents' git remote for this service: `git clone` and `git push` go through the gateway with the mission key, every pushed ref decided like a tool call ([git remote](/docs/missions/git-remote)).";
+
 // ---------------------------------------------------------------------------
-// 7 · Retired permissions
+// 8 · Retired actions
 // ---------------------------------------------------------------------------
 
 export const RETIRED_SENTENCE =
-  'Kept so the missions that hold them still read; no tool touches them and no new mission is offered them.';
+  'Labels that allow them keep working; no template grants them, and no new label is offered them.';
 
-export interface RetiredItem {
-  readonly riskId: string;
-  readonly label: string;
-  readonly replacedBy: string | null;
-}
-
-export function retiredOf(plugin: PluginInfo): RetiredItem[] {
-  const risks = new Map(plugin.risks.map((r) => [r.id, r]));
-  return plugin.retired.map((id) => ({
-    riskId: id,
-    label: risks.get(id)?.label ?? id,
-    replacedBy: risks.get(id)?.replacedBy ?? null,
-  }));
+/** The deprecated actions, declaration order. */
+export function retiredOf(plugin: Pick<PluginInfo, 'actions'>): ActionInfo[] {
+  return plugin.actions.filter((action) => action.deprecated);
 }
 
 // ---------------------------------------------------------------------------
-// 8 · Connecting an account
+// 9 · Connecting an account
 // ---------------------------------------------------------------------------
 
 /**
- * The docs page of the OAuth broker, as a path of the documentation site: each
- * app resolves it (`ServicePage`'s `href`), the site as it is, the gateway under
- * its `docs.url`.
+ * The docs page of the OAuth broker, as a path of the documentation site: each app resolves
+ * it (`ServicePage`'s `href`), the site as it is, the gateway under its `docs.url`.
  */
 export const BROKER_DOC = '/docs/operations/oauth-broker';
-
-/** The section's anchor on a service's page: where its connect guide lives. */
-export const CONNECT_ANCHOR = 'connect';
 
 /** Every step of a way of connecting: each alternative's, then the shared ones. */
 export function allSteps(c: Pick<CredentialInfo, 'steps' | 'alternatives'>): ConnectStepInfo[] {
@@ -667,10 +603,6 @@ export function expiryText(
   }
 }
 
-/** Under the tools of a service the gateway is also the git remote of; its link is a path of the documentation site. */
-export const GIT_REMOTE_SENTENCE =
-  "The instance is also the agents' git remote for this service: `git clone` and `git push` go through the gateway with the mission key, every pushed ref decided like a tool call ([git remote](/docs/missions/git-remote)).";
-
 /** Between two menu labels of a path, in the twin. */
 export const PATH_SEPARATOR = '›';
 
@@ -678,9 +610,9 @@ export const PATH_SEPARATOR = '›';
 export const ALTERNATIVES_LEGEND = 'Choose one';
 
 /**
- * The three ways of connecting, numbered so a reader learns there are only three
- * (website spec §2.3 item 9): the badge that opens the section, by client source.
- * An `ssh-key` way is the first kind, its key pair said by `connectSentences`.
+ * The three ways of connecting, numbered so a reader learns there are only three (website
+ * spec §2.3 item 9): the badge that opens the section, by client source. An `ssh-key` way is
+ * the first kind, its key pair said by `connectSentences`.
  */
 export const CONNECT_KINDS: Readonly<
   Record<
@@ -744,7 +676,7 @@ export function connectSentences(c: CredentialInfo, service: string): string[] {
   }
 }
 
-/** The heading of the permissions to grant at the service. */
+/** The heading of the grants to give at the service. */
 export function grantsHeading(service: string): string {
   return `Permission at ${service}`;
 }
@@ -762,9 +694,9 @@ export function brokerAdminSentences(c: CredentialInfo, service: string): string
 }
 
 /**
- * The credits of the screenshots on the plugin pages, one per documentation and
- * licence ("GitHub docs, docs.github.com (CC BY 4.0)"), generated from the
- * declarations; `null` when no page shows one taken from someone else's documentation.
+ * The credits of the screenshots on the plugin pages, one per documentation and licence
+ * ("GitHub docs, docs.github.com (CC BY 4.0)"), generated from the declarations; `null` when
+ * no page shows one taken from someone else's documentation.
  */
 export function screenshotCredits(plugins: readonly PluginInfo[]): string | null {
   const credits = new Map<string, string>();

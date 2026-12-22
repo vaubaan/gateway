@@ -103,6 +103,8 @@ beforeAll(async () => {
   writeMany(upstreamWork, 'v4', 'v4');
   await commitAll(upstreamWork, 'main goes on');
   ok(await rig.git(upstreamWork, ['push', '-q', 'origin', 'main'], null));
+  // A discovery lists v5: the branches built on it read it (risk model §2.1).
+  await rig.discover(REPOSITORY, ['main', 'v5']);
 }, 120_000);
 
 afterAll(async () => {
@@ -118,10 +120,12 @@ describe('a new branch is reviewed from the branch it was built on', () => {
     expect(result.stderr).not.toContain('too large to review');
     expect(result.code, result.stderr).toBe(0);
     expect(await rig.host.refOf(REPOSITORY, 'refs/heads/feature/probe')).toBe(sha);
+    // Built on v5, which it reads (risk model §2.1).
     expect([...((await lastPush())?.risks_touched ?? [])].sort()).toEqual([
       'github.branch-create',
       'github.branch-write',
       'github.git-push',
+      'github.read-code',
     ]);
   });
 

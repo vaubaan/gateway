@@ -3,12 +3,12 @@
  *
  *   - the database ref (`databaseId` / `database_id`, or the mission's single
  *     database) is a segment of the Management API path : one grammar
- *     (`pathIdent`), one resolution (`resolveDatabase`), shared by `classify`
+ *     (`pathIdent`), one resolution (`resolveDatabase`), shared by `parts`
  *     and `execute` ;
  *   - Redis keys, patterns, values and the words of an `execute` command
  *     travel in the JSON body of a POST to the database's REST endpoint :
- *     they never reach a URL, so any string is a key. A key is embedded in a
- *     slice only when it is slice-safe (`keyIdent`), the glob otherwise.
+ *     they never reach a URL, so any string is a key. A key never reaches the
+ *     parts : they name the database, whatever the key.
  *
  * The cases are the ones that turn an identifier into something else : dot
  * segments (`encodeURIComponent` leaves them and URL parsers collapse them),
@@ -17,11 +17,18 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { serializeSlice, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
+import {
+  type ExecuteContext,
+  type Part,
+  type PartsOutcome,
+  type Resource,
+} from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
-import { classifyUpstashRedis, pathIdent, resolveDatabase } from '../../src/classify.ts';
+import { classesOfExecute, pathIdent, resolveDatabase } from '../../src/classify.ts';
+import { buildCommand } from '../../src/execute.ts';
 import underTest, { upstashRedisPlugin, UPSTASH_MANAGEMENT_API } from '../../src/index.ts';
+import { ACTION } from '../../src/parts.ts';
 import { named } from './named.ts';
 
 const HOSTILE: readonly string[] = [
@@ -78,29 +85,61 @@ function ctx(fetch: MockFetch, resources: readonly Resource[] = [database]): Exe
 const run = (c: ExecuteContext, tool: string, args: Record<string, unknown>) =>
   upstashRedisPlugin.execute(c, tool, named(tool, args, c.resources));
 
-function classify(
+/** The plugin's split, as the host calls it, the call naming the first database given when it names none (`named`). */
+function partsOf(
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = [database],
-): string[] | { denied: string } {
-  const outcome = classifyUpstashRedis(tool, named(tool, args, resources), resources);
-  return 'denied' in outcome ? outcome : outcome.slices.map((s) => serializeSlice(s));
+): PartsOutcome {
+  return underTest.parts(tool, named(tool, args, resources), resources);
 }
 
-/** Tools that run on a database, with arguments that make the call well-formed. */
-const DATABASE_TOOLS: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
-  ['upstash_redis__get_database', {}],
-  ['upstash_redis__delete_database', {}],
-  ['upstash_redis__rename_database', { name: 'new-name' }],
-  ['upstash_redis__get_database_stats', {}],
-  ['upstash_redis__get', { key: 'k' }],
-  ['upstash_redis__set', { key: 'k', value: 'v' }],
-  ['upstash_redis__del', { keys: ['k'] }],
-  ['upstash_redis__execute', { command: ['GET', 'k'] }],
+/** The parts of a call on the case's database, one per action : a part never names a key. */
+function onDatabase(...actions: readonly string[]): { parts: Part[] } {
+  return { parts: actions.map((action) => ({ type: 'database', resource: DATABASE_ID, action })) };
+}
+
+/**
+ * Tools that run on a database, with arguments that make the call well-formed and the actions
+ * their parts carry.
+ */
+const DATABASE_TOOLS: ReadonlyArray<
+  readonly [string, Record<string, unknown>, actions: readonly string[]]
+> = [
+  ['upstash_redis__get_database', {}, [ACTION.readDatabaseMetadata]],
+  ['upstash_redis__delete_database', {}, [ACTION.deleteDatabase]],
+  ['upstash_redis__rename_database', { name: 'new-name' }, [ACTION.modifyDatabase]],
+  ['upstash_redis__get_database_stats', {}, [ACTION.readDatabaseMetadata, ACTION.readStats]],
+  ['upstash_redis__get', { key: 'k' }, [ACTION.readDatabaseMetadata, ACTION.readData]],
+  ['upstash_redis__set', { key: 'k', value: 'v' }, [ACTION.writeData]],
+  ['upstash_redis__del', { keys: ['k'] }, [ACTION.writeData, ACTION.deleteData]],
+  [
+    'upstash_redis__execute',
+    { command: ['GET', 'k'] },
+    [ACTION.readDatabaseMetadata, ACTION.readData],
+  ],
 ];
 
-/** Classify refuses with `reason` ; execute declines with it (an `isError` result) and sends nothing. */
-async function expectRefused(
+/** `execute` declines with `reason` (an `isError` result) and sends nothing. */
+async function expectExecuteRefused(
+  tool: string,
+  args: Record<string, unknown>,
+  reason: string,
+  resources: readonly Resource[],
+  label: string,
+): Promise<void> {
+  const fetch = permissiveFetch();
+  const result = await run(ctx(fetch, resources), tool, args);
+  expect(result.isError, label).toBe(true);
+  expect((result.content[0] as { text: string }).text, label).toContain(reason);
+  expect(fetch.calls, label).toHaveLength(0);
+}
+
+/**
+ * The split declines with `reason` (and the `unknown` resource, when given) ; execute declines
+ * with it (an `isError` result) and sends nothing.
+ */
+async function expectDeclined(
   tool: string,
   args: Record<string, unknown>,
   reason: string,
@@ -108,14 +147,10 @@ async function expectRefused(
   unknown?: { type: string; ref: string },
 ): Promise<void> {
   const label = `${tool} ${JSON.stringify(args).slice(0, 80)}`;
-  expect(classify(tool, args, resources), label).toEqual(
-    unknown === undefined ? { denied: reason } : { denied: reason, unknown },
+  expect(partsOf(tool, args, resources), label).toEqual(
+    unknown === undefined ? { declined: reason } : { declined: reason, unknown },
   );
-  const fetch = permissiveFetch();
-  const result = await run(ctx(fetch, resources), tool, args);
-  expect(result.isError, label).toBe(true);
-  expect((result.content[0] as { text: string }).text, label).toContain(reason);
-  expect(fetch.calls, label).toHaveLength(0);
+  await expectExecuteRefused(tool, args, reason, resources, label);
 }
 
 describe('the grammar of a database ref', () => {
@@ -139,15 +174,15 @@ describe('the grammar of a database ref', () => {
 });
 
 describe('the database — a segment of the Management API path', () => {
-  for (const [tool, rest] of DATABASE_TOOLS) {
-    test(`${tool} : a hostile databaseId is refused by classify and reaches no request`, async () => {
+  for (const [tool, rest, actions] of DATABASE_TOOLS) {
+    test(`${tool} : a hostile databaseId is refused by the split and reaches no request`, async () => {
       for (const id of [...HOSTILE, '']) {
-        await expectRefused(
+        await expectDeclined(
           tool,
           { ...rest, databaseId: id },
           'databaseId: malformed database ref',
         );
-        await expectRefused(
+        await expectDeclined(
           tool,
           { ...rest, database_id: id },
           'databaseId: malformed database ref',
@@ -158,7 +193,7 @@ describe('the database — a segment of the Management API path', () => {
     test(`${tool} : a hostile ref is refused even when the mission database carries it`, async () => {
       for (const ref of ['..', '.', 'a/../b', `${DATABASE_ID}/..`, '%2e%2e', 'a.b']) {
         const poisoned: Resource = { ...database, ref };
-        await expectRefused(
+        await expectDeclined(
           tool,
           { ...rest, databaseId: ref },
           'databaseId: malformed database ref',
@@ -168,7 +203,7 @@ describe('the database — a segment of the Management API path', () => {
     });
 
     test(`${tool} : a well-formed database outside the mission is refused by both`, async () => {
-      await expectRefused(
+      await expectDeclined(
         tool,
         { ...rest, databaseId: 'db-other' },
         "'db-other' is not a known database",
@@ -177,12 +212,12 @@ describe('the database — a segment of the Management API path', () => {
       );
     });
 
-    test(`${tool} : every Management API request names the database the slices name`, async () => {
+    test(`${tool} : every Management API request names the database the parts name`, async () => {
+      // The parts name the database, and `resolveDatabase`, the reading the split and execute
+      // share, gives its id, the segment of the Management API path sent.
       const args = { ...rest, databaseId: DATABASE_ID };
-      const slices = classify(tool, args);
-      expect(
-        Array.isArray(slices) && slices.every((s) => s.includes(`database[${DATABASE_ID}]`)),
-      ).toBe(true);
+      expect(partsOf(tool, args)).toEqual(onDatabase(...actions));
+      expect(resolveDatabase(args, [database], true)).toEqual({ ref: DATABASE_ID });
       const fetch = permissiveFetch();
       const result = await run(ctx(fetch), tool, args);
       expect(result.isError).toBeUndefined();
@@ -198,12 +233,13 @@ describe('the database — a segment of the Management API path', () => {
     });
   }
 
-  test('`databaseId` wins over `database_id`, for classify and execute alike', async () => {
+  test('`databaseId` wins over `database_id`, for the split and execute alike', async () => {
     const other: Resource = { ...database, ref: 'db-other' };
     const args = { databaseId: DATABASE_ID, database_id: 'db-other' };
-    expect(classify('upstash_redis__get_database', args, [database, other])).toEqual([
-      `upstash-redis.database[${DATABASE_ID}].R`,
-    ]);
+    expect(partsOf('upstash_redis__get_database', args, [database, other])).toEqual(
+      onDatabase(ACTION.readDatabaseMetadata),
+    );
+    expect(resolveDatabase(args, [database, other], true)).toEqual({ ref: DATABASE_ID });
     const fetch = permissiveFetch();
     await upstashRedisPlugin.execute(
       ctx(fetch, [database, other]),
@@ -218,7 +254,7 @@ describe('the database — a segment of the Management API path', () => {
   test('account-level tools refuse a hostile databaseId too, without a request', async () => {
     for (const tool of ['upstash_redis__list_databases', 'upstash_redis__create_database']) {
       for (const id of HOSTILE) {
-        await expectRefused(
+        await expectDeclined(
           tool,
           { name: 'n', region: 'r', databaseId: id },
           'databaseId: malformed database ref',
@@ -244,7 +280,7 @@ describe('Redis keys and command words — the JSON body, never a URL', () => {
     }
   });
 
-  test('every word of a command is sent in the body, verb included, exactly as classified', async () => {
+  test('every word of a command is sent in the body, verb included, exactly as split', async () => {
     for (const key of KEYS) {
       for (const command of [
         ['SET', key, key],
@@ -268,9 +304,10 @@ describe('Redis keys and command words — the JSON body, never a URL', () => {
       '../FLUSHALL',
       'GET?x=1#y',
     ]) {
-      expect(classify('upstash_redis__execute', { command: [verb] })).toEqual([
-        `upstash-redis.database[${DATABASE_ID}].key-space[*].execute.W`,
-      ]);
+      expect(partsOf('upstash_redis__execute', { command: [verb] })).toEqual(
+        onDatabase(ACTION.writeData, ACTION.executeArbitrary),
+      );
+      expect(classesOfExecute([verb])).toEqual(['arbitrary']);
       const fetch = permissiveFetch();
       await run(ctx(fetch), 'upstash_redis__execute', { command: [verb] });
       expect(fetch.calls[1]!.url).toBe(REST_URL);
@@ -280,19 +317,21 @@ describe('Redis keys and command words — the JSON body, never a URL', () => {
 
   test('the case of a verb changes neither its class nor what is sent', async () => {
     for (const verb of ['flushall', 'FlushAll', 'FLUSHALL']) {
-      expect(classify('upstash_redis__execute', { command: [verb] })).toEqual([
-        `upstash-redis.database[${DATABASE_ID}].key-space.flush.W`,
-      ]);
+      expect(partsOf('upstash_redis__execute', { command: [verb] })).toEqual(
+        onDatabase(ACTION.writeData, ACTION.flushDatabase),
+      );
+      expect(classesOfExecute([verb])).toEqual(['flush']);
       const fetch = permissiveFetch();
       await run(ctx(fetch), 'upstash_redis__execute', { command: [verb] });
       expect(fetch.calls[1]!.json).toEqual([verb]);
     }
   });
 
-  test('a key is embedded in a slice only when it is slice-safe and short ; the glob otherwise', () => {
-    const root = `upstash-redis.database[${DATABASE_ID}].key-space`;
-    expect(classify('upstash_redis__get', { key: 'user_42' })).toEqual([`${root}[user_42].R`]);
+  test('a key never reaches the parts : every key splits on the database, and is sent as given', () => {
+    // The 5.x slice embedded a slice-safe key and globbed any other; on SDK 6 no part names a
+    // key, so every key, slice-safe or not, is decided on the whole database (the old glob).
     for (const key of [
+      'user_42',
       'session:123',
       'a b',
       'k\nx',
@@ -302,17 +341,20 @@ describe('Redis keys and command words — the JSON body, never a URL', () => {
       'x'.repeat(5000),
       '',
     ]) {
-      expect(classify('upstash_redis__get', { key }), key.slice(0, 20)).toEqual([`${root}[*].R`]);
+      expect(partsOf('upstash_redis__get', { key }), key.slice(0, 20)).toEqual(
+        onDatabase(ACTION.readDatabaseMetadata, ACTION.readData),
+      );
+      expect(buildCommand('upstash_redis__get', { key }), key.slice(0, 20)).toEqual(['GET', key]);
     }
   });
 
   test('keys and scan read the whole key space : a stray `key` argument names nothing', async () => {
-    const root = `upstash-redis.database[${DATABASE_ID}].key-space`;
-    expect(classify('upstash_redis__keys', { pattern: '*', key: 'harmless' })).toEqual([
-      `${root}[*].R`,
-    ]);
-    expect(classify('upstash_redis__scan', { cursor: 0, key: 'harmless' })).toEqual([
-      `${root}[*].R`,
+    const read = onDatabase(ACTION.readDatabaseMetadata, ACTION.readData);
+    expect(partsOf('upstash_redis__keys', { pattern: '*', key: 'harmless' })).toEqual(read);
+    expect(partsOf('upstash_redis__scan', { cursor: 0, key: 'harmless' })).toEqual(read);
+    expect(buildCommand('upstash_redis__scan', { cursor: 0, key: 'harmless' })).toEqual([
+      'SCAN',
+      '0',
     ]);
     const fetch = permissiveFetch();
     await run(ctx(fetch), 'upstash_redis__keys', {

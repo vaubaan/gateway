@@ -20,6 +20,7 @@ export const miroResourceTypes: readonly ResourceType[] = [
   },
   {
     id: BOARD_TYPE,
+    example: 'workshop-*',
     word: { one: 'board', other: 'boards' },
     parent: TEAM_TYPE,
     narrative:

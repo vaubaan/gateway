@@ -13,6 +13,7 @@ import { COMPANY_FILE_TYPE } from './identity.ts';
 export const axonautResourceTypes: readonly ResourceType[] = [
   {
     id: COMPANY_FILE_TYPE,
+    example: 'acme-*',
     word: { one: 'company file', other: 'company files' },
     narrative:
       'The agent reads customers, the pipeline, quotes, invoices, projects and tickets, keeps the records up to date and prepares the commercial documents. The CRM is apart: personal data of people outside the company. Each sales act is its own action, as each goes further: an accepted quote makes an order, an invoice is a numbered legal document. A deletion cannot be undone.',

@@ -11,6 +11,7 @@ import { qualifiedRef, samplesOn, type Resource, type ToolSamples } from '@vauba
 
 import { SERVICE_ID, TOOL } from './identity.ts';
 import { DEFAULT_BRANCH_MARK } from './paths.ts';
+import { BRANCH_TYPE } from './resource-types.ts';
 
 /** A branch of `acme/app` as discovery lists it. */
 function exampleBranch(name: string, isDefault: boolean): Resource {
@@ -18,6 +19,7 @@ function exampleBranch(name: string, isDefault: boolean): Resource {
     service: SERVICE_ID,
     ref: qualifiedRef('acme/app', name),
     displayName: name,
+    type: BRANCH_TYPE,
     metadata: {
       repository: 'acme/app',
       [DEFAULT_BRANCH_MARK]: isDefault,
@@ -43,6 +45,7 @@ function gitUpdate(
   ref: string,
   kind: 'create' | 'force' | 'delete',
   files: readonly string[] = ['a.ts'],
+  reads: readonly string[] = [],
 ) {
   return {
     ref,
@@ -52,6 +55,7 @@ function gitUpdate(
     commits: kind === 'delete' ? 0 : 1,
     files: kind === 'delete' ? [] : [...files],
     workflow_files: files.filter((f) => f.startsWith('.github/workflows/')),
+    reads: kind === 'delete' ? [] : [...reads],
   };
 }
 
@@ -238,8 +242,8 @@ export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
   [TOOL.listCommitStatuses]: [{ args: { ...repo, ref: 'a'.repeat(40) } }],
   [TOOL.getBranchProtection]: [{ args: { ...repo, branch: 'main' } }],
   [TOOL.mergePullRequest]: [
-    { args: { ...repo, pull_number: 1 } },
-    { args: { ...repo, pull_number: 1, base: 'release-2026' } },
+    { args: { ...repo, pull_number: 1, head: feature } },
+    { args: { ...repo, pull_number: 1, head: feature, base: 'release-2026' } },
   ],
   [TOOL.deleteFile]: [
     { args: { ...repo, branch: feature, path: 'a.ts', message: 'm', sha: 'd' } },
@@ -288,7 +292,8 @@ export const githubExamples: ToolSamples = samplesOn(EXAMPLE_BRANCHES, {
       args: {
         repository: 'acme/app',
         updates: [
-          gitUpdate('refs/heads/feature/test', 'create'),
+          // Built on main, whose commits it copies: main is read.
+          gitUpdate('refs/heads/feature/test', 'create', ['a.ts'], ['main']),
           gitUpdate('refs/heads/main', 'force', ['.github/workflows/ci.yml']),
           gitUpdate('refs/heads/feature/old', 'delete'),
           gitUpdate('refs/tags/v1.0.0', 'create'),

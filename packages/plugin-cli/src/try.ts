@@ -1,22 +1,19 @@
 /**
- * `vaubaan-plugin try <tool> [<json args>]`: one call through the plugin and the policy
- * engine, as the gateway's risk step decides it, without a gateway (intent "Try a call
- * without a gateway").
+ * `vaubaan-plugin try <tool> [<json args>]`: how the plugin splits one call, without a
+ * gateway (intent "See how my plugin splits a call, without a gateway").
  *
  * The plugin is the default export of the project's `src/index.ts`, bundled by esbuild
- * first (any TypeScript the author writes), its risk catalog read beside the bundle. The
- * call runs under a sample mission:
+ * first (any TypeScript the author writes), its YAML files read beside the bundle. The call
+ * is split by the plugin's `parts()`:
  *
  *   resources  `--resources ref[:env],…`, else those of the tool's first example
- *   accepted   `--accept <risk id>,…` (qualified as a mission stores them,
- *              `acme[prod].widget-write`), else every macro-action of the catalog at
- *              `--trust` (careful by default), as the mission form would tick them —
- *              never "Anything else", so a call the classifier sends to the fallback
- *              is refused here, the way a careful mission refuses it
  *   arguments  the JSON given, else the tool's first example's
+ *   account    the form fields and settings of the tool's first example, if it gives any
  *
- * It prints the slices the classifier emitted, the risks they touch, and the decision.
- * Exit 0 when the call is allowed, 1 when it is refused or the classifier denies it.
+ * It prints each part (resource type, resource, action), what the call creates, and what the
+ * declaration finds wrong with them; or the split's refusal, its reason as the plugin wrote
+ * it. It decides nothing: which parts a mission allows is the gateway's. Exit 0 when the call
+ * splits into parts the declaration accepts, 1 when the split declines it or a part is wrong.
  */
 
 import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -26,14 +23,14 @@ import { pathToFileURL } from 'node:url';
 
 import { build } from 'esbuild';
 
-import { serializeSlice, type Resource, type ServicePlugin } from '@vaubaan/plugin-sdk';
-import { decideCall, policyFromMacroActions, type CallDecision } from '@vaubaan/plugin-sdk/testing';
+import {
+  partIssues,
+  samplePartsAccount,
+  type Resource,
+  type ServicePlugin,
+} from '@vaubaan/plugin-sdk';
 
 import { ArchiveError } from './archive.ts';
-
-import { type TrustLevel } from './trust-levels.ts';
-
-export { TRUST_LEVELS, type TrustLevel } from './trust-levels.ts';
 
 export interface TryOptions {
   readonly pluginDir: string;
@@ -42,31 +39,37 @@ export interface TryOptions {
   readonly args?: string;
   /** `ref[:env]`, comma separated. */
   readonly resources?: string;
-  /** Qualified risk ids, comma separated. */
-  readonly accept?: string;
-  readonly trust?: TrustLevel;
 }
 
 export interface TryReport {
   readonly lines: readonly string[];
-  readonly allowed: boolean;
+  /** The split gave parts, and the declaration finds nothing wrong with them. */
+  readonly split: boolean;
 }
 
-function isPlugin(value: unknown): value is ServicePlugin {
+/** An SDK 6 plugin: its split and the declaration its parts are checked against. */
+export type SplittingPlugin = ServicePlugin &
+  Required<Pick<ServicePlugin, 'parts' | 'resourceTypes' | 'actions' | 'toolActions'>>;
+
+function isPlugin(value: unknown): value is SplittingPlugin {
+  if (typeof value !== 'object' || value === null) return false;
+  const plugin = value as Partial<Record<keyof ServicePlugin, unknown>>;
   return (
-    typeof value === 'object' &&
-    value !== null &&
-    typeof (value as { id?: unknown }).id === 'string' &&
-    typeof (value as { classify?: unknown }).classify === 'function'
+    typeof plugin.id === 'string' &&
+    typeof plugin.parts === 'function' &&
+    Array.isArray(plugin.resourceTypes) &&
+    Array.isArray(plugin.actions) &&
+    typeof plugin.toolActions === 'object' &&
+    plugin.toolActions !== null
   );
 }
 
 /**
  * The project's plugin: the default export of `src/index.ts`, bundled into a folder of
- * its own with the YAML files beside it (`catalogPathNextTo` reads the catalog next to
- * the module), imported, then removed.
+ * its own with the YAML files beside it (the plugin may read them next to the module),
+ * imported, then removed.
  */
-export async function loadProjectPlugin(pluginDir: string): Promise<ServicePlugin> {
+export async function loadProjectPlugin(pluginDir: string): Promise<SplittingPlugin> {
   const entry = join(pluginDir, 'src', 'index.ts');
   if (!existsSync(entry))
     throw new ArchiveError(`${entry} is missing: run this in a plugin project`);
@@ -94,7 +97,9 @@ export async function loadProjectPlugin(pluginDir: string): Promise<ServicePlugi
       default?: unknown;
     };
     if (!isPlugin(module.default)) {
-      throw new ArchiveError(`${entry} has no plugin as its default export (definePlugin({...}))`);
+      throw new ArchiveError(
+        `${entry} has no SDK 6 plugin as its default export (definePlugin({...}) with parts)`,
+      );
     }
     return module.default;
   } finally {
@@ -132,22 +137,11 @@ function describeResource(resource: Resource): string {
   return resource.env ? `${resource.ref} (${resource.env})` : resource.ref;
 }
 
-function describeDecision(decision: CallDecision): string[] {
-  switch (decision.outcome) {
-    case 'classify-denied':
-      return [`decision  denied by the classifier: ${decision.reason}`];
-    case 'allowed':
-      return ['decision  allowed'];
-    case 'denied':
-      return [
-        `decision  refused: the mission did not accept ${decision.missing_risks.join(', ')}`,
-        `hint      ${decision.hint}`,
-      ];
-  }
-}
-
-/** Runs one call under a sample mission. */
-export function tryCall(plugin: ServicePlugin, options: Omit<TryOptions, 'pluginDir'>): TryReport {
+/** Runs the plugin's split on one call. */
+export function tryCall(
+  plugin: SplittingPlugin,
+  options: Omit<TryOptions, 'pluginDir'>,
+): TryReport {
   const { tool } = options;
   if (!plugin.tools.some((declared) => declared.name === tool)) {
     throw new ArchiveError(
@@ -160,64 +154,34 @@ export function tryCall(plugin: ServicePlugin, options: Omit<TryOptions, 'plugin
     options.resources !== undefined
       ? parseResources(options.resources, plugin.id)
       : [...(example?.resources ?? [])];
-  const trust = options.trust ?? 'careful';
-  const envs = [...new Set(resources.flatMap((r) => (r.env ? [r.env] : [])))];
-  const policy =
-    options.accept === undefined
-      ? policyFromMacroActions(
-          plugin,
-          Object.fromEntries(
-            // Never "Anything else": a call landing on the fallback must show as refused.
-            (plugin.catalog.macro_actions ?? []).map((a) => [a.id, trust]),
-          ),
-          { envs },
-        )
-      : null;
-  const accepted =
-    policy?.map((line) => line.risk_id) ??
-    (options.accept ?? '')
-      .split(',')
-      .map((id) => id.trim())
-      .filter((id) => id !== '');
+  const account = example === undefined ? undefined : samplePartsAccount(example);
 
   const lines = [
     `tool      ${tool}`,
     `args      ${JSON.stringify(args)}`,
     `resources ${resources.length === 0 ? '(none)' : resources.map(describeResource).join(', ')}`,
-    policy === null
-      ? `accepted  ${accepted.join(', ') || '(none)'}`
-      : `accepted  every macro-action at ${trust} (${accepted.length} risks)`,
   ];
-  const classified = plugin.classify(tool, args, resources);
-  if (!('denied' in classified)) {
-    lines.push(`slices    ${classified.slices.map(serializeSlice).join('\n          ')}`);
+  const outcome = plugin.parts(tool, args, resources, account);
+  if ('declined' in outcome) {
+    lines.push(`declined  ${outcome.declined}`);
+    if (outcome.unknown !== undefined) {
+      lines.push(`unknown   ${outcome.unknown.type} '${outcome.unknown.ref}'`);
+    }
+    return { lines, split: false };
   }
-  const decision = decideCall(plugin, { tool, args, resources, accepted });
-  if (decision.outcome !== 'classify-denied') {
-    const touched =
-      decision.outcome === 'allowed'
-        ? decision.risks_touched
-        : [...decision.covered_risks, ...decision.missing_risks];
-    const gates = new Map(policy?.map((line) => [line.risk_id, line.gate]) ?? []);
-    lines.push(
-      `risks     ${
-        touched
-          .map((risk) => (gates.has(risk) ? `${risk} (gate: ${gates.get(risk)})` : risk))
-          .join('\n          ') || '(none)'
-      }`,
-    );
-  }
-  const asks =
-    decision.outcome === 'allowed' &&
-    decision.risks_touched.some(
-      (risk) => policy?.find((line) => line.risk_id === risk)?.gate === 'approval',
-    );
   lines.push(
-    ...(asks
-      ? ['decision  allowed once a person approves it (gate: approval)']
-      : describeDecision(decision)),
+    `parts     ${
+      outcome.parts
+        .map((part) => `${part.type} ${part.resource}  ${part.action}`)
+        .join('\n          ') || '(none)'
+    }`,
   );
-  return { lines, allowed: decision.outcome === 'allowed' };
+  if (outcome.creates !== undefined) {
+    lines.push(`creates   ${JSON.stringify(outcome.creates)}`);
+  }
+  const findings = partIssues(outcome, tool, plugin);
+  for (const finding of findings) lines.push(`finding   ${finding}`);
+  return { lines, split: findings.length === 0 };
 }
 
 export async function tryProjectCall(options: TryOptions): Promise<TryReport> {

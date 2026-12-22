@@ -1,8 +1,8 @@
 /**
  * Identifier positions of the `stripe` plugin : every value that comes from
  * the arguments and reaches the request path, the query string, the form
- * body or a slice goes through one grammar (`stripeId`, `stripeAccountRef`
- * in `resources.ts`), in `classify` and in `execute` alike.
+ * body or a part goes through one grammar (`stripeId`, `stripeAccountRef`
+ * in `resources.ts`), in `parts` and in `execute` alike.
  *
  * The cases are the ones that turn an identifier into something else : dot
  * segments (`encodeURIComponent` leaves them and URL parsers collapse them),
@@ -11,7 +11,12 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { serializeSlice, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
+import {
+  type ExecuteContext,
+  type Part,
+  type PartsOutcome,
+  type Resource,
+} from '@vaubaan/plugin-sdk';
 import {
   mockFetch,
   type MockFetch,
@@ -19,9 +24,10 @@ import {
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
-import { classifyStripe } from './naming-mode.ts';
+import { namingMode } from './naming-mode.ts';
 import { stripePlugin } from './naming-mode.ts';
-import { stripeAccountRef, stripeId } from '../../src/resources.ts';
+import { ACTION } from '../../src/parts.ts';
+import { readIdArgs, stripeAccountRef, stripeId } from '../../src/resources.ts';
 import underTest from '../../src/index.ts';
 
 const HOSTILE: readonly string[] = [
@@ -62,38 +68,66 @@ function ctx(fetch: MockFetch, resources: readonly Resource[] = [testResource]):
   });
 }
 
-function classify(tool: string, args: Record<string, unknown>): string[] | { denied: string } {
-  const outcome = classifyStripe(tool, args, [testResource]);
-  return 'denied' in outcome ? outcome : outcome.slices.map((s) => serializeSlice(s));
+/** The plugin's split, as the host calls it, on a call that names the one mode of the case. */
+function partsOf(tool: string, args: Record<string, unknown>): PartsOutcome {
+  return underTest.parts(tool, namingMode(args, [testResource]), [testResource]);
 }
 
-/** Tools whose `id` is a segment of the request path. */
-const PATH_ID_TOOLS: readonly string[] = [
-  'stripe__retrieve_customer',
-  'stripe__update_product',
-  'stripe__update_price',
-  'stripe__update_subscription',
-  'stripe__cancel_subscription',
-  'stripe__pause_subscription',
-  'stripe__finalize_invoice',
-  'stripe__void_invoice',
-  'stripe__delete_customer',
+/** A part on the mode of the case : on SDK 6 a part names the mode, never the object. */
+function modePart(action: string): Part {
+  return { type: 'mode', resource: 'acct_1/test', action, fields: { mode: 'test' } };
+}
+
+/** The identifier arguments as `readIdArgs` reads them when the call carries none. */
+const NO_IDS = {
+  id: null,
+  product: null,
+  customer: null,
+  coupon: null,
+  charge: null,
+  payment_intent: null,
+} as const;
+
+/** Tools whose `id` is a segment of the request path, with the actions their parts carry. */
+const PATH_ID_TOOLS: ReadonlyArray<readonly [tool: string, actions: readonly string[]]> = [
+  ['stripe__retrieve_customer', [ACTION.readBillingHistory, ACTION.readCustomerPii]],
+  ['stripe__update_product', [ACTION.catalogWrite]],
+  ['stripe__update_price', [ACTION.catalogWrite]],
+  ['stripe__update_subscription', [ACTION.subscriptionUpdate]],
+  ['stripe__cancel_subscription', [ACTION.subscriptionUpdate, ACTION.subscriptionCancel]],
+  ['stripe__pause_subscription', [ACTION.subscriptionUpdate]],
+  ['stripe__finalize_invoice', [ACTION.invoiceFinalize]],
+  ['stripe__void_invoice', [ACTION.invoiceVoid]],
+  ['stripe__delete_customer', [ACTION.customerDelete]],
 ];
 
-/** Identifier arguments that travel in the query string or the form body, with a tool that takes each. */
-const FORWARDED_IDS: ReadonlyArray<readonly [tool: string, arg: string]> = [
-  ['stripe__list_prices', 'product'],
-  ['stripe__create_price', 'product'],
-  ['stripe__list_subscriptions', 'customer'],
-  ['stripe__list_invoices', 'customer'],
-  ['stripe__list_charges', 'customer'],
-  ['stripe__list_charges', 'payment_intent'],
-  ['stripe__list_payment_intents', 'customer'],
-  ['stripe__create_subscription', 'customer'],
-  ['stripe__create_invoice', 'customer'],
-  ['stripe__create_promotion_code', 'coupon'],
-  ['stripe__create_refund', 'charge'],
-  ['stripe__create_refund', 'payment_intent'],
+/**
+ * Identifier arguments that travel in the query string or the form body, with a tool that
+ * takes each and the actions its parts carry.
+ */
+const FORWARDED_IDS: ReadonlyArray<
+  readonly [
+    tool: string,
+    arg: 'product' | 'customer' | 'coupon' | 'charge' | 'payment_intent',
+    actions: readonly string[],
+  ]
+> = [
+  ['stripe__list_prices', 'product', [ACTION.readCatalog]],
+  ['stripe__create_price', 'product', [ACTION.catalogWrite]],
+  ['stripe__list_subscriptions', 'customer', [ACTION.readBillingHistory]],
+  ['stripe__list_invoices', 'customer', [ACTION.readBillingHistory, ACTION.readCustomerPii]],
+  ['stripe__list_charges', 'customer', [ACTION.readBillingHistory, ACTION.readCustomerPii]],
+  ['stripe__list_charges', 'payment_intent', [ACTION.readBillingHistory, ACTION.readCustomerPii]],
+  ['stripe__list_payment_intents', 'customer', [ACTION.readBillingHistory, ACTION.readCustomerPii]],
+  [
+    'stripe__create_subscription',
+    'customer',
+    [ACTION.subscriptionCreate, ACTION.subscriptionUpdate],
+  ],
+  ['stripe__create_invoice', 'customer', [ACTION.invoiceCreateDraft]],
+  ['stripe__create_promotion_code', 'coupon', [ACTION.catalogWrite]],
+  ['stripe__create_refund', 'charge', [ACTION.refundCreate]],
+  ['stripe__create_refund', 'payment_intent', [ACTION.refundCreate]],
 ];
 
 describe('the grammars', () => {
@@ -145,10 +179,10 @@ describe('the grammars', () => {
 });
 
 describe('`id` — a segment of the request path', () => {
-  for (const tool of PATH_ID_TOOLS) {
-    test(`${tool} : a hostile id is refused by classify and reaches no request`, async () => {
+  for (const [tool, actions] of PATH_ID_TOOLS) {
+    test(`${tool} : a hostile id is refused by the split and reaches no request`, async () => {
       for (const id of HOSTILE) {
-        expect(classify(tool, { id })).toEqual({ denied: 'id: malformed identifier' });
+        expect(partsOf(tool, { id })).toEqual({ declined: 'id: malformed identifier' });
         const fetch = permissiveFetch();
         expect(await refusalText(stripePlugin.execute(ctx(fetch), tool, { id }))).toMatch(
           'stripe: id: missing or malformed',
@@ -167,10 +201,12 @@ describe('`id` — a segment of the request path', () => {
       }
     });
 
-    test(`${tool} : the path names exactly the object the slice names`, async () => {
+    test(`${tool} : the path names exactly the object the split reads`, async () => {
+      // An object is no resource on SDK 6: the parts name the mode, and the id is read once,
+      // by `readIdArgs`, the reading the split and execute share, into the path sent.
       const id = 'obj_1Mo.By5-Lk_d';
-      const slices = classify(tool, { id });
-      expect(Array.isArray(slices) && slices.some((s) => s.includes(`[${id}]`))).toBe(true);
+      expect(partsOf(tool, { id })).toEqual({ parts: actions.map(modePart) });
+      expect(readIdArgs({ id })).toEqual({ ids: { ...NO_IDS, id } });
       const fetch = permissiveFetch();
       await stripePlugin.execute(ctx(fetch), tool, { id });
       expect(fetch.calls).toHaveLength(1);
@@ -185,11 +221,11 @@ describe('`id` — a segment of the request path', () => {
 });
 
 describe('identifiers that travel in the query string or the form body', () => {
-  for (const [tool, arg] of FORWARDED_IDS) {
-    test(`${tool}.${arg} : a hostile value is refused by classify and reaches no request`, async () => {
+  for (const [tool, arg, actions] of FORWARDED_IDS) {
+    test(`${tool}.${arg} : a hostile value is refused by the split and reaches no request`, async () => {
       for (const value of HOSTILE) {
-        expect(classify(tool, { [arg]: value })).toEqual({
-          denied: `${arg}: malformed identifier`,
+        expect(partsOf(tool, { [arg]: value })).toEqual({
+          declined: `${arg}: malformed identifier`,
         });
         const fetch = permissiveFetch();
         expect(await refusalText(stripePlugin.execute(ctx(fetch), tool, { [arg]: value }))).toMatch(
@@ -199,10 +235,10 @@ describe('identifiers that travel in the query string or the form body', () => {
       }
     });
 
-    test(`${tool}.${arg} : the value sent is the value classified`, async () => {
+    test(`${tool}.${arg} : the value sent is the value the split reads`, async () => {
       const value = 'obj_1Mo.By5-Lk_d';
-      const slices = classify(tool, { [arg]: value });
-      expect(Array.isArray(slices) && slices.some((s) => s.includes(`[${value}]`))).toBe(true);
+      expect(partsOf(tool, { [arg]: value })).toEqual({ parts: actions.map(modePart) });
+      expect(readIdArgs({ [arg]: value })).toEqual({ ids: { ...NO_IDS, [arg]: value } });
       const fetch = permissiveFetch();
       await stripePlugin.execute(ctx(fetch), tool, { [arg]: value });
       expect(fetch.calls).toHaveLength(1);
@@ -216,11 +252,13 @@ describe('identifiers that travel in the query string or the form body', () => {
     });
   }
 
-  test('an empty identifier is the glob for classify and adds nothing to the path', async () => {
-    expect(classify('stripe__list_invoices', { customer: '' })).toEqual([
-      'stripe.account[acct_1/test].mode[test].customer[*].invoice[*].R',
-      'stripe.account[acct_1/test].mode[test].customer[*].pii.R',
-    ]);
+  test('an empty identifier is read as absent by the split and adds nothing to the path', async () => {
+    // The 5.x glob (`customer[*]`) is the call that names no customer: the same parts, and a
+    // reading that names none.
+    const parts = { parts: [ACTION.readBillingHistory, ACTION.readCustomerPii].map(modePart) };
+    expect(partsOf('stripe__list_invoices', { customer: '' })).toEqual(parts);
+    expect(partsOf('stripe__list_invoices', {})).toEqual(parts);
+    expect(readIdArgs({ customer: '' })).toEqual({ ids: NO_IDS });
     const fetch = permissiveFetch();
     await stripePlugin.execute(ctx(fetch), 'stripe__list_invoices', { customer: '' });
     expect(new URL(fetch.calls[0]!.url).pathname).toBe('/v1/invoices');
@@ -245,10 +283,10 @@ describe('identifiers that travel in the query string or the form body', () => {
 });
 
 describe('`account` — the resource the call runs on', () => {
-  test('a hostile account is refused by classify and reaches no request', async () => {
+  test('a hostile account is refused by the split and reaches no request', async () => {
     for (const account of [...HOSTILE, '', 'acct_1/test/..', 'acct_1/live/../test']) {
-      expect(classify('stripe__get_balance', { account })).toEqual({
-        denied: 'account: malformed ref',
+      expect(partsOf('stripe__get_balance', { account })).toEqual({
+        declined: 'account: malformed ref',
       });
       const fetch = permissiveFetch();
       expect(
@@ -268,8 +306,8 @@ describe('`account` — the resource the call runs on', () => {
   });
 
   test('a well-formed account outside the mission is refused by both', async () => {
-    expect(classify('stripe__get_balance', { account: 'acct_2/test' })).toEqual({
-      denied: "'acct_2/test' is not a known mode",
+    expect(partsOf('stripe__get_balance', { account: 'acct_2/test' })).toEqual({
+      declined: "'acct_2/test' is not a known mode",
       unknown: { type: 'mode', ref: 'acct_2/test' },
     });
     const fetch = permissiveFetch();

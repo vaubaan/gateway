@@ -7,7 +7,7 @@
  * of the mission's, and any value outside its grammar.
  */
 
-import { type Denial, type Resource, unknownResource } from '@vaubaan/plugin-sdk';
+import { type Denial, isSliceIdent, type Resource, unknownResource } from '@vaubaan/plugin-sdk';
 
 import { splitRef } from './folders.ts';
 import { driveRefFromArgument, itemId, itemName, searchText, textMimeType } from './identifiers.ts';
@@ -53,6 +53,16 @@ const LIST_HINT = "The mission's catalog (/mcp/catalog) lists the drives and fol
 export const DRIVE_MISSING = `${DRIVE_ARGUMENT}: argument missing; name one with ${DRIVE_ARGUMENT}. ${LIST_HINT}`;
 
 /**
+ * Why a call on a drive whose ref no slice can carry is refused: written `[*]`, its slice
+ * would name no drive and reach the root (`levelsOfSlice`), the Microsoft account. Discovery
+ * makes no such ref (`ADDRESS_OUTSIDE_GRAMMAR`), but a gateway may still hold one stored
+ * before it did. It repeats only the value the agent gave.
+ */
+export function driveRefOutsideGrammar(given: string): string {
+  return `${DRIVE_ARGUMENT}: '${given}' cannot be named in a slice (letters, digits, '_', '.', '/', '~', '-'); the call is refused rather than decided on no drive.`;
+}
+
+/**
  * The resource a call targets, a whole drive or a folder: the one named, among the resources
  * given. A missing one is never deduced, not even the only one, and a refusal names none and
  * counts none: `parts` receives every drive of the account, the mission's and the others
@@ -70,6 +80,8 @@ export function resolveDrive(
       denied: `${DRIVE_ARGUMENT}: expected a drive or folder ref (alice~contoso.com, or alice~contoso.com/<folder item id>). ${LIST_HINT}`,
     };
   }
+  // Before the lookup: the answer is the same whether the account holds the drive or not.
+  if (!isSliceIdent(ref)) return { denied: driveRefOutsideGrammar(String(value)) };
   const drive = resources.find(
     (r) => r.service === SERVICE_ID && r.type !== ACCOUNT_TYPE && r.ref === ref,
   );
@@ -94,10 +106,9 @@ export function readDriveCall(
   }
   const resolved = resolveDrive(args[DRIVE_ARGUMENT], resources);
   if ('denied' in resolved) return resolved;
+  // A folder id other than `root`: the drive's ref equals the argument's, which
+  // `driveRefFromArgument` writes so.
   const scope = splitRef(resolved.drive.ref).folder;
-  if (scope !== null && (itemId(scope) === null || scope === ROOT_FOLDER)) {
-    return { denied: `${DRIVE_ARGUMENT}: '${resolved.drive.ref}' names no folder.` };
-  }
 
   const folderArg = tool === TOOL.createFolder ? 'parentId' : 'folderId';
   let folder: string | null = null;

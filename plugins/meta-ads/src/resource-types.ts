@@ -23,6 +23,7 @@ export const metaAdsResourceTypes: readonly ResourceType[] = [
   },
   {
     id: AD_ACCOUNT_TYPE,
+    example: 'client-*',
     word: { one: 'ad account', other: 'ad accounts' },
     parent: BUSINESS_TYPE,
     narrative:

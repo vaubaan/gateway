@@ -101,16 +101,33 @@ const BRANCHES = [
   { name: 'main', protected: true },
   { name: 'feature/billing-page', protected: false },
   { name: 'fix/flaky-checkout-test', protected: false },
+  { name: 'release/2.4-hotfix', protected: false },
 ];
+
+/** The pull request the gated mission merges (#128) is its hotfix; the others alternate. */
+const HOTFIX_PULL = 128;
 
 function pullRequest(repo: string, number: number): Record<string, unknown> {
   return {
     number,
     state: 'open',
-    title: number % 2 === 0 ? 'Add the billing page' : 'Fix the flaky checkout test',
+    title:
+      number === HOTFIX_PULL
+        ? 'Release 2.4 hotfix'
+        : number % 2 === 0
+          ? 'Add the billing page'
+          : 'Fix the flaky checkout test',
     html_url: `https://github.com/${repo}/pull/${number}`,
     user: { login: 'vaubaan-demo[bot]' },
-    head: { ref: number % 2 === 0 ? 'feature/billing-page' : 'fix/flaky-checkout-test' },
+    head: {
+      ref:
+        number === HOTFIX_PULL
+          ? 'release/2.4-hotfix'
+          : number % 2 === 0
+            ? 'feature/billing-page'
+            : 'fix/flaky-checkout-test',
+      repo: { full_name: repo },
+    },
     base: { ref: 'main' },
     mergeable: true,
     draft: false,

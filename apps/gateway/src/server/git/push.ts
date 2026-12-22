@@ -40,6 +40,8 @@ import {
   RECEIVE_PACK_SERVICE,
   type CommandList,
   type GitInspectedUpdate,
+  type GitPackObjects,
+  type GitProvenance,
   type GitReview,
   type GitReviewedUpdate,
 } from '@vaubaan/plugin-sdk/git';
@@ -137,9 +139,22 @@ export class Push {
     const refs = new TemporaryRefs(this.deps, this.input);
     try {
       const pack = await readPack(reader, this.deps.config.git.maxPackBytes, this.input.signal);
-      const inspected = await this.inspect(refs, list, pack);
-      if (inspected.some((u) => u.workflow_files.length > 0)) {
+      let read: Promise<GitPackObjects> | undefined;
+      const objects = (): Promise<GitPackObjects> => (read ??= readPackObjects(pack));
+      const changed = await this.inspect(refs, list, objects);
+      if (changed.some((u) => u.workflow_files.length > 0)) {
         // What the push's own objects change, decided before a byte leaves.
+        const refused = await this.deps.pipeline.precheck(
+          ctx,
+          this.call({ repository: target.repository, updates: [...changed] }),
+          { limits: true },
+        );
+        if (refused) return this.answer(refused, list, format);
+      }
+      const inspected = await this.trace(refs, list, objects, changed);
+      if (inspected.some((u) => u.reads.length > 0)) {
+        // The branches its commits come from are read (risk model §2.1): decided with the
+        // rest, before a byte leaves.
         const refused = await this.deps.pipeline.precheck(
           ctx,
           this.call({ repository: target.repository, updates: [...inspected] }),
@@ -180,17 +195,17 @@ export class Push {
   private async inspect(
     refs: TemporaryRefs,
     list: CommandList,
-    pack: Uint8Array,
+    objects: () => Promise<GitPackObjects>,
   ): Promise<readonly GitReviewedUpdate[]> {
     const { target } = this.input;
     const updates = list.commands.map(provisional);
     const inspectPack = target.remote.inspectPack?.bind(target.remote);
     if (!inspectPack || list.commands.every((c) => c.new === null)) return updates;
-    const objects = await readPackObjects(pack);
+    const own = await objects();
     const { execCtx } = await refs.upstream();
     let found: readonly GitInspectedUpdate[];
     try {
-      found = await inspectPack(execCtx, target.repository, list.commands, objects);
+      found = await inspectPack(execCtx, target.repository, list.commands, own);
     } catch (err) {
       throw new PushStop(
         `the gateway could not tell whether this push changes CI workflows (${errorName(err)}); push again`,
@@ -207,6 +222,46 @@ export class Push {
         );
       }
       return { ...u, workflow_files: [...(own?.workflow_files ?? [])] };
+    });
+  }
+
+  /**
+   * The updates with the branches their commits come from (`gitRemote.provenance`; risk model
+   * §2.1, ADR gateway-as-git-remote amendment 2026-12-23), read from the push's own objects
+   * before the store: parts of the decision that follows, like the workflow paths. A commit the
+   * plugin traces to no branch of the mission, or a bound passed, stops the push with nothing
+   * stored; a plugin that fails, or leaves an update out, refuses it.
+   */
+  private async trace(
+    refs: TemporaryRefs,
+    list: CommandList,
+    objects: () => Promise<GitPackObjects>,
+    updates: readonly GitReviewedUpdate[],
+  ): Promise<readonly GitReviewedUpdate[]> {
+    const { target } = this.input;
+    const provenance = target.remote.provenance?.bind(target.remote);
+    if (!provenance || list.commands.every((c) => c.new === null)) return updates;
+    const own = await objects();
+    const { execCtx } = await refs.upstream();
+    let found: GitProvenance;
+    try {
+      found = await provenance(execCtx, target.repository, list.commands, own);
+    } catch (err) {
+      throw new PushStop(
+        `the gateway could not tell where the commits of this push come from (${errorName(err)}); push again`,
+        `the provenance of the push failed (${errorName(err)})`,
+      );
+    }
+    if (!found.ok) throw new PushStop(found.reason, found.reason);
+    return updates.map((u) => {
+      const traced = found.updates.find((f) => f.ref === u.ref);
+      if (traced === undefined && u.new !== null) {
+        throw new PushStop(
+          'the gateway could not tell where the commits of this push come from; push again',
+          'the provenance of the push left an update out',
+        );
+      }
+      return { ...u, reads: [...new Set(traced?.reads ?? [])].sort() };
     });
   }
 
@@ -306,17 +361,24 @@ export class Push {
 
 /**
  * The review's updates, each with the workflow paths the inspection found
- * added: the decision covers both, so neither a review that misses a change
- * nor an inspection that misses one can make a push look smaller.
+ * added and the branches the provenance found read: the decision covers both,
+ * so neither a review that misses a change nor an inspection that misses one
+ * can make a push look smaller.
  */
 export function withInspection(
   review: readonly GitReviewedUpdate[],
   inspected: readonly GitReviewedUpdate[],
 ): readonly GitReviewedUpdate[] {
   return review.map((u) => {
-    const found = inspected.find((i) => i.ref === u.ref)?.workflow_files ?? [];
-    if (found.length === 0) return u;
-    return { ...u, workflow_files: [...new Set([...u.workflow_files, ...found])].sort() };
+    const own = inspected.find((i) => i.ref === u.ref);
+    const found = own?.workflow_files ?? [];
+    const reads = own?.reads ?? [];
+    if (found.length === 0 && reads.length === 0) return u;
+    return {
+      ...u,
+      workflow_files: [...new Set([...u.workflow_files, ...found])].sort(),
+      reads: [...new Set([...u.reads, ...reads])].sort(),
+    };
   });
 }
 

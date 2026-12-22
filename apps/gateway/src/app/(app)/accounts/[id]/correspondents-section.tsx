@@ -4,11 +4,9 @@
  * "Correspondents" on the account page (spec §2.3, §4.4): a user's labels of the people a
  * call names (mail, a send, an event's guests), each a name, comma-separated patterns and
  * addresses written by hand, one part per kind (Outlook: the people of the mailbox, the
- * attendees of the calendars). SDK 5.x (`view.sorted` false): one part, never granted, never a
- * rule, a mission's permission lines name them. SDK 6: labels of the account's sorting at each
- * correspondent type, picked by missions; their rights are set on the Labels page, linked from
- * each label that carries none, and one whose rule only the Labels page can write is read-only
- * here. Written over `/api/accounts/<id>/correspondents`, which checks everything again
+ * attendees of the calendars): labels of the account's sorting at each correspondent type
+ * (SDK 6), picked by missions; their rights are set on the Labels page, linked from each label
+ * that carries none, and one whose rule only the Labels page can write is read-only here. Written over `/api/accounts/<id>/correspondents`, which checks everything again
  * (`correspondents.ts`).
  */
 import { useRouter } from 'next/navigation';
@@ -61,13 +59,7 @@ export function CorrespondentsSection({
   return (
     <div id={CORRESPONDENT_WORDS.anchor} data-testid="account-correspondents">
       {view.parts.map((part) => (
-        <CorrespondentPartSection
-          key={part.type}
-          url={url}
-          service={service}
-          sorted={view.sorted}
-          part={part}
-        />
+        <CorrespondentPartSection key={part.type} url={url} service={service} part={part} />
       ))}
     </div>
   );
@@ -77,12 +69,10 @@ export function CorrespondentsSection({
 function CorrespondentPartSection({
   url,
   service,
-  sorted,
   part,
 }: {
   url: string;
   service: string;
-  sorted: boolean;
   part: CorrespondentPart;
 }) {
   const router = useRouter();
@@ -187,10 +177,7 @@ function CorrespondentPartSection({
   return (
     <Section
       title={CORRESPONDENT_WORDS.title(part.word.other)}
-      note={(sorted ? CORRESPONDENT_WORDS.ledeSorted : CORRESPONDENT_WORDS.lede)(
-        part.word.other,
-        service,
-      )}
+      note={CORRESPONDENT_WORDS.ledeSorted(part.word.other, service)}
       testId={`correspondents-${part.type}`}
       id={CORRESPONDENT_WORDS.partAnchor(part.type)}
     >
@@ -209,7 +196,7 @@ function CorrespondentPartSection({
                 <span className={styles.lineText}>
                   {givenTo(label)}
                   {label.named_by.length > 0 &&
-                    ` · ${(sorted ? CORRESPONDENT_WORDS.pickedBy : CORRESPONDENT_WORDS.namedBy)(label.named_by.map((m) => m.name))}`}
+                    ` · ${CORRESPONDENT_WORDS.pickedBy(label.named_by.map((m) => m.name))}`}
                   {label.rights_link !== null && (
                     <span data-testid="correspondent-no-rights">
                       {' · '}

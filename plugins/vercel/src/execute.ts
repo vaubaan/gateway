@@ -38,9 +38,11 @@
  *     every other rewrapped tool is refused before any request ; a call
  *     naming another project is refused, and discovery returns that project
  *     alone ;
- *   - the project is the one the classifier resolved (`resolveProject`, the
- *     same function) : the argument is overwritten with it, never forwarded
- *     as received ;
+ *   - the call is read by `readVercelCall`, the reading `parts` and the
+ *     classifier share : the project is the one it resolved, and the argument
+ *     is overwritten with it, never forwarded as received ; an
+ *     `upsert_env_var` `target` is written from the environments it read
+ *     (absent or `[]` is all three, sent as such), never forwarded as received ;
  *   - a tool addressed by a deployment id or URL is forwarded only after the
  *     deployment was resolved through the REST API under the pinned team and
  *     found to belong to that project (`bindDeployments`) ;
@@ -67,17 +69,18 @@ import {
 
 import {
   domainName,
+  ENVIRONMENT_NAME,
   isAccountTool,
   isClassifiedTool,
   MALFORMED_DOMAIN,
   MALFORMED_DOMAIN_NAME,
   MALFORMED_ENV_VAR_ID,
   pathIdent,
-  readDeploymentTargets,
-  resolveProject,
+  readVercelCall,
   unboundToolDenial,
   UNBOUND_TOOLS,
   undeclaredArgument,
+  type DeploymentTarget,
 } from './classify.ts';
 import { vercelAuth, type VercelAuth } from './credential.ts';
 import { TOOL, VERCEL_MCP_SERVER } from './identity.ts';
@@ -143,7 +146,7 @@ export async function executeVercel(
   const { token } = auth;
   return declining(async () => {
     const pinned = pinArgs(tool, args, auth, ctx.resources);
-    const bound = await bindDeployments(call, tool, pinned.args, pinned.projectRef);
+    const bound = await bindDeployments(call, tool, pinned);
     const result = isCustomTool(tool)
       ? jsonResult(await executeCustom(call, tool, bound.args))
       : REST_READ_TOOLS.has(tool)
@@ -161,16 +164,20 @@ export async function executeVercel(
 interface PinnedArgs {
   readonly args: Record<string, unknown>;
   readonly projectRef: string | null;
+  /** The deployments `readVercelCall` read, to verify before the forward. */
+  readonly deployments: readonly DeploymentTarget[];
 }
 
 /**
  * Write the two arguments the mission leaves no choice over — the team of the
- * credential and the project the classifier resolved — and refuse what cannot
- * be pinned (`ExecutorRefusal`). No network call.
+ * credential and the project `readVercelCall` resolved — and refuse what cannot
+ * be pinned or read (`ExecutorRefusal`). No network call.
  *
  * The caller's `teamId` and `projectId` are never copied : they are checked,
- * dropped, then written again from the credential and from `resolveProject`
- * wherever the tool can receive them (declared property, or open schema).
+ * dropped, then written again from the credential and from the reading
+ * wherever the tool can receive them (declared property, or open schema). An
+ * `upsert_env_var` `target` is written from the environments the reading
+ * judged, the ones `parts` split the call on.
  */
 function pinArgs(
   tool: string,
@@ -202,11 +209,11 @@ function pinArgs(
       `teamId is fixed by the account ('${auth.teamId}') : the value given is not the team of this account — omit the argument.`,
     );
   }
-  const project = resolveProject(args, resources, !isAccountTool(tool));
-  if ('denied' in project) throw new ExecutorRefusal(project.denied);
-  if (auth.mode === 'project' && project.ref !== null && project.ref !== auth.projectId) {
+  const read = readVercelCall(tool, args, resources);
+  if ('denied' in read) throw new ExecutorRefusal(read.denied);
+  if (auth.mode === 'project' && read.project !== null && read.project !== auth.projectId) {
     throw new ExecutorRefusal(
-      `vercel project '${project.ref}' is not the project this account is scoped to ('${auth.projectId}').`,
+      `vercel project '${read.project}' is not the project this account is scoped to ('${auth.projectId}').`,
     );
   }
   // Everything else is forwarded as given : only what the tool declares may be there.
@@ -225,10 +232,15 @@ function pinArgs(
       `${tool}: the upstream tool cannot carry the team of this account and has not been reviewed — refused.`,
     );
   }
-  if (project.ref !== null && !isAccountTool(tool) && toolAcceptsArgument(tool, 'projectId')) {
-    out.projectId = project.ref;
+  if (read.project !== null && !isAccountTool(tool) && toolAcceptsArgument(tool, 'projectId')) {
+    out.projectId = read.project;
   }
-  return { args: out, projectRef: project.ref };
+  // The environments `parts` judged, in Vercel's words, always sent : an absent or empty
+  // `target` goes out as all three, never left to the API's default.
+  if (tool === TOOL.upsertEnvVar && read.envs !== null) {
+    out.target = read.envs.map((env) => ENVIRONMENT_NAME[env]);
+  }
+  return { args: out, projectRef: read.project, deployments: read.deployments };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -298,21 +310,18 @@ interface BoundArgs {
 /**
  * For a rewrapped tool, verify every deployment argument its schema declares
  * and rewrite it : the verified deployment id for `idOrUrl` / `deploymentId`,
- * the normalised URL for `url`. The arguments are read by the classifier's
- * own `readDeploymentTargets` (schema-driven, so a tool added upstream with
- * one of these arguments is bound without a code change) : what it denied
- * there is refused here, before the first lookup, at no network cost.
+ * the normalised URL for `url`. The arguments were read by `readVercelCall`
+ * (`readDeploymentTargets`, schema-driven, so a tool added upstream with one
+ * of these arguments is bound without a code change) : what it denied was
+ * refused by `pinArgs`, before the first lookup, at no network cost.
  */
 async function bindDeployments(
   call: VercelCall,
   tool: string,
-  args: Readonly<Record<string, unknown>>,
-  projectRef: string | null,
+  pinned: PinnedArgs,
 ): Promise<BoundArgs> {
-  const out: Record<string, unknown> = { ...args };
-  const read = readDeploymentTargets(tool, args);
-  if ('denied' in read) throw new ExecutorRefusal(read.denied);
-  const { targets } = read;
+  const out: Record<string, unknown> = { ...pinned.args };
+  const { deployments: targets, projectRef } = pinned;
   if (targets.length === 0) return { args: out, deployments: [] };
   if (projectRef === null) {
     throw new ExecutorRefusal(

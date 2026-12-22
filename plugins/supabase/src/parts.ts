@@ -5,7 +5,7 @@
  * Spec     : docs/spec/gateway-risk-model.md §2.3, §3, §7, §7.2 (free-form SQL read-only).
  * Handbook : docs/handbook/services/supabase.md.
  *
- * Pure. The call is read once, by `classifySupabase` (`classify.ts`), the reading `execute`
+ * Pure. The call is read once, by `readSupabaseCall` (`classify.ts`), the reading `execute`
  * sends from; each slice gives the actions named by what it touches, on the project (or
  * preview branch) the call names:
  *
@@ -17,16 +17,24 @@
  *   write_sql: rows alone                        bulk-row-write (any other statement: as a migration)
  *   storage, auth, functions, secrets writes     their own actions
  *   a preview branch deleted or reset            branch-delete, branch-reset
+ *   + a reset: the parent project it copies      + read-data on the parent
  *   list the mission's projects                  list-projects, on the account
  *
  * Every read also touching `read-data` is what the 5.x pattern `project[**].**.R` did: the port
  * widens no label (the sdk6 test checks every sample against the 5.x classifier).
+ *
+ * The source of a copy is read (risk model §2.1): `reset_branch` rebuilds the branch from its
+ * parent project's migrations and seed, so the call is also `read-data` (the read of a
+ * project's schema and migrations, as `list_tables` and `list_migrations`) on the parent
+ * discovery records (`metadata.parent_project_ref`). A parent no project of the account carries
+ * is declined as an unknown project (`unknownResource`, P852); a branch with no parent recorded
+ * is no preview branch, and the reader declines it as an unknown project too.
  */
 
-import { declinedOf, ROOT_UNKNOWN, rootResourceOf } from '@vaubaan/plugin-sdk';
-import type { PartsOutcome, Resource, Slice } from '@vaubaan/plugin-sdk';
+import { declinedOf, ROOT_UNKNOWN, rootResourceOf, unknownResource } from '@vaubaan/plugin-sdk';
+import type { Part, PartsOutcome, Resource, Slice } from '@vaubaan/plugin-sdk';
 
-import { classifySupabase } from './classify.ts';
+import { branchParentOf, readSupabaseCall } from './classify.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import {
   ACCOUNT_TYPE,
@@ -156,10 +164,10 @@ export function partsOfSupabase(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): PartsOutcome {
-  const read = classifySupabase(tool, args, resources);
-  // The classifier returns the project's refusal whole, its unknown value with it.
+  const read = readSupabaseCall(tool, args, resources);
+  // The reader returns the project's refusal whole, its unknown value with it.
   if ('denied' in read) return declinedOf(read);
-  if (tool === TOOL.listProjects) {
+  if (read.project === null) {
     // The mission's projects, answered by the gateway: a root action.
     const root = rootResourceOf(resources, supabaseResourceTypes);
     if (root === undefined) return { declined: ROOT_UNKNOWN };
@@ -169,15 +177,36 @@ export function partsOfSupabase(
   if (each.includes(null) || each.length === 0) {
     return { declined: `${tool}: no action of the plugin names this call` };
   }
-  const project = read.slices[0]!.path[1];
-  if (project?.kind !== 'ident') return { declined: `${tool}: no project to answer for` };
-  return {
-    parts: [...new Set(each.flatMap((actions) => actions ?? []))].map((action) => ({
-      type: PROJECT_TYPE,
-      resource: project.value,
-      action,
-    })),
-  };
+  const project = read.project.ref;
+  const parts: Part[] = [...new Set(each.flatMap((actions) => actions ?? []))].map((action) => ({
+    type: PROJECT_TYPE,
+    resource: project,
+    action,
+  }));
+  if (tool === TOOL.resetBranch) {
+    const source = resetSource(project, resources);
+    if ('declined' in source) return source;
+    parts.push(source);
+  }
+  return { parts };
+}
+
+/**
+ * The part a reset reads its source with: `read-data` on the parent project, as discovery
+ * recorded it. The reader declined a branch with no parent; a parent no project of the
+ * account carries is an unknown project.
+ */
+function resetSource(
+  branch: string,
+  resources: readonly Resource[],
+): Part | Extract<PartsOutcome, { declined: string }> {
+  const parent = branchParentOf(branch, resources);
+  if (parent === null) return { declined: `${TOOL.resetBranch}: no parent project recorded` };
+  if (!projectsOf(resources).some((r) => r.ref === parent)) {
+    const unknown = unknownResource(PROJECT_TYPE, parent);
+    return { declined: unknown.denied, unknown: unknown.unknown };
+  }
+  return { type: PROJECT_TYPE, resource: parent, action: ACTION.readData };
 }
 
 const R = ACTION.readData;
@@ -209,7 +238,8 @@ export const supabaseToolActions: Readonly<Record<string, readonly string[]>> = 
   [TOOL.listBranches]: [R],
   [TOOL.getBranch]: [R],
   [TOOL.deleteBranch]: [ACTION.branchDelete],
-  [TOOL.resetBranch]: [ACTION.branchReset],
+  // The reset reads its source, the parent project (risk model §2.1).
+  [TOOL.resetBranch]: [ACTION.branchReset, R],
   [TOOL.listBuckets]: [R],
   [TOOL.getStorageConfig]: [R],
   [TOOL.updateStorageConfig]: [ACTION.storageConfigWrite],

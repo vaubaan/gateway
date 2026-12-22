@@ -28,7 +28,7 @@ const API = 'https://api.github.com/repos/acme/app';
 const RECEIVE_PACK = 'https://github.com/acme/app.git/git-receive-pack';
 
 function update(ref: string, kind: string, old: string | null, next: string | null) {
-  return { ref, old, new: next, kind, commits: 1, files: [], workflow_files: [] };
+  return { ref, old, new: next, kind, commits: 1, files: [], workflow_files: [], reads: [] };
 }
 
 /** A side-band receive-pack report, as GitHub answers it. */
@@ -291,6 +291,79 @@ describe('review', () => {
       body: { sha: NEW, tree: { sha: '1'.repeat(40) }, parents: [{ sha: OLD }] },
     },
   ];
+  // ADR gateway-as-git-remote, amendment 2026-12-23: the review's base is among the heads of
+  // the mission's branches only, never another branch the repository lists.
+  test('a create is reviewed from a branch of the mission, never from a nearer head outside it', async () => {
+    const SECRET = 'e'.repeat(40);
+    const fetch = mockFetch([
+      {
+        method: 'GET',
+        url: 'https://github.com/acme/app.git/info/refs?service=git-upload-pack',
+        respond: () =>
+          Buffer.from(
+            encodeAdvertisement({
+              service: 'git-upload-pack',
+              refs: [
+                { oid: OLD, name: 'refs/heads/main' },
+                { oid: SECRET, name: 'refs/heads/secret' },
+              ],
+              capabilities: [],
+            }),
+          ).toString('latin1'),
+      },
+      {
+        method: 'GET',
+        url: `${API}/git/ref/heads/feature/y`,
+        status: 404,
+        body: { message: 'Not Found' },
+      },
+      { method: 'GET', url: API, body: { default_branch: 'main' } },
+      {
+        method: 'GET',
+        url: `${API}/commits?sha=${NEW}&per_page=100&page=1`,
+        // secret's head is nearer than main's in the history of NEW.
+        body: [{ sha: NEW }, { sha: SECRET }, { sha: OLD }],
+      },
+      {
+        method: 'GET',
+        url: `${API}/compare/${SECRET}...${NEW}`,
+        body: {
+          status: 'ahead',
+          ahead_by: 1,
+          total_commits: 1,
+          commits: [{ sha: NEW }],
+          files: [{ filename: 'src/a.ts' }],
+        },
+      },
+      {
+        method: 'GET',
+        url: new RegExp(`^${API}/compare/(${OLD}|main)\\.\\.\\.${NEW}$`),
+        body: {
+          status: 'ahead',
+          ahead_by: 2,
+          total_commits: 2,
+          commits: [{ sha: SECRET }, { sha: NEW }],
+          files: [{ filename: 'secret.txt' }, { filename: 'src/a.ts' }],
+        },
+      },
+      {
+        method: 'GET',
+        url: `${API}/commits/${SECRET}`,
+        body: { files: [{ filename: 'secret.txt' }] },
+      },
+      { method: 'GET', url: `${API}/commits/${NEW}`, body: { files: [{ filename: 'src/a.ts' }] } },
+    ]);
+    // The mission reaches main alone (appRepo).
+    const reviewed = await review(executeCtx(fetch), 'acme/app', [
+      { ref: 'refs/heads/feature/y', old: null, new: NEW },
+    ]);
+    expect(reviewed).toMatchObject({
+      ok: true,
+      updates: [{ kind: 'create', commits: 2, files: ['secret.txt', 'src/a.ts'] }],
+    });
+    expect(fetch.calls.some((c) => c.url.includes(`/compare/${SECRET}...`))).toBe(false);
+  });
+
   const absentTag = (name: string): MockRoute => ({
     method: 'GET',
     url: `${API}/git/ref/tags/${name}`,
@@ -326,6 +399,7 @@ describe('review', () => {
           commits: 1,
           files: ['src/a.ts'],
           workflow_files: [],
+          reads: [],
         },
       ],
     });
@@ -489,6 +563,7 @@ describe('review', () => {
             commits: 2,
             files: ['README.md', 'src/a.ts'],
             workflow_files: ['.github/workflows/ci.yml'],
+            reads: [],
           },
         ],
       });
@@ -521,6 +596,7 @@ describe('review', () => {
             commits: 1,
             files: [],
             workflow_files: [],
+            reads: [],
           },
         ],
       });

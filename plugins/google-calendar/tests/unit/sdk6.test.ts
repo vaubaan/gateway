@@ -13,10 +13,9 @@ import {
   assertPartsCoverage,
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
-  assertPortingTable,
   assertUseCases,
-  assertZoneLabels,
   demoResources,
+  mockFetch,
 } from '@vaubaan/plugin-sdk/testing';
 
 import googleCalendarDemo from '../../src/demo.ts';
@@ -28,8 +27,8 @@ import googleCalendarPlugin, {
   partsOfGoogleCalendar,
   TOOL,
 } from '../../src/index.ts';
+import { context } from './fixtures.ts';
 
-const PLUGIN_DIR = new URL('../../', import.meta.url);
 const resources = [EXAMPLE_ACCOUNT, EXAMPLE_PRIMARY, EXAMPLE_TEAM];
 const ACCOUNT = 'alice@acme.example';
 const PRIMARY = 'alice~acme.example';
@@ -39,6 +38,18 @@ const parts = (tool: string, args: Record<string, unknown>, on = resources) => {
   const outcome = partsOfGoogleCalendar(tool, args, on);
   if ('declined' in outcome) throw new Error(outcome.declined);
   return outcome.parts;
+};
+
+/** The reason parts declines a call with, and that execute answers it with that reason, sending nothing. */
+const declinedBoth = async (tool: string, args: Record<string, unknown>) => {
+  const outcome = partsOfGoogleCalendar(tool, args, resources);
+  if (!('declined' in outcome)) throw new Error(`${tool}: split, expected a decline`);
+  const fetch = mockFetch([]);
+  const result = await googleCalendarPlugin.execute(context(fetch, resources), tool, args);
+  expect(fetch.calls, tool).toHaveLength(0);
+  expect(result.isError, tool).toBe(true);
+  expect((result.content[0] as { text: string }).text, tool).toBe(outcome.declined);
+  return outcome.declined;
 };
 
 describe('google-calendar in SDK 6', () => {
@@ -56,22 +67,6 @@ describe('google-calendar in SDK 6', () => {
         },
       ]);
     }
-  });
-
-  it('keeps its porting table: the fallback and the guest zones fall', () => {
-    const table = assertPortingTable(PLUGIN_DIR, googleCalendarPlugin);
-    expect(table.formerIds).toEqual({
-      'google-calendar.uncategorized-write': 'tombe',
-      'google-calendar.invite-internal': 'tombe',
-      'google-calendar.invite-external': 'tombe',
-    });
-  });
-
-  it("turns each calendar's internal domains into the attendee label Internal", () => {
-    const zones = assertZoneLabels(PLUGIN_DIR, googleCalendarPlugin);
-    expect(zones.labels.map((z) => [z.type, z.label, z.key, z.action])).toEqual([
-      ['attendee', 'internal', 'internal_domains', ACTION.invite],
-    ]);
   });
 
   it('covers every tool and every action with its samples', () => {
@@ -144,5 +139,94 @@ describe('google-calendar in SDK 6', () => {
         (p) => p.action,
       ),
     ).toEqual([ACTION.eventDelete]);
+  });
+
+  it('declines the MCP-only attendeeEmails and notificationLevel, a value outside its enum or type, maxResults 251 and a tool it does not declare', async () => {
+    const cases: [string, Record<string, unknown>, RegExp][] = [
+      [
+        TOOL.createEvent,
+        { calendarId: 'primary', summary: 'x', ...at, attendeeEmails: ['x@example.com'] },
+        /^attendeeEmails: not an argument/,
+      ],
+      [
+        TOOL.updateEvent,
+        { calendarId: 'primary', eventId: EVENT, notificationLevel: 'NONE' },
+        /^notificationLevel: not an argument/,
+      ],
+      [TOOL.listCalendars, { pageSize: 10 }, /^pageSize: not an argument/],
+      [
+        TOOL.respondToEvent,
+        { calendarId: 'primary', eventId: EVENT, responseStatus: 'maybe' },
+        /expected one of accepted, declined, tentative/,
+      ],
+      [
+        TOOL.deleteEvent,
+        { calendarId: 'primary', eventId: EVENT, sendUpdates: 'NONE' },
+        /expected one of all, externalOnly, none/,
+      ],
+      [
+        TOOL.listEvents,
+        { calendarId: 'primary', maxResults: '10' },
+        /^maxResults: expected integer/,
+      ],
+      [TOOL.listEvents, { calendarId: 'primary', maxResults: 251 }, /^maxResults: at most 250/],
+      [
+        TOOL.createEvent,
+        { calendarId: 'primary', summary: 'x', ...at, recurrence: [7] },
+        /^recurrence\[0\]: expected string/,
+      ],
+      ['google_calendar__delete_calendar', {}, /^unknown tool 'google_calendar__delete_calendar'$/],
+    ];
+    for (const [tool, args, reason] of cases) {
+      expect(await declinedBoth(tool, args), JSON.stringify(args)).toMatch(reason);
+    }
+    expect(
+      partsOfGoogleCalendar(TOOL.listEvents, { calendarId: 'primary', maxResults: 250 }, resources),
+    ).toHaveProperty('parts');
+  });
+
+  it('declines arguments that do not go together, and a free/busy of no one or of more than 49 people', async () => {
+    const range = { timeMin: '2026-11-03T08:00:00Z', timeMax: '2026-11-03T18:00:00Z' };
+    const many = Array.from({ length: 50 }, (_, i) => `p${i}@example.com`);
+    const cases: [string, Record<string, unknown>, RegExp][] = [
+      [
+        TOOL.listEvents,
+        { calendarId: 'primary', singleEvents: false, orderBy: 'startTime' },
+        /startTime needs singleEvents/,
+      ],
+      [
+        TOOL.updateEvent,
+        { calendarId: 'primary', eventId: EVENT, startTime: at.startTime },
+        /give both or neither/,
+      ],
+      [TOOL.updateEvent, { calendarId: 'primary', eventId: EVENT, allDay: true }, /^allDay/],
+      [TOOL.createEvent, { calendarId: 'primary', summary: 'x', ...at, allDay: true }, /dates/],
+      [
+        TOOL.suggestTime,
+        { attendeeEmails: ['a@example.com'], timeMin: 'today', timeMax: 'x' },
+        /RFC3339/,
+      ],
+      [
+        TOOL.suggestTime,
+        { attendeeEmails: ['a@example.com'], timeMin: range.timeMax, timeMax: range.timeMin },
+        /after timeMin/,
+      ],
+      [TOOL.suggestTime, { attendeeEmails: [], ...range }, /^attendeeEmails: 1 to 49 addresses\.$/],
+      [
+        TOOL.suggestTime,
+        { attendeeEmails: many, ...range },
+        /^attendeeEmails: 1 to 49 addresses\.$/,
+      ],
+    ];
+    for (const [tool, args, reason] of cases) {
+      expect(await declinedBoth(tool, args), JSON.stringify(args)).toMatch(reason);
+    }
+    expect(
+      partsOfGoogleCalendar(
+        TOOL.suggestTime,
+        { attendeeEmails: many.slice(1), ...range },
+        resources,
+      ),
+    ).toHaveProperty('parts');
   });
 });

@@ -11,8 +11,8 @@
  * door: the default branch, which a call that omits its optional branch acts on (a file or
  * the commits read without `ref`/`sha`, a merge without `base`, a release without
  * `target_commitish`): that branch must then be one the mission holds. A branch whose
- * protection is read or changed is a slice segment (`branch[B].protection`); a release's
- * branch is no condition, a release being the whole repository's (SDK 5.0).
+ * protection is read or changed is a slice segment (`branch[B].protection`); a release reads
+ * the branch it is cut from, as any source of a copy (risk model §2.1).
  *
  * Pure : no IO.
  */
@@ -28,7 +28,7 @@ import {
 import { ownerName, repoFullName, repoName, type RepoTarget } from './call.ts';
 import { SERVICE_ID } from './identity.ts';
 import { DEFAULT_BRANCH_MARK } from './paths.ts';
-import { REPOSITORY_TYPE } from './resource-types.ts';
+import { BRANCH_TYPE, REPOSITORY_TYPE } from './resource-types.ts';
 
 /**
  * Why an account that names no repository is not served: made before the form asked
@@ -123,20 +123,15 @@ export function branchRefOf(target: RepoTarget, branch: string): string {
 }
 
 /**
- * The repository's default branch, read off the branches shown (discovery marks it), or
- * the refusal naming the argument to give instead.
+ * The repository's default branch, read off the branches shown (discovery marks it). None
+ * marked is declined as an unknown branch (P852): the gateway then answers as for a default
+ * branch outside the mission, so the agent cannot tell the two apart.
  */
-export function defaultBranchOf(
-  scope: GithubScope,
-  target: RepoTarget,
-  argument: string,
-): string | Denied {
+export function defaultBranchOf(scope: GithubScope, target: RepoTarget): string | Denied {
   const marked = scope.branches.find(
     (r) => r.metadata?.[DEFAULT_BRANCH_MARK] === true && r.ref.startsWith(`${target.ref}:`),
   );
   const name = marked?.ref.slice(target.ref.length + 1);
   if (name !== undefined && name !== '') return name;
-  return {
-    denied: `'${argument}' is omitted, so the call acts on the default branch of ${target.ref}, which this mission does not hold: name a branch it holds with '${argument}'.`,
-  };
+  return unknownResource(BRANCH_TYPE, target.ref);
 }

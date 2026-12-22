@@ -21,9 +21,11 @@ actions:
     type: environment
     label: Import a video from a URL, open an upload, or rename a video
     reason: >-
-      Mux downloads the URL the agent names, from wherever it points, and bills the
-      encoding and storage of what it gets. The video is playable by nobody until a
-      playback id is added.
+      Every change to the environment's videos. An import: Mux downloads the URL the
+      agent names, from wherever it points, and bills the encoding and storage of what it
+      gets; the video is playable by nobody until a playback id is added. An upload opens
+      the same billing. A rename changes what the team sees. A delete takes this action
+      too, with asset-delete.
     facts:
       { reversibility: reversible, blast: single, data: data, cost: moderate, visibility: team }
     default_limit: { limit: 40, period_seconds: 86400 }

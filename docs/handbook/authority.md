@@ -33,7 +33,7 @@ when the answer changes. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2
 - [`store/reach.ts`](../../apps/gateway/src/server/store/reach.ts) — the one statement of who
   reaches a mission (`reaches`, `accountsMissed`, `missionsReachedBy` for SQL).
 - [`catalog-authority.ts`](../../apps/gateway/src/lib/authority/catalog-authority.ts) — the
-  enumeration and monotonicity rules everything reuses (browser-safe).
+  explicit ids of a catalog entry, as the catalog view enumerates them (browser-safe).
 - [`accounts/ownership.ts`](../../apps/gateway/src/server/accounts/ownership.ts) — the acts on an
   account's users: add, remove, leave, and an administrator's give-user;
   [`account-users.ts`](../../apps/gateway/src/server/store/repositories/account-users.ts) — the
@@ -45,8 +45,8 @@ when the answer changes. Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §2
   accounts' `account_users` rows at each question; never read from the web session. Groups give
   nothing on an account (spec D5): only the admin rule reads them.
   `authority-not-snapshotted.test.ts` holds it (invariant `mission-access-derived`).
-- One level: every active user holds the account's full live catalog (`authorityOf` basis
-  `user`) and every act on it. Adding a person who is already a user stores and audits nothing.
+- One level: every active user may accept every action of the account's plugin and every act
+  on it (`authorityOf` basis `user`; the answer lists no permission). Adding a person who is already a user stores and audits nothing.
 - **No person's change touches a mission or a token** (A3): removing, deactivating or losing a
   user at the IdP only changes who reaches the missions that hold the account. Only a revoked or
   missing account takes a part from a mission, for good. No mission is ever read `orphaned`.

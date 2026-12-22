@@ -22,99 +22,44 @@ import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { AccountResourceRecord } from '../store/types';
 
 /**
- * What of a plugin's declaration says where a resource's fields are read; its `grant` gives
- * the type of a resource discovery listed without one on a plugin granting one level.
- */
-export type FieldSources =
-  | (Pick<PathsDeclaration, 'ruleFields' | 'serviceLabels'> &
-      Partial<Pick<PathsDeclaration, 'grant'>>)
-  | null;
-
-/**
- * A resource's type as the rules read it: the level discovery listed it at; on a plugin
- * granting one level, that level when discovery gave none (a resource listed before types
- * were recorded), so a rule of a typed label still catches it.
- */
-export function levelOfResource(
-  sources: FieldSources,
-  level: string | null | undefined,
-): string | null {
-  if (level != null) return level;
-  const grant = sources?.grant ?? [];
-  return grant.length === 1 ? (grant[0] ?? null) : null;
-}
-
-/**
- * A resource's value for a rule's field: its name, its identifier, the level discovery
- * listed it at, the field discovery gave it (SDK 6, `Resource.fields`), else the source its plugin declares for the field (ADR
- * a-plugin-declares-levels-labels-and-rule-names-on-its-paths, amendment 2026-12-14): the
- * service label discovery gave it at that level, else the field's stated default; or a
- * key of its metadata. A field neither given nor declared is unknown (`undefined`): a rule it
- * decides places nothing (risk model §6).
+ * A resource's value for a rule's field: its name, its identifier, its type (the level discovery
+ * listed it at), or the field discovery gave it (SDK 6, `Resource.fields`). Nothing else: a
+ * field discovery did not give is unknown (`undefined`), so a rule it decides places nothing
+ * (risk model §6 step 3). The plugin's 5.x `paths` is never read (Lot 7, step 17b).
  */
 export function fieldsOfResource(
-  sources: FieldSources,
-  resource: Pick<
-    AccountResourceRecord,
-    'ref' | 'displayName' | 'serviceLabel' | 'level' | 'metadata'
-  > &
+  resource: Pick<AccountResourceRecord, 'ref' | 'displayName' | 'level'> &
     Partial<Pick<AccountResourceRecord, 'fields'>>,
 ): FieldReader {
-  return resourceFields(resource, (field) => {
-    if (field === LEVEL_FIELD) return levelOfResource(sources, resource.level);
-    // SDK 6: the rule fields discovery gave it (risk model §6 step 2).
-    const discovered = resource.fields?.[field];
-    if (discovered !== undefined) return discovered;
-    const declared = sources?.ruleFields?.find((f) => f.name === field);
-    // Neither given nor declared (a field of the parent type, a field the plugin does not
-    // read): unknown, so a rule it decides is undecidable and places nothing (§6 step 3).
-    if (!declared) return undefined;
-    const from = declared.from;
-    if ('metadata' in from) {
-      const value = resource.metadata?.[from.metadata];
-      return typeof value === 'string' ? value : null;
-    }
-    const given = sources?.serviceLabels?.some(
-      (label) => label.name === resource.serviceLabel && label.level === from.serviceLabelLevel,
-    );
-    return given ? resource.serviceLabel : (from.otherwise ?? null);
-  });
+  return resourceFields(resource, (field) =>
+    field === LEVEL_FIELD ? resource.level : resource.fields?.[field],
+  );
 }
 
 /**
  * The rules of an account as the sorting function reads them, each with its label's resource
- * type on an account with two: a rule catches only resources of that type; a rule into
- * Unsorted (`labelId` null), only resources of its Unsorted label's type.
+ * type: a rule catches only resources of that type, whatever its conditions (risk model §4.7);
+ * a rule into Unsorted (`labelId` null), only resources of its Unsorted label's type.
  */
-export function rulesOf(
-  sorting: Pick<AccountSorting, 'labels' | 'rules'>,
-  sources: GrantSource,
-): SortingRule[] {
-  const twoTypes = (sources?.grant?.length ?? 0) > 1;
+export function rulesOf(sorting: Pick<AccountSorting, 'labels' | 'rules'>): SortingRule[] {
   return withLabelLevels(
     sorting.rules.map((rule) => ({
       labelId: rule.labelId,
       operator: rule.operator,
       conditions: rule.conditions,
-      ...(twoTypes && rule.labelId === null && rule.level !== null ? { level: rule.level } : {}),
+      ...(rule.labelId === null && rule.level !== null ? { level: rule.level } : {}),
     })),
-    labelLevelsOf(sorting, sources),
+    labelLevelsOf(sorting),
   );
 }
 
-/** Where a plugin says which levels a mission ticks: its `paths`, or none. */
-export type GrantSource = Partial<Pick<PathsDeclaration, 'grant'>> | null | undefined;
-
 /**
- * The resource type each owner's label of the sorting holds, by id, on an account whose plugin
- * grants two types: there a rule catches only resources of its label's type. `null` on a plugin
- * granting one type, where every resource is of it, and for the built-in label root.
+ * The resource type each owner's label of the sorting holds, by id (`labels.level`, required
+ * since migration 0073); `null` for a built-in label, whose rules no type bounds.
  */
 export function labelLevelsOf(
   sorting: Pick<AccountSorting, 'labels'>,
-  sources: GrantSource,
 ): (id: string) => string | null {
-  if ((sources?.grant?.length ?? 0) < 2) return () => null;
   const levels = new Map(
     sorting.labels.map((label) => [label.id, label.builtin === null ? label.level : null]),
   );
@@ -132,13 +77,12 @@ export function labelLevelsOf(
  * mission page read.
  */
 export function resourcesByLabel(
-  sources: FieldSources,
   sorting: AccountSorting,
   discovered: readonly AccountResourceRecord[],
   isSelf: (r: AccountResourceRecord) => boolean,
   rootType: string | undefined,
 ): Map<string, AccountResourceRecord[]> {
-  const rules = rulesOf(sorting, sources);
+  const rules = rulesOf(sorting);
   const unsortedOf = unsortedLabelsOf(sorting);
   const rootLabel = sorting.labels.find((l) => l.builtin === 'root')?.id;
   const byLabel = new Map<string, AccountResourceRecord[]>();
@@ -146,8 +90,8 @@ export function resourcesByLabel(
     // A stale resource keeps its placement (risk model §8): the service says it is gone.
     if (isSelf(resource)) continue;
     const onRoot = rootType !== undefined && resource.level === rootType ? rootLabel : undefined;
-    const placed = onRoot ?? labelOfResource(rules, fieldsOfResource(sources, resource));
-    const labelId = placed ?? unsortedOf(levelOfResource(sources, resource.level));
+    const placed = onRoot ?? labelOfResource(rules, fieldsOfResource(resource));
+    const labelId = placed ?? unsortedOf(resource.level);
     if (labelId === null) continue;
     byLabel.set(labelId, [...(byLabel.get(labelId) ?? []), resource]);
   }
@@ -204,11 +148,10 @@ export interface UndecidedRule {
  */
 export function undecidedRuleOf(
   sorting: Pick<AccountSorting, 'labels' | 'rules'>,
-  sources: FieldSources,
-  resource: Parameters<typeof fieldsOfResource>[1],
+  resource: Parameters<typeof fieldsOfResource>[0],
 ): UndecidedRule | null {
-  const rules = rulesOf(sorting, sources);
-  const stop = undecidableRule(rules, fieldsOfResource(sources, resource));
+  const rules = rulesOf(sorting);
+  const stop = undecidableRule(rules, fieldsOfResource(resource));
   if (stop === null) return null;
   const labelId = rules[stop.index]?.labelId ?? null;
   const label = sorting.labels.find((l) => l.id === labelId)?.name ?? null;

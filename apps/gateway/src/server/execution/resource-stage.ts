@@ -15,25 +15,20 @@
  * resource of another account than the one named is refused.
  *
  * The resource: the host does not know which argument of which tool carries a
- * ref — the plugin's classifier does, and it writes the ref into the slices it
- * emits (`repo[acme/app]`, `project[prj_x]`). So the stage reads the cited
- * refs off the slices, the same convention `resourceEnvResolver` uses for
- * environments, and never guesses from argument names:
+ * ref; the plugin's split does (`parts`, SDK 6, risk model §8). The stage splits the call on
+ * every resource the account lists, the root among them, and reads each part's resource
+ * (`readParts`), never guessing from argument names:
  *
- *   1. classify with the resources the mission may touch on the account
- *      (what its labels reach, a stale resource kept). Slices → the cited refs must
- *      all be allowed; the first allowed one is the target resource.
- *   2. when the classifier refuses with that narrow view, classify again with
- *      every resource the account knows. If the call now resolves to a ref
- *      the mission does not hold — a resource never selected, added after
- *      issuance — it is `label-not-in-mission` naming that ref.
- *   3. otherwise the stage passes with no resource: the risk stage classifies
- *      again and reports the classifier's own reason (missing argument,
- *      retired tool, a ref the account has never seen).
+ *   1. a part on a resource the mission reaches: the first is the target resource;
+ *   2. a part on a resource the account lists but the mission does not reach, or one not listed
+ *      yet that the account's rules place in no label the mission picks: `label-not-in-mission`,
+ *      the same whether it exists or not (P852, option B);
+ *   3. a value no resource of the account carries reads as one outside the mission too; a split
+ *      that declines without naming one passes with no resource, and the risk stage refuses it
+ *      with the plugin's reason. A tool the plugin does not declare is refused before the plugin
+ *      reads it.
  *
- * Limit, by construction: a ref the account has never discovered cannot be
- * told apart from a malformed argument, so it gets the classifier's reason
- * (step 3), not the typed refusal. Either way nothing is evaluated or executed.
+ * A plugin that does not split into parts names nothing: the risk stage declines its calls.
  */
 import {
   ACCOUNT_ARGUMENT,
@@ -53,6 +48,7 @@ import {
 } from '@vaubaan/gateway-core';
 import {
   ACCOUNT_ROOT_REF,
+  declaredToolNames,
   rootTypeOf,
   unavailableOnAccount,
   type PartsAccount,
@@ -261,6 +257,11 @@ export function doorMismatch(plugin: ServicePlugin, call: CallRequest): string |
   return null;
 }
 
+/** The refusal of a tool no loaded plugin declares, whatever its prefix names. */
+function unknownToolReason(tool: string): string {
+  return `unknown tool '${tool}': no service of this instance declares it.`;
+}
+
 /** An account's resources: those the mission reaches, and every one the account lists. */
 interface Pool {
   readonly allowed: readonly MissionResource[];
@@ -365,12 +366,14 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
         const service = splitToolName(call.tool)?.serviceId;
         const notServed = service === undefined ? undefined : deps.notServed?.get(service);
         if (notServed !== undefined) return { ok: false, reason: notServed };
-        return {
-          ok: false,
-          reason: `unknown tool '${call.tool}': no service of this instance declares it.`,
-        };
+        return { ok: false, reason: unknownToolReason(call.tool) };
       }
       const { plugin } = registered;
+      // The registry routes a name by its prefix: a tool its plugin does not declare is
+      // refused here, as one no service declares, before the plugin reads it.
+      if (!declaredToolNames(plugin).has(call.tool)) {
+        return { ok: false, reason: unknownToolReason(call.tool) };
+      }
       const wrongDoor = doorMismatch(plugin, call);
       if (wrongDoor) return { ok: false, reason: wrongDoor };
       const candidates = ctx.accounts.filter((c) => c.service === plugin.id);

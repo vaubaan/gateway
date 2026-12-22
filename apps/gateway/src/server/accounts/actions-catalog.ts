@@ -6,22 +6,27 @@
  * exists (ADR fallback-risk-only-when-uncategorized). The decision never reads it: it judges
  * parts on the label's action ids (`parts-gateway.ts`).
  *
+ * A plugin that declares no actions (SDK 5.x) shows an empty catalog: its calls are declined
+ * (`NO_PARTS_PLUGIN_REASON`), nothing of its 5.x `catalog` is read.
+ *
  * A bridge while the screens still read a catalog: it goes with the 5.x contract.
  */
 import { rootTypeOf, type ServicePlugin } from '@vaubaan/plugin-sdk';
 import { ROOT_LEVEL, type MacroAction, type RiskCatalog, type RiskEntry } from '@vaubaan/shared';
 
-type CatalogSource = Pick<ServicePlugin, 'id' | 'catalog' | 'actions' | 'resourceTypes'>;
+type CatalogSource = Pick<ServicePlugin, 'id' | 'actions' | 'resourceTypes'>;
 
 /** Built once per plugin: the callers cache what they derive by catalog. */
 const BUILT = new WeakMap<CatalogSource, RiskCatalog>();
 
-/** The catalog of a plugin: its actions' when it declares them (SDK 6), else its catalog. */
+/** The catalog of a plugin: its actions' (SDK 6); empty when it declares none (SDK 5.x). */
 export function catalogOfPlugin(plugin: CatalogSource): RiskCatalog {
-  if (plugin.actions === undefined || plugin.resourceTypes === undefined) return plugin.catalog;
   const built = BUILT.get(plugin);
   if (built) return built;
-  const catalog = catalogOfActions(plugin, plugin.actions, plugin.resourceTypes);
+  const catalog =
+    plugin.actions === undefined || plugin.resourceTypes === undefined
+      ? { service: plugin.id, risks: [], macro_actions: [] }
+      : catalogOfActions(plugin, plugin.actions, plugin.resourceTypes);
   BUILT.set(plugin, catalog);
   return catalog;
 }

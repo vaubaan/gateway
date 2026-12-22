@@ -419,6 +419,9 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
           'github.merge-protected': demoRight(10, 'approval'),
         },
       },
+      // Release branches are only read: the hotfix mission merges one into main, and reads
+      // the code it merges (risk model §2.1); nothing else is given on them.
+      hotfix: { when: ['name release/*'], rights: { 'github.read-code': demoRight(50) } },
       // Every other branch, now and later: the day-to-day work.
       work: { when: ['name *'], rights: workRights },
     },
@@ -463,9 +466,10 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     accounts: [pick(webGithub, 'sparing', '*root')],
   });
 
+  // It merges its hotfix (#128) into main, so it reads the branch #128 merges.
   const gated = await seeder.issue(alice.user, {
     name: 'Release 2.4 hotfix',
-    accounts: [pick(github, 'main', '*root')],
+    accounts: [pick(github, 'main', 'hotfix', '*root')],
   });
 
   // SDK 6: the account lists its root and its zones; the label holds zones.
@@ -575,7 +579,13 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
   await seeder.call(gated, 'release-bot', 'github__list_pull_requests', { ...repository });
   const merge = {
     tool: 'github__merge_pull_request',
-    arguments: { ...repository, pull_number: 128, base: 'main', merge_method: 'squash' },
+    arguments: {
+      ...repository,
+      pull_number: 128,
+      head: 'release/2.4-hotfix',
+      base: 'main',
+      merge_method: 'squash',
+    },
   };
   const approval = await seeder.call(gated, 'release-bot', merge.tool, merge.arguments);
   if (approval?.code !== 'approval-required' || typeof approval.request_url !== 'string') {

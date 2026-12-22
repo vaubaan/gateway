@@ -1,9 +1,9 @@
 /**
  * Identifier positions of the `cloudflare-dns` plugin, one grammar per kind
- * (`resources.ts`), shared by `classify` and `execute` :
+ * (`resources.ts`), shared by the split (`parts()`) and `execute` :
  *
  *   - `zone_id`, `record_id`      request path            `pathIdent`
- *   - the zone's `account_id`     slice only              `pathIdent`
+ *   - the zone's `account_id`     no part, no request     `pathIdent`
  *   - a record's `type` / `name`  JSON body, and the      `recordType` / `dnsName` —
  *                                 critical-record verdict  anything else is critical
  *   - list filters                query string            percent-encoded
@@ -15,7 +15,12 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { serializeSlice, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
+import {
+  type ExecuteContext,
+  type PartsOutcome,
+  type Resource,
+  type UnknownResource,
+} from '@vaubaan/plugin-sdk';
 import {
   declaredOnly,
   mockFetch,
@@ -23,16 +28,17 @@ import {
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
-import { classifyCloudflareDns } from '../../src/classify.ts';
-import { CLOUDFLARE_API_BASE } from '../../src/identity.ts';
-import underTest, { cloudflareDnsPlugin } from '../../src/index.ts';
+import { ACCOUNT_REF, ACCOUNT_TYPE, CLOUDFLARE_API_BASE, ZONE_TYPE } from '../../src/identity.ts';
+import underTest, { ACTION, cloudflareDnsPlugin } from '../../src/index.ts';
 import {
+  ACCOUNT_RESOURCE,
   accountIdOf,
   dnsName,
   isCriticalRecord,
   pathIdent,
   recordSensitivity,
   recordType,
+  resolveZoneResource,
   ZONE_ID_MISSING,
 } from '../../src/resources.ts';
 
@@ -64,7 +70,6 @@ const zone: Resource = {
   displayName: 'example.com',
   metadata: { account_id: ACCOUNT_ID, zone_name: 'example.com' },
 };
-const ROOT = `cloudflare-dns.account[${ACCOUNT_ID}].zone[${ZONE_ID}]`;
 
 /** A Cloudflare that answers anything : a refusal shows as "no call", not as a mock error. */
 function permissiveFetch(): MockFetch {
@@ -79,26 +84,39 @@ function ctx(fetch: MockFetch, resources: readonly Resource[] = [zone]): Execute
   });
 }
 
-function classify(
+/** The plugin's split, `parts()`: what the host decides the call on. */
+function partsOf(
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = [zone],
-): string[] | { denied: string } {
-  const outcome = classifyCloudflareDns(tool, args, resources);
-  return 'denied' in outcome ? outcome : outcome.slices.map((s) => serializeSlice(s));
+): PartsOutcome {
+  return cloudflareDnsPlugin.parts(tool, args, resources);
 }
 
-/** Classify refuses with `reason` ; execute declines with it (an `isError` result) and sends nothing. */
+/** True when the call splits into parts, every one of them on the mission zone `ZONE_ID`. */
+function onZoneOnly(outcome: PartsOutcome): boolean {
+  return (
+    'parts' in outcome &&
+    outcome.parts.length > 0 &&
+    outcome.parts.every((part) => part.type === ZONE_TYPE && part.resource === ZONE_ID)
+  );
+}
+
+/**
+ * The split declines with `reason` (naming the `unknown` resource when it reads as one the
+ * mission does not hold) ; execute declines with it (an `isError` result) and sends nothing.
+ */
 async function expectRefused(
   tool: string,
   args: Record<string, unknown>,
   reason: string,
   executorReason: RegExp,
   resources: readonly Resource[] = [zone],
+  unknown?: UnknownResource,
 ): Promise<void> {
-  expect(classify(tool, args, resources), `${tool} ${JSON.stringify(args).slice(0, 80)}`).toEqual({
-    denied: reason,
-  });
+  expect(partsOf(tool, args, resources), `${tool} ${JSON.stringify(args).slice(0, 80)}`).toEqual(
+    unknown === undefined ? { declined: reason } : { declined: reason, unknown },
+  );
   const fetch = permissiveFetch();
   const result = await cloudflareDnsPlugin.execute(ctx(fetch, resources), tool, args);
   expect(result.isError).toBe(true);
@@ -129,6 +147,13 @@ const RECORD_TOOLS: readonly string[] = [
   'cloudflare_dns__update_record',
   'cloudflare_dns__delete_record',
 ];
+
+/** The parts' actions of each record tool on an ordinary record (`www.example.com`, A). */
+const RECORD_ACTIONS: Readonly<Record<string, readonly string[]>> = {
+  cloudflare_dns__get_record: [ACTION.readRecords, ACTION.readZoneMetadata],
+  cloudflare_dns__update_record: [ACTION.recordWrite],
+  cloudflare_dns__delete_record: [ACTION.recordWrite, ACTION.recordDelete],
+};
 
 describe('the grammars', () => {
   test('pathIdent accepts Cloudflare ids and refuses anything else', () => {
@@ -185,7 +210,7 @@ describe('the grammars', () => {
 
 describe('`zone_id` — the zone segment of the request path', () => {
   for (const tool of [...ZONE_TOOLS, ...RECORD_TOOLS]) {
-    test(`${tool} : a hostile zone_id is refused by classify and reaches no request`, async () => {
+    test(`${tool} : a hostile zone_id is refused by the split and reaches no request`, async () => {
       // `a.b` reads as a DNS name : it is refused as no zone of the mission.
       for (const zone_id of HOSTILE.filter((v) => v !== 'a.b')) {
         await expectRefused(
@@ -200,6 +225,8 @@ describe('`zone_id` — the zone segment of the request path', () => {
         declared(tool, { zone_id: 'a.b', record_id: RECORD_ID }),
         "'a.b' is not a known zone",
         /'a\.b' is not a known zone/,
+        [zone],
+        { type: ZONE_TYPE, ref: 'a.b' },
       );
     });
 
@@ -211,8 +238,7 @@ describe('`zone_id` — the zone segment of the request path', () => {
         type: 'A',
         name: 'www.example.com',
       });
-      const outcome = classify(tool, args);
-      expect(Array.isArray(outcome) && outcome.every((s) => s.startsWith(ROOT))).toBe(true);
+      expect(onZoneOnly(partsOf(tool, args))).toBe(true);
       await cloudflareDnsPlugin.execute(ctx(fetch), tool, args);
       expect(fetch.calls.length).toBeGreaterThan(0);
       for (const call of fetch.calls) {
@@ -244,15 +270,14 @@ describe('`zone_id` — the zone segment of the request path', () => {
   }
 
   for (const tool of ZONE_TOOLS) {
-    test(`${tool} : every request runs on the zone the slices name`, async () => {
+    test(`${tool} : every request runs on the zone the parts name`, async () => {
       const args = declared(tool, {
         zone_id: ZONE_ID,
         type: 'A',
         name: 'www.example.com',
         content: '192.0.2.1',
       });
-      const slices = classify(tool, args);
-      expect(Array.isArray(slices) && slices.every((s) => s.startsWith(ROOT))).toBe(true);
+      expect(onZoneOnly(partsOf(tool, args))).toBe(true);
       const fetch = permissiveFetch();
       const result = await cloudflareDnsPlugin.execute(ctx(fetch), tool, args);
       expect(result.isError).toBeUndefined();
@@ -266,7 +291,7 @@ describe('`zone_id` — the zone segment of the request path', () => {
     });
   }
 
-  test('an empty or null zone_id is missing, never the single zone of the mission, for classify and execute alike', async () => {
+  test('an empty or null zone_id is missing, never the single zone of the mission, for the split and execute alike', async () => {
     for (const zone_id of ['', null, undefined]) {
       await expectRefused(
         'cloudflare_dns__get_zone',
@@ -280,7 +305,7 @@ describe('`zone_id` — the zone segment of the request path', () => {
 
 describe('`record_id` — the record segment of the request path', () => {
   for (const tool of RECORD_TOOLS) {
-    test(`${tool} : a hostile record_id is refused by classify and reaches no request`, async () => {
+    test(`${tool} : a hostile record_id is refused by the split and reaches no request`, async () => {
       for (const record_id of HOSTILE) {
         await expectRefused(
           tool,
@@ -299,17 +324,24 @@ describe('`record_id` — the record segment of the request path', () => {
       }
     });
 
-    test(`${tool} : every request names exactly the record the slices name`, async () => {
+    test(`${tool} : every request names exactly the record the split read`, async () => {
+      // A record is no resource on SDK 6: the parts name its zone, and the record id is read
+      // by the one grammar the split and execute share (`pathIdent`) into the request path.
       const args = declared(tool, {
         zone_id: ZONE_ID,
         record_id: RECORD_ID,
         type: 'A',
         name: 'www.example.com',
       });
-      const slices = classify(tool, args);
-      expect(
-        Array.isArray(slices) && slices.every((s) => s.startsWith(`${ROOT}.record[${RECORD_ID}]`)),
-      ).toBe(true);
+      expect(partsOf(tool, args)).toEqual({
+        parts: RECORD_ACTIONS[tool]!.map((action) => ({
+          type: ZONE_TYPE,
+          resource: ZONE_ID,
+          action,
+        })),
+      });
+      expect(resolveZoneResource(args, [zone])).toEqual({ resource: zone });
+      expect(pathIdent(args.record_id)).toBe(RECORD_ID);
       const fetch = permissiveFetch();
       await cloudflareDnsPlugin.execute(ctx(fetch), tool, args);
       expect(fetch.calls.length).toBeGreaterThan(0);
@@ -320,17 +352,31 @@ describe('`record_id` — the record segment of the request path', () => {
   }
 });
 
-describe('the `account_id` of a zone — a slice ident, never a request', () => {
-  test('an account id that is not one identifier is the glob, never embedded', () => {
+describe('the `account_id` of a zone — in no part, never a request', () => {
+  test('an account id that is not one identifier is in no part and reaches no request', async () => {
+    // SDK 6 parts name the zone, or the account root for `list_zones`: the Cloudflare account
+    // id is never decided on, whatever discovery recorded, and no request carries it.
     for (const account_id of [...HOSTILE, '']) {
       const odd: Resource = { ...zone, metadata: { account_id, zone_name: 'example.com' } };
       expect(accountIdOf(odd)).toBeNull();
-      expect(classify('cloudflare_dns__get_zone', { zone_id: ZONE_ID }, [odd])).toEqual([
-        `cloudflare-dns.account[*].zone[${ZONE_ID}].R`,
+      expect(
+        partsOf('cloudflare_dns__get_zone', { zone_id: ZONE_ID }, [odd, ACCOUNT_RESOURCE]),
+      ).toEqual({
+        parts: [{ type: ZONE_TYPE, resource: ZONE_ID, action: ACTION.readZoneMetadata }],
+      });
+      expect(partsOf('cloudflare_dns__list_zones', {}, [odd, ACCOUNT_RESOURCE])).toEqual({
+        parts: [{ type: ACCOUNT_TYPE, resource: ACCOUNT_REF, action: ACTION.readZoneList }],
+      });
+      const fetch = permissiveFetch();
+      await cloudflareDnsPlugin.execute(ctx(fetch, [odd]), 'cloudflare_dns__get_zone', {
+        zone_id: ZONE_ID,
+      });
+      expect(fetch.calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+        `GET ${CLOUDFLARE_API_BASE}/zones/${ZONE_ID}`,
       ]);
-      expect(classify('cloudflare_dns__list_zones', {}, [odd])).toEqual([
-        'cloudflare-dns.zones-list.R',
-      ]);
+      const listed = permissiveFetch();
+      await cloudflareDnsPlugin.execute(ctx(listed, [odd]), 'cloudflare_dns__list_zones', {});
+      expect(listed.calls).toEqual([]);
     }
     expect(accountIdOf(zone)).toBe(ACCOUNT_ID);
   });
@@ -395,21 +441,27 @@ describe('a record `name` and `type` — the critical-record verdict', () => {
   });
 
   for (const tool of ['cloudflare_dns__create_record', ...RECORD_TOOLS.slice(1)]) {
-    test(`${tool} : a write naming such a record carries the critical slice`, () => {
+    test(`${tool} : a write naming such a record carries the critical part`, () => {
       for (const name of NOT_A_NAME) {
-        const slices = classify(
+        const outcome = partsOf(
           tool,
           declared(tool, { zone_id: ZONE_ID, record_id: RECORD_ID, type: 'A', name }),
         );
         expect(
-          Array.isArray(slices) && slices.some((s) => s.endsWith('.critical.W')),
+          'parts' in outcome &&
+            outcome.parts.some(
+              (part) =>
+                part.type === ZONE_TYPE &&
+                part.resource === ZONE_ID &&
+                part.action === ACTION.criticalRecordWrite,
+            ),
           JSON.stringify(name).slice(0, 40),
         ).toBe(true);
       }
     });
   }
 
-  test('the name is sent in the JSON body as given, on the record the slices name', async () => {
+  test('the name is sent in the JSON body as given, on the record the split read', async () => {
     const name = 'example.com .';
     const fetch = permissiveFetch();
     await cloudflareDnsPlugin.execute(ctx(fetch), 'cloudflare_dns__update_record', {

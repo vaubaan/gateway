@@ -23,6 +23,7 @@ export const resendResourceTypes: readonly ResourceType[] = [
   },
   {
     id: SENDING_DOMAIN_TYPE,
+    example: '*.acme.com',
     word: { one: 'domain', other: 'domains' },
     parent: ACCOUNT_TYPE,
     narrative:
@@ -37,6 +38,7 @@ export const resendResourceTypes: readonly ResourceType[] = [
   }),
   {
     id: SEGMENT_TYPE,
+    example: 'newsletter-*',
     word: { one: 'segment', other: 'segments' },
     parent: ACCOUNT_TYPE,
     narrative:

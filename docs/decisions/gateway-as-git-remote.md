@@ -34,6 +34,40 @@ only.
   head it builds on). Protocol, bounds, capabilities: handbook [git-remote](../handbook/git-remote.md).
 - The wire code (pkt-lines, command lists, advertisement) is ours, in `packages/plugin-sdk/src/git/`.
 
+## Amendment 2026-12-23: a pushed ref is decided on where its commits come from
+
+The review took as its base any branch GitHub lists (the code's "D4 ter"): a commit some branch
+already holds was taken as known. That let a push copy a branch the mission does not read: a ref
+created, fast-forwarded or forced onto the head of a branch outside the mission compared empty
+with that branch, and passed with an empty pack. Risk model §2.1 now says the source of a copy is
+read, so:
+
+- Before the pack is stored, each written ref (create, fast-forward, force; a delete copies
+  nothing) is walked from its new commit through the commits the pack carries, at most 250 (the
+  most commits GitHub's compare API lists, [Compare two
+  commits](https://docs.github.com/en/rest/commits/commits#compare-two-commits)); past the bound the
+  push is refused, its hint saying to push in smaller steps or from a branch the mission reads.
+- The parents the pack does not carry are already at GitHub; each must be reachable from the head
+  of a branch the mission reaches (never every head of the repository), at most 20 compare calls
+  for the whole push, past which it is refused with the same hint. The branches it is reached from
+  are the ones the call then reads. Only a commit reachable from the update's `old`, the history
+  the branch already had, is exempt and adds no part (`old` as GitHub holds it now: the gateway
+  reads the branch's head rather than trust the client's claim, which receive-pack refuses
+  under the ref's lock when it differs): in a fast-forward, each commit of
+  `old..new` is in the pack or reachable from another branch of the mission, judged in
+  `read-code`, so advancing a held branch to the head of a branch outside the mission that
+  descends from `old` is refused; a force to an ancestor of `old` is exempt. Those branches are parts of the same `github__git_push` call,
+  given by one SDK hook and decided like every other part, approval, limits and audit included: no
+  path of its own in the git door.
+- A refusal there leaves nothing at GitHub, neither ref nor object: nothing is stored yet.
+- The review that follows the store takes its base among the heads of the branches the mission
+  reaches too, never every branch of the repository: the commits it calls new are those no
+  branch of the mission holds.
+
+Rejected: the git door giving the review only the branches the mission holds in read. It would
+decide a right outside the risk stage, skipping its gates (approval first, limits, windows), and
+leave no audit of each base (Refacto, 2026-12-23).
+
 ## Rejected alternatives
 
 ### Store the pack at GitHub first, decide after the review

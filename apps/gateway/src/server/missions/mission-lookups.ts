@@ -5,8 +5,7 @@
  * (`mission-issuance.ts`, `mission-tokens.ts`, `mission-closing.ts`, `mission-reads.ts`,
  * `mission-edits.ts`) read them here; this module imports none of them.
  */
-import { readsLabelsOnPath, topRefOf } from '@vaubaan/plugin-sdk';
-import { hasQualifiedEntries } from '@vaubaan/policy-engine';
+import { topRefOf } from '@vaubaan/plugin-sdk';
 import type { MacroAction, RiskCatalog } from '@vaubaan/shared';
 
 import type { Subject, LostPart } from '../authority';
@@ -31,14 +30,12 @@ import {
   type KitPolicyLine,
 } from './bootstrap-kit';
 import { gitRemoteBase } from '../git/paths';
-import { catalogOfAccount } from '../../lib/authority/catalog-authority';
 import { enumerateCatalog } from '../../lib/missions/catalog-view';
 import { catalogOfPlugin, levelScopeOfActions } from '../accounts/actions-catalog';
 import {
   labelledRootTypeOf,
   labelPathsOf,
   levelOfLabel,
-  levelScopeOf,
   rootWordOf,
 } from '../accounts/level-scope';
 import { actionLinesOf, type ActionRight } from '../../lib/labels/rights';
@@ -128,10 +125,9 @@ export class MissionLookups {
       ...accountSummaryOf(account),
       service_label: plugin.displayName,
       resource_noun: resourceNounOf(plugin),
-      label_on_call: readsLabelsOnPath(plugin.paths),
       labels: this.issuanceLabelsOf(account, resources),
       resources: resources.map((r) => toIssuanceResource(r, this.isSelf(account.service, r))),
-      risks: this.risksOf(account.service, account.id),
+      risks: this.risksOf(account.service),
     };
   }
 
@@ -141,10 +137,8 @@ export class MissionLookups {
     resources: readonly AccountResourceRecord[],
   ): IssuanceLabel[] {
     const sorting = this.deps.store.accountSorting.sortingOf(account.id);
-    const paths = this.deps.registry.get(account.service)?.plugin.paths ?? null;
     const isSelf = (r: AccountResourceRecord) => this.isSelf(account.service, r);
     const placed = resourcesByLabel(
-      paths,
       sorting,
       resources,
       isSelf,
@@ -183,20 +177,22 @@ export class MissionLookups {
     all: readonly R[],
     label: Pick<SortingLabelRecord, 'builtin' | 'level'>,
   ): { readonly rights: readonly R[]; readonly actions: readonly LabelActionLine[] } {
-    // A label shows only what its level decides (`levelScopeOf`): a right on another is never
-    // consulted.
+    // A label shows only what its level decides (`levelScopeOfActions`): a right on another is
+    // never consulted.
     const scope = this.levelScopeOfLabel(account, label);
     const rights = scope === null ? all : all.filter((r) => scope.has(r.risk_id));
     const catalog = {
-      risks: this.risksOf(account.service, account.id),
-      macro_actions: this.macroActionsOf(account.service, account.id),
-      // As the rules page writes them: every environment's line.
-      label_on_call: true,
+      risks: this.risksOf(account.service),
+      macro_actions: this.macroActionsOf(account.service),
     };
     return { rights, actions: actionLinesOf(catalog, rights) };
   }
 
-  /** The explicit permissions a label can decide on this account (its level's); `null`: all. */
+  /**
+   * The explicit permissions a label can decide on this account (its level's); `null`: all. A
+   * label of a type decides that type's actions, root its own (`actions-catalog.ts`); a plugin
+   * that declares no actions (SDK 5.x), none.
+   */
   private levelScopeOfLabel(
     account: AccountRecord,
     label: Pick<SortingLabelRecord, 'builtin' | 'level'>,
@@ -204,43 +200,18 @@ export class MissionLookups {
     const registered = this.deps.registry.get(account.service);
     if (!registered) return null;
     const { plugin } = registered;
-    if (plugin.actions !== undefined && plugin.resourceTypes !== undefined) {
-      // SDK 6: a label of a type decides that type's actions, root its own (`actions-catalog.ts`).
-      const scope = levelScopeOfActions({
-        actions: plugin.actions,
-        resourceTypes: plugin.resourceTypes,
-      });
-      // A user's label holds its own type, else the plugin's one type, as the Labels page reads it.
-      const level = levelOfLabel(labelPathsOf(plugin), label);
-      return new Set(level === null ? [] : (scope[level] ?? []));
-    }
+    if (plugin.actions === undefined || plugin.resourceTypes === undefined) return new Set();
+    const scope = levelScopeOfActions({
+      actions: plugin.actions,
+      resourceTypes: plugin.resourceTypes,
+    });
+    // A user's label holds its own type, else the plugin's one type, as the Labels page reads it.
     const level = levelOfLabel(labelPathsOf(plugin), label);
-    const scope = levelScopeOf(plugin, this.risksOf(account.service, account.id));
-    const ids =
-      level !== null
-        ? (scope[level] ?? [])
-        : labelPathsOf(plugin).grant.flatMap((grantLevel) => scope[grantLevel] ?? []);
-    return new Set(ids);
+    return new Set(level === null ? [] : (scope[level] ?? []));
   }
 
-  /**
-   * The catalog of a service whose entries some level's labels qualify (Gmail's
-   * correspondents), as one account reads it; `null` for any other catalog, which reads
-   * the same on every account.
-   */
-  private accountCatalog(service: string, accountId: string | undefined): RiskCatalog | null {
-    const registered = this.deps.registry.get(service);
-    if (!registered || accountId === undefined) return null;
-    // An SDK 6 plugin's catalog is its actions: no id qualified by a label.
-    const catalog = catalogOfPlugin(registered.plugin);
-    if (!hasQualifiedEntries(catalog)) return null;
-    return catalogOfAccount(catalog, this.deps.store.labels.labelsOf(accountId));
-  }
-
-  /** The macro-actions of a service; with an account, per label of a level that qualifies risks. */
-  macroActionsOf(service: string, accountId?: string): readonly MacroAction[] {
-    const ofAccount = this.accountCatalog(service, accountId);
-    if (ofAccount) return macroActionsOf(ofAccount);
+  /** The macro-actions of a service: its plugin's actions (`catalogOfPlugin`). */
+  macroActionsOf(service: string): readonly MacroAction[] {
     const plugin = this.deps.registry.get(service)?.plugin;
     if (!plugin) return [];
     const catalog = catalogOfPlugin(plugin);
@@ -251,10 +222,8 @@ export class MissionLookups {
     return actions;
   }
 
-  /** The explicit ids of a service; with an account, per label of a level that qualifies risks. */
-  risksOf(service: string, accountId?: string): readonly CatalogRisk[] {
-    const ofAccount = this.accountCatalog(service, accountId);
-    if (ofAccount) return enumerateCatalog(ofAccount);
+  /** The explicit ids of a service: its plugin's actions (`catalogOfPlugin`). */
+  risksOf(service: string): readonly CatalogRisk[] {
     const plugin = this.deps.registry.get(service)?.plugin;
     if (!plugin) return [];
     const catalog = catalogOfPlugin(plugin);
@@ -354,13 +323,12 @@ export class MissionLookups {
       const discovered = await this.deps.store.accounts.listResources(c.accountId);
       const sorting = this.deps.store.accountSorting.sortingOf(c.accountId);
       const placed = resourcesByLabel(
-        this.deps.registry.get(account.service)?.plugin.paths ?? null,
         sorting,
         discovered,
         (r) => this.isSelf(account.service, r),
         labelledRootTypeOf(this.deps.registry.get(account.service)?.plugin),
       );
-      const rows = new Map(this.risksOf(account.service, account.id).map((r) => [r.risk_id, r]));
+      const rows = new Map(this.risksOf(account.service).map((r) => [r.risk_id, r]));
       const picked = new Set(c.labelIds);
       const labels = sorting.labels
         .filter((label) => picked.has(label.id))
@@ -411,7 +379,7 @@ export class MissionLookups {
     accounts: readonly Pick<MissionDetailAccount, 'service' | 'id'>[],
   ): Map<string, CatalogRisk> {
     return new Map(
-      accounts.flatMap((c) => this.risksOf(c.service, c.id).map((r) => [r.risk_id, r] as const)),
+      accounts.flatMap((c) => this.risksOf(c.service).map((r) => [r.risk_id, r] as const)),
     );
   }
 

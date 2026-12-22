@@ -39,7 +39,7 @@ rebuilt. The fix is always on this side: upgrade, check, rebuild, upload again.
    in the plugin. Never loosen a test, a classifier branch or an assertion of the kit to pass.
 5. If a fix makes a classification stricter, or a risk changes, follow the catalog's rules: bump
    `catalog_version`; never rename or delete a risk id (`deprecated: true`, `replaced_by`); prove the
-   affected tools again with `npm run try` (skill `vaubaan-classify`, step 8).
+   affected tools again with `npm run try` (skill `vaubaan-parts`, step 9).
 6. Bump the plugin's version, in `package.json` and in `src/index.ts` (`definePlugin`), equal: a
    patch for an upgrade alone, a minor before 1.0 (a major after) for a stricter classification.
 7. Rebuild and sign (skill `vaubaan-ship`, steps 3 to 7), and hand the new archive over. Tell the

@@ -46,7 +46,7 @@ describe('context7 plugin — structural kit', () => {
     expect(report.fallbackHits).toEqual([]);
   });
 
-  test('hostile identifiers are refused by classify and by execute, or never reach a URL', async () => {
+  test('hostile identifiers are refused by the split and by execute, or never reach a URL', async () => {
     const report = await assertIdentifiersRefused(context7Plugin, SAMPLES, {
       resources: [index],
       routes: [mcpAnswers(DOCS_RESULT)],
@@ -57,7 +57,7 @@ describe('context7 plugin — structural kit', () => {
     });
     expect(report.toolsChecked).toBe(context7Plugin.tools.length);
     // `libraryId` is refused on every hostile value ; the free texts are sent in the body.
-    expect(report.refusedByClassify).toBeGreaterThan(0);
+    expect(report.refusedBySplit).toBeGreaterThan(0);
   });
 
   test('the credential is one secret API key, checked before it is stored', () => {

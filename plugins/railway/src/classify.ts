@@ -426,9 +426,10 @@ function readService(
  * `environmentId` names. `projectId` names one of the projects given by its ref or by its
  * exact display name (the project's name) — never a partial or case-folded match — and the
  * answer is the resource, whose ref the request carries. A name two projects share is
- * refused : the agent names one by its id. A project the call names neither way is never
- * deduced, not even the only one, and a refusal names no project and counts none : `parts`
- * receives every project of the account, the mission's and the others (handbook
+ * declined as a name no project bears (P852) : the agent names one by its id. A project the
+ * call names neither way is never deduced, not even the only one, and a refusal names no
+ * project and counts none : `parts` receives every project of the account, the mission's and
+ * the others (handbook
  * plugin-sdk-6-porting, "What a refusal of parts() says").
  */
 /**

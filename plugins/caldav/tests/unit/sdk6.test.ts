@@ -12,9 +12,7 @@ import {
   assertPartsCoverage,
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
-  assertPortingTable,
   assertUseCases,
-  assertZoneLabels,
 } from '@vaubaan/plugin-sdk/testing';
 
 import caldavDemo from '../../src/demo.ts';
@@ -26,9 +24,10 @@ import caldavPlugin, {
   partsOfCaldav,
   TOOL,
 } from '../../src/index.ts';
+import { plainServer } from './fake-caldav.ts';
+import { execCtx } from './fixtures.ts';
 
 type Splitting = Parameters<typeof assertUseCases>[0];
-const PLUGIN_DIR = new URL('../../', import.meta.url);
 const resources = [EXAMPLE_HOME, EXAMPLE_WORK_CALENDAR, EXAMPLE_HOME_CALENDAR];
 const EVENT = { summary: 'Sync', start: '2026-10-27T09:00:00Z', end: '2026-10-27T10:00:00Z' };
 const actionsOf = (tool: string, args: Record<string, unknown>) => {
@@ -49,25 +48,6 @@ describe('caldav in SDK 6', () => {
         operator: 'and',
         when: [{ field: 'name', from: { metadata: 'account_addresses' } }],
       },
-    ]);
-  });
-
-  it('keeps its porting table: the fallback and the attendee zones fall', () => {
-    const table = assertPortingTable(PLUGIN_DIR, caldavPlugin);
-    expect(table.formerIds).toEqual({
-      'caldav.uncategorized-write': 'tombe',
-      'caldav.attendees-internal': 'tombe',
-      'caldav.attendees-allowlisted': 'tombe',
-      'caldav.attendees-external': 'tombe',
-    });
-  });
-
-  it("turns each calendar's company domains and approved contacts into attendee labels", () => {
-    const zones = assertZoneLabels(PLUGIN_DIR, caldavPlugin);
-    expect(zones.labels.map((z) => [z.label, z.key, z.field])).toEqual([
-      ['internal', 'internal_domains', 'domain'],
-      ['allowlist', 'allowlist_domains', 'domain'],
-      ['allowlist', 'allowlist_addresses', 'name'],
     ]);
   });
 
@@ -138,5 +118,50 @@ describe('caldav in SDK 6', () => {
   it("declines every call when the account's root is missing", () => {
     const withoutRoot = [EXAMPLE_WORK_CALENDAR, EXAMPLE_HOME_CALENDAR];
     expect(partsOfCaldav(TOOL.listCalendars, {}, withoutRoot)).toEqual({ declined: ROOT_UNKNOWN });
+  });
+
+  it.each([
+    [{ attendees: ['a@example.com, b@evil.example'] }, /not exactly one e-mail address/],
+    [{ attendees: 'bob@example.com' }, /list of addresses/],
+    [{ attendees: Array.from({ length: 101 }, (_, i) => `p${i}@example.com`) }, /at most 100/],
+    [{ summary: undefined }, /summary: missing/],
+    [{ summary: '   ' }, /summary: must not be empty/],
+    [{ summary: 'a\u0007b' }, /control character/],
+    [{ summary: 'x'.repeat(501) }, /at most 500/],
+    [{ description: 'x'.repeat(8001) }, /at most 8000/],
+    [{ end: undefined }, /give both/],
+    [{ end: '2026-10-27T08:00:00Z' }, /after start/],
+    [{ start: '2026-10-27T09:00:00' }, /instant with its offset/],
+    [{ timezone: 'Mars/Olympus' }, /IANA/],
+    [{ timezone: '../etc' }, /IANA/],
+    [{ timezone: 'Europe/Paris' }, /wall-clock/],
+    [{ all_day: true }, /all-day event takes a date/],
+    [{ all_day: 'yes' }, /all_day/],
+    [
+      { start: '2026-12-24', end: '2026-12-25', all_day: true, timezone: 'UTC' },
+      /an all-day event has none/,
+    ],
+  ])(
+    'declines a create_event whose fields are %j, and execute sends nothing',
+    async (change, reason) => {
+      const args = { calendar: 'work', ...EVENT, ...change };
+      const outcome = partsOfCaldav(TOOL.createEvent, args, resources);
+      expect(outcome).toHaveProperty('declined');
+      expect('declined' in outcome && outcome.declined).toMatch(reason);
+      const server = plainServer();
+      const result = await caldavPlugin.execute(execCtx(server, resources), TOOL.createEvent, args);
+      expect(server.requests).toEqual([]);
+      expect(result.isError).toBe(true);
+      expect((result.content[0] as { text: string }).text).toBe(
+        `caldav: ${'declined' in outcome ? outcome.declined : ''}`,
+      );
+    },
+  );
+
+  it('splits a create_event of 100 attendees, the bound itself', () => {
+    const attendees = Array.from({ length: 100 }, (_, i) => `p${i}@example.com`);
+    expect(
+      partsOfCaldav(TOOL.createEvent, { calendar: 'work', ...EVENT, attendees }, resources),
+    ).toHaveProperty('parts');
   });
 });

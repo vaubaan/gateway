@@ -21,7 +21,7 @@ import {
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
-import { stripePlugin } from './naming-mode.ts';
+import { namingMode, stripePlugin } from './naming-mode.ts';
 import underTest from '../../src/index.ts';
 
 const TOKEN = 'sk_test_abc123';
@@ -199,18 +199,20 @@ describe('execute — POST form-encoding', () => {
 });
 
 describe('execute — only declared arguments reach Stripe', () => {
-  /** The refusal `classify` gives the same call : `execute` declines with that sentence. */
+  /** The refusal the split gives the same call : `execute` declines with that sentence. */
   const undeclared = (key: string, tool: string): string =>
     `${key}: not an argument of '${tool}' — nothing classifies it, so it is not sent.`;
 
-  test('an undeclared argument of a GET is declined with the classifier sentence, nothing sent', async () => {
+  test('an undeclared argument of a GET is declined with the split sentence, nothing sent', async () => {
     const fetch = mockFetch([]);
     const args = { customer: 'cus_1', expand: ['data.customer'] };
     expect(await refusalText(stripePlugin.execute(ctx(fetch), 'stripe__list_invoices', args))).toBe(
       undeclared('expand', 'stripe__list_invoices'),
     );
-    expect(stripePlugin.classify('stripe__list_invoices', args, [testResource])).toEqual({
-      denied: undeclared('expand', 'stripe__list_invoices'),
+    expect(
+      underTest.parts('stripe__list_invoices', namingMode(args, [testResource]), [testResource]),
+    ).toEqual({
+      declined: undeclared('expand', 'stripe__list_invoices'),
     });
     expect(fetch.calls).toHaveLength(0);
   });

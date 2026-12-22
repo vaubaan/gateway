@@ -48,7 +48,7 @@ import { isUnderWorkflowDirectory, repoFullName } from './call.ts';
 import { GITHUB_WEB_BASE } from './api.ts';
 import { pushedRef, type GitRefKind } from './git-call.ts';
 import { targetOf } from './git-credential.ts';
-import { branchHeads } from './git-heads.ts';
+import { branchHeads, missionBranchHeads } from './git-heads.ts';
 import { workflowPathsOfCommit } from './git-inspect.ts';
 import { ANCESTORS_PAGE_SIZE, COMPARE_MAX_FILES, GithubRest, type Comparison } from './git-rest.ts';
 
@@ -165,6 +165,11 @@ export const BASE_CANDIDATES = 3;
  *   leaves out is on that branch at GitHub. Temporary refs and tags are never
  *   candidates: only `refs/heads/*`, as GitHub lists them now.
  *
+ *   Amendment 2026-12-23: the candidates are the heads of the branches the
+ *   mission reaches only. Whether a commit some other branch holds may be
+ *   copied is decided before the store (`provenance`, risk model §2.1); the
+ *   review calls new what no branch of the mission holds.
+ *
  * The base is among the nearest branch heads in `new`'s history: the first
  * `BASE_CANDIDATES` commits of `GET commits?sha=<new>` (newest first,
  * `BASE_SEARCH_PAGES` pages) that some branch points at, the one whose
@@ -175,6 +180,7 @@ export const BASE_CANDIDATES = 3;
  */
 class BaseFinder {
   private heads: Promise<ReadonlySet<string>> | undefined;
+  private missionHeads: Promise<ReadonlySet<string>> | undefined;
 
   constructor(
     private readonly ctx: ExecuteContext,
@@ -185,6 +191,14 @@ class BaseFinder {
   private branchHeads(): Promise<ReadonlySet<string>> {
     this.heads ??= branchHeads(this.ctx, this.repository);
     return this.heads;
+  }
+
+  /** The heads of the mission's branches: the only bases the review takes (amendment 2026-12-23). */
+  private reachedHeads(): Promise<ReadonlySet<string>> {
+    this.missionHeads ??= missionBranchHeads(this.ctx, this.repository).then(
+      (heads) => new Set(heads.values()),
+    );
+    return this.missionHeads;
   }
 
   /** Whether GitHub lists no branch at all: a new repository, empty or holding only tags. */
@@ -198,7 +212,7 @@ class BaseFinder {
    * commit dates tie and order the history only roughly.
    */
   async nearest(sha: string, exclude: string | null): Promise<readonly string[]> {
-    const heads = await this.branchHeads();
+    const heads = await this.reachedHeads();
     const found: string[] = [];
     if (heads.size === 0) return found;
     for (let page = 1; page <= BASE_SEARCH_PAGES; page += 1) {
@@ -395,6 +409,8 @@ export async function review(
       commits: r.compared[0]?.commits ?? 0,
       files,
       workflow_files: [...workflows].sort(),
+      // The branches read are the provenance's, before the store; the host adds them.
+      reads: [],
     });
   }
   return { ok: true, updates: reviewed };

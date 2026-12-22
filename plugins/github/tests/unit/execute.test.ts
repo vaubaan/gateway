@@ -9,8 +9,8 @@ import { UpstreamProtocolError } from '@vaubaan/plugin-sdk';
 import { mockFetch, refusalText } from '@vaubaan/plugin-sdk/testing';
 
 import { DISCOVERY_PAGE_SIZE } from '../../src/execute.ts';
-import { TOOL, githubPlugin } from '../../src/index.ts';
-import { PAT, accountCtx, executeCtx, repoCredential } from './fixtures.ts';
+import { ACTION, TOOL, githubPlugin } from '../../src/index.ts';
+import { PAT, accountCtx, branchesOf, executeCtx, repoCredential } from './fixtures.ts';
 
 const text = (r: { content: readonly unknown[] }) => (r.content[0] as { text: string }).text;
 
@@ -131,6 +131,13 @@ describe('execute — rules and release tools', () => {
         body: [{ tag_name: 'v1' }],
       },
       { method: 'GET', url: 'https://api.github.com/repos/acme/app/tags', body: [{ name: 'v1' }] },
+      // No tag is named like the branch the release is cut from (`main`, the default one).
+      {
+        method: 'GET',
+        url: 'https://api.github.com/repos/acme/app/git/ref/tags%2Fmain',
+        status: 404,
+        body: {},
+      },
       {
         method: 'POST',
         url: 'https://api.github.com/repos/acme/app/releases',
@@ -559,13 +566,16 @@ describe('execute — reading and answering a review', () => {
   });
 });
 
-describe('execute — merge_pull_request is bound to the declared base', () => {
+describe('execute — merge_pull_request is bound to the declared base and head', () => {
   const repo = { owner: 'acme', repo: 'app' };
   const pullUrl = 'https://api.github.com/repos/acme/app/pulls/7';
-  const pullRoute = (baseRef: unknown) => ({
+  const pullRoute = (
+    baseRef: unknown,
+    head: unknown = { ref: 'fix/a', repo: { full_name: 'acme/app' } },
+  ) => ({
     method: 'GET',
     url: pullUrl,
-    body: { number: 7, base: { ref: baseRef } },
+    body: { number: 7, base: { ref: baseRef }, head },
   });
   const mergeRoute = {
     method: 'PUT',
@@ -580,6 +590,7 @@ describe('execute — merge_pull_request is bound to the declared base', () => {
     const result = await githubPlugin.execute(executeCtx(fetch), 'github__merge_pull_request', {
       ...repo,
       pull_number: 7,
+      head: 'fix/a',
       base: 'feature/x',
       merge_method: 'squash',
     });
@@ -599,6 +610,7 @@ describe('execute — merge_pull_request is bound to the declared base', () => {
         githubPlugin.execute(executeCtx(fetch), 'github__merge_pull_request', {
           ...repo,
           pull_number: 7,
+          head: 'fix/a',
           base: 'feature/x',
         }),
       ),
@@ -615,6 +627,7 @@ describe('execute — merge_pull_request is bound to the declared base', () => {
         githubPlugin.execute(executeCtx(refused), 'github__merge_pull_request', {
           ...repo,
           pull_number: 7,
+          head: 'fix/a',
         }),
       ),
     ).toMatch(/targets 'develop', not the declared base 'main'/);
@@ -624,6 +637,7 @@ describe('execute — merge_pull_request is bound to the declared base', () => {
     await githubPlugin.execute(executeCtx(merged), 'github__merge_pull_request', {
       ...repo,
       pull_number: 7,
+      head: 'fix/a',
     });
     expect(merges(merged)).toHaveLength(1);
   });
@@ -634,6 +648,7 @@ describe('execute — merge_pull_request is bound to the declared base', () => {
       githubPlugin.execute(executeCtx(fetch), 'github__merge_pull_request', {
         ...repo,
         pull_number: 7,
+        head: 'fix/a',
         base: 'main',
       }),
     ).rejects.toThrow(/could not read the base branch of pull request #7/);
@@ -642,30 +657,145 @@ describe('execute — merge_pull_request is bound to the declared base', () => {
       githubPlugin.execute(executeCtx(mockFetch([pullRoute(undefined)])), TOOL.mergePullRequest, {
         ...repo,
         pull_number: 7,
+        head: 'fix/a',
         base: 'main',
       }),
     ).rejects.toBeInstanceOf(UpstreamProtocolError);
     expect(merges(fetch)).toEqual([]);
   });
+
+  test('refuses, without merging, a pull request whose real head is not the declared one', async () => {
+    const fetch = mockFetch([
+      pullRoute('main', { ref: 'secret', repo: { full_name: 'acme/app' } }),
+      mergeRoute,
+    ]);
+    expect(
+      await refusalText(
+        githubPlugin.execute(executeCtx(fetch), TOOL.mergePullRequest, {
+          ...repo,
+          pull_number: 7,
+          head: 'fix/a',
+          base: 'main',
+        }),
+      ),
+    ).toMatch(
+      "pull request #7 merges 'secret', not the declared head 'fix/a'. Call again with head 'secret'.",
+    );
+    expect(merges(fetch)).toEqual([]);
+  });
+
+  test.each([
+    ['a fork', { ref: 'fix/a', repo: { full_name: 'someone/app' } }],
+    ['a fork deleted since', { ref: 'fix/a', repo: null }],
+  ])('refuses, without merging, a head in another repository: %s', async (_name, head) => {
+    const fetch = mockFetch([pullRoute('main', head), mergeRoute]);
+    expect(
+      await refusalText(
+        githubPlugin.execute(executeCtx(fetch), TOOL.mergePullRequest, {
+          ...repo,
+          pull_number: 7,
+          head: 'fix/a',
+          base: 'main',
+        }),
+      ),
+    ).toMatch('merges a branch of another repository (a fork)');
+    expect(merges(fetch)).toEqual([]);
+  });
+
+  test('a merge that names no head is declined, saying to add it, before any request', async () => {
+    const fetch = mockFetch([]);
+    expect(
+      await refusalText(
+        githubPlugin.execute(executeCtx(fetch), TOOL.mergePullRequest, {
+          ...repo,
+          pull_number: 7,
+          base: 'main',
+        }),
+      ),
+    ).toMatch("requires 'head'");
+    expect(fetch.calls).toEqual([]);
+  });
 });
 
-describe('execute — create_branch from the default branch', () => {
-  test('a default branch GitHub answers that is not a branch name is its failure, nothing created', async () => {
+describe('execute — create_release from a branch', () => {
+  test('a branch that is also a tag is refused, nothing created: GitHub could cut from the tag', async () => {
     const fetch = mockFetch([
       {
         method: 'GET',
-        url: 'https://api.github.com/repos/acme/app',
-        body: { default_branch: 'refs/heads/main' },
+        url: 'https://api.github.com/repos/acme/app/git/ref/tags%2Fmain',
+        body: { ref: 'refs/tags/main', object: { sha: 'c'.repeat(40) } },
       },
     ]);
-    await expect(
-      githubPlugin.execute(executeCtx(fetch), TOOL.createBranch, {
+    expect(
+      await refusalText(
+        githubPlugin.execute(executeCtx(fetch), TOOL.createRelease, {
+          owner: 'acme',
+          repo: 'app',
+          tag_name: 'v2',
+        }),
+      ),
+    ).toContain("'main' is a tag of acme/app as well as a branch");
+    expect(fetch.calls.map((c) => c.method)).toEqual(['GET']);
+  });
+});
+
+describe('execute — create_branch from the default branch', () => {
+  // Risk model §2.1, the source of a copy is read: the parts read the default branch discovery
+  // marks, and the dispatcher copies that one, never the one GitHub would answer now.
+  test('copies the default branch discovery marks, never asking GitHub for its own', async () => {
+    const fetch = mockFetch([
+      {
+        method: 'GET',
+        url: 'https://api.github.com/repos/acme/app/git/ref/heads%2Fmain',
+        body: { ref: 'refs/heads/main', object: { sha: 'a'.repeat(40) } },
+      },
+      {
+        method: 'POST',
+        url: 'https://api.github.com/repos/acme/app/git/refs',
+        status: 201,
+        body: { ref: 'refs/heads/feature/y' },
+      },
+    ]);
+    const shown = branchesOf(['main', 'develop']);
+    expect(
+      githubPlugin.parts(
+        TOOL.createBranch,
+        { owner: 'acme', repo: 'app', branch: 'feature/y' },
+        shown,
+      ),
+    ).toEqual({
+      parts: [
+        { type: 'repository', resource: 'acme/app', action: ACTION.branchCreate },
+        { type: 'branch', resource: 'acme/app:main', action: ACTION.readCode },
+      ],
+      creates: { type: 'branch', parent: 'acme/app', name: 'feature/y' },
+    });
+    await githubPlugin.execute(executeCtx(fetch, shown), TOOL.createBranch, {
+      owner: 'acme',
+      repo: 'app',
+      branch: 'feature/y',
+    });
+    expect(fetch.calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      'GET https://api.github.com/repos/acme/app/git/ref/heads%2Fmain',
+      'POST https://api.github.com/repos/acme/app/git/refs',
+    ]);
+    expect(JSON.parse(String(fetch.calls[1]!.body))).toEqual({
+      ref: 'refs/heads/feature/y',
+      sha: 'a'.repeat(40),
+    });
+  });
+
+  test('without a branch discovery marks default, nothing is asked of GitHub and nothing created', async () => {
+    const fetch = mockFetch([]);
+    const shown = branchesOf(['feature/x']);
+    await refusalText(
+      githubPlugin.execute(executeCtx(fetch, shown), TOOL.createBranch, {
         owner: 'acme',
         repo: 'app',
-        branch: 'feature/x',
+        branch: 'feature/y',
       }),
-    ).rejects.toBeInstanceOf(UpstreamProtocolError);
-    expect(fetch.calls).toHaveLength(1);
+    );
+    expect(fetch.calls).toHaveLength(0);
   });
 });
 

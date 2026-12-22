@@ -6,7 +6,7 @@
  * `env[<label>]` segment of the slice (`classify.ts`), but no label is declared on it and no
  * gateway qualifies a risk by it: SDK 6 refuses service labels, and the environment is a
  * resource type under the project there (`resource-types.ts`). The catalog's
- * `acceptable_in_envs` stay as the record `porting/qualifiers.yaml` converts (handbook
+ * `acceptable_in_envs` stay as the record migration 0083's frozen inputs convert (handbook
  * vercel, "Porting notes"). The owner labels projects their own way, by name or by hand.
  *
  * Root is the team itself (SDK 5.0, ADR a-plugin-declares-its-resource-tree-from-root): the

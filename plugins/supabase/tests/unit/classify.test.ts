@@ -778,19 +778,21 @@ describe('classifySupabase — preview branches', () => {
     expect(slices).toEqual([`supabase.project[${BRANCH_REF}].schema[any].row[bulk].R`]);
   });
 
-  test('a project or a branch whose parent is malformed is not a branch', () => {
+  test('a project or a branch whose parent is malformed is declined as an unknown project', () => {
     const notBranch = (resource: Resource): string[] | string =>
       classifySerialized('supabase__delete_branch', { project_ref: resource.ref }, [
         staging,
         resource,
       ]);
-    expect(notBranch(staging)).toMatch(/is not a preview branch/);
+    expect(notBranch(staging)).toContain(`'${STAGING_REF}' is not a known project`);
     for (const metadata of [
       { parent_project_ref: 'Not/A/Ref' },
       { parent_project_ref: BRANCH_REF },
       {},
     ]) {
-      expect(notBranch({ ...branch, metadata })).toMatch(/is not a preview branch/);
+      expect(notBranch({ ...branch, metadata })).toContain(
+        `'${BRANCH_REF}' is not a known project`,
+      );
     }
   });
 });
@@ -842,11 +844,13 @@ describe('classifySupabase — strict-fail', () => {
     ).toEqual([`supabase.project[${STAGING_REF}].project-settings.R`]);
   });
 
-  test('a name two mission projects share is refused, asking for the ref', () => {
+  test('a name two mission projects share is declined as a name no project bears', () => {
+    // Decision A (2026-12-23): telling a shared name apart would say a second project exists (P852).
     const a = { ...staging, displayName: 'shop' };
     const b = { ...prod, displayName: 'shop' };
     expect(classifySupabase('supabase__get_project', { project_ref: 'shop' }, [a, b])).toEqual({
-      denied: `project_ref: 'shop' names more than one known Supabase project; name it by its ref. supabase__list_projects lists the ones you can name.`,
+      denied: `'shop' is not a known project`,
+      unknown: { type: 'project', ref: 'shop' },
     });
   });
 

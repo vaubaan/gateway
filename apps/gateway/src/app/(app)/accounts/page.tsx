@@ -46,7 +46,6 @@ import type { GatewayRoot } from '@/server/compose';
 import { accountPath, type Actor, type AccountView } from '@/server/accounts';
 import type { MissionOnAccount } from '@/server/missions/mission-service';
 import { SERVICES_PATH } from '@/lib/services/links';
-import { needsServiceLabels } from '@/lib/services/reference';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,8 +58,6 @@ interface OwnedRow {
   readonly users: string;
   /** Resources discovery still returns. */
   readonly resources: number;
-  /** Among them, the ones that need a service label and have none. */
-  readonly unlabelled: number;
   /** Its active users other than the reader. */
   readonly others: number;
   readonly missions: readonly MissionOnAccount[];
@@ -111,11 +108,6 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pag
         ) : (
           <Fact
             value={`${formatNumber(row.resources)} ${row.resources === 1 ? row.view.resource_noun.one : row.view.resource_noun.other}`}
-            note={
-              row.unlabelled > 0
-                ? `${formatNumber(row.unlabelled)} ${ACCOUNT_WORDS.noLabel}`
-                : undefined
-            }
           />
         ),
     },
@@ -240,17 +232,12 @@ async function ownedRow(root: GatewayRoot, actor: Actor, view: AccountView): Pro
   ]);
   const active = view.users.filter((user) => user.active);
   const reachable = detail.resources.filter((resource) => resource.staleSince === null);
-  // A label matters only where a permission depends on one and the plugin does not read it from the call.
-  const needsLabels = needsServiceLabels(root.registry, account.service);
   return {
     view,
     users: usedBy(
       active.map((user) => ({ name: user.email, you: user.user_id === actor.user.id })),
     ),
     resources: reachable.length,
-    unlabelled: needsLabels
-      ? reachable.filter((resource) => resource.labels.length === 0).length
-      : 0,
     others: active.filter((user) => user.user_id !== actor.user.id).length,
     missions,
   };

@@ -1,20 +1,21 @@
 /**
  * Identifier injection : every identifier argument of the Gmail tools is fed
- * the same hostile values, to `classify` AND to `execute`.
+ * the same hostile values, to the split (`parts`) AND to `execute`.
  *
- * The identifiers land in a slice and, converted to their decimal value, in
- * an IMAP `SEARCH` ; a label lands in a `STORE`. Their grammars — `gmailId`
+ * The identifiers are read by the split and, converted to their decimal value,
+ * land in an IMAP `SEARCH` ; a label lands in a `STORE`. Their grammars — `gmailId`
  * (16 lower-case hexadecimal digits at most) and `labelRef` / `writableLabel`
  * — are the ones `execute` takes them from (ADR
  * plugin-identifiers-one-grammar-for-classify-and-execute), so a value
- * `classify` refuses opens no IMAP connection at all, which is pinned here
+ * the split declines opens no IMAP connection at all, which is pinned here
  * against a fake transport.
  */
 import { describe, expect, test } from 'vitest';
 import {
   jsonObjectsOf,
-  serializeSlice,
   type ExecuteContext,
+  type Part,
+  type PartsOutcome,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 import { mockFetch, executeContextOf } from '@vaubaan/plugin-sdk/testing';
@@ -22,22 +23,43 @@ import { mockFetch, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 import {
   MAX_GMAIL_ID_LENGTH,
   MAX_LABEL_LENGTH,
-  classifyGmail,
+  creatableLabel,
   gmailId,
   labelRef,
+  writableLabel,
 } from '../../src/classify.ts';
-import underTest, { createGmailPlugin } from '../../src/index.ts';
+import { MAILBOX_TYPE } from '../../src/identity.ts';
+import underTest, { ACTION, createGmailPlugin, gmailPlugin } from '../../src/index.ts';
 import { fakeGmail, message } from './fake-imap.ts';
 
 const mailbox: Resource = {
   service: 'gmail',
   ref: 'me@myorg.com',
+  type: MAILBOX_TYPE,
   displayName: 'me@myorg.com',
   env: null,
   metadata: { account_email: 'me@myorg.com' },
 };
 
 const LONG = 'x'.repeat(5000);
+
+function partsOf(tool: string, args: Record<string, unknown>): PartsOutcome {
+  const { parts } = gmailPlugin;
+  if (parts === undefined) throw new Error('the gmail plugin declares no parts()');
+  return parts(tool, args, [mailbox]);
+}
+
+const onMailbox = (action: string): Part => ({
+  type: MAILBOX_TYPE,
+  resource: mailbox.ref,
+  action,
+});
+/** A thread or an attachment fetched: its sender is unknown until then. */
+const READ_UNKNOWN_SENDER: readonly Part[] = [
+  onMailbox(ACTION.readMailbox),
+  onMailbox(ACTION.readAnySender),
+];
+const LABEL_WRITE: readonly Part[] = [onMailbox(ACTION.labelWrite)];
 
 /** The values every identifier position is fed. */
 const HOSTILE: readonly string[] = [
@@ -60,8 +82,8 @@ interface Position {
   readonly args: (value: unknown) => Record<string, unknown>;
   /** The hostile values that are legitimate here ; every other one must be refused. */
   readonly accepted: readonly string[];
-  /** The slice an accepted value must produce — it names that value and nothing else. */
-  readonly slice: (value: string) => string;
+  /** The parts an accepted value must produce: on the mailbox, never naming the value. */
+  readonly parts: readonly Part[];
 }
 
 const ids = { thread_id: '18c2a9f0e1d2b3a4', message_id: '18c2a9f0e1d2b3a5' };
@@ -72,14 +94,14 @@ const POSITIONS: readonly Position[] = [
     tool: 'gmail__get_attachment',
     args: (v) => ({ ...ids, part: '2', [key]: v }),
     accepted: [],
-    slice: () => '',
+    parts: READ_UNKNOWN_SENDER,
   })),
   {
     name: 'get_thread.id',
     tool: 'gmail__get_thread',
     args: (v) => ({ id: v }),
     accepted: [],
-    slice: (v) => `gmail.mailbox.thread[${v}].message[*].R`,
+    parts: READ_UNKNOWN_SENDER,
   },
   ...(['gmail__label_message', 'gmail__unlabel_message'] as const).flatMap((tool): Position[] => [
     {
@@ -87,14 +109,14 @@ const POSITIONS: readonly Position[] = [
       tool,
       args: (v) => ({ ...ids, thread_id: v, label: 'STARRED' }),
       accepted: [],
-      slice: (v) => `gmail.mailbox.thread[${v}].message[${ids.message_id}].label.W`,
+      parts: LABEL_WRITE,
     },
     {
       name: `${tool.slice('gmail__'.length)}.message_id`,
       tool,
       args: (v) => ({ ...ids, message_id: v, label: 'STARRED' }),
       accepted: [],
-      slice: (v) => `gmail.mailbox.thread[${ids.thread_id}].message[${v}].label.W`,
+      parts: LABEL_WRITE,
     },
     {
       name: `${tool.slice('gmail__'.length)}.label`,
@@ -103,7 +125,7 @@ const POSITIONS: readonly Position[] = [
       // A nested label name (`Legal/Contracts`) is the one legitimate use of `/` ;
       // `?`, `=` and `#` are punctuation a label name may hold (it reaches no URL).
       accepted: ['a/b', 'a?x=1#y'],
-      slice: () => `gmail.mailbox.thread[${ids.thread_id}].message[${ids.message_id}].label.W`,
+      parts: LABEL_WRITE,
     },
   ]),
   ...(['gmail__label_thread', 'gmail__unlabel_thread'] as const).flatMap((tool): Position[] => [
@@ -112,14 +134,14 @@ const POSITIONS: readonly Position[] = [
       tool,
       args: (v) => ({ thread_id: v, label: 'STARRED' }),
       accepted: [],
-      slice: (v) => `gmail.mailbox.thread[${v}].label.W`,
+      parts: LABEL_WRITE,
     },
     {
       name: `${tool.slice('gmail__'.length)}.label`,
       tool,
       args: (v) => ({ thread_id: ids.thread_id, label: v }),
       accepted: ['a/b', 'a?x=1#y'],
-      slice: () => `gmail.mailbox.thread[${ids.thread_id}].label.W`,
+      parts: LABEL_WRITE,
     },
   ]),
 ];
@@ -157,12 +179,13 @@ describe('identifier positions — hostile values', () => {
       for (const value of HOSTILE) {
         const at = label(value);
         const args = position.args(value);
-        const outcome = classifyGmail(position.tool, args, [mailbox]);
+        const outcome = partsOf(position.tool, args);
         if (position.accepted.includes(value)) {
-          if ('denied' in outcome) throw new Error(`${at}: unexpected denial: ${outcome.denied}`);
-          expect(outcome.slices.map(serializeSlice), at).toEqual([position.slice(value)]);
+          expect(outcome, at).toEqual({ parts: position.parts });
+          // Only a label is ever accepted here: read as it is by the grammar execute stores from.
+          expect(writableLabel(value), at).toBe(value);
         } else {
-          expect(outcome, at).toHaveProperty('denied');
+          expect(outcome, at).toHaveProperty('declined');
         }
 
         const { transport, result } = await execute(position.tool, args);
@@ -172,7 +195,7 @@ describe('identifier positions — hostile values', () => {
           expect(jsonObjectsOf(result)[0], at).toMatchObject({ error: 'not_found' });
           expect(transport.ops(), at).not.toContain('store');
         } else {
-          // What classify refuses, execute refuses too, before any IMAP connection.
+          // What the split declines, execute refuses too, before any IMAP connection.
           expect(transport.calls, at).toEqual([]);
         }
       }
@@ -248,12 +271,16 @@ describe('gmailId — up to 16 lower-case hexadecimal digits, the 64 bits of X-G
     }
   });
 
-  test('an accepted id reaches the slice as it is', () => {
-    const outcome = classifyGmail('gmail__get_thread', { id: '18c2a9f0e1d2b3a4' }, [mailbox]);
-    if ('denied' in outcome) throw new Error(outcome.denied);
-    expect(outcome.slices.map(serializeSlice)).toContain(
-      'gmail.mailbox.thread[18c2a9f0e1d2b3a4].message[*].R',
-    );
+  test('an accepted id is the one the split reads and the IMAP search names', async () => {
+    // A thread is no resource on SDK 6: the parts name the mailbox, and the id is read by
+    // `gmailId`, the grammar the split and execute share, into the X-GM-THRID searched.
+    const args = { id: ids.thread_id };
+    expect(partsOf('gmail__get_thread', args)).toEqual({ parts: READ_UNKNOWN_SENDER });
+    expect(gmailId(ids.thread_id)).toBe(ids.thread_id);
+    const { transport } = await execute('gmail__get_thread', args);
+    expect(transport.calls.filter((c) => c.op === 'search').map((c) => c.query)).toEqual([
+      { threadId: BigInt(`0x${ids.thread_id}`).toString() },
+    ]);
   });
 });
 
@@ -329,9 +356,9 @@ describe('labelRef — a label id or a label name, never a dot segment', () => {
     for (const value of ['..', '.', 'a/../b', 'a/..', '/a', 'a//b', LONG]) {
       for (const tool of ['gmail__label_thread', 'gmail__unlabel_thread']) {
         expect(
-          classifyGmail(tool, { thread_id: ids.thread_id, label: value }, [mailbox]),
+          partsOf(tool, { thread_id: ids.thread_id, label: value }),
           `${tool} ${label(value)}`,
-        ).toEqual({ denied: 'label: malformed.' });
+        ).toEqual({ declined: 'label: malformed.' });
       }
     }
   });
@@ -341,14 +368,13 @@ describe('create_label.name — hostile values', () => {
   test('every hostile value is refused before any connection, but a label name', async () => {
     for (const value of HOSTILE) {
       const at = label(value);
-      const outcome = classifyGmail('gmail__create_label', { name: value }, [mailbox]);
+      const outcome = partsOf('gmail__create_label', { name: value });
       const { transport, result } = await execute('gmail__create_label', { name: value });
       if (value === 'a/b' || value === 'a?x=1#y') {
-        // A label name: classified as one, created from its segments, nothing else sent.
-        if ('denied' in outcome) throw new Error(`${at}: unexpected denial: ${outcome.denied}`);
-        expect(outcome.slices.map(serializeSlice), at).toEqual([
-          value === 'a/b' ? 'gmail.mailbox.label[a/b].W' : 'gmail.mailbox.label[*].W',
-        ]);
+        // A label name: split as a creation on the mailbox, read as it is by the grammar
+        // execute creates from, created from its segments, nothing else sent.
+        expect(outcome, at).toEqual({ parts: [onMailbox(ACTION.labelCreate)] });
+        expect(creatableLabel(value), at).toBe(value);
         expect(
           transport.calls.filter((c) => c.op === 'create'),
           at,
@@ -356,7 +382,7 @@ describe('create_label.name — hostile values', () => {
         expect(transport.ops(), at).not.toContain('store');
         continue;
       }
-      expect(outcome, at).toHaveProperty('denied');
+      expect(outcome, at).toHaveProperty('declined');
       expect(result.isError, at).toBe(true);
       expect(transport.calls, at).toEqual([]);
     }
@@ -378,9 +404,7 @@ describe('create_label.name — hostile values', () => {
       '[Google Mail]/Sent',
     ]) {
       const at = label(value);
-      expect(classifyGmail('gmail__create_label', { name: value }, [mailbox]), at).toHaveProperty(
-        'denied',
-      );
+      expect(partsOf('gmail__create_label', { name: value }), at).toHaveProperty('declined');
       const { transport, result } = await execute('gmail__create_label', { name: value });
       expect(result.isError, at).toBe(true);
       expect(transport.calls, at).toEqual([]);

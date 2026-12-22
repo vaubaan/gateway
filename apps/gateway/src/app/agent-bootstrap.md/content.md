@@ -256,7 +256,7 @@ that mission accepts:
 | Tool                            | What it does                                                                                  |
 | ------------------------------- | --------------------------------------------------------------------------------------------- |
 | `vaubaan__list_my_accounts`     | the accounts the person is a user of: their labels, what each holds and allows                |
-| `vaubaan__get_catalog`          | one service's permissions as explicit ids: what each right of a label means                   |
+| `vaubaan__get_catalog`          | one service's resource types and actions: what each right of a label means                    |
 | `vaubaan__list_my_missions`     | the missions the person reaches: state, labels, what is left of each limit, who prepared each |
 | `vaubaan__preview_mission`      | checks a draft (the format of §6): what each picked label reaches and allows                  |
 | `vaubaan__issue_mission`        | creates the mission; returns its key once, and the setup kit                                  |
@@ -266,7 +266,7 @@ that mission accepts:
 How to compose a draft that passes the first time:
 
 1. `vaubaan__list_my_accounts`: the accounts, their labels, the resources
-   each label holds and its rights (`vaubaan__get_catalog` explains an id).
+   each label holds and its rights (`vaubaan__get_catalog` explains an action).
 2. Pick, per account, **only the labels the task needs**.
 3. `vaubaan__preview_mission` until it answers `ok: true`, then
    `vaubaan__issue_mission` with the same draft.

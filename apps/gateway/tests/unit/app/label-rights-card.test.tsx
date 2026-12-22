@@ -2,7 +2,7 @@
  * A label's card on the account page (`LabelRights`), its head as it reads folded: what it
  * allows, or why it allows nothing. Rendered to static markup, no browser.
  */
-import { readsLabelsOnPath, type ServicePlugin } from '@vaubaan/plugin-sdk';
+import type { ServicePlugin } from '@vaubaan/plugin-sdk';
 import stripePlugin from '@vaubaan/plugin-stripe';
 import { vercelPlugin } from '@vaubaan/plugin-vercel';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -12,15 +12,17 @@ import { LabelRights } from '@/app/(app)/accounts/[id]/labels/label-rights';
 import type { SortingCatalogView } from '@/lib/labels/rights';
 import { enumerateCatalog } from '@/lib/missions/catalog-view';
 import { macroActionsOf } from '@/lib/missions/macro-actions';
-import { levelScopeOf } from '@/server/accounts/level-scope';
+import { catalogOfPlugin, levelScopeOfActions } from '@/server/accounts/actions-catalog';
 
-function catalogOf(plugin: Pick<ServicePlugin, 'catalog' | 'paths'>): SortingCatalogView {
-  const risks = enumerateCatalog(plugin.catalog);
+/** A plugin's catalog as the rules page reads it (`sortingCatalogOf`): its SDK 6 actions, by type. */
+function catalogOf(plugin: ServicePlugin): SortingCatalogView {
+  const { actions, resourceTypes } = plugin;
+  if (!actions || !resourceTypes) throw new Error(`fixture: ${plugin.id} declares SDK 6 actions`);
+  const catalog = catalogOfPlugin(plugin);
   return {
-    risks,
-    macro_actions: macroActionsOf(plugin.catalog),
-    label_on_call: readsLabelsOnPath(plugin.paths),
-    level_scope: levelScopeOf(plugin, risks),
+    risks: enumerateCatalog(catalog),
+    macro_actions: macroActionsOf(catalog),
+    level_scope: levelScopeOfActions({ actions, resourceTypes }),
   };
 }
 

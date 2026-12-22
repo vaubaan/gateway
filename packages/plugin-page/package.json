@@ -3,9 +3,10 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The page of a service, drawn from its plugin: the data builder and the React view the public site's /plugins/<id> and the gateway's /reference/<id> both render",
+  "description": "The page of a service, drawn from its plugin's SDK 6 declaration: the data builder and the React view the public site's /plugins/<id> and the gateway's /reference/<id> both render",
   "exports": {
     ".": "./src/index.ts",
+    "./anchors": "./src/anchors.ts",
     "./info": "./src/info.ts",
     "./load": "./src/load.ts",
     "./page-data": "./src/page-data.ts",

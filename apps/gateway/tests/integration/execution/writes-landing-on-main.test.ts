@@ -33,7 +33,12 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
       {
         method: 'GET',
         url: /\/repos\/acme\/app\/pulls\/1$/,
-        body: { number: 1, base: { ref: 'main' }, head: { ref: 'feat/x' }, state: 'open' },
+        body: {
+          number: 1,
+          base: { ref: 'main' },
+          head: { ref: 'feat/x', repo: { full_name: 'acme/app' } },
+          state: 'open',
+        },
       },
       { method: 'PUT', url: /\/pulls\/1\/merge/, body: { merged: true, sha: 'abc' } },
       { method: 'PATCH', url: /\/pulls\/1$/, body: { number: 1 } },
@@ -81,12 +86,12 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
     [
       'merges a pull request into main',
       'github__merge_pull_request',
-      { pull_number: 1, base: 'main' },
+      { pull_number: 1, head: 'feat/x', base: 'main' },
     ],
     [
       'merges with the base left out (the default branch)',
       'github__merge_pull_request',
-      { pull_number: 1 },
+      { pull_number: 1, head: 'feat/x' },
     ],
     [
       'commits a file to main',
@@ -148,6 +153,7 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
     const body = await rig!.call(mission, 'github__merge_pull_request', {
       ...REPO,
       pull_number: 1,
+      head: 'feat/x',
       base: 'main',
     });
     expect(body.error).toBeUndefined();

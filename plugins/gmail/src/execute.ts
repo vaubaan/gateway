@@ -820,7 +820,7 @@ export function createGmailRuntime(options: GmailRuntimeOptions = {}): GmailRunt
       const mailbox = selectMailbox(ctx.resources);
       if ('denied' in mailbox) return refused('invalid_resource', mailbox.denied);
       if (tool === TOOL.describeZones) {
-        return structuredResult(describeZones(mailbox, ctx.labels, ctx.settings));
+        return structuredResult(describeZones(mailbox, ctx.settings));
       }
       const account = gmailAccount(ctx.credential);
       if (mailbox.ref.toLowerCase() !== account.email) {

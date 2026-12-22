@@ -45,7 +45,7 @@ whose exit code 0 means its step is done. Do not start a skill before the previo
 
 1. `vaubaan-model-service` — read the service's API docs; choose the resource, the entities, the tools.
 2. `vaubaan-risk-catalog` — the risks and macro-actions. **Stops for a human on each write risk.**
-3. `vaubaan-classify` — the classifier, its tests, the examples; each tool tried with `npm run try`.
+3. `vaubaan-parts` — the split (`parts`), its tests, the examples; each tool tried with `npm run try`.
 4. `vaubaan-credential` — the credential guide and `verify`. **Stops for a human on the credential choice.**
 5. `vaubaan-execute` — the calls to the service, resource discovery, tests against `mockFetch`.
 6. `vaubaan-ship` — build, sign with the company key, hand the archive to a gateway.
@@ -81,9 +81,9 @@ whose exit code 0 means its step is done. Do not start a skill before the previo
 
 ```bash
 npm run check                          # tsc --noEmit, then vitest run: the kit's assertions
-npm run try -- <tool> '<json args>' [--accept <risk id>,…] [--resources <ref>[:<env>],…] [--trust careful|trusting|autonomous]
-                                       # one call: its slices, the risks it touches, the decision
-                                       # exit 0 allowed, 1 refused or denied, 2 usage error
+npm run try -- <tool> '<json args>' [--resources <ref>[:<env>],…]
+                                       # one call split by parts(): each part's type, resource, action
+                                       # exit 0 split, 1 declined or a part outside the declaration, 2 usage error
 npm run build                          # dist/plugin/ and dist/plugin.tgz (unsigned)
 npx vaubaan-plugin keygen --out <path> # once per company: <path>.key.pem, <path>.pub.pem
 npx vaubaan-plugin sign dist/plugin --key <path>.key.pem   # signs, repacks dist/plugin.tgz
@@ -92,9 +92,9 @@ VAUBAAN_MISSION_TOKEN=… npx vaubaan-plugin deploy --gateway <url>  # uploads d
 npx vaubaan-plugin submit [--owners <user>,<org>/<team>] [--dry-run]   # the catalog's pull request
 ```
 
-Without `--accept`, `npm run try` accepts every macro-action at the trust level (Careful by default),
-never "Anything else": a call that lands on the fallback is refused, which is how you spot a tool
-the catalog does not cover. Pass `--accept` to prove exactly which risks a call needs.
+`npm run try` decides nothing: it shows how your plugin splits a call, the parts a mission's labels
+are then checked against on a gateway, or the reason the split declines it, as you wrote it.
+Without arguments it runs the tool's first example.
 
 ## Where to read more
 

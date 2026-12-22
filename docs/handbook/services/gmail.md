@@ -2,7 +2,6 @@
 title: Gmail plugin
 tracks:
   - plugins/gmail/src/
-  - plugins/gmail/porting/
   - plugins/gmail/package.json
 last_reviewed: 2026-12-18
 ---
@@ -21,7 +20,7 @@ common to every plugin: [services README](README.md). Gmail 5.0.0 declares SDK 6
 ([plugin-sdk-6-porting](../plugin-sdk-6-porting.md)): the mailbox is the root, the account
 itself, and the correspondent is a type under it, named by calls and sorted by the user's rules on
 its address and its `domain` (`src/resource-types.ts`, `src/parts.ts`, `src/actions.yaml`);
-`porting/action-ids.yaml` says where each former id went. `parts` declines with `ROOT_UNKNOWN`
+Migration 0083's frozen inputs say where each former id went. `parts` declines with `ROOT_UNKNOWN`
 when the mailbox is missing from the resources or two carry the root type (`rootResourceOf`:
 never the first; reconnect the account).
 
@@ -84,7 +83,7 @@ google account  · root, the account itself
   part on the parent), `bulk-read` too when nothing bounds it. A draft or a send has one part per
   recipient (`correspondentParts`), the mailbox's own address one like any other (a draft to
   nobody is a part on it); discovery lists no correspondent. The self zone's rights go to the label `self`
-  (`porting/zone-labels.yaml`): a default rule `name is <account_email>` (the value read from the mailbox's metadata when the rule is written: when the account is added, and by the migration) sends the account's own address to the label `self`, which starts with no rights; without that value the rule is not written and the address stays Unsorted (P783: no built-in correspondent). A no-reply sender is the address it is: the 5.x `automated` case
+  (migration 0083's frozen inputs): a default rule `name is <account_email>` (the value read from the mailbox's metadata when the rule is written: when the account is added, and by the migration) sends the account's own address to the label `self`, which starts with no rights; without that value the rule is not written and the address stays Unsorted (P783: no built-in correspondent). A no-reply sender is the address it is: the 5.x `automated` case
   needed the owner's labels to stay unspoofable, which a split never sees; its rights drop. Writing a label that
   is or may be sensitive is `sensitive-label-write`, not the fallback. The `self` rule is the only default
   rule, and it grants nothing: nobody is trusted before the user says so (§2.3). A right held for `unlabelled` in 5.x drops at the
@@ -98,11 +97,11 @@ google account  · root, the account itself
   credential.
 - **A refused call opens no IMAP and no SMTP connection**: execute re-reads every argument with
   classify's functions before the session.
-- **A draft or a send is priced per label of its recipients**, Bcc included: one
-  `correspondent[<label>].draft-to.W` / `.send-to.W` slice per distinct label among them, an
-  address carrying two labels bringing both, `unlabelled` for anyone no label is given to. Each is
-  accepted, gated and charged on its own (`gmail[partners].send-to`). The mailbox's own address
-  alone is `to-zone[self]` / `send-zone[self]`, outside the labels. 1 to 100 recipients.
+- **A draft or a send is decided per recipient**, Bcc included: one `draft-to` / `send-to` part
+  on each recipient's correspondent (`parts.ts`, `addressed`), decided on the label the account's
+  rules put that address in; each must pass, and an address no rule matches is Unsorted and
+  receives nothing. The mailbox's own address is a correspondent like any other (the default rule
+  sends it to `self`); a draft to nobody is a part on it. 1 to 100 recipients for a send.
 - **`send_draft` is priced on the recipients its arguments declare**: execute reads the draft's
   envelope and refuses it unsent (`recipients_mismatch`) unless To, Cc and Bcc are exactly the
   declared ones. It relays the stored source byte for byte minus its `Bcc` header, then removes the
@@ -129,8 +128,12 @@ google account  · root, the account itself
   that carries a label. With no label, every correspondent is `unlabelled`. Nothing suggests a
   label from the mailbox's domain: `*@gmail.com` would make every Gmail user internal.
 - **A label the permissions of a running mission name keeps its name**: the gateway refuses to
-  rename or delete it; its globs and addresses may change, from the next call. The executor's
-  `describe_zones` answers the labels and their patterns, from `ExecuteContext.labels`.
+  rename or delete it; its globs and addresses may change, from the next call.
+- **`describe_zones` lists no correspondent** (P893): it answers the mailbox, the sensitive labels
+  and a sentence (`labels_of_people`) pointing to the mission's catalog (`GET /mcp/catalog`), which
+  shows per account and type the labels the mission holds and the rules in order. A list of
+  correspondents, even empty, would tell the agent nobody is sorted; the unit test of
+  `execute.test.ts` fails on any `correspondents` / `not_labelled` key or a label's pattern.
 - One string is one address (`addr` or `Name <addr>`); any other recipient shape denies. `TRASH`
   and `SPAM` are denied as labels: a deletion is not a label write.
 

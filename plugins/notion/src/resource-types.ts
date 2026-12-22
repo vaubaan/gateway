@@ -22,6 +22,7 @@ export const notionResourceTypes: readonly ResourceType[] = [
   },
   {
     id: SPACE_TYPE,
+    example: 'client-*',
     word: { one: 'teamspace or private space', other: 'teamspaces and private spaces' },
     parent: WORKSPACE_TYPE,
     narrative:

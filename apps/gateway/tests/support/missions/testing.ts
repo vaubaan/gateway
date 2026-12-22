@@ -194,7 +194,6 @@ function acmeLabel(label: Omit<IssuanceLabel, 'actions'>): IssuanceLabel {
   const catalog = {
     risks: enumerateCatalog(ACME_CATALOG),
     macro_actions: macroActionsOf(ACME_CATALOG),
-    label_on_call: true,
   };
   return { ...label, actions: actionLinesOf(catalog, label.rights) };
 }
@@ -235,7 +234,6 @@ export function acmeAccount(overrides: Partial<IssuanceAccount> = {}): IssuanceA
     resource_noun: { one: 'thing', other: 'things' },
     display_name: 'Acme main',
     status: 'active',
-    label_on_call: false,
     labels: ACME_LABELS,
     resources: ACME_RESOURCES,
     risks: enumerateCatalog(ACME_CATALOG),
@@ -247,6 +245,8 @@ export interface SeedResource {
   readonly ref: string;
   readonly displayName?: string;
   readonly env?: string | null;
+  /** Its type, as discovery lists it; default the account's `level`. */
+  readonly level?: string;
 }
 
 export interface SeededAccount {
@@ -263,6 +263,11 @@ export async function seedAccount(
     readonly firstUserId: string;
     readonly displayName: string;
     readonly resources: readonly SeedResource[];
+    /**
+     * The type its resources are listed at when one names none: a discovery always gives it
+     * (SDK 6), and the placement reads no type from the plugin.
+     */
+    readonly level?: string;
   },
 ): Promise<SeededAccount> {
   const account = await store.accounts.create({
@@ -283,6 +288,7 @@ export async function seedAccount(
       ref: r.ref,
       displayName: r.displayName ?? r.ref,
       serviceLabel: r.env ?? null,
+      level: r.level ?? input.level ?? null,
     })),
   );
   return { account, resources };

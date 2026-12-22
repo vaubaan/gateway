@@ -6,9 +6,10 @@
  *            (correspondents), §10 (a call counts once per label and action).
  * Handbook : docs/handbook/services/resend.md.
  *
- * Pure: no IO, no credential. The 5.x classifier reads the arguments first and its refusals
- * stand (attachments, scheduling, envelope headers, a `from` on no domain of the mission, a
- * malformed address or id, more than 100 emails in a batch): `parts` declines what it denies.
+ * Pure: no IO, no credential. The call is read once, by `readResendCall` (`call.ts`), the
+ * reader `execute` sends through, and its refusals stand (attachments, scheduling, envelope
+ * headers, a `from` on no domain of the mission, a malformed address or id, an empty batch or
+ * one of more than 100 emails): `parts` declines what it refuses.
  *
  *   a send          send-from on the domain of its `from`, send-to on each distinct
  *                   recipient of to + cc + bcc (the recipient's ref qualified by that domain)
@@ -18,7 +19,7 @@
  *   everything else one part on the account, the domain or the segment it names
  *
  * send-from never goes without send-to: a call that names no recipient never sends from a
- * domain under it (lot 7, `most_permissive` in porting/action-ids.yaml).
+ * domain under it (lot 7, `most_permissive` in migration 0083's frozen inputs).
  */
 
 import {
@@ -31,7 +32,7 @@ import {
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
-import { classifyResend } from './classify.ts';
+import { readResendCall, type ResendSend } from './call.ts';
 import {
   ACCOUNT_TYPE,
   RECIPIENT_TYPE,
@@ -40,9 +41,7 @@ import {
   SERVICE_ID,
   TOOL,
 } from './identity.ts';
-import { domainName, resolveDomain, resolveDomainArg, resolveSegmentArg } from './resources.ts';
 import { resendResourceTypes } from './resource-types.ts';
-import { collectRecipients, parseAddress } from './zones.ts';
 
 const a = (name: string) => `${SERVICE_ID}.${name}`;
 
@@ -90,19 +89,12 @@ const onSegment = (ref: string, action: string): Part => ({
 });
 
 /** The parts of one email: send-from on its domain, send-to on each distinct recipient. */
-function emailParts(email: Args, resources: readonly Resource[]): Outcome {
-  const from = parseAddress(email.from);
-  const domain = from === null ? null : resolveDomain(from.domain, resources);
-  const recipients = collectRecipients(email);
-  // The classifier refused all of these before: a second guard, never a widening.
-  if (domain === null || 'denied' in domain || 'denied' in recipients) {
-    return { declined: 'from or recipients: unreadable' };
-  }
-  const ref = domain.resource.ref;
+function emailParts(send: ResendSend): Outcome {
+  const ref = send.domain.ref;
   const to = correspondentParts(
     RECIPIENT_TYPE,
     ACTION.sendTo,
-    recipients.recipients.map((r) => r.address),
+    send.recipients.map((r) => r.address),
     ref,
   );
   if ('declined' in to) return { declined: to.declined };
@@ -120,81 +112,47 @@ function distinct(parts: readonly Part[]): Part[] {
   });
 }
 
-function batchParts(args: Args, resources: readonly Resource[]): Outcome {
-  const emails = Array.isArray(args.emails) ? (args.emails as Args[]) : [];
+function batchParts(sends: readonly ResendSend[]): Outcome {
   const parts: Part[] = [];
-  const domains: string[] = [];
-  for (const email of emails) {
-    const one = emailParts(email, resources);
+  for (const send of sends) {
+    const one = emailParts(send);
     if ('declined' in one) return one;
     parts.push(...one.parts);
-    domains.push(one.parts[0]!.resource);
   }
-  return { parts: distinct([...parts, ...domains.map((d) => onDomain(d, ACTION.sendBatch))]) };
-}
-
-/** The segment a broadcast call names, with `action` on it; the classifier checked it. */
-function segmentPart(args: Args, resources: readonly Resource[], action: string): Part | null {
-  const seg = resolveSegmentArg(args.segment_id, resources);
-  return 'denied' in seg ? null : onSegment(seg.resource.ref, action);
+  const domains = sends.map((send) => onDomain(send.domain.ref, ACTION.sendBatch));
+  return { parts: distinct([...parts, ...domains]) };
 }
 
 /** A broadcast draft: its segment, and broadcast-from on its `from`'s domain when it names one. */
-function draftParts(args: Args, resources: readonly Resource[]): Outcome {
-  const segment = segmentPart(args, resources, ACTION.broadcastDraft);
-  if (segment === null) return { declined: 'segment_id: unreadable' };
-  if (args.from === undefined) return { parts: [segment] };
-  const from = parseAddress(args.from);
-  const domain = from === null ? null : resolveDomain(from.domain, resources);
-  if (domain === null || 'denied' in domain) return { declined: 'from: unreadable' };
-  return { parts: [segment, onDomain(domain.resource.ref, ACTION.broadcastFrom)] };
-}
-
-/** A broadcast send: its segment, and broadcast-from on the required `sender_domain`. */
-function broadcastSendParts(args: Args, resources: readonly Resource[]): PartsOutcome {
-  const segment = segmentPart(args, resources, ACTION.broadcastSend);
-  if (segment === null) return { declined: 'segment_id: unreadable' };
-  if (domainName(args.sender_domain) === null) return { declined: SENDER_DOMAIN_REQUIRED };
-  const domain = resolveDomainArg(args.sender_domain, resources);
-  if ('denied' in domain)
-    return declinedOf({ ...domain, denied: `sender_domain: ${domain.denied}` });
-  return { parts: [segment, onDomain(domain.resource.ref, ACTION.broadcastFrom)] };
+function draftParts(segment: Resource, from: Resource | null): Outcome {
+  const onSeg = onSegment(segment.ref, ACTION.broadcastDraft);
+  return { parts: from === null ? [onSeg] : [onSeg, onDomain(from.ref, ACTION.broadcastFrom)] };
 }
 
 function onRoot(
   resources: readonly Resource[],
   action: string,
-  creates?: { readonly type: string; readonly name: unknown },
+  creates?: { readonly type: string; readonly name: string },
 ): PartsOutcome {
   const root = rootResourceOf(resources, resendResourceTypes);
   if (!root) return { declined: ROOT_UNKNOWN };
   const parts = [{ type: ACCOUNT_TYPE, resource: root.ref, action }];
   if (creates === undefined) return { parts };
-  const name = typeof creates.name === 'string' ? creates.name.trim() : '';
-  return { parts, creates: { type: creates.type, parent: root.ref, name } };
+  return { parts, creates: { type: creates.type, parent: root.ref, name: creates.name.trim() } };
 }
 
-function onNamedDomain(args: Args, resources: readonly Resource[], action: string): PartsOutcome {
-  const domain = resolveDomainArg(args.domain, resources);
-  return 'denied' in domain
-    ? declinedOf(domain)
-    : { parts: [onDomain(domain.resource.ref, action)] };
-}
-
-function onNamedSegment(args: Args, resources: readonly Resource[], action: string): Outcome {
-  const segment = segmentPart(args, resources, action);
-  return segment === null ? { declined: 'segment_id: unreadable' } : { parts: [segment] };
-}
-
+/**
+ * The parts of a call. The call is read once, by `readResendCall` (`call.ts`), the reader
+ * `execute` sends through: what it refuses is declined here, with the unknown value it names.
+ */
 export function partsOfResend(
   tool: string,
   args: Args,
   resources: readonly Resource[],
 ): PartsOutcome {
-  const read = classifyResend(tool, args, resources);
-  // The classifier returns a resolver's refusal whole, its unknown value with it.
-  if ('denied' in read) return declinedOf(read);
-  switch (tool) {
+  const call = readResendCall(tool, args, resources);
+  if ('denied' in call) return declinedOf(call);
+  switch (call.tool) {
     case TOOL.getEmail:
       return onRoot(resources, ACTION.readEmailStatus);
     case TOOL.listDomains:
@@ -207,55 +165,61 @@ export function partsOfResend(
     case TOOL.getContact:
       return onRoot(resources, ACTION.readContacts);
     case TOOL.listContacts:
-      return args.segment_id === undefined
+      return call.segment === null
         ? onRoot(resources, ACTION.readContacts)
-        : onNamedSegment(args, resources, ACTION.readSegments);
+        : { parts: [onSegment(call.segment.ref, ACTION.readSegments)] };
     case TOOL.updateContact:
     case TOOL.deleteContact:
       return onRoot(resources, ACTION.contactWrite);
     case TOOL.createContact: {
       const account = onRoot(resources, ACTION.contactWrite);
-      if ('declined' in account || args.segment_id === undefined) return account;
-      const member = segmentPart(args, resources, ACTION.segmentMemberWrite);
-      return member === null
-        ? { declined: 'segment_id: unreadable' }
-        : { parts: [...account.parts, member] };
+      if ('declined' in account || call.segment === null) return account;
+      return {
+        parts: [...account.parts, onSegment(call.segment.ref, ACTION.segmentMemberWrite)],
+      };
     }
     case TOOL.createDomain:
       return onRoot(resources, ACTION.domainCreate, {
         type: SENDING_DOMAIN_TYPE,
-        name: typeof args.name === 'string' ? args.name.toLowerCase() : '',
+        name: call.name.toLowerCase(),
       });
     case TOOL.createSegment:
-      return onRoot(resources, ACTION.segmentCreate, { type: SEGMENT_TYPE, name: args.name });
+      return onRoot(resources, ACTION.segmentCreate, { type: SEGMENT_TYPE, name: call.name });
     case TOOL.getDomain:
-      return onNamedDomain(args, resources, ACTION.readDomains);
+      return { parts: [onDomain(call.domain.ref, ACTION.readDomains)] };
     case TOOL.updateDomain:
     case TOOL.deleteDomain:
-      return onNamedDomain(args, resources, ACTION.domainWrite);
+      return { parts: [onDomain(call.domain.ref, ACTION.domainWrite)] };
     case TOOL.verifyDomain:
-      return onNamedDomain(args, resources, ACTION.domainVerify);
+      return { parts: [onDomain(call.domain.ref, ACTION.domainVerify)] };
     case TOOL.sendEmail:
-      return emailParts(args, resources);
+      return emailParts(call.send);
     case TOOL.sendBatchEmails:
-      return batchParts(args, resources);
+      return batchParts(call.sends);
     case TOOL.getSegment:
-      return onNamedSegment(args, resources, ACTION.readSegments);
+      return { parts: [onSegment(call.segment.ref, ACTION.readSegments)] };
     case TOOL.deleteSegment:
-      return onNamedSegment(args, resources, ACTION.segmentWrite);
+      return { parts: [onSegment(call.segment.ref, ACTION.segmentWrite)] };
     case TOOL.addContactToSegment:
     case TOOL.removeContactFromSegment:
-      return onNamedSegment(args, resources, ACTION.segmentMemberWrite);
+      return { parts: [onSegment(call.segment.ref, ACTION.segmentMemberWrite)] };
     case TOOL.getBroadcast:
-      return onNamedSegment(args, resources, ACTION.readBroadcasts);
+      return { parts: [onSegment(call.segment.ref, ACTION.readBroadcasts)] };
     case TOOL.createBroadcast:
     case TOOL.updateBroadcast:
-      return draftParts(args, resources);
+      return draftParts(call.segment, call.from);
     case TOOL.sendBroadcast:
-      return broadcastSendParts(args, resources);
+      return {
+        parts: [
+          onSegment(call.segment.ref, ACTION.broadcastSend),
+          onDomain(call.sender.ref, ACTION.broadcastFrom),
+        ],
+      };
     case TOOL.deleteBroadcast:
-      return onNamedSegment(args, resources, ACTION.broadcastDelete);
+      return { parts: [onSegment(call.segment.ref, ACTION.broadcastDelete)] };
     default:
+      // The reader refused every other tool: kept for the compiler, which cannot prove the
+      // switch exhaustive (the tool names are typed by their suffix only).
       return { declined: `unknown resend tool '${tool}'.` };
   }
 }

@@ -17,6 +17,8 @@ import {
 import { risksTouchedBy } from '@vaubaan/plugin-sdk/testing';
 
 import { classifyAxonaut } from '../../src/classify.ts';
+import { readArguments } from '../../src/fields.ts';
+import { AXONAUT_TOOL_SPECS } from '../../src/tools.ts';
 import { SERVICE_ID, TOOL } from '../../src/identity.ts';
 import { axonautCatalog } from '../../src/index.ts';
 import { ACCOUNT, account, otherAccount } from './fixtures.ts';
@@ -264,6 +266,35 @@ describe('refusals', () => {
     expect(denied(TOOL.listCompanies, { is_customer: 'true' })).toBe(
       'is_customer: expected true or false',
     );
+  });
+
+  test('Infinity, -Infinity and NaN are outside the bounds of every numeric field', () => {
+    let read = 0;
+    for (const spec of AXONAUT_TOOL_SPECS) {
+      for (const [name, field] of Object.entries(spec.fields)) {
+        for (const value of [Infinity, -Infinity, NaN]) {
+          if (field.kind === 'number' || field.kind === 'integer') {
+            const out = readArguments({ [name]: field }, [], { [name]: value });
+            expect('denied' in out && out.denied, `${spec.name}.${name} ${value}`).toMatch(
+              new RegExp(`^${name}: expected (a number|an integer) from`),
+            );
+            read += 1;
+          }
+          if (field.kind === 'product-lines') {
+            for (const key of ['price', 'quantity', 'tax_rate', 'discount_percent']) {
+              const out = readArguments({ [name]: field }, [], {
+                [name]: [{ ...line(), [key]: value }],
+              });
+              expect('denied' in out && out.denied, `${spec.name}.${key} ${value}`).toMatch(
+                new RegExp(`^${name}\\[0\\]\\.${key}: expected a number from`),
+              );
+              read += 1;
+            }
+          }
+        }
+      }
+    }
+    expect(read).toBeGreaterThan(0);
   });
 
   test('product lines: at least one, each complete, ids by the grammar', () => {

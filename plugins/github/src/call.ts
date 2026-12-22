@@ -414,8 +414,11 @@ type NonCiCall = { readonly target: RepoTarget } & (
   | {
       readonly tool: typeof TOOL.createBranch;
       readonly branch: string;
-      /** The branch to start from ; the repository's default branch when absent. */
-      readonly fromBranch: string | undefined;
+      /**
+       * The branch copied : `from_branch`, or the default branch discovery marks when absent,
+       * the one the parts read and the dispatcher sends (risk model §2.1, the source of a copy).
+       */
+      readonly fromBranch: string;
     }
   | {
       readonly tool: typeof TOOL.createOrUpdateFile | typeof TOOL.deleteFile;
@@ -440,15 +443,21 @@ type NonCiCall = { readonly target: RepoTarget } & (
        * with the pull request's real base.
        */
       readonly base: string;
+      /**
+       * The branch merged, read like any source of a copy (risk model §2.1), then compared with
+       * the pull request's real head, which must be in this repository.
+       */
+      readonly head: string;
     }
   | {
       readonly tool: typeof TOOL.createRelease;
       readonly tagName: string;
       /**
-       * Where a new tag is put : a branch the mission holds (the default branch when
-       * omitted), or a commit. Not a slice segment ; sent to GitHub as it is.
+       * The branch the release is cut from, read like any source of a copy (risk model §2.1) :
+       * `target_commitish`, or the default branch discovery marks when omitted. Never a commit,
+       * whose branch the gateway cannot tell. Sent to GitHub as it is.
        */
-      readonly from: GitAt;
+      readonly from: { readonly branch: string };
     }
   | { readonly tool: typeof TOOL.deleteRelease; readonly releaseId: number }
 );
@@ -501,7 +510,7 @@ export function readGithubCall(
 
     case TOOL.listCommits: {
       const at = readAt(args.sha, 'sha', scope, target);
-      if ('denied' in at) return denied(tool, at.denied);
+      if ('denied' in at) return rewrapped(tool, at);
       return { tool, target, at };
     }
     case TOOL.getFileContents: {
@@ -509,7 +518,7 @@ export function readGithubCall(
       const path = repoPath(args.path);
       if (path === null) return denied(tool, notACanonicalPath(args.path));
       const at = readAt(args.ref, 'ref', scope, target);
-      if ('denied' in at) return denied(tool, at.denied);
+      if ('denied' in at) return rewrapped(tool, at);
       return { tool, target, path, at };
     }
     case TOOL.getCommit: {
@@ -612,8 +621,10 @@ export function readGithubCall(
       if (!isGiven(args.branch)) return denied(tool, "requires 'branch'");
       const branch = branchName(args.branch);
       if (branch === null) return denied(tool, notABranch(args.branch));
-      const fromBranch = optional(args.from_branch, branchName);
-      if (fromBranch === null) return denied(tool, notABranch(args.from_branch));
+      const declared = optional(args.from_branch, branchName);
+      if (declared === null) return denied(tool, notABranch(args.from_branch));
+      const fromBranch = declared ?? defaultBranchOf(scope, target);
+      if (typeof fromBranch !== 'string') return rewrapped(tool, fromBranch);
       return { tool, target, branch, fromBranch };
     }
     case TOOL.createOrUpdateFile:
@@ -658,9 +669,13 @@ export function readGithubCall(
       // real base is another branch. Omitted, it is the default branch.
       const declared = optional(args.base, branchName);
       if (declared === null) return denied(tool, notABranch(args.base));
-      const base = declared ?? defaultBranchOf(scope, target, 'base');
-      if (typeof base !== 'string') return denied(tool, base.denied);
-      return { tool, target, pullNumber, base };
+      // The head is merged into the base: it is read (risk model §2.1), so it is named.
+      if (!isGiven(args.head)) return denied(tool, HEAD_REQUIRED);
+      const head = branchName(args.head);
+      if (head === null) return denied(tool, notABranch(args.head));
+      const base = declared ?? defaultBranchOf(scope, target);
+      if (typeof base !== 'string') return rewrapped(tool, base);
+      return { tool, target, pullNumber, base, head };
     }
     case TOOL.createRelease: {
       if (!isGiven(args.tag_name)) return denied(tool, "requires 'tag_name'");
@@ -668,10 +683,11 @@ export function readGithubCall(
       if (tag === null) {
         return denied(tool, `tag_name '${quoted(args.tag_name)}' is not a tag name`);
       }
-      // A release is the whole repository's (root, SDK 5.0) : cut from any branch (the
-      // default one when omitted) or a commit, its branch's label plays no part.
+      // A release copies the code it is cut from (its tag, its archives) : that branch is read
+      // (risk model §2.1), `target_commitish` or the default one, never a commit.
       const from = readAt(args.target_commitish, 'target_commitish', scope, target);
-      if ('denied' in from) return denied(tool, from.denied);
+      if ('denied' in from) return rewrapped(tool, from);
+      if ('commit' in from) return denied(tool, RELEASE_FROM_A_BRANCH);
       return { tool, target, tagName: tag, from };
     }
     case TOOL.deleteRelease: {
@@ -697,7 +713,7 @@ function readAt(
   target: RepoTarget,
 ): GitAt | Denied {
   if (!isGiven(value)) {
-    const branch = defaultBranchOf(scope, target, argument);
+    const branch = defaultBranchOf(scope, target);
     return typeof branch === 'string' ? { branch } : branch;
   }
   if (typeof value === 'string' && isFullSha(value)) return { commit: value };
@@ -755,4 +771,15 @@ export function notARevision(key: string, value: unknown): string {
 
 export function denied(tool: string, message: string): Denied {
   return { denied: `tool '${tool}' ${message}` };
+}
+
+const HEAD_REQUIRED =
+  "requires 'head', the branch the pull request merges, in this repository: the gateway reads it before merging it. Add 'head' (get_pull_request gives it)";
+
+const RELEASE_FROM_A_BRANCH =
+  "'target_commitish' must name a branch: a release copies the code it is cut from, which the gateway reads on a branch, never on a commit";
+
+/** A reader's refusal for `tool`: an unknown resource as it is (P852), any other with the tool. */
+export function rewrapped(tool: string, refusal: Denied): Denied {
+  return refusal.unknown === undefined ? denied(tool, refusal.denied) : refusal;
 }

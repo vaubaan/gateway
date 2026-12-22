@@ -19,6 +19,7 @@ export const flyResourceTypes: readonly ResourceType[] = [
   },
   {
     id: APP_TYPE,
+    example: '*-staging',
     word: { one: 'app', other: 'apps' },
     parent: ORGANIZATION_TYPE,
     defaultRules: [{ label: 'apps', operator: 'or', when: [{ field: 'name', glob: '*' }] }],

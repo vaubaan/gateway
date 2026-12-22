@@ -16,6 +16,7 @@ export const sshResourceTypes: readonly ResourceType[] = [
   { id: LOGIN_TYPE, word: { one: 'login', other: 'logins' } },
   {
     id: HOST_TYPE,
+    example: 'prod-*',
     word: { one: 'host', other: 'hosts' },
     parent: LOGIN_TYPE,
     narrative:

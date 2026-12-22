@@ -8,7 +8,14 @@
  * (service-app check, catalog index) can be exercised without
  * real plugins.
  */
-import { definePlugin, type ServicePlugin } from '@vaubaan/plugin-sdk';
+import {
+  definePlugin,
+  type ActionDeclaration,
+  type PartsOutcome,
+  type Resource,
+  type ResourceType,
+  type ServicePlugin,
+} from '@vaubaan/plugin-sdk';
 import { apiKeyCredentialFixture } from '@vaubaan/plugin-sdk/testing';
 import { parseSlice } from '@vaubaan/policy-engine';
 import type { RiskCatalog } from '@vaubaan/shared';
@@ -81,7 +88,6 @@ const FAKE_CATALOG: RiskCatalog = {
       label: 'Write a thing',
       reason: 'Reversible edit of one thing.',
       matches: 'acme.space[**].thing[**].W',
-      acceptable_in_envs: ['staging', 'prod'],
       vector: {
         reversibility: 'reversible',
         blast: 'single',
@@ -127,8 +133,13 @@ const FAKE_CATALOG: RiskCatalog = {
   ],
 };
 
-/** A valid plugin with service id `acme`, one tool, one env-scoped risk. */
-export function fakePlugin(): ServicePlugin {
+/**
+ * A plugin of SDK 5.x only, with service id `acme`: no resource types, no actions, no parts().
+ * The test of what the gateway does with such a plugin until step 4 makes `resourceTypes`
+ * required (`tests/integration/execution/no-parts-plugin.test.ts`, option 1a): every call
+ * declined at the risk stage. Every other test takes `fakePlugin()`, of SDK 6.
+ */
+export function fiveXPlugin(): ServicePlugin {
   return definePlugin({
     id: 'acme',
     displayName: 'Acme',
@@ -144,13 +155,6 @@ export function fakePlugin(): ServicePlugin {
       root: { word: { one: 'account', other: 'accounts' } },
       levels: [{ entity: 'space', word: { one: 'space', other: 'spaces' } }],
       grant: ['space'],
-      // The words the qualified risk names: labels of the service, given at discovery.
-      serviceLabels: ['staging', 'prod'].map((name) => ({
-        name,
-        level: 'space',
-        readFrom: 'discovery' as const,
-        effect: `The service runs the space as ${name}.`,
-      })),
       userLabels: [{ level: 'space', byHand: true }],
       ruleCanName: ['space'],
     },
@@ -194,5 +198,88 @@ export function fakePlugin(): ServicePlugin {
     async discoverResources() {
       return [];
     },
+  });
+}
+
+const ACME_FACTS = {
+  reversibility: 'reversible',
+  blast: 'single',
+  data: 'data',
+  cost: 'free',
+  visibility: 'team',
+} as const;
+
+/** Acme's types: the account, and its spaces, each run as staging or prod (a rule field). */
+const ACME_TYPES: readonly ResourceType[] = [
+  { id: 'account', word: { one: 'account', other: 'accounts' } },
+  {
+    id: 'space',
+    word: { one: 'space', other: 'spaces' },
+    parent: 'account',
+    // SDK 6 has no service labels (sdk6-declaration.ts): the environment is a field of the type.
+    fields: [{ name: 'env', word: 'environment', values: ['staging', 'prod'] }],
+  },
+];
+
+const ACME_ACTIONS: readonly ActionDeclaration[] = [
+  {
+    id: 'acme.read-things',
+    type: 'space',
+    label: 'Read things',
+    reason: 'Reads leak nothing but the thing itself.',
+    facts: { ...ACME_FACTS, visibility: 'internal' },
+    defaultLimit: { limit: 100, periodSeconds: 86_400 },
+  },
+  {
+    id: 'acme.thing-write',
+    type: 'space',
+    label: 'Write a thing',
+    reason: 'Reversible edit of one thing.',
+    facts: ACME_FACTS,
+    defaultLimit: { limit: 100, periodSeconds: 86_400 },
+  },
+];
+
+const ACME_TOOL_ACTIONS: Readonly<Record<string, readonly string[]>> = {
+  acme__list_things: ['acme.read-things'],
+  acme__write_thing: ['acme.thing-write'],
+};
+
+/** Acme's split of a call: on the space it names, or the account's one space. Pure. */
+function partsOfFakeAcme(
+  tool: string,
+  args: Readonly<Record<string, unknown>>,
+  resources: readonly Resource[],
+): PartsOutcome {
+  const actions = ACME_TOOL_ACTIONS[tool];
+  if (actions === undefined) return { declined: `unknown tool ${tool}` };
+  const spaces = resources.filter((r) => r.service === 'acme' && r.type === 'space');
+  const space =
+    typeof args.space === 'string' ? args.space : spaces.length === 1 ? spaces[0]!.ref : null;
+  if (!space) return { declined: 'space: argument missing' };
+  return { parts: actions.map((action) => ({ type: 'space', resource: space, action })) };
+}
+
+/**
+ * The smallest SDK 6 plugin with service id `acme`: a list tool and a write tool on a space,
+ * whose environment is a rule field (`env`: staging or prod).
+ */
+export function fakePlugin(): ServicePlugin {
+  const fiveX = fiveXPlugin();
+  return definePlugin({
+    ...fiveX,
+    tools: [
+      ...fiveX.tools,
+      {
+        name: 'acme__write_thing',
+        description: 'Write a thing of a space.',
+        inputSchema: { type: 'object', properties: { space: { type: 'string' } } },
+      },
+    ],
+    classify: () => ({ denied: 'SDK 6: Acme is split into parts.' }),
+    resourceTypes: ACME_TYPES,
+    actions: ACME_ACTIONS,
+    toolActions: ACME_TOOL_ACTIONS,
+    parts: partsOfFakeAcme,
   });
 }

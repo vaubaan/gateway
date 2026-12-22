@@ -13,7 +13,7 @@
  *             (`createdResources`, pure); a resource of another service, without
  *             a ref, or one of the instance's own (`isSelfResource`) is left out
  *   record    `AccountsRepo.upsertDiscoveredResources`: the row is inserted (with the
- *             service label the plugin gives it, when declared) or its stale flag
+ *             service label: SDK 6 has none) or its stale flag
  *             cleared, user edits kept, no other row touched
  *   audit     one `mission-resources-added` entry, cause `created-by-the-mission`,
  *             with the mission, the account, the tool and the refs; the actor is
@@ -33,7 +33,6 @@ import { creatingToolsOf, type McpToolResult, type PluginRegistry } from '@vauba
 
 import { isSelfResource, type SelfResource } from '../config';
 import { callerUserId, type AnsweredCall } from '../accounts/discovery-after-call';
-import { withDiscoveryLabels } from '../accounts/discovery';
 import { storedTypesOf, usableResourcesOf } from '../accounts/input';
 import type { Logger } from '../logging';
 import type { Store } from '../store';
@@ -91,18 +90,17 @@ export class CreatedResources {
       if (created.length === 0) return [];
       const rows = await this.deps.store.accounts.upsertDiscoveredResources(
         accountId,
-        // An answer that names no service label, no type, no parent or no rule field keeps the
-        // one a known row has: `usableResourcesOf` reads a missing one as `null`, which takes it
-        // away on a discovery (`mergeDiscovered` keeps only what is absent).
-        withDiscoveryLabels(created, plugin).map(
-          ({ serviceLabel, level, parentRef, fields, ...item }) => ({
-            ...item,
-            ...(serviceLabel == null ? {} : { serviceLabel }),
-            ...(level == null ? {} : { level }),
-            ...(parentRef == null ? {} : { parentRef }),
-            ...(fields == null ? {} : { fields }),
-          }),
-        ),
+        // An answer that names no service label, no parent or no rule field keeps the one a
+        // known row has: `usableResourcesOf` reads a missing one as `null`, which takes it away
+        // on a discovery (`mergeDiscovered` keeps only what is absent). An SDK 6 answer always
+        // names the type (`usableResourcesOf` leaves out one that does not); a 5.x one may not.
+        created.map(({ serviceLabel, level, parentRef, fields, ...item }) => ({
+          ...item,
+          ...(serviceLabel == null ? {} : { serviceLabel }),
+          ...(level == null ? {} : { level }),
+          ...(parentRef == null ? {} : { parentRef }),
+          ...(fields == null ? {} : { fields }),
+        })),
       );
       const refs = rows.map((r) => r.ref);
       await this.deps.audit.write({

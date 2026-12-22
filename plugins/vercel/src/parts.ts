@@ -5,9 +5,11 @@
  * Spec     : docs/spec/gateway-risk-model.md §3, §6 (rule fields at call time), §7.
  * Handbook : docs/handbook/services/vercel.md.
  *
- * Pure. A call is first read by `classifyVercel`'s reader, the one `execute` sends from
- * (project, deployment arguments, undeclared arguments, domains, env var ids): what it
- * refuses is declined here with the same sentence. Then:
+ * Pure. A call is first read by `readCheckedVercelCall` (`classify.ts`): `readVercelCall`, the
+ * reading `execute` sends from (project, deployment arguments, the environments of a
+ * `target`), then the path identifiers (domains, env var ids) and the undeclared arguments,
+ * by the rules `execute` applies too. What it refuses is declined here with the same
+ * sentence. Then:
  *
  * - the team tools (docs, teams, projects, registrar) are one part on the team, the root;
  * - a write that lands in an environment is a part on that environment, the project's child
@@ -32,23 +34,12 @@ import {
   rootResourceOf,
 } from '@vaubaan/plugin-sdk';
 
-import {
-  classifyVercel,
-  envsForUpsert,
-  resolveProject,
-  VERCEL_ENVS,
-  type VercelEnv,
-} from './classify.ts';
+import { ENVIRONMENT_NAME, readCheckedVercelCall, type VercelEnv } from './classify.ts';
 import { ENVIRONMENT_TYPE, PROJECT_TYPE, SERVICE_ID, TEAM_TYPE, TOOL } from './identity.ts';
 import { vercelResourceTypes } from './resource-types.ts';
 import { ACCOUNT_TOOLS } from './tools.ts';
 
-/** Vercel's name of each environment: the environment resource's name. */
-export const ENVIRONMENT_NAME: Readonly<Record<VercelEnv, string>> = {
-  prod: 'production',
-  preview: 'preview',
-  development: 'development',
-};
+export { ENVIRONMENT_NAME };
 
 /** The ref of a project's environment: the project's ref, then its name (`prj_web:production`). */
 export function environmentRefOf(project: string, env: VercelEnv): string {
@@ -125,18 +116,16 @@ export function partsOfVercel(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): PartsOutcome {
-  const read = classifyVercel(tool, args, resources);
-  // The classifier returns the project's refusal whole, its unknown value with it.
+  const read = readCheckedVercelCall(tool, args, resources);
+  // The reader returns the project's refusal whole, its unknown value with it.
   if ('denied' in read) return declinedOf(read);
   if (ACCOUNT_TOOLS.has(tool)) {
     const team = rootResourceOf(resources, vercelResourceTypes);
     if (team === undefined) return { declined: ROOT_UNKNOWN };
     return { parts: [{ type: TEAM_TYPE, resource: team.ref, action: TEAM_ACTION[tool]! }] };
   }
-  const project = resolveProject(args, resources, true);
-  if ('denied' in project) return declinedOf(project);
-  if (project.ref === null) return { declined: `${tool}: no project` };
-  const ref = project.ref;
+  if (read.project === null) return { declined: `${tool}: no project` };
+  const ref = read.project;
   const on = (action: string): Part => ({ type: PROJECT_TYPE, resource: ref, action });
   const inEnv = (action: string, env: VercelEnv): Part => ({
     type: ENVIRONMENT_TYPE,
@@ -155,8 +144,8 @@ export function partsOfVercel(
       return { parts: [inEnv(ACTION.deploy, 'prod')] };
     case TOOL.upsertEnvVar:
     case TOOL.deleteEnvVar: {
-      const envs = tool === TOOL.deleteEnvVar ? [...VERCEL_ENVS] : envsForUpsert(args.target);
-      if (envs === null) return { declined: `${tool}: target unreadable` };
+      const envs = read.envs;
+      if (envs === null) return { declined: `${tool}: no environment read` };
       const parts = envs.map((env) => inEnv(ACTION.envVarWrite, env));
       return { parts: envs.length > 1 ? [...parts, on(ACTION.envVarFanOut)] : parts };
     }

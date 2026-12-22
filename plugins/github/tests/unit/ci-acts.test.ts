@@ -81,9 +81,7 @@ describe('each act names the branch it runs on, a segment the host checks agains
       { ...repo, workflow_id: 'ci.yml' },
       branchesOf(['feature/x']).map((r) => ({ ...r, metadata: { ...r.metadata, default: false } })),
     );
-    expect('denied' in outcome && outcome.denied).toContain(
-      "'ref' is omitted, so the call acts on the default branch of acme/app, which this mission does not hold",
-    );
+    expect('denied' in outcome && outcome.denied).toContain("'acme/app' is not a known branch");
   });
 
   test('a start on a commit or on a ref spelling is refused for want of a branch to check', () => {

@@ -51,7 +51,7 @@ import {
   usedOf,
   type Row,
 } from '@/lib/vocabulary';
-import { riskReferencePath } from '@/lib/services/links';
+import { actionReferencePath } from '@/lib/services/links';
 import type {
   ApprovalOption,
   ApprovalView,
@@ -103,7 +103,7 @@ function PermissionLine({
   gate: ApprovalView['gates'][number];
   row: Row | undefined;
 }) {
-  const href = riskReferencePath(gate.risk_id);
+  const href = actionReferencePath(gate.risk_id);
   return (
     <div className={styles.permission} data-testid="approval-permission">
       <span data-testid="approval-gate">
@@ -537,7 +537,7 @@ const OTHER_COLUMNS: readonly Column<RiskBudgetLine>[] = [
       <>
         {line.label}
         <div>
-          <Mono quiet href={riskReferencePath(line.risk_id) ?? undefined}>
+          <Mono quiet href={actionReferencePath(line.risk_id) ?? undefined}>
             {line.risk_id}
           </Mono>
         </div>

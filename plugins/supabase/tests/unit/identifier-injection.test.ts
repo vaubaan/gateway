@@ -1,12 +1,12 @@
 /**
- * Identifiers that reach a request : what `classify` names is what `execute`
+ * Identifiers that reach a request : what the split reads is what `execute`
  * sends, or the call is refused by both.
  *
  * `encodeURIComponent` leaves `.` and `..` untouched and every URL parser
  * removes dot segments, so `DELETE …/functions/..` is sent as
  * `DELETE …/projects/{ref}/` and `…/object/public/../../bucket/x` as
  * `…/bucket/x`. Each identifier kind therefore has one grammar, shared by the
- * classifier and the executor (`readIdentifiers`). A refused value costs no
+ * split and the executor (`readIdentifiers`). A refused value costs no
  * network call — not even the `service_role` key lookup of the data plane.
  *
  * The SQL of `execute_sql` / `apply_migration` is out of scope here
@@ -14,11 +14,13 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { serializeSlice, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
+import type { ExecuteContext, Part, PartsOutcome, Resource } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockRoute, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
-import { classifySupabase } from './naming-project.ts';
+import { namingProject } from './naming-project.ts';
+import { readIdentifiers } from '../../src/classify.ts';
 import underTest, { SUPABASE_API_BASE } from '../../src/index.ts';
+import { ACTION } from '../../src/parts.ts';
 import { supabasePlugin } from './naming-project.ts';
 import { resultText, sentQuery } from './support.ts';
 
@@ -148,19 +150,31 @@ const POSITIONS: readonly Position[] = [
 /** The non-string values every position but `content_type` refuses. */
 const NON_STRING: readonly unknown[] = [42, null, ['x'], { id: 'x' }];
 
-function denialOf(
+/** The reason the plugin's split declines the call, as the host calls it; null when it splits. */
+function partsDeclined(
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = [project],
 ): string | null {
-  const out = classifySupabase(tool, args, resources);
-  return 'denied' in out ? out.denied : null;
+  const out = underTest.parts(tool, namingProject(args, resources), resources);
+  return 'declined' in out ? out.declined : null;
 }
 
-function slicesOf(tool: string, args: Record<string, unknown>): string[] {
-  const out = classifySupabase(tool, args, [project]);
-  if ('denied' in out) throw new Error(`unexpected denial: ${out.denied}`);
-  return out.slices.map(serializeSlice);
+/** The plugin's split, as the host calls it, on a call that names the project of the case. */
+function partsOf(tool: string, args: Record<string, unknown>): PartsOutcome {
+  return underTest.parts(tool, namingProject(args, [project]), [project]);
+}
+
+/** The parts of a call on the case's project, one per action : a part never names its object. */
+function onProject(...actions: readonly string[]): { parts: Part[] } {
+  return { parts: actions.map((action) => ({ type: 'project', resource: REF, action })) };
+}
+
+/** The identifier `name` as `readIdentifiers` reads it, the reading the split and execute share. */
+function readId(tool: string, args: Record<string, unknown>, name: string): string {
+  const read = readIdentifiers(tool, args);
+  if ('denied' in read) throw new Error(`unexpected denial: ${read.denied}`);
+  return read.id(name);
 }
 
 /** `execute` declines the call itself and no request leaves. */
@@ -186,13 +200,13 @@ async function sent(tool: string, args: Record<string, unknown>) {
   return own[0]!;
 }
 
-describe('supabase identifiers — a value that could leave its position is refused by classify and by execute', () => {
+describe('supabase identifiers — a value that could leave its position is refused by the split and by execute', () => {
   test.each(POSITIONS.map((p) => [p.position, p] as const))(
-    '%s : every hostile value is denied by the classifier and refused by execute, before any network call, for the same reason',
+    '%s : every hostile value is declined by the split and refused by execute, before any network call, for the same reason',
     async (_position, { tool, args, also, position }) => {
       for (const [label, value] of [...HOSTILE, ...(also ?? [])]) {
         const call = args(value);
-        const denial = denialOf(tool, call);
+        const denial = partsDeclined(tool, call);
         expect(denial, label).not.toBeNull();
         const fetch = mockFetch(upstream);
         const result = await supabasePlugin.execute(execCtx(fetch), tool, call);
@@ -204,7 +218,7 @@ describe('supabase identifiers — a value that could leave its position is refu
       for (const value of NON_STRING) {
         const label = JSON.stringify(value);
         const call = args(value);
-        expect(denialOf(tool, call), label).not.toBeNull();
+        expect(partsDeclined(tool, call), label).not.toBeNull();
         await expectRefusedWithoutCall(tool, call, [project], label);
       }
     },
@@ -213,7 +227,7 @@ describe('supabase identifiers — a value that could leave its position is refu
 
 describe('supabase identifiers — the dot-segment reproductions', () => {
   test('delete_function `..` never becomes DELETE /v1/projects/{ref}/', async () => {
-    expect(denialOf('supabase__delete_function', { function_slug: '..' })).toBe(
+    expect(partsDeclined('supabase__delete_function', { function_slug: '..' })).toBe(
       'function_slug: missing or malformed.',
     );
     await expectRefusedWithoutCall('supabase__delete_function', { function_slug: '..' });
@@ -221,7 +235,7 @@ describe('supabase identifiers — the dot-segment reproductions', () => {
 
   test('delete_object in bucket `..` never becomes DELETE /storage/v1/bucket/{victim}', async () => {
     const args = { bucket: '..', path: 'bucket/victim' };
-    expect(denialOf('supabase__delete_object', args)).toBe('bucket: missing or malformed.');
+    expect(partsDeclined('supabase__delete_object', args)).toBe('bucket: missing or malformed.');
     await expectRefusedWithoutCall('supabase__delete_object', args);
   });
 
@@ -232,7 +246,7 @@ describe('supabase identifiers — the dot-segment reproductions', () => {
       ['supabase__create_signed_url', {}],
     ] as const) {
       const args = { bucket: 'public', path: '../private/secret.pdf', ...extra };
-      expect(denialOf(tool, args)).toBe('path: missing or malformed.');
+      expect(partsDeclined(tool, args)).toBe('path: missing or malformed.');
       await expectRefusedWithoutCall(tool, args);
     }
   });
@@ -246,11 +260,11 @@ describe('supabase identifiers — the dot-segment reproductions', () => {
   });
 });
 
-describe('supabase identifiers — one argument names the target, for classify and for execute', () => {
+describe('supabase identifiers — one argument names the target, for the split and for execute', () => {
   test('get_function reads `function_slug` only : `slug` is not a second spelling', async () => {
     for (const tool of ['supabase__get_function', 'supabase__get_function_body']) {
       for (const args of [{ slug: 'allowed' }, { function_slug: 'a b', slug: 'allowed' }]) {
-        expect(denialOf(tool, args)).toBe('function_slug: missing or malformed.');
+        expect(partsDeclined(tool, args)).toBe('function_slug: missing or malformed.');
         await expectRefusedWithoutCall(tool, args);
       }
     }
@@ -258,20 +272,23 @@ describe('supabase identifiers — one argument names the target, for classify a
 
   test('create_bucket : a malformed `id` is not replaced by `name`', async () => {
     const args = { id: 'not an id', name: 'allowed' };
-    expect(denialOf('supabase__create_bucket', args)).toBe('id: missing or malformed.');
+    expect(partsDeclined('supabase__create_bucket', args)).toBe('id: missing or malformed.');
     await expectRefusedWithoutCall('supabase__create_bucket', args);
   });
 
-  test('create_bucket : the bucket classified is the bucket created', async () => {
-    expect(slicesOf('supabase__create_bucket', { id: 'avatars', name: 'Avatars' })).toEqual([
-      `supabase.project[${REF}].bucket[avatars].W`,
-    ]);
-    const call = await sent('supabase__create_bucket', { id: 'avatars', name: 'Avatars' });
+  test('create_bucket : the bucket the split reads is the bucket created', async () => {
+    // A bucket is no resource on SDK 6: the part names the project, and the bucket id is read
+    // once, by `readIdentifiers`, the reading the split and execute share.
+    const args = { id: 'avatars', name: 'Avatars' };
+    expect(partsOf('supabase__create_bucket', args)).toEqual(onProject(ACTION.bucketWrite));
+    expect(readId('supabase__create_bucket', args, 'id')).toBe('avatars');
+    const call = await sent('supabase__create_bucket', args);
     expect(call.json).toEqual({ id: 'avatars', name: 'Avatars' });
-    // Without `id`, Storage names the bucket after `name` : that is the id classified.
-    expect(slicesOf('supabase__create_bucket', { name: 'avatars' })).toEqual([
-      `supabase.project[${REF}].bucket[avatars].W`,
-    ]);
+    // Without `id`, Storage names the bucket after `name` : that is the id the split reads.
+    expect(partsOf('supabase__create_bucket', { name: 'avatars' })).toEqual(
+      onProject(ACTION.bucketWrite),
+    );
+    expect(readId('supabase__create_bucket', { name: 'avatars' }, 'id')).toBe('avatars');
     expect((await sent('supabase__create_bucket', { name: 'avatars' })).json).toEqual({
       name: 'avatars',
     });
@@ -282,14 +299,14 @@ describe('supabase identifiers — one argument names the target, for classify a
     expect((await sent('supabase__get_advisors', { type: 'performance' })).url).toBe(
       `${MGMT}/advisors/performance`,
     );
-    expect(denialOf('supabase__get_advisors', { type: 'other' })).toBe(
+    expect(partsDeclined('supabase__get_advisors', { type: 'other' })).toBe(
       'type: missing or malformed.',
     );
     await expectRefusedWithoutCall('supabase__get_advisors', { type: 'other' });
   });
 });
 
-describe('supabase identifiers — legitimate shapes keep working, and the request names what was classified', () => {
+describe('supabase identifiers — legitimate shapes keep working, and the request names what the split reads', () => {
   test.each([
     [
       'supabase__get_sso_provider',
@@ -344,45 +361,70 @@ describe('supabase identifiers — legitimate shapes keep working, and the reque
     ],
     ['supabase__list_users', {}, `${DATA}/auth/v1/admin/users?page=1&per_page=50`],
   ] as const)('%s %j → %s', async (tool, args, url) => {
-    expect(denialOf(tool, args)).toBeNull();
+    expect(partsDeclined(tool, args)).toBeNull();
     const call = await sent(tool, args);
     expect(call.url).toBe(url);
     // What a URL parser makes of it is the same path : no segment was removed.
     expect(new URL(call.url).href).toBe(url);
   });
 
-  test('the slice names the identifier that is sent', () => {
-    expect(slicesOf('supabase__get_function', { function_slug: 'hello' })).toEqual([
-      `supabase.project[${REF}].edge-function[hello].R`,
-    ]);
-    expect(slicesOf('supabase__get_sso_provider', { provider_id: UUID })).toEqual([
-      `supabase.project[${REF}].sso-provider[${UUID}].R`,
-    ]);
-    expect(slicesOf('supabase__delete_bucket', { id: 'my.bucket-1' })).toEqual([
-      `supabase.project[${REF}].bucket[my.bucket-1].W`,
-      `supabase.project[${REF}].bucket[my.bucket-1].object[bulk].W`,
-    ]);
+  test('the split reads the identifier that is sent', async () => {
+    const cases = [
+      [
+        'supabase__get_function',
+        { function_slug: 'hello' },
+        'function_slug',
+        'hello',
+        [ACTION.readData, ACTION.functionsRead],
+        `${MGMT}/functions/hello`,
+      ],
+      [
+        'supabase__get_sso_provider',
+        { provider_id: UUID },
+        'provider_id',
+        UUID,
+        [ACTION.readData],
+        `${MGMT}/config/auth/sso/providers/${UUID}`,
+      ],
+      [
+        'supabase__delete_bucket',
+        { id: 'my.bucket-1' },
+        'id',
+        'my.bucket-1',
+        [ACTION.bucketWrite, ACTION.storageBulkObjectWrite],
+        `${DATA}/storage/v1/bucket/my.bucket-1`,
+      ],
+    ] as const;
+    for (const [tool, args, name, value, actions, url] of cases) {
+      expect(partsOf(tool, args), tool).toEqual(onProject(...actions));
+      expect(readId(tool, args, name), tool).toBe(value);
+      expect((await sent(tool, args)).url, tool).toBe(url);
+    }
   });
 
   test('an email with dots, a plus tag and a subdomain is accepted ; a value without `@` is not', async () => {
     const email = 'first.last+tag@mail.example.co.uk';
-    expect(slicesOf('supabase__generate_link', { email, type: 'magiclink' })).toEqual([
-      // `@` and `+` are not slice characters : the address is sent, not written into the slice.
-      `supabase.project[${REF}].user[*].link[magiclink].W`,
-    ]);
+    expect(partsOf('supabase__generate_link', { email, type: 'magiclink' })).toEqual(
+      onProject(ACTION.authGenerateLink),
+    );
+    // The address is read whole, `@` and `+` included, and sent as read.
+    expect(readId('supabase__generate_link', { email, type: 'magiclink' }, 'email')).toBe(email);
+    expect(readId('supabase__generate_link', { email, type: 'magiclink' }, 'type')).toBe(
+      'magiclink',
+    );
     expect((await sent('supabase__generate_link', { email, type: 'magiclink' })).json).toEqual({
       email,
       type: 'magiclink',
     });
     for (const bad of ['bulk', 'a@', '@b.c', 'a@b@c.d', 'a@b..c', 'a@.b']) {
-      expect(denialOf('supabase__generate_link', { email: bad, type: 'magiclink' })).toBe(
+      expect(partsDeclined('supabase__generate_link', { email: bad, type: 'magiclink' })).toBe(
         'email: missing or malformed.',
       );
       await expectRefusedWithoutCall('supabase__generate_link', { email: bad, type: 'magiclink' });
     }
   });
 
-  test('upload_object sends the media type it classified, `application/octet-stream` when absent', async () => {
+  test('upload_object sends the media type the split reads, `application/octet-stream` when absent', async () => {
     const args = { bucket: 'b', path: 'p.txt', ...file };
     expect((await sent('supabase__upload_object', args)).headers['content-type']).toBe(
       'application/octet-stream',
@@ -409,7 +451,7 @@ describe('supabase identifiers — query strings and SQL text built by the plugi
     ]) {
       for (const key of ['page', 'per_page']) {
         const label = `${key} ${String(page)}`;
-        expect(denialOf('supabase__list_users', { [key]: page }), label).toBe(
+        expect(partsDeclined('supabase__list_users', { [key]: page }), label).toBe(
           `${key}: missing or malformed.`,
         );
         await expectRefusedWithoutCall('supabase__list_users', { [key]: page }, [project], label);
@@ -430,7 +472,7 @@ describe('supabase identifiers — query strings and SQL text built by the plugi
   test('list_tables schemas that is not an array of strings is refused by both, never filtered', async () => {
     for (const schemas of ['public', { 0: 'public' }, [7], [null], ['public', ['app']]] as const) {
       const label = JSON.stringify(schemas);
-      expect(denialOf('supabase__list_tables', { schemas }), label).toBe(
+      expect(partsDeclined('supabase__list_tables', { schemas }), label).toBe(
         'schemas: missing or malformed.',
       );
       await expectRefusedWithoutCall('supabase__list_tables', { schemas }, [project], label);
@@ -444,7 +486,7 @@ describe('supabase identifiers — the project ref is a host label', () => {
     async (ref) => {
       const odd: Resource = { ...project, ref };
       for (const args of [{}, { project_ref: ref }]) {
-        expect(denialOf('supabase__get_project', args, [odd])).toBe(
+        expect(partsDeclined('supabase__get_project', args, [odd])).toBe(
           'project_ref: missing or malformed.',
         );
         await expectRefusedWithoutCall('supabase__get_project', args, [odd]);
@@ -453,7 +495,7 @@ describe('supabase identifiers — the project ref is a host label', () => {
     },
   );
 
-  test('discovery refuses a project ref the classifier would refuse', async () => {
+  test('discovery refuses a project ref the split would refuse', async () => {
     const fetch = mockFetch([
       { method: 'GET', url: `${SUPABASE_API_BASE}/organizations`, body: [] },
       {

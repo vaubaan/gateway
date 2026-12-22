@@ -30,6 +30,7 @@ export const railwayResourceTypes: readonly ResourceType[] = [
   },
   {
     id: ENVIRONMENT_TYPE,
+    example: '*/production',
     word: { one: 'environment', other: 'environments' },
     parent: PROJECT_TYPE,
     refUnderParent: true,

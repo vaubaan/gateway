@@ -39,6 +39,7 @@ export const outlookResourceTypes: readonly ResourceType[] = [
   },
   {
     id: MAILBOX_TYPE,
+    example: '*@contoso.com',
     word: { one: 'mailbox', other: 'mailboxes' },
     parent: ACCOUNT_TYPE,
     narrative:
@@ -46,6 +47,7 @@ export const outlookResourceTypes: readonly ResourceType[] = [
   },
   {
     id: CALENDAR_TYPE,
+    example: 'Team*',
     word: { one: 'calendar', other: 'calendars' },
     parent: ACCOUNT_TYPE,
     narrative:

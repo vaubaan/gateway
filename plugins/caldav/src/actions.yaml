@@ -7,7 +7,7 @@
 # (docs/handbook/services/caldav.md, "Demo data, use cases and default limits").
 # Settled by hand (decision A): each person a write concerns is an attendee under the calendar,
 # sorted by the user's rules on the address and its domain; the three attendee zones are gone
-# (porting/action-ids.yaml, porting/zone-labels.yaml).
+# (migration 0083's frozen inputs).
 service: caldav
 
 actions:

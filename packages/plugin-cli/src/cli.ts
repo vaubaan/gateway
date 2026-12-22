@@ -3,9 +3,9 @@
  * `vaubaan-plugin` — the plugin author's command line (spec plugin-authoring §1).
  *
  *   vaubaan-plugin init <dir> --id <id> [--name <name>]  a new plugin project (init.ts)
- *   vaubaan-plugin try <tool> [<json args>] [--resources ref[:env],…] [--accept <risk>,…]
- *                      [--trust careful|trusting|autonomous]
- *                                                       one call, decided without a gateway (try.ts)
+ *   vaubaan-plugin try <tool> [<json args>] [--resources ref[:env],…]
+ *                                                       how the plugin splits one call, without a
+ *                                                       gateway (try.ts)
  *   vaubaan-plugin build [<plugin dir>] [--out <dir>]   the archive: <out>/ and <out>.tgz
  *   vaubaan-plugin submit [--owners a,b] [--dry-run]    the catalog's declaration of HEAD, as a
  *                                                       pull request on vaubaan/gateway-plugins (submit.ts)
@@ -14,13 +14,10 @@
  *   vaubaan-plugin keygen [--out <name>]                 a company key: <name>.key.pem, <name>.pub.pem
  *   vaubaan-plugin sign <archive dir> --key <file>       vaubaan-manifest.json.sig.json, then <dir>.tgz again
  *   vaubaan-plugin pack <archive dir> [--out <file>]     <dir>.tgz from the folder, signatures included
- *   vaubaan-plugin port-actions --levels <level>=<type>,… [--force yes]
- *                                                       src/actions.yaml from src/risk-catalog.yaml,
- *                                                       with what to settle by hand (port-actions.ts)
  *
  * `build` writes the default `dist/plugin` inside the plugin's folder. A signature lands
  * beside the manifest and is packed with it: what an administrator uploads is the `.tgz`.
- * Exit 1 when a step is refused (for `try`: the call is not allowed); 2 on a usage error.
+ * Exit 1 when a step is refused (for `try`: the split declines the call); 2 on a usage error.
  */
 
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -39,7 +36,6 @@ import {
 import { ArchiveError, buildArchive, filesOf } from './archive.ts';
 import { deployArchive, MISSION_TOKEN_ENV } from './deploy.ts';
 import { initProject } from './init.ts';
-import { parseLevels } from './levels.ts';
 import {
   declarationOf,
   declarationText,
@@ -47,18 +43,16 @@ import {
   runCommand,
   type Runner,
 } from './submit.ts';
-import { TRUST_LEVELS, type TrustLevel } from './trust-levels.ts';
 
 export const USAGE = [
   'usage: vaubaan-plugin init <dir> --id <id> [--name <display name>]',
-  "       vaubaan-plugin try <tool> ['<json args>'] [--resources ref[:env],…] [--accept <risk id>,…] [--trust careful|trusting|autonomous]",
+  "       vaubaan-plugin try <tool> ['<json args>'] [--resources ref[:env],…]",
   '       vaubaan-plugin build [<plugin dir>] [--out <dir>]',
   '       vaubaan-plugin deploy [<archive .tgz>] --gateway <url>   (token in VAUBAAN_MISSION_TOKEN)',
   '       vaubaan-plugin submit [--owners <user or org/team>,…] [--dry-run]',
   '       vaubaan-plugin keygen [--out <name>]',
   '       vaubaan-plugin sign <archive dir> --key <private key file>',
   '       vaubaan-plugin pack <archive dir> [--out <file>]',
-  '       vaubaan-plugin port-actions --levels <level>=<resource type>,… [--force yes]',
 ].join('\n');
 
 export type Command =
@@ -74,8 +68,6 @@ export type Command =
       readonly tool: string;
       readonly args: string | undefined;
       readonly resources: string | undefined;
-      readonly accept: string | undefined;
-      readonly trust: TrustLevel | undefined;
     }
   | { readonly name: 'build'; readonly pluginDir: string; readonly out: string }
   | { readonly name: 'deploy'; readonly archive: string; readonly gateway: string }
@@ -87,13 +79,7 @@ export type Command =
     }
   | { readonly name: 'keygen'; readonly out: string }
   | { readonly name: 'sign'; readonly dir: string; readonly key: string }
-  | { readonly name: 'pack'; readonly dir: string; readonly out: string }
-  | {
-      readonly name: 'port-actions';
-      readonly pluginDir: string;
-      readonly levels: Readonly<Record<string, string>>;
-      readonly force: boolean;
-    };
+  | { readonly name: 'pack'; readonly dir: string; readonly out: string };
 
 class UsageError extends Error {}
 
@@ -135,20 +121,14 @@ export function parseCommand(argv: readonly string[], cwd: string): Command {
       };
     }
     case 'try': {
-      const { positionals, options } = split(rest, ['--resources', '--accept', '--trust']);
+      const { positionals, options } = split(rest, ['--resources']);
       if (positionals.length < 1 || positionals.length > 2) throw new UsageError(USAGE);
-      const trust = options.get('--trust');
-      if (trust !== undefined && !(TRUST_LEVELS as readonly string[]).includes(trust)) {
-        throw new UsageError(`--trust is one of ${TRUST_LEVELS.join(', ')}\n${USAGE}`);
-      }
       return {
         name,
         pluginDir: cwd,
         tool: positionals[0] as string,
         args: positionals[1],
         resources: options.get('--resources'),
-        accept: options.get('--accept'),
-        trust: trust as TrustLevel | undefined,
       };
     }
     case 'build': {
@@ -203,15 +183,6 @@ export function parseCommand(argv: readonly string[], cwd: string): Command {
       const dir = resolve(cwd, positionals[0] as string);
       return { name, dir, out: resolve(cwd, options.get('--out') ?? `${dir}.tgz`) };
     }
-    case 'port-actions': {
-      const { positionals, options } = split(rest, ['--levels', '--force']);
-      const levels = parseLevels(options.get('--levels') ?? '');
-      const force = options.get('--force');
-      if (positionals.length > 0 || levels === null || (force !== undefined && force !== 'yes')) {
-        throw new UsageError(USAGE);
-      }
-      return { name, pluginDir: cwd, levels, force: force === 'yes' };
-    }
     default:
       throw new UsageError(USAGE);
   }
@@ -257,11 +228,9 @@ async function execute(command: Command, io: CliIo): Promise<number> {
         tool: command.tool,
         ...(command.args === undefined ? {} : { args: command.args }),
         ...(command.resources === undefined ? {} : { resources: command.resources }),
-        ...(command.accept === undefined ? {} : { accept: command.accept }),
-        ...(command.trust === undefined ? {} : { trust: command.trust }),
       });
       for (const line of report.lines) io.log(line);
-      return report.allowed ? 0 : 1;
+      return report.split ? 0 : 1;
     }
     case 'build': {
       const result = await buildArchive({ pluginDir: command.pluginDir, outDir: command.out });
@@ -326,15 +295,6 @@ async function execute(command: Command, io: CliIo): Promise<number> {
     case 'pack':
       io.log(`packed ${pack(command.dir, command.out)}`);
       return 0;
-    case 'port-actions': {
-      // Loaded on use, as `try`: the SDK's root is not plain Node's to strip. A refusal
-      // (`PortActionsError`) is said by `run` and exits 1.
-      const { portActionsFile } = await import('./port-actions.ts');
-      const result = portActionsFile(command);
-      for (const file of result.files) io.log(`wrote ${file}`);
-      for (const note of result.notes) io.log(`to settle: ${note}`);
-      return 0;
-    }
   }
 }
 

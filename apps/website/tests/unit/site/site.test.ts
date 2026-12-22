@@ -222,7 +222,7 @@ describe('plugins.json', () => {
     }
   });
 
-  it('carries what the plugin page shows: facts, trust levels, examples, the worked mission, the client source', () => {
+  it('carries what the plugin page shows: resource types, actions, templates, split examples, the client source', () => {
     const json = JSON.parse(livePluginsJson(liveSiteFrom(site.data, UNREAD))) as {
       plugins: Record<string, unknown>[];
     };
@@ -231,42 +231,46 @@ describe('plugins.json', () => {
         expect.arrayContaining([
           'icon',
           'icon_color',
-          'resource_noun',
-          'summary',
+          'resource_types',
+          'actions',
+          'tools',
           'excluded_tools',
           'examples',
-          'worked_mission',
           'credentials',
         ]),
       );
+      expect(plugin, String(plugin.id)).not.toHaveProperty('risks');
+      expect(plugin, String(plugin.id)).not.toHaveProperty('macro_actions');
+      expect(plugin, String(plugin.id)).not.toHaveProperty('worked_mission');
     }
     const github = json.plugins.find((p) => p.id === 'github') as {
-      risks: Record<string, unknown>[];
-      macro_actions: { narrative: string | null; entries: Record<string, unknown>[] }[];
-      examples: { tool: string; slices: string[]; permissions: string[]; careful: unknown }[];
+      resource_types: { id: string; default_rules: { label: string }[] }[];
+      actions: Record<string, unknown>[];
+      examples: { tool: string; parts: { type: string; action: string }[] }[];
       credentials: { client_source: string }[];
     };
-    expect(Object.keys(github.risks[0] ?? {})).toEqual(
+    expect(github.resource_types.map((t) => t.id)).toEqual(['repository', 'branch']);
+    expect(github.resource_types[1]?.default_rules[0]?.label).toBe('protected');
+    expect(Object.keys(github.actions[0] ?? {})).toEqual(
       expect.arrayContaining([
-        'vector',
-        'undo',
+        'facts',
         'row',
         'row_reason',
-        'rate_ceiling_per_minute',
-        'patterns',
-        'label_variants',
+        'default_limit',
+        'rate_ceiling',
+        'tools',
+        'templates',
         'replaced_by',
       ]),
     );
-    expect(github.macro_actions[0]?.narrative).toEqual(expect.any(String));
-    expect(Object.keys(github.macro_actions[0]?.entries[0]?.trust_levels ?? {})).toEqual([
+    expect(Object.keys((github.actions[0]?.templates as object | undefined) ?? {})).toEqual([
       'careful',
       'trusting',
       'autonomous',
     ]);
-    expect(github.examples.find((e) => e.tool === 'github__git_push')?.permissions).toContain(
-      'github.git-push',
-    );
+    expect(
+      github.examples.find((e) => e.tool === 'github__push_files')?.parts.map((p) => p.action),
+    ).toContain('github.branch-write');
     expect(github.credentials[0]?.client_source).toBe('pasted-key');
     const calendar = json.plugins.find((p) => p.id === 'google-calendar') as {
       credentials: { client_source: string; broker_provider: string; scopes: string[] }[];

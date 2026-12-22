@@ -137,8 +137,6 @@ export interface IssuanceAccount {
   readonly resource_noun: ServiceWord;
   readonly display_name: string;
   readonly status: string;
-  /** True when the plugin reads a service label on the call's path (Vercel's `env[prod]`). */
-  readonly label_on_call: boolean;
   /** The labels of the account a mission may pick, in the account's order, root included. */
   readonly labels: readonly IssuanceLabel[];
   /** The resources of the account, whatever their label. */

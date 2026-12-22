@@ -80,13 +80,18 @@ in one project do not carry the same stakes (risk model
 in its own label. Default rules: an environment named `production` in `protected`, the others
 in `work`; every project in `projects` (a label holds one type). All start with no rights.
 
-[`src/parts.ts`](../../../plugins/vercel/src/parts.ts) first runs `classifyVercel`'s reading (the
-one `execute` sends from) and declines what it refuses with the same sentence. Then:
+[`src/parts.ts`](../../../plugins/vercel/src/parts.ts) first runs `readCheckedVercelCall`
+(`classify.ts`, the reading `classifyVercel` writes its slices from): `readVercelCall`, the one
+`execute` sends from (tool, project, deployments, the environments of a `target`), then the env
+var id and domain grammars and the undeclared arguments, which `execute` applies too. It declines
+what that refuses with the same sentence. Then:
 
 - the team tools (docs, teams, projects, registrar) are one part on the team; a missing root is
   declined "the account's root is unknown";
 - `deploy_to_vercel` is `deploy` on the production environment (the tool takes no target);
-  `upsert_env_var` is `env-var-write` on each environment of its `target` (all three when absent),
+  `upsert_env_var` is `env-var-write` on each environment of its `target` (all three when absent
+  or `[]`; `execute` always sends the environments read: absent or `[]` goes out as all three, never left
+  to Vercel's default nor sent as given),
   `delete_env_var` on all three (Vercel removes it everywhere whatever the hint); a write on more
   than one environment adds `env-var-fan-out` on the project;
 - every other call names no environment and is a part on its project (§3.1). A read there also
@@ -96,7 +101,7 @@ one `execute` sends from) and declines what it refuses with the same sentence. T
 The actions keep their 5.x ids and splits (checked sample by sample against the 5.x classifier);
 `deploy` and `env-var-write` move to the environment and keep one set of facts, production's
 (costly, public for a deploy); the catch-all `vercel.uncategorized-write` drops
-(`porting/action-ids.yaml`).
+(migration 0083's frozen inputs).
 
 Porting notes, read by the release's migration (lot 7, Refacto decision 2026-12-20; handbook
 plugin-sdk-6-porting, "Qualified rights"):
@@ -106,12 +111,11 @@ plugin-sdk-6-porting, "Qualified rights"):
   and `vector_overrides.prod` as the record of the qualified ids stores hold, until the 5.x
   members go; no SDK 6 gateway reads them. The 5.x classifier still emits the `env[<label>]`
   segment, so the `env` level stays in `paths.ts`.
-- [`porting/qualifiers.yaml`](../../../plugins/vercel/porting/qualifiers.yaml) converts each
+- [Migration 0083's frozen inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json) convert each
   qualifier to a label on the environment resources under each project, one rule on their
   name: `prod` to `production` (`name is production`), `preview` to `preview`, `development`
   to `development`. A right `vercel[<env>].<risk>` goes to that label only, never to the whole
-  project, and several rights meeting on one action keep the strictest. `assertQualifiers`
-  (sdk6 test) fails on a qualifier with no entry.
+  project, and several rights meeting on one action keep the strictest.
 - vercel's `account_labels` rows of the `env` level are deleted, not turned into a field: the
   environment is a type discovery lists.
 - A label offers the actions of its type only (risk model §4.7, Refacto 2026-12-20): `deploy`
@@ -217,8 +221,9 @@ under Trusting.
   401 without a secret is refused with where the owner creates one; with a secret, a 401 is the
   page's answer. The secret never reaches the agent. Team mode still forwards to the MCP server.
 - **A project is named by its id or its name** (`resolveProject`): the resource's `ref` (`prj_…`)
-  or its `displayName` (Vercel's project slug, as discovered); a name two mission projects share is
-  refused, asking for the id. The slice and every request carry the id. A project tool without
+  or its `displayName` (Vercel's project slug, as discovered); a name two projects of the team share
+  is declined exactly as a name no project bears (`unknownResource`): telling them apart would say
+  a second project exists; the agent calls again with the id. The slice and every request carry the id. A project tool without
   `projectId` is refused, even on an account of one project; no refusal names or counts a project:
   `parts` sees every project of the team, so a refusal repeats only what the agent gave and points
   to `list_projects` (handbook plugin-sdk-6-porting, "What a refusal of parts() says").

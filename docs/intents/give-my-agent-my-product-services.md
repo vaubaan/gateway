@@ -266,6 +266,19 @@ relieves: an-agent-that-keeps-hitting-walls
 anchors: plugins/supabase/src/tools.ts, plugins/supabase/src/classify.ts, plugins/supabase/src/migration-sql.ts, plugins/supabase/src/execute.ts, plugins/supabase/src/parts.ts, plugins/supabase/tests/unit/write-sql.test.ts
 spec: ../spec/gateway-risk-model.md#72-tools-deliberately-left-out
 
+### Read a service's users, functions or objects without reading its application data
+
+status: proposed
+requires: mission, resource
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/gateway-risk-model.md
+acceptance:
+
+- After R3, never before: a mission that holds `supabase.auth-read-users` but not `supabase.read-data` lists and reads a project's users; today `list_users` and `get_user` also need `read-data`
+- The same for `supabase.functions-read` (`list_functions`, `get_function`, `get_function_body`) and `supabase.storage-object-read` (`list_objects`, `create_signed_url`)
+- It widens what existing missions may do, so it is decided apart (Refacto, 2026-12-23), with a line in that release's note
+- The configuration reads (`get_project`, `get_auth_config`, `list_function_secrets`, which answers names only, and their kin) stay under `read-data`
+
 ## Sort a service's resources where their stakes differ
 
 Spec: [risk model, the plugin contract](../spec/gateway-risk-model.md). Settled by the operator

@@ -38,7 +38,6 @@ import type {
 import { accountTopOf, cleanName } from './input';
 import { grantedNames } from './token-permissions';
 import { isHostAccount } from './host-account';
-import { ensureServiceLabels } from './service-labels';
 import type { AccountService, AccountServiceDeps } from './service';
 
 /** The outcome of the discovery attempted before the account is written. */
@@ -53,27 +52,6 @@ export interface FirstDiscovery {
 export const CHECK_NOW_RATE_LIMIT = 10;
 
 export const CHECK_NOW_RATE_WINDOW_MS = 60_000;
-
-/**
- * The discovered items, the label the plugin's discovery gives kept only when it is one
- * of its service labels read at discovery (`paths.serviceLabels`, `readFrom: discovery`):
- * the discovery never gives a label the service does not have.
- */
-export function withDiscoveryLabels<R extends { readonly serviceLabel?: string | null }>(
-  items: readonly R[],
-  plugin: Pick<ServicePlugin, 'paths'>,
-): R[] {
-  const given = new Set(
-    (plugin.paths.serviceLabels ?? [])
-      .filter((label) => label.readFrom === 'discovery')
-      .map((label) => label.name),
-  );
-  return items.map((item) =>
-    item.serviceLabel != null && !given.has(item.serviceLabel)
-      ? { ...item, serviceLabel: null }
-      : item,
-  );
-}
 
 /** What a key's check says, as the account's metadata keeps it; an unreadable expiry is none. */
 export function keyFactsOf(check: CredentialCheck): {
@@ -465,11 +443,7 @@ export class AccountDiscovery {
       });
     }
     // The service labels first: the discovery gives some of them to the items it returns.
-    await ensureServiceLabels(this.deps, account);
-    await this.deps.store.accounts.syncDiscoveredResources(
-      account.id,
-      withDiscoveryLabels(usable, plugin),
-    );
+    await this.deps.store.accounts.syncDiscoveredResources(account.id, usable);
     return this.recordDiscovery(account.id, usable.length, null, afterCall);
   }
 

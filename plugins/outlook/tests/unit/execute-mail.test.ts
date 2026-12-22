@@ -13,7 +13,8 @@ import { mockFetch, refusalText } from '@vaubaan/plugin-sdk/testing';
 
 import { executeOutlook } from '../../src/execute.ts';
 import { TOOL } from '../../src/identity.ts';
-import { filterOf, holdsQuery } from '../../src/mail.ts';
+import { outlookPlugin } from '../../src/index.ts';
+import { CORRESPONDENT_LABELS_IN_THE_CATALOG, filterOf, holdsQuery } from '../../src/mail.ts';
 import { parseQuery } from '../../src/q-parser.ts';
 import {
   ACCOUNT,
@@ -25,6 +26,7 @@ import {
   STORED_DRAFT,
   TOKEN,
   context,
+  mission,
   requestOf,
 } from './fixtures.ts';
 
@@ -55,19 +57,34 @@ describe('headers and reads', () => {
     expect(requestOf(call!).query.$select).toContain('body');
   });
 
-  test('describe_zones is answered by the gateway, without a request', async () => {
+  test('describe_zones is answered by the gateway, without a request, and points to the catalog', async () => {
     const fetch = mockFetch([]);
     const result = await executeOutlook(context(fetch), TOOL.describeZones, {});
     expect(fetch.calls).toHaveLength(0);
     expect(json(result)).toEqual({
       mailbox: MAILBOX,
-      zones: {
-        account_email: ACCOUNT,
-        internal_domains: ['contoso.example'],
-        allowlist_domains: ['partner.example'],
-        allowlist_addresses: ['carol@customer.example'],
-      },
+      address: ACCOUNT,
+      labels_of_people: CORRESPONDENT_LABELS_IN_THE_CATALOG,
     });
+    // SDK 6 sorts the correspondents by the catalog's labels: the 5.x zoning the mailbox still
+    // carries (contoso.example, partner.example, carol@customer.example) is never answered.
+    const text = JSON.stringify(json(result));
+    expect(text).toContain('GET /mcp/catalog');
+    expect(text).toContain('the account of this call');
+    expect(text).toContain('first of those rules that matches');
+    for (const gone of [
+      '"zones"',
+      '"internal_domains"',
+      '"allowlist_domains"',
+      '"allowlist_addresses"',
+      '"correspondents"',
+      '"not_labelled"',
+      '"contoso.example"',
+      'partner.example',
+      'carol@customer.example',
+    ]) {
+      expect(text).not.toContain(gone);
+    }
   });
 
   test('list_folders: the top, or the children of a folder', async () => {
@@ -406,6 +423,38 @@ describe('organise', () => {
       ),
     ).toMatch(/is under, a folder that deletes or sends mail; nothing was moved/);
     expect(fetch.calls.every((c) => c.method === 'GET')).toBe(true);
+  });
+
+  // Graph reads a well-known name in any case: each spelling of a folder that deletes or sends
+  // mail is the folder itself, refused by the split and by execute before any request.
+  test.each([
+    ['deleteditems', 'deleteditems'],
+    ['DeletedItems', 'deleteditems'],
+    ['DELETEDITEMS', 'deleteditems'],
+    ['junkemail', 'junkemail'],
+    ['JunkEmail', 'junkemail'],
+    ['recoverableitemsdeletions', 'recoverableitemsdeletions'],
+    ['RecoverableItemsDeletions', 'recoverableitemsdeletions'],
+    ['outbox', 'outbox'],
+    ['Outbox', 'outbox'],
+  ])('a move to %s, whatever its case, is declined and sends nothing', async (folder, name) => {
+    const args = { message_id: MESSAGE, folder };
+    const reason = `folder: '${name}' deletes or sends mail; a move there is not offered.`;
+    expect(outlookPlugin.parts(TOOL.moveMessage, args, mission)).toEqual({ declined: reason });
+    const fetch = mockFetch([]);
+    expect(await refusalText(executeOutlook(context(fetch), TOOL.moveMessage, args))).toBe(reason);
+    expect(fetch.calls).toHaveLength(0);
+  });
+
+  test('a move to Archive, in any case, splits on the mailbox', () => {
+    for (const folder of ['archive', 'Archive']) {
+      const outcome = outlookPlugin.parts(
+        TOOL.moveMessage,
+        { message_id: MESSAGE, folder },
+        mission,
+      );
+      expect('parts' in outcome, folder).toBe(true);
+    }
   });
 
   test('a move to a folder id under the root is sent', async () => {

@@ -35,7 +35,7 @@ import {
   TOOL_PREFIX,
   locatorArgumentOf,
 } from './identity.ts';
-import { miroTools, upstreamToolOf } from './tools.ts';
+import { miroTools } from './tools.ts';
 
 type Args = Readonly<Record<string, unknown>>;
 
@@ -61,7 +61,6 @@ export type MiroCall =
 
 export type MiroCallOutcome = { readonly call: MiroCall } | Denial;
 
-const KNOWN_TOOLS: ReadonlySet<string> = new Set(miroTools.map((t) => t.name));
 /** The gateway's declaration of each tool : what an agent may send. */
 const DECLARATION_OF = new Map(miroTools.map((t) => [t.name, t] as const));
 /** The gateway's own locating arguments, never forwarded as such. */
@@ -117,7 +116,6 @@ export function readMiroCall(
   args: Args,
   resources: readonly Resource[],
 ): MiroCallOutcome {
-  if (!KNOWN_TOOLS.has(tool)) return { denied: `unknown tool '${tool}'` };
   const undeclared = undeclaredArgument(tool, args);
   if (undeclared !== null) return { denied: undeclared };
 
@@ -130,9 +128,9 @@ export function readMiroCall(
   const upstream = tool.slice(TOOL_PREFIX.length);
   const declaration = DECLARATION_OF.get(tool);
   const locator = LOCATOR[upstream];
-  if (!declaration || !upstreamToolOf(tool) || !locator) {
-    return { denied: `unknown tool '${tool}'` };
-  }
+  // Every tool `miroTools` offers but list_boards has both (`declarationsOf`); any other is unknown.
+  // `!locator` is reached by no tool (both maps come from one loop); tsc needs it to narrow.
+  if (!declaration || !locator) return { denied: `unknown tool '${tool}'` };
 
   let board: string | null = null;
   let item: string | null = null;

@@ -42,7 +42,6 @@ export function slicesOf(call: ProjectCall): string[] {
     case 'list-view-items':
       // The view's own settings, and the items it shows.
       return [`${p}.view[${call.viewNumber}].R`, `${p}.item[*].R`];
-    case 'add-item':
     case 'add-draft':
       return [`${p}.item.W`];
     case 'update-item':

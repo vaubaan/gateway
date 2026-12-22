@@ -16,6 +16,8 @@ import {
   qualifiedItemsOnSlice,
   serializeSlice,
   type ClassifyAccount,
+  type PartsOutcome,
+  type Resource,
 } from '@vaubaan/plugin-sdk';
 import {
   assertCatalogCoverage,
@@ -29,6 +31,7 @@ import {
 } from '@vaubaan/plugin-sdk/testing';
 
 import {
+  EXAMPLE_ORGANIZATION,
   EXAMPLE_SECRET,
   EXAMPLE_VARIABLE,
   NAME_SHAPE,
@@ -68,6 +71,18 @@ function denied(tool: string, args: Record<string, unknown>): string {
   const out = classifyGithubOrg(tool, args, HELD, ACCOUNT);
   if (!('denied' in out)) throw new Error('expected a refusal');
   return out.denied;
+}
+
+/**
+ * The plugin's split, `parts()`: what the host decides the call on. It reads the
+ * organization from the account's root among the resources, where classify was told it.
+ */
+function partsOf(
+  tool: string,
+  args: Record<string, unknown>,
+  resources: readonly Resource[] = [EXAMPLE_ORGANIZATION, ...HELD],
+): PartsOutcome {
+  return githubOrgPlugin.parts(tool, args, resources);
 }
 
 const touched = (slice: string) =>
@@ -119,7 +134,7 @@ describe('github-org plugin — structural kit', () => {
     ]);
   });
 
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(githubOrgPlugin, githubOrgPlugin.examples, {
       resources: HELD,
       context: (fetch, resources) => ({ credential, fetch, resources }),
@@ -345,12 +360,14 @@ describe('reads', () => {
 });
 
 describe('hostile identifiers, by hand', () => {
-  test('a name or a repository that is a dot segment, encoded or a path is refused by classify and by execute; nothing sent', async () => {
+  test('a name or a repository that is a dot segment, encoded or a path is refused by the split and by execute; nothing sent', async () => {
     for (const hostile of ['..', '.', '%2e%2e', '%2f', 'a/../b', '../x', 'A?x=1#y']) {
-      expect(denied(TOOL.deleteSecret, { name: hostile })).toBe(NAME_SHAPE);
-      expect(
-        denied(TOOL.setSecretRepositories, { name: 'A', repositories: [`acme/${hostile}`] }),
-      ).toMatch(/repositor/);
+      expect(partsOf(TOOL.deleteSecret, { name: hostile })).toEqual({ declined: NAME_SHAPE });
+      const repositories = partsOf(TOOL.setSecretRepositories, {
+        name: 'A',
+        repositories: [`acme/${hostile}`],
+      });
+      expect('declined' in repositories ? repositories.declined : null).toMatch(/repositor/);
       const fetch = mockFetch([]);
       const run = (tool: string, args: Record<string, unknown>) =>
         githubOrgPlugin.execute(

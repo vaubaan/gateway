@@ -32,7 +32,6 @@ import { loadInstanceConfig } from '../../../src/server/config';
 import { validEnv } from '../../support/config/testing';
 import { type Actor } from '../../../src/server/accounts';
 import { SortedCorrespondents } from '../../../src/server/accounts/correspondents-sorted';
-import { LEVEL, POST, postPlugin } from '../../support/accounts/post-plugin';
 import {
   API_KEY_SPEC,
   SSH_KEY_SPEC,
@@ -184,7 +183,6 @@ async function openRig(): Promise<Rig> {
         }),
         fixturePlugin({ id: 'oauthco', credential: OAUTH_SPEC }),
         vaubaanPlugin,
-        postPlugin(),
         CORRESPONDED,
       ]),
     serviceFetch: service,
@@ -397,29 +395,10 @@ const CORRESPONDED: ServicePlugin = {
   ],
 };
 
-/**
- * Alice's mailbox on the 5.x fixture `post` (Gmail's former shape), with the correspondent
- * label `partners` when `labelled`. It leaves with the 5.x removal, with the 5.x code of
- * `correspondents.ts`.
- */
+/** An account with a correspondent type and, when `labelled`, its sorting label `partners`. */
 interface Mailbox {
   readonly account: AccountRecord;
   readonly partners: string;
-}
-async function mailbox(rig: Rig, labelled = true): Promise<Mailbox> {
-  const account = await rig.root.store.accounts.create({
-    service: POST,
-    firstUserId: rig.alice.user.id,
-    displayName: 'Alice mailbox',
-    credential: JSON.stringify({ kind: 'test', note: 'never sent upstream' }),
-  });
-  if (!labelled) return { account, partners: '' };
-  await correspondents(rig.root).create(rig.alice, account.id, {
-    type: LEVEL,
-    name: 'partners',
-    pattern: '*@vendor.com',
-  });
-  return { account, partners: rig.root.store.labels.labelIdOf(account.id, 'partners') ?? '' };
 }
 
 /** Alice's SDK 6 account with a correspondent type, with the sorting label `partners` when `labelled`. */
@@ -621,9 +600,9 @@ const RULES: Readonly<Record<string, Rule>> = {
   'SortingRequests.prepareSort': exempt(
     'the body of AccountSortingService.prepare for a "sort this resource" answer, classified there',
   ),
-  // The 5.x correspondent labels (correspondents.ts, migrations 0048 and 0051), on `post`.
+  // The correspondent labels (correspondents.ts): each write is the body of SortedCorrespondents
+  // (correspondents-sorted.ts), an edit of the sorting audited by its save.
   'AccountCorrespondents.view': READ,
-  // Their SDK 6 path (correspondents-sorted.ts): an edit of the sorting, audited by its save.
   'SortedCorrespondents.view': READ,
   'SortedCorrespondents.create': {
     kind: 'mutation',
@@ -656,29 +635,29 @@ const RULES: Readonly<Record<string, Rule>> = {
   'AccountCorrespondents.create': {
     kind: 'mutation',
     target: correspondents,
-    prepare: (rig) => mailbox(rig, false),
+    prepare: (rig) => sortedMailbox(rig, false),
     drive: (rig, { account }: Mailbox) =>
       correspondents(rig.root).create(rig.alice, account.id, {
-        type: LEVEL,
+        type: 'correspondent',
         name: 'partners',
       }),
-    writes: { act: 'account-label-changed', object: 'account', actor: 'alice' },
+    writes: { act: 'account-sorting-changed', object: 'account', actor: 'alice' },
   },
   'AccountCorrespondents.update': {
     kind: 'mutation',
     target: correspondents,
-    prepare: (rig) => mailbox(rig),
+    prepare: (rig) => sortedMailbox(rig),
     drive: (rig, { account, partners }: Mailbox) =>
       correspondents(rig.root).update(rig.alice, account.id, partners, { name: 'vendors' }),
-    writes: { act: 'account-label-changed', object: 'account', actor: 'alice' },
+    writes: { act: 'account-sorting-changed', object: 'account', actor: 'alice' },
   },
   'AccountCorrespondents.remove': {
     kind: 'mutation',
     target: correspondents,
-    prepare: (rig) => mailbox(rig),
+    prepare: (rig) => sortedMailbox(rig),
     drive: (rig, { account, partners }: Mailbox) =>
       correspondents(rig.root).remove(rig.alice, account.id, partners),
-    writes: { act: 'account-label-changed', object: 'account', actor: 'alice' },
+    writes: { act: 'account-sorting-changed', object: 'account', actor: 'alice' },
   },
   // The bodies of AccountService's ownership acts (ownership.ts), each classified on the service.
   'AccountOwnership.revoke': exempt('the body of AccountService.revoke, classified there'),

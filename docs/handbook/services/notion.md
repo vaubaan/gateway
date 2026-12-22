@@ -4,7 +4,6 @@ tracks:
   - plugins/notion/src/
   - plugins/notion/scripts/
   - plugins/notion/README.md
-  - plugins/notion/porting/
 last_reviewed: 2026-12-16
 ---
 
@@ -69,7 +68,7 @@ workspace  · root, the account itself
   declined when discovery did not list it). Every other call gives one part per target of
   `readNotionCall` on its space, the action its 5.x slice touched; a move is on the space it
   leaves and on the one it enters; several pages of one call on one space are one part.
-- **Porting table** ([`porting/action-ids.yaml`](../../../plugins/notion/porting/action-ids.yaml)):
+- **Porting table** (frozen in [migration 0083's inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json)):
   every action keeps its id; the fallback `notion.uncategorized-write` falls (`tombe`).
 - **Use cases** ([`src/demo.ts`](../../../plugins/notion/src/demo.ts), replayed by
   `tests/unit/sdk6.test.ts`), on a heavy day of an agent working in a product team's wiki:

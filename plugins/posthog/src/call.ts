@@ -264,16 +264,15 @@ function slice(
 const DECLARED = declaredArgumentsOf(posthogTools);
 
 /**
- * The one reader of a call : the tool, the closed argument surface, the
- * project, then each argument through its grammar. Every refusal is a
- * sentence the agent can act on.
+ * The one reader of a call : the closed argument surface, the project, then
+ * the tool and each argument through its grammar (`readTool`, whose default
+ * refuses an unknown tool). Every refusal is a sentence the agent can act on.
  */
 export function readCall(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): PosthogCall | Denied {
-  if (!DECLARED.has(tool)) return { denied: `unknown tool '${tool}'` };
   const undeclared = undeclaredArgumentDenial(DECLARED, tool, args);
   if (undeclared !== null) return { denied: undeclared };
   const project = resolveProject(args, resources);

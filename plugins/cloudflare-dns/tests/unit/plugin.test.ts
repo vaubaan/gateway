@@ -92,8 +92,8 @@ describe('cloudflare-dns plugin — structural kit', () => {
     expect(report.fallbackHits).toEqual([]);
   });
 
-  // What is executed is what was classified (SDK kit) : every string argument of
-  // every sample above is fed the hostile identifiers, through `classify` and
+  // What is executed is what was split (SDK kit) : every string argument of
+  // every sample above is fed the hostile identifiers, through `parts` and
   // through `execute`. The finer cases are in `identifiers.test.ts`.
   test('every permission its examples reach sits at its group’s level : the zone list at root', () => {
     assertLevelsMatchExamples(cloudflareDnsPlugin);
@@ -104,7 +104,7 @@ describe('cloudflare-dns plugin — structural kit', () => {
     expect(split?.carries_rights_of).toBe('cloudflare-dns.read-zone-metadata');
   });
 
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(cloudflareDnsPlugin, SAMPLES, {
       resources: [exampleCom],
       context: (fetch, resources) => ({
@@ -120,8 +120,8 @@ describe('cloudflare-dns plugin — structural kit', () => {
       'zone_id',
     ]);
     // Whatever classify refused, execute sent nothing for.
-    expect(report.refusedByClassify).toBeGreaterThan(0);
-    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedByClassify);
+    expect(report.refusedBySplit).toBeGreaterThan(0);
+    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
 });
 
@@ -179,15 +179,15 @@ describe('classifyCloudflareDns — zone resolution', () => {
     );
   });
 
-  test('a name two zones share asks for the id ; a refusal names and counts no zone', () => {
+  test('a name two zones share is declined as a name no zone bears ; a refusal names and counts no zone', () => {
     const twin: Resource = {
       ...exampleCom,
       ref: 'z8',
       metadata: { account_id: 'acct2', zone_name: 'example.com' },
     };
+    // Decision A (2026-12-23): telling a shared name apart would say a second zone exists (P852).
     expect(denied('cloudflare_dns__get_zone', { zone_id: 'example.com' }, [exampleCom, twin])).toBe(
-      "zone_id: 'example.com' names more than one Cloudflare DNS zone; name it by its id. " +
-        'cloudflare_dns__list_zones lists the ones you can name.',
+      "'example.com' is not a known zone",
     );
     expect(slices('cloudflare_dns__get_zone', { zone_id: 'z8' }, [exampleCom, twin])).toEqual([
       'cloudflare-dns.account[acct2].zone[z8].R',

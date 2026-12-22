@@ -33,7 +33,6 @@ import type { CatalogRisk, IssuanceResource } from './model';
 export interface MacroActionAccount {
   readonly risks: readonly CatalogRisk[];
   readonly authority: readonly RiskId[];
-  readonly label_on_call: boolean;
   readonly macro_actions: readonly MacroAction[];
 }
 
@@ -94,7 +93,7 @@ function candidateOf(
 }
 
 export function expandMacroAction(
-  account: Pick<MacroActionAccount, 'risks' | 'authority' | 'label_on_call'>,
+  account: Pick<MacroActionAccount, 'risks' | 'authority'>,
   action: MacroAction,
   trustLevel: TrustLevel,
   resources: readonly Pick<IssuanceResource, 'env'>[],
@@ -107,7 +106,7 @@ export function expandMacroAction(
   for (const risk of rowsOf(account, action)) {
     const entry = base.get(risk.base_id);
     if (!entry) continue;
-    if (!held.has(risk.risk_id) || !isResolvable(risk, account, resources, heldLabel)) {
+    if (!held.has(risk.risk_id) || !isResolvable(risk, resources, heldLabel)) {
       unavailable.push(risk);
       continue;
     }
@@ -116,10 +115,7 @@ export function expandMacroAction(
   return { ...expandAtTrustLevel(candidates, trustLevel), unavailable };
 }
 
-type TrustLevelsAccount = Pick<
-  MacroActionAccount,
-  'risks' | 'authority' | 'label_on_call' | 'macro_actions'
->;
+type TrustLevelsAccount = Pick<MacroActionAccount, 'risks' | 'authority' | 'macro_actions'>;
 
 /**
  * What the trust levels write on an account: the lines of every ticked

@@ -33,8 +33,9 @@ actions:
     type: account
     label: List the sending domains of the mission
     reason: >-
-      Names and status of the mission's sending domains, and the recipient zones of each
-      (describe_zones). The list is filtered to the mission ; no DNS record is read.
+      Names and status of the mission's sending domains (list_domains), and describe_zones,
+      which points to the mission's catalog for the labels of the recipients. The list is
+      filtered to the mission ; no DNS record is read.
     facts:
       { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
     default_limit: { limit: 6, period_seconds: 86400 }

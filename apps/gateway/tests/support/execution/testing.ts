@@ -560,11 +560,8 @@ export async function executionInstance(
         same?.[0] ??
         (input.wholeAccount ? WHOLE_ACCOUNT_LABEL : (input.holds ?? `mission-${nextLabel++}`));
       if (!same) {
-        const paths = root.registry.get(account.service)?.plugin.paths ?? null;
         const caught = (label: LabelSpec, r: AccountResourceRecord) =>
-          (label.when ?? []).some((c) =>
-            conditionHolds(conditionOf(c), fieldsOfResource(paths, r)),
-          );
+          (label.when ?? []).some((c) => conditionHolds(conditionOf(c), fieldsOfResource(r)));
         const taken = resources.filter(
           (r) => caught(spec, r) && Object.values(labels).some((l) => caught(l, r)),
         );

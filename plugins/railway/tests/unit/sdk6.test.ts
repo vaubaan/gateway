@@ -6,14 +6,17 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
+import { ROOT_UNKNOWN, type Resource } from '@vaubaan/plugin-sdk';
 import {
   assertFieldsDescribeResources,
   assertDeclinesTellNothing,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
+  executeContextOf,
+  mockFetch,
+  refusalText,
+  type MockFetch,
 } from '@vaubaan/plugin-sdk/testing';
 
 import railwayDemo from '../../src/demo.ts';
@@ -23,8 +26,11 @@ import railwayPlugin, {
   environmentResources,
   partsOfRailway,
   PROJECT_TYPE,
+  RAILWAY_GRAPHQL_URL,
+  RAILWAY_MCP_URL,
   TOOL,
 } from '../../src/index.ts';
+import { ENVIRONMENT_NAMED_REQUIRED } from '../../src/classify.ts';
 
 const resources = demoResources(railwayPlugin, railwayDemo);
 const PROJECT = 'nw-api';
@@ -39,12 +45,6 @@ const env = (name: string, action: string) => ({
 const root = (action: string) => ({ type: 'account', resource: 'account', action });
 
 describe('railway in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), railwayPlugin),
-    ).not.toThrow();
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(railwayPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(railwayPlugin)).not.toThrow();
@@ -168,5 +168,181 @@ describe('railway in SDK 6', () => {
     expect('parts' in matching && matching.parts.map((p) => p.resource)).toContain(
       'nw-billing:nw-env-billing',
     );
+  });
+});
+
+describe('railway in SDK 6: what the shared resolveTarget refuses, in parts and in execute', () => {
+  const executeOn = (fetch: MockFetch, on: readonly Resource[] = resources) =>
+    executeContextOf(railwayPlugin, {
+      credential: { kind: 'api-key', fields: { api_token: 'rlwy_at' }, metadata: {} },
+      fetch,
+      resources: on,
+    });
+  /** Railway's MCP server answering every call, as mcp.railway.com frames it. */
+  const answering = () =>
+    mockFetch([
+      {
+        url: RAILWAY_MCP_URL,
+        respond: (c) => {
+          const id = (c.json as { id: number }).id;
+          const result = { content: [{ type: 'text', text: 'ok' }] };
+          return `event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id, result })}\n\n`;
+        },
+      },
+    ]);
+  const sentArguments = (fetch: MockFetch) =>
+    (fetch.calls[0]!.json as { params: { arguments: unknown } }).params.arguments;
+  /** parts declines the call; execute refuses it with the same reason, before any request. */
+  const declinedBoth = async (
+    tool: string,
+    args: Record<string, unknown>,
+    on: readonly Resource[] = resources,
+  ) => {
+    const outcome = partsOfRailway(tool, args, on);
+    if (!('declined' in outcome)) throw new Error(`${tool}: expected a decline`);
+    const fetch = mockFetch([]);
+    expect(await refusalText(railwayPlugin.execute(executeOn(fetch, on), tool, args)), tool).toBe(
+      outcome.declined,
+    );
+    expect(fetch.calls, tool).toHaveLength(0);
+    return outcome;
+  };
+  const project = (id: string, name: string) =>
+    environmentResources({
+      id,
+      name,
+      environments: [{ id: `${id}-env`, name: 'production' }],
+      services: [],
+    });
+
+  it('declines a read of deployments, status or logs that names no environment', async () => {
+    for (const tool of [TOOL.listDeployments, TOOL.getStatus, TOOL.getLogs]) {
+      expect((await declinedBoth(tool, { projectId: PROJECT })).declined, tool).toBe(
+        ENVIRONMENT_NAMED_REQUIRED,
+      );
+      expect(parts(tool, staging), tool).toHaveProperty('parts');
+    }
+  });
+
+  it('replaces every variable when replace is anything but false, or the payload holds no key, and sends replace as given', async () => {
+    const write = { ...staging, variables: { A: '1' } };
+    const replaces = (args: Record<string, unknown>) => {
+      const outcome = parts(TOOL.upsertVariables, args);
+      if (!('parts' in outcome)) throw new Error('expected parts');
+      return outcome.parts.some((p) => p.action === ACTION.bulkVariablesReplace);
+    };
+    expect(replaces(write)).toBe(false);
+    expect(replaces({ ...write, replace: false })).toBe(false);
+    for (const replace of [true, 'true', 'false', 1, 0, null]) {
+      expect(replaces({ ...write, replace }), String(replace)).toBe(true);
+    }
+    for (const variables of [{}, 'A=1', ['A']]) {
+      expect(replaces({ ...staging, variables, replace: false }), JSON.stringify(variables)).toBe(
+        true,
+      );
+    }
+    expect(replaces(staging)).toBe(true);
+    for (const replace of ['true', null]) {
+      const fetch = mockFetch([
+        {
+          method: 'POST',
+          url: RAILWAY_GRAPHQL_URL,
+          body: { data: { variableCollectionUpsert: true } },
+        },
+      ]);
+      await railwayPlugin.execute(executeOn(fetch), TOOL.upsertVariables, { ...write, replace });
+      const input = (fetch.calls[0]!.json as { variables: { input: Record<string, unknown> } })
+        .variables.input;
+      expect(input, String(replace)).toEqual({
+        projectId: PROJECT,
+        environmentId: 'nw-env-staging',
+        variables: { A: '1' },
+        replace,
+      });
+    }
+  });
+
+  it("gives Railway's agent naming no environment every environment of the project, and sends none", async () => {
+    expect(parts(TOOL.railwayAgent, { projectId: PROJECT, message: 'scale' })).toEqual({
+      parts: [
+        root(ACTION.agentAction),
+        env('production', ACTION.deploy),
+        env('production', ACTION.upsertVariable),
+        env('production', ACTION.bulkVariablesReplace),
+        env('staging', ACTION.deploy),
+        env('staging', ACTION.upsertVariable),
+        env('staging', ACTION.bulkVariablesReplace),
+      ],
+    });
+    const fetch = answering();
+    await railwayPlugin.execute(executeOn(fetch), TOOL.railwayAgent, {
+      projectId: PROJECT,
+      message: 'scale',
+    });
+    expect(sentArguments(fetch)).toEqual({ projectId: PROJECT, message: 'scale' });
+  });
+
+  it('maps a project name to its id, exactly: the part and the request carry the id', async () => {
+    expect(parts(TOOL.listServices, { projectId: 'weather-api' })).toEqual(
+      parts(TOOL.listServices, { projectId: PROJECT }),
+    );
+    const fetch = answering();
+    await railwayPlugin.execute(executeOn(fetch), TOOL.listServices, { projectId: 'weather-api' });
+    expect(sentArguments(fetch)).toEqual({ projectId: PROJECT });
+    for (const loose of ['Weather-API', 'weather-api ', 'weather', ' weather-api']) {
+      // Declined, repeating only what the agent gave: an unknown name, or not even a ref.
+      expect((await declinedBoth(TOOL.listServices, { projectId: loose })).declined, loose).toMatch(
+        /is not a known project|malformed ref, and not the name of a known project/,
+      );
+    }
+  });
+
+  it('declines a name two projects of the account share exactly as a name no project bears, in parts and in execute (P852)', async () => {
+    const twins = [...project('nw-shop-1', 'shop'), ...project('nw-shop-2', 'shop')];
+    const none = project('nw-billing', 'billing');
+    const call = { projectId: 'shop' };
+    const unknown = await declinedBoth(TOOL.listServices, call, none);
+    const twin = await declinedBoth(TOOL.listServices, call, [...none, ...twins]);
+    expect(twin).toEqual(unknown);
+    expect(twin).toEqual({
+      declined: "'shop' is not a known project",
+      unknown: { type: 'project', ref: 'shop' },
+    });
+    const refusal = async (on: readonly Resource[]) =>
+      refusalText(railwayPlugin.execute(executeOn(mockFetch([]), on), TOOL.listServices, call));
+    expect(await refusal([...none, ...twins])).toBe(await refusal(none));
+  });
+
+  it('on one account: a unique name splits, a twin name is declined as unknown, the twin by its id splits', async () => {
+    const account = [
+      ...project('nw-shop-1', 'shop'),
+      ...project('nw-shop-2', 'shop'),
+      ...project('nw-billing', 'billing'),
+    ];
+    const resourcesOf = (args: Record<string, unknown>) => {
+      const outcome = partsOfRailway(TOOL.listServices, args, account);
+      return 'parts' in outcome ? outcome.parts.map((p) => p.resource) : outcome;
+    };
+    expect(resourcesOf({ projectId: 'billing' })).toEqual(['nw-billing:nw-billing-env']);
+    expect(resourcesOf({ projectId: 'shop' })).toEqual({
+      declined: "'shop' is not a known project",
+      unknown: { type: 'project', ref: 'shop' },
+    });
+    expect(resourcesOf({ projectId: 'nw-shop-2' })).toEqual(['nw-shop-2:nw-shop-2-env']);
+    for (const [projectId, id] of [
+      ['billing', 'nw-billing'],
+      ['nw-shop-2', 'nw-shop-2'],
+    ] as const) {
+      const fetch = answering();
+      await railwayPlugin.execute(executeOn(fetch, account), TOOL.listServices, { projectId });
+      expect(sentArguments(fetch), projectId).toEqual({ projectId: id });
+    }
+    const fetch = mockFetch([]);
+    expect(
+      await refusalText(
+        railwayPlugin.execute(executeOn(fetch, account), TOOL.listServices, { projectId: 'shop' }),
+      ),
+    ).toBe("'shop' is not a known project");
+    expect(fetch.calls).toHaveLength(0);
   });
 });

@@ -629,8 +629,8 @@ const MALFORMED_DATABASE = 'databaseId: malformed database ref';
  * The explicit argument wins and must name one of them, by its id or by its name (the
  * resource's display name, Upstash's `database_name`, matched exactly) : the answer is always
  * the resource's id, a `pathIdent`, whichever branch found it — it is a segment of the
- * Management API path, and the name is never sent. A name two databases share is refused,
- * asking for the id. Absent, the database is never deduced, even when one alone is given ;
+ * Management API path, and the name is never sent. A name two databases share is declined
+ * as a name no database bears (`unknownResource`, P852). Absent, the database is never deduced, even when one alone is given ;
  * every refusal says to name one with `databaseId`. A refusal names no database: those given to `parts`
  * may lie outside the mission, and `list_databases` lists the ones the mission reaches.
  */

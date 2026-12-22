@@ -3,7 +3,6 @@ title: Mux plugin
 tracks:
   - plugins/mux/src/
   - plugins/mux/README.md
-  - plugins/mux/porting/
 last_reviewed: 2026-12-18
 ---
 
@@ -39,8 +38,9 @@ account  · root, the account itself
 
 ## Start here
 
-- [`src/call.ts`](../../../plugins/mux/src/call.ts) — `readCall`, the one reader: tool, declared
-  arguments, environment, grammars, then the slices **and** the request.
+- [`src/call.ts`](../../../plugins/mux/src/call.ts) — `readCall`, the one reader: declared
+  arguments, environment, then the tool (an unknown one refused by `readTool`'s default) and
+  grammars, then the slices **and** the request.
 - [`src/parts.ts`](../../../plugins/mux/src/parts.ts) — SDK 6: the parts of a call, read off the
   same `readCall`; [`src/actions.yaml`](../../../plugins/mux/src/actions.yaml) and
   [`src/resource-types.ts`](../../../plugins/mux/src/resource-types.ts) declare what they name.
@@ -77,7 +77,7 @@ account  · root, the account itself
   a refusal names and counts no environment. The root is read with the SDK's `rootResourceOf`: a
   resource without the type is none, and of two, neither (`ROOT_UNKNOWN`). The 5.x declaration (`paths.ts`, `risk-catalog.yaml`, `classify`) stays beside
   it until the host switches; its `account` root reached nothing.
-- **Porting table** ([`porting/action-ids.yaml`](../../../plugins/mux/porting/action-ids.yaml)):
+- **Porting table** (frozen in [migration 0083's inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json)):
   every id is kept but the fallback `mux.uncategorized-write`, which drops (`tombe`).
 
 ## Use cases and default limits

@@ -143,10 +143,10 @@ describe('github plugin — structural kit', () => {
     expect(report.fallbackHits).toEqual([]);
   });
 
-  // What is executed is what was classified (SDK kit) : every string argument of
-  // every sample above is fed the hostile identifiers, through `classify` and
+  // What is executed is what was split (SDK kit) : every string argument of
+  // every sample above is fed the hostile identifiers, through `parts` and
   // through `execute`. The finer cases are in this plugin's identifier tests.
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(githubPlugin, samples, {
       resources,
       context: (fetch, missionResources) => executeCtx(fetch, missionResources),
@@ -165,8 +165,8 @@ describe('github plugin — structural kit', () => {
       'workflow_id',
     ]);
     // Whatever classify refused, execute sent nothing for.
-    expect(report.refusedByClassify).toBeGreaterThan(0);
-    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedByClassify);
+    expect(report.refusedBySplit).toBeGreaterThan(0);
+    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
 
   test('no tool is left out on purpose : the CI acts are declared (risk model §7.2bis)', () => {
@@ -199,7 +199,9 @@ describe('github plugin — structural kit', () => {
           { args: { ...repo, branch: 'wip-x', path: 'a.ts', content: '', message: 'm' } },
         ],
         // A merge into a branch outside both conventions has no named risk of its own.
-        github__merge_pull_request: [{ args: { ...repo, pull_number: 1, base: 'wip-y' } }],
+        github__merge_pull_request: [
+          { args: { ...repo, pull_number: 1, head: 'feature/x', base: 'wip-y' } },
+        ],
       },
       { resources },
     );

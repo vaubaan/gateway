@@ -113,5 +113,6 @@ export function provisional(c: RefCommand): GitReviewedUpdate {
     commits: 0,
     files: [],
     workflow_files: [],
+    reads: [],
   };
 }

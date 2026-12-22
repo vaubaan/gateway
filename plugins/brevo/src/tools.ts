@@ -108,17 +108,17 @@ const templateFields = {
 export const brevoTools: readonly McpToolDeclaration[] = [
   tool(
     TOOL.listDomains,
-    'List the sending domains of the mission, with their recipient zone lists.',
+    'List the sending domains of the mission, with their authentication status and env.',
     {},
   ),
   tool(
     TOOL.describeZones,
-    'Say how each sending domain of the mission sorts recipients into internal, allow-listed and external, answered by the gateway without calling Brevo.',
+    "Return the sending domains of the mission, and say where the labels of their recipients are read: the mission's catalog (GET /mcp/catalog, or vaubaan__get_catalog) lists, for this account, the labels the mission holds with their rules in order, so the agent knows where an address not listed yet is placed. Answered by the gateway without calling Brevo.",
     {},
   ),
   tool(
     TOOL.sendEmail,
-    'Send one transactional email, to at most 50 recipients. Its permission depends on its worst recipient: internal, allow-listed or external.',
+    "Send one transactional email, to at most 50 recipients. Each recipient of to, cc and bcc is a part on its `recipient` under the sending domain, decided on the label the account's rules put it in: one part per recipient; each must pass, and one no rule matches is Unsorted and receives nothing. The labels and their rules are in the mission's catalog (GET /mcp/catalog).",
     {
       ...sender,
       to: people('Recipients'),
@@ -132,7 +132,7 @@ export const brevoTools: readonly McpToolDeclaration[] = [
   ),
   tool(
     TOOL.sendBatchEmail,
-    'Send 1 to 100 versions of one email, each to its own recipients (at most 50 per version). Touches the batch permission besides the zone of its worst recipient.',
+    "Send 1 to 100 versions of one email, each to its own recipients (at most 50 per version). Each recipient of every version is a part on its `recipient` under the sending domain, decided on the label the account's rules put it in: one part per recipient; each must pass. The call also needs send-batch on the sending domain. The labels and their rules are in the mission's catalog (GET /mcp/catalog).",
     {
       ...sender,
       ...content,
@@ -278,7 +278,7 @@ export const brevoTools: readonly McpToolDeclaration[] = [
 /** What each tool does, in a few words a person reads at a glance. Never part of `tools/list`. */
 export const brevoToolTitles: Readonly<Record<string, string>> = {
   [TOOL.listDomains]: 'List sending domains',
-  [TOOL.describeZones]: 'Describe recipient zones',
+  [TOOL.describeZones]: 'Show where the domains sort recipients',
   [TOOL.sendEmail]: 'Send an email',
   [TOOL.sendBatchEmail]: 'Send a batch of emails',
   [TOOL.getEmailEvents]: 'Read email events',

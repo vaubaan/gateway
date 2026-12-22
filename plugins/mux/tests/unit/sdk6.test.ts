@@ -9,21 +9,17 @@ import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
-  risksTouchedByAll,
+  executeContextOf,
+  mockFetch,
 } from '@vaubaan/plugin-sdk/testing';
 
+import { TOKEN_ID_FIELD, TOKEN_SECRET_FIELD } from '../../src/identity.ts';
+
 import muxDemo from '../../src/demo.ts';
-import muxPlugin, {
-  classifyMux,
-  muxCatalog,
-  muxExamples,
-  ACTION,
-  partsOfMux,
-  TOOL,
-} from '../../src/index.ts';
+import muxPlugin, { muxExamples, ACTION, partsOfMux, TOOL } from '../../src/index.ts';
+import { PINNED_PARTS } from './pinned-parts.ts';
 
 const resources = demoResources(muxPlugin, muxDemo);
 const env = 'env-lumen-prod';
@@ -34,11 +30,32 @@ const actionsOf = (tool: string, args: Record<string, unknown>) => {
   return outcome.parts.map((part) => part.action);
 };
 
-describe('mux in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() => assertPortingTable(new URL('../../', import.meta.url), muxPlugin)).not.toThrow();
+/** What execute answers to a call, with a fetch that fails the test on any request. */
+const executeRefusal = async (tool: string, args: Record<string, unknown>) => {
+  const fetch = mockFetch([]);
+  const ctx = executeContextOf(muxPlugin, {
+    credential: {
+      kind: 'api-key',
+      fields: { [TOKEN_ID_FIELD]: 'tok-id-123', [TOKEN_SECRET_FIELD]: 'tok-secret-xyz' },
+      metadata: {},
+    },
+    fetch,
+    resources,
   });
+  const result = await muxPlugin.execute(ctx, tool, args);
+  expect(fetch.calls).toHaveLength(0);
+  expect(result.isError).toBe(true);
+  return (result.content[0] as { text: string }).text;
+};
 
+/** The reason parts declines a call with; fails the test when parts splits it. */
+const declineOf = (tool: string, args: Record<string, unknown>) => {
+  const outcome = partsOfMux(tool, args, resources);
+  if (!('declined' in outcome)) throw new Error(`${tool}: split, expected a decline`);
+  return outcome.declined;
+};
+
+describe('mux in SDK 6', () => {
   it('gives every resource one value of each rule field: no field names a child', () => {
     expect(() => assertFieldsDescribeResources(muxPlugin, muxDemo)).not.toThrow();
   });
@@ -48,19 +65,27 @@ describe('mux in SDK 6', () => {
     expect(() => assertDeclinesTellNothing(muxPlugin)).not.toThrow();
   });
 
-  it('gives, for every sample, the actions the 5.x classifier gave as risks', () => {
+  // Option A (lot 7, step 17b): each sample's exact parts, pinned once from the 5.x
+  // classifier and read against actions.yaml; the regression test of parts() without it.
+  it('gives every sample exactly its pinned parts, and declines those it declines', () => {
+    expect(Object.keys(PINNED_PARTS).sort()).toEqual(Object.keys(muxExamples).sort());
     for (const [tool, samples] of Object.entries(muxExamples)) {
-      for (const sample of samples) {
-        if (sample.expectDenied) continue;
-        const old = classifyMux(tool, sample.args, sample.resources ?? []);
-        if ('denied' in old) throw new Error(`${tool}: ${old.denied}`);
-        const risks = risksTouchedByAll(old.slices, muxCatalog.indexed).filter(
-          (id) => id !== 'mux.uncategorized-write',
-        );
+      const pinned = PINNED_PARTS[tool] ?? [];
+      expect(samples.length, tool).toBe(pinned.length);
+      samples.forEach((sample, i) => {
         const outcome = partsOfMux(tool, sample.args, sample.resources ?? []);
-        if ('declined' in outcome) throw new Error(`${tool}: ${outcome.declined}`);
-        expect(new Set(outcome.parts.map((p) => p.action)), tool).toEqual(new Set(risks));
-      }
+        const expected = pinned[i];
+        if (sample.expectDenied || expected === null) {
+          expect(sample.expectDenied === true && expected === null, `${tool}[${i}]`).toBe(true);
+          expect(outcome, `${tool}[${i}]`).toHaveProperty('declined');
+          return;
+        }
+        if ('declined' in outcome) throw new Error(`${tool}[${i}]: ${outcome.declined}`);
+        expect(
+          outcome.parts.map((part) => [part.type, part.resource, part.action]),
+          `${tool}[${i}]`,
+        ).toEqual(expected);
+      });
     }
   });
 
@@ -109,5 +134,23 @@ describe('mux in SDK 6', () => {
     expect(
       'declined' in partsOfMux(TOOL.createAsset, { url: 'http://x.example/a.mp4' }, resources),
     ).toBe(true);
+  });
+
+  it('declines an undeclared tool, an undeclared playback_policies and a rename with nothing to change, and execute sends none', async () => {
+    const asset = 'Xw3BnVq01oa4cE00x8c1';
+    const cases: [string, Record<string, unknown>, RegExp][] = [
+      ['mux__create_signing_key', {}, /^unknown tool 'mux__create_signing_key'$/],
+      [
+        TOOL.createAsset,
+        { url: 'https://media.example.com/a.mp4', playback_policies: ['public'] },
+        /playback_policies/,
+      ],
+      [TOOL.updateAsset, { asset_id: asset }, /^title or passthrough: nothing to change$/],
+    ];
+    for (const [tool, args, reason] of cases) {
+      const declined = declineOf(tool, args);
+      expect(declined, tool).toMatch(reason);
+      expect(await executeRefusal(tool, args), tool).toBe(declined);
+    }
   });
 });

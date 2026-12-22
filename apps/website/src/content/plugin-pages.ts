@@ -20,60 +20,69 @@ import { code, markdownTable, text } from './markdown';
 import {
   GATE_WORDS,
   REASON_WORDS,
-  ROW_LABEL,
   ROW_WORDS,
-  TREE_LEGEND,
   TRUST_LEVEL_HINTS,
   TRUST_LEVEL_LABELS,
   TRUST_LEVELS,
-  type TrustLevel,
 } from '@vaubaan/policy-engine';
 
 import { connectGuidePath, siteDir, twinPathOf } from './outputs';
 import {
+  ACTIONS_SENTENCE,
+  actionGroupsOf,
+  actionsTitle,
   ALTERNATIVES_LEGEND,
-  anythingElseSentence,
   BROKER_ADMIN_TITLE,
   BROKER_DOC,
   brokerAdminSentences,
   callsOf,
   callWords,
-  carefulGateOf,
+  CARRIED_BY,
+  ceilingWords,
   cellWords,
-  CARDINALITY_MARKS,
-  CARDINALITY_WORDS,
   connectKindBadge,
   connectKindCode,
   connectSentences,
+  CORRESPONDENT_WORDS,
   countsOf,
-  DAY_NOTE,
+  busyDayOf,
+  DECLINED_WORDS,
+  DEFAULT_LIMITS_INTRO,
   expiryText,
   GATE_SHORT,
   GIT_REMOTE_SENTENCE,
   grantsHeading,
   LEFT_OUT_SENTENCE,
   ledeOf,
-  levelHeading,
-  MACRO_ACTIONS_SENTENCE,
-  macroActionCover,
-  macroActionsTitle,
+  limitWords,
+  liveActions,
   mapOf,
-  modelOf,
+  MODEL_LEGEND,
   MODEL_SENTENCE,
+  modelOf,
+  NO_ACTION,
+  NO_TOOL,
   PATH_SEPARATOR,
+  PERIOD_NOTE,
+  partWords,
   plural,
   retiredOf,
   RETIRED_SENTENCE,
   screenshotCredits,
+  SECTION_KICKERS,
+  templateHeading,
+  TEMPLATE_LEGEND,
   toolsIntro,
+  USE_CASES_INTRO,
+  useCaseWords,
   type MapChip,
-  type ModelNode,
+  type TypeNode,
 } from '@vaubaan/plugin-page/page-data';
 import type {
+  ActionInfo,
   ConnectStepInfo,
   CredentialInfo,
   ExampleInfo,
-  LevelBudgets,
   PluginInfo,
 } from '@vaubaan/plugin-page/info';
 import { thresholdsSentence, type ValidationThresholds } from './thresholds';
@@ -117,10 +126,10 @@ export function pluginPageTitle(plugin: Pick<PluginInfo, 'name'>): string {
 }
 
 export function pluginPageDescription(plugin: PluginInfo): string {
-  return `${plugin.name} plugin of Vaubaan Gateway, version ${plugin.version}: ${plugin.counts.permissions} permissions, ${plugin.counts.macroActions} macro-actions, ${plugin.counts.tools} tools.`;
+  return `${plugin.name} plugin of Vaubaan Gateway, version ${plugin.version}: ${plural(plugin.counts.types, 'kind', 'kinds')} of resource, ${plugin.counts.actions} actions, ${plugin.counts.tools} tools.`;
 }
 
-/** The links of a plugin page (section 8): connect, handbook, catalog as code, Markdown twin. */
+/** The links of a plugin page (section 10): connect, handbook, actions as code, source, Markdown twin. */
 export function pluginLinks(
   plugin: PluginInfo,
 ): { readonly label: string; readonly href: string }[] {
@@ -128,190 +137,174 @@ export function pluginLinks(
     { label: `Connect a ${plugin.name} account`, href: connectGuidePath(plugin.id) },
     ...(plugin.docsUrl ? [{ label: `How ${plugin.name} is modelled`, href: plugin.docsUrl }] : []),
     {
-      label: 'The catalog, as code',
-      href: githubBlob(`${siteDir(plugin)}/src/risk-catalog.yaml`),
+      label: 'The actions, as code',
+      href: githubBlob(`${siteDir(plugin)}/src/actions.yaml`),
     },
     { label: 'The plugin source', href: githubTree(siteDir(plugin)) },
     { label: 'This page as Markdown', href: twinPathOf(`/plugins/${plugin.id}`) },
   ];
 }
 
-/** A permission as the twin names it: its label and its id. */
-function permissionWords(label: string, riskId: string): string {
-  return `${text(label)} ${code(riskId)}`;
+/** An action as the twin names it: its label and its id. */
+function actionWords(label: string, actionId: string): string {
+  return `${text(label)} ${code(actionId)}`;
 }
 
-/** "Careful: no · Trusting: ask me, 150 a day · …" for the values under one service label (or none). */
-function levelsWords(values: MapChip['values'], env: string | null): string {
-  return TRUST_LEVELS.map((level) => {
-    const value = values.find((v) => v.level === level && v.env === env);
-    return value ? `${TRUST_LEVEL_LABELS[level]}: ${cellWords(value)}` : '';
+/** "Careful: no · Trusting: ask me · 150 a day · …" for one action. */
+function templatesWords(values: MapChip['values']): string {
+  return TRUST_LEVELS.map((template) => {
+    const value = values.find((v) => v.template === template);
+    return value ? `${TRUST_LEVEL_LABELS[template]}: ${cellWords(value)}` : '';
   })
     .filter(Boolean)
     .join(' · ');
 }
 
-/** The trust levels' lines for a fallback entry. */
-function fallbackLevels(levels: LevelBudgets): string[] {
-  return TRUST_LEVELS.map((level: TrustLevel) => {
-    const line = levels[level];
-    return line.gateWord === 'off'
-      ? GATE_SHORT.off
-      : `${GATE_SHORT[line.gateWord]} · ${line.quota.toLocaleString('en-US')} a day`;
-  });
-}
-
-/** One entity of the model as an outline line, then its children, indented. */
-function entityLines(node: ModelNode, depth: number, tags: readonly string[] | null): string[] {
+/** One resource type of the model as an outline line, its rules, then its children, indented. */
+function typeLines(node: TypeNode, depth: number): string[] {
+  const indent = '  '.repeat(depth);
   const facts = [
-    node.marks.join(' '),
-    ...(node.resource ? ['the resource'] : []),
-    ...(node.carriesLabels
-      ? [
-          tags === null
-            ? 'carries labels, in the model only'
-            : `carries labels${tags.length > 0 ? ` (${tags.join(', ')})` : ''}`,
-        ]
-      : []),
-    ...(node.touched ? [] : ['no tool touches it']),
+    text(node.words),
+    `named by its ${text(node.type.nameWord)}`,
+    node.finding,
+    ...(node.type.correspondent ? [CORRESPONDENT_WORDS] : []),
+    `rule fields: ${node.fields.length > 0 ? node.fields.map(text).join('; ') : 'only its name'}`,
   ];
   return [
-    `${'  '.repeat(depth + 1)}- ${code(node.name)} (${facts.join('; ')}) — ${text(node.description)}`,
-    ...node.children.flatMap((child) => entityLines(child, depth + 1, tags)),
+    `${indent}- ${code(node.type.id)} (${facts.join('; ')})${node.type.narrative ? ` — ${text(node.type.narrative)}` : ''}`,
+    ...node.rules.map((rule, i) => `${indent}  ${i + 1}. ${rule}`),
+    ...node.children.flatMap((child) => typeLines(child, depth + 1)),
   ];
 }
 
 function modelMarkdown(plugin: PluginInfo): string[] {
   const model = modelOf(plugin);
-  const tags = model.named.length > 0 ? model.tags : null;
   return [
-    `## How ${text(plugin.name)} is modelled`,
+    `## ${text(model.title)}`,
     '',
     `${model.counts} ${MODEL_SENTENCE}`,
     '',
-    ...(model.account ? [`- **Account** — ${text(model.account)}`] : []),
-    ...model.planes.flatMap((plane) => [
-      `  - Plane ${code(plane.slug)}${plane.description ? ` — ${text(plane.description)}` : ''}`,
-      ...plane.roots.flatMap((root) => entityLines(root, 1, tags)),
-    ]),
+    ...(model.root ? typeLines(model.root, 0) : []),
     '',
-    `Marks: ${(['one', 'bounded', 'unbounded'] as const).map((c) => `${CARDINALITY_MARKS[c]} ${CARDINALITY_WORDS[c]}`).join('; ')}.`,
+    ...MODEL_LEGEND.map((line) => `- ${line}`),
     '',
-    `- **Account**: ${text(model.account ?? '')}`,
-    `- **Resource**: ${text(model.resource ?? '')}`,
-    `- **Labels**: ${model.labelRule} Named by the catalog: ${model.named.length > 0 ? model.named.map((n) => `${code(n.label)}, ${text(n.words)}`).join('; ') : 'none'}. Carried by: ${model.carriers.length > 0 ? model.carriers.map(code).join(', ') + (model.labelsInModelOnly ? ', in the model only' : '') : 'nothing in the model'}.${model.labelNotes.map((note) => ` ${text(note)}`).join('')}`,
+    `- **Account**: ${text(model.account)}`,
+    `- **Labels**: ${model.labels}`,
     '',
   ];
 }
 
-function macroActionsMarkdown(plugin: PluginInfo): string[] {
+function actionMarkdown(action: ActionInfo): string[] {
+  const row = `${ROW_WORDS[action.row]}${action.rowReason ? ` (${REASON_WORDS[action.rowReason]})` : ''}`;
   return [
-    `## ${macroActionsTitle(plugin)}`,
-    '',
-    MACRO_ACTIONS_SENTENCE,
-    '',
-    ...plugin.macroActions.flatMap((a, i) => {
-      const cover = macroActionCover(plugin, a);
-      return [
-        `${i + 1}. **${text(a.label)}** — ${text(a.description)}${a.narrative ? ` ${text(a.narrative)}` : ''}`,
-        `   - ${plural(cover.permissions.length, 'permission', 'permissions')}: ${cover.permissions.map((p) => text(p.label)).join(', ')}.`,
-        ...(cover.tools.length > 0
-          ? [
-              `   - ${plural(cover.tools.length, 'tool', 'tools')}: ${cover.tools.map(code).join(', ')}.`,
-            ]
-          : []),
-      ];
-    }),
-    '',
+    `- **${text(action.label)}** ${code(action.id)} — ${row}. ${text(action.reason)}`,
+    `  - Default limit: ${limitWords(action.defaultLimit.limit, action.defaultLimit.periodSeconds)}${action.rateCeiling ? `; ${ceilingWords(action.rateCeiling)}` : ''}.`,
+    `  - ${CARRIED_BY}: ${action.tools.length > 0 ? action.tools.map(code).join(', ') : NO_TOOL}.`,
   ];
 }
 
-/** The map as one list per row: each permission, its reason, its three gates and quotas, per service label. */
+function actionsMarkdown(plugin: PluginInfo): string[] {
+  return [
+    `## ${actionsTitle(plugin)}`,
+    '',
+    ACTIONS_SENTENCE,
+    '',
+    ...actionGroupsOf(plugin).flatMap((group) => [
+      `### ${text(group.type.word.one)}`,
+      '',
+      ...(group.actions.length === 0 ? [NO_ACTION] : group.actions.flatMap(actionMarkdown)),
+      '',
+    ]),
+  ];
+}
+
+/** The map as one list per row: each action, its type, its reason, what each template writes. */
 function mapMarkdown(plugin: PluginInfo): string[] {
   const map = mapOf(plugin);
   const lines = [
-    '## The map',
+    `## ${SECTION_KICKERS.map}`,
     '',
-    `${map.introLead}${map.introTail}`,
+    map.intro,
     '',
-    `${TRUST_LEVELS.map((l) => `${levelHeading(l)}: ${TRUST_LEVEL_HINTS[l]}`).join(' ')}`,
+    `${TEMPLATE_LEGEND}: ${TRUST_LEVELS.map((t) => `${templateHeading(t)}: ${TRUST_LEVEL_HINTS[t]}`).join(' ')}`,
     '',
-    `${GATE_SHORT.free}: ${GATE_WORDS.free}; ${GATE_SHORT.ask}: ${GATE_WORDS.ask}; ${GATE_SHORT.off}: ${GATE_WORDS.off}. ${TREE_LEGEND}`,
+    `${GATE_SHORT.free}: ${GATE_WORDS.free}; ${GATE_SHORT.ask}: ${GATE_WORDS.ask}; ${GATE_SHORT.off}: ${GATE_WORDS.off}.`,
     '',
   ];
   for (const row of map.rows) {
     lines.push(`### ${row.word}`, '', row.gates, '');
     const items = row.cells.flatMap((cell, i) =>
-      cell.map((chip) => ({ chip, column: map.columns[i]?.label ?? '' })),
+      cell.map((chip) => ({ chip, column: map.columns[i]?.word.one ?? '' })),
     );
     if (items.length === 0) {
       lines.push('None.', '');
       continue;
     }
     for (const { chip, column } of items) {
-      const envs = [...new Set(chip.values.flatMap((v) => (v.env ? [v.env] : [])))];
       const reason = chip.rowReason ? `, ${REASON_WORDS[chip.rowReason]}` : '';
-      const head = `- ${text(column)}: ${permissionWords(chip.label, chip.riskId)}${chip.envs ? ` [${chip.envs.join(', ')}]` : ''}${reason} — ${text(chip.reason)}`;
-      if (envs.length === 0) {
-        lines.push(`${head} ${levelsWords(chip.values, null)}.`);
-      } else {
-        lines.push(head, ...envs.map((env) => `  - On ${env}: ${levelsWords(chip.values, env)}.`));
-      }
+      lines.push(
+        `- ${text(column)}: ${actionWords(chip.label, chip.actionId)}${reason} — ${text(chip.reason)} ${templatesWords(chip.values)}.`,
+      );
     }
     lines.push('');
   }
-  lines.push(...map.sums.map((s) => s.text), '', DAY_NOTE, '');
-  if (map.notes.length > 0) lines.push(map.notes.join(' '), '');
+  map.columns.forEach((type, i) => {
+    lines.push(`- ${text(type.word.one)}: ${(map.sums[i] ?? []).map((s) => s.text).join(' ')}`);
+  });
+  lines.push('', PERIOD_NOTE, '');
   return lines;
 }
 
-function exampleMarkdown(example: ExampleInfo, labels: ReadonlyMap<string, string>): string {
+function exampleMarkdown(example: ExampleInfo, plugin: PluginInfo): string {
+  if (example.declined !== null) {
+    return [
+      `- ${code(callWords(example))}`,
+      `  - ${DECLINED_WORDS}: ${text(example.declined)}`,
+    ].join('\n');
+  }
   return [
     `- ${code(callWords(example))}`,
-    `  - the plugin sees: ${example.slices.map(code).join(', ')}`,
-    `  - the catalog answers: ${example.permissions.map((id) => `${text(labels.get(id) ?? id)} ${code(id)}`).join(', ')}`,
-    `  - a ${TRUST_LEVEL_LABELS.careful} mission: ${GATE_SHORT[carefulGateOf(example)]}`,
+    ...example.parts.map(
+      (part) =>
+        `  - ${text(partWords(part, plugin))}; a ${TRUST_LEVEL_LABELS.careful} label: ${GATE_SHORT[part.careful]}`,
+    ),
   ].join('\n');
 }
 
 function callsMarkdown(plugin: PluginInfo): string[] {
   const calls = callsOf(plugin);
-  const labels = new Map(plugin.risks.map((r) => [r.id, r.label]));
   const link =
     plugin.examplesSource && calls.total > 0
       ? ` [${calls.linkLabel}](${githubBlob(plugin.examplesSource)}).`
       : '';
   return [
-    '## A few calls, classified by the plugin',
+    '## A few calls, split by the plugin',
     '',
     `${calls.intro}${link}`,
     '',
-    ...(calls.rows.length > 0 ? [...calls.rows.map((e) => exampleMarkdown(e, labels)), ''] : []),
+    ...(calls.rows.length > 0 ? [...calls.rows.map((e) => exampleMarkdown(e, plugin)), ''] : []),
   ];
 }
 
-function anythingElseMarkdown(plugin: PluginInfo): string[] {
-  const risks = new Map(plugin.risks.map((r) => [r.id, r]));
-  const fallback = plugin.anythingElse?.entries ?? [];
-  const lines = ['## Anything else', '', anythingElseSentence(plugin), ''];
-  if (fallback.length > 0) {
-    lines.push(
-      markdownTable(
-        ['Permission', ROW_LABEL, ...TRUST_LEVELS.map(levelHeading)],
-        fallback.map((entry) => {
-          const risk = risks.get(entry.riskId);
-          return [
-            `${permissionWords(risk?.label ?? '', entry.riskId)}: ${text(risk?.reason ?? '')}`,
-            risk
-              ? `${ROW_WORDS[risk.row]}${risk.rowReason ? ` (${REASON_WORDS[risk.rowReason]})` : ''}`
-              : '',
-            ...fallbackLevels(entry.levels),
-          ];
-        }),
-      ),
-      '',
-    );
-  }
+function useCasesMarkdown(plugin: PluginInfo): string[] {
+  const useCases = plugin.useCases;
+  const lines = [
+    `## ${SECTION_KICKERS['use-cases']}`,
+    '',
+    ...(useCases
+      ? [USE_CASES_INTRO, '', ...useCases.cases.map((c) => `- ${text(useCaseWords(c))}`)]
+      : [DEFAULT_LIMITS_INTRO]),
+    '',
+    markdownTable(
+      useCases ? ['Action', 'A busy day', 'Default limit'] : ['Action', 'Default limit'],
+      liveActions(plugin).map((action) => [
+        actionWords(action.label, action.id),
+        ...(useCases ? [String(busyDayOf(plugin, action.id))] : []),
+        limitWords(action.defaultLimit.limit, action.defaultLimit.periodSeconds),
+      ]),
+    ),
+    '',
+  ];
   if (plugin.excludedTools.length > 0) {
     lines.push(
       LEFT_OUT_SENTENCE,
@@ -389,7 +382,8 @@ export function connectSectionMarkdown(plugin: PluginInfo): string {
 
 /**
  * `/plugins/<id>` as Markdown: the sections of the page in the same order
- * (website spec §2.3, 1–10), the model as an outline, the map as one list per row.
+ * (website spec §2.3, 1–10), the model as an outline, the actions per type, the map as one
+ * list per row.
  */
 export function pluginPageMarkdown(
   plugin: PluginWithHealth,
@@ -403,10 +397,10 @@ export function pluginPageMarkdown(
     `Version ${code(plugin.version)} · ${[...countsOf(plugin), gatewaysSentence(plugin.health, thresholds.windowDays)].join(' · ')}`,
     '',
     ...modelMarkdown(plugin),
-    ...macroActionsMarkdown(plugin),
+    ...actionsMarkdown(plugin),
     ...mapMarkdown(plugin),
     ...callsMarkdown(plugin),
-    ...anythingElseMarkdown(plugin),
+    ...useCasesMarkdown(plugin),
     '## Tools',
     '',
   ];
@@ -417,11 +411,11 @@ export function pluginPageMarkdown(
       toolsIntro(plugin),
       '',
       markdownTable(
-        ['Tool', 'What it does', 'Usually touches'],
+        ['Tool', 'What it does', 'Actions it may carry'],
         plugin.tools.map((tool) => [
           code(tool.name),
           text(tool.title ?? tool.description),
-          tool.touches.map(code).join(', '),
+          tool.actions.map(code).join(', '),
         ]),
       ),
       '',
@@ -431,14 +425,15 @@ export function pluginPageMarkdown(
 
   const retired = retiredOf(plugin);
   if (retired.length > 0) {
+    const labels = new Map(plugin.actions.map((action) => [action.id, action.label]));
     lines.push(
-      '## Retired permissions',
+      `## ${SECTION_KICKERS.retired}`,
       '',
       RETIRED_SENTENCE,
       '',
       ...retired.map(
         (r) =>
-          `- ${permissionWords(r.label, r.riskId)}${r.replacedBy ? `: replaced by ${code(r.replacedBy)}` : ''}`,
+          `- ${actionWords(r.label, r.id)}${r.replacedBy ? `: replaced by ${actionWords(labels.get(r.replacedBy) ?? r.replacedBy, r.replacedBy)}` : ''}`,
       ),
       '',
     );
@@ -529,7 +524,7 @@ export function pluginListMarkdown(
   return [
     '# Plugins',
     '',
-    `A plugin teaches Vaubaan Gateway one service: how to classify a call into permissions, how to execute it, how to connect an account. ${plugins.length} plugins ship with the gateway; this list is generated from the repository's \`plugins/\` folder.`,
+    `A plugin teaches Vaubaan Gateway one service: its kinds of resource and their actions, how to split a call into parts, how to execute it, how to connect an account. ${plugins.length} plugins ship with the gateway; this list is generated from the repository's \`plugins/\` folder.`,
     '',
     'Each plugin has a row for the minor version it ships at in this release, then one for the most recent other minor the community collector knows, if any; a minor adds up its patch versions.',
     '',

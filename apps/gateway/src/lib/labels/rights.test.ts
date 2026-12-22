@@ -1,10 +1,10 @@
-import { readsLabelsOnPath, type PathsDeclaration } from '@vaubaan/plugin-sdk';
 import { vercelPlugin } from '@vaubaan/plugin-vercel';
 import type { RiskCatalog } from '@vaubaan/shared';
 import { describe, expect, it } from 'vitest';
 
 import { enumerateCatalog } from '@/lib/missions/catalog-view';
 import { macroActionOfRisk, macroActionsOf } from '@/lib/missions/macro-actions';
+import { catalogOfPlugin } from '@/server/accounts/actions-catalog';
 
 import {
   actionLinesOf,
@@ -22,8 +22,9 @@ import {
 
 /**
  * vercel's catalog as 5.x qualified it by environment (SDK 6 refuses service labels, so the
- * plugin no longer does): its two environment risks and the three labels on the path. A 5.x
- * plugin that qualifies its risks (stripe) still goes through these lines.
+ * plugin no longer does): its two environment risks. No plugin qualifies its risks any more;
+ * these lines keep the env code of `rights.ts` covered (production first, Custom). A trust
+ * level writes no line of a qualified risk: no label holds its environment.
  */
 const PROD_DEPLOY = { reversibility: 'costly', blast: 'env', visibility: 'public' } as const;
 type CatalogRisk = RiskCatalog['risks'][number];
@@ -43,71 +44,63 @@ const qualifiedCatalog: RiskCatalog = {
         },
   ),
 };
-const qualifiedPaths: PathsDeclaration = {
-  ...vercelPlugin.paths,
-  serviceLabels: (['prod', 'preview', 'development'] as const).map((name) => ({
-    name,
-    level: 'env',
-    readFrom: 'path' as const,
-    effect: `The ${name} environment.`,
-  })),
-};
 
 const VERCEL: SortingCatalogView = {
   risks: enumerateCatalog(qualifiedCatalog),
   macro_actions: macroActionsOf(qualifiedCatalog),
-  label_on_call: readsLabelsOnPath(qualifiedPaths),
 };
 
-const deployLines = (rights: Parameters<typeof linesByAction>[0], label: string) =>
-  linesByAction(rights, VERCEL, label)
-    .find((a) => a.id === 'deploy')
-    ?.lines.map(({ right }) => `${right.riskId} ${right.gate}`)
-    .filter((line) => line.includes('].deploy'));
+/** vercel's catalog as the rules page reads it (`sortingCatalogOf`): its SDK 6 actions. */
+const sdk6Catalog = catalogOfPlugin(vercelPlugin);
+const VERCEL_SDK6: SortingCatalogView = {
+  risks: enumerateCatalog(sdk6Catalog),
+  macro_actions: macroActionsOf(sdk6Catalog),
+};
+
+const actionLines = (rights: Parameters<typeof linesByAction>[0], label: string, id: string) =>
+  linesByAction(rights, VERCEL_SDK6, label)
+    .find((a) => a.id === id)
+    ?.lines.map(({ right }) => `${right.riskId} ${right.gate}`);
 
 describe("a label's rights on the account page", () => {
-  it('opened at Careful, every macro-action prefills its lines; production asks first, apart', () => {
-    const rights = openedAt([], VERCEL, 'web', 'careful');
+  it('opened at Careful, every action prefills its one line; a deploy asks first', () => {
+    const rights = openedAt([], VERCEL_SDK6, 'web', 'careful');
     expect(rights.every((r) => r.label === 'web' && r.periodSeconds === DAY_SECONDS)).toBe(true);
+    expect(rights.map((r) => r.riskId)).toEqual(VERCEL_SDK6.macro_actions.map((a) => a.id));
     expect(rights.find((r) => r.riskId === 'vercel.read-account')?.gate).toBe('auto');
-    // Production first, each environment its own line.
-    expect(deployLines(rights, 'web')).toEqual([
-      'vercel[prod].deploy approval',
-      'vercel[preview].deploy approval',
-      'vercel[development].deploy approval',
-    ]);
+    expect(actionLines(rights, 'web', 'vercel.deploy')).toEqual(['vercel.deploy approval']);
   });
 
-  it('a macro-action at another level replaces its own lines only, and closes alone', () => {
-    const careful = openedAt([], VERCEL, 'web', 'careful');
-    const trusting = withMacroAction(careful, VERCEL, 'web', 'deploy', 'trusting');
-    // At Trusting, preview runs freely; production still asks first.
-    expect(deployLines(trusting, 'web')).toEqual([
-      'vercel[prod].deploy approval',
-      'vercel[preview].deploy auto',
-      'vercel[development].deploy auto',
-    ]);
-    expect(trusting.find((r) => r.riskId === 'vercel.read-account')).toEqual(
+  it('an action at another level replaces its own line only, and closes alone', () => {
+    const careful = openedAt([], VERCEL_SDK6, 'web', 'careful');
+    const autonomous = withMacroAction(careful, VERCEL_SDK6, 'web', 'vercel.deploy', 'autonomous');
+    // At Autonomous, a deploy runs freely.
+    expect(actionLines(autonomous, 'web', 'vercel.deploy')).toEqual(['vercel.deploy auto']);
+    expect(autonomous.find((r) => r.riskId === 'vercel.read-account')).toEqual(
       careful.find((r) => r.riskId === 'vercel.read-account'),
     );
-    const closed = withMacroAction(trusting, VERCEL, 'web', 'deploy', null);
-    expect(deployLines(closed, 'web')).toBeUndefined();
-    expect(closed.length).toBeLessThan(trusting.length);
+    const closed = withMacroAction(autonomous, VERCEL_SDK6, 'web', 'vercel.deploy', null);
+    expect(actionLines(closed, 'web', 'vercel.deploy')).toBeUndefined();
+    expect(closed.length).toBeLessThan(autonomous.length);
   });
 
   it("one label's lines never touch another label's", () => {
-    const both = openedAt(openedAt([], VERCEL, 'web', 'careful'), VERCEL, '*root', 'careful');
-    const changed = withRight(both, 'web', 'vercel[preview].deploy', { gate: 'auto', quota: 7 });
-    expect(
-      changed.find((r) => r.label === '*root' && r.riskId === 'vercel[preview].deploy'),
-    ).toMatchObject({ gate: 'approval' });
-    expect(
-      changed.find((r) => r.label === 'web' && r.riskId === 'vercel[preview].deploy'),
-    ).toMatchObject({ gate: 'auto', quota: 7 });
-    const removed = withRight(changed, 'web', 'vercel[preview].deploy', null);
-    expect(removed.some((r) => r.label === 'web' && r.riskId === 'vercel[preview].deploy')).toBe(
-      false,
+    const both = openedAt(
+      openedAt([], VERCEL_SDK6, 'web', 'careful'),
+      VERCEL_SDK6,
+      '*root',
+      'careful',
     );
+    const changed = withRight(both, 'web', 'vercel.deploy', { gate: 'auto', quota: 7 });
+    expect(changed.find((r) => r.label === '*root' && r.riskId === 'vercel.deploy')).toMatchObject({
+      gate: 'approval',
+    });
+    expect(changed.find((r) => r.label === 'web' && r.riskId === 'vercel.deploy')).toMatchObject({
+      gate: 'auto',
+      quota: 7,
+    });
+    const removed = withRight(changed, 'web', 'vercel.deploy', null);
+    expect(removed.some((r) => r.label === 'web' && r.riskId === 'vercel.deploy')).toBe(false);
     expect(rightsSummary(removed, '*root')).toEqual(rightsSummary(both, '*root'));
     expect(rightsSummary([], 'web')).toEqual({ free: 0, ask: 0 });
   });
@@ -170,14 +163,14 @@ describe("a label's rights card on the account page, one row per group", () => {
   });
 
   it('reads the trust level a group was opened at, and Custom once a line is changed by hand', () => {
-    const careful = openedAt([], VERCEL, 'web', 'careful');
-    const rows = actionRowsOf(careful, VERCEL, 'web');
-    expect(rows.find((r) => r.id === 'deploy')?.level).toBe('careful');
-    const byHand = withRight(careful, 'web', 'vercel[preview].deploy', { quota: 3 });
-    expect(actionRowsOf(byHand, VERCEL, 'web').find((r) => r.id === 'deploy')?.level).toBe(
-      'custom',
-    );
-    const deploy = rows.find((r) => r.id === 'deploy');
+    const careful = openedAt([], VERCEL_SDK6, 'web', 'careful');
+    const rows = actionRowsOf(careful, VERCEL_SDK6, 'web');
+    expect(rows.find((r) => r.id === 'vercel.deploy')?.level).toBe('careful');
+    const byHand = withRight(careful, 'web', 'vercel.deploy', { quota: 3 });
+    expect(
+      actionRowsOf(byHand, VERCEL_SDK6, 'web').find((r) => r.id === 'vercel.deploy')?.level,
+    ).toBe('custom');
+    const deploy = rows.find((r) => r.id === 'vercel.deploy');
     expect((deploy?.free ?? 0) + (deploy?.ask ?? 0)).toBeGreaterThan(0);
   });
 

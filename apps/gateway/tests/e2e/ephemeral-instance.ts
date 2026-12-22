@@ -1248,14 +1248,24 @@ async function main(): Promise<void> {
           service: 'github',
           firstUserId: user.id,
           displayName: LONG_DATA.account,
-          resources: [{ ref: LONG_DATA.repository }],
+          // As GitHub 6.0.0's discovery lists them: the repository (the root type, in the root
+          // label), then its branches. `work` takes the release branches only: the other one is in
+          // Unsorted, by the rules, with its long name.
+          resources: [
+            { ref: LONG_DATA.repository, level: 'repository' },
+            ...[LONG_DATA.branch, LONG_DATA.unsortedBranch].map((branch) => ({
+              ref: `${LONG_DATA.repository}:${branch}`,
+              displayName: branch,
+              level: 'branch',
+            })),
+          ],
         });
         const rig: AuditRig = {
           root,
           seeded: { ...seeded, ada: user, github: account },
           budget: root.budget,
         };
-        sortGithub(root, rig.seeded);
+        sortGithub(root, rig.seeded, {}, account.account.id, ['name release*']);
         longData = { ...(await seedLongData(rig, LONG_DATA)), account_id: account.account.id };
         sendJson(res, 200, longData);
         return;

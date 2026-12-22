@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SESSION_COOKIE } from '../../../src/server/auth';
 import type { GatewayRoot } from '../../../src/server/compose/root';
 import type { BootstrapKit, MissionDraft, MissionPreview } from '../../../src/server/missions';
+import { branchRef } from '../../support/accounts/github';
 import {
+  ADA,
   buildTestRoot,
   PUBLIC_URL,
   seedInstance,
@@ -28,11 +30,14 @@ describe('missions: HTTP handlers', () => {
 
   beforeEach(async () => {
     root = await buildTestRoot();
-    seeded = await seedInstance(root);
-    // `app` holds acme/app with two rights; `work` the other repositories at Trusting.
+    // GitHub 6.0.0's shape: the repository acme/app is the root, its branches the resources.
+    seeded = await seedInstance(root, ADA.issuer, {
+      github: { repository: 'acme/app', branches: ['main', 'web', 'infra'] },
+    });
+    // `app` holds the branch main with two rights; `work` the other branches at Trusting.
     sortInto(root, seeded.github.account, {
       app: {
-        when: ['name acme/app'],
+        when: ['name main'],
         with: {
           policy: [
             {
@@ -151,7 +156,7 @@ describe('missions: HTTP handlers', () => {
     expect(preview.resolved[0]?.account_id).toBe(seeded.github.account.id);
     const labels = root.store.accountSorting.sortingOf(seeded.github.account.id).labels;
     expect(preview.resolved[0]?.label_ids).toEqual([labels.find((l) => l.name === 'app')?.id]);
-    expect(preview.accounts[0]?.reached.map((r) => r.ref)).toEqual(['acme/app']);
+    expect(preview.accounts[0]?.reached.map((r) => r.ref)).toEqual([branchRef('acme/app', 'main')]);
     // The rights are the label's, as the account's owners set them.
     expect(preview.accounts[0]?.labels[0]?.rights.map((r) => [r.risk_id, r.gate]).sort()).toEqual([
       ['github.branch-write', 'approval'],

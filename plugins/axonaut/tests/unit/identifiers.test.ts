@@ -1,19 +1,20 @@
 /**
- * Hostile identifiers in every id position of `classify` and of `execute`
- * (ADR plugin-identifiers-one-grammar-for-classify-and-execute): the account,
- * every record id of a path, every id of a body or a query, and the product
- * ids nested in quotation and invoice lines. A refused value sends nothing;
- * an accepted one is named exactly, in the slice and in the request.
+ * Hostile identifiers in every id position of the split (`parts()`) and of
+ * `execute` (ADR plugin-identifiers-one-grammar-for-classify-and-execute): the
+ * account, every record id of a path, every id of a body or a query, and the
+ * product ids nested in quotation and invoice lines. A declined value sends
+ * nothing; an accepted one is named exactly, in what the split reads and in the request.
  */
 import { describe, expect, test } from 'vitest';
 
-import { serializeSlice } from '@vaubaan/plugin-sdk';
+import { type PartsOutcome, type Resource } from '@vaubaan/plugin-sdk';
 import { declaredOnly, mockFetch } from '@vaubaan/plugin-sdk/testing';
 
-import { classifyAxonaut } from '../../src/classify.ts';
+import { readCall } from '../../src/call.ts';
 import { executeAxonaut, AXONAUT_API_BASE } from '../../src/execute.ts';
-import { TOOL } from '../../src/identity.ts';
+import { COMPANY_FILE_TYPE, TOOL } from '../../src/identity.ts';
 import { axonautPlugin } from '../../src/index.ts';
+import { ACTION } from '../../src/parts.ts';
 import { ACCOUNT, account, ctx } from './fixtures.ts';
 
 const HOSTILE = [
@@ -36,6 +37,15 @@ const HOSTILE = [
   '',
   '9'.repeat(16),
 ];
+
+/** The plugin's split, `parts()`: what the host decides the call on. */
+function partsOf(
+  tool: string,
+  args: Record<string, unknown>,
+  resources: readonly Resource[],
+): PartsOutcome {
+  return axonautPlugin.parts(tool, args, resources);
+}
 
 const line = { name: 'Audit day', price: 900, quantity: 2, tax_rate: 20 };
 
@@ -87,13 +97,13 @@ const POSITIONS: readonly (readonly [string, string, Record<string, unknown>])[]
 
 describe('record ids', () => {
   test.each(POSITIONS)(
-    '%s — %s : refused by classify and by execute, nothing sent',
+    '%s — %s : refused by the split and by execute, nothing sent',
     async (tool, argument, rest) => {
       for (const hostile of HOSTILE) {
         const args = declaredOnly(axonautPlugin, tool, { ...rest, [argument]: hostile });
-        const outcome = classifyAxonaut(tool, args, [account]);
+        const outcome = partsOf(tool, args, [account]);
         expect(
-          'denied' in outcome ? outcome.denied : '',
+          'declined' in outcome ? outcome.declined : '',
           `${tool} ${argument}=${JSON.stringify(hostile)}`,
         ).toBe(`${argument}: malformed Axonaut id`);
         const fetch = mockFetch([]);
@@ -104,12 +114,18 @@ describe('record ids', () => {
     },
   );
 
-  test('an accepted id is the one the slice and the request name', async () => {
-    const outcome = classifyAxonaut(TOOL.deleteTask, { task_id: 61 }, [account]);
-    expect('slices' in outcome ? outcome.slices.map(serializeSlice) : []).toEqual([
-      `axonaut.account[${ACCOUNT}].task[61].W`,
-      `axonaut.account[${ACCOUNT}].task[61].delete.W`,
-    ]);
+  test('an accepted id is the one the split reads and the request names', async () => {
+    // A record is no resource on SDK 6: the parts name the company file, and the record id is
+    // read once, by the reader the split and execute share, into the request sent.
+    expect(partsOf(TOOL.deleteTask, { task_id: 61 }, [account])).toEqual({
+      parts: [
+        { type: COMPANY_FILE_TYPE, resource: ACCOUNT, action: ACTION.workWrite },
+        { type: COMPANY_FILE_TYPE, resource: ACCOUNT, action: ACTION.deleteRecord },
+      ],
+    });
+    const read = readCall(TOOL.deleteTask, { task_id: 61 }, [account]);
+    if ('denied' in read) throw new Error(read.denied);
+    expect(read.request).toMatchObject({ method: 'DELETE', path: '/tasks/61' });
     const fetch = mockFetch([
       { method: 'DELETE', url: `${AXONAUT_API_BASE}/tasks/61`, status: 200 },
     ]);
@@ -121,9 +137,9 @@ describe('record ids', () => {
 describe('the account and nested ids', () => {
   test('the account : refused when malformed, whatever the mission holds', async () => {
     for (const hostile of HOSTILE) {
-      expect(classifyAxonaut(TOOL.getTask, { account: hostile, task_id: '61' }, [account])).toEqual(
-        { denied: 'account: malformed Axonaut id' },
-      );
+      expect(partsOf(TOOL.getTask, { account: hostile, task_id: '61' }, [account])).toEqual({
+        declined: 'account: malformed Axonaut id',
+      });
       const fetch = mockFetch([]);
       const result = await executeAxonaut(ctx(fetch), TOOL.getTask, {
         account: hostile,
@@ -138,8 +154,8 @@ describe('the account and nested ids', () => {
     for (const hostile of HOSTILE) {
       for (const tool of [TOOL.createQuotation, TOOL.createInvoice]) {
         const args = { company_id: '33', products: [{ ...line, product_id: hostile }] };
-        expect(classifyAxonaut(tool, args, [account])).toEqual({
-          denied: 'products[0].product_id: malformed Axonaut id',
+        expect(partsOf(tool, args, [account])).toEqual({
+          declined: 'products[0].product_id: malformed Axonaut id',
         });
         const fetch = mockFetch([]);
         expect((await executeAxonaut(ctx(fetch), tool, args)).isError).toBe(true);

@@ -1,24 +1,21 @@
 /**
- * The page of a service, drawn from its plugin, in the "Atlas" layout (website
- * spec §2.3, sections 1–8 in order): the header, the model, the macro-actions,
- * the map, a few calls, Anything else, the tools, the retired permissions,
- * connecting an account. Everything comes from the page data of
- * `page-data.ts` over `PluginInfo` (`info.ts`). The public site renders it at
- * `/plugins/<id>` and adds its health and links sections; the gateway renders it
- * at `/reference/<id>` for the plugin version it runs (gateway spec §4.2). What
- * only an app knows comes in through the props: where a link of the page goes
- * (`href`, `sourceHref`), what is above the title (`crumbs`) and beside it
- * (`titleAside`), more of the counts line (`meta`), the app's own sections after
- * connecting (`sections`) and the foot (`footer`). Nothing of either app is
- * written here.
+ * The page of a service, drawn from its plugin's SDK 6 declaration, in the "Atlas" layout
+ * (website spec §2.3, sections in order): the header, the model, the actions per resource
+ * type, the map, a few calls, the use cases and default limits, the tools, the retired
+ * actions, connecting an account. Everything comes from the page data of `page-data.ts`
+ * over `PluginInfo` (`info.ts`). The public site renders it at `/plugins/<id>` and adds its
+ * health and links sections; the gateway renders it at `/reference/<id>` for the plugin
+ * version it runs (gateway spec §4.2). What only an app knows comes in through the props:
+ * where a link of the page goes (`href`, `sourceHref`), what is above the title (`crumbs`)
+ * and beside it (`titleAside`), more of the counts line (`meta`), the app's own sections
+ * after connecting (`sections`) and the foot (`footer`). Nothing of either app is written
+ * here.
  *
- * Static HTML, complete without scripts (spec §2.6): the trust level, the
- * service label and the shape of the key are CSS-only radio groups — every
- * state is in the DOM, the radios placed before what they switch so the
- * style sheet shows one state with `:checked ~` (`plugin-page.css`). Every
- * permission has an anchor `#risk-<id>`, every macro-action `#macro-<id>`:
- * the gateway's other pages link to them. Imports are relative so the unit
- * tests render it.
+ * Static HTML, complete without scripts (spec §2.6): the template and the shape of the key
+ * are CSS-only radio groups — every state is in the DOM, the radios placed before what they
+ * switch so the style sheet shows one state with `:checked ~` (`plugin-page.css`). Every
+ * action has an anchor `#action-<id>`, every resource type `#type-<id>` (`anchors.ts`): the
+ * gateway's other pages link to them. Imports are relative so the unit tests render it.
  */
 import { Fragment, type ReactNode } from 'react';
 
@@ -27,7 +24,6 @@ import {
   REASON_WORDS,
   ROW_LABEL,
   ROW_WORDS,
-  TREE_LEGEND,
   TRUST_LEVEL_BUDGET_FACTOR,
   TRUST_LEVEL_HINTS,
   TRUST_LEVEL_LABELS,
@@ -36,59 +32,65 @@ import {
   type TrustLevel,
 } from '@vaubaan/policy-engine';
 
-import type { ConnectStepInfo, CredentialInfo, LevelBudgets, PluginInfo } from './info';
-import { MacroActionCoverView } from './MacroActionCover';
-import { macroAnchorOf, riskAnchorOf } from './macro-actions';
-import { Gate, Info, Mono, ServiceMark } from './marks';
+import { actionAnchorOf, typeAnchorOf } from './anchors';
+import type { ActionInfo, ConnectStepInfo, CredentialInfo, PluginInfo } from './info';
+import { Gate, Info, Inline, Mono, ServiceMark, type HrefOf } from './marks';
 import {
+  ACTIONS_SENTENCE,
+  actionGroupsOf,
+  actionsTitle,
   ALTERNATIVES_LEGEND,
-  anythingElseSentence,
   BROKER_ADMIN_TITLE,
   BROKER_DOC,
   brokerAdminSentences,
   callsOf,
-  capitalise,
   callWords,
-  carefulGateOf,
+  CARRIED_BY,
+  capitalise,
+  ceilingWords,
   cellSuffix,
-  CARDINALITY_MARKS,
-  CARDINALITY_WORDS,
   CONNECT_ANCHOR,
   connectKindBadge,
   connectKindCode,
   connectSentences,
+  CORRESPONDENT_WORDS,
   countsOf,
-  DAY_NOTE,
+  DECLINED_WORDS,
+  busyDayOf,
+  DEFAULT_LIMITS_INTRO,
   expiryText,
   GIT_REMOTE_SENTENCE,
   grantsHeading,
   LEFT_OUT_SENTENCE,
   ledeOf,
-  levelHeading,
+  limitWords,
   listWords,
-  MACRO_ACTIONS_SENTENCE,
-  macroActionsTitle,
+  liveActions,
   mapOf,
-  modelOf,
+  MODEL_LEGEND,
   MODEL_SENTENCE,
+  modelOf,
+  NO_ACTION,
+  NO_TOOL,
+  PERIOD_NOTE,
   plural,
   retiredOf,
   RETIRED_SENTENCE,
+  SECTION_KICKERS,
   sectionNumbers,
+  TEMPLATE_LEGEND,
   toolsCount,
   toolsIntro,
+  USE_CASES_INTRO,
+  useCaseWords,
   type CellValue,
   type MapChip,
-  type MapView,
-  type ModelNode,
+  type TypeNode,
 } from './page-data';
-
-/** Where a link of the page goes: a path of the documentation site (`/docs/…`, `/plugins/<id>`) → its address in the app. */
-export type HrefOf = (path: string) => string;
 
 const SAME: HrefOf = (path) => path;
 
-export { macroAnchorOf, riskAnchorOf };
+export { actionAnchorOf, typeAnchorOf };
 
 /** The levels of the page's headings: the title's, then one under it for the sections, two for their parts. */
 type Depth = 0 | 1;
@@ -109,42 +111,6 @@ function H({
   if (n === 2) return <h2 id={id}>{children}</h2>;
   if (n === 3) return <h3 id={id}>{children}</h3>;
   return <h4 id={id}>{children}</h4>;
-}
-
-/**
- * A sentence carrying `code` spans, and with `links` `[links](/path)`: the
- * only markup the page data holds (a catalog's reason quotes a path between
- * backticks; the site's own sentences link a page).
- */
-export function Inline({
-  text,
-  links = true,
-  href = SAME,
-}: {
-  text: string;
-  links?: boolean;
-  /** Where a link's path goes in the app rendering the page. */
-  href?: HrefOf;
-}) {
-  const parts = text.split(links ? /(`[^`]+`|\[[^\]]+\]\([^)]+\))/g : /(`[^`]+`)/g);
-  return (
-    <>
-      {parts.map((part, i) => {
-        if (part.startsWith('`') && part.endsWith('`') && part.length > 1) {
-          return <Mono key={i}>{part.slice(1, -1)}</Mono>;
-        }
-        const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part);
-        if (link) {
-          return (
-            <a key={i} href={href(link[2]!)}>
-              {link[1]}
-            </a>
-          );
-        }
-        return <Fragment key={i}>{part}</Fragment>;
-      })}
-    </>
-  );
 }
 
 /** What every part of the page reads from the app: its heading depth and where links go. */
@@ -187,84 +153,98 @@ function Section({
   );
 }
 
-/** The short id of a trust level in the classes the style sheet switches (`l-c`). */
-const LEVEL_KEY: Readonly<Record<TrustLevel, string>> = {
+/** The short id of a template in the classes the style sheet switches (`t-c`). */
+const TEMPLATE_KEY: Readonly<Record<TrustLevel, string>> = {
   careful: 'c',
   trusting: 't',
   autonomous: 'a',
 };
 
-// ── 1 · The model ────────────────────────────────────────────────────────────
+/** The class of a value the template toggle shows: `q t-c`. */
+function templateClass(template: TrustLevel): string {
+  return `q t-${TEMPLATE_KEY[template]}`;
+}
 
-function Marks({ marks }: { marks: readonly string[] }) {
+function RowTag({ row }: { row: Row }) {
   return (
-    <span className="pp-cm">
-      {marks.map((m) => (
-        <i key={m}>{m}</i>
-      ))}
+    <span className={`pp-rowtag r-${row}`} data-row={row}>
+      {ROW_WORDS[row]}
     </span>
   );
 }
 
-function LabelTags({ labels }: { labels: readonly string[] }) {
-  return (
-    <span className="pp-envs">
-      {labels.map((e) => (
-        <span key={e} className="pp-env">
-          {e}
-        </span>
-      ))}
-    </span>
-  );
-}
-
-function Entity({
-  node,
-  depth,
-  envs,
-  envLive,
+/** Identifiers in mono, each linked to its anchor on the page when `anchor` is given. */
+function MonoList({
+  ids,
+  anchor,
+  empty,
 }: {
-  node: ModelNode;
-  depth: number;
-  envs: readonly string[];
-  /** The catalog names labels: a carrier is drawn with them; else dashed, in the model only. */
-  envLive: boolean;
+  ids: readonly string[];
+  anchor?: (id: string) => string;
+  empty: string;
 }) {
-  const info = <Info label={node.name} text={node.description} />;
-  const carrier = node.carriesLabels ? (envLive ? 'carrier' : 'envlike') : '';
-  const ghost = node.touched ? '' : 'ghost';
-  if (node.children.length === 0 && depth > 0) {
-    return (
-      <span className={['pp-lf', carrier, ghost].filter(Boolean).join(' ')}>
-        {node.name} <Marks marks={node.marks} />
-        {info}
-      </span>
-    );
-  }
-  const leaves = node.children.filter((c) => c.children.length === 0);
-  const boxes = node.children.filter((c) => c.children.length > 0);
+  if (ids.length === 0) return <>{empty}</>;
+  return (
+    <>
+      {ids.map((id, i) => (
+        <Fragment key={id}>
+          {i > 0 && ', '}
+          {anchor ? (
+            <a href={`#${anchor(id)}`}>
+              <Mono quiet>{id}</Mono>
+            </a>
+          ) : (
+            <Mono quiet>{id}</Mono>
+          )}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+// ── 2 · The model ────────────────────────────────────────────────────────────
+
+function TypeBox({ node, ctx }: { node: TypeNode; ctx: Ctx }) {
+  const { type } = node;
   return (
     <div
-      className={['pp-bx', node.resource ? 'res' : '', carrier, ghost].filter(Boolean).join(' ')}
+      className={['pp-bx', node.root ? 'res' : '', type.finding === 'named' ? 'named' : '']
+        .filter(Boolean)
+        .join(' ')}
+      data-type={type.id}
     >
       <div className="pp-hd">
-        <b>{node.name}</b>
-        <Marks marks={node.marks} />
-        {node.resource && <span className="pp-lbl">Resource</span>}
-        {node.carriesLabels && envLive && envs.length > 0 && <LabelTags labels={envs} />}
-        {info}
+        <b>{type.word.one}</b>
+        <span className="pp-wd">{node.words}</span>
+        {node.root && <span className="pp-lbl">{node.finding}</span>}
+        {type.correspondent && <span className="pp-lbl corr">{CORRESPONDENT_WORDS}</span>}
+        {type.narrative && <Info label={type.word.one} text={type.narrative} />}
       </div>
-      {leaves.length > 0 && (
-        <div className="pp-chain">
-          {leaves.map((c) => (
-            <Entity key={c.name} node={c} depth={depth + 1} envs={envs} envLive={envLive} />
+      <dl className="pp-tf">
+        <dt>Named by</dt>
+        <dd>{type.nameWord}</dd>
+        <dt>Rule fields</dt>
+        <dd>{node.fields.length > 0 ? node.fields.join('; ') : 'only its name'}</dd>
+        {!node.root && (
+          <>
+            <dt>Found</dt>
+            <dd>{node.finding}</dd>
+          </>
+        )}
+      </dl>
+      {node.rules.length > 0 && (
+        <ol className="pp-rules" aria-label={`Default rules of ${type.word.other}`}>
+          {node.rules.map((rule) => (
+            <li key={rule}>
+              <Inline text={rule} links={false} href={ctx.href} />
+            </li>
           ))}
-        </div>
+        </ol>
       )}
-      {boxes.length > 0 && (
+      {node.children.length > 0 && (
         <div className="pp-kids">
-          {boxes.map((c) => (
-            <Entity key={c.name} node={c} depth={depth + 1} envs={envs} envLive={envLive} />
+          {node.children.map((child) => (
+            <TypeBox key={child.type.id} node={child} ctx={ctx} />
           ))}
         </div>
       )}
@@ -274,198 +254,124 @@ function Entity({
 
 function ModelSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: Ctx }) {
   const model = modelOf(plugin);
-  const envLive = model.named.length > 0;
   return (
-    <Section
-      id="model"
-      n={n}
-      depth={ctx.depth}
-      kicker="The model"
-      title={`How ${plugin.name} is modelled`}
-    >
+    <Section id="model" n={n} depth={ctx.depth} kicker={SECTION_KICKERS.model} title={model.title}>
       <p className="pp-intro">
         {model.counts} {MODEL_SENTENCE}
       </p>
-      <div className="pp-acct" role="img" aria-label={model.label}>
-        {model.account && (
-          <p className="pp-tagline">
-            <b>Account</b> <span>{model.account}</span>
-          </p>
-        )}
-        <div className={`pp-planes p${Math.min(model.planes.length, 4)}`}>
-          {model.planes.map((plane) => (
-            <div key={plane.slug} className="pp-plane">
-              <p className="pp-ptag">
-                <b>
-                  Plane · <code>{plane.slug}</code>
-                </b>
-                {plane.description && (
-                  <span>
-                    <Inline text={plane.description} links={false} />
-                  </span>
-                )}
-              </p>
-              <div className="pp-roots">
-                {plane.roots.map((root, i) => (
-                  <div key={root.name} className={i === 0 ? 'pp-root main' : 'pp-root'}>
-                    <Entity node={root} depth={0} envs={model.tags} envLive={envLive} />
-                  </div>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
+      <div className="pp-acct" role="group" aria-label={model.label}>
+        {model.root && <TypeBox node={model.root} ctx={ctx} />}
       </div>
-      <p className="pp-legend">
-        {(['one', 'bounded', 'unbounded'] as const).map((c) => (
-          <span key={c}>
-            <Marks marks={[CARDINALITY_MARKS[c]]} /> {CARDINALITY_WORDS[c]}
-          </span>
+      <ul className="pp-legend">
+        {MODEL_LEGEND.map((line) => (
+          <li key={line}>{line}</li>
         ))}
-        <span>
-          <span className="pp-sw res" aria-hidden="true" /> the resource
-        </span>
-        <span>
-          <span className={envLive ? 'pp-sw env' : 'pp-sw env none'} aria-hidden="true" /> carries
-          labels{model.labelsInModelOnly ? ', in the model only' : ''}
-        </span>
-        {model.someUntouched && (
-          <span>
-            <span className="pp-sw ghost" aria-hidden="true" /> no tool touches it
-          </span>
-        )}
-      </p>
+      </ul>
       <div className="pp-defs">
         <div className="pp-def">
           <H depth={ctx.depth} level={3}>
             Account
           </H>
-          <p>{model.account ?? `One account is one account to ${plugin.name}.`}</p>
-        </div>
-        <div className="pp-def">
-          <H depth={ctx.depth} level={3}>
-            Resource
-          </H>
-          <p>{model.resource ?? ''}</p>
+          <p>{model.account}</p>
         </div>
         <div className="pp-def wide">
           <H depth={ctx.depth} level={3}>
             Labels
           </H>
-          <dl>
-            <dt>Rule</dt>
-            <dd>{model.labelRule}</dd>
-            <dt>Named by the catalog</dt>
-            <dd>
-              <Inline
-                text={model.named.map((l) => `\`${l.label}\`, ${l.words}`).join('; ') || 'none'}
-                links={false}
-              />
-            </dd>
-            <dt>Carried by</dt>
-            <dd>
-              <Inline
-                text={
-                  model.carriers.map((c) => `\`${c}\``).join(', ') +
-                    (model.labelsInModelOnly ? ', in the model only' : '') || 'nothing in the model'
-                }
-                links={false}
-              />
-            </dd>
-          </dl>
-          {model.labelNotes.map((note) => (
-            <p key={note}>
-              <Inline text={note} links={false} />
-            </p>
-          ))}
+          <p>{model.labels}</p>
         </div>
       </div>
     </Section>
   );
 }
 
-// ── 2 · Macro-actions ────────────────────────────────────────────────────────
+// ── 3 · Actions ──────────────────────────────────────────────────────────────
 
-function MacroActionsSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: Ctx }) {
-  const count = Math.min(Math.max(plugin.macroActions.length, 1), 5);
+function ActionCard({ action }: { action: ActionInfo }) {
+  return (
+    <li
+      id={actionAnchorOf(action.id)}
+      className="pp-ac"
+      data-action-id={action.id}
+      data-row={action.row}
+    >
+      <p className="pp-al">
+        <b>{action.label}</b> <Mono quiet>{action.id}</Mono>
+      </p>
+      <p className="pp-ar">
+        <RowTag row={action.row} />
+        {action.rowReason && <span className="pp-why"> {REASON_WORDS[action.rowReason]}</span>}
+      </p>
+      <p className="pp-ds">
+        <Inline text={action.reason} links={false} />
+      </p>
+      <dl className="pp-facts">
+        <dt>Default limit</dt>
+        <dd>{limitWords(action.defaultLimit.limit, action.defaultLimit.periodSeconds)}</dd>
+        {action.rateCeiling && (
+          <>
+            <dt>Rate ceiling</dt>
+            <dd>{ceilingWords(action.rateCeiling)}</dd>
+          </>
+        )}
+        <dt>{CARRIED_BY}</dt>
+        <dd data-tools={action.tools.join(' ')}>
+          <MonoList ids={action.tools} empty={NO_TOOL} />
+        </dd>
+      </dl>
+    </li>
+  );
+}
+
+function ActionsSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: Ctx }) {
   return (
     <Section
-      id="macro-actions"
+      id="actions"
       n={n}
       depth={ctx.depth}
-      kicker="Macro-actions"
-      title={macroActionsTitle(plugin)}
+      kicker={SECTION_KICKERS.actions}
+      title={actionsTitle(plugin)}
     >
-      <p className="pp-intro">{MACRO_ACTIONS_SENTENCE}</p>
-      <ol className={`pp-strip n${count}`}>
-        {plugin.macroActions.map((action, i) => (
-          <li
-            key={action.id}
-            id={macroAnchorOf(action.id)}
-            className="pp-vc"
-            data-macro-action={action.id}
-          >
-            <span className="pp-n">{i + 1}</span>
-            <H depth={ctx.depth} level={3}>
-              {action.label}
-            </H>
-            <p className="pp-ds">{action.description}</p>
-            {action.narrative && (
-              <p className="pp-nv">
-                <Inline text={action.narrative} links={false} />
-              </p>
-            )}
-            <MacroActionCoverView plugin={plugin} action={action} />
-          </li>
-        ))}
-      </ol>
+      <p className="pp-intro">{ACTIONS_SENTENCE}</p>
+      {actionGroupsOf(plugin).map((group) => (
+        <div
+          key={group.type.id}
+          id={typeAnchorOf(group.type.id)}
+          className="pp-grp"
+          data-type={group.type.id}
+        >
+          <H depth={ctx.depth} level={3}>
+            {capitalise(group.type.word.one)}{' '}
+            <small>{plural(group.actions.length, 'action', 'actions')}</small>
+          </H>
+          {group.actions.length === 0 ? (
+            <p className="pp-empty">{NO_ACTION}</p>
+          ) : (
+            <ol className="pp-cards">
+              {group.actions.map((action) => (
+                <ActionCard key={action.id} action={action} />
+              ))}
+            </ol>
+          )}
+        </div>
+      ))}
     </Section>
   );
 }
 
-// ── 3 · The map ──────────────────────────────────────────────────────────────
+// ── 4 · The map ──────────────────────────────────────────────────────────────
 
-/** The class of a value: switched by the trust level, and by the service label when it has one. */
-function valueClass(value: CellValue, envIndex: (env: string) => number): string {
-  const level = `l-${LEVEL_KEY[value.level]}`;
-  return value.env === null ? `q ${level}` : `qe ${level} e-${envIndex(value.env)}`;
-}
-
-function Chip({
-  chip,
-  envIndex,
-  anchor,
-}: {
-  chip: MapChip;
-  envIndex: (env: string) => number;
-  /** This chip carries the permission's anchor (`#risk-<id>`). */
-  anchor: boolean;
-}) {
-  // A chip of some service labels only is shown when one of them is chosen (`eo`); a chip
-  // the catalog refuses there is dashed (`pref`) when one of them is chosen.
-  const envs = chip.envs ?? [...new Set(chip.values.flatMap((v) => (v.env ? [v.env] : [])))];
-  const classes = [
-    'pp-ch',
-    ...(chip.envs !== null ? ['eo'] : []),
-    ...(chip.refused ? ['pref'] : []),
-    ...(chip.envs !== null || chip.refused ? envs.map((e) => `e-${envIndex(e)}`) : []),
-  ];
+function Chip({ chip }: { chip: MapChip }) {
   return (
-    <li
-      id={anchor ? riskAnchorOf(chip.riskId) : undefined}
-      className={classes.join(' ')}
-      data-risk-id={chip.riskId}
-      data-row={chip.row}
-      data-envs={chip.envs?.join(' ')}
-    >
+    <li className="pp-ch" data-action-id={chip.actionId} data-row={chip.row}>
       <p className="pp-cl">
-        {chip.label}
+        <a href={`#${actionAnchorOf(chip.actionId)}`}>{chip.label}</a>
         {chip.rowReason && <span className="pp-why"> {REASON_WORDS[chip.rowReason]}</span>}
-        <Info label="Why it sits here" text={chip.reason} code={chip.riskId} />
+        <Info label="Why it matters" text={chip.reason} code={chip.actionId} />
       </p>
       <p className="pp-cv">
-        {chip.values.map((value) => (
-          <span key={`${value.level}/${value.env ?? ''}`} className={valueClass(value, envIndex)}>
+        {chip.values.map((value: CellValue) => (
+          <span key={value.template} className={templateClass(value.template)}>
             <Gate gate={value.gate} />
             {cellSuffix(value)}
           </span>
@@ -475,95 +381,37 @@ function Chip({
   );
 }
 
-/**
- * The chip that carries each permission's anchor: its first in the map's order
- * (rows worst first, then macro-actions) shown before anyone toggles, so a link
- * to `#risk-<id>` lands on something visible.
- */
-function anchoredChips(map: MapView): ReadonlySet<MapChip> {
-  const seen = new Set<string>();
-  const anchored = new Set<MapChip>();
-  const firstEnv = map.envs[0];
-  for (const row of map.rows) {
-    for (const cell of row.cells) {
-      for (const chip of cell) {
-        const shown = chip.envs === null || firstEnv === undefined || chip.envs.includes(firstEnv);
-        if (!shown || seen.has(chip.riskId)) continue;
-        seen.add(chip.riskId);
-        anchored.add(chip);
-      }
-    }
-  }
-  return anchored;
-}
-
 function MapSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: Ctx }) {
   const map = mapOf(plugin);
-  const anchored = anchoredChips(map);
-  const envIndex = (env: string): number => map.envs.indexOf(env);
-  const radios = (
-    <>
-      {TRUST_LEVELS.map((level, i) => (
-        <input
-          key={level}
-          className="sr"
-          type="radio"
-          name="trust-level"
-          id={`lvl-${LEVEL_KEY[level]}`}
-          defaultChecked={i === 0}
-        />
-      ))}
-      {map.envs.map((env, i) => (
-        <input
-          key={env}
-          className="sr"
-          type="radio"
-          name="map-env"
-          id={`env-${i}`}
-          defaultChecked={i === 0}
-        />
-      ))}
-    </>
-  );
+  const radios = TRUST_LEVELS.map((template, i) => (
+    <input
+      key={template}
+      className="sr"
+      type="radio"
+      name="template"
+      id={`tpl-${TEMPLATE_KEY[template]}`}
+      defaultChecked={i === 0}
+    />
+  ));
   return (
-    <Section id="map" n={n} depth={ctx.depth} kicker="The map" title="The map" before={radios}>
-      <p className="pp-intro">
-        {map.introLead}
-        {map.envs.length > 0 && (
-          <>
-            {' '}
-            (
-            {map.envs.map((env, i) => (
-              <span key={env} className={`et e-${i}`}>
-                <code>
-                  {plugin.id}[{env}].…
-                </code>
-              </span>
-            ))}
-            )
-          </>
-        )}
-        {map.introTail}
-      </p>
+    <Section
+      id="map"
+      n={n}
+      depth={ctx.depth}
+      kicker={SECTION_KICKERS.map}
+      title={SECTION_KICKERS.map}
+      before={radios}
+    >
+      <p className="pp-intro">{map.intro}</p>
       <div className="pp-bar">
         <fieldset>
-          <legend>Trust level</legend>
-          {TRUST_LEVELS.map((level) => (
-            <label key={level} htmlFor={`lvl-${LEVEL_KEY[level]}`}>
-              {TRUST_LEVEL_LABELS[level]} <small>×{TRUST_LEVEL_BUDGET_FACTOR[level]}</small>
+          <legend>{TEMPLATE_LEGEND}</legend>
+          {TRUST_LEVELS.map((template) => (
+            <label key={template} htmlFor={`tpl-${TEMPLATE_KEY[template]}`}>
+              {TRUST_LEVEL_LABELS[template]} <small>×{TRUST_LEVEL_BUDGET_FACTOR[template]}</small>
             </label>
           ))}
         </fieldset>
-        {map.envs.length > 0 && (
-          <fieldset className="pp-envf">
-            <legend>{map.toggleWord[0]!.toUpperCase() + map.toggleWord.slice(1)}</legend>
-            {map.envs.map((env, i) => (
-              <label key={env} htmlFor={`env-${i}`}>
-                {env}
-              </label>
-            ))}
-          </fieldset>
-        )}
         <p className="pp-key">
           {(['free', 'ask', 'off'] as const).map((g) => (
             <span key={g}>
@@ -572,34 +420,34 @@ function MapSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: Ct
           ))}
         </p>
         <p className="pp-lvdesc">
-          {TRUST_LEVELS.map((level) => (
-            <span key={level} className={`q l-${LEVEL_KEY[level]}`}>
-              {TRUST_LEVEL_HINTS[level]}
+          {TRUST_LEVELS.map((template) => (
+            <span key={template} className={templateClass(template)}>
+              {TRUST_LEVEL_HINTS[template]}
             </span>
           ))}
         </p>
       </div>
-      <p className="pp-dtree">{TREE_LEGEND}</p>
       <div
         className="pp-gridwrap"
         role="region"
-        aria-label={`${plugin.name} permissions by macro-action and row`}
+        aria-label={`${plugin.name} actions by kind of resource and row`}
         tabIndex={0}
       >
         <table className={`pp-grid c${Math.min(map.columns.length, 12)}`}>
           <caption className="sr">
-            {plugin.name} permissions by macro-action and row of the tree, with what the chosen
-            trust level does and the quota a day
+            {plugin.name} actions by kind of resource and row of the tree, with what the chosen
+            template does and the limit a day
           </caption>
           <thead>
             <tr>
               <th scope="col">
                 <span>{ROW_LABEL}</span>
               </th>
-              {map.columns.map((c) => (
-                <th scope="col" key={c.id}>
-                  <b>{c.label}</b>
-                  <span>{c.description}</span>
+              {map.columns.map((type) => (
+                <th scope="col" key={type.id}>
+                  <b>
+                    <a href={`#${typeAnchorOf(type.id)}`}>{type.word.one}</a>
+                  </b>
                 </th>
               ))}
             </tr>
@@ -616,12 +464,7 @@ function MapSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: Ct
                     {cell.length > 0 ? (
                       <ul className="pp-chips">
                         {cell.map((chip) => (
-                          <Chip
-                            key={`${chip.riskId}/${chip.envs?.join() ?? ''}`}
-                            chip={chip}
-                            envIndex={envIndex}
-                            anchor={anchored.has(chip)}
-                          />
+                          <Chip key={chip.actionId} chip={chip} />
                         ))}
                       </ul>
                     ) : (
@@ -632,33 +475,34 @@ function MapSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: Ct
               </tr>
             ))}
           </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">
+                <span className="sr">Sums</span>
+              </th>
+              {map.sums.map((sums, i) => (
+                <td key={map.columns[i]?.id ?? i} className="pp-sum">
+                  {sums.map((sum) => (
+                    <span key={sum.template} className={templateClass(sum.template)}>
+                      {sum.text}
+                    </span>
+                  ))}
+                </td>
+              ))}
+            </tr>
+          </tfoot>
         </table>
       </div>
-      <p className="pp-sum">
-        {map.sums.map((sum) => (
-          <span
-            key={`${sum.level}/${sum.env ?? ''}`}
-            className={
-              sum.env === null
-                ? `q l-${LEVEL_KEY[sum.level]}`
-                : `qe l-${LEVEL_KEY[sum.level]} e-${envIndex(sum.env)}`
-            }
-          >
-            {sum.text}{' '}
-          </span>
-        ))}
-        {DAY_NOTE}
-      </p>
-      {map.notes.length > 0 && <p className="pp-foot">{map.notes.join(' ')}</p>}
+      <p className="pp-foot">{PERIOD_NOTE}</p>
     </Section>
   );
 }
 
-// ── 4 · A few calls ──────────────────────────────────────────────────────────
+// ── 5 · A few calls ──────────────────────────────────────────────────────────
 
 function CallsSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: Ctx }) {
   const calls = callsOf(plugin);
-  const labels = new Map(plugin.risks.map((r) => [r.id, r.label]));
+  const words = new Map(plugin.types.map((type) => [type.id, type.word.one]));
   const href =
     plugin.examplesSource && ctx.sourceHref ? ctx.sourceHref(plugin.examplesSource) : null;
   return (
@@ -666,8 +510,8 @@ function CallsSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: 
       id="examples"
       n={n}
       depth={ctx.depth}
-      kicker="A few calls"
-      title="A few calls, classified by the plugin"
+      kicker={SECTION_KICKERS.examples}
+      title="A few calls, split by the plugin"
     >
       <p className="pp-intro">
         {calls.intro}
@@ -684,38 +528,46 @@ function CallsSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: 
             <thead>
               <tr>
                 <th scope="col">The call</th>
-                <th scope="col">The plugin sees</th>
-                <th scope="col">The catalog answers</th>
-                <th scope="col">A {TRUST_LEVEL_LABELS.careful} mission</th>
+                <th scope="col">Its parts: kind, resource, action</th>
+                <th scope="col">A {TRUST_LEVEL_LABELS.careful} label</th>
               </tr>
             </thead>
             <tbody>
               {calls.rows.map((e) => (
-                <tr key={`${e.tool}#${e.sample}`}>
+                <tr key={`${e.tool}#${e.sample}`} data-example={`${e.tool}#${e.sample}`}>
                   <td>
                     <Mono>{callWords(e)}</Mono>
                   </td>
-                  <td>
-                    <ul className="plain">
-                      {e.slices.map((s, i) => (
-                        <li key={i}>
-                          <Mono quiet>{s}</Mono>
-                        </li>
-                      ))}
-                    </ul>
-                  </td>
-                  <td>
-                    <ul className="plain">
-                      {e.permissions.map((id) => (
-                        <li key={id}>
-                          {labels.get(id) ?? id} <Mono quiet>{id}</Mono>
-                        </li>
-                      ))}
-                    </ul>
-                  </td>
-                  <td>
-                    <Gate gate={carefulGateOf(e)} />
-                  </td>
+                  {e.declined !== null ? (
+                    <td colSpan={2} data-declined="">
+                      {DECLINED_WORDS}: <Inline text={e.declined} links={false} />
+                    </td>
+                  ) : (
+                    <>
+                      <td>
+                        <ul className="plain">
+                          {e.parts.map((part, i) => (
+                            <li key={i} data-part={`${part.type} ${part.action}`}>
+                              {words.get(part.type) ?? part.type} <Mono quiet>{part.resource}</Mono>{' '}
+                              ·{' '}
+                              <a href={`#${actionAnchorOf(part.action)}`}>
+                                <Mono quiet>{part.action}</Mono>
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      </td>
+                      <td>
+                        <ul className="plain">
+                          {e.parts.map((part, i) => (
+                            <li key={i}>
+                              <Gate gate={part.careful} />
+                            </li>
+                          ))}
+                        </ul>
+                      </td>
+                    </>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -726,91 +578,59 @@ function CallsSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: 
   );
 }
 
-// ── 5 · Anything else ────────────────────────────────────────────────────────
+// ── 6 · Use cases and default limits ─────────────────────────────────────────
 
-function LevelCells({ levels }: { levels: LevelBudgets }) {
-  return (
-    <>
-      {TRUST_LEVELS.map((level) => {
-        const line = levels[level];
-        return (
-          <td key={level} data-level={level}>
-            <Gate gate={line.gateWord} />
-            {line.gateWord === 'off' ? '' : ` · ${line.quota.toLocaleString('en-US')} a day`}
-          </td>
-        );
-      })}
-    </>
-  );
-}
-
-function RowTag({ row }: { row: Row }) {
-  return (
-    <span className={`pp-rowtag r-${row}`} data-row={row}>
-      {ROW_WORDS[row]}
-    </span>
-  );
-}
-
-function AnythingElseSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: Ctx }) {
-  const risks = new Map(plugin.risks.map((r) => [r.id, r]));
-  const fallback = plugin.anythingElse?.entries ?? [];
+function UseCasesSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: Ctx }) {
+  const live = liveActions(plugin);
   return (
     <Section
-      id="anything-else"
+      id="use-cases"
       n={n}
       depth={ctx.depth}
-      kicker="Anything else"
-      title="Anything else"
+      kicker={SECTION_KICKERS['use-cases']}
+      title={SECTION_KICKERS['use-cases']}
     >
-      <p className="pp-intro">
-        <Inline text={anythingElseSentence(plugin)} links={false} />
-      </p>
-      {fallback.length > 0 && (
-        <div className="table-wrap">
-          <table className="pp-tbl">
-            <thead>
-              <tr>
-                <th scope="col">Permission</th>
-                <th scope="col">{ROW_LABEL}</th>
-                {TRUST_LEVELS.map((level) => (
-                  <th scope="col" key={level}>
-                    {levelHeading(level)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {fallback.map((entry) => {
-                const risk = risks.get(entry.riskId);
-                return (
-                  <tr
-                    key={entry.riskId}
-                    id={riskAnchorOf(entry.riskId)}
-                    data-risk-id={entry.riskId}
-                  >
-                    <td>
-                      {risk?.label ?? entry.riskId}
-                      {risk && <Info label="Why it sits here" text={risk.reason} code={risk.id} />}
-                    </td>
-                    <td>
-                      {risk && <RowTag row={risk.row} />}
-                      {risk?.rowReason && (
-                        <span className="pp-why"> {REASON_WORDS[risk.rowReason]}</span>
-                      )}
-                    </td>
-                    <LevelCells levels={entry.levels} />
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+      {plugin.useCases ? (
+        <>
+          <p className="pp-intro">{USE_CASES_INTRO}</p>
+          <ul className="pp-plain" data-use-cases="">
+            {plugin.useCases.cases.map((c) => (
+              <li key={c.id} data-use-case={c.id}>
+                {useCaseWords(c)}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="pp-intro">{DEFAULT_LIMITS_INTRO}</p>
       )}
+      <div className="table-wrap">
+        <table className="pp-tbl limits">
+          <thead>
+            <tr>
+              <th scope="col">Action</th>
+              {plugin.useCases && <th scope="col">A busy day</th>}
+              <th scope="col">Default limit</th>
+            </tr>
+          </thead>
+          <tbody>
+            {live.map((action) => (
+              <tr key={action.id} data-action-id={action.id}>
+                <td>
+                  <a href={`#${actionAnchorOf(action.id)}`}>{action.label}</a>{' '}
+                  <Mono quiet>{action.id}</Mono>
+                </td>
+                {plugin.useCases && <td data-busy-day="">{busyDayOf(plugin, action.id)}</td>}
+                <td>{limitWords(action.defaultLimit.limit, action.defaultLimit.periodSeconds)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {plugin.excludedTools.length > 0 && (
         <>
           <p>{LEFT_OUT_SENTENCE}</p>
-          <ul className="pp-plain">
+          <ul className="pp-plain" data-excluded-tools="">
             {plugin.excludedTools.map((tool) => (
               <li key={tool.name}>
                 <Mono>{tool.name}</Mono>: <Inline text={tool.reason} links={false} />
@@ -823,11 +643,11 @@ function AnythingElseSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number
   );
 }
 
-// ── 6 · Tools ────────────────────────────────────────────────────────────────
+// ── 7 · Tools ────────────────────────────────────────────────────────────────
 
 function ToolsSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: Ctx }) {
   return (
-    <Section id="tools" n={n} depth={ctx.depth} kicker="Tools" title="Tools">
+    <Section id="tools" n={n} depth={ctx.depth} kicker={SECTION_KICKERS.tools} title="Tools">
       <p className="pp-intro">
         {plugin.tools.length === 0 ? 'This plugin exposes no tool yet.' : toolsIntro(plugin)}
       </p>
@@ -845,23 +665,18 @@ function ToolsSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: 
                 <tr>
                   <th scope="col">Tool</th>
                   <th scope="col">What it does</th>
-                  <th scope="col">Usually touches</th>
+                  <th scope="col">Actions it may carry</th>
                 </tr>
               </thead>
               <tbody>
                 {plugin.tools.map((tool) => (
-                  <tr key={tool.name}>
+                  <tr key={tool.name} data-tool={tool.name}>
                     <td>
                       <Mono>{tool.name}</Mono>
                     </td>
                     <td>{tool.title ?? tool.description}</td>
                     <td>
-                      {tool.touches.map((id, i) => (
-                        <Fragment key={id}>
-                          {i > 0 && ', '}
-                          <Mono quiet>{id}</Mono>
-                        </Fragment>
-                      ))}
+                      <MonoList ids={tool.actions} anchor={actionAnchorOf} empty="" />
                     </td>
                   </tr>
                 ))}
@@ -879,7 +694,40 @@ function ToolsSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: 
   );
 }
 
-// ── 8 · Connecting an account ────────────────────────────────────────────────
+// ── 8 · Retired actions ──────────────────────────────────────────────────────
+
+function RetiredSection({ plugin, n, ctx }: { plugin: PluginInfo; n: number; ctx: Ctx }) {
+  const labels = new Map(plugin.actions.map((action) => [action.id, action.label]));
+  return (
+    <Section
+      id="retired"
+      n={n}
+      depth={ctx.depth}
+      kicker={SECTION_KICKERS.retired}
+      title={SECTION_KICKERS.retired}
+    >
+      <p className="pp-intro">{RETIRED_SENTENCE}</p>
+      <ul className="pp-plain">
+        {retiredOf(plugin).map((action) => (
+          <li key={action.id} id={actionAnchorOf(action.id)} data-action-id={action.id}>
+            {action.label} <Mono quiet>{action.id}</Mono>
+            {action.replacedBy && (
+              <>
+                : replaced by{' '}
+                <a href={`#${actionAnchorOf(action.replacedBy)}`}>
+                  {labels.get(action.replacedBy) ?? action.replacedBy}
+                </a>{' '}
+                <Mono quiet>{action.replacedBy}</Mono>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+// ── 9 · Connecting an account ────────────────────────────────────────────────
 
 function Scopes({ scopes }: { scopes: readonly string[] }) {
   return (
@@ -1168,7 +1016,6 @@ export function ServicePage({
     plugin,
     sections.map((section) => section.id),
   );
-  const retired = retiredOf(plugin);
   const ctx: Ctx = { depth: titleLevel === 1 ? 0 : 1, href, sourceHref };
   const counts = [...countsOf(plugin), ...meta];
 
@@ -1191,42 +1038,19 @@ export function ServicePage({
         </header>
 
         <ModelSection plugin={plugin} n={n.model} ctx={ctx} />
-        <MacroActionsSection plugin={plugin} n={n['macro-actions']} ctx={ctx} />
+        <ActionsSection plugin={plugin} n={n.actions} ctx={ctx} />
         <MapSection plugin={plugin} n={n.map} ctx={ctx} />
         <CallsSection plugin={plugin} n={n.examples} ctx={ctx} />
-        <AnythingElseSection plugin={plugin} n={n['anything-else']} ctx={ctx} />
+        <UseCasesSection plugin={plugin} n={n['use-cases']} ctx={ctx} />
         <ToolsSection plugin={plugin} n={n.tools} ctx={ctx} />
-
-        {retired.length > 0 && (
-          <Section
-            id="retired"
-            n={n.retired}
-            depth={ctx.depth}
-            kicker="Retired permissions"
-            title="Retired permissions"
-          >
-            <p className="pp-intro">{RETIRED_SENTENCE}</p>
-            <ul className="pp-plain">
-              {retired.map((r) => (
-                <li key={r.riskId} id={riskAnchorOf(r.riskId)} data-risk-id={r.riskId}>
-                  {r.label} <Mono quiet>{r.riskId}</Mono>
-                  {r.replacedBy && (
-                    <>
-                      : replaced by <Mono>{r.replacedBy}</Mono>
-                    </>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </Section>
-        )}
+        {n.retired > 0 && <RetiredSection plugin={plugin} n={n.retired} ctx={ctx} />}
 
         <Section
           id={CONNECT_ANCHOR}
           n={n.connect}
           depth={ctx.depth}
-          kicker="Connecting an account"
-          title="Connecting an account"
+          kicker={SECTION_KICKERS.connect}
+          title={SECTION_KICKERS.connect}
         >
           {plugin.credentials.map((c) => (
             <ConnectBlock key={c.kind + c.clientSource} plugin={plugin} credential={c} ctx={ctx} />

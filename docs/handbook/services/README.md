@@ -60,7 +60,7 @@ read in `src/tools.ts`, `src/classify.ts` and `src/risk-catalog.yaml`. Model: sp
 | ------------------- | -------------------------------------------- | ---------- | ----------------------------------------------------------------------- |
 | Asana               | [`asana.md`](./asana.md)                     | `api-key`  | Personal access token; one resource per project, task proven in it.     |
 | Axonaut             | [`axonaut.md`](./axonaut.md)                 | `api-key`  | User API key; one resource, the account; flat records.                  |
-| Brevo               | [`brevo.md`](./brevo.md)                     | `api-key`  | Resend's recipient zones on Brevo; email only, campaigns to one list.   |
+| Brevo               | [`brevo.md`](./brevo.md)                     | `api-key`  | Recipients decided by their labels, as Resend; campaigns to one list.   |
 | CalDAV Calendar     | [`caldav.md`](./caldav.md)                   | `api-key`  | App password over Basic auth to any CalDAV server; not Google.          |
 | Cloudflare DNS      | [`cloudflare-dns.md`](./cloudflare-dns.md)   | `api-key`  | Zone-scoped token; critical-record overlay.                             |
 | Context7            | [`context7.md`](./context7.md)               | `api-key`  | Rewrap of mcp.context7.com; one resource per key.                       |
@@ -79,7 +79,7 @@ read in `src/tools.ts`, `src/classify.ts` and `src/risk-catalog.yaml`. Model: sp
 | Outlook             | [`outlook.md`](./outlook.md)                 | `oauth2`   | Mail and calendar over Microsoft Graph; OAuth client held by a broker.  |
 | PostHog             | [`posthog.md`](./posthog.md)                 | `api-key`  | Personal API key and region; one resource per project, REST not MCP.    |
 | Railway             | [`railway.md`](./railway.md)                 | `api-key`  | Workspace or account token; services bound to their project.            |
-| Resend              | [`resend.md`](./resend.md)                   | `api-key`  | Recipient zones from the domain resource.                               |
+| Resend              | [`resend.md`](./resend.md)                   | `api-key`  | Recipients under the sending domain, decided by their labels.           |
 | SSH                 | [`ssh.md`](./ssh.md)                         | `ssh-key`  | Pinned host key; command classes.                                       |
 | Stripe              | [`stripe.md`](./stripe.md)                   | `api-key`  | One resource per mode (test / live).                                    |
 | Supabase            | [`supabase.md`](./supabase.md)               | `api-key`  | Management API; `execute_sql` read-only.                                |

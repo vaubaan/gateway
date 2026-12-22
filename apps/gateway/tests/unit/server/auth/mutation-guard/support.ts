@@ -18,6 +18,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { CORRESPONDENT_TYPE, gmailPlugin } from '@vaubaan/plugin-gmail';
+
 import { SESSION_COOKIE } from '../../../../../src/server/auth';
 import type { GatewayRoot } from '../../../../../src/server/compose/root';
 import { TEST_BOOTSTRAP_TOKEN } from '../../../../support/config/testing';
@@ -32,9 +34,9 @@ import {
   type AuditRig,
 } from '../../../../integration/audit/support';
 import { buildTestRoot, PUBLIC_URL, seedInstance } from '../../../../integration/missions/support';
-import { LEVEL, POST, postPlugin } from '../../../../support/accounts/post-plugin';
 import { seedAccount } from '../../../../support/missions/testing';
 import { REPOSITORY_PLUGINS } from '../../../../support/plugins/repository';
+import { sortAccount } from '../../../../support/store/labels';
 
 export { PUBLIC_URL };
 import { browserSubscription } from '../../../../support/notifications/testing';
@@ -49,10 +51,7 @@ export interface Rig extends AuditRig {
   readonly mission: MissionRecord;
   /** An open claim on `mission`, addressed to Ada. */
   readonly claimId: string;
-  /**
-   * Ada's mailbox on the 5.x fixture `post` (Gmail's former shape), and its correspondent label
-   * `partners`. They leave with the 5.x removal, with the 5.x code of `correspondents.ts`.
-   */
+  /** Ada's Gmail mailbox, and the label `partners` of its correspondents (its sorting's). */
   readonly mailboxId: string;
   readonly partners: string;
 }
@@ -236,7 +235,7 @@ export const MUTATIONS: Readonly<Record<string, Mutation>> = {
   'accounts.handlers.createCorrespondent': json('user', 201, (rig, headers) =>
     rig.root.accounts.handlers.createCorrespondent(
       post(`/api/accounts/${rig.mailboxId}/correspondents`, headers, {
-        type: LEVEL,
+        type: CORRESPONDENT_TYPE,
         name: 'press',
       }),
       rig.mailboxId,
@@ -880,7 +879,7 @@ export async function buildRig(): Promise<Rig> {
   const root = await buildTestRoot({
     env: { VAUBAAN_ADMIN_EMAILS: OPERATOR_EMAIL },
     deps: {
-      bundled: [...REPOSITORY_PLUGINS, postPlugin()],
+      bundled: REPOSITORY_PLUGINS,
       serviceFetch: async () => {
         throw new Error('no sign-in provider is reachable from a test');
       },
@@ -888,10 +887,10 @@ export async function buildRig(): Promise<Rig> {
   });
   const seeded = await seedInstance(root);
   const mailbox = await seedAccount(root.store, {
-    service: POST,
+    service: gmailPlugin.id,
     firstUserId: seeded.ada.id,
     displayName: 'Ada mailbox',
-    resources: [],
+    resources: [{ ref: 'ada@example.com', displayName: 'ada@example.com' }],
   });
   const operator = await root.store.users.upsertFromIdp({
     issuer: 'http://idp.test',
@@ -908,12 +907,9 @@ export async function buildRig(): Promise<Rig> {
   if (refused.result.outcome !== 'refused' || !refused.result.request_id) {
     throw new Error('expected the third pull request to open a claim');
   }
-  const partners = await root.store.labels.createUserLabel({
-    accountId: mailbox.account.id,
-    level: LEVEL,
-    name: 'partners',
-    pattern: { glob: '*@vendor.com', on: 'identifier' },
-    itemIds: [],
+  const { partners } = sortAccount(root.store, mailbox.account.id, {
+    labels: { partners: { when: ['name *@vendor.com'] } },
+    level: CORRESPONDENT_TYPE,
   });
   return {
     ...base,
@@ -921,6 +917,6 @@ export async function buildRig(): Promise<Rig> {
     mission,
     claimId: refused.result.request_id,
     mailboxId: mailbox.account.id,
-    partners: partners.id,
+    partners: partners!,
   };
 }

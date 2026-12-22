@@ -64,7 +64,6 @@ export function createMissionsModule(deps: MissionsModuleDeps): MissionsModule {
       users: deps.store.users,
       accounts: deps.store.accounts,
       accountUsers: deps.store.accountUsers,
-      labels: deps.store.labels,
     });
   const service = new MissionService({
     store: deps.store,

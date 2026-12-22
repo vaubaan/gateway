@@ -10,9 +10,11 @@
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
 import { SERVICE_ID, TOOL } from './identity.ts';
+import { MODE_TYPE } from './parts.ts';
 
 export const EXAMPLE_TEST_MODE: Resource = {
   service: SERVICE_ID,
+  type: MODE_TYPE,
   ref: 'acct_1/test',
   env: 'test',
   displayName: 'Acme (test)',
@@ -20,6 +22,7 @@ export const EXAMPLE_TEST_MODE: Resource = {
 };
 export const EXAMPLE_LIVE_MODE: Resource = {
   service: SERVICE_ID,
+  type: MODE_TYPE,
   ref: 'acct_1/live',
   env: 'live',
   displayName: 'Acme (live)',

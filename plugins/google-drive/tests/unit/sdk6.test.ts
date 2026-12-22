@@ -12,9 +12,9 @@ import {
   assertPartsCoverage,
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
-  assertPortingTable,
   assertUseCases,
   demoResources,
+  mockFetch,
 } from '@vaubaan/plugin-sdk/testing';
 
 import googleDriveDemo from '../../src/demo.ts';
@@ -24,6 +24,7 @@ import googleDrivePlugin, {
   partsOfGoogleDrive,
   TOOL,
 } from '../../src/index.ts';
+import { context } from './fixtures.ts';
 
 const resources = demoResources(googleDrivePlugin, googleDriveDemo);
 const CLIENTS = 'alice~studio-lumen.example/1ClIeNtS_a-1';
@@ -31,11 +32,6 @@ const CLIENTS = 'alice~studio-lumen.example/1ClIeNtS_a-1';
 describe('google-drive in SDK 6', () => {
   it('gives each resource one value of each of its fields: no field should be a type', () => {
     assertFieldsDescribeResources(googleDrivePlugin, googleDriveDemo);
-  });
-
-  it('keeps its porting table: only the fallback falls', () => {
-    const table = assertPortingTable(new URL('../../', import.meta.url), googleDrivePlugin);
-    expect(table.formerIds).toEqual({ 'google-drive.uncategorized-write': 'tombe' });
   });
 
   it('covers every tool and every action with its samples', () => {
@@ -78,6 +74,42 @@ describe('google-drive in SDK 6', () => {
     const withoutRoot = resources.filter((resource) => resource.type !== 'account');
     expect(partsOfGoogleDrive(TOOL.listFolder, { drive: CLIENTS }, withoutRoot)).toEqual({
       declined: ROOT_UNKNOWN,
+    });
+  });
+
+  it('declines in drive a folder the account does not hold as unknown, and root or a malformed folder id as no ref, and execute sends none', async () => {
+    const malformed =
+      "drive: expected a drive or folder ref (alice~acme.com, or alice~acme.com/<folder id>). The mission's catalog (/mcp/catalog) lists the drives and folders you can name.";
+    const cases: [string, string][] = [
+      [
+        'alice~studio-lumen.example/OTHER_1',
+        "'alice~studio-lumen.example/OTHER_1' is not a known drive",
+      ],
+      ['alice~studio-lumen.example/root', malformed],
+      ['alice~studio-lumen.example/a/b', malformed],
+      ['alice~studio-lumen.example/', malformed],
+      ['alice~studio-lumen.example/1ClIeNtS_a-1/..', malformed],
+    ];
+    for (const [drive, reason] of cases) {
+      const outcome = partsOfGoogleDrive(TOOL.listFolder, { drive }, resources);
+      expect(outcome, drive).toMatchObject({ declined: reason });
+      const fetch = mockFetch([]);
+      const result = await googleDrivePlugin.execute(context(fetch, resources), TOOL.listFolder, {
+        drive,
+      });
+      expect(fetch.calls, drive).toHaveLength(0);
+      expect(result.isError, drive).toBe(true);
+      expect((result.content[0] as { text: string }).text, drive).toBe(reason);
+    }
+    expect(
+      partsOfGoogleDrive(
+        TOOL.listFolder,
+        { drive: 'alice~studio-lumen.example/OTHER_1' },
+        resources,
+      ),
+    ).toEqual({
+      declined: "'alice~studio-lumen.example/OTHER_1' is not a known drive",
+      unknown: { type: 'drive', ref: 'alice~studio-lumen.example/OTHER_1' },
     });
   });
 });

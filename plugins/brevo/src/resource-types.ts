@@ -6,8 +6,8 @@
  * and contacts. Under it, the sending domains and the contact lists the mission ticks. Under
  * each sending domain, its recipients: named by the calls, never listed, sorted by rules on
  * their domain or address; the domain's 5.x zone lists become the rules of the labels Internal
- * and Allowlist (porting/zone-labels.yaml). The sending domain's id is `sending-domain`, never
- * `domain`, which is the recipient's rule field.
+ * and Allowlist (migration 0083's frozen inputs). The sending domain's id is `sending-domain`,
+ * never `domain`, which is the recipient's rule field.
  */
 import { correspondentType, type ResourceType } from '@vaubaan/plugin-sdk';
 
@@ -25,6 +25,7 @@ export const brevoResourceTypes: readonly ResourceType[] = [
   },
   {
     id: SENDING_DOMAIN_TYPE,
+    example: '*.acme.com',
     word: { one: 'domain', other: 'domains' },
     parent: ACCOUNT_TYPE,
     narrative:
@@ -32,6 +33,7 @@ export const brevoResourceTypes: readonly ResourceType[] = [
   },
   {
     id: LIST_TYPE,
+    example: 'newsletter-*',
     word: { one: 'list', other: 'lists' },
     parent: ACCOUNT_TYPE,
     narrative:

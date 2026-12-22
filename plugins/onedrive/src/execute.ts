@@ -127,7 +127,7 @@ async function graph<T>(
 }
 
 /** A segment of a request path from a value its grammar already accepted. */
-function segment(value: string, what: string): string {
+export function segment(value: string, what: string): string {
   const s = pathSegment(value);
   if (s === null) throw new ExecutorRefusal(`${what}: not a path segment.`);
   return s;

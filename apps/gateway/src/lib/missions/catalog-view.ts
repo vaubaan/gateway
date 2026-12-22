@@ -22,7 +22,7 @@ import { parseRiskId } from '@vaubaan/shared/risk-id';
 
 // The file, not the barrel: `catalog-authority.ts` is pure and browser-safe, the barrel is not.
 import { explicitRiskIdsOf } from '../authority/catalog-authority';
-import { type CatalogRisk, type IssuanceAccount, type IssuanceResource } from './model';
+import { type CatalogRisk, type IssuanceResource } from './model';
 import { SECONDS_PER_MINUTE } from '@vaubaan/shared/time';
 
 /** The patterns of an entry, as a list (the catalog allows one string or several). */
@@ -82,13 +82,11 @@ export interface HeldLabel {
  * Can this id ever be touched with these resources? An unqualified id always can, and so
  * can one qualified by a user's label of a level that qualifies risks. A
  * qualified id (`vercel[prod].deploy`) can when the holding holds the service label it
- * names, or holds no label read on the path while the plugin reads one there (the call
- * names it), or when one item reached carries it (risk model §4.4: only a service label
+ * names, or when one item reached carries it (risk model §4.4: only a service label
  * qualifies a risk).
  */
 export function isResolvable(
   risk: Pick<CatalogRisk, 'env' | 'qualified_by'>,
-  account: Pick<IssuanceAccount, 'label_on_call'>,
   selected: readonly Pick<IssuanceResource, 'env'>[],
   held: HeldLabel | null = null,
 ): boolean {
@@ -96,7 +94,6 @@ export function isResolvable(
   // A user's label at a level that qualifies risks (Gmail's correspondents): the call names it.
   if (risk.qualified_by !== undefined) return true;
   if (held?.on_path === true) return held.name === risk.env;
-  if (account.label_on_call) return true;
   if (held?.service === true && held.name === risk.env) return true;
   return selected.some((r) => r.env === risk.env);
 }

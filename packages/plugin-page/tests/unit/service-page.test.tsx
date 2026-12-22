@@ -1,11 +1,12 @@
 /**
- * The page of a service (website spec §2.3, gateway spec §4.2), as
- * `@vaubaan/plugin-page` builds and draws it for both apps: the page data
- * (the model, the map and its toggles, the calls, the connect guide) and the
- * HTML `ServicePage` renders from it, sections 1–8, the anchors the gateway's
- * pages link to, and what an app hands in. Every plugin of the repository is
- * loaded as the gateway loads it (`load.ts`); the site's own sections and its
- * Markdown twin are tested in `apps/website`.
+ * The page of a service (website spec §2.3, gateway spec §4.2), as `@vaubaan/plugin-page`
+ * builds and draws it for both apps from the plugin's SDK 6 declaration only: the page data
+ * (the model, the actions, the map and its template toggle, the calls split by `parts()`, the
+ * connect guide) and the HTML `ServicePage` renders from it, the anchors the gateway's pages
+ * link to, and what an app hands in. Every plugin of the repository is loaded as the gateway
+ * loads it (`load.ts`); the site's own sections and its Markdown twin are tested in
+ * `apps/website`. The titles of the third block restate the acceptance of the intent "Read
+ * on the service's page which action each tool needs".
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -14,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import type { ServicePlugin } from '@vaubaan/plugin-sdk';
 import {
   GATE_WORDS,
   REASON_WORDS,
@@ -21,27 +23,31 @@ import {
   ROW_GATE_SENTENCES,
   ROW_WORDS,
   rowOf,
-  TREE_LEGEND,
+  templateRights,
+  TRUST_LEVEL_BUDGET_FACTOR,
   TRUST_LEVEL_HINTS,
+  TRUST_LEVELS,
 } from '@vaubaan/policy-engine';
 import { serviceMarkColors } from '@vaubaan/shared/service-mark';
 
+import { actionAnchorOf, typeAnchorOf } from '../../src/anchors';
+import { carefulGateOf } from '../../src/examples';
 import { pluginInfo, type PluginInfo, type ServicePageContext } from '../../src/info';
 import { discoverPluginDirs, importPlugin } from '../../src/load';
 import { ServiceMark } from '../../src/marks';
+import * as pageData from '../../src/page-data';
 import {
   BROKER_DOC,
   brokerAdminSentences,
   callsOf,
   connectSentences,
-  isResourceEntity,
-  macroActionCover,
+  GATE_SHORT,
   MAP_ROWS,
   mapOf,
   modelOf,
-  summaryParts,
+  ruleWords,
+  SECTION_KICKERS,
 } from '../../src/page-data';
-import { LABEL_TOGGLE_MAX, toggleLabelsOf } from '../../src/label-notes';
 import { ServicePage, type ServicePageProps } from '../../src/ServicePage';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
@@ -49,20 +55,34 @@ const CONTEXT: ServicePageContext = {
   figureSrc: (id, file) => `/shots/${id}/${file}`,
 };
 
+let loaded: ServicePlugin[] = [];
 let plugins: PluginInfo[] = [];
 
 beforeAll(async () => {
-  const loaded = await Promise.all(
-    discoverPluginDirs(REPO_ROOT).map(async (dir) => {
-      const plugin = await importPlugin(REPO_ROOT, dir);
-      return pluginInfo(plugin, { ...CONTEXT, dir, examplesSource: `${dir}/src/examples.ts` });
-    }),
+  loaded = await Promise.all(
+    discoverPluginDirs(REPO_ROOT).map(async (dir) => importPlugin(REPO_ROOT, dir)),
   );
-  plugins = loaded.sort((a, b) => a.id.localeCompare(b.id));
+  plugins = loaded
+    .map((plugin) => {
+      const info = pluginInfo(plugin, {
+        ...CONTEXT,
+        dir: `plugins/${plugin.id}`,
+        examplesSource: `plugins/${plugin.id}/src/examples.ts`,
+      });
+      if (!info) throw new Error(`${plugin.id}: no page`);
+      return info;
+    })
+    .sort((a, b) => a.id.localeCompare(b.id));
 }, 60_000);
 
 function byId(id: string): PluginInfo {
   const plugin = plugins.find((p) => p.id === id);
+  if (!plugin) throw new Error(`no plugin '${id}'`);
+  return plugin;
+}
+
+function loadedById(id: string): ServicePlugin {
+  const plugin = loaded.find((p) => p.id === id);
   if (!plugin) throw new Error(`no plugin '${id}'`);
   return plugin;
 }
@@ -100,20 +120,35 @@ function words(fragment: string): string {
     .replace(/\s+/g, ' ');
 }
 
-describe('the page, in eight sections', () => {
-  it('draws every section in order, numbered, retired before connecting, and nothing of an app', () => {
+/** The row of the limits table of one action, by its `data-action-id`. */
+function byAnchorRow(page: string, actionId: string): string {
+  const start = page.indexOf(`data-action-id="${actionId}"`);
+  if (start < 0) throw new Error(`no row for ${actionId}`);
+  return page.slice(start, page.indexOf('</tr>', start));
+}
+
+/** The HTML of one element with an id, up to the end of its first closing tag of that name. */
+function byAnchor(page: string, id: string, tag: string): string {
+  const start = page.indexOf(` id="${id}"`);
+  if (start < 0) throw new Error(`no element #${id}`);
+  return page.slice(start, page.indexOf(`</${tag}>`, start));
+}
+
+const ORDER = [
+  'model',
+  'actions',
+  'map',
+  'examples',
+  'use-cases',
+  'tools',
+  'retired',
+  'connect',
+] as const;
+
+describe('the page, in its sections', () => {
+  it('draws every section in order, numbered from the model, retired before connecting, and nothing of an app', () => {
     const page = html('github');
-    const ids = [
-      'model',
-      'macro-actions',
-      'map',
-      'examples',
-      'anything-else',
-      'tools',
-      'retired',
-      'connect',
-    ];
-    const at = ids.map((id) => page.indexOf(`<section id="${id}"`));
+    const at = ORDER.map((id) => page.indexOf(`<section id="${id}"`));
     expect(at.every((i) => i > 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     const kickers = [...page.matchAll(/<p class="pp-k">(\d+) · ([^<]+)<\/p>/g)].map(
@@ -121,12 +156,12 @@ describe('the page, in eight sections', () => {
     );
     expect(kickers).toEqual([
       '1 The model',
-      '2 Macro-actions',
+      '2 Actions',
       '3 The map',
       '4 A few calls',
-      '5 Anything else',
+      '5 Use cases and default limits',
       '6 Tools',
-      '7 Retired permissions',
+      '7 Retired actions',
       '8 Connecting an account',
     ]);
     expect(page).not.toContain('<section id="health"');
@@ -134,13 +169,23 @@ describe('the page, in eight sections', () => {
     expect(page).not.toContain('github.com/vaubaan');
   });
 
-  it('the header: mark, name, version, description and the counts line', () => {
+  it('numbers the sections without a gap when there is no retired action', () => {
+    const page = html('supabase');
+    expect(page).not.toContain('<section id="retired"');
+    expect(page).toContain('<p class="pp-k">7 · Connecting an account</p>');
+  });
+
+  it('the header: mark, name, version, description and the counts line of actions and tools', () => {
     const github = byId('github');
+    const live = github.actions.filter((a) => !a.deprecated).length;
     const hero = html('github').slice(0, html('github').indexOf('<section'));
     expect(hero).toContain('class="pp-svc"');
     expect(words(hero)).toContain(`GitHub ${github.version}`);
     expect(words(hero)).toContain(github.description);
-    expect(words(hero)).toMatch(/35 permissions · 10 macro-actions · \d+ tools and the git remote/);
+    expect(live).toBe(github.actions.length - 2);
+    expect(words(hero)).toContain(
+      `${live} actions · ${github.tools.length} tools and the git remote`,
+    );
   });
 
   it('never says "tier" nor "severity", for any plugin', () => {
@@ -192,6 +237,9 @@ describe('what an app hands the page', () => {
     expect(section(github, 'tools')).toContain('href="docs:/docs/missions/git-remote"');
     // Without a source address, the examples' file is not linked.
     expect(section(github, 'examples')).not.toContain('examples.ts"');
+    expect(section(html('github'), 'examples')).toContain(
+      'href="source:plugins/github/src/examples.ts"',
+    );
   });
 
   it('serves the connect guide’s screenshots where the app says', () => {
@@ -201,325 +249,309 @@ describe('what an app hands the page', () => {
 });
 
 describe('the anchors other pages link to', () => {
-  it('gives every permission one #risk-<id> and every macro-action one #macro-<id>', () => {
+  it('gives every action one #action-<id> and every resource type one #type-<id>', () => {
     for (const plugin of plugins) {
       const page = html(plugin.id);
       const ids = [...page.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]!);
-      for (const risk of plugin.risks) {
+      for (const action of plugin.actions) {
         expect(
-          ids.filter((id) => id === `risk-${risk.id}`),
-          `${plugin.id}: ${risk.id}`,
+          ids.filter((id) => id === actionAnchorOf(action.id)),
+          `${plugin.id}: ${action.id}`,
         ).toHaveLength(1);
       }
-      for (const action of plugin.macroActions) {
+      for (const type of plugin.types) {
         expect(
-          ids.filter((id) => id === `macro-${action.id}`),
-          `${plugin.id}: ${action.id}`,
+          ids.filter((id) => id === typeAnchorOf(type.id)),
+          `${plugin.id}: ${type.id}`,
         ).toHaveLength(1);
       }
       expect(new Set(ids).size, `${plugin.id}: ids are unique`).toBe(ids.length);
     }
   });
 
-  it('puts a permission’s anchor on a chip shown before anyone toggles', () => {
-    const page = section(html('supabase'), 'map');
-    const anchored = /<li id="risk-supabase.bulk-row-write" class="([^"]*)"/.exec(page)?.[1];
-    expect(anchored).toBeDefined();
-    // The chip of every environment, or of the first one (prod).
-    expect(anchored === 'pp-ch' || /\be-0\b/.test(anchored!)).toBe(true);
-  });
-});
-
-describe('1 · the model', () => {
-  it('draws the planes and entities of the data model, the resource highlighted', () => {
-    const github = byId('github');
-    const model = section(html('github'), 'model');
-    expect(words(model)).toContain('1 plane, 30 things.');
-    for (const entity of github.dataModel.planes.flatMap((p) => p.entities)) {
-      expect(model, entity.name).toContain(`${entity.name}`);
-    }
-    // The branch is ticked and labelled by a person: highlighted, its outline dashed (no
-    // permission of GitHub names a label), no tag.
-    expect(model).toMatch(/class="pp-bx res envlike[^"]*"><div class="pp-hd"><b>branch<\/b>/);
-    expect(model).toContain('<span class="pp-lbl">Resource</span>');
-    // search is a root beside the resource, not inside it.
-    expect(model).toMatch(
-      /<div class="pp-root"><div class="pp-bx[^"]*"><div class="pp-hd"><b>search<\/b>/,
-    );
-    // The repository holds the branches: no resource of its own (an account is one).
-    expect(model).toMatch(/class="pp-bx"><div class="pp-hd"><b>repo<\/b>/);
-    expect(words(model)).toContain('carries labels, in the model only');
-  });
-
-  it('marks cardinalities, dashes what no tool touches, and keeps each description behind an (i)', () => {
-    const github = byId('github');
-    const model = section(html('github'), 'model');
-    expect(model).toContain('<i>1</i><i>n</i><i>*</i>');
-    const untouched = github.dataModel.planes.flatMap((p) => p.entities).filter((e) => !e.touched);
-    expect(untouched.length).toBeGreaterThan(0);
-    for (const e of untouched)
-      expect(model).toMatch(new RegExp(`ghost[^"]*">(<div class="pp-hd"><b>)?${e.name}`));
-    expect(words(model)).toContain('no tool touches it');
-    const tips = [...model.matchAll(/class="pp-tip" role="tooltip">/g)];
-    expect(tips.length).toBe(github.dataModel.planes.reduce((n, p) => n + p.entities.length, 0));
-  });
-
-  it('gives the Account, Resource and Labels callouts from the summary, the catalog and the paths', () => {
-    const stripe = modelOf(byId('stripe'));
-    expect(stripe.account).toMatch(/^One account is one Stripe account/);
-    expect(stripe.resource).toMatch(/^Each mode is its own resource/);
-    // stripe and vercel are SDK 6: stripe's modes are resources under the account, vercel's
-    // environments resources under each project; neither reads a service label (no shipped
-    // plugin does any more).
-    expect(stripe.named).toEqual([]);
-    expect(words(section(html('stripe'), 'model'))).not.toContain(
-      "The mode is the service's own label of each item",
-    );
-    const vercel = modelOf(byId('vercel'));
-    expect(vercel.named).toEqual([]);
-    expect(words(section(html('vercel'), 'model'))).not.toContain(
-      'The environment is read from each call',
-    );
-  });
-
-  it('words no label of Gmail as qualifying a permission: SDK 6 sorts its correspondents by the calls', () => {
-    const gmail = byId('gmail');
-    expect(gmail.labels).toMatchObject({ source: 'none', serviceLabels: [] });
-    const draft = gmail.risks.find((r) => r.id === 'gmail.draft-to');
-    expect(draft?.labelVariants ?? []).toEqual([]);
-    const model = words(section(html('gmail'), 'model'));
-    expect(model).not.toContain('Your labels of the correspondents qualify permissions');
-    expect(model).not.toMatch(/anyone not labelled/);
-    expect(mapOf(gmail).notes.join(' ')).not.toContain('anyone not labelled');
-  });
-
-  it('cuts a summary in account, resource and label sentences', () => {
-    expect(
-      summaryParts(
-        'One account is a key; one resource is a box. It has no environment. It is fine.',
-      ),
-    ).toEqual({
-      account: 'One account is a key.',
-      resource: 'One resource is a box. It is fine.',
-      labels: ['It has no environment.'],
-    });
-    expect(summaryParts(null)).toEqual({ account: null, resource: null, labels: [] });
-  });
-
-  it('finds the resource entity from the levels a mission ticks', () => {
-    expect(isResourceEntity('repo', ['repo'])).toBe(true);
-    expect(isResourceEntity('repo-settings', ['repo'])).toBe(false);
-    expect(isResourceEntity('list', ['domain', 'list'])).toBe(true);
-    for (const plugin of plugins) {
-      const found = plugin.dataModel.planes.some((p) =>
-        p.entities.some((e) => isResourceEntity(e.name, plugin.grantLevels)),
-      );
-      expect(found, plugin.id).toBe(true);
-    }
-  });
-});
-
-describe('2 · macro-actions', () => {
-  it('one card per macro-action in catalog order: number, label, description, narrative, count', () => {
-    const github = byId('github');
-    const cards = [
-      ...section(html('github'), 'macro-actions').matchAll(
-        /<li id="macro-[^"]+" class="pp-vc" data-macro-action="([^"]+)">(.*?)<\/li>/g,
-      ),
-    ];
-    expect(cards.map((m) => m[1])).toEqual(github.macroActions.map((a) => a.id));
-    github.macroActions.forEach((action, i) => {
-      const card = words(cards[i]![2]!);
-      expect(card).toContain(`${i + 1} ${action.label}`);
-      expect(card).toContain(action.description);
-      expect(card).toContain(`${action.entries.length} permission`);
-    });
-  });
-
-  it('lists on each card its permissions, each linked to its anchor, and the tools that touch them', () => {
+  it('links every chip, call part and tool action to an anchor of the page', () => {
     for (const plugin of plugins) {
       const page = html(plugin.id);
       const ids = new Set([...page.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]!));
-      for (const action of plugin.macroActions) {
-        const card = new RegExp(
-          `<li id="macro-${action.id}" class="pp-vc"[^>]*>([\\s\\S]*?)</li>`,
-        ).exec(section(page, 'macro-actions'))?.[1];
-        expect(card, `${plugin.id}: ${action.id}`).toBeDefined();
-        const links = [...card!.matchAll(/<a href="#([^"]+)">/g)].map((m) => m[1]!);
-        expect(links).toEqual(action.entries.map((entry) => `risk-${entry.riskId}`));
-        for (const link of links) expect(ids.has(link), `${plugin.id}: #${link}`).toBe(true);
-        const tools = plugin.tools.filter((tool) =>
-          tool.touches.some((id) => action.entries.some((entry) => entry.riskId === id)),
-        );
-        for (const tool of tools) expect(words(card!)).toContain(tool.name);
+      for (const m of page.matchAll(/href="#([^"]+)"/g)) {
+        expect(ids.has(m[1]!), `${plugin.id}: #${m[1]}`).toBe(true);
       }
     }
-  });
-
-  it('answers which macro-action covers a tool: Brevo’s "Run campaigns" names brevo__send_campaign', () => {
-    const brevo = byId('brevo');
-    const campaign = brevo.macroActions.find((a) => a.id === 'campaign')!;
-    const cover = macroActionCover(brevo, campaign);
-    expect(cover.tools).toEqual(
-      expect.arrayContaining(['brevo__create_campaign', 'brevo__send_campaign']),
-    );
-    expect(cover.permissions.map((p) => p.label)).toContain('Send a campaign to its list');
-    const card = /<li id="macro-campaign" class="pp-vc"[^>]*>([\s\S]*?)<\/li>/.exec(
-      section(html('brevo'), 'macro-actions'),
-    )![1]!;
-    expect(words(card)).toContain('brevo__send_campaign');
-    expect(words(card)).not.toContain('brevo__send_email');
   });
 });
 
-describe('3 · the map', () => {
-  it('has the four rows, worst first, named and explained by the policy engine', () => {
-    const map = mapOf(byId('github'));
-    expect(map.rows.map((r) => r.word)).toEqual(MAP_ROWS.map((row) => ROW_WORDS[row]));
-    expect(map.rows.map((r) => r.gates)).toEqual(MAP_ROWS.map((row) => ROW_GATE_SENTENCES[row]));
-    const page = section(html('github'), 'map');
-    expect(words(page)).toContain(TREE_LEGEND);
-    expect(page.indexOf('Cannot be repaired')).toBeLessThan(page.indexOf('>Harmless<'));
+describe('the intent "Read on the service’s page which action each tool needs"', () => {
+  it('the model shows the resource types from the root, each with its rule fields, whether it is listed or named by calls, and its default rules: GitHub’s branch shows `protection` and its rule placing `main` in `protected`', () => {
+    const github = byId('github');
+    const model = section(html('github'), 'model');
+    expect(words(model)).toContain('2 kinds of resource.');
+    // The root box holds its children: the branch box sits inside the repository's.
+    const root = model.indexOf('data-type="repository"');
+    const branch = model.indexOf('data-type="branch"');
+    expect(root).toBeGreaterThan(0);
+    expect(branch).toBeGreaterThan(root);
+    const box = words(model.slice(branch));
+    expect(box).toContain('branch branch / branches');
+    expect(box).toContain('Rule fields protection: protected, unprotected');
+    expect(box).toContain('Found listed by the account');
+    const type = github.types.find((t) => t.id === 'branch')!;
+    expect(ruleWords(type.defaultRules[0]!, type)).toBe(
+      'main, release/*, or protected → protected',
+    );
+    expect(box).toContain('main, release/*, or protected → protected');
+    // A type named by calls says so, and a correspondent type is marked.
+    const gmail = words(section(html('gmail'), 'model'));
+    expect(gmail).toContain('Found named by calls only');
+    expect(gmail).toContain("a person's correspondents");
+    expect(gmail).toContain('domain: free text');
+    // Each narrative is behind an (i), in the DOM.
+    for (const t of github.types) expect(words(model)).toContain(t.narrative!);
+    // The Account and Labels callouts: what one account is, and that a label is a person's rules.
+    expect(words(model)).toContain('One account of GitHub is one whole repository');
+    expect(words(model)).toContain("A label is a person's rules over these fields");
+    expect(modelOf(github).root?.children.map((c) => c.type.id)).toEqual(['branch']);
   });
 
-  it('places each permission by macro-action and row, with its reason word', () => {
+  it('the actions are grouped by resource type, the root first; each card gives its row and reason, the plugin’s reason, its default limit a day, its rate ceiling, and the tools that may carry it: GitHub’s "Write on a branch" names github__push_files', () => {
     const github = byId('github');
-    const map = mapOf(github);
-    const ids = new Set(map.rows.flatMap((r) => r.cells.flat().map((c) => c.riskId)));
-    expect(ids.size).toBe(35);
-    expect(ids.has('github.uncategorized-write')).toBe(false);
-    for (const row of map.rows) {
-      for (const chip of row.cells.flat()) {
-        const risk = github.risks.find((r) => r.id === chip.riskId)!;
-        expect(chip.row).toBe(rowOf(risk.vector));
-        expect(chip.rowReason).toBe(reasonOf(risk.vector));
+    const actions = section(html('github'), 'actions');
+    expect(words(actions)).toContain(
+      `What an agent does at GitHub: ${github.counts.actions} actions`,
+    );
+    const groups = [...actions.matchAll(/class="pp-grp" data-type="([^"]+)"/g)].map((m) => m[1]);
+    expect(groups).toEqual(github.types.map((t) => t.id));
+    const card = byAnchor(actions, actionAnchorOf('github.branch-write'), 'li');
+    const action = github.actions.find((a) => a.id === 'github.branch-write')!;
+    expect(words(card)).toContain('Write on a branch');
+    expect(words(card)).toContain(ROW_WORDS[rowOf(action.facts)]);
+    const reason = reasonOf(action.facts);
+    if (reason) expect(words(card)).toContain(REASON_WORDS[reason]);
+    expect(words(card)).toContain(
+      `Default limit ${action.defaultLimit.limit.toLocaleString('en-US')} a day`,
+    );
+    expect(words(card)).toContain(
+      `Rate ceiling at most ${action.rateCeiling!.calls} calls a minute, whatever the mission`,
+    );
+    expect(card).toMatch(/data-tools="[^"]*\bgithub__push_files\b/);
+    expect(words(card)).toContain('github__push_files');
+    // Every card, in every plugin, in declaration order within its group, the retired left out.
+    for (const plugin of plugins) {
+      const page = section(html(plugin.id), 'actions');
+      const cards = [...page.matchAll(/data-action-id="([^"]+)"/g)].map((m) => m[1]);
+      const expected = plugin.types.flatMap((t) =>
+        plugin.actions.filter((a) => a.type === t.id && !a.deprecated).map((a) => a.id),
+      );
+      expect(cards, plugin.id).toEqual(expected);
+      for (const a of plugin.actions.filter((x) => !x.deprecated)) {
+        const tools = Object.entries(loadedById(plugin.id).toolActions ?? {})
+          .filter(([, ids]) => ids.includes(a.id))
+          .map(([tool]) => tool);
+        expect([...a.tools].sort(), `${plugin.id}: ${a.id}`).toEqual(tools.sort());
       }
     }
-    const page = section(html('github'), 'map');
-    expect(page).toContain(`<span class="pp-why"> ${REASON_WORDS['whole-account']}</span>`);
+    // A row-1 action prints no reason word.
+    const harmless = github.actions.find((a) => !a.deprecated && rowOf(a.facts) === 1)!;
+    expect(byAnchor(actions, actionAnchorOf(harmless.id), 'li')).not.toContain('pp-why');
   });
 
-  it('holds the three trust levels in the DOM, Careful checked, with ×1 ×3 ×10 quotas', () => {
-    const page = section(html('github'), 'map');
-    expect(page).toContain(
-      '<input class="sr" type="radio" id="lvl-c" name="trust-level" checked=""/>',
-    );
-    expect(page).toContain('<input class="sr" type="radio" id="lvl-t" name="trust-level"/>');
-    expect(page).toContain('<input class="sr" type="radio" id="lvl-a" name="trust-level"/>');
-    for (const key of ['c', 't', 'a']) expect(page).toContain(`label for="lvl-${key}"`);
-    const entry = byId('github')
-      .macroActions.flatMap((action) => action.entries)
-      .find((e) => e.riskId === 'github.read-code')!;
-    const chip = /<li [^>]*class="pp-ch"[^>]*data-risk-id="github.read-code"[^>]*>(.*?)<\/li>/.exec(
-      page,
-    )![1]!;
-    const day = (n: number) => n.toLocaleString('en-US');
-    const yes = '<b class="pp-g g-free" data-gate="free">yes</b>';
-    expect(chip).toContain(`class="q l-c">${yes} · ${day(entry.quota)} a day`);
-    expect(chip).toContain(`class="q l-t">${yes} · ${day(entry.quota * 3)} a day`);
-    expect(chip).toContain(`class="q l-a">${yes} · ${day(entry.quota * 10)} a day`);
-    for (const level of Object.values(TRUST_LEVEL_HINTS)) expect(words(page)).toContain(level);
-    for (const word of Object.values(GATE_WORDS)) expect(words(page)).toContain(word);
-  });
-
-  it('draws the environment toggle only when the data model carries an environment the catalog names', () => {
-    expect(section(html('github'), 'map')).not.toContain('name="map-env"');
-    expect(toggleLabelsOf(byId('github'))).toEqual([]);
-    expect(toggleLabelsOf(byId('supabase'))).toEqual([]);
-    // vercel and stripe are SDK 6: no service label, so no toggle.
-    expect(toggleLabelsOf(byId('vercel'))).toEqual([]);
-    expect(toggleLabelsOf(byId('stripe'))).toEqual([]);
-    expect(section(html('stripe'), 'map')).not.toContain('name="map-env"');
+  it('the map has one column per resource type and one toggle, the template; no service-label toggle, no macro-action and no permission word is left on the page', () => {
     for (const plugin of plugins) {
-      expect(toggleLabelsOf(plugin).length, plugin.id).toBeLessThanOrEqual(LABEL_TOGGLE_MAX);
-      const toggled = section(html(plugin.id), 'map').includes('name="map-env"');
-      expect(toggled, plugin.id).toBe(
-        plugin.labels.carriers.length > 0 && plugin.labels.serviceLabels.length > 0,
+      const map = section(html(plugin.id), 'map');
+      const columns = [...map.matchAll(/<th scope="col"><b><a href="#type-([^"]+)"/g)].map(
+        (m) => m[1],
+      );
+      expect(columns, plugin.id).toEqual(plugin.types.map((t) => t.id));
+      expect(
+        [...map.matchAll(/type="radio" id="[^"]+" name="([^"]+)"/g)].map((m) => m[1]),
+        plugin.id,
+      ).toEqual(['template', 'template', 'template']);
+      const page = html(plugin.id);
+      expect(page, plugin.id).not.toContain('name="map-env"');
+      expect(page, plugin.id).not.toMatch(/data-macro-action|id="macro-|id="risk-|data-risk-id/);
+    }
+    // No fixed sentence of the page speaks of permissions, macro-actions, planes or slices:
+    // what the page writes itself is in the action's words (the grants at the service aside).
+    const fixed = Object.entries(pageData)
+      .filter(([name, value]) => typeof value === 'string' && name !== 'grantsHeading')
+      .map(([, value]) => value as string);
+    fixed.push(...Object.values(SECTION_KICKERS), ...pageData.MODEL_LEGEND);
+    for (const text of fixed) {
+      expect(text).not.toMatch(
+        /permission|macro-action|anything else|trust level|\bplanes?\b|slice/i,
       );
     }
+    const github = byId('github');
+    const labels = words(section(html('github'), 'map').split('</thead>')[0]!);
+    expect(labels).toContain('Template Careful ×1 Trusting ×3 Autonomous ×10');
+    for (const template of TRUST_LEVELS) {
+      expect(words(section(html('github'), 'map'))).toContain(TRUST_LEVEL_HINTS[template]);
+    }
+    expect(section(html('github'), 'map')).toContain(
+      'type="radio" id="tpl-c" name="template" checked=""',
+    );
+    expect(mapOf(github).columns.map((c) => c.id)).toEqual(['repository', 'branch']);
   });
 
-  it('takes a qualified permission’s vector per service label ; no shipped catalog refuses one', () => {
-    const stripe = byId('stripe');
-    const chips = mapOf(stripe).rows.flatMap((r) => r.cells.flat());
-    const readCatalog = chips.filter((c) => c.riskId === 'stripe.read-catalog');
-    expect(readCatalog.length).toBeGreaterThan(0);
-    // stripe's modes share each risk's row (no vector override): one chip, no per-mode split.
-    expect(readCatalog.flatMap((c) => c.envs ?? [])).toEqual([]);
-    for (const chip of chips) {
-      const risk = stripe.risks.find((r) => r.id === chip.riskId)!;
-      for (const env of chip.envs ?? []) {
-        const variant = risk.labelVariants.find((v) => v.label === env)!;
-        expect(variant.row, `${chip.riskId}[${env}]`).toBe(chip.row);
+  it('the map: four rows hardest to repair first, each named and explained by the policy engine, each chip what the template writes, a sum line per type', () => {
+    const github = byId('github');
+    const map = mapOf(github);
+    expect(map.rows.map((r) => r.row)).toEqual(MAP_ROWS);
+    for (const row of map.rows) {
+      expect(row.word).toBe(ROW_WORDS[row.row]);
+      expect(row.gates).toBe(ROW_GATE_SENTENCES[row.row]);
+    }
+    const live = github.actions.filter((a) => !a.deprecated);
+    const chips = map.rows.flatMap((r) => r.cells.flat());
+    expect(chips.map((c) => c.actionId).sort()).toEqual(live.map((a) => a.id).sort());
+    for (const template of TRUST_LEVELS) {
+      const rights = templateRights(
+        live.map((a) => ({ id: a.id, facts: a.facts, defaultLimit: a.defaultLimit })),
+        template,
+      );
+      for (const chip of chips) {
+        const value = chip.values.find((v) => v.template === template)!;
+        const right = rights.find((r) => r.action === chip.actionId);
+        expect(value.limit, `${chip.actionId} ${template}`).toBe(right?.limit ?? null);
+        if (right)
+          expect(right.limit).toBe(
+            live.find((a) => a.id === chip.actionId)!.defaultLimit.limit *
+              TRUST_LEVEL_BUDGET_FACTOR[template],
+          );
       }
     }
-    // A catalog qualifies only by its service labels and lists every one (risk model §4.4).
-    for (const plugin of plugins) {
-      const refused = mapOf(plugin)
-        .rows.flatMap((r) => r.cells.flat())
-        .filter((c) => c.refused);
-      expect(refused, plugin.id).toEqual([]);
-    }
+    const html_ = section(html('github'), 'map');
+    expect(words(html_)).toContain(`Careful: ${GATE_WORDS.free}`);
+    expect(html_.match(/<td class="pp-sum">/g)).toHaveLength(github.types.length);
+    expect(words(html_)).toContain('the figures here are calls a day');
   });
 
-  it('sums each level (per environment) and keeps the fallback out of the map', () => {
-    const github = mapOf(byId('github'));
-    expect(github.sums.map((s) => s.text)).toEqual([
-      expect.stringMatching(/^Careful: runs freely \d+, ask me first \d+(, not included \d+)?\.$/),
-      expect.stringMatching(/^Trusting: /),
-      expect.stringMatching(/^Autonomous: /),
-    ]);
-    // vercel and stripe are SDK 6: one sum per level, no service label to split it.
-    expect(mapOf(byId('vercel')).sums).toHaveLength(3);
-    expect(mapOf(byId('stripe')).sums).toHaveLength(3);
-    expect(mapOf(byId('stripe')).sums[0]!.text).toMatch(/^Careful: /);
-  });
-});
-
-describe('4 · a few calls', () => {
-  it('one per macro-action whose permissions all belong to it, then the first refused at Careful', () => {
+  it('"A few calls" shows each chosen declared example split by the plugin’s parts (type, resource, action) and what a Careful label does with each; an example the plugin declines shows its reason', () => {
     const github = byId('github');
     const calls = callsOf(github);
-    expect(calls.total).toBe(github.examples.length);
-    const refused = calls.rows.filter((e) => e.atCareful.outcome === 'cannot');
-    expect(refused.length).toBeGreaterThanOrEqual(1);
-    const own = calls.rows.filter((e) => e.atCareful.outcome !== 'cannot');
-    for (const e of own) {
+    // One per resource type whose parts all sit on it, then the first Careful leaves out, then a declined one.
+    for (const type of github.types) {
       expect(
-        github.macroActions.some((a) =>
-          e.permissions.every((id) => a.entries.some((x) => x.riskId === id)),
-        ),
+        calls.rows.some((e) => e.parts.length > 0 && e.parts.every((p) => p.type === type.id)),
+        type.id,
       ).toBe(true);
     }
+    expect(calls.rows.some((e) => e.parts.some((p) => p.careful === 'off'))).toBe(true);
+    const declined = calls.rows.find((e) => e.declined !== null)!;
+    expect(declined).toBeDefined();
     const page = section(html('github'), 'examples');
-    expect(words(page)).toContain(`${github.examples.length} declared calls`);
-    expect(page).toContain('href="source:plugins/github/src/examples.ts"');
+    const row = page.slice(page.indexOf(`data-example="${declined.tool}#${declined.sample}"`));
+    expect(words(row.slice(0, row.indexOf('</tr>')))).toContain(
+      `The plugin declines it: ${declined.declined}`,
+    );
+    // Every shown part names its type, its resource and its action, and Careful's gate.
+    const plugin = loadedById('github');
+    const actions = new Map((plugin.actions ?? []).map((a) => [a.id, a]));
+    for (const example of calls.rows.filter((e) => e.declined === null)) {
+      const tr = page.slice(page.indexOf(`data-example="${example.tool}#${example.sample}"`));
+      const cell = tr.slice(0, tr.indexOf('</tr>'));
+      for (const part of example.parts) {
+        expect(cell).toContain(`data-part="${part.type} ${part.action}"`);
+        expect(words(cell)).toContain(part.resource);
+        expect(part.careful).toBe(carefulGateOf(actions.get(part.action)!));
+        expect(words(cell)).toContain(GATE_SHORT[part.careful]);
+      }
+    }
+    // The parts are the plugin's own: the first sample of push_files, as parts() splits it.
+    const sample = plugin.examples!['github__push_files']![0]!;
+    const outcome = plugin.parts!('github__push_files', sample.args, sample.resources ?? []);
+    const shown = github.examples.find((e) => e.tool === 'github__push_files' && e.sample === 1)!;
+    expect('parts' in outcome && outcome.parts.map((p) => [p.type, p.resource, p.action])).toEqual(
+      shown.parts.map((p) => [p.type, p.resource, p.action]),
+    );
+  });
+
+  it('section 6 is "Use cases and default limits", with each action’s default limit and the tools left out; retired actions name their replacement', () => {
+    const page = section(html('google-drive'), 'use-cases');
+    expect(page).toContain('<p class="pp-k">5 · Use cases and default limits</p>');
+    expect(page).toContain('data-excluded-tools');
+    for (const tool of byId('google-drive').excludedTools) expect(words(page)).toContain(tool.name);
+    expect(section(html('github'), 'use-cases')).not.toContain('data-excluded-tools');
+    const github = byId('github');
+    const limits = section(html('github'), 'use-cases');
+    for (const action of github.actions.filter((a) => !a.deprecated)) {
+      expect(limits).toContain(`data-action-id="${action.id}"`);
+    }
+    // Retired: each deprecated action, its label, and the action that takes its place.
+    const base = loadedById('github');
+    const renamed: ServicePlugin = {
+      ...base,
+      actions: (base.actions ?? []).map((a) =>
+        a.id === 'github.read-code'
+          ? { ...a, deprecated: true, replacedBy: 'github.branch-write' }
+          : a,
+      ),
+    };
+    const info = pluginInfo(renamed, CONTEXT)!;
+    const retired = section(render({ plugin: info }), 'retired');
+    const item = byAnchor(retired, actionAnchorOf('github.read-code'), 'li');
+    expect(words(item)).toContain('replaced by Write on a branch');
+    expect(item).toContain(`href="#${actionAnchorOf('github.branch-write')}"`);
+    expect(words(retired)).toContain(
+      'Labels that allow them keep working; no template grants them',
+    );
+  });
+
+  it('section 6 on the site: each use case the app hands in, how often a busy day runs it, and the calls a busy day makes per action beside its default limit', () => {
+    const github = loadedById('github');
+    const read = github.actions?.[0]?.id ?? '';
+    const info = pluginInfo(github, {
+      ...CONTEXT,
+      useCases: {
+        cases: [{ id: 'fix-a-bug', title: 'Fix a bug on its own branch', runsPerBusyDay: 6 }],
+        busyDay: { [read]: 42 },
+      },
+    })!;
+    const page = section(render({ plugin: info }), 'use-cases');
+    expect(page).toContain('data-use-case="fix-a-bug"');
+    expect(words(page)).toContain('Fix a bug on its own branch · 6 a busy day');
+    expect(words(page)).toContain('A busy day');
+    expect(byAnchorRow(page, read)).toContain('<td data-busy-day="">42</td>');
+    // An action no use case reaches reads 0, not blank.
+    const other = github.actions?.find((a) => a.id !== read && a.deprecated !== true)?.id ?? '';
+    expect(byAnchorRow(page, other)).toContain('<td data-busy-day="">0</td>');
+  });
+
+  it('section 6 on the gateway, handed no use case (it never loads a demo): the default limits and the tools left out only, no placeholder', () => {
+    const page = section(html('github'), 'use-cases');
+    expect(byId('github').useCases).toBeNull();
+    expect(page).not.toContain('data-use-cases');
+    expect(page).not.toContain('data-busy-day');
+    expect(words(page)).not.toContain('A busy day');
+    expect(words(page)).toContain(pageData.DEFAULT_LIMITS_INTRO);
+  });
+
+  it('a plugin without resource types, actions and parts has no page', () => {
+    const github = loadedById('github');
+    for (const missing of ['resourceTypes', 'actions', 'toolActions', 'parts'] as const) {
+      const without: ServicePlugin = { ...github, [missing]: undefined };
+      expect(pluginInfo(without, CONTEXT), missing).toBeNull();
+    }
   });
 });
 
-describe('5–7 · anything else, tools, retired', () => {
-  it('Anything else: the fallback with its row, reason and three gates; the tools left out', () => {
-    const page = section(html('github'), 'anything-else');
-    expect(page).toContain('data-risk-id="github.uncategorized-write"');
-    expect(page).toMatch(/class="pp-rowtag r-\d"/);
-    expect(page.match(/data-level=/g)).toHaveLength(3);
-    // GitHub leaves no tool out since its CI acts (risk model §7.2bis) ; Google Drive does.
-    expect(words(page)).not.toContain('Left out on purpose');
-    expect(words(section(html('google-drive'), 'anything-else'))).toContain('Left out on purpose');
-  });
-
-  it('Tools: a scrolling, focusable, labelled box with a sticky header', () => {
+describe('the tools', () => {
+  it('a scrolling, focusable, labelled box, each tool with the actions it may carry, linked', () => {
     const github = byId('github');
     const page = section(html('github'), 'tools');
     expect(words(page)).toContain(`${github.tools.length} tools · scroll the list`);
     expect(page).toContain(
       `class="pp-tscroll" role="region" aria-label="${github.tools.length} tools" tabindex="0"`,
     );
+    expect(words(page)).toContain("a label's rights are made of the actions above, not of tools");
+    const row = page.slice(page.indexOf('data-tool="github__push_files"'));
+    expect(row.slice(0, row.indexOf('</tr>'))).toContain(
+      `href="#${actionAnchorOf('github.branch-write')}"`,
+    );
     expect(words(page)).toContain('git remote');
   });
 });
 
-describe('8 · connecting an account', () => {
+describe('9 · connecting an account', () => {
   it('opens with the kind badge, one of three, for every way', () => {
     const badge = (id: string) =>
       /class="connect-badge">([^<]*)</.exec(section(html(id), 'connect'))?.[1];
@@ -655,8 +687,8 @@ describe('the style sheet', () => {
     for (const selector of selectors) expect(selector, selector).toMatch(scoped);
   });
 
-  it('writes the toggles for every environment and alternative a plugin may need', () => {
-    for (let i = 0; i < LABEL_TOGGLE_MAX; i += 1) expect(css).toContain(`#env-${i}:checked`);
+  it('writes the template toggle and every alternative a plugin may need', () => {
+    for (const key of ['c', 't', 'a']) expect(css).toContain(`#tpl-${key}:checked ~ * .q.t-${key}`);
     for (let i = 0; i < 4; i += 1) expect(css).toContain(`#alt-${i}:checked`);
   });
 });

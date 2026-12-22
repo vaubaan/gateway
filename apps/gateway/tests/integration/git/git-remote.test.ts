@@ -161,10 +161,12 @@ describe('push', () => {
     // What the push carried up is its pack (`payload_bytes`), not its arguments.
     expect(push?.request_bytes).toBeGreaterThan(50);
     expect(push?.response_bytes).toBeGreaterThan(0);
+    // Built on main, which it reads (risk model §2.1).
     expect([...(push?.risks_touched ?? [])].sort()).toEqual([
       'github.branch-create',
       'github.branch-write',
       'github.git-push',
+      'github.read-code',
     ]);
     // A fast-forward on the same branch.
     const next = await commitFile(repo, 'src/b.ts', 'export const b = 2;\n');

@@ -6,15 +6,18 @@
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
 import { SERVICE_ID, TOOL } from './identity.ts';
+import { PROJECT_TYPE } from './parts.ts';
 
 export const EXAMPLE_PROD: Resource = {
   service: SERVICE_ID,
+  type: PROJECT_TYPE,
   ref: '12345',
   env: 'prod',
   displayName: 'Acme web',
 };
 export const EXAMPLE_STAGING: Resource = {
   service: SERVICE_ID,
+  type: PROJECT_TYPE,
   ref: '67890',
   env: 'staging',
   displayName: 'Acme web (staging)',

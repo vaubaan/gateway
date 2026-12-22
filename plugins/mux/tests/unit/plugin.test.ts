@@ -105,7 +105,7 @@ describe('mux plugin — structural kit', () => {
     expect(report.fallbackHits).toEqual([]);
   });
 
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(muxPlugin, muxPlugin.examples, {
       resources: [prod],
       context: (fetch, resources) => ctx(fetch, resources),
@@ -221,14 +221,14 @@ describe('classifyMux', () => {
 
   test('an identifier outside its grammar is refused, never escaped', () => {
     for (const hostile of ['..', '%2e%2e', '../', 'a/b', '%2f', '', 7]) {
-      const out = classifyMux(TOOL.getAsset, { asset_id: hostile }, [prod]);
-      expect('denied' in out && out.denied).toMatch(/^asset_id: expected a Mux id/);
+      const out = muxPlugin.parts(TOOL.getAsset, { asset_id: hostile }, [prod]);
+      expect('declined' in out && out.declined).toMatch(/^asset_id: expected a Mux id/);
     }
-    expect('denied' in classifyMux(TOOL.getMetric, { metric: '../x' }, [prod])).toBe(true);
+    expect('declined' in muxPlugin.parts(TOOL.getMetric, { metric: '../x' }, [prod])).toBe(true);
     expect(
-      classifyMux(TOOL.getMetric, { metric: 'views', timeframe: '7 days' }, [prod]),
+      muxPlugin.parts(TOOL.getMetric, { metric: 'views', timeframe: '7 days' }, [prod]),
     ).toMatchObject({
-      denied: 'timeframe: expected a duration such as 24:hours or 7:days',
+      declined: 'timeframe: expected a duration such as 24:hours or 7:days',
     });
   });
 

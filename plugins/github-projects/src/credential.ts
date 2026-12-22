@@ -66,22 +66,12 @@ export const GITHUB_PROJECTS_TOKEN_PERMISSIONS: readonly TokenPermission[] = [
   {
     name: 'Issues',
     access: 'read',
-    tools: [
-      TOOL.listProjectItems,
-      TOOL.getProjectItem,
-      TOOL.listProjectViewItems,
-      TOOL.addProjectItem,
-    ],
+    tools: [TOOL.listProjectItems, TOOL.getProjectItem, TOOL.listProjectViewItems],
   },
   {
     name: 'Pull requests',
     access: 'read',
-    tools: [
-      TOOL.listProjectItems,
-      TOOL.getProjectItem,
-      TOOL.listProjectViewItems,
-      TOOL.addProjectItem,
-    ],
+    tools: [TOOL.listProjectItems, TOOL.getProjectItem, TOOL.listProjectViewItems],
   },
   {
     name: 'Projects',

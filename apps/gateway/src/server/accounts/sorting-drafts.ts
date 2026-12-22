@@ -3,19 +3,15 @@
  * the sorting now, the rights kept through a rename, the type a label is written with, the
  * sorting as the audit keeps it, and the catalog the rights are written from.
  */
-import { readsLabelsOnPath, type PathsDeclaration, type PluginRegistry } from '@vaubaan/plugin-sdk';
-import { hasQualifiedEntries } from '@vaubaan/policy-engine';
+import type { PathsDeclaration, PluginRegistry } from '@vaubaan/plugin-sdk';
 
-import { catalogOfAccount } from '../../lib/authority/catalog-authority';
 import { enumerateCatalog } from '../../lib/missions/catalog-view';
 import { macroActionsOf } from '../../lib/missions/macro-actions';
 import type { SortingCatalogView } from '../../lib/labels/rights';
 import { newLabelKey, type PreviewRules } from '../../lib/labels/sorting-preview';
-import type { Store } from '../store';
 import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { AccountRecord } from '../store/types';
 import { catalogOfPlugin, levelScopeOfActions } from './actions-catalog';
-import { levelScopeOf } from './level-scope';
 import type { SortingDraft, SortingDraftRight } from './sorting-service';
 
 /** A draft the account's sorting cannot take: its message is the user's. */
@@ -124,35 +120,26 @@ export function auditedSorting(sorting: AccountSorting) {
   };
 }
 
-/** An account's catalog as the rights editor reads it; empty when its plugin is not loaded. */
+/**
+ * An account's catalog as the rights editor reads it: its plugin's actions, one group each, by
+ * type (`actions-catalog.ts`). Empty when its plugin is not loaded or declares no actions (SDK
+ * 5.x, whose calls are all declined).
+ */
 export function sortingCatalogOf(
   registry: Pick<PluginRegistry, 'get'>,
-  labels: Pick<Store['labels'], 'labelsOf'>,
-  account: Pick<AccountRecord, 'id' | 'service'>,
+  account: Pick<AccountRecord, 'service'>,
 ): SortingCatalogView {
   const plugin = registry.get(account.service)?.plugin;
-  if (!plugin) return { risks: [], macro_actions: [], label_on_call: false, level_scope: null };
-  if (plugin.actions !== undefined && plugin.resourceTypes !== undefined) {
-    // SDK 6: the actions, one group each, by type (`actions-catalog.ts`).
-    const catalog = catalogOfPlugin(plugin);
-    return {
-      risks: enumerateCatalog(catalog),
-      macro_actions: macroActionsOf(catalog),
-      label_on_call: false,
-      level_scope: levelScopeOfActions({
-        actions: plugin.actions,
-        resourceTypes: plugin.resourceTypes,
-      }),
-    };
+  if (plugin?.actions === undefined || plugin.resourceTypes === undefined) {
+    return { risks: [], macro_actions: [], level_scope: null };
   }
-  const catalog = hasQualifiedEntries(plugin.catalog)
-    ? catalogOfAccount(plugin.catalog, labels.labelsOf(account.id))
-    : plugin.catalog;
-  const risks = enumerateCatalog(catalog);
+  const catalog = catalogOfPlugin(plugin);
   return {
-    risks,
+    risks: enumerateCatalog(catalog),
     macro_actions: macroActionsOf(catalog),
-    label_on_call: readsLabelsOnPath(plugin.paths),
-    level_scope: levelScopeOf(plugin, risks),
+    level_scope: levelScopeOfActions({
+      actions: plugin.actions,
+      resourceTypes: plugin.resourceTypes,
+    }),
   };
 }

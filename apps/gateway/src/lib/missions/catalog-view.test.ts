@@ -2,7 +2,7 @@ import { riskKindOf } from '@vaubaan/policy-engine';
 import type { RiskCatalog } from '@vaubaan/shared';
 import { describe, expect, it } from 'vitest';
 
-import { fullCatalogRiskIds } from '../../server/authority';
+import { explicitRiskIdsOf } from '../authority/catalog-authority';
 import {
   byRowWorstFirst,
   enumerateCatalog,
@@ -33,12 +33,12 @@ describe('enumerateCatalog', () => {
     ]);
   });
 
-  it('is the same enumeration as the owner authority, with no wildcard', () => {
-    expect(rows.map((r) => r.risk_id)).toEqual(fullCatalogRiskIds(ACME_CATALOG));
+  it('is the enumeration of explicitRiskIdsOf, entry by entry, with no wildcard', () => {
+    expect(rows.map((r) => r.risk_id)).toEqual(ACME_CATALOG.risks.flatMap(explicitRiskIdsOf));
     expect(rows.every((r) => !/[*?]/.test(r.risk_id))).toBe(true);
   });
 
-  it('is built on the authority enumeration: an entry the authority cannot enumerate has no row', () => {
+  it('is built on explicitRiskIdsOf: an entry it cannot enumerate has no row', () => {
     // An env-scoped entry whose id does not parse. A loaded catalog never holds one;
     // the two enumerations must still agree on it, by construction.
     const [, envScoped] = ACME_CATALOG.risks;
@@ -47,9 +47,11 @@ describe('enumerateCatalog', () => {
       service: 'acme',
       risks: [...ACME_CATALOG.risks, { ...envScoped, id: 'not a risk id' }],
     };
-    expect(fullCatalogRiskIds(malformed)).toEqual(fullCatalogRiskIds(ACME_CATALOG));
+    expect(malformed.risks.flatMap(explicitRiskIdsOf)).toEqual(
+      ACME_CATALOG.risks.flatMap(explicitRiskIdsOf),
+    );
     expect(enumerateCatalog(malformed).map((r) => r.risk_id)).toEqual(
-      fullCatalogRiskIds(malformed),
+      malformed.risks.flatMap(explicitRiskIdsOf),
     );
   });
 
@@ -86,17 +88,13 @@ describe('enumerateCatalog', () => {
 });
 
 describe('isResolvable', () => {
-  const plain = { label_on_call: false };
   it('always resolves an account-scoped id', () => {
-    expect(isResolvable({ env: null }, plain, [])).toBe(true);
+    expect(isResolvable({ env: null }, [])).toBe(true);
   });
   it('resolves an env-qualified id only when a selected resource carries the label', () => {
-    expect(isResolvable({ env: 'staging' }, plain, [{ env: 'staging' }, { env: null }])).toBe(true);
-    expect(isResolvable({ env: 'staging' }, plain, [{ env: 'prod' }, { env: null }])).toBe(false);
-    expect(isResolvable({ env: 'staging' }, plain, [])).toBe(false);
-  });
-  it('resolves any env when the plugin derives it from the call', () => {
-    expect(isResolvable({ env: 'prod' }, { label_on_call: true }, [])).toBe(true);
+    expect(isResolvable({ env: 'staging' }, [{ env: 'staging' }, { env: null }])).toBe(true);
+    expect(isResolvable({ env: 'staging' }, [{ env: 'prod' }, { env: null }])).toBe(false);
+    expect(isResolvable({ env: 'staging' }, [])).toBe(false);
   });
 });
 

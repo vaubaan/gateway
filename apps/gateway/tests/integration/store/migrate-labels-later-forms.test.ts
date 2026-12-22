@@ -18,7 +18,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
 import outlookPlugin from '@vaubaan/plugin-outlook';
-import railwayPlugin from '@vaubaan/plugin-railway';
 
 import { labelOfResource, type SortingRule } from '../../../src/lib/labels/sorting.ts';
 import { fieldsOfResource } from '../../../src/server/accounts/label-placement.ts';
@@ -289,17 +288,9 @@ function decide(db: StoreDb, [missionId, accountId, ref, risk, gate, quota]: Cal
   }
   const r = resourcesOf(db, accountId).find((x) => x.ref === ref);
   if (r === undefined) return `${ref} is not a live resource`;
-  const paths = accountId === 'rw' ? railwayPlugin.paths : outlookPlugin.paths;
   const labelId = labelOfResource(
     rules,
-    fieldsOfResource(paths ?? null, {
-      ref: r.ref,
-      displayName: r.display_name,
-      serviceLabel: null,
-      level: r.level,
-      metadata:
-        r.metadata_json === null ? null : (JSON.parse(r.metadata_json) as Record<string, unknown>),
-    }),
+    fieldsOfResource({ ref: r.ref, displayName: r.display_name, level: r.level }),
   );
   if (labelId === null) return `${ref} is in no label`;
   const picked = db

@@ -27,6 +27,7 @@ export const githubResourceTypes: readonly ResourceType[] = [
   },
   {
     id: BRANCH_TYPE,
+    example: 'feat/*',
     word: { one: 'branch', other: 'branches' },
     parent: REPOSITORY_TYPE,
     refUnderParent: true,

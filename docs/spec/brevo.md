@@ -9,8 +9,8 @@ status: draft
 > [Brevo handbook](../handbook/services/brevo.md). Vocabulary:
 > [vaubaan-gateway](./vaubaan-gateway.md) §0; risk model:
 > [gateway-risk-model](./gateway-risk-model.md). The model is
-> [Resend](./resend.md)'s, applied to Brevo's API: recipient zones, recipient count, campaign send
-> at the highest risk.
+> [Resend](./resend.md)'s, applied to Brevo's API: recipients sorted by labels, recipient count,
+> campaign send at the highest risk.
 
 ## 0. Vision
 
@@ -36,13 +36,15 @@ authenticates: one Brevo account.
   sender; the product sends it with its own key. It belongs to the domain of its sender's address.
 - **Transactional email** — one email sent through the API to its recipients. **Batch** — 2 to 100
   versions of one email, each to its own recipients, in one call.
-- **Recipient zone** and **zone lists** — as Resend's ([resend](./resend.md) §1, §4): per sending
-  domain, `internal_domains`, `allowlist_domains`, `allowlist_addresses`.
+- **Recipient** — as Resend's ([resend](./resend.md) §1): who an email sent from a sending domain
+  goes to, a resource under that domain named by calls and never listed, sorted by the owner's
+  rules; **Unsorted** "holds every resource no rule matches and carries no rights"
+  ([gateway-risk-model](./gateway-risk-model.md) §4.7).
 
 ## 2. Data model
 
-One plane, `email`: `domain` (with the synthetic `to-zone` and `recipient-count[batch]`, and
-`template`), `list`
+One plane, `email`: `domain` (with the recipients of its emails, the synthetic
+`recipient-count[batch]`, and `template`), `list`
 (with the synthetic `member`, and `campaign` with the verb leaf `send`), `contact`, `email`.
 
 - `domain` roots every transactional send and every template; `list` roots every campaign.
@@ -59,8 +61,10 @@ refused by Brevo.
 ### 3.2 Resources
 
 One resource per sending domain (ref: the lower-cased name) and per contact list (its numeric id),
-each labelled by the owner; a domain carries the three zone lists, **empty at discovery**, so every
-recipient is `external-unbounded` until the owner fills them. A refresh never erases them.
+each labelled by the owner. The recipients of a domain are named by calls, never listed: one
+the account does not know yet is placed "by the rules on the fields the call gives, and one no rule
+matches is Unsorted" ([gateway-risk-model](./gateway-risk-model.md) §3.1). A refresh never erases
+what the owner set.
 
 ### 3.3 Mission scope
 
@@ -71,14 +75,15 @@ recipient is `external-unbounded` until the owner fills them. A refresh never er
   on a mission domain too (§7).
 - Lists of domains, lists, campaigns and templates return only the mission's.
 
-## 4. Identity zoning
+## 4. Who an email goes to
 
 Resend's rules ([resend](./resend.md) §4.1), on Brevo's fields: all recipients count (`to` ∪ `cc`
-∪ `bcc`, and every version's), the worst zone wins, matching is exact and case-insensitive. A
-single send carries at most 50 recipients; more is a batch or a campaign. A batch of 2 to 100
+∪ `bcc`, and every version's), each a part: "Several recipients: one part per recipient; each must
+pass" ([gateway-risk-model](./gateway-risk-model.md) §7.5). A single send carries at most 50
+recipients; more is a batch or a campaign. A batch of 2 to 100
 versions emits the `batch` marker; outside those bounds it is refused.
 
-Campaigns are not zoned (members are unknown at classification): reach is controlled by who may
+Campaigns are not split by recipient (members are unknown at the call): reach is controlled by who may
 change membership and which lists the mission selected.
 
 ## 5. Risk catalog
@@ -87,11 +92,11 @@ Ids are `brevo.<name>`.
 
 - `read-email-events` — delivery events of transactional emails (recipient addresses: personal
   data).
-- `read-domains` — sending domains with their zone lists.
+- `read-domains` — sending domains.
 - `read-lists` — lists and their contacts (**personal data**).
 - `read-campaigns` — campaign metadata and statistics, no contact data.
-- `send-email-internal`, `send-email-allowlist`, `send-email-external-unbounded` (the only
-  §8), and `send-batch`, touched with the zone risk.
+- `send-from` on the sending domain, `send-to` on each recipient (§4), and `send-batch` on the
+  sending domain of a batch; `send-from` never goes without `send-to`.
 - `contact-write` — create a contact, add or remove members (**personal data**).
 - `campaign-draft` — create a campaign draft targeting one list; nothing leaves.
 - `campaign-send` — send a campaign now: bulk, irreversible, **the highest risk**.
@@ -121,12 +126,12 @@ Ids are `brevo.<name>`.
 5. Lists of domains, lists, campaigns and templates are filtered to the mission; the template
    list drops Brevo's account-wide count.
 
-## 8. Sending outside the zone lists
+## 8. Sending to someone no rule sorts
 
-As Resend's ([resend](./resend.md) §9): no risk is qualified by a label. `send-email-external-unbounded`
-is one risk a mission accepts or not, so nothing reaches an address outside the domain's zone
-lists without it; the trust level per label of the domain sets whether it runs freely or asks
-first.
+As Resend's ([resend](./resend.md) §9): a recipient no rule matches is Unsorted, which "carries no
+rights" ([gateway-risk-model](./gateway-risk-model.md) §4.7), so nothing reaches them; where a
+mission may send, the rights of the labels of the domain and of its recipients set whether it runs
+freely or asks first.
 
 ## 9. Out of scope
 

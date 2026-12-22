@@ -10,14 +10,15 @@ import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
+  mockFetch,
 } from '@vaubaan/plugin-sdk/testing';
 import { ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
 
 import asanaDemo from '../../src/demo.ts';
 import asanaPlugin, { ACTION, partsOfAsana, TOOL } from '../../src/index.ts';
+import { ctx } from './fixtures.ts';
 
 const resources = demoResources(asanaPlugin, asanaDemo);
 const WEBSITE = '1209000000000101';
@@ -28,11 +29,19 @@ const actions = (tool: string, args: Record<string, unknown>) => {
   return outcome.parts.map((part) => `${part.type}:${part.resource}:${part.action}`);
 };
 
-describe('asana in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() => assertPortingTable(new URL('../../', import.meta.url), asanaPlugin)).not.toThrow();
-  });
+/** The reason parts declines a call with, and that execute answers it with that reason, sending nothing. */
+const declinedBoth = async (tool: string, args: Record<string, unknown>) => {
+  const outcome = partsOfAsana(tool, args, resources);
+  if (!('declined' in outcome)) throw new Error(`${tool}: split, expected a decline`);
+  const fetch = mockFetch([]);
+  const result = await asanaPlugin.execute(ctx(fetch, resources), tool, args);
+  expect(fetch.calls, tool).toHaveLength(0);
+  expect(result.isError, tool).toBe(true);
+  expect((result.content[0] as { text: string }).text, tool).toBe(outcome.declined);
+  return outcome.declined;
+};
 
+describe('asana in SDK 6', () => {
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(asanaPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(asanaPlugin)).not.toThrow();
@@ -79,5 +88,57 @@ describe('asana in SDK 6', () => {
       unknown: { type: 'project', ref: '1209000000000010' },
     });
     expect(partsOfAsana(TOOL.getProject, {}, resources)).toHaveProperty('declined');
+  });
+
+  it('declines a task list whose limit, completed_since or offset is outside its grammar, and execute sends none', async () => {
+    const on = { project: WEBSITE };
+    for (const bad of ['yesterday', '2026-11-01', '2026-11-01T00:00:00', 5]) {
+      expect(await declinedBoth(TOOL.listTasks, { ...on, completed_since: bad })).toMatch(
+        /^completed_since:/,
+      );
+    }
+    for (const bad of [0, 101, 2.5, '10']) {
+      expect(await declinedBoth(TOOL.listTasks, { ...on, limit: bad })).toMatch(/^limit:/);
+    }
+    for (const bad of ['..', '.', 'a/b', 'a b', 'x?y', '', 'x'.repeat(1025), 3]) {
+      expect(await declinedBoth(TOOL.listTasks, { ...on, offset: bad })).toMatch(/^offset:/);
+    }
+    for (const good of [
+      { completed_since: 'now' },
+      { completed_since: '2026-11-01T00:00:00Z' },
+      { limit: 1 },
+      { limit: 100 },
+    ]) {
+      expect(partsOfAsana(TOOL.listTasks, { ...on, ...good }, resources)).toHaveProperty('parts');
+    }
+  });
+
+  it('declines a task created with no name, a bad due_on, a NUL in notes, or both a section and a parent', async () => {
+    const on = { project: WEBSITE };
+    expect(await declinedBoth(TOOL.createTask, on)).toMatch(/^name:/);
+    expect(await declinedBoth(TOOL.createTask, { ...on, name: 'a\nb' })).toMatch(/^name:/);
+    expect(await declinedBoth(TOOL.createTask, { ...on, name: 'n', due_on: '20/11/2026' })).toMatch(
+      /^due_on:/,
+    );
+    expect(await declinedBoth(TOOL.createTask, { ...on, name: 'n', notes: 'a\u0000b' })).toMatch(
+      /^notes:/,
+    );
+    expect(
+      await declinedBoth(TOOL.createTask, {
+        ...on,
+        name: 'n',
+        section: '1209000000000401',
+        parent: TASK,
+      }),
+    ).toMatch(/^section and parent/);
+  });
+
+  it('declines a comment with no text', async () => {
+    const on = { project: WEBSITE, task_gid: TASK };
+    expect(await declinedBoth(TOOL.addComment, on)).toMatch(/^text:/);
+    expect(await declinedBoth(TOOL.addComment, { ...on, text: '' })).toMatch(/^text:/);
+    expect(
+      partsOfAsana(TOOL.addComment, { ...on, text: 'line one\nline two' }, resources),
+    ).toHaveProperty('parts');
   });
 });

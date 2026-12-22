@@ -17,11 +17,10 @@ import { servicePath } from '@/lib/services/links';
 import type { ServiceCard } from '@/lib/services/reference';
 import type { PluginInventory, PluginInventoryEntry } from '@/server/plugins';
 
-/** "15 permissions · 4 macro-actions · 26 tools" */
+/** "35 actions · 61 tools": what the service's page counts on its first line. */
 export function catalogSize(card: Pick<ServiceCard, 'counts'>): string {
   return [
-    count(card.counts.risks, TERMS.risk),
-    count(card.counts.macro_actions, TERMS.macroAction),
+    count(card.counts.actions, TERMS.action),
     `${card.counts.tools} ${card.counts.tools === 1 ? 'tool' : 'tools'}`,
   ].join(' · ');
 }

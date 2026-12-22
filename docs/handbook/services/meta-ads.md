@@ -3,7 +3,6 @@ title: Meta Ads plugin
 tracks:
   - plugins/meta-ads/src/
   - plugins/meta-ads/README.md
-  - plugins/meta-ads/porting/
 last_reviewed: 2026-12-19
 ---
 

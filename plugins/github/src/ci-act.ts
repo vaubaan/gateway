@@ -32,6 +32,7 @@ import {
   notABranch,
   optional,
   positiveInteger,
+  rewrapped,
   workflowRef,
   type RepoTarget,
 } from './call.ts';
@@ -123,7 +124,7 @@ export function readCiActCall(
       return denied(tool, "'workflow_id' must be a workflow id or a workflow file name");
     }
     const branch = readStartRef(args.ref, scope, target);
-    if (typeof branch !== 'string') return denied(tool, branch.denied);
+    if (typeof branch !== 'string') return rewrapped(tool, branch);
     const inputs = optional(args.inputs, readInputs);
     if (inputs === null) return denied(tool, `requires ${INPUTS_SHAPE}`);
     return { tool, target, branch, workflowId, inputs };
@@ -147,7 +148,7 @@ export function readCiActCall(
  * and so is a ref spelling (`refs/tags/v1`) : the gateway checks a branch.
  */
 function readStartRef(value: unknown, scope: GithubScope, target: RepoTarget): string | Denied {
-  if (!isGiven(value)) return defaultBranchOf(scope, target, 'ref');
+  if (!isGiven(value)) return defaultBranchOf(scope, target);
   if (typeof value === 'string' && isFullSha(value)) {
     return {
       denied:

@@ -99,6 +99,10 @@ Three rules of the tree:
 - **One type, one parent.** Every resource has one type and, except the root, one parent.
 - **Creation lives on the parent.** Creating a branch is a repository action; creating a record is a
   zone action. The new thing does not exist yet, so it cannot be judged.
+- **The source of a copy is read.** A creation that copies an existing resource (a branch from
+  another) reads it: the call is a part with the read action on that source too, the one the call
+  names or the one the service would pick by default, never left to the service at the time of the
+  call.
 
 When one-versus-many changes what an act does, the plugin declares two actions (delete one object,
 delete in bulk on its parent), never a count inside a part.

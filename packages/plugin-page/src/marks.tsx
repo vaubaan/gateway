@@ -107,3 +107,42 @@ export function ServiceMark({
     </span>
   );
 }
+
+/** Where a link of the page goes: a path of the documentation site (`/docs/…`, `/plugins/<id>`) → its address in the app. */
+export type HrefOf = (path: string) => string;
+
+/**
+ * A sentence carrying `code` spans, and with `links` `[links](/path)`: the
+ * only markup the page data holds (a catalog's reason quotes a path between
+ * backticks; the site's own sentences link a page).
+ */
+export function Inline({
+  text,
+  links = true,
+  href = (path) => path,
+}: {
+  text: string;
+  links?: boolean;
+  /** Where a link's path goes in the app rendering the page. */
+  href?: HrefOf;
+}) {
+  const parts = text.split(links ? /(`[^`]+`|\[[^\]]+\]\([^)]+\))/g : /(`[^`]+`)/g);
+  return (
+    <>
+      {parts.map((part, i) => {
+        if (part.startsWith('`') && part.endsWith('`') && part.length > 1) {
+          return <Mono key={i}>{part.slice(1, -1)}</Mono>;
+        }
+        const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part);
+        if (link) {
+          return (
+            <a key={i} href={href(link[2]!)}>
+              {link[1]}
+            </a>
+          );
+        }
+        return <Fragment key={i}>{part}</Fragment>;
+      })}
+    </>
+  );
+}

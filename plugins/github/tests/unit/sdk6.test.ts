@@ -9,7 +9,6 @@ import { describe, expect, it } from 'vitest';
 import {
   assertDeclinesTellNothing,
   assertPartsCoverage,
-  assertPortingTable,
   assertFieldsDescribeResources,
   assertUseCases,
   demoResources,
@@ -27,12 +26,6 @@ const parts = (tool: string, args: Record<string, unknown>) => {
 };
 
 describe('github in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), githubPlugin),
-    ).not.toThrow();
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(githubPlugin)).not.toThrow();
   });
@@ -65,10 +58,59 @@ describe('github in SDK 6', () => {
     ]);
   });
 
-  it('creates a branch on the repository, and names what it creates', () => {
-    expect(parts(TOOL.createBranch, { ...repo, branch: 'feat/new' })).toEqual({
-      parts: [{ type: 'repository', resource: 'ada/shop', action: ACTION.branchCreate }],
+  it('creates a branch on the repository, reads the branch it copies, and names what it creates', () => {
+    expect(parts(TOOL.createBranch, { ...repo, branch: 'feat/new', from_branch: 'main' })).toEqual({
+      parts: [
+        { type: 'repository', resource: 'ada/shop', action: ACTION.branchCreate },
+        { type: 'branch', resource: 'ada/shop:main', action: ACTION.readCode },
+      ],
       creates: { type: 'branch', parent: 'ada/shop', name: 'feat/new' },
+    });
+  });
+
+  it('cuts a release from a branch it reads: target_commitish, else the default one; never a commit', () => {
+    const marked = resources.map((r) =>
+      r.ref === 'ada/shop:main' ? { ...r, metadata: { ...r.metadata, default: true } } : r,
+    );
+    const release = { type: 'repository', resource: 'ada/shop', action: ACTION.createRelease };
+    expect(
+      partsOfGithub(
+        TOOL.createRelease,
+        { ...repo, tag_name: 'v1', target_commitish: 'main' },
+        marked,
+      ),
+    ).toEqual({
+      parts: [release, { type: 'branch', resource: 'ada/shop:main', action: ACTION.readCode }],
+    });
+    expect(partsOfGithub(TOOL.createRelease, { ...repo, tag_name: 'v1' }, marked)).toEqual({
+      parts: [release, { type: 'branch', resource: 'ada/shop:main', action: ACTION.readCode }],
+    });
+    expect(
+      partsOfGithub(
+        TOOL.createRelease,
+        { ...repo, tag_name: 'v1', target_commitish: 'b'.repeat(40) },
+        marked,
+      ),
+    ).toEqual({
+      declined:
+        "tool 'github__create_release' 'target_commitish' must name a branch: a release copies the code it is cut from, which the gateway reads on a branch, never on a commit",
+    });
+  });
+
+  it('copies, with no from_branch, the default branch discovery marks; none marked is an unknown branch', () => {
+    const marked = resources.map((r) =>
+      r.ref === 'ada/shop:main' ? { ...r, metadata: { ...r.metadata, default: true } } : r,
+    );
+    expect(partsOfGithub(TOOL.createBranch, { ...repo, branch: 'feat/new' }, marked)).toEqual({
+      parts: [
+        { type: 'repository', resource: 'ada/shop', action: ACTION.branchCreate },
+        { type: 'branch', resource: 'ada/shop:main', action: ACTION.readCode },
+      ],
+      creates: { type: 'branch', parent: 'ada/shop', name: 'feat/new' },
+    });
+    expect(partsOfGithub(TOOL.createBranch, { ...repo, branch: 'feat/new' }, resources)).toEqual({
+      declined: "'ada/shop' is not a known branch",
+      unknown: { type: 'branch', ref: 'ada/shop' },
     });
   });
 
@@ -92,10 +134,20 @@ describe('github in SDK 6', () => {
     expect('declined' in outcome && outcome.declined).toContain('by no single name');
   });
 
-  it('merges on the base branch only, and a workflow file is an action of its own', () => {
-    expect(parts(TOOL.mergePullRequest, { ...repo, pull_number: 1, base: 'main' }).parts).toEqual([
+  it('merges on the base branch, reads the head it copies there, and a workflow file is an action of its own', () => {
+    expect(
+      parts(TOOL.mergePullRequest, { ...repo, pull_number: 1, head: 'feat/checkout', base: 'main' })
+        .parts,
+    ).toEqual([
       { type: 'branch', resource: 'ada/shop:main', action: ACTION.branchWrite },
+      { type: 'branch', resource: 'ada/shop:feat/checkout', action: ACTION.readCode },
     ]);
+    expect(
+      partsOfGithub(TOOL.mergePullRequest, { ...repo, pull_number: 1, base: 'main' }, resources),
+    ).toEqual({
+      declined:
+        "tool 'github__merge_pull_request' requires 'head', the branch the pull request merges, in this repository: the gateway reads it before merging it. Add 'head' (get_pull_request gives it)",
+    });
     const workflow = parts(TOOL.deleteFile, {
       ...repo,
       branch: 'feat/checkout',

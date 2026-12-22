@@ -94,10 +94,9 @@ export function readDriveCall(
   }
   const resolved = resolveDrive(args[DRIVE_ARGUMENT], resources);
   if ('denied' in resolved) return resolved;
+  // A folder id other than `root`: the drive's ref equals the argument's, which
+  // `driveRefFromArgument` writes so.
   const scope = splitRef(resolved.drive.ref).folder;
-  if (scope !== null && (fileId(scope) === null || scope === ROOT_FOLDER)) {
-    return { denied: `${DRIVE_ARGUMENT}: '${resolved.drive.ref}' names no folder.` };
-  }
 
   const folderArg = tool === TOOL.createFolder ? 'parentId' : 'folderId';
   let folder: string | null = null;

@@ -13,9 +13,11 @@
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
 import { SERVICE_ID, TOOL } from './identity.ts';
+import { WORKSPACE_TYPE } from './resource-types.ts';
 
 export const EXAMPLE_STAGING: Resource = {
   service: SERVICE_ID,
+  type: WORKSPACE_TYPE,
   ref: 'ws-stg',
   env: 'staging',
   displayName: 'Staging',
@@ -24,6 +26,7 @@ export const EXAMPLE_STAGING: Resource = {
 };
 export const EXAMPLE_PROD: Resource = {
   service: SERVICE_ID,
+  type: WORKSPACE_TYPE,
   ref: 'ws-prd',
   env: 'prod',
   displayName: 'Prod',

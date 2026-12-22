@@ -62,10 +62,11 @@ export const BOB = {
 } as const;
 
 /**
- * Ada owns four accounts: GitHub (three repositories as items, as before github 6.0.0;
- * `options.github`: one repository and its branches, as github 6.0.0 serves it), Supabase (a
- * staging and a prod project), Vercel (two projects, no label: the plugin
- * derives the env from the call) and Gmail (no resource). Bob owns nothing.
+ * Ada owns four accounts: GitHub, Supabase (a staging and a prod project), Vercel (two
+ * projects, no label: the plugin derives the env from the call) and Gmail (no resource). Bob
+ * owns nothing. GitHub by default holds three refs stored without a type, as a gateway before
+ * github 6.0.0 stored them: no label's rule catches them, so a test on what a label reaches
+ * passes `options.github`, one repository and its branches as github 6.0.0 discovers them.
  *
  * `issuer` is the `iss` of the identity provider the seeded people will sign in
  * through, when it is not the default test IdP: a user is `(issuer, subject)`,
@@ -96,6 +97,7 @@ export async function seedInstance(
     service: 'supabase',
     firstUserId,
     displayName: 'Acme Supabase',
+    level: 'project',
     resources: [
       { ref: 'stgprojectref', displayName: 'app-staging', env: 'staging' },
       { ref: 'prdprojectref', displayName: 'app-prod', env: 'prod' },
@@ -105,6 +107,7 @@ export async function seedInstance(
     service: 'vercel',
     firstUserId,
     displayName: 'Acme Vercel',
+    level: 'project',
     resources: [
       { ref: 'prj_app', displayName: 'app' },
       { ref: 'prj_web', displayName: 'web' },

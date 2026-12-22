@@ -21,6 +21,7 @@ export const upstashRedisResourceTypes: readonly ResourceType[] = [
   },
   {
     id: DATABASE_TYPE,
+    example: '*-prod',
     word: { one: 'database', other: 'databases' },
     parent: ACCOUNT_TYPE,
     defaultRules: [

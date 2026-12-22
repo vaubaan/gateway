@@ -6,6 +6,9 @@
  * old holdings is not proven here: no mission reads them (they go with their tables). The real composition root with the shipped GitHub plugin; GitHub is a fake behind
  * `serviceFetch`, never the real API.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { githubPlugin } from '@vaubaan/plugin-github';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -67,6 +70,34 @@ function fakeGithub() {
   return { fetch, paths };
 }
 
+/**
+ * Migration 0083's own statements that type a resource stored without one, read from the
+ * migration file and run on this store: its definitions, `m83_typed` with its index, then its
+ * write. A change of that rule in 0083 changes what this test sees.
+ */
+function typeAs0083(db: { exec(sql: string): unknown }): void {
+  const sql = readFileSync(
+    join(import.meta.dirname, '../../../migrations/0083_rights_to_sdk6.sql'),
+    'utf8',
+  );
+  const statement = (start: string): string => {
+    const at = sql.indexOf(start);
+    if (at === -1) throw new Error(`0083 has no statement ${start}`);
+    return sql.slice(at, sql.indexOf(';\n', at) + 1);
+  };
+  db.exec(
+    [
+      statement('CREATE TEMP TABLE m83_plugin AS'),
+      statement('CREATE TEMP TABLE m83_acct AS'),
+      statement('CREATE TEMP TABLE m83_onetype AS'),
+      statement('CREATE TEMP TABLE m83_typed AS'),
+      statement('CREATE INDEX temp.m83_typed_resource'),
+      statement('UPDATE account_resources SET level = (SELECT t.type FROM m83_typed'),
+      'DROP TABLE m83_typed; DROP TABLE m83_onetype; DROP TABLE m83_acct; DROP TABLE m83_plugin;',
+    ].join('\n'),
+  );
+}
+
 interface Rig extends ExecutionInstance {
   readonly before: AccountRecord;
   readonly multi: AccountRecord;
@@ -119,6 +150,10 @@ async function rig(): Promise<Rig> {
     pattern: { glob: 'release-*', on: 'name' },
     itemIds: [],
   });
+  // The rows stay as a 5.x GitHub discovery wrote them, without a type; the update to R3 runs
+  // migration 0083 on them, which types `owner/repo` a repository and `owner/repo:branch` a
+  // branch: the placement reads no type from the plugin.
+  typeAs0083(store.db);
   return { ...instance, before, multi, post, upstream };
 }
 

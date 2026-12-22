@@ -11,6 +11,7 @@
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
 import { SERVICE_ID, TOOL } from './identity.ts';
+import { HOST_TYPE } from './resource-types.ts';
 
 export const EXAMPLE_HOST = 'vps-1.example.com';
 const OTHER_HOST = '10.0.0.7';
@@ -19,6 +20,7 @@ const OTHER_HOST = '10.0.0.7';
 export const EXAMPLE_STAGING_HOST: Resource = {
   service: SERVICE_ID,
   ref: EXAMPLE_HOST,
+  type: HOST_TYPE,
   env: 'staging',
   displayName: `deploy@${EXAMPLE_HOST}:22`,
   // What discovery writes: a refusal must tell none of it.

@@ -4,20 +4,23 @@
  * function it is, over the real composition root (`:memory:` store) and its plugin
  * registry, and what it draws beside the frame is compared with the site's own
  * render of `/plugins/<id>` (`apps/website`'s `PluginPageView`) for the same
- * plugin: the same sections and headings, the same permission rows in the same
- * order. Then the instance's strip, the links under `docs.url`, a plugin the
- * registry holds in another version (as a pinned one is) showing its own catalog, and
- * `/reference` itself: one line per service with its catalog's size and version.
+ * plugin: the same sections and headings, the same action rows in the same
+ * order. Then the instance's strip, the anchors and the links under `docs.url`, a
+ * plugin the registry holds in another version (as a pinned one is) showing its own
+ * declaration, a plugin without resource types, actions or `parts()` having no page,
+ * and `/reference` itself: one line per service with its counts and version.
  */
 import { isValidElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import githubPlugin from '@vaubaan/plugin-github';
+import githubDemo from '../../../../../plugins/github/src/demo.ts';
 import { createRegistry, type ServicePlugin } from '@vaubaan/plugin-sdk';
 import supabasePlugin from '@vaubaan/plugin-supabase';
 
 import { getRoot, resetRoot, type GatewayRoot } from '@/server/compose';
+import { servicePageInfo } from '@/server/plugins/service-page';
 import { loadInstanceConfig } from '@/server/config';
 
 import { PluginPageView } from '../../../../website/src/components/plugin/PluginPage';
@@ -80,10 +83,9 @@ async function gatewayPage(id: string): Promise<string> {
 
 /** `/plugins/<id>` as the site renders it, the collector unread. */
 function sitePage(plugin: ServicePlugin): string {
-  const [info] = withHealth(
-    [sitePluginInfo(plugin, `plugins/${plugin.id}`, `@vaubaan/plugin-${plugin.id}`)],
-    unreadSnapshot('offline in the tests'),
-  );
+  const page = sitePluginInfo(plugin, `plugins/${plugin.id}`, `@vaubaan/plugin-${plugin.id}`);
+  if (!page) throw new Error(`${plugin.id}: no page`);
+  const [info] = withHealth([page], unreadSnapshot('offline in the tests'));
   return renderToStaticMarkup(
     <PluginPageView plugin={info!} thresholds={parseThresholds(readRepoFile(THRESHOLDS_SOURCE))} />,
   );
@@ -96,9 +98,9 @@ function headings(html: string): string[] {
   ].map((m) => `${m[1]}: ${m[2]}`);
 }
 
-/** Every permission row of the page, in order (the map's chips, Anything else, retired). */
-function permissionRows(html: string): string[] {
-  return [...html.matchAll(/data-risk-id="([^"]+)"/g)].map((m) => m[1]!);
+/** Every action row of the page, in order (the cards, the map's chips, the limits, retired). */
+function actionRows(html: string): string[] {
+  return [...html.matchAll(/data-action-id="([^"]+)"/g)].map((m) => m[1]!);
 }
 
 const words = (html: string): string =>
@@ -113,15 +115,15 @@ const words = (html: string): string =>
 
 describe('/reference/<id> is the site’s page of the plugin', () => {
   for (const plugin of [githubPlugin, supabasePlugin] as const) {
-    it(`${plugin.id}: the same sections, headings and permission rows as /plugins/${plugin.id}`, async () => {
+    it(`${plugin.id}: the same sections, headings and action rows as /plugins/${plugin.id}`, async () => {
       await signedIn();
       const gateway = await gatewayPage(plugin.id);
       const site = sitePage(plugin);
       const shared = headings(site).filter((h) => !/^(health|links):/.test(h));
       expect(shared.length).toBeGreaterThanOrEqual(7);
       expect(headings(gateway)).toEqual(shared);
-      expect(permissionRows(gateway)).toEqual(permissionRows(site));
-      expect(permissionRows(gateway).length).toBeGreaterThan(10);
+      expect(actionRows(gateway)).toEqual(actionRows(site));
+      expect(actionRows(gateway).length).toBeGreaterThan(10);
       // The site's own parts stay on the site: no health, no links, no crumbs.
       expect(gateway).not.toContain('<section id="health"');
       expect(gateway).not.toContain('class="crumbs"');
@@ -131,11 +133,29 @@ describe('/reference/<id> is the site’s page of the plugin', () => {
     });
   }
 
+  it('shows no use case: the site reads them from the plugin’s demo, which a gateway never loads, and the section keeps the default limits', async () => {
+    await signedIn();
+    const gateway = await gatewayPage(githubPlugin.id);
+    const withDemo = sitePluginInfo(
+      githubPlugin,
+      'plugins/github',
+      '@vaubaan/plugin-github',
+      null,
+      githubDemo,
+    );
+    expect(withDemo?.useCases?.cases.length).toBeGreaterThan(0);
+    expect(gateway).not.toContain('data-use-cases');
+    expect(gateway).not.toContain('data-busy-day');
+    expect(gateway).toContain('<section id="use-cases"');
+    expect(gateway).toContain('data-action-id="github.branch-write"');
+  });
+
   it('keeps the anchors the other pages link to, and sends the page’s links under docs.url', async () => {
     await signedIn();
     const github = await gatewayPage('github');
-    expect(github).toContain('id="risk-github.read-code"');
-    expect(github).toContain('id="macro-administer"');
+    expect(github).toContain('id="action-github.read-code"');
+    expect(github).toContain('id="type-branch"');
+    expect(github).not.toMatch(/id="(risk|macro)-/);
     expect(github).toContain(`href="${DOCS_URL}/missions/git-remote"`);
     expect(github).not.toContain('href="/docs/');
   });
@@ -153,16 +173,15 @@ describe('/reference/<id> is the site’s page of the plugin', () => {
     expect(supabase).not.toContain('data-testid="instance-git-remote"');
   });
 
-  it('draws the plugin the instance runs: another version shows its own version and catalog', async () => {
+  it('draws the plugin the instance runs: another version shows its own version and actions', async () => {
     const older: ServicePlugin = {
       ...githubPlugin,
       version: '0.9.0',
-      catalog: {
-        ...githubPlugin.catalog,
-        risks: githubPlugin.catalog.risks.map((risk) =>
-          risk.id === 'github.read-code' ? { ...risk, label: 'Read code, as 0.9.0 said it' } : risk,
-        ),
-      },
+      actions: (githubPlugin.actions ?? []).map((action) =>
+        action.id === 'github.read-code'
+          ? { ...action, label: 'Read code, as 0.9.0 said it' }
+          : action,
+      ),
     };
     await signedIn([older, supabasePlugin]);
     const page = await gatewayPage('github');
@@ -176,20 +195,31 @@ describe('/reference/<id> is the site’s page of the plugin', () => {
     await signedIn();
     expect((await renderPage(PAGE, { id: 'no-such-service' })).kind).toBe('not-found');
   });
+
+  it('builds no page for a plugin without resource types, actions or parts() (the page then answers "not found")', () => {
+    // The registry refuses such a plugin at boot; the page's builder refuses it too.
+    for (const missing of ['resourceTypes', 'actions', 'parts'] as const) {
+      expect(servicePageInfo({ ...githubPlugin, [missing]: undefined }), missing).toBeNull();
+    }
+    expect(servicePageInfo(githubPlugin)).not.toBeNull();
+  });
 });
 
 describe('/reference lists every service the instance runs', () => {
-  it('one line each, from the registry: its catalog’s size and its plugin’s version, none pinned', async () => {
+  it('one line each, from the registry: its actions, its tools and its plugin’s version, none pinned', async () => {
     await signedIn();
     const outcome = await renderPage(INDEX);
     if (outcome.kind !== 'returned' || !isValidElement<{ children: ReactNode }>(outcome.value)) {
       throw new Error(`/reference did not render: ${outcome.kind}`);
     }
     const html = renderToStaticMarkup(<>{outcome.value.props.children}</>);
-    const github = words(html.slice(html.indexOf('data-testid="service-github"')));
-    expect(github).toContain(`${githubPlugin.catalog.risks.length} permissions`);
-    expect(github).toContain(`${githubPlugin.catalog.macro_actions?.length ?? 0} macro-actions`);
-    expect(github).toContain(`${githubPlugin.tools.length} tools`);
+    // The line of GitHub, up to the next service's line.
+    const from = html.indexOf('data-testid="service-github"');
+    const next = html.slice(from + 1).search(/data-testid="service-(?!version")/);
+    const github = words(html.slice(from, next < 0 ? undefined : from + 1 + next));
+    const live = (githubPlugin.actions ?? []).filter((a) => a.deprecated !== true);
+    expect(github).toContain(`${live.length} actions · ${githubPlugin.tools.length} tools`);
+    expect(github).not.toMatch(/permissions|macro-actions/);
     expect(github).toContain(`plugin ${githubPlugin.version}`);
     expect(html).toContain('href="/reference/supabase"');
     // A bundled plugin carries no "pinned" tag.

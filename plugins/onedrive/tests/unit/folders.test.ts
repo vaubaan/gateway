@@ -17,6 +17,7 @@ import { mockFetch, type MockFetch, type MockRoute } from '@vaubaan/plugin-sdk/t
 import { SERVICE_ID, TOOL } from '../../src/identity.ts';
 import {
   ADDRESS_OUTSIDE_GRAMMAR,
+  ACTION,
   EXAMPLE_FOLDER,
   classifyOneDrive,
   discoverOneDriveResources,
@@ -26,8 +27,10 @@ import {
   folderRefOf,
   oneDrivePaths,
   oneDrivePlugin,
+  partsOfOneDrive,
   splitRef,
 } from '../../src/index.ts';
+import { EXAMPLE_ACCOUNT } from '../../src/examples.ts';
 import { DOWNLOAD, alice, context, requestOf } from './fixtures.ts';
 
 const FOLDER = '01BYE5RZ6QN3ZWBTUFOFD3GSPGOHDJD36K';
@@ -423,5 +426,46 @@ describe('every discovered ref fits a slice (the drive is never `[*]`)', () => {
         denied: driveRefOutsideGrammar(stale.ref),
       });
     }
+  });
+
+  // Refs stored before discovery refused their address (a `+`, `'` or `%` before the `@`).
+  const STALE_REFS = [
+    'alice+work~contoso.example',
+    "o'brien~contoso.example",
+    'a%b~contoso.example',
+    `alice+work~contoso.example/${FOLDER}`,
+  ];
+
+  test('parts() declines a stored ref no slice can carry, and splits a valid one', () => {
+    for (const ref of STALE_REFS) {
+      const stale: Resource = { ...alice, ref };
+      expect(
+        partsOfOneDrive(TOOL.listFolder, { drive: ref }, [EXAMPLE_ACCOUNT, stale]),
+        ref,
+      ).toEqual({ declined: driveRefOutsideGrammar(ref) });
+    }
+    expect(
+      partsOfOneDrive(TOOL.listFolder, { drive: alice.ref }, [EXAMPLE_ACCOUNT, alice]),
+    ).toEqual({ parts: [{ type: 'drive', resource: alice.ref, action: ACTION.list }] });
+  });
+
+  test('execute refuses a stored ref no slice can carry before any request, and sends on a valid one', async () => {
+    for (const ref of STALE_REFS) {
+      const fetch = mockFetch([]);
+      const result = await executeOneDrive(context(fetch, [{ ...alice, ref }]), TOOL.listFolder, {
+        drive: ref,
+      });
+      expect(result.isError, ref).toBe(true);
+      expect(JSON.stringify(result.content), ref).toContain('cannot be named in a slice');
+      expect(fetch.calls, ref).toHaveLength(0);
+    }
+    const fetch = mockFetch([
+      { method: 'GET', url: /\/me\/drive\/root\/children\?/, body: { value: [] } },
+    ]);
+    const result = await executeOneDrive(context(fetch, [alice]), TOOL.listFolder, {
+      drive: alice.ref,
+    });
+    expect(result.isError).toBeFalsy();
+    expect(fetch.calls).toHaveLength(1);
   });
 });

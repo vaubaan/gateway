@@ -129,8 +129,9 @@ const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$
 function base64File(value: unknown): Uint8Array | null {
   if (typeof value !== 'string' || value.length === 0) return null;
   if (value.length > Math.ceil(MAX_ASSET_BYTES / 3) * 4 || !BASE64.test(value)) return null;
+  // Not empty, and matching BASE64: at least one group of four, so at least one byte.
   const bytes = Buffer.from(value, 'base64');
-  return bytes.length > 0 && bytes.length <= MAX_ASSET_BYTES ? new Uint8Array(bytes) : null;
+  return bytes.length <= MAX_ASSET_BYTES ? new Uint8Array(bytes) : null;
 }
 
 const TARGET_REQUIRED =

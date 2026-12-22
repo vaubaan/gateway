@@ -8,7 +8,6 @@ import { ACCOUNT_ROOT_REF, ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
 import {
   assertDeclinesTellNothing,
   assertPartsCoverage,
-  assertPortingTable,
   assertFieldsDescribeResources,
   assertUseCases,
   demoResources,
@@ -26,12 +25,6 @@ const resources = demoResources(vaubaanPlugin, vaubaanDemo);
 const ROOT = ACCOUNT_ROOT_REF;
 
 describe('vaubaan in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), vaubaanPlugin),
-    ).not.toThrow();
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(vaubaanPlugin)).not.toThrow();
   });

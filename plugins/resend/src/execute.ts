@@ -6,10 +6,11 @@
  *
  * Rules :
  *   - `fetch` comes from the context, never from the global ;
- *   - every call re-runs the classifier first : a call the classifier refuses
- *     is never executed, whatever the host did before (fail closed) ;
+ *   - every call is read first by `readResendCall` (`call.ts`), the reader `parts`
+ *     declines through : a call it refuses is never executed, whatever the host
+ *     did before (fail closed) ;
  *   - every identifier interpolated into the request path is read by the
- *     grammar function the classifier used (`pathIdent`, `contactSelector`,
+ *     grammar function the reader used (`pathIdent`, `contactSelector`,
  *     `resolveSegmentArg`), and the ones that do not come from the arguments
  *     — a domain's `domain_id`, the id of a contact Resend just created — go
  *     through `pathIdent` too : a dot segment or a separator is refused
@@ -19,7 +20,7 @@
  *   - list calls return only the mission's resources (domains, segments) and
  *     the broadcasts of those segments ;
  *   - only the fields a tool declares are forwarded (`declaredFieldsOf`) : an
- *     argument the schema does not name was read by no classifier rule, so it
+ *     argument the schema does not name was read by no rule of the reader, so it
  *     is dropped before the call ;
  *   - every request goes through the SDK's `httpJson` : 401 →
  *     `UpstreamAuthError` ; 403 → `UpstreamAuthError` unless Resend names a
@@ -50,7 +51,7 @@ import {
   UpstreamProtocolError,
 } from '@vaubaan/plugin-sdk';
 
-import { MALFORMED_CONTACT, MALFORMED_ID, classifyResend } from './classify.ts';
+import { MALFORMED_CONTACT, MALFORMED_ID, readResendCall } from './call.ts';
 import {
   ACCOUNT_DISPLAY_NAME,
   ACCOUNT_TYPE,
@@ -70,10 +71,17 @@ import {
   resolveDomainArg,
   resolveSegmentArg,
   segmentResources,
-  zoneConfigOf,
 } from './resources.ts';
 import { EMAIL_FIELDS, RESEND_TOOL_NAMES, declaredFieldsOf } from './tools.ts';
 import { parseAddress } from './zones.ts';
+
+/**
+ * Where an agent reads who a recipient is sorted to: the mission's catalog. SDK 6 sorts the
+ * recipients of each sending domain by the user's labels and rules, which the catalog shows; the
+ * 5.x zone lists still on the domains decide nothing, so `describe_zones` never answers them.
+ */
+export const RECIPIENT_LABELS_IN_THE_CATALOG =
+  "The labels of the people each sending domain writes to, with their rules, are in the mission's catalog: GET /mcp/catalog with the mission's key (or the tool vaubaan__get_catalog), under the account of this call, resource type `recipient`. An address the catalog does not list yet is placed by the first of those rules that matches it; a rule shown only by its rank above that one belongs to a label outside the mission, so where the address goes is then not certain.";
 
 /** Public API of the service — a fact about Resend, not instance configuration. */
 export const RESEND_API_BASE = 'https://api.resend.com';
@@ -153,7 +161,7 @@ function isListPageOf<T>(item: Guard<T>): Guard<ListPage<T>> {
 // ─── v5 entry points ──────────────────────────────────────────────────────────
 
 /**
- * Everything the classifier denies, and every guard below that does not hold (a
+ * Everything the reader refuses, and every guard below that does not hold (a
  * broadcast of another segment), is declined : an `isError` result, no request
  * beyond the reads the guard itself needed, nothing failed at Resend.
  */
@@ -163,10 +171,10 @@ export function executeResend(
   args: Args,
 ): Promise<McpToolResult> {
   return declining(async () => {
-    const outcome = classifyResend(tool, args, ctx.resources);
-    if ('denied' in outcome) {
+    const call = readResendCall(tool, args, ctx.resources);
+    if ('denied' in call) {
       throw new ExecutorRefusal(
-        RESEND_TOOL_NAMES.has(tool) ? `resend: ${outcome.denied}` : outcome.denied,
+        RESEND_TOOL_NAMES.has(tool) ? `resend: ${call.denied}` : call.denied,
       );
     }
     return jsonResult(await dispatch(ctx, tool, args));
@@ -298,15 +306,12 @@ async function dispatch(ctx: ExecuteContext, tool: string, args: Args): Promise<
     // ─── Synthetic ────────────────────────────────────────────────────────
     case TOOL.describeZones:
       return {
-        domains: domainResources(ctx.resources).map((r) => ({
-          domain: r.ref,
-          env: r.env ?? null,
-          ...zoneConfigOf(r),
-        })),
+        domains: domainResources(ctx.resources).map((r) => ({ domain: r.ref, env: r.env ?? null })),
+        labels_of_people: RECIPIENT_LABELS_IN_THE_CATALOG,
       };
 
     default:
-      // Unreachable : the classifier refused unknown tools above.
+      // Unreachable : the reader refused unknown tools above.
       throw new ExecutorRefusal(`resend: tool not implemented: ${tool}`);
   }
 }
@@ -412,14 +417,14 @@ function segmentRef(value: unknown, resources: readonly Resource[]): string {
   return seg.resource.ref;
 }
 
-/** The `id` of an email or a broadcast as a path segment, read as the classifier read it. */
+/** The `id` of an email or a broadcast as a path segment, read as the reader read it. */
 function idSegment(value: unknown): string {
   const id = pathIdent(value);
   if (id === null) throw new ExecutorRefusal(`resend: ${MALFORMED_ID}`);
   return id;
 }
 
-/** A contact id or address as a path segment, read as the classifier read it. */
+/** A contact id or address as a path segment, read as the reader read it. */
 function contactSegment(value: unknown): string {
   const contact = contactSelector(value);
   if (contact === null) throw new ExecutorRefusal(`resend: ${MALFORMED_CONTACT}`);

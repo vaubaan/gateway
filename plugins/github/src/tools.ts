@@ -210,7 +210,8 @@ export const githubTools: readonly McpToolDeclaration[] = [
   // Write - pull requests, comments, labels
   {
     name: TOOL.createPullRequest,
-    description: 'Open a pull request from head to base.',
+    description:
+      "Open a pull request from head to base, both branches of this repository. A branch of a fork (`owner:branch`) is declined: the call is decided on the repository's own branches, and no branch of it holds ':'. Open the pull request from a branch of the repository.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -591,16 +592,20 @@ export const githubTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.mergePullRequest,
     description:
-      'Merge a pull request. Pass `base`, the base branch of the pull request : the call is classified on it and refused when the pull request targets another branch ; defaults to `main`.',
+      'Merge a pull request. Pass `head`, the branch it merges (read: the mission must read it), and `base`, the branch it merges into : the call is decided on both and refused when the pull request has another head or base, or a head in another repository (a fork) ; `base` defaults to the default branch.',
     inputSchema: {
       type: 'object',
       properties: {
         ...repoArgs,
         pull_number: { type: 'number' },
-        base: { type: 'string', description: 'Base branch of the PR (defaults to `main`).' },
+        head: { type: 'string', description: 'Head branch of the PR, in this repository.' },
+        base: {
+          type: 'string',
+          description: 'Base branch of the PR (defaults to the default branch).',
+        },
         merge_method: { type: 'string', enum: ['merge', 'squash', 'rebase'] },
       },
-      required: ['owner', 'repo', 'pull_number'],
+      required: ['owner', 'repo', 'pull_number', 'head'],
     },
   },
   {

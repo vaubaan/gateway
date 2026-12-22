@@ -408,7 +408,7 @@ describe('PermissionRow', () => {
             why={{
               reason: 'Public history.',
               cells: { reversibility: 'costly' },
-              referenceHref: '/reference/github#risk-github.merge-protected',
+              referenceHref: '/reference/github#action-github.merge-protected',
               tools: ['merge_pull_request'],
             }}
           />
@@ -437,7 +437,7 @@ describe('PermissionRow', () => {
     expect(html).toContain(`id="${panel}"`);
     expect(html).toMatch(/<tr[^>]*hidden=""/);
     expect(bare(html)).toContain('<dt>Undo</dt><dd>costly</dd>');
-    expect(html).toContain('href="/reference/github#risk-github.merge-protected"');
+    expect(html).toContain('href="/reference/github#action-github.merge-protected"');
     expect(html).toContain('tools: merge_pull_request');
   });
 

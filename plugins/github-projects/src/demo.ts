@@ -23,13 +23,14 @@ export const githubProjectsDemo = definePluginDemo({
   useCases: [
     {
       id: 'triage-new-issues',
-      title: 'Add a new issue to the board and set its status and iteration',
+      title: 'Add a draft card for a new issue and set its status and iteration',
       runsPerBusyDay: 10,
       calls: [
         { tool: TOOL.listProjectFields, args: { project } },
         {
+          // A draft only (P924): the issue itself is not added, its repository cannot be judged.
           tool: TOOL.addProjectItem,
-          args: { project, type: 'Issue', owner: 'nordwind', repo: 'forecast', number: '214' },
+          args: { project, title: 'Radar tiles lag (nordwind/forecast#214)' },
         },
         {
           tool: TOOL.updateProjectItem,

@@ -8,6 +8,7 @@
  * module over the `:memory:` store, in-memory ports and a `mockFetch`.
  */
 import {
+  ACCOUNT_ROOT_REF,
   createRegistry,
   definePlugin,
   type ApiKeyCredentialSpec,
@@ -17,7 +18,10 @@ import {
   type CredentialSpec,
   type OAuth2RegisteredClientSpec,
   type OAuth2ScopeUse,
+  type ActionDeclaration,
+  type PartsOutcome,
   type PluginRegistry,
+  type ResourceType,
   type ServicePlugin,
   type Resource,
   type SshKeyCredentialSpec,
@@ -28,7 +32,6 @@ import {
   type MockFetch,
   type MockRoute,
 } from '@vaubaan/plugin-sdk/testing';
-import { parseSlice } from '@vaubaan/policy-engine';
 import { MemoryAuditWriter } from '@vaubaan/gateway-core';
 
 import { createAuthorityModule } from '../../../src/server/authority';
@@ -123,8 +126,8 @@ export interface FixturePluginOptions {
   readonly revoke?: (ctx: AccountContext) => Promise<void>;
   readonly manualRevocation?: string;
   /**
-   * Adds an env-scoped risk (`<id>.write-things`, acceptable in these environments):
-   * a catalog that knows environment labels.
+   * The environments the service runs a space as: a rule field `env` of the space type with
+   * these values (SDK 6 has no service labels), and a write action `<id>.write-things`.
    */
   readonly envs?: readonly string[];
   /** The settings the plugin declares (ADR account-settings-live-outside-the-key). */
@@ -152,18 +155,20 @@ export function fixturePlugin(options: FixturePluginOptions): ServicePlugin {
         description: 'List the things of a space.',
         inputSchema: { type: 'object', properties: { space: { type: 'string' } } },
       },
+      ...(options.envs && options.envs.length > 0
+        ? [
+            {
+              name: `${id}__write_things`,
+              description: 'Write the things of a space.',
+              inputSchema: { type: 'object' as const, properties: { space: { type: 'string' } } },
+            },
+          ]
+        : []),
     ],
     paths: {
       root: { word: { one: 'account', other: 'accounts' } },
       levels: [{ entity: 'space', word: { one: 'space', other: 'spaces' } }],
       grant: ['space'],
-      // The words the qualified risk names: labels of the service, given at discovery.
-      serviceLabels: [...(options.envs ?? [])].map((name) => ({
-        name,
-        level: 'space',
-        readFrom: 'discovery' as const,
-        effect: `The service runs the space as ${name}.`,
-      })),
       userLabels: [{ level: 'space', byHand: true }],
       ruleCanName: ['space'],
     },
@@ -206,7 +211,6 @@ export function fixturePlugin(options: FixturePluginOptions): ServicePlugin {
                 label: 'Write things',
                 reason: 'A write changes the thing in one environment.',
                 matches: `${id}.space[**].thing[**].W`,
-                acceptable_in_envs: [...options.envs],
                 vector,
               },
             ]
@@ -257,19 +261,77 @@ export function fixturePlugin(options: FixturePluginOptions): ServicePlugin {
     credential: servingFixtureTools(options.credential, id),
     ...(options.accountSettings ? { accountSettings: options.accountSettings } : {}),
     ...(options.toolTitles ? { toolTitles: options.toolTitles } : {}),
-    classify(_tool, args) {
-      const space = typeof args.space === 'string' ? args.space : null;
-      if (!space) return { denied: 'space: argument missing' };
-      return { slices: [parseSlice(`${id}.space[${space}].thing[*].R`)] };
-    },
+    classify: () => ({ denied: 'SDK 6: the fixture is split into parts.' }),
+    ...sdk6Of(id, options.envs ?? [], vector),
     async execute() {
       return { content: [{ type: 'text', text: '[]' }] };
     },
-    discoverResources: options.discoverResources ?? (async () => []),
+    // SDK 6: every discovered resource has its type; a fixture's discovery lists spaces.
+    discoverResources: async (ctx) =>
+      (await (options.discoverResources ?? (async () => []))(ctx)).map((r) =>
+        r.type === undefined ? { ...r, type: 'space', parent: ACCOUNT_ROOT_REF } : r,
+      ),
     ...(options.refresh ? { refresh: options.refresh } : {}),
     ...(options.revoke ? { revoke: options.revoke } : {}),
     ...(options.manualRevocation ? { manualRevocation: options.manualRevocation } : {}),
   });
+}
+
+/**
+ * The SDK 6 members of a fixture service: an account and its spaces (each run as one of
+ * `envs` when given, a rule field), reading the things of a space, and writing them when the
+ * service has environments.
+ */
+function sdk6Of(
+  id: string,
+  envs: readonly string[],
+  facts: ActionDeclaration['facts'],
+): Pick<ServicePlugin, 'resourceTypes' | 'actions' | 'toolActions' | 'parts'> {
+  const read = `${id}.read-things`;
+  const write = `${id}.write-things`;
+  const resourceTypes: readonly ResourceType[] = [
+    { id: 'account', word: { one: 'account', other: 'accounts' } },
+    {
+      id: 'space',
+      word: { one: 'space', other: 'spaces' },
+      parent: 'account',
+      ...(envs.length > 0
+        ? { fields: [{ name: 'env', word: 'environment', values: [...envs] }] }
+        : {}),
+    },
+  ];
+  const actions: ActionDeclaration[] = [
+    {
+      id: read,
+      type: 'space',
+      label: 'Read things',
+      reason: 'Reads leak nothing but the thing itself.',
+      facts,
+      defaultLimit: { limit: 100, periodSeconds: 86_400 },
+    },
+  ];
+  if (envs.length > 0) {
+    actions.push({
+      id: write,
+      type: 'space',
+      label: 'Write things',
+      reason: 'A write changes the thing in one environment.',
+      facts,
+      defaultLimit: { limit: 100, periodSeconds: 86_400 },
+    });
+  }
+  const toolActions: Record<string, readonly string[]> = {
+    [`${id}__list_things`]: [read],
+    ...(envs.length > 0 ? { [`${id}__write_things`]: [write] } : {}),
+  };
+  const parts = (tool: string, args: Readonly<Record<string, unknown>>): PartsOutcome => {
+    const reached = toolActions[tool];
+    if (reached === undefined) return { declined: `unknown tool ${tool}` };
+    const space = typeof args.space === 'string' ? args.space : null;
+    if (!space) return { declined: 'space: argument missing' };
+    return { parts: reached.map((action) => ({ type: 'space', resource: space, action })) };
+  };
+  return { resourceTypes, actions, toolActions, parts };
 }
 
 export interface HarnessOptions {

@@ -137,6 +137,10 @@ export const LONG_DATA = {
     'Fiabilis FWD — migrate the billing workspace to the new ledger and keep the old exports readable',
   account: 'acme-platform-infrastructure (production, Europe West, billing and ledger)',
   repository: 'acme-platform-infrastructure/0942d24392f883d2ad61816f0680aa12f7c1e9b5a3d8c6e0',
+  /** A branch of it, its name a commit hash with no break inside, as a release script names one. */
+  branch: 'release0942d24392f883d2ad61816f0680aa12f7c1e9b5a3d8c6e0f1a2b3c4',
+  /** Another, which no rule takes: the account page lists it in Unsorted. */
+  unsortedBranch: 'hotfix0942d24392f883d2ad61816f0680aa12f7c1e9b5a3d8c6e0f1a2b3c4d5',
   agent: 'claude-code on maximilienne-macbook-pro-2026.local (worktree 261203-d7b7bf)',
 } as const;
 /** Who the platform-mission spec signs in as: what she connects changes no other spec's accounts. */

@@ -66,7 +66,6 @@ export const ACCOUNT_WORDS = {
   self: "this instance's own project: never reachable by a mission",
   /** A service this instance cannot connect yet: an OAuth broker it needs is not configured. */
   notConfigured: 'not configured on this gateway',
-  noLabel: 'without a label',
 } as const;
 
 /** "used by you", "used by you and Bob", "used by you, Bob and 2 others". */

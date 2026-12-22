@@ -7,7 +7,7 @@
 # (docs/handbook/services/google-calendar.md, "Demo data, use cases and default limits").
 # Settled by hand (decision A): who an event invites is an attendee under the calendar, sorted
 # by the user's rules on the address and its domain; the two zone invitations are gone
-# (porting/action-ids.yaml, porting/zone-labels.yaml).
+# (migration 0083's frozen inputs).
 service: google-calendar
 
 actions:

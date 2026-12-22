@@ -32,6 +32,7 @@ import underTest, {
   classifyVercel,
   PROJECT_ID_MISSING,
   DISCOVERY_MAX_PAGES,
+  partsOfVercel,
   TOOL,
   vercelAuth,
   vercelCredential,
@@ -136,10 +137,10 @@ describe('vercel plugin — structural kit', () => {
     expect(named.sort()).toEqual(Object.values(TOOL).sort());
   });
 
-  // What is executed is what was classified (SDK kit) : every string argument of
-  // every sample above is fed the hostile identifiers, through `classify` and
+  // What is executed is what was split (SDK kit) : every string argument of
+  // every sample above is fed the hostile identifiers, through `parts` and
   // through `execute`. The finer cases are in this plugin's identifier tests.
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(vercelPlugin, SAMPLES, {
       resources: [app, foreign],
       context: (fetch, resources) => ctx(fetch, resources),
@@ -155,8 +156,8 @@ describe('vercel plugin — structural kit', () => {
       'projectId',
     ]);
     // Whatever classify refused, execute sent nothing for.
-    expect(report.refusedByClassify).toBeGreaterThan(0);
-    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedByClassify);
+    expect(report.refusedBySplit).toBeGreaterThan(0);
+    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
 });
 
@@ -220,12 +221,11 @@ describe('classifyVercel — project resolution against mission resources', () =
     expect(slices('vercel__list_env_vars', { projectId: 'my.site' }, [app, dotted])).toEqual([
       'vercel.project[prj_dot].env[*].env-var[*].R',
     ]);
-    // Two mission projects of that name (two teams) : the id is asked for.
+    // Two projects of that name (two teams): declined as a name no project bears (decision A,
+    // 2026-12-23: telling them apart would say a second project exists, P852).
     const twin: Resource = { service: 'vercel', ref: 'prj_twin', displayName: 'site' };
     const ambiguous = classifyVercel('vercel__get_project', { projectId: 'site' }, [site, twin]);
-    expect('denied' in ambiguous ? ambiguous.denied : null).toBe(
-      "projectId: 'site' names more than one Vercel project; name it by its id. vercel__list_projects lists the ones you can name.",
-    );
+    expect('denied' in ambiguous ? ambiguous.denied : null).toBe("'site' is not a known project");
     // A name outside the mission is refused like an id, and the refusal names no project.
     const refused = classifyVercel('vercel__get_project', { projectId: 'other' }, [app, site]);
     expect('denied' in refused ? refused.denied : null).toBe("'other' is not a known project");
@@ -469,6 +469,64 @@ describe('executeVercel with mockFetch', () => {
     );
     expect(call.json).toEqual({ key: 'K', value: 'v', target: ['preview'] });
   });
+
+  test('upsert_env_var sends the environments its parts are on : an empty target goes out as all three', async () => {
+    const args = { projectId: 'prj_abc', key: 'K', value: 'v', target: [] };
+    const outcome = partsOfVercel('vercel__upsert_env_var', args, [app]);
+    expect('parts' in outcome && outcome.parts.map((p) => p.resource)).toEqual([
+      'prj_abc:production',
+      'prj_abc:preview',
+      'prj_abc:development',
+      'prj_abc',
+    ]);
+    const fetch = mockFetch([
+      { method: 'POST', url: /\/v10\/projects\/prj_abc\/env\?/, respond: (c) => c.json },
+    ]);
+    await vercelPlugin.execute(ctx(fetch), 'vercel__upsert_env_var', args);
+    expect(fetch.calls).toHaveLength(1);
+    expect(fetch.calls[0]!.json).toEqual({
+      key: 'K',
+      value: 'v',
+      target: ['production', 'preview', 'development'],
+    });
+  });
+
+  test('upsert_env_var without a target sends the three environments its parts are on, never the API default', async () => {
+    const args = { projectId: 'prj_abc', key: 'K', value: 'v' };
+    const outcome = partsOfVercel('vercel__upsert_env_var', args, [app]);
+    expect('parts' in outcome && outcome.parts.map((p) => p.resource)).toEqual([
+      'prj_abc:production',
+      'prj_abc:preview',
+      'prj_abc:development',
+      'prj_abc',
+    ]);
+    const fetch = mockFetch([
+      { method: 'POST', url: /\/v10\/projects\/prj_abc\/env\?/, respond: (c) => c.json },
+    ]);
+    await vercelPlugin.execute(ctx(fetch), 'vercel__upsert_env_var', args);
+    expect(fetch.calls).toHaveLength(1);
+    expect(fetch.calls[0]!.json).toEqual({
+      key: 'K',
+      value: 'v',
+      target: ['production', 'preview', 'development'],
+    });
+  });
+
+  test.each([[['preview', 'prod']], [['nope']], ['preview'], [null], [true]])(
+    'upsert_env_var with the target %j its parts decline is refused with the same sentence : nothing is sent',
+    async (target) => {
+      const args = { projectId: 'prj_abc', key: 'K', value: 'v', target };
+      const outcome = partsOfVercel('vercel__upsert_env_var', args, [app]);
+      expect('declined' in outcome).toBe(true);
+      const fetch = mockFetch([]);
+      const result = await vercelPlugin.execute(ctx(fetch), 'vercel__upsert_env_var', args);
+      expect(result.isError).toBe(true);
+      expect((result.content[0] as { text: string }).text).toBe(
+        'declined' in outcome ? outcome.declined : null,
+      );
+      expect(fetch.calls).toHaveLength(0);
+    },
+  );
 
   test.each<[string, Record<string, unknown>]>([
     ['vercel__upsert_env_var', { projectId: 'prj_abc', key: 'K', value: 'v', sneaky: 'x' }],

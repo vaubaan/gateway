@@ -21,7 +21,8 @@ import { StubEncryptor } from '../../support/store/testing.ts';
 
 const AT = '2026-12-01T08:00:00.000Z';
 const READ = 'acme.read-things';
-const WRITE_PROD = 'acme[prod].thing-write';
+// SDK 6: one write id; the environment is a rule field of the space type.
+const WRITE = 'acme.thing-write';
 
 describe('a share restricted before migration 0046', () => {
   const clock = new ManualClock();
@@ -100,7 +101,7 @@ describe('a share restricted before migration 0046', () => {
       authority.authorityOf({ id: 'bob' }, account),
     ]);
     expect(bob).toEqual({ ...owner, basis: 'user' });
-    expect(bob.riskIds).toContain(WRITE_PROD);
+    expect(bob).toEqual({ accountId: 'acme-1', service: 'acme', basis: 'user' });
 
     // A mission of Bob's accepting a risk outside the old restriction loses no part.
     const grounds = new MissionGrounds({
@@ -118,7 +119,7 @@ describe('a share restricted before migration 0046', () => {
       holdings: [{ id: 'l1', accountId: 'acme-1', position: 1 }],
       lines: [
         { holdingId: 'l1', riskId: READ },
-        { holdingId: 'l1', riskId: WRITE_PROD },
+        { holdingId: 'l1', riskId: WRITE },
       ],
     } as unknown as MissionRecord;
     expect(await grounds.check(mission)).toEqual([]);

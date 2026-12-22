@@ -8,7 +8,6 @@ import { describe, expect, it } from 'vitest';
 import {
   assertDeclinesTellNothing,
   assertPartsCoverage,
-  assertPortingTable,
   assertFieldsDescribeResources,
   assertUseCases,
 } from '@vaubaan/plugin-sdk/testing';
@@ -24,10 +23,6 @@ import sshPlugin, {
 const host = EXAMPLE_STAGING_HOST.ref;
 
 describe('ssh in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() => assertPortingTable(new URL('../../', import.meta.url), sshPlugin)).not.toThrow();
-  });
-
   it('covers its tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(sshPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(sshPlugin)).not.toThrow();

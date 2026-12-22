@@ -16,6 +16,7 @@ export const googleDriveResourceTypes: readonly ResourceType[] = [
   { id: ACCOUNT_TYPE, word: { one: 'google account', other: 'google accounts' } },
   {
     id: DRIVE_TYPE,
+    example: '*@acme.com',
     word: { one: 'drive or folder', other: 'drives or folders' },
     parent: ACCOUNT_TYPE,
     narrative:

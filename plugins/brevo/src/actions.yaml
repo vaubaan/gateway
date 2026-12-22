@@ -20,10 +20,10 @@ actions:
 
   - id: brevo.read-domains
     type: account
-    label: List the sending domains of the mission and their recipient zones
+    label: List the sending domains of the mission
     reason: >-
-      Domain names, their authentication status and the zone lists the owner set, filtered
-      to the mission (list_domains, describe_zones).
+      Domain names and their authentication status, filtered to the mission (list_domains,
+      describe_zones, which points to the mission's catalog for the labels of the recipients).
     facts:
       { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
     default_limit: { limit: 8, period_seconds: 86400 }

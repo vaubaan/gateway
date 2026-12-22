@@ -3,9 +3,9 @@
  * (spec §3.1 "The chain").
  *
  * One basis: the user is an active user of the account (`account_users`, spec §2.2; ADR
- * the-ideal-model-is-the-reference-target, A1 and A2). Every user holds the service's full
- * catalog, as an explicit enumeration; authority narrows once, from the user to each mission.
- * No group gives anything: only people are users of an account.
+ * the-ideal-model-is-the-reference-target, A1 and A2). Every user may accept every action of
+ * the service; authority narrows once, from the user to each mission. No group gives
+ * anything: only people are users of an account.
  *
  * Nothing is cached, in a session, in a mission or here: every answer reads the user's status
  * and the account's users from the store. A deactivated user holds nothing.
@@ -13,14 +13,11 @@
  * Handbook: docs/handbook/authority.md.
  */
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
-import type { RiskId } from '@vaubaan/shared';
 
 import type { AccountUsersRepo } from '../store/repositories/account-users';
 import type { AccountsRepo } from '../store/repositories/accounts';
-import type { LabelReads } from '../store/repositories/labels';
 import type { UsersRepo } from '../store/repositories/users';
 import type { AccountRecord } from '../store/types';
-import { catalogOfAccount, fullCatalogRiskIds } from '../../lib/authority/catalog-authority';
 
 /** Why the user holds this authority: they are a user of the account, or not. */
 export type AuthorityBasis = 'user' | 'none';
@@ -29,8 +26,6 @@ export interface AccountAuthority {
   readonly accountId: string;
   readonly service: string;
   readonly basis: AuthorityBasis;
-  /** Explicit enumeration, catalog order. Empty means "may accept nothing". */
-  readonly riskIds: readonly RiskId[];
 }
 
 /**
@@ -58,8 +53,6 @@ export interface AccountAuthorityDeps {
   readonly users: Pick<UsersRepo, 'getById'>;
   readonly accounts: Pick<AccountsRepo, 'getById'>;
   readonly accountUsers: Pick<AccountUsersRepo, 'isUser' | 'accountIdsOf'>;
-  /** The account's labels: those of a level that qualifies risks enumerate its catalog. */
-  readonly labels?: Pick<LabelReads, 'labelsOf'>;
 }
 
 export class AccountAuthorityService implements AuthorityService {
@@ -67,15 +60,11 @@ export class AccountAuthorityService implements AuthorityService {
 
   async authorityOf(user: Subject, account: AccountRecord): Promise<AccountAuthority> {
     const base = { accountId: account.id, service: account.service };
-    const none: AccountAuthority = { ...base, basis: 'none', riskIds: [] };
-    const registered = this.deps.registry.get(account.service);
-    // No plugin, no catalog, no authority: nothing can be enumerated.
-    if (!registered || !(await this.isActive(user))) return none;
+    const none: AccountAuthority = { ...base, basis: 'none' };
+    // No plugin, no authority: nothing can be accepted.
+    if (!this.deps.registry.get(account.service) || !(await this.isActive(user))) return none;
     if (!(await this.deps.accountUsers.isUser(account.id, user.id))) return none;
-    const catalog = fullCatalogRiskIds(
-      catalogOfAccount(registered.plugin.catalog, this.deps.labels?.labelsOf(account.id) ?? []),
-    );
-    return { ...base, basis: 'user', riskIds: catalog };
+    return { ...base, basis: 'user' };
   }
 
   async accountsOf(user: Subject): Promise<AccountRecord[]> {

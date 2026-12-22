@@ -11,9 +11,7 @@ import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
-  assertZoneLabels,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
 import { ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
@@ -25,6 +23,7 @@ import resendPlugin, {
   SENDER_DOMAIN_REQUIRED,
   TOOL,
 } from '../../src/index.ts';
+import { resendCredential } from '../../src/credential.ts';
 
 const resources = demoResources(resendPlugin, resendDemo);
 const MAIL = 'mail.northwind.example';
@@ -44,21 +43,6 @@ const sendTo = (domain: string, address: string) =>
   `recipient:${domain}:${address}:${ACTION.sendTo}`;
 
 describe('resend in SDK 6', () => {
-  it('keeps its porting table: the zone sends move to sending from the domain', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), resendPlugin, resendDemo),
-    ).not.toThrow();
-  });
-
-  it("turns each domain's zone lists into its recipient labels internal and allowlist", () => {
-    const zones = assertZoneLabels(new URL('../../', import.meta.url), resendPlugin);
-    expect(zones.labels.map((z) => `${z.label}:${z.key}:${z.field}:${z.action}`)).toEqual([
-      'internal:internal_domains:domain:resend.send-to',
-      'allowlist:allowlist_domains:domain:resend.send-to',
-      'allowlist:allowlist_addresses:name:resend.send-to',
-    ]);
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(resendPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(resendPlugin)).not.toThrow();
@@ -174,5 +158,119 @@ describe('resend in SDK 6', () => {
     ]);
     const withoutRoot = resources.filter((r) => r.type !== 'account');
     expect(partsOfResend(TOOL.listDomains, {}, withoutRoot)).toEqual({ declined: ROOT_UNKNOWN });
+  });
+});
+
+describe('resend in SDK 6: what parts declines before any part', () => {
+  const email = (extra: Record<string, unknown> = {}) => ({
+    from: FROM,
+    to: ['a@x.example'],
+    subject: 's',
+    ...extra,
+  });
+  const withHeaders = (headers: unknown) => declined(TOOL.sendEmail, email({ headers }));
+
+  it('declines a batch with no email, more than 100 emails, a from on no sending domain of the account, or an attachment', () => {
+    expect(declined(TOOL.sendBatchEmails, { emails: [] })).toBe(
+      'emails: a non-empty list of emails is required',
+    );
+    expect(declined(TOOL.sendBatchEmails, {})).toBe(
+      'emails: a non-empty list of emails is required',
+    );
+    expect(
+      declined(TOOL.sendBatchEmails, { emails: Array.from({ length: 101 }, () => email()) }),
+    ).toBe('emails: Resend accepts at most 100 emails per batch');
+    // 100 emails is the bound, not past it.
+    expect(
+      partsOfResend(
+        TOOL.sendBatchEmails,
+        { emails: Array.from({ length: 100 }, () => email()) },
+        resources,
+      ),
+    ).toHaveProperty('parts');
+    expect(
+      partsOfResend(
+        TOOL.sendBatchEmails,
+        { emails: [email(), email({ from: 'x@billing.northwind.example' })] },
+        resources,
+      ),
+    ).toEqual({
+      declined: "emails[1].from: 'billing.northwind.example' is not a known sending-domain",
+      unknown: { type: 'sending-domain', ref: 'billing.northwind.example' },
+    });
+    expect(declined(TOOL.sendBatchEmails, { emails: [email({ attachments: [{}] })] })).toBe(
+      'emails[0].attachments: not supported in v1',
+    );
+  });
+
+  it('declines the whole batch when any of its emails carries an attachment', () => {
+    expect(
+      declined(TOOL.sendBatchEmails, {
+        emails: [email(), email({ attachments: [{ filename: 'f.txt', content: 'x' }] })],
+      }),
+    ).toBe('emails[1].attachments: not supported in v1');
+  });
+
+  it('declines a send whose header name or value carries a line break or names Bcc', () => {
+    expect(withHeaders({ 'X-A\r\nBcc': 'spy@x.example' })).toBe('headers: malformed header name');
+    expect(withHeaders({ 'Bcc ': 'spy@x.example' })).toBe('headers: malformed header name');
+    expect(withHeaders({ Bcc: 'spy@x.example' })).toBe(
+      "headers: 'Bcc' is an envelope header — use the from, to, cc, bcc and reply_to fields",
+    );
+    expect(withHeaders({ 'X-Ref': 'a\r\nBcc: spy@x.example' })).toBe(
+      "headers: 'X-Ref' must be a single-line string",
+    );
+    expect(withHeaders({ 'X-Ref': 42 })).toBe("headers: 'X-Ref' must be a single-line string");
+    expect(withHeaders({ 'X-Entity-Ref-ID': 'abc-123' })).toBe(null);
+  });
+
+  it('declines a send whose headers are not an object of names and values', () => {
+    for (const headers of ['Bcc: spy@x.example', ['Bcc', 'spy@x.example'], null, 42, true]) {
+      expect(withHeaders(headers), JSON.stringify(headers)).toBe(
+        'headers: expected an object of header names and string values',
+      );
+    }
+  });
+});
+
+describe('resend in SDK 6: what the actions and the send tools say', () => {
+  it('no action label or reason speaks of zones; list-domains points to the catalog', () => {
+    const actions = resendPlugin.actions ?? [];
+    expect(actions.length).toBeGreaterThan(0);
+    for (const action of actions) {
+      // The tool keeps its name; what the action says around it names no zone.
+      const said = `${action.id}: ${action.label} — ${action.reason}`.replaceAll(
+        /\w*describe_zones/g,
+        'the tool',
+      );
+      expect(said).not.toMatch(/zon(e|ing)/i);
+    }
+    const listDomains = actions.find((action) => action.id === ACTION.listDomains);
+    expect(listDomains?.reason).toContain("mission's catalog for the labels of the recipients");
+  });
+
+  it('a send tool says each recipient is a part decided on its label, and names no zone', () => {
+    for (const name of [TOOL.sendEmail, TOOL.sendBatchEmails]) {
+      const description = resendPlugin.tools.find((t) => t.name === name)?.description ?? '';
+      expect(description).not.toMatch(/zon(e|ing)|worst|allowlist|external-unbounded/i);
+      expect(description).toContain('is a part on its `recipient` under');
+      expect(description).toContain("decided on the label the account's rules put it in");
+      expect(description).toContain('one part per recipient; each must pass');
+      expect(description).toContain('GET /mcp/catalog');
+    }
+  });
+});
+
+describe('resend at connection: what the key help and the summary say', () => {
+  it('the key help says the recipients are sorted into labels, and names no zone', () => {
+    const help = resendCredential.fields.map((field) => field.help ?? '').join(' ');
+    expect(help).not.toMatch(/zon(e|ing)|worst|allow-?list/i);
+    expect(help).toContain('sort the recipients into labels by rules on the address or its domain');
+  });
+
+  it('the summary says how a recipient is decided, and names no zone', () => {
+    const summary = resendPlugin.summary ?? '';
+    expect(summary).not.toMatch(/zon(e|ing)|worst|allow-?list/i);
+    expect(summary).toMatch(/recipient.*(label|sorts)/);
   });
 });

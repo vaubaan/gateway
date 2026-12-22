@@ -19,7 +19,7 @@ import {
   signInAs,
   type LongData,
 } from './browser';
-import { E2E_LAYOUT_USER, E2E_OPERATOR } from './instance';
+import { E2E_LAYOUT_USER, E2E_OPERATOR, LONG_DATA } from './instance';
 import { expectNoOverflow } from './overflow';
 
 /** A wide screen, a laptop with the window at its narrowest two columns, a phone. */
@@ -69,6 +69,12 @@ test('the pages of a user whose names are long hold them, at every width', async
   await signIn(page, E2E_LAYOUT_USER);
   const mission = `/missions/${data.mission_id}`;
   const account = `/accounts/${data.account_id}`;
+  // The account page shows both long names the overflow check is for: the release branch in its
+  // label `work`, and the other branch, which no rule takes, in Unsorted.
+  await open(page, account);
+  const work = page.getByTestId('label').filter({ hasText: 'work' });
+  await expect(work.getByTestId('label-holds')).toContainText(LONG_DATA.branch);
+  await expect(page.getByTestId('no-label-count')).toContainText(LONG_DATA.unsortedBranch);
   await checkPages(page, [
     '/',
     '/waiting',

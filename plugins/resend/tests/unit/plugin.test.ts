@@ -38,6 +38,7 @@ import underTest, {
   resendPlugin,
   zoneConfigOf,
 } from '../../src/index.ts';
+import { RECIPIENT_LABELS_IN_THE_CATALOG } from '../../src/execute.ts';
 
 const prodDomain: Resource = {
   service: 'resend',
@@ -155,10 +156,10 @@ describe('resend plugin — structural kit', () => {
     });
   });
 
-  // What is executed is what was classified (SDK kit) : every string argument of
-  // every sample above is fed the hostile identifiers, through `classify` and
+  // What is executed is what was split (SDK kit) : every string argument of
+  // every sample above is fed the hostile identifiers, through `parts` and
   // through `execute`. The finer cases are in this plugin's identifier tests.
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(resendPlugin, SAMPLES, {
       resources: mission,
       context: (fetch, resources) => ctxOf(fetch, resources),
@@ -170,8 +171,8 @@ describe('resend plugin — structural kit', () => {
       'segment_id',
     ]);
     // Whatever classify refused, execute sent nothing for.
-    expect(report.refusedByClassify).toBeGreaterThan(0);
-    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedByClassify);
+    expect(report.refusedBySplit).toBeGreaterThan(0);
+    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
 });
 
@@ -631,6 +632,38 @@ describe('executeResend with mockFetch', () => {
     expect(fetch.calls).toHaveLength(0);
   });
 
+  test('a batch, a from, an attachment or headers that parts declines never reach Resend', async () => {
+    const fetch = mockFetch([]);
+    const ctx = ctxOf(fetch);
+    const base = { from: FROM, to: ['alice@acme.com'], subject: 's' };
+    const refused = async (tool: string, args: Record<string, unknown>) =>
+      refusalText(resendPlugin.execute(ctx, `resend__${tool}`, args));
+    expect(await refused('send_batch_emails', { emails: [] })).toBe(
+      'resend: emails: a non-empty list of emails is required',
+    );
+    expect(
+      await refused('send_batch_emails', { emails: Array.from({ length: 101 }, () => base) }),
+    ).toBe('resend: emails: Resend accepts at most 100 emails per batch');
+    expect(
+      await refused('send_batch_emails', { emails: [base, { ...base, from: 'x@other.example' }] }),
+    ).toBe("resend: emails[1].from: 'other.example' is not a known sending-domain");
+    expect(
+      await refused('send_batch_emails', {
+        emails: [base, { ...base, attachments: [{ filename: 'f.txt', content: 'x' }] }],
+      }),
+    ).toBe('resend: emails[1].attachments: not supported in v1');
+    expect(await refused('send_email', { ...base, headers: { 'X-A\r\nBcc': 'x@evil.com' } })).toBe(
+      'resend: headers: malformed header name',
+    );
+    expect(await refused('send_email', { ...base, headers: { 'X-Ref': 'a\r\nBcc: x' } })).toBe(
+      "resend: headers: 'X-Ref' must be a single-line string",
+    );
+    expect(await refused('send_email', { ...base, headers: 'Bcc: x@evil.com' })).toBe(
+      'resend: headers: expected an object of header names and string values',
+    );
+    expect(fetch.calls).toHaveLength(0);
+  });
+
   test('a created contact without an id is not added to a segment through a guessed URL', async () => {
     const fetch = mockFetch([
       { method: 'POST', url: `${RESEND_API_BASE}/contacts`, body: { object: 'contact' } },
@@ -936,27 +969,37 @@ describe('executeResend with mockFetch', () => {
     expect(fetch.pending()).toEqual([]);
   });
 
-  test('describe_zones answers from the mission resources without any call', async () => {
+  test('describe_zones answers the mission domains without any call and points to the catalog', async () => {
     const fetch = mockFetch([]);
     const out = jsonOf(await resendPlugin.execute(ctxOf(fetch), 'resend__describe_zones', {}));
     expect(out).toEqual({
       domains: [
-        {
-          domain: 'notifications.acme.com',
-          env: 'prod',
-          internal_domains: ['acme.com', 'acme.io'],
-          allowlist_domains: ['partner.com'],
-          allowlist_addresses: ['support@vendor.com'],
-        },
-        {
-          domain: 'staging.acme.dev',
-          env: 'staging',
-          internal_domains: ['acme.com'],
-          allowlist_domains: [],
-          allowlist_addresses: [],
-        },
+        { domain: 'notifications.acme.com', env: 'prod' },
+        { domain: 'staging.acme.dev', env: 'staging' },
       ],
+      labels_of_people: RECIPIENT_LABELS_IN_THE_CATALOG,
     });
+    // SDK 6 sorts the recipients by the catalog's labels: the 5.x zone lists the domains still
+    // carry (acme.com, acme.io, partner.com, support@vendor.com) are never answered.
+    const text = JSON.stringify(out);
+    expect(text).toContain('GET /mcp/catalog');
+    expect(text).toContain('the account of this call');
+    expect(text).toContain('first of those rules that matches');
+    for (const gone of [
+      '"zones"',
+      '"internal_domains"',
+      '"allowlist_domains"',
+      '"allowlist_addresses"',
+      '"recipients"',
+      '"correspondents"',
+      '"not_labelled"',
+      '"acme.com"',
+      'acme.io',
+      'partner.com',
+      'vendor.com',
+    ]) {
+      expect(text.toLowerCase()).not.toContain(gone.toLowerCase());
+    }
     expect(fetch.calls).toHaveLength(0);
   });
 

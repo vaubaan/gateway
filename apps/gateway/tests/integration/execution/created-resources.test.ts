@@ -82,7 +82,6 @@ describe('execution door: a resource the mission creates is recorded where the r
     const plugin = registry.get(DEPOT)!.plugin;
     const sorting = store.accountSorting.sortingOf(instance.account.id);
     const placed = resourcesByLabel(
-      plugin.paths ?? null,
       sorting,
       await store.accounts.listResources(instance.account.id),
       () => false,

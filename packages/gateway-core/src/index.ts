@@ -10,6 +10,8 @@ export { acceptedRisksOf, REFUSAL_CODES, tokenAttributionOf } from './types.ts';
 export type {
   AuthenticatedToken,
   BearerKind,
+  CatalogLabelsOfType,
+  CatalogRule,
   AccountLoss,
   AccountStatus,
   MissionAccount,

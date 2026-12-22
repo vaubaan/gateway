@@ -7,14 +7,15 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
+import { ROOT_UNKNOWN, type Resource } from '@vaubaan/plugin-sdk';
 import {
   assertFieldsDescribeResources,
   assertDeclinesTellNothing,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
+  executeContextOf,
+  mockFetch,
 } from '@vaubaan/plugin-sdk/testing';
 
 import cloudflareDnsDemo from '../../src/demo.ts';
@@ -24,15 +25,30 @@ const resources = demoResources(cloudflareDnsPlugin, cloudflareDnsDemo);
 const site = { zone_id: 'z-nordwind' };
 const parts = (tool: string, args: Record<string, unknown>) =>
   partsOfCloudflareDns(tool, args, resources);
+/** What execute answers on `on`, with a fetch that fails the test on any request. */
+const executeRefusal = async (
+  tool: string,
+  args: Record<string, unknown>,
+  on: readonly Resource[],
+) => {
+  const fetch = mockFetch([]);
+  const ctx = executeContextOf(cloudflareDnsPlugin, {
+    credential: {
+      kind: 'api-key',
+      fields: { api_token: 'cf_token_0123456789abcdef' },
+      metadata: {},
+    },
+    fetch,
+    resources: on,
+  });
+  const result = await cloudflareDnsPlugin.execute(ctx, tool, args);
+  expect(fetch.calls).toHaveLength(0);
+  expect(result.isError).toBe(true);
+  return (result.content[0] as { text: string }).text;
+};
 const onZone = (action: string) => ({ type: 'zone', resource: 'z-nordwind', action });
 
 describe('cloudflare-dns in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), cloudflareDnsPlugin),
-    ).not.toThrow();
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(cloudflareDnsPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(cloudflareDnsPlugin)).not.toThrow();
@@ -85,5 +101,44 @@ describe('cloudflare-dns in SDK 6', () => {
   it('never takes the account for a zone', () => {
     const out = parts(TOOL.getZone, { zone_id: 'account' });
     expect('declined' in out).toBe(true);
+  });
+
+  it('declines a name two zones of the account share exactly as a name no zone bears, in parts and in execute', async () => {
+    const zone = resources.find((r) => r.ref === 'z-nordwind')!;
+    // The same domain in a second Cloudflare account, in the mission or not.
+    const twin: Resource = { ...zone, ref: 'z-nordwind-twin' };
+    const account = [...resources, twin];
+    const twinName = zone.displayName;
+    const unknownName = 'nowhere.example';
+    const shared = partsOfCloudflareDns(TOOL.getZone, { zone_id: twinName }, account);
+    const unknown = partsOfCloudflareDns(TOOL.getZone, { zone_id: unknownName }, account);
+    expect(shared).toEqual({
+      declined: `'${twinName}' is not a known zone`,
+      unknown: { type: 'zone', ref: twinName },
+    });
+    // Word for word the decline of a name no zone bears, the value given aside.
+    expect('declined' in shared && shared.declined.replace(twinName, unknownName)).toBe(
+      'declined' in unknown && unknown.declined,
+    );
+    const sharedText = await executeRefusal(TOOL.getZone, { zone_id: twinName }, account);
+    const unknownText = await executeRefusal(TOOL.getZone, { zone_id: unknownName }, account);
+    expect(sharedText.replace(twinName, unknownName)).toBe(unknownText);
+    expect(sharedText).toBe(`cloudflare-dns: ${'declined' in shared ? shared.declined : ''}`);
+    expect(sharedText).not.toMatch(/more than one|by its id/);
+  });
+
+  it('splits a name no other zone bears, declines it once a twin appears, and splits the zone by its ref', () => {
+    const zone = resources.find((r) => r.ref === 'z-nordwind')!;
+    const twin: Resource = { ...zone, ref: 'z-nordwind-twin' };
+    const name = zone.displayName;
+    expect(parts(TOOL.getZone, { zone_id: name })).toEqual({
+      parts: [onZone(ACTION.readZoneMetadata)],
+    });
+    expect(
+      partsOfCloudflareDns(TOOL.getZone, { zone_id: name }, [...resources, twin]),
+    ).toMatchObject({ declined: `'${name}' is not a known zone` });
+    expect(
+      partsOfCloudflareDns(TOOL.getZone, { zone_id: 'z-nordwind' }, [...resources, twin]),
+    ).toEqual({ parts: [onZone(ACTION.readZoneMetadata)] });
   });
 });

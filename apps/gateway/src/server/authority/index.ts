@@ -47,7 +47,6 @@ export function createAuthorityModule(deps: AuthorityModuleDeps): AuthorityModul
     users: deps.store.users,
     accounts: deps.store.accounts,
     accountUsers: deps.store.accountUsers,
-    labels: deps.store.labels,
   });
   const grounds = new MissionGrounds({
     missions: deps.store.missions,
@@ -73,11 +72,7 @@ export {
   type AccountAuthority,
   type AccountAuthorityDeps,
 } from './authority-service';
-export {
-  explicitRiskIdsOf,
-  fullCatalogRiskIds,
-  uncoveredRisks,
-} from '../../lib/authority/catalog-authority';
+export { explicitRiskIdsOf } from '../../lib/authority/catalog-authority';
 export { findActiveUserByEmail, principalLabel, type UserLookup } from './principals';
 export {
   MissionGrounds,

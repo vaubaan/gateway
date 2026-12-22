@@ -23,6 +23,11 @@ const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
 const REPO = { owner: 'acme', repo: 'app' };
 const CREATE = 'github__create_branch';
 const CONFIRM = { vaubaan_confirm_create: true };
+/**
+ * Each branch is copied from `feat/x`, a branch of `dev` the mission reads: the source of a copy
+ * is read (risk model §2.1), and these tests are about where the new branch lands.
+ */
+const FROM_DEV = { ...REPO, from_branch: 'feat/x' };
 
 describe('a creating call whose name lands outside the mission', () => {
   let rig: ExecutionInstance | undefined;
@@ -107,7 +112,6 @@ describe('a creating call whose name lands outside the mission', () => {
     const { store } = rig!.root;
     const sorting = store.accountSorting.sortingOf(accountId);
     const placed = resourcesByLabel(
-      githubPlugin.paths ?? null,
       sorting,
       await store.accounts.listResources(accountId),
       () => false,
@@ -127,7 +131,7 @@ describe('a creating call whose name lands outside the mission', () => {
 
   it('creates at once a name the rules put in a label the mission holds', async () => {
     const { upstream, key } = await mission();
-    const body = await rig!.call(key, CREATE, { ...REPO, branch: 'feat/new' });
+    const body = await rig!.call(key, CREATE, { ...FROM_DEV, branch: 'feat/new' });
     expect(body.error).toBeUndefined();
     expect(created(upstream)).toHaveLength(1);
     // Reached at once with dev's rights: no discovery needed first.
@@ -136,8 +140,8 @@ describe('a creating call whose name lands outside the mission', () => {
 
   it('a name created into Unsorted is written at once; its next call, once discovered, asks to reach it (P852)', async () => {
     const { issued, key, accountId } = await mission('auto', false, ['main', 'feat/x', 'foo']);
-    await rig!.call(key, CREATE, { ...REPO, branch: 'foo' });
-    expect((await rig!.call(key, CREATE, { ...REPO, branch: 'foo', ...CONFIRM })).error).toBe(
+    await rig!.call(key, CREATE, { ...FROM_DEV, branch: 'foo' });
+    expect((await rig!.call(key, CREATE, { ...FROM_DEV, branch: 'foo', ...CONFIRM })).error).toBe(
       undefined,
     );
     const rows = await rig!.root.store.accounts.listResources(accountId);
@@ -153,7 +157,7 @@ describe('a creating call whose name lands outside the mission', () => {
 
   it('warns on a name that lands in Unsorted: nothing sent, nothing counted, no request', async () => {
     const { upstream, issued, key } = await mission();
-    const body = await rig!.call(key, CREATE, { ...REPO, branch: 'foo' });
+    const body = await rig!.call(key, CREATE, { ...FROM_DEV, branch: 'foo' });
     const data = body.error?.data;
     expect(data?.code).toBe('creation-outside-mission');
     expect(data?.created).toEqual({
@@ -175,7 +179,7 @@ describe('a creating call whose name lands outside the mission', () => {
 
   it('names the label of the account that will hold it when the mission does not pick it', async () => {
     const { upstream, key } = await mission();
-    const body = await rig!.call(key, CREATE, { ...REPO, branch: 'hotfix-1' });
+    const body = await rig!.call(key, CREATE, { ...FROM_DEV, branch: 'hotfix-1' });
     expect(body.error?.data?.code).toBe('creation-outside-mission');
     expect(body.error?.data?.label).toBe('prod');
     expect(created(upstream)).toEqual([]);
@@ -183,8 +187,8 @@ describe('a creating call whose name lands outside the mission', () => {
 
   it('creates it when the same call is sent again with the flag; the plugin never sees the flag', async () => {
     const { upstream, key } = await mission();
-    await rig!.call(key, CREATE, { ...REPO, branch: 'foo' });
-    const body = await rig!.call(key, CREATE, { ...REPO, branch: 'foo', ...CONFIRM });
+    await rig!.call(key, CREATE, { ...FROM_DEV, branch: 'foo' });
+    const body = await rig!.call(key, CREATE, { ...FROM_DEV, branch: 'foo', ...CONFIRM });
     expect(body.error).toBeUndefined();
     const [post] = created(upstream);
     expect(post).toBeDefined();
@@ -208,7 +212,7 @@ describe('a creating call whose name lands outside the mission', () => {
     const { upstream, key, accountId } = await mission('auto', true);
     // `prod` reads the protection before `dev` reads the name: the rules cannot place the new
     // name, so the warning, a hint that grants and blocks nothing, stays silent (§6).
-    const made = await rig!.call(key, CREATE, { ...REPO, branch: 'feat/locked' });
+    const made = await rig!.call(key, CREATE, { ...FROM_DEV, branch: 'feat/locked' });
     expect(made.error).toBeUndefined();
     // The next call, decided before the discovery that follows has read GitHub: the branch is
     // in `prod` (protected), which the mission does not pick, never in `dev`; the refusal says
@@ -235,29 +239,31 @@ describe('a creating call whose name lands outside the mission', () => {
     it('a creation the parent label does not allow is refused, confirmed or not', async () => {
       const { upstream, key } = await mission(null);
       for (const args of [{}, CONFIRM]) {
-        const body = await rig!.call(key, CREATE, { ...REPO, branch: 'foo', ...args });
+        const body = await rig!.call(key, CREATE, { ...FROM_DEV, branch: 'foo', ...args });
         expect(body.error?.data?.code).toBe('action-not-granted');
       }
       // Inside the mission too: the right is the parent's, never the flag's.
-      const inside = await rig!.call(key, CREATE, { ...REPO, branch: 'feat/y', ...CONFIRM });
+      const inside = await rig!.call(key, CREATE, { ...FROM_DEV, branch: 'feat/y', ...CONFIRM });
       expect(inside.error?.data?.code).toBe('action-not-granted');
       expect(created(upstream)).toEqual([]);
     });
 
     it('a confirmed creation counts against the limit and is refused once it is spent', async () => {
       const { upstream, key } = await mission({ gate: 'auto', quota: 1 });
-      expect((await rig!.call(key, CREATE, { ...REPO, branch: 'feat/a' })).error).toBeUndefined();
-      const body = await rig!.call(key, CREATE, { ...REPO, branch: 'foo', ...CONFIRM });
+      expect(
+        (await rig!.call(key, CREATE, { ...FROM_DEV, branch: 'feat/a' })).error,
+      ).toBeUndefined();
+      const body = await rig!.call(key, CREATE, { ...FROM_DEV, branch: 'foo', ...CONFIRM });
       expect(body.error?.data?.code).toBe('limit-reached');
       expect(created(upstream)).toHaveLength(1);
     });
 
     it('a confirmed creation that asks first still waits for its approval', async () => {
       const { upstream, key } = await mission('approval');
-      const warned = await rig!.call(key, CREATE, { ...REPO, branch: 'foo' });
+      const warned = await rig!.call(key, CREATE, { ...FROM_DEV, branch: 'foo' });
       // The warning comes first: the approval is asked of the call that is meant.
       expect(warned.error?.data?.code).toBe('creation-outside-mission');
-      const body = await rig!.call(key, CREATE, { ...REPO, branch: 'foo', ...CONFIRM });
+      const body = await rig!.call(key, CREATE, { ...FROM_DEV, branch: 'foo', ...CONFIRM });
       expect(body.error?.data?.code).toBe('approval-required');
       expect(created(upstream)).toEqual([]);
     });

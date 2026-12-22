@@ -4,7 +4,7 @@
  * from the mission's resources (a segment ref, a domain's `domain_id`) or
  * from the service's own answer (the id of a contact just created) — goes
  * through one grammar per kind (`pathIdent`, `contactSelector`, `domainName`
- * in `resources.ts`), in `classify` and in `execute` alike.
+ * in `resources.ts`), in the split (`parts`) and in `execute` alike.
  *
  * The cases are the ones that turn an identifier into something else : dot
  * segments (`encodeURIComponent` leaves them and URL parsers collapse them),
@@ -13,7 +13,7 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { serializeSlice, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
+import type { ExecuteContext, PartsOutcome, Resource } from '@vaubaan/plugin-sdk';
 import {
   mockFetch,
   type MockFetch,
@@ -21,10 +21,10 @@ import {
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
-import { classifyResend } from '../../src/classify.ts';
 import { RESEND_API_BASE } from '../../src/execute.ts';
-import underTest, { resendPlugin } from '../../src/index.ts';
-import { contactSelector, domainName, pathIdent } from '../../src/resources.ts';
+import { ACCOUNT_TYPE, SEGMENT_TYPE, SENDING_DOMAIN_TYPE } from '../../src/identity.ts';
+import underTest, { ACTION, resendPlugin } from '../../src/index.ts';
+import { contactSelector, domainName, pathIdent, resolveDomainArg } from '../../src/resources.ts';
 
 const HOSTILE: readonly string[] = [
   '..',
@@ -78,6 +78,15 @@ const segment: Resource = {
 };
 
 const mission: readonly Resource[] = [prodDomain, segment];
+
+/** The account, the root a call on the account is decided on. */
+const account: Resource = {
+  service: 'resend',
+  ref: 'account',
+  type: ACCOUNT_TYPE,
+  displayName: 'Resend account',
+};
+const withRoot: readonly Resource[] = [...mission, account];
 const seg = { segment_id: 'seg_news' };
 
 /** A Resend that answers anything : a refusal shows as "no call", not as a mock error. */
@@ -95,23 +104,22 @@ function ctx(fetch: MockFetch, resources: readonly Resource[] = mission): Execut
   });
 }
 
-function classify(
+function partsOf(
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = mission,
-): string[] | { denied: string } {
-  const outcome = classifyResend(tool, args, resources);
-  return 'denied' in outcome ? outcome : outcome.slices.map((s) => serializeSlice(s));
+): PartsOutcome {
+  return resendPlugin.parts(tool, args, resources);
 }
 
-/** Classify refuses with `reason` ; execute throws it and sends nothing. */
+/** The split declines with `reason` ; execute throws it and sends nothing. */
 async function expectRefused(
   tool: string,
   args: Record<string, unknown>,
   reason: string,
   resources: readonly Resource[] = mission,
 ): Promise<void> {
-  expect(classify(tool, args, resources)).toEqual({ denied: reason });
+  expect(partsOf(tool, args, resources)).toEqual({ declined: reason });
   const fetch = permissiveFetch();
   expect(await refusalText(resendPlugin.execute(ctx(fetch, resources), tool, args))).toMatch(
     `resend: ${reason}`,
@@ -172,6 +180,25 @@ describe('the grammars', () => {
 });
 
 describe('`id` of an email or a broadcast — a segment of the request path', () => {
+  const onSegment = (action: string) => ({
+    type: SEGMENT_TYPE,
+    resource: 'seg_news',
+    action,
+  });
+  const onDomain = (action: string) => ({
+    type: SENDING_DOMAIN_TYPE,
+    resource: 'notifications.acme.com',
+    action,
+  });
+  const PARTS: Readonly<Record<string, readonly unknown[]>> = {
+    resend__get_email: [
+      { type: ACCOUNT_TYPE, resource: 'account', action: ACTION.readEmailStatus },
+    ],
+    resend__get_broadcast: [onSegment(ACTION.readBroadcasts)],
+    resend__update_broadcast: [onSegment(ACTION.broadcastDraft)],
+    resend__send_broadcast: [onSegment(ACTION.broadcastSend), onDomain(ACTION.broadcastFrom)],
+    resend__delete_broadcast: [onSegment(ACTION.broadcastDelete)],
+  };
   const TOOLS: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
     ['resend__get_email', {}],
     ['resend__get_broadcast', seg],
@@ -181,16 +208,18 @@ describe('`id` of an email or a broadcast — a segment of the request path', ()
   ];
 
   for (const [tool, rest] of TOOLS) {
-    test(`${tool} : a hostile id is refused by classify and reaches no request`, async () => {
+    test(`${tool} : a hostile id is declined by the split and reaches no request`, async () => {
       for (const id of [...HOSTILE, 'bob@acme.com']) {
         await expectRefused(tool, { ...rest, id }, 'id: missing or malformed identifier');
       }
       await expectRefused(tool, rest, 'id: missing or malformed identifier');
     });
 
-    test(`${tool} : every request names exactly the object the slice names`, async () => {
-      const slices = classify(tool, { ...rest, id: UUID });
-      expect(Array.isArray(slices) && slices.some((s) => s.includes(`[${UUID}]`))).toBe(true);
+    test(`${tool} : every request names exactly the id the split reads`, async () => {
+      // An email or a broadcast is no resource on SDK 6: the parts name the account or the
+      // segment, and the id is read by `pathIdent`, the grammar the split and execute share.
+      expect(partsOf(tool, { ...rest, id: UUID }, withRoot)).toEqual({ parts: PARTS[tool] });
+      expect(pathIdent(UUID)).toBe(UUID);
       const urls = await urlsOf(tool, { ...rest, id: UUID });
       expect(urls.length).toBeGreaterThan(0);
       const collection = tool === 'resend__get_email' ? 'emails' : 'broadcasts';
@@ -213,7 +242,7 @@ describe('a contact selector — an id or an email address in the request path',
   ];
 
   for (const [tool, rest] of TOOLS) {
-    test(`${tool} : a hostile selector is refused by classify and reaches no request`, async () => {
+    test(`${tool} : a hostile selector is declined by the split and reaches no request`, async () => {
       for (const id of [...HOSTILE, ...HOSTILE_EMAILS]) {
         await expectRefused(tool, { ...rest, id }, 'id: missing or malformed contact id or email');
       }
@@ -233,9 +262,19 @@ describe('a contact selector — an id or an email address in the request path',
     });
   }
 
-  test('a contact named by address is the glob : the slice never embeds the address', () => {
-    expect(classify('resend__delete_contact', { id: 'bob@example.com' })).toEqual([
-      'resend.contact[*].W',
+  test('a contact named by address : the parts name the account, never the address', async () => {
+    // The 5.x slice was the glob `resend.contact[*].W`; on SDK 6 a contact is no resource and
+    // the one part is on the account. The address is read by `contactSelector`, the grammar the
+    // split and execute share, into one encoded path segment and no identifier.
+    expect(partsOf('resend__delete_contact', { id: 'bob@example.com' }, withRoot)).toEqual({
+      parts: [{ type: ACCOUNT_TYPE, resource: 'account', action: ACTION.contactWrite }],
+    });
+    expect(contactSelector('bob@example.com')).toEqual({
+      segment: 'bob%40example.com',
+      ident: '*',
+    });
+    expect(await urlsOf('resend__delete_contact', { id: 'bob@example.com' })).toEqual([
+      `DELETE ${RESEND_API_BASE}/contacts/bob%40example.com`,
     ]);
   });
 });
@@ -255,7 +294,7 @@ describe('`segment_id` — a mission resource, in the path, the query and the bo
   ];
 
   for (const [tool, rest] of TOOLS) {
-    test(`${tool} : a hostile segment_id is refused by classify and reaches no request`, async () => {
+    test(`${tool} : a hostile segment_id is declined by the split and reaches no request`, async () => {
       for (const segment_id of HOSTILE) {
         await expectRefused(tool, { ...rest, segment_id }, 'segment_id: missing or malformed ref');
       }
@@ -292,6 +331,12 @@ describe('`segment_id` — a mission resource, in the path, the query and the bo
 });
 
 describe('`domain` — a mission resource ; the path carries its `domain_id`', () => {
+  const DOMAIN_ACTION: Readonly<Record<string, string>> = {
+    resend__get_domain: ACTION.readDomains,
+    resend__update_domain: ACTION.domainWrite,
+    resend__delete_domain: ACTION.domainWrite,
+    resend__verify_domain: ACTION.domainVerify,
+  };
   const TOOLS: readonly string[] = [
     'resend__get_domain',
     'resend__update_domain',
@@ -300,7 +345,7 @@ describe('`domain` — a mission resource ; the path carries its `domain_id`', (
   ];
 
   for (const tool of TOOLS) {
-    test(`${tool} : a hostile domain is refused by classify and reaches no request`, async () => {
+    test(`${tool} : a hostile domain is declined by the split and reaches no request`, async () => {
       for (const domain of HOSTILE.filter((v) => v !== 'a.b')) {
         await expectRefused(tool, { domain }, 'domain: missing or malformed ref');
       }
@@ -333,12 +378,18 @@ describe('`domain` — a mission resource ; the path carries its `domain_id`', (
       }
     });
 
-    test(`${tool} : the path carries the domain_id of the resource the slice names`, async () => {
+    test(`${tool} : the path carries the domain_id of the resource the parts name`, async () => {
       for (const domain of ['notifications.acme.com', 'Notifications.Acme.COM']) {
-        const slices = classify(tool, { domain });
-        expect(
-          Array.isArray(slices) && slices.every((s) => s.includes('[notifications.acme.com]')),
-        ).toBe(true);
+        expect(partsOf(tool, { domain }), domain).toEqual({
+          parts: [
+            {
+              type: SENDING_DOMAIN_TYPE,
+              resource: 'notifications.acme.com',
+              action: DOMAIN_ACTION[tool],
+            },
+          ],
+        });
+        expect(resolveDomainArg(domain, mission), domain).toEqual({ resource: prodDomain });
         expect(await urlsOf(tool, { domain })).toEqual([
           expect.stringMatching(
             new RegExp(`^[A-Z]+ ${RESEND_API_BASE}/domains/dom_prod(/verify)?$`),

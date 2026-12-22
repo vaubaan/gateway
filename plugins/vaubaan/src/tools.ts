@@ -35,7 +35,7 @@ const WHAT_A_MISSION_IS =
 const DESCRIPTIONS: Readonly<Record<VaubaanActName, string>> = {
   listMyAccounts: [
     'Lists the accounts the user may build a mission from: those they are a user of.',
-    'For each account: `labels` — each with its `name` (what a draft picks), the `resources` the rules put in it now, its `rights` (empty: it grants nothing yet) and its `actions` (per macro-action: trust level, what asks first) —, and `in_unsorted`, the resources in Unsorted (no rule sorts them), which no mission reaches. `*root` is the built-in label for the account itself, under the service’s word (calls that name no resource: creations, lists across labels, tools touching no account data); picked like any label.',
+    'For each account: `labels` — each with its `name` (what a draft picks), the `resources` the rules put in it now, its `rights` (empty: it grants nothing yet) and its `actions` (per action: trust level, what asks first) —, and `in_unsorted`, the resources in Unsorted (no rule sorts them), which no mission reaches. `*root` is the built-in label for the account itself, under the service’s word (calls that name no resource: creations, lists across labels, tools touching no account data); picked like any label.',
     WHAT_A_MISSION_IS,
     'Call this first.',
     ORDER_OF_CALLS,
@@ -43,13 +43,13 @@ const DESCRIPTIONS: Readonly<Record<VaubaanActName, string>> = {
     'To connect a new account by its key, call `vaubaan__how_to_connect_account`: never pass a secret to an MCP tool.',
   ].join(' '),
   getCatalog: [
-    'Returns the risk catalog of one service as explicit RiskIds — label, reason, row and the reason of the row, qualifier, macro-action —, its `macro_actions` with every risk and its base budget, and `trust_levels`: per trust level, the gate each row gets (`null`: left out) and the factor on the base budget, as the users’ presets use them.',
-    'Each risk sits in a row (`row`): 1 harmless, 2 worth a look, 3 repairable at a price, 4 cannot be repaired.',
+    'Returns what one service is made of: its `resource_types`, from the root (the account itself) down — each with its parent, the fields a label’s rules may test on it and whether the account lists its resources or calls name them —, its `actions` — each on one resource type, with its label, reason, row and the reason of the row, default limit, rate ceiling, the tools that may carry it, and its replacement once retired —, and `trust_levels`: per trust level, the gate each row gets (`null`: left out) and the factor on the default limit, as the users’ templates use them.',
+    'A label’s rights are made of these action ids. Each action sits in a row (`row`): 1 harmless, 2 worth a look, 3 repairable at a price, 4 cannot be repaired.',
     'It explains the `rights` of `vaubaan__list_my_accounts`; nothing here is written into a mission. Pass `account_id` to have each id list the labels of that account that grant it (`granted_on`).',
     'For a service the user has no account of yet, call `vaubaan__how_to_connect_account`: never pass a secret to an MCP tool.',
   ].join(' '),
   listMyMissions: [
-    'Lists the missions the user reaches — the missions on accounts they are a user of, all of them (the Vaubaan account of this mission is theirs) —, newest first: state (`active`, `expired`, `revoked`), `lost_accounts` — accounts disconnected for good, that no longer serve a mission still running on its others —, the labels it picks on each account with their `actions` (each macro-action at its trust level, and what asks first), the rights of those labels with what is left of each quota this period (`policy`), the masked token prefix, and `issued_via`: the mission whose agent issued it (`this_mission` when it is the mission making this call).',
+    'Lists the missions the user reaches — the missions on accounts they are a user of, all of them (the Vaubaan account of this mission is theirs) —, newest first: state (`active`, `expired`, `revoked`), `lost_accounts` — accounts disconnected for good, that no longer serve a mission still running on its others —, the labels it picks on each account with their `actions` (each action at its trust level, and what asks first), the rights of those labels with what is left of each quota this period (`policy`), the masked token prefix, and `issued_via`: the mission whose agent issued it (`this_mission` when it is the mission making this call).',
     'With `mission_id`, returns that mission with each label’s resources and rights, and `draft`: the mission as a draft, the starting point of `vaubaan__edit_mission`.',
     'Reading only: a quota cannot be given back, a period reset or a label’s rights changed from here — the account’s users do that in the web interface, when the executing agent hands them the URL of a refusal.',
   ].join(' '),

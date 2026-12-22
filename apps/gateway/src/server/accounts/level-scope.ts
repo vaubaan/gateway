@@ -1,32 +1,19 @@
 /**
- * What each label of an account can decide, read from its plugin's tree (ADR
- * a-plugin-declares-its-resource-tree-from-root; risk model §4.7 "The resource tree"): every
- * macro-action names its level, the fallback the levels it is offered at, and a label holds
- * one level. Nothing is deduced: the plugin declares, the gateway reads.
+ * The level each label of an account holds, read from its plugin's tree (ADR
+ * a-plugin-declares-its-resource-tree-from-root; risk model §4.7 "The resource tree"): a label
+ * holds one level. Nothing is deduced: the plugin declares, the gateway reads. What each level
+ * decides is `levelScopeOfActions` (`actions-catalog.ts`).
  */
-import { rootTypeOf, type PathsDeclaration, type ServicePlugin } from '@vaubaan/plugin-sdk';
-import { ROOT_LEVEL, type RiskId } from '@vaubaan/shared';
+import {
+  NAME_FIELD,
+  rootTypeOf,
+  type PathsDeclaration,
+  type ResourceType,
+  type ServicePlugin,
+} from '@vaubaan/plugin-sdk';
+import { ROOT_LEVEL } from '@vaubaan/shared';
 
-import type { CatalogRisk } from '../../lib/missions/model';
-import { serviceTreeOf } from '../resource-tree/services';
 import type { SortingLabelRecord } from '../store/repositories/account-sorting';
-
-/**
- * The explicit permissions each level decides (`SortingCatalogView.level_scope`): root and
- * every grant level, each with the rows of `risks` whose catalog entry sits there.
- */
-export function levelScopeOf(
-  plugin: Pick<ServicePlugin, 'catalog' | 'paths'>,
-  risks: readonly Pick<CatalogRisk, 'risk_id' | 'base_id'>[],
-): Record<string, RiskId[]> {
-  const levels = serviceTreeOf(plugin).levelsOf;
-  const scope: Record<string, RiskId[]> = { [ROOT_LEVEL]: [] };
-  for (const level of plugin.paths.grant) scope[level] = [];
-  for (const risk of risks) {
-    for (const level of levels.get(risk.base_id) ?? []) scope[level]?.push(risk.risk_id);
-  }
-  return scope;
-}
 
 /**
  * The level a label holds: root for the built-in one; a user's label its own, set on a
@@ -44,9 +31,15 @@ export function levelOfLabel(
 const LABEL_PATHS = new WeakMap<object, PathsDeclaration>();
 
 /**
- * The paths the sorting reads for a plugin's labels. An SDK 6 plugin's labels hold its
- * resource types (risk model §4.7): every type but the root (the root type itself when it is
- * the only one), each in its word, the root in the root type's; no 5.x level is read. An SDK 5.x plugin: its `paths` as declared.
+ * The paths the sorting reads for a plugin's labels. An SDK 6 plugin's, built from its
+ * resource types alone (risk model §4.7), nothing read from its `paths`: its labels hold every
+ * type but the root (the root type itself when it is the only one), each in its word, the root
+ * in the root type's; each of those types is labelled by hand and by a pattern on its name,
+ * with the type's `example` when it declares one, and a rule may name its labels. No service
+ * label, no qualifying level, no preset (its default rules are written at connection, risk
+ * model §2.3), no 5.x `ruleFields`: the sorting reads the types' fields from `resourceTypes`
+ * (`sorting-declared.ts`). The name field's word is the one the label types share; absent when
+ * they say `name` or differ. An SDK 5.x plugin: its `paths` as declared.
  */
 export function labelPathsOf(
   plugin: Pick<ServicePlugin, 'paths' | 'resourceTypes'>,
@@ -55,20 +48,36 @@ export function labelPathsOf(
   if (types === undefined) return plugin.paths;
   const known = LABEL_PATHS.get(plugin);
   if (known) return known;
+  const paths = pathsOfTypes(types);
+  LABEL_PATHS.set(plugin, paths);
+  return paths;
+}
+
+function pathsOfTypes(types: readonly ResourceType[]): PathsDeclaration {
   const root = rootTypeOf(types);
+  if (root === undefined) throw new Error('resourceTypes: no root, the plugin does not load');
   // A plugin of the root type alone (vaubaan): its labels hold that type.
   const below = types.filter((type) => type !== root);
   const own = below.length > 0 ? below : types;
-  const paths: PathsDeclaration = {
-    ...plugin.paths,
-    root: root ? { ...plugin.paths.root, word: root.word } : plugin.paths.root,
+  const nameWords = new Set(own.map((type) => type.nameWord ?? NAME_FIELD));
+  const [nameWord] = nameWords;
+  return {
+    root: { word: root.word },
     levels: own.map((type) => ({ entity: type.id, word: type.word })),
     grant: own.map((type) => type.id),
-    // Its default rules are written at connection: no preset is offered (risk model §2.3).
+    userLabels: own.map((type) => ({
+      level: type.id,
+      ...(type.example !== undefined
+        ? { pattern: { on: 'name' as const, example: type.example } }
+        : {}),
+      byHand: true,
+    })),
+    ruleCanName: own.map((type) => type.id),
+    ...(nameWords.size === 1 && nameWord !== undefined && nameWord !== NAME_FIELD
+      ? { nameWord }
+      : {}),
     presets: [],
   };
-  LABEL_PATHS.set(plugin, paths);
-  return paths;
 }
 
 /**

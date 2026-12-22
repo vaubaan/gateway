@@ -1,6 +1,6 @@
 /**
  * The plugin page of the site (website spec §2.3): the shared page of
- * `@vaubaan/plugin-page` (its sections 1–8 are tested in that package) with
+ * `@vaubaan/plugin-page` (its sections 1–9 are tested in that package) with
  * the site's own health and links, and its Markdown twin. The HTML is
  * rendered here as the page renders it on the server, with the collector
  * unread; `npm run build` renders the same component for every plugin.
@@ -72,10 +72,10 @@ function words(fragment: string): string {
 
 const ORDER = [
   'model',
-  'macro-actions',
+  'actions',
   'map',
   'examples',
-  'anything-else',
+  'use-cases',
   'tools',
   'retired',
   'connect',
@@ -94,22 +94,22 @@ describe('the rendered page, in ten sections', () => {
     );
     expect(kickers).toEqual([
       '1 The model',
-      '2 Macro-actions',
+      '2 Actions',
       '3 The map',
       '4 A few calls',
-      '5 Anything else',
+      '5 Use cases and default limits',
       '6 Tools',
-      '7 Retired permissions',
+      '7 Retired actions',
       '8 Connecting an account',
       '9 Health',
       '10 Links',
     ]);
     expect(words(page)).toContain('How GitHub is modelled');
-    expect(words(page)).toContain('What an agent does at GitHub: 10 macro-actions');
+    expect(words(page)).toContain('What an agent does at GitHub: 35 actions');
   });
 
-  it('numbers the sections without a gap when there is no retired permission', () => {
-    const plain = plugins.find((p) => p.retired.length === 0)!;
+  it('numbers the sections without a gap when there is no retired action', () => {
+    const plain = plugins.find((p) => p.actions.every((a) => !a.deprecated))!;
     const n = sectionNumbers(plain, ['health', 'links']);
     expect([n.tools, n.connect, n.health, n.links]).toEqual([6, 7, 8, 9]);
     expect(html(plain.id)).not.toContain('<section id="retired"');
@@ -121,9 +121,7 @@ describe('the rendered page, in ten sections', () => {
     expect(hero).toContain('class="pp-svc"');
     expect(words(hero)).toContain(`GitHub ${github.version}`);
     expect(words(hero)).toContain(github.description);
-    expect(words(hero)).toMatch(
-      /35 permissions · 10 macro-actions · \d+ tools and the git remote · /,
-    );
+    expect(words(hero)).toMatch(/35 actions · \d+ tools and the git remote · /);
   });
 
   it('drops what the Atlas design retired: no worked mission, no fact chips, no spreads', () => {
@@ -173,43 +171,67 @@ describe('8 · connecting an account, on the site', () => {
 });
 
 describe('the Markdown twin', () => {
-  it('keeps the order of the page: the model as an outline, the map as one list per row', () => {
+  it('keeps the order of the page: the model as an outline, the actions per type, the map as one list per row', () => {
     const md = pluginPageMarkdown(byId('github'), thresholds);
     const headings = [...md.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
     expect(headings).toEqual([
       'How GitHub is modelled',
-      'What an agent does at GitHub: 10 macro-actions',
+      'What an agent does at GitHub: 35 actions',
       'The map',
-      'A few calls, classified by the plugin',
-      'Anything else',
+      'A few calls, split by the plugin',
+      'Use cases and default limits',
       'Tools',
-      'Retired permissions',
+      'Retired actions',
       'Connecting an account',
       'Health',
       'Links',
     ]);
-    const rows = [...md.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
+    const map = md.slice(md.indexOf('## The map'), md.indexOf('## A few calls'));
+    const rows = [...map.matchAll(/^### (.+)$/gm)].map((m) => m[1]);
     expect(rows).toEqual(MAP_ROWS.map((row) => ROW_WORDS[row]));
+    const actions = md.slice(md.indexOf('## What an agent does'), md.indexOf('## The map'));
+    expect([...actions.matchAll(/^### (.+)$/gm)].map((m) => m[1])).toEqual([
+      'whole repository',
+      'branch',
+    ]);
+    // The model: the branch under the repository, its rule field and its default rule.
     expect(md).toMatch(
-      /^ {6}- `branch` \(1 n \*; the resource; carries labels, in the model only\) — /m,
+      /^ {2}- `branch` \(branch \/ branches; .*rule fields: protection: protected, unprotected\)/m,
     );
+    expect(md).toMatch(/^ {4}1\. main, release\/\*, or protected → protected$/m);
     expect(md).toMatch(
-      /^- Read: Read a branch: files, commits, protection, run artifacts `github\.read-code` — .+ Careful: yes · [\d,]+ a day · Trusting: yes · [\d,]+ a day · Autonomous: yes · [\d,]+ a day\.$/m,
+      /^- \*\*Write on a branch \(a commit, a file, a merge into it\)\*\* `github\.branch-write` — /m,
+    );
+    expect(actions).toMatch(/^ {2}- Carried by: .*`github__push_files`/m);
+    expect(map).toMatch(
+      /^- branch: Read a branch: files, commits, protection, run artifacts `github\.read-code` — .+ Careful: yes · [\d,]+ a day · Trusting: yes · [\d,]+ a day · Autonomous: yes · [\d,]+ a day\.$/m,
     );
   });
 
-  it('lists under each macro-action its permissions and the tools that touch them', () => {
-    const md = pluginPageMarkdown(byId('brevo'), thresholds);
-    expect(md).toMatch(/^8\. \*\*Run campaigns\*\* — /m);
-    expect(md).toMatch(/^ {3}- 3 permissions: .*Send a campaign to its list\.$/m);
-    expect(md).toMatch(/^ {3}- \d+ tools: .*`brevo__send_campaign`.*\.$/m);
+  it('splits each call into its parts, with what a Careful label does with each', () => {
+    const md = pluginPageMarkdown(byId('github'), thresholds);
+    const calls = md.slice(md.indexOf('## A few calls'), md.indexOf('## Use cases'));
+    expect(calls).toMatch(
+      /^ {2}- branch acme\/app:main · github\.read-code; a Careful label: yes$/m,
+    );
+    expect(calls).toMatch(
+      /^ {2}- whole repository \S+ · github\.delete-release; a Careful label: no$/m,
+    );
+    expect(calls).toMatch(/^ {2}- The plugin declines it: /m);
   });
 
-  it('writes no line per service label for an SDK 6 plugin', () => {
-    // vercel and stripe are SDK 6: their environments and modes are resources, no service label
-    // qualifies a permission (no shipped plugin has one any more).
-    for (const id of ['vercel', 'stripe'])
-      expect(pluginPageMarkdown(byId(id), thresholds), id).not.toMatch(/^ {2}- On /m);
+  it('writes no macro-action, no permission row and no service-label line of its own', () => {
+    for (const plugin of plugins) {
+      const md = pluginPageMarkdown(plugin, thresholds);
+      // The lines naming an action, a type or a tool in code carry the plugin's own prose, and
+      // so does the lede (its description): left out here.
+      const own = md
+        .slice(md.indexOf('Version '), md.indexOf('## Connecting an account'))
+        .split('\n')
+        .filter((line) => !line.includes('`'))
+        .join('\n');
+      expect(own, plugin.id).not.toMatch(/macro-action|anything else|permission|^ {2}- On /im);
+    }
   });
 
   it('names the broker for Google Calendar, and the alternatives for Vercel', () => {

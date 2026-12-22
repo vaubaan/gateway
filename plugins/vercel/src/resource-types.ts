@@ -23,6 +23,7 @@ export const vercelResourceTypes: readonly ResourceType[] = [
   },
   {
     id: PROJECT_TYPE,
+    example: 'web-*',
     word: { one: 'project', other: 'projects' },
     parent: TEAM_TYPE,
     defaultRules: [{ label: 'projects', operator: 'or', when: [{ field: 'name', glob: '*' }] }],

@@ -775,31 +775,41 @@ describe('resources — discovery merge and user edits', () => {
     expect(rows[0]).toMatchObject({ id: a.id, staleSince: null, displayName: 'Project A' });
   });
 
-  it("keeps a label given by the service in step with the plugin, beside the user's edits", async () => {
+  it("keeps the environment the service gives in step with discovery, beside the user's edits", async () => {
+    // SDK 6 has no service labels: the word the service gives (`prod`) is the `env` field of
+    // the space type, stored as discovery read it; no label, no service label.
     const { h, state } = harness();
     const alice = await h.actor('alice@example.com');
     state.resources = [
-      resource('keyco', 'acct_1:staging', { env: 'staging' }),
-      resource('keyco', 'acct_1:prod', { env: 'prod' }),
-      resource('keyco', 'odd', { env: 'Not A Label!' }),
+      resource('keyco', 'acct_1:staging', { fields: { env: 'staging' } }),
+      resource('keyco', 'acct_1:prod', { fields: { env: 'prod' } }),
+      resource('keyco', 'odd', { fields: { env: 'Not A Label!' } }),
     ];
     const { account } = connectedOf(await h.service.start(alice, 'keyco', { fields }));
     const rows = await h.store.accounts.listResources(account.id);
-    expect(rows.map((r) => [r.ref, r.labels, r.serviceLabel])).toEqual([
-      ['acct_1:prod', ['prod'], 'prod'],
-      ['acct_1:staging', ['staging'], 'staging'],
-      ['odd', [], null], // a word that is no service label of the plugin is dropped
+    expect(rows.map((r) => [r.ref, r.labels, r.serviceLabel, r.fields])).toEqual([
+      ['acct_1:prod', [], null, { env: 'prod' }],
+      ['acct_1:staging', [], null, { env: 'staging' }],
+      // A value outside the field's values is kept as given: it matches no condition.
+      ['odd', [], null, { env: 'Not A Label!' }],
     ]);
 
     const prod = rows[0]!;
     await h.service.updateResource(alice, account.id, prod.id, { displayName: 'Live account' });
 
+    // Upstream, staging became prod: the field follows, the user's name stays.
+    state.resources = [
+      resource('keyco', 'acct_1:staging', { fields: { env: 'prod' } }),
+      resource('keyco', 'acct_1:prod', { fields: { env: 'prod' } }),
+    ];
     await h.service.discover(alice, account.id);
     expect((await h.store.accounts.getResource(prod.id))!).toMatchObject({
-      labels: ['prod'],
-      serviceLabel: 'prod',
+      labels: [],
+      serviceLabel: null,
+      fields: { env: 'prod' },
       displayName: 'Live account',
     });
+    expect((await h.store.accounts.getResource(rows[1]!.id))!.fields).toEqual({ env: 'prod' });
   });
 
   it('renames an account for its users only, audited, never blank nor once disconnected', async () => {

@@ -3,36 +3,28 @@ import { describe, expect, it } from 'vitest';
 
 import { REPOSITORY_PLUGINS } from '../../../tests/support/plugins/repository';
 import { enumerateCatalog } from '../missions/catalog-view';
-import {
-  macroActionAnchor,
-  macroActionReferencePath,
-  servicePath,
-  riskAnchor,
-  riskReferencePath,
-  sectionPath,
-} from './links';
+import { actionReferencePath, servicePath, typeReferencePath } from './links';
 import { serviceCards, riskExplainer } from './reference';
 
 const registry = createRegistry(REPOSITORY_PLUGINS);
 
 describe('links into the service reference', () => {
-  it('points a risk id at its catalog entry, whatever its service label', () => {
-    expect(riskReferencePath('github.read-code')).toBe('/reference/github#risk-github.read-code');
-    expect(riskReferencePath('vercel[preview].deploy')).toBe(
-      '/reference/vercel#risk-vercel.deploy',
+  it('points an action id at its card on the service’s page, whatever its qualifier', () => {
+    expect(actionReferencePath('github.read-code')).toBe(
+      '/reference/github#action-github.read-code',
     );
-    expect(riskReferencePath('cloudflare-dns.read-zone')).toBe(
-      '/reference/cloudflare-dns#risk-cloudflare-dns.read-zone',
+    expect(actionReferencePath('vercel[preview].deploy')).toBe(
+      '/reference/vercel#action-vercel.deploy',
     );
-    expect(riskReferencePath('not a risk id')).toBeNull();
+    expect(actionReferencePath('cloudflare-dns.read-zone')).toBe(
+      '/reference/cloudflare-dns#action-cloudflare-dns.read-zone',
+    );
+    expect(actionReferencePath('not an action id')).toBeNull();
   });
 
-  it('builds the service, macro-action and section paths', () => {
+  it('builds the service and resource type paths', () => {
     expect(servicePath('upstash-redis')).toBe('/reference/upstash-redis');
-    expect(macroActionReferencePath('github', 'read')).toBe('/reference/github#macro-read');
-    expect(sectionPath('github', 'macro-actions')).toBe('/reference/github#macro-actions');
-    expect(riskAnchor('github.read-code')).toBe('risk-github.read-code');
-    expect(macroActionAnchor('read')).toBe('macro-read');
+    expect(typeReferencePath('github', 'branch')).toBe('/reference/github#type-branch');
   });
 });
 
@@ -43,9 +35,13 @@ describe('the cards of the shipped plugins', () => {
     const names = cards.map((card) => card.name.toLowerCase());
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'en')));
     for (const card of cards) {
-      expect(card.counts.risks).toBeGreaterThan(0);
-      expect(card.counts.macro_actions).toBeGreaterThan(0);
-      expect(card.counts.risk_ids).toBeGreaterThanOrEqual(card.counts.risks);
+      const plugin = registry.require(card.id).plugin;
+      expect(card.counts.actions, card.id).toBe(
+        (plugin.actions ?? []).filter((a) => a.deprecated !== true).length,
+      );
+      expect(card.counts.actions, card.id).toBeGreaterThan(0);
+      expect(card.counts.types, card.id).toBe(plugin.resourceTypes?.length ?? 0);
+      expect(card.counts.tools, card.id).toBe(plugin.tools.length);
     }
   });
 
@@ -60,14 +56,6 @@ describe('the cards of the shipped plugins', () => {
     // ADR one-place-to-authorize-services-token-first: the two risks stay in the catalog, deprecated.
     const github = registry.require('github').plugin;
     expect(github.tools.find((t) => t.name === 'github__mint_install_token')).toBeUndefined();
-  });
-
-  it('says, on a card, the planes of the model', () => {
-    const cards = serviceCards(registry);
-    expect(cards.find((card) => card.id === 'supabase')).toMatchObject({
-      plane_slugs: ['account', 'db', 'storage', 'auth', 'functions'],
-    });
-    expect(cards.find((card) => card.id === 'github')).toMatchObject({ plane_slugs: ['repo'] });
   });
 });
 

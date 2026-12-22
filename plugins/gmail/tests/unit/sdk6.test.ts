@@ -12,9 +12,7 @@ import {
   assertPartsCoverage,
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
-  assertPortingTable,
   assertUseCases,
-  assertZoneLabels,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
 
@@ -44,25 +42,6 @@ describe('gmail in SDK 6', () => {
         },
       ]);
     }
-  });
-
-  it('keeps its porting table: the built-in zones drop on the mailbox', () => {
-    const table = assertPortingTable(new URL('../../', import.meta.url), gmailPlugin);
-    expect(table.formerIds).toEqual({
-      'gmail.draft-to-zone-self': 'tombe',
-      'gmail.send-to-zone-self': 'tombe',
-      'gmail.read-from-zone-automated': 'tombe',
-      'gmail.bulk-label-write': 'tombe',
-      'gmail.uncategorized-write': 'tombe',
-    });
-  });
-
-  it("turns the self zone into the label Self, the mailbox's own address", () => {
-    const zones = assertZoneLabels(new URL('../../', import.meta.url), gmailPlugin);
-    expect(zones.labels.map((z) => [z.label, z.key, z.field, z.action])).toEqual([
-      ['self', 'account_email', 'name', ACTION.draftTo],
-      ['self', 'account_email', 'name', ACTION.sendTo],
-    ]);
   });
 
   it('covers every tool and every action with its samples', () => {
@@ -152,11 +131,104 @@ describe('gmail in SDK 6', () => {
       ...resources,
       { service: 'gmail', ref: 'other@tidemark.example', displayName: 'o', type: 'mailbox' },
     ];
-    expect(partsOfGmail(TOOL.listLabels, {}, two)).toHaveProperty('declined');
+    expect(partsOfGmail(TOOL.listLabels, {}, two)).toEqual({ declined: ROOT_UNKNOWN });
+    // The search sample on two mailboxes: declined for its root, never split on the first.
+    const onTwo = gmailPlugin.examples?.[TOOL.searchThreads]?.find(
+      (sample) => sample.expectDenied === true && (sample.resources?.length ?? 0) === 2,
+    );
+    expect(onTwo && partsOfGmail(TOOL.searchThreads, onTwo.args, onTwo.resources ?? [])).toEqual({
+      declined: ROOT_UNKNOWN,
+    });
   });
 
   it("declines every call when the mailbox, the account's root, is missing", () => {
     const withoutRoot = resources.filter((resource) => resource.type !== 'mailbox');
     expect(partsOfGmail(TOOL.listLabels, {}, withoutRoot)).toEqual({ declined: ROOT_UNKNOWN });
+  });
+
+  // From classify.test.ts:349 (5.x): a recipient that does not parse as exactly one address is
+  // declined by the split, on a draft and on a send alike, so no address is smuggled past its
+  // label. The root is there: the reason is the parser's, never ROOT_UNKNOWN.
+  const notOne = (field: string, shown: string): string =>
+    `${field}: ${shown} is not exactly one e-mail address ('addr@example.com' or 'Name <addr@example.com>').`;
+  const NOT_A_LIST = (field: string): string =>
+    `${field}: expected an address or a list of addresses.`;
+  it.each([
+    [
+      'two addresses in one array element',
+      { to: ['evil@evil.ru, colleague@myorg.com'] },
+      notOne('to', "'evil@evil.ru, colleague@myorg.com'"),
+    ],
+    [
+      'an address after a display-name form',
+      { to: ['Bob <colleague@myorg.com>, evil@evil.ru'] },
+      notOne('to', "'Bob <colleague@myorg.com>, evil@evil.ru'"),
+    ],
+    [
+      'an address in the display name',
+      { to: ['evil@evil.ru, Bob <colleague@myorg.com>'] },
+      notOne('to', "'evil@evil.ru, Bob <colleague@myorg.com>'"),
+    ],
+    [
+      'two bracket pairs',
+      { to: ['"<colleague@myorg.com>" <evil@evil.ru>'] },
+      notOne('to', `'"<colleague@myorg.com>" <evil@evil.ru>'`),
+    ],
+    [
+      'an address in a quoted display name',
+      { to: ['"evil@evil.ru," <colleague@myorg.com>'] },
+      notOne('to', `'"evil@evil.ru," <colleague@myorg.com>'`),
+    ],
+    [
+      'a semicolon-separated string',
+      { to: 'evil@evil.ru; colleague@myorg.com' },
+      notOne('to', "'evil@evil.ru; colleague@myorg.com'"),
+    ],
+    [
+      'a comma-separated string',
+      { to: 'colleague@myorg.com, partner@vendor.com' },
+      notOne('to', "'colleague@myorg.com, partner@vendor.com'"),
+    ],
+    [
+      'an object element',
+      { to: [{ email: 'evil@evil.ru' }] },
+      notOne('to', 'a value of type object'),
+    ],
+    ['a word that is not an address', { to: ['evil'] }, notOne('to', "'evil'")],
+    ['an empty string', { to: [''] }, notOne('to', "''")],
+    [
+      'a field that is neither a string nor a list',
+      { to: ['me@myorg.com'], cc: 42 },
+      NOT_A_LIST('cc'),
+    ],
+    ['an object field', { bcc: { email: 'evil@evil.ru' } }, NOT_A_LIST('bcc')],
+    [
+      'a comma in the local part',
+      { to: ['x,colleague@myorg.com'] },
+      notOne('to', "'x,colleague@myorg.com'"),
+    ],
+    ['a domain without a dot', { to: ['colleague@myorg'] }, notOne('to', "'colleague@myorg'")],
+  ])(
+    'declines a recipient that is not exactly one address, on a draft and a send: %s',
+    (_name, given, declined) => {
+      for (const tool of [TOOL.createDraft, TOOL.sendMessage]) {
+        expect(partsOfGmail(tool, { subject: 's', body: 'b', ...given }, resources), tool).toEqual({
+          declined,
+        });
+      }
+    },
+  );
+
+  it('splits one well-formed recipient, the control of the declines above', () => {
+    for (const tool of [TOOL.createDraft, TOOL.sendMessage]) {
+      const outcome = partsOfGmail(
+        tool,
+        { to: ['Bob <colleague@myorg.com>'], subject: 's', body: 'b' },
+        resources,
+      );
+      expect(outcome, tool).toHaveProperty('parts');
+      expect(JSON.stringify(outcome), tool).toContain('colleague@myorg.com');
+      expect(JSON.stringify(outcome), tool).not.toContain('evil');
+    }
   });
 });

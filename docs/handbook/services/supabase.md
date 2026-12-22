@@ -3,8 +3,7 @@ title: Supabase plugin
 tracks:
   - plugins/supabase/src/
   - plugins/supabase/README.md
-  - plugins/supabase/porting/
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-23
 ---
 
 # Supabase plugin — handbook
@@ -72,7 +71,8 @@ account  · root, the account itself
 - [`src/execute.ts`](../../../plugins/supabase/src/execute.ts) and
   [`src/redact.ts`](../../../plugins/supabase/src/redact.ts) — requests, redaction.
 - [`src/parts.ts`](../../../plugins/supabase/src/parts.ts) — SDK 6: the parts of a call, from the
-  slices of `classifySupabase`; [`src/actions.yaml`](../../../plugins/supabase/src/actions.yaml)
+  slices of `readSupabaseCall` (`classify.ts`), the one reading `parts`, `execute` and the 5.x
+  `classifySupabase` share; [`src/actions.yaml`](../../../plugins/supabase/src/actions.yaml)
   and [`src/resource-types.ts`](../../../plugins/supabase/src/resource-types.ts) declare what they
   name.
 
@@ -81,15 +81,17 @@ account  · root, the account itself
 - **One project resolution**: `execute` builds every URL from `resolveProjectRef` and never reads
   `args.project_ref`. The ref must be a host label (it becomes `https://{ref}.supabase.co`) and a
   mission resource. `project_ref` also takes a project's exact name (the resource's display name),
-  answered as its ref: the name never reaches a slice or a URL. A name two mission projects share is
-  refused (ask for the ref); a ref wins over a name that spells it.
+  answered as its ref: the name never reaches a slice or a URL. A name two projects of the account share
+  is declined exactly as a name no project bears (`unknownResource`, the gateway answers
+  `label-not-in-mission`): telling them apart would say a second project exists; the agent calls
+  again by ref. A ref wins over a name that spells it.
 - `list_projects` (6.3.0) answers the mission's projects of the account from the resources the
   gateway passes (`missionProjects`): ref, name, region, URL, and a preview branch's `branch_of` and
   `git_branch` (6.8.0 drops `environment`, the old environment model's word); no request reaches
   Supabase, and a project outside the mission is never named. Since 7.0.0 it emits one root leaf,
   `projects-list.R` (naming no project), priced by `supabase.list-projects`, and is refused when
-  the mission holds none. Every project refusal (ambiguous, not a mission resource, shared name)
-  also names them as `name (ref)`, ten at most, and points to `list_projects`.
+  the mission holds none. A project refusal (unknown or shared name, malformed ref) names
+  no project and counts none, and points to `list_projects`.
 - **The tree** (SDK 5.0, ADR
   [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):
   the root word is "account". Only `list_projects` reaches it: the root group `list-projects`
@@ -112,7 +114,8 @@ account  · root, the account itself
   (porting table). `supabase.row-write-one` (deprecated) and `supabase.auth.bulk-user-write` (no
   tool emits `user[bulk]`) drop with the fallback (`tombe`): their rights granted nothing. Every read
   also touches `read-data`, as the 5.x pattern `project[**].**.R` did; the sdk6 test checks every
-  sample against the 5.x classifier.
+  sample against the 5.x classifier, on the project the call names (a reset's part on its parent
+  is the one part 5.x did not price, below).
 - Every argument landing in a path, query, host, header or plugin-written SQL is read by
   `readIdentifiers` / `tableSchemas`, refused when out of grammar, never escaped:
   `encodeURIComponent` leaves `..`, so `delete_function` with `..` would hit the project endpoint
@@ -161,6 +164,18 @@ account  · root, the account itself
   the parent's. `list_branches` alone takes the parent. `branchParentOf` (classify) refuses the
   branch tools on a resource without a valid `parent_project_ref`; `delete_branch` and
   `reset_branch` then ask Supabase again (`confirmBranch`: listed under that parent, not default).
+  That refusal is `unknownResource('project', <ref>)`, a project of the mission included: the
+  agent reads `label-not-in-mission` as for a ref no project bears, approximate but no oracle
+  (P852, 2026-12-23).
+- **A reset reads its source** (risk model §2.1, "the source of a copy is read", 2026-12-23):
+  `reset_branch` rebuilds the branch from the parent project's migrations and seed, so its parts are
+  `branch-reset` on the branch and `read-data` (the read of a project's schema and migrations, as
+  `list_tables`/`list_migrations`) on the parent discovery recorded in `parent_project_ref`. A
+  mission holding the branch but not the parent is refused `label-not-in-mission`; a parent no
+  project of the account carries is declined `unknownResource('project', <parent ref>)` (answered
+  the same way, P852); a branch with no valid parent is no branch (the unknown project above).
+  The parent is never left to Supabase at the time of the call. `delete_branch` copies nothing and
+  keeps its one part.
 - `list_branches` is the plugin's `resourceRevealingTools`: after it, the host runs one discovery,
   so a branch opened since the last refresh is reachable seconds later.
 - **Answers that carry secrets** (function secrets, auth config) are redacted by an **allow-list**
@@ -186,7 +201,7 @@ Use cases (runs per busy day): find the projects, read the tables and query the 
 
 | Action                                                                                         | Row | Busy day | Default limit |
 | ---------------------------------------------------------------------------------------------- | --- | -------- | ------------- |
-| Read data and schema (`supabase.read-data`)                                                    | 1   | 142      | 300 per day   |
+| Read data and schema (`supabase.read-data`)                                                    | 1   | 145      | 300 per day   |
 | List the mission's projects (`supabase.list-projects`)                                         | 1   | 15       | 30 per day    |
 | Read the schemas Supabase manages, through SQL (`supabase.read-managed-schemas`)               | 2   | 6        | 10 per day    |
 | Bulk write on a table (`supabase.bulk-row-write`)                                              | 3   | 5        | 8 per day     |

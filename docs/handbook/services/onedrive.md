@@ -3,7 +3,6 @@ title: OneDrive plugin
 tracks:
   - plugins/onedrive/src/
   - plugins/onedrive/package.json
-  - plugins/onedrive/porting/
 last_reviewed: 2026-12-18
 ---
 
@@ -56,15 +55,17 @@ microsoft account  · root, the account itself
   `account`, then `drive`), [`src/actions.yaml`](../../../plugins/onedrive/src/actions.yaml) (the
   same four ids), [`src/parts.ts`](../../../plugins/onedrive/src/parts.ts) (one part per call, on the
   drive or folder `readDriveCall` resolved), [`src/demo.ts`](../../../plugins/onedrive/src/demo.ts)
-  and [`porting/action-ids.yaml`](../../../plugins/onedrive/porting/action-ids.yaml) (only the
+  and [migration 0083's frozen inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json) (only the
   fallback `onedrive.uncategorized-write` falls).
 
 ## Invariants
 
 - **Nothing reaches the root** (SDK 5.0, root word "microsoft account"): both macro-actions and
   the fallback sit at `drive`. **The drive is never `[*]`**: a slice `drive[*]` would name no
-  drive and land on root, so classify refuses a ref the slice grammar cannot carry
-  (`driveRefOutsideGrammar`), and discovery refuses an address that would make one
+  drive and land on root, so the shared reader (`resolveDrive` in `readDriveCall`) refuses a ref
+  the slice grammar cannot carry before it looks the drive up, for classify, parts and execute
+  alike (`driveRefOutsideGrammar`, a ref a gateway stored before discovery refused it), and
+  discovery refuses an address that would make one
   (`ADDRESS_OUTSIDE_GRAMMAR`: a `+`, `'` or `%` before the `@`). A folder ref always fits (the
   `!` written `.`).
 - Same model as Google Drive: listing and searching (`file-list`) apart from reading a file's text
@@ -75,6 +76,11 @@ microsoft account  · root, the account itself
   drive, which still names the item). A file name is checked
   against OneDrive's forbidden characters plus `%` and `#`, then becomes a path segment of the
   upload (`…/items/{parent}:/{name}:/content`). The plugin builds each request field by field.
+- **Two barriers, two roles**: the grammar (`itemId`) checks the id's shape and refuses `a b`, `*`;
+  `pathSegment` checks only the URL path structure (one segment: not empty, no dot segment,
+  no `/ ? # % \` nor control character, then percent-encoded). It lets a well-formed-but-wrong
+  value through encoded (`a b` → `a%20b`), so the grammar is the shape barrier; each is proved
+  alone in `tests/unit/identifiers.test.ts`.
 - **A file's text is read from its pre-authenticated download address**, never with the access
   token: `@microsoft.graph.downloadUrl` must be https on a OneDrive or SharePoint host
   (`DOWNLOAD_HOST_SUFFIXES`), else the read fails as a protocol error.

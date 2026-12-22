@@ -26,10 +26,9 @@
  * (`requests`, `budget`, `execution`, `accounts`, `shares`, `groups`,
  * `authority`, `store`); the same test reads the imports.
  */
-import type { MacroAction } from '@vaubaan/shared';
 
 import type { Logger } from '../logging';
-import type { CatalogRisk, MissionService } from '../missions';
+import type { MissionService } from '../missions';
 import type { PluginStatusAnswer } from './plugin-acts';
 
 /**
@@ -69,16 +68,49 @@ export const VAUBAAN_MISSION_METHODS = [
   'get',
 ] as const satisfies readonly (keyof VaubaanMissions)[];
 
-/** One service's catalog as the tools show it: explicit ids and macro-actions, no behaviour. */
+/** A resource type of a service as the tools show it (SDK 6 `resourceTypes`). */
+export interface CatalogResourceType {
+  readonly id: string;
+  readonly word: { readonly one: string; readonly other: string };
+  /** The type it hangs from; `null` on the root, the account itself. */
+  readonly parent: string | null;
+  /** The fields a label's rules may test on it, beyond its name; `values` `null`: free text. */
+  readonly fields: readonly {
+    readonly name: string;
+    readonly word: string;
+    readonly values: readonly string[] | null;
+  }[];
+  /** `listed` by the account's discovery, or `named` by calls only. */
+  readonly finding: 'listed' | 'named';
+}
+
+/** An action of a service as the tools show it (SDK 6 `actions`), its row read by the gateway. */
+export interface CatalogAction {
+  readonly id: string;
+  /** The one resource type it acts on. */
+  readonly type: string;
+  readonly label: string;
+  readonly reason: string;
+  /** 1 harmless to 4 cannot be repaired, from its facts (risk model §4.6). */
+  readonly row: 1 | 2 | 3 | 4;
+  /** The branch of the tree that put it in its row; `null` in row 1. */
+  readonly row_reason: string | null;
+  readonly default_limit: { readonly limit: number; readonly period_seconds: number };
+  readonly rate_ceiling: { readonly calls: number; readonly window_seconds: number } | null;
+  /** The tools whose parts may carry it (`toolActions`). */
+  readonly tools: readonly string[];
+  readonly deprecated: boolean;
+  readonly replaced_by: string | null;
+}
+
+/** One service's catalog as the tools show it: its resource types and actions, no behaviour. */
 export interface ServiceCatalog {
   readonly service: string;
   readonly service_label: string;
-  /** The plugin derives the environment from the call: env-qualified ids need no labelled resource. */
-  readonly label_on_call: boolean;
-  /** The whole catalog as explicit `RiskId`s, catalog order. */
-  readonly risks: readonly CatalogRisk[];
-  /** The catalog's macro-actions, then "Anything else" holding the fallback (`macroActionsOf`). */
-  readonly macro_actions: readonly MacroAction[];
+  /** From the root down, each followed by its children. */
+  readonly resource_types: readonly CatalogResourceType[];
+  /** Declaration order, the retired ones included. */
+  readonly actions: readonly CatalogAction[];
 }
 
 /** The catalogs of the plugins the instance ships: static data, read from the registry. */

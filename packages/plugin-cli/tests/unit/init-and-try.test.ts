@@ -1,8 +1,8 @@
 /**
- * A new plugin project (intent "Start a plugin project") and one call tried without a
- * gateway (intent "Try a call without a gateway"): `init` renames the template plugin to
- * the new id, the project's own checks pass before any change, and `try` prints the
- * slices, the risks and the decision, its exit code saying whether the call is allowed.
+ * A new plugin project (intent "Start a plugin project") and one call split without a
+ * gateway (intent "See how my plugin splits a call, without a gateway"): `init` renames the
+ * template plugin to the new id, the project's own checks pass before any change, and `try`
+ * prints the parts or the split's refusal, its exit code saying whether the call splits.
  */
 import { spawnSync } from 'node:child_process';
 import {
@@ -120,7 +120,7 @@ describe('a new plugin project', () => {
     const agents = readFileSync(join(dir, 'AGENTS.md'), 'utf8');
     expect(agents).toContain('acme-crm');
     expect(agents).not.toContain('{{');
-    for (const skill of ['vaubaan-model-service', 'vaubaan-classify', 'vaubaan-ship']) {
+    for (const skill of ['vaubaan-model-service', 'vaubaan-parts', 'vaubaan-ship']) {
       const claude = readFileSync(join(dir, '.claude/skills', skill, 'SKILL.md'), 'utf8');
       expect(claude).toMatch(/^---\nname: /);
       // Each skill ends on the command that says whether its step is done.
@@ -172,30 +172,19 @@ describe('a new plugin project', () => {
     expect(() => initProject({ dir: withGit, id: 'other' })).not.toThrow();
   });
 
-  it('tries a call under every macro-action at Careful: a write waits for a person', async () => {
+  it('splits a call into its parts, one line each with its resource type, resource and action', async () => {
     const report = await tryProjectCall({
       pluginDir: dir,
       tool: 'acme_crm__update_widget',
       args: '{"workspace":"ws-prd","widget_id":"w1","name":"x"}',
       resources: 'ws-stg,ws-prd',
     });
-    expect(report.allowed).toBe(true);
-    expect(report.lines.join('\n')).toContain('slices    acme-crm.workspace[ws-prd].widget[w1].W');
-    expect(report.lines.join('\n')).toContain('acme-crm.widget-write (gate: approval)');
-    expect(report.lines.at(-1)).toMatch(/once a person approves/);
+    expect(report.split).toBe(true);
+    expect(report.lines.at(-1)).toBe('parts     workspace ws-prd  acme-crm.widget-write');
+    expect(report.lines.join('\n')).not.toMatch(/finding|declined/);
   }, 60_000);
 
-  it('refuses a call whose risks the mission did not accept, and says which', async () => {
-    const report = await tryProjectCall({
-      pluginDir: dir,
-      tool: 'acme_crm__delete_widget',
-      accept: 'acme-crm.read-widgets',
-    });
-    expect(report.allowed).toBe(false);
-    expect(report.lines.join('\n')).toMatch(/refused: .*acme-crm\.widget-delete/);
-  }, 60_000);
-
-  it('exits 1 when the classifier denies the call, 2 on a usage error', async () => {
+  it("prints the split's refusal as the plugin wrote it and exits 1, 2 on a usage error", async () => {
     const out: string[] = [];
     const io = {
       cwd: dir,
@@ -203,8 +192,19 @@ describe('a new plugin project', () => {
       error: (line: string) => out.push(line),
     };
     expect(await run(['try', 'acme_crm__list_widgets', '{"workspace":"other"}'], io)).toBe(1);
-    expect(out.at(-1)).toMatch(/denied by the classifier/);
-    expect(await run(['try', 'acme_crm__list_widgets', '--trust', 'reckless'], io)).toBe(2);
+    expect(out.slice(-2)).toEqual([
+      "declined  'other' is not a known workspace",
+      "unknown   workspace 'other'",
+    ]);
+    const malformed = '{"workspace":"ws-stg","widget_id":"../w1"}';
+    expect(await run(['try', 'acme_crm__delete_widget', malformed], io)).toBe(1);
+    expect(out.at(-1)).toBe('declined  widget_id: missing or malformed');
+    expect(out.join('\n')).not.toMatch(/^parts/m);
+    // The command decides nothing: no mission, no trust level, no accepted action.
+    expect(await run(['try', 'acme_crm__list_widgets', '--trust', 'careful'], io)).toBe(2);
+    expect(
+      await run(['try', 'acme_crm__list_widgets', '--accept', 'acme-crm.read-widgets'], io),
+    ).toBe(2);
     expect(await run(['try', 'nope'], io)).toBe(1);
     expect(out.at(-1)).toMatch(/has no tool nope; its tools: acme_crm__list_widgets/);
   }, 60_000);
@@ -218,12 +218,12 @@ describe('the command line', () => {
       id: 'acme',
       displayName: 'Acme',
     });
-    expect(parseCommand(['try', 't', '{}', '--accept', 'a.b'], '/w')).toMatchObject({
+    expect(parseCommand(['try', 't', '{}', '--resources', 'ws-1:prod'], '/w')).toEqual({
       name: 'try',
       pluginDir: '/w',
       tool: 't',
       args: '{}',
-      accept: 'a.b',
+      resources: 'ws-1:prod',
     });
     expect(() => parseCommand(['init', 'x'], '/w')).toThrow(/usage/);
   });

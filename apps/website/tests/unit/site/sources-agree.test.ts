@@ -20,7 +20,12 @@ import {
   CONFIG_HANDBOOK,
   parseConfigKeys,
 } from '../../../src/content/config-keys';
-import { factsOf, loadPlugins } from '../../../src/content/plugins';
+import {
+  discoverPluginDirs,
+  factsOf,
+  importPlugin,
+  loadPlugins,
+} from '../../../src/content/plugins';
 import { readRepoFile, REPO_ROOT } from '../../../src/content/repo';
 import { trustLevelsMarkdown } from '../../../src/content/references';
 import { parseThresholds, THRESHOLDS_SOURCE } from '../../../src/content/thresholds';
@@ -88,14 +93,14 @@ describe('the words of the risk model', () => {
     for (const name of RISK_WORDS) expect(vocabulary[name], name).toBe(policyEngine[name]);
   });
 
-  it('are what the site prints: every fact of every permission is the policy engine’s word', async () => {
+  it('are what the site prints: every fact of every action is the policy engine’s word', async () => {
     const plugins = await loadPlugins(REPO_ROOT);
-    for (const risk of plugins.flatMap((p) => p.risks)) {
-      expect(risk.facts, risk.id).toEqual(factsOf(risk.vector));
-      expect(risk.undo, risk.id).toBe(
-        policyEngine.WHY_VALUES.reversibility[risk.vector.reversibility],
+    for (const action of plugins.flatMap((p) => p.actions)) {
+      expect(action.factWords, action.id).toEqual(factsOf(action.facts));
+      expect(action.factWords.find((f) => f.axis === 'reversibility')?.word, action.id).toBe(
+        policyEngine.WHY_VALUES.reversibility[action.facts.reversibility],
       );
-      for (const fact of risk.facts) {
+      for (const fact of action.factWords) {
         expect(fact.label).toBe(policyEngine.WHY_LABELS[fact.axis]);
         expect(fact.word).toBe(policyEngine.whyValue(fact.axis, fact.value));
       }
@@ -128,6 +133,7 @@ describe('the words of the risk model', () => {
       'apps/website/src/content/outputs.ts',
       'apps/website/src/content/references.ts',
       'apps/website/src/components/plugin/PluginPage.tsx',
+      'packages/plugin-page/src/anchors.ts',
       'packages/plugin-page/src/info.ts',
       'packages/plugin-page/src/examples.ts',
       'packages/plugin-page/src/page-data.ts',
@@ -196,8 +202,16 @@ describe('the explanation of permissions', () => {
   });
 
   it('names real permissions, and puts each example in its real row', async () => {
-    const plugins = await loadPlugins(REPO_ROOT);
-    const rowOf = new Map(plugins.flatMap((p) => p.risks.map((r) => [r.id, r.row] as const)));
+    // The page explains the SDK 5 permissions: it is checked against each plugin's own risk
+    // catalog, not against the service page's data, which is SDK 6 only (website spec §2.3).
+    const plugins = await Promise.all(
+      discoverPluginDirs(REPO_ROOT).map(async (dir) => importPlugin(REPO_ROOT, dir)),
+    );
+    const rowOf = new Map(
+      plugins.flatMap((p) =>
+        p.catalog.risks.map((r) => [r.id, policyEngine.rowOf(r.vector)] as const),
+      ),
+    );
     const services = new Set(plugins.map((p) => p.id));
     // Every code span shaped like a permission id names one (the environment qualifier aside).
     const ids = [...text.matchAll(/`([a-z][a-z0-9-]*)(?:\[[a-z0-9-]+\])?(\.[a-z0-9.-]+)`/g)]

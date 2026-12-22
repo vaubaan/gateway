@@ -236,6 +236,18 @@ describe('the tree of resource types', () => {
     const bad = { ...branch, fields: [{ name: 'repository', word: 'repository' }] };
     expect(resourceTypeIssues([root, bad]).join()).toContain('never declared');
   });
+
+  it("accepts a type's example pattern, and refuses an empty one, one with a space or one too long", () => {
+    const [root, branch] = TYPES as [ResourceType, ResourceType];
+    expect(resourceTypeIssues([root, { ...branch, example: 'feat/*' }])).toEqual([]);
+    expect(resourceTypeIssues([root, { ...branch, example: 'x'.repeat(100) }])).toEqual([]);
+    const refused =
+      "resourceTypes[1] (branch).example: a pattern without spaces ('web-*'), at most 100 characters";
+    for (const example of ['', 'feat /*', 'x'.repeat(101), 7]) {
+      const bad = { ...branch, example } as unknown as ResourceType;
+      expect(resourceTypeIssues([root, bad])).toEqual([refused]);
+    }
+  });
 });
 
 describe('the actions', () => {

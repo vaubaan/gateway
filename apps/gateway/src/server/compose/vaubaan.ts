@@ -20,11 +20,12 @@
  * risks, its resources, its budget and gates, the audit.
  */
 import { createVaubaanExecute, SERVICE_ID, type VaubaanPorts } from '@vaubaan/plugin-vaubaan';
-import { readsLabelsOnPath, type PluginRegistry } from '@vaubaan/plugin-sdk';
+import { rootTypeOf, type PluginRegistry, type ServicePlugin } from '@vaubaan/plugin-sdk';
+import { reasonOf, rowOf } from '@vaubaan/policy-engine';
 
 import type { HostComposedExecute } from '../execution';
 import type { Logger } from '../logging';
-import { enumerateCatalog, macroActionsOf, type MissionService } from '../missions';
+import type { MissionService } from '../missions';
 import {
   createVaubaanPorts,
   VAUBAAN_MISSION_METHODS,
@@ -81,7 +82,59 @@ export function vaubaanMissionsOf(service: MissionService): VaubaanMissions {
 }
 
 /**
- * The registered catalogs as plain data: ids, labels, macro-actions. No plugin behaviour is
+ * One plugin's SDK 6 declaration as plain data: its resource types from the root down and its
+ * actions, each with its row read from its facts (`rowOf`, `reasonOf`) and the tools that may
+ * carry it; `null` for a plugin without them, which no SDK 6 host loads.
+ */
+export function serviceCatalogOf(plugin: ServicePlugin): ServiceCatalog | null {
+  const { resourceTypes, actions, toolActions } = plugin;
+  if (!resourceTypes || !actions || !toolActions) return null;
+  const ordered: NonNullable<ServicePlugin['resourceTypes']>[number][] = [];
+  const visit = (type: (typeof ordered)[number]): void => {
+    ordered.push(type);
+    for (const child of resourceTypes.filter((t) => t.parent === type.id)) visit(child);
+  };
+  const root = rootTypeOf(resourceTypes);
+  if (root) visit(root);
+  return {
+    service: plugin.id,
+    service_label: plugin.displayName,
+    resource_types: ordered.map((type) => ({
+      id: type.id,
+      word: { one: type.word.one, other: type.word.other },
+      parent: type.parent ?? null,
+      fields: (type.fields ?? []).map((field) => ({
+        name: field.name,
+        word: field.word,
+        values: field.values ? [...field.values] : null,
+      })),
+      finding: type.finding ?? 'listed',
+    })),
+    actions: actions.map((action) => ({
+      id: action.id,
+      type: action.type,
+      label: action.label,
+      reason: action.reason,
+      row: rowOf(action.facts),
+      row_reason: reasonOf(action.facts),
+      default_limit: {
+        limit: action.defaultLimit.limit,
+        period_seconds: action.defaultLimit.periodSeconds,
+      },
+      rate_ceiling: action.rateCeiling
+        ? { calls: action.rateCeiling.calls, window_seconds: action.rateCeiling.windowSeconds }
+        : null,
+      tools: Object.entries(toolActions)
+        .filter(([, ids]) => ids.includes(action.id))
+        .map(([tool]) => tool),
+      deprecated: action.deprecated === true,
+      replaced_by: action.replacedBy ?? null,
+    })),
+  };
+}
+
+/**
+ * The registered catalogs as plain data: resource types and actions. No plugin behaviour is
  * handed over. Read from the registry at each call, each catalog derived once: a plugin
  * installed at a first connection appears (ADR plugins-installed-when-first-needed).
  */
@@ -92,14 +145,9 @@ export function vaubaanCatalogOf(registry: PluginRegistry): VaubaanCatalog {
     if (known) return known;
     const registered = registry.get(id);
     if (!registered) return null;
-    const { plugin } = registered;
-    const catalog = Object.freeze({
-      service: id,
-      service_label: plugin.displayName,
-      label_on_call: readsLabelsOnPath(plugin.paths),
-      risks: enumerateCatalog(plugin.catalog),
-      macro_actions: macroActionsOf(plugin.catalog),
-    });
+    const built = serviceCatalogOf(registered.plugin);
+    if (!built) return null;
+    const catalog = Object.freeze(built);
     catalogs.set(id, catalog);
     return catalog;
   };

@@ -1,16 +1,16 @@
 /**
  * `assertIdentifiersRefused` — the behavioural proof that what a plugin
- * executes is what it classified (ADR
+ * executes is what its split read (ADR
  * plugin-identifiers-one-grammar-for-classify-and-execute).
  *
- * The kit takes the sample calls a plugin already declares for
- * `assertCatalogCoverage`, and for every string argument of every sample it
- * replaces the value by each hostile identifier, then asks the plugin twice :
- * `classify`, and `execute` against a `fetch` that records and answers
- * anything. It holds four rules on what it observes :
+ * The kit takes the sample calls a plugin declares (`examples`), and for
+ * every string argument of every sample it replaces the value by each hostile
+ * identifier, then asks the plugin twice : its split (`parts()`), and
+ * `execute` against a `fetch` that records and answers anything. It holds
+ * four rules on what it observes :
  *
- *   1. **Refused by `classify` means nothing sent by `execute`.** The executor
- *      validates by itself ; it never relies on having been classified first.
+ *   1. **Declined by the split means nothing sent by `execute`.** The executor
+ *      validates by itself ; it never relies on having been split first.
  *   2. **No request carries a dot segment.** A path segment that decodes to
  *      `.` or `..` names another resource once a URL parser has read it.
  *   3. **No delimiter passes verbatim.** A value holding `?`, `#` or a line
@@ -32,8 +32,9 @@
 
 import type { Resource } from '@vaubaan/shared';
 
+import type { PartsAccount } from '../parts.ts';
 import type { ExecuteContext, ServicePlugin } from '../plugin.ts';
-import { sampleAccount } from '../samples.ts';
+import { samplePartsAccount } from '../samples.ts';
 import { PluginAssertionError, type ToolSamples } from './assertions.ts';
 import { executeContextOf } from './execute-context.ts';
 import { mockFetch, type MockFetch, type MockRoute } from './mock-fetch.ts';
@@ -106,10 +107,10 @@ export interface IdentifierProofReport {
   readonly toolsChecked: number;
   /** String arguments that were fed the hostile values. */
   readonly argumentsChecked: number;
-  /** Calls made with a hostile value : each went to `classify` and to `execute`. */
+  /** Calls made with a hostile value : each went to the split and to `execute`. */
   readonly hostileCalls: number;
-  /** Hostile calls `classify` refused. */
-  readonly refusedByClassify: number;
+  /** Hostile calls the split declined. */
+  readonly refusedBySplit: number;
   /** Hostile calls after which `execute` sent nothing. */
   readonly nothingSent: number;
   readonly pathIdentifiers: readonly PathIdentifier[];
@@ -183,18 +184,22 @@ async function requestsOf(
   }));
 }
 
-function isDenied(
+type Split = NonNullable<ServicePlugin['parts']>;
+
+function isDeclined(
   run: Run,
+  split: Split,
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
+  account: PartsAccount | undefined,
   where: string,
 ): boolean {
   try {
-    return 'denied' in run.plugin.classify(tool, args, resources);
+    return 'declined' in split(tool, args, resources, account);
   } catch (err) {
     run.findings.push(
-      `${where}: classify threw instead of refusing (${err instanceof Error ? err.message : String(err)})`,
+      `${where}: the split threw instead of declining (${err instanceof Error ? err.message : String(err)})`,
     );
     return true;
   }
@@ -251,7 +256,7 @@ function checkRequests(
 
 /**
  * Feeds `HOSTILE_IDENTIFIERS` to every string argument of every sample that
- * `classify` accepts, through `classify` and `execute`, and throws a
+ * the split accepts, through the split and `execute`, and throws a
  * `PluginAssertionError` listing every breach of the four rules above.
  */
 export async function assertIdentifiersRefused(
@@ -260,12 +265,18 @@ export async function assertIdentifiersRefused(
   options: IdentifierProofOptions,
 ): Promise<IdentifierProofReport> {
   const run: Run = { plugin, options, findings: [] };
+  const parts: Split | undefined = plugin.parts?.bind(plugin);
+  if (!parts) {
+    throw new PluginAssertionError(`identifiers of plugin '${plugin.id}'`, [
+      'SDK 6: the plugin declares no parts, the proof has no split to run',
+    ]);
+  }
   const declared = new Set(plugin.tools.map((tool) => tool.name));
   const pathIdentifiers = new Map<string, PathIdentifier>();
   const tools = new Set<string>();
   const checkedArguments = new Set<string>();
   let hostileCalls = 0;
-  let refusedByClassify = 0;
+  let refusedBySplit = 0;
   let nothingSent = 0;
 
   for (const [tool, calls] of Object.entries(samples)) {
@@ -273,8 +284,8 @@ export async function assertIdentifiersRefused(
     for (const [n, sample] of calls.entries()) {
       if (sample.expectDenied) continue;
       const resources = sample.resources ?? options.resources ?? [];
-      if ('denied' in plugin.classify(tool, sample.args, resources, sampleAccount(sample)))
-        continue;
+      const account = samplePartsAccount(sample);
+      if ('declined' in parts(tool, sample.args, resources, account)) continue;
       tools.add(tool);
       const base = await requestsOf(run, tool, sample.args, resources);
 
@@ -289,14 +300,14 @@ export async function assertIdentifiersRefused(
           const where = `'${tool}' sample #${n + 1}, ${argument} = ${shown(value)}`;
           const args = { ...sample.args, [argument]: value };
           hostileCalls += 1;
-          const denied = isDenied(run, tool, args, resources, where);
+          const denied = isDeclined(run, parts, tool, args, resources, account, where);
           const sent = await requestsOf(run, tool, args, resources);
-          if (denied) refusedByClassify += 1;
+          if (denied) refusedBySplit += 1;
           if (sent.length === 0) nothingSent += 1;
           if (denied && sent.length > 0) {
             const [first] = sent;
             run.findings.push(
-              `${where}: classify refuses it, execute sends ${sent.length} request(s) (${first?.method ?? ''} ${shown(first?.url ?? '')})`,
+              `${where}: the split declines it, execute sends ${sent.length} request(s) (${first?.method ?? ''} ${shown(first?.url ?? '')})`,
             );
           }
           // Rule 4 is about what was accepted : a refused value that was sent is rule 1's.
@@ -325,7 +336,7 @@ export async function assertIdentifiersRefused(
     toolsChecked: tools.size,
     argumentsChecked: checkedArguments.size,
     hostileCalls,
-    refusedByClassify,
+    refusedBySplit,
     nothingSent,
     pathIdentifiers: [...pathIdentifiers.values()],
   };

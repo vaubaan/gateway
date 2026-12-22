@@ -77,6 +77,7 @@ export const TERMS = {
   mission: { one: 'mission', many: 'missions' },
   risk: { one: 'permission', many: 'permissions' },
   macroAction: { one: 'macro-action', many: 'macro-actions' },
+  action: { one: 'action', many: 'actions' },
   missionToken: { one: 'key', many: 'keys' },
   namedToken: { one: 'machine key', many: 'machine keys' },
   request: { one: 'request', many: 'requests' },

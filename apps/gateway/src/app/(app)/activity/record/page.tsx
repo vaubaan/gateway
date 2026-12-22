@@ -77,7 +77,7 @@ import {
   type AuditEntryView,
   type ParsedAuditQuery,
 } from '@/server/audit';
-import { riskReferencePath } from '@/lib/services/links';
+import { actionReferencePath } from '@/lib/services/links';
 import { riskExplainer } from '@/lib/services/reference';
 
 import styles from '../activity.styles';
@@ -276,7 +276,7 @@ function CallDetail({ entry, explain }: { entry: AuditCallView; explain: Explain
                 {entry.risks_touched.map((riskId) => (
                   <span key={riskId}>
                     {explain(riskId)?.label ?? riskId}{' '}
-                    <Mono quiet href={riskReferencePath(riskId) ?? undefined}>
+                    <Mono quiet href={actionReferencePath(riskId) ?? undefined}>
                       {riskId}
                     </Mono>
                     {entry.remaining_budget?.[riskId] !== undefined &&

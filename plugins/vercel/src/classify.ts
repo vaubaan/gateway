@@ -218,13 +218,19 @@ function runtimeLogEnv(environment: unknown): SliceSegment {
   return env === undefined ? ANY_IDENT : ident(env);
 }
 
-/** The `target` literals the Vercel API accepts, mapped to env labels. `execute`
- *  forwards the array untouched, so no other spelling is read here. */
-const UPSERT_TARGETS: Readonly<Record<string, VercelEnv>> = {
-  production: 'prod',
+/** Vercel's name of each environment: the `target` literal its API takes, and the
+ *  environment resource's name (`parts.ts`). */
+export const ENVIRONMENT_NAME: Readonly<Record<VercelEnv, string>> = {
+  prod: 'production',
   preview: 'preview',
   development: 'development',
 };
+
+/** The `target` literals the Vercel API accepts, mapped to env labels. `execute`
+ *  sends the environments read from them, so no other spelling is read here. */
+const UPSERT_TARGETS: Readonly<Record<string, VercelEnv>> = Object.fromEntries(
+  VERCEL_ENVS.map((env) => [ENVIRONMENT_NAME[env], env]),
+);
 
 const UPSERT_TARGET_DENIAL =
   "target: expected an array of 'production', 'preview' or 'development' (omit it for all three)";
@@ -327,12 +333,9 @@ export function resolveProject(
   const byRef = own.find((r) => r.ref === given);
   if (byRef !== undefined) return refOf(byRef);
   const byName = own.filter((r) => r.displayName === given);
+  // A name two projects share (two teams) is declined as a name no project bears: telling
+  // them apart would say a second project exists (P852); the agent names it by its id.
   if (byName.length === 1) return refOf(byName[0]!);
-  if (byName.length > 1) {
-    return {
-      denied: `projectId: '${String(given)}' names more than one Vercel project; name it by its id. ${LIST_HINT}`,
-    };
-  }
   const explicit = pathIdent(given);
   if (explicit === null) return { denied: 'projectId: malformed project ref' };
   return unknownResource(PROJECT_TYPE, explicit);
@@ -359,21 +362,57 @@ const ROUTING_ARGUMENTS: ReadonlySet<string> = new Set(['teamId', 'projectId']);
 /**
  * Classify a Vercel tool call into the slice(s) it touches.
  *
- * The arguments the rules below read are judged by those rules, in their own
- * words. Then the surface is closed : the rewrapped tools forward their
- * arguments whole, so one the tool's schema does not declare is refused here
- * rather than left to the upstream schema to reject (two upstream schemas are
- * open : `deploy_to_vercel`, `list_teams`).
+ * The call is read by `readCheckedVercelCall`, the reading `parts` judges by too (`execute`
+ * applies the same rules) ; the slices are then written from what it read.
  */
 export function classifyVercel(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): ClassifyOutcome {
-  const outcome = classifyDeclaredArguments(tool, args, resources);
-  if ('denied' in outcome) return outcome;
-  const undeclared = undeclaredArgument(tool, args);
-  return undeclared === null ? outcome : { denied: undeclared };
+  const call = readCheckedVercelCall(tool, args, resources);
+  return 'denied' in call ? call : slicesOf(tool, args, call);
+}
+
+/**
+ * The whole reading `classify` and `parts` judge a call by : `readVercelCall`, then the
+ * identifiers of a request path (`malformedVercelArgument`), then the closed surface
+ * (`undeclaredArgument`). `execute` applies the same three, the identifiers where it sends
+ * them.
+ */
+export function readCheckedVercelCall(
+  tool: string,
+  args: Readonly<Record<string, unknown>>,
+  resources: readonly Resource[],
+): VercelCallReading | Denial {
+  const call = readVercelCall(tool, args, resources);
+  if ('denied' in call) return call;
+  const malformed = malformedVercelArgument(tool, args) ?? undeclaredArgument(tool, args);
+  return malformed === null ? call : { denied: malformed };
+}
+
+/**
+ * The refusal of an identifier that reaches a request path and is outside its grammar (an env
+ * var id, a domain), or `null`. `classify` and `parts` refuse with it ; `execute` reads the
+ * same identifiers with the same grammars (`pathIdent`, `domainName`) and refuses with the
+ * same sentence, after telling a missing one apart.
+ */
+export function malformedVercelArgument(
+  tool: string,
+  args: Readonly<Record<string, unknown>>,
+): string | null {
+  if (tool === TOOL.deleteEnvVar && pathIdent(args.id) === null) return MALFORMED_ENV_VAR_ID;
+  if (tool === TOOL.addProjectDomain && domainName(args.name) === null) {
+    return MALFORMED_DOMAIN_NAME;
+  }
+  // The domain is a path segment of the request : `execute` reads it with `domainName` too.
+  if (
+    (tool === TOOL.verifyProjectDomain || tool === TOOL.removeProjectDomain) &&
+    domainName(args.domain) === null
+  ) {
+    return MALFORMED_DOMAIN;
+  }
+  return null;
 }
 
 /**
@@ -388,25 +427,67 @@ export function undeclaredArgument(
   return undeclaredArgumentDenial(DECLARED_ARGUMENTS, tool, args, ROUTING_ARGUMENTS);
 }
 
-function classifyDeclaredArguments(
+/** What `readVercelCall` read of a call it accepts. */
+export interface VercelCallReading {
+  /** The project's id (`resolveProject`) ; `null` for an account tool that names none. */
+  readonly project: string | null;
+  /** The deployments the call names, read by `readDeploymentTargets`. */
+  readonly deployments: readonly DeploymentTarget[];
+  /**
+   * The environments an env var write lands in : those of `upsert_env_var`'s `target` (all
+   * three when absent or empty), all three for `delete_env_var` ; `null` for any other tool.
+   */
+  readonly envs: readonly VercelEnv[] | null;
+}
+
+/**
+ * Read a Vercel tool call : the tool, its project, its deployments and the environments of an
+ * env var write. The one reading `classify` (5.x), `parts` (SDK 6) and `execute` share, so
+ * what one refuses the others refuse with the same sentence, and what is judged is what is
+ * sent (`execute` writes `upsert_env_var`'s `target` from `envs`).
+ *
+ * The arguments the rules read are judged by those rules, in their own words. The surface is
+ * closed by `undeclaredArgument` (`readCheckedVercelCall`, `execute`) : the rewrapped tools
+ * forward their arguments whole, so one the tool's schema does not declare is refused rather
+ * than left to the upstream schema to reject (two upstream schemas are open :
+ * `deploy_to_vercel`, `list_teams`).
+ */
+export function readVercelCall(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
-): ClassifyOutcome {
+): VercelCallReading | Denial {
   if (UNBOUND_TOOLS.has(tool)) return { denied: unboundToolDenial(tool) };
   const accountTool = ACCOUNT_TOOLS.has(tool);
   if (!accountTool && !PROJECT_TOOLS.has(tool)) {
     return { denied: `unknown vercel tool '${tool}'.` };
   }
-
   // Account tools accept a projectId too (it is then checked, not used).
   const project = resolveProject(args, resources, !accountTool);
   if ('denied' in project) return project;
-  const projectSeg: SliceSegment = project.ref !== null ? ident(project.ref) : ANY_IDENT;
-
   const deployments = readDeploymentTargets(tool, args);
   if ('denied' in deployments) return deployments;
-  const deploymentSeg = deploymentSegment(deployments.targets);
+
+  let envs: VercelEnv[] | null = null;
+  if (tool === TOOL.upsertEnvVar) {
+    envs = envsForUpsert(args.target);
+    if (envs === null) return { denied: UPSERT_TARGET_DENIAL };
+  } else if (tool === TOOL.deleteEnvVar) {
+    // The upstream API removes the var from EVERY env it lives in — the `target` arg is
+    // only a hint.
+    envs = [...VERCEL_ENVS];
+  }
+  return { project: project.ref, deployments: deployments.targets, envs };
+}
+
+/** The slices of a call `readCheckedVercelCall` accepted. */
+function slicesOf(
+  tool: string,
+  args: Readonly<Record<string, unknown>>,
+  call: VercelCallReading,
+): ClassifyOutcome {
+  const projectSeg: SliceSegment = call.project !== null ? ident(call.project) : ANY_IDENT;
+  const deploymentSeg = deploymentSegment(call.deployments);
   /** `project[p].env[<env>].deployment` : a deployment sits under its environment. */
   const deploymentIn = (env: SliceSegment): SliceSegment[] => [
     name('project'),
@@ -511,8 +592,7 @@ function classifyDeclaredArguments(
     // ─── Writes — env-var (fan-out + delete-all-envs) ─────────────────
 
     case TOOL.upsertEnvVar: {
-      const envs = envsForUpsert(args.target);
-      if (envs === null) return { denied: UPSERT_TARGET_DENIAL };
+      const envs = call.envs!;
       const key = safeIdent(args.key);
       const slices: Slice[] = envs.map((e) =>
         slice('W', [name('project'), projectSeg, name('env'), ident(e), name('env-var'), key]),
@@ -527,17 +607,10 @@ function classifyDeclaredArguments(
       // The upstream API removes the var from EVERY env it lives in — the
       // `target` arg is only a hint. Emit slices on all 3 envs so the right
       // risks are touched regardless of the hint, plus the fan-out marker.
-      const envVarId = pathIdent(args.id);
-      if (envVarId === null) return { denied: MALFORMED_ENV_VAR_ID };
-      const slices: Slice[] = VERCEL_ENVS.map((e) =>
-        slice('W', [
-          name('project'),
-          projectSeg,
-          name('env'),
-          ident(e),
-          name('env-var'),
-          ident(envVarId),
-        ]),
+      // `malformedVercelArgument` read the id as a `pathIdent`.
+      const envVarId = safeIdent(args.id);
+      const slices: Slice[] = call.envs!.map((e) =>
+        slice('W', [name('project'), projectSeg, name('env'), ident(e), name('env-var'), envVarId]),
       );
       slices.push(slice('W', [name('project'), projectSeg, name('env-var-fan-out')]));
       return { slices };
@@ -554,23 +627,17 @@ function classifyDeclaredArguments(
     // ─── Writes — domains ────────────────────────────────────────────
 
     // Domains contain `.`, which the slice DSL refuses : FQDNs fall back to `[*]`.
-    case TOOL.addProjectDomain: {
-      const domain = domainName(args.name);
-      if (domain === null) return { denied: MALFORMED_DOMAIN_NAME };
+    // `malformedVercelArgument` read the domain with `domainName`.
+    case TOOL.addProjectDomain:
       return {
-        slices: [slice('W', [name('project'), projectSeg, name('domain'), safeIdent(domain)])],
+        slices: [slice('W', [name('project'), projectSeg, name('domain'), safeIdent(args.name)])],
       };
-    }
 
-    // The domain is a path segment of the request : `execute` reads it with `domainName` too.
     case TOOL.verifyProjectDomain:
-    case TOOL.removeProjectDomain: {
-      const domain = domainName(args.domain);
-      if (domain === null) return { denied: MALFORMED_DOMAIN };
+    case TOOL.removeProjectDomain:
       return {
-        slices: [slice('W', [name('project'), projectSeg, name('domain'), safeIdent(domain)])],
+        slices: [slice('W', [name('project'), projectSeg, name('domain'), safeIdent(args.domain)])],
       };
-    }
 
     // ─── Reads — firewall ────────────────────────────────────────────
 

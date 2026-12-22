@@ -1,8 +1,8 @@
 /**
  * `/plugins/<id>`: the page of the service, the one `@vaubaan/plugin-page`
- * draws for the gateway's Reference too (website spec §2.3, sections 1–8),
+ * draws for the gateway's Reference too (website spec §2.3, sections 1–9),
  * with what is the site's alone: the crumbs, the gateways running the plugin
- * on the counts line, the health read from the collector (9), the links (10)
+ * on the counts line, the health read from the collector and the links (10),
  * and the foot naming the Markdown twin, in the order `pluginPageMarkdown`
  * writes them. Paths of the page stay the site's own; the examples' source is
  * linked on GitHub.

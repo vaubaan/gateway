@@ -24,17 +24,18 @@
  *     which is what lets the classifier emit a read slice for opaque SQL ;
  *     `write_sql` alone goes through the writable query endpoint
  *     (`/database/query`), classified by the migration reader ;
- *   - the target project is resolved **once**, by the classifier's own
- *     `resolveProjectRef(args, ctx.resources)` : every URL is built from its
+ *   - the call is read **once**, by `readSupabaseCall(tool, args, ctx.resources)`,
+ *     the reading `parts` splits : the target project comes from its
+ *     `resolveProjectRef`, and every URL is built from its
  *     answer, never from `args.project_ref`, so a call reaches the project
  *     its authorised slices name or no project at all ; `list_projects`
  *     sends no request, it answers the mission's projects (`missionProjects`) ;
  *   - every other identifier that lands in a path, a query string, a header
- *     or the SQL text of `list_tables` comes from the classifier's own
- *     `readIdentifiers(tool, args)` / `tableSchemas(args)`, never from
+ *     or the SQL text of `list_tables` comes from the same reading
+ *     (`readIdentifiers(tool, args)`) / `tableSchemas(args)`, never from
  *     `args` : each is within the grammar of its kind (`identifiers.ts`), so
  *     the request names the function, user, bucket or object the slices
- *     named. A call the classifier denies is refused before any request, the
+ *     named. A call the reader refuses is refused before any request, the
  *     `service_role` key lookup included.
  *
  * Data plane (GoTrue admin, Storage) : the Management API token cannot call
@@ -72,10 +73,8 @@ import {
 
 import {
   branchParentOf,
-  classifySupabase,
   missionProjects,
-  readIdentifiers,
-  resolveProjectRef,
+  readSupabaseCall,
   type ToolIdentifiers,
 } from './classify.ts';
 import { supabaseBearerOf, supabaseOrganizations } from './credential.ts';
@@ -104,26 +103,21 @@ export async function executeSupabase(
   args: Readonly<Record<string, unknown>>,
 ): Promise<McpToolResult> {
   if (!SUPABASE_TOOL_NAMES.has(tool)) return refusalResult(`unknown tool '${tool}'`);
-  // What the classifier denies is refused here for the same reason, before
-  // any request : a missing SQL text, an identifier outside its grammar, a
-  // project outside the mission.
-  const classified = classifySupabase(tool, args, ctx.resources);
-  if ('denied' in classified) return refusalResult(classified.denied);
-  // The mission's projects, from the gateway's resources : no request.
-  if (tool === TOOL.listProjects) return jsonResult(missionProjects(ctx.resources));
-  // Same functions, same inputs as the classifier : the project and the
-  // identifiers the slices named are the ones the request carries.
-  const target = resolveProjectRef(args, ctx.resources);
-  if ('denied' in target) return refusalResult(target.denied);
-  const read = readIdentifiers(tool, args);
+  // What `parts` declines is refused here for the same reason, before any
+  // request : a missing SQL text, an identifier outside its grammar, a
+  // project outside the mission. One reading : the project and the
+  // identifiers the parts named are the ones the request carries.
+  const read = readSupabaseCall(tool, args, ctx.resources);
   if ('denied' in read) return refusalResult(read.denied);
+  // The mission's projects, from the gateway's resources : no request.
+  if (read.project === null) return jsonResult(missionProjects(ctx.resources));
   const token = supabaseBearerOf(SERVICE_ID, ctx.credential);
   const call: SupabaseCall = {
     io: ctx,
     token,
-    projectRef: target.ref,
-    branchParent: branchParentOf(target.ref, ctx.resources),
-    id: read.id,
+    projectRef: read.project.ref,
+    branchParent: branchParentOf(read.project.ref, ctx.resources),
+    id: read.project.id,
   };
   return declining(async () => {
     const payload = DATA_PLANE_TOOLS.has(tool)

@@ -26,7 +26,7 @@ type Registry = Pick<PluginRegistry, 'get'>;
 const labels = new WeakMap<RiskCatalog, ReadonlyMap<RiskId, string>>();
 const actions = new WeakMap<RiskCatalog, ReadonlyMap<RiskId, { id: string; label: string }>>();
 
-/** The catalog of the risk's plugin: its SDK 6 actions' (`catalogOfPlugin`), else its own. */
+/** The catalog of the risk's plugin: its SDK 6 actions' (`catalogOfPlugin`). */
 function catalogOf(registry: Registry, riskId: RiskId) {
   const service = parseRiskId(riskId)?.service;
   const plugin = service ? registry.get(service)?.plugin : undefined;

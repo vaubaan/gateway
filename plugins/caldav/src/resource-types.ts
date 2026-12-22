@@ -29,6 +29,7 @@ export const caldavResourceTypes: readonly ResourceType[] = [
   { id: ACCOUNT_TYPE, word: { one: 'account', other: 'accounts' } },
   {
     id: CALENDAR_TYPE,
+    example: 'work-*',
     word: { one: 'calendar', other: 'calendars' },
     parent: ACCOUNT_TYPE,
     narrative:

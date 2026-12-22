@@ -13,6 +13,9 @@
  * - A search bounded by exactly one `from:` sender reads from that correspondent; any other
  *   search, and a message read by its id (its sender is known only once it is read), is
  *   `read-any-sender` on the mailbox (fail closed on the parent, spec §3.1).
+ * - A reply draft quotes the message it answers: it reads it, `read-mailbox` and
+ *   `read-any-sender` on the mailbox as `get_message` (the source of a copy is read, risk
+ *   model §2.1).
  * - A draft or a send has one part per recipient (to, cc, bcc), the account's own address
  *   included: the user's rules on the address and its domain decide, no zone list.
  * - An event created or changed has one `invite` part per attendee it adds, the account
@@ -112,9 +115,15 @@ function mailParts(call: OutlookCall): Split {
     case TOOL.listDrafts:
       return { parts: [on(ACTION.readDrafts)] };
     case TOOL.createDraft:
-    case TOOL.createReplyDraft:
       return plus(
         [on(ACTION.draftWrite)],
+        people(CORRESPONDENT_TYPE, ACTION.draftTo, recipientsOf(call), ref),
+      );
+    case TOOL.createReplyDraft:
+      // The source of a copy is read (risk model §2.1): the reply quotes the message it answers,
+      // whose sender is known only once it is read, as get_message reads it.
+      return plus(
+        [on(ACTION.draftWrite), on(ACTION.readMailbox), on(ACTION.readAnySender)],
         people(CORRESPONDENT_TYPE, ACTION.draftTo, recipientsOf(call), ref),
       );
     case TOOL.sendMessage:
@@ -201,7 +210,12 @@ export const outlookToolActions: Readonly<Record<string, readonly string[]>> = {
   [TOOL.getAttachment]: MESSAGE_READ,
   [TOOL.listDrafts]: [ACTION.readDrafts],
   [TOOL.createDraft]: [ACTION.draftWrite, ACTION.draftTo],
-  [TOOL.createReplyDraft]: [ACTION.draftWrite, ACTION.draftTo],
+  [TOOL.createReplyDraft]: [
+    ACTION.draftWrite,
+    ACTION.readMailbox,
+    ACTION.readAnySender,
+    ACTION.draftTo,
+  ],
   [TOOL.sendMessage]: [ACTION.sendTo],
   [TOOL.sendDraft]: [ACTION.sendTo],
   [TOOL.moveMessage]: [ACTION.messageOrganize],

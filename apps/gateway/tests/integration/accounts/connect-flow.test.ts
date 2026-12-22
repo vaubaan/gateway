@@ -98,7 +98,12 @@ describe('accounts: registered client, connect, resources, revoke', () => {
             credential: API_KEY_SPEC,
             envs: ['test', 'live'],
             discoverResources: async () => [
-              { service: 'keyco', ref: 'acct:live', env: 'live', displayName: 'Acme (live)' },
+              {
+                service: 'keyco',
+                ref: 'acct:live',
+                fields: { env: 'live' },
+                displayName: 'Acme (live)',
+              },
             ],
           }),
           fixturePlugin({ id: 'sshco', credential: SSH_KEY_SPEC }),
@@ -433,7 +438,7 @@ describe('accounts: registered client, connect, resources, revoke', () => {
     expect(await live()).toEqual(['alpha', 'beta']);
   });
 
-  it('stores an API key and an SSH private key encrypted, and marks plugin-set labels', async () => {
+  it('stores an API key and an SSH private key encrypted, and keeps the fields the service gives', async () => {
     const alice = await signIn('alice@example.com');
     const handlers = root.accounts.handlers;
 
@@ -447,7 +452,8 @@ describe('accounts: registered client, connect, resources, revoke', () => {
     const keyId = connectedAccountOf(keyRes);
     expect(await noticeOf(keyRes, alice)).toMatchObject({ tone: 'success' });
     expect(await root.store.accounts.listResources(keyId)).toMatchObject([
-      { ref: 'acct:live', serviceLabel: 'live', labels: ['live'] },
+      // SDK 6: the service's word is the `env` field of the space type, no service label.
+      { ref: 'acct:live', serviceLabel: null, labels: [], fields: { env: 'live' } },
     ]);
     // Connected, it has the Unsorted label of the one type its plugin grants.
     expect(root.store.accountSorting.sortingOf(keyId).unsorted.map((u) => u.level)).toEqual([
@@ -473,14 +479,14 @@ describe('accounts: registered client, connect, resources, revoke', () => {
     expect(dump).toContain('team_acme'); // non-secret field, kept in clear for display
     expect(dump).toContain(sshSecret.publicKey); // the public key is shown to the owner
 
-    // A label sent with an item's settings is ignored: the plugin-set label stays.
+    // A label or an env sent with an item's settings is ignored: the field the service gave stays.
     const live = (await root.store.accounts.listResources(keyId))[0]!;
     await handlers.updateResource(
-      post(`/accounts/${keyId}/resources/${live.id}`, alice, { label: 'test' }),
+      post(`/accounts/${keyId}/resources/${live.id}`, alice, { label: 'test', env: 'test' }),
       keyId,
       live.id,
     );
-    expect((await root.store.accounts.getResource(live.id))!.serviceLabel).toBe('live');
+    expect((await root.store.accounts.getResource(live.id))!.fields).toEqual({ env: 'live' });
   });
 
   it('guards every entry point: session, origin, bootstrap operator, foreign return URL', async () => {

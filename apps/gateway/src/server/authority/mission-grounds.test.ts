@@ -14,8 +14,8 @@ import type { AccountRecord, MissionRecord, UserRecord } from '../store/types';
 import { createAuthorityModule, MissionGrounds, partitionOf, type AuthorityModule } from './index';
 
 const READ = 'acme.read-things';
-const WRITE_STAGING = 'acme[staging].thing-write';
-const WRITE_PROD = 'acme[prod].thing-write';
+// SDK 6: one write id; the environment is a rule field of the space type.
+const WRITE = 'acme.thing-write';
 const OTHER_READ = 'other.read-things';
 
 describe('MissionGrounds — the accounts a mission lost, derived', () => {
@@ -92,14 +92,14 @@ describe('MissionGrounds — the accounts a mission lost, derived', () => {
   describe('check', () => {
     it('loses nothing on accounts that are there, whoever created the mission', async () => {
       const account = await connect(ada);
-      const m = await mission(ada, [account], [READ, WRITE_PROD]);
+      const m = await mission(ada, [account], [READ, WRITE]);
       expect(await authority.grounds.check(m)).toEqual([]);
     });
 
     it('never reads who reaches the mission: the creator removed or deactivated loses nothing (A3)', async () => {
       const account = await connect(ada);
       await share(account, bob);
-      const m = await mission(bob, [account], [WRITE_STAGING, READ]);
+      const m = await mission(bob, [account], [WRITE, READ]);
       await store.accountUsers.remove(account.id, bob.id);
       expect(await authority.grounds.check(m)).toEqual([]);
       await store.users.markRemoved(bob.id);

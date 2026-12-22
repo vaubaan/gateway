@@ -312,8 +312,8 @@ export const PLATFORM_CAREFUL: PlatformRights = {
 };
 
 /**
- * Ada's GitHub account sorted in two labels, both reading and proposing freely: `code`
- * (acme/app, acme/web) and `infra` (acme/infra).
+ * Ada's GitHub account, the repository acme/app and its branches, sorted in two labels, both
+ * reading and proposing freely: `code` (the branches main and web) and `infra` (infra).
  */
 export const GITHUB_RIGHTS: PlatformRights = {
   'github.read-code': 'auto',
@@ -346,13 +346,16 @@ export async function connectWithToken(instance: Instance, url: string, token: s
 
 export async function openVaubaanRig(options: InstanceOptions = {}): Promise<VaubaanRig> {
   const instance = await openInstance(options);
-  const seeded = await seedInstance(instance.root);
+  // GitHub 6.0.0's shape: the repository acme/app is the root, its branches the resources.
+  const seeded = await seedInstance(instance.root, undefined, {
+    github: { repository: 'acme/app', branches: ['main', 'web', 'infra'] },
+  });
   const { root } = instance;
   sortAccount(root.store, seeded.github.account.id, {
     ...levelOfService(root.registry, seeded.github.account.service),
     labels: {
-      code: { when: ['name acme/app', 'name acme/web'], rights: GITHUB_RIGHTS },
-      infra: { when: ['name acme/infra'], rights: GITHUB_RIGHTS },
+      code: { when: ['name main', 'name web'], rights: GITHUB_RIGHTS },
+      infra: { when: ['name infra'], rights: GITHUB_RIGHTS },
     },
   });
 

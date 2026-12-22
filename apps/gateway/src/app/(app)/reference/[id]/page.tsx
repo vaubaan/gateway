@@ -3,15 +3,16 @@
  * plugin's own page, the very one the public site shows at `/plugins/<id>`
  * (`ServicePage` of `@vaubaan/plugin-page`, ADR service-page-is-one-shared-package),
  * drawn for the plugin version this instance runs — bundled or pinned, so a
- * pinned older plugin shows its own catalog. Above it, never inside it, a strip
+ * pinned older plugin shows its own declaration; a plugin without resource
+ * types, actions or `parts()` has no page (404). Above it, never inside it, a strip
  * says what only this instance knows: the version it runs and whether the
  * operator pinned it, the community validation of that version, and the
  * instance's git remote for the service.
  *
  * The page's links are paths of the documentation site, resolved under the
- * instance's `docs.url` (`docsSiteHref`); every permission and every
- * macro-action keeps its anchor (`#risk-<id>`, `#macro-<id>`), which the other
- * pages link to through `lib/services/links.ts`.
+ * instance's `docs.url` (`docsSiteHref`); every action and every resource type
+ * keeps its anchor (`#action-<id>`, `#type-<id>`), which the other pages link to
+ * through `lib/services/links.ts`.
  */
 import { notFound } from 'next/navigation';
 
@@ -43,6 +44,7 @@ export default async function ServiceReferencePage({ params }: Props) {
   if (!registered) notFound();
   const plugin = registered.plugin;
   const info = servicePageInfo(plugin);
+  if (!info) notFound();
   const validation = await root.telemetry.stats.statusFor(plugin.id);
   const pinned = pinnedPlugins(root.plugins).get(plugin.id);
   const docsRoot = root.config.docs.url.href;

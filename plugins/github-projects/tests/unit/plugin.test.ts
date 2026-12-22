@@ -35,6 +35,7 @@ import underTest, {
   EXAMPLE_OTHER_PROJECT,
   EXAMPLE_PROJECT,
   PROJECT_UNKNOWN,
+  DRAFT_ONLY,
   EXCLUDED_LIST_PROJECTS,
   EXCLUDED_TOOL,
   GITHUB_API_BASE,
@@ -105,7 +106,7 @@ describe('github-projects plugin — structural kit', () => {
     ]);
   });
 
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(githubProjectsPlugin, SAMPLES, {
       resources: [project],
       context: (fetch, resources) => ({ credential, fetch, resources }),
@@ -176,6 +177,11 @@ describe('classifyGithubProjects', () => {
     const out = classifyGithubProjects(tool, args, resources);
     return 'denied' in out ? out.denied : null;
   };
+  /** The split's refusal (SDK 6), for the hostile identifiers. */
+  const declinedBy = (tool: string, args: Record<string, unknown>, resources = [project]) => {
+    const out = githubProjectsPlugin.parts(tool, args, resources);
+    return 'declined' in out ? out.declined : null;
+  };
   const touched = (slice: string) =>
     [...risksTouchedBy(parseSlice(slice), githubProjectsCatalog.indexed)].sort();
 
@@ -196,13 +202,9 @@ describe('classifyGithubProjects', () => {
     }
   });
 
-  test('adding an item or a draft touches item-add alone', () => {
-    const add = slices(TOOL.addProjectItem, {
-      type: 'Issue',
-      owner: 'acme',
-      repo: 'api',
-      number: 42,
-    });
+  test('adding a draft, by either tool, touches item-add alone', () => {
+    // add_project_item adds a draft only (P924): an existing issue is declined (sdk6.test.ts).
+    const add = slices(TOOL.addProjectItem, { title: 'x' });
     expect(add).toEqual([`${P}.item.W`]);
     expect(slices(TOOL.addProjectDraft, { title: 'x' })).toEqual([`${P}.item.W`]);
     expect(touched(add[0]!)).toEqual(['github-projects.item-add']);
@@ -248,19 +250,21 @@ describe('classifyGithubProjects', () => {
       /is not a known project/,
     );
     for (const bad of ['acme', 'acme/0', 'acme/012', '/12', 'ac me/12', '../12', 'acme/12/x', 12]) {
-      expect(denied(TOOL.getProject, { project: bad })).toBe(MALFORMED_PROJECT);
+      expect(declinedBy(TOOL.getProject, { project: bad })).toBe(MALFORMED_PROJECT);
     }
   });
 
   test('ids : positive integers, as numbers or digits; nothing else', () => {
     for (const bad of ['..', '.', '%2e%2e', '0', '-1', '1.5', ' 1', '1e3', '', 0, -3, 1.5, null]) {
-      expect(denied(TOOL.getProjectItem, { item_id: bad })).toBe(MALFORMED_ITEM_ID);
-      expect(denied(TOOL.deleteProjectItem, { item_id: bad })).toBe(MALFORMED_ITEM_ID);
-      expect(denied(TOOL.getProjectField, { field_id: bad })).toBe(MALFORMED_FIELD_ID);
-      expect(denied(TOOL.listProjectViewItems, { view_number: bad })).toBe(MALFORMED_VIEW_NUMBER);
+      expect(declinedBy(TOOL.getProjectItem, { item_id: bad })).toBe(MALFORMED_ITEM_ID);
+      expect(declinedBy(TOOL.deleteProjectItem, { item_id: bad })).toBe(MALFORMED_ITEM_ID);
+      expect(declinedBy(TOOL.getProjectField, { field_id: bad })).toBe(MALFORMED_FIELD_ID);
+      expect(declinedBy(TOOL.listProjectViewItems, { view_number: bad })).toBe(
+        MALFORMED_VIEW_NUMBER,
+      );
     }
     expect(
-      denied(TOOL.updateProjectItem, { item_id: 1, fields: [{ id: '..', value: 'x' }] }),
+      declinedBy(TOOL.updateProjectItem, { item_id: 1, fields: [{ id: '..', value: 'x' }] }),
     ).toMatch(/^fields:/);
   });
 
@@ -279,13 +283,15 @@ describe('classifyGithubProjects', () => {
     expect(denied(TOOL.updateProjectItem, { item_id: 1, fields: [{ id: 2, value: {} }] })).toMatch(
       /^fields:/,
     );
-    expect(denied(TOOL.addProjectItem, { type: 'Discussion', content_id: 1 })).toMatch(/^type:/);
-    expect(denied(TOOL.addProjectItem, { type: 'Issue', content_id: 1, owner: 'a' })).toMatch(
-      /not both/,
-    );
-    expect(
-      denied(TOOL.addProjectItem, { type: 'Issue', owner: 'a', repo: '..', number: 1 }),
-    ).toMatch(/owner \+ repo \+ number/);
+    // add_project_item adds a draft only (P924): any content form gets the one sentence.
+    for (const args of [
+      { type: 'Discussion', content_id: 1 },
+      { type: 'Issue', content_id: 1, owner: 'a' },
+      { type: 'Issue', owner: 'a', repo: '..', number: 1 },
+    ]) {
+      expect(denied(TOOL.addProjectItem, args)).toBe(DRAFT_ONLY);
+    }
+    expect(denied(TOOL.addProjectItem, { title: '' })).toMatch(/^title:/);
     expect(denied(TOOL.addProjectDraft, { title: '' })).toMatch(/^title:/);
     expect(denied(TOOL.addProjectDraft, { title: 'a\nb' })).toMatch(/^title:/);
     expect(denied(TOOL.listProjectItems, { per_page: 101 })).toMatch(/^per_page:/);
@@ -366,7 +372,7 @@ describe('executeGithubProjects with mockFetch', () => {
 
   test('writes : the bodies are built field by field from the checked call', async () => {
     const fetch = mockFetch([
-      { method: 'POST', url: `${BASE}/items`, status: 201, body: { id: 1 } },
+      { method: 'POST', url: `${BASE}/drafts`, status: 201, body: { id: 1 } },
       { method: 'POST', url: `${BASE}/drafts`, status: 201, body: { id: 2 } },
       { method: 'PATCH', url: `${BASE}/items/981`, body: { id: 981 } },
       { method: 'POST', url: `${BASE}/fields`, status: 201, body: { id: 5 } },
@@ -374,13 +380,7 @@ describe('executeGithubProjects with mockFetch', () => {
     ]);
     const run = (tool: string, args: Record<string, unknown>) =>
       githubProjectsPlugin.execute(ctx(fetch), tool, args);
-    await run(TOOL.addProjectItem, {
-      type: 'Issue',
-      owner: 'acme',
-      repo: 'api',
-      number: '42',
-      undeclared: 'never sent',
-    });
+    await run(TOOL.addProjectItem, { title: 'Follow up', undeclared: 'never sent' });
     await run(TOOL.addProjectDraft, { title: 'Spike', body: 'Line 1\nLine 2' });
     await run(TOOL.updateProjectItem, {
       item_id: '981',
@@ -398,7 +398,7 @@ describe('executeGithubProjects with mockFetch', () => {
       vertical_group_by: ['4011'],
     });
     expect(fetch.calls.map((c) => c.json)).toEqual([
-      { type: 'Issue', owner: 'acme', repo: 'api', number: 42 },
+      { title: 'Follow up' },
       { title: 'Spike', body: 'Line 1\nLine 2' },
       { fields: [{ id: 4011, value: 'opt' }] },
       {
@@ -432,7 +432,7 @@ describe('executeGithubProjects with mockFetch', () => {
     ).rejects.toMatchObject({ name: 'UpstreamHttpError', status: 503 });
   });
 
-  test('execute reads the call like classify : declined calls send nothing', async () => {
+  test('execute reads the call like the split : declined calls send nothing', async () => {
     const fetch = mockFetch([]);
     const run = (tool: string, args: Record<string, unknown>, resources = [project]) =>
       refusalText(githubProjectsPlugin.execute(ctx(fetch, resources), tool, args));

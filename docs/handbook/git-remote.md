@@ -7,7 +7,7 @@ tracks:
   - packages/plugin-sdk/src/git/
   - plugins/github/src/
   - apps/gateway/src/server/store/repositories/pending-refs.ts
-last_reviewed: 2026-11-22
+last_reviewed: 2026-12-23
 ---
 
 # Git remote — handbook
@@ -39,6 +39,14 @@ plugin: [services/github](services/github.md).
   when gated, one audit entry; every ref is refused when one is. The pack
   inspection's workflow paths are unioned with the review's
   (`withInspection`): neither can make a push look smaller.
+- A written ref's commits come from the pack or a branch the mission reads
+  (risk model §2.1; ADR amendment 2026-12-23). `gitRemote.provenance` walks
+  the pack before the store; the branches it names are the update's `reads`,
+  `read-code` parts of the same call, decided after the workflow precheck
+  (`Push.trace` in `git/push.ts`) and unioned into the final call by `withInspection`.
+  The exemption is the written branch's own history, read from its head at
+  GitHub, never from the client's `old`. A commit traced nowhere, or a bound
+  passed (250 commits, 20 compares), stops the push with nothing stored.
 - Fail closed on the wire: every capability asked must be one the door
   advertised. Never advertised: `atomic`, `push-options`, `push-cert`,
   `report-status-v2`.
@@ -76,8 +84,9 @@ plugin: [services/github](services/github.md).
   its own 60 s deadline, never the request's signal; a row goes only once its
   ref is confirmed gone. On `approval-required` they stay until the request
   expires.
-- The review's base is what no branch already holds, and always the default
-  branch for a create. A repository with no branch at all (created without a
+- The review's base is what no branch of the mission already holds (its
+  candidates are the mission's branch heads, `missionBranchHeads`), and always
+  the default branch for a create. A repository with no branch at all (created without a
   README) still names a default branch at GitHub (`main`) that does not exist:
   comparing with it answers 404, which used to refuse the first push as
   "no history in common". With no `refs/heads/*` at GitHub, a create is

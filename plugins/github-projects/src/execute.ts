@@ -59,8 +59,6 @@ export async function executeGithubProjects(
       return jsonResult(
         await listPage(ctx, `${base}/views/${call.viewNumber}/items`, call.page, call.fields),
       );
-    case 'add-item':
-      return jsonResult(await request(ctx, 'POST', `${base}/items`, call.content));
     case 'add-draft':
       return jsonResult(
         await request(ctx, 'POST', `${base}/drafts`, {

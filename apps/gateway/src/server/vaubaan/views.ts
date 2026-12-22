@@ -16,7 +16,6 @@ import { policyLineKey, type Gate, type RiskId } from '@vaubaan/shared';
 import {
   TRUST_LEVEL_BUDGET_FACTOR,
   TRUST_LEVEL_GATES,
-  macroActionOfRisk,
   TRUST_LEVELS,
   type IssuanceAccount,
   type IssuanceLabel,
@@ -26,11 +25,10 @@ import {
   type MissionIssuer,
   type MissionOverview,
   type MissionPreview,
-  type Reason,
   type Row,
   type TrustLevel,
 } from '../missions';
-import type { ServiceCatalog } from './ports';
+import type { CatalogAction, CatalogResourceType, ServiceCatalog } from './ports';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Accounts
@@ -135,7 +133,9 @@ export function accountView(account: IssuanceAccount): AccountView {
     service_label: account.service_label,
     display_name: account.display_name,
     status: account.status,
-    label_read_on_call: account.label_on_call,
+    // No plugin reads a service label on the call since SDK 6 (`IssuanceAccount` no longer
+    // carries it); the field stays in the answer agents read until its fate is decided.
+    label_read_on_call: false,
     labels: account.labels.map(labelView),
     in_unsorted: account.resources
       .filter((r) => !r.stale && !r.self && !placed.has(r.id))
@@ -147,23 +147,8 @@ export function accountView(account: IssuanceAccount): AccountView {
 // Catalog
 // ─────────────────────────────────────────────────────────────────────────────
 
-export interface CatalogRiskView {
-  readonly risk_id: RiskId;
-  /** The label the id is qualified with (`prod`, `partners`); `null` for an unqualified risk. */
-  readonly qualifier: string | null;
-  readonly label: string;
-  readonly reason: string;
-  /** 1 harmless to 4 cannot be repaired, read from the vector by the decision tree (risk model §4.6). */
-  readonly row: Row;
-  /** The branch of the tree that put the risk in its row (`irreversible`, `secret-data`…); `null` in row 1. */
-  readonly row_reason: Reason | null;
-  /** The macro-action the risk belongs to; `anything-else` for the fallback, `null` when deprecated. */
-  readonly macro_action: string | null;
-  /** The catalog's catch-all for writes it does not name; only in "Anything else". */
-  readonly fallback: boolean;
-  readonly deprecated: boolean;
-  /** Hard ceiling of the rate limit, per minute, when the catalog sets one. */
-  readonly rate_ceiling_per_minute: number | null;
+/** An action of the catalog, with the labels of the named account that grant it. */
+export interface CatalogActionView extends CatalogAction {
   /** Present when an account was named: the labels of that account whose rights grant it. */
   readonly granted_on?: readonly string[];
 }
@@ -171,22 +156,14 @@ export interface CatalogRiskView {
 export interface CatalogView {
   readonly service: string;
   readonly service_label: string;
-  /** The service label is read on each call (Vercel's environments), not off the resources. */
-  readonly label_read_on_call: boolean;
   /** The account the `granted_on` lists are about; `null` when none was named. */
   readonly account_id: string | null;
-  readonly risks: readonly CatalogRiskView[];
-  /** The macro-actions, each risk with its base budget: how the users' presets group the risks. */
-  readonly macro_actions: readonly CatalogMacroActionView[];
-  /** Per trust level: the gate of each row (`null`: left out) and the factor on the base budget. */
+  /** The resource types, from the root down: what a label sorts and an action acts on. */
+  readonly resource_types: readonly CatalogResourceType[];
+  /** Every action, declaration order: the ids a label's rights are made of. */
+  readonly actions: readonly CatalogActionView[];
+  /** Per trust level: the gate of each row (`null`: left out) and the factor on the default limit. */
   readonly trust_levels: Readonly<Record<TrustLevel, TrustLevelRuleView>>;
-}
-
-export interface CatalogMacroActionView {
-  readonly id: string;
-  readonly label: string;
-  readonly description: string;
-  readonly entries: readonly { readonly risk_id: RiskId; readonly quota: number }[];
 }
 
 export interface TrustLevelRuleView {
@@ -210,36 +187,18 @@ function trustLevelRules(): Record<TrustLevel, TrustLevelRuleView> {
 }
 
 export function catalogView(catalog: ServiceCatalog, account: IssuanceAccount | null): CatalogView {
-  const grantedOn = (riskId: RiskId): string[] =>
+  const grantedOn = (actionId: string): string[] =>
     (account?.labels ?? [])
-      .filter((l) => l.rights.some((right) => right.risk_id === riskId))
+      .filter((l) => l.rights.some((right) => right.risk_id === actionId))
       .map((l) => l.name);
   return {
     service: catalog.service,
     service_label: catalog.service_label,
-    label_read_on_call: catalog.label_on_call,
     account_id: account?.id ?? null,
-    risks: catalog.risks.map((risk) => ({
-      risk_id: risk.risk_id,
-      qualifier: risk.env,
-      label: risk.label,
-      reason: risk.reason,
-      row: risk.row,
-      row_reason: risk.row_reason,
-      macro_action: macroActionOfRisk(catalog, risk)?.id ?? null,
-      fallback: risk.fallback,
-      deprecated: risk.deprecated,
-      rate_ceiling_per_minute: risk.rate_ceiling_per_minute,
-      ...(account ? { granted_on: grantedOn(risk.risk_id) } : {}),
-    })),
-    macro_actions: catalog.macro_actions.map((action) => ({
-      id: action.id,
-      label: action.label,
-      description: action.description,
-      entries: action.entries.map((entry) => ({
-        risk_id: entry.risk_id,
-        quota: entry.quota,
-      })),
+    resource_types: catalog.resource_types,
+    actions: catalog.actions.map((action) => ({
+      ...action,
+      ...(account ? { granted_on: grantedOn(action.id) } : {}),
     })),
     trust_levels: trustLevelRules(),
   };

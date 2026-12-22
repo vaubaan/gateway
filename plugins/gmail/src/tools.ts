@@ -8,8 +8,8 @@
  * send over SMTP (`execute.ts`, ADR gmail-over-imap-with-an-app-password) —
  * thirteen that read (attachments included), draft, send, label and create
  * labels, plus one synthetic Vaubaan tool, `gmail__describe_zones`, which
- * returns the owner's labels of the correspondents and the sensitive labels
- * without any upstream call.
+ * returns the mailbox and the sensitive labels, and points to the mission's
+ * catalog for the labels of the correspondents, without any upstream call.
  *
  * Argument names are the ones the classifier reads (`q`, `id`,
  * `thread_id`, `message_id`, `part`, `label`, `name`, `to` / `cc` / `bcc`), and execute reads
@@ -52,7 +52,7 @@ export const gmailClassifiedToolDeclarations: readonly McpToolDeclaration[] = [
   {
     name: TOOL.describeZones,
     description:
-      "Return the owner's labels of the correspondents (each with its address pattern and the addresses given it by hand) and the Gmail labels the owner marked sensitive, so the agent knows which permission a read, a draft or a send will need: each is granted per label, and `unlabelled` stands for anyone no label is given to. Synthetic Vaubaan tool ; no upstream call.",
+      "Return the mailbox and the Gmail labels the owner marked sensitive, and say where the labels of the correspondents are read: the mission's catalog (GET /mcp/catalog, or vaubaan__get_catalog) lists, for this account, the labels the mission holds with their rules in order, so the agent knows which permission a read, a draft or a send will need and where an address not listed yet is placed. Synthetic Vaubaan tool ; no upstream call.",
     inputSchema: { type: 'object', properties: {} },
   },
   {

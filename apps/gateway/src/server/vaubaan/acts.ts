@@ -237,8 +237,8 @@ export class VaubaanActs {
   }
 
   /**
-   * One service's risk catalog as explicit ids, with its macro-actions. With an
-   * account of the user, each id lists the labels of that account that grant it.
+   * One service's resource types and actions (SDK 6). With an account of the user, each
+   * action lists the labels of that account that grant it.
    */
   async getCatalog(
     caller: VaubaanCaller,

@@ -2,7 +2,6 @@
 title: CalDAV Calendar plugin
 tracks:
   - plugins/caldav/src/
-  - plugins/caldav/porting/
   - plugins/caldav/package.json
 last_reviewed: 2026-12-18
 ---
@@ -19,8 +18,8 @@ which no call acts on, and without which `parts` declines every call with `ROOT_
 under the calendar, named by the call, sorted by the user's rules on the address and its
 `domain` (decision A): `caldav.notify-attendee` on each, the account itself left out. A calendar
 is not the root, so the type is `underParent`: an attendee's ref is `<calendar ref>:<address>`.
-`porting/action-ids.yaml` drops the three zone rights held on a calendar;
-`porting/zone-labels.yaml` turns its company domains and approved contacts into the attendee
+Migration 0083's frozen inputs drop the three zone rights held on a calendar
+and turn its company domains and approved contacts into the attendee
 labels `internal` and `allowlist`. On the attendee, a default rule `name is one of <account_addresses>`
 sends the account's own addresses to the label `self`, which starts with no rights: discovery
 puts in each calendar's metadata `account_addresses`, every address the server announced,

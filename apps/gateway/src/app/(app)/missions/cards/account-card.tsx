@@ -283,6 +283,7 @@ export function DetailsPanel({
         mode="read"
         idPrefix={id}
         labelWord={label.word}
+        newTab={newTab}
       />
     </div>
   );

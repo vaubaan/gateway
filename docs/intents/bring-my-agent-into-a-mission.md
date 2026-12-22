@@ -88,6 +88,22 @@ acceptance:
 - A tool marked so still answers a call with its refusal code and the request it raises
 - The exact filter, by the parts a call's arguments give, stays an open point of the risk model (§16)
 
+## See in the catalog the labels my mission holds and their rules
+
+status: implemented
+anchors: apps/gateway/src/server/execution/label-holdings.ts, apps/gateway/src/server/execution/tools.ts, apps/gateway/src/server/execution/label-holdings.test.ts, apps/gateway/tests/integration/execution/catalog-label-rules.test.ts
+relieves: an-agent-that-keeps-hitting-walls
+requires: mission, label, rule, resource-type, account
+spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
+
+## Have my agent pointed to the catalog when it asks who a mail plugin sorts where
+
+status: implemented
+anchors: plugins/gmail/src/classify.ts, plugins/outlook/src/mail.ts, plugins/brevo/src/execute.ts, plugins/resend/src/execute.ts, plugins/gmail/tests/unit/execute.test.ts, plugins/outlook/tests/unit/execute-mail.test.ts, plugins/brevo/tests/unit/plugin.test.ts, plugins/resend/tests/unit/plugin.test.ts
+relieves: an-agent-that-keeps-hitting-walls
+requires: mission, label, rule, account
+spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
+
 ## Let my agent find the resources of its mission
 
 status: proposed

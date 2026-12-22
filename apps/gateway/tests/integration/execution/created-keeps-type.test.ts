@@ -61,12 +61,16 @@ describe('a creating answer naming a listed resource without its type', () => {
 
     const branches = { 'github.read-code': 'auto', 'github.branch-write': 'auto' } as const;
     sortAccount(rig.root.store, account.id, {
-      labels: { dev: { when: ['name feat/*'], rights: branches } },
+      labels: {
+        dev: { when: ['name feat/*'], rights: branches },
+        // The branch it is copied from, read (risk model §2.1); nothing else on it.
+        base: { when: ['name main'], rights: { 'github.read-code': 'auto' } },
+      },
       account: { 'github.branch-create': 'auto' },
     });
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Build features',
-      accounts: [{ account_id: account.id, labels: ['dev', '*root'] }],
+      accounts: [{ account_id: account.id, labels: ['dev', 'base', '*root'] }],
     });
     if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
     const key = {

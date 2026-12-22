@@ -9,23 +9,18 @@ import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
+  mockFetch,
 } from '@vaubaan/plugin-sdk/testing';
 
 import context7Demo from '../../src/demo.ts';
-import context7Plugin, { ACTION, partsOfContext7, TOOL } from '../../src/index.ts';
+import context7Plugin, { ACTION, malformedText, partsOfContext7, TOOL } from '../../src/index.ts';
+import { ctx } from './support.ts';
 
 const resources = demoResources(context7Plugin, context7Demo);
 
 describe('context7 in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), context7Plugin),
-    ).not.toThrow();
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(context7Plugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(context7Plugin)).not.toThrow();
@@ -63,10 +58,48 @@ describe('context7 in SDK 6', () => {
       partsOfContext7(TOOL.queryDocs, { libraryName: '/evil/lib', query: 'q' }, resources),
     ).toHaveProperty('declined');
     const decoy = { service: 'context7', ref: 'decoy', type: 'index', displayName: 'Decoy' };
+    // No resource given is no refusal here (5.x refused it): the index is a constant and the
+    // mission decides on its label.
     for (const given of [[], [decoy], resources]) {
       expect(
         partsOfContext7(TOOL.queryDocs, { libraryId: '/vercel/next.js', query: 'q' }, given),
       ).toEqual({ parts: [{ type: 'index', resource: 'docs', action: 'context7.query-docs' }] });
+      expect(
+        partsOfContext7(TOOL.resolveLibraryId, { libraryName: 'Next.js', query: 'q' }, given),
+      ).toEqual({ parts: [{ type: 'index', resource: 'docs', action: 'context7.query-docs' }] });
     }
+  });
+
+  it('declines a free text that is missing, empty, over 500 characters or not a string, and execute sends none', async () => {
+    const long = 'x'.repeat(501);
+    const id = '/vercel/next.js';
+    const cases: [string, Record<string, unknown>, string][] = [
+      [TOOL.queryDocs, { libraryId: id }, 'query'],
+      [TOOL.queryDocs, { libraryId: id, query: '' }, 'query'],
+      [TOOL.queryDocs, { libraryId: id, query: long }, 'query'],
+      [TOOL.queryDocs, { libraryId: id, query: 7 }, 'query'],
+      [TOOL.queryDocs, { libraryId: id, query: 'q', language: '' }, 'language'],
+      [TOOL.queryDocs, { libraryId: id, query: 'q', language: 3 }, 'language'],
+      [TOOL.resolveLibraryId, { query: 'q' }, 'libraryName'],
+      [TOOL.resolveLibraryId, { libraryName: long, query: 'q' }, 'libraryName'],
+      [TOOL.resolveLibraryId, { libraryName: 'Next.js' }, 'query'],
+    ];
+    for (const [tool, args, argument] of cases) {
+      const declined = { declined: malformedText(argument) };
+      expect(partsOfContext7(tool, args, resources), JSON.stringify(args)).toEqual(declined);
+      const fetch = mockFetch([]);
+      const result = await context7Plugin.execute(ctx(fetch), tool, args);
+      expect(fetch.calls).toHaveLength(0);
+      expect(result.isError).toBe(true);
+      expect((result.content[0] as { text: string }).text).toBe(declined.declined);
+    }
+    // 500 characters is the limit, not beyond.
+    expect(
+      partsOfContext7(
+        TOOL.resolveLibraryId,
+        { libraryName: 'Next.js', query: 'x'.repeat(500) },
+        resources,
+      ),
+    ).toHaveProperty('parts');
   });
 });
