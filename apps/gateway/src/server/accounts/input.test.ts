@@ -212,7 +212,7 @@ describe('owner edits', () => {
 });
 
 describe('usableResourcesOf', () => {
-  it('keeps a level the plugin grants and drops any other', () => {
+  it('keeps a level an SDK 5.x plugin grants and drops any other', () => {
     const { usable } = usableResourcesOf(
       'brevo',
       [
@@ -220,7 +220,7 @@ describe('usableResourcesOf', () => {
         { service: 'brevo', ref: '13', displayName: 'odd', level: 'campaign' },
         { service: 'brevo', ref: 'acme.com', displayName: 'acme.com' },
       ],
-      ['domain', 'list'],
+      { types: ['domain', 'list'], required: false },
     );
     expect(usable.map((r) => [r.ref, r.level])).toEqual([
       ['12', 'list'],
@@ -229,7 +229,7 @@ describe('usableResourcesOf', () => {
     ]);
   });
 
-  it('gives a plugin granting one level that level where it lists none, as the rules read it', () => {
+  it('gives an SDK 5.x plugin granting one level that level where it lists none, as the rules read it', () => {
     const { usable } = usableResourcesOf(
       'depot',
       [
@@ -237,7 +237,7 @@ describe('usableResourcesOf', () => {
         { service: 'depot', ref: 'b', displayName: 'b', level: 'region' },
         { service: 'depot', ref: 'c', displayName: 'c', level: 'space' },
       ],
-      ['space'],
+      { types: ['space'], required: false },
     );
     expect(usable.map((r) => [r.ref, r.level])).toEqual([
       ['a', 'space'],
@@ -245,8 +245,10 @@ describe('usableResourcesOf', () => {
       ['c', 'space'],
     ]);
     expect(
-      usableResourcesOf('depot', [{ service: 'depot', ref: 'a', displayName: 'a' }], []).usable[0]
-        ?.level,
+      usableResourcesOf('depot', [{ service: 'depot', ref: 'a', displayName: 'a' }], {
+        types: [],
+        required: false,
+      }).usable[0]?.level,
     ).toBeNull();
   });
 
@@ -255,7 +257,7 @@ describe('usableResourcesOf', () => {
       resourceTypes: [{ id: 'repository' }, { id: 'branch' }],
       paths: { grant: ['root'] },
     });
-    expect(types).toEqual(['repository', 'branch']);
+    expect(types).toEqual({ types: ['repository', 'branch'], required: true });
     const { usable } = usableResourcesOf(
       'github',
       [
@@ -275,5 +277,23 @@ describe('usableResourcesOf', () => {
       ['ada/shop:main', 'branch', 'ada/shop', { protection: 'protected' }],
       ['ada/shop', 'repository', null, null],
     ]);
+  });
+  it("leaves out an SDK 6 resource naming none of its plugin's types, or one it does not declare: no rule could catch it", () => {
+    const stored = storedTypesOf({ resourceTypes: [{ id: 'project' }] });
+    const { usable, unusable } = usableResourcesOf(
+      'vercel',
+      [
+        { service: 'vercel', ref: 'prj_1', displayName: 'web', type: 'project' },
+        // No type: even on a plugin declaring one, SDK 6 names it.
+        { service: 'vercel', ref: 'prj_2', displayName: 'api' },
+        // A type the plugin does not declare.
+        { service: 'vercel', ref: 'prj_3', displayName: 'docs', type: 'team' },
+        // The 5.x field is not read from an SDK 6 plugin.
+        { service: 'vercel', ref: 'prj_4', displayName: 'blog', level: 'project' },
+      ],
+      stored,
+    );
+    expect(usable.map((r) => [r.ref, r.level])).toEqual([['prj_1', 'project']]);
+    expect(unusable).toBe(3);
   });
 });

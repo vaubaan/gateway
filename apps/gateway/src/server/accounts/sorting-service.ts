@@ -284,7 +284,7 @@ export class AccountSortingService {
     if (!account) return { ok: false, reason: 'not-found' };
     const sorting = this.deps.store.accountSorting.sortingOf(account.id);
     const resources = await this.resourcesOf(account, sorting);
-    const rules = rulesOf(sorting, this.pathsOf(account));
+    const rules = rulesOf(sorting);
     const preview = sortingPreview(rules, rules, resources);
     const rootRefs = new Set(resources.filter((r) => r.fixed !== undefined).map((r) => r.ref));
     const nameOf = labelNames(sorting);
@@ -419,7 +419,7 @@ export class AccountSortingService {
     after: AccountSorting,
     pickersBefore: ReadonlyMap<string, readonly MissionRef[]>,
   ): Promise<MissionRef[]> {
-    const rulesNow = (s: AccountSorting) => rulesOf(s, this.pathsOf(account));
+    const rulesNow = (s: AccountSorting) => rulesOf(s);
     const moved = sortingPreview(
       rulesNow(before),
       rulesNow(after),
@@ -466,7 +466,7 @@ export class AccountSortingService {
       if (err instanceof DraftError) return { ok: false, reason: 'invalid', message: err.message };
       throw err;
     }
-    const before = rulesOf(sorting, this.pathsOf(account));
+    const before = rulesOf(sorting);
     const resources = await this.resourcesOf(account, sorting);
     const preview = sortingPreview(before, after.rules, resources);
     const levelOf = this.levelsOf(account, resources);
@@ -676,7 +676,7 @@ export class AccountSortingService {
       .map((r) => ({
         ref: r.ref,
         name: r.displayName,
-        read: fieldsOfResource(this.pathsOf(account), r),
+        read: fieldsOfResource(r),
         ...(rootType !== undefined && rootLabel !== undefined && r.level === rootType
           ? { fixed: rootLabel }
           : {}),

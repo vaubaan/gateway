@@ -424,7 +424,7 @@ describe('execution door: the call pipeline', () => {
           { name: 'mission-1', rules: 0 },
         ]);
         await empty.root.store.accounts.syncDiscoveredResources(empty.account.id, [
-          { ref: 'late', displayName: 'late' },
+          { ref: 'late', displayName: 'late', level: 'space' },
         ]);
 
         const body = await empty.call(mission, 'depot__read_item', { space: 'late' });
@@ -453,7 +453,7 @@ describe('execution door: the call pipeline', () => {
         const mission = await empty.issue({ policy: [line(READ)], wholeAccount: true });
         expect(pickedOf(empty, mission.mission)).toEqual([{ name: WHOLE_ACCOUNT_LABEL, rules: 1 }]);
         await accounts.syncDiscoveredResources(empty.account.id, [
-          { ref: 'late', displayName: 'late' },
+          { ref: 'late', displayName: 'late', level: 'space' },
         ]);
 
         const late = await empty.call(mission, 'depot__read_item', { space: 'late' });
@@ -465,7 +465,7 @@ describe('execution door: the call pipeline', () => {
         // keeps its label, and the call reaches the service, which says it is gone (§8).
         agePastStaleGrace(empty.root.store, empty.account.id);
         await accounts.syncDiscoveredResources(empty.account.id, [
-          { ref: 'other', displayName: 'other' },
+          { ref: 'other', displayName: 'other', level: 'space' },
         ]);
         const gone = await empty.call(mission, 'depot__read_item', { space: 'late' });
         expect(gone.error).toBeUndefined();

@@ -91,9 +91,10 @@ export class CreatedResources {
       if (created.length === 0) return [];
       const rows = await this.deps.store.accounts.upsertDiscoveredResources(
         accountId,
-        // An answer that names no service label, no type, no parent or no rule field keeps the
-        // one a known row has: `usableResourcesOf` reads a missing one as `null`, which takes it
-        // away on a discovery (`mergeDiscovered` keeps only what is absent).
+        // An answer that names no service label, no parent or no rule field keeps the one a
+        // known row has: `usableResourcesOf` reads a missing one as `null`, which takes it away
+        // on a discovery (`mergeDiscovered` keeps only what is absent). An SDK 6 answer always
+        // names the type (`usableResourcesOf` leaves out one that does not); a 5.x one may not.
         withDiscoveryLabels(created, plugin).map(
           ({ serviceLabel, level, parentRef, fields, ...item }) => ({
             ...item,

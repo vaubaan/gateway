@@ -247,6 +247,8 @@ export interface SeedResource {
   readonly ref: string;
   readonly displayName?: string;
   readonly env?: string | null;
+  /** Its type, as discovery lists it; default the account's `level`. */
+  readonly level?: string;
 }
 
 export interface SeededAccount {
@@ -263,6 +265,11 @@ export async function seedAccount(
     readonly firstUserId: string;
     readonly displayName: string;
     readonly resources: readonly SeedResource[];
+    /**
+     * The type its resources are listed at when one names none: a discovery always gives it
+     * (SDK 6), and the placement reads no type from the plugin.
+     */
+    readonly level?: string;
   },
 ): Promise<SeededAccount> {
   const account = await store.accounts.create({
@@ -283,6 +290,7 @@ export async function seedAccount(
       ref: r.ref,
       displayName: r.displayName ?? r.ref,
       serviceLabel: r.env ?? null,
+      level: r.level ?? input.level ?? null,
     })),
   );
   return { account, resources };

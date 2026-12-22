@@ -107,7 +107,6 @@ describe('a creating call whose name lands outside the mission', () => {
     const { store } = rig!.root;
     const sorting = store.accountSorting.sortingOf(accountId);
     const placed = resourcesByLabel(
-      githubPlugin.paths ?? null,
       sorting,
       await store.accounts.listResources(accountId),
       () => false,

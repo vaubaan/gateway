@@ -146,7 +146,6 @@ export async function loadMissionContext(
       isSelfResource(selfResources, account.service, r.ref);
     const held = labelHoldingsOf({
       accountId: account.id,
-      sources: pathsOf(account.service),
       rootType: labelledRootTypeOf(pluginOf(account.service)),
       sorting: store.accountSorting.sortingOf(account.id),
       picks: store.accountSorting.pickedLabels(mission.id, account.id),

@@ -96,7 +96,8 @@ export async function requestRig(options: ExecutionInstanceOptions = {}): Promis
       );
       await store.accounts.syncDiscoveredResources(
         account.id,
-        refs.map((ref) => ({ ref, displayName: ref, serviceLabel: null })),
+        // As the depot's discovery lists a space: with its type, which the placement reads.
+        refs.map((ref) => ({ ref, displayName: ref, serviceLabel: null, level: 'space' })),
       );
       return account;
     },

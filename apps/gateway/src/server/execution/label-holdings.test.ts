@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { AccountResourceRecord } from '../store/types';
-import { fieldsOfResource, type FieldSources } from '../accounts/label-placement';
+import { fieldsOfResource } from '../accounts/label-placement';
 import { catalogLabelsOf, labelHoldingsOf } from './label-holdings';
 
 function resource(
@@ -21,7 +21,8 @@ function resource(
     ref,
     labels: [],
     serviceLabel: null,
-    level: null,
+    // As GitHub 6.0.0's discovery lists a branch: with its type.
+    level: 'branch',
     parentRef: null,
     fields: null,
     displayName: ref.split(':').pop() ?? ref,
@@ -99,7 +100,6 @@ const DISCOVERED = [
 const read = (picks: string[], isSelf: (r: AccountResourceRecord) => boolean = () => false) =>
   labelHoldingsOf({
     accountId: 'gh',
-    sources: null,
     sorting: SORTING,
     picks,
     discovered: DISCOVERED,
@@ -179,7 +179,6 @@ describe('labelHoldingsOf', () => {
     };
     const holdings = labelHoldingsOf({
       accountId: 'gh',
-      sources: { ruleFields: [], grant: ['secret', 'variable'] },
       sorting: typed,
       picks: ['L-prod', 'L-dev'],
       discovered: [],
@@ -208,49 +207,17 @@ describe('labelHoldingsOf', () => {
 });
 
 describe('fieldsOfResource', () => {
-  // As Supabase and Stripe declare them, plus a metadata source.
-  const SOURCES: FieldSources = {
-    serviceLabels: [
-      {
-        name: 'preview',
-        word: 'preview branch',
-        level: 'project',
-        readFrom: 'discovery',
-        effect: '',
-      },
-      { name: 'live', level: 'mode', readFrom: 'discovery', effect: '' },
-    ],
-    ruleFields: [
-      {
-        name: 'type',
-        word: 'branch type',
-        values: ['main', 'preview'],
-        from: { serviceLabelLevel: 'project', otherwise: 'main' },
-      },
-      { name: 'region', word: 'region', values: ['eu', 'us'], from: { metadata: 'region' } },
-    ],
-  };
   const of = (extra: Partial<AccountResourceRecord>) =>
-    fieldsOfResource(SOURCES, {
-      ref: 'proj',
-      displayName: 'prod',
-      serviceLabel: null,
-      level: null,
-      metadata: null,
-      ...extra,
-    });
+    fieldsOfResource({ ref: 'proj', displayName: 'prod', level: null, ...extra });
 
-  it('reads a typed field from the service label discovery gave at its level, else its default', () => {
-    expect(of({ serviceLabel: 'preview' })('type')).toBe('preview');
-    expect(of({})('type')).toBe('main');
-    // A service label of another level is not this field's value.
-    expect(of({ serviceLabel: 'live' })('type')).toBe('main');
+  it('reads a rule field from what discovery gave the resource (SDK 6, Resource.fields)', () => {
+    expect(of({ fields: { mode: 'live' } })('mode')).toBe('live');
   });
 
-  it('reads a typed field declared on metadata from that key, a string only', () => {
-    expect(of({ metadata: { region: 'eu' } })('region')).toBe('eu');
-    expect(of({ metadata: { region: 3 } })('region')).toBeNull();
-    expect(of({ serviceLabel: 'preview' })('region')).toBeNull();
+  it('reads no field from the service label or the metadata: a field discovery did not give is unknown', () => {
+    // The 5.x `paths` read them (`ruleFields`, `serviceLabels`); the placement no longer does.
+    expect(of({ serviceLabel: 'preview' })('type')).toBeUndefined();
+    expect(of({ metadata: { region: 'eu' } })('region')).toBeUndefined();
   });
 
   it('reads the level discovery listed the resource at, and an undeclared field as unknown (risk model §6)', () => {

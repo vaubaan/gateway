@@ -23,13 +23,8 @@ import { isSelfResource, type SelfResource } from '../config';
 import type { Store } from '../store';
 import type { AccountSorting, SortingLabelRecord } from '../store/repositories/account-sorting';
 import type { AccountRecord } from '../store/types';
-import {
-  levelOfResource,
-  resourcesByLabel,
-  undecidedRuleOf,
-  type UndecidedRule,
-} from './label-placement';
-import { labelledRootTypeOf, labelPathsOf } from './level-scope';
+import { resourcesByLabel, undecidedRuleOf, type UndecidedRule } from './label-placement';
+import { labelledRootTypeOf } from './level-scope';
 import { labelNames, namedRights, sortingCatalogOf } from './sorting-drafts';
 import type {
   AccountSortingService,
@@ -170,11 +165,8 @@ export class SortingRequests {
     if (!found) return null;
     const { account, resource, sorting, discovered } = found;
     const registered = this.deps.registry.get(account.service)?.plugin;
-    const paths = registered ? labelPathsOf(registered) : null;
-    const type = levelOfResource(paths, resource.level);
-    const typed = (paths?.grant.length ?? 0) > 1;
+    const type = resource.level;
     const placed = resourcesByLabel(
-      paths,
       sorting,
       discovered,
       (r) => isSelfResource(this.deps.selfResources, account.service, r.ref),
@@ -186,12 +178,12 @@ export class SortingRequests {
     return {
       resource: { id: resource.id, ref: resource.ref, name: resource.displayName, type },
       labels: sorting.labels
-        .filter((l) => l.builtin === null && (!typed || l.level === type))
+        .filter((l) => l.builtin === null && l.level === type)
         .map((l) => ({ id: l.id, name: l.name }))
         .sort((a, b) => a.name.localeCompare(b.name)),
       placed: holder ? { id: holder.id, name: holder.name } : null,
       rules_href: `${accountPath(account.id)}/labels`,
-      undecided: holder ? null : undecidedRuleOf(sorting, paths, resource),
+      undecided: holder ? null : undecidedRuleOf(sorting, resource),
     };
   }
 

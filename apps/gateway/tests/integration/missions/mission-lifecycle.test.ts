@@ -17,8 +17,9 @@ import { seedAccount } from '../../support/missions/testing';
 import { ManualClock } from '../../../src/server/store/clock';
 import { portedRights, rightsAtTrustLevels, rightsOfType } from '../../support/store/labels';
 import { agePastStaleGrace } from '../../support/store/testing';
+import { branchRef, syncGithubBranches } from '../../support/accounts/github';
 import { labelled, rightsOn, sortInto } from './labelled';
-import { buildTestRoot, seedInstance, type SeededInstance } from './support';
+import { ADA, buildTestRoot, seedInstance, type SeededInstance } from './support';
 
 /**
  * Read and propose at Trusting: reads, pushes and pull requests run freely,
@@ -35,16 +36,24 @@ const SUPABASE_STAGING_TRUST_LEVELS = {
 /** Watch and deploy on Vercel at Trusting. */
 const VERCEL_DEVELOPER_TRUST_LEVELS = { watch: 'trusting', deploy: 'trusting' } as const;
 
+/** The GitHub account's repository, and its branches: `main` the default one. */
+const REPO = 'acme/app';
+const BRANCHES = ['main', 'web', 'infra'];
+const branch = (name: string): string => branchRef(REPO, name);
+
 describe('missions: issue, rotate, revoke', () => {
   let root: GatewayRoot;
   let seeded: SeededInstance;
   let missions: MissionService;
-  /** The GitHub account's label `work`: every repository, read and propose at Trusting. */
+  /** The GitHub account's label `work`: every branch, read and propose at Trusting. */
   let work: ReturnType<typeof labelled>;
 
   beforeEach(async () => {
     root = await buildTestRoot();
-    seeded = await seedInstance(root);
+    // GitHub 6.0.0's shape: the repository is the root, its branches the resources labels hold.
+    seeded = await seedInstance(root, ADA.issuer, {
+      github: { repository: REPO, branches: BRANCHES },
+    });
     missions = root.missions.service;
     work = labelled(root, seeded.github.account, { trustLevels: DEVELOPER_TRUST_LEVELS });
   });
@@ -153,7 +162,7 @@ describe('missions: issue, rotate, revoke', () => {
     expect(JSON.stringify(mission)).not.toContain('preset');
   });
 
-  it('a repository the rules put in a picked label later is reached at the next call, nothing written into the mission; a stale one keeps its label', async () => {
+  it('a branch the rules put in a picked label later is reached at the next call, nothing written into the mission; a stale one keeps its label', async () => {
     const accountId = seeded.github.account.id;
     const { mission, token, kit } = await issued();
     expect(kit.agent_instructions).toContain(
@@ -165,13 +174,9 @@ describe('missions: issue, rotate, revoke', () => {
       issuedEntries.map((e) => e.kind === 'admin' && (e.after as { accounts: unknown }).accounts),
     ).toContainEqual([{ account_id: accountId, label_ids: [labelId(accountId, 'work')] }]);
 
-    // Discovery finds a new repository, another vanishes.
+    // Discovery finds a new branch, another vanishes.
     agePastStaleGrace(root.store, accountId); // past the grace of a fresh row
-    await root.store.accounts.syncDiscoveredResources(accountId, [
-      { ref: 'acme/app', displayName: 'acme/app' },
-      { ref: 'acme/infra', displayName: 'acme/infra' },
-      { ref: 'acme/new', displayName: 'acme/new' },
-    ]);
+    await syncGithubBranches(root.store, accountId, REPO, ['main', 'infra', 'new']);
 
     // The door reads the label at every request: the new one is reached, and the stale one
     // keeps its label (risk model §8: the service says it is gone).
@@ -185,20 +190,20 @@ describe('missions: issue, rotate, revoke', () => {
       () => null,
     );
     expect(ctx.resources.map((r) => r.ref).sort()).toEqual([
-      'acme/app',
-      'acme/infra',
-      'acme/new',
-      'acme/web',
+      branch('infra'),
+      branch('main'),
+      branch('new'),
+      branch('web'),
     ]);
     const detail = await missions.get(seeded.ada, mission.id);
     expect(detail?.accounts[0]?.labels.map((l) => l.name)).toEqual(['work']);
     expect(detail?.accounts[0]?.resources.map((r) => r.ref).sort()).toEqual([
-      'acme/app',
-      'acme/infra',
-      'acme/new',
-      'acme/web',
+      branch('infra'),
+      branch('main'),
+      branch('new'),
+      branch('web'),
     ]);
-    expect(detail?.kit?.agent_instructions).toContain('acme/new');
+    expect(detail?.kit?.agent_instructions).toContain(branch('new'));
 
     // A user's page of the account says it; a copy picks the same label.
     const onAccount = await missions.onAccount(seeded.ada, accountId);
@@ -211,10 +216,7 @@ describe('missions: issue, rotate, revoke', () => {
   it('keeps a resource that turned stale in the detail and the kit, like the door does', async () => {
     const { mission, token } = await issued();
     agePastStaleGrace(root.store, seeded.github.account.id); // past the grace of a fresh row
-    await root.store.accounts.syncDiscoveredResources(seeded.github.account.id, [
-      { ref: 'acme/app', displayName: 'acme/app' },
-      { ref: 'acme/infra', displayName: 'acme/infra' },
-    ]);
+    await syncGithubBranches(root.store, seeded.github.account.id, REPO, ['main', 'infra']);
     const ctx = await loadMissionContext(
       root.store,
       mission,
@@ -223,39 +225,37 @@ describe('missions: issue, rotate, revoke', () => {
       () => null,
     );
     const reachable = ctx.resources.map((r) => r.ref).sort();
-    expect(reachable).toEqual(['acme/app', 'acme/infra', 'acme/web']);
+    expect(reachable).toEqual([branch('infra'), branch('main'), branch('web')]);
     const detail = await missions.get(seeded.ada, mission.id);
     expect(detail?.accounts[0]?.resources.map((r) => r.ref).sort()).toEqual(reachable);
-    expect(detail?.kit?.agent_instructions).toContain('`acme/web`');
+    expect(detail?.kit?.agent_instructions).toContain(`\`${branch('web')}\``);
   });
 
   it('a label reaches a hidden resource and a stale one; the issuance context flags both', async () => {
     const accountId = seeded.github.account.id;
-    const idOf = (ref: string) => seeded.github.resources.find((r) => r.ref === ref)?.id ?? '';
-    await root.store.accounts.setResourceHidden(idOf('acme/infra'), true);
-    // Discovery no longer returns acme/web: it turns stale, it is not deleted.
+    const listed = await root.store.accounts.listResources(accountId);
+    const idOf = (ref: string) => listed.find((r) => r.ref === ref)?.id ?? '';
+    await root.store.accounts.setResourceHidden(idOf(branch('infra')), true);
+    // Discovery no longer returns the branch web: it turns stale, it is not deleted.
     agePastStaleGrace(root.store, accountId); // past the grace of a fresh row
-    await root.store.accounts.syncDiscoveredResources(accountId, [
-      { ref: 'acme/app', displayName: 'acme/app' },
-      { ref: 'acme/infra', displayName: 'acme/infra' },
-    ]);
+    await syncGithubBranches(root.store, accountId, REPO, ['main', 'infra']);
 
     const context = await missions.issuanceContext(seeded.ada);
     const github = context.find((c) => c.id === accountId);
     expect(github?.resources.map((r) => [r.ref, r.hidden, r.stale]).sort()).toEqual([
-      ['acme/app', false, false],
-      ['acme/infra', true, false],
-      ['acme/web', false, true],
+      [branch('infra'), true, false],
+      [branch('main'), false, false],
+      [branch('web'), false, true],
     ]);
 
-    // Hiding is a user's listing preference: the label still reaches acme/infra; a stale
+    // Hiding is a user's listing preference: the label still reaches the branch infra; a stale
     // resource keeps its label (risk model §8).
     const { mission } = await issued();
     const detail = await missions.get(seeded.ada, mission.id);
     expect(detail?.accounts[0]?.resources.map((r) => r.ref).sort()).toEqual([
-      'acme/app',
-      'acme/infra',
-      'acme/web',
+      branch('infra'),
+      branch('main'),
+      branch('web'),
     ]);
   });
 
@@ -353,7 +353,7 @@ describe('missions: issue, rotate, revoke', () => {
 
   it('issues a three-account mission, each account with its own labels and rights', async () => {
     sortInto(root, seeded.github.account, {
-      app: { when: ['name acme/app'], with: { trustLevels: { read: 'careful' } } },
+      app: { when: ['name main'], with: { trustLevels: { read: 'careful' } } },
     });
     const result = await issued({
       name: 'Three services',
@@ -407,8 +407,8 @@ describe('missions: issue, rotate, revoke', () => {
         .sort(),
     ).toEqual([...vercelLines].sort());
     expect(vercelLines.some((id) => id.startsWith('vercel['))).toBe(false);
-    expect(result.kit.agent_instructions).toContain('`acme/app`');
-    expect(result.kit.agent_instructions).not.toContain('`acme/web`');
+    expect(result.kit.agent_instructions).toContain(`\`${branch('main')}\``);
+    expect(result.kit.agent_instructions).not.toContain(`\`${branch('web')}\``);
   });
 
   it('duplicates a mission: same labels, its own token and counters, source untouched', async () => {
@@ -599,6 +599,7 @@ describe('missions: issuance context', () => {
       service: 'supabase',
       firstUserId: seeded.bob.id,
       displayName: 'supabase (bob)',
+      level: 'project',
       resources: [{ ref: 'unlabelled' }, { ref: 'stg' }],
     });
     const preview = await service.preview(seeded.bob, {

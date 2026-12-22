@@ -28,12 +28,7 @@ import type { MissionPolicyEntry } from '@vaubaan/shared';
 import type { Part } from '@vaubaan/plugin-sdk';
 
 import { catchingRule, placementUndecided } from '../../lib/labels/sorting';
-import {
-  partFieldReader,
-  resourcesByLabel,
-  rulesOf,
-  type FieldSources,
-} from '../accounts/label-placement';
+import { partFieldReader, resourcesByLabel, rulesOf } from '../accounts/label-placement';
 import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { AccountResourceRecord } from '../store/types';
 
@@ -107,8 +102,6 @@ export function catalogLabelsOf(
 
 export function labelHoldingsOf(input: {
   readonly accountId: string;
-  /** Where the account's plugin reads a resource's rule fields (its `paths`). */
-  readonly sources: FieldSources;
   readonly sorting: AccountSorting;
   /** The ids of the labels the mission picks on the account (`mission_labels`). */
   readonly picks: readonly string[];
@@ -119,14 +112,8 @@ export function labelHoldingsOf(input: {
 }): LabelHoldings {
   const { accountId, sorting } = input;
   const picked = new Set(input.picks);
-  const rules = rulesOf(sorting, input.sources);
-  const placed = resourcesByLabel(
-    input.sources,
-    sorting,
-    input.discovered,
-    input.isSelf,
-    input.rootType,
-  );
+  const rules = rulesOf(sorting);
+  const placed = resourcesByLabel(sorting, input.discovered, input.isSelf, input.rootType);
   const reachedBy = new Map([...placed].filter(([labelId]) => picked.has(labelId)));
   const holdings: MissionHolding[] = [];
   const policy: MissionPolicyEntry[] = [];

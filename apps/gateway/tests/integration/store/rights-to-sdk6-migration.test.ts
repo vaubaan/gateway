@@ -262,7 +262,6 @@ describe('migration 0083: the rights of the SDK 6 plugins', () => {
       );
     const placed: Record<string, string> = {};
     for (const [label, resources] of resourcesByLabel(
-      null,
       sorting,
       discovered,
       () => false,

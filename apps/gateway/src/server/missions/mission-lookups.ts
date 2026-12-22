@@ -141,10 +141,8 @@ export class MissionLookups {
     resources: readonly AccountResourceRecord[],
   ): IssuanceLabel[] {
     const sorting = this.deps.store.accountSorting.sortingOf(account.id);
-    const paths = this.deps.registry.get(account.service)?.plugin.paths ?? null;
     const isSelf = (r: AccountResourceRecord) => this.isSelf(account.service, r);
     const placed = resourcesByLabel(
-      paths,
       sorting,
       resources,
       isSelf,
@@ -354,7 +352,6 @@ export class MissionLookups {
       const discovered = await this.deps.store.accounts.listResources(c.accountId);
       const sorting = this.deps.store.accountSorting.sortingOf(c.accountId);
       const placed = resourcesByLabel(
-        this.deps.registry.get(account.service)?.plugin.paths ?? null,
         sorting,
         discovered,
         (r) => this.isSelf(account.service, r),

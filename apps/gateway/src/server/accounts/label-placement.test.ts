@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { AccountSorting } from '../store/repositories/account-sorting';
 import type { AccountResourceRecord } from '../store/types';
-import { resourcesByLabel, unsortedLabelsOf, type FieldSources } from './label-placement';
+import { resourcesByLabel, unsortedLabelsOf } from './label-placement';
 
 function resource(
   ref: string,
@@ -35,8 +35,6 @@ function resource(
     ...extra,
   };
 }
-
-const TWO_TYPES: FieldSources = { grant: ['domain', 'list'] };
 
 const SORTING: AccountSorting = {
   labels: [
@@ -75,7 +73,6 @@ const byRef = (placed: Map<string, AccountResourceRecord[]>) =>
 describe('resourcesByLabel', () => {
   it('puts what no rule places, and what an exact rule sends there, in the Unsorted label of its type', () => {
     const placed = resourcesByLabel(
-      TWO_TYPES,
       SORTING,
       [
         resource('news-fr', 'list'),
@@ -95,7 +92,6 @@ describe('resourcesByLabel', () => {
 
   it('places a stale resource as a live one; leaves one of the instance and one of no known type in no label', () => {
     const placed = resourcesByLabel(
-      TWO_TYPES,
       SORTING,
       [
         resource('gone', 'list', { staleSince: '2026-12-16T00:00:00.000Z' }),
@@ -108,29 +104,22 @@ describe('resourcesByLabel', () => {
     expect(byRef(placed)).toEqual({ 'U-list': ['gone'] });
   });
 
-  it('reads the one type of a one-level plugin for a resource listed without one', () => {
+  it('reads no type from the plugin for a resource listed without one: it is in no label', () => {
+    // The 5.x `paths.grant` gave such a resource the one level it named (Lot 7, step 17b): the
+    // placement reads the type discovery gave, nothing else.
     const oneType: AccountSorting = {
       ...SORTING,
       rules: [],
       unsorted: [{ id: 'U-space', accountId: 'acc', level: 'space' }],
     };
-    expect(
-      byRef(
-        resourcesByLabel(
-          { grant: ['space'] },
-          oneType,
-          [resource('a', null)],
-          () => false,
-          undefined,
-        ),
-      ),
-    ).toEqual({ 'U-space': ['a'] });
+    expect(byRef(resourcesByLabel(oneType, [resource('a', null)], () => false, undefined))).toEqual(
+      {},
+    );
   });
 
   it('puts the account itself in the root label, which no rule takes it out of', () => {
     // The root resource matches `news-*`, as a GitHub repository matches `name *`.
     const placed = resourcesByLabel(
-      TWO_TYPES,
       SORTING,
       [resource('news-team', 'team'), resource('news-fr', 'list')],
       () => false,
