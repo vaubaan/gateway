@@ -4,20 +4,27 @@
  *
  *   - an unknown id stops it on one line per account and id, with the number of labels holding
  *     it, never once per label;
- *   - it gives counts and the ids of accounts and missions, never a label's name: a label name
- *     already taken is a count per account and type, with what to rename, a zone label left
- *     out is named by its type;
+ *   - it gives counts and the ids of accounts and missions, never a label's name: a label of a
+ *     name it writes already taken is named by its id, with the condition of reuse it fails
+ *     (one test per condition in rights-to-sdk6-dead-ids-and-qualifiers-migration), a zone
+ *     label left out by its type;
  *   - the rights 0083 drops that let calls pass on alpha.54 (5.x decided them on the label that
  *     held them) are counted per plugin and per mission and account: a Vercel project label
  *     holding `deploy`, now on the environment; a right qualified on a narrower label. A right
  *     that never served (a repository action on a branch label) is not among them;
  *   - it gives the rights stored before 0083 and how long 0083 took on the copy, so a run on a
- *     gateway's copy tells what its start will cost.
+ *     gateway's copy tells what its start will cost;
+ *   - it reads the migration's definitions as temporary tables it creates once, only in TEMP,
+ *     and drops before the migration runs, even when one of its queries fails.
  */
 import { describe, expect, it } from 'vitest';
 
 import { dryRun, formatOutcome } from '../../../src/server/migration-dry-run/cli.ts';
-import type { ReportLine } from '../../../src/server/migration-dry-run/report-lines.ts';
+import { REPORT_0083 } from '../../../src/server/migration-dry-run/report-0083.ts';
+import type {
+  MigrationReport,
+  ReportLine,
+} from '../../../src/server/migration-dry-run/report-lines.ts';
 import { MIGRATION_REPORTS } from '../../../src/server/migration-dry-run/reports.ts';
 import { loadMigrations } from '../../../src/server/store/migrate.ts';
 import { StoreBefore0083 } from '../../support/store/migration-0083';
@@ -32,6 +39,37 @@ function before(s: StoreBefore0083): readonly ReportLine[] {
 
 const valueOf = (lines: readonly ReportLine[], label: string) =>
   lines.find((l) => l.label === label)?.value;
+
+const DAY = 86_400;
+
+/** A rule of one label, its conditions joined by `or`. */
+function rule(
+  s: StoreBefore0083,
+  account: string,
+  id: string,
+  position: number,
+  label: string,
+  conditions: readonly (readonly [string, string, 0 | 1])[],
+): void {
+  s.run(
+    `INSERT INTO label_rules (id, account_id, position, label_id, operator, created_at)
+     VALUES (?, ?, ?, ?, 'or', '2026-12-01T08:00:00.000Z')`,
+    id,
+    account,
+    position,
+    label,
+  );
+  conditions.forEach(([field, glob, negated], i) =>
+    s.run(
+      `INSERT INTO label_rule_conditions (rule_id, position, field, glob, negated) VALUES (?, ?, ?, ?, ?)`,
+      id,
+      i + 1,
+      field,
+      glob,
+      negated,
+    ),
+  );
+}
 
 describe('the dry-run report of migration 0083', () => {
   it('names an unknown id once per account, with the number of labels holding it', () => {
@@ -56,7 +94,8 @@ describe('the dry-run report of migration 0083', () => {
       .right('vc-root', 'vercel[preview].deploy');
     const stopped = run(s).stopped;
     expect(stopped).toEqual([
-      "0083_rights_to_sdk6: account vc: 2 environment label names the migration writes already taken: rename the account's labels of those names before the update",
+      '0083_rights_to_sdk6: account vc: the environment label the migration writes for a qualifier is taken by label vc-prev: at the type project; rename that label before the update',
+      '0083_rights_to_sdk6: account vc: the environment label the migration writes for a qualifier is taken by label vc-prod: at the type project; rename that label before the update',
     ]);
     expect(stopped.join('\n')).not.toMatch(/production|preview/);
   });
@@ -85,7 +124,9 @@ describe('the dry-run report of migration 0083', () => {
       .account('vc', 'vercel')
       .root('vc-root', 'vc')
       .label('vc-web', 'vc', 'web', 'project')
-      .right('vc-web', 'vercel.deploy') // decided on the project in 5.x, on the environment now
+      // Unqualified, on an id qualified in 5.x: served no call on alpha.54 (an id touched with an
+      // env was qualified, one without refused), so dropped, never counted as served.
+      .right('vc-web', 'vercel.deploy')
       .right('vc-web', 'vercel.env-var-write')
       .right('vc-web', 'vercel[prod].deploy') // qualified on a narrower label
       .right('vc-web', 'vercel.read-project') // kept
@@ -102,17 +143,13 @@ describe('the dry-run report of migration 0083', () => {
     expect(
       lines.filter((l) => l.label.includes('served in 5.x')).map((l) => [l.label, l.value]),
     ).toEqual([
-      ['vercel rights that served in 5.x and drop, outside their label level', 2],
       ['vercel rights that served in 5.x and drop, qualified on a narrower label', 1],
       [
-        'vercel rights that served in 5.x and drop, outside their label level: mission m, account vc',
-        2,
-      ],
-      [
-        'vercel rights that served in 5.x and drop, qualified on a narrower label: mission m, account vc',
+        'vercel rights that served in 5.x and drop, qualified on a narrower label: mission m, account vc (vercel.deploy)',
         1,
       ],
     ]);
+    expect(valueOf(lines, 'vercel rights outside their label level, dropped')).toBe(2);
     expect(valueOf(lines, 'github rights outside their label level, dropped')).toBe(2);
   });
 
@@ -151,7 +188,7 @@ describe('the dry-run report of migration 0083', () => {
     expect(
       valueOf(
         lines,
-        'stripe rights that served in 5.x and drop, qualified on a narrower label: mission m, account st',
+        'stripe rights that served in 5.x and drop, qualified on a narrower label: mission m, account st (stripe.payout-create)',
       ),
     ).toBe(1);
   });
@@ -173,5 +210,134 @@ describe('the dry-run report of migration 0083', () => {
     expect(formatOutcome(outcome)).toMatch(
       /## 0083_rights_to_sdk6\n(?: {2}.*\n)*? {2}took {3}\d+ ms on the copy\n/,
     );
+  });
+  it('never counts as served a right held without a qualifier on an id qualified at alpha.54, on Gmail and Stripe', () => {
+    const s = new StoreBefore0083()
+      .account('gm', 'gmail')
+      .resource('gm-box', 'gm', 'mailbox')
+      .root('gm-root', 'gm')
+      // qualified_by correspondent at alpha.54: an unlabelled recipient was gmail[unlabelled].send-to
+      .right('gm-root', 'gmail.send-to')
+      .right('gm-root', 'gmail.read-from')
+      .account('st', 'stripe')
+      .root('st-root', 'st')
+      .label('st-all', 'st', 'all', 'mode')
+      // acceptable_in_envs [test, live]: a call on a mode was stripe[live].refund-create
+      .right('st-all', 'stripe.refund-create')
+      .right('st-all', 'stripe[live].payout-create')
+      .mission('m', 'gm', 'st')
+      .pick('m', 'gm', 'gm-root')
+      .pick('m', 'st', 'st-all');
+    rule(s, 'st', 'r1', 1, 'st-all', [['mode', '*', 0]]);
+    const served = before(s)
+      .filter((l) => l.label.includes('served in 5.x'))
+      .map((l) => [l.label, l.value]);
+    expect(served).toEqual([
+      ['stripe rights that served in 5.x and drop, qualified on a narrower label', 1],
+      [
+        'stripe rights that served in 5.x and drop, qualified on a narrower label: mission m, account st (stripe.payout-create)',
+        1,
+      ],
+    ]);
+  });
+
+  it('prints the three typing totals even at 0, so a 0 is read', () => {
+    const lines = before(new StoreBefore0083().account('vc', 'vercel').root('vc-root', 'vc'));
+    expect(
+      [
+        'resources stored without a type, typed by 0083',
+        'resources stored without a type 0083 cannot tell, left without one',
+        'resources given a field from their metadata',
+      ].map((label) => valueOf(lines, label)),
+    ).toEqual([0, 0, 0]);
+  });
+
+  it('counts, per account, the correspondent labels and their pieces converted to no rule', () => {
+    const s = new StoreBefore0083()
+      .account('gm', 'gmail')
+      .resource('gm-box', 'gm', 'mailbox')
+      .root('gm-root', 'gm')
+      .accountLabel(
+        'al-p',
+        'gm',
+        'correspondent',
+        'partners',
+        'user',
+        '*@acme.example, *@*.wide.example',
+      )
+      .accountLabel('al-w', 'gm', 'correspondent', 'webmail', 'user', '*@gmail.com');
+    const lines = before(s);
+    expect(valueOf(lines, 'gmail correspondent labels: account gm')).toBe(2);
+    expect(
+      valueOf(lines, 'gmail correspondent pieces converted to no rule, not-converted: account gm'),
+    ).toBe(1);
+    expect(
+      valueOf(lines, 'gmail correspondent pieces converted to no rule, webmail: account gm'),
+    ).toBe(1);
+    expect(JSON.stringify(lines)).not.toContain('partners');
+  });
+
+  /** A root qualified right the label `live` already holds, the label's own at `labelQuota`. */
+  const stripeHeld = (labelQuota: number) => {
+    const s = new StoreBefore0083()
+      .account('st', 'stripe')
+      .root('st-root', 'st')
+      .label('st-live', 'st', 'live', 'mode')
+      .right('st-root', 'stripe[live].refund-create', 'approval', 3, DAY)
+      .right('st-live', 'stripe[live].refund-create', 'approval', labelQuota, DAY)
+      .mission('m', 'st')
+      .pick('m', 'st', 'st-root');
+    rule(s, 'st', 'r1', 1, 'st-live', [['mode', 'live', 0]]);
+    return s;
+  };
+  const optionS1 = (s: StoreBefore0083) =>
+    before(s)
+      .filter((l) => l.label.includes('option S1'))
+      .map((l) => [l.label, l.value]);
+
+  it('counts option S1 as keeping a mission its rights when the label holds only root qualified rights no wider', () => {
+    expect(optionS1(stripeHeld(2))).toEqual([
+      ['stripe root qualified rights option S1 would keep: mission m, account st', 1],
+    ]);
+  });
+
+  it('counts option S1 as leaving them lost when the label would widen the mission (a larger quota)', () => {
+    expect(optionS1(stripeHeld(9))).toEqual([
+      ['stripe root qualified rights option S1 would leave lost: mission m, account st', 1],
+    ]);
+  });
+
+  it('applies nothing of option S1: the mission still does not pick the label', () => {
+    const s = stripeHeld(2);
+    s.migrate();
+    expect(s.picksOf('m', 'st')).not.toContain('st-live');
+  });
+  it('creates its tables only in TEMP and leaves none before the migration runs, even when one of its queries fails', () => {
+    const s = new StoreBefore0083().account('vc', 'vercel').root('vc-root', 'vc');
+    const m83 = (schema: 'sqlite_master' | 'sqlite_temp_master') =>
+      (
+        s.db.prepare(`SELECT name FROM ${schema} WHERE name LIKE 'm83%'`).all() as {
+          name: string;
+        }[]
+      ).length;
+    const seen: number[] = [];
+    const failing: MigrationReport = {
+      ...REPORT_0083,
+      before: (count, rows) => {
+        seen.push(m83('sqlite_temp_master'), m83('sqlite_master'));
+        REPORT_0083.before(count, rows);
+        rows?.('SELECT COUNT(*) AS n FROM m83_no_such_table');
+        return [];
+      },
+    };
+    const reports = MIGRATION_REPORTS.map((r) => (r.version === 83 ? failing : r));
+    const outcome = dryRun(s.db, loadMigrations(), reports);
+    expect(outcome.stopped).toHaveLength(1);
+    expect(outcome.stopped[0]).toMatch(/^0083_rights_to_sdk6 failed: /);
+    // Its tables existed while it read them, in TEMP only.
+    expect(seen[0]).toBeGreaterThan(0);
+    expect(seen[1]).toBe(0);
+    expect([m83('sqlite_temp_master'), m83('sqlite_master')]).toEqual([0, 0]);
+    expect(() => s.migrate()).not.toThrow();
   });
 });

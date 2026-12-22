@@ -27,6 +27,8 @@ move on a copy.
   it must not go on (`stopped`); and, for a migration whose own guard would stop the start,
   `blocked`: read on the copy before it runs (`rowsOn`), it stops the dry run there, the
   migration not run, each reason naming ids and counts (0078: account, type, held resources).
+  A report may `prepare` the copy before `before` and `blocked` (temporary tables both read) and
+  `release` it in a `finally`, before the migration runs (0083).
 - [`plugins-at-start.ts`](../../apps/gateway/src/server/migration-dry-run/plugins-at-start.ts) — the
   "Plugins at start" section (intent "See on a copy which plugins a release would load"): per
   service with accounts on the migrated copy, the version the start would take and whether it
@@ -92,22 +94,31 @@ report.
 
 A report whose lines are per plugin or name an id takes `rows` in `before` too (0083): the
 lines it builds carry counts, ids and shapes, never a value of a row. 0083's report reads the
-migration's own SELECTs (`migration-0083/generate.ts`, `withDefinitions`) over the frozen inputs
+migration's own SELECTs (`migration-0083/generate.ts`), created by `prepare` as the very
+temporary tables the migration makes (`definitionStatements`, with their indexes), over the frozen inputs
 the command bundles (`migrations/inputs/0083/inputs.json`, imported as JSON: the image traces
 only `migrations/*.sql`), so its counts are what the migration does; its `blocked` names, by the
 account's id, an id no table knows (once per account and id, with the number of labels holding
 it), a stored type no table knows, a right no category takes, a user label at a root type,
-several resources at Gmail's fold level, and how many label names it writes are already taken
-(per account and type, with what to rename). Its `before` gives the rights stored on the copy,
+several resources at Gmail's fold level, and each label of a name it writes already taken (the
+label's id, never its name, and the first condition of reuse it fails: only a qualifier label is
+ever reused, at another type, no rule, a rule that does not fix the qualifier, after a rule of
+another label of the type). Its `before` gives the rights stored on the copy,
 every account, and each section says how long its migration took on the copy (`took`, the time
 a start would spend there, on that machine). Its `before` also counts, per mission and account,
 the root qualified rights a mission loses when the label of that name the account has takes
 them, and, per plugin and per mission and account, the rights 0083 drops that let
 calls pass on alpha.54 (`servedLevels`: 5.x decided an action on the label at its type, or at
 the nearest parent type that was a 5.x grant level): a Vercel project label holding `deploy`,
-now on the environment, or a right qualified on a narrower label. It counts too, per plugin,
-the resources stored without a type that 0083 types, those it cannot type (refused until their
-next discovery), and the rule fields it writes from the metadata (Railway's `environment`). The numbers a decision on a
+now on the environment, or a right qualified on a narrower label, the per-mission line naming
+their actions. A right held without a qualifier on an id qualified at alpha.54 (`envScoped5` of
+the inputs: Gmail's `qualified_by`, Stripe's and Vercel's `acceptable_in_envs`) never served and
+is not among them. It counts too, per account, the correspondent labels and their pieces 0083
+converts to no rule; per mission and account, what option S1 (a mission picking the root picks
+the reused label too) would keep or leave lost, applying nothing; and the resources stored
+without a type that 0083 types, those it cannot type (refused until their next discovery), and
+the resources given a field from their metadata (Railway's `environment`), these three always
+printed, even at 0. The numbers a decision on a
 loss needs come from the run, never from a query of its own.
 
 ## Traps
@@ -118,9 +129,11 @@ loss needs come from the run, never from a query of its own.
 - **A lookup 0083 makes once per row needs its index** (`LOOKUP_INDEXES` of
   `migration-0083/migration-text.ts`, made right after its temp table; a query-plan test holds
   each): without one, the start spent a time growing with the square of the rights (50 112
-  synthetic rights: 78 s, 2 s with them). The report reads the same definitions as CTEs, without
-  those indexes: the whole dry run took 3.5 s at 6 448 synthetic rights, 8.6 s at 25 056 and
-  15.5 s at 50 112 (0083 itself 0.2, 1.0 and 2.1 s).
+  synthetic rights: 78 s, 2 s with them). The report once read the definitions as a WITH
+  clause in each query, recomputed every time: 3.2 s per dry run on a store of one account,
+  9.0 s at 25 056 synthetic rights; created once as temporary tables, 1.7 s at 25 056 (0083
+  itself 0.7 s). A table `prepare` leaves would make the migration fail on its name: `release`
+  runs in a `finally`, and a test fails one of the report's queries and then migrates.
 - Opening a store in WAL mode, even read-only, leaves SQLite's `-wal` and `-shm` files beside it.
 - **On a copy of the store alone, the installed versions are not read**: run it with `--db` on the
   volume's own store (read only, copied) or copy the `plugins` folder beside the copy, else every

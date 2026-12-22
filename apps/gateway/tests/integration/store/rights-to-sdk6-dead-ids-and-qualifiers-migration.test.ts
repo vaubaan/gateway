@@ -252,7 +252,7 @@ describe('migration 0083: a root qualified right whose label name the account al
     s.run('UPDATE label_rules SET position = 2 WHERE id = ?', 'r1');
     rule(s, 'st', 'r0', 1, 'st-all', 'or', [['mode', '*', 0]]);
     expect(dryRun(s.db, loadMigrations(), MIGRATION_REPORTS).stopped).toEqual([
-      "0083_rights_to_sdk6: account st: 1 mode label name the migration writes already taken: rename the account's label of that name before the update",
+      '0083_rights_to_sdk6: account st: the mode label the migration writes for a qualifier is taken by label st-live: after a rule of label st-all; rename that label before the update',
     ]);
     expect(() => s.migrate()).toThrow(/no_label_name_taken/);
   });
@@ -272,5 +272,52 @@ describe('migration 0083: a root qualified right whose label name the account al
       .right('vc-root', 'vercel[prod].deploy');
     rule(elsewhere, 'vc', 'r1', 1, 'vc-prod', 'or', [['name', 'production', 0]]);
     expect(() => elsewhere.migrate()).toThrow(/no_label_name_taken/);
+  });
+
+  const stoppedBy = (s: StoreBefore0083) =>
+    dryRun(s.db, loadMigrations(), MIGRATION_REPORTS).stopped;
+  /** The stop line of one label of the name the migration writes: its id, never its name. */
+  const takenLine = (account: string, type: string, madeFor: string, label: string, why: string) =>
+    `0083_rights_to_sdk6: account ${account}: the ${type} label the migration writes for a ${madeFor} is taken by label ${label}: ${why}; rename that label before the update`;
+
+  it('names a label of that name at another type by its id and its type', () => {
+    const s = new StoreBefore0083()
+      .account('vc', 'vercel')
+      .root('vc-root', 'vc')
+      .label('vc-prod', 'vc', 'production', 'project')
+      .right('vc-root', 'vercel[prod].deploy');
+    expect(stoppedBy(s)).toEqual([
+      takenLine('vc', 'environment', 'qualifier', 'vc-prod', 'at the type project'),
+    ]);
+  });
+
+  it('names a label of that name with no rule', () => {
+    const s = stripeRootAndLive();
+    s.run("DELETE FROM label_rule_conditions WHERE rule_id = 'r1'");
+    s.run("DELETE FROM label_rules WHERE id = 'r1'");
+    expect(stoppedBy(s)).toEqual([takenLine('st', 'mode', 'qualifier', 'st-live', 'no rule')]);
+  });
+
+  it('names a label of that name whose rule does not fix the qualifier', () => {
+    const s = stripeRootAndLive();
+    s.run("UPDATE label_rule_conditions SET glob = 'test' WHERE rule_id = 'r1'");
+    expect(stoppedBy(s)).toEqual([
+      takenLine('st', 'mode', 'qualifier', 'st-live', 'a rule that does not fix mode = live'),
+    ]);
+  });
+
+  it('names a label of the name of a zone label, which is never reused', () => {
+    const s = new StoreBefore0083()
+      .account('ol', 'outlook')
+      .root('ol-root', 'ol')
+      .resource('ol-box', 'ol', 'mailbox', { internal_domains: ['acme.example'] })
+      .label('ol-mail', 'ol', 'mail', 'mailbox')
+      .label('ol-int', 'ol', 'internal', 'mailbox')
+      .right('ol-mail', 'outlook.send-to-zone-internal')
+      .mission('m', 'ol')
+      .pick('m', 'ol', 'ol-mail');
+    expect(stoppedBy(s)).toEqual([
+      takenLine('ol', 'correspondent', 'zone', 'ol-int', 'only a qualifier label is ever reused'),
+    ]);
   });
 });

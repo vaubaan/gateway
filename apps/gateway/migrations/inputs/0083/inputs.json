@@ -29,6 +29,7 @@
         "asana.task-update",
         "asana.uncategorized-write"
       ],
+      "envScoped5": [],
       "formerIds": { "asana.uncategorized-write": null },
       "mostPermissive": {},
       "grantWith": {},
@@ -72,6 +73,7 @@
         "axonaut.uncategorized-write",
         "axonaut.work-write"
       ],
+      "envScoped5": [],
       "formerIds": { "axonaut.uncategorized-write": null },
       "mostPermissive": {},
       "grantWith": {},
@@ -136,6 +138,7 @@
         "brevo.template-write",
         "brevo.uncategorized-write"
       ],
+      "envScoped5": [],
       "formerIds": {
         "brevo.send-email-allowlist": "brevo.send-from",
         "brevo.send-email-external-unbounded": "brevo.send-from",
@@ -204,6 +207,7 @@
         "caldav.read-wide-range",
         "caldav.uncategorized-write"
       ],
+      "envScoped5": [],
       "formerIds": {
         "caldav.attendees-allowlisted": null,
         "caldav.attendees-external": null,
@@ -279,6 +283,7 @@
         "cloudflare-dns.zone-delete",
         "cloudflare-dns.zone-settings-write"
       ],
+      "envScoped5": [],
       "formerIds": { "cloudflare-dns.uncategorized-write": null },
       "mostPermissive": {},
       "grantWith": {},
@@ -291,6 +296,7 @@
       "types": [{ "id": "index", "parent": null, "underParent": false, "correspondent": false }],
       "actions": { "context7.query-docs": "index" },
       "ids5": ["context7.query-docs", "context7.uncategorized-write"],
+      "envScoped5": [],
       "formerIds": { "context7.uncategorized-write": null },
       "mostPermissive": {},
       "grantWith": {},
@@ -359,6 +365,7 @@
         "fly.volume-restore",
         "fly.volume-snapshot"
       ],
+      "envScoped5": [],
       "formerIds": { "fly.uncategorized-write": null },
       "mostPermissive": {},
       "grantWith": {},
@@ -451,6 +458,7 @@
         "github.workflow-start",
         "github.workflow-write-via-file"
       ],
+      "envScoped5": [],
       "formerIds": {
         "github.feature-branch-write": "github.branch-write",
         "github.merge-protected": "github.branch-write",
@@ -496,6 +504,7 @@
         "github-org.variable-reach",
         "github-org.variable-write"
       ],
+      "envScoped5": [],
       "formerIds": { "github-org.uncategorized-write": null },
       "mostPermissive": {},
       "grantWith": {},
@@ -521,6 +530,7 @@
         "github-projects.read",
         "github-projects.uncategorized-write"
       ],
+      "envScoped5": [],
       "formerIds": { "github-projects.uncategorized-write": null },
       "mostPermissive": {},
       "grantWith": {},
@@ -563,6 +573,7 @@
         "gmail.send-to-zone-self",
         "gmail.uncategorized-write"
       ],
+      "envScoped5": ["gmail.draft-to", "gmail.read-from", "gmail.send-to"],
       "formerIds": {
         "gmail.bulk-label-write": null,
         "gmail.draft-to-zone-self": null,
@@ -626,6 +637,7 @@
         "google-calendar.notify-guests",
         "google-calendar.uncategorized-write"
       ],
+      "envScoped5": [],
       "formerIds": {
         "google-calendar.invite-external": null,
         "google-calendar.invite-internal": null,
@@ -666,6 +678,7 @@
         "google-drive.folder-create",
         "google-drive.uncategorized-write"
       ],
+      "envScoped5": [],
       "formerIds": { "google-drive.uncategorized-write": null },
       "mostPermissive": {},
       "grantWith": {},
@@ -696,6 +709,7 @@
         "meta-ads.read-ads",
         "meta-ads.uncategorized-write"
       ],
+      "envScoped5": [],
       "formerIds": { "meta-ads.uncategorized-write": null },
       "mostPermissive": {},
       "grantWith": {},
@@ -740,6 +754,7 @@
         "miro.read-format-guide",
         "miro.uncategorized-write"
       ],
+      "envScoped5": [],
       "formerIds": { "miro.uncategorized-write": null },
       "mostPermissive": {},
       "grantWith": {},
@@ -771,6 +786,7 @@
         "mux.read-video",
         "mux.uncategorized-write"
       ],
+      "envScoped5": [],
       "formerIds": { "mux.uncategorized-write": null },
       "mostPermissive": {},
       "grantWith": {},
@@ -819,6 +835,7 @@
         "notion.read-spaces",
         "notion.uncategorized-write"
       ],
+      "envScoped5": [],
       "formerIds": {
         "notion.block-delete": null,
         "notion.block-update": null,
@@ -852,6 +869,7 @@
         "onedrive.folder-create",
         "onedrive.uncategorized-write"
       ],
+      "envScoped5": [],
       "formerIds": { "onedrive.uncategorized-write": null },
       "mostPermissive": {},
       "grantWith": {},
@@ -919,6 +937,7 @@
         "outlook.send-to-zone-self",
         "outlook.uncategorized-write"
       ],
+      "envScoped5": [],
       "formerIds": {
         "outlook.draft-to-zone-allowlist": null,
         "outlook.draft-to-zone-internal": null,
@@ -1071,6 +1090,7 @@
         "posthog.read-events",
         "posthog.uncategorized-write"
       ],
+      "envScoped5": [],
       "formerIds": { "posthog.uncategorized-write": null },
       "mostPermissive": {},
       "grantWith": {},
@@ -1108,6 +1128,7 @@
         "railway.uncategorized-write",
         "railway.upsert-variable"
       ],
+      "envScoped5": [],
       "formerIds": { "railway.uncategorized-write": null },
       "mostPermissive": {},
       "grantWith": {},
@@ -1184,6 +1205,7 @@
         "resend.send-email-internal",
         "resend.uncategorized-write"
       ],
+      "envScoped5": [],
       "formerIds": {
         "resend.audience-write": "resend.segment-write",
         "resend.read-audiences": "resend.read-segments",
@@ -1251,6 +1273,7 @@
         "ssh.exec-write",
         "ssh.uncategorized-write"
       ],
+      "envScoped5": [],
       "formerIds": { "ssh.uncategorized-write": null },
       "mostPermissive": {},
       "grantWith": {},
@@ -1284,6 +1307,26 @@
         "stripe.webhook-endpoint-write": "mode"
       },
       "ids5": [
+        "stripe.catalog-write",
+        "stripe.customer-delete",
+        "stripe.invoice-create-draft",
+        "stripe.invoice-finalize",
+        "stripe.invoice-void",
+        "stripe.mint-webhook-secret",
+        "stripe.payout-create",
+        "stripe.read-balance",
+        "stripe.read-billing-history",
+        "stripe.read-catalog",
+        "stripe.read-customer-pii",
+        "stripe.read-webhook-endpoints",
+        "stripe.refund-create",
+        "stripe.subscription-cancel",
+        "stripe.subscription-create",
+        "stripe.subscription-update",
+        "stripe.uncategorized-write",
+        "stripe.webhook-endpoint-write"
+      ],
+      "envScoped5": [
         "stripe.catalog-write",
         "stripe.customer-delete",
         "stripe.invoice-create-draft",
@@ -1380,6 +1423,7 @@
         "supabase.third-party-auth-write",
         "supabase.uncategorized-write"
       ],
+      "envScoped5": [],
       "formerIds": {
         "supabase.auth.bulk-user-write": null,
         "supabase.auth.generate-link": "supabase.auth-generate-link",
@@ -1435,6 +1479,7 @@
         "upstash-redis.uncategorized-write",
         "upstash-redis.write-data"
       ],
+      "envScoped5": [],
       "formerIds": { "upstash-redis.uncategorized-write": null },
       "mostPermissive": {},
       "grantWith": {},
@@ -1470,6 +1515,7 @@
         "vaubaan.read-setup",
         "vaubaan.uncategorized-write"
       ],
+      "envScoped5": [],
       "formerIds": { "vaubaan.uncategorized-write": null },
       "mostPermissive": {},
       "grantWith": {},
@@ -1523,6 +1569,7 @@
         "vercel.read-public",
         "vercel.uncategorized-write"
       ],
+      "envScoped5": ["vercel.deploy", "vercel.env-var-write"],
       "formerIds": { "vercel.toolbar-write": null, "vercel.uncategorized-write": null },
       "mostPermissive": {},
       "grantWith": {},

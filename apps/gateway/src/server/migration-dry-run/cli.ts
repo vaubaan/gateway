@@ -247,8 +247,16 @@ export function dryRun(
   for (const m of pending) {
     const report = reportOf.get(m.version);
     try {
-      const was = report ? report.before(count, rows) : [];
-      const blocked = report?.blocked?.(rows) ?? [];
+      const exec = (sql: string) => void db.exec(sql);
+      report?.prepare?.(exec);
+      let was: readonly ReportLine[];
+      let blocked: readonly string[];
+      try {
+        was = report ? report.before(count, rows) : [];
+        blocked = report?.blocked?.(rows) ?? [];
+      } finally {
+        report?.release?.(exec);
+      }
       if (blocked.length > 0) {
         // Its own guard would stop it: the dry run stops here, naming why, the migration not run.
         return {

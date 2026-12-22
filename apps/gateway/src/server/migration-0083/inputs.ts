@@ -47,6 +47,12 @@ export interface PluginInputs {
   readonly actions: Readonly<Record<string, string>>;
   /** The 5.x risk ids of the plugin's `src/risk-catalog.yaml`, its record of 5.x. */
   readonly ids5: readonly string[];
+  /**
+   * The 5.x ids whose entry was qualified (`qualified_by`, or a non-empty `acceptable_in_envs`)
+   * in the plugin's catalog at v2.0.0-alpha.54: such a right held without a qualifier served no
+   * call there (an id touched with an env is qualified, one without is refused). Report-only.
+   */
+  readonly envScoped5: readonly string[];
   /** `porting/action-ids.yaml`: an old id and the action taking its place; `null`: tombe. */
   readonly formerIds: Readonly<Record<string, string | null>>;
   readonly mostPermissive: Readonly<Record<string, readonly string[]>>;

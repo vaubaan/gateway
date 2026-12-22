@@ -65,10 +65,13 @@ export const LOOKUP_INDEXES: Readonly<Record<string, { name: string; columns: st
   m83_mfill: { name: 'm83_mfill_resource', columns: 'resource_id' },
 };
 
-export function migrationSql(inputs: Migration0083Inputs): string {
-  const defs = definitions(inputs);
-  const out: string[] = [HEADER];
-  for (const d of defs) {
+/**
+ * The migration's SELECTs as its temporary tables, in order, each with its lookup index: the
+ * statements 0083 runs first, and the dry run's report reads (`REPORT_0083.prepare`).
+ */
+export function definitionStatements(inputs: Migration0083Inputs): string[] {
+  const out: string[] = [];
+  for (const d of definitions(inputs)) {
     out.push(
       d.recursive
         ? `CREATE TEMP TABLE ${d.name} AS WITH RECURSIVE ${d.name}_r(${d.recursive.join(', ')}) AS (\n  ${d.sql.replaceAll(`FROM ${d.name} `, `FROM ${d.name}_r `)}\n) SELECT * FROM ${d.name}_r;`
@@ -78,6 +81,11 @@ export function migrationSql(inputs: Migration0083Inputs): string {
     if (index !== undefined)
       out.push(`CREATE INDEX temp.${index.name} ON ${d.name} (${index.columns});`);
   }
+  return out;
+}
+
+export function migrationSql(inputs: Migration0083Inputs): string {
+  const out: string[] = [HEADER, ...definitionStatements(inputs)];
   out.push(`
 -- ── The guard ────────────────────────────────────────────────────────────────────────
 CREATE TEMP TABLE migration_0083_guard (
@@ -270,7 +278,7 @@ UPDATE mission_holdings SET label_id = NULL
 WHERE label_id IN (SELECT al.id FROM account_labels al JOIN m83_acct a ON a.account_id = al.account_id);
 DELETE FROM account_labels WHERE account_id IN (SELECT account_id FROM m83_acct);
 `);
-  for (const d of [...defs].reverse()) out.push(`DROP TABLE ${d.name};`);
+  for (const d of [...definitions(inputs)].reverse()) out.push(`DROP TABLE ${d.name};`);
   out.push(
     'DROP TABLE m83_newid;',
     'DROP TABLE m83_rulerow;',

@@ -111,7 +111,7 @@ export const NEW_ID = `lower(
  * no rule, or any other rule, does not qualify: its right drops as qualified on a narrower label.
  * `label` is the label's id; read where `mq` is the qualifier's entry.
  */
-const sortsOnlyTheQualifier = (
+export const sortsOnlyTheQualifier = (
   label: string,
 ) => `EXISTS (SELECT 1 FROM label_rules lr WHERE lr.label_id = ${label})
               AND NOT EXISTS (SELECT 1 FROM label_rules lr WHERE lr.label_id = ${label} AND NOT (
