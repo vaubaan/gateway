@@ -119,6 +119,10 @@ gateway account  · root, the account itself
   by `npm run vaubaan:schemas` in `apps/gateway`; `acts.test.ts` fails until it matches.
 - A `host` account carries no resource (`discoverResources` answers `[]`): every call lands in its
   built-in `*account` label, the one a mission on it picks.
+- A label a user adds on it holds the plugin's one type, `account`, which decides every action,
+  root's included (`levelScopeOfActions`, `actions-catalog.ts`): the engine reads a part on the
+  label holding its resource, so the Labels page, the mission editor (`offers_nothing`) and the
+  mission page read that same scope. Any plugin of the root type alone works this way.
 - **A host account has one user, its person**: it takes no other user and nothing to reconnect
   (`userActRefusal` → `account-personal`); when its person is deactivated the derived rule stops
   its missions, and it is never listed among the accounts without user. Connecting again hands back the person's active account: one per person.

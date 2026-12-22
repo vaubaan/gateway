@@ -73,15 +73,23 @@ function catalogOfActions(
   return { service: plugin.id, risks, macro_actions };
 }
 
-/** The actions each level decides: root's, then each type's (`SortingCatalogView.level_scope`). */
+/**
+ * The actions each level decides: root's, then each type's (`SortingCatalogView.level_scope`).
+ * A plugin of one type, the root (vaubaan): its user labels hold that type (`labelPathsOf`) and
+ * its resource sits in one of them (`labelledRootTypeOf`), so that type decides every action,
+ * root's included, as the engine reads a part on the label holding its resource.
+ */
 export function levelScopeOfActions(
   plugin: Required<Pick<ServicePlugin, 'actions' | 'resourceTypes'>>,
 ): Record<string, string[]> {
   const root = rootTypeOf(plugin.resourceTypes)?.id;
+  const only = plugin.resourceTypes.length === 1 ? plugin.resourceTypes[0]?.id : undefined;
   const scope: Record<string, string[]> = { [ROOT_LEVEL]: [] };
-  for (const type of plugin.resourceTypes) if (type.id !== root) scope[type.id] = [];
+  for (const type of plugin.resourceTypes)
+    if (type.id !== root || type.id === only) scope[type.id] = [];
   for (const action of plugin.actions) {
     scope[action.type === root ? ROOT_LEVEL : action.type]?.push(action.id);
+    if (only !== undefined) scope[only]?.push(action.id);
   }
   return scope;
 }

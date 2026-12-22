@@ -7,7 +7,7 @@
  */
 import { readsLabelsOnPath, topRefOf } from '@vaubaan/plugin-sdk';
 import { hasQualifiedEntries } from '@vaubaan/policy-engine';
-import { ROOT_LEVEL, type MacroAction, type RiskCatalog } from '@vaubaan/shared';
+import type { MacroAction, RiskCatalog } from '@vaubaan/shared';
 
 import type { Subject, LostPart } from '../authority';
 import {
@@ -210,7 +210,8 @@ export class MissionLookups {
         actions: plugin.actions,
         resourceTypes: plugin.resourceTypes,
       });
-      const level = label.builtin === 'root' ? ROOT_LEVEL : label.level;
+      // A user's label holds its own type, else the plugin's one type, as the Labels page reads it.
+      const level = levelOfLabel(labelPathsOf(plugin), label);
       return new Set(level === null ? [] : (scope[level] ?? []));
     }
     const level = levelOfLabel(labelPathsOf(plugin), label);
