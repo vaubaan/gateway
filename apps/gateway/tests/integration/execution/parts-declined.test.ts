@@ -53,8 +53,15 @@ describe('a call an SDK 6 plugin declines to split is answered call-declined', (
   let account: AccountRecord;
   let mission: IssuedMission;
 
+  /** The instance's log lines, as written. */
+  let logs: string[];
+
   async function open(plugin: typeof githubPlugin) {
-    rig = await executionInstance({ plugins: [plugin], deps: { serviceFetch: mockFetch([]) } });
+    logs = [];
+    rig = await executionInstance({
+      plugins: [plugin],
+      deps: { serviceFetch: mockFetch([]), logWrite: (_level, text) => logs.push(text) },
+    });
     account = await createGithubAccount(rig.root.store, {
       firstUserId: rig.ada.id,
       displayName: 'acme-org',
@@ -139,6 +146,37 @@ describe('a call an SDK 6 plugin declines to split is answered call-declined', (
     })) as unknown as CallAuditEntry[];
     expect(entry).toMatchObject({ decision: 'refused', refusal_code: 'call-declined' });
     expect(entry?.refusal_reason).toContain('the plugin failed to split the call: boom');
+  });
+
+  it('a split that throws writes the operator’s line once, as a decision stage that failed; the agent reads only the fixed reason', async () => {
+    await open(
+      splittingReadAs('throws.md', () => {
+        throw new TypeError('boom acme/app:secret-branch');
+      }),
+    );
+    const body = await rig.call(mission, READ, {
+      owner: 'acme',
+      repo: 'app',
+      path: 'throws.md',
+      ref: 'feat/x',
+    });
+    expect(body.error?.data).toMatchObject({ code: 'call-declined', reason: SPLIT_FAILED_REASON });
+    expect(JSON.stringify(body.error)).not.toContain('boom');
+    expect(JSON.stringify(body.error)).not.toContain('TypeError');
+
+    const failure = logs
+      .map((text) => JSON.parse(text) as Record<string, unknown>)
+      .filter((entry) => entry.msg === 'call refused: a decision stage failed');
+    expect(failure).toHaveLength(1);
+    expect(failure[0]).toMatchObject({
+      level: 'error',
+      stage: 'risk',
+      tool: READ,
+      error_class: 'TypeError',
+    });
+    expect((failure[0]?.stack_frames as string[]).length).toBeGreaterThan(0);
+    // As for the other stages, the exception's message stays off every log line.
+    expect(logs.join('')).not.toContain('secret-branch');
   });
 
   it('two splits that throw, one naming a ref the account lists and one naming a ref that exists nowhere: the same refusal byte for byte', async () => {

@@ -50,14 +50,21 @@ export const NO_PART_REASON =
 /**
  * The reason the agent reads when the plugin's split threw: fixed, since an exception's text is
  * not written for the agent and may carry an internal detail or a fact of a resource. The full
- * text goes to the record only (`SplitOutcome.failed`).
+ * text goes to the record only (`SplitOutcome.failed`), the thrown value to the operator's log
+ * (`SplitOutcome.thrown`).
  */
 export const SPLIT_FAILED_REASON = 'the plugin could not read this call';
 
-/** The plugin's split, or its refusal; `failed`: the split threw, its full text for the record. */
+/**
+ * The plugin's split, or its refusal; `failed`: the split threw, its full text for the record;
+ * `thrown`: what it threw, for the host's log (the risk stage's `onSplitError`).
+ */
 export type SplitOutcome =
   | Exclude<PartsOutcome, { readonly declined: string }>
-  | (Extract<PartsOutcome, { readonly declined: string }> & { readonly failed?: string });
+  | (Extract<PartsOutcome, { readonly declined: string }> & {
+      readonly failed?: string;
+      readonly thrown?: unknown;
+    });
 
 /**
  * The plugin's split of a call: its parts, or its refusal. A split that throws is the
@@ -76,7 +83,7 @@ export function splitCall(
     outcome = plugin.parts(tool, args, resources, account);
   } catch (err) {
     const failed = `the plugin failed to split the call: ${errorText(err)}`;
-    return { declined: SPLIT_FAILED_REASON, failed };
+    return { declined: SPLIT_FAILED_REASON, failed, thrown: err };
   }
   if ('declined' in outcome) return outcome;
   if (outcome.parts.length === 0) return { declined: NO_PART_REASON };

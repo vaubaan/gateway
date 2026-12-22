@@ -70,18 +70,21 @@ describe('splitCall', () => {
   });
 
   test('a split that throws is a refusal, never trusted', () => {
+    const boom = new Error('boom');
     const outcome = splitCall(
       plugin(() => {
-        throw new Error('boom');
+        throw boom;
       }),
       't',
       {},
       [],
     );
-    // The agent reads a fixed reason; the exception's text is for the record only.
+    // The agent reads a fixed reason; the exception's text is for the record only, what was
+    // thrown for the operator's log.
     expect(outcome).toEqual({
       declined: SPLIT_FAILED_REASON,
       failed: 'the plugin failed to split the call: boom',
+      thrown: boom,
     });
   });
 

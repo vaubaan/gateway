@@ -128,6 +128,17 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
     windows: deps.ceilingWindows ?? new SlidingWindowRateLimiter(),
     nowMs: () => clock.now().getTime(),
   });
+  // A decision stage threw, or an SDK 6 plugin's split did: the call is refused and audited;
+  // this is the operator's trace. The error's message is left out on purpose — a classifier's
+  // error text can quote the arguments, which no log line carries — so the class and the
+  // frames are what locate the fault.
+  const stageFailed: NonNullable<CallPipelineDeps['onStageError']> = (stage, error, call) =>
+    logger.error('call refused: a decision stage failed', {
+      stage,
+      tool: call.tool,
+      error_class: upstreamErrorClassName(error),
+      stack_frames: stackFramesOf(error),
+    });
   const stages: ExecutionStages = {
     // A resource the mission does not reach: the refusal raises "reach this resource" (spec §3.3
     // bis), the same wherever it is and whether it exists (P852, option B).
@@ -153,7 +164,11 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
     // An action missing from a label the mission holds: the refusal raises "grant this
     // action" (spec §3.3 bis).
     risks: withGrantAsk(
-      createRiskStage({ registry: deps.registry, accounts: deps.store.accounts }),
+      createRiskStage({
+        registry: deps.registry,
+        accounts: deps.store.accounts,
+        onSplitError: (error, call) => stageFailed('risk', error, call),
+      }),
       {
         store: deps.store,
         selfResources: deps.config.selfResources,
@@ -182,17 +197,7 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
         )
       : callAudit,
     now: () => clock.now(),
-    // A decision stage threw: the pipeline refuses and audits the call; this is the
-    // operator's trace. The error's message is left out on purpose — a classifier's
-    // error text can quote the arguments, which no log line carries — so the class
-    // and the frames are what locate the fault.
-    onStageError: (stage, error, call) =>
-      logger.error('call refused: a decision stage failed', {
-        stage,
-        tool: call.tool,
-        error_class: upstreamErrorClassName(error),
-        stack_frames: stackFramesOf(error),
-      }),
+    onStageError: stageFailed,
   };
   const pipeline = new CallPipeline(stages);
 

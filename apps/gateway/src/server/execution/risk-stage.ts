@@ -20,6 +20,7 @@ import {
   evaluatePartsForHoldings,
   splitCall,
   splitsIntoParts,
+  type CallRequest,
   type CallVerdict,
   type MissionContext,
   type HoldingToJudge,
@@ -72,6 +73,11 @@ export interface RiskStageDeps {
    * (`ServicePlugin.parts`). Absent: the mission's resources on the account alone.
    */
   readonly accounts?: Pick<AccountsRepo, 'getById' | 'listResources'>;
+  /**
+   * Told what an SDK 6 plugin's split threw, the call answered `call-declined`: the host
+   * writes the line of a decision stage that failed (`CallPipelineDeps.onStageError`).
+   */
+  readonly onSplitError?: (error: unknown, call: CallRequest) => void;
 }
 
 export function createRiskStage(deps: RiskStageDeps): RiskStage {
@@ -89,6 +95,8 @@ export function createRiskStage(deps: RiskStageDeps): RiskStage {
           withRoot(await accountResourcesOf(deps, ctx, target.account.id), plugin, target.account),
           partsAccountOf(target.account),
         );
+        // A log line that throws leaves this stage throwing: the pipeline still refuses the call.
+        if ('thrown' in outcome) deps.onSplitError?.(outcome.thrown, call);
         const placeOnAccount = ctx.accounts.find((a) => a.id === target.account.id)?.place_part;
         return evaluatePartsForHoldings({
           outcome,
