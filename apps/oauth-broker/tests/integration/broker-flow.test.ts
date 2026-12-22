@@ -56,6 +56,8 @@ const provider = {
   revoked: new Set<string>(),
   /** The refresh tokens the code exchange answered, in order. */
   issued: [] as string[],
+  /** The access tokens the provider answered, in order. */
+  accessTokens: [] as string[],
 };
 let providerServer: Server;
 
@@ -85,6 +87,7 @@ function providerAnswer(
     }
     const refreshToken = `rt_${randomBytes(8).toString('hex')}`;
     if (!provider.noRefreshToken) provider.issued.push(refreshToken);
+    provider.accessTokens.push('at_first');
     return {
       status: 200,
       body: {
@@ -100,6 +103,7 @@ function providerAnswer(
   if (form.grant_type === 'refresh_token') {
     if (provider.revoked.has(form.refresh_token ?? ''))
       return { status: 400, body: { error: 'invalid_grant' } };
+    provider.accessTokens.push('at_refreshed');
     return {
       status: 200,
       body: { access_token: 'at_refreshed', expires_in: 3599, token_type: 'Bearer' },
@@ -209,6 +213,7 @@ beforeEach(() => {
   provider.noRefreshToken = false;
   provider.calls = [];
   provider.issued = [];
+  provider.accessTokens = [];
 });
 
 // ---- the gateway's side and the browser's ---------------------------------
@@ -775,6 +780,14 @@ describe('logs', () => {
     const flow = await startFlow();
     const { grant } = await consent(flow);
     await api('/grants/redeem', { grant, verifier: flow.verifier });
+    // The full values the fake provider issued, not their prefixes: the log carries random
+    // base64url (the started line's TLS key fingerprint) that may hold "rt_" or "code_" by chance.
+    const code = provider.calls.find((c) => c.form.grant_type === 'authorization_code')?.form.code;
+    const refreshToken = provider.issued.at(-1);
+    const accessToken = provider.accessTokens.at(-1);
+    expect(code).toMatch(/^code_[0-9a-f]{16}$/);
+    expect(refreshToken).toMatch(/^rt_[0-9a-f]{16}$/);
+    expect(accessToken).toBe('at_first');
     const all = logLines.join('');
     for (const secret of [
       CLIENT_SECRET,
@@ -785,13 +798,16 @@ describe('logs', () => {
       flow.verifier,
       flow.state,
       grant,
-      'rt_',
-      'at_first',
-      'code_',
+      String(code),
+      String(refreshToken),
+      String(accessToken),
     ]) {
       expect(all).not.toContain(secret);
     }
     expect(all).toContain('"route":"/oauth/callback/:provider"');
+    // The started line still prints the TLS key fingerprint, the field that made prefixes unsafe.
+    expect(broker.publicKeySha256).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(all).toContain(`"tls_public_key_sha256":"${broker.publicKeySha256}"`);
   });
 
   it('name the route of a refused call', async () => {
