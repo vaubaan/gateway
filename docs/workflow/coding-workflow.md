@@ -275,6 +275,13 @@ the `vX` tag or the `X` image tag breaks the console's pin: tell cloud before su
   `broker-measurements.json`. Procedure and verification: handbook
   [oauth-broker](../handbook/oauth-broker.md).
 
+### Preview image
+
+- [`preview-image.yml`](../../.github/workflows/preview-image.yml) pushes
+  `ghcr.io/vaubaan/gateway:preview-<8 characters of the sha>` for dry runs only (a migration tried on
+  copies of client stores), never deployed on a client gateway and never a release: a maintainer
+  dispatches it on `main` with `sha` set to the commit, which need not be on `main`.
+
 ### Refreshing the base image digests
 
 Monthly (Dependabot), before every release, and on a Node 26 or Debian security release. Today:
