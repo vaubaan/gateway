@@ -56,17 +56,13 @@ import {
   rootTypeOf,
   unavailableOnAccount,
   type PartsAccount,
-  type ClassifyAccount,
-  type ClassifyOutcome,
   type PluginRegistry,
   type ServicePlugin,
 } from '@vaubaan/plugin-sdk';
-import { splitToolName, type Slice } from '@vaubaan/shared';
+import { splitToolName } from '@vaubaan/shared';
 
 import { isRetiredWay, retiredWayReason } from '../accounts/mapping';
 import type { AccountsRepo } from '../store';
-import { typeOfCited } from './cited-type';
-import { qualifiedReading } from './later-items';
 import { missionResourceOf } from './mission-context';
 import { explainPendingItems, type ItemsPending } from './pending-items';
 
@@ -85,21 +81,6 @@ export interface ResourceStageDeps {
   readonly itemsPending?: ItemsPending;
 }
 
-/** The refs of `known` that appear as identifiers in the slices, in slice order. */
-export function citedRefs(slices: readonly Slice[], known: ReadonlySet<string>): string[] {
-  const cited: string[] = [];
-  const add = (value: string): void => {
-    if (known.has(value) && !cited.includes(value)) cited.push(value);
-  };
-  for (const slice of slices) {
-    for (const segment of slice.path) {
-      if (segment.kind === 'ident') add(segment.value);
-      else if (segment.kind === 'list') segment.values.forEach(add);
-    }
-  }
-  return cited;
-}
-
 /**
  * The answer to a call on a service the mission holds no account of: it depends on the mission
  * alone, never on what the call names, and asks nothing (no account outside the mission is read;
@@ -107,20 +88,6 @@ export function citedRefs(slices: readonly Slice[], known: ReadonlySet<string>):
  */
 export function noAccountOfService(tool: string, service: string): string {
   return `tool '${tool}' belongs to ${service}, and this mission holds no ${service} account. If your task needs one, tell the human: a person who reaches the mission may add a label of a ${service} account to it (Edit mission), and your next call reaches it.`;
-}
-
-/**
- * What the classifier is shown of an account: its public form fields, its settings and
- * a user's labels at the levels that qualify permissions, nothing else.
- */
-export function classifyAccountOf(
-  account: Pick<MissionAccount, 'public_fields' | 'settings' | 'labels'>,
-): ClassifyAccount {
-  return {
-    fields: account.public_fields ?? {},
-    settings: account.settings ?? {},
-    ...(account.labels && account.labels.length > 0 ? { labels: account.labels } : {}),
-  };
 }
 
 /** What an SDK 6 plugin may know of the account: its public fields and its settings. */
@@ -210,20 +177,6 @@ function readParts(
     : { kind: 'named', resource: named };
 }
 
-export function classifySafely(
-  plugin: ServicePlugin,
-  call: CallRequest,
-  resources: readonly MissionResource[],
-  account: MissionAccount,
-): ClassifyOutcome {
-  try {
-    return plugin.classify(call.tool, call.args, resources, classifyAccountOf(account));
-  } catch (err) {
-    // A classifier is pure and total by contract; one that throws is refused, not trusted.
-    return { denied: `the classifier failed: ${err instanceof Error ? err.message : String(err)}` };
-  }
-}
-
 /**
  * The refusal `tool-unavailable` when this account cannot run the tool, or
  * `null` (spec §4.1): the reason, then what runs the tool, in the plugin's
@@ -308,7 +261,7 @@ export function doorMismatch(plugin: ServicePlugin, call: CallRequest): string |
   return null;
 }
 
-/** What a classifier is shown of an account: the resources the mission reaches, and all it knows. */
+/** An account's resources: those the mission reaches, and every one the account lists. */
 interface Pool {
   readonly allowed: readonly MissionResource[];
   readonly known: readonly MissionResource[];
@@ -322,8 +275,6 @@ type AccountReading =
   | ({ readonly kind: 'foreign' } & CitedResource)
   /** SDK 6: the plugin declined a value no resource of the account carries (`unknownResource`). */
   | ({ readonly kind: 'unknown' } & CitedResource)
-  /** The call names an item no one can check (`later-items.ts`): refused with `reason`. */
-  | { readonly kind: 'unchecked'; readonly reason: string }
   /** The call names nothing of this account; `resource` is its only one, if so. */
   | { readonly kind: 'none'; readonly resource: MissionResource | null };
 
@@ -340,11 +291,19 @@ export function createResourceStage(deps: ResourceStageDeps): ResourceStage {
         ctx,
         call,
         resolution,
-        classify: (account) => {
+        split: async (account) => {
           const plugin = deps.registry.serviceForTool(call.tool)?.plugin;
-          return plugin === undefined
-            ? { denied: `unknown tool '${call.tool}'` }
-            : classifySafely(plugin, call, allowedOn(ctx, account), account);
+          if (plugin === undefined || !splitsIntoParts(plugin)) return null;
+          const known = (await deps.accounts.listResources(account.id)).map((record) =>
+            missionResourceOf(account, record),
+          );
+          return splitCall(
+            plugin,
+            call.tool,
+            call.args,
+            withRoot(known, plugin, account),
+            partsAccountOf(account),
+          );
         },
       });
     },
@@ -384,54 +343,18 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
   }
 
   /**
-   * How the call reads against one account: the reading of steps 1 and 2 above.
-   * The classifier is shown `shown` — the account's own pool, or, when the mission
-   * carries several accounts of the service, theirs together: a classifier that
-   * defaults to "the only resource" must then be told which one, so a call that
-   * names none is never read as naming each account's. Only this account's refs
-   * are read off its slices.
+   * How the call reads against one account: its parts (`readParts`). A plugin that does not
+   * split its calls into parts names nothing: the risk stage declines every call of it with one
+   * reason (`NO_PARTS_PLUGIN_REASON`), whatever it names (P852; until step 17b of lot 7).
    */
   function read(
     plugin: ServicePlugin,
     call: CallRequest,
     account: MissionAccount,
     own: Pool,
-    shown: Pool,
     ctx: MissionContext,
   ): AccountReading {
-    const allowedRefs = new Set(own.allowed.map((r) => r.ref));
-    const knownRefs = new Set(own.known.map((r) => r.ref));
-    const only = own === shown && own.allowed.length === 1 ? (own.allowed[0] ?? null) : null;
-    const qualified = (slices: readonly Slice[]) =>
-      qualifiedReading({ paths: plugin.paths, slices, account, ctx, ...own });
-
     if (splitsIntoParts(plugin)) return readParts(plugin, call, account, own, ctx);
-    const narrow = classifySafely(plugin, call, shown.allowed, account);
-    if ('slices' in narrow) {
-      const items = qualified(narrow.slices);
-      if (items !== null) return items;
-      const cited = citedRefs(narrow.slices, knownRefs);
-      const foreign = cited.find((ref) => !allowedRefs.has(ref));
-      if (foreign !== undefined) {
-        return { kind: 'foreign', type: typeOfCited(narrow.slices, foreign), ref: foreign };
-      }
-      const resource = own.allowed.find((r) => cited.includes(r.ref));
-      return resource === undefined
-        ? { kind: 'none', resource: only }
-        : { kind: 'named', resource };
-    }
-
-    if (shown.known.some((r) => !shown.allowed.some((a) => a.ref === r.ref))) {
-      const wide = classifySafely(plugin, call, shown.known, account);
-      if ('slices' in wide) {
-        const items = qualified(wide.slices);
-        if (items !== null && items.kind !== 'named') return items;
-        const foreign = citedRefs(wide.slices, knownRefs).find((ref) => !allowedRefs.has(ref));
-        if (foreign !== undefined) {
-          return { kind: 'foreign', type: typeOfCited(wide.slices, foreign), ref: foreign };
-        }
-      }
-    }
     return { kind: 'none', resource: null };
   }
 
@@ -472,8 +395,7 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
         const unavailable = toolUnavailableOn(plugin, account, call.tool);
         if (unavailable) return { ok: false, refusal: unavailable };
         const pool = await poolOf(account, ctx);
-        const reading = read(plugin, call, account, pool, pool, ctx);
-        if (reading.kind === 'unchecked') return { ok: false, reason: reading.reason };
+        const reading = read(plugin, call, account, pool, ctx);
         if (reading.kind === 'foreign' || reading.kind === 'unknown') {
           return notInMission(reading, asked, allowedOn(ctx, account));
         }
@@ -491,23 +413,10 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
       if (candidates.length === 1) return on(asked ?? first);
 
       const pools = await Promise.all(candidates.map((account) => poolOf(account, ctx)));
-      const shown: Pool = {
-        allowed: pools.flatMap((p) => p.allowed),
-        known: pools.flatMap((p) => p.known),
-      };
       const readings = candidates.map((account, index) => ({
         account,
-        reading: read(
-          plugin,
-          call,
-          account,
-          pools[index] ?? { allowed: [], known: [] },
-          shown,
-          ctx,
-        ),
+        reading: read(plugin, call, account, pools[index] ?? { allowed: [], known: [] }, ctx),
       }));
-      const unchecked = readings.find(({ reading }) => reading.kind === 'unchecked')?.reading;
-      if (unchecked?.kind === 'unchecked') return { ok: false, reason: unchecked.reason };
       if (asked !== undefined) {
         // Only a resource the mission reaches is told to be another account's: one outside it
         // is answered like a value no account lists (P852, option B).

@@ -22,7 +22,11 @@ import { LabelHeldError } from '../../../src/server/store/errors';
 import { sortAccount } from '../../support/store/labels';
 import { openAuditRig, type OperatorRig } from '../audit/support';
 
-const VERCEL_READ = 'vercel.read-account';
+/**
+ * A project's read: the labels hold projects, and a label offers its type's actions only (risk
+ * model §4.7), so `vercel.read-account`, the team's, was never effective on them.
+ */
+const VERCEL_READ = 'vercel.read-project';
 
 describe('deleting a label the missions hold', () => {
   let rig: OperatorRig;

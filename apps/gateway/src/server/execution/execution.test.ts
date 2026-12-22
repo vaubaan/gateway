@@ -6,7 +6,6 @@
  */
 import { MemoryCacheClient, type CallRequest, type MissionContext } from '@vaubaan/gateway-core';
 import { createRegistry } from '@vaubaan/plugin-sdk';
-import { parseSlice } from '@vaubaan/policy-engine';
 import { describe, expect, it, vi } from 'vitest';
 
 import { API_KEY_SPEC, fixturePlugin } from '../../../tests/support/accounts/testing';
@@ -21,7 +20,7 @@ import {
   readAgentLabel,
   trustedProxyList,
 } from './request-meta';
-import { citedRefs, createResourceStage, toolUnavailableOn } from './resource-stage';
+import { createResourceStage, toolUnavailableOn } from './resource-stage';
 import { depotPlugin } from '../../../tests/support/execution/testing';
 import { TokenVerifier } from './token-verifier';
 import { callableServices, callableTools } from './tools';
@@ -154,20 +153,6 @@ describe('client origin', () => {
       clientOriginOf(new Headers({ 'x-forwarded-for': xff }), { proxies, configured: true }).ip;
     expect(of('203.0.113.7, 10.0.0.1')).toBe('203.0.113.7');
     expect(of('203.0.113.7, 10.0.0.2')).toBe('10.0.0.2');
-  });
-});
-
-describe('cited refs', () => {
-  it('reads the known refs off the slices, identifiers and lists, in order, once each', () => {
-    const known = new Set(['acme/app', 'acme/web', 'prj_1']);
-    const slices = [
-      parseSlice('github.repo[acme/app].branch[main].file[acme/web].R'),
-      parseSlice('github.repo[acme/app].pull_request.R'),
-      parseSlice('vercel.project[prj_1,prj_2].env[prod].W'),
-      parseSlice('github.search.code.R'),
-    ];
-    expect(citedRefs(slices, known)).toEqual(['acme/app', 'acme/web', 'prj_1']);
-    expect(citedRefs(slices, new Set())).toEqual([]);
   });
 });
 
@@ -311,6 +296,9 @@ describe('several accounts of one service in a mission', () => {
       // The mission reaches alpha on the first account and beta on the second.
       resources: [resource('c-a', 'alpha'), resource('c-b', 'beta')],
       policy: [{ risk_id: 'depot.read' }],
+      // SDK 6: the labels the mission holds, read for a part on a resource not listed yet
+      // (`places_part`); every ref here is listed, so none is read.
+      holdings: [],
     }) as unknown as MissionContext;
   const two = context([account('c-a', 'Depot A'), account('c-b', 'Depot B')]);
   // The second account also knows gamma, which the mission does not reach.
@@ -341,7 +329,9 @@ describe('several accounts of one service in a mission', () => {
   });
 
   it('refuses account-ambiguous a call that names no resource, naming each account and its resources', async () => {
-    for (const unnamed of [call('read_item'), call('whoami')]) {
+    // SDK 6: a call naming no resource is one whose parts are all on the root; `read_item`
+    // with no space names the space its split defaults to (handbook execution-door).
+    for (const unnamed of [call('whoami')]) {
       const refused = await stage.resolve(two, unnamed);
       expect(refused).toMatchObject({
         ok: false,
@@ -417,10 +407,12 @@ describe('several accounts of one service in a mission', () => {
   });
 
   it('runs a call naming no resource on the account named by vaubaan_account, by id or by name', async () => {
-    const byName = await stage.resolve(two, { ...call('read_item'), account: 'depot b' });
+    // SDK 6: a call naming no resource is a root call, and no "only resource" stands in for
+    // it (handbook execution-door, "A call is decided on its parts").
+    const byName = await stage.resolve(two, { ...call('whoami'), account: 'depot b' });
     expect(byName).toMatchObject({
       ok: true,
-      target: { account: { id: 'c-b' }, resource: { ref: 'beta' } },
+      target: { account: { id: 'c-b' }, resource: null },
     });
     const byId = await stage.resolve(two, { ...call('whoami'), account: 'c-a' });
     expect(byId).toMatchObject({ ok: true, target: { account: { id: 'c-a' } } });

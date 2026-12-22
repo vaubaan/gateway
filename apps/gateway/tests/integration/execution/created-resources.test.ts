@@ -2,13 +2,14 @@
  * What a mission creates is recorded on its account, where the account's rules place it
  * (ADR each-label-carries-its-rights-a-mission-picks-labels: "a resource is created where
  * the rules place it"), through the execution door: the real composition root on the `:memory:`
- * store, the `depot` fixture plugin whose `depot__create_space` is declared in
- * `resourceCreatingTools` and read by `createdResources` (a scripted answer
+ * store, the SDK 6 `depot` fixture plugin whose `depot__create_space` is declared in
+ * `creatingTools` and read by `createdResources` (a scripted answer
  * `{ "created": { "ref", "name" } }`), missions issued through the mission
  * service.
  *
- * Creating a space is an account-level write: the missions here pick "account" too
- * (`accountWide`). Spec §8 (audit).
+ * Creating a space is a root action (`depot.space-create`): the missions here pick the root
+ * too (`accountWide`). A mission creating a space its labels would not reach confirms it
+ * (`vaubaan_confirm_create`, risk model §4.7). Spec §8 (audit).
  */
 import type { AdminAuditEntry } from '@vaubaan/gateway-core';
 import type { Resource } from '@vaubaan/plugin-sdk';
@@ -23,16 +24,25 @@ import {
   type IssuedMission,
   WHOLE_ACCOUNT_LABEL,
 } from '../../support/execution/testing';
+import { resourcesByLabel } from '../../../src/server/accounts/label-placement';
+import { labelledRootTypeOf } from '../../../src/server/accounts/level-scope';
 import { JUST_CREATED_SENTENCE } from '../../../src/server/execution/reach-ask';
 
-/** `depot__create_space` has no risk of its own: the fallback write covers it. */
-const CREATE = 'depot.uncategorized-write';
+/** `depot__create_space` carries the root action of its own (SDK 6: no fallback risk). */
+const CREATE = 'depot.space-create';
 const READ = 'depot.read';
+/**
+ * A creation the rules place outside the mission's labels is answered
+ * `creation-outside-mission` before the call; sent again with this flag it is created (risk
+ * model §4.7 "A resource is created where the rules place it").
+ */
+const CONFIRM = { vaubaan_confirm_create: true };
 
-const space = (ref: string): Resource => ({ service: DEPOT, ref, displayName: ref });
+/** A space as the SDK 6 Depot's discovery lists it: its type, its rule field `env`. */
+const space = (ref: string): Resource => ({ service: DEPOT, ref, displayName: ref, type: 'space' });
 const SEEDED: readonly Resource[] = DEFAULT_SPACES.map((s) => ({
   ...space(s.ref),
-  ...(s.env ? { env: s.env } : {}),
+  ...(s.env ? { fields: { env: s.env } } : {}),
 }));
 
 describe('execution door: a resource the mission creates is recorded where the rules place it', () => {
@@ -64,6 +74,22 @@ describe('execution door: a resource the mission creates is recorded where the r
   async function rowOf(ref: string) {
     const rows = await instance.root.store.accounts.listResources(instance.account.id);
     return rows.find((r) => r.ref === ref);
+  }
+
+  /** The label the account's rules place a resource in, as the door reads it at a call. */
+  async function placedIn(ref: string): Promise<string | undefined> {
+    const { store, registry } = instance.root;
+    const plugin = registry.get(DEPOT)!.plugin;
+    const sorting = store.accountSorting.sortingOf(instance.account.id);
+    const placed = resourcesByLabel(
+      plugin.paths ?? null,
+      sorting,
+      await store.accounts.listResources(instance.account.id),
+      () => false,
+      labelledRootTypeOf(plugin),
+    );
+    const id = [...placed].find(([, rows]) => rows.some((r) => r.ref === ref))?.[0];
+    return sorting.labels.find((label) => label.id === id)?.name;
   }
 
   /** What the stored mission picks: nothing a call creates is ever written into it. */
@@ -122,8 +148,9 @@ describe('execution door: a resource the mission creates is recorded where the r
     instance.depot.scriptDiscovery(async () => [...SEEDED]);
     createsSpace('fresh');
 
+    // The rules put `fresh` in Unsorted: the mission confirms the creation (§4.7).
     expect(
-      (await instance.call(mission, 'depot__create_space', { space: 'fresh' })).error,
+      (await instance.call(mission, 'depot__create_space', { space: 'fresh', ...CONFIRM })).error,
     ).toBeUndefined();
     expect(await rowOf('fresh')).toBeDefined();
     // The rules put `fresh` in no label the mission picks: refused, as any space outside it.
@@ -158,7 +185,7 @@ describe('execution door: a resource the mission creates is recorded where the r
     instance.depot.scriptDiscovery(async () => [...SEEDED]);
     createsSpace('fresh');
     expect(
-      (await instance.call(creator, 'depot__create_space', { space: 'fresh' })).error,
+      (await instance.call(creator, 'depot__create_space', { space: 'fresh', ...CONFIRM })).error,
     ).toBeUndefined();
     const read = await instance.call(other, 'depot__read_item', { space: 'fresh' });
     expect(read.error?.data).toMatchObject({
@@ -204,7 +231,7 @@ describe('execution door: a resource the mission creates is recorded where the r
     ]);
     createsSpace('fresh');
 
-    await instance.call(mission, 'depot__create_space', { space: 'fresh' });
+    await instance.call(mission, 'depot__create_space', { space: 'fresh', ...CONFIRM });
     await idle();
 
     expect(instance.depot.discoveries()).toBe(1);
@@ -270,32 +297,34 @@ describe('execution door: a resource the mission creates is recorded where the r
     ).toBeUndefined();
   });
 
-  it('a new row carries the labels whose pattern it matches; a known one keeps its user edits and its service label', async () => {
+  it('a new row is placed by the rules of its type; a known one keeps its user edits and its fields', async () => {
     const { accounts } = instance.root.store;
     const scratch = instance.resources.find((r) => r.ref === 'scratch')!;
     await accounts.setResourceDisplayName(scratch.id, 'My scratch');
     const mission = await instance.issue({
-      policy: [line(CREATE)],
-      spaces: ['app-staging'],
+      policy: [line(CREATE), line(READ)],
+      wholeAccount: true,
       accountWide: true,
     });
     instance.depot.scriptDiscovery(async () => [...SEEDED]);
 
     createsSpace('fresh');
-    await instance.call(mission, 'depot__create_space', { space: 'fresh' });
-    expect(await rowOf('fresh')).toMatchObject({
-      labels: [WHOLE_ACCOUNT_LABEL],
-      serviceLabel: null,
-    });
+    expect(
+      (await instance.call(mission, 'depot__create_space', { space: 'fresh' })).error,
+    ).toBeUndefined();
+    // Recorded as a space with no field the answer did not give; the rule `name *` places it.
+    expect(await rowOf('fresh')).toMatchObject({ level: 'space', fields: null });
+    expect(await placedIn('fresh')).toBe(WHOLE_ACCOUNT_LABEL);
 
-    // The plugin answers a space the account already lists: user edits stay.
+    // The plugin answers a space the account already lists: user edits and its fields stay.
     createsSpace('scratch', 'Scratch upstream');
     await instance.call(mission, 'depot__create_space', { space: 'scratch' });
     expect(await rowOf('scratch')).toMatchObject({
       id: scratch.id,
       displayName: 'My scratch',
-      serviceLabel: 'staging',
+      fields: { env: 'staging' },
     });
+    expect(await placedIn('scratch')).toBe(WHOLE_ACCOUNT_LABEL);
     expect(await picksOf(mission)).toEqual(mission.mission.accounts);
   });
 
@@ -316,10 +345,12 @@ describe('execution door: a resource the mission creates is recorded where the r
     });
     instance.depot.scriptDiscovery(async () => [...SEEDED]);
 
-    // The answer names the space and nothing of its parent or fields.
+    // The answer names the space and nothing of its parent or fields. On SDK 6 the mission,
+    // holding only the root's create, picks no label of the space: the creation is confirmed
+    // (risk model §4.7), which grants nothing.
     createsSpace('scratch', 'Scratch upstream');
     expect(
-      (await instance.call(mission, 'depot__create_space', { space: 'scratch' })).error,
+      (await instance.call(mission, 'depot__create_space', { space: 'scratch', ...CONFIRM })).error,
     ).toBeUndefined();
     expect(await rowOf('scratch')).toMatchObject({
       parentRef: 'org-a',
@@ -335,7 +366,7 @@ describe('execution door: a resource the mission creates is recorded where the r
     });
     instance.depot.scriptDiscovery(async () => [...SEEDED]);
     createsSpace('fresh');
-    await instance.call(mission, 'depot__create_space', { space: 'fresh' });
+    await instance.call(mission, 'depot__create_space', { space: 'fresh', ...CONFIRM });
 
     const missionLog = await instance.root.store.missionLogs.getByMission(mission.mission.id);
     const events = await instance.root.store.missionLogs.listEvents(missionLog!.id);
@@ -361,11 +392,13 @@ describe('execution door: a resource the mission creates is recorded where the r
       isError: true,
       content: [{ type: 'text', text: JSON.stringify({ created: { ref: 'declined' } }) }],
     }));
-    await instance.call(mission, 'depot__create_space', { space: 'declined' });
+    await instance.call(mission, 'depot__create_space', { space: 'declined', ...CONFIRM });
     instance.depot.script(async () => ({ content: [{ type: 'text', text: 'created!' }] }));
-    await instance.call(mission, 'depot__create_space', { space: 'unread' });
+    await instance.call(mission, 'depot__create_space', { space: 'unread', ...CONFIRM });
     createsSpace('Not A Ref');
-    await instance.call(mission, 'depot__create_space', { space: 'x' });
+    await instance.call(mission, 'depot__create_space', { space: 'x', ...CONFIRM });
+    // The three calls reached the plugin: what follows is about their answers.
+    expect(instance.depot.calls.map((c) => c.args.space)).toEqual(['declined', 'unread', 'x']);
 
     expect(await rowOf('declined')).toBeUndefined();
     expect(await rowOf('unread')).toBeUndefined();
@@ -388,7 +421,10 @@ describe('execution door: a resource the mission creates is recorded where the r
       throw new Error('disk full');
     };
     try {
-      const body = await instance.call(mission, 'depot__create_space', { space: 'fresh' });
+      const body = await instance.call(mission, 'depot__create_space', {
+        space: 'fresh',
+        ...CONFIRM,
+      });
       expect(body.error).toBeUndefined();
       expect(body.result?.isError).toBeUndefined();
     } finally {
@@ -411,7 +447,12 @@ describe('execution door: the instance’s own resource is never recorded', () =
       instance.depot.script(async () => ({
         content: [{ type: 'text', text: JSON.stringify({ created: { ref: 'home' } }) }],
       }));
-      await instance.call(mission, 'depot__create_space', { space: 'home' });
+      const body = await instance.call(mission, 'depot__create_space', {
+        space: 'home',
+        ...CONFIRM,
+      });
+      expect(body.error).toBeUndefined();
+      expect(instance.depot.calls).toHaveLength(1);
       const rows = await instance.root.store.accounts.listResources(instance.account.id);
       expect(rows.some((r) => r.ref === 'home')).toBe(false);
       const stored = await instance.root.store.missions.getById(mission.mission.id);

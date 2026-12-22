@@ -3,7 +3,7 @@ title: GitHub plugin
 tracks:
   - plugins/github/src/
   - plugins/github/README.md
-last_reviewed: 2026-12-16
+last_reviewed: 2026-12-22
 ---
 
 # GitHub plugin — handbook
@@ -411,8 +411,9 @@ whole repository  · root, the account itself
   branch carries `repository` and `default` (read by `scope.ts`). GitHub's branch protection is
   not recorded (SDK 4.0 dropped the suggested label that read it); the presets sort `main` and
   `release/*` apart by name.
-- **A branch made since the last discovery** is reached when a label the mission holds matches
-  its name by pattern (`later-items.ts` in the app); otherwise refused until the next discovery.
+- **A branch made since the last discovery** is reached when the account's rules place its part,
+  on its type and the call's fields, in a label the mission holds (`places_part` of
+  `label-holdings.ts` in the app); otherwise refused until the next discovery.
   Never on the account of the repository that hosts the gateway (`hosts_instance`).
 
 ## Debug

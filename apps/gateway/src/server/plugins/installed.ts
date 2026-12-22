@@ -15,7 +15,8 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
 
-import { parseCatalogYaml, sampleAccount, type ServicePlugin } from '@vaubaan/plugin-sdk';
+import { NO_PARTS_PLUGIN_REASON } from '@vaubaan/gateway-core';
+import { parseCatalogYaml, samplePartsAccount, type ServicePlugin } from '@vaubaan/plugin-sdk';
 import {
   ARCHIVE_MANIFEST_FILE,
   ArchiveFormatError,
@@ -243,17 +244,20 @@ export async function installedFolderProblem(path: string): Promise<string | nul
 }
 
 /**
- * Classifies the plugin's own examples (`examples`, the samples its tests run): the
- * health check of a version on trial. The problem, or `null`. A plugin that declares
- * none passes.
+ * Splits the plugin's own examples (`examples`, the samples its tests run) with its `parts`:
+ * the health check of a version on trial. The problem, or `null`. A plugin that declares no
+ * example passes; one with no `parts` fails with `NO_PARTS_PLUGIN_REASON`, since the gateway
+ * declines its every call (step 17a of lot 7; until step 17b).
  */
 export function examplesProblem(plugin: ServicePlugin): string | null {
+  const parts = plugin.parts;
+  if (parts === undefined || plugin.resourceTypes === undefined) return NO_PARTS_PLUGIN_REASON;
   for (const [tool, samples] of Object.entries(plugin.examples ?? {})) {
     for (const sample of samples) {
       try {
-        plugin.classify(tool, sample.args, sample.resources ?? [], sampleAccount(sample));
+        parts(tool, sample.args, sample.resources ?? [], samplePartsAccount(sample));
       } catch (err) {
-        return `classifying its example of ${tool} threw: ${err instanceof Error ? err.message : String(err)}`;
+        return `splitting its example of ${tool} threw: ${err instanceof Error ? err.message : String(err)}`;
       }
     }
   }
@@ -372,7 +376,7 @@ async function tryLoad(
 
 /**
  * The installed versions this start loads. Per plugin: its `trial` version when it loads
- * and classifies its examples (it then becomes active), otherwise its `active` one; a
+ * and splits its examples (it then becomes active), otherwise its `active` one; a
  * version that does not load is reported `failed` and the start goes on without it — a
  * trial falls back to the active version, an active one to the pin or the image's.
  */

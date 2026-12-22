@@ -14,14 +14,24 @@ import {
   DEPOT,
   depotSecret,
   executionInstance,
-  line,
   type ExecutionInstance,
   type IssuedMission,
 } from '../../support/execution/testing';
-import { withServiceLabels } from '../../support/store/testing.ts';
-import { heldBy, rightsOfLines } from '../../support/store/labels';
+import { sortAccount } from '../../support/store/labels';
 
 const SECOND_KEY = 'sk-depot-second-account';
+
+/**
+ * The account's label `held` (every space, now and later) reading items, and the built-in root
+ * reading the profile: an SDK 6 label offers the actions of its type only (risk model §4.7).
+ */
+function held(store: ExecutionInstance['root']['store'], accountId: string) {
+  sortAccount(store, accountId, {
+    labels: { held: { when: ['name *'], rights: { 'depot.read': 'auto' } } },
+    account: { 'depot.profile': 'auto' },
+  });
+  return { account_id: accountId, labels: ['held', '*root'] };
+}
 
 describe('a mission with two accounts of one service', () => {
   let instance: ExecutionInstance;
@@ -36,20 +46,14 @@ describe('a mission with two accounts of one service', () => {
       displayName: 'Depot second',
       credential: serializeSecret(depotSecret(SECOND_KEY)),
     });
-    await withServiceLabels(instance.root.store, second.id);
     await instance.root.store.accounts.syncDiscoveredResources(second.id, [
-      { ref: 'beta', displayName: 'beta', serviceLabel: 'staging' },
+      { ref: 'beta', displayName: 'beta', level: 'space', fields: { env: 'staging' } },
     ]);
     const result = await instance.root.missions.service.issue(instance.ada, {
       name: 'Two depots',
       accounts: [
-        heldBy(
-          instance.root.store,
-          instance.account.id,
-          'all',
-          rightsOfLines([line('depot.read')]),
-        ),
-        heldBy(instance.root.store, second.id, 'all', rightsOfLines([line('depot.read')])),
+        held(instance.root.store, instance.account.id),
+        held(instance.root.store, second.id),
       ],
     });
     if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
@@ -78,7 +82,9 @@ describe('a mission with two accounts of one service', () => {
   });
 
   it('runs a call naming no resource on the account vaubaan_account names, never passing it on', async () => {
-    const body = await instance.call(issued, 'depot__read_item', {
+    // SDK 6: a call naming no resource is one whose parts are all on the root (the profile);
+    // `depot__read_item` with no space names the account's one space (handbook execution-door).
+    const body = await instance.call(issued, 'depot__whoami', {
       vaubaan_account: 'Depot second',
     });
     expect(body.error).toBeUndefined();
@@ -107,7 +113,7 @@ describe('a mission with two accounts of one service', () => {
   });
 
   it('refuses account-ambiguous a call that names no resource, and runs nothing', async () => {
-    const body = await instance.call(issued, 'depot__read_item');
+    const body = await instance.call(issued, 'depot__whoami');
     expect(body.error?.data).toMatchObject({
       code: 'account-ambiguous',
       service: DEPOT,

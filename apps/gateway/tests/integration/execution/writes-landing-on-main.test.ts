@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { createGithubAccount } from '../../support/accounts/github';
 import { executionInstance, type ExecutionInstance } from '../../support/execution/testing';
-import { rightsAtTrustLevels, sortAccount } from '../../support/store/labels';
+import { rightsAtTrustLevels, rightsOfType, sortAccount } from '../../support/store/labels';
 import { citedBy } from '../../support/requests/rig';
 
 const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
@@ -57,12 +57,14 @@ describe('a mission picking the label of feat/x, not the label of main', () => {
       'run-ci': 'autonomous',
       administer: 'autonomous',
     });
+    // Each label the rights of its type (risk model §4.7).
+    const branch = rightsOfType(rights, githubPlugin, 'branch');
     sortAccount(rig.root.store, github.id, {
       labels: {
-        prod: { when: ['name main'], rights },
-        dev: { when: ['name feat/*'], rights },
+        prod: { when: ['name main'], rights: branch },
+        dev: { when: ['name feat/*'], rights: branch },
       },
-      account: rights,
+      account: rightsOfType(rights, githubPlugin, 'root'),
     });
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Build feat/x',

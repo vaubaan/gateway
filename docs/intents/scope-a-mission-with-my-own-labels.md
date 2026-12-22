@@ -63,7 +63,7 @@ acceptance:
 
 status: deprecated
 requires: account, plugin
-anchors: apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/server/execution/later-items.ts, apps/gateway/src/lib/labels/labels.test.ts, apps/gateway/src/server/execution/later-items.test.ts, apps/gateway/tests/integration/execution/correspondent-labels.test.ts
+anchors: apps/gateway/src/lib/labels/labels.ts, apps/gateway/src/lib/labels/labels.test.ts, apps/gateway/tests/integration/execution/correspondent-labels.test.ts
 acceptance:
 
 - A label's pattern may leave names out with `!`: an item carries the label when its name matches
@@ -127,7 +127,7 @@ anchors: apps/gateway/src/server/accounts/correspondents-sorted.ts, apps/gateway
 
 status: deprecated
 requires: account, mission, unlabelled-item
-anchors: apps/gateway/migrations/0054_unlabelled_holdings.sql, apps/gateway/src/server/store/mission-reach.ts, apps/gateway/src/server/execution/later-items.ts, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/server/accounts/unlabelled-at-start.ts, apps/gateway/src/server/store/repositories/missions/gone-items.ts, apps/gateway/tests/integration/accounts/unlabelled-at-start.test.ts, apps/gateway/tests/integration/git/git-remote.test.ts
+anchors: apps/gateway/migrations/0054_unlabelled_holdings.sql, apps/gateway/src/server/store/mission-reach.ts, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/server/accounts/unlabelled-at-start.ts, apps/gateway/src/server/store/repositories/missions/gone-items.ts, apps/gateway/tests/integration/accounts/unlabelled-at-start.test.ts, apps/gateway/tests/integration/git/git-remote.test.ts
 
 ## See which card holds an item the ticked choice brings in
 

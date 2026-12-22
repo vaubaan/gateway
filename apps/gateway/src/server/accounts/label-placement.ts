@@ -162,24 +162,6 @@ export function unsortedLabelsOf(
   return (level) => (level === null ? null : (byLevel.get(level) ?? null));
 }
 
-/**
- * The one resource of an account its plugin declares single (`paths.singleResource`: a
- * mailbox): a call naming no resource is a call on it, and "account" is not shown (risk
- * model, "Single-resource accounts"). Only while the account holds exactly one live resource
- * and it is not the instance's own; otherwise `null`, and the general rule holds. Read at
- * each call and each page: nothing is written.
- */
-export function singleResourceOf(
-  paths: Pick<PathsDeclaration, 'singleResource'> | null | undefined,
-  discovered: readonly AccountResourceRecord[],
-  isSelf: (resource: AccountResourceRecord) => boolean,
-): AccountResourceRecord | null {
-  if (paths?.singleResource !== true) return null;
-  const live = discovered.filter((r) => r.staleSince === null);
-  const [only] = live;
-  return live.length === 1 && only !== undefined && !isSelf(only) ? only : null;
-}
-
 /** The types a plugin's labels hold, root left out: one Unsorted label each (risk model §4.7). */
 export function unsortedLevelsOf(
   paths: Pick<PathsDeclaration, 'grant'> | null | undefined,

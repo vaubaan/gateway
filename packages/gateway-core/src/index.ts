@@ -82,15 +82,11 @@ export type {
 export { canonicalJson, fingerprintArguments } from './fingerprint.ts';
 export { MemoryCacheClient } from './cache.ts';
 export type { CacheClient } from './cache.ts';
-export {
-  candidateHoldings,
-  evaluateCallForMission,
-  evaluateCallForHoldings,
-  holdingsLabel,
-} from './risk-gateway.ts';
+export { holdingsLabel } from './risk-gateway.ts';
 export type { CallVerdict, HoldingToJudge } from './risk-gateway.ts';
 export {
   NO_PART_REASON,
+  NO_PARTS_PLUGIN_REASON,
   SPLIT_FAILED_REASON,
   type SplitOutcome,
   evaluatePartsForHoldings,

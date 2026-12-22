@@ -35,6 +35,8 @@ import {
 import type { UserRecord } from '../../../src/server/store/types';
 
 const READ = 'depot.read';
+/** A root action: the built-in root offers the actions of the root type only (risk model §4.7). */
+const PROFILE = 'depot.profile';
 
 describe('one label of an account opened at a trust level', () => {
   let rig: AuthorityRig;
@@ -181,7 +183,7 @@ describe('one label of an account opened at a trust level', () => {
   it('writes on the revision read with the sorting: another owner saving first is refused "preview again"', async () => {
     const store = rig.root.store;
     const theirs = {
-      riskId: READ,
+      riskId: PROFILE,
       gate: 'approval' as const,
       quota: 1,
       periodSeconds: 3600,
@@ -214,7 +216,7 @@ describe('one label of an account opened at a trust level', () => {
       'careful',
     );
     expect(outcome).toMatchObject({ ok: false, reason: 'stale' });
-    expect(rightsOf(accountId())).toEqual([expect.objectContaining({ riskId: READ, quota: 1 })]);
+    expect(rightsOf(accountId())).toEqual([expect.objectContaining({ riskId: PROFILE, quota: 1 })]);
   });
 
   it('is an owner\'s act, as setBell reads it: a co-owner through a share opens, a stranger reads "not found"', async () => {

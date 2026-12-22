@@ -70,10 +70,14 @@ import { seedAccount } from '../support/missions/testing';
 import {
   heldBy,
   keepMainApart,
+  knownType,
   MAIN_LABEL,
+  portedRights,
   rightsAtTemplate,
   rightsAtTrustLevels,
+  rightsOfType,
   sortAccount,
+  type RightSpec,
 } from '../support/store/labels';
 import type { UserRecord } from '../../src/server/store/types';
 import {
@@ -363,13 +367,19 @@ async function issueSmallMission(
   name: string,
 ): Promise<{ mission_id: string; token: string }> {
   if (!sortedForSmall.has(githubAccountId)) {
+    const github = root.registry.get('github');
+    if (!github) throw new Error('the github plugin is not registered');
     const rights = {
       [SMALL_RISK]: { quota: SMALL_QUOTA },
       'github.read-meta': { quota: 10 },
     };
+    // Each label offers its type's actions (risk model §4.7): the code read on the branches'
+    // label, the metadata read on root.
     sortAccount(root.store, githubAccountId, {
-      labels: { [SMALL_LABEL]: { when: ['name *'], rights } },
-      account: rights,
+      labels: {
+        [SMALL_LABEL]: { when: ['name *'], rights: rightsOfType(rights, github.plugin, 'branch') },
+      },
+      account: rightsOfType(rights, github.plugin, ROOT_LEVEL),
     });
     sortedForSmall.add(githubAccountId);
   }
@@ -434,11 +444,23 @@ function developerLabels(
   // SDK 6 keeps main apart by its label: main's branch-write is the 5.x merge-protected right.
   const branches = rightsAtTrustLevels(catalog, DEVELOPER_TRUST_LEVELS);
   const write = branches['github.feature-branch-write'];
+  // Each label offers its type's actions (risk model §4.7): the branches' rights on the branch
+  // labels, the repository's on root.
   sortAccount(root.store, accountId, {
-    labels: keepMainApart(branches, 'develop'),
+    // main is kept apart on the 5.x ids, before the port merges them into branch-write.
+    labels: Object.fromEntries(
+      Object.entries(keepMainApart(branches, 'develop')).map(([name, label]) => [
+        name,
+        { ...label, rights: rightsOfType(label.rights ?? {}, github.plugin, 'branch') },
+      ]),
+    ),
     // Creating a branch is root's (github.branch-create), granted as writing one.
     account: {
-      ...rightsAtTrustLevels(catalog, DEVELOPER_ROOT_TRUST_LEVELS),
+      ...rightsOfType(
+        rightsAtTrustLevels(catalog, DEVELOPER_ROOT_TRUST_LEVELS),
+        github.plugin,
+        'root',
+      ),
       ...(write !== undefined ? { 'github.branch-create': write } : {}),
     },
   });
@@ -793,15 +815,43 @@ async function main(): Promise<void> {
           }
           return rights;
         };
+        // Each label offers its type's actions (risk model §4.7) and is given its type: the
+        // body's `level` (what a caller says, the main way); a body without one, the one type
+        // other than root its rights name (a fixture whose rights name two refuses, naming the
+        // label), else the one the account's items name. Root gets its own actions.
+        const rootType = plugin.plugin.resourceTypes?.find((t) => t.parent === undefined)?.id;
+        const typeOfAction = new Map((plugin.plugin.actions ?? []).map((a) => [a.id, a.type]));
+        const labelType = (name: string, rights: Readonly<Record<string, RightSpec>>): string => {
+          if (body.level !== undefined) return body.level;
+          const types = [
+            ...new Set(
+              Object.keys(portedRights(rights))
+                .map((id) => typeOfAction.get(id))
+                .filter((t): t is string => t !== undefined && t !== rootType),
+            ),
+          ];
+          if (types.length > 1) {
+            throw new Error(
+              `account-labels: the rights of label "${name}" name several types (${types.join(', ')}): say its \`level\``,
+            );
+          }
+          return types[0] ?? knownType(root.store, account.id);
+        };
         sortAccount(root.store, account.id, {
           ...(body.level !== undefined ? { level: body.level } : {}),
           labels: Object.fromEntries(
-            Object.entries(body.labels ?? {}).map(([name, label]) => [
-              name,
-              { when: label.when, rights: rightsAt(label.levels, false) },
-            ]),
+            Object.entries(body.labels ?? {}).map(([name, label]) => {
+              const rights = rightsAt(label.levels, false);
+              const level = labelType(name, rights);
+              return [
+                name,
+                { level, when: label.when, rights: rightsOfType(rights, plugin.plugin, level) },
+              ];
+            }),
           ),
-          ...(body.account ? { account: rightsAt(body.account, true) } : {}),
+          ...(body.account
+            ? { account: rightsOfType(rightsAt(body.account, true), plugin.plugin, ROOT_LEVEL) }
+            : {}),
         });
         sendJson(res, 200, { ok: true });
         return;
@@ -887,13 +937,15 @@ async function main(): Promise<void> {
         await root.accounts.service.addUser({ user: creator }, account.id, added.email);
         const github = root.registry.get('github');
         if (!github) throw new Error('the github plugin is not registered');
-        const reads = rightsAtTrustLevels(github.plugin.catalog, { read: 'autonomous' });
+        // Each label offers its type's actions (risk model §4.7).
+        const read = rightsAtTrustLevels(github.plugin.catalog, { read: 'autonomous' });
+        const reads = rightsOfType(read, github.plugin, 'branch');
         sortAccount(root.store, account.id, {
           labels: {
             feature: { when: ['name feature/billing'], rights: reads },
             release: { when: ['name release-*'], rights: reads },
           },
-          account: reads,
+          account: rightsOfType(read, github.plugin, ROOT_LEVEL),
         });
         // Only the added user is rung: the creator lights their bell, then turns off their own.
         const lit = await root.authority.bells.setBell(creator, account, added.id, true);
@@ -939,7 +991,12 @@ async function main(): Promise<void> {
         if (!creator || !added) throw new Error('the account request cast was not created');
         const github = root.registry.get('github');
         if (!github) throw new Error('the github plugin is not registered');
-        const reads = rightsAtTrustLevels(github.plugin.catalog, { read: 'autonomous' });
+        // A branch label offers the branches' actions (risk model §4.7).
+        const reads = rightsOfType(
+          rightsAtTrustLevels(github.plugin.catalog, { read: 'autonomous' }),
+          github.plugin,
+          'branch',
+        );
         const first = await seedGithub(root, creator.id, `${name} main`);
         sortAccount(root.store, first.id, {
           labels: { feature: { when: ['name feature/billing'], rights: reads } },

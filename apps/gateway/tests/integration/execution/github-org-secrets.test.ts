@@ -26,11 +26,17 @@ import {
   type RpcBody,
 } from '../../support/execution/testing';
 import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-actions';
-import { rightsAtTrustLevels, sortAccount, type RightSpec } from '../../support/store/labels';
+import {
+  rightsAtTrustLevels,
+  rightsOfType,
+  sortAccount,
+  type RightSpec,
+} from '../../support/store/labels';
 
 /**
  * The refs in labels of their own type, a label holding one (secrets, variables), each with
- * these rights, and root with them too; the draft account picking them.
+ * the rights of its type, and root with the root's (risk model §4.7); the draft account
+ * picking them.
  */
 function heldByType(
   store: Parameters<typeof sortAccount>[0],
@@ -53,10 +59,11 @@ function heldByType(
       labels.map((name) => {
         const prefix = name === 'held-secret' ? 'secrets:' : 'variables:';
         const when = byType(prefix).map((ref) => `identifier ${ref}`);
-        return [name, { when, rights, level: name.slice('held-'.length) }];
+        const level = name.slice('held-'.length);
+        return [name, { when, rights: rightsOfType(rights, githubOrgPlugin, level), level }];
       }),
     ),
-    account: rights,
+    account: rightsOfType(rights, githubOrgPlugin, 'root'),
   });
   return { account_id: accountId, labels: [...labels, '*root'] };
 }
@@ -182,8 +189,13 @@ async function openRig(
       ? (() => {
           sortAccount(store, account.id, {
             level: 'secret',
-            labels: { [held.label]: { when: ['name DEPLOY_*'], rights } },
-            account: rights,
+            labels: {
+              [held.label]: {
+                when: ['name DEPLOY_*'],
+                rights: rightsOfType(rights, githubOrgPlugin, 'secret'),
+              },
+            },
+            account: rightsOfType(rights, githubOrgPlugin, 'root'),
           });
           return { account_id: account.id, labels: [held.label, '*root'] };
         })()

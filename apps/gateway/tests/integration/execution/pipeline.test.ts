@@ -12,6 +12,7 @@ import {
   fingerprintArguments,
   REFUSAL_CODES,
   REFUSAL_RPC_CODE,
+  SPLIT_FAILED_REASON,
   type CallAuditEntry,
 } from '@vaubaan/gateway-core';
 import { UpstreamAuthError } from '@vaubaan/shared';
@@ -19,6 +20,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { CALL_REJECTED_RPC_CODE } from '../../../src/server/execution';
 import { agePastStaleGrace } from '../../support/store/testing';
+import { sortAccount } from '../../support/store/labels';
 import {
   DEPOT_API_KEY,
   DEPOT_PROFILE_CEILING,
@@ -33,7 +35,8 @@ import {
 } from '../../support/execution/testing';
 
 const READ = 'depot.read';
-const WRITE_STAGING = 'depot[staging].write';
+/** SDK 6 has no qualified id: a write on staging is `depot.write` on a label of the staging spaces. */
+const WRITE = 'depot.write';
 const PURGE = 'depot.purge';
 
 /**
@@ -116,8 +119,10 @@ describe('execution door: the call pipeline', () => {
         mission_log_id: missionLog?.id,
         account_id: instance.account.id,
         resource_ref: 'scratch',
-        // The path it named, level by level, each item with its name then (migration 0049).
-        where: [{ level: 'space', word: 'space', ref: 'scratch', name: 'scratch' }],
+        // SDK 6: no path of slices (`where`, null on a call split into parts); the parts, each
+        // with the label it was placed in (handbook execution-door, `AuditPart`, migration 0081).
+        where: null,
+        parts: [{ resource: 'scratch', type: 'space', action: READ, label: 'mission-1' }],
         tool: 'depot__read_item',
         arguments_hash: fingerprintArguments(args),
         risks_touched: [READ],
@@ -152,15 +157,39 @@ describe('execution door: the call pipeline', () => {
     });
 
     it('matches an env-qualified risk through the label of the resource the call touches', async () => {
-      const mission = await instance.issue({ policy: [line(READ), line(WRITE_STAGING, 3)] });
+      // SDK 6: no `depot[staging].write`; the account sorts its spaces by `env` into `staging`
+      // (reading, writing) and `prod` (reading only), the mission picks both: each part is
+      // judged by the label holding its resource (risk model §4.7, §8).
+      sortAccount(instance.root.store, instance.account.id, {
+        level: 'space',
+        labels: {
+          staging: {
+            when: ['env staging'],
+            rights: { [READ]: 'auto', [WRITE]: { gate: 'auto', quota: 3 } },
+          },
+          prod: { when: ['env prod'], rights: { [READ]: 'auto' } },
+        },
+      });
+      const issued = await instance.root.missions.service.issue(instance.ada, {
+        name: 'Both environments',
+        accounts: [{ account_id: instance.account.id, labels: ['staging', 'prod'] }],
+      });
+      if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
+      const mission = {
+        mission: issued.mission,
+        token: issued.token.secret,
+        prefix: issued.token.prefix,
+      };
 
       const staging = await instance.call(mission, 'depot__write_item', { space: 'app-staging' });
       expect(staging.error).toBeUndefined();
-      expect(await consumed(mission, WRITE_STAGING)).toBe(1);
+      expect(await consumed(mission, WRITE)).toBe(1);
 
-      // Same tool on the prod resource: the mission accepted the staging entry only.
+      // Same tool on the prod resource: its label offers no write.
       const prod = await instance.call(mission, 'depot__write_item', { space: 'app-prod' });
-      expect(refusalOf(prod, 'action-not-granted').missing_risks).toEqual(['depot[prod].write']);
+      expect(refusalOf(prod, 'action-not-granted').missing_risks).toEqual([WRITE]);
+      expect(await consumed(mission, WRITE)).toBe(1);
+      expect(instance.depot.calls.map((c) => c.args.space)).toEqual(['app-staging']);
     });
 
     it('a label held now and later is read at each call: a space given it later is covered, a space relabelled out of it is not', async () => {
@@ -173,18 +202,20 @@ describe('execution door: the call pipeline', () => {
       });
       try {
         const { accounts } = labelled.root.store;
-        const discover = (labels: Readonly<Record<string, string | null>>) =>
+        // SDK 6: discovery gives each space its rule field `env` (no service label).
+        const discover = (envs: Readonly<Record<string, string | null>>) =>
           accounts.syncDiscoveredResources(
             labelled.account.id,
-            Object.entries(labels).map(([ref, serviceLabel]) => ({
+            Object.entries(envs).map(([ref, env]) => ({
               ref,
               displayName: ref,
-              serviceLabel,
+              level: 'space',
+              fields: env === null ? null : { env },
             })),
           );
         const mission = await labelled.issue({
           holds: 'staging',
-          policy: [line(READ), line(WRITE_STAGING, 5)],
+          policy: [line(READ), line(WRITE, 5)],
         });
         expect(pickedOf(labelled, mission.mission)).toEqual([{ name: 'staging', rules: 1 }]);
         expect(
@@ -193,7 +224,7 @@ describe('execution door: the call pipeline', () => {
         const before = await labelled.call(mission, 'depot__write_item', { space: 'scratch' });
         expect(before.error?.data).toMatchObject({ code: 'label-not-in-mission' });
 
-        // The service now gives `scratch` the label and moves `app-staging` to prod.
+        // The service now gives `scratch` the env staging and moves `app-staging` to prod.
         await discover({ 'app-staging': 'prod', 'app-prod': 'prod', scratch: 'staging' });
         const joined = await labelled.call(mission, 'depot__write_item', { space: 'scratch' });
         expect(joined.error).toBeUndefined();
@@ -269,7 +300,9 @@ describe('execution door: the call pipeline', () => {
 
       const refusal = refusalOf(body, 'action-not-granted');
       expect(refusal.missing_risks).toEqual([PURGE]);
-      expect(refusal.executed_slices).toHaveLength(1);
+      // SDK 6: no slice; `executed_slices` is empty, the record keeps the part judged
+      // (handbook execution-door, "A call is decided on its parts").
+      expect(refusal.executed_slices).toEqual([]);
       expect(refusal.hint).toContain(PURGE);
       expect(instance.depot.calls).toHaveLength(0);
       expect(await instance.root.store.missionLogs.getByMission(mission.mission.id)).toBeNull();
@@ -279,6 +312,7 @@ describe('execution door: the call pipeline', () => {
         refusal_code: 'action-not-granted',
         risks_touched: [PURGE],
         remaining_budget: null,
+        parts: [{ resource: 'scratch', type: 'space', action: PURGE, label: 'mission-1' }],
       });
     });
 
@@ -338,8 +372,11 @@ describe('execution door: the call pipeline', () => {
       expect(requests.map((r) => [r.id, r.sort, r.cited, r.accountId])).toEqual([
         [refusal.request_id, 'reach-resource', { type: 'space', ref: 'app-prod' }, null],
       ]);
+      // SDK 6: no service label nor pattern label on a resource (ADR
+      // plugin-sdk-6-declares-resource-types-actions-and-parts: `Resource.env` removed; the rules
+      // place it), so the resource the mission reaches carries no item label.
       expect(refusal.allowed_resources).toEqual([
-        { ref: 'scratch', labels: ['staging', 'everything'], display_name: 'scratch' },
+        { ref: 'scratch', labels: [], display_name: 'scratch' },
       ]);
       expect(instance.depot.calls).toHaveLength(0);
       const [entry] = await callEntries(mission);
@@ -527,20 +564,26 @@ describe('execution door: the call pipeline', () => {
       expect(unknown.error?.code).toBe(CALL_REJECTED_RPC_CODE);
       expect(unknown.error?.message).toContain("unknown tool 'nope__anything'");
 
+      // SDK 6: arguments the plugin cannot split are its decline, answered `call-declined`
+      // with its reason as it wrote it (handbook execution-door, "A call is decided on its parts").
       const noArgs = await instance.call(mission, 'depot__read_item', { space: 'Not A Ref' });
-      expect(noArgs.error?.code).toBe(CALL_REJECTED_RPC_CODE);
-      expect(noArgs.error?.data).toEqual({ reason: "space 'Not A Ref' is not a valid ref." });
+      expect(refusalOf(noArgs, 'call-declined').reason).toBe(
+        "depot__read_item: 'space' is not a valid ref.",
+      );
 
       const entries = await callEntries(mission);
       expect(entries.map((e) => [e.decision, e.refusal_code])).toEqual([
         ['refused', null],
-        ['refused', null],
+        ['refused', 'call-declined'],
       ]);
       expect(entries[0]?.refusal_reason).toContain('unknown tool');
       expect(instance.depot.calls).toHaveLength(0);
     });
 
-    it('a classifier that throws: the call is refused, AUDITED, counted nowhere, and its text reaches neither the audit nor the log', async () => {
+    it('a split that throws: the call is refused call-declined, AUDITED, counted nowhere, and its text reaches neither the agent nor the log, which gets the operator’s line', async () => {
+      // SDK 6: a split that throws is the verdict parts-declined, answered `call-declined` with
+      // the fixed SPLIT_FAILED_REASON; the exception goes to the record only (handbook
+      // execution-door, "A call is decided on its parts"; parts-declined.test.ts).
       const logs: string[] = [];
       const logged = await executionInstance({
         deps: { logWrite: (_level, text) => logs.push(text) },
@@ -548,16 +591,14 @@ describe('execution door: the call pipeline', () => {
       try {
         const mission = await logged.issue({ policy: [line(READ, 5)] });
         const args = { space: 'scratch', item: 'payroll-2026.xlsx' };
-        logged.depot.breakClassifier((_tool, given) => {
+        logged.depot.breakParts((_tool, given) => {
           // What a real bug looks like: the error quotes what it choked on.
-          return new TypeError(`cannot classify item '${String(given.item)}'`);
+          return new TypeError(`cannot split item '${String(given.item)}'`);
         });
 
         const body = await logged.call(mission, 'depot__read_item', args);
 
-        expect(body.result).toBeUndefined();
-        expect(body.error?.code).toBe(CALL_REJECTED_RPC_CODE);
-        expect(body.error?.message).toContain('the risk stage failed (TypeError)');
+        expect(refusalOf(body, 'call-declined').reason).toBe(SPLIT_FAILED_REASON);
         expect(JSON.stringify(body)).not.toContain('payroll');
         expect(logged.depot.calls).toHaveLength(0);
 
@@ -569,7 +610,7 @@ describe('execution door: the call pipeline', () => {
         expect(entries).toHaveLength(1);
         expect(entries[0]).toMatchObject({
           decision: 'refused',
-          refusal_code: null,
+          refusal_code: 'call-declined',
           tool: 'depot__read_item',
           arguments_hash: fingerprintArguments(args),
           token_holder: 'key of ada@example.com',
@@ -577,10 +618,12 @@ describe('execution door: the call pipeline', () => {
           risks_touched: [],
           remaining_budget: null,
         });
-        expect(entries[0]?.refusal_reason).toContain('the risk stage failed (TypeError)');
+        expect(entries[0]?.refusal_reason).toContain('the plugin failed to split the call');
+        // The record keeps the exception, the argument values it quotes removed.
+        expect(entries[0]?.refusal_reason).toContain('cannot split item');
         expect(JSON.stringify(entries[0])).not.toContain('payroll');
         // Nothing was counted: the next good call still has the whole quota.
-        logged.depot.breakClassifier(null);
+        logged.depot.breakParts(null);
         const ok = await logged.call(mission, 'depot__read_item', args);
         expect(ok.error).toBeUndefined();
         const after = (await logged.root.store.audit.list({
@@ -591,6 +634,8 @@ describe('execution door: the call pipeline', () => {
           [READ]: 4,
         });
 
+        // The operator's line, once, as for a decision stage that failed (the risk stage's
+        // onSplitError); the exception's text stays off every log line.
         const failure = logs
           .map((text) => JSON.parse(text) as Record<string, unknown>)
           .filter((entry) => entry.msg === 'call refused: a decision stage failed');

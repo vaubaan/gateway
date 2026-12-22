@@ -31,9 +31,12 @@ import {
   keepMainApart,
   withBranchCreate,
   MAIN_LABEL,
+  portedRights,
   rightsAtTrustLevels,
   rightsOfLines,
+  rightsOfType,
   sortAccount,
+  type LabelSpec,
   type RightSpec,
 } from '../../support/store/labels';
 import { FakeGithubHost, isolatedGitEnv } from './fake-github-host';
@@ -63,6 +66,30 @@ export const DEVELOPER_TRUST_LEVELS: Readonly<Record<string, string>> = {
   administer: 'trusting',
   'administer-repository': 'trusting',
 };
+
+/**
+ * The rights a branch label holds: those of github's `branch` type (risk model §4.7: a label
+ * offers the actions of its type; the repository's go on the built-in root, `ofRepository`).
+ * A right of neither type is a fixture error and throws.
+ */
+export function ofBranch(rights: Readonly<Record<string, RightSpec>>): Record<string, RightSpec> {
+  const branch = rightsOfType(rights, githubPlugin, 'branch');
+  const repository = rightsOfType(rights, githubPlugin, 'root');
+  const homeless = Object.keys(portedRights(rights)).filter(
+    (id) => !(id in branch) && !(id in repository),
+  );
+  if (homeless.length > 0) {
+    throw new Error(`rights of no github type: ${homeless.join(', ')}`);
+  }
+  return branch;
+}
+
+/** The rights the built-in root (the repository) holds: those of github's root type. */
+export function ofRepository(
+  rights: Readonly<Record<string, RightSpec>>,
+): Record<string, RightSpec> {
+  return rightsOfType(rights, githubPlugin, 'root');
+}
 
 /** The inline credential helper of the setup kit: the key comes from the environment. */
 export const KIT_CREDENTIAL_HELPER =
@@ -225,9 +252,17 @@ export async function openGitRig(options: GitRigOptions = {}): Promise<GitRig> {
       siblings.set(siblingKey, target);
     }
     if (rightsKeyOf.get(target.id) !== key) {
+      // Each label keeps its type's rights (risk model §4.7): the branch labels the branch
+      // actions, the built-in root, which the mission picks too, the repository's.
+      const labels: Record<string, LabelSpec> = Object.fromEntries(
+        Object.entries(keepMainApart(rights, EVERY_BRANCH)).map(([name, label]) => [
+          name,
+          { ...label, rights: ofBranch(label.rights ?? {}) },
+        ]),
+      );
       sortAccount(store, target.id, {
-        labels: keepMainApart(rights, EVERY_BRANCH),
-        account: withBranchCreate(rights),
+        labels,
+        account: ofRepository(withBranchCreate(rights)),
       });
       rightsKeyOf.set(target.id, key);
     }

@@ -29,7 +29,6 @@ import {
 import { onlyLabel } from '../../support/store/labels';
 
 const RISK = 'github.read-code';
-const OTHER_RISK = 'github.read-meta';
 
 describe('requests: exhaust and claim over HTTP', () => {
   let root: GatewayRoot;
@@ -56,10 +55,9 @@ describe('requests: exhaust and claim over HTTP', () => {
         {
           account_id: seeded.github.account.id,
           labels: [
-            onlyLabel(root.store, seeded.github.account.id, {
-              [RISK]: { quota: 2 },
-              [OTHER_RISK]: { quota: 5 },
-            }),
+            // A label offers its type's actions only (risk model §4.7): `github.read-meta`,
+            // the root's, was never effective on `work` and is not given.
+            onlyLabel(root.store, seeded.github.account.id, { [RISK]: { quota: 2 } }),
           ],
         },
       ],

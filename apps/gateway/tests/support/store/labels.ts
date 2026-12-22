@@ -13,15 +13,16 @@
  *
  * A condition is `<field> <glob>`, `!` before the field negates it; a label's conditions are
  * ORed unless `operator: 'and'`. Labels are tried in the order written, first match wins.
- * A right is its gate, or `{ gate?, quota?, periodSeconds? }`. An SDK 5 id of a ported plugin
- * is renamed to its action id as the release's migration does (`portedRights`).
+ * A right is its gate, or `{ gate?, quota?, periodSeconds? }`. An SDK 5 id is renamed to its
+ * action id as the release's migration does (`portedRights`, read from migration 0083's frozen
+ * inputs). A right of another type than its label's throws (risk model §4.7): nothing is left
+ * out without a word; `heldBy` gives each right to the label of its type.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 import { ROOT_LEVEL, type MissionPolicyEntry, type RiskCatalog } from '@vaubaan/shared';
 import { templateRights, type TemplateAction, type TrustLevel } from '@vaubaan/policy-engine';
-import { parse as parseYaml } from 'yaml';
+
+import frozen from '../../../migrations/inputs/0083/inputs.json' with { type: 'json' };
+import type { Migration0083Inputs } from '../../../src/server/migration-0083/inputs.ts';
 
 import type { RuleCondition, RuleOperator } from '../../../src/lib/labels/sorting.ts';
 import { enumerateCatalog } from '../../../src/lib/missions/catalog-view.ts';
@@ -69,6 +70,11 @@ export interface AccountLabelsSpec {
   readonly account?: Readonly<Record<string, RightSpec>>;
   /** The owner confirming the deletion of labels missions pick (`SortingInput.confirmedBy`). */
   readonly confirmedBy?: string;
+  /**
+   * The same rights are given to several labels on purpose, each to keep those of its type
+   * (`heldBy`): a right is taken off a label it does not fit, and throws only when it fits none.
+   */
+  readonly eachKeepsItsType?: boolean;
 }
 
 export function conditionOf(text: string): RuleCondition {
@@ -131,22 +137,28 @@ export function sortAccount(
     ],
     ...(spec.confirmedBy !== undefined ? { confirmedBy: spec.confirmedBy } : {}),
   });
-  const sorting = replacePorted(store, accountId, inputOf, (strays) => {
-    let moved = false;
-    for (const name of unsaid) {
-      const levels = [
-        ...new Set(
-          strays.filter((r) => r.label === name && r.level !== ROOT_LEVEL).map((r) => r.level),
-        ),
-      ];
-      const [level] = levels;
-      if (levels.length === 1 && level !== undefined && !retyped.has(name)) {
-        retyped.set(name, level);
-        moved = true;
+  const sorting = replacePorted(
+    store,
+    accountId,
+    inputOf,
+    spec.eachKeepsItsType === true,
+    (strays) => {
+      let moved = false;
+      for (const name of unsaid) {
+        const levels = [
+          ...new Set(
+            strays.filter((r) => r.label === name && r.level !== ROOT_LEVEL).map((r) => r.level),
+          ),
+        ];
+        const [level] = levels;
+        if (levels.length === 1 && level !== undefined && !retyped.has(name)) {
+          retyped.set(name, level);
+          moved = true;
+        }
       }
-    }
-    return moved;
-  });
+      return moved;
+    },
+  );
   return Object.fromEntries(sorting.labels.map((label) => [label.name, label.id]));
 }
 
@@ -159,6 +171,7 @@ function replacePorted(
   store: Pick<Store, 'accountSorting'>,
   accountId: string,
   inputOf: (port: boolean) => SortingInput,
+  eachKeepsItsType: boolean,
   retype: (strays: WrongTypeRightsError['rights']) => boolean = () => false,
 ): AccountSorting {
   const ported = inputOf(true);
@@ -166,16 +179,29 @@ function replacePorted(
     return store.accountSorting.replaceSorting(accountId, ported);
   } catch (err) {
     // On an SDK 6 account a label offers the actions of its type only (risk model §4.7): a
-    // label whose type the test left unsaid takes its rights' type; otherwise the rights of
-    // other types, which its parts never reach (a whole 5.x catalog granted), are left out.
+    // label whose type the test left unsaid takes its rights' type.
     if (err instanceof WrongTypeRightsError) {
-      if (retype(err.rights)) return replacePorted(store, accountId, inputOf, retype);
+      if (retype(err.rights)) {
+        return replacePorted(store, accountId, inputOf, eachKeepsItsType, retype);
+      }
       const stray = new Set(err.rights.map((r) => `${r.label}::${r.riskId}`));
+      const fitting = ported.rights.filter((r) => !stray.has(`${r.label}::${r.riskId}`));
+      const homeless = err.rights.filter((r) => !fitting.some((f) => f.riskId === r.riskId));
+      // A right of another type than its label's is a fixture error, never left out silently.
+      if (!eachKeepsItsType || homeless.length > 0) {
+        const wrong = eachKeepsItsType ? homeless : err.rights;
+        throw new Error(
+          `sortAccount: rights of another type than their label's (risk model §4.7): ${wrong
+            .map((r) => `${r.riskId} (${r.level}) on ${r.label}`)
+            .join(', ')}`,
+          { cause: err },
+        );
+      }
       const own = (input: SortingInput): SortingInput => ({
         ...input,
         rights: input.rights.filter((r) => !stray.has(`${r.label}::${r.riskId}`)),
       });
-      return replacePorted(store, accountId, (port) => own(inputOf(port)), retype);
+      return replacePorted(store, accountId, (port) => own(inputOf(port)), false, retype);
     }
     const written = new Set(inputOf(false).rights.map((r) => r.riskId));
     const madeByPort = (id: string) => !written.has(id);
@@ -227,6 +253,27 @@ export function rightsAtTrustLevels(
 }
 
 /**
+ * The rights of `rights` whose action acts on `type` (`'root'`: the plugin's root type), read
+ * from the plugin's SDK 6 actions; the ids it does not declare are left to the caller, who
+ * gives them to the label of their type (risk model §4.7: a label offers its type's actions).
+ */
+export function rightsOfType(
+  rights: Readonly<Record<string, RightSpec>>,
+  plugin: {
+    readonly actions?: readonly { readonly id: string; readonly type: string }[];
+    readonly resourceTypes?: readonly { readonly id: string; readonly parent?: string }[];
+  },
+  type: string,
+): Record<string, RightSpec> {
+  const root = plugin.resourceTypes?.find((t) => t.parent === undefined)?.id;
+  const wanted = type === ROOT_LEVEL ? root : type;
+  const typeOf = new Map((plugin.actions ?? []).map((a) => [a.id, a.type]));
+  return Object.fromEntries(
+    Object.entries(portedRights(rights)).filter(([id]) => typeOf.get(id) === wanted),
+  );
+}
+
+/**
  * An SDK 6 plugin's rights at one template (risk model §4.6, `templateRights`): what the rights
  * editor shows as that level for every action, each label reading its type's.
  */
@@ -243,8 +290,8 @@ export function rightsAtTemplate(
 }
 
 /**
- * The plugin's porting table (`plugins/<service>/porting/action-ids.yaml`): each SDK 5 id that
- * is no action any more, and its successor or `tombe`. Empty for a plugin not ported yet.
+ * The plugin's porting table, as migration 0083 froze it: each SDK 5 id that is no action any
+ * more, and its successor or `tombe`. Empty for a plugin of no catalog (a test fixture).
  */
 interface PortingTable {
   readonly formerIds: Readonly<Record<string, string>>;
@@ -254,35 +301,18 @@ interface PortingTable {
 
 const NO_TABLE: PortingTable = { formerIds: {}, mostPermissive: {}, grantWith: {} };
 
-const PORTING_TABLES = new Map<string, PortingTable>();
+const FROZEN = frozen as Migration0083Inputs;
 
+/** The porting table of a plugin, from migration 0083's frozen inputs (`porting/` is gone). */
 function portingTableOf(service: string): PortingTable {
-  const known = PORTING_TABLES.get(service);
-  if (known !== undefined) return known;
-  const table = readPortingTable(service);
-  PORTING_TABLES.set(service, table);
-  return table;
-}
-
-function portingTablePath(service: string): string {
-  return fileURLToPath(
-    new URL(`../../../../../plugins/${service}/porting/action-ids.yaml`, import.meta.url),
-  );
-}
-
-function readPortingTable(service: string): PortingTable {
-  if (!/^[a-z0-9-]+$/.test(service)) return NO_TABLE;
-  const path = portingTablePath(service);
-  if (!existsSync(path)) return NO_TABLE;
-  const table = parseYaml(readFileSync(path, 'utf8')) as {
-    former_ids?: Record<string, string>;
-    most_permissive?: Record<string, string[]>;
-    grant_with?: Record<string, string[]>;
-  };
+  const plugin = FROZEN.plugins[service];
+  if (plugin === undefined) return NO_TABLE;
   return {
-    formerIds: table.former_ids ?? {},
-    mostPermissive: table.most_permissive ?? {},
-    grantWith: table.grant_with ?? {},
+    formerIds: Object.fromEntries(
+      Object.entries(plugin.formerIds).map(([id, to]) => [id, to ?? 'tombe']),
+    ),
+    mostPermissive: plugin.mostPermissive,
+    grantWith: plugin.grantWith,
   };
 }
 
@@ -295,7 +325,7 @@ function baseIdOf(id: string, service?: string): string {
   const match = /^([a-z0-9-]+)\[[^\]]*\](\..+)$/.exec(id);
   if (match === null) return id;
   const base = `${match[1]}${match[2]}`;
-  return existsSync(portingTablePath(service ?? match[1] ?? '')) ? base : id;
+  return FROZEN.plugins[service ?? match[1] ?? ''] !== undefined ? base : id;
 }
 
 /**
@@ -417,7 +447,8 @@ function strictest(a: RightSpec, b: RightSpec): RightSpec {
 /**
  * What a mission that used to select resources and carry rights picks now: the account's
  * label `held` catching those resources by identifier (`'all'`: every resource, now and
- * later), and the built-in "account" for the calls naming none, both with `rights`. Writes
+ * later), and the built-in "account" for the calls naming none, each with the `rights` of its
+ * type (a right fitting neither throws). Writes
  * the account's labels; returns the draft account.
  */
 export function heldBy(
@@ -434,6 +465,7 @@ export function heldBy(
       },
     },
     account: rights,
+    eachKeepsItsType: true,
   });
   return { account_id: accountId, labels: ['held', '*root'] };
 }
@@ -457,7 +489,7 @@ export function onlyLabel(
  * resources or Unsorted labels name, else `item`. On a plugin granting one type the rules do not
  * read it (`labelLevelsOf`); a test on a plugin granting two says `level`.
  */
-function knownType(store: Pick<Store, 'db'>, accountId: string): string {
+export function knownType(store: Pick<Store, 'db'>, accountId: string): string {
   const types = store.db
     .prepare<[string, string], { level: string }>(
       `SELECT level FROM labels WHERE account_id = ? AND (builtin IS NULL OR builtin = 'unsorted')

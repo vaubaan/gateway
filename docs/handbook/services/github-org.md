@@ -3,7 +3,7 @@ title: GitHub Organization plugin
 tracks:
   - plugins/github-org/src/
   - plugins/github-org/README.md
-last_reviewed: 2026-12-18
+last_reviewed: 2026-12-22
 ---
 
 # GitHub Organization plugin — handbook
@@ -76,8 +76,9 @@ the two refs apart (an account's refs are unique). Virtual leaves: `set`, `delet
 `access[all|private|selected]`.
 
 A mission ticks names or the owner's labels (`pattern: { on: 'name' }`, `DEPLOY_*`, or by hand).
-A name made since the last discovery is checked by the host (`later-items.ts`): held when a label
-the mission holds now and later matches it, `label-not-in-mission` otherwise. A listing names
+A name made since the last discovery is placed by the host (`places_part` of `label-holdings.ts`):
+held when the account's rules put its part in a label the mission holds, `label-not-in-mission`
+otherwise. A listing names
 the store and no item (`actions[secrets].secret.R`): it is at root, the **organization** (1.0.0,
 SDK 5.0, [ADR](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)), decided by
 root's `list` group, and returns every name of the store (every variable with its value), those

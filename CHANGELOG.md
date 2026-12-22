@@ -279,6 +279,16 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   fall. A change or a deletion is now refused when the event concerns anyone the call does not
   name, whatever their zone. Default limits come from its use cases (handbook caldav).
 
+### Removed
+
+- **The gateway's single-resource reading (`single_resource`).** The account page's sorting view
+  no longer carries `single_resource`, and a mission account no longer names its one resource:
+  under SDK 6 an account of one resource is a plugin whose root is its only type, every action a
+  root action, decided on the built-in root label (risk model, "Single-resource accounts"). No
+  screen read the field. The SDK's `paths.singleResource` and the website's resource-tree page
+  stay until the catalog leaves `ServicePlugin` (step 17b); the label migration of SDK 5 accounts
+  still reads it.
+
 ### Fixed
 
 - **Supabase 7.0.2: `apply_migration` no longer says a migration that writes rows is refused on

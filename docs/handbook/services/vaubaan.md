@@ -10,7 +10,7 @@ tracks:
   - apps/gateway/src/server/execution/connect-guide.ts
   - apps/gateway/src/server/account-import/
   - apps/gateway/src/server/services/tool-titles.ts
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-22
 ---
 
 # Vaubaan plugin — handbook
@@ -155,9 +155,9 @@ spec §4.1 quater. Two pieces, neither in the plugin:
   `/mcp`'s. Then: mission active, the Vaubaan account held and an active user on it (the person it acts for, else `account-unavailable`), a registered
   `api-key` service. Then it runs its own `CallPipeline` on the execution door's stages, as the
   git door does: the call `vaubaan.account-import` (`ACCOUNT_IMPORT_CALL`, no `__`, so no door can
-  call it as a tool), its resource stage the mission's Vaubaan account, its risk stage the one slice
-  `vaubaan.account[<service>].connect.W` of `classifyAccountImport`, judged by the policy engine
-  against the `vaubaan` catalog; budget, gate, requests and audit are the door's. Its
+  call it as a tool), its resource stage the mission's Vaubaan account, its risk stage the one part
+  `vaubaan.account-connect` on the account's root (`partsOfAccountImport`), judged on parts
+  (`evaluatePartsForHoldings`) in the mission's labels of its Vaubaan account; budget, gate, requests and audit are the door's. Its
   upstream calls `AccountService.start` with `viaMissionId`, which lands as `via_mission_id` in the
   `account-created` entry; the form's rate limit and ceilings apply.
 - The key never enters the `CallRequest`: its arguments are `service`, `name` and `alternative`,

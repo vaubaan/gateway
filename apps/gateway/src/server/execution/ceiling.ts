@@ -12,9 +12,7 @@
  * seconds of rate, never a count).
  *
  * The key is explicit — the service, the account, the grain the plugin declares the ceiling
- * on — and the limit is passed in (`judgeCeiling`). SDK 5.x declares it per catalog risk entry
- * (`infra_limits.calls_per_minute_max`, a window of sixty seconds): the grain is that entry's
- * id. SDK 6 declares it per action (`ActionDeclaration.rateCeiling`): the grain is the
+ * on — and the limit is passed in (`judgeCeiling`). SDK 6 declares it per action (`ActionDeclaration.rateCeiling`): the grain is the
  * action id, the limit its `{ calls, windowSeconds }`.
  */
 import type {
@@ -24,20 +22,18 @@ import type {
   UpstreamStage,
 } from '@vaubaan/gateway-core';
 import { refuse, splitCall, splitsIntoParts, type PartsSplitter } from '@vaubaan/gateway-core';
-import { findRiskEntry, risksTouchedByAll } from '@vaubaan/policy-engine';
 import type { PluginRegistry, ServicePlugin } from '@vaubaan/plugin-sdk';
-import { SECONDS_PER_MINUTE } from '@vaubaan/shared/time';
 
 import type { SlidingWindows } from '../rate-limit';
 import type { AccountsRepo } from '../store';
 import { missionResourceOf } from './mission-context';
-import { classifySafely, partsAccountOf, withRoot } from './resource-stage';
+import { partsAccountOf, withRoot } from './resource-stage';
 
 /** What one ceiling is kept per. */
 export interface CeilingKey {
   readonly service: string;
   readonly accountId: string;
-  /** What the plugin declares the ceiling on: a catalog risk entry (SDK 5.x), an action (SDK 6). */
+  /** What the plugin declares the ceiling on: an action (SDK 6). */
   readonly grain: string;
 }
 
@@ -92,41 +88,17 @@ export interface CeilingDeps {
 }
 
 /**
- * The ceilings of one call on one account, SDK 5.x: the call split into parts by the plugin
- * over every resource the account lists, each part's catalog entries, those that declare
- * `calls_per_minute_max`. None when the plugin declines the call (it is `call-declined` then)
- * or its catalog declares no ceiling.
+ * The ceilings of one call on one account: none for a plugin that does not split its calls into
+ * parts, whose every call the risk stage declines (`NO_PARTS_PLUGIN_REASON`; until step 17b).
  */
 async function ceilingsOf(
   deps: CeilingDeps,
   call: CallRequest,
   account: MissionAccount,
 ): Promise<CallCeiling[]> {
-  const registered = deps.registry.get(account.service);
-  if (!registered) return [];
-  const { catalog, plugin } = registered;
-  if (splitsIntoParts(plugin)) return actionCeilingsOf(deps, plugin, call, account);
-  if (
-    !catalog.entries.some(({ entry }) => entry.infra_limits?.calls_per_minute_max !== undefined)
-  ) {
-    return [];
-  }
-  const known = (await deps.accounts.listResources(account.id)).map((record) =>
-    missionResourceOf(account, record),
-  );
-  const outcome = classifySafely(plugin, call, known, account);
-  if (!('slices' in outcome)) return [];
-  return risksTouchedByAll(outcome.slices, catalog).flatMap((riskId) => {
-    const calls = findRiskEntry(catalog, riskId)?.infra_limits?.calls_per_minute_max;
-    return calls === undefined
-      ? []
-      : [
-          {
-            key: { service: account.service, accountId: account.id, grain: riskId },
-            limit: { calls, windowSeconds: SECONDS_PER_MINUTE },
-          },
-        ];
-  });
+  const plugin = deps.registry.get(account.service)?.plugin;
+  if (plugin === undefined || !splitsIntoParts(plugin)) return [];
+  return actionCeilingsOf(deps, plugin, call, account);
 }
 
 /**

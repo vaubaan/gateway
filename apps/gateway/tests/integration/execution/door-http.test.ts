@@ -30,7 +30,7 @@ import {
 } from '../../support/execution/testing';
 import type { AccountRecord } from '../../../src/server/store/types';
 import type { MacroActionTrustLevels } from '../../../src/lib/missions/macro-actions';
-import { heldBy, rightsAtTrustLevels } from '../../support/store/labels';
+import { heldBy, rightsAtTrustLevels, sortAccount } from '../../support/store/labels';
 
 const INSTALLATION_ID = '4242';
 const MINT_URL = `https://api.github.com/app/installations/${INSTALLATION_ID}/access_tokens`;
@@ -300,7 +300,7 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
 
     it('GET /mcp/catalog: tool surface, callable set, resources with env labels, remaining budget', async () => {
       const mission = await instance.issue({
-        policy: [line('depot.read', 5), line('depot[staging].write', 2)],
+        policy: [line('depot.read', 5), line('depot.write', 2)],
         spaces: ['app-staging', 'scratch'],
       });
       await instance.call(mission, 'depot__read_item', { space: 'scratch' });
@@ -326,16 +326,22 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
       const { tools } = catalog;
       // The whole surface of the instance, with what this mission can call flagged.
       expect(tools.some((t) => t.service === 'github' && !t.callable)).toBe(true);
-      expect(tools.filter((t) => t.callable).map((t) => t.service)).toEqual([
-        ...Array<string>(6).fill('depot'),
-        'vaubaan',
-      ]);
+      // An SDK 6 tool none of whose actions the mission grants is not callable (handbook
+      // execution-door, `grantedActionsOf`): purge, whoami and create_space are left out.
+      expect(
+        tools
+          .filter((t) => t.callable)
+          .map((t) => t.name)
+          .sort(),
+      ).toEqual(['depot__read_item', 'depot__regions', 'depot__write_item', 'vaubaan__request']);
       expect([...catalog.callable_tools].sort()).toEqual(
         tools
           .filter((t) => t.callable)
           .map((t) => t.name)
           .sort(),
       );
+      // SDK 6 has no `Resource.env` (ADR plugin-sdk-6-declares-resource-types-actions-and-parts):
+      // `env` is a rule field of the space, not a service label, so the catalog's `env` is null.
       expect(catalog.accounts).toEqual([
         {
           id: instance.account.id,
@@ -343,15 +349,15 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
           name: 'Depot main',
           status: 'active',
           resources: [
-            { ref: 'app-staging', env: 'staging', display_name: 'app-staging' },
-            { ref: 'scratch', env: 'staging', display_name: 'scratch' },
+            { ref: 'app-staging', env: null, display_name: 'app-staging' },
+            { ref: 'scratch', env: null, display_name: 'scratch' },
           ],
         },
       ]);
       expect(catalog.budget).toEqual([
         expect.objectContaining({ risk_id: 'depot.read', quota: 5, consumed: 2, remaining: 3 }),
         expect.objectContaining({
-          risk_id: 'depot[staging].write',
+          risk_id: 'depot.write',
           quota: 2,
           consumed: 0,
           remaining: 2,
@@ -374,6 +380,47 @@ describe('execution door over HTTP: real GitHub plugin, mocked upstream', () => 
       expect(await refused.json()).toMatchObject({
         error: { data: { code: 'mission-revoked' } },
       });
+    });
+
+    it('the catalog names the label position of each resource and budget line when an account has several', async () => {
+      // Ported from resource-sets.test.ts (5.x `twin`): the Depot sorts its spaces by `env`
+      // into two labels, the mission picks both; each resource and each line names its holding.
+      sortAccount(instance.root.store, instance.account.id, {
+        level: 'space',
+        labels: {
+          staging: {
+            when: ['env staging'],
+            rights: { 'depot.read': { gate: 'auto', quota: 100 } },
+          },
+          prod: { when: ['env prod'], rights: { 'depot.read': { gate: 'auto', quota: 5 } } },
+        },
+      });
+      const issued = await instance.root.missions.service.issue(instance.ada, {
+        name: 'Two labels',
+        accounts: [{ account_id: instance.account.id, labels: ['staging', 'prod'] }],
+      });
+      if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
+      const response = await instance.root.execution.handlers.catalog(
+        new Request(`${TEST_PUBLIC_URL}/mcp/catalog`, {
+          headers: { authorization: `Bearer ${issued.token.secret}` },
+        }),
+      );
+      const catalog = (await response.json()) as {
+        accounts: { resources: { ref: string; holding?: string }[] }[];
+        budget: { risk_id: string; quota: number; holding?: string }[];
+      };
+      const resources = catalog.accounts.flatMap((a) => a.resources);
+      expect(resources.map((r) => [r.ref, r.holding])).toEqual(
+        expect.arrayContaining([
+          ['app-staging', 'holding 1'],
+          ['scratch', 'holding 1'],
+          ['app-prod', 'holding 2'],
+        ]),
+      );
+      expect(catalog.budget.map((b) => [b.risk_id, b.quota, b.holding])).toEqual([
+        ['depot.read', 100, 'holding 1'],
+        ['depot.read', 5, 'holding 2'],
+      ]);
     });
   });
 

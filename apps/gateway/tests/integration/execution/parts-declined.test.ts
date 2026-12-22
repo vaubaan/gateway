@@ -27,7 +27,11 @@ import { sortAccount } from '../../support/store/labels';
 
 const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
 const READ = 'github__get_file_contents';
-const reads = { 'github.read-code': 'auto', 'github.read-repository': 'auto' } as const;
+/**
+ * A branch label's read (risk model §4.7: a label offers its type's actions);
+ * `github.read-repository`, the root's, was never effective here and the mission picks no root.
+ */
+const reads = { 'github.read-code': 'auto' } as const;
 const DEFAULT_NEXT =
   'Change what the reason names and call again, or stop this action; retrying the same call gets the same answer.';
 

@@ -283,7 +283,9 @@ describe('an agent connects an account by its key', () => {
       refusal_code: 'action-not-granted',
       mission_id: readOnly.mission.id,
       risks_touched: [ACCOUNT_CONNECT_RISK],
-      slices_executed: [{ service: 'vaubaan', action: 'W' }],
+      // SDK 6 (step 17a): the one part on the account's root is recorded, no slice.
+      slices_executed: [],
+      parts: [{ type: 'account', action: ACCOUNT_CONNECT_RISK }],
     });
   });
 

@@ -226,7 +226,6 @@ function drawOutcome(rng: Rng, args: Readonly<Record<string, unknown>>): DrawnOu
 }
 
 const SPACES = ['scratch', 'app-staging', 'app-prod'] as const;
-const LABELLED_SPACES = ['app-staging', 'app-prod'] as const;
 const SPACE_TOOLS = ['depot__read_item', 'depot__write_item', 'depot__purge'] as const;
 
 /**
@@ -271,13 +270,15 @@ describe(
       const mission = await instance.issue({
         policy: [
           line('depot.read', 100_000),
-          line('depot[staging].write', 100_000, {}),
-          line('depot[prod].write', 100_000),
+          // SDK 6 has no qualified id (`depot[staging].write`): the label holding the three
+          // spaces carries `depot.write` for every one of them.
+          line('depot.write', 100_000),
           line('depot.purge', 100_000),
           line('depot.profile', 100_000),
         ],
         spaces: ['scratch', 'app-staging', 'app-prod'],
-        // `depot__whoami` names no space: it goes to the built-in "account", with the same rights.
+        // `depot__whoami` names no space: its part is on the root, judged by the built-in root
+        // label, which carries `depot.profile` (an action of the root type, risk model §4.7).
         accountWide: true,
       });
 
@@ -395,8 +396,8 @@ describe(
         const args: Record<string, unknown> = whoami
           ? { note: rng.poison('note') }
           : {
-              // A write is accepted on the labelled spaces only (`depot[staging|prod].write`).
-              space: rng.pick(tool === 'depot__write_item' ? LABELLED_SPACES : SPACES),
+              // Every space is in the mission's label, which carries every space action.
+              space: rng.pick(SPACES),
               item: rng.poison('item'),
               query: rng.poison('select'),
             };

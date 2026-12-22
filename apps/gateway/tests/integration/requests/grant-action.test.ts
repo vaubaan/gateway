@@ -15,7 +15,8 @@
  *   6. self      the instance's own resources raise nothing.
  *
  * The Depot rig: `staging` (app-staging) and `prod` (app-prod) accept reads only; the mission
- * picks `staging`; `depot__write_item` on app-staging needs `depot[staging].write`.
+ * picks `staging`; `depot__write_item` on app-staging needs `depot.write` on `staging` (SDK 6:
+ * an action id names no environment; the label holding the space carries the right).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -25,7 +26,7 @@ import { raisedBy, requestRig, type RequestRig } from '../../support/requests/ri
 import { sortAccount } from '../../support/store/labels';
 
 const WRITE_TOOL = 'depot__write_item';
-const WRITE = 'depot[staging].write';
+const WRITE = 'depot.write';
 const ON_STAGING = { space: 'app-staging' };
 const reads = { 'depot.read': 'auto' as const };
 const RIGHT = { resolution: 'grant', quota: '3', period_seconds: '3600', gate: 'auto' };

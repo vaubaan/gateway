@@ -28,7 +28,7 @@ tracks:
   - packages/shared/src/catalog-index.ts
   - scripts/build-plugin-bundle.mjs
   - packages/plugin-cli/
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-22
 ---
 
 # Plugin loading — handbook
@@ -49,7 +49,7 @@ compiles its plugins in: preinstalling them from the catalog is a later step).
 - [`plugins/loader.ts`](../../apps/gateway/src/server/plugins/loader.ts) — one pin directory read, checked, imported.
 - [`plugins/inventory.ts`](../../apps/gateway/src/server/plugins/inventory.ts) — the pin wins, `plugins.enabled`, the accounts check.
 - [`compose/installed-plugins.ts`](../../apps/gateway/src/server/compose/installed-plugins.ts) — `startInstalledPlugins`: the store's `trial` and `active` versions loaded from `<data dir>/plugins/<digest>` (`plugins/installed.ts` `loadInstalled`), what each trial became recorded and audited (`plugin-trial-ended`, actor `startup`).
-- [`plugins/installed.ts`](../../apps/gateway/src/server/plugins/installed.ts) — `storeArchive` (checks an upload without running it, writes it atomically), `installedFolderProblem` (the folder against its manifest, at every start), `examplesProblem` (the trial's health check).
+- [`plugins/installed.ts`](../../apps/gateway/src/server/plugins/installed.ts) — `storeArchive` (checks an upload without running it, writes it atomically), `installedFolderProblem` (the folder against its manifest, at every start), `examplesProblem` (the trial's health check: the plugin's own examples split with its `parts`; a plugin with no `parts` fails it with `NO_PARTS_PLUGIN_REASON`, until step 17b removes the 5.x members, while one that declares no example passes).
 - [`plugins/install-service.ts`](../../apps/gateway/src/server/plugins/install-service.ts) and [`plugins/handlers.ts`](../../apps/gateway/src/server/plugins/handlers.ts) — upload, activate (the id typed unless Vaubaan signed the version or it is a kept one, `previous`: rolling back), update from the catalog in one act (`updateFromCatalog`: download, verify, activate), refuse, follow the image (the row's **Uninstall**), restart; `root.pluginInstall`. The routes are `app/admin/(guarded)/plugins/<act>/route.ts`.
 - [`store/repositories/plugin-versions.ts`](../../apps/gateway/src/server/store/repositories/plugin-versions.ts) — the states of a version (migration 0041).
 - [`packages/plugin-sdk/src/archive/`](../../packages/plugin-sdk/src/archive/index.ts) — the archive format both sides share: a deterministic ustar subset, gzipped, read only when it is exactly its manifest; `signature.ts`, a company key's ed25519 signature of the manifest.

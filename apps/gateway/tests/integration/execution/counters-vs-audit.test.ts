@@ -39,7 +39,8 @@ function generator(seed: number): () => number {
 
 const POLICY = [
   line('depot.read', 60),
-  line('depot[staging].write', 25),
+  // On the label of the mission's spaces, both staging: the reach of 5.x `depot[staging].write`.
+  line('depot.write', 25),
   // Held to the plugin's ceiling (12 a minute) long before the quota.
   line('depot.profile', 500),
   line('depot.purge', 5, { gate: 'approval' }),
@@ -50,11 +51,11 @@ const MOVES: readonly { tool: string; args: Record<string, unknown>; weight: num
   { tool: 'depot__read_item', args: { space: 'scratch' }, weight: 8 },
   { tool: 'depot__read_item', args: { space: 'app-staging', item: 'a' }, weight: 6 },
   { tool: 'depot__write_item', args: { space: 'app-staging' }, weight: 6 },
-  { tool: 'depot__create_space', args: { space: 'fresh' }, weight: 2 }, // fallback write: not accepted
+  { tool: 'depot__create_space', args: { space: 'fresh' }, weight: 2 }, // depot.space-create: not granted
   { tool: 'depot__read_item', args: { space: 'app-prod' }, weight: 2 }, // outside the mission
   { tool: 'depot__whoami', args: {}, weight: 5 },
   { tool: 'depot__purge', args: { space: 'scratch' }, weight: 2 }, // approval-required
-  { tool: 'depot__read_item', args: { space: 'No Such Ref' }, weight: 1 }, // rejected
+  { tool: 'depot__read_item', args: { space: 'No Such Ref' }, weight: 1 }, // declined by the split
   { tool: 'nope__tool', args: {}, weight: 1 }, // unknown tool
 ];
 const TOTAL_WEIGHT = MOVES.reduce((sum, m) => sum + m.weight, 0);
@@ -83,7 +84,7 @@ describe('structural: mission log counters agree with the audit', () => {
     const mission = await instance.issue({
       policy: POLICY,
       spaces: ['app-staging', 'scratch'],
-      // whoami names no space: the built-in "account" carries the same rights.
+      // whoami names no space: its root action goes on the built-in root.
       accountWide: true,
     });
     // The service misbehaves now and then: a failure, or a rejected key that a

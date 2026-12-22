@@ -32,6 +32,8 @@ import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../..');
 const ACME = join(REPO, 'packages/plugin-sdk/tests/fixtures/acme');
+/** The SDK 6 Acme: a plugin with no parts() fails its trial (step 17a of lot 7). */
+const ACME_SDK6 = join(REPO, 'apps/gateway/tests/support/compose/acme-sdk6.ts');
 const ADMIN = { userId: 'user-ops' };
 /** An SDK this build's contract no longer loads plugins of. */
 const OLD_SDK = '2.5.0';
@@ -41,9 +43,9 @@ async function acmeBundle(): Promise<string> {
   const result = await build({
     stdin: {
       contents: [
-        `import { acmePlugin } from ${JSON.stringify(join(ACME, 'acme-plugin.ts'))};`,
+        `import { acmePlugin } from ${JSON.stringify(ACME_SDK6)};`,
         `import { definePlugin } from '@vaubaan/plugin-sdk';`,
-        `export default definePlugin({ ...acmePlugin, version: '1.0.0' });`,
+        `export default definePlugin({ ...acmePlugin(), version: '1.0.0' });`,
       ].join('\n'),
       resolveDir: REPO,
       loader: 'ts',

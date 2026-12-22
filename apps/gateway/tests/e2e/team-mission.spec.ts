@@ -136,6 +136,7 @@ test('a user of every account of a mission reaches it and makes a key of their o
     labels: { docs: { when: ['name *'], levels: { read: 'careful' } } },
   });
   await setAccountLabels(request, supabaseId, {
+    level: 'project',
     labels: { data: { when: ['name *'], levels: { query: 'careful' } } },
   });
 

@@ -231,9 +231,6 @@ Spec: [vaubaan-gateway](../spec/vaubaan-gateway.md) §3.4, §3.5, §3.6, §4.2, 
   missing on a `choose`, or not a candidate, answers `invalid-account` and writes nothing.
   `SortingRequests.findOnAccounts` returns every account listing the ref, in the order given:
   the trap was taking the first, in the store's account order.
-- **SDK 5.x limit** (pre-existing on main, removed at step 17): a 5.x plugin's classifier only
-  knows the account's listed refs; an unlisted resource may be declined by the plugin itself,
-  naming it, before the ceiling. The identity of the four cases is asserted on GitHub (SDK 6).
 - **Who says yes to a label** (`add-label`, or `reach-resource` found in a label): a user of the label's account (`answerable`, as for any
   request) who also **reaches the mission** (`RequestReads.reachesMission`, the store's
   `reaches`: a user of each of its accounts). Anyone else of the account reads it and may

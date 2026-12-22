@@ -34,6 +34,8 @@ import type { SortingPreviewView, SortingView } from '../../../src/server/accoun
 import type { UserRecord } from '../../../src/server/store/types';
 
 const READ = 'depot.read';
+/** A root action: the built-in root offers the actions of the root type only (risk model §4.7). */
+const PROFILE = 'depot.profile';
 
 describe('the sorting of an account over HTTP', () => {
   let rig: AuthorityRig;
@@ -195,7 +197,7 @@ describe('the sorting of an account over HTTP', () => {
       'put',
       edit({
         rights: [
-          { label: '*root', ...right },
+          { label: '*root', ...right, riskId: PROFILE },
           { label: 'production', ...right, gate: 'auto' },
         ],
       }),
@@ -204,7 +206,7 @@ describe('the sorting of an account over HTTP', () => {
     const view = (await response.json()) as SortingView;
     // Staging's rights are left out of the body: it is closed now; "account" opened.
     expect(view.rights).toEqual([
-      expect.objectContaining({ label: '*root', riskId: READ, gate: 'approval', quota: 4 }),
+      expect.objectContaining({ label: '*root', riskId: PROFILE, gate: 'approval', quota: 4 }),
       expect.objectContaining({
         label: 'production',
         riskId: READ,

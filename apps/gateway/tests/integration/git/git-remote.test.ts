@@ -23,6 +23,8 @@ import {
   DEVELOPER_TRUST_LEVELS,
   BLANK_REPOSITORY,
   EMPTY_REPOSITORY,
+  ofBranch,
+  ofRepository,
   openGitRig,
   OTHER_REPOSITORY,
   REPOSITORY,
@@ -186,10 +188,10 @@ describe('push', () => {
     );
     sortAccount(rig.root.store, account.id, {
       labels: {
-        release: { when: ['name release/*'], rights },
-        dev: { when: ['name *'], rights },
+        release: { when: ['name release/*'], rights: ofBranch(rights) },
+        dev: { when: ['name *'], rights: ofBranch(rights) },
       },
-      account: withBranchCreate(rights),
+      account: ofRepository(withBranchCreate(rights)),
     });
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'Other branches',

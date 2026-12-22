@@ -7,12 +7,12 @@
  * the audit names the user who revoked. Nothing widens.
  *
  * Real composition root on the `:memory:` store, two services: the Depot fixture
- * and Acme (`fakePlugin`).
+ * and Acme (`acmePlugin`, SDK 6).
  */
 import type { AdminAuditEntry } from '@vaubaan/gateway-core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { fakePlugin } from '../../support/compose/testing';
+import { acmePlugin } from '../../support/compose/acme-sdk6';
 import { serializeSecret } from '../../../src/server/accounts';
 import type { MissionCatalog } from '../../../src/server/execution';
 import {
@@ -24,7 +24,6 @@ import {
 } from '../../support/execution/testing';
 import { missionView } from '../../../src/server/vaubaan/views';
 import type { AccountRecord, UserRecord } from '../../../src/server/store/types';
-import { withServiceLabels } from '../../support/store/testing.ts';
 import { heldBy, rightsOfLines, sortAccount } from '../../support/store/labels';
 
 const DEPOT_READ = 'depot.read';
@@ -36,7 +35,7 @@ describe('a revoked account removes only its part of a mission', () => {
   let bob: UserRecord;
 
   beforeEach(async () => {
-    instance = await executionInstance({ plugins: [fakePlugin()] });
+    instance = await executionInstance({ plugins: [acmePlugin()] });
     const { root, ada } = instance;
     acme = await root.store.accounts.create({
       service: 'acme',
@@ -44,10 +43,9 @@ describe('a revoked account removes only its part of a mission', () => {
       displayName: 'Acme main',
       credential: serializeSecret({ kind: 'api-key', fields: { api_key: 'k' }, metadata: {} }),
     });
-    await withServiceLabels(root.store, acme.id);
     await root.store.accounts.syncDiscoveredResources(acme.id, [
-      // Labelled by the service: Acme's catalog qualifies risks by its service labels.
-      { ref: 'main', displayName: 'main', serviceLabel: 'prod' },
+      // Its environment, a rule field set at discovery (SDK 6: no service labels).
+      { ref: 'main', displayName: 'main', level: 'space', fields: { env: 'prod' } },
     ]);
     bob = await root.store.users.upsertFromIdp({
       issuer: 'http://idp.test',

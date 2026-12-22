@@ -15,9 +15,9 @@ import { loadMissionContext } from '../../../src/server/execution/mission-contex
 import { MissionService, type MissionDraft } from '../../../src/server/missions';
 import { seedAccount } from '../../support/missions/testing';
 import { ManualClock } from '../../../src/server/store/clock';
-import { portedRights, rightsAtTrustLevels } from '../../support/store/labels';
+import { portedRights, rightsAtTrustLevels, rightsOfType } from '../../support/store/labels';
 import { agePastStaleGrace } from '../../support/store/testing';
-import { labelled, sortInto } from './labelled';
+import { labelled, rightsOn, sortInto } from './labelled';
 import { buildTestRoot, seedInstance, type SeededInstance } from './support';
 
 /**
@@ -365,7 +365,15 @@ describe('missions: issue, rotate, revoke', () => {
           { trustLevels: SUPABASE_STAGING_TRUST_LEVELS },
           { name: 'staging', when: ['env staging'] },
         ),
-        labelled(root, seeded.vercel.account, { trustLevels: VERCEL_DEVELOPER_TRUST_LEVELS }),
+        // A label of projects offers the project's actions only (risk model §4.7): Deploy's
+        // `vercel.deploy` acts on an environment, never effective on it, and is not given.
+        labelled(root, seeded.vercel.account, {
+          rights: rightsOfType(
+            rightsOn(root, seeded.vercel.account, { trustLevels: VERCEL_DEVELOPER_TRUST_LEVELS }),
+            root.registry.get('vercel')!.plugin,
+            'project',
+          ),
+        }),
       ],
     });
     const services = result.mission.lines.map((e) => e.riskId.split(/[.[]/)[0]);
