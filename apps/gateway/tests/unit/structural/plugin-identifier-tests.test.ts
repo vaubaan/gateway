@@ -44,6 +44,11 @@ const RUNNERS = new Set(['it', 'test']);
 /** The SDK kit's behavioural proof (`@vaubaan/plugin-sdk/testing`). */
 const IDENTIFIER_PROOF = 'assertIdentifiersRefused';
 const NEVER_RUNS = new Set(['skip', 'todo']);
+/**
+ * The two rules that parse every plugin's tests: about a second alone, several under
+ * coverage instrumentation and a full suite's load (ci.yml, job `coverage`).
+ */
+const PARSES_EVERY_PLUGIN = 30_000;
 
 interface FileShape {
   /** String literals of the code (comments are not part of the tree). */
@@ -55,7 +60,7 @@ interface FileShape {
 }
 
 function shapeOf(code: string, path = 'plugin.test.ts'): FileShape {
-  const source = ts.createSourceFile(path, code, ts.ScriptTarget.ES2022, true);
+  const source = ts.createSourceFile(path, code, ts.ScriptTarget.ES2022, false);
   const literals: string[] = [];
   const called = new Set<string>();
   let runningTests = 0;
@@ -112,25 +117,53 @@ const pluginDirs = readdirSync(PLUGINS, { withFileTypes: true })
   .map((entry) => entry.name)
   .sort();
 
-/** The unit test files of a plugin where a running test calls the SDK's identifier proof. */
-function kitProofsOf(plugin: string): string[] {
-  const dir = join(PLUGINS, plugin, 'tests/unit');
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((name) => /\.test\.ts$/.test(name))
-    .filter((name) => {
-      const shape = shapeOf(readFileSync(join(dir, name), 'utf8'), name);
+/**
+ * Each plugin unit test file, read once and parsed at most once for both rules below.
+ * Parsing is the cost of this file, about ten times slower under coverage
+ * instrumentation (ci.yml, job `coverage`), where parsing all of them twice reached the
+ * 5 s limit. A file whose text lacks a word a rule needs is not parsed for that rule:
+ * the tree cannot call a name its text does not hold, so skipping it never finds a proof
+ * that is not there. A rule stops at a plugin's first proof, looked for first in the files
+ * that call the kit, where it usually is.
+ */
+const filesOf = new Map<string, { name: string; code: string; shape?: FileShape }[]>();
+function unitTestFilesOf(plugin: string) {
+  let files = filesOf.get(plugin);
+  if (!files) {
+    const dir = join(PLUGINS, plugin, 'tests/unit');
+    files = existsSync(dir)
+      ? readdirSync(dir)
+          .filter((name) => /\.test\.ts$/.test(name))
+          .map((name) => ({ name, code: readFileSync(join(dir, name), 'utf8') }))
+          .sort(
+            (a, b) =>
+              Number(b.code.includes(IDENTIFIER_PROOF)) - Number(a.code.includes(IDENTIFIER_PROOF)),
+          )
+      : [];
+    filesOf.set(plugin, files);
+  }
+  return files;
+}
+function parsed(file: { name: string; code: string; shape?: FileShape }): FileShape {
+  file.shape ??= shapeOf(file.code, file.name);
+  return file.shape;
+}
+
+/** True when a running test of one of the plugin's unit test files calls the SDK's identifier proof. */
+function hasKitProof(plugin: string): boolean {
+  return unitTestFilesOf(plugin)
+    .filter(({ code }) => code.includes(IDENTIFIER_PROOF))
+    .some((file) => {
+      const shape = parsed(file);
       return shape.runningTests > 0 && shape.called.has(IDENTIFIER_PROOF);
     });
 }
 
-/** The unit test files of a plugin that exercise hostile identifiers on both sides. */
-function identifierTestsOf(plugin: string): string[] {
-  const dir = join(PLUGINS, plugin, 'tests/unit');
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((name) => /\.test\.ts$/.test(name))
-    .filter((name) => provesBothSides(shapeOf(readFileSync(join(dir, name), 'utf8'), name)));
+/** True when one of the plugin's unit test files exercises hostile identifiers on both sides. */
+function hasIdentifierTest(plugin: string): boolean {
+  return unitTestFilesOf(plugin)
+    .filter(({ code }) => /classify/i.test(code) && /execut/i.test(code))
+    .some((file) => provesBothSides(parsed(file)));
 }
 
 describe('every plugin proves that what it executes is what it classified', () => {
@@ -186,19 +219,28 @@ describe('every plugin proves that what it executes is what it classified', () =
     );
   });
 
-  it('every plugin has a test feeding hostile identifiers to classify and to execute', () => {
-    expect(pluginDirs.length).toBeGreaterThan(0);
-    const without = pluginDirs.filter((plugin) => identifierTestsOf(plugin).length === 0);
-    expect(without, 'plugins with no unit test feeding hostile identifiers to both sides').toEqual(
-      [],
-    );
-  });
+  it(
+    'every plugin has a test feeding hostile identifiers to classify and to execute',
+    () => {
+      expect(pluginDirs.length).toBeGreaterThan(0);
+      const without = pluginDirs.filter((plugin) => !hasIdentifierTest(plugin));
+      expect(
+        without,
+        'plugins with no unit test feeding hostile identifiers to both sides',
+      ).toEqual([]);
+    },
+    PARSES_EVERY_PLUGIN,
+  );
 
-  it('every plugin runs the identifier proof of the SDK kit', () => {
-    expect(pluginDirs.length).toBeGreaterThan(0);
-    const without = pluginDirs.filter((plugin) => kitProofsOf(plugin).length === 0);
-    expect(without, `plugins with no running test that calls ${IDENTIFIER_PROOF}`).toEqual([]);
-  });
+  it(
+    'every plugin runs the identifier proof of the SDK kit',
+    () => {
+      expect(pluginDirs.length).toBeGreaterThan(0);
+      const without = pluginDirs.filter((plugin) => !hasKitProof(plugin));
+      expect(without, `plugins with no running test that calls ${IDENTIFIER_PROOF}`).toEqual([]);
+    },
+    PARSES_EVERY_PLUGIN,
+  );
 
   it('does not take an import of the kit, or a skipped test, for a run of it', () => {
     const calls = (code: string) => {
