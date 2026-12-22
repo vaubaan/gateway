@@ -88,7 +88,7 @@ points to `list_apps` (handbook plugin-sdk-6-porting, "What a refusal of parts()
 it refuses with the same sentence. The organization's tools are one part on the root, a new app
 naming itself (`creates`); every other call is parts on its app, one per thing it does, as the
 5.x slices were (checked sample by sample against the 5.x classifier). The actions keep their
-5.x ids; the catch-all `fly.uncategorized-write` drops (`porting/action-ids.yaml`).
+5.x ids; the catch-all `fly.uncategorized-write` drops (migration 0083's frozen inputs).
 
 Use cases ([`src/demo.ts`](../../../plugins/fly/src/demo.ts), the invented Nordwind
 organization), one agent operating a Vaubaan gateway app on a heavy working day; its image is

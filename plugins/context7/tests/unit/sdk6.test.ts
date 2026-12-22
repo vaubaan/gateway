@@ -9,7 +9,6 @@ import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
@@ -20,12 +19,6 @@ import context7Plugin, { ACTION, partsOfContext7, TOOL } from '../../src/index.t
 const resources = demoResources(context7Plugin, context7Demo);
 
 describe('context7 in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), context7Plugin),
-    ).not.toThrow();
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(context7Plugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(context7Plugin)).not.toThrow();

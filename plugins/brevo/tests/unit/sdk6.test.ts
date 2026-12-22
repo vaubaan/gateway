@@ -11,9 +11,7 @@ import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
-  assertZoneLabels,
   demoResources,
   risksTouchedByAll,
 } from '@vaubaan/plugin-sdk/testing';
@@ -46,16 +44,6 @@ const SENDS = new Set<string>([
 ]);
 
 describe('brevo in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), brevoPlugin, brevoDemo),
-    ).not.toThrow();
-  });
-
-  it('turns the zone lists into the labels Internal and Allowlist of the recipients', () => {
-    expect(() => assertZoneLabels(new URL('../../', import.meta.url), brevoPlugin)).not.toThrow();
-  });
-
   it('gives every resource one value of each rule field: no field names a child', () => {
     expect(() => assertFieldsDescribeResources(brevoPlugin, brevoDemo)).not.toThrow();
   });

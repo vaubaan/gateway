@@ -12,7 +12,6 @@ import {
   assertFieldsDescribeResources,
   assertDeclinesTellNothing,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
@@ -27,10 +26,6 @@ const IMAGE = `ghcr.io/vaubaan/gateway:2.0.0@sha256:${'b'.repeat(64)}`;
 const config = { image: IMAGE, guest: { cpu_kind: 'shared', cpus: 1, memory_mb: 512 }, mounts: [] };
 
 describe('fly in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() => assertPortingTable(new URL('../../', import.meta.url), flyPlugin)).not.toThrow();
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(flyPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(flyPlugin)).not.toThrow();

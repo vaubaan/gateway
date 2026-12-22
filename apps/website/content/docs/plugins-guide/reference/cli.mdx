@@ -5,7 +5,7 @@ description: Every command of vaubaan-plugin, the plugin author's command line f
 
 `vaubaan-plugin` is the plugin author's command line, published as `@vaubaan/plugin-cli`: it makes a project, tries a call without a gateway, builds, signs and packs the archive, hands it to a gateway and submits it to the catalog. A project made by `init` has it as a development dependency (`npx vaubaan-plugin …`, or the `npm run` scripts below).
 
-Exit codes: 0 when the command did what it says; 1 when a step is refused (for `try`: the call is not allowed, or the classifier denies it); 2 on a usage error.
+Exit codes: 0 when the command did what it says; 1 when a step is refused (for `try`: the split declines the call, or a part is outside the plugin's declaration); 2 on a usage error.
 
 ## init
 
@@ -18,15 +18,13 @@ A new plugin project in `dir`, which must be absent or empty: a complete plugin 
 ## try
 
 ```
-vaubaan-plugin try <tool> ['<json args>'] [--resources ref[:env],…] [--accept <risk id>,…] [--trust careful|trusting|autonomous]
+vaubaan-plugin try <tool> ['<json args>'] [--resources ref[:env],…]
 ```
 
-One call through the project's plugin and the gateway's policy, without a gateway (`npm run try -- …`). It prints the slices the classifier emitted, the permissions they touch, and the decision.
+How the project's plugin splits one call, without a gateway (`npm run try -- …`). It prints each part its `parts()` gives the call, with its resource type, resource and action, or the split's refusal with the reason the plugin wrote. It decides nothing: whether a mission allows the parts is the gateway's to say.
 
 - **Arguments**: the JSON given, else the tool's first sample's.
-- `--resources`: the sample mission's resources, each ref with an optional service label given at discovery (`acct_1/live:live`); else those of the tool's first sample.
-- `--accept`: the permissions the mission holds, qualified as a mission stores them (`acme.widget-write`, `stripe[live].refund-create`); else every macro-action of the catalog at `--trust`, never "Anything else", so a call that lands on the catch-all is refused.
-- `--trust`: the trust level of those macro-actions, `careful` by default.
+- `--resources`: the account's resources the split reads, each ref with an optional environment (`acct_1/live:live`); else those of the tool's first sample.
 
 ## build
 
@@ -75,11 +73,3 @@ vaubaan-plugin submit [--owners <user or org/team>,…] [--dry-run]
 ```
 
 The catalog's declaration of the project's `HEAD`, `catalog/<id>.yaml` (id, repository, path, version, commit, owners), opened as a pull request on `vaubaan/gateway-plugins` through the GitHub command line `gh`. `HEAD` must be committed and pushed to a public GitHub repository. `--owners` defaults to the repository's owner; `--dry-run` prints the declaration and changes nothing ([submit to the catalog](/docs/plugins-guide/submit)).
-
-## port-actions
-
-```
-vaubaan-plugin port-actions --levels <level>=<resource type>,… [--force yes]
-```
-
-Moves a plugin's risk catalog to the SDK 6 contract, from the plugin's folder: writes `src/actions.yaml` from `src/risk-catalog.yaml`, with the same ids, each on the resource type its level maps to (`--levels root=repository,branch=branch`), and starts the porting table `porting/action-ids.yaml`, where the catch-all's id is marked `tombe`. It guesses nothing the new contract has no place for: it prints one `to settle:` line per item. It writes over neither file unless `--force yes`.

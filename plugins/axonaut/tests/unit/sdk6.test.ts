@@ -10,7 +10,6 @@ import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
@@ -27,12 +26,6 @@ const actions = (tool: string, args: Record<string, unknown>) => {
 const onFile = (action: string) => `company-file:5150:${action}`;
 
 describe('axonaut in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), axonautPlugin),
-    ).not.toThrow();
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(axonautPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(axonautPlugin)).not.toThrow();

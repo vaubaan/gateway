@@ -4,7 +4,7 @@
 # Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
 # gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
 # Lot 8: the project is the root and every action sits on it; the catch-all
-# `github-projects.uncategorized-write` drops (porting/action-ids.yaml).
+# `github-projects.uncategorized-write` drops (migration 0083's frozen inputs).
 service: github-projects
 
 actions:

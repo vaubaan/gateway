@@ -13,16 +13,15 @@ The new project is a complete plugin for an imaginary service, its tests passing
 instructions and skills a coding agent follows to replace it by the real service (`AGENTS.md`,
 `.claude/skills`, `.agents/skills`).
 
-| Command                                                  | What it does                                                                      |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `vaubaan-plugin init <dir> --id <id> [--name <name>]`    | A new plugin project                                                              |
-| `vaubaan-plugin try <tool> ['<json args>'] [--accept …]` | One call: its slices, the risks it touches, the decision (exit 0 only if allowed) |
-| `vaubaan-plugin build`                                   | `dist/plugin/` and `dist/plugin.tgz`, the archive a gateway installs              |
-| `vaubaan-plugin keygen --out <path>`                     | A company signing key, once per company                                           |
-| `vaubaan-plugin sign dist/plugin --key <path>.key.pem`   | Signs the archive                                                                 |
-| `vaubaan-plugin deploy --gateway <url>`                  | Uploads the archive, pending (token in `VAUBAAN_MISSION_TOKEN`); never activates  |
-| `vaubaan-plugin submit [--owners …] [--dry-run]`         | The pull request that proposes the plugin to the public catalog                   |
-| `vaubaan-plugin port-actions --levels root=<type>,…`     | `src/actions.yaml` from `src/risk-catalog.yaml`, and what to settle by hand       |
+| Command                                                | What it does                                                                        |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `vaubaan-plugin init <dir> --id <id> [--name <name>]`  | A new plugin project                                                                |
+| `vaubaan-plugin try <tool> ['<json args>']`            | One call split by `parts()`: its parts, or the split's reason (exit 0 if it splits) |
+| `vaubaan-plugin build`                                 | `dist/plugin/` and `dist/plugin.tgz`, the archive a gateway installs                |
+| `vaubaan-plugin keygen --out <path>`                   | A company signing key, once per company                                             |
+| `vaubaan-plugin sign dist/plugin --key <path>.key.pem` | Signs the archive                                                                   |
+| `vaubaan-plugin deploy --gateway <url>`                | Uploads the archive, pending (token in `VAUBAAN_MISSION_TOKEN`); never activates    |
+| `vaubaan-plugin submit [--owners …] [--dry-run]`       | The pull request that proposes the plugin to the public catalog                     |
 
 The author's guide, from this first command to a plugin in the catalog:
 [vaubaan.com/docs/plugins-guide](https://vaubaan.com/docs/plugins-guide) — a tutorial,

@@ -74,8 +74,8 @@ describe('template plugin — structural kit', () => {
     expect(report.fallbackHits).toEqual([]);
   });
 
-  // What is executed is what was classified : every string argument of every
-  // sample above is fed the hostile identifiers, through `classify` and through
+  // What is executed is what was split : every string argument of every
+  // sample above is fed the hostile identifiers, through `parts` and through
   // `execute`. Keep this test when you copy the template ; your samples feed it.
   test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(templatePlugin, SAMPLES, {

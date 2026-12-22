@@ -22,12 +22,12 @@ creates: scaffold
 anchors: packages/plugin-cli/src/init.ts, packages/plugin-cli/scaffold/, packages/plugin-cli/tests/unit/init-and-try.test.ts, scripts/plugin-kit-smoke.sh
 spec: ../spec/plugin-authoring.md#1-vision
 
-### Try a call without a gateway
+### See how my plugin splits a call, without a gateway
 
 status: implemented
 relieves: no-way-to-try-or-submit-in-one-command
-requires: scaffold
-anchors: packages/plugin-cli/src/try.ts, packages/plugin-cli/scaffold/.claude/skills/vaubaan-classify/SKILL.md, packages/plugin-cli/tests/unit/init-and-try.test.ts
+requires: scaffold, part
+anchors: packages/plugin-cli/src/try.ts, packages/plugin-cli/scaffold/.claude/skills/vaubaan-parts/SKILL.md, packages/plugin-cli/tests/unit/init-and-try.test.ts
 spec: ../spec/plugin-authoring.md#1-vision
 
 ### Run my plugin on a local gateway
@@ -55,6 +55,20 @@ acceptance:
 - An agent with no prior context, in an empty directory, reaches a plugin whose checks pass for a real small service, stopping for a human on each write risk and on the credential choice
 - Each skill ends on a command whose exit code says whether its step is done
 
+### Build an SDK 6 plugin from the scaffold alone
+
+status: proposed
+relieves: having-to-read-the-gateway-s-code
+delivers: a-service-plugged-in-an-afternoon
+requires: skill, scaffold, kit
+spec: ../spec/plugin-authoring.md#1-vision
+acceptance:
+
+- A project made by `vaubaan-plugin init` holds an SDK 6 plugin: resource types from a root, actions with their facts, the tools' actions, the split (`parts`), examples, demo data and use cases; no risk catalog, data model, classifier or slice
+- Its skills, in order, have the author's agent write those declarations and the executor, and none names a 5.x member (`classify`, a risk catalog, a data model, `paths`, a slice, a trust level)
+- The project's `AGENTS.md` and `README.md` describe the same steps, and every check they name is a command of the kit that exits 0 on the scaffold as made
+- The kit of this release is published only once these hold (the guide of the website follows the public plugin page)
+
 ### Write my plugin's demo data and use cases
 
 status: proposed
@@ -70,10 +84,9 @@ acceptance:
 
 ### Port my plugin's risk catalog to actions
 
-status: implemented
+status: deprecated
 relieves: having-to-read-the-gateway-s-code
 requires: scaffold
-anchors: packages/plugin-cli/src/port-actions.ts, packages/plugin-sdk/src/port-actions.ts, packages/plugin-cli/tests/unit/port-actions.test.ts
 spec: ../spec/plugin-authoring.md#1-vision
 acceptance:
 

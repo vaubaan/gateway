@@ -3,7 +3,6 @@ title: Miro plugin
 tracks:
   - plugins/miro/src/
   - plugins/miro/scripts/
-  - plugins/miro/porting/
 last_reviewed: 2026-12-18
 ---
 
@@ -106,7 +105,7 @@ team  · root, the account itself
   names. The 5.x layers are kept on purpose: a bulk creation is also `content-write`, an update
   of the canvas is also `item-delete` and `frame-delete` (what the new drawing no longer holds is
   deleted). A label that held one without `content-write` could not use it under 5.x.
-- **Porting table** ([`porting/action-ids.yaml`](../../../plugins/miro/porting/action-ids.yaml)):
+- **Porting table** (frozen in [migration 0083's inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json)):
   every action keeps its id; the fallback `miro.uncategorized-write` falls (`tombe`).
 - **Use cases** ([`src/demo.ts`](../../../plugins/miro/src/demo.ts), replayed by
   `tests/unit/sdk6.test.ts`), on a heavy workshop day: sketch a flow and adjust it (15 runs),

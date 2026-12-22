@@ -29,8 +29,7 @@
     "./testing": "./src/testing/index.ts",
     "./git": "./src/git/index.ts",
     "./archive": "./src/archive/index.ts",
-    "./version": "./src/version.ts",
-    "./port-actions": "./src/port-actions.ts"
+    "./version": "./src/version.ts"
   },
   "files": [
     "dist"
@@ -58,10 +57,6 @@
       "./version": {
         "types": "./dist/version.d.ts",
         "default": "./dist/version.js"
-      },
-      "./port-actions": {
-        "types": "./dist/port-actions.d.ts",
-        "default": "./dist/port-actions.js"
       }
     }
   },

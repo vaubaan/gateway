@@ -77,7 +77,7 @@ The plugin's id is fixed: `SERVICE_ID` in `src/identity.ts`. Do not change it.
       (provisional; `vaubaan-credential` rewrites it).
     - `tests/unit/plugin.test.ts`: keep the `… plugin — structural kit` block and replace the
       widget tool names it uses with new ones; delete the `classify…` and `execute… with
-      mockFetch` blocks (they test widgets; `vaubaan-classify` and `vaubaan-execute` write their
+      mockFetch` blocks (they test widgets; `vaubaan-parts` and `vaubaan-execute` write their
       replacements in `tests/unit/classify.test.ts` and `tests/unit/execute.test.ts`). The original
       template, tests included, stays readable under `node_modules/@vaubaan/plugin-cli/template/`.
 11. List what is left of the imaginary service: `grep -rniE 'widget|workspace|example\.com' src tests`.

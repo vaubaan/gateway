@@ -11,9 +11,7 @@ import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
-  assertZoneLabels,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
 import { ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
@@ -44,21 +42,6 @@ const sendTo = (domain: string, address: string) =>
   `recipient:${domain}:${address}:${ACTION.sendTo}`;
 
 describe('resend in SDK 6', () => {
-  it('keeps its porting table: the zone sends move to sending from the domain', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), resendPlugin, resendDemo),
-    ).not.toThrow();
-  });
-
-  it("turns each domain's zone lists into its recipient labels internal and allowlist", () => {
-    const zones = assertZoneLabels(new URL('../../', import.meta.url), resendPlugin);
-    expect(zones.labels.map((z) => `${z.label}:${z.key}:${z.field}:${z.action}`)).toEqual([
-      'internal:internal_domains:domain:resend.send-to',
-      'allowlist:allowlist_domains:domain:resend.send-to',
-      'allowlist:allowlist_addresses:name:resend.send-to',
-    ]);
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(resendPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(resendPlugin)).not.toThrow();

@@ -11,7 +11,6 @@ import {
   assertFieldsDescribeResources,
   assertDeclinesTellNothing,
   assertPartsCoverage,
-  assertQualifiers,
   assertUseCases,
 } from '@vaubaan/plugin-sdk/testing';
 
@@ -59,10 +58,6 @@ describe('the template in SDK 6', () => {
 });
 
 describe('the qualifiers of a ported plugin', () => {
-  it('qualifies nothing: no porting/qualifiers.yaml to give', () => {
-    expect(assertQualifiers(new URL('../../', import.meta.url), templatePlugin)).toBeNull();
-  });
-
   it('are left out of the catalog definePlugin builds: no 5.x reader shows them', () => {
     const [first, ...rest] = templatePlugin.catalog.risks;
     if (first === undefined) throw new Error('a catalog with risks');

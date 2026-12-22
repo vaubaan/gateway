@@ -101,14 +101,12 @@ and only then the tag.
 | `outgrown-before-labels.test.ts`                 | replaces an installed one at the start by the catalog version this release knows, audited as the start and shown on Administration › Plugins | the known catalog version loading as the replacement          |
 | `outgrown-before-labels.test.ts`                 | keeps the replaced version as a previous one, names it in the audit entry of the replacement, and in one info log line                       | the same replacement                                          |
 
-Step 17 (the 5.x removal, in the same stack) removes `apps/gateway/src/server/migration-0083/live-inputs.test.ts`,
-`live-inputs.ts`, `freeze` in `apps/gateway/scripts/write-migration-0083.ts` and the plugins'
-`porting/` folders together: until then, that test checks that the frozen inputs of migration
-0083 (`apps/gateway/migrations/inputs/0083/inputs.json`) equal the plugins' porting tables and
-types; after it, the frozen copy alone is the migration's source, and `generated.test.ts` keeps
-requiring the migration's exact bytes (Refacto, 2026-12-21), while `merged-pairs.test.ts`, the
-guardian of 0083's merges, keeps reading the `most_permissive` and `grant_with` pairs from that
-copy: no sample of a plugin of the repository may reach an action of a pair without its partner
-(Refacto, 2026-12-22; it stays after the tag). The step-17 removal of `porting/`, `live-inputs`
-and `freeze` lands at 17b, with the 5.x kit (Refacto, 2026-12-22). Before the tag, the dry run of 0083 runs on copies of dalae and fiabilis
+The frozen inputs of migration 0083 (`apps/gateway/migrations/inputs/0083/inputs.json`) are its
+only source: the plugins' `porting/` folders, `live-inputs.ts` and the `freeze` command of
+`apps/gateway/scripts/write-migration-0083.ts` went at step 17b, with the 5.x kit. `write` still
+regenerates the migration from that copy alone, `generated.test.ts` requires the migration's exact
+bytes (Refacto, 2026-12-21), and `merged-pairs.test.ts`, the guardian of 0083's merges, reads the
+`most_permissive` and `grant_with` pairs from that copy: no sample of a plugin of the repository
+may reach an action of a pair without its partner (Refacto, 2026-12-22; it stays after the tag).
+Before the tag, the dry run of 0083 runs on copies of dalae and fiabilis
 (the cloud project, after this branch's push): a stop there names the account by its id.

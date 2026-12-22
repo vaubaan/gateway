@@ -2,7 +2,6 @@
 title: Outlook plugin
 tracks:
   - plugins/outlook/src/
-  - plugins/outlook/porting/
   - plugins/outlook/tests/unit/
   - plugins/outlook/package.json
 last_reviewed: 2026-12-18
@@ -26,9 +25,9 @@ rules on the address and its `domain` (decision A, the SDK's `correspondentType`
 mailbox nor a calendar is the root, so both types are `underParent`: a person's ref is
 `<mailbox or calendar ref>:<address>`, and a rule may name the parent. A message
 whose sender is unknown before it is read, and a search not bounded by exactly one sender, are
-`read-any-sender` on the mailbox. `porting/action-ids.yaml` drops every zone right held on the
-mailbox or a calendar but the unknown sender (`read-any-sender`); `porting/zone-labels.yaml`
-turns the zoning lists into the labels `internal`, `allowlist` and `self`, one entry per action.
+`read-any-sender` on the mailbox. Migration 0083's frozen inputs drop every zone right held on the
+mailbox or a calendar but the unknown sender (`read-any-sender`), and
+turn the zoning lists into the labels `internal`, `allowlist` and `self`, one entry per action.
 On the correspondent and the attendee, a default rule `name is <account_email>` (the value read from the parent's metadata when the rule is written: when the account is added, and by the migration) sends the account's own address to the label `self`, which starts with no rights; without that value the rule is not written and the address stays Unsorted (P783: no built-in correspondent).
 
 The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in the introduction above.

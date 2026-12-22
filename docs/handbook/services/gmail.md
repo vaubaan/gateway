@@ -2,7 +2,6 @@
 title: Gmail plugin
 tracks:
   - plugins/gmail/src/
-  - plugins/gmail/porting/
   - plugins/gmail/package.json
 last_reviewed: 2026-12-18
 ---
@@ -21,7 +20,7 @@ common to every plugin: [services README](README.md). Gmail 5.0.0 declares SDK 6
 ([plugin-sdk-6-porting](../plugin-sdk-6-porting.md)): the mailbox is the root, the account
 itself, and the correspondent is a type under it, named by calls and sorted by the user's rules on
 its address and its `domain` (`src/resource-types.ts`, `src/parts.ts`, `src/actions.yaml`);
-`porting/action-ids.yaml` says where each former id went. `parts` declines with `ROOT_UNKNOWN`
+Migration 0083's frozen inputs say where each former id went. `parts` declines with `ROOT_UNKNOWN`
 when the mailbox is missing from the resources or two carry the root type (`rootResourceOf`:
 never the first; reconnect the account).
 
@@ -84,7 +83,7 @@ google account  · root, the account itself
   part on the parent), `bulk-read` too when nothing bounds it. A draft or a send has one part per
   recipient (`correspondentParts`), the mailbox's own address one like any other (a draft to
   nobody is a part on it); discovery lists no correspondent. The self zone's rights go to the label `self`
-  (`porting/zone-labels.yaml`): a default rule `name is <account_email>` (the value read from the mailbox's metadata when the rule is written: when the account is added, and by the migration) sends the account's own address to the label `self`, which starts with no rights; without that value the rule is not written and the address stays Unsorted (P783: no built-in correspondent). A no-reply sender is the address it is: the 5.x `automated` case
+  (migration 0083's frozen inputs): a default rule `name is <account_email>` (the value read from the mailbox's metadata when the rule is written: when the account is added, and by the migration) sends the account's own address to the label `self`, which starts with no rights; without that value the rule is not written and the address stays Unsorted (P783: no built-in correspondent). A no-reply sender is the address it is: the 5.x `automated` case
   needed the owner's labels to stay unspoofable, which a split never sees; its rights drop. Writing a label that
   is or may be sensitive is `sensitive-label-write`, not the fallback. The `self` rule is the only default
   rule, and it grants nothing: nobody is trusted before the user says so (§2.3). A right held for `unlabelled` in 5.x drops at the

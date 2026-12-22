@@ -4,8 +4,9 @@
 # Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
 # gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
 # Lot 8: the organization is the root, its secrets and variables under it; the catch-all
-# `github-org.uncategorized-write` drops (porting/action-ids.yaml). The two listings no longer
-# carry the rights of `github-org.read`: each is an action of its own on the organization.
+# `github-org.uncategorized-write` drops (migration 0083's frozen inputs). The two listings no
+# longer carry the rights of `github-org.read`: each is an action of its own on the
+# organization.
 service: github-org
 
 actions:

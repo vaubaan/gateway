@@ -3,7 +3,6 @@ title: Axonaut plugin
 tracks:
   - plugins/axonaut/src/
   - plugins/axonaut/tests/unit/
-  - plugins/axonaut/porting/
   - plugins/axonaut/package.json
   - plugins/axonaut/README.md
 last_reviewed: 2026-12-18
@@ -223,7 +222,7 @@ header`). No permission choice: the key acts as its user, with the user's rights
   A deletion keeps its 5.x layer (the record's write too): a label that held a deletion alone
   could not delete under 5.x and must not through the port. A shape no action names is
   declined, never sent.
-- **Porting table** ([`porting/action-ids.yaml`](../../../plugins/axonaut/porting/action-ids.yaml)):
+- **Porting table** (frozen in [migration 0083's inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json)):
   every action keeps its id; the fallback `axonaut.uncategorized-write` falls (`tombe`).
 - **Use cases** ([`src/demo.ts`](../../../plugins/axonaut/src/demo.ts), replayed by
   `tests/unit/sdk6.test.ts`), on a heavy month-end day of a small agency: prepare a call and log

@@ -65,7 +65,7 @@ other call is parts on its zone, as the 5.x patterns co-matched them (checked sa
 against the 5.x classifier): every read of a zone carries `read-zone-metadata`, every record
 change `record-write`, a deletion adds `record-delete`, and an apex, wildcard, MX or NS record,
 or one whose type and name are not given, adds `critical-record-write`. The actions keep their
-5.x ids; the catch-all `cloudflare-dns.uncategorized-write` drops (`porting/action-ids.yaml`).
+5.x ids; the catch-all `cloudflare-dns.uncategorized-write` drops (migration 0083's frozen inputs).
 
 Use cases ([`src/demo.ts`](../../../plugins/cloudflare-dns/src/demo.ts), the invented Nordwind
 account and its two `.example` domains), one agent looking after the DNS on a heavy working day:

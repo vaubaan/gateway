@@ -10,7 +10,6 @@ import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
   risksTouchedByAll,
@@ -34,12 +33,6 @@ const parts = (tool: string, args: Record<string, unknown>) => {
 };
 
 describe('posthog in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), posthogPlugin),
-    ).not.toThrow();
-  });
-
   it('gives every resource one value of each rule field: no field names a child', () => {
     expect(() => assertFieldsDescribeResources(posthogPlugin, posthogDemo)).not.toThrow();
   });

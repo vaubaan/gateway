@@ -92,8 +92,8 @@ describe('cloudflare-dns plugin — structural kit', () => {
     expect(report.fallbackHits).toEqual([]);
   });
 
-  // What is executed is what was classified (SDK kit) : every string argument of
-  // every sample above is fed the hostile identifiers, through `classify` and
+  // What is executed is what was split (SDK kit) : every string argument of
+  // every sample above is fed the hostile identifiers, through `parts` and
   // through `execute`. The finer cases are in `identifiers.test.ts`.
   test('every permission its examples reach sits at its group’s level : the zone list at root', () => {
     assertLevelsMatchExamples(cloudflareDnsPlugin);

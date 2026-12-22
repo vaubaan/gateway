@@ -340,7 +340,7 @@ describe('strayQualifiers — only service labels qualify a risk', () => {
   });
 
   test('an SDK 6 plugin keeps its qualifiers as the record of the rights stores hold', () => {
-    // No service label any more: its catalog's acceptable_in_envs go to porting/qualifiers.yaml.
+    // No service label any more: its catalog's acceptable_in_envs went to migration 0083's labels.
     expect(strayQualifiers({ ...unlabelled, resourceTypes: [] })).toEqual([]);
     expect(strayQualifiers({ ...unlabelled, parts: () => ({ parts: [] }) })).toEqual([]);
   });

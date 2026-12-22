@@ -3,7 +3,6 @@ title: Resend plugin
 tracks:
   - plugins/resend/src/
   - plugins/resend/README.md
-  - plugins/resend/porting/
 last_reviewed: 2026-12-16
 ---
 
@@ -88,16 +87,16 @@ account  · root, the account itself
 - **Zone lists** (`internal_domains`, `allowlist_domains`, `allowlist_addresses` on each domain)
   become, at the release, the recipient labels `internal` and `allowlist` of each domain, one
   rule per entry naming the domain as parent, so one domain's list never opens another's sends
-  ([`porting/zone-labels.yaml`](../../../plugins/resend/porting/zone-labels.yaml), lot 7's
+  (frozen in [migration 0083's inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json), lot 7's
   format, word for word brevo's; the 5.x zone rights go to `send-to`, the strictest when several
   meet). The external zone has no label: its recipients stay Unsorted and carry no rights.
   Discovery keeps writing the lists, and `describe_zones` answers them, while the 5.x catalog
   reads them.
-- **Porting table** ([`porting/action-ids.yaml`](../../../plugins/resend/porting/action-ids.yaml)):
+- **Porting table** (frozen in [migration 0083's inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json)):
   the three `send-email-<zone>` → `send-from` on the domain's label, declared `most_permissive`;
   the 5.x replacements `read-audiences` → `read-segments`, `audience-write` → `segment-write`;
   the fallback `resend.uncategorized-write` falls (`tombe`). Every other action keeps its id.
-  `send-to` is new: its rights come from `zone-labels.yaml`. `broadcast-from` is new too:
+  `send-to` is new: its rights come from the zone labels in migration 0083's frozen inputs. `broadcast-from` is new too:
   `grant_with` gives it to each domain label of a mission that held `broadcast-draft` or
   `broadcast-send` on a segment, the most permissive of those as the porting guide sets it (in
   5.x a broadcast's `from` had to be on a domain of the mission), and it never goes without its segment part (sdk6 test).
@@ -139,7 +138,7 @@ account  · root, the account itself
 | Update or remove a sending domain (`resend.domain-write`)                | 3   | 2        | 1.25 | 3 per day     |
 | Trigger DNS verification (`resend.domain-verify`)                        | 1   | 2        | 2    | 4 per day     |
 
-The rate ceilings stay those of 5.x (`port-actions` copies them); `send-from` and `send-to`
+The rate ceilings stay those of 5.x (`port-actions` copied them); `send-from` and `send-to`
 take the internal zone's (60 a minute), `broadcast-from` the draft's (20).
 
 - **Why these margins.** Reads and a draft are row 1: twice the day. Contacts and segment

@@ -6,22 +6,14 @@ tracks:
   - packages/plugin-sdk/src/parts.ts
   - packages/plugin-sdk/src/demo.ts
   - packages/plugin-sdk/src/sdk6-declaration.ts
-  - packages/plugin-sdk/src/port-actions.ts
   - packages/plugin-sdk/src/testing/use-cases.ts
   - packages/plugin-sdk/src/testing/parts-coverage.ts
-  - packages/plugin-cli/src/port-actions.ts
   - plugins/github/src/
   - plugins/ssh/src/
   - plugins/vaubaan/src/
   - apps/gateway/src/server/migration-0083/
   - plugins/_template/src/
-  - packages/plugin-sdk/src/testing/porting-table.ts
-  - plugins/github/porting/
   - packages/plugin-sdk/src/correspondents.ts
-  - packages/plugin-sdk/src/zone-labels.ts
-  - packages/plugin-sdk/src/testing/zone-labels.ts
-  - packages/plugin-sdk/src/qualifiers.ts
-  - packages/plugin-sdk/src/testing/qualifiers.ts
   - packages/plugin-sdk/src/testing/field-or-type.ts
 last_reviewed: 2026-12-22
 ---
@@ -45,10 +37,10 @@ host action), `plugins/ssh` (a root with no action, every part on the host), `pl
    a person would sort by hand. An old `level` usually becomes a type; an old qualifying label
    (`qualified_by`, an environment) becomes a **rule field** of the type, never a type of its
    own unless the service names it as a thing.
-2. **The actions** — from the plugin folder:
-   `npx vaubaan-plugin port-actions --levels root=<root type>,<level>=<type>,…`. It writes
-   `src/actions.yaml` with the same ids and prints one `to settle:` line per thing it would not
-   guess. Settle each by hand; the default limits are set from the use cases (step 5).
+2. **The actions** — `src/actions.yaml`, by hand: the same ids as the 5.x catalog, each on the
+   type its level maps to, with its five facts. The plugins of this repository were started by
+   `vaubaan-plugin port-actions`, which went at step 17b with their porting tables. The default
+   limits are set from the use cases (step 5).
 3. **The parts** — `src/parts.ts`: `parts(tool, args, resources, account?)` and `toolActions`.
    Read the arguments with the plugin's existing reader (the one `execute` sends from), never a
    second parser. Wire both into `definePlugin` beside the 5.x members, plus `hostActions` for
@@ -67,8 +59,7 @@ host action), `plugins/ssh` (a root with no action, every part on the host), `pl
    `fields` and `settings`.
    Then set each reached action's `default_limit` to its `suggestedLimit` (see _Default limits_).
 6. **The test** — `tests/unit/sdk6.test.ts`: coverage, each reached action's default limit equal
-   to its `suggestedLimit`, the
-   porting table (`assertPortingTable`, see _Rights of merged ids_), one value per resource of
+   to its `suggestedLimit`, one value per resource of
    each field (`assertFieldsDescribeResources`: a field the calls give one resource two values
    of, like a Vercel project's `environment`, names a child and should be a type, spec §2.3),
    and the few splits a reviewer will ask about (see `plugins/github/tests/unit/sdk6.test.ts`), and
@@ -78,12 +69,16 @@ host action), `plugins/ssh` (a root with no action, every part on the host), `pl
 8. **The version** — the plugin's major goes up (`package.json` and `definePlugin`'s `version`),
    as at the SDK 3, 4 and 5 switches.
 
-Its 5.x members go when 5.x is removed (step 17 of lot 7), in two commits before R3. Step 17a
-removes the 5.x decision path and the plugins' `porting/` folders (a plugin that still declares no `parts` then has every call declined with one fixed reason, `NO_PARTS_PLUGIN_REASON`, and the operator one warn line; that path goes at step 17b with `classify`): their tables live on only in
-migration 0083's frozen inputs (`apps/gateway/migrations/inputs/0083/`), so the kit's porting
-checks (`assertPortingTable`, `assertZoneLabels`, `assertQualifiers`) leave every `sdk6.test.ts`.
-Step 17b removes the contract's 5.x members (`classify`, the catalog, `paths`, the data model) and
-each plugin's files for them. The gateway's catalog bridge (`accounts/actions-catalog.ts`, a
+Its 5.x members go when 5.x is removed (step 17 of lot 7), before R3. Step 17a removed the 5.x
+decision path (a plugin that declares no `parts` has every call declined with one fixed reason,
+`NO_PARTS_PLUGIN_REASON`, and the operator one warn line). Step 17b removed the plugins'
+`porting/` folders, `vaubaan-plugin port-actions` and the kit's porting checks
+(`assertPortingTable`, `assertZoneLabels`, `assertQualifiers`): the tables live on only in
+migration 0083's frozen inputs (`apps/gateway/migrations/inputs/0083/inputs.json`), and the
+sections below that describe them (_Correspondents_, _Rights of merged ids_, _Qualified rights_,
+_Stored types_) say what that copy holds. The contract's 5.x members (`classify`, the catalog,
+`paths`, the data model) and each plugin's files for them leave together, once the public plugin
+page reads SDK 6 only (P892), with no seam in between. The gateway's catalog bridge (`accounts/actions-catalog.ts`, a
 `RiskCatalog` built from the SDK 6 actions for the rights, trust levels and `/reference`) stays:
 it is internal, outside the published contract, built from SDK 6 data only (Refacto,
 2026-12-22). Every plugin of the repository was ported before the switch to 6.0.0, so no list
@@ -197,7 +192,7 @@ Risk model §4.6, the rule for every port: an action's default limit is the busy
 cases times the headroom of its row (×2, ×1.5, ×1.25, ×1 for rows 1 to 4), rounded up to a round
 number (1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50, 60, 80, 100, …). The kit computes
 it: `defaultLimitFrom(busyDay, row)`, and each `ActionVolume` carries its `row` and
-`suggestedLimit`. An action no use case reaches keeps the limit `port-actions` gave it. The rule
+`suggestedLimit`. An action no use case reaches keeps the limit it was ported with (its 5.x quota per day). The rule
 is only as good as the use cases: a busy day too small gives limits an agent hits by noon.
 
 ## Correspondents
@@ -229,17 +224,17 @@ no resource is called `self`. `automated` is gone: its 5.x risks `tombe`.
 
 A 5.x zone list (internal domains, allowlist, the account's own address) becomes a label of
 that type (`internal`, `allowlist`, `self`: label names follow a user label's grammar,
-lowercase): the plugin writes
-`porting/zone-labels.yaml` beside its porting table (format in
-`packages/plugin-sdk/src/zone-labels.ts`: per label, the type, where the list is (`metadata`
+lowercase): the plugin wrote
+`porting/zone-labels.yaml` beside its porting table, now the `zones` of its entry in migration
+0083's frozen inputs (per label, the type, where the list is (`metadata`
 of the parent resource or an account `setting`), its key (a string is a list of one entry:
 `account_email` gives `self` its one rule `name is <address>`, from the `*-zone-self` ids), the rule field each entry fills, and
 the action of the type the rights go to, the 5.x zone risks whose rights it takes). One entry
 per list and per action; entries naming the same label add up. The former ids go to that
 action directly; the porting table says what becomes of the old right on the label that held
 it (the mailbox's, the sending domain's): `tombe`, or an action of the parent type.
-`assertZoneLabels(dir, plugin)` checks it against the types, the actions, the porting table
-and the 5.x catalog. An external zone has no label:
+Until step 17b, `assertZoneLabels(dir, plugin)` checked it against the types, the actions, the
+porting table and the 5.x catalog. An external zone has no label:
 its risks `tombe` in the porting table, and so does a zone whose members no list names (5.x
 `automated`): mapping it into another label would hand that label rights it never held.
 
@@ -285,17 +280,18 @@ qualified ids `gmail[<label>].*`, `refuseWhileNamed`) serves only 5.x accounts a
 ## Rights of merged ids
 
 Decided (P780, option C): the SDK 6 contract has no field for old ids. Each ported plugin
-delivers its **porting table**, `porting/action-ids.yaml` beside `src/` (no archive carries it,
-no gateway reads it). `port-actions` starts it with the fallback; the author adds the rest.
+delivered its **porting table**, `porting/action-ids.yaml` beside `src/` until step 17b, now
+frozen in migration 0083's inputs (`formerIds`, `mostPermissive`, `grantWith`); no archive
+carried it, no gateway reads it.
 
 - It lists every SDK 5 risk id that is no SDK 6 action id any more, with the action that takes
   its place, or `tombe` when its rights drop (the fallback `<service>.uncategorized-write`, a risk
   with no successor). An id kept as is is not listed: keep ids wherever the action is the same.
 - It lists base ids only. A qualified id a store holds (`stripe[live].charge-create`) takes the
   action of its base id (`stripe.charge-create`), but only on the label its qualifier names in
-  `porting/qualifiers.yaml` (_Qualified rights_ below); the qualifier is never part of an
+  its qualifiers (`porting/qualifiers.yaml` until step 17b, _Qualified rights_ below); the qualifier is never part of an
   action id.
-- `assertPortingTable(new URL('../../', import.meta.url), plugin)` in the plugin's sdk6 test fails
+- Until step 17b, `assertPortingTable(new URL('../../', import.meta.url), plugin)` in the plugin's sdk6 test failed
   on a key that is still an action, a value that is neither an action nor `tombe`, an id of
   another service, and, while the plugin carries its 5.x catalog, an old risk id neither kept
   nor listed.
@@ -317,7 +313,7 @@ The migration:
 - when one label ends with several rights on the same new id, it keeps the strictest: `ask`
   when any of them asked, the smallest limit, and no right when one of the old ids held none
   (merging never widens);
-- each `porting/zone-labels.yaml` label is created on every account with one rule per entry
+- each zone label (`zones` in the frozen inputs) is created on every account with one rule per entry
   of its list (a string is a list of one entry; two entries naming one label add up) and the
   rights of its former zone risks, the strictest when several meet;
 - a zone list is read on each parent resource of the label's type; the label is written only
@@ -368,9 +364,9 @@ and a label no line named gets no right.
 Two exceptions to "the strictest", each only for the actions a table names, never the default.
 Both are safe for one reason: a call is allowed only when each of its parts is, so an action
 every call reaches beside a partner never decides alone; the partner's right, kept strictest,
-does. `assertPortingTable(dir, plugin, demo)` fails on any sample or use-case call that
+does. Until step 17b, `assertPortingTable(dir, plugin, demo)` failed on any sample or use-case call that
 reaches such an action without one of its partners: a call with no named recipient (a
-campaign to a segment) needs its own action, strictest. After the tables go (step 17b), the
+campaign to a segment) needs its own action, strictest. Since the tables went (step 17b), the
 guardian of 0083's merges is the gateway's `migration-0083/merged-pairs.test.ts`: it reads the
 pairs from the frozen copy (`migrations/inputs/0083/inputs.json`) and fails, naming the plugin
 and the action, on any sample of a plugin of the repository that reaches one without a partner.
@@ -402,9 +398,10 @@ A 5.x service label qualified risks: `vercel[prod].deploy` held a right on produ
 only, `stripe[live].charge-create` on live charges only. Stores hold such ids. Their qualifier
 becomes a type or a rule field (_Order of the work_, step 1), and the porting table maps the
 base id only, so each plugin whose 5.x catalog qualifies a risk (`acceptable_in_envs`: today
-`stripe` with `test`, `live` and `vercel` with `prod`, `preview`, `development`) delivers
-`porting/qualifiers.yaml` beside the table (Refacto, 2026-12-20). No archive carries it, no
-gateway reads it; the one migration of the release does.
+`stripe` with `test`, `live` and `vercel` with `prod`, `preview`, `development`) delivered
+`porting/qualifiers.yaml` beside the table (Refacto, 2026-12-20), frozen in migration 0083's
+inputs since step 17b. No archive carried it, no gateway reads it; the one migration of the
+release does.
 
 ```yaml
 service: vercel
@@ -436,8 +433,8 @@ field: mode, value: live }`, the field declared on that type. Each entry gives o
   longer has; `strayQualifiers` does not read an SDK 6 plugin either, and `ruleCanName` loses the
   level, which carries no label any more. Remove them from the YAML only with the rest of the
   5.x members.
-- **No silent fallback.** `assertQualifiers(new URL('../../', import.meta.url), plugin)` in the
-  plugin's sdk6 test reads `src/risk-catalog.yaml`, not the built catalog, and fails on a
+- **No silent fallback.** Until step 17b, `assertQualifiers(new URL('../../', import.meta.url), plugin)` in the
+  plugin's sdk6 test read `src/risk-catalog.yaml`, not the built catalog, and failed on a
   qualifier of it (or of `paths.serviceLabels`, before it goes) with no entry, on an entry for a
   word the catalog does not qualify, on a type the plugin does not declare, on a field the type
   does not declare, and on an entry giving both or neither of `name` and `field`/`value`. A
@@ -457,9 +454,9 @@ field: mode, value: live }`, the field declared on that type. Each entry gives o
 
 Stores hold the 5.x level of each label (`labels.level`) and resource (`account_resources.level`).
 Most ports kept the level's id as the type's (`branch`, `project`, `mailbox`…). Three renamed it,
-and each writes `porting/types.yaml` beside its table (no archive carries it, no gateway reads it;
+and each wrote `porting/types.yaml` beside its table (no archive carried it, no gateway reads it;
 the migration reads its frozen copy under `apps/gateway/migrations/inputs/0083/`, with each
-plugin's SDK 6 types and root, so step 17 can remove `porting/` without touching the migration):
+plugin's SDK 6 types and root, so step 17b removed `porting/` without touching the migration):
 
 ```yaml
 service: resend
@@ -506,8 +503,7 @@ former_levels:
 
 ## Traps
 
-- `port-actions` maps a risk in no macro-action to the root and says so. It copies `replaced_by`
-  as written: one that names a dropped or merged id fails `loadActionsYaml`; remove or repoint it.
+- A `replaced_by` that names a dropped or merged id fails `loadActionsYaml`; remove or repoint it.
 - `assertUseCases` wants the plugin typed as a splitting plugin: pass it as
   `Parameters<typeof assertUseCases>[0]` only when its type does not already fit.
 - `definePlugin` accepts all four of `resourceTypes`, `actions`, `toolActions`, `parts`, or none:

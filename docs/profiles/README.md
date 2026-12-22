@@ -51,15 +51,15 @@ Intents: [Believe what the site says](../intents/believe-what-the-site-says.md),
 
 Pains, most severe first:
 
-- **Having to read the gateway's code** (`having-to-read-the-gateway-s-code`) — [Start a plugin project](../intents/ship-a-plugin.md), [Let my agent build the plugin](../intents/ship-a-plugin.md), [Write my plugin's demo data and use cases](../intents/ship-a-plugin.md), [Port my plugin's risk catalog to actions](../intents/ship-a-plugin.md), [Read what a plugin reaches as a tree](../intents/ship-a-plugin.md)
+- **Having to read the gateway's code** (`having-to-read-the-gateway-s-code`) — [Start a plugin project](../intents/ship-a-plugin.md), [Let my agent build the plugin](../intents/ship-a-plugin.md), [Build an SDK 6 plugin from the scaffold alone](../intents/ship-a-plugin.md), [Write my plugin's demo data and use cases](../intents/ship-a-plugin.md), [Port my plugin's risk catalog to actions](../intents/ship-a-plugin.md), [Read what a plugin reaches as a tree](../intents/ship-a-plugin.md)
 - **A guide that assumes the cloned repository** (`a-guide-that-assumes-the-cloned-repository`) — *no intent relieves it yet*
-- **No way to try or submit in one command** (`no-way-to-try-or-submit-in-one-command`) — [Try a call without a gateway](../intents/ship-a-plugin.md), [Run my plugin on a local gateway](../intents/ship-a-plugin.md), [Submit a plugin to the catalog](../intents/ship-a-plugin.md)
+- **No way to try or submit in one command** (`no-way-to-try-or-submit-in-one-command`) — [See how my plugin splits a call, without a gateway](../intents/ship-a-plugin.md), [Run my plugin on a local gateway](../intents/ship-a-plugin.md), [Submit a plugin to the catalog](../intents/ship-a-plugin.md)
 - **Trust that never comes** (`trust-that-never-comes`) — [See which plugins ran against their real service](../intents/believe-what-the-site-says.md)
 
 Gains:
 
 - **My plugin runs on a real instance** (`my-plugin-runs-on-a-real-instance`) — [Run my plugin on a local gateway](../intents/ship-a-plugin.md), [Deploy a plugin to a gateway](../intents/ship-a-plugin.md)
-- **A service plugged in an afternoon** (`a-service-plugged-in-an-afternoon`) — [Let my agent build the plugin](../intents/ship-a-plugin.md)
+- **A service plugged in an afternoon** (`a-service-plugged-in-an-afternoon`) — [Let my agent build the plugin](../intents/ship-a-plugin.md), [Build an SDK 6 plugin from the scaffold alone](../intents/ship-a-plugin.md)
 - **Private for my company, or public in the catalog** (`private-for-my-company-or-public-in-the-catalog`) — [Sign a private plugin](../intents/ship-a-plugin.md), [Submit a plugin to the catalog](../intents/ship-a-plugin.md)
 - **Proof that it works** (`proof-that-it-works`) — [See which plugins ran against their real service](../intents/believe-what-the-site-says.md)
 

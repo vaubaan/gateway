@@ -11,8 +11,6 @@ import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
-  assertPortingTable,
-  assertQualifiers,
   assertUseCases,
   demoResources,
   risksTouchedByAll,
@@ -36,20 +34,6 @@ const parts = (tool: string, args: Record<string, unknown>) => {
 };
 
 describe('stripe in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), stripePlugin),
-    ).not.toThrow();
-  });
-
-  it('converts each 5.x qualifier to the label of its mode, on the mode field', () => {
-    const conversion = assertQualifiers(new URL('../../', import.meta.url), stripePlugin);
-    expect(conversion?.qualifiers.map((q) => [q.qualifier, q.label])).toEqual([
-      ['live', 'live'],
-      ['test', 'test'],
-    ]);
-  });
-
   it('gives every resource one value of each rule field: no field names a child', () => {
     expect(() => assertFieldsDescribeResources(stripePlugin, stripeDemo)).not.toThrow();
   });

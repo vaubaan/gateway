@@ -9,7 +9,6 @@ import {
   assertFieldsDescribeResources,
   assertDeclinesTellNothing,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
@@ -28,12 +27,6 @@ const resources = demoResources(githubProjectsPlugin, githubProjectsDemo);
 const project = 'nordwind/3';
 
 describe('github-projects in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), githubProjectsPlugin),
-    ).not.toThrow();
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(githubProjectsPlugin)).not.toThrow();
     expect(() =>

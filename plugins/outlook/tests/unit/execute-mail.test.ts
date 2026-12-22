@@ -13,6 +13,7 @@ import { mockFetch, refusalText } from '@vaubaan/plugin-sdk/testing';
 
 import { executeOutlook } from '../../src/execute.ts';
 import { TOOL } from '../../src/identity.ts';
+import { outlookPlugin } from '../../src/index.ts';
 import { filterOf, holdsQuery } from '../../src/mail.ts';
 import { parseQuery } from '../../src/q-parser.ts';
 import {
@@ -25,6 +26,7 @@ import {
   STORED_DRAFT,
   TOKEN,
   context,
+  mission,
   requestOf,
 } from './fixtures.ts';
 
@@ -406,6 +408,38 @@ describe('organise', () => {
       ),
     ).toMatch(/is under, a folder that deletes or sends mail; nothing was moved/);
     expect(fetch.calls.every((c) => c.method === 'GET')).toBe(true);
+  });
+
+  // Graph reads a well-known name in any case: each spelling of a folder that deletes or sends
+  // mail is the folder itself, refused by the split and by execute before any request.
+  test.each([
+    ['deleteditems', 'deleteditems'],
+    ['DeletedItems', 'deleteditems'],
+    ['DELETEDITEMS', 'deleteditems'],
+    ['junkemail', 'junkemail'],
+    ['JunkEmail', 'junkemail'],
+    ['recoverableitemsdeletions', 'recoverableitemsdeletions'],
+    ['RecoverableItemsDeletions', 'recoverableitemsdeletions'],
+    ['outbox', 'outbox'],
+    ['Outbox', 'outbox'],
+  ])('a move to %s, whatever its case, is declined and sends nothing', async (folder, name) => {
+    const args = { message_id: MESSAGE, folder };
+    const reason = `folder: '${name}' deletes or sends mail; a move there is not offered.`;
+    expect(outlookPlugin.parts(TOOL.moveMessage, args, mission)).toEqual({ declined: reason });
+    const fetch = mockFetch([]);
+    expect(await refusalText(executeOutlook(context(fetch), TOOL.moveMessage, args))).toBe(reason);
+    expect(fetch.calls).toHaveLength(0);
+  });
+
+  test('a move to Archive, in any case, splits on the mailbox', () => {
+    for (const folder of ['archive', 'Archive']) {
+      const outcome = outlookPlugin.parts(
+        TOOL.moveMessage,
+        { message_id: MESSAGE, folder },
+        mission,
+      );
+      expect('parts' in outcome, folder).toBe(true);
+    }
   });
 
   test('a move to a folder id under the root is sent', async () => {

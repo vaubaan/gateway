@@ -4,7 +4,7 @@
 # Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
 # gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
 # Lot 8: the account is the root, its zones under it; records are actions on the zone. The
-# catch-all `cloudflare-dns.uncategorized-write` drops (porting/action-ids.yaml).
+# catch-all `cloudflare-dns.uncategorized-write` drops (migration 0083's frozen inputs).
 service: cloudflare-dns
 
 actions:

@@ -79,7 +79,7 @@ with the same sentence. Then:
   the risks 5.x co-matched (checked sample by sample against the 5.x classifier).
 
 The actions keep their 5.x ids; the catch-all `railway.uncategorized-write` drops
-(`porting/action-ids.yaml`). The demo's environments carry the project, environments and services
+(migration 0083's frozen inputs). The demo's environments carry the project, environments and services
 in their metadata, as discovery stores them: the reader binds `serviceId` to them.
 
 Use cases ([`src/demo.ts`](../../../plugins/railway/src/demo.ts), the invented Nordwind account),

@@ -3,7 +3,6 @@ title: Supabase plugin
 tracks:
   - plugins/supabase/src/
   - plugins/supabase/README.md
-  - plugins/supabase/porting/
 last_reviewed: 2026-12-18
 ---
 

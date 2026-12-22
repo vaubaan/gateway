@@ -347,9 +347,9 @@ export function pathsIssues(plugin: Pick<ServicePlugin, 'paths' | 'dataModel'>):
  * host never runs an installed or pinned build that has one: it was built before labels,
  * and is replaced from the catalog or left unserved (handbook plugin-loading). Not read on
  * an SDK 6 plugin: it declares no service label, the host decides it on parts and never reads
- * its catalog, and its `acceptable_in_envs` stay as the record of the qualifiers stores hold,
- * which `porting/qualifiers.yaml` converts (`assertQualifiers`). Pure; reads a definition of
- * any shape.
+ * its catalog, and its `acceptable_in_envs` stay as the record of the qualifiers stores held,
+ * which migration 0083 converted from its frozen inputs. Pure; reads a definition of any
+ * shape.
  */
 export function strayQualifiers(plugin: {
   readonly paths?: unknown;

@@ -2,7 +2,6 @@
 title: Google Calendar plugin
 tracks:
   - plugins/google-calendar/src/
-  - plugins/google-calendar/porting/
   - plugins/google-calendar/package.json
 last_reviewed: 2026-12-18
 ---
@@ -20,13 +19,13 @@ the Google account is the root, holding the calendar list and free/busy; each ca
 resource of type `calendar` under it. Discovery lists the root first (type `account`, ref the
 address of the primary calendar, `me` when there is none); `calendarsOf` never counts it as a
 calendar. `parts` declines every call with `ROOT_UNKNOWN` when the root is missing (reconnect the account). SDK 6 files: `src/resource-types.ts`, `src/actions.yaml` (the same ids),
-`src/parts.ts`, `src/demo.ts`, and `porting/action-ids.yaml` (only the fallback
+`src/parts.ts`, `src/demo.ts`, and migration 0083's frozen inputs (only the fallback
 `google-calendar.uncategorized-write` falls). Each person or meeting room an event invites is an
 attendee under the calendar, named by the call, sorted by the user's rules on the address and
 its `domain` (decision A): `google-calendar.invite` on each, the account itself left out. A
 calendar is not the root, so the type is `underParent`: an attendee's ref is
 `<calendar ref>:<address>`. The
-two zone invitations drop in the porting table; `porting/zone-labels.yaml` turns each calendar's
+two zone invitations drop in the porting table; migration 0083's frozen inputs turn each calendar's
 `internal_domains` into the attendee label `internal`. On the attendee, a default rule `name is <account_email>` (the value read from the calendar's metadata when the rule is written: when the account is added, and by the migration) sends the account's own address to the label `self`, which starts with no rights; without that value the rule is not written and the address stays Unsorted (P783: no built-in correspondent) (an invitation leaves the account out, so it catches nothing today). A meeting room, internal in 5.x by its
 Google domain, is Unsorted until the user sorts it.
 

@@ -3,7 +3,6 @@ title: Google Drive plugin
 tracks:
   - plugins/google-drive/src/
   - plugins/google-drive/package.json
-  - plugins/google-drive/porting/
 last_reviewed: 2026-12-18
 ---
 
@@ -60,7 +59,7 @@ google account  · root, the account itself
   `account`, then `drive`), [`src/actions.yaml`](../../../plugins/google-drive/src/actions.yaml) (the
   same four ids), [`src/parts.ts`](../../../plugins/google-drive/src/parts.ts) (one part per call, on
   the drive or folder `readDriveCall` resolved), [`src/demo.ts`](../../../plugins/google-drive/src/demo.ts)
-  and [`porting/action-ids.yaml`](../../../plugins/google-drive/porting/action-ids.yaml) (only the
+  and [migration 0083's frozen inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json) (only the
   fallback `google-drive.uncategorized-write` falls).
 
 ## Invariants

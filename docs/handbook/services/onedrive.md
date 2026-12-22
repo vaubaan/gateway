@@ -3,7 +3,6 @@ title: OneDrive plugin
 tracks:
   - plugins/onedrive/src/
   - plugins/onedrive/package.json
-  - plugins/onedrive/porting/
 last_reviewed: 2026-12-18
 ---
 
@@ -56,7 +55,7 @@ microsoft account  · root, the account itself
   `account`, then `drive`), [`src/actions.yaml`](../../../plugins/onedrive/src/actions.yaml) (the
   same four ids), [`src/parts.ts`](../../../plugins/onedrive/src/parts.ts) (one part per call, on the
   drive or folder `readDriveCall` resolved), [`src/demo.ts`](../../../plugins/onedrive/src/demo.ts)
-  and [`porting/action-ids.yaml`](../../../plugins/onedrive/porting/action-ids.yaml) (only the
+  and [migration 0083's frozen inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json) (only the
   fallback `onedrive.uncategorized-write` falls).
 
 ## Invariants

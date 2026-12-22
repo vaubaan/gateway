@@ -207,8 +207,8 @@ describe('upstash-redis plugin — structural kit', () => {
     expect(split?.carries_rights_of).toBe('upstash-redis.read-database-metadata');
   });
 
-  // What is executed is what was classified (SDK kit) : every string argument of
-  // every sample above is fed the hostile identifiers, through `classify` and
+  // What is executed is what was split (SDK kit) : every string argument of
+  // every sample above is fed the hostile identifiers, through `parts` and
   // through `execute`. The finer cases are in this plugin's identifier tests.
   test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(upstashRedisPlugin, SAMPLES, {

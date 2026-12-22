@@ -12,7 +12,6 @@ import {
   assertPartsCoverage,
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
-  assertPortingTable,
   assertUseCases,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
@@ -31,11 +30,6 @@ const CLIENTS = 'alice~studio-lumen.example/1ClIeNtS_a-1';
 describe('google-drive in SDK 6', () => {
   it('gives each resource one value of each of its fields: no field should be a type', () => {
     assertFieldsDescribeResources(googleDrivePlugin, googleDriveDemo);
-  });
-
-  it('keeps its porting table: only the fallback falls', () => {
-    const table = assertPortingTable(new URL('../../', import.meta.url), googleDrivePlugin);
-    expect(table.formerIds).toEqual({ 'google-drive.uncategorized-write': 'tombe' });
   });
 
   it('covers every tool and every action with its samples', () => {

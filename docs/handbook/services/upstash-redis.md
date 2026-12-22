@@ -3,7 +3,6 @@ title: Upstash Redis plugin
 tracks:
   - plugins/upstash-redis/src/
   - plugins/upstash-redis/README.md
-  - plugins/upstash-redis/porting/
 last_reviewed: 2026-12-16
 ---
 
@@ -60,7 +59,7 @@ account  · root, the account itself
   a time to live) also `write-data`, a flush and an arbitrary command also `write-data`. One
   action alone would widen a label through the port. Checked against the 5.x classifier on
   every sample.
-- **Porting table** ([`porting/action-ids.yaml`](../../../plugins/upstash-redis/porting/action-ids.yaml)):
+- **Porting table** (frozen in [migration 0083's inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json)):
   every action keeps its id; the fallback `upstash-redis.uncategorized-write` falls (`tombe`).
 - **Use cases** ([`src/demo.ts`](../../../plugins/upstash-redis/src/demo.ts), replayed by
   `tests/unit/sdk6.test.ts`), on a heavy day of an agent working on a shop's caches: survey the

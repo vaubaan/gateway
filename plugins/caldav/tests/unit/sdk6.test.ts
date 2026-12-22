@@ -12,9 +12,7 @@ import {
   assertPartsCoverage,
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
-  assertPortingTable,
   assertUseCases,
-  assertZoneLabels,
 } from '@vaubaan/plugin-sdk/testing';
 
 import caldavDemo from '../../src/demo.ts';
@@ -28,7 +26,6 @@ import caldavPlugin, {
 } from '../../src/index.ts';
 
 type Splitting = Parameters<typeof assertUseCases>[0];
-const PLUGIN_DIR = new URL('../../', import.meta.url);
 const resources = [EXAMPLE_HOME, EXAMPLE_WORK_CALENDAR, EXAMPLE_HOME_CALENDAR];
 const EVENT = { summary: 'Sync', start: '2026-10-27T09:00:00Z', end: '2026-10-27T10:00:00Z' };
 const actionsOf = (tool: string, args: Record<string, unknown>) => {
@@ -49,25 +46,6 @@ describe('caldav in SDK 6', () => {
         operator: 'and',
         when: [{ field: 'name', from: { metadata: 'account_addresses' } }],
       },
-    ]);
-  });
-
-  it('keeps its porting table: the fallback and the attendee zones fall', () => {
-    const table = assertPortingTable(PLUGIN_DIR, caldavPlugin);
-    expect(table.formerIds).toEqual({
-      'caldav.uncategorized-write': 'tombe',
-      'caldav.attendees-internal': 'tombe',
-      'caldav.attendees-allowlisted': 'tombe',
-      'caldav.attendees-external': 'tombe',
-    });
-  });
-
-  it("turns each calendar's company domains and approved contacts into attendee labels", () => {
-    const zones = assertZoneLabels(PLUGIN_DIR, caldavPlugin);
-    expect(zones.labels.map((z) => [z.label, z.key, z.field])).toEqual([
-      ['internal', 'internal_domains', 'domain'],
-      ['allowlist', 'allowlist_domains', 'domain'],
-      ['allowlist', 'allowlist_addresses', 'name'],
     ]);
   });
 

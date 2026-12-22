@@ -96,7 +96,7 @@ one `execute` sends from) and declines what it refuses with the same sentence. T
 The actions keep their 5.x ids and splits (checked sample by sample against the 5.x classifier);
 `deploy` and `env-var-write` move to the environment and keep one set of facts, production's
 (costly, public for a deploy); the catch-all `vercel.uncategorized-write` drops
-(`porting/action-ids.yaml`).
+(migration 0083's frozen inputs).
 
 Porting notes, read by the release's migration (lot 7, Refacto decision 2026-12-20; handbook
 plugin-sdk-6-porting, "Qualified rights"):
@@ -106,12 +106,11 @@ plugin-sdk-6-porting, "Qualified rights"):
   and `vector_overrides.prod` as the record of the qualified ids stores hold, until the 5.x
   members go; no SDK 6 gateway reads them. The 5.x classifier still emits the `env[<label>]`
   segment, so the `env` level stays in `paths.ts`.
-- [`porting/qualifiers.yaml`](../../../plugins/vercel/porting/qualifiers.yaml) converts each
+- [Migration 0083's frozen inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json) convert each
   qualifier to a label on the environment resources under each project, one rule on their
   name: `prod` to `production` (`name is production`), `preview` to `preview`, `development`
   to `development`. A right `vercel[<env>].<risk>` goes to that label only, never to the whole
-  project, and several rights meeting on one action keep the strictest. `assertQualifiers`
-  (sdk6 test) fails on a qualifier with no entry.
+  project, and several rights meeting on one action keep the strictest.
 - vercel's `account_labels` rows of the `env` level are deleted, not turned into a field: the
   environment is a type discovery lists.
 - A label offers the actions of its type only (risk model §4.7, Refacto 2026-12-20): `deploy`

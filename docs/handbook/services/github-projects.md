@@ -100,7 +100,7 @@ the account is one project, the item, field and view ids are things a call chang
 never resources someone sorts. Each call is one part on the project
 ([`src/parts.ts`](../../../plugins/github-projects/src/parts.ts)), read by `readProjectCall`, the
 reader `execute` sends from. The actions keep their 5.x ids; the catch-all
-`github-projects.uncategorized-write` drops (`porting/action-ids.yaml`). What changes for a right:
+`github-projects.uncategorized-write` drops (migration 0083's frozen inputs). What changes for a right:
 writing a card is `item-write` whatever its fields: SDK 5 could narrow a mission to one field
 (`value[<Status id>]`), a right cannot.
 

@@ -12,7 +12,6 @@ import {
   assertPartsCoverage,
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
-  assertPortingTable,
   assertUseCases,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
@@ -26,11 +25,6 @@ const CLIENTS = 'bruno~ledgerline.example/01CLIENTS7QN3ZWBTUFOFD3GSPGOHDJD';
 describe('onedrive in SDK 6', () => {
   it('gives each resource one value of each of its fields: no field should be a type', () => {
     assertFieldsDescribeResources(oneDrivePlugin, oneDriveDemo);
-  });
-
-  it('keeps its porting table: only the fallback falls', () => {
-    const table = assertPortingTable(new URL('../../', import.meta.url), oneDrivePlugin);
-    expect(table.formerIds).toEqual({ 'onedrive.uncategorized-write': 'tombe' });
   });
 
   it('covers every tool and every action with its samples', () => {

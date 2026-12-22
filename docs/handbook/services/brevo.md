@@ -3,7 +3,6 @@ title: Brevo plugin
 tracks:
   - plugins/brevo/src/
   - plugins/brevo/README.md
-  - plugins/brevo/porting/
 last_reviewed: 2026-12-18
 ---
 
@@ -120,10 +119,10 @@ account  · root, the account itself
   declines a campaign whose sender is on another domain (`campaign N does not send from D`).
   Its recipients are the list's, never named: `campaign-from` stands beside the list's part.
 - **SDK 6: porting.** The three zone risks go to `send-from` on the domain label that held them,
-  at their most permissive (`most_permissive` in `porting/action-ids.yaml`: every send also needs
+  at their most permissive (`most_permissive` in migration 0083's frozen inputs: every send also needs
   `send-to`, so nothing widens); their recipient side becomes the labels Internal and Allowlist,
   one rule per entry of the domain's lists, naming the domain as parent
-  (`porting/zone-labels.yaml`); the external zone has none. `campaign-from` is new: the migration
+  (migration 0083's frozen inputs); the external zone has none. `campaign-from` is new: the migration
   grants it beside the missions' `campaign-draft` and `campaign-send` (`grant_with`). The
   recipients' refs are `<domain>:<address>`. Every other id is kept; the fallback drops.
 

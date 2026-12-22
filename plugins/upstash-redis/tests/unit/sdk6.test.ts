@@ -11,7 +11,6 @@ import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
@@ -32,12 +31,6 @@ const actions = (tool: string, args: Record<string, unknown>) => {
 const onCache = (...names: string[]) => names.map((action) => `database:${CACHE}:${action}`);
 
 describe('upstash-redis in SDK 6', () => {
-  it('keeps its porting table: only the catch-all falls', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), upstashRedisPlugin),
-    ).not.toThrow();
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(upstashRedisPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(upstashRedisPlugin)).not.toThrow();

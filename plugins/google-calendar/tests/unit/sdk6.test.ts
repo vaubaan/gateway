@@ -13,9 +13,7 @@ import {
   assertPartsCoverage,
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
-  assertPortingTable,
   assertUseCases,
-  assertZoneLabels,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
 
@@ -29,7 +27,6 @@ import googleCalendarPlugin, {
   TOOL,
 } from '../../src/index.ts';
 
-const PLUGIN_DIR = new URL('../../', import.meta.url);
 const resources = [EXAMPLE_ACCOUNT, EXAMPLE_PRIMARY, EXAMPLE_TEAM];
 const ACCOUNT = 'alice@acme.example';
 const PRIMARY = 'alice~acme.example';
@@ -56,22 +53,6 @@ describe('google-calendar in SDK 6', () => {
         },
       ]);
     }
-  });
-
-  it('keeps its porting table: the fallback and the guest zones fall', () => {
-    const table = assertPortingTable(PLUGIN_DIR, googleCalendarPlugin);
-    expect(table.formerIds).toEqual({
-      'google-calendar.uncategorized-write': 'tombe',
-      'google-calendar.invite-internal': 'tombe',
-      'google-calendar.invite-external': 'tombe',
-    });
-  });
-
-  it("turns each calendar's internal domains into the attendee label Internal", () => {
-    const zones = assertZoneLabels(PLUGIN_DIR, googleCalendarPlugin);
-    expect(zones.labels.map((z) => [z.type, z.label, z.key, z.action])).toEqual([
-      ['attendee', 'internal', 'internal_domains', ACTION.invite],
-    ]);
   });
 
   it('covers every tool and every action with its samples', () => {

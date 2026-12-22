@@ -13,9 +13,7 @@ import {
   assertPartsCoverage,
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
-  assertPortingTable,
   assertUseCases,
-  assertZoneLabels,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
 
@@ -27,7 +25,6 @@ const resources = demoResources(outlookPlugin, outlookDemo);
 const ROOT = '9b0f1c2e-4d5a-4f6b-8c7d-1e2f3a4b5c6d';
 const MAILBOX = 'ines~brightwell.example';
 const CALENDAR = 'AAMkBrIgHtWeLlCaL';
-const PLUGIN_DIR = new URL('../../', import.meta.url);
 // Under the mailbox or a calendar, neither the root: the ref is `<parent>:<address>`.
 const person = (type: string, action: string, address: string) => ({
   type,
@@ -51,30 +48,6 @@ describe('outlook in SDK 6', () => {
         },
       ]);
     }
-  });
-
-  it('keeps its porting table: a zone right on the mailbox drops, but the unknown sender', () => {
-    const table = assertPortingTable(PLUGIN_DIR, outlookPlugin);
-    expect(table.formerIds['outlook.read-from-zone-unknown']).toBe(ACTION.readAnySender);
-    for (const id of ['send-to-zone-allowlist', 'invite-internal', 'read-from-zone-automated']) {
-      expect(table.formerIds[`outlook.${id}`], id).toBe('tombe');
-    }
-  });
-
-  it('turns the zoning lists into the labels Internal, Allowlist and Self, one action each', () => {
-    const zones = assertZoneLabels(PLUGIN_DIR, outlookPlugin);
-    const of = (type: string, label: string) =>
-      zones.labels.filter((z) => z.type === type && z.label === label).map((z) => z.action);
-    expect(of('correspondent', 'internal')).toEqual([
-      ACTION.readFrom,
-      ACTION.draftTo,
-      ACTION.sendTo,
-    ]);
-    expect(of('correspondent', 'allowlist')).toHaveLength(6);
-    expect(of('correspondent', 'self')).toEqual([ACTION.draftTo, ACTION.sendTo]);
-    expect(of('attendee', 'internal')).toEqual([ACTION.invite]);
-    // The external zones have no label: their people stay Unsorted.
-    expect(zones.labels.flatMap((z) => z.formerIds)).not.toContain('outlook.send-to-zone-external');
   });
 
   it('covers every tool and every action with its samples', () => {

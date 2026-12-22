@@ -12,7 +12,6 @@ import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
   risksTouchedByAll,
@@ -36,12 +35,6 @@ const parts = (tool: string, args: Record<string, unknown>) => {
 };
 
 describe('meta-ads in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), metaAdsPlugin),
-    ).not.toThrow();
-  });
-
   it('gives every resource one value of each rule field: no field names a child', () => {
     expect(() => assertFieldsDescribeResources(metaAdsPlugin, metaAdsDemo)).not.toThrow();
   });

@@ -65,7 +65,7 @@ account  · root, the account itself
 - **A call names its project** (SDK 6): `project` is required and never deduced, even when the
   mission holds one. A refusal names and counts no project; PostHog has no tool listing them, so it
   sends to the mission's catalog (`GET /mcp/catalog`).
-- **Porting table** ([`porting/action-ids.yaml`](../../../plugins/posthog/porting/action-ids.yaml)):
+- **Porting table** (frozen in [migration 0083's inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json)):
   every id is kept but the fallback `posthog.uncategorized-write`, which drops (`tombe`). The 5.x
   declaration stays beside SDK 6 until the host switches.
 - **Requests are built field by field** in `readCall`; undeclared arguments are refused in

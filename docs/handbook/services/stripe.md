@@ -3,7 +3,6 @@ title: Stripe plugin
 tracks:
   - plugins/stripe/src/
   - plugins/stripe/README.md
-  - plugins/stripe/porting/
 last_reviewed: 2026-12-18
 ---
 
@@ -74,8 +73,8 @@ account  · root, the account itself
 - **A call names its mode** (SDK 6): `account` (`acct_…/live`) is required and never deduced,
   even when one mode alone is known. A refusal names and counts no mode and sends to the mission's
   catalog (`GET /mcp/catalog`). The 5.x qualifiers live and test convert through
-  [`porting/qualifiers.yaml`](../../../plugins/stripe/porting/qualifiers.yaml) to the labels of
-  the mode field (`assertQualifiers`); `paths.ts` declares no service label any more.
+  [migration 0083's frozen inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json) to the labels of
+  the mode field; `paths.ts` declares no service label any more.
 - **SDK 6: the mode is a rule field, never a qualifier.** The root is the Stripe account
   (`acct_…`, listed first by discovery); each mode is a resource under it (`acct_123/live`) with
   the rule field `mode`, read from the ref the key fixes, and given again on every part

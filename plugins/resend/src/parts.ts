@@ -18,7 +18,7 @@
  *   everything else one part on the account, the domain or the segment it names
  *
  * send-from never goes without send-to: a call that names no recipient never sends from a
- * domain under it (lot 7, `most_permissive` in porting/action-ids.yaml).
+ * domain under it (lot 7, `most_permissive` in migration 0083's frozen inputs).
  */
 
 import {

@@ -26,21 +26,21 @@ says whether its step is done:
 | ----------------------- | ------------------------------------------------------ | ------------------------ |
 | `vaubaan-model-service` | Resource, entities, tools, from the service's API docs | to confirm the model     |
 | `vaubaan-risk-catalog`  | Risks, vectors, macro-actions                          | on every write risk      |
-| `vaubaan-classify`      | The classifier, its tests, one `npm run try` per tool  | when a call is unclear   |
+| `vaubaan-parts`         | The split, its tests, one `npm run try` per tool       | when a call is unclear   |
 | `vaubaan-credential`    | The token guide and the check at paste                 | on the credential choice |
 | `vaubaan-execute`       | The calls to the service, against a mocked `fetch`     |                          |
 | `vaubaan-ship`          | Build, sign, hand the archive to your gateway          | for the signing key      |
 | `vaubaan-submit`        | Publish in the public catalog (optional)               | before publishing        |
 | `vaubaan-upgrade`       | Move to a newer `@vaubaan/plugin-sdk`                  |                          |
 
-## Try a call without a gateway
+## See how a call splits, without a gateway
 
 ```bash
-npm run try -- <tool> '<json args>' [--accept <risk id>,…] [--resources <ref>[:<env>],…]
+npm run try -- <tool> '<json args>' [--resources <ref>[:<env>],…]
 ```
 
-prints the slices the classifier emits, the risks they touch and the decision against a sample
-mission. Exit 0 when allowed, 1 when refused.
+prints the parts `parts()` gives the call, each with its resource type, resource and action, or
+the reason the split declines it. Exit 0 when it splits, 1 when it is declined.
 
 ## Build, sign, ship
 

@@ -11,7 +11,6 @@ import {
   assertFieldsDescribeResources,
   assertDeclinesTellNothing,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
@@ -39,12 +38,6 @@ const env = (name: string, action: string) => ({
 const root = (action: string) => ({ type: 'account', resource: 'account', action });
 
 describe('railway in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), railwayPlugin),
-    ).not.toThrow();
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(railwayPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(railwayPlugin)).not.toThrow();

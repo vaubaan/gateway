@@ -8,7 +8,7 @@
 # Settled by hand (decision A): who a mail is from or to is a correspondent under the mailbox,
 # who an event invites an attendee under the calendar, sorted by the user's rules on the
 # address and its domain; a message whose sender is unknown is read-any-sender on the mailbox.
-# The 5.x zone actions are gone (porting/action-ids.yaml, porting/zone-labels.yaml).
+# The 5.x zone actions are gone (migration 0083's frozen inputs).
 service: outlook
 
 actions:

@@ -11,8 +11,6 @@ import {
   assertFieldsDescribeResources,
   assertDeclinesTellNothing,
   assertPartsCoverage,
-  assertPortingTable,
-  assertQualifiers,
   assertUseCases,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
@@ -31,21 +29,6 @@ const env = (name: string, action: string) => ({
 const project = (action: string) => ({ type: 'project', resource: 'prj_web', action });
 
 describe('vercel in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), vercelPlugin),
-    ).not.toThrow();
-  });
-
-  it('converts each 5.x qualifier to the label of its environment, never to the project', () => {
-    const conversion = assertQualifiers(new URL('../../', import.meta.url), vercelPlugin);
-    expect(conversion?.qualifiers.map((q) => [q.qualifier, q.label])).toEqual([
-      ['prod', 'production'],
-      ['preview', 'preview'],
-      ['development', 'development'],
-    ]);
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(vercelPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(vercelPlugin)).not.toThrow();

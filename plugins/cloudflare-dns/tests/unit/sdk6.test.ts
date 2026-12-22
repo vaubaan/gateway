@@ -12,7 +12,6 @@ import {
   assertFieldsDescribeResources,
   assertDeclinesTellNothing,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
@@ -27,12 +26,6 @@ const parts = (tool: string, args: Record<string, unknown>) =>
 const onZone = (action: string) => ({ type: 'zone', resource: 'z-nordwind', action });
 
 describe('cloudflare-dns in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), cloudflareDnsPlugin),
-    ).not.toThrow();
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(cloudflareDnsPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(cloudflareDnsPlugin)).not.toThrow();

@@ -9,7 +9,6 @@ import { describe, expect, it } from 'vitest';
 import {
   assertDeclinesTellNothing,
   assertPartsCoverage,
-  assertPortingTable,
   assertFieldsDescribeResources,
   assertUseCases,
   demoResources,
@@ -27,12 +26,6 @@ const parts = (tool: string, args: Record<string, unknown>) => {
 };
 
 describe('github in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), githubPlugin),
-    ).not.toThrow();
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(githubPlugin)).not.toThrow();
   });

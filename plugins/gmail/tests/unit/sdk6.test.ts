@@ -12,9 +12,7 @@ import {
   assertPartsCoverage,
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
-  assertPortingTable,
   assertUseCases,
-  assertZoneLabels,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
 
@@ -44,25 +42,6 @@ describe('gmail in SDK 6', () => {
         },
       ]);
     }
-  });
-
-  it('keeps its porting table: the built-in zones drop on the mailbox', () => {
-    const table = assertPortingTable(new URL('../../', import.meta.url), gmailPlugin);
-    expect(table.formerIds).toEqual({
-      'gmail.draft-to-zone-self': 'tombe',
-      'gmail.send-to-zone-self': 'tombe',
-      'gmail.read-from-zone-automated': 'tombe',
-      'gmail.bulk-label-write': 'tombe',
-      'gmail.uncategorized-write': 'tombe',
-    });
-  });
-
-  it("turns the self zone into the label Self, the mailbox's own address", () => {
-    const zones = assertZoneLabels(new URL('../../', import.meta.url), gmailPlugin);
-    expect(zones.labels.map((z) => [z.label, z.key, z.field, z.action])).toEqual([
-      ['self', 'account_email', 'name', ACTION.draftTo],
-      ['self', 'account_email', 'name', ACTION.sendTo],
-    ]);
   });
 
   it('covers every tool and every action with its samples', () => {

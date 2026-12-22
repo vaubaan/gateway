@@ -10,7 +10,6 @@ import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
@@ -34,12 +33,6 @@ const actions = (tool: string, args: Record<string, unknown>) => {
 };
 
 describe('notion in SDK 6', () => {
-  it('keeps its porting table: only the catch-all falls', () => {
-    expect(() =>
-      assertPortingTable(new URL('../../', import.meta.url), notionPlugin),
-    ).not.toThrow();
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(notionPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(notionPlugin)).not.toThrow();

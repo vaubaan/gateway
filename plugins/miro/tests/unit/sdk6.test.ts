@@ -10,7 +10,6 @@ import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
   assertPartsCoverage,
-  assertPortingTable,
   assertUseCases,
   demoResources,
 } from '@vaubaan/plugin-sdk/testing';
@@ -31,10 +30,6 @@ const actions = (tool: string, args: Record<string, unknown>) =>
   split(tool, args).parts.map((part) => `${part.type}:${part.resource}:${part.action}`);
 
 describe('miro in SDK 6', () => {
-  it('keeps its porting table: each old id it no longer has, with its successor or tombe', () => {
-    expect(() => assertPortingTable(new URL('../../', import.meta.url), miroPlugin)).not.toThrow();
-  });
-
   it('covers every tool and every action with its samples', () => {
     expect(() => assertPartsCoverage(miroPlugin)).not.toThrow();
     expect(() => assertDeclinesTellNothing(miroPlugin)).not.toThrow();
