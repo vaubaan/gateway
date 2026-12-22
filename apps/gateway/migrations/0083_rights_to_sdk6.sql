@@ -11,7 +11,8 @@
 --               unlabelled drops; a right outside its label's level drops; merging keeps the
 --               strictest, and no right when the label lacked one of the old ids it merges.
 --   qualifiers  a right on <service>[<q>].<id> held on root goes to the label of <q>'s entry,
---               written with its rule; on a narrower label it drops.
+--               written with its rule; on a label of <q>'s type whose every rule fixes <q>'s
+--               value, it stays there as <service>.<id>; on any other narrower label it drops.
 --   zones       a zone list becomes a label of the correspondent or attendee type with one rule
 --               per entry (never a webmail domain), when the account's parents agree on it.
 --   gmail       its 5.x correspondent labels become sorting labels (an exact address or an
@@ -504,6 +505,11 @@ CREATE TEMP TABLE m83_port AS SELECT column1 AS service, column2 AS old, column3
     ('meta-ads', 'meta-ads.uncategorized-write', NULL),
     ('miro', 'miro.uncategorized-write', NULL),
     ('mux', 'mux.uncategorized-write', NULL),
+    ('notion', 'notion.block-delete', NULL),
+    ('notion', 'notion.block-update', NULL),
+    ('notion', 'notion.content-append', NULL),
+    ('notion', 'notion.entry-update', NULL),
+    ('notion', 'notion.root-trash', NULL),
     ('notion', 'notion.uncategorized-write', NULL),
     ('onedrive', 'onedrive.uncategorized-write', NULL),
     ('outlook', 'outlook.draft-to-zone-allowlist', NULL),
@@ -546,6 +552,7 @@ CREATE TEMP TABLE m83_port AS SELECT column1 AS service, column2 AS old, column3
     ('supabase', 'supabase.uncategorized-write', NULL),
     ('upstash-redis', 'upstash-redis.uncategorized-write', NULL),
     ('vaubaan', 'vaubaan.uncategorized-write', NULL),
+    ('vercel', 'vercel.toolbar-write', NULL),
     ('vercel', 'vercel.uncategorized-write', NULL));
 CREATE TEMP TABLE m83_req AS SELECT column1 AS service, column2 AS new_id, column3 AS old FROM (VALUES
     ('asana', 'asana.comment-create', 'asana.comment-create'),
@@ -1042,7 +1049,16 @@ CREATE TEMP TABLE m83_out AS SELECT r.*, 'A' AS output,
       WHEN r.froot = 1 AND f5.id IS NULL THEN 'out-of-level'
       WHEN r.q IS NOT NULL THEN CASE
         WHEN mq.qualifier IS NOT NULL THEN CASE
-          WHEN coalesce(r.builtin, '') <> 'root' THEN 'qualified-narrow'
+          WHEN coalesce(r.builtin, '') <> 'root' THEN CASE
+            WHEN ma.type = mq.type AND r.level = ma.level AND EXISTS (SELECT 1 FROM label_rules lr WHERE lr.label_id = r.label_id)
+              AND NOT EXISTS (SELECT 1 FROM label_rules lr WHERE lr.label_id = r.label_id AND NOT (
+                (lr.operator = 'and' AND EXISTS (SELECT 1 FROM label_rule_conditions c
+                  WHERE c.rule_id = lr.id AND c.field = mq.field AND c.glob = mq.value AND c.negated = 0))
+                OR (EXISTS (SELECT 1 FROM label_rule_conditions c WHERE c.rule_id = lr.id)
+                  AND NOT EXISTS (SELECT 1 FROM label_rule_conditions c WHERE c.rule_id = lr.id
+                    AND NOT (c.field = mq.field AND c.glob = mq.value AND c.negated = 0)))))
+              THEN 'qualified-kept'
+            ELSE 'qualified-narrow' END
           WHEN ma.type <> mq.type THEN 'out-of-level'
           ELSE 'qualified' END
         WHEN al.id IS NOT NULL THEN CASE
@@ -1079,7 +1095,7 @@ UNION ALL
   LEFT JOIN m83_fold5 f5 ON f5.service = r.service AND f5.id = r.base;
 CREATE TEMP TABLE m83_out2 AS SELECT o.*,
     CASE
-      WHEN o.output = 'A' AND o.category IN ('kept', 'renamed', 'qualified', 'correspondent')
+      WHEN o.output = 'A' AND o.category IN ('kept', 'renamed', 'qualified-kept', 'qualified', 'correspondent')
         AND NOT EXISTS (SELECT 1 FROM m83_mp mp WHERE mp.service = o.service AND mp.action = o.new_id)
         AND EXISTS (
           SELECT 1 FROM m83_req rq
@@ -1172,7 +1188,7 @@ CREATE TEMP TABLE m83_zpick AS SELECT DISTINCT ml.mission_id, ml.account_id, o.s
       WHERE ml2.mission_id = ml.mission_id AND ml2.account_id = ml.account_id
         AND (CASE WHEN l2.fold = 1 THEN 'root' ELSE l2.level END) = t.parent_level
         AND EXISTS (SELECT 1 FROM m83_out3 h WHERE h.label_id = l2.label_id
-          AND ((h.output = 'A' AND h.fate IN ('kept', 'renamed')) OR (h.output = 'B' AND h.fate = 'zone')))
+          AND ((h.output = 'A' AND h.fate IN ('kept', 'renamed', 'qualified-kept')) OR (h.output = 'B' AND h.fate = 'zone')))
         AND NOT EXISTS (SELECT 1 FROM m83_out3 h WHERE h.label_id = l2.label_id AND h.output = 'B'
           AND h.fate = 'zone' AND h.t_name = o.t_name AND h.t_type = o.t_type)
     ) THEN 1 ELSE 0 END AS left_out
@@ -1180,7 +1196,7 @@ CREATE TEMP TABLE m83_zpick AS SELECT DISTINCT ml.mission_id, ml.account_id, o.s
   WHERE o.output = 'B' AND o.fate = 'zone';
 CREATE TEMP TABLE m83_feff AS SELECT o.label_id, o.account_id, o.service, o.new_id, CASE WHEN MAX(gate = 'approval') = 1 THEN 'approval' ELSE 'auto' END AS gate,
     MIN(quota) AS quota, MAX(period_seconds) AS period_seconds
-  FROM m83_out3 o WHERE (o.fold = 1 OR o.froot = 1) AND o.output = 'A' AND o.fate IN ('kept', 'renamed')
+  FROM m83_out3 o WHERE (o.fold = 1 OR o.froot = 1) AND o.output = 'A' AND o.fate IN ('kept', 'renamed', 'qualified-kept')
   GROUP BY o.label_id, o.account_id, o.service, o.new_id;
 CREATE TEMP TABLE m83_fne AS SELECT DISTINCT label_id, account_id, service FROM m83_feff;
 CREATE TEMP TABLE m83_fmission AS SELECT DISTINCT ml.mission_id, ml.account_id
@@ -1303,7 +1319,7 @@ SELECT o.label_id, o.new_id AS risk_id, CASE WHEN mp.action IS NULL
     CASE WHEN mp.action IS NULL THEN MIN(o.quota) ELSE MAX(o.quota) END AS quota,
     CASE WHEN mp.action IS NULL THEN MAX(o.period_seconds) ELSE MIN(o.period_seconds) END AS period_seconds
 FROM m83_out3 o LEFT JOIN m83_mp mp ON mp.service = o.service AND mp.action = o.new_id
-WHERE o.output = 'A' AND o.fate IN ('kept', 'renamed') AND o.fold = 0 AND o.froot = 0
+WHERE o.output = 'A' AND o.fate IN ('kept', 'renamed', 'qualified-kept') AND o.fold = 0 AND o.froot = 0
 GROUP BY o.label_id, o.new_id
 UNION ALL
 SELECT n.id, o.new_id, CASE WHEN mp.action IS NULL

@@ -11,7 +11,7 @@
  */
 import frozen from '../../../migrations/inputs/0083/inputs.json' with { type: 'json' };
 import { withDefinitions } from '../migration-0083/generate';
-import type { Migration0083Inputs } from '../migration-0083/inputs';
+import { rootOf, type Migration0083Inputs } from '../migration-0083/inputs';
 import type { Count, MigrationReport, ReportLine, Rows } from './report-lines';
 
 let prefix: string | null = null;
@@ -21,6 +21,47 @@ let prefix: string | null = null;
  */
 const W = (): string => (prefix ??= withDefinitions(frozen as Migration0083Inputs));
 
+const quote = (v: string): string => `'${v.replaceAll("'", "''")}'`;
+
+/**
+ * The level each action's 5.x id was decided at, in the stored level's words: its type when the
+ * type is a 5.x grant level, else the nearest parent that is one, else the root. A call naming a
+ * resource was judged on the label of that resource, and one naming none on root (5.x
+ * `candidateHoldings`, "Root reaches no resource"): a right a dropped label held at that level
+ * let calls pass on v2.0.0-alpha.54. Vercel's `deploy` sits on the environment in SDK 6 and was
+ * decided on the project in 5.x. Report-only: the migration does not read it.
+ */
+export function servedLevels(inputs: Migration0083Inputs): [string, string, string][] {
+  const rows: [string, string, string][] = [];
+  for (const [service, plugin] of Object.entries(inputs.plugins)) {
+    const grants = new Set(plugin.grant5.map((g) => plugin.formerLevels[g] ?? g));
+    const parentOf = new Map(plugin.types.map((t) => [t.id, t.parent]));
+    const root = rootOf(plugin);
+    const asStored = (type: string) => (plugin.types.length > 1 && type === root ? 'root' : type);
+    for (const [action, type] of Object.entries(plugin.actions)) {
+      let at: string | null | undefined = type;
+      while (at !== null && at !== undefined && !grants.has(at)) at = parentOf.get(at);
+      rows.push([service, action, at === null || at === undefined ? 'root' : asStored(at)]);
+    }
+  }
+  return rows;
+}
+
+let served: string | null = null;
+/** The WITH clause, and `m83_served5 (service, action, level)` after it. */
+const WS = (): string =>
+  (served ??= `${W().trimEnd()},\nm83_served5(service, action, level) AS (VALUES\n    ${servedLevels(
+    frozen as Migration0083Inputs,
+  )
+    .map((r) => `(${r.map(quote).join(', ')})`)
+    .join(',\n    ')})\n`);
+
+/** The rights 0083 drops that let calls pass in 5.x, by the line they go on. */
+const SERVED_FATES: Readonly<Record<string, string>> = {
+  'out-of-level': 'outside their label level',
+  'qualified-narrow': 'qualified on a narrower label',
+};
+
 /** The fates of a stored right the report names, by the line it goes on. */
 const FATES: Readonly<Record<string, string>> = {
   kept: 'rights kept',
@@ -29,6 +70,7 @@ const FATES: Readonly<Record<string, string>> = {
   unlabelled: 'rights held through unlabelled, dropped',
   'out-of-level': 'rights outside their label level, dropped',
   'qualified-narrow': 'qualified rights on a narrower label, dropped',
+  'qualified-kept': 'qualified rights kept on their label, which sorts only the qualifier',
   'qualifier-unknown': 'qualified rights whose qualifier has no entry, dropped',
   'merge-missing': 'rights merging with an old id the label lacked, dropped',
   'on-unsorted': 'rights on Unsorted, dropped',
@@ -61,7 +103,7 @@ function lines(rows: Rows): ReportLine[] {
   }
   for (const r of rows(`${w}SELECT service, COUNT(*) AS n FROM (
       SELECT service, label_id, new_id FROM m83_out3
-      WHERE output = 'A' AND fate IN ('kept', 'renamed') GROUP BY service, label_id, new_id HAVING COUNT(*) > 1)
+      WHERE output = 'A' AND fate IN ('kept', 'renamed', 'qualified-kept') GROUP BY service, label_id, new_id HAVING COUNT(*) > 1)
     GROUP BY service ORDER BY service`)) {
     push(`${String(r.service)} rights merged into one, the strictest`, num(r.n));
   }
@@ -113,11 +155,34 @@ function lines(rows: Rows): ReportLine[] {
       num(r.n),
     );
   }
-  for (const r of rows(`${w}SELECT DISTINCT service, name, mission_id FROM m83_zpick z
-      WHERE left_out = 1 ORDER BY service, name, mission_id`)) {
+  for (const r of rows(`${w}SELECT service, level, mission_id, COUNT(DISTINCT name) AS n FROM m83_zpick z
+      WHERE left_out = 1 GROUP BY service, level, mission_id ORDER BY service, level, mission_id`)) {
     push(
-      `${String(r.service)} left out of zone label ${String(r.name)}: mission ${String(r.mission_id)}`,
-      1,
+      `${String(r.service)} zone labels of type ${String(r.level)} left out: mission ${String(r.mission_id)}`,
+      num(r.n),
+    );
+  }
+  // Each right 0083 drops that let calls pass on alpha.54, by the mission picking its label.
+  const ws = WS();
+  const servedDrops = `SELECT o.service, o.account_id, o.label_id, o.fate FROM m83_out3 o
+      JOIN m83_served5 s ON s.service = o.service AND s.action = o.new_id
+      WHERE o.output = 'A' AND o.fate IN ('out-of-level', 'qualified-narrow')
+        AND coalesce(o.builtin, '') <> 'unsorted'
+        AND (CASE WHEN o.fold = 1 OR o.froot = 1 THEN 'root' ELSE o.level END) = s.level`;
+  for (const r of rows(`${ws}SELECT d.service, d.fate, COUNT(*) AS n FROM (${servedDrops}) d
+      GROUP BY d.service, d.fate ORDER BY d.service, d.fate`)) {
+    push(
+      `${String(r.service)} rights that served in 5.x and drop, ${SERVED_FATES[String(r.fate)] ?? String(r.fate)}`,
+      num(r.n),
+    );
+  }
+  for (const r of rows(`${ws}SELECT d.service, d.fate, ml.mission_id, d.account_id, COUNT(*) AS n
+      FROM (${servedDrops}) d JOIN mission_labels ml ON ml.label_id = d.label_id
+      GROUP BY d.service, d.fate, ml.mission_id, d.account_id
+      ORDER BY d.service, d.fate, ml.mission_id, d.account_id`)) {
+    push(
+      `${String(r.service)} rights that served in 5.x and drop, ${SERVED_FATES[String(r.fate)] ?? String(r.fate)}: mission ${String(r.mission_id)}, account ${String(r.account_id)}`,
+      num(r.n),
     );
   }
   for (const r of rows(`${w}SELECT e.service, COUNT(*) AS n FROM m83_feff e
@@ -164,10 +229,11 @@ export const REPORT_0083: MigrationReport = {
     const w = W();
     return [
       ...rows(
-        `${w}SELECT account_id, risk_id FROM m83_out3 WHERE fate = 'unknown' ORDER BY account_id, risk_id`,
+        `${w}SELECT account_id, risk_id, COUNT(DISTINCT label_id) AS n FROM m83_out3
+          WHERE fate = 'unknown' AND output = 'A' GROUP BY account_id, risk_id ORDER BY account_id, risk_id`,
       ).map(
         (r) =>
-          `account ${String(r.account_id)}: a right on ${String(r.risk_id)}, an id no table and no action knows`,
+          `account ${String(r.account_id)}: a right on ${String(r.risk_id)}, an id no table and no action knows, on ${String(r.n)} label${num(r.n) === 1 ? '' : 's'}`,
       ),
       ...rows(
         `${w}SELECT account_id, COUNT(*) AS n FROM m83_out3 WHERE fate IS NULL GROUP BY account_id`,
@@ -187,8 +253,11 @@ export const REPORT_0083: MigrationReport = {
         (r) =>
           `account ${String(r.account_id)}: ${String(r.n)} resources at the level its labels fold from`,
       ),
-      ...rows(`${w}SELECT account_id, name FROM m83_collision ORDER BY account_id, name`).map(
-        (r) => `account ${String(r.account_id)}: the label name ${String(r.name)} is already taken`,
+      ...rows(
+        `${w}SELECT account_id, COUNT(DISTINCT name) AS n FROM m83_collision GROUP BY account_id ORDER BY account_id`,
+      ).map(
+        (r) =>
+          `account ${String(r.account_id)}: ${String(r.n)} label name${num(r.n) === 1 ? '' : 's'} the migration writes already taken`,
       ),
     ];
   },

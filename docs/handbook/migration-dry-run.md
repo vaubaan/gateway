@@ -71,8 +71,13 @@ is: it holds no data of the gateway's users.
   Brevo 1.0.0 it refused); else the compiled plugin; else the pinned catalog version, which reads
   "downloaded at the start", never fetched nor checked. Nothing is recorded, audited or
   signature-checked. A service set aside, or a pin that stops the start, makes the run STOPPED.
-  The section is skipped when a migration failed or was blocked (no schema to read on), never
-  for a report's own reason to stop.
+  It reads only `accounts` and `plugin_versions`, which a migration that failed or was blocked
+  leaves as they were: it is read at the schema reached all the same, its first note saying so
+  ("read at schema N, before the migration that stopped"), and skipped only on a store without
+  those two tables.
+- **Counts, and the ids of accounts and missions**, as the header says: a label's name, a
+  resource's identifier, an address or a secret never reaches a line (a label name already taken
+  is a count per account, a zone label left out is named by its type).
 
 ## Adding a report
 
@@ -90,8 +95,14 @@ lines it builds carry counts, ids and shapes, never a value of a row. 0083's rep
 migration's own SELECTs (`migration-0083/generate.ts`, `withDefinitions`) over the frozen inputs
 the command bundles (`migrations/inputs/0083/inputs.json`, imported as JSON: the image traces
 only `migrations/*.sql`), so its counts are what the migration does; its `blocked` names, by the
-account's id, an id or a stored type no table knows, a right no category takes, a user label at a
-root type, several resources at Gmail's fold level, and a label name already taken.
+account's id, an id no table knows (once per account and id, with the number of labels holding
+it), a stored type no table knows, a right no category takes, a user label at a root type,
+several resources at Gmail's fold level, and how many label names it writes are already taken.
+Its `before` also counts, per plugin and per mission and account, the rights 0083 drops that let
+calls pass on alpha.54 (`servedLevels`: 5.x decided an action on the label at its type, or at
+the nearest parent type that was a 5.x grant level): a Vercel project label holding `deploy`,
+now on the environment, or a right qualified on a narrower label. The numbers a decision on a
+loss needs come from the run, never from a query of its own.
 
 ## Traps
 

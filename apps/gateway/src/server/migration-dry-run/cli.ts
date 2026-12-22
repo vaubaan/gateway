@@ -156,10 +156,20 @@ export async function runMigrationDryRunCli(
     try {
       const migrations = deps.migrations ?? loadMigrations();
       outcome = dryRun(db, migrations, deps.reports ?? MIGRATION_REPORTS);
-      // On the schema the migrations made: one failed or blocked leaves none to read plugins on;
-      // a report's own reason to stop does not.
-      if (deps.plugins !== undefined && atSchemaOf(db, migrations)) {
-        const plugins = await readPluginsAtStart(db, installedDirFor(path), deps.plugins(loaded));
+      // On the schema the migrations reached: the plugins read only accounts and installed
+      // versions, which a migration that failed or was blocked leaves as they were; the
+      // section then says the schema it was read at.
+      if (deps.plugins !== undefined && readsPlugins(db)) {
+        const read = await readPluginsAtStart(db, installedDirFor(path), deps.plugins(loaded));
+        const plugins = atSchemaOf(db, migrations)
+          ? read
+          : {
+              ...read,
+              notes: [
+                `read at schema ${outcome.to}, before the migration that stopped: accounts and installed versions as the copy holds them`,
+                ...read.notes,
+              ],
+            };
         outcome = {
           ...outcome,
           plugins,
@@ -170,7 +180,7 @@ export async function runMigrationDryRunCli(
       db.close();
     }
     io.stdout(
-      `Migration dry run of ${path} (copied; the copy migrated, then deleted) at ${now.toISOString()}\nCounts only: no name, identifier, address or secret.\n\n${formatOutcome(outcome)}\n`,
+      `Migration dry run of ${path} (copied; the copy migrated, then deleted) at ${now.toISOString()}\nCounts, account and mission ids only: no name, no resource identifier, address or secret.\n\n${formatOutcome(outcome)}\n`,
     );
     return outcome.stopped.length > 0 ? EXIT_STOPPED : EXIT_OK;
   } finally {
@@ -193,6 +203,16 @@ export interface DryRunOutcome {
   readonly plugins?: PluginsAtStartReport;
   /** Every reason not to go on: a failed migration, a report's own, or a service set aside. */
   readonly stopped: readonly string[];
+}
+
+/** Whether `db` has the two tables the plugins at start read. */
+function readsPlugins(db: StoreDb): boolean {
+  const n = db
+    .prepare<[], { readonly n: number }>(
+      "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('accounts', 'plugin_versions')",
+    )
+    .get();
+  return n?.n === 2;
 }
 
 /** Whether every migration of the image is applied on `db`. */

@@ -301,7 +301,7 @@ describe('migration 0083: the rights of the SDK 6 plugins', () => {
       stops(s, 'no_user_label_at_root_type');
     });
 
-    it('on a label name the account already has, named in the dry run by the account and the name alone', () => {
+    it('on a label name the account already has, counted in the dry run per account, never named', () => {
       const build = () =>
         new StoreBefore0083()
           .account('vc', 'vercel')
@@ -309,7 +309,7 @@ describe('migration 0083: the rights of the SDK 6 plugins', () => {
           .label('vc-prod', 'vc', 'production', 'project')
           .right('vc-root', 'vercel[prod].deploy');
       expect(dryRun(build().db, loadMigrations(), MIGRATION_REPORTS).stopped).toEqual([
-        '0083_rights_to_sdk6: account vc: the label name production is already taken',
+        '0083_rights_to_sdk6: account vc: 1 label name the migration writes already taken',
       ]);
       stops(build(), 'no_label_name_taken');
     });

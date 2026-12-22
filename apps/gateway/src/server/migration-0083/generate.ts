@@ -98,6 +98,22 @@ export const NEW_ID = `lower(
     || hex(randomblob(6))
   )`;
 
+/**
+ * A label of a qualifier's own type whose every rule fixes the qualifier's value (an `and`
+ * rule with the condition `<field> = <value>`, or a rule of that one condition alone): every
+ * resource it holds is the qualifier's, so `<service>[<q>].<id>` held on it is `<service>.<id>`
+ * on it, and widens nothing (stripe's preset `live-and-test`, Refacto 2026-12-22). A label with
+ * no rule, or any other rule, does not qualify: its right drops as qualified on a narrower label.
+ * Read in `m83_out`, where `r` is the right and `mq` its qualifier's entry.
+ */
+const SORTS_ONLY_THE_QUALIFIER = `EXISTS (SELECT 1 FROM label_rules lr WHERE lr.label_id = r.label_id)
+              AND NOT EXISTS (SELECT 1 FROM label_rules lr WHERE lr.label_id = r.label_id AND NOT (
+                (lr.operator = 'and' AND EXISTS (SELECT 1 FROM label_rule_conditions c
+                  WHERE c.rule_id = lr.id AND c.field = mq.field AND c.glob = mq.value AND c.negated = 0))
+                OR (EXISTS (SELECT 1 FROM label_rule_conditions c WHERE c.rule_id = lr.id)
+                  AND NOT EXISTS (SELECT 1 FROM label_rule_conditions c WHERE c.rule_id = lr.id
+                    AND NOT (c.field = mq.field AND c.glob = mq.value AND c.negated = 0)))))`;
+
 /** The strictest of rights merging: asked when one asked, the smallest quota, the longest period. */
 const STRICTEST = `CASE WHEN MAX(gate = 'approval') = 1 THEN 'approval' ELSE 'auto' END AS gate,
     MIN(quota) AS quota, MAX(period_seconds) AS period_seconds`;
@@ -335,7 +351,10 @@ export function definitions(inputs: Migration0083Inputs): Definition[] {
       WHEN r.froot = 1 AND f5.id IS NULL THEN 'out-of-level'
       WHEN r.q IS NOT NULL THEN CASE
         WHEN mq.qualifier IS NOT NULL THEN CASE
-          WHEN coalesce(r.builtin, '') <> 'root' THEN 'qualified-narrow'
+          WHEN coalesce(r.builtin, '') <> 'root' THEN CASE
+            WHEN ma.type = mq.type AND r.level = ma.level AND ${SORTS_ONLY_THE_QUALIFIER}
+              THEN 'qualified-kept'
+            ELSE 'qualified-narrow' END
           WHEN ma.type <> mq.type THEN 'out-of-level'
           ELSE 'qualified' END
         WHEN al.id IS NOT NULL THEN CASE
@@ -377,7 +396,7 @@ UNION ALL
     'm83_out2',
     `SELECT o.*,
     CASE
-      WHEN o.output = 'A' AND o.category IN ('kept', 'renamed', 'qualified', 'correspondent')
+      WHEN o.output = 'A' AND o.category IN ('kept', 'renamed', 'qualified-kept', 'qualified', 'correspondent')
         AND NOT EXISTS (SELECT 1 FROM m83_mp mp WHERE mp.service = o.service AND mp.action = o.new_id)
         AND EXISTS (
           SELECT 1 FROM m83_req rq
@@ -514,7 +533,7 @@ UNION ALL
       WHERE ml2.mission_id = ml.mission_id AND ml2.account_id = ml.account_id
         AND (CASE WHEN l2.fold = 1 THEN 'root' ELSE l2.level END) = t.parent_level
         AND EXISTS (SELECT 1 FROM m83_out3 h WHERE h.label_id = l2.label_id
-          AND ((h.output = 'A' AND h.fate IN ('kept', 'renamed')) OR (h.output = 'B' AND h.fate = 'zone')))
+          AND ((h.output = 'A' AND h.fate IN ('kept', 'renamed', 'qualified-kept')) OR (h.output = 'B' AND h.fate = 'zone')))
         AND NOT EXISTS (SELECT 1 FROM m83_out3 h WHERE h.label_id = l2.label_id AND h.output = 'B'
           AND h.fate = 'zone' AND h.t_name = o.t_name AND h.t_type = o.t_type)
     ) THEN 1 ELSE 0 END AS left_out
@@ -527,7 +546,7 @@ UNION ALL
   def(
     'm83_feff',
     `SELECT o.label_id, o.account_id, o.service, o.new_id, ${STRICTEST}
-  FROM m83_out3 o WHERE (o.fold = 1 OR o.froot = 1) AND o.output = 'A' AND o.fate IN ('kept', 'renamed')
+  FROM m83_out3 o WHERE (o.fold = 1 OR o.froot = 1) AND o.output = 'A' AND o.fate IN ('kept', 'renamed', 'qualified-kept')
   GROUP BY o.label_id, o.account_id, o.service, o.new_id`,
   );
   // The folding labels with an effective right, and the missions that pick one.

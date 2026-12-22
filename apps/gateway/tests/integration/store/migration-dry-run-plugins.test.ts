@@ -200,6 +200,39 @@ describe('the plugins at start of the migration dry run', () => {
     expect(out).toContain('  - plugins at start: acme would be set aside (2 accounts)');
   }, 60_000);
 
+  it('still reads the plugins when a migration is blocked, at the schema reached, and says so', async () => {
+    await seed('refused');
+    const migrations = loadMigrations();
+    const next = Math.max(...migrations.map((m) => m.version)) + 1;
+    const sql = 'CREATE TABLE dry_run_probe (id TEXT PRIMARY KEY) STRICT;';
+    const code = await runMigrationDryRunCli(['--db', path], io, {
+      now: () => NOW,
+      migrations: [
+        ...migrations,
+        { version: next, name: 'probe', sql, checksum: checksumOf(sql), foreignKeysOff: false },
+      ],
+      reports: [
+        {
+          version: next,
+          before: () => [],
+          after: () => [],
+          stopped: () => [],
+          blocked: () => ['a reason its guard would stop on'],
+        },
+      ],
+      plugins: () => image({ acme: '1.0.0', notion: '1.0.0' }),
+    });
+    expect(code).toBe(EXIT_STOPPED);
+    expect(out).toContain('a reason its guard would stop on');
+    expect(out).toContain(
+      `  read at schema ${String(next - 1)}, before the migration that stopped: accounts and installed versions as the copy holds them`,
+    );
+    expect(out).toContain('  - plugins at start: acme would be set aside (2 accounts)');
+    expect(out).toContain(
+      'Counts, account and mission ids only: no name, no resource identifier, address or secret.',
+    );
+  }, 60_000);
+
   it('sets aside a pin this gateway refuses, never replaced, and a service no version serves', async () => {
     await seed(null);
     const pins = join(dir, 'pins');

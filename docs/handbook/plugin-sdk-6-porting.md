@@ -344,14 +344,22 @@ The migration:
   `mode` from the label `live` or `test`; supabase: `type` is `preview` in the label `preview`,
   `main` otherwise, what its 5.x `ruleFields` read, so no project changes label), and
   `account_labels`/`account_label_items` rows of SDK 6 plugins are deleted once converted;
-- a right a 5.x label holds outside its level (an action its level does not decide, written by
-  "open this label" before it was bounded, or by the labels migration) drops: it never let a
-  call pass (`out-of-level-rights.test.ts` proved it on R2; it went with the 5.x path at step 17a), and an SDK 6 label offers the actions
-  of its type only (risk model §4.7). The gateways keep them until then (Refacto, 2026-12-20). The
-  R3 dry-run report counts them per plugin on a line of their own;
-- a qualified right held on a narrower label than the root drops too (_Qualified rights_); the
-  R3 dry-run report counts them per plugin on a line of their own, for Refacto to decide gateway
-  by gateway before the switch;
+- a right a 5.x label holds outside its level drops, since an SDK 6 label offers the actions of
+  its type only (risk model §4.7). Most never let a call pass (an action its level does not
+  decide, written by "open this label" before it was bounded, or by the labels migration;
+  `out-of-level-rights.test.ts` proved it on R2, and went with the 5.x path at step 17a). One kind
+  did: an action whose SDK 6 type is below the 5.x grant level that decided it — Vercel's
+  `deploy` and `env-var-write`, decided on the project in 5.x, on the environment now (first dry
+  run, 2026-12-22; Renaud's point P916). The dry-run report counts both per plugin, and those
+  that served per mission and account;
+- a qualified right held on a narrower label than the root drops too (_Qualified rights_), but
+  for one case that widens nothing; the dry-run report counts them per plugin, and those that
+  served per mission and account;
+- an id a plugin dropped from its 5.x record before alpha.54 while stored rights still held it
+  (`notion.block-delete`, `block-update`, `content-append`, `entry-update`, `root-trash`, dropped by
+  Notion 0.3.0; `vercel.toolbar-write`, by Vercel 5.0.0) is in the frozen table as tombe: no tool
+  reached it since, so a rename would widen. The first dry run stopped on them as unknown ids; the
+  57 release tags' records hold no other (2026-12-22);
 - each stored type moves to its SDK 6 type (_Stored types_ below) before any right is read;
 - it stops on an id no table and no action knows, on a stored type no table and no type knows,
   and on a right it cannot place in one of the cases above (never in silence), and ships its
@@ -446,7 +454,12 @@ field: mode, value: live }`, the field declared on that type. Each entry gives o
   when it opens nothing the 5.x refused: a 5.x line held on the root (the whole account) gives it;
   a line held on a narrower label (`web-*` projects) does not, since the qualifier label covers
   the other projects' environments too and a rule on a parent's name is not read yet (risk model
-  §16): the right drops and the dry-run report names the mission. A stored qualified id whose
+  §16): the right drops and the dry-run report names the mission. On a label of the qualifier's
+  own type whose every rule fixes the qualifier's value (an `and` rule with `<field> = <value>`,
+  or a rule of that one condition: Stripe's preset `live-and-test`), every resource it holds is
+  the qualifier's, so the right is the action on that same label (`stripe[live].refund-create` →
+  `stripe.refund-create` on `live`); with no rule, an `or` beside it, a negated or another value,
+  it drops (Refacto, 2026-12-22). A stored qualified id whose
   qualifier has no entry is never converted through its base id: the right drops and the report
   names it.
 

@@ -27,7 +27,8 @@ const HEADER = `-- Migration 0083 — the rights of the SDK 6 plugins, the one m
 --               unlabelled drops; a right outside its label's level drops; merging keeps the
 --               strictest, and no right when the label lacked one of the old ids it merges.
 --   qualifiers  a right on <service>[<q>].<id> held on root goes to the label of <q>'s entry,
---               written with its rule; on a narrower label it drops.
+--               written with its rule; on a label of <q>'s type whose every rule fixes <q>'s
+--               value, it stays there as <service>.<id>; on any other narrower label it drops.
 --   zones       a zone list becomes a label of the correspondent or attendee type with one rule
 --               per entry (never a webmail domain), when the account's parents agree on it.
 --   gmail       its 5.x correspondent labels become sorting labels (an exact address or an
@@ -113,7 +114,7 @@ SELECT id, 1, field, glob, 0 FROM m83_rule;
 CREATE TEMP TABLE m83_fr AS
 SELECT o.label_id, o.new_id AS risk_id, ${MERGED}
 FROM m83_out3 o LEFT JOIN m83_mp mp ON mp.service = o.service AND mp.action = o.new_id
-WHERE o.output = 'A' AND o.fate IN ('kept', 'renamed') AND o.fold = 0 AND o.froot = 0
+WHERE o.output = 'A' AND o.fate IN ('kept', 'renamed', 'qualified-kept') AND o.fold = 0 AND o.froot = 0
 GROUP BY o.label_id, o.new_id
 UNION ALL
 SELECT n.id, o.new_id, ${MERGED}
