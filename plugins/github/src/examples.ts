@@ -11,6 +11,7 @@ import { qualifiedRef, samplesOn, type Resource, type ToolSamples } from '@vauba
 
 import { SERVICE_ID, TOOL } from './identity.ts';
 import { DEFAULT_BRANCH_MARK } from './paths.ts';
+import { BRANCH_TYPE } from './resource-types.ts';
 
 /** A branch of `acme/app` as discovery lists it. */
 function exampleBranch(name: string, isDefault: boolean): Resource {
@@ -18,6 +19,7 @@ function exampleBranch(name: string, isDefault: boolean): Resource {
     service: SERVICE_ID,
     ref: qualifiedRef('acme/app', name),
     displayName: name,
+    type: BRANCH_TYPE,
     metadata: {
       repository: 'acme/app',
       [DEFAULT_BRANCH_MARK]: isDefault,

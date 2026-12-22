@@ -4,7 +4,11 @@
  * action a tool may carry is reached by a sample of that tool (risk model §15: "every tool
  * has a sample call split into declared parts"). Every `expectDenied` sample is declined by
  * the split, and so is a tool the plugin does not declare under its own prefix: a host routes
- * such a name to the plugin (`serviceForTool`), so its split is what refuses it.
+ * such a name to the plugin (`serviceForTool`), so its split is what refuses it. Every resource
+ * of the plugin a sample lists names one of its resource types: the gateway stores no SDK 6
+ * resource without one (spec risk model §4.7), so a sample without one shows a resource no
+ * discovery could give. Checked here, in the kit, never when a plugin loads: a host refuses
+ * nothing new at load.
  */
 
 import { toolPrefixFor } from '@vaubaan/shared';
@@ -22,6 +26,7 @@ export function partsCoverageIssues(plugin: ServicePlugin): string[] {
   if (issues.length > 0) return issues;
   if (!plugin.parts || !plugin.toolActions) return ['SDK 6: the plugin declares no parts'];
   const examples = plugin.examples ?? {};
+  issues.push(...untypedResourceIssues(plugin));
   for (const tool of tools) {
     const samples = examples[tool] ?? [];
     if (samples.length === 0) {
@@ -51,6 +56,25 @@ export function partsCoverageIssues(plugin: ServicePlugin): string[] {
     }
   }
   issues.push(...undeclaredToolIssues(plugin, tools));
+  return issues;
+}
+
+/** Each resource of the plugin a sample lists that names none of its resource types. */
+function untypedResourceIssues(plugin: ServicePlugin): string[] {
+  const types = new Set((plugin.resourceTypes ?? []).map((type) => type.id));
+  const issues: string[] = [];
+  for (const [tool, samples] of Object.entries(plugin.examples ?? {})) {
+    samples.forEach((sample, i) => {
+      (sample.resources ?? []).forEach((resource, j) => {
+        if (resource.service !== plugin.id) return;
+        if (typeof resource.type === 'string' && types.has(resource.type)) return;
+        issues.push(
+          `examples.${tool}[${i}].resources[${j}].type: '${String(resource.type)}' is no resource ` +
+            'type: the gateway stores no resource without one',
+        );
+      });
+    });
+  }
   return issues;
 }
 

@@ -92,6 +92,12 @@ keeps an unported plugin out of the build.
   organizations). A ref is unique within its account only.
 - Every other resource carries `parent`, the ref of its parent: the root or a type in between.
   The host stores it.
+- Every resource names its `type`, one the plugin declares, even on a plugin with one type: the
+  gateway leaves out, with a warning, a resource discovery or a creating call's answer lists
+  without one (it reads `type`, never the 5.x `level`). `assertPartsCoverage` names, in the kit,
+  each sample resource without a declared type; never at load, where a host refuses nothing new.
+  A creating tool's `created.test.ts` asserts the type of what `createdResources` reads (the
+  samples carry no answer).
 - `parts` takes the root's ref from its `resources` with `rootResourceOf(resources, types)`,
   never from a constant of the module or a metadata, and answers `{ declined: ROOT_UNKNOWN }`
   when it is missing. A plugin never reads data from its root's ref unless discovery lists the

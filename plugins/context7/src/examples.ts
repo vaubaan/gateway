@@ -10,12 +10,13 @@
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
 import { INDEX_DISPLAY_NAME } from './execute.ts';
-import { INDEX_REF, SERVICE_ID, TOOL } from './identity.ts';
+import { INDEX_REF, INDEX_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 
 /** The library index, as discovery returns it. */
 export const EXAMPLE_INDEX: Resource = {
   service: SERVICE_ID,
   ref: INDEX_REF,
+  type: INDEX_TYPE,
   displayName: INDEX_DISPLAY_NAME,
   // What discovery writes: the plan of the key's teamspace. A refusal must tell none of it.
   metadata: { plan: 'free' },
