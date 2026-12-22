@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { createGithubAccount } from '../../support/accounts/github';
 import { executionInstance, type ExecutionInstance } from '../../support/execution/testing';
-import { rightsAtTrustLevels, sortAccount } from '../../support/store/labels';
+import { rightsAtTrustLevels, rightsOfType, sortAccount } from '../../support/store/labels';
 
 const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
 const BRANCHES = 'https://api.github.com/repos/acme/app/branches';
@@ -41,8 +41,11 @@ describe('a repository-wide call on a mission that picks only root', () => {
       'read-repository': 'autonomous',
     });
     const ids = sortAccount(rig.root.store, github.id, {
-      labels: { branches: { when: ['name *'], rights } },
-      account: rights,
+      // Each label the rights of its type (risk model §4.7): `branch-list` is root's.
+      labels: {
+        branches: { when: ['name *'], rights: rightsOfType(rights, githubPlugin, 'branch') },
+      },
+      account: rightsOfType(rights, githubPlugin, 'root'),
     });
     const issued = await rig.root.missions.service.issue(rig.ada, {
       name: 'List the branches',

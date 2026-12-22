@@ -8,13 +8,14 @@
  * a call as the model says:
  *
  *   - a call reaching resources of several labels is judged against each of them on what
- *     it does there (its slices placed in that label, a root slice in root): each label
- *     must grant those risks, any one gate asking first asks, and each label's counter is
- *     charged for its own (`evaluateCallForHoldings`, the budget's per-set decision);
- *   - a slice naming no resource (a creation, a list across labels, a repository-wide
+ *     it does there (its parts placed in that label, a part on the root in root): each label
+ *     must grant those actions, any one gate asking first asks, and each label's counter is
+ *     charged for its own (`evaluatePartsForHoldings`, the budget's per-set decision);
+ *   - a part naming no resource (a creation, a list across labels, a repository-wide
  *     GitHub tool) goes to the built-in label root (`root`), the account itself;
- *   - an item the account does not know yet (a branch made since the last discovery) is
- *     placed by the rules (`places`), as a discovered one would be.
+ *   - a resource the account does not list yet (a branch made since the last discovery) is
+ *     placed by the rules on its type and the call's fields (`places_part`), as a listed one
+ *     would be.
  *
  * The mission reaches the resources of the labels it picks: a stale one stays (judged on its
  * label, the service says it is gone), one of the instance's own hosting is left out; a
@@ -26,15 +27,8 @@ import type { MissionHolding } from '@vaubaan/gateway-core';
 import type { MissionPolicyEntry } from '@vaubaan/shared';
 import type { Part } from '@vaubaan/plugin-sdk';
 
+import { catchingRule, placementUndecided } from '../../lib/labels/sorting';
 import {
-  IDENTIFIER_FIELD,
-  LEVEL_FIELD,
-  NAME_FIELD,
-  catchingRule,
-  placementUndecided,
-} from '../../lib/labels/sorting';
-import {
-  levelOfResource,
   partFieldReader,
   resourcesByLabel,
   rulesOf,
@@ -105,21 +99,6 @@ export function labelHoldingsOf(input: {
             places_part: (part) => {
               const index = catchingRule(rules, partFieldReader(part));
               return sorting.rules[index]?.labelId === label.id;
-            },
-            // An item discovery has not recorded yet goes to the label of the first rule
-            // that catches it, in memory only; no rule catches it: Unsorted.
-            places: (item) => {
-              const index = catchingRule(rules, (field) =>
-                field === NAME_FIELD
-                  ? item.ident
-                  : field === IDENTIFIER_FIELD
-                    ? item.ref
-                    : field === LEVEL_FIELD
-                      ? levelOfResource(input.sources, item.level)
-                      : undefined,
-              );
-              const rule = sorting.rules[index];
-              return rule?.labelId === label.id;
             },
           }),
     });

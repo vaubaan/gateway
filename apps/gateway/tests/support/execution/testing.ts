@@ -1,28 +1,39 @@
 /**
- * Test fixtures for the execution door. Not for production.
+ * The Depot, the SDK 6 fixture service of the execution door tests (step 17a of lot 7: every
+ * plugin is SDK 6, so is the fixture the door is tested through). Its tree: the account (root)
+ * holds spaces, each with the rule field `env` (`staging`, `prod`) discovery gives. Its calls
+ * are split into parts (`partsOfDepot`), each part judged by the label holding its resource
+ * (risk model §3, §7, §8): no classifier, no catalog of its own.
  *
- * `depotPlugin()` is a small service with every shape the pipeline must
- * handle — a resource ref the classifier requires, an account-level tool, an
- * env-scoped risk, a risk meant to be gated — and an `execute` the test
- * scripts. `executionInstance()` builds the real composition root on the
- * `:memory:` store with that plugin (and any other), then seeds a user, an
- * account with its resources and a mission through the repositories and the
- * mission service, the way an operator would.
+ *   depot__read_item {space?, item?}   depot.read      on the space
+ *   depot__write_item {space?}         depot.write     on the space
+ *   depot__purge {space?}              depot.purge     on the space
+ *   depot__regions {space}             depot.read      on the space
+ *   depot__regions {}                  depot.regions   on the root (the service's own list)
+ *   depot__whoami {}                   depot.profile   on the root
+ *   depot__create_space {space}        depot.space-create on the root (a creating tool)
+ *
+ * A space defaults to the account's one space; a call naming none on an account of several is
+ * declined, as is a ref the service could not hold. A space the account does not list yet is
+ * still a part: the label its rules place it in decides (`places_part`), never the plugin.
  */
 import {
+  ACCOUNT_ROOT_REF,
   createRegistry,
   definePlugin,
   jsonObjectsOf,
   UpstreamAuthError,
+  type ActionDeclaration,
   type CredentialSecret,
   type ExecuteContext,
-  type McpToolResult,
-  type ServicePlugin,
+  type PartsOutcome,
   type Resource,
+  type ResourceType,
+  type ServicePlugin,
+  type McpToolResult,
 } from '@vaubaan/plugin-sdk';
 import { apiKeyCredentialFixture } from '@vaubaan/plugin-sdk/testing';
-import { parseSlice } from '@vaubaan/policy-engine';
-import type { MissionPolicyEntry, RiskEntry } from '@vaubaan/shared';
+import type { MissionPolicyEntry } from '@vaubaan/shared';
 
 import { buildRoot, type GatewayRoot, type RootDeps } from '../../../src/server/compose/root';
 import { memoryStoreDeps } from '../compose/testing';
@@ -42,13 +53,132 @@ import type {
 export const DEPOT = 'depot';
 export const DEPOT_API_KEY = 'sk-depot-never-returned';
 
-const VECTOR = {
+export const ACCOUNT_TYPE = 'account';
+export const SPACE_TYPE = 'space';
+
+/** The actions of the Depot, by what they do. */
+export const DEPOT_ACTION = {
+  read: `${DEPOT}.read`,
+  write: `${DEPOT}.write`,
+  purge: `${DEPOT}.purge`,
+  profile: `${DEPOT}.profile`,
+  regions: `${DEPOT}.regions`,
+  createSpace: `${DEPOT}.space-create`,
+} as const;
+
+/** The Depot's API takes twelve profile reads a minute per account, whatever the mission. */
+export const DEPOT_PROFILE_CEILING = 12;
+
+const TOOL = {
+  readItem: `${DEPOT}__read_item`,
+  writeItem: `${DEPOT}__write_item`,
+  purge: `${DEPOT}__purge`,
+  whoami: `${DEPOT}__whoami`,
+  regions: `${DEPOT}__regions`,
+  createSpace: `${DEPOT}__create_space`,
+} as const;
+
+const SPACE_REF = /^[a-z0-9-]+$/;
+
+export const depotResourceTypes: readonly ResourceType[] = [
+  { id: ACCOUNT_TYPE, word: { one: 'account', other: 'accounts' } },
+  {
+    id: SPACE_TYPE,
+    word: { one: 'space', other: 'spaces' },
+    parent: ACCOUNT_TYPE,
+    fields: [{ name: 'env', word: 'environment', values: ['staging', 'prod'] }],
+  },
+];
+
+const FACTS = {
   reversibility: 'reversible',
   blast: 'single',
   data: 'data',
   cost: 'free',
   visibility: 'internal',
 } as const;
+
+function depotActions(ceilings: Readonly<Record<string, number>>): readonly ActionDeclaration[] {
+  const action = (
+    id: string,
+    type: string,
+    label: string,
+    facts: ActionDeclaration['facts'] = FACTS,
+  ): ActionDeclaration => {
+    const calls = ceilings[id];
+    return {
+      id,
+      type,
+      label,
+      reason: `${label}: a fixture action of the Depot.`,
+      facts,
+      defaultLimit: { limit: 100, periodSeconds: 86_400 },
+      ...(calls === undefined ? {} : { rateCeiling: { calls, windowSeconds: 60 } }),
+    };
+  };
+  return [
+    action(DEPOT_ACTION.read, SPACE_TYPE, 'Read items'),
+    action(DEPOT_ACTION.write, SPACE_TYPE, 'Write an item'),
+    action(DEPOT_ACTION.purge, SPACE_TYPE, 'Purge a space', {
+      ...FACTS,
+      reversibility: 'irreversible',
+      blast: 'bulk',
+    }),
+    action(DEPOT_ACTION.profile, ACCOUNT_TYPE, 'Read the account profile'),
+    action(DEPOT_ACTION.regions, ACCOUNT_TYPE, 'List the regions'),
+    action(DEPOT_ACTION.createSpace, ACCOUNT_TYPE, 'Create a space', {
+      ...FACTS,
+      reversibility: 'costly',
+    }),
+  ];
+}
+
+const TOOL_ACTIONS: Readonly<Record<string, readonly string[]>> = {
+  [TOOL.readItem]: [DEPOT_ACTION.read],
+  [TOOL.writeItem]: [DEPOT_ACTION.write],
+  [TOOL.purge]: [DEPOT_ACTION.purge],
+  [TOOL.whoami]: [DEPOT_ACTION.profile],
+  [TOOL.regions]: [DEPOT_ACTION.read, DEPOT_ACTION.regions],
+  [TOOL.createSpace]: [DEPOT_ACTION.createSpace],
+};
+
+const SPACE_ACTION: Readonly<Record<string, string>> = {
+  [TOOL.readItem]: DEPOT_ACTION.read,
+  [TOOL.regions]: DEPOT_ACTION.read,
+  [TOOL.writeItem]: DEPOT_ACTION.write,
+  [TOOL.purge]: DEPOT_ACTION.purge,
+};
+
+/** The Depot's split of a call. Pure. */
+export function partsOfDepot(
+  tool: string,
+  args: Readonly<Record<string, unknown>>,
+  resources: readonly Resource[],
+): PartsOutcome {
+  const onRoot = (action: string): PartsOutcome => ({
+    parts: [{ type: ACCOUNT_TYPE, resource: ACCOUNT_ROOT_REF, action }],
+  });
+  if (tool === TOOL.whoami) return onRoot(DEPOT_ACTION.profile);
+  // Naming no space, it reads the service's own list, at root; naming one, that space.
+  if (tool === TOOL.regions && typeof args.space !== 'string') return onRoot(DEPOT_ACTION.regions);
+  if (tool === TOOL.createSpace) {
+    if (typeof args.space !== 'string' || !SPACE_REF.test(args.space)) {
+      return { declined: `${tool} requires a valid 'space'.` };
+    }
+    return {
+      ...onRoot(DEPOT_ACTION.createSpace),
+      creates: { type: SPACE_TYPE, parent: ACCOUNT_ROOT_REF, name: args.space },
+    };
+  }
+  const action = SPACE_ACTION[tool];
+  if (action === undefined) return { declined: `unknown tool ${tool}` };
+  const spaces = resources.filter((r) => r.service === DEPOT && r.type !== ACCOUNT_TYPE);
+  const space =
+    typeof args.space === 'string' ? args.space : spaces.length === 1 ? spaces[0]!.ref : undefined;
+  if (space === undefined) return { declined: `${tool} requires 'space'.` };
+  if (!SPACE_REF.test(space)) return { declined: `${tool}: 'space' is not a valid ref.` };
+  return { parts: [{ type: SPACE_TYPE, resource: space, action }] };
+}
 
 export type DepotExecute = (
   ctx: ExecuteContext,
@@ -69,51 +199,33 @@ export interface DepotPlugin {
   /** Replace what the plugin's `refresh` hook does (default: rejects — an api key cannot refresh). */
   scriptRefresh(refresh: (() => Promise<CredentialSecret>) | null): void;
   /**
-   * Makes the classifier throw what `fault` returns for a call (a classifier is total
-   * by contract; this is the bug the pipeline must survive). `null` restores it.
+   * Makes `parts` throw what `fault` returns for a call (a split is total by contract; this is
+   * the bug the pipeline must survive). `null` restores it.
    */
-  breakClassifier(
+  breakParts(
     fault: ((tool: string, args: Readonly<Record<string, unknown>>) => Error) | null,
   ): void;
 }
 
-/**
- * Tools: `depot__read_item {space?, item?}`, `depot__write_item {space?}`,
- * `depot__purge {space?}`, `depot__whoami {}`, `depot__create_space {space}`,
- * `depot__regions {space?}` (marked as touching no account data: the label "open").
- * A space is a resource ref; it defaults to the mission's single resource and
- * must be one of them — except for `create_space`, an account-level write that
- * creates one (declared in `resourceCreatingTools`).
- */
-/** `singleResource`: the plugin declares an account of one space (`paths.singleResource`). */
-/** The plugin's rate ceiling of `depot.profile`, per account, per minute. */
-export const DEPOT_PROFILE_CEILING = 12;
-
 export function depotPlugin(
   options: {
-    readonly singleResource?: boolean;
-    /** The plugin's rate ceilings, calls a minute per account, by risk id. */
+    /** The plugin's rate ceilings, calls a minute per account, by action id. */
     readonly ceilings?: Readonly<Record<string, number>>;
   } = {},
 ): DepotPlugin {
-  // The Depot's API takes twelve profile reads a minute per account, whatever the mission.
   const ceilings: Readonly<Record<string, number>> = {
-    [`${DEPOT}.profile`]: DEPOT_PROFILE_CEILING,
+    [DEPOT_ACTION.profile]: DEPOT_PROFILE_CEILING,
     ...options.ceilings,
-  };
-  const withCeiling = (risk: RiskEntry): RiskEntry => {
-    const max = ceilings[risk.id];
-    return max === undefined ? risk : { ...risk, infra_limits: { calls_per_minute_max: max } };
   };
   const calls: DepotPlugin['calls'] = [];
   let scripted: DepotExecute | null = null;
   let scriptedRefresh: (() => Promise<CredentialSecret>) | null = null;
   let scriptedDiscovery: (() => Promise<readonly Resource[]>) | null = null;
   let discoveries = 0;
-  let classifierFault: Parameters<DepotPlugin['breakClassifier']>[0] = null;
+  let partsFault: Parameters<DepotPlugin['breakParts']>[0] = null;
 
   const tool = (name: string, description: string) => ({
-    name: `${DEPOT}__${name}`,
+    name,
     description,
     inputSchema: {
       type: 'object' as const,
@@ -127,150 +239,62 @@ export function depotPlugin(
     version: '0.0.1',
     description: 'Fixture service of the execution door tests.',
     tools: [
-      tool('read_item', 'Read an item of a space.'),
-      tool('write_item', 'Write an item of a space.'),
-      tool('purge', 'Delete every item of a space.'),
-      tool('whoami', 'The account behind the account.'),
-      tool('regions', 'The regions the service runs in: no data of the account.'),
-      tool('create_space', 'Create a space.'),
+      tool(TOOL.readItem, 'Read an item of a space.'),
+      tool(TOOL.writeItem, 'Write an item of a space.'),
+      tool(TOOL.purge, 'Delete every item of a space.'),
+      tool(TOOL.whoami, 'The account behind the account.'),
+      tool(TOOL.regions, 'The regions the service runs in: no data of the account.'),
+      tool(TOOL.createSpace, 'Create a space.'),
     ],
-    resourceCreatingTools: [`${DEPOT}__create_space`],
+    creatingTools: [TOOL.createSpace],
+    // The 5.x members the contract still requires until step 17b: read by nothing.
     paths: {
       root: { word: { one: 'account', other: 'accounts' } },
-      levels: [{ entity: 'space', word: { one: 'space', other: 'spaces' } }],
-      grant: ['space'],
-      ...(options.singleResource === true ? { singleResource: true } : {}),
-      // The words the qualified risk names: labels of the service, given at discovery.
-      serviceLabels: ['staging', 'prod'].map((name) => ({
-        name,
-        level: 'space',
-        readFrom: 'discovery' as const,
-        effect: `The service runs the space as ${name}.`,
-      })),
-      userLabels: [{ level: 'space', byHand: true }],
-      ruleCanName: ['space'],
-      // The field a label's rule tests (`env staging`), read from that service label.
-      ruleFields: [
-        {
-          name: 'env',
-          word: 'environment',
-          values: ['staging', 'prod'],
-          from: { serviceLabelLevel: 'space' },
-        },
-      ],
+      levels: [{ entity: SPACE_TYPE, word: { one: 'space', other: 'spaces' } }],
+      grant: [SPACE_TYPE],
+      userLabels: [{ level: SPACE_TYPE, byHand: true }],
+      ruleCanName: [SPACE_TYPE],
     },
     dataModel: {
       service: DEPOT,
       planes: [
         {
-          slug: 'space',
+          slug: SPACE_TYPE,
           entities: [
-            {
-              name: 'space',
-              parent: null,
-              cardinalities: ['one'],
-              description: 'A space.',
-            },
-            {
-              name: 'item',
-              parent: 'space',
-              cardinalities: ['one', 'unbounded'],
-              description: 'An item.',
-            },
-            {
-              name: 'account',
-              parent: null,
-              cardinalities: ['one'],
-              description: 'The account behind the account: its profile, its spaces.',
-            },
+            { name: SPACE_TYPE, parent: null, cardinalities: ['one'], description: 'A space.' },
           ],
         },
       ],
     },
     catalog: {
       service: DEPOT,
-      risks: (
-        [
-          {
-            id: `${DEPOT}.read`,
-            label: 'Read items',
-            reason: 'Reads leak nothing but the item itself.',
-            matches: `${DEPOT}.space[**].item[**].R`,
-            vector: VECTOR,
-          },
-          {
-            id: `${DEPOT}.write`,
-            label: 'Write an item',
-            reason: 'Reversible edit of one item.',
-            matches: `${DEPOT}.space[**].item[**].W`,
-            acceptable_in_envs: ['staging', 'prod'],
-            vector: { ...VECTOR },
-          },
-          {
-            id: `${DEPOT}.purge`,
-            label: 'Purge a space',
-            reason: 'No undo.',
-            matches: `${DEPOT}.space[**].purge.W`,
-            vector: { ...VECTOR, reversibility: 'irreversible', blast: 'bulk' },
-          },
-          {
-            id: `${DEPOT}.profile`,
-            label: 'Read the account profile',
-            reason: 'Account-level read.',
-            matches: `${DEPOT}.account.profile.R`,
-            vector: VECTOR,
-          },
-          {
-            id: `${DEPOT}.regions`,
-            label: 'List the regions',
-            reason: "The service's own list: no data of the account.",
-            matches: `${DEPOT}.account.regions.R`,
-            vector: VECTOR,
-          },
-          {
-            id: `${DEPOT}.uncategorized-write`,
-            label: 'Uncategorized write',
-            reason: 'Catch-all for writes the catalog does not name.',
-            matches: `${DEPOT}.**.W`,
-            fallback: true,
-            levels: ['root', 'space'],
-            vector: { ...VECTOR, reversibility: 'costly', blast: 'env' },
-          },
-        ] satisfies RiskEntry[]
-      ).map(withCeiling),
+      risks: [
+        {
+          id: DEPOT_ACTION.read,
+          label: 'Read items',
+          reason: 'Read by nothing since SDK 6.',
+          matches: `${DEPOT}.space[**].R`,
+          vector: FACTS,
+        },
+        {
+          id: `${DEPOT}.uncategorized-write`,
+          label: 'Uncategorized write',
+          reason: 'Read by nothing since SDK 6.',
+          matches: `${DEPOT}.**.W`,
+          fallback: true,
+          levels: ['root', SPACE_TYPE],
+          vector: { ...FACTS, reversibility: 'costly', blast: 'env' },
+        },
+      ],
       macro_actions: [
         {
           id: 'read',
           label: 'Read',
-          level: 'space',
+          level: SPACE_TYPE,
           description: 'Read items.',
           entries: [
-            { risk_id: `${DEPOT}.read`, quota: 100, rate_limit: { max: 60, window_seconds: 60 } },
-          ],
-        },
-        {
-          id: 'change',
-          label: 'Change',
-          level: 'space',
-          description: 'Write items and purge spaces.',
-          entries: [
-            { risk_id: `${DEPOT}.write`, quota: 100, rate_limit: { max: 60, window_seconds: 60 } },
-            { risk_id: `${DEPOT}.purge`, quota: 5, rate_limit: { max: 1, window_seconds: 60 } },
-          ],
-        },
-        {
-          id: 'look',
-          label: 'Look up',
-          level: 'root',
-          description: 'Read the account profile; list the regions.',
-          entries: [
             {
-              risk_id: `${DEPOT}.profile`,
-              quota: 100,
-              rate_limit: { max: 60, window_seconds: 60 },
-            },
-            {
-              risk_id: `${DEPOT}.regions`,
+              risk_id: DEPOT_ACTION.read,
               quota: 100,
               rate_limit: { max: 60, window_seconds: 60 },
             },
@@ -278,37 +302,16 @@ export function depotPlugin(
         },
       ],
     },
-    credential: apiKeyCredentialFixture([{ name: 'token', label: 'Token', secret: true }]),
-    examples: { [`${DEPOT}__regions`]: [{ args: {} }] },
-    classify(name, args, resources) {
-      if (classifierFault) throw classifierFault(name, args);
-      if (name === `${DEPOT}__whoami`)
-        return { slices: [parseSlice(`${DEPOT}.account.profile.R`)] };
-      // Naming no space, it reads the service's own list, at root; naming one, that space.
-      if (name === `${DEPOT}__regions` && typeof args.space !== 'string')
-        return { slices: [parseSlice(`${DEPOT}.account.regions.R`)] };
-      // No risk of its own: the catalog's fallback write covers it (the shares
-      // tests pin the catalog's explicit ids).
-      if (name === `${DEPOT}__create_space`)
-        return { slices: [parseSlice(`${DEPOT}.account.spaces.W`)] };
-      const refs = resources.filter((r) => r.service === DEPOT).map((r) => r.ref);
-      const space =
-        typeof args.space === 'string' ? args.space : refs.length === 1 ? refs[0] : undefined;
-      if (space === undefined) return { denied: `${name} requires 'space'.` };
-      if (!/^[a-z0-9-]+$/.test(space)) return { denied: `space '${space}' is not a valid ref.` };
-      if (!refs.includes(space)) return { denied: `space '${space}' is not part of this mission.` };
-      switch (name) {
-        case `${DEPOT}__read_item`:
-        case `${DEPOT}__regions`:
-          return { slices: [parseSlice(`${DEPOT}.space[${space}].item[*].R`)] };
-        case `${DEPOT}__write_item`:
-          return { slices: [parseSlice(`${DEPOT}.space[${space}].item[*].W`)] };
-        case `${DEPOT}__purge`:
-          return { slices: [parseSlice(`${DEPOT}.space[${space}].purge.W`)] };
-        default:
-          return { denied: `unknown tool ${name}` };
-      }
+    classify: () => ({ denied: 'SDK 6: the Depot is split into parts.' }),
+    resourceTypes: depotResourceTypes,
+    actions: depotActions(ceilings),
+    toolActions: TOOL_ACTIONS,
+    parts(name, args, resources) {
+      if (partsFault) throw partsFault(name, args);
+      return partsOfDepot(name, args, resources);
     },
+    credential: apiKeyCredentialFixture([{ name: 'token', label: 'Token', secret: true }]),
+    examples: { [TOOL.regions]: [{ args: {} }] },
     async execute(ctx, name, args) {
       calls.push({ tool: name, args, ctx });
       if (scripted) return scripted(ctx, name, args);
@@ -321,15 +324,16 @@ export function depotPlugin(
     // A scripted `create_space` answers `{ "created": { "ref", "name"? } }`; the default
     // answer (the call echoed) names nothing it created.
     createdResources(name, _args, result) {
-      if (name !== `${DEPOT}__create_space`) return [];
+      if (name !== TOOL.createSpace) return [];
       return jsonObjectsOf(result).flatMap((answer) => {
         const created = answer.created as { ref?: unknown; name?: unknown } | undefined;
         const ref = created?.ref;
-        if (typeof ref !== 'string' || !/^[a-z0-9-]+$/.test(ref)) return [];
+        if (typeof ref !== 'string' || !SPACE_REF.test(ref)) return [];
         return [
           {
             service: DEPOT,
             ref,
+            type: SPACE_TYPE,
             displayName: typeof created?.name === 'string' ? created.name : ref,
             metadata: { created_by_call: true },
           },
@@ -355,8 +359,8 @@ export function depotPlugin(
     scriptRefresh: (refresh) => {
       scriptedRefresh = refresh;
     },
-    breakClassifier: (fault) => {
-      classifierFault = fault;
+    breakParts: (fault) => {
+      partsFault = fault;
     },
   };
 }
@@ -369,15 +373,11 @@ export const depotSecret = (token: string = DEPOT_API_KEY): CredentialSecret => 
 
 export interface SeedSpace {
   readonly ref: string;
+  /** The space's rule field `env`, as discovery gives it; none: unknown. */
   readonly env?: string | null;
 }
 
-/**
- * The Depot spaces of every execution test. `scratch` carries `staging`: Depot's catalog
- * has env-qualified risks, so an unlabelled space could not enter a mission (ADR
- * a-plugin-declares-levels-labels-and-rule-names-on-its-paths). A default mission
- * (`all`) is therefore two holdings: staging (`app-staging`, `scratch`) and prod.
- */
+/** The Depot spaces of every execution test: two staging spaces and one prod. */
 export const DEFAULT_SPACES: readonly SeedSpace[] = [
   { ref: 'app-staging', env: 'staging' },
   { ref: 'app-prod', env: 'prod' },
@@ -405,7 +405,7 @@ export interface IssuedMission {
 /** A one-off mission's period: longer than any test runs. */
 const ONE_OFF_SECONDS = 10 * 365 * 86_400;
 
-/** The owner's label every space of the Depot carries (`wholeAccount`). */
+/** The label catching every space, now and later (`wholeAccount`). */
 export const WHOLE_ACCOUNT_LABEL = 'everything';
 
 export interface ExecutionInstance {
@@ -414,19 +414,21 @@ export interface ExecutionInstance {
   readonly ada: UserRecord;
   readonly account: AccountRecord;
   readonly resources: readonly AccountResourceRecord[];
-  /** Issues a mission on the Depot account for Ada. */
+  /**
+   * Issues a mission on the Depot account for Ada: it picks a label holding the spaces asked
+   * for, carrying the policy's space actions; its root actions go on the built-in root label,
+   * which the mission picks when the policy has any (an SDK 6 label offers the actions of its
+   * type only, risk model §4.7).
+   */
   issue(input: {
     readonly policy: readonly MissionPolicyEntry[];
     /** Resource refs; default: every seeded space. */
     readonly spaces?: readonly string[];
-    /**
-     * Hold the label `everything` (a pattern `*` of the owner's): every space, found now or
-     * later; `spaces` is then ignored.
-     */
+    /** The label `everything` (`name *`): every space, found now or later; `spaces` ignored. */
     readonly wholeAccount?: boolean;
-    /** Hold this label now and later (a service label, or one of the owner's); `spaces` is then ignored. */
+    /** A label of the spaces whose `env` is this, now and later; `spaces` ignored. */
     readonly holds?: string;
-    /** Also pick the built-in "account" with the same rights: the calls naming no space. */
+    /** Also pick the built-in root, even with no root action in the policy. */
     readonly accountWide?: boolean;
     /** The length of every right's period; `one-off`: a period longer than any test. */
     readonly period?:
@@ -465,19 +467,20 @@ export interface ExecutionInstanceOptions {
   readonly spaces?: readonly SeedSpace[];
   readonly env?: Record<string, string | undefined>;
   readonly deps?: RootDeps;
-  /** The Depot plugin declares an account of one space (`paths.singleResource`). */
-  readonly singleResource?: boolean;
-  /** The Depot plugin's rate ceilings, calls a minute per account, by risk id. */
+  /** The Depot plugin's rate ceilings, calls a minute per account, by action id. */
   readonly ceilings?: Readonly<Record<string, number>>;
 }
+
+const ROOT_ACTIONS: ReadonlySet<string> = new Set([
+  DEPOT_ACTION.profile,
+  DEPOT_ACTION.regions,
+  DEPOT_ACTION.createSpace,
+]);
 
 export async function executionInstance(
   options: ExecutionInstanceOptions = {},
 ): Promise<ExecutionInstance> {
-  const depot = depotPlugin({
-    ...(options.singleResource === true ? { singleResource: true } : {}),
-    ...(options.ceilings ? { ceilings: options.ceilings } : {}),
-  });
+  const depot = depotPlugin(options.ceilings ? { ceilings: options.ceilings } : {});
   const root = await buildRoot({
     loadConfig: () =>
       loadInstanceConfig({
@@ -505,24 +508,13 @@ export async function executionInstance(
     account.id,
     unsortedLevelsOf(root.registry.get(DEPOT)?.plugin.paths),
   );
-  await root.store.labels.ensureServiceLabels(account.id, [
-    { name: 'staging', level: 'space', word: null, readFrom: 'discovery' },
-    { name: 'prod', level: 'space', word: null, readFrom: 'discovery' },
-  ]);
-  // "The whole account": a label of the owner's every space carries, now and later.
-  await root.store.labels.createUserLabel({
-    accountId: account.id,
-    level: 'space',
-    name: WHOLE_ACCOUNT_LABEL,
-    pattern: { glob: '*', on: 'identifier' },
-    itemIds: [],
-  });
   const resources = await root.store.accounts.syncDiscoveredResources(
     account.id,
     (options.spaces ?? DEFAULT_SPACES).map((s) => ({
       ref: s.ref,
       displayName: s.ref,
-      serviceLabel: s.env ?? null,
+      level: SPACE_TYPE,
+      fields: s.env ? { env: s.env } : null,
     })),
   );
 
@@ -530,8 +522,8 @@ export async function executionInstance(
   let nextLabel = 1;
   /** The labels the issues wrote on the Depot account, in order (first match wins). */
   const labels: Record<string, LabelSpec> = {};
-  /** The rights the built-in "account" carries, as the first issue gave them. */
-  let accountRights: string | undefined;
+  /** The rights the built-in root carries, as the first issue with root actions gave them. */
+  let rootRights: string | undefined;
   const instance: ExecutionInstance = {
     root,
     depot,
@@ -540,9 +532,9 @@ export async function executionInstance(
     resources,
     async issue(input) {
       // A mission picks labels (ADR each-label-carries-its-rights-a-mission-picks-labels):
-      // each issue writes the account a label catching the spaces asked for, with the policy
-      // as its rights, then picks it. Two issues asking the same spaces with the same rights
-      // share one label; spaces another label already holds are a test error.
+      // each issue writes the account a label catching the spaces asked for, with the policy's
+      // space actions as its rights, then picks it. Two issues asking the same spaces with the
+      // same rights share one label; spaces another label already holds are a test error.
       const seconds =
         input.period?.kind === 'one-off'
           ? ONE_OFF_SECONDS
@@ -552,17 +544,15 @@ export async function executionInstance(
         : input.holds !== undefined
           ? [`env ${input.holds}`]
           : (input.spaces ?? resources.map((r) => r.ref)).map((ref) => `identifier ${ref}`);
-      const rights = Object.fromEntries(
-        input.policy.map((line) => [
-          line.risk_id,
-          {
-            gate: line.gate,
-            quota: line.quota,
-            periodSeconds: seconds,
-          },
-        ]),
+      const rightOf = (entry: MissionPolicyEntry) =>
+        [entry.risk_id, { gate: entry.gate, quota: entry.quota, periodSeconds: seconds }] as const;
+      const spaceRights = Object.fromEntries(
+        input.policy.filter((e) => !ROOT_ACTIONS.has(e.risk_id)).map(rightOf),
       );
-      const spec: LabelSpec = { when, rights };
+      const ownRootRights = Object.fromEntries(
+        input.policy.filter((e) => ROOT_ACTIONS.has(e.risk_id)).map(rightOf),
+      );
+      const spec: LabelSpec = { when, rights: spaceRights, level: SPACE_TYPE };
       const same = Object.entries(labels).find(
         ([, other]) => JSON.stringify(other) === JSON.stringify(spec),
       );
@@ -570,12 +560,10 @@ export async function executionInstance(
         same?.[0] ??
         (input.wholeAccount ? WHOLE_ACCOUNT_LABEL : (input.holds ?? `mission-${nextLabel++}`));
       if (!same) {
+        const paths = root.registry.get(account.service)?.plugin.paths ?? null;
         const caught = (label: LabelSpec, r: AccountResourceRecord) =>
           (label.when ?? []).some((c) =>
-            conditionHolds(
-              conditionOf(c),
-              fieldsOfResource(root.registry.get(account.service)?.plugin.paths ?? null, r),
-            ),
+            conditionHolds(conditionOf(c), fieldsOfResource(paths, r)),
           );
         const taken = resources.filter(
           (r) => caught(spec, r) && Object.values(labels).some((l) => caught(l, r)),
@@ -587,27 +575,27 @@ export async function executionInstance(
         }
         labels[name] = spec;
       }
-      // `accountWide`: the calls naming no space go to the built-in "account", with the same
-      // rights; other rights there would widen an earlier mission, a test error.
-      if (input.accountWide) {
-        const key = JSON.stringify(rights);
-        if (accountRights !== undefined && accountRights !== key) {
-          throw new Error('issue: "account" already carries other rights');
+      // The root actions go to the built-in root; other root rights there would widen an
+      // earlier mission, a test error.
+      const pickRoot = input.accountWide === true || Object.keys(ownRootRights).length > 0;
+      if (Object.keys(ownRootRights).length > 0) {
+        const key = JSON.stringify(ownRootRights);
+        if (rootRights !== undefined && rootRights !== key) {
+          throw new Error('issue: the root already carries other rights');
         }
-        accountRights = key;
+        rootRights = key;
       }
       sortAccount(root.store, account.id, {
         ...levelOfService(root.registry, account.service),
         labels,
-        ...(accountRights !== undefined
-          ? { account: JSON.parse(accountRights) as typeof rights }
+        ...(rootRights !== undefined
+          ? { account: JSON.parse(rootRights) as typeof ownRootRights }
           : {}),
       });
+      const picked = Object.keys(spaceRights).length > 0 || !pickRoot ? [name] : [];
       const result = await root.missions.service.issue(ada, {
         name: input.name ?? 'Test mission',
-        accounts: [
-          { account_id: account.id, labels: input.accountWide ? [name, '*root'] : [name] },
-        ],
+        accounts: [{ account_id: account.id, labels: pickRoot ? [...picked, '*root'] : picked }],
       });
       if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
       return { mission: result.mission, token: result.token.secret, prefix: result.token.prefix };

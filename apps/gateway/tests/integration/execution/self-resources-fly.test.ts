@@ -19,7 +19,7 @@ import {
   type ExecutionInstance,
   type IssuedMission,
 } from '../../support/execution/testing';
-import { rightsAtTrustLevels, sortAccount } from '../../support/store/labels';
+import { rightsAtTrustLevels, rightsOfType, sortAccount } from '../../support/store/labels';
 
 const SELF = 'vbn-dogfood';
 const ORG = 'acme';
@@ -69,8 +69,9 @@ async function openRig(apps: readonly string[]): Promise<Rig> {
     operate: 'autonomous',
   });
   sortAccount(instance.root.store, account.id, {
-    labels: { apps: { when: ['name *'], rights } },
-    account: rights,
+    // Each label the rights of its type (risk model §4.7): browsing the organization is root's.
+    labels: { apps: { when: ['name *'], rights: rightsOfType(rights, flyPlugin, 'app') } },
+    account: rightsOfType(rights, flyPlugin, 'root'),
   });
   const accountLabelId = instance.root.store.accountSorting
     .sortingOf(account.id)

@@ -121,10 +121,6 @@ export type MissionAccount = Pick<Account, 'id' | 'service' | 'display_name' | '
    *  holdings are the labels it picks: a slice naming no resource goes to the label
    *  root alone, refused when the mission does not pick it. Absent: false. */
   readonly sorted_by_labels?: boolean;
-  /** The ref of the account's one resource when its plugin declares it single and it holds
-   *  exactly one, not the instance's own (`paths.singleResource`): a slice naming no
-   *  resource goes to that resource's labels, never to root. Absent: the general rule. */
-  readonly single_resource?: string;
 };
 
 /** One resource a mission may touch, hydrated from its selection (spec §0
@@ -167,18 +163,6 @@ export interface MissionHolding {
       readonly on: 'identifier' | 'name';
     }[];
   } | null;
-  /**
-   * Set when the holding is a label the mission picks (batch 3 of the labels refactor, ADR
-   * each-label-carries-its-rights-a-mission-picks-labels): whether the account's rules put
-   * an item it does not know yet (a branch made since the last discovery) in this label.
-   * `level`: the level the call names it at (a GitHub organisation's `secret` or `variable`),
-   * read by a rule whose label holds one resource type.
-   */
-  readonly places?: (item: {
-    readonly ref: string;
-    readonly ident: string;
-    readonly level?: string;
-  }) => boolean;
   /**
    * The built-in label root, the account itself: it decides a call, or the part of one, that
    * names no resource (a creation, a list across resources, a repository-wide GitHub tool).

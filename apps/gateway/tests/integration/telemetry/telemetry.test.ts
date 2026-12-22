@@ -526,9 +526,13 @@ describe('community telemetry', () => {
       const { instance } = r;
       await instance.call(mission, 'depot__read_item', { space: 'scratch' });
       await instance.call(mission, 'depot__purge', { space: 'scratch' });
-      // Refused without a code (the plugin denies a space outside the mission, a tool
-      // no plugin declares): not a decision report.
+      // A space the account does not list is still a part, which no label of the mission
+      // places: the gateway refuses it with a code (`label-not-in-mission`, sent under the
+      // collector's name `resource-not-in-mission`), a decision report.
       await instance.call(mission, 'depot__read_item', { space: 'somewhere-else' });
+      // Refused under a code the collector's schema does not know (the plugin declines a ref
+      // it could not hold, `call-declined`; a tool no plugin declares): not a decision report.
+      await instance.call(mission, 'depot__read_item', { space: 'Not A Ref' });
       await instance.call(mission, 'depot__no_such_tool', {});
       await r.drain();
 
@@ -536,6 +540,7 @@ describe('community telemetry', () => {
       expect(decisions.map((d) => [d.tool, d.decision, d.gate])).toEqual([
         ['depot__read_item', 'allowed', 'none'],
         ['depot__purge', 'risk-not-accepted', 'none'],
+        ['depot__read_item', 'resource-not-in-mission', 'none'],
       ]);
       for (const decision of decisions) {
         expect(decision.plugin).toBe('depot');

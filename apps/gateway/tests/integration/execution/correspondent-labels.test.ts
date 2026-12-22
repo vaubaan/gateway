@@ -6,16 +6,17 @@
  * The fixture service `post` (SDK 5.x, `support/accounts/post-plugin.ts`) has Gmail's former
  * shape: a mailbox granted whole, its correspondents labelled by the owner (by address pattern
  * or by hand) and never listed, and a `send` whose permission is written per label
- * (`post[partners].send-to`):
+ * (`post[partners].send-to`). What is left here is the labels' own surface, which no call
+ * decision crosses:
  *
- *   - the classifier reads the owner's labels at the call, and the host resolves the label
- *     a slice names against the account's own labels;
- *   - a call to recipients of two labels needs the permission of each;
- *   - an address no label is given to is "not labelled", a permission of its own;
- *   - a change of the labels applies from the next call; a label the mission's
- *     permissions name cannot be renamed or deleted while they do;
- *   - the executor reads the same labels the classifier read;
+ *   - the account page and a share offer the correspondent labels;
+ *   - a label the mission's permissions name cannot be renamed or deleted while they do;
  *   - the creator's authority and the issuance catalog enumerate the account's labels.
+ *
+ * The call decisions this file held went with the 5.x path (lot 7, step 17a): on SDK 6 a
+ * correspondent is a resource type sorted by rules, each recipient a part decided on its label
+ * (gmail `sdk6.test.ts`, `one-type-per-label.test.ts`, `pull-request-both-branches.test.ts`).
+ * The rest goes with qualifying levels in step 17b.
  */
 import { createRegistry } from '@vaubaan/plugin-sdk';
 import type { MissionPolicyEntry } from '@vaubaan/shared';
@@ -77,9 +78,6 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
     if (!result.ok) throw new Error(`issue refused: ${JSON.stringify(result)}`);
     return { mission: result.mission, token: result.token.secret, prefix: result.token.prefix };
   }
-
-  const send = (issued: IssuedMission, ...to: string[]) =>
-    instance.call(issued, 'post__send', { to });
 
   it('the account page offers its correspondent labels, and only on such an account', async () => {
     const labels = instance.root.accounts.correspondents;
@@ -144,46 +142,6 @@ describe('labels of the correspondents qualify the permissions of a call', () =>
     // A label of the correspondents is never picked: its permissions name it.
     expect(context?.labels.map((label) => label.name)).not.toContain('partners');
     expect(context?.labels.map((label) => label.name)).not.toContain('internal');
-  });
-
-  it("a call to a labelled recipient needs that label's permission, by pattern or by hand", async () => {
-    const issued = await issue([line('post[partners].send-to')]);
-    expect((await send(issued, 'bob@vendor.fr')).error).toBeUndefined();
-    expect((await send(issued, 'ceo@partner.example')).error).toBeUndefined();
-    const refused = await send(issued, 'ann@myorg.com');
-    expect(refused.error?.data).toMatchObject({
-      code: 'action-not-granted',
-      missing_risks: ['post[internal].send-to'],
-    });
-  });
-
-  it('a call to recipients of two labels needs the permission of each', async () => {
-    const issued = await issue([line('post[partners].send-to')]);
-    const refused = await send(issued, 'bob@vendor.com', 'stranger@example.org');
-    expect(refused.error?.data).toMatchObject({
-      code: 'action-not-granted',
-      missing_risks: ['post[unlabelled].send-to'],
-    });
-    const both = await issue([line('post[partners].send-to'), line('post[unlabelled].send-to')]);
-    expect((await send(both, 'bob@vendor.com', 'stranger@example.org')).error).toBeUndefined();
-  });
-
-  it('hands the executor the labels the classifier read', async () => {
-    const issued = await issue([line('post[internal].send-to')]);
-    const answer = await send(issued, 'ann@myorg.com');
-    const text = (answer.result?.content as { text: string }[] | undefined)?.[0]?.text ?? '';
-    expect(JSON.parse(text)).toEqual({ tool: 'post__send', labels: ['internal', 'partners'] });
-  });
-
-  it('a change of the labels applies from the next call', async () => {
-    const issued = await issue([line('post[partners].send-to')]);
-    expect((await send(issued, 'new@client.example')).error?.data).toMatchObject({
-      code: 'action-not-granted',
-    });
-    await instance.root.accounts.correspondents.update(owner, post.id, partners, {
-      identifiers: ['ceo@partner.example', 'new@client.example'],
-    });
-    expect((await send(issued, 'new@client.example')).error).toBeUndefined();
   });
 
   it('keeps the name of a label the permissions of a running mission name', async () => {

@@ -6,9 +6,10 @@
  * every item that carries the label it holds now and later: a new item with the label is
  * covered, an item relabelled out of it no longer is, and nothing is written into the
  * mission when an item appears or is relabelled. A label read on the call's path (a
- * hosting platform's `prod`) sits below the items a mission ticks: it reaches every item
- * of the account, and the call's path then says which of its labels the call touches
- * (`candidateHoldings` of gateway-core).
+ * hosting platform's `prod`, 5.x) reaches every item of the account; only the labels
+ * migration plan still passes one (`pathLabels`), to keep the reach of the missions it
+ * moves. Since step 17a no call is decided on a path: a call's parts are placed by
+ * `evaluatePartsForHoldings` of gateway-core.
  *
  * A holding of the unlabelled items (`UNLABELLED`, migration 0054) reaches each item that
  * carries none of a user's user labels (`userLabels`): service labels aside, an item

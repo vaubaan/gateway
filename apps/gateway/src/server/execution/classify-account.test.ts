@@ -1,7 +1,7 @@
 /**
  * The plugin sees the account's public form fields and its settings (see
- * docs/handbook/plugin-sdk.md), and nothing else: the 5.x classifier and the SDK 6 split
- * are handed the same view. fly is an SDK 6 plugin: a refused `fly__create_app` in a mission
+ * docs/handbook/plugin-sdk.md), and nothing else: the SDK 6 split is handed that view
+ * (`partsAccountOf`). fly is an SDK 6 plugin: a refused `fly__create_app` in a mission
  * that holds no root is one part on the account's root, the constant `account` when the
  * account lists none, whatever its fields.
  */
@@ -11,7 +11,7 @@ import { ACCOUNT_ROOT_REF, createRegistry } from '@vaubaan/plugin-sdk';
 import { describe, expect, it } from 'vitest';
 
 import { accountPublicFields } from '../accounts/mapping';
-import { classifyAccountOf, createResourceStage, partsAccountOf } from './resource-stage';
+import { createResourceStage, partsAccountOf } from './resource-stage';
 import { createRiskStage } from './risk-stage';
 
 const registry = createRegistry([flyPlugin]);
@@ -68,7 +68,7 @@ async function refusal(conn: MissionAccount): Promise<{ code: string; parts: str
   };
 }
 
-describe("the classifier is shown the account's public fields", () => {
+describe("the split is shown the account's public fields", () => {
   it("a refused creation is one part on the account's root, with its fields or without", async () => {
     for (const conn of [account({ org_slug: 'vaubaan' }), account()]) {
       expect(await refusal(conn)).toEqual({
@@ -83,14 +83,11 @@ describe("the classifier is shown the account's public fields", () => {
       fields: { org_slug: 'vaubaan' },
       settings: {},
     });
-    expect(classifyAccountOf(account({ org_slug: 'vaubaan' }))).toEqual({
-      fields: { org_slug: 'vaubaan' },
-      settings: {},
+    expect(partsAccountOf(account())).toEqual({ fields: {}, settings: {} });
+    expect(partsAccountOf({ ...account(), settings: { image_prefixes: 'ghcr.io/acme' } })).toEqual({
+      fields: {},
+      settings: { image_prefixes: 'ghcr.io/acme' },
     });
-    expect(classifyAccountOf(account())).toEqual({ fields: {}, settings: {} });
-    expect(
-      classifyAccountOf({ ...account(), settings: { image_prefixes: 'ghcr.io/acme' } }),
-    ).toEqual({ fields: {}, settings: { image_prefixes: 'ghcr.io/acme' } });
   });
 
   it('only string fields of the stored metadata are public fields', () => {
@@ -108,26 +105,30 @@ describe("the classifier is shown the account's public fields", () => {
   });
 });
 
-describe("the classifier is shown the account's settings at this call", () => {
-  const app = {
-    service: 'fly',
-    ref: 'acme-gw',
-    displayName: 'acme-gw',
-    env: 'prod',
-    metadata: { app_id: 'app-acme', org_slug: 'vaubaan', network: 'acme-net' },
-  };
+describe("the split is shown the account's settings at this call", () => {
+  const resources = [
+    { service: 'fly', ref: 'vaubaan', displayName: 'vaubaan', type: 'organization' },
+    {
+      service: 'fly',
+      ref: 'acme-gw',
+      displayName: 'acme-gw',
+      type: 'app',
+      parent: 'vaubaan',
+      metadata: { app_id: 'app-acme', org_slug: 'vaubaan', network: 'acme-net' },
+    },
+  ];
   const deploy = (image: string, settings?: Record<string, string>) => {
-    const view = classifyAccountOf({
+    const view = partsAccountOf({
       ...account({ org_slug: 'vaubaan' }),
       ...(settings ? { settings } : {}),
     });
-    const out = flyPlugin.classify(
+    const out = flyPlugin.parts?.(
       'fly__deploy_image',
       { app: 'acme-gw', machine_id: 'm1', image },
-      [app],
+      resources,
       view,
     );
-    return 'denied' in out ? out.denied : null;
+    return out !== undefined && 'declined' in out ? out.declined : null;
   };
   const added = `ghcr.io/acme/app@sha256:${'a'.repeat(64)}`;
   const removed = `ghcr.io/vaubaan/gateway@sha256:${'a'.repeat(64)}`;

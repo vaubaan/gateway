@@ -32,7 +32,8 @@ import { sortInto, type Composition } from './labelled';
 import { LabelHeldError } from '../../../src/server/store/errors';
 
 const READ = 'depot.read';
-const WRITE = 'depot[staging].write';
+const WRITE = 'depot.write';
+const PROFILE = 'depot.profile';
 
 describe('mission versions', () => {
   let rig: ExecutionInstance;
@@ -50,7 +51,9 @@ describe('mission versions', () => {
     },
     confirmedBy?: string,
   ) => {
-    ids = sortInto(rig.root, rig.account, labels, { policy: [line(READ, 1)] }, confirmedBy);
+    // The built-in root carries a root action: a space action there is of another type
+    // (risk model §4.7).
+    ids = sortInto(rig.root, rig.account, labels, { policy: [line(PROFILE, 1)] }, confirmedBy);
   };
 
   beforeEach(async () => {
@@ -153,9 +156,11 @@ describe('mission versions', () => {
       ...rig.resources.map((r) => ({
         ref: r.ref,
         displayName: r.displayName,
-        serviceLabel: r.serviceLabel,
+        level: r.level,
+        fields: r.fields,
       })),
-      { ref: 'app-later', displayName: 'app-later', serviceLabel: 'staging' },
+      // A space discovery lists later, with its rule field (SDK 6 has no service label).
+      { ref: 'app-later', displayName: 'app-later', level: 'space', fields: { env: 'staging' } },
     ]);
     expect(
       (await rig.call(mission, 'depot__read_item', { space: 'app-later' })).error,

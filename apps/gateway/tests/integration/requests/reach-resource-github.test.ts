@@ -46,7 +46,11 @@ const PAT = 'github_pat_11AAAAAAA0TEST_0123456789abcdefghijklmnopqrstuvwxyz';
 const REPO = 'acme/app';
 const READ = 'github__get_file_contents';
 const NOT_IN_MISSION = 'label-not-in-mission';
-const reads = { 'github.read-code': 'auto', 'github.read-repository': 'auto' } as const;
+/**
+ * A branch label's read (risk model §4.7: a label offers its type's actions);
+ * `github.read-repository`, the root's, was never effective on these branch labels.
+ */
+const reads = { 'github.read-code': 'auto' } as const;
 
 /** The four places of a branch the mission does not reach. */
 const PLACES = {

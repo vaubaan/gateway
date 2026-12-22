@@ -22,15 +22,15 @@ and the call pipeline whose stages the application fills
 
 - [`pipeline.ts`](../../packages/gateway-core/src/pipeline.ts) — doors, stage order, `CallOutcome`, what a rejection stores.
 - [`errors.ts`](../../packages/gateway-core/src/errors.ts) — the `Refusal` union and `refuse.*` builders.
-- [`risk-gateway.ts`](../../packages/gateway-core/src/risk-gateway.ts) — classify, intersect with the catalog, allow or deny; `evaluateCallForHoldings` runs that risk step once per candidate holding (`candidateHoldings`), `evaluateCall` itself unchanged.
+- [`parts-gateway.ts`](../../packages/gateway-core/src/parts-gateway.ts) — the plugin splits the call into parts, each part goes to the holding of its resource, each holding allows or denies its parts (`evaluatePartsForHoldings`); the only decision path since step 17 of lot 7.
 - [`fingerprint.ts`](../../packages/gateway-core/src/fingerprint.ts) — the one argument hash.
 
 ## Invariants
 
 - **The barrel names the public API** (`src/index.ts`, no `export *`, **[inv: named-package-barrels]**): a name the other packages need is added there on purpose; the package's own tests import from the module.
 - No transport, store or service here: the package depends only on
-  `@vaubaan/shared`, `@vaubaan/policy-engine` and `classify` / `paths` of the
-  plugin SDK. Domain types are defined once in `@vaubaan/shared`.
+  `@vaubaan/shared`, `@vaubaan/policy-engine` and the SDK 6 members of the
+  plugin SDK (`parts`, `resourceTypes`, `actions`). Domain types are defined once in `@vaubaan/shared`.
 - The policy's `risk_id`s are the accepted risks: no separate field that could
   diverge.
 - A refusal is data returned by the pipeline, never an exception. Wording is

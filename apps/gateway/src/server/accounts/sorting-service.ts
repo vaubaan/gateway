@@ -83,7 +83,7 @@ import type { AccountRecord } from '../store/types';
 import type { AuditWriter } from '@vaubaan/gateway-core';
 import { labelledRootTypeOf, labelPathsOf, levelOfLabel, rootWordOf } from './level-scope';
 import { toIso, type Clock } from '../store/clock';
-import { fieldsOfResource, rulesOf, singleResourceOf } from './label-placement';
+import { fieldsOfResource, rulesOf } from './label-placement';
 
 /** Who edits an account's sorting: a user, by id (`Actor` and `Subject` both are). */
 export interface SortingActor {
@@ -227,9 +227,6 @@ export interface SortingView {
   readonly catalog: SortingCatalogView;
   /** The plugin's common ways to sort the account (`paths.presets`): rules and labels only. */
   readonly presets: readonly SortingPresetView[];
-  /** The account holds one resource its plugin declares single (`singleResourceOf`): a call
-   *  naming nothing goes to that resource's label. */
-  readonly single_resource: boolean;
 }
 
 /** A preset as the page offers it: its rules as an edit writes them, label names created. */
@@ -295,10 +292,6 @@ export class AccountSortingService {
     const paths = this.pathsOf(account);
     const registered = this.deps.registry.get(account.service);
     const noun = resourceNounOf(registered?.plugin ?? null);
-    const single =
-      singleResourceOf(paths, await this.deps.store.accounts.listResources(account.id), (r) =>
-        isSelfResource(this.deps.selfResources, account.service, r.ref),
-      ) !== null;
     return {
       ok: true,
       value: {
@@ -353,7 +346,6 @@ export class AccountSortingService {
         rights: namedRights(sorting),
         catalog: this.catalogOf(account),
         presets: presetsOf(paths),
-        single_resource: single,
       },
     };
   }

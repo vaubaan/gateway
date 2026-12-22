@@ -281,9 +281,9 @@ export interface ResourceStage {
 }
 
 /**
- * Classify and decide on risks. The default implementation wraps
- * `evaluateCallForMission` (risk-gateway.ts) with the plugin classifier and
- * the service catalog (the application wires the plugin registry).
+ * Decide on risks: the default implementation splits the call into parts with the plugin and
+ * judges them in their labels (`evaluatePartsForHoldings`, parts-gateway.ts); the application
+ * wires the plugin registry.
  */
 export interface RiskStage {
   evaluate(ctx: MissionContext, call: CallRequest, target: CallTarget): Promise<CallVerdict>;
@@ -677,8 +677,6 @@ export class CallPipeline {
           `risk catalog for '${target.account.service}' is not loaded; refusing (fail closed).`,
           HOST_BUILT,
         );
-      case 'classify-denied': // SDK 5.x, until step 17
-        return this.rejected(entry, verdict.reason, auditReason(verdict.reason, call.args));
       case 'parts-declined': {
         const refusal = refusalOfDeclined(verdict, call.tool, target.account, 'agent');
         const { hint } = refusalOfDeclined(verdict, call.tool, target.account, 'record');

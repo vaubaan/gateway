@@ -1,6 +1,7 @@
 /**
  * Railway's environments are its resources (Lot 7 step 6): the real Railway plugin's
- * classifier against the engine's placement (`candidateHoldings`) and the instance's own
+ * split (`parts`) judged by the engine in the labels (`evaluatePartsForHoldings`; the 5.x
+ * placement of slices left at step 17a) and the instance's own
  * resources (`isSelfResource`). A call naming an environment is decided on that environment's
  * label. A project read whose upstream takes no environment (`list-services`) fans out to every
  * environment of the project, each label deciding; one Railway takes an environment for is
@@ -9,11 +10,12 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { candidateHoldings } from '@vaubaan/gateway-core';
-import type { Resource, Slice } from '@vaubaan/plugin-sdk';
+import { evaluatePartsForHoldings, splitCall, splitsIntoParts } from '@vaubaan/gateway-core';
+import type { Resource } from '@vaubaan/plugin-sdk';
 import railwayPlugin, { environmentResources } from '@vaubaan/plugin-railway';
 
 import { isSelfResource } from '../../../src/server/config';
+import { withRoot } from '../../../src/server/execution';
 
 const PROJECT = '00000000-0000-4000-8000-000000000001';
 const PROD = '00000000-0000-4000-8000-0000000000e1';
@@ -30,24 +32,38 @@ const [prod, staging] = environmentResources({
   services: [{ id: SERVICE, name: 'web' }],
 }) as [Resource, Resource];
 
+/** Every action of the plugin: the labels below accept all, so only placement decides. */
+const ALL = (railwayPlugin.actions ?? []).map((action) => action.id);
+
 /** The labels as the engine holds them: prod, dev, and the built-in root. */
 const HOLDINGS = [
-  { id: 'prod', refs: [prod.ref], path_label: null },
-  { id: 'dev', refs: [staging.ref], path_label: null },
-  { id: '*root', refs: [], path_label: null, root: true },
+  { id: 'prod', position: 1, refs: [prod.ref], accepted_risks: ALL },
+  { id: 'dev', position: 2, refs: [staging.ref], accepted_risks: ALL },
+  { id: '*root', position: 3, refs: [], root: true, accepted_risks: ALL },
 ];
 
-function placed(tool: string, args: Record<string, unknown>): string[] | string {
-  const out = railwayPlugin.classify(tool, args, [prod, staging]);
-  if ('denied' in out) throw new Error(out.denied);
-  const placement = candidateHoldings(
-    out.slices as Slice[],
-    HOLDINGS,
-    undefined,
-    railwayPlugin.paths,
-    true,
+/** The labels a call is judged in, in their order; the plugin's refusal thrown. */
+function placed(tool: string, args: Record<string, unknown>): string[] {
+  if (!splitsIntoParts(railwayPlugin)) throw new Error('railway splits its calls into parts');
+  const account = { id: 'acc', service: 'railway', display_name: 'Railway' };
+  const outcome = splitCall(
+    railwayPlugin,
+    tool,
+    args,
+    withRoot([prod, staging], railwayPlugin, account),
   );
-  return placement.kind === 'placed' ? placement.holdings.map((h) => h.id) : placement.kind;
+  if ('declined' in outcome) throw new Error(outcome.declined);
+  const verdict = evaluatePartsForHoldings({
+    outcome,
+    holdings: HOLDINGS,
+    resourceTypes: railwayPlugin.resourceTypes,
+    // A creation the labels do not reach is warned first (creation-outside-mission); confirmed,
+    // it is decided as any call, the flag granting nothing: what is asked here is where.
+    confirmCreate: true,
+  });
+  if (verdict.kind !== 'allow') throw new Error(`not allowed: ${verdict.kind}`);
+  const judged = Object.keys(verdict.holding_risks ?? {});
+  return HOLDINGS.map((h) => h.id).filter((id) => judged.includes(id));
 }
 
 describe('Railway environments as resources', () => {

@@ -63,6 +63,7 @@ async function accountIdOf(page: Page, name: string): Promise<string> {
  */
 async function sortSupabase(page: Page, request: APIRequestContext): Promise<void> {
   await setAccountLabels(request, await accountIdOf(page, 'Acme Supabase'), {
+    level: 'project',
     labels: {
       staging: {
         when: ['name *-staging'],

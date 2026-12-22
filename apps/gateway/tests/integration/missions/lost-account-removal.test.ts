@@ -5,11 +5,11 @@
  * leaves a version, and a restore never brings a lost account back nor takes one out.
  *
  * Real composition root on the `:memory:` store, two services: the Depot fixture and
- * Acme (`fakePlugin`). Depot is the account lost: its owner disconnects it.
+ * Acme (`acmePlugin`, SDK 6). Depot is the account lost: its owner disconnects it.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { fakePlugin } from '../../support/compose/testing';
+import { acmePlugin } from '../../support/compose/acme-sdk6';
 import { serializeSecret } from '../../../src/server/accounts';
 import {
   executionInstance,
@@ -18,7 +18,6 @@ import {
   type IssuedMission,
 } from '../../support/execution/testing';
 import type { AccountRecord } from '../../../src/server/store/types';
-import { withServiceLabels } from '../../support/store/testing.ts';
 import { labelled, sortInto } from './labelled';
 
 const DEPOT_READ = 'depot.read';
@@ -30,7 +29,7 @@ describe('a lost account on its mission', () => {
   let mission: IssuedMission;
 
   beforeEach(async () => {
-    instance = await executionInstance({ plugins: [fakePlugin()] });
+    instance = await executionInstance({ plugins: [acmePlugin()] });
     const { root, ada } = instance;
     acme = await root.store.accounts.create({
       service: 'acme',
@@ -38,17 +37,12 @@ describe('a lost account on its mission', () => {
       displayName: 'Acme main',
       credential: serializeSecret({ kind: 'api-key', fields: { api_key: 'k' }, metadata: {} }),
     });
-    await withServiceLabels(root.store, acme.id);
     await root.store.accounts.syncDiscoveredResources(acme.id, [
-      { ref: 'main', displayName: 'main', serviceLabel: 'prod' },
+      { ref: 'main', displayName: 'main', level: 'space', fields: { env: 'prod' } },
     ]);
-    // `main` holds every Acme item with a read quota of 5; "account" grants the same read.
-    sortInto(
-      root,
-      acme,
-      { main: { when: ['name *'], with: { policy: [line(ACME_READ, 5)] } } },
-      { policy: [line(ACME_READ, 9)] },
-    );
+    // `main` holds every Acme space with a read quota of 5 (a space's read: never root's, risk
+    // model §4.7).
+    sortInto(root, acme, { main: { when: ['name *'], with: { policy: [line(ACME_READ, 5)] } } });
     const issued = await root.missions.service.issue(ada, {
       name: 'Two accounts',
       accounts: [

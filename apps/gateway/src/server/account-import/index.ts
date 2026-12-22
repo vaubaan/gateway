@@ -28,8 +28,9 @@
 import {
   CallPipeline,
   checkMissionActive,
-  evaluateCallForHoldings,
+  evaluatePartsForHoldings,
   isRefusal,
+  splitsIntoParts,
   type CallRequest,
   type Refusal,
   type ResourceStage,
@@ -39,7 +40,7 @@ import {
 import type { PluginRegistry } from '@vaubaan/plugin-sdk';
 import {
   ACCOUNT_IMPORT_CALL,
-  classifyAccountImport,
+  partsOfAccountImport,
   SERVICE_ID as VAUBAAN_SERVICE,
 } from '@vaubaan/plugin-vaubaan';
 import { z } from 'zod';
@@ -54,7 +55,9 @@ import {
   agentLabelOf,
   holdsVaubaanAccount,
   isDenial,
+  accountResourcesOf,
   holdingsToJudge,
+  withRoot,
   type ExecutionStages,
   type MissionAdmission,
 } from '../execution';
@@ -81,7 +84,7 @@ export interface AccountImportDeps {
   readonly stages: ExecutionStages;
   readonly accounts: Pick<AccountService, 'start'>;
   readonly registry: Pick<PluginRegistry, 'get'>;
-  readonly store: Pick<Store, 'users' | 'groups' | 'accountUsers'>;
+  readonly store: Pick<Store, 'users' | 'groups' | 'accountUsers' | 'accounts'>;
   readonly publicUrl: URL;
   readonly logger: Logger;
   readonly clock?: Clock;
@@ -143,18 +146,24 @@ export function createAccountImportModule(deps: AccountImportDeps): AccountImpor
     },
   };
 
-  /** One fixed slice, `vaubaan.service[<service>].connect.W`, judged against the Vaubaan catalog. */
+  /**
+   * One part, `vaubaan.account-connect` on the account's root (`partsOfAccountImport`), judged
+   * in the mission's labels of its Vaubaan account like any call on parts (risk model §8).
+   */
   const risks: RiskStage = {
     async evaluate(ctx, call, target) {
-      const registered = deps.registry.get(VAUBAAN_SERVICE);
-      if (!registered) return { kind: 'no-catalog', service: VAUBAAN_SERVICE };
-      return evaluateCallForHoldings({
-        tool: call.tool,
-        args: call.args,
-        resources: [],
+      const plugin = deps.registry.get(VAUBAAN_SERVICE)?.plugin;
+      if (!plugin || !splitsIntoParts(plugin))
+        return { kind: 'no-catalog', service: VAUBAAN_SERVICE };
+      const resources = withRoot(
+        await accountResourcesOf({ accounts: deps.store.accounts }, ctx, target.account.id),
+        plugin,
+        target.account,
+      );
+      return evaluatePartsForHoldings({
+        outcome: partsOfAccountImport(call.args.service, resources),
         holdings: holdingsToJudge(ctx, target.account.id),
-        adapter: { classify: (_tool, args) => classifyAccountImport(args.service) },
-        catalog: registered.catalog,
+        resourceTypes: plugin.resourceTypes,
       });
     },
   };

@@ -48,6 +48,15 @@ export const NO_PART_REASON =
   'the plugin split this call into no part, so nothing on the account can allow it: a gap of the plugin, never sent to a catch-all action';
 
 /**
+ * The reason of `call-declined` for a call to a plugin that does not split its calls into parts
+ * (no `parts`, no resource types: an SDK 5.x shape). The same for every such plugin and every
+ * call, naming no resource (P852). Transitional: the contract loses `classify` at step 17b of
+ * lot 7, and with it this case.
+ */
+export const NO_PARTS_PLUGIN_REASON =
+  'this plugin does not split its calls into parts, so nothing on the account can allow them: a gap of the plugin, never sent';
+
+/**
  * The reason the agent reads when the plugin's split threw: fixed, since an exception's text is
  * not written for the agent and may carry an internal detail or a fact of a resource. The full
  * text goes to the record only (`SplitOutcome.failed`), the thrown value to the operator's log

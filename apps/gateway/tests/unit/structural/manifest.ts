@@ -782,7 +782,7 @@ export const INVARIANTS: readonly Invariant[] = [
   {
     id: 'every-refused-call-audited',
     statement:
-      'Every call the execution door refuses leaves its audit entry, including the one refused because a decision stage threw (a classifier that is not total, a store failure): the entry names the stage and the class of the error, never its text.',
+      'Every call the execution door refuses leaves its audit entry, including the one refused because a decision stage threw (a store failure): the entry names the stage and the class of the error, never its text. A plugin split that throws is the verdict call-declined: its entry keeps the exception with the argument values removed, the agent reads only the fixed reason (handbook execution-door).',
     source: 'spec §8 ("one immutable entry per MCP call, allowed or refused"); spec §6',
     proofs: [
       {
@@ -797,7 +797,7 @@ export const INVARIANTS: readonly Invariant[] = [
       {
         file: `${INTEGRATION}/execution/pipeline.test.ts`,
         tests: [
-          'a classifier that throws: the call is refused, AUDITED, counted nowhere, and its text reaches neither the audit nor the log',
+          'a split that throws: the call is refused call-declined, AUDITED, counted nowhere, and its text reaches neither the agent nor the log, which gets the operator’s line',
         ],
       },
     ],

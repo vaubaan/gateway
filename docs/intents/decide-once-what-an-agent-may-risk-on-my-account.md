@@ -17,7 +17,7 @@ labels it reaches, as a long-lived role, and no mission is trusted more than the
 status: implemented
 requires: account, resource, label, rule
 relieves: a-mission-on-production-i-know-nothing-about
-anchors: apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-editor.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/rule-parts.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-model.ts, apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/src/server/accounts/label-placement.ts, apps/gateway/src/server/accounts/level-scope.ts, packages/plugin-sdk/src/rule-declaration.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-model.test.ts, apps/gateway/tests/integration/accounts/sorting-route.test.ts, apps/gateway/tests/integration/execution/resource-sets.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
+anchors: apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-editor.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/rule-parts.tsx, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-model.ts, apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/src/server/accounts/label-placement.ts, apps/gateway/src/server/accounts/level-scope.ts, packages/plugin-sdk/src/rule-declaration.ts, apps/gateway/src/app/(app)/accounts/[id]/labels/sorting-model.test.ts, apps/gateway/tests/integration/accounts/sorting-route.test.ts, apps/gateway/tests/integration/execution/pull-request-both-branches.test.ts, apps/gateway/tests/integration/execution/repository-wide-on-account.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 acceptance:
 
 - The account page opens on the ordered rule list, before labels and rights; the order is shown and a rule is moved by dragging it.

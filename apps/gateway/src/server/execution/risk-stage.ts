@@ -1,23 +1,13 @@
 /**
  * Risk stage — the decision on parts of an SDK 6 plugin (risk model §8: its parts judged in
- * their labels, `call-declined` when it splits a call into none, no fallback), else the SDK
- * 5.x decision core over the plugin registry
- * (spec §4.1 "classification by the plugin, intersection with the catalog,
- * check `risks_touched ⊆ accepted_risks`"), once per holding the call is
- * judged against (risk model §4.7).
- *
- * The classifier, the catalog and the service labels read on the path all come
- * from the registered plugin of the target account's service; the resources
- * are the mission's on that account, every holding together, so a label-qualified
- * risk the mission accepted (`stripe[live].refund-create`) matches through the
- * service label discovery gave the resource the call touches (`envResolverFor`,
- * gateway-core's default). The holdings choose only the policy: each slice goes to
- * the holdings that reach what it names, matched now, and is judged in each of them
- * (`evaluateCallForHoldings`).
+ * their labels, `call-declined` when it splits a call into none, no fallback). A plugin that does
+ * not split its calls into parts (an SDK 5.x shape, which the contract keeps until step 17b of
+ * lot 7) has every call declined with one fixed reason (`NO_PARTS_PLUGIN_REASON`), whatever it
+ * names (P852); the host is told once per plugin (`onNoParts`).
  */
 import {
-  evaluateCallForHoldings,
   evaluatePartsForHoldings,
+  NO_PARTS_PLUGIN_REASON,
   splitCall,
   splitsIntoParts,
   type CallRequest,
@@ -32,8 +22,7 @@ import type { PluginRegistry, Resource } from '@vaubaan/plugin-sdk';
 import type { AccountsRepo } from '../store/repositories/accounts';
 import { missionResourceOf } from './mission-context';
 
-import { reachesLater } from './later-items';
-import { classifyAccountOf, partsAccountOf, withRoot } from './resource-stage';
+import { partsAccountOf, withRoot } from './resource-stage';
 
 /** The holdings of one account of the mission, each with its refs and its accepted risks. */
 export function holdingsToJudge(
@@ -52,11 +41,6 @@ export function holdingsToJudge(
         const ref = refOf.get(id);
         return ref === undefined ? [] : [ref];
       }),
-      path_label: holding.label?.on_path === true ? holding.label.name : null,
-      ...(holding.places && !hostsInstance ? { reaches_later: holding.places } : {}),
-      ...(holding.label?.pattern && !hostsInstance
-        ? { reaches_later: reachesLater(holding.label.pattern) }
-        : {}),
       ...(holding.root === true ? { root: true } : {}),
       ...(holding.name !== undefined ? { label: holding.name } : {}),
       ...(holding.places_part && !hostsInstance ? { reaches_part: holding.places_part } : {}),
@@ -78,6 +62,11 @@ export interface RiskStageDeps {
    * writes the line of a decision stage that failed (`CallPipelineDeps.onStageError`).
    */
   readonly onSplitError?: (error: unknown, call: CallRequest) => void;
+  /**
+   * Told that a plugin with no `parts` was called, its call declined: the host warns the
+   * operator once per plugin that such a plugin is loaded (transitional, step 17b of lot 7).
+   */
+  readonly onNoParts?: (pluginId: string) => void;
 }
 
 export function createRiskStage(deps: RiskStageDeps): RiskStage {
@@ -106,20 +95,12 @@ export function createRiskStage(deps: RiskStageDeps): RiskStage {
           ...(placeOnAccount ? { placeOnAccount } : {}),
         });
       }
-      return evaluateCallForHoldings({
-        tool: call.tool,
-        args: call.args,
-        resources: ctx.resources.filter((r) => r.account_id === target.account.id),
-        account: classifyAccountOf(target.account),
-        // v5 missions carry no explicit denies: each set's policy is the enumeration.
-        holdings: holdingsToJudge(ctx, target.account.id),
-        adapter: registered.plugin,
-        catalog: registered.catalog,
-        ...(target.account.sorted_by_labels === true ? { sortedByLabels: true } : {}),
-        ...(target.account.single_resource !== undefined
-          ? { singleResource: target.account.single_resource }
-          : {}),
-      });
+      deps.onNoParts?.(plugin.id);
+      return {
+        kind: 'parts-declined',
+        reason: NO_PARTS_PLUGIN_REASON,
+        audited: NO_PARTS_PLUGIN_REASON,
+      };
     },
   };
 }

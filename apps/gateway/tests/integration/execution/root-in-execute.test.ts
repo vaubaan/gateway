@@ -26,7 +26,7 @@ import {
   type ExecutionInstance,
   type IssuedMission,
 } from '../../support/execution/testing';
-import { rightsAtTrustLevels, sortAccount } from '../../support/store/labels';
+import { rightsAtTrustLevels, rightsOfType, sortAccount } from '../../support/store/labels';
 
 const ORG = 'acme';
 const TOKEN = 'FlyV1 fm2_0123456789abcdefghijklmnop';
@@ -74,8 +74,14 @@ describe("the account's root, handed to execute", () => {
     });
     // Root carries rights too: a refused root call is refused for the label, not for a right.
     sortAccount(instance.root.store, accountId, {
-      labels: { apps: { when: ['name *'], rights, level: APP_TYPE } },
-      account: rights,
+      labels: {
+        apps: {
+          when: ['name *'],
+          rights: rightsOfType(rights, flyPlugin, APP_TYPE),
+          level: APP_TYPE,
+        },
+      },
+      account: rightsOfType(rights, flyPlugin, 'root'),
     });
   });
   afterEach(async () => {

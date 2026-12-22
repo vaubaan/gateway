@@ -149,10 +149,17 @@ describe('labelHoldingsOf', () => {
   });
 
   it('places a branch made since the last discovery by the rules', () => {
+    // SDK 6: a part on a branch not listed yet, its `name` field as `splitCall` gives it.
+    const branch = (ref: string, name: string) => ({
+      type: 'branch',
+      resource: ref,
+      action: 'github.branch-read',
+      fields: { name },
+    });
     const [prod, dev] = read(['L-prod', 'L-dev']).holdings;
-    expect(prod?.places?.({ ref: 'acme/web:release/2.0', ident: 'release/2.0' })).toBe(true);
-    expect(dev?.places?.({ ref: 'acme/web:release/2.0', ident: 'release/2.0' })).toBe(false);
-    expect(dev?.places?.({ ref: 'acme/web:fix/y', ident: 'fix/y' })).toBe(true);
+    expect(prod?.places_part?.(branch('acme/web:release/2.0', 'release/2.0'))).toBe(true);
+    expect(dev?.places_part?.(branch('acme/web:release/2.0', 'release/2.0'))).toBe(false);
+    expect(dev?.places_part?.(branch('acme/web:fix/y', 'fix/y'))).toBe(true);
   });
 
   it('places an item not known yet only in a label of its type, on an account with two', () => {
@@ -180,12 +187,18 @@ describe('labelHoldingsOf', () => {
       rootType: undefined,
     }).holdings;
     const [secrets, variables] = ['L-prod', 'L-dev'].map((id) => holdings.find((h) => h.id === id));
-    const item = { ref: 'secrets:DEPLOY_KEY', ident: 'DEPLOY_KEY' };
-    expect(secrets?.places?.({ ...item, level: 'secret' })).toBe(true);
-    expect(variables?.places?.({ ...item, level: 'secret' })).toBe(false);
-    expect(
-      variables?.places?.({ ref: 'variables:REGION', ident: 'REGION', level: 'variable' }),
-    ).toBe(true);
+    // SDK 6: the part's type is the level a rule of a typed label reads.
+    const part = (type: string, resource: string, name: string) => ({
+      type,
+      resource,
+      action: 'github-org.secret-read',
+      fields: { name },
+    });
+    expect(secrets?.places_part?.(part('secret', 'secrets:DEPLOY_KEY', 'DEPLOY_KEY'))).toBe(true);
+    expect(variables?.places_part?.(part('secret', 'secrets:DEPLOY_KEY', 'DEPLOY_KEY'))).toBe(
+      false,
+    );
+    expect(variables?.places_part?.(part('variable', 'variables:REGION', 'REGION'))).toBe(true);
   });
 
   it("leaves out a resource of the instance's own hosting", () => {

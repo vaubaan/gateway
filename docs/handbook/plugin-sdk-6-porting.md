@@ -78,9 +78,16 @@ host action), `plugins/ssh` (a root with no action, every part on the host), `pl
 8. **The version** — the plugin's major goes up (`package.json` and `definePlugin`'s `version`),
    as at the SDK 3, 4 and 5 switches.
 
-Its 5.x members (the catalog, `classify`, the qualifiers file) go when 5.x is removed (step 17
-of lot 7). Every plugin of the repository was ported before the switch to 6.0.0, so no list keeps
-an unported plugin out of the build.
+Its 5.x members go when 5.x is removed (step 17 of lot 7), in two commits before R3. Step 17a
+removes the 5.x decision path and the plugins' `porting/` folders (a plugin that still declares no `parts` then has every call declined with one fixed reason, `NO_PARTS_PLUGIN_REASON`, and the operator one warn line; that path goes at step 17b with `classify`): their tables live on only in
+migration 0083's frozen inputs (`apps/gateway/migrations/inputs/0083/`), so the kit's porting
+checks (`assertPortingTable`, `assertZoneLabels`, `assertQualifiers`) leave every `sdk6.test.ts`.
+Step 17b removes the contract's 5.x members (`classify`, the catalog, `paths`, the data model) and
+each plugin's files for them. The gateway's catalog bridge (`accounts/actions-catalog.ts`, a
+`RiskCatalog` built from the SDK 6 actions for the rights, trust levels and `/reference`) stays:
+it is internal, outside the published contract, built from SDK 6 data only (Refacto,
+2026-12-22). Every plugin of the repository was ported before the switch to 6.0.0, so no list
+keeps an unported plugin out of the build.
 
 ## The root
 
@@ -337,7 +344,7 @@ The migration:
   `account_labels`/`account_label_items` rows of SDK 6 plugins are deleted once converted;
 - a right a 5.x label holds outside its level (an action its level does not decide, written by
   "open this label" before it was bounded, or by the labels migration) drops: it never let a
-  call pass (`out-of-level-rights.test.ts`, on R2 and main), and an SDK 6 label offers the actions
+  call pass (`out-of-level-rights.test.ts` proved it on R2; it went with the 5.x path at step 17a), and an SDK 6 label offers the actions
   of its type only (risk model §4.7). The gateways keep them until then (Refacto, 2026-12-20). The
   R3 dry-run report counts them per plugin on a line of their own;
 - a qualified right held on a narrower label than the root drops too (_Qualified rights_); the
@@ -357,7 +364,10 @@ Both are safe for one reason: a call is allowed only when each of its parts is, 
 every call reaches beside a partner never decides alone; the partner's right, kept strictest,
 does. `assertPortingTable(dir, plugin, demo)` fails on any sample or use-case call that
 reaches such an action without one of its partners: a call with no named recipient (a
-campaign to a segment) needs its own action, strictest.
+campaign to a segment) needs its own action, strictest. After the tables go (step 17b), the
+guardian of 0083's merges is the gateway's `migration-0083/merged-pairs.test.ts`: it reads the
+pairs from the frozen copy (`migrations/inputs/0083/inputs.json`) and fails, naming the plugin
+and the action, on any sample of a plugin of the repository that reaches one without a partner.
 
 - `most_permissive: { brevo.send-from: [brevo.send-to] }`: several old zone rights merging on
   one sending domain's label give `send-from` their most permissive, since denying it would

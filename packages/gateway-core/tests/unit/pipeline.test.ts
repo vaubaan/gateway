@@ -3,8 +3,7 @@
  * every path, decision core wired through the risk stage.
  */
 import { describe, expect, test } from 'vitest';
-import type { RiskCatalog, Slice } from '@vaubaan/shared';
-import { indexCatalog } from '@vaubaan/policy-engine';
+import type { ResourceType } from '@vaubaan/plugin-sdk';
 
 import {
   CallPipeline,
@@ -30,46 +29,13 @@ import {
   type MissionContext,
   type MissionResource,
 } from '../../src/types.ts';
-import { evaluateCallForMission, type Classifier } from '../../src/risk-gateway.ts';
+import { evaluatePartsForHoldings } from '../../src/parts-gateway.ts';
 import { fingerprintArguments } from '../../src/fingerprint.ts';
 import { refuse } from '../../src/errors.ts';
 
 // ─── Fixtures ────────────────────────────────────────────────────────────────
 
 const NOW = new Date('2026-10-13T10:00:00.000Z');
-
-const catalog: RiskCatalog = {
-  service: 'supabase',
-  risks: [
-    {
-      id: 'supabase.read-data',
-      label: 'Read',
-      reason: 'reads',
-      matches: 'supabase.**.R',
-      vector: {
-        reversibility: 'reversible',
-        blast: 'single',
-        data: 'data',
-        cost: 'free',
-        visibility: 'internal',
-      },
-    },
-    {
-      id: 'supabase.bulk-row-write',
-      label: 'Bulk',
-      reason: 'bulk',
-      matches: 'supabase.**.W',
-      vector: {
-        reversibility: 'costly',
-        blast: 'bulk',
-        data: 'data',
-        cost: 'moderate',
-        visibility: 'internal',
-      },
-    },
-  ],
-};
-const indexed = indexCatalog(catalog);
 
 const account: MissionAccount = {
   id: 'con_1',
@@ -124,43 +90,44 @@ const call: CallRequest = {
   client: { ip: '10.0.0.1', user_agent: 'claude-code' },
 };
 
-function sliceFor(action: 'R' | 'W'): Slice {
-  return {
-    service: 'supabase',
-    path: [
-      { kind: 'name', value: 'project' },
-      { kind: 'ident', value: 'prj_x' },
-      { kind: 'name', value: 'schema' },
-      { kind: 'ident', value: 'public' },
-      { kind: 'name', value: 'table' },
-      { kind: 'ident', value: 'users' },
-      { kind: 'name', value: 'row' },
-      { kind: 'ident', value: 'bulk' },
-    ],
-    action,
-  };
-}
+/** The stub plugin's tree: the organization, its projects. */
+const TYPES = [
+  { id: 'organization', word: 'organization', nameWord: 'name' },
+  { id: 'project', word: 'project', nameWord: 'name', parent: 'organization' },
+] as unknown as readonly ResourceType[];
 
-/** Risk stage over the real decision core; the classifier is a stub that
- *  emits a read or a write slice. The mission's resources on the target
- *  account go straight to the classifier and the env resolver. */
+/** Risk stage over the real decision on parts; the split is a stub that gives one part on the
+ *  call's project, a read or a write, or declines. The mission's one holding reaches it and
+ *  accepts what the policy accepts. */
 function riskStage(action: 'R' | 'W' | 'deny' | 'no-catalog'): RiskStage {
-  const classifier: Classifier = {
-    classify: () =>
-      action === 'deny'
-        ? { denied: 'bad args' }
-        : { slices: [sliceFor(action === 'W' ? 'W' : 'R')] },
-  };
   return {
-    evaluate: async (c, req, target) =>
-      evaluateCallForMission({
-        tool: req.tool,
-        args: req.args,
-        resources: c.resources.filter((r) => r.account_id === target.account.id),
-        mission: { id: c.token.id, accepted_risks: acceptedRisksOf(c) },
-        adapter: classifier,
-        catalog: action === 'no-catalog' ? undefined : indexed,
-      }),
+    evaluate: async (c, _req, target) => {
+      if (action === 'no-catalog') return { kind: 'no-catalog', service: target.account.service };
+      const outcome =
+        action === 'deny'
+          ? { declined: 'bad args' }
+          : {
+              parts: [
+                {
+                  type: 'project',
+                  resource: 'prj_x',
+                  action: action === 'W' ? 'supabase.bulk-row-write' : 'supabase.read-data',
+                },
+              ],
+            };
+      return evaluatePartsForHoldings({
+        outcome,
+        holdings: c.holdings
+          .filter((h) => h.account_id === target.account.id)
+          .map((h) => ({
+            id: h.id,
+            position: h.position,
+            refs: c.resources.filter((r) => h.resource_ids.includes(r.id)).map((r) => r.ref),
+            accepted_risks: acceptedRisksOf(c),
+          })),
+        resourceTypes: TYPES,
+      });
+    },
   };
 }
 
@@ -280,7 +247,9 @@ describe('CallPipeline', () => {
       client_ip: '10.0.0.1',
       client_user_agent: 'claude-code',
     });
-    expect(e.slices_executed).toHaveLength(1);
+    // SDK 6: the parts are recorded, no slice (handbook execution-door).
+    expect(e.slices_executed).toEqual([]);
+    expect(e.parts).toMatchObject([{ resource: 'prj_x', action: 'supabase.read-data' }]);
     expect(typeof e.upstream_latency_ms).toBe('number');
   });
 
@@ -317,25 +286,27 @@ describe('CallPipeline', () => {
     expect(stored).not.toContain('limit');
   });
 
-  test('a classifier denial that quotes an argument: the agent reads it whole, the audit entry holds no argument value', async () => {
+  test('a declined split that quotes an argument: the agent reads it whole, the audit entry holds no argument value', async () => {
     const secretPath = 'secrets/prod.env';
     const reason = `path: '${secretPath}' is not a file of this mission (asked by ops@acme.example)`;
     const { p, audit } = pipeline({
-      risks: { evaluate: async () => ({ kind: 'classify-denied', reason }) },
+      risks: { evaluate: async () => ({ kind: 'parts-declined', reason, audited: reason }) },
     });
     const out = await p.execute(ctx, {
       ...call,
       args: { path: secretPath, nested: { by: ['ops@acme.example'] }, n: 12, ok: 'a' },
     });
-    expect(out.kind).toBe('rejected');
-    if (out.kind !== 'rejected') return;
+    expect(out.kind).toBe('refused');
+    if (out.kind !== 'refused' || out.refusal.code !== 'call-declined') return;
     // The caller sent the arguments: it reads its own values back.
-    expect(out.reason).toBe(reason);
+    expect(out.refusal.reason).toBe(reason);
     // The audit is read by others, for as long as retention says: by fingerprint only.
     const stored = audit.calls[0]!.refusal_reason ?? '';
     expect(stored).not.toContain(secretPath);
     expect(stored).not.toContain('ops@acme.example');
-    expect(stored).toBe("path: '[argument]' is not a file of this mission (asked by [argument])");
+    expect(stored).toContain(
+      "path: '[argument]' is not a file of this mission (asked by [argument])",
+    );
     expect(out.audit.refusal_reason).toBe(stored);
   });
 
@@ -344,10 +315,10 @@ describe('CallPipeline', () => {
     // would be matched inside the `[argument]` the first one left.
     const reason = "argument 'ment' of statement 'argument-list' is refused";
     const { p, audit } = pipeline({
-      risks: { evaluate: async () => ({ kind: 'classify-denied', reason }) },
+      risks: { evaluate: async () => ({ kind: 'parts-declined', reason, audited: reason }) },
     });
     await p.execute(ctx, { ...call, args: { a: 'argument', b: 'ment', c: 'argument-list' } });
-    expect(audit.calls[0]!.refusal_reason).toBe(
+    expect(audit.calls[0]!.refusal_reason).toContain(
       "[argument] '[argument]' of state[argument] '[argument]' is refused",
     );
   });
@@ -355,10 +326,17 @@ describe('CallPipeline', () => {
   test('a value with characters a pattern would read is replaced as text', async () => {
     const value = 'a.*(b)|[c]$^+?{1}\\';
     const { p, audit } = pipeline({
-      risks: { evaluate: async () => ({ kind: 'classify-denied', reason: `bad: ${value}!` }) },
+      risks: {
+        evaluate: async () => ({
+          kind: 'parts-declined',
+          reason: `bad: ${value}!`,
+          audited: `bad: ${value}!`,
+        }),
+      },
     });
     await p.execute(ctx, { ...call, args: { q: value } });
-    expect(audit.calls[0]!.refusal_reason).toBe('bad: [argument]!');
+    expect(audit.calls[0]!.refusal_reason).toContain('bad: [argument]!');
+    expect(audit.calls[0]!.refusal_reason).not.toContain(value);
   });
 
   test('an SDK 6 plugin declining to split: call-declined with its reason and the default hint, the code in the audit entry, no argument value there', async () => {
@@ -382,12 +360,15 @@ describe('CallPipeline', () => {
     expect(entry.refusal_reason).toContain("'[argument]' is not a file of this repository");
   });
 
-  test('the audit copy of a structural reason is bounded', async () => {
+  test("the audit copy of a plugin's reason is bounded", async () => {
+    const long = 'x'.repeat(5000);
     const { p, audit } = pipeline({
-      risks: { evaluate: async () => ({ kind: 'classify-denied', reason: 'x'.repeat(5000) }) },
+      risks: { evaluate: async () => ({ kind: 'parts-declined', reason: long, audited: long }) },
     });
     const out = await p.execute(ctx, call);
-    expect(out.kind === 'rejected' && out.reason.length).toBe(5000);
+    expect(
+      out.kind === 'refused' && out.refusal.code === 'call-declined' && out.refusal.reason.length,
+    ).toBe(5000);
     expect(audit.calls[0]!.refusal_reason!.length).toBeLessThanOrEqual(500);
   });
 
@@ -468,26 +449,29 @@ describe('CallPipeline', () => {
     if (out.kind !== 'refused' || out.refusal.code !== 'action-not-granted')
       throw new Error('wrong code');
     expect(out.refusal.missing_risks).toEqual(['supabase.bulk-row-write']);
-    expect(out.refusal.executed_slices).toHaveLength(1);
-    expect(out.refusal.hint).toContain('supabase.bulk-row-write');
+    expect(out.refusal.executed_slices).toEqual([]);
+    expect(out.refusal.hint).toContain('supabase.bulk-row-write on prj_x');
     expect(budgetCalled).toBe(false);
     expect(audit.calls[0]).toMatchObject({
       refusal_code: 'action-not-granted',
       risks_touched: ['supabase.bulk-row-write'],
     });
-    expect(audit.calls[0]!.slices_executed).toHaveLength(1);
+    expect(audit.calls[0]!.parts).toMatchObject([
+      { resource: 'prj_x', action: 'supabase.bulk-row-write' },
+    ]);
   });
 
-  test('classifier denial and missing catalog are rejected without a code (fail closed)', async () => {
+  test('a declined split is call-declined with its code; a missing catalog is rejected without one (fail closed)', async () => {
     const denied = pipeline({ risks: riskStage('deny') });
     const d = await denied.p.execute(ctx, call);
-    expect(d.kind).toBe('rejected');
-    if (d.kind === 'rejected') expect(d.reason).toBe('bad args');
+    expect(d.kind).toBe('refused');
+    if (d.kind === 'refused')
+      expect(d.refusal).toMatchObject({ code: 'call-declined', reason: 'bad args' });
     expect(denied.audit.calls[0]).toMatchObject({
       decision: 'refused',
-      refusal_code: null,
-      refusal_reason: 'bad args',
+      refusal_code: 'call-declined',
     });
+    expect(denied.audit.calls[0]!.refusal_reason).toContain('bad args');
 
     const missing = pipeline({ risks: riskStage('no-catalog') });
     const m = await missing.p.execute(ctx, call);

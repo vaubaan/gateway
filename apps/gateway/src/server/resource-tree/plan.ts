@@ -48,7 +48,7 @@ export interface TreeSnapshot {
   readonly holdingOpen: readonly { readonly missionId: string; readonly labelId: string }[];
   readonly missionNames: ReadonlyMap<string, string>;
   readonly accountNames: ReadonlyMap<string, string>;
-  /** The resources not stale, for the accounts of one resource (`singleResourceOf`'s reading). */
+  /** The resources not stale, for the accounts of one resource (`paths.singleResource`, read for the migration of SDK 5 accounts). */
   readonly liveResources: readonly { readonly accountId: string; readonly ref: string }[];
   /** The carry rules already run: `<service>|<risk id>`. */
   readonly ran: ReadonlySet<string>;

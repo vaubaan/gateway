@@ -1,8 +1,8 @@
 /**
  * Discovery after a creating call (ADR created-resources-join-the-mission),
  * through the execution door: the real composition root on the `:memory:`
- * store, the `depot` fixture plugin whose `depot__create_space` is declared in
- * `resourceCreatingTools`, missions issued through the mission service.
+ * store, the SDK 6 `depot` fixture plugin whose `depot__create_space` is declared in
+ * `creatingTools`, missions issued through the mission service.
  *
  * Spec §0 "Resource" (refreshed after a call that creates one), §3.1
  * "Resource selection" (a whole-account mission reaches it), §8 (audit).
@@ -19,14 +19,15 @@ import {
   type ExecutionInstance,
 } from '../../support/execution/testing';
 
-/** `depot__create_space` has no risk of its own: the fallback write covers it. */
-const CREATE = 'depot.uncategorized-write';
+/** `depot__create_space` carries the root action of its own (SDK 6: no fallback risk). */
+const CREATE = 'depot.space-create';
 const READ = 'depot.read';
 
-const space = (ref: string): Resource => ({ service: DEPOT, ref, displayName: ref });
+/** A space as the SDK 6 Depot's discovery lists it: its type, its rule field `env`. */
+const space = (ref: string): Resource => ({ service: DEPOT, ref, displayName: ref, type: 'space' });
 const SEEDED: readonly Resource[] = DEFAULT_SPACES.map((s) => ({
   ...space(s.ref),
-  ...(s.env ? { env: s.env } : {}),
+  ...(s.env ? { fields: { env: s.env } } : {}),
 }));
 
 describe('execution door: discovery after a creating call', () => {
@@ -49,8 +50,10 @@ describe('execution door: discovery after a creating call', () => {
   }
 
   it('a successful creating call schedules one discovery, audited with its cause', async () => {
+    // A space action too: the fixture picks the label `everything` only when it carries one,
+    // and the new space lands there (risk model §4.7: created where the rules place it).
     const mission = await instance.issue({
-      policy: [line(CREATE)],
+      policy: [line(CREATE), line(READ)],
       wholeAccount: true,
       accountWide: true,
     });
@@ -90,21 +93,27 @@ describe('execution door: discovery after a creating call', () => {
   });
 
   it('a mission holding a label reaches the new resource that carries it on its next call', async () => {
+    // The label `staging` (rule `env staging`): what discovery lists in staging, now and later.
     const mission = await instance.issue({
       policy: [line(CREATE), line(READ)],
-      wholeAccount: true,
+      holds: 'staging',
       accountWide: true,
     });
-    // Discovered in staging: the label everything carries reaches it.
-    instance.depot.scriptDiscovery(async () => [...SEEDED, { ...space('fresh'), env: 'staging' }]);
+    // Discovered in staging: the label `staging` reaches it.
+    instance.depot.scriptDiscovery(async () => [
+      ...SEEDED,
+      { ...space('fresh'), fields: { env: 'staging' } },
+    ]);
 
-    // Never discovered: the classifier's own reason, nothing executed.
+    // Never discovered: the call gives no `env`, so no rule places it in `staging` (risk model
+    // §6: a field the call does not give matches nothing); refused, nothing executed.
     const before = await instance.call(mission, 'depot__read_item', { space: 'fresh' });
-    expect(before.error).toBeDefined();
+    expect(before.error?.data?.code).toBe('label-not-in-mission');
     expect(instance.depot.calls).toHaveLength(0);
 
     await instance.call(mission, 'depot__create_space', { space: 'fresh' });
     await idle();
+    expect(instance.depot.calls.map((c) => c.tool)).toEqual(['depot__create_space']);
 
     const after = await instance.call(mission, 'depot__read_item', { space: 'fresh' });
     expect(after.error).toBeUndefined();
@@ -112,7 +121,7 @@ describe('execution door: discovery after a creating call', () => {
   });
 
   it('a resource a mission holding a label does not reach is refused with a hint that says when one is', async () => {
-    // `app-prod` carries the service's `prod`, not the `staging` the mission holds.
+    // `app-prod` has the field `env prod`, not the `env staging` of the label the mission holds.
     const mission = await instance.issue({ policy: [line(READ)], holds: 'staging' });
 
     const body = await instance.call(mission, 'depot__read_item', { space: 'app-prod' });
@@ -143,8 +152,10 @@ describe('execution door: discovery after a creating call', () => {
   });
 
   it('a creating call that failed upstream, or that the plugin declined, schedules nothing', async () => {
+    // A space action too: the fixture picks the label `everything` only when it carries one,
+    // and the new space lands there (risk model §4.7: created where the rules place it).
     const mission = await instance.issue({
-      policy: [line(CREATE)],
+      policy: [line(CREATE), line(READ)],
       wholeAccount: true,
       accountWide: true,
     });
@@ -170,8 +181,10 @@ describe('execution door: discovery after a creating call', () => {
   // scheduler's own rules, pinned by `src/server/accounts/discovery-after-call.test.ts`.
   // This one stays: it proves the door's wiring does not wait for the discovery.
   it('the agent is answered before the discovery runs', async () => {
+    // A space action too: the fixture picks the label `everything` only when it carries one,
+    // and the new space lands there (risk model §4.7: created where the rules place it).
     const mission = await instance.issue({
-      policy: [line(CREATE)],
+      policy: [line(CREATE), line(READ)],
       wholeAccount: true,
       accountWide: true,
     });

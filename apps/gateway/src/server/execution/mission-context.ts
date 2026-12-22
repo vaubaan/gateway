@@ -50,7 +50,6 @@ import {
   accountSummaryOf,
 } from '../accounts/mapping';
 import type { Store } from '../store';
-import { singleResourceOf } from '../accounts/label-placement';
 import { labelledRootTypeOf } from '../accounts/level-scope';
 import { labelHoldingsOf } from './label-holdings';
 import type {
@@ -158,7 +157,7 @@ export async function loadMissionContext(
       ...accountSummaryOf(account),
       users: await activeUserEmailsOf(store, account.id),
       credential_kind: accountCredentialKind(account, null),
-      // What the classifier may cite of the account (a Fly organization): never a secret.
+      // What the plugin's split may read of the account (a Fly organization): never a secret.
       public_fields: accountPublicFields(account),
       // Read at this call: a user's change applies from the next one, with no refresh.
       settings: account.settings,
@@ -168,7 +167,6 @@ export async function loadMissionContext(
       holds_labels: true,
       place_part: held.placePart,
       sorted_by_labels: true,
-      ...singleOf(singleResourceOf(pathsOf(account.service), discovered, isSelf)),
       // A revoked account's part of the mission is lost: its status is final.
       ...(account.status === 'revoked' ? { lost: 'account-revoked' as const } : {}),
     });
@@ -198,9 +196,4 @@ export async function loadMissionContext(
 /** The levels whose labels qualify permissions, by the plugin's declaration; none without one. */
 function qualifyingLevelsOf(paths: PathsDeclaration | null): readonly string[] {
   return paths ? qualifyingLevels(paths) : [];
-}
-
-/** The `single_resource` field of a mission account: the ref of its one resource, if any. */
-function singleOf(one: AccountResourceRecord | null): { single_resource?: string } {
-  return one === null ? {} : { single_resource: one.ref };
 }

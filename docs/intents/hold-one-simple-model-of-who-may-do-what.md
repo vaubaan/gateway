@@ -199,7 +199,7 @@ acceptance:
 status: implemented
 requires: label, rights, mission
 relieves: a-mission-on-production-i-know-nothing-about
-anchors: apps/gateway/src/server/store/repositories/account-sorting.ts, apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/src/server/compose/registry.ts, apps/gateway/src/server/store/catalog-index.ts, apps/gateway/tests/integration/accounts/rights-of-its-type.test.ts, apps/gateway/tests/integration/execution/out-of-level-rights.test.ts
+anchors: apps/gateway/src/server/store/repositories/account-sorting.ts, apps/gateway/src/server/accounts/sorting-service.ts, apps/gateway/src/server/compose/registry.ts, apps/gateway/src/server/store/catalog-index.ts, apps/gateway/tests/integration/accounts/rights-of-its-type.test.ts
 spec: ../spec/gateway-risk-model.md
 acceptance:
 

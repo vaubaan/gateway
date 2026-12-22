@@ -11,7 +11,7 @@ import { rightsOfLines, sortAccount } from '../../support/store/labels';
 import type { MissionPolicyEntry } from '@vaubaan/shared';
 
 const READ = 'depot.read';
-const WRITE = 'depot[staging].write';
+const WRITE = 'depot.write';
 
 /** What a line of `risk` consumed: these missions have one set. */
 function consumedOn(consumed: ReadonlyMap<string, number>, risk: string): number | undefined {

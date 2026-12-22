@@ -23,8 +23,8 @@ import type { MissionStatus, UserRecord } from '../../../src/server/store/types'
 
 export const OPERATOR_EMAIL = 'ops@example.com';
 export const READ = `${DEPOT}.read`;
-export const WRITE_STAGING = `${DEPOT}[staging].write`;
-export const WRITE_PROD = `${DEPOT}[prod].write`;
+/** The write, on the first label: it holds the staging spaces alone (SDK 6: no qualified id). */
+export const WRITE_STAGING = `${DEPOT}.write`;
 export const PURGE = `${DEPOT}.purge`;
 export const PROFILE = `${DEPOT}.profile`;
 

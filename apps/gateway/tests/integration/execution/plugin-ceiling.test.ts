@@ -29,12 +29,17 @@ const ON_SCRATCH = { space: 'scratch' };
 /**
  * The places on the mission's account of a resource it does not reach: one refusal for all
  * (P852). On an account the mission does not hold and listed by no account are the other two
- * places on SDK 6 (`reach-resource-github.test.ts`); the Depot plugin is SDK 5.x, which
- * declines those itself (the last test here).
+ * (`ELSEWHERE`, also in `reach-resource-github.test.ts`).
  */
 const NOT_REACHED = {
   'in a label the mission does not hold': { space: 'app-prod' },
   'in Unsorted': ON_SCRATCH,
+};
+
+/** The places off the mission's account: on "Depot far", and listed by no account. */
+const ELSEWHERE = {
+  'on an account the mission does not hold': { space: 'far' },
+  'listed by no account': { space: 'nowhere' },
 };
 
 describe("a plugin's rate ceiling, outside the five refusals", () => {
@@ -92,6 +97,7 @@ describe("a plugin's rate ceiling, outside the five refusals", () => {
 
   it('(a) with the window full, a listed resource the mission does not reach is refused label-not-in-mission alike wherever it is, never rate-limited', async () => {
     label(100);
+    await farAccount();
     mission = await r.issued(['staging']);
     await fill();
     const shapes = new Set<string>();
@@ -103,6 +109,21 @@ describe("a plugin's rate ceiling, outside the five refusals", () => {
     }
     expect(shapes.size).toBe(1);
     // The window stays full for what the mission reaches.
+    expectRateLimited(await read(ON_STAGING));
+  });
+
+  it('(a) off the account: with the window full, a space on another account or on none gets the same refusal as one the mission does not reach, never rate-limited (P852; the 5.x plugin named it until step 17a)', async () => {
+    label(100);
+    await farAccount();
+    mission = await r.issued(['staging']);
+    await fill();
+    const common = refusalShape(await read(NOT_REACHED['in Unsorted']));
+    for (const args of Object.values(ELSEWHERE)) {
+      const body = await read(args);
+      expect(body.error?.data?.code).toBe('label-not-in-mission');
+      expect(body.error?.data).not.toHaveProperty('retry_after_seconds');
+      expect(refusalShape(body)).toBe(common);
+    }
     expectRateLimited(await read(ON_STAGING));
   });
 
@@ -141,17 +162,5 @@ describe("a plugin's rate ceiling, outside the five refusals", () => {
     // Nothing reached the service: the two reads the ceiling allows still pass.
     await fill();
     expectRateLimited(await read(ON_STAGING));
-  });
-
-  it('SDK 5.x only, pre-existing on main, removed at step 17: a space the mission’s account does not list, on another account or on none, is declined by the 5.x plugin itself, naming it, before the ceiling', async () => {
-    label(100);
-    await farAccount();
-    mission = await r.issued(['staging']);
-    await fill();
-    for (const space of ['far', 'nowhere']) {
-      const body = await read({ space });
-      expect(body.error?.data).toEqual({ reason: `space '${space}' is not part of this mission.` });
-    }
-    expect(await requests()).toEqual([]);
   });
 });
