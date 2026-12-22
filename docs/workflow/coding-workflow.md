@@ -27,7 +27,7 @@ v4 documents are deleted; git and the tag `v4-final` are the archive.
 - The [workflows](../../.github/workflows/) state their triggers and steps in their header comments.
   `scorecard.yml` publishes the OpenSSF Scorecard of the repository weekly and on every push to
   `main` (the README's badge).
-  The weekly run adds the job `coverage`: the test report (lines covered per area, slowest test
+  A manual run of `ci.yml` adds the job `coverage`: the test report (lines covered per area, slowest test
   files) in the run's summary, information only.
   `desktop.yml` builds the macOS app on macOS runners and the Windows installer on a Windows
   runner when `apps/desktop/` changes on `main`, or by hand on any branch
@@ -55,7 +55,7 @@ v4 documents are deleted; git and the tag `v4-final` are the archive.
   `git push origin HEAD:main` (fast-forward). Before a tag, a maintainer runs `ci.yml` by hand
   (`workflow_dispatch`) on the release's commit: every check, `e2e`, `coverage` and `docker`. The
   release gates reuse that green run (`plan`, `scripts/ci-verdict.sh`); without one they check
-  everything. The weekly run still checks `main` in full.
+  everything. No weekly run either: the larger runner's minutes are billed.
 - **Before each commit**: `npm run check:changed` and `npx @vaubaan/harness lint`. A test that
   times out under load (several worktrees testing on one machine) is rerun alone before
   concluding.

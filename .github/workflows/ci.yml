@@ -16,27 +16,22 @@ name: ci
 #   pull request (ready)   every gate but the browser (job `audit` sums them up)
 #   pull request (draft)   nothing: a draft is work in progress
 #   label `e2e` on a PR    the browser tests (`e2e`), on demand
-#   schedule (weekly)      everything, plus `docker` with its scan and
-#                          `coverage` (the test report, information only)
-#   manual run             everything, `docker` and `coverage` included: the run
-#                          a maintainer starts on the release's commit before
-#                          its tag
+#   manual run             everything, plus `docker` with its scan and
+#                          `coverage` (the test report, information only): the
+#                          run a maintainer starts on the release's commit
+#                          before its tag
 #   release (workflow_call)
 #                          the green manual run of the tagged commit is its
 #                          verdict (`plan` finds it); without one, every gate
 #                          runs, browser tests included
 #
-# No push starts a run, on a branch or on main.
+# No push starts a run, on a branch or on main, and no schedule does: the
+# larger runner's minutes are billed.
 on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review, labeled]
   workflow_dispatch:
-  # Weekly, the whole file on the default branch: the browser tests, the image
-  # and its scan, and what a new advisory or a new rule finds in an unchanged
-  # tree. GitHub runs schedules from the default branch only.
-  schedule:
-    - cron: '23 5 * * 1'
   # The release pipeline (release.yml) calls this workflow as its gates, so a
   # release passes everything, browser tests included.
   workflow_call:
@@ -61,9 +56,9 @@ jobs:
   # What this run has to check, decided once.
   #
   #   base         what the run compares with: the pull request's base; nothing
-  #                for a schedule, a manual run or a release
+  #                for a manual run or a release
   #   scope        scripts/ci-scope.sh: `code=false` when only docs/** or root
-  #                *.md changed; a schedule, a manual run or a release checks all
+  #                *.md changed; a manual run or a release checks all
   #   verdict      in the release gates: `green=true` when a manual run of this
   #                very commit already passed (scripts/ci-verdict.sh). Every
   #                other job then stands down and `audit` reports that verdict;
@@ -117,7 +112,7 @@ jobs:
           RUN_ID: ${{ github.run_id }}
         run: scripts/ci-verdict.sh "$REPO" "$SHA" "$RUN_ID" | tee -a "$GITHUB_OUTPUT"
       # A change the browser can show, without the label that runs the browser
-      # tests: said on the run, never a failure (the weekly run and the release
+      # tests: said on the run, never a failure (the manual run and the release
       # gates run them whatever).
       - if: >-
           github.event_name == 'pull_request' && steps.scope.outputs.surface == 'true' &&
@@ -241,8 +236,7 @@ jobs:
 
   # ESLint over the whole tree. Its blind spot: a file whose content did not
   # change is not linted again when a type it imports changed. A pull request
-  # restores the cache; the weekly run, a manual run and a release lint every
-  # file.
+  # restores the cache; a manual run and a release lint every file.
   lint:
     needs: plan
     if: needs.plan.outputs.checks == 'true' && needs.plan.outputs.code == 'true'
@@ -361,7 +355,7 @@ jobs:
   # network beyond the browser download. Includes the cutover smoke
   # (docs/tests/e2e-tests.md).
   #
-  # Weekly, on a manual run and in the release gates (a release
+  # On a manual run and in the release gates (a release
   # cannot pass without them); on a pull request only when it carries the label
   # `e2e` (put it on a change to the pages, the components, the styles, the
   # mission form or a plugin's catalog). Locally, `npm run test:e2e`. It runs
@@ -426,7 +420,7 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # The weekly test report: every Vitest test once more, with coverage, and the
+  # The test report of a manual run: every Vitest test once more, with coverage, and the
   # run's summary showing the lines covered per area and the slowest test
   # files (scripts/test-report.mjs). Information only, never a failed run for a
   # number; a failing test is already the gate's job. The HTML report is kept a
@@ -434,7 +428,7 @@ jobs:
   coverage:
     if: >-
       github.workflow == 'ci' &&
-      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+      github.event_name == 'workflow_dispatch'
     # Never on a pull request (the `if` above): the larger runner whatever.
     runs-on: vaubaan-runner-16core-64GB
     timeout-minutes: 40
@@ -465,7 +459,7 @@ jobs:
   # complete one serves /healthz, native addons load, process is non-root.
   # Publishing to a registry is the release pipeline's job (release.yml).
   #
-  # Weekly and on a manual run of this workflow only: every release builds,
+  # On a manual run of this workflow only: every release builds,
   # smoke-tests and scans its own image on each architecture (release.yml,
   # job `image`), so a pull request does not build one.
   #
@@ -478,7 +472,7 @@ jobs:
     # gates do not build this image a second time.
     if: >-
       github.workflow == 'ci' &&
-      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+      github.event_name == 'workflow_dispatch'
     # Never on a pull request (the `if` above): the larger runner whatever.
     runs-on: vaubaan-runner-16core-64GB
     timeout-minutes: 30

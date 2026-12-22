@@ -30,7 +30,8 @@ without one is checked in full.
   never on a check job by name.
 - A check only means something on the commit it ran on: reusing a verdict requires the same SHA,
   never the same tree on another commit.
-- The weekly run still checks `main` in full, with the image scan and the coverage report.
+- The manual run before a tag checks the release's commit in full, with the image scan and the
+  coverage report; no schedule runs `ci.yml`.
 
 ## Rejected alternatives
 
@@ -42,4 +43,4 @@ checks (about 10 minutes); minutes are free on this public repository.
 ### Every commit of main checked again after its branch
 
 A verdict per push to `main`, but on the same SHA it can only repeat the branch's answer; the
-weekly full run catches what time changes (a new advisory, a new rule).
+full run before each tag catches what time changes (a new advisory, a new rule).

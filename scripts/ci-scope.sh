@@ -9,14 +9,14 @@
 # documentation (under docs/, or a Markdown file at the root): the run then checks
 # the format of those files and the tests that read documentation, nothing
 # else. `code=true` otherwise, and when there is no base to compare with (a new
-# branch, a tag, a schedule, a manual run): the whole CI runs.
+# tag, a manual run): the whole CI runs.
 #
 # `surface=true` when a changed file can change what a person sees in the
 # browser: the pages, the components and the styles of the application, the
 # browser tests themselves, and the plugins (the reference and the mission form
 # are drawn from their catalogs, presets and tools). A pull request then gets a
 # notice asking for the label `e2e`, which runs the browser tests on it; the
-# weekly run and the release gates run them whatever changed (see
+# manual run and the release gates run them whatever changed (see
 # docs/workflow/coding-workflow.md). `surface=true` too when there is no base to
 # compare with.
 set -euo pipefail

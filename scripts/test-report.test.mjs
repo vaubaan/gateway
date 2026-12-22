@@ -18,7 +18,7 @@ const RESULTS = {
   ],
 };
 
-describe('the weekly test report', () => {
+describe('the test report', () => {
   it('counts a file in its area: a gateway server module, a gateway folder, a package, all plugins', () => {
     expect(areaOf('apps/gateway/src/server/store/db.ts')).toBe('apps/gateway/src/server/store');
     expect(areaOf('apps/gateway/src/app/(app)/page.tsx')).toBe('apps/gateway/src/app');

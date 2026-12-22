@@ -1,5 +1,5 @@
 /**
- * The weekly test report (ci.yml, job `coverage`): what the tests cover, per area, and the
+ * The test report (ci.yml, job `coverage`, on a manual run): what the tests cover, per area, and the
  * slowest test files, as Markdown for the run's summary. Information only: no threshold
  * fails a run (docs/quality/code-quality.md, docs/tests/integration-tests.md).
  *
