@@ -26,7 +26,7 @@ last_reviewed: 2026-12-21
 
 ## Stack
 
-- Playwright, one config (`apps/gateway/tests/e2e/playwright.config.ts`); not part of `npm run ci`. In CI the `e2e` job runs on every push, weekly, on a manual run, in the release gates, and on a pull request only when it carries the label `e2e` (put it on a change to pages, components, styles, the mission form or a plugin's catalog).
+- Playwright, one config (`apps/gateway/tests/e2e/playwright.config.ts`); not part of `npm run ci`. In CI the `e2e` job runs weekly, on a manual run (the one before a tag), in the release gates, and on a pull request only when it carries the label `e2e` (put it on a change to pages, components, styles, the mission form or a plugin's catalog).
 - `webServer` is `ephemeral-instance.ts`: the real composition root (`testRootDeps`, `:memory:` store, shipped plugins) served by the shipped standalone `server.js` as the Dockerfile runs it, so a file the build fails to trace fails the suite.
 - Fakes enter through `RootDeps` only: `FakeIdp` as the relying party's `fetch`, a mocked GitHub (`mockFetch`) as `serviceFetch`, `FakeGithubHost` for the git remote spec's repository. Any other outbound request rejects.
 - `public_url` is `https://gateway.e2e.test`, routed by `browser.ts` to the local listener so cookies stay `Secure` and the origin check sees the public origin; redirects are answered as navigating pages (Playwright does not route redirect hops).

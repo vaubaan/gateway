@@ -10,14 +10,14 @@ tracks:
   - deploy/docker/Dockerfile
   - deploy/compose.yaml
   - .gitattributes
-last_reviewed: 2026-12-19
+last_reviewed: 2026-12-22
 ---
 
 # Coding workflow
 
 Trunk-based on `main`. One developer and the agents of several parallel conversations work on short
-branches named after their intent; the agent checks its own work, waits for a green CI on its
-branch, then moves `main` forward itself. Nobody reviews a pull request, and none is opened.
+branches named after their intent; the agent checks its own work on its machine, then moves
+`main` forward itself: CI runs for releases only. Nobody reviews a pull request, and none is opened.
 Releases are tags a maintainer pushes on `main`, or on a `release/*` branch (below). Decision:
 [repository-layout-and-contribution-workflow](../decisions/repository-layout-and-contribution-workflow.md).
 v4 documents are deleted; git and the tag `v4-final` are the archive.
@@ -48,17 +48,17 @@ v4 documents are deleted; git and the tag `v4-final` are the archive.
   standard runners: they last a minute or less, or, for `unit` and `e2e`, are already sharded.
   Tools that read the workflows learn the label from `.github/actionlint.yaml`. The runner's
   group must allow this public repository: otherwise its jobs wait queued, they do not fail.
-- **Every branch push runs the gate** (the checks and `e2e`, side by side). A push to `main` reuses that verdict: the commit
-  `main` moves to is the one the branch run checked, so `plan` finds its green run and every other
-  job stands down; a commit without one (rebased after its run, or pushed straight to `main`) is
-  checked in full, and so is a release of a commit without one. A branch
-  reaches `main` only once its run is green: `git fetch`, rebase on `origin/main`, push the branch,
-  read the run's verdict, then `git push origin HEAD:main` (fast-forward). A rebase after the run
-  that pulls in new commits from `main` needs no second run when it touched none of the branch's
-  files; otherwise push the rebased branch and wait again. `main` turns red only from a conflict
-  between two branches that were both green: the next commit fixes it before anything else.
-- **Before each commit**: `npm run check:changed`. A test that times out under load (several
-  worktrees testing on one machine) is rerun alone before concluding.
+- **CI runs for releases only** (Renaud, 2026-12-22): no push starts `ci.yml`, on a branch or on
+  `main`. A branch reaches `main` once `npm run check:changed` and `npx @vaubaan/harness lint` pass
+  on the agent's machine, on the rebased commit: `git fetch`, rebase on `origin/main`, the two
+  checks again when the rebase pulled in commits that touch the branch's files, then
+  `git push origin HEAD:main` (fast-forward). Before a tag, a maintainer runs `ci.yml` by hand
+  (`workflow_dispatch`) on the release's commit: every check, `e2e`, `coverage` and `docker`. The
+  release gates reuse that green run (`plan`, `scripts/ci-verdict.sh`); without one they check
+  everything. The weekly run still checks `main` in full.
+- **Before each commit**: `npm run check:changed` and `npx @vaubaan/harness lint`. A test that
+  times out under load (several worktrees testing on one machine) is rerun alone before
+  concluding.
 - **Label `e2e`** a change to pages, components, styles, e2e tests or any plugin (the mission form
   is drawn from catalogs), or run `npm run test:e2e` locally.
 - Service facts in handbooks, catalogs and plugins come from Context7 through the gateway's
@@ -112,15 +112,17 @@ v4 documents are deleted; git and the tag `v4-final` are the archive.
 
 ## PR process
 
-- No pull request for the developer and the agents: the gate runs on the branch, the agent merges
-  it (above). A contributor from outside opens a pull request; it gets the same gate and a
+- No pull request for the developer and the agents: the agent checks the branch locally and
+  merges it (above). A contributor from outside opens a pull request; it gets the same gate and a
   maintainer merges it.
 - One intent or fix per commit on `main`, squashed, its message a Conventional Commit
   (`feat`, `fix`, `docs`, `refactor`, `test`, `ci`, `build`, `chore`, and `harn` for the harness's
   pillars and generated files).
 - Every commit signed off (`git commit -s`, Developer Certificate of Origin, no CLA):
   `.husky/commit-msg` refuses a message without its `Signed-off-by:` trailer, and
-  `scripts/dco-check.mjs` in the job `audit` refuses an unsigned commit, merges excepted.
+  `scripts/dco-check.mjs` in `ci.yml` refuses an unsigned commit, merges excepted: those of a pull
+  request, and on any other run (the one before a tag, the release gates) every commit since the
+  last `v2.*.*` tag.
 - A bullet under `## [Unreleased]` of `CHANGELOG.md` for a user-visible change.
 - A mass change (a split, a rename across folders, a formatting pass) is announced first to the
   conversations working on the repository (`vaubaan-msg`), lands as one mechanical commit per
@@ -183,7 +185,8 @@ owner doing anything:
    It refuses a catalog that lags the repository: a plugin of `plugins/` the index does not list,
    or lists at an older version than its `package.json` (the compiled `vaubaan` and `ssh` aside):
    publish it in the catalog first, then run it again.
-2. Before the tag, `npm run release:check-pins` on the release commit: it downloads every version
+2. Before the tag, `ci.yml` run by hand on the release commit, green (above), and
+   `npm run release:check-pins` on it: it downloads every version
    `catalog-versions.json` pins, checks its sha256 and the catalog's signature, and loads it with
    this release's SDK, as a start would. Every line must read `ok`; a `REFUSED` one is fixed in
    the catalog and `release:prepare` run again (R1, 2026-12-19: alpha.52 pinned Brevo and Resend

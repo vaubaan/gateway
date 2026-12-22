@@ -1,6 +1,6 @@
 /**
- * scripts/ci-verdict.sh: a push to main or a release reuses the verdict of a green push run
- * of the same commit, and checks everything otherwise. A wrong `green=true` would let a commit
+ * scripts/ci-verdict.sh: a release reuses the verdict of a green manual run of ci.yml on the
+ * same commit, and checks everything otherwise. A wrong `green=true` would let a commit
  * skip its checks, so every doubt answers `green=false`. `gh` is replaced by a stub on PATH
  * that prints the API answer the test gives it.
  */
@@ -48,20 +48,21 @@ const run = (fields) => ({
   id: 7,
   head_sha: SHA,
   head_branch: 'feat/x',
-  event: 'push',
+  event: 'workflow_dispatch',
   conclusion: 'success',
   html_url: 'runs/7',
   ...fields,
 });
 
-describe('the verdict a push to main or a release reuses', () => {
-  it('is green when a push run of this very commit passed', () => {
+describe('the verdict a release reuses', () => {
+  it('is green when a manual run of this very commit passed', () => {
     expect(verdict({ workflow_runs: [run({})] })).toBe('green=true');
   });
 
-  it('is not green from this run itself, another commit, a pull request or a failure', () => {
+  it('is not green from this run itself, another commit, a push, a pull request or a failure', () => {
     expect(verdict({ workflow_runs: [run({ id: THIS_RUN })] })).toBe('green=false');
     expect(verdict({ workflow_runs: [run({ head_sha: 'f'.repeat(40) })] })).toBe('green=false');
+    expect(verdict({ workflow_runs: [run({ event: 'push' })] })).toBe('green=false');
     expect(verdict({ workflow_runs: [run({ event: 'pull_request' })] })).toBe('green=false');
     expect(verdict({ workflow_runs: [run({ conclusion: 'failure' })] })).toBe('green=false');
     expect(verdict({ workflow_runs: [] })).toBe('green=false');

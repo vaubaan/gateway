@@ -1,16 +1,16 @@
 ---
-title: A commit gets one CI verdict, from parallel jobs, and main or a release reuses it
+title: A commit gets one CI verdict, from parallel jobs, and its release reuses it
 status: accepted
 date: 2026-12-01
 author: Renaud Pelissier
 ---
 
-# A commit gets one CI verdict, from parallel jobs, and main or a release reuses it
+# A commit gets one CI verdict, from parallel jobs, and its release reuses it
 
 ## Context
 
-Every change reaches `main` by fast-forward to a commit whose branch run is green, so `main`
-receives exactly the tree that was checked. The old pipeline ran every check in series in one job,
+CI runs for releases only: a change reaches `main` after the checks on the agent's machine, and a
+maintainer runs `ci.yml` by hand on a release's commit before its tag. The old pipeline ran every check in series in one job,
 to save billed minutes the public repository does not pay, and ran it again on `main` and in the
 release gates: a change took about 23 minutes from push to green `main`, 44 % of it re-checking a
 commit already green.
@@ -18,9 +18,9 @@ commit already green.
 ## Decision
 
 `ci.yml` runs its checks as parallel jobs, summed up by one job named `audit`, and the length of a
-run is that of its longest job. A push to `main` and the release gates first look for a green push
-run of the same commit; when there is one, every job stands down and `audit` reports that verdict.
-A commit without one (rebased, or pushed straight to `main`) is checked in full.
+run is that of its longest job. The release gates first look for a green manual run of the same
+commit; when there is one, every job stands down and `audit` reports that verdict. A commit
+without one is checked in full.
 
 ## Consequences
 

@@ -1,7 +1,10 @@
 name: ci
 
-# The verdict of a change is what this file optimizes: the time from a push to
-# its green or red (docs/decisions/ci-in-parallel-jobs-and-one-verdict-per-commit.md).
+# CI runs for a release only: a change reaches main after check:changed and the
+# harness linters on the agent's machine, with no run here; before a tag, this
+# file runs in full on the release's commit (docs/workflow/coding-workflow.md).
+# What it optimizes is the time from a start to its green or red
+# (docs/decisions/ci-in-parallel-jobs-and-one-verdict-per-commit.md).
 # The repository is public, so its minutes on GitHub's standard runners are
 # free: the checks run as parallel jobs, not as one job in series, and the
 # longest of them sets the length of a run. The heaviest jobs (`types`, `lint`,
@@ -13,23 +16,18 @@ name: ci
 #   pull request (ready)   every gate but the browser (job `audit` sums them up)
 #   pull request (draft)   nothing: a draft is work in progress
 #   label `e2e` on a PR    the browser tests (`e2e`), on demand
-#   push to a branch       every gate and the browser tests: a work branch is
-#                          checked in full before the agent moves main forward
-#                          to it (docs/workflow/coding-workflow.md); a newer
-#                          push cancels the branch's older run
-#   push to main           nothing again when a push of the same commit already
-#                          passed (`plan` finds its green run); everything
-#                          otherwise, a rebased commit for one
 #   schedule (weekly)      everything, plus `docker` with its scan and
 #                          `coverage` (the test report, information only)
+#   manual run             everything, `docker` and `coverage` included: the run
+#                          a maintainer starts on the release's commit before
+#                          its tag
 #   release (workflow_call)
-#                          as a push to main: the tagged commit's green run is
-#                          its verdict, or everything runs, browser tests included
-#   manual run             everything
+#                          the green manual run of the tagged commit is its
+#                          verdict (`plan` finds it); without one, every gate
+#                          runs, browser tests included
+#
+# No push starts a run, on a branch or on main.
 on:
-  push:
-    # Every branch; Dependabot's are checked through their pull request.
-    branches: ['**', '!dependabot/**']
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review, labeled]
@@ -49,9 +47,8 @@ on:
 # group, so it does not cancel the run of the last push.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event.action == 'labeled' && 'e2e' || 'gate' }}
-  # A push to main is never cancelled: each commit gets its verdict. A push to a
-  # work branch replaces the branch's older run.
-  cancel-in-progress: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
+  # A newer run of the same ref replaces the older one.
+  cancel-in-progress: true
 
 # Dependencies are installed with `npm ci`: exactly the lockfile, or a failure.
 #
@@ -63,20 +60,18 @@ permissions:
 jobs:
   # What this run has to check, decided once.
   #
-  #   base         what the run compares with: the pull request's base; for a
-  #                work branch, where it left main (its first push has no
-  #                `before`); for main, the commit before the push; nothing for
-  #                a schedule, a manual run or a release
+  #   base         what the run compares with: the pull request's base; nothing
+  #                for a schedule, a manual run or a release
   #   scope        scripts/ci-scope.sh: `code=false` when only docs/** or root
   #                *.md changed; a schedule, a manual run or a release checks all
-  #   verdict      on a push to main and in the release gates: `green=true` when
-  #                a push of this very commit already passed (scripts/ci-verdict.sh).
-  #                Every other job then stands down and `audit` reports that
-  #                verdict; a commit with no green run (rebased, or pushed
-  #                straight to main) is checked in full.
-  #   sign-off     scripts/dco-check.mjs: every commit of a pull request, of a
-  #                work branch or of a push to main carries a `Signed-off-by:`
-  #                line (CONTRIBUTING.md). Merges are skipped.
+  #   verdict      in the release gates: `green=true` when a manual run of this
+  #                very commit already passed (scripts/ci-verdict.sh). Every
+  #                other job then stands down and `audit` reports that verdict;
+  #                a commit with no green manual run is checked in full.
+  #   sign-off     scripts/dco-check.mjs: every commit of a pull request, or,
+  #                on any other run, every commit since the last release tag
+  #                v2.*.* before this one, carries a `Signed-off-by:` line
+  #                (CONTRIBUTING.md). Merges are skipped.
   plan:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
@@ -103,13 +98,9 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
-          BEFORE: ${{ github.event.before }}
         run: |
-          case "$EVENT/$REF" in
-            pull_request/*) sha="$PR_BASE" ;;
-            push/refs/heads/main) sha="$BEFORE" ;;
-            push/refs/tags/*) sha='' ;;
-            push/*) sha=$(git merge-base origin/main HEAD) ;;
+          case "$EVENT" in
+            pull_request) sha="$PR_BASE" ;;
             *) sha='' ;;
           esac
           echo "sha=$sha" >>"$GITHUB_OUTPUT"
@@ -118,9 +109,7 @@ jobs:
           BASE: ${{ steps.base.outputs.sha }}
         run: scripts/ci-scope.sh "$BASE" HEAD | tee -a "$GITHUB_OUTPUT"
       - id: verdict
-        if: >-
-          github.event_name == 'push' &&
-          (github.ref == 'refs/heads/main' || github.workflow != 'ci')
+        if: github.workflow != 'ci'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -138,14 +127,19 @@ jobs:
           browser shows (a page, a component, a style, a browser test or a plugin).
           Add the label e2e to run the browser tests on it."
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: github.event_name == 'pull_request' || github.event_name == 'push'
         with:
           node-version: '26'
+      # Outside a pull request, the commits since the last release tag before
+      # this commit: what a release ships.
       - name: Commits are signed off
-        if: github.event_name == 'pull_request' || github.event_name == 'push'
         env:
           BASE: ${{ steps.base.outputs.sha }}
-        run: node scripts/dco-check.mjs "$BASE" HEAD
+        run: |
+          base="$BASE"
+          if [[ -z "$base" ]]; then
+            base=$(git describe --tags --abbrev=0 --match 'v2.*.*' HEAD^ 2>/dev/null || true)
+          fi
+          node scripts/dco-check.mjs "$base" HEAD
 
   # The supply chain, the secrets, and what any change can break in a few
   # seconds:
@@ -247,8 +241,8 @@ jobs:
 
   # ESLint over the whole tree. Its blind spot: a file whose content did not
   # change is not linted again when a type it imports changed. A pull request
-  # restores the cache; a push, the weekly run, a manual run and a release lint
-  # every file.
+  # restores the cache; the weekly run, a manual run and a release lint every
+  # file.
   lint:
     needs: plan
     if: needs.plan.outputs.checks == 'true' && needs.plan.outputs.code == 'true'
@@ -332,8 +326,8 @@ jobs:
             isolated) npx vitest run --project isolated ;;
           esac
 
-  # The verdict of the run, the one check a branch, a pull request and a release
-  # wait for: every check job and the browser tests (`e2e`, skipped on a pull
+  # The verdict of the run, the one check a pull request and a release wait
+  # for: every check job and the browser tests (`e2e`, skipped on a pull
   # request without its label). Named `audit` for continuity:
   # scripts/audit-gate.test.mjs reads the dependency audit from this file.
   # Green when every check passed or had nothing to check, or when `plan`
@@ -367,7 +361,7 @@ jobs:
   # network beyond the browser download. Includes the cutover smoke
   # (docs/tests/e2e-tests.md).
   #
-  # On every push, weekly, on a manual run and in the release gates (a release
+  # Weekly, on a manual run and in the release gates (a release
   # cannot pass without them); on a pull request only when it carries the label
   # `e2e` (put it on a change to the pages, the components, the styles, the
   # mission form or a plugin's catalog). Locally, `npm run test:e2e`. It runs
@@ -473,7 +467,7 @@ jobs:
   #
   # Weekly and on a manual run of this workflow only: every release builds,
   # smoke-tests and scans its own image on each architecture (release.yml,
-  # job `image`), so a pull request or a push does not build one.
+  # job `image`), so a pull request does not build one.
   #
   # Then scans the image with Trivy (scripts/image-scan.sh): a HIGH or CRITICAL
   # vulnerability with a fixed version, in the Debian packages or in the npm

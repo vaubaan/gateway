@@ -115,12 +115,13 @@ describe('the script', () => {
 });
 
 describe('the CI job', () => {
-  it('runs the check against the base the run computed: a pull request, a work branch, main', () => {
+  it('runs the check against a pull request base, or else the last release tag', () => {
     const workflow = readFileSync(join(dirname(SCRIPT), '../.github/workflows/ci.yml'), 'utf8');
-    expect(workflow).toContain('node scripts/dco-check.mjs "$BASE" HEAD');
+    expect(workflow).toContain('node scripts/dco-check.mjs "$base" HEAD');
     expect(workflow).toContain('BASE: ${{ steps.base.outputs.sha }}');
-    expect(workflow).toContain('pull_request/*) sha="$PR_BASE" ;;');
-    expect(workflow).toContain('push/refs/heads/main) sha="$BEFORE" ;;');
-    expect(workflow).toContain('push/*) sha=$(git merge-base origin/main HEAD) ;;');
+    expect(workflow).toContain('pull_request) sha="$PR_BASE" ;;');
+    expect(workflow).toContain(
+      "base=$(git describe --tags --abbrev=0 --match 'v2.*.*' HEAD^ 2>/dev/null || true)",
+    );
   });
 });

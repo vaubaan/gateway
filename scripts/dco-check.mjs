@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 /**
- * Sign-off check (CI job "audit", on a pull request): every commit the pull
- * request brings carries a `Signed-off-by:` line, the Developer Certificate of
- * Origin (CONTRIBUTING.md, "Licence and sign-off").
+ * Sign-off check (ci.yml, job `plan`): every commit a pull request brings, or
+ * on any other run every commit since the last release tag, carries a
+ * `Signed-off-by:` line, the Developer Certificate of Origin (CONTRIBUTING.md,
+ * "Licence and sign-off").
  *
  *   node scripts/dco-check.mjs <base-commit> [<head-commit>]
  *
