@@ -79,6 +79,11 @@ google account  · root, the account itself
 - Identifiers: a file or folder id is `[A-Za-z0-9_-]{1,128}` (`root` included), percent-encoded
   into the path after `pathSegment` refused `/ ? # %`; it lands in `q` as a quoted literal
   (`queryLiteral` escapes `\` and `'`). The plugin builds each request field by field.
+- **Two barriers, two roles**: the grammar (`fileId`) checks the id's shape and refuses `a b`, `*`;
+  `pathSegment` checks only the URL path structure (one segment: not empty, no dot segment,
+  no `/ ? # % \` nor control character, then percent-encoded). It lets a well-formed-but-wrong
+  value through encoded (`a b` → `a%20b`), so the grammar is the shape barrier; each is proved
+  alone in `tests/unit/identifiers.test.ts`.
 
 ## Folders
 

@@ -3,11 +3,12 @@
  * identifier is refused by the split (`parts()`) and by `execute` alike, before any
  * request (ADR plugin-identifiers-one-grammar-for-classify-and-execute).
  */
+import { ExecutorRefusal } from '@vaubaan/plugin-sdk';
 import { describe, expect, test } from 'vitest';
 
 import { mockFetch, refusalText, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 
-import { executeOneDrive } from '../../src/execute.ts';
+import { executeOneDrive, segment } from '../../src/execute.ts';
 import {
   downloadUrl,
   driveRefFromArgument,
@@ -23,6 +24,9 @@ import { ACTION } from '../../src/parts.ts';
 import { ANY_GRAPH, FILE_ID, alice, context, requestOf } from './fixtures.ts';
 
 const HOSTILE = ['..', '../x', '%2e%2e', 'a/..', '%2fetc', 'a b', '*', ''];
+
+/** What breaks a URL path: a dot segment, a separator, an escape, a backslash, a control character. */
+const PATH_HOSTILE = ['..', '../x', '%2e%2e', 'a/..', '%2fetc', '', '\u0000', 'a\\b'];
 
 describe('grammars', () => {
   test('an item id is letters, digits, !, _ and -; root is one', () => {
@@ -159,5 +163,25 @@ describe('hostile identifiers are refused by the split and by execute', () => {
       ).toBe(reason);
       expect(fetch.calls).toHaveLength(0);
     }
+  });
+});
+
+// The grammar refuses every PATH_HOSTILE value before execute builds a URL, and no route of
+// src reaches the segment check past it (a module mock is not allowed in the shared project):
+// pathSegment and the wrapper execute calls are proved alone here (handbook: the split of roles).
+describe('pathSegment alone holds the URL path', () => {
+  test.each(PATH_HOSTILE)('pathSegment(%j) is null', (value) => {
+    expect(pathSegment(value)).toBeNull();
+  });
+
+  test("a well-formed-but-wrong 'a b' goes through, percent-encoded: the grammar is the shape barrier", () => {
+    expect(pathSegment('a b')).toBe('a%20b');
+  });
+
+  test.each(PATH_HOSTILE)('the wrapper execute calls refuses %j as not a path segment', (value) => {
+    // The wrapper throws before the request URL exists, hence before any fetch.
+    expect(() => segment(value, 'item id')).toThrow(
+      new ExecutorRefusal('item id: not a path segment.'),
+    );
   });
 });

@@ -140,7 +140,8 @@ async function request<T = unknown>(
   );
 }
 
-function segmentOf(value: unknown, what: string): string {
+/** One path segment from a value its grammar accepted; refused before any request otherwise. */
+export function segmentOf(value: unknown, what: string): string {
   const segment = typeof value === 'string' ? pathSegment(value) : null;
   if (segment === null) throw new ExecutorRefusal(`${what}: not a path segment.`);
   return segment;

@@ -266,6 +266,12 @@ Every tool reaches a named risk; none reaches the fallback (`plugin.test.ts`: `f
 Undeclared arguments are refused in classify and in execute (one reader); requests are built
 field by field.
 
+Two barriers, two roles: the grammar (`graphId`, `folderRef`) checks an id's shape and refuses
+`a b`, `*`; `pathSegment` (through `segment` in `graph.ts`) checks only the URL path structure
+(one segment: not empty, no dot segment, no `/ ? # % \` nor control character, then
+percent-encoded). It lets a well-formed-but-wrong value through encoded (`a b` → `a%20b`), so the
+grammar is the shape barrier; each is proved alone in `tests/unit/identifiers.test.ts`.
+
 ## Tools deliberately left out
 
 - `delete_message` and permanent deletion: no deletion of mail is offered.

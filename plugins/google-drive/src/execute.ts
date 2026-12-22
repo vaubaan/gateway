@@ -137,7 +137,7 @@ async function driveText(ctx: AccountContext, url: string): Promise<string> {
 }
 
 /** The request URL of a file, its id a path segment its grammar already accepted. */
-function fileUrl(id: string, suffix = ''): string {
+export function fileUrl(id: string, suffix = ''): string {
   const segment = pathSegment(id);
   if (segment === null) throw new ExecutorRefusal('fileId: not a path segment.');
   return `${DRIVE_API_BASE}/files/${segment}${suffix}`;

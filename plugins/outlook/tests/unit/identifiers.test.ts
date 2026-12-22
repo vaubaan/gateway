@@ -5,10 +5,12 @@
  */
 import { describe, expect, test } from 'vitest';
 
+import { ExecutorRefusal } from '@vaubaan/plugin-sdk';
 import { mockFetch, refusalText } from '@vaubaan/plugin-sdk/testing';
 
 import { parseAddress } from '../../src/address.ts';
 import { executeOutlook } from '../../src/execute.ts';
+import { segment } from '../../src/graph.ts';
 import {
   folderRef,
   graphId,
@@ -48,6 +50,9 @@ const HOSTILE = [
   '',
   'A'.repeat(513),
 ];
+
+/** What breaks a URL path: a dot segment, a separator, an escape, a backslash, a control character. */
+const PATH_HOSTILE = ['..', '../x', '%2e%2e', 'a/..', '%2fetc', '', '\u0000', 'a\\b'];
 
 describe('grammars', () => {
   test('a Graph id: URL-safe base64, + and = kept, bounded', () => {
@@ -204,5 +209,25 @@ describe('hostile identifiers are refused by the split and by execute', () => {
     await executeOutlook(context(fetch, mission), TOOL.getMessage, { message_id: id });
     expect(fetch.calls).toHaveLength(1);
     expect(new URL(fetch.calls[0]!.url).pathname).toBe('/v1.0/me/messages/AAMk%2BA%3D');
+  });
+});
+
+// The grammar refuses every PATH_HOSTILE value before execute builds a URL, and no route of
+// src reaches the segment check past it (a module mock is not allowed in the shared project):
+// pathSegment is proved alone here, on its own (handbook: the split of roles).
+describe('pathSegment alone holds the URL path', () => {
+  test.each(PATH_HOSTILE)('pathSegment(%j) is null', (value) => {
+    expect(pathSegment(value)).toBeNull();
+  });
+
+  test("a well-formed-but-wrong 'a b' goes through, percent-encoded: the grammar is the shape barrier", () => {
+    expect(pathSegment('a b')).toBe('a%20b');
+  });
+
+  test.each(PATH_HOSTILE)('the wrapper execute calls refuses %j as not a path segment', (value) => {
+    // The wrapper throws before the request URL exists, hence before any fetch.
+    expect(() => segment(value, 'message_id')).toThrow(
+      new ExecutorRefusal('message_id: not a path segment.'),
+    );
   });
 });
