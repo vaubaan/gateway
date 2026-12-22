@@ -124,6 +124,22 @@ function lines(rows: Rows): ReportLine[] {
       WHERE level_stored IS NOT NULL AND level <> level_stored GROUP BY service ORDER BY service`)) {
     push(`${String(r.service)} resources moved to their SDK 6 type`, num(r.n));
   }
+  for (const r of rows(`${w}SELECT service, type IS NOT NULL AS typed, COUNT(*) AS n FROM m83_typed
+      GROUP BY service, typed ORDER BY service, typed DESC`)) {
+    push(
+      num(r.typed) === 1
+        ? `${String(r.service)} resources stored without a type, typed by 0083`
+        : `${String(r.service)} resources stored without a type 0083 cannot tell, left without one: refused until their next discovery`,
+      num(r.n),
+    );
+  }
+  for (const r of rows(`${w}SELECT service, field, COUNT(*) AS n FROM m83_mfill
+      GROUP BY service, field ORDER BY service, field`)) {
+    push(
+      `${String(r.service)} resources given their ${String(r.field)} field from their metadata`,
+      num(r.n),
+    );
+  }
   for (const r of rows(`${w}SELECT service, made_for, COUNT(*) AS n FROM m83_new
       GROUP BY service, made_for ORDER BY service, made_for`)) {
     push(`${String(r.service)} ${String(r.made_for)} labels written`, num(r.n));

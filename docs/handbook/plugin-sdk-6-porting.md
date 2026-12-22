@@ -522,6 +522,18 @@ former_levels:
 
 - A stored level that is neither an SDK 6 type of its plugin nor in its table stops the
   migration: nothing is guessed.
+- **A resource stored without a type** (migration 0063: a 5.x discovery that gave no level; the
+  GitHub plugin never gave one). The placement reads the type discovery gave and nothing from the
+  plugin's `paths`, so such a row is in no label. 0083 writes its type only where it follows for
+  certain (Refacto, 2026-12-22): a plugin of one type; GitHub by the ref's exact form, the only
+  two its discovery wrote at any tag (owner and repository names hold neither `/` nor `:`):
+  `owner/repo` a repository, `owner/repo:branch` a branch. Any other row (Vercel's: a project
+  or an environment, nothing says which) stays without a type, refused until its next discovery
+  (the automatic refresh, `accounts.refresh_interval`, one hour by default), never widened. The
+  dry run counts both per plugin.
+- **A rule field read from the metadata** (`paths.ruleFields` with `from: { metadata }`: Railway's
+  `environment`, alone): 0083 writes it into the resource's fields where the metadata holds it as
+  text and discovery gave none; elsewhere the rule on it stays undecidable until discovery.
 
 ## Traps
 

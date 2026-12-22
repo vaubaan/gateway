@@ -38,6 +38,10 @@ const HEADER = `-- Migration 0083 — the rights of the SDK 6 plugins, the one m
 --               exact @domain), then its mailbox labels fold into the root: an action stays only
 --               when every mission picking them held it, the strictest.
 --   service labels become rule fields (stripe mode, supabase type); account_labels go.
+--   untyped   a resource stored without a type takes one only where it follows for certain: its
+--               plugin has one type, or a GitHub ref is exactly owner/repo (repository) or
+--               owner/repo:branch (branch); any other stays without one, refused until its next
+--               discovery. Railway's environment field is written from the metadata that holds it.
 --
 -- It stops, and the gateway with it, on an id or a stored type it does not know, on a right it
 -- cannot place, on a user label at the root type of a plugin of several types, on a fold account
@@ -50,12 +54,15 @@ const HEADER = `-- Migration 0083 — the rights of the SDK 6 plugins, the one m
  * The indexes the per-row lookups go through, each made right after its table: m83_out2 reads,
  * for each right, the rights of its label merging into its action (in m83_out); m83_out3 reads,
  * for a root qualified right, whether the label reused holds the action (in m83_out2). Without
- * them, a scan per row: 25 056 rights took 16 s, 50 112 took 78 s. EXPLAIN QUERY PLAN proves
- * both in a test.
+ * them, a scan per row: 25 056 rights took 16 s, 50 112 took 78 s. The writes on
+ * account_resources read, per resource, its type (m83_typed) and its metadata field (m83_mfill).
+ * EXPLAIN QUERY PLAN proves each in a test.
  */
-export const LOOKUP_INDEXES: Readonly<Record<string, string>> = {
-  m83_out: 'm83_out_label',
-  m83_out2: 'm83_out2_label',
+export const LOOKUP_INDEXES: Readonly<Record<string, { name: string; columns: string }>> = {
+  m83_out: { name: 'm83_out_label', columns: 'label_id, new_id' },
+  m83_out2: { name: 'm83_out2_label', columns: 'label_id, new_id' },
+  m83_typed: { name: 'm83_typed_resource', columns: 'resource_id' },
+  m83_mfill: { name: 'm83_mfill_resource', columns: 'resource_id' },
 };
 
 export function migrationSql(inputs: Migration0083Inputs): string {
@@ -69,7 +76,7 @@ export function migrationSql(inputs: Migration0083Inputs): string {
     );
     const index = LOOKUP_INDEXES[d.name];
     if (index !== undefined)
-      out.push(`CREATE INDEX temp.${index} ON ${d.name} (label_id, new_id);`);
+      out.push(`CREATE INDEX temp.${index.name} ON ${d.name} (${index.columns});`);
   }
   out.push(`
 -- ── The guard ────────────────────────────────────────────────────────────────────────
@@ -227,6 +234,17 @@ UPDATE account_resources SET level = (SELECT m.new FROM m83_acct a JOIN m83_leve
     WHERE a.account_id = account_resources.account_id AND m.old = account_resources.level)
 WHERE EXISTS (SELECT 1 FROM m83_acct a JOIN m83_level m ON m.service = a.service
   WHERE a.account_id = account_resources.account_id AND m.old = account_resources.level);
+
+-- A resource stored without a type takes the one that follows for certain (m83_typed).
+UPDATE account_resources SET level = (SELECT t.type FROM m83_typed t WHERE t.resource_id = account_resources.id)
+WHERE level IS NULL AND id IN (SELECT resource_id FROM m83_typed WHERE type IS NOT NULL);
+
+-- A rule field a 5.x plugin read from the metadata, written where the metadata holds it (m83_mfill).
+UPDATE account_resources SET fields_json = json_set(
+    CASE WHEN json_valid(fields_json) THEN fields_json ELSE '{}' END,
+    '$.' || (SELECT f.field FROM m83_mfill f WHERE f.resource_id = account_resources.id),
+    (SELECT f.value FROM m83_mfill f WHERE f.resource_id = account_resources.id))
+WHERE id IN (SELECT resource_id FROM m83_mfill);
 
 -- ── Service labels become rule fields; account_labels go ─────────────────────────────
 UPDATE account_resources SET fields_json = json_insert(coalesce(fields_json, '{}'),

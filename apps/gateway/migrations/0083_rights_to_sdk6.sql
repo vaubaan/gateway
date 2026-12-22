@@ -22,6 +22,10 @@
 --               exact @domain), then its mailbox labels fold into the root: an action stays only
 --               when every mission picking them held it, the strictest.
 --   service labels become rule fields (stripe mode, supabase type); account_labels go.
+--   untyped   a resource stored without a type takes one only where it follows for certain: its
+--               plugin has one type, or a GitHub ref is exactly owner/repo (repository) or
+--               owner/repo:branch (branch); any other stays without one, refused until its next
+--               discovery. Railway's environment field is written from the metadata that holds it.
 --
 -- It stops, and the gateway with it, on an id or a stored type it does not know, on a right it
 -- cannot place, on a user label at the root type of a plugin of several types, on a fold account
@@ -1029,6 +1033,34 @@ CREATE TEMP TABLE m83_res AS SELECT r.id AS resource_id, r.account_id, a.service
   FROM account_resources r JOIN m83_acct a ON a.account_id = r.account_id
   JOIN m83_plugin p ON p.service = a.service
   LEFT JOIN m83_level m ON m.service = a.service AND m.old = r.level;
+CREATE TEMP TABLE m83_onetype AS SELECT column1 AS service, column2 AS type FROM (VALUES
+    ('axonaut', 'company-file'),
+    ('context7', 'index'),
+    ('github-projects', 'project'),
+    ('mux', 'environment'),
+    ('vaubaan', 'account'));
+CREATE TEMP TABLE m83_typed AS SELECT r.id AS resource_id, a.service, coalesce(o.type, CASE WHEN a.service = 'github' THEN
+      CASE WHEN (instr(r.ref, ':') = 0 AND instr(r.ref, '/') > 1 AND length(r.ref) > instr(r.ref, '/')
+          AND instr(substr(r.ref, instr(r.ref, '/') + 1), '/') = 0) THEN 'repository'
+        WHEN instr(r.ref, ':') > 1 AND length(r.ref) > instr(r.ref, ':')
+          AND (instr(substr(r.ref, 1, instr(r.ref, ':') - 1), ':') = 0 AND instr(substr(r.ref, 1, instr(r.ref, ':') - 1), '/') > 1 AND length(substr(r.ref, 1, instr(r.ref, ':') - 1)) > instr(substr(r.ref, 1, instr(r.ref, ':') - 1), '/')
+          AND instr(substr(substr(r.ref, 1, instr(r.ref, ':') - 1), instr(substr(r.ref, 1, instr(r.ref, ':') - 1), '/') + 1), '/') = 0) THEN 'branch' END END) AS type
+  FROM account_resources r JOIN m83_acct a ON a.account_id = r.account_id
+  LEFT JOIN m83_onetype o ON o.service = a.service
+  WHERE r.level IS NULL;
+CREATE INDEX temp.m83_typed_resource ON m83_typed (resource_id);
+CREATE TEMP TABLE m83_mfield AS SELECT column1 AS service, column2 AS type, column3 AS field, column4 AS key FROM (VALUES
+    ('railway', 'environment', 'environment', 'environment'));
+CREATE TEMP TABLE m83_mfill AS SELECT r.id AS resource_id, a.service, mf.field, json_extract(r.metadata_json, '$.' || mf.key) AS value
+  FROM account_resources r JOIN m83_acct a ON a.account_id = r.account_id
+  JOIN m83_mfield mf ON mf.service = a.service
+  LEFT JOIN m83_level m ON m.service = a.service AND m.old = r.level
+  LEFT JOIN m83_typed t ON t.resource_id = r.id
+  WHERE mf.type = coalesce(m.new, r.level, t.type)
+    AND json_valid(r.metadata_json) AND json_type(r.metadata_json, '$.' || mf.key) = 'text'
+    AND (r.fields_json IS NULL OR NOT json_valid(r.fields_json)
+      OR json_type(r.fields_json, '$.' || mf.field) IS NULL);
+CREATE INDEX temp.m83_mfill_resource ON m83_mfill (resource_id);
 CREATE TEMP TABLE m83_al5 AS SELECT al.id, al.account_id, a.service, al.name, al.pattern, c.type
   FROM account_labels al JOIN m83_acct a ON a.account_id = al.account_id
   JOIN m83_corr5 c ON c.service = a.service AND c.level5 = al.level
@@ -1452,6 +1484,17 @@ UPDATE account_resources SET level = (SELECT m.new FROM m83_acct a JOIN m83_leve
 WHERE EXISTS (SELECT 1 FROM m83_acct a JOIN m83_level m ON m.service = a.service
   WHERE a.account_id = account_resources.account_id AND m.old = account_resources.level);
 
+-- A resource stored without a type takes the one that follows for certain (m83_typed).
+UPDATE account_resources SET level = (SELECT t.type FROM m83_typed t WHERE t.resource_id = account_resources.id)
+WHERE level IS NULL AND id IN (SELECT resource_id FROM m83_typed WHERE type IS NOT NULL);
+
+-- A rule field a 5.x plugin read from the metadata, written where the metadata holds it (m83_mfill).
+UPDATE account_resources SET fields_json = json_set(
+    CASE WHEN json_valid(fields_json) THEN fields_json ELSE '{}' END,
+    '$.' || (SELECT f.field FROM m83_mfill f WHERE f.resource_id = account_resources.id),
+    (SELECT f.value FROM m83_mfill f WHERE f.resource_id = account_resources.id))
+WHERE id IN (SELECT resource_id FROM m83_mfill);
+
 -- ── Service labels become rule fields; account_labels go ─────────────────────────────
 UPDATE account_resources SET fields_json = json_insert(coalesce(fields_json, '{}'),
     '$.' || (SELECT DISTINCT sf.field FROM m83_res r JOIN m83_sfield sf ON sf.service = r.service
@@ -1499,6 +1542,10 @@ DROP TABLE m83_out2;
 DROP TABLE m83_out;
 DROP TABLE m83_rr;
 DROP TABLE m83_al5;
+DROP TABLE m83_mfill;
+DROP TABLE m83_mfield;
+DROP TABLE m83_typed;
+DROP TABLE m83_onetype;
 DROP TABLE m83_res;
 DROP TABLE m83_lab;
 DROP TABLE m83_acct;

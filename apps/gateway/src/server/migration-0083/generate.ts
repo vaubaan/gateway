@@ -47,6 +47,11 @@ function values(
 const entries = <T>(inputs: Migration0083Inputs, f: (id: string, p: PluginInputs) => T[]): T[] =>
   Object.entries(inputs.plugins).flatMap(([id, p]) => f(id, p));
 
+/** Whether a ref is exactly `owner/repo`: one `/`, two names, no `:`. */
+const repositoryRef = (ref: string): string =>
+  `(instr(${ref}, ':') = 0 AND instr(${ref}, '/') > 1 AND length(${ref}) > instr(${ref}, '/')
+          AND instr(substr(${ref}, instr(${ref}, '/') + 1), '/') = 0)`;
+
 /** The level a label of the type is stored at: `root` for the root of a plugin of several types. */
 function levelOfType(plugin: PluginInputs, type: string): string {
   return plugin.types.length > 1 && type === rootOf(plugin) ? 'root' : type;
@@ -311,6 +316,53 @@ export function definitions(inputs: Migration0083Inputs): Definition[] {
   FROM account_resources r JOIN m83_acct a ON a.account_id = r.account_id
   JOIN m83_plugin p ON p.service = a.service
   LEFT JOIN m83_level m ON m.service = a.service AND m.old = r.level`,
+  );
+
+  // A resource stored without a type gets one only where it follows for certain, never by
+  // supposing (Refacto, 2026-12-22): its plugin has one SDK 6 type, or its ref's exact form says
+  // it. GitHub (repository, branch): at every tag its discovery wrote a repository as
+  // `owner/repo` and a branch as `owner/repo:branch`, never with a level, and an owner or a
+  // repository name never holds `/` nor `:` (OWNER_NAME, REPO_NAME). Any other row stays
+  // without a type: refused until its next discovery, counted by the dry run.
+  def(
+    'm83_onetype',
+    values(
+      ['service', 'type'],
+      entries(inputs, (id, p) => (p.types.length === 1 && p.types[0] ? [[id, p.types[0].id]] : [])),
+    ),
+  );
+  def(
+    'm83_typed',
+    `SELECT r.id AS resource_id, a.service, coalesce(o.type, CASE WHEN a.service = 'github' THEN
+      CASE WHEN ${repositoryRef('r.ref')} THEN 'repository'
+        WHEN instr(r.ref, ':') > 1 AND length(r.ref) > instr(r.ref, ':')
+          AND ${repositoryRef("substr(r.ref, 1, instr(r.ref, ':') - 1)")} THEN 'branch' END END) AS type
+  FROM account_resources r JOIN m83_acct a ON a.account_id = r.account_id
+  LEFT JOIN m83_onetype o ON o.service = a.service
+  WHERE r.level IS NULL`,
+  );
+
+  // A rule field a 5.x plugin read from a key of the resource's metadata (`paths.ruleFields`,
+  // `from: { metadata }`): Railway's environment alone. Written into fields_json where the
+  // metadata holds it as text and discovery gave no value yet; the placement reads no metadata.
+  def(
+    'm83_mfield',
+    values(
+      ['service', 'type', 'field', 'key'],
+      [['railway', 'environment', 'environment', 'environment']],
+    ),
+  );
+  def(
+    'm83_mfill',
+    `SELECT r.id AS resource_id, a.service, mf.field, json_extract(r.metadata_json, '$.' || mf.key) AS value
+  FROM account_resources r JOIN m83_acct a ON a.account_id = r.account_id
+  JOIN m83_mfield mf ON mf.service = a.service
+  LEFT JOIN m83_level m ON m.service = a.service AND m.old = r.level
+  LEFT JOIN m83_typed t ON t.resource_id = r.id
+  WHERE mf.type = coalesce(m.new, r.level, t.type)
+    AND json_valid(r.metadata_json) AND json_type(r.metadata_json, '$.' || mf.key) = 'text'
+    AND (r.fields_json IS NULL OR NOT json_valid(r.fields_json)
+      OR json_type(r.fields_json, '$.' || mf.field) IS NULL)`,
   );
 
   // The 5.x correspondent labels (Gmail's), kept in account_labels.

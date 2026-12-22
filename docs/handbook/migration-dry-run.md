@@ -105,7 +105,9 @@ the root qualified rights a mission loses when the label of that name the accoun
 them, and, per plugin and per mission and account, the rights 0083 drops that let
 calls pass on alpha.54 (`servedLevels`: 5.x decided an action on the label at its type, or at
 the nearest parent type that was a 5.x grant level): a Vercel project label holding `deploy`,
-now on the environment, or a right qualified on a narrower label. The numbers a decision on a
+now on the environment, or a right qualified on a narrower label. It counts too, per plugin,
+the resources stored without a type that 0083 types, those it cannot type (refused until their
+next discovery), and the rule fields it writes from the metadata (Railway's `environment`). The numbers a decision on a
 loss needs come from the run, never from a query of its own.
 
 ## Traps

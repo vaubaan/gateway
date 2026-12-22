@@ -85,6 +85,9 @@ per plugin, what to give again and where:
   held on one) are decided on the environment in SDK 6. Give them again on a label of the
   environment type (`production`, `preview`, `development`, or one of the owner's), and pick that
   label in the missions the dry run names (lines "vercel rights that served in 5.x and drop").
+- **Resources stored without a type** that 0083 cannot type (lines "resources stored without a
+  type 0083 cannot tell"): calls on them are refused until the account's next discovery, at most
+  an hour after the update, or at once from the account's page (its refresh). Nothing to give again.
 
 ### R3: tests waiting for the signed notion 6.x
 

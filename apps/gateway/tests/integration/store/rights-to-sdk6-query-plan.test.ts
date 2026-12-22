@@ -21,24 +21,31 @@ const SQL = readFileSync(
 
 /** The plan of the statement making `table`, on a store at schema 82 run up to it. */
 function planOf(table: string): string[] {
+  return planAt(`CREATE TEMP TABLE ${table} AS`);
+}
+
+/** The plan of the statement starting with `start`, on a store at schema 82 run up to it. */
+function planAt(start: string): string[] {
   const s = new StoreBefore0083()
     .account('gh', 'github')
     .root('gh-root', 'gh')
     .label('gh-main', 'gh', 'main', 'branch')
     .right('gh-main', 'github.feature-branch-write')
     .right('gh-root', 'github.create-pr');
-  const at = SQL.indexOf(`CREATE TEMP TABLE ${table} AS`);
+  const at = SQL.indexOf(start);
   expect(at).toBeGreaterThan(0);
   const end = SQL.indexOf(';\n', at);
   s.db.exec(SQL.slice(0, at));
   return s.all<{ detail: string }>(`EXPLAIN QUERY PLAN ${SQL.slice(at, end)}`).map((p) => p.detail);
 }
 
-const searches = (alias: string, index: string | undefined): unknown =>
+const searches = (
+  alias: string,
+  index: { readonly name: string } | undefined,
+  key = 'label_id=\\? AND new_id=\\?',
+): unknown =>
   expect.stringMatching(
-    new RegExp(
-      `^SEARCH ${alias} USING (COVERING )?INDEX ${index} \\(label_id=\\? AND new_id=\\?\\)`,
-    ),
+    new RegExp(`^SEARCH ${alias} USING (COVERING )?INDEX ${index?.name} \\(${key}\\)`),
   );
 
 describe('migration 0083: the plan of its lookups', () => {
@@ -54,5 +61,24 @@ describe('migration 0083: the plan of its lookups', () => {
     // `h` is m83_out2 read again for each root qualified right whose label is reused.
     expect(plan).toContainEqual(searches('h', LOOKUP_INDEXES.m83_out2));
     expect(plan.filter((d) => /^SCAN h\b/.test(d))).toEqual([]);
+  });
+
+  it('reads the type of each resource stored without one through the index m83_typed_resource', () => {
+    // `t` is m83_typed read again for each resource the update types, and for each the metadata
+    // field reads.
+    for (const plan of [
+      planAt('UPDATE account_resources SET level = (SELECT t.type FROM m83_typed'),
+      planOf('m83_mfill'),
+    ]) {
+      expect(plan).toContainEqual(searches('t', LOOKUP_INDEXES.m83_typed, 'resource_id=\\?'));
+      expect(plan.filter((d) => /^SCAN t\b/.test(d))).toEqual([]);
+    }
+  });
+
+  it('reads the metadata field of each resource through the index m83_mfill_resource', () => {
+    const plan = planAt('UPDATE account_resources SET fields_json = json_set(');
+    // `f` is m83_mfill read again for each resource the update gives a field.
+    expect(plan).toContainEqual(searches('f', LOOKUP_INDEXES.m83_mfill, 'resource_id=\\?'));
+    expect(plan.filter((d) => /^SCAN f\b/.test(d))).toEqual([]);
   });
 });
