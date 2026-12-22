@@ -7,12 +7,22 @@
  *   - a qualified right (`stripe[live].refund-create`) on a label of the qualifier's own type
  *     whose every rule fixes the qualifier's value is the action on that label, which widens
  *     nothing (Stripe's preset `live-and-test` wrote those labels); on any other narrower label
- *     it drops, as before.
+ *     it drops, as before;
+ *   - a qualified right held on root, when the account already has the qualifier label's name
+ *     at its type, every rule fixing the value and no other label's rule before them, goes to
+ *     that label, never wider: it drops when the label holds the action or a mission picks the
+ *     label without the root, and the missions picking the root alone lose it, counted by id in
+ *     the dry run. Any other label of that name stops the migration, with what to rename (P915,
+ *     option A, Renaud 2026-12-22; (a) for the stop, Refacto 2026-12-22).
  *
  * Handbook plugin-sdk-6-porting, "The migration" and "Qualified rights".
  */
 import { describe, expect, it } from 'vitest';
 
+import { dryRun } from '../../../src/server/migration-dry-run/cli.ts';
+import type { ReportLine } from '../../../src/server/migration-dry-run/report-lines.ts';
+import { MIGRATION_REPORTS } from '../../../src/server/migration-dry-run/reports.ts';
+import { loadMigrations } from '../../../src/server/store/migrate.ts';
 import { StoreBefore0083 } from '../../support/store/migration-0083';
 
 const DAY = 86_400;
@@ -153,5 +163,114 @@ describe('migration 0083: a qualified right on a label of its qualifier type', (
     rule(s, 'vc', 'r1', 1, 'vc-web', 'or', [['name', 'production', 0]]);
     s.migrate();
     expect(s.rightsOf('vc-web')).toEqual([]);
+  });
+});
+
+/** The 0083 lines of a dry run that does not stop. */
+function reportOf(s: StoreBefore0083): readonly ReportLine[] {
+  const outcome = dryRun(s.db, loadMigrations(), MIGRATION_REPORTS);
+  expect(outcome.stopped).toEqual([]);
+  return outcome.sections.find((x) => x.label.startsWith('0083_'))?.before ?? [];
+}
+
+const losses = (lines: readonly ReportLine[]) =>
+  lines.filter((l) => l.label.startsWith('stripe root qualified rights a mission loses'));
+
+/**
+ * A Stripe account whose root holds `stripe[live].refund-create`, and the label `live` the
+ * owner already has at `mode`, sorting only live resources; mission `m` picks both.
+ */
+function stripeRootAndLive(): StoreBefore0083 {
+  const s = new StoreBefore0083()
+    .account('st', 'stripe')
+    .root('st-root', 'st')
+    .label('st-live', 'st', 'live', 'mode')
+    .right('st-root', 'stripe[live].refund-create', 'approval', 3, DAY)
+    .mission('m', 'st')
+    .pick('m', 'st', 'st-root')
+    .pick('m', 'st', 'st-live');
+  rule(s, 'st', 'r1', 1, 'st-live', 'or', [['mode', 'live', 0]]);
+  return s;
+}
+
+describe('migration 0083: a root qualified right whose label name the account already has', () => {
+  it('goes to that label when it sorts only the qualifier and its missions all pick the root, writing no label', () => {
+    const s = stripeRootAndLive();
+    const lines = reportOf(s);
+    expect(losses(lines)).toEqual([]);
+    s.migrate();
+    expect(s.rightsOf('st-live')).toEqual([
+      { risk: 'stripe.refund-create', gate: 'approval', quota: 3, period: DAY },
+    ]);
+    expect(s.rulesOf('st-live')).toEqual([{ field: 'mode', glob: 'live' }]);
+    expect(
+      s
+        .all<{ n: number }>(
+          "SELECT COUNT(*) AS n FROM labels WHERE account_id = 'st' AND name = 'live'",
+        )
+        .map((r) => r.n),
+    ).toEqual([1]);
+  });
+
+  it('is not given to a mission that picks the root without the label, which the dry run counts by id', () => {
+    const s = stripeRootAndLive().mission('m2', 'st').pick('m2', 'st', 'st-root');
+    expect(losses(reportOf(s))).toEqual([
+      {
+        label: 'stripe root qualified rights a mission loses, reused: mission m2, account st',
+        value: 1,
+      },
+    ]);
+    s.migrate();
+    expect(s.picksOf('m2', 'st')).not.toContain('st-live');
+    expect(s.missionRights('m2', 'st').has('stripe.refund-create')).toBe(false);
+    expect(s.missionRights('m', 'st').get('stripe.refund-create')).toMatchObject({ quota: 3 });
+  });
+
+  it("drops when a mission picks the label without the root (it would widen), the root's missions counted", () => {
+    const s = stripeRootAndLive().mission('m3', 'st').pick('m3', 'st', 'st-live');
+    expect(losses(reportOf(s))).toEqual([
+      {
+        label: 'stripe root qualified rights a mission loses, widens: mission m, account st',
+        value: 1,
+      },
+    ]);
+    s.migrate();
+    expect(s.rightsOf('st-live')).toEqual([]);
+  });
+
+  it('drops when the label already holds the action, which keeps its own right', () => {
+    const s = stripeRootAndLive().right('st-live', 'stripe.refund-create', 'auto', 9, DAY);
+    expect(losses(reportOf(s))).toEqual([]);
+    s.migrate();
+    expect(s.rightsOf('st-live')).toEqual([
+      { risk: 'stripe.refund-create', gate: 'auto', quota: 9, period: DAY },
+    ]);
+  });
+
+  it("stops when a rule of another label of the type comes before the label's first rule, saying what to rename", () => {
+    const s = stripeRootAndLive().label('st-all', 'st', 'all-modes', 'mode');
+    s.run('UPDATE label_rules SET position = 2 WHERE id = ?', 'r1');
+    rule(s, 'st', 'r0', 1, 'st-all', 'or', [['mode', '*', 0]]);
+    expect(dryRun(s.db, loadMigrations(), MIGRATION_REPORTS).stopped).toEqual([
+      "0083_rights_to_sdk6: account st: 1 mode label name the migration writes already taken: rename the account's label of that name before the update",
+    ]);
+    expect(() => s.migrate()).toThrow(/no_label_name_taken/);
+  });
+
+  it('stops when the label of that name sorts something else, has no rule, or is of another type', () => {
+    const other = stripeRootAndLive();
+    other.run("UPDATE label_rule_conditions SET glob = 'test' WHERE rule_id = 'r1'");
+    expect(() => other.migrate()).toThrow(/no_label_name_taken/);
+    const none = stripeRootAndLive();
+    none.run("DELETE FROM label_rule_conditions WHERE rule_id = 'r1'");
+    none.run("DELETE FROM label_rules WHERE id = 'r1'");
+    expect(() => none.migrate()).toThrow(/no_label_name_taken/);
+    const elsewhere = new StoreBefore0083()
+      .account('vc', 'vercel')
+      .root('vc-root', 'vc')
+      .label('vc-prod', 'vc', 'production', 'project')
+      .right('vc-root', 'vercel[prod].deploy');
+    rule(elsewhere, 'vc', 'r1', 1, 'vc-prod', 'or', [['name', 'production', 0]]);
+    expect(() => elsewhere.migrate()).toThrow(/no_label_name_taken/);
   });
 });

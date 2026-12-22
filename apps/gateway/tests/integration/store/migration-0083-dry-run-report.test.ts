@@ -5,15 +5,18 @@
  *   - an unknown id stops it on one line per account and id, with the number of labels holding
  *     it, never once per label;
  *   - it gives counts and the ids of accounts and missions, never a label's name: a label name
- *     already taken is a count per account, a zone label left out is named by its type;
+ *     already taken is a count per account and type, with what to rename, a zone label left
+ *     out is named by its type;
  *   - the rights 0083 drops that let calls pass on alpha.54 (5.x decided them on the label that
  *     held them) are counted per plugin and per mission and account: a Vercel project label
  *     holding `deploy`, now on the environment; a right qualified on a narrower label. A right
- *     that never served (a repository action on a branch label) is not among them.
+ *     that never served (a repository action on a branch label) is not among them;
+ *   - it gives the rights stored before 0083 and how long 0083 took on the copy, so a run on a
+ *     gateway's copy tells what its start will cost.
  */
 import { describe, expect, it } from 'vitest';
 
-import { dryRun } from '../../../src/server/migration-dry-run/cli.ts';
+import { dryRun, formatOutcome } from '../../../src/server/migration-dry-run/cli.ts';
 import type { ReportLine } from '../../../src/server/migration-dry-run/report-lines.ts';
 import { MIGRATION_REPORTS } from '../../../src/server/migration-dry-run/reports.ts';
 import { loadMigrations } from '../../../src/server/store/migrate.ts';
@@ -53,7 +56,7 @@ describe('the dry-run report of migration 0083', () => {
       .right('vc-root', 'vercel[preview].deploy');
     const stopped = run(s).stopped;
     expect(stopped).toEqual([
-      '0083_rights_to_sdk6: account vc: 2 label names the migration writes already taken',
+      "0083_rights_to_sdk6: account vc: 2 environment label names the migration writes already taken: rename the account's labels of those names before the update",
     ]);
     expect(stopped.join('\n')).not.toMatch(/production|preview/);
   });
@@ -151,5 +154,24 @@ describe('the dry-run report of migration 0083', () => {
         'stripe rights that served in 5.x and drop, qualified on a narrower label: mission m, account st',
       ),
     ).toBe(1);
+  });
+
+  it('gives the rights stored before 0083, every account, and how long 0083 took on the copy', () => {
+    const s = new StoreBefore0083()
+      .account('gh', 'github')
+      .root('gh-root', 'gh')
+      .label('gh-main', 'gh', 'main', 'branch')
+      .right('gh-root', 'github.create-pr')
+      .right('gh-main', 'github.feature-branch-write')
+      .account('st', 'stripe')
+      .root('st-root', 'st')
+      .right('st-root', 'stripe.read-balance');
+    const outcome = run(s);
+    const section = outcome.sections.find((x) => x.label.startsWith('0083_'));
+    expect(valueOf(section?.before ?? [], 'rights stored before 0083, every account')).toBe(3);
+    expect(section?.ms).toEqual(expect.any(Number));
+    expect(formatOutcome(outcome)).toMatch(
+      /## 0083_rights_to_sdk6\n(?: {2}.*\n)*? {2}took {3}\d+ ms on the copy\n/,
+    );
   });
 });

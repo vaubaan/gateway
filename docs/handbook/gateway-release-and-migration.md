@@ -75,6 +75,17 @@ What happens after the tag: who moves each hosted gateway to the new image, in w
 4. Same day: catalog, gateway release, gateways updated — a gateway on the old SDK cannot install the republished plugins.
 5. When the release breaks the agent contract: client gateways before the dogfood (the cloud mission goes through the dogfood).
 
+### R3: what owners give again after the update
+
+Migration 0083 carries over no right that SDK 6 decides elsewhere (P916, Renaud 2026-12-22): it
+drops it, and the dry run names the missions, by id, per account. The release notes of R3 say,
+per plugin, what to give again and where:
+
+- **Vercel**: `deploy` and `env-var-write` held on a project label (and `vercel[<env>].deploy`
+  held on one) are decided on the environment in SDK 6. Give them again on a label of the
+  environment type (`production`, `preview`, `development`, or one of the owner's), and pick that
+  label in the missions the dry run names (lines "vercel rights that served in 5.x and drop").
+
 ### R3: tests waiting for the signed notion 6.x
 
 The switch to SDK 6.0.0 (lot 7) waits on its stacked branch with the rights migration and the

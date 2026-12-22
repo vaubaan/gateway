@@ -193,6 +193,8 @@ export interface MigrationSection {
   readonly before: readonly ReportLine[];
   readonly after: readonly ReportLine[];
   readonly stopped: readonly string[];
+  /** How long the migration took on the copy, when it ran (not when its guard stopped it). */
+  readonly ms?: number;
 }
 
 export interface DryRunOutcome {
@@ -256,17 +258,20 @@ export function dryRun(
           stopped: blocked.map((reason) => `${labelOf(m)}: ${reason}`),
         };
       }
+      const started = performance.now();
       runMigrations(
         db,
         migrations.filter((other) => other.version <= m.version),
         systemClock,
       );
+      const ms = Math.round(performance.now() - started);
       const is = report ? report.after(count) : [];
       sections.push({
         label: labelOf(m),
         before: was,
         after: is,
         stopped: report ? report.stopped(was, is) : [],
+        ms,
       });
     } catch (err) {
       return {
@@ -306,7 +311,6 @@ export function formatOutcome(outcome: DryRunOutcome): string {
     out.push('', `## ${section.label}`);
     if (section.before.length === 0 && section.after.length === 0) {
       out.push('  applied (no report)');
-      continue;
     }
     for (const [when, lines] of [
       ['before', section.before],
@@ -314,6 +318,7 @@ export function formatOutcome(outcome: DryRunOutcome): string {
     ] as const) {
       for (const l of lines) out.push(`  ${when.padEnd(6)} ${l.label}: ${l.value}`);
     }
+    if (section.ms !== undefined) out.push(`  took   ${section.ms} ms on the copy`);
   }
   if (outcome.plugins !== undefined) out.push('', ...formatPluginsAtStart(outcome.plugins));
   out.push('');

@@ -104,10 +104,12 @@ export const NEW_ID = `lower(
  * resource it holds is the qualifier's, so `<service>[<q>].<id>` held on it is `<service>.<id>`
  * on it, and widens nothing (stripe's preset `live-and-test`, Refacto 2026-12-22). A label with
  * no rule, or any other rule, does not qualify: its right drops as qualified on a narrower label.
- * Read in `m83_out`, where `r` is the right and `mq` its qualifier's entry.
+ * `label` is the label's id; read where `mq` is the qualifier's entry.
  */
-const SORTS_ONLY_THE_QUALIFIER = `EXISTS (SELECT 1 FROM label_rules lr WHERE lr.label_id = r.label_id)
-              AND NOT EXISTS (SELECT 1 FROM label_rules lr WHERE lr.label_id = r.label_id AND NOT (
+const sortsOnlyTheQualifier = (
+  label: string,
+) => `EXISTS (SELECT 1 FROM label_rules lr WHERE lr.label_id = ${label})
+              AND NOT EXISTS (SELECT 1 FROM label_rules lr WHERE lr.label_id = ${label} AND NOT (
                 (lr.operator = 'and' AND EXISTS (SELECT 1 FROM label_rule_conditions c
                   WHERE c.rule_id = lr.id AND c.field = mq.field AND c.glob = mq.value AND c.negated = 0))
                 OR (EXISTS (SELECT 1 FROM label_rule_conditions c WHERE c.rule_id = lr.id)
@@ -352,7 +354,7 @@ export function definitions(inputs: Migration0083Inputs): Definition[] {
       WHEN r.q IS NOT NULL THEN CASE
         WHEN mq.qualifier IS NOT NULL THEN CASE
           WHEN coalesce(r.builtin, '') <> 'root' THEN CASE
-            WHEN ma.type = mq.type AND r.level = ma.level AND ${SORTS_ONLY_THE_QUALIFIER}
+            WHEN ma.type = mq.type AND r.level = ma.level AND ${sortsOnlyTheQualifier('r.label_id')}
               THEN 'qualified-kept'
             ELSE 'qualified-narrow' END
           WHEN ma.type <> mq.type THEN 'out-of-level'
@@ -488,10 +490,26 @@ UNION ALL
   );
 
   // ── The labels the migration writes ────────────────────────────────────────────────
+  // A label the account already has under a qualifier label's name, at its type, whose every
+  // rule fixes the qualifier's value and which no rule of another label of that type precedes:
+  // it holds only the qualifier's resources, so the root's qualified rights may go there
+  // (P915, option A, Renaud 2026-12-22). Any other label of that name stops the migration.
+  def(
+    'm83_reuse',
+    `SELECT l.account_id, l.service, l.name, l.level, l.label_id
+    FROM m83_lab l JOIN m83_qual mq ON mq.service = l.service AND mq.label = l.name AND mq.type = l.level
+    WHERE l.builtin IS NULL AND l.fold = 0
+      AND ${sortsOnlyTheQualifier('l.label_id')}
+      AND NOT EXISTS (SELECT 1 FROM label_rules lb JOIN m83_lab l2 ON l2.label_id = lb.label_id
+        WHERE lb.account_id = l.account_id AND l2.label_id <> l.label_id AND l2.level = l.level
+          AND lb.position < (SELECT MIN(lr.position) FROM label_rules lr WHERE lr.label_id = l.label_id))`,
+  );
   def(
     'm83_new',
     `SELECT DISTINCT o.account_id, o.service, o.t_name AS name, o.t_type AS level, 'qualifier' AS made_for
     FROM m83_out2 o WHERE o.final = 'qualified'
+      AND NOT EXISTS (SELECT 1 FROM m83_reuse u WHERE u.account_id = o.account_id
+        AND u.name = o.t_name AND u.level = o.t_type)
   UNION
   SELECT DISTINCT e.account_id, e.service, e.label, e.type, 'zone' FROM m83_zentry2 e WHERE e.fate = 'rule'
   UNION
@@ -503,13 +521,15 @@ UNION ALL
   // A name the account already has, or two labels the migration writes under one name.
   def(
     'm83_collision',
-    `SELECT n.account_id, n.name FROM m83_new n
+    `SELECT n.account_id, n.name, n.level, 'taken' AS why FROM m83_new n
     WHERE EXISTS (SELECT 1 FROM labels l WHERE l.account_id = n.account_id AND l.name = n.name)
   UNION
-  SELECT account_id, name FROM m83_new GROUP BY account_id, name HAVING COUNT(*) > 1`,
+  SELECT account_id, name, NULL, 'twice' FROM m83_new GROUP BY account_id, name HAVING COUNT(*) > 1`,
   );
 
-  // A zone right with no label to go to: its account's lists differ, or name nothing.
+  // A zone right with no label to go to: its account's lists differ, or name nothing. A root
+  // qualified right for a label reused: dropped when that label already holds the action
+  // (`held`) or a mission picks it without the root (`widens`), else moved there (`reused`).
   def(
     'm83_out3',
     `SELECT o.*,
@@ -517,8 +537,17 @@ UNION ALL
         AND d.label = o.t_name AND d.type = o.t_type) THEN 'zone-lists-differ'
       WHEN o.final = 'zone' AND NOT EXISTS (SELECT 1 FROM m83_new n WHERE n.account_id = o.account_id
         AND n.name = o.t_name AND n.level = o.t_type) THEN 'zone-no-list'
-      ELSE o.final END AS fate
-  FROM m83_out2 o`,
+      WHEN o.final = 'qualified' AND u.label_id IS NOT NULL THEN CASE
+        WHEN EXISTS (SELECT 1 FROM m83_out2 h WHERE h.label_id = u.label_id AND h.output = 'A'
+          AND h.new_id = o.new_id AND h.final IN ('kept', 'renamed', 'qualified-kept')) THEN 'qualified-held'
+        WHEN EXISTS (SELECT 1 FROM mission_labels ml WHERE ml.label_id = u.label_id
+          AND NOT EXISTS (SELECT 1 FROM mission_labels m2 WHERE m2.mission_id = ml.mission_id
+            AND m2.account_id = ml.account_id AND m2.label_id = o.label_id)) THEN 'qualified-widens'
+        ELSE 'qualified-reused' END
+      ELSE o.final END AS fate,
+    u.label_id AS reuse_id
+  FROM m83_out2 o
+  LEFT JOIN m83_reuse u ON u.account_id = o.account_id AND u.name = o.t_name AND u.level = o.t_type`,
   );
 
   // Who picks a zone label: a mission that picked a label holding one of its rights, and only

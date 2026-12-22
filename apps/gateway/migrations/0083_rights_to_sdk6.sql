@@ -11,8 +11,11 @@
 --               unlabelled drops; a right outside its label's level drops; merging keeps the
 --               strictest, and no right when the label lacked one of the old ids it merges.
 --   qualifiers  a right on <service>[<q>].<id> held on root goes to the label of <q>'s entry,
---               written with its rule; on a label of <q>'s type whose every rule fixes <q>'s
---               value, it stays there as <service>.<id>; on any other narrower label it drops.
+--               written with its rule; when the account already has that label, at <q>'s type,
+--               every rule fixing <q>'s value and no other label's rule before them, it goes
+--               there unless the label holds the action or a mission picks it without the root;
+--               on a label of <q>'s type whose every rule fixes <q>'s value, it stays there as
+--               <service>.<id>; on any other narrower label it drops.
 --   zones       a zone list becomes a label of the correspondent or attendee type with one rule
 --               per entry (never a webmail domain), when the account's parents agree on it.
 --   gmail       its 5.x correspondent labels become sorting labels (an exact address or an
@@ -22,7 +25,8 @@
 --
 -- It stops, and the gateway with it, on an id or a stored type it does not know, on a right it
 -- cannot place, on a user label at the root type of a plugin of several types, on a fold account
--- with several resources at the fold level, and on a label name the account already has. The
+-- with several resources at the fold level, and on a label name the account already has for
+-- any other label (the owner renames it before the update). The
 -- dry run (handbook migration-dry-run) names what stops it.
 
 CREATE TEMP TABLE m83_plugin AS SELECT column1 AS service, column2 AS root, column3 AS multi, column4 AS grant_one FROM (VALUES
@@ -1093,6 +1097,7 @@ UNION ALL
   JOIN m83_zt zt ON zt.service = r.service AND zt.former_id = r.base
   JOIN m83_type t ON t.service = r.service AND t.type = zt.type
   LEFT JOIN m83_fold5 f5 ON f5.service = r.service AND f5.id = r.base;
+CREATE INDEX temp.m83_out_label ON m83_out (label_id, new_id);
 CREATE TEMP TABLE m83_out2 AS SELECT o.*,
     CASE
       WHEN o.output = 'A' AND o.category IN ('kept', 'renamed', 'qualified-kept', 'qualified', 'correspondent')
@@ -1109,6 +1114,7 @@ CREATE TEMP TABLE m83_out2 AS SELECT o.*,
       ELSE o.category
     END AS final
   FROM m83_out o;
+CREATE INDEX temp.m83_out2_label ON m83_out2 (label_id, new_id);
 CREATE TEMP TABLE m83_zlist AS SELECT r.account_id, z.service, z.label, z.type, z.key, z.field, r.resource_id,
     (SELECT json_group_array(v) FROM (
       SELECT DISTINCT trim(lower(CAST(j.value AS TEXT))) AS v
@@ -1161,8 +1167,23 @@ CREATE TEMP TABLE m83_corule AS SELECT p.id AS al_id, p.account_id, p.service, p
       ELSE 'not-converted' END,
     lower(i.identifier)
   FROM m83_al5 al JOIN account_label_identifiers i ON i.label_id = al.id;
+CREATE TEMP TABLE m83_reuse AS SELECT l.account_id, l.service, l.name, l.level, l.label_id
+    FROM m83_lab l JOIN m83_qual mq ON mq.service = l.service AND mq.label = l.name AND mq.type = l.level
+    WHERE l.builtin IS NULL AND l.fold = 0
+      AND EXISTS (SELECT 1 FROM label_rules lr WHERE lr.label_id = l.label_id)
+              AND NOT EXISTS (SELECT 1 FROM label_rules lr WHERE lr.label_id = l.label_id AND NOT (
+                (lr.operator = 'and' AND EXISTS (SELECT 1 FROM label_rule_conditions c
+                  WHERE c.rule_id = lr.id AND c.field = mq.field AND c.glob = mq.value AND c.negated = 0))
+                OR (EXISTS (SELECT 1 FROM label_rule_conditions c WHERE c.rule_id = lr.id)
+                  AND NOT EXISTS (SELECT 1 FROM label_rule_conditions c WHERE c.rule_id = lr.id
+                    AND NOT (c.field = mq.field AND c.glob = mq.value AND c.negated = 0)))))
+      AND NOT EXISTS (SELECT 1 FROM label_rules lb JOIN m83_lab l2 ON l2.label_id = lb.label_id
+        WHERE lb.account_id = l.account_id AND l2.label_id <> l.label_id AND l2.level = l.level
+          AND lb.position < (SELECT MIN(lr.position) FROM label_rules lr WHERE lr.label_id = l.label_id));
 CREATE TEMP TABLE m83_new AS SELECT DISTINCT o.account_id, o.service, o.t_name AS name, o.t_type AS level, 'qualifier' AS made_for
     FROM m83_out2 o WHERE o.final = 'qualified'
+      AND NOT EXISTS (SELECT 1 FROM m83_reuse u WHERE u.account_id = o.account_id
+        AND u.name = o.t_name AND u.level = o.t_type)
   UNION
   SELECT DISTINCT e.account_id, e.service, e.label, e.type, 'zone' FROM m83_zentry2 e WHERE e.fate = 'rule'
   UNION
@@ -1170,17 +1191,26 @@ CREATE TEMP TABLE m83_new AS SELECT DISTINCT o.account_id, o.service, o.t_name A
     WHERE EXISTS (SELECT 1 FROM m83_corule c WHERE c.al_id = al.id AND c.fate IN ('name', 'domain'))
       OR EXISTS (SELECT 1 FROM m83_out2 o WHERE o.final = 'correspondent' AND o.account_id = al.account_id
         AND o.t_name = al.name);
-CREATE TEMP TABLE m83_collision AS SELECT n.account_id, n.name FROM m83_new n
+CREATE TEMP TABLE m83_collision AS SELECT n.account_id, n.name, n.level, 'taken' AS why FROM m83_new n
     WHERE EXISTS (SELECT 1 FROM labels l WHERE l.account_id = n.account_id AND l.name = n.name)
   UNION
-  SELECT account_id, name FROM m83_new GROUP BY account_id, name HAVING COUNT(*) > 1;
+  SELECT account_id, name, NULL, 'twice' FROM m83_new GROUP BY account_id, name HAVING COUNT(*) > 1;
 CREATE TEMP TABLE m83_out3 AS SELECT o.*,
     CASE WHEN o.final = 'zone' AND EXISTS (SELECT 1 FROM m83_zdiffer d WHERE d.account_id = o.account_id
         AND d.label = o.t_name AND d.type = o.t_type) THEN 'zone-lists-differ'
       WHEN o.final = 'zone' AND NOT EXISTS (SELECT 1 FROM m83_new n WHERE n.account_id = o.account_id
         AND n.name = o.t_name AND n.level = o.t_type) THEN 'zone-no-list'
-      ELSE o.final END AS fate
-  FROM m83_out2 o;
+      WHEN o.final = 'qualified' AND u.label_id IS NOT NULL THEN CASE
+        WHEN EXISTS (SELECT 1 FROM m83_out2 h WHERE h.label_id = u.label_id AND h.output = 'A'
+          AND h.new_id = o.new_id AND h.final IN ('kept', 'renamed', 'qualified-kept')) THEN 'qualified-held'
+        WHEN EXISTS (SELECT 1 FROM mission_labels ml WHERE ml.label_id = u.label_id
+          AND NOT EXISTS (SELECT 1 FROM mission_labels m2 WHERE m2.mission_id = ml.mission_id
+            AND m2.account_id = ml.account_id AND m2.label_id = o.label_id)) THEN 'qualified-widens'
+        ELSE 'qualified-reused' END
+      ELSE o.final END AS fate,
+    u.label_id AS reuse_id
+  FROM m83_out2 o
+  LEFT JOIN m83_reuse u ON u.account_id = o.account_id AND u.name = o.t_name AND u.level = o.t_type;
 CREATE TEMP TABLE m83_zpick AS SELECT DISTINCT ml.mission_id, ml.account_id, o.service, o.t_name AS name, o.t_type AS level,
     CASE WHEN EXISTS (
       SELECT 1 FROM mission_labels ml2 JOIN m83_lab l2 ON l2.label_id = ml2.label_id
@@ -1332,6 +1362,15 @@ LEFT JOIN m83_mp mp ON mp.service = o.service AND mp.action = o.new_id
 WHERE o.fate IN ('qualified', 'correspondent', 'zone')
 GROUP BY n.id, o.new_id
 UNION ALL
+SELECT o.reuse_id, o.new_id, CASE WHEN mp.action IS NULL
+      THEN CASE WHEN MAX(o.gate = 'approval') = 1 THEN 'approval' ELSE 'auto' END
+      ELSE CASE WHEN MIN(o.gate = 'approval') = 1 THEN 'approval' ELSE 'auto' END END AS gate,
+    CASE WHEN mp.action IS NULL THEN MIN(o.quota) ELSE MAX(o.quota) END AS quota,
+    CASE WHEN mp.action IS NULL THEN MAX(o.period_seconds) ELSE MIN(o.period_seconds) END AS period_seconds
+FROM m83_out3 o LEFT JOIN m83_mp mp ON mp.service = o.service AND mp.action = o.new_id
+WHERE o.fate = 'qualified-reused'
+GROUP BY o.reuse_id, o.new_id
+UNION ALL
 SELECT l.id, g.new_id, g.gate, g.quota, g.period_seconds
 FROM m83_fgrant g JOIN labels l ON l.account_id = g.account_id AND l.builtin = 'root';
 
@@ -1449,6 +1488,7 @@ DROP TABLE m83_zpick;
 DROP TABLE m83_out3;
 DROP TABLE m83_collision;
 DROP TABLE m83_new;
+DROP TABLE m83_reuse;
 DROP TABLE m83_corule;
 DROP TABLE m83_piece;
 DROP TABLE m83_zentry2;

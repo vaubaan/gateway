@@ -27,8 +27,11 @@ const HEADER = `-- Migration 0083 — the rights of the SDK 6 plugins, the one m
 --               unlabelled drops; a right outside its label's level drops; merging keeps the
 --               strictest, and no right when the label lacked one of the old ids it merges.
 --   qualifiers  a right on <service>[<q>].<id> held on root goes to the label of <q>'s entry,
---               written with its rule; on a label of <q>'s type whose every rule fixes <q>'s
---               value, it stays there as <service>.<id>; on any other narrower label it drops.
+--               written with its rule; when the account already has that label, at <q>'s type,
+--               every rule fixing <q>'s value and no other label's rule before them, it goes
+--               there unless the label holds the action or a mission picks it without the root;
+--               on a label of <q>'s type whose every rule fixes <q>'s value, it stays there as
+--               <service>.<id>; on any other narrower label it drops.
 --   zones       a zone list becomes a label of the correspondent or attendee type with one rule
 --               per entry (never a webmail domain), when the account's parents agree on it.
 --   gmail       its 5.x correspondent labels become sorting labels (an exact address or an
@@ -38,9 +41,22 @@ const HEADER = `-- Migration 0083 — the rights of the SDK 6 plugins, the one m
 --
 -- It stops, and the gateway with it, on an id or a stored type it does not know, on a right it
 -- cannot place, on a user label at the root type of a plugin of several types, on a fold account
--- with several resources at the fold level, and on a label name the account already has. The
+-- with several resources at the fold level, and on a label name the account already has for
+-- any other label (the owner renames it before the update). The
 -- dry run (handbook migration-dry-run) names what stops it.
 `;
+
+/**
+ * The indexes the per-row lookups go through, each made right after its table: m83_out2 reads,
+ * for each right, the rights of its label merging into its action (in m83_out); m83_out3 reads,
+ * for a root qualified right, whether the label reused holds the action (in m83_out2). Without
+ * them, a scan per row: 25 056 rights took 16 s, 50 112 took 78 s. EXPLAIN QUERY PLAN proves
+ * both in a test.
+ */
+export const LOOKUP_INDEXES: Readonly<Record<string, string>> = {
+  m83_out: 'm83_out_label',
+  m83_out2: 'm83_out2_label',
+};
 
 export function migrationSql(inputs: Migration0083Inputs): string {
   const defs = definitions(inputs);
@@ -51,6 +67,9 @@ export function migrationSql(inputs: Migration0083Inputs): string {
         ? `CREATE TEMP TABLE ${d.name} AS WITH RECURSIVE ${d.name}_r(${d.recursive.join(', ')}) AS (\n  ${d.sql.replaceAll(`FROM ${d.name} `, `FROM ${d.name}_r `)}\n) SELECT * FROM ${d.name}_r;`
         : `CREATE TEMP TABLE ${d.name} AS ${d.sql};`,
     );
+    const index = LOOKUP_INDEXES[d.name];
+    if (index !== undefined)
+      out.push(`CREATE INDEX temp.${index} ON ${d.name} (label_id, new_id);`);
   }
   out.push(`
 -- ── The guard ────────────────────────────────────────────────────────────────────────
@@ -122,6 +141,11 @@ FROM m83_out3 o JOIN m83_newid n ON n.account_id = o.account_id AND n.name = o.t
 LEFT JOIN m83_mp mp ON mp.service = o.service AND mp.action = o.new_id
 WHERE o.fate IN ('qualified', 'correspondent', 'zone')
 GROUP BY n.id, o.new_id
+UNION ALL
+SELECT o.reuse_id, o.new_id, ${MERGED}
+FROM m83_out3 o LEFT JOIN m83_mp mp ON mp.service = o.service AND mp.action = o.new_id
+WHERE o.fate = 'qualified-reused'
+GROUP BY o.reuse_id, o.new_id
 UNION ALL
 SELECT l.id, g.new_id, g.gate, g.quota, g.period_seconds
 FROM m83_fgrant g JOIN labels l ON l.account_id = g.account_id AND l.builtin = 'root';

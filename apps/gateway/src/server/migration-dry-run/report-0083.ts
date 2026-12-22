@@ -71,6 +71,12 @@ const FATES: Readonly<Record<string, string>> = {
   'out-of-level': 'rights outside their label level, dropped',
   'qualified-narrow': 'qualified rights on a narrower label, dropped',
   'qualified-kept': 'qualified rights kept on their label, which sorts only the qualifier',
+  'qualified-reused':
+    'qualified rights moved to the label of that name the account has, which sorts only the qualifier',
+  'qualified-held':
+    'qualified rights dropped, the label of that name the account has holds the action',
+  'qualified-widens':
+    'qualified rights dropped, a mission picks the label of that name the account has without the root',
   'qualifier-unknown': 'qualified rights whose qualifier has no entry, dropped',
   'merge-missing': 'rights merging with an old id the label lacked, dropped',
   'on-unsorted': 'rights on Unsorted, dropped',
@@ -94,6 +100,9 @@ function lines(rows: Rows): ReportLine[] {
   const push = (label: string, value: number) => {
     if (value !== 0) out.push({ label, value });
   };
+  for (const r of rows(`SELECT COUNT(*) AS n FROM label_rights`)) {
+    push('rights stored before 0083, every account', num(r.n));
+  }
   for (const r of rows(`${w}SELECT service, output, fate, COUNT(*) AS n FROM m83_out3
     GROUP BY service, output, fate ORDER BY service, output, fate`)) {
     const fate = String(r.fate);
@@ -185,6 +194,21 @@ function lines(rows: Rows): ReportLine[] {
       num(r.n),
     );
   }
+  // A root qualified right for a label reused: the missions picking the root that end
+  // without it on that label (all of them when it drops, those not picking the label else).
+  for (const r of rows(`${w}SELECT o.service, o.fate, ml.mission_id, o.account_id, COUNT(*) AS n
+      FROM m83_out3 o JOIN mission_labels ml ON ml.label_id = o.label_id
+      WHERE o.output = 'A' AND o.fate IN ('qualified-reused', 'qualified-held', 'qualified-widens')
+        AND (o.fate = 'qualified-widens' OR NOT EXISTS (SELECT 1 FROM mission_labels m2
+          WHERE m2.mission_id = ml.mission_id AND m2.account_id = ml.account_id
+            AND m2.label_id = o.reuse_id))
+      GROUP BY o.service, o.fate, ml.mission_id, o.account_id
+      ORDER BY o.service, o.fate, ml.mission_id, o.account_id`)) {
+    push(
+      `${String(r.service)} root qualified rights a mission loses, ${String(r.fate).slice('qualified-'.length)}: mission ${String(r.mission_id)}, account ${String(r.account_id)}`,
+      num(r.n),
+    );
+  }
   for (const r of rows(`${w}SELECT e.service, COUNT(*) AS n FROM m83_feff e
       WHERE NOT EXISTS (SELECT 1 FROM m83_fgrant g WHERE g.account_id = e.account_id AND g.new_id = e.new_id)
       GROUP BY e.service ORDER BY e.service`)) {
@@ -254,10 +278,18 @@ export const REPORT_0083: MigrationReport = {
           `account ${String(r.account_id)}: ${String(r.n)} resources at the level its labels fold from`,
       ),
       ...rows(
-        `${w}SELECT account_id, COUNT(DISTINCT name) AS n FROM m83_collision GROUP BY account_id ORDER BY account_id`,
+        `${w}SELECT account_id, level, COUNT(DISTINCT name) AS n FROM m83_collision WHERE why = 'taken'
+          GROUP BY account_id, level ORDER BY account_id, level`,
+      ).map((r) => {
+        const one = num(r.n) === 1;
+        return `account ${String(r.account_id)}: ${String(r.n)} ${String(r.level)} label name${one ? '' : 's'} the migration writes already taken: rename the account's label${one ? '' : 's'} of ${one ? 'that name' : 'those names'} before the update`;
+      }),
+      ...rows(
+        `${w}SELECT account_id, COUNT(DISTINCT name) AS n FROM m83_collision WHERE why = 'twice'
+          GROUP BY account_id ORDER BY account_id`,
       ).map(
         (r) =>
-          `account ${String(r.account_id)}: ${String(r.n)} label name${num(r.n) === 1 ? '' : 's'} the migration writes already taken`,
+          `account ${String(r.account_id)}: ${String(r.n)} label name${num(r.n) === 1 ? '' : 's'} the migration would write twice`,
       ),
     ];
   },

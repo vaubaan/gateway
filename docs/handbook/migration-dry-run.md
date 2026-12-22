@@ -97,8 +97,12 @@ the command bundles (`migrations/inputs/0083/inputs.json`, imported as JSON: the
 only `migrations/*.sql`), so its counts are what the migration does; its `blocked` names, by the
 account's id, an id no table knows (once per account and id, with the number of labels holding
 it), a stored type no table knows, a right no category takes, a user label at a root type,
-several resources at Gmail's fold level, and how many label names it writes are already taken.
-Its `before` also counts, per plugin and per mission and account, the rights 0083 drops that let
+several resources at Gmail's fold level, and how many label names it writes are already taken
+(per account and type, with what to rename). Its `before` gives the rights stored on the copy,
+every account, and each section says how long its migration took on the copy (`took`, the time
+a start would spend there, on that machine). Its `before` also counts, per mission and account,
+the root qualified rights a mission loses when the label of that name the account has takes
+them, and, per plugin and per mission and account, the rights 0083 drops that let
 calls pass on alpha.54 (`servedLevels`: 5.x decided an action on the label at its type, or at
 the nearest parent type that was a 5.x grant level): a Vercel project label holding `deploy`,
 now on the environment, or a right qualified on a narrower label. The numbers a decision on a
@@ -109,6 +113,12 @@ loss needs come from the run, never from a query of its own.
 - A report's `before` is counted after the earlier migrations of the same release ran, not on
   the gateway's store as it is: a number to compare with the store before the release (what
   model-check printed) is read from the first migration's report.
+- **A lookup 0083 makes once per row needs its index** (`LOOKUP_INDEXES` of
+  `migration-0083/migration-text.ts`, made right after its temp table; a query-plan test holds
+  each): without one, the start spent a time growing with the square of the rights (50 112
+  synthetic rights: 78 s, 2 s with them). The report reads the same definitions as CTEs, without
+  those indexes: the whole dry run took 3.5 s at 6 448 synthetic rights, 8.6 s at 25 056 and
+  15.5 s at 50 112 (0083 itself 0.2, 1.0 and 2.1 s).
 - Opening a store in WAL mode, even read-only, leaves SQLite's `-wal` and `-shm` files beside it.
 - **On a copy of the store alone, the installed versions are not read**: run it with `--db` on the
   volume's own store (read only, copied) or copy the `plugins` folder beside the copy, else every

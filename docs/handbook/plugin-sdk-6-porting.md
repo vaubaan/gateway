@@ -350,7 +350,9 @@ The migration:
   `out-of-level-rights.test.ts` proved it on R2, and went with the 5.x path at step 17a). One kind
   did: an action whose SDK 6 type is below the 5.x grant level that decided it — Vercel's
   `deploy` and `env-var-write`, decided on the project in 5.x, on the environment now (first dry
-  run, 2026-12-22; Renaud's point P916). The dry-run report counts both per plugin, and those
+  run, 2026-12-22). They drop too: Renaud accepted the loss (P916), the owners give them again
+  on an environment label, as R3's release notes say (gateway-release-and-migration, "R3: what
+  owners give again after the update"). The dry-run report counts both per plugin, and those
   that served per mission and account;
 - a qualified right held on a narrower label than the root drops too (_Qualified rights_), but
   for one case that widens nothing; the dry-run report counts them per plugin, and those that
@@ -459,7 +461,14 @@ field: mode, value: live }`, the field declared on that type. Each entry gives o
   or a rule of that one condition: Stripe's preset `live-and-test`), every resource it holds is
   the qualifier's, so the right is the action on that same label (`stripe[live].refund-create` →
   `stripe.refund-create` on `live`); with no rule, an `or` beside it, a negated or another value,
-  it drops (Refacto, 2026-12-22). A stored qualified id whose
+  it drops (Refacto, 2026-12-22). When the account already has a label of the entry's name
+  (P915, option A, Renaud 2026-12-22), the migration writes none: that label takes the root's
+  qualified rights only when it is at the entry's type, every rule of it fixes the value, and no
+  rule of another label of that type comes before its first one; then a right goes there unless
+  the label holds the action already (it keeps its own) or a mission picks it without the root
+  (it would widen), and the missions picking the root alone lose it, counted by id in the dry run.
+  Any other label of that name stops the migration (`no_label_name_taken`, option (a), Refacto):
+  the owner renames it before the update, as the dry run's stop line says. A stored qualified id whose
   qualifier has no entry is never converted through its base id: the right drops and the report
   names it.
 

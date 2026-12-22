@@ -309,7 +309,7 @@ describe('migration 0083: the rights of the SDK 6 plugins', () => {
           .label('vc-prod', 'vc', 'production', 'project')
           .right('vc-root', 'vercel[prod].deploy');
       expect(dryRun(build().db, loadMigrations(), MIGRATION_REPORTS).stopped).toEqual([
-        '0083_rights_to_sdk6: account vc: 1 label name the migration writes already taken',
+        "0083_rights_to_sdk6: account vc: 1 environment label name the migration writes already taken: rename the account's label of that name before the update",
       ]);
       stops(build(), 'no_label_name_taken');
     });
