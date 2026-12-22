@@ -56,9 +56,14 @@ describe('context7 in SDK 6', () => {
       partsOfContext7(TOOL.queryDocs, { libraryName: '/evil/lib', query: 'q' }, resources),
     ).toHaveProperty('declined');
     const decoy = { service: 'context7', ref: 'decoy', type: 'index', displayName: 'Decoy' };
+    // No resource given is no refusal here (5.x refused it): the index is a constant and the
+    // mission decides on its label.
     for (const given of [[], [decoy], resources]) {
       expect(
         partsOfContext7(TOOL.queryDocs, { libraryId: '/vercel/next.js', query: 'q' }, given),
+      ).toEqual({ parts: [{ type: 'index', resource: 'docs', action: 'context7.query-docs' }] });
+      expect(
+        partsOfContext7(TOOL.resolveLibraryId, { libraryName: 'Next.js', query: 'q' }, given),
       ).toEqual({ parts: [{ type: 'index', resource: 'docs', action: 'context7.query-docs' }] });
     }
   });

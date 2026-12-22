@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { mockFetch } from '@vaubaan/plugin-sdk/testing';
+import { mockFetch, refusalText, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 
 import { executeOneDrive } from '../../src/execute.ts';
 import {
@@ -16,9 +16,11 @@ import {
   odataString,
   pathSegment,
 } from '../../src/identifiers.ts';
-import { TOOL } from '../../src/identity.ts';
+import { EXAMPLE_ACCOUNT } from '../../src/examples.ts';
+import { DRIVE_TYPE, TOOL } from '../../src/identity.ts';
 import { oneDrivePlugin } from '../../src/index.ts';
-import { alice, context } from './fixtures.ts';
+import { ACTION } from '../../src/parts.ts';
+import { ANY_GRAPH, FILE_ID, alice, context, requestOf } from './fixtures.ts';
 
 const HOSTILE = ['..', '../x', '%2e%2e', 'a/..', '%2fetc', 'a b', '*', ''];
 
@@ -73,48 +75,88 @@ describe('grammars', () => {
 });
 
 describe('hostile identifiers are refused by the split and by execute', () => {
+  // The account's root comes first, as discovery lists it: without it every call is
+  // declined ROOT_UNKNOWN and the proof would say nothing about the grammar.
+  const resources = [EXAMPLE_ACCOUNT, alice];
+  // Execute runs on the same resources.
+  const run = (fetch: MockFetch, tool: string, args: Record<string, unknown>) =>
+    executeOneDrive(context(fetch, resources), tool, args);
+  const NAME_REFUSED =
+    'name: 1 to 255 characters, none of " * : < > ? / \\ | % # nor a control character, no space at either end.';
+
+  test('a valid item id on the drive is one part, the root being there', () => {
+    const args = { drive: alice.ref, fileId: '01BYE5RZ6QN3ZWBTUFOFD3GSPGOHDJD36K' };
+    expect(oneDrivePlugin.parts(TOOL.readFile, args, resources)).toEqual({
+      parts: [{ type: DRIVE_TYPE, resource: alice.ref, action: ACTION.read }],
+    });
+  });
+
+  test('a valid item id reaches Graph with the same resources, the id as its path segment', async () => {
+    const fetch = mockFetch([ANY_GRAPH]);
+    const result = await run(fetch, TOOL.readFile, { drive: alice.ref, fileId: FILE_ID });
+    expect(result.isError).toBeUndefined();
+    expect(requestOf(fetch.calls[0]!)).toMatchObject({
+      method: 'GET',
+      path: `/v1.0/me/drive/items/${FILE_ID}`,
+    });
+  });
+
   test.each(HOSTILE)('fileId %j', async (value) => {
-    const args = { fileId: value };
-    expect('declined' in oneDrivePlugin.parts(TOOL.readFile, args, [alice])).toBe(true);
+    const args = { drive: alice.ref, fileId: value };
+    expect(oneDrivePlugin.parts(TOOL.readFile, args, resources)).toEqual({
+      declined: 'fileId: expected a drive item id.',
+    });
     const fetch = mockFetch([]);
-    const result = await executeOneDrive(context(fetch), TOOL.readFile, args);
-    expect(result.isError).toBe(true);
+    expect(await refusalText(run(fetch, TOOL.readFile, args))).toBe(
+      'fileId: expected a drive item id.',
+    );
     expect(fetch.calls).toHaveLength(0);
   });
 
   test.each(['..', '%2e%2e', '%2f', '../'])('folderId and name %j', async (value) => {
-    for (const [tool, args] of [
-      [TOOL.listFolder, { folderId: value }],
-      [TOOL.uploadFile, { folderId: value, name: 'n.txt', content: 'c' }],
-      [TOOL.uploadFile, { name: value, content: 'c' }],
-      [TOOL.createFolder, { parentId: value, name: 'n' }],
-      [TOOL.createFolder, { name: value }],
+    for (const [tool, args, declined] of [
+      [TOOL.listFolder, { folderId: value }, "folderId: expected a folder item id or 'root'."],
+      [
+        TOOL.uploadFile,
+        { folderId: value, name: 'n.txt', content: 'c' },
+        "folderId: expected a folder item id or 'root'.",
+      ],
+      [TOOL.uploadFile, { name: value, content: 'c' }, NAME_REFUSED],
+      [
+        TOOL.createFolder,
+        { parentId: value, name: 'n' },
+        "parentId: expected a folder item id or 'root'.",
+      ],
+      [TOOL.createFolder, { name: value }, NAME_REFUSED],
     ] as const) {
-      expect(
-        'declined' in oneDrivePlugin.parts(tool, { drive: alice.ref, ...args }, [alice]),
-        tool,
-      ).toBe(true);
+      expect(oneDrivePlugin.parts(tool, { drive: alice.ref, ...args }, resources), tool).toEqual({
+        declined,
+      });
       const fetch = mockFetch([]);
-      expect(
-        (await executeOneDrive(context(fetch), tool, { drive: alice.ref, ...args })).isError,
-        tool,
-      ).toBe(true);
+      expect(await refusalText(run(fetch, tool, { drive: alice.ref, ...args })), tool).toBe(
+        declined,
+      );
       expect(fetch.calls).toHaveLength(0);
     }
   });
 
   test('a page token that is not a next page of the same listing is refused before any request', async () => {
-    for (const pageToken of [
-      'https://evil.example/v1.0/me/drive/root/children?$skiptoken=x',
-      'https://graph.microsoft.com/v1.0/users/bob/drive/root/children?$skiptoken=x',
-      'not a url',
-    ]) {
+    for (const [pageToken, reason] of [
+      [
+        'https://evil.example/v1.0/me/drive/root/children?$skiptoken=x',
+        'pageToken: not a next page of this listing.',
+      ],
+      [
+        'https://graph.microsoft.com/v1.0/users/bob/drive/root/children?$skiptoken=x',
+        'pageToken: not a next page of this listing.',
+      ],
+      ['not a url', 'pageToken: the nextPageToken of the previous page, as it is.'],
+    ] as const) {
       const fetch = mockFetch([]);
-      const result = await executeOneDrive(context(fetch), TOOL.listFolder, {
-        drive: alice.ref,
+      expect(
+        await refusalText(run(fetch, TOOL.listFolder, { drive: alice.ref, pageToken })),
         pageToken,
-      });
-      expect(result.isError, pageToken).toBe(true);
+      ).toBe(reason);
       expect(fetch.calls).toHaveLength(0);
     }
   });

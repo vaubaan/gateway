@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { mockFetch } from '@vaubaan/plugin-sdk/testing';
+import { mockFetch, refusalText, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 
 import { executeGoogleDrive } from '../../src/execute.ts';
 import {
@@ -16,9 +16,11 @@ import {
   pathSegment,
   textMimeType,
 } from '../../src/identifiers.ts';
-import { TOOL } from '../../src/identity.ts';
+import { EXAMPLE_ACCOUNT } from '../../src/examples.ts';
+import { DRIVE_TYPE, TOOL } from '../../src/identity.ts';
 import { googleDrivePlugin } from '../../src/index.ts';
-import { alice, context } from './fixtures.ts';
+import { ACTION } from '../../src/parts.ts';
+import { ANY_DRIVE, DOC_ID, alice, context, requestOf } from './fixtures.ts';
 
 const HOSTILE = ['..', '../x', '%2e%2e', 'a/..', '%2fetc', 'a b', '*', ''];
 
@@ -57,12 +59,38 @@ describe('grammars', () => {
 });
 
 describe('hostile identifiers are refused by the split and by execute', () => {
+  // The account's root comes first, as discovery lists it: without it every call is
+  // declined ROOT_UNKNOWN and the proof would say nothing about the grammar. Execute runs on
+  // the same resources.
+  const resources = [EXAMPLE_ACCOUNT, alice];
+  const run = (fetch: MockFetch, tool: string, args: Record<string, unknown>) =>
+    executeGoogleDrive(context(fetch, resources), tool, args);
+
+  test('a valid file id on the drive is one part, the root being there', () => {
+    expect(
+      googleDrivePlugin.parts(TOOL.readFile, { drive: alice.ref, fileId: DOC_ID }, resources),
+    ).toEqual({ parts: [{ type: DRIVE_TYPE, resource: alice.ref, action: ACTION.read }] });
+  });
+
+  test('a valid file id reaches Drive with the same resources, the id as its path segment', async () => {
+    const fetch = mockFetch([ANY_DRIVE]);
+    const result = await run(fetch, TOOL.readFile, { drive: alice.ref, fileId: DOC_ID });
+    expect(result.isError).toBeUndefined();
+    expect(requestOf(fetch.calls[0]!)).toMatchObject({
+      method: 'GET',
+      path: `/drive/v3/files/${DOC_ID}`,
+    });
+  });
+
   test.each(HOSTILE)('fileId %j', async (value) => {
-    const args = { fileId: value };
-    expect('declined' in googleDrivePlugin.parts(TOOL.readFile, args, [alice])).toBe(true);
+    const args = { drive: alice.ref, fileId: value };
+    expect(googleDrivePlugin.parts(TOOL.readFile, args, resources)).toEqual({
+      declined: 'fileId: expected a Drive file id.',
+    });
     const fetch = mockFetch([]);
-    const result = await executeGoogleDrive(context(fetch), TOOL.readFile, args);
-    expect(result.isError).toBe(true);
+    expect(await refusalText(run(fetch, TOOL.readFile, args))).toBe(
+      'fileId: expected a Drive file id.',
+    );
     expect(fetch.calls).toHaveLength(0);
   });
 
@@ -72,26 +100,41 @@ describe('hostile identifiers are refused by the split and by execute', () => {
       [TOOL.uploadFile, 'folderId'],
       [TOOL.createFolder, 'parentId'],
     ] as const) {
-      const args = { [arg]: value, name: 'n', content: 'c' };
+      const args = { drive: alice.ref, [arg]: value, name: 'n', content: 'c' };
       const own =
         tool === TOOL.listFolder
-          ? { [arg]: value }
+          ? { drive: alice.ref, [arg]: value }
           : tool === TOOL.createFolder
-            ? { [arg]: value, name: 'n' }
+            ? { drive: alice.ref, [arg]: value, name: 'n' }
             : args;
-      expect('declined' in googleDrivePlugin.parts(tool, own, [alice]), tool).toBe(true);
+      expect(googleDrivePlugin.parts(tool, own, resources), tool).toEqual({
+        declined: `${arg}: expected a folder id or 'root'.`,
+      });
       const fetch = mockFetch([]);
-      const result = await executeGoogleDrive(context(fetch), tool, own);
-      expect(result.isError, tool).toBe(true);
+      expect(await refusalText(run(fetch, tool, own)), tool).toBe(
+        `${arg}: expected a folder id or 'root'.`,
+      );
       expect(fetch.calls).toHaveLength(0);
     }
   });
 
   test('a drive outside the mission and an undeclared argument are refused', async () => {
-    for (const args of [{ drive: 'carol~acme.example' }, { recursive: true }]) {
-      expect('declined' in googleDrivePlugin.parts(TOOL.listFolder, args, [alice])).toBe(true);
+    for (const [args, outcome] of [
+      [
+        { drive: 'carol~acme.example' },
+        {
+          declined: "'carol~acme.example' is not a known drive",
+          unknown: { type: DRIVE_TYPE, ref: 'carol~acme.example' },
+        },
+      ],
+      [
+        { recursive: true },
+        { declined: "recursive: not an argument of 'google_drive__list_folder'." },
+      ],
+    ] as const) {
+      expect(googleDrivePlugin.parts(TOOL.listFolder, args, resources)).toEqual(outcome);
       const fetch = mockFetch([]);
-      expect((await executeGoogleDrive(context(fetch), TOOL.listFolder, args)).isError).toBe(true);
+      expect(await refusalText(run(fetch, TOOL.listFolder, args))).toBe(outcome.declined);
       expect(fetch.calls).toHaveLength(0);
     }
   });

@@ -106,7 +106,8 @@ export const outlookExamples: ToolSamples = samplesOn(EXAMPLE_MISSION, {
     { args: { subject: 'Note', body: 'for me' } },
     { args: { to: ['bob@contoso.example'], subject: 'Plan', body: 'draft' } },
     { args: { to: ['dan@partner.example'], subject: 'Offer', body: 'draft' } },
-    { args: { to: ['eve@elsewhere.example'], subject: 'x', body: 'y' }, expectDenied: true },
+    // A recipient no rule sorts (5.x refused it here) splits like any other: it is Unsorted,
+    // and the gateway refuses it on the label (outlook-draft-to-unsorted.test.ts, gateway).
   ],
   [TOOL.createReplyDraft]: [
     { args: { message_id: MESSAGE, body: 'Thanks', to: ['bob@contoso.example'] } },

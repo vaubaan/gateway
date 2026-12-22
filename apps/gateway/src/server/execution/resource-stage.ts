@@ -53,6 +53,7 @@ import {
 } from '@vaubaan/gateway-core';
 import {
   ACCOUNT_ROOT_REF,
+  declaredToolNames,
   rootTypeOf,
   unavailableOnAccount,
   type PartsAccount,
@@ -261,6 +262,11 @@ export function doorMismatch(plugin: ServicePlugin, call: CallRequest): string |
   return null;
 }
 
+/** The refusal of a tool no loaded plugin declares, whatever its prefix names. */
+function unknownToolReason(tool: string): string {
+  return `unknown tool '${tool}': no service of this instance declares it.`;
+}
+
 /** An account's resources: those the mission reaches, and every one the account lists. */
 interface Pool {
   readonly allowed: readonly MissionResource[];
@@ -365,12 +371,14 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
         const service = splitToolName(call.tool)?.serviceId;
         const notServed = service === undefined ? undefined : deps.notServed?.get(service);
         if (notServed !== undefined) return { ok: false, reason: notServed };
-        return {
-          ok: false,
-          reason: `unknown tool '${call.tool}': no service of this instance declares it.`,
-        };
+        return { ok: false, reason: unknownToolReason(call.tool) };
       }
       const { plugin } = registered;
+      // The registry routes a name by its prefix: a tool its plugin does not declare is
+      // refused here, as one no service declares, before the plugin reads it.
+      if (!declaredToolNames(plugin).has(call.tool)) {
+        return { ok: false, reason: unknownToolReason(call.tool) };
+      }
       const wrongDoor = doorMismatch(plugin, call);
       if (wrongDoor) return { ok: false, reason: wrongDoor };
       const candidates = ctx.accounts.filter((c) => c.service === plugin.id);

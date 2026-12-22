@@ -2,10 +2,15 @@
  * The test kit's check of a plugin's split (SDK 6): every tool has a sample call, every
  * sample splits into declared parts (`sdk6Issues`, the same check a host runs), and every
  * action a tool may carry is reached by a sample of that tool (risk model §15: "every tool
- * has a sample call split into declared parts").
+ * has a sample call split into declared parts"). Every `expectDenied` sample is declined by
+ * the split, and so is a tool the plugin does not declare under its own prefix: a host routes
+ * such a name to the plugin (`serviceForTool`), so its split is what refuses it.
  */
 
+import { toolPrefixFor } from '@vaubaan/shared';
+
 import type { ServicePlugin } from '../plugin.ts';
+import { ROOT_UNKNOWN } from '../resource-types.ts';
 import { declaredToolNames } from '../define-plugin.ts';
 import { samplePartsAccount } from '../samples.ts';
 import { sdk6Issues } from '../sdk6-declaration.ts';
@@ -24,21 +29,64 @@ export function partsCoverageIssues(plugin: ServicePlugin): string[] {
       continue;
     }
     const reached = new Set<string>();
-    for (const sample of samples) {
-      if (sample.expectDenied === true) continue;
+    for (const [index, sample] of samples.entries()) {
       const outcome = plugin.parts(
         tool,
         sample.args,
         sample.resources ?? [],
         samplePartsAccount(sample),
       );
+      if (sample.expectDenied === true) {
+        if ('parts' in outcome) {
+          issues.push(
+            `examples: ${tool} sample ${index + 1} expects a refusal, the split gives parts`,
+          );
+        }
+        continue;
+      }
       if ('parts' in outcome) for (const part of outcome.parts) reached.add(part.action);
     }
     for (const action of plugin.toolActions[tool] ?? []) {
       if (!reached.has(action)) issues.push(`examples: no sample of ${tool} reaches ${action}`);
     }
   }
+  issues.push(...undeclaredToolIssues(plugin, tools));
   return issues;
+}
+
+/** A name under the plugin's prefix that none of its tools has. */
+export const UNDECLARED_TOOL_SUFFIX = 'not_a_declared_tool';
+
+/**
+ * A tool the plugin does not declare, named under its prefix, given the arguments and the
+ * resources of each sample that splits: the split must decline it, and not for a missing root
+ * (the sample's resources hold it, so a decline for the root proves nothing of the tool).
+ */
+function undeclaredToolIssues(plugin: ServicePlugin, tools: ReadonlySet<string>): string[] {
+  const parts = plugin.parts?.bind(plugin);
+  if (!parts) return [];
+  const name = `${toolPrefixFor(plugin.id)}${UNDECLARED_TOOL_SUFFIX}`;
+  if (tools.has(name)) return [];
+  const issues: string[] = [];
+  for (const tool of tools) {
+    for (const sample of plugin.examples?.[tool] ?? []) {
+      if (sample.expectDenied === true) continue;
+      if (
+        !('parts' in parts(tool, sample.args, sample.resources ?? [], samplePartsAccount(sample)))
+      ) {
+        continue;
+      }
+      const outcome = parts(name, sample.args, sample.resources ?? [], samplePartsAccount(sample));
+      if ('parts' in outcome) {
+        issues.push(`${name}, with the arguments of a sample of ${tool}: the split gives parts`);
+      } else if (outcome.declined === ROOT_UNKNOWN) {
+        issues.push(
+          `${name}, with the resources of a sample of ${tool}: declined for the root, not the tool`,
+        );
+      }
+    }
+  }
+  return [...new Set(issues)];
 }
 
 /** The kit's assertion: throws, listing every finding. */

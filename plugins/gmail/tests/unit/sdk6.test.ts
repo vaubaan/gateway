@@ -131,7 +131,14 @@ describe('gmail in SDK 6', () => {
       ...resources,
       { service: 'gmail', ref: 'other@tidemark.example', displayName: 'o', type: 'mailbox' },
     ];
-    expect(partsOfGmail(TOOL.listLabels, {}, two)).toHaveProperty('declined');
+    expect(partsOfGmail(TOOL.listLabels, {}, two)).toEqual({ declined: ROOT_UNKNOWN });
+    // The search sample on two mailboxes: declined for its root, never split on the first.
+    const onTwo = gmailPlugin.examples?.[TOOL.searchThreads]?.find(
+      (sample) => sample.expectDenied === true && (sample.resources?.length ?? 0) === 2,
+    );
+    expect(onTwo && partsOfGmail(TOOL.searchThreads, onTwo.args, onTwo.resources ?? [])).toEqual({
+      declined: ROOT_UNKNOWN,
+    });
   });
 
   it("declines every call when the mailbox, the account's root, is missing", () => {

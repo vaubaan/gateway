@@ -128,6 +128,18 @@ anchors: packages/plugin-sdk/src/parts.ts, packages/plugin-sdk/src/testing/decli
 relieves: an-agent-that-keeps-hitting-walls
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
 
+### Be told a tool is unknown when its plugin does not declare it
+
+status: proposed
+requires: mission-token
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
+acceptance:
+
+- A call to a tool named under the prefix of a loaded plugin that the plugin does not declare is refused by the gateway before the plugin reads it, with the same text as a tool no service declares: `unknown tool '<name>': no service of this instance declares it.`
+- The plugin's split is never called for it, and nothing is sent to the service
+- The call is recorded in the audit as refused, like any other unknown tool
+
 ### Not pay for a call the plugin declined before reaching the service
 
 status: proposed

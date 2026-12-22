@@ -22,15 +22,7 @@ export const EXAMPLE_INDEX: Resource = {
 };
 
 export const context7Examples: ToolSamples = samplesOn([EXAMPLE_INDEX], {
-  [TOOL.resolveLibraryId]: [
-    { args: { libraryName: 'Next.js', query: 'app router middleware' } },
-    // A mission without a Context7 resource.
-    {
-      args: { libraryName: 'Next.js', query: 'app router middleware' },
-      resources: [],
-      expectDenied: true,
-    },
-  ],
+  [TOOL.resolveLibraryId]: [{ args: { libraryName: 'Next.js', query: 'app router middleware' } }],
   [TOOL.queryDocs]: [
     { args: { libraryId: '/vercel/next.js', query: 'middleware matcher' } },
     {

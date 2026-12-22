@@ -580,6 +580,34 @@ describe('execution door: the call pipeline', () => {
       expect(instance.depot.calls).toHaveLength(0);
     });
 
+    it('refuses a tool its plugin does not declare under a loaded prefix as unknown, before the split, audited', async () => {
+      const mission = await instance.issue({ policy: [line(READ)] });
+      const split: string[] = [];
+      instance.depot.breakParts((tool) => {
+        split.push(tool);
+        return new Error('the split must not be reached');
+      });
+      try {
+        const body = await instance.call(mission, 'depot__not_a_declared_tool', {
+          space: 'scratch',
+        });
+
+        expect(body.error?.code).toBe(CALL_REJECTED_RPC_CODE);
+        expect(body.error?.message).toContain(
+          "unknown tool 'depot__not_a_declared_tool': no service of this instance declares it.",
+        );
+        expect(split).toEqual([]);
+        expect(instance.depot.calls).toHaveLength(0);
+        const entries = await callEntries(mission);
+        expect(entries.map((e) => [e.decision, e.refusal_code])).toEqual([['refused', null]]);
+        expect(entries[0]?.refusal_reason).toBe(
+          "unknown tool 'depot__not_a_declared_tool': no service of this instance declares it.",
+        );
+      } finally {
+        instance.depot.breakParts(null);
+      }
+    });
+
     it('a split that throws: the call is refused call-declined, AUDITED, counted nowhere, and its text reaches neither the agent nor the log, which gets the operator’s line', async () => {
       // SDK 6: a split that throws is the verdict parts-declined, answered `call-declined` with
       // the fixed SPLIT_FAILED_REASON; the exception goes to the record only (handbook
