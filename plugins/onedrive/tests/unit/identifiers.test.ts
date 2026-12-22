@@ -1,13 +1,12 @@
 /**
  * The identifier grammars of `onedrive`, and the proof that a hostile
- * identifier is refused by `classify` and by `execute` alike, before any
+ * identifier is refused by the split (`parts()`) and by `execute` alike, before any
  * request (ADR plugin-identifiers-one-grammar-for-classify-and-execute).
  */
 import { describe, expect, test } from 'vitest';
 
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 
-import { classifyOneDrive } from '../../src/classify.ts';
 import { executeOneDrive } from '../../src/execute.ts';
 import {
   downloadUrl,
@@ -18,6 +17,7 @@ import {
   pathSegment,
 } from '../../src/identifiers.ts';
 import { TOOL } from '../../src/identity.ts';
+import { oneDrivePlugin } from '../../src/index.ts';
 import { alice, context } from './fixtures.ts';
 
 const HOSTILE = ['..', '../x', '%2e%2e', 'a/..', '%2fetc', 'a b', '*', ''];
@@ -72,10 +72,10 @@ describe('grammars', () => {
   });
 });
 
-describe('hostile identifiers are refused by classify and by execute', () => {
+describe('hostile identifiers are refused by the split and by execute', () => {
   test.each(HOSTILE)('fileId %j', async (value) => {
     const args = { fileId: value };
-    expect('denied' in classifyOneDrive(TOOL.readFile, args, [alice])).toBe(true);
+    expect('declined' in oneDrivePlugin.parts(TOOL.readFile, args, [alice])).toBe(true);
     const fetch = mockFetch([]);
     const result = await executeOneDrive(context(fetch), TOOL.readFile, args);
     expect(result.isError).toBe(true);
@@ -90,9 +90,10 @@ describe('hostile identifiers are refused by classify and by execute', () => {
       [TOOL.createFolder, { parentId: value, name: 'n' }],
       [TOOL.createFolder, { name: value }],
     ] as const) {
-      expect('denied' in classifyOneDrive(tool, { drive: alice.ref, ...args }, [alice]), tool).toBe(
-        true,
-      );
+      expect(
+        'declined' in oneDrivePlugin.parts(tool, { drive: alice.ref, ...args }, [alice]),
+        tool,
+      ).toBe(true);
       const fetch = mockFetch([]);
       expect(
         (await executeOneDrive(context(fetch), tool, { drive: alice.ref, ...args })).isError,

@@ -24,6 +24,10 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   set its default limits. `vaubaan`, `ssh`, the template and `github` declare it (github 8.0.0,
   ssh 4.0.0, vaubaan 2.0.0); every other plugin stays on 5.x until lot 8 ports it, and no ported
   plugin is pinned in the catalog before the release of the switch to 6.0.0.
+- **GitHub 8.0.0: a pull request from a fork's branch is declined.** On SDK 6 a call is decided on
+  the repository's own branches, and a fork's head (`owner:branch`) names none of them:
+  `create_pull_request` declines it, saying why, and its description tells the agent to open the
+  pull request from a branch of the repository. 7.x opened it.
 - **A call of an SDK 6 plugin is decided on its parts.** Each part's resource is placed in a
   label by the account's rules, then its right, limit and ask are read; a call the plugin splits
   into no part is refused `call-declined`, never sent to a catch-all action. The audit keeps the

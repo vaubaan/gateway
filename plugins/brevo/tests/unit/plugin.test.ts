@@ -13,6 +13,7 @@ import {
   parseSlice,
   serializeSlice,
   type ExecuteContext,
+  type PartsOutcome,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 import {
@@ -89,6 +90,15 @@ const denied = (
   return 'denied' in out ? out.denied : null;
 };
 
+/** The plugin's split, `parts()`: what the host decides the call on. */
+const partsOf = (
+  tool: string,
+  args: Record<string, unknown>,
+  resources: readonly Resource[] = mission,
+): PartsOutcome => {
+  return brevoPlugin.parts(tool, args, resources);
+};
+
 describe('brevo plugin — structural kit', () => {
   test('well-formed, no wildcard', () => {
     assertPluginWellFormed(brevoPlugin);
@@ -105,7 +115,7 @@ describe('brevo plugin — structural kit', () => {
     expect(report.fallbackHits).toEqual([]);
   });
 
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(brevoPlugin, brevoPlugin.examples, {
       resources: mission,
       context: (fetch, resources) => ctx(fetch, resources),
@@ -462,7 +472,8 @@ describe('executeBrevo with mockFetch', () => {
   test('outside the mission, or with an unsafe id, nothing is sent', async () => {
     const fetch = mockFetch([]);
     for (const hostile of ['..', '%2e%2e', '../', '%2f', '12/../13']) {
-      expect(denied(TOOL.getListContacts, { list_id: hostile })).toMatch(
+      const outcome = partsOf(TOOL.getListContacts, { list_id: hostile });
+      expect('declined' in outcome ? outcome.declined : null).toMatch(
         /expected a numeric Brevo id/,
       );
       expect(

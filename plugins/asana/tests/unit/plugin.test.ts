@@ -40,7 +40,7 @@ describe('asana plugin — structural kit', () => {
     expect(split?.carries_rights_of).toBe('asana.project-read');
   });
 
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(asanaPlugin, SAMPLES, {
       resources: [project],
       routes: world(),

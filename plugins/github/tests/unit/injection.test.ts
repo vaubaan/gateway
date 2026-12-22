@@ -1,24 +1,23 @@
 /**
  * Identifier injection : every value of the arguments (or of the account)
  * that reaches a request path, a query string or a request body is fed the
- * same hostile values, to `classify` AND to `execute`.
+ * same hostile values, to the split (`parts`) AND to `execute`.
  *
- * The rule under test : what is sent is exactly what was classified. A value
+ * The rule under test : what is sent is exactly what was split. A value
  * is either refused by both — and then nothing is sent, not even the token
  * — or accepted by both, and then every request names the repository
- * and the resource of the slice : the path GitHub receives is the path that
+ * and the resource the call names : the path GitHub receives is the path that
  * was built (no dot segment for a URL parser to remove) and it is one of the
  * paths the tool is expected to call.
  *
  * Octokit percent-encodes a path parameter with `encodeURIComponent`, which
  * leaves `.` and `..` as they are : `/contents/..` is sent as the repository
- * endpoint. The grammars of `classify.ts` are what makes that impossible.
+ * endpoint. The grammars the split and `execute` share are what makes that impossible.
  */
 import { describe, expect, test } from 'vitest';
 
 import { mockFetch, type MockFetch, refusalText } from '@vaubaan/plugin-sdk/testing';
 
-import { classifyGithub } from '../../src/classify.ts';
 import { githubPlugin } from '../../src/index.ts';
 import { accountCtx, branchesOf, executeCtx, repoCredential } from './fixtures.ts';
 
@@ -426,15 +425,15 @@ const label = (value: unknown): string =>
     ? `a ${value.length}-character value`
     : JSON.stringify(value);
 
-describe('identifier positions — classify and execute agree on every hostile value', () => {
+describe('identifier positions — the split and execute agree on every hostile value', () => {
   test.each(POSITIONS.map((position) => [position.name, position] as const))(
     '%s',
     async (_name, position) => {
       for (const value of HOSTILE) {
         const at = label(value);
         const args = position.args(value);
-        const outcome = classifyGithub(position.tool, args, HELD);
-        const accepted = 'slices' in outcome;
+        const outcome = githubPlugin.parts(position.tool, args, HELD);
+        const accepted = 'parts' in outcome;
         expect(accepted, at).toBe(ACCEPTED[position.kind].includes(value));
 
         const { fetch, failed } = await run(position.tool, args);
@@ -455,7 +454,7 @@ describe('identifier positions — classify and execute agree on every hostile v
 });
 
 describe('identifier positions — numbers', () => {
-  test('a pull_number that is not a positive integer is refused by classify and by execute', async () => {
+  test('a pull_number that is not a positive integer is declined by the split and refused by execute', async () => {
     for (const value of [
       1.5,
       -1,
@@ -470,7 +469,7 @@ describe('identifier positions — numbers', () => {
       const args = { ...base, pull_number: value };
       for (const tool of ['github__get_pull_request', 'github__merge_pull_request']) {
         const at = `${tool} ${label(value)}`;
-        expect(classifyGithub(tool, args, HELD), at).toHaveProperty('denied');
+        expect(githubPlugin.parts(tool, args, HELD), at).toHaveProperty('declined');
         const { fetch, failed } = await run(tool, args);
         expect(failed, at).toBe(true);
         expect(fetch.calls, at).toHaveLength(0);
@@ -487,7 +486,7 @@ describe('identifier positions — numbers', () => {
     expect(sentTo(release.fetch).map((r) => r.path)).toEqual([`${R}/releases/9`]);
   });
 
-  test('a run_id or job_id that is not a positive integer is refused by classify and by execute', async () => {
+  test('a run_id or job_id that is not a positive integer is declined by the split and refused by execute', async () => {
     for (const value of [1.5, -1, 0, 1e21, Number.NaN, '1', '1/../2', '..', null]) {
       for (const [tool, key] of [
         ['github__list_workflow_jobs', 'run_id'],
@@ -496,7 +495,7 @@ describe('identifier positions — numbers', () => {
       ] as const) {
         const at = `${key} ${label(value)}`;
         const args = { ...base, [key]: value };
-        expect(classifyGithub(tool, args, HELD), at).toHaveProperty('denied');
+        expect(githubPlugin.parts(tool, args, HELD), at).toHaveProperty('declined');
         const { fetch, failed } = await run(tool, args);
         expect(failed, at).toBe(true);
         expect(fetch.calls, at).toHaveLength(0);
@@ -520,8 +519,8 @@ describe('identifier positions — what a legitimate value still reaches', () =>
       const account = { fields: { repository: ref } };
       const slash = ref.indexOf('/');
       const args = { owner: ref.slice(0, slash), repo: ref.slice(slash + 1) };
-      expect(classifyGithub('github__list_branches', args, [], account), ref).toHaveProperty(
-        'slices',
+      expect(githubPlugin.parts('github__list_branches', args, [], account), ref).toHaveProperty(
+        'parts',
       );
       const fetch = openFetch();
       const credential = {
@@ -551,9 +550,10 @@ describe('identifier positions — what a legitimate value still reaches', () =>
       'été',
     ]) {
       const args = { ...base, branch };
-      expect(classifyGithub('github__get_branch_protection', args, HELD), branch).toHaveProperty(
-        'slices',
-      );
+      expect(
+        githubPlugin.parts('github__get_branch_protection', args, HELD),
+        branch,
+      ).toHaveProperty('parts');
       const { fetch } = await run('github__get_branch_protection', args);
       expect(
         sentTo(fetch).map((r) => r.path),
@@ -572,8 +572,8 @@ describe('identifier positions — what a legitimate value still reaches', () =>
       'src/[id]/page.tsx',
     ]) {
       const args = { ...base, path };
-      expect(classifyGithub('github__get_file_contents', args, HELD), path).toHaveProperty(
-        'slices',
+      expect(githubPlugin.parts('github__get_file_contents', args, HELD), path).toHaveProperty(
+        'parts',
       );
       const { fetch } = await run('github__get_file_contents', args);
       expect(
@@ -586,7 +586,7 @@ describe('identifier positions — what a legitimate value still reaches', () =>
   test('a legitimate revision is accepted and sent as it is', async () => {
     for (const sha of ['HEAD~2', 'main^', 'v1.2.3', 'refs/tags/v1.2.3', '9f30f15']) {
       const args = { ...base, sha };
-      expect(classifyGithub('github__get_commit', args, HELD), sha).toHaveProperty('slices');
+      expect(githubPlugin.parts('github__get_commit', args, HELD), sha).toHaveProperty('parts');
       const { fetch } = await run('github__get_commit', args);
       expect(
         sentTo(fetch).map((r) => r.path),
@@ -599,7 +599,9 @@ describe('identifier positions — what a legitimate value still reaches', () =>
     for (const workflowId of ['ci.yml', 'build and test.yaml', 12345]) {
       const at = label(workflowId);
       const args = { ...base, workflow_id: workflowId };
-      expect(classifyGithub('github__list_workflow_runs', args, HELD), at).toHaveProperty('slices');
+      expect(githubPlugin.parts('github__list_workflow_runs', args, HELD), at).toHaveProperty(
+        'parts',
+      );
       const { fetch } = await run('github__list_workflow_runs', args);
       expect(
         sentTo(fetch).map((r) => r.path),
@@ -608,22 +610,24 @@ describe('identifier positions — what a legitimate value still reaches', () =>
     }
   });
 
-  test('a pull request from a fork names its head `owner:branch`', async () => {
+  test('a pull request from a fork, its head `owner:branch`, is declined by the split, naming why', () => {
+    // SDK 6: a part names a branch of the repository, and no branch of it holds ':' (sdk6.test.ts).
+    // The host reaches execute only once the split accepts, so the head is never sent.
     const args = { ...base, title: 't', head: 'contributor:feature/x', base: 'main' };
-    expect(classifyGithub('github__create_pull_request', args, HELD)).toHaveProperty('slices');
-    const { fetch, failed } = await run('github__create_pull_request', args);
-    expect(failed).toBe(false);
-    expect(lastJson(sentTo(fetch)).head).toBe('contributor:feature/x');
+    expect(githubPlugin.parts('github__create_pull_request', args, HELD)).toEqual({
+      declined:
+        "the head 'contributor:feature/x' names a branch of a fork (owner:branch), by no single name of a branch of acme/app: open the pull request from a branch of the repository",
+    });
   });
 });
 
-describe('identifier positions — more refusals, by classify and by execute alike', () => {
+describe('identifier positions — more refusals, by the split and by execute alike', () => {
   const refusedByBoth = async (
     tool: string,
     args: Record<string, unknown>,
     at?: string,
   ): Promise<void> => {
-    expect(classifyGithub(tool, args, HELD), at).toHaveProperty('denied');
+    expect(githubPlugin.parts(tool, args, HELD), at).toHaveProperty('declined');
     const { fetch, failed } = await run(tool, args);
     expect(failed, at).toBe(true);
     expect(fetch.calls, at).toHaveLength(0);
@@ -733,7 +737,7 @@ describe('identifier positions — more refusals, by classify and by execute ali
       { owner: 'acme/team', repo: 'app' },
       { owner: 'acme', repo: 'team/app' },
     ]) {
-      expect(classifyGithub('github__list_branches', args, odd)).toHaveProperty('denied');
+      expect(githubPlugin.parts('github__list_branches', args, odd)).toHaveProperty('declined');
       const fetch = openFetch();
       await refusalText(
         githubPlugin.execute(executeCtx(fetch, odd), 'github__list_branches', args),

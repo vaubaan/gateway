@@ -34,7 +34,7 @@ describe('google-drive plugin — structural kit', () => {
     assertLevelsMatchExamples(googleDrivePlugin);
   });
 
-  test('hostile identifiers are refused by classify and by execute, or never reach a URL', async () => {
+  test('hostile identifiers are refused by the split and by execute, or never reach a URL', async () => {
     const report = await assertIdentifiersRefused(googleDrivePlugin, SAMPLES, {
       resources: [alice],
       context: (fetch, resources) => context(fetch, resources),

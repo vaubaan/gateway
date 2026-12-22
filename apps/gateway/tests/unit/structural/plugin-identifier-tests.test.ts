@@ -2,9 +2,9 @@
  * Structural test (ADR plugin-identifiers-one-grammar-for-classify-and-execute):
  * every plugin under `plugins/` — shipped, or the template a contributor
  * copies — has a test file that feeds hostile identifiers to **both** its
- * classifier and its executor.
+ * split (`parts()`, SDK 6) and its executor.
  *
- * "What is executed is what was classified" is a property of each plugin and
+ * "What is executed is what was split" is a property of each plugin and
  * is proven in each plugin's own tests. This file only holds that no plugin
  * is without that proof: a plugin added tomorrow fails here until it has one.
  * The directory is read, not listed; and every plugin the image ships must be
@@ -12,15 +12,15 @@
  *
  * What counts as such a test file is read with the TypeScript parser, not
  * matched as text: the hostile values are string literals of the code, the
- * classifier and the executor are **called** (an import, a comment or the word
+ * split and the executor are **called** (an import, a comment or the word
  * "executed" in a title is not a call), and at least one test of the file runs
  * (not `skip`, not `todo`). It remains a statement about the shape of the
  * file: that the calls are handed the hostile values is what the plugin's own
  * assertions say, read one by one in `manifest.ts`.
  *
  * The behaviour itself is proven by the SDK kit: `assertIdentifiersRefused`
- * runs the plugin's own `classify` and `execute` on every string argument of
- * its samples, with the hostile values, and holds that a refused value sends
+ * runs the plugin's own `parts()` and `execute` on every string argument of
+ * its samples, with the hostile values, and holds that a declined value sends
  * nothing and an accepted one is named exactly (`packages/plugin-sdk`,
  * `testing/identifiers.ts`). Here, every plugin must call it in a test that
  * runs: a plugin added tomorrow cannot leave it out.
@@ -44,6 +44,8 @@ const RUNNERS = new Set(['it', 'test']);
 /** The SDK kit's behavioural proof (`@vaubaan/plugin-sdk/testing`). */
 const IDENTIFIER_PROOF = 'assertIdentifiersRefused';
 const NEVER_RUNS = new Set(['skip', 'todo']);
+/** A call of the split: `plugin.parts(…)`, `partsOf(…)`, `splitCall(…)`. */
+const SPLIT = /^(parts|split)/i;
 /**
  * The two rules that parse every plugin's tests: about a second alone, several under
  * coverage instrumentation and a full suite's load (ci.yml, job `coverage`).
@@ -53,7 +55,7 @@ const PARSES_EVERY_PLUGIN = 30_000;
 interface FileShape {
   /** String literals of the code (comments are not part of the tree). */
   readonly literals: string[];
-  /** Names of what is called: `classifyX(…)`, `plugin.execute(…)`. */
+  /** Names of what is called: `plugin.parts(…)`, `plugin.execute(…)`. */
   readonly called: Set<string>;
   /** Tests that run: `it(…)`, `it.each(…)(…)`, not `it.skip` nor `it.todo`. */
   readonly runningTests: number;
@@ -100,14 +102,14 @@ function shapeOf(code: string, path = 'plugin.test.ts'): FileShape {
   return { literals, called, runningTests };
 }
 
-/** True when the file feeds hostile identifiers to a classifier and to an executor. */
+/** True when the file feeds hostile identifiers to a split and to an executor. */
 function provesBothSides(shape: FileShape): boolean {
   const calls = [...shape.called];
   return (
     shape.runningTests > 0 &&
     shape.literals.some((literal) => DOT_SEGMENT.test(literal)) &&
     shape.literals.some((literal) => OTHER_HOSTILE.test(literal)) &&
-    calls.some((name) => /classify/i.test(name)) &&
+    calls.some((name) => SPLIT.test(name)) &&
     calls.some((name) => /^execut/i.test(name))
   );
 }
@@ -162,11 +164,11 @@ function hasKitProof(plugin: string): boolean {
 /** True when one of the plugin's unit test files exercises hostile identifiers on both sides. */
 function hasIdentifierTest(plugin: string): boolean {
   return unitTestFilesOf(plugin)
-    .filter(({ code }) => /classify/i.test(code) && /execut/i.test(code))
+    .filter(({ code }) => /parts|split/i.test(code) && /execut/i.test(code))
     .some((file) => provesBothSides(parsed(file)));
 }
 
-describe('every plugin proves that what it executes is what it classified', () => {
+describe('every plugin proves that what it executes is what it split', () => {
   it('finds the plugins, the template among them, and every shipped one', () => {
     expect(pluginDirs).toContain('_template');
     expect(pluginDirs.length).toBeGreaterThanOrEqual(REPOSITORY_PLUGINS.length + 1);
@@ -191,36 +193,38 @@ describe('every plugin proves that what it executes is what it classified', () =
 
   it('does not take an import, a comment or a skipped test for a proof', () => {
     const real = `
-      import { classifyWidget, executeWidget } from '../src';
+      import { plugin, executeWidget } from '../src';
       it.each(['..', '%2e%2e', 'a/../b'])('refuses %s', async (id) => {
-        expect(classifyWidget('get', { id })).toMatchObject({ deny: expect.any(String) });
+        expect(plugin.parts('get', { id }, [])).toHaveProperty('declined');
         expect((await executeWidget(ctx, 'get', { id })).isError).toBe(true);
       });`;
     expect(provesBothSides(shapeOf(real))).toBe(true);
 
     // The words are there; nothing is called.
     const wordsOnly = `
-      import { classifyWidget, executeWidget } from '../src';
-      // feeds '..' and '%2e%2e' to classify and to execute
+      import { partsOfWidget, executeWidget } from '../src';
+      // feeds '..' and '%2e%2e' to parts and to execute
       const table = ['..', '../x'];
-      it('is executed as classified', () => { expect(table).toHaveLength(2); });`;
+      it('is executed as split', () => { expect(table).toHaveLength(2); });`;
     expect(provesBothSides(shapeOf(wordsOnly))).toBe(false);
 
     // Called, in a test that never runs.
     expect(provesBothSides(shapeOf(real.replace('it.each', 'it.skip.each')))).toBe(false);
     expect(
       provesBothSides(
-        shapeOf(`it.todo('refuses ..'); const x = ['..', '../x']; classify(x); execute(x);`),
+        shapeOf(`it.todo('refuses ..'); const x = ['..', '../x']; parts(x); execute(x);`),
       ),
     ).toBe(false);
     // One side only.
     expect(provesBothSides(shapeOf(real.replace(/executeWidget\(ctx/, 'runWidget(ctx')))).toBe(
       false,
     );
+    // The 5.x classifier is not the split.
+    expect(provesBothSides(shapeOf(real.replace('plugin.parts(', 'plugin.classify(')))).toBe(false);
   });
 
   it(
-    'every plugin has a test feeding hostile identifiers to classify and to execute',
+    'every plugin has a test feeding hostile identifiers to its split and to execute',
     () => {
       expect(pluginDirs.length).toBeGreaterThan(0);
       const without = pluginDirs.filter((plugin) => !hasIdentifierTest(plugin));

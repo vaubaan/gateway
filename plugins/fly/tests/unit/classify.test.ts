@@ -3,7 +3,7 @@
  * touches, then every refusal (unknown tool, app outside the mission,
  * ambiguous app, malformed identifiers, undeclared arguments, the image
  * guard, a creation without its own network). Hostile identifiers are fed to
- * `classify` and to `execute`.
+ * the split (`parts()`) and to `execute`.
  */
 import { describe, expect, test } from 'vitest';
 
@@ -11,6 +11,7 @@ import {
   levelsOfSlice,
   serializeSlice,
   type ClassifyAccount,
+  type PartsOutcome,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 import { mockFetch, risksTouchedByAll } from '@vaubaan/plugin-sdk/testing';
@@ -47,6 +48,15 @@ function denial(
 ) {
   const out = classifyFly(tool, args, resources, account);
   return 'denied' in out ? out.denied : null;
+}
+
+/** The plugin's split, `parts()`: what the host decides the call on. */
+function partsOf(
+  tool: string,
+  args: Record<string, unknown>,
+  resources: readonly Resource[] = [acme],
+): PartsOutcome {
+  return flyPlugin.parts(tool, args, resources);
 }
 
 const A = 'fly.org[vaubaan].app[acme-gw]';
@@ -429,7 +439,7 @@ describe('refusals', () => {
     );
   });
 
-  test('hostile identifiers are refused by classify, and execute sends nothing', async () => {
+  test('hostile identifiers are refused by the split, and execute sends nothing', async () => {
     const positions: [string, Record<string, unknown>, string][] = [
       [TOOL.getApp, {}, 'app'],
       [TOOL.getMachine, { app: 'acme-gw' }, 'machine_id'],
@@ -457,7 +467,11 @@ describe('refusals', () => {
     for (const [tool, base, argument] of positions) {
       for (const value of hostile) {
         const args = { ...base, [argument]: value };
-        expect(denial(tool, args), `${tool} ${argument}=${JSON.stringify(value)}`).not.toBeNull();
+        const outcome = partsOf(tool, args);
+        expect(
+          'declined' in outcome ? outcome.declined : null,
+          `${tool} ${argument}=${JSON.stringify(value)}`,
+        ).not.toBeNull();
         const fetch = mockFetch([]);
         const result = await flyPlugin.execute(context(fetch), tool, args);
         expect(result.isError).toBe(true);
@@ -469,7 +483,9 @@ describe('refusals', () => {
   test('a resource whose ref is not an app name is never used', () => {
     const dotted: Resource = { ...acme, ref: '..' };
     // Left out, the dotted resource is never taken in its place.
-    expect(denial(TOOL.getApp, {}, [dotted])).toBe(APP_MISSING);
-    expect(denial(TOOL.getApp, { app: '..' }, [dotted])).toBe('app: malformed app name');
+    expect(partsOf(TOOL.getApp, {}, [dotted])).toEqual({ declined: APP_MISSING });
+    expect(partsOf(TOOL.getApp, { app: '..' }, [dotted])).toEqual({
+      declined: 'app: malformed app name',
+    });
   });
 });

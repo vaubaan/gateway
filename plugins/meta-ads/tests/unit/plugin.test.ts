@@ -39,7 +39,7 @@ import defaultExport, {
   classifyMetaAds as classifyMetaAdsOf,
   metaAdsPlugin as definedPlugin,
 } from '../../src/index.ts';
-import { classifyMetaAds, metaAdsPlugin } from './naming-ad-account.ts';
+import { classifyMetaAds, metaAdsPlugin, namingAdAccount } from './naming-ad-account.ts';
 import underTest from '../../src/index.ts';
 
 const account = EXAMPLE_ACCOUNT;
@@ -80,6 +80,15 @@ const denied = (
   const out = classifyMetaAds(tool, args, resources);
   return 'denied' in out ? out.denied : null;
 };
+/** The split's refusal (SDK 6), for the hostile identifiers; the call names its ad account. */
+const declinedBy = (
+  tool: string,
+  args: Record<string, unknown>,
+  resources: readonly Resource[] = [account],
+) => {
+  const out = definedPlugin.parts(tool, namingAdAccount(args, resources), resources);
+  return 'declined' in out ? out.declined : null;
+};
 
 describe('meta-ads plugin — structural kit', () => {
   test('well-formed, no wildcard', () => {
@@ -111,7 +120,7 @@ describe('meta-ads plugin — structural kit', () => {
     expect(split?.carries_rights_of).toBe('meta-ads.read-ads');
   });
 
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(metaAdsPlugin, metaAdsPlugin.examples, {
       resources: [account],
       context: (fetch, resources) => ctx(fetch, resources),
@@ -280,10 +289,10 @@ describe('classifyMetaAds', () => {
 
   test('an identifier outside its grammar is refused, never escaped', () => {
     for (const hostile of ['..', '%2e%2e', '../', '%2f', '1/../2', 'me', '']) {
-      expect(denied(TOOL.getAdSet, { adset_id: hostile }), String(hostile)).toBe(
+      expect(declinedBy(TOOL.getAdSet, { adset_id: hostile }), String(hostile)).toBe(
         'adset_id: expected a numeric Meta id',
       );
-      expect(denied(TOOL.pause, { level: 'ad', id: hostile })).toBe(
+      expect(declinedBy(TOOL.pause, { level: 'ad', id: hostile })).toBe(
         'id: expected a numeric Meta id',
       );
     }

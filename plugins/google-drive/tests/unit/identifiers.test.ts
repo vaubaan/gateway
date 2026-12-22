@@ -1,13 +1,12 @@
 /**
  * The identifier grammars of `google-drive`, and the proof that a hostile
- * identifier is refused by `classify` and by `execute` alike, before any
+ * identifier is refused by the split (`parts()`) and by `execute` alike, before any
  * request (ADR plugin-identifiers-one-grammar-for-classify-and-execute).
  */
 import { describe, expect, test } from 'vitest';
 
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 
-import { classifyGoogleDrive } from '../../src/classify.ts';
 import { executeGoogleDrive } from '../../src/execute.ts';
 import {
   accountAddress,
@@ -18,6 +17,7 @@ import {
   textMimeType,
 } from '../../src/identifiers.ts';
 import { TOOL } from '../../src/identity.ts';
+import { googleDrivePlugin } from '../../src/index.ts';
 import { alice, context } from './fixtures.ts';
 
 const HOSTILE = ['..', '../x', '%2e%2e', 'a/..', '%2fetc', 'a b', '*', ''];
@@ -56,10 +56,10 @@ describe('grammars', () => {
   });
 });
 
-describe('hostile identifiers are refused by classify and by execute', () => {
+describe('hostile identifiers are refused by the split and by execute', () => {
   test.each(HOSTILE)('fileId %j', async (value) => {
     const args = { fileId: value };
-    expect('denied' in classifyGoogleDrive(TOOL.readFile, args, [alice])).toBe(true);
+    expect('declined' in googleDrivePlugin.parts(TOOL.readFile, args, [alice])).toBe(true);
     const fetch = mockFetch([]);
     const result = await executeGoogleDrive(context(fetch), TOOL.readFile, args);
     expect(result.isError).toBe(true);
@@ -79,7 +79,7 @@ describe('hostile identifiers are refused by classify and by execute', () => {
           : tool === TOOL.createFolder
             ? { [arg]: value, name: 'n' }
             : args;
-      expect('denied' in classifyGoogleDrive(tool, own, [alice]), tool).toBe(true);
+      expect('declined' in googleDrivePlugin.parts(tool, own, [alice]), tool).toBe(true);
       const fetch = mockFetch([]);
       const result = await executeGoogleDrive(context(fetch), tool, own);
       expect(result.isError, tool).toBe(true);
@@ -89,7 +89,7 @@ describe('hostile identifiers are refused by classify and by execute', () => {
 
   test('a drive outside the mission and an undeclared argument are refused', async () => {
     for (const args of [{ drive: 'carol~acme.example' }, { recursive: true }]) {
-      expect('denied' in classifyGoogleDrive(TOOL.listFolder, args, [alice])).toBe(true);
+      expect('declined' in googleDrivePlugin.parts(TOOL.listFolder, args, [alice])).toBe(true);
       const fetch = mockFetch([]);
       expect((await executeGoogleDrive(context(fetch), TOOL.listFolder, args)).isError).toBe(true);
       expect(fetch.calls).toHaveLength(0);

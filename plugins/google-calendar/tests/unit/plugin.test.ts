@@ -48,7 +48,7 @@ describe('google-calendar plugin — structural kit', () => {
     });
   });
 
-  test('hostile identifiers are refused by classify and by execute, or never reach a URL', async () => {
+  test('hostile identifiers are refused by the split and by execute, or never reach a URL', async () => {
     const report = await assertIdentifiersRefused(googleCalendarPlugin, SAMPLES, {
       resources: [primary, team],
       context: (fetch, resources) => context(fetch, resources),
@@ -60,7 +60,7 @@ describe('google-calendar plugin — structural kit', () => {
       'calendarId',
       'eventId',
     ]);
-    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedByClassify);
+    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
 
   test('the tools are the TOOL table, in order', () => {

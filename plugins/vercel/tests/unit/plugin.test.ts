@@ -139,7 +139,7 @@ describe('vercel plugin — structural kit', () => {
   // What is executed is what was classified (SDK kit) : every string argument of
   // every sample above is fed the hostile identifiers, through `classify` and
   // through `execute`. The finer cases are in this plugin's identifier tests.
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(vercelPlugin, SAMPLES, {
       resources: [app, foreign],
       context: (fetch, resources) => ctx(fetch, resources),
@@ -155,8 +155,8 @@ describe('vercel plugin — structural kit', () => {
       'projectId',
     ]);
     // Whatever classify refused, execute sent nothing for.
-    expect(report.refusedByClassify).toBeGreaterThan(0);
-    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedByClassify);
+    expect(report.refusedBySplit).toBeGreaterThan(0);
+    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
 });
 

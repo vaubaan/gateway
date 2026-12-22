@@ -210,7 +210,8 @@ export const githubTools: readonly McpToolDeclaration[] = [
   // Write - pull requests, comments, labels
   {
     name: TOOL.createPullRequest,
-    description: 'Open a pull request from head to base.',
+    description:
+      "Open a pull request from head to base, both branches of this repository. A branch of a fork (`owner:branch`) is declined: the call is decided on the repository's own branches, and no branch of it holds ':'. Open the pull request from a branch of the repository.",
     inputSchema: {
       type: 'object',
       properties: {

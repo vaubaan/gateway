@@ -1,8 +1,8 @@
 /**
  * Hostile identifiers through the `vaubaan` plugin (ADR
  * plugin-identifiers-one-grammar-for-classify-and-execute): what is executed is
- * what was classified. The plugin builds no URL — its `execute` is the host's,
- * handed the arguments as they came — so an id lands in a slice, never in a
+ * what was split. The plugin builds no URL — its `execute` is the host's,
+ * handed the arguments as they came — so an id names no part and never a
  * request path; the host reads every argument again with its own schemas.
  *
  * The plugin's declared `execute` refuses every call, so the proof runs the
@@ -11,11 +11,16 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { serializeSlice, type ExecuteContext, type ServicePlugin } from '@vaubaan/plugin-sdk';
-import { assertIdentifiersRefused } from '@vaubaan/plugin-sdk/testing';
-
 import {
-  classifyVaubaan,
+  ACCOUNT_ROOT_REF,
+  type ExecuteContext,
+  type PartsOutcome,
+  type ServicePlugin,
+} from '@vaubaan/plugin-sdk';
+import { assertIdentifiersRefused, demoResources } from '@vaubaan/plugin-sdk/testing';
+
+import vaubaanDemo from '../../src/demo.ts';
+import {
   createVaubaanExecute,
   TOOL,
   vaubaanPlugin,
@@ -24,6 +29,11 @@ import {
 } from '../../src/index.ts';
 
 const CALLER = { missionId: 'mission-caller', userId: 'user-ada' };
+
+/** The plugin's split, as the host calls it, on the demo account (its root the one resource). */
+function partsOf(tool: string, args: Record<string, unknown>): PartsOutcome {
+  return vaubaanPlugin.parts(tool, args, demoResources(vaubaanPlugin, vaubaanDemo));
+}
 
 /** Ports that answer yes and remember the arguments of every act. */
 function recordingPorts(seen: unknown[]): VaubaanPorts {
@@ -70,13 +80,14 @@ describe('vaubaan — hostile identifiers', () => {
   });
 
   it.each(['..', '%2e%2e', '../other', 'a/../b'])(
-    'a mission id %s is one opaque segment for classify, and reaches the host as sent',
+    'a mission id %s is one opaque value for the split, and reaches the host as sent',
     async (hostile) => {
-      const outcome = classifyVaubaan(TOOL.revokeMission, { mission_id: hostile });
-      if ('denied' in outcome) return;
-      const [slice] = outcome.slices.map(serializeSlice);
-      // One segment, never a path the grammar would read as another plane.
-      expect(slice).toMatch(/^vaubaan\.mission\[.*\]\.revoke\.W$/);
+      const outcome = partsOf(TOOL.revokeMission, { mission_id: hostile });
+      if ('declined' in outcome) return;
+      // One revoke part on the account, never a resource or an action the id would name.
+      expect(outcome.parts).toEqual([
+        { type: 'account', resource: ACCOUNT_ROOT_REF, action: 'vaubaan.mission-revoke' },
+      ]);
       const seen: unknown[] = [];
       await createVaubaanExecute(recordingPorts(seen))(
         { caller: CALLER } as unknown as VaubaanExecuteContext,

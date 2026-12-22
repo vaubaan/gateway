@@ -104,7 +104,7 @@ describe('cloudflare-dns plugin — structural kit', () => {
     expect(split?.carries_rights_of).toBe('cloudflare-dns.read-zone-metadata');
   });
 
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(cloudflareDnsPlugin, SAMPLES, {
       resources: [exampleCom],
       context: (fetch, resources) => ({
@@ -120,8 +120,8 @@ describe('cloudflare-dns plugin — structural kit', () => {
       'zone_id',
     ]);
     // Whatever classify refused, execute sent nothing for.
-    expect(report.refusedByClassify).toBeGreaterThan(0);
-    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedByClassify);
+    expect(report.refusedBySplit).toBeGreaterThan(0);
+    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
 });
 

@@ -15,6 +15,7 @@ import {
   serializeSlice,
   toolPrefixFor,
   type ExecuteContext,
+  type PartsOutcome,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 import {
@@ -76,7 +77,7 @@ describe('template plugin — structural kit', () => {
   // What is executed is what was classified : every string argument of every
   // sample above is fed the hostile identifiers, through `classify` and through
   // `execute`. Keep this test when you copy the template ; your samples feed it.
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(templatePlugin, SAMPLES, {
       resources: [staging],
       context: (fetch, resources) => ({
@@ -224,22 +225,27 @@ describe('classifyTemplate', () => {
 
   test('an identifier that is not one path segment is refused, never escaped', () => {
     // `..` would survive `encodeURIComponent` and be removed by the URL
-    // parser : the request would hit the workspace while the slice named a widget.
+    // parser : the request would hit the workspace while the part named a widget.
+    const partsOf = (
+      tool: string,
+      args: Record<string, unknown>,
+      resources: readonly Resource[],
+    ): PartsOutcome => {
+      return templatePlugin.parts(tool, args, resources);
+    };
     for (const hostile of ['..', '.', 'a/b', 'a%2Fb', 'w 1', '', 'x'.repeat(65), 7, null]) {
       expect(
-        classifyTemplate(TOOL.getWidget, { workspace: 'ws-stg', widget_id: hostile }, [staging]),
-      ).toEqual({ denied: MALFORMED_WIDGET_ID });
+        partsOf(TOOL.getWidget, { workspace: 'ws-stg', widget_id: hostile }, [staging]),
+      ).toEqual({ declined: MALFORMED_WIDGET_ID });
       expect(
-        classifyTemplate(
-          TOOL.updateWidget,
-          { workspace: 'ws-stg', widget_id: hostile, name: 'n' },
-          [staging],
-        ),
-      ).toEqual({ denied: MALFORMED_WIDGET_ID });
+        partsOf(TOOL.updateWidget, { workspace: 'ws-stg', widget_id: hostile, name: 'n' }, [
+          staging,
+        ]),
+      ).toEqual({ declined: MALFORMED_WIDGET_ID });
     }
     const dotted: Resource = { service: SERVICE_ID, ref: '..', displayName: 'Dots' };
-    expect(classifyTemplate(TOOL.listWidgets, { workspace: '..' }, [dotted])).toEqual({
-      denied: 'workspace: malformed ref',
+    expect(partsOf(TOOL.listWidgets, { workspace: '..' }, [dotted])).toEqual({
+      declined: 'workspace: malformed ref',
     });
   });
 
@@ -382,7 +388,7 @@ describe('executeTemplate with mockFetch', () => {
     expect(fetch.calls).toHaveLength(0);
   });
 
-  test("execute applies the classifier's identifier check : nothing is sent for an unsafe id", async () => {
+  test("execute applies the split's identifier check : nothing is sent for an unsafe id", async () => {
     const fetch = mockFetch([]);
     for (const tool of [TOOL.getWidget, TOOL.updateWidget, TOOL.deleteWidget]) {
       const result = await templatePlugin.execute(ctx(fetch), tool, {

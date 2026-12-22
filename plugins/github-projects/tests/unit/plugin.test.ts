@@ -105,7 +105,7 @@ describe('github-projects plugin — structural kit', () => {
     ]);
   });
 
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(githubProjectsPlugin, SAMPLES, {
       resources: [project],
       context: (fetch, resources) => ({ credential, fetch, resources }),
@@ -175,6 +175,11 @@ describe('classifyGithubProjects', () => {
   const denied = (tool: string, args: Record<string, unknown>, resources = [project]) => {
     const out = classifyGithubProjects(tool, args, resources);
     return 'denied' in out ? out.denied : null;
+  };
+  /** The split's refusal (SDK 6), for the hostile identifiers. */
+  const declinedBy = (tool: string, args: Record<string, unknown>, resources = [project]) => {
+    const out = githubProjectsPlugin.parts(tool, args, resources);
+    return 'declined' in out ? out.declined : null;
   };
   const touched = (slice: string) =>
     [...risksTouchedBy(parseSlice(slice), githubProjectsCatalog.indexed)].sort();
@@ -248,19 +253,21 @@ describe('classifyGithubProjects', () => {
       /is not a known project/,
     );
     for (const bad of ['acme', 'acme/0', 'acme/012', '/12', 'ac me/12', '../12', 'acme/12/x', 12]) {
-      expect(denied(TOOL.getProject, { project: bad })).toBe(MALFORMED_PROJECT);
+      expect(declinedBy(TOOL.getProject, { project: bad })).toBe(MALFORMED_PROJECT);
     }
   });
 
   test('ids : positive integers, as numbers or digits; nothing else', () => {
     for (const bad of ['..', '.', '%2e%2e', '0', '-1', '1.5', ' 1', '1e3', '', 0, -3, 1.5, null]) {
-      expect(denied(TOOL.getProjectItem, { item_id: bad })).toBe(MALFORMED_ITEM_ID);
-      expect(denied(TOOL.deleteProjectItem, { item_id: bad })).toBe(MALFORMED_ITEM_ID);
-      expect(denied(TOOL.getProjectField, { field_id: bad })).toBe(MALFORMED_FIELD_ID);
-      expect(denied(TOOL.listProjectViewItems, { view_number: bad })).toBe(MALFORMED_VIEW_NUMBER);
+      expect(declinedBy(TOOL.getProjectItem, { item_id: bad })).toBe(MALFORMED_ITEM_ID);
+      expect(declinedBy(TOOL.deleteProjectItem, { item_id: bad })).toBe(MALFORMED_ITEM_ID);
+      expect(declinedBy(TOOL.getProjectField, { field_id: bad })).toBe(MALFORMED_FIELD_ID);
+      expect(declinedBy(TOOL.listProjectViewItems, { view_number: bad })).toBe(
+        MALFORMED_VIEW_NUMBER,
+      );
     }
     expect(
-      denied(TOOL.updateProjectItem, { item_id: 1, fields: [{ id: '..', value: 'x' }] }),
+      declinedBy(TOOL.updateProjectItem, { item_id: 1, fields: [{ id: '..', value: 'x' }] }),
     ).toMatch(/^fields:/);
   });
 
@@ -432,7 +439,7 @@ describe('executeGithubProjects with mockFetch', () => {
     ).rejects.toMatchObject({ name: 'UpstreamHttpError', status: 503 });
   });
 
-  test('execute reads the call like classify : declined calls send nothing', async () => {
+  test('execute reads the call like the split : declined calls send nothing', async () => {
     const fetch = mockFetch([]);
     const run = (tool: string, args: Record<string, unknown>, resources = [project]) =>
       refusalText(githubProjectsPlugin.execute(ctx(fetch, resources), tool, args));

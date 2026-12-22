@@ -1,17 +1,17 @@
 /**
- * Identifiers of the Railway plugin : what `classify` names is what `execute`
- * sends, or the call is refused by both.
+ * Identifiers of the Railway plugin : what the split (`parts`) reads is what
+ * `execute` sends, or the call is refused by both.
  *
  * No Railway identifier reaches a URL : the rewrapped tools are forwarded as
  * JSON-RPC arguments and the variable tools pass GraphQL **variables**, the
  * document text being constant. What matters here is that `execute` reads
  * the project, the environment, the service and the deployment with the
- * classifier's own `resolveTarget`, so it never forwards an id the classifier
- * did not check, nor a project the mission does not hold.
+ * split's own reader (`resolveTarget`, `readVariableWrite`), so it never
+ * forwards an id the split did not check, nor a project the mission does not hold.
  */
 import { describe, expect, test } from 'vitest';
 
-import { serializeSlice, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
+import { type ExecuteContext, type PartsOutcome, type Resource } from '@vaubaan/plugin-sdk';
 import {
   mockFetch,
   type MockRoute,
@@ -20,12 +20,15 @@ import {
 } from '@vaubaan/plugin-sdk/testing';
 
 import underTest, {
+  ACCOUNT_TYPE,
+  ACTION,
+  ENVIRONMENT_TYPE,
   RAILWAY_GRAPHQL_URL,
   RAILWAY_MCP_URL,
-  classifyRailway,
   railwayPlugin,
 } from '../../src/index.ts';
-import { environmentResources } from '../../src/environments.ts';
+import { readVariableWrite, resolveTarget } from '../../src/classify.ts';
+import { ACCOUNT_RESOURCE, environmentResources, projectsOf } from '../../src/environments.ts';
 import { UNBOUND_ARGUMENTS } from '../../src/tools.ts';
 import upstreamTools from '../../src/upstream-tools.json' with { type: 'json' };
 
@@ -38,7 +41,7 @@ const ENV = '00000000-0000-4000-8000-0000000000e1';
 const OTHER_ENV = '00000000-0000-4000-8000-0000000000e2';
 const FOREIGN_ENV = '00000000-0000-4000-8000-0000000000ef';
 
-// The gateway passes environment resources (ref `project:environment`); `classify` and
+// The gateway passes environment resources (ref `project:environment`); `parts` and
 // `execute` both read their projects back (`projectsOf`). Each project here has one environment.
 const [project] = environmentResources({
   id: PROJECT,
@@ -52,9 +55,6 @@ const [other] = environmentResources({
   environments: [{ id: OTHER_ENV, name: 'production' }],
   services: [{ id: SERVICE, name: 'api' }],
 }) as [Resource];
-
-/** The plugin's classifier, on the same environment resources `execute` is given. */
-const classify = railwayPlugin.classify;
 
 const execCtx = (
   fetch: typeof globalThis.fetch,
@@ -159,22 +159,47 @@ const ID_POSITIONS: ReadonlyArray<{
 /** The non-string values no id position accepts. */
 const NON_STRING: readonly unknown[] = [42, null, ['x'], { id: 'x' }];
 
-function isDenied(
+/**
+ * The plugin's split (SDK 6: what the host decides on), on the mission's environment
+ * resources and the account's root, given among them as the host gives it.
+ */
+function partsOf(
+  tool: string,
+  args: Record<string, unknown>,
+  resources: readonly Resource[] = [project],
+): PartsOutcome {
+  return railwayPlugin.parts(tool, args, [...resources, ACCOUNT_RESOURCE]);
+}
+
+/** True when the plugin's split declines the call. */
+function isDeclined(
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = [project],
 ): boolean {
-  return 'denied' in classify(tool, args, resources);
+  return 'declined' in partsOf(tool, args, resources);
 }
 
-function slicesOf(
+/** One part on the environment `env` of `projectId`. */
+const onEnv = (projectId: string, env: string, action: string) => ({
+  type: ENVIRONMENT_TYPE,
+  resource: `${projectId}:${env}`,
+  action,
+});
+
+/** The ids the reader the split and `execute` share (`resolveTarget`) resolves the call to. */
+function targetOf(
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = [project],
-): string[] {
-  const out = classify(tool, args, resources);
-  if ('denied' in out) throw new Error(`unexpected denial: ${out.denied}`);
-  return out.slices.map(serializeSlice);
+): { project: string; environmentId: string | null; serviceId: string | null } {
+  const target = resolveTarget(tool, args, projectsOf(resources));
+  if ('denied' in target) throw new Error(`unexpected refusal: ${target.denied}`);
+  return {
+    project: target.project.ref,
+    environmentId: target.environmentId,
+    serviceId: target.serviceId,
+  };
 }
 
 /** `execute` declines the call itself and no request leaves. */
@@ -217,16 +242,16 @@ async function sent(
   };
 }
 
-describe('railway identifiers — a malformed id is refused by classify and by execute', () => {
+describe('railway identifiers — a malformed id is refused by the split and by execute', () => {
   test.each(ID_POSITIONS.map((p) => [p.position, p] as const))(
-    '%s : every hostile or non-string value is denied by the classifier and refused by execute before any network call',
+    '%s : every hostile or non-string value is declined by the split and refused by execute before any network call',
     async (_position, { tool, args }) => {
       const values: ReadonlyArray<readonly [string, unknown]> = [
         ...HOSTILE,
         ...NON_STRING.map((value) => [JSON.stringify(value), value] as const),
       ];
       for (const [label, value] of values) {
-        expect(isDenied(tool, args(value)), label).toBe(true);
+        expect(isDeclined(tool, args(value)), label).toBe(true);
         await expectRefusedWithoutCall(tool, args(value), [project], label);
       }
     },
@@ -244,7 +269,7 @@ describe('railway identifiers — variable names', () => {
         ['railway__upsert-variable', { ...base, name, value: 'v' }],
         ['railway__delete-variable', { ...base, name }],
       ] as const) {
-        expect(isDenied(tool, args), `${tool} ${label}`).toBe(true);
+        expect(isDeclined(tool, args), `${tool} ${label}`).toBe(true);
         await expectRefusedWithoutCall(tool, args, [project], `${tool} ${label}`);
       }
     }
@@ -253,30 +278,43 @@ describe('railway identifiers — variable names', () => {
   test('a bulk upsert with a key holding an unsafe value is refused by both', async () => {
     for (const [label, key] of UNSAFE_NAMES.filter(([, v]) => v !== '')) {
       const args = { ...base, variables: { OK: '1', [key]: '2' } };
-      expect(isDenied('railway__upsert-variables', args), label).toBe(true);
+      expect(isDeclined('railway__upsert-variables', args), label).toBe(true);
       await expectRefusedWithoutCall('railway__upsert-variables', args, [project], label);
     }
   });
 
-  test('ordinary names are classified and sent unchanged', async () => {
+  test('ordinary names are split and sent unchanged', async () => {
+    // A variable is no resource on SDK 6: the part names the environment, and the name is read
+    // by the reader the split and execute share (`readVariableWrite`), as given, into the request.
     for (const name of ['API_KEY', 'NEXT_PUBLIC_URL', 'feature.flag-1']) {
-      expect(slicesOf('railway__upsert-variable', { ...base, name, value: 'v' })).toEqual([
-        `railway.project[${PROJECT}].environment[${ENV}].service[*].service-var[${name}].W`,
-      ]);
-      const { payload } = await sent('railway__upsert-variable', { ...base, name, value: 'v' });
+      const args = { ...base, name, value: 'v' };
+      expect(partsOf('railway__upsert-variable', args)).toEqual({
+        parts: [onEnv(PROJECT, ENV, ACTION.upsertVariable)],
+      });
+      expect(readVariableWrite('railway__upsert-variable', args)).toEqual({
+        segment: { kind: 'list', values: [name] },
+        replacesAll: false,
+      });
+      // No service named: none resolved, none sent.
+      expect(targetOf('railway__upsert-variable', args)).toEqual({
+        project: PROJECT,
+        environmentId: ENV,
+        serviceId: null,
+      });
+      const { payload } = await sent('railway__upsert-variable', args);
       expect(payload).toEqual({ projectId: PROJECT, environmentId: ENV, name, value: 'v' });
     }
   });
 });
 
-describe('railway identifiers — execute runs on the target the classifier resolved', () => {
+describe('railway identifiers — execute runs on the target the split resolved', () => {
   test.each([
     ['railway__list-services', { projectId: FOREIGN_PROJECT }],
     ['railway__list-variables', { projectId: FOREIGN_PROJECT, environmentId: ENV }],
     ['railway__redeploy', { projectId: FOREIGN_PROJECT, serviceId: SERVICE, environmentId: ENV }],
     ['railway__upsert-variable', { projectId: FOREIGN_PROJECT, name: 'K', value: 'v' }],
   ] as const)('%s on a project outside the mission is refused, no request', async (tool, args) => {
-    expect(isDenied(tool, args)).toBe(true);
+    expect(isDeclined(tool, args)).toBe(true);
     await expectRefusedWithoutCall(tool, args);
   });
 
@@ -291,21 +329,21 @@ describe('railway identifiers — execute runs on the target the classifier reso
   test.each(FOREIGN_ENVIRONMENT_CALLS)(
     '%s %j : an environment the single mission project does not own is refused, no request',
     async (tool, args) => {
-      expect(isDenied(tool, args)).toBe(true);
+      expect(isDeclined(tool, args)).toBe(true);
       await expectRefusedWithoutCall(tool, args);
     },
   );
 
   test('an environment of another project of the same mission is still not the named project’s', async () => {
     const args = { projectId: PROJECT, serviceId: SERVICE, environmentId: OTHER_ENV };
-    expect(isDenied('railway__redeploy', args, [project, other])).toBe(true);
+    expect(isDeclined('railway__redeploy', args, [project, other])).toBe(true);
     await expectRefusedWithoutCall('railway__redeploy', args, [project, other]);
   });
 
   test.each(FOREIGN_ENVIRONMENT_CALLS.filter(([, args]) => !('projectId' in args)))(
     '%s %j with several projects : no project can be resolved, the call is thrown before any request',
     async (tool, args) => {
-      expect(isDenied(tool, args, [project, other])).toBe(true);
+      expect(isDeclined(tool, args, [project, other])).toBe(true);
       const fetch = mockFetch(upstream);
       expect(
         await refusalText(railwayPlugin.execute(execCtx(fetch, [project, other]), tool, args)),
@@ -315,15 +353,20 @@ describe('railway identifiers — execute runs on the target the classifier reso
   );
 
   test('accept-deploy without environmentId is refused by both', async () => {
-    expect(isDenied('railway__accept-deploy', {})).toBe(true);
+    expect(isDeclined('railway__accept-deploy', {})).toBe(true);
     await expectRefusedWithoutCall('railway__accept-deploy', {});
   });
 
   test('with several projects, the project owning the environment is the one sent', async () => {
     const args = { environmentId: OTHER_ENV, serviceId: SERVICE };
-    expect(slicesOf('railway__redeploy', args, [project, other])).toEqual([
-      `railway.project[${OTHER_PROJECT}].environment[${OTHER_ENV}].service[${SERVICE}].deployment.W`,
-    ]);
+    expect(partsOf('railway__redeploy', args, [project, other])).toEqual({
+      parts: [onEnv(OTHER_PROJECT, OTHER_ENV, ACTION.deploy)],
+    });
+    expect(targetOf('railway__redeploy', args, [project, other])).toEqual({
+      project: OTHER_PROJECT,
+      environmentId: OTHER_ENV,
+      serviceId: SERVICE,
+    });
     const { payload } = await sent('railway__redeploy', args, [project, other]);
     expect(payload).toEqual({
       projectId: OTHER_PROJECT,
@@ -332,11 +375,17 @@ describe('railway identifiers — execute runs on the target the classifier reso
     });
   });
 
-  test('the ids sent are the ids classified (rewrapped tool)', async () => {
+  test('the ids sent are the ids the split read (rewrapped tool)', async () => {
+    // No deployment is named (none can be: `deploymentId` is refused below), none is sent.
     const args = { ...base, serviceId: SERVICE, limit: 10 };
-    expect(slicesOf('railway__get-logs', args)).toEqual([
-      `railway.project[${PROJECT}].environment[${ENV}].service[${SERVICE}].deployment[*].logs.R`,
-    ]);
+    expect(partsOf('railway__get-logs', args)).toEqual({
+      parts: [onEnv(PROJECT, ENV, ACTION.readLogs), onEnv(PROJECT, ENV, ACTION.readRuntime)],
+    });
+    expect(targetOf('railway__get-logs', args)).toEqual({
+      project: PROJECT,
+      environmentId: ENV,
+      serviceId: SERVICE,
+    });
     const { url, payload } = await sent('railway__get-logs', args);
     expect(url).toBe(RAILWAY_MCP_URL);
     expect(payload).toEqual(args);
@@ -370,19 +419,36 @@ describe('railway identifiers — execute runs on the target the classifier reso
       '../other',
     ];
 
+    /** The parts of each call of `UNBOUND` without the unbound argument. */
+    const SPLIT_WITHOUT: Readonly<Record<string, PartsOutcome>> = {
+      'railway__get-logs': {
+        parts: [onEnv(PROJECT, ENV, ACTION.readLogs), onEnv(PROJECT, ENV, ACTION.readRuntime)],
+      },
+      'railway__railway-agent': {
+        parts: [
+          {
+            type: ACCOUNT_TYPE,
+            resource: ACCOUNT_RESOURCE.ref,
+            action: ACTION.agentAction,
+          },
+          onEnv(PROJECT, ENV, ACTION.deploy),
+          onEnv(PROJECT, ENV, ACTION.upsertVariable),
+          onEnv(PROJECT, ENV, ACTION.bulkVariablesReplace),
+        ],
+      },
+    };
+
     test.each(UNBOUND)(
-      '%s refuses %s whatever its value, in classify',
+      '%s refuses %s whatever its value, in the split',
       (tool, name, ok, instead) => {
         for (const value of VALUES) {
-          const out = classify(tool, { ...ok, [name]: value }, [project]);
-          const refusal = 'denied' in out ? out.denied : null;
-          expect(refusal, String(value)).toBe(
-            `${name}: not accepted by '${tool}' — it cannot be bound to the mission's project, so it is not sent. ${UNBOUND_ARGUMENTS[tool]![name]}`,
-          );
+          const out = partsOf(tool, { ...ok, [name]: value }, [project]);
+          const refusal = `${name}: not accepted by '${tool}' — it cannot be bound to the mission's project, so it is not sent. ${UNBOUND_ARGUMENTS[tool]![name]}`;
+          expect(out, String(value)).toEqual({ declined: refusal });
           expect(refusal).toContain(instead);
         }
-        // Without it the call is classified as before.
-        expect(slicesOf(tool, ok).length).toBeGreaterThan(0);
+        // Without it the call is split as before.
+        expect(partsOf(tool, ok)).toEqual(SPLIT_WITHOUT[tool]);
       },
     );
 
@@ -420,7 +486,7 @@ describe('railway identifiers — execute runs on the target the classifier reso
     });
 
     test('no other declared argument of any tool is named like an id and left unbound', () => {
-      // Every `…Id` an agent may send is one the classifier binds (`resolveTarget`) or the
+      // Every `…Id` an agent may send is one the split's reader binds (`resolveTarget`) or the
       // account-level `workspaceId` of create-project, which names no resource of a mission.
       const BOUND = new Set(['projectId', 'environmentId', 'serviceId']);
       const ACCOUNT_LEVEL = new Set(['railway__create-project.workspaceId']);
@@ -436,7 +502,7 @@ describe('railway identifiers — execute runs on the target the classifier reso
     });
   });
 
-  test('the ids sent are the ids classified (GraphQL tool), as variables of a constant document', async () => {
+  test('the ids sent are the ids the split read (GraphQL tool), as variables of a constant document', async () => {
     const a = await sent('railway__delete-variable', { ...base, serviceId: SERVICE, name: 'A' });
     expect(a.url).toBe(RAILWAY_GRAPHQL_URL);
     expect(a.payload).toEqual({
@@ -459,7 +525,7 @@ describe('railway identifiers — execute runs on the target the classifier reso
       services: [{ id: SERVICE, name: 'api' }],
     }) as [Resource];
     for (const args of [{}, { projectId: '../x' }]) {
-      expect(isDenied('railway__list-services', args, [odd])).toBe(true);
+      expect(isDeclined('railway__list-services', args, [odd])).toBe(true);
       await expectRefusedWithoutCall('railway__list-services', args, [odd]);
     }
   });
@@ -470,7 +536,7 @@ describe('railway identifiers — execute runs on the target the classifier reso
   });
 });
 
-describe('railway discovery — a project id the classifier would refuse', () => {
+describe('railway discovery — a project id the split would refuse', () => {
   test('is reported when the account is connected', async () => {
     const fetch = mockFetch([
       {
@@ -506,8 +572,8 @@ describe('railway arguments — a tool takes what its schema declares, nothing e
     ['railway__railway-agent', { ...base, message: 'hi', model: 'x' }, 'model'],
     // The camelCase / snake_case twin of an id names nothing.
     ['railway__redeploy', { ...base, serviceId: SERVICE, service_id: SERVICE }, 'service_id'],
-  ])('%s %j is refused by classify and by execute, no request', async (tool, args, name) => {
-    expect(classify(tool, args, [project])).toEqual({ denied: refusal(tool, name) });
+  ])('%s %j is refused by the split and by execute, no request', async (tool, args, name) => {
+    expect(partsOf(tool, args, [project])).toEqual({ declined: refusal(tool, name) });
     const fetch = mockFetch(upstream);
     const result = await railwayPlugin.execute(execCtx(fetch), tool, args);
     expect(result.isError).toBe(true);
@@ -519,7 +585,7 @@ describe('railway arguments — a tool takes what its schema declares, nothing e
     // `accept-deploy` is addressed by its environment; its upstream schema is closed and
     // has no `projectId`. Naming the mission's project is a correct hint, not an error.
     const args = { projectId: PROJECT, environmentId: ENV };
-    expect(isDenied('railway__accept-deploy', args)).toBe(false);
+    expect(isDeclined('railway__accept-deploy', args)).toBe(false);
     const { payload } = await sent('railway__accept-deploy', args);
     expect(payload).toEqual({ environmentId: ENV });
     // A foreign project is still refused.
@@ -536,7 +602,7 @@ describe('railway serviceId — bound to the project the mission holds (threat m
   // named it, unknown (no fact of a discovery told).
   const NOT_A_SERVICE = `'${PROJECT}' is not a known project`;
   const NOT_A_SERVICE_OUTCOME = {
-    denied: NOT_A_SERVICE,
+    declined: NOT_A_SERVICE,
     unknown: { type: 'project', ref: PROJECT },
   };
 
@@ -553,10 +619,10 @@ describe('railway serviceId — bound to the project the mission holds (threat m
   ];
 
   test.each(WITH_SERVICE)(
-    '%s : a service of another project is refused by classify and by execute, no request',
+    '%s : a service of another project is refused by the split and by execute, no request',
     async (tool, args) => {
       const call = { ...args, serviceId: FOREIGN_SERVICE };
-      expect(classify(tool, call, [project])).toEqual(NOT_A_SERVICE_OUTCOME);
+      expect(partsOf(tool, call, [project])).toEqual(NOT_A_SERVICE_OUTCOME);
       const fetch = mockFetch(upstream);
       const result = await railwayPlugin.execute(execCtx(fetch), tool, call);
       expect(result.isError).toBe(true);
@@ -567,7 +633,7 @@ describe('railway serviceId — bound to the project the mission holds (threat m
 
   test.each(WITH_SERVICE)("%s : the project's own service is sent as given", async (tool, args) => {
     const call = { ...args, serviceId: SERVICE };
-    expect(isDenied(tool, call)).toBe(false);
+    expect(isDeclined(tool, call)).toBe(false);
     const { payload } = await sent(tool, call);
     expect(payload.serviceId).toBe(SERVICE);
   });
@@ -580,14 +646,15 @@ describe('railway serviceId — bound to the project the mission holds (threat m
       services: [{ id: FOREIGN_SERVICE, name: 'web' }],
     }) as [Resource];
     const call = { ...base, serviceId: FOREIGN_SERVICE };
-    expect(classify('railway__redeploy', call, [project, otherWithService])).toEqual({
+    expect(partsOf('railway__redeploy', call, [project, otherWithService])).toEqual({
       ...NOT_A_SERVICE_OUTCOME,
     });
     await expectRefusedWithoutCall('railway__redeploy', call, [project, otherWithService]);
   });
 
   test('a project discovered before services were recorded names none : refused, with what to do', async () => {
-    // `classifyRailway` on a PROJECT view without `services`: its contract on the projects it reads.
+    // `resolveTarget`, the reader the split and execute share, on a PROJECT view without
+    // `services`: its contract on the projects it reads.
     const undiscoveredProject: Resource = {
       service: 'railway',
       ref: PROJECT,
@@ -595,15 +662,15 @@ describe('railway serviceId — bound to the project the mission holds (threat m
       metadata: { environments: [{ id: ENV, name: 'staging' }] },
     };
     const call = { ...base, serviceId: SERVICE };
-    const outcome = classifyRailway('railway__redeploy', call, [undiscoveredProject]);
-    expect(outcome).toEqual(NOT_A_SERVICE_OUTCOME);
+    const outcome = resolveTarget('railway__redeploy', call, [undiscoveredProject]);
+    expect(outcome).toEqual({ denied: NOT_A_SERVICE, unknown: NOT_A_SERVICE_OUTCOME.unknown });
     // An environment resource without `services`: refused by both all the same, nothing sent.
     const { services: _services, ...noServices } = project.metadata ?? {};
     const undiscovered: Resource = { ...project, metadata: noServices };
-    expect(isDenied('railway__redeploy', call, [undiscovered])).toBe(true);
+    expect(isDeclined('railway__redeploy', call, [undiscovered])).toBe(true);
     await expectRefusedWithoutCall('railway__redeploy', call, [undiscovered]);
     // A call that names no service is not concerned.
-    expect(isDenied('railway__list-variables', { ...base }, [undiscovered])).toBe(false);
+    expect(isDeclined('railway__list-variables', { ...base }, [undiscovered])).toBe(false);
   });
 
   test('a project with no service at all refuses every serviceId', () => {
@@ -613,7 +680,7 @@ describe('railway serviceId — bound to the project the mission holds (threat m
       environments: [{ id: ENV, name: 'staging' }],
       services: [],
     }) as [Resource];
-    expect(classify('railway__redeploy', { ...base, serviceId: SERVICE }, [empty])).toEqual({
+    expect(partsOf('railway__redeploy', { ...base, serviceId: SERVICE }, [empty])).toEqual({
       ...NOT_A_SERVICE_OUTCOME,
     });
   });
@@ -622,7 +689,7 @@ describe('railway serviceId — bound to the project the mission holds (threat m
     for (const services of ['nope', [{ id: 1, name: 'x' }], [SERVICE], [{ id: SERVICE }]]) {
       const odd: Resource = { ...project, metadata: { ...project.metadata, services } };
       expect(
-        isDenied('railway__redeploy', { ...base, serviceId: SERVICE }, [odd]),
+        isDeclined('railway__redeploy', { ...base, serviceId: SERVICE }, [odd]),
         JSON.stringify(services),
       ).toBe(true);
     }

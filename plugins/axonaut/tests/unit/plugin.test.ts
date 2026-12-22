@@ -40,7 +40,7 @@ describe('axonaut plugin — structural kit', () => {
     );
   });
 
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(axonautPlugin, SAMPLES, {
       resources: [account],
       context: (fetch, resources) => ({

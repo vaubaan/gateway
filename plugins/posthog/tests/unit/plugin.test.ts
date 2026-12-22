@@ -36,7 +36,7 @@ import defaultExport, {
   posthogCatalog,
   posthogPlugin as definedPlugin,
 } from '../../src/index.ts';
-import { classifyPosthog, posthogPlugin } from './naming-project.ts';
+import { classifyPosthog, namingProject, posthogPlugin } from './naming-project.ts';
 import underTest from '../../src/index.ts';
 
 const prod = EXAMPLE_PROD;
@@ -69,6 +69,15 @@ const slices = (
   return out.slices.map(serializeSlice);
 };
 
+/** The plugin's split, as the host calls it, on a call that names its case's project. */
+const partsOf = (
+  tool: string,
+  args: Record<string, unknown>,
+  resources: readonly Resource[] = [prod],
+) => {
+  return definedPlugin.parts(tool, namingProject(args, resources), resources);
+};
+
 const touched = (tool: string, args: Record<string, unknown>): string[] =>
   slices(tool, args)
     .flatMap((s) => [...risksTouchedBy(parseSlice(s), posthogCatalog.indexed)])
@@ -98,7 +107,7 @@ describe('posthog plugin — structural kit', () => {
     );
   });
 
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(posthogPlugin, posthogPlugin.examples, {
       resources: [prod],
       context: (fetch, resources) => ctx(fetch, resources),
@@ -224,18 +233,18 @@ describe('classifyPosthog', () => {
 
   test('an identifier outside its grammar is refused, never escaped', () => {
     for (const hostile of ['..', '%2e%2e', '../', 'a/b', '%2f', '7/../8', '07', '-1', 1.5, '']) {
-      expect(classifyPosthog(TOOL.dashboardGet, { id: hostile }, [prod])).toEqual({
-        denied: 'id: expected a numeric PostHog id',
+      expect(partsOf(TOOL.dashboardGet, { id: hostile }, [prod])).toEqual({
+        declined: 'id: expected a numeric PostHog id',
       });
-      expect(classifyPosthog(TOOL.dashboardsGetAll, { project: hostile }, [prod])).toEqual({
-        denied: 'project: expected the numeric id of a PostHog project',
+      expect(partsOf(TOOL.dashboardsGetAll, { project: hostile }, [prod])).toEqual({
+        declined: 'project: expected the numeric id of a PostHog project',
       });
     }
-    expect(classifyPosthog(TOOL.errorIssue, { issueId: '../x' }, [prod])).toEqual({
-      denied: 'issueId: expected the UUID of an error issue',
+    expect(partsOf(TOOL.errorIssue, { issueId: '../x' }, [prod])).toEqual({
+      declined: 'issueId: expected the UUID of an error issue',
     });
-    expect(classifyPosthog(TOOL.createFeatureFlag, { key: 'a/b' }, [prod])).toEqual({
-      denied: 'key: expected letters, digits, - and _ only',
+    expect(partsOf(TOOL.createFeatureFlag, { key: 'a/b' }, [prod])).toEqual({
+      declined: 'key: expected letters, digits, - and _ only',
     });
   });
 

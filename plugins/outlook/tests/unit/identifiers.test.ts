@@ -1,6 +1,6 @@
 /**
  * The identifier grammars of `outlook`, and the proof that a hostile
- * identifier is refused by `classify` and by `execute` alike, before any
+ * identifier is refused by the split (`parts`) and by `execute` alike, before any
  * request (ADR plugin-identifiers-one-grammar-for-classify-and-execute).
  */
 import { describe, expect, test } from 'vitest';
@@ -8,7 +8,6 @@ import { describe, expect, test } from 'vitest';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 
 import { parseAddress } from '../../src/address.ts';
-import { classifyOutlook } from '../../src/classify.ts';
 import { executeOutlook } from '../../src/execute.ts';
 import {
   folderRef,
@@ -20,7 +19,13 @@ import {
   timeZoneName,
 } from '../../src/identifiers.ts';
 import { TOOL } from '../../src/identity.ts';
+import outlookPlugin from '../../src/index.ts';
 import { MESSAGE, context, mailbox } from './fixtures.ts';
+
+/** The plugin's split, as the host calls it. */
+function partsOf(tool: string, args: Record<string, unknown>) {
+  return outlookPlugin.parts(tool, args, [mailbox]);
+}
 
 const HOSTILE = [
   '..',
@@ -100,7 +105,7 @@ describe('grammars', () => {
   });
 });
 
-describe('hostile identifiers are refused by classify and by execute', () => {
+describe('hostile identifiers are refused by the split and by execute', () => {
   const cases: readonly [string, string, Record<string, unknown>][] = [
     [TOOL.getMessage, 'message_id', {}],
     [TOOL.getAttachment, 'attachment_id', { message_id: MESSAGE }],
@@ -115,7 +120,7 @@ describe('hostile identifiers are refused by classify and by execute', () => {
   for (const [tool, argument, rest] of cases) {
     test.each(HOSTILE)(`${tool} ${argument} %j`, async (value) => {
       const args = { ...rest, [argument]: value };
-      expect('denied' in classifyOutlook(tool, args, [mailbox])).toBe(true);
+      expect('declined' in partsOf(tool, args)).toBe(true);
       const fetch = mockFetch([]);
       const result = await executeOutlook(context(fetch), tool, args);
       expect(result.isError).toBe(true);
@@ -124,14 +129,14 @@ describe('hostile identifiers are refused by classify and by execute', () => {
   }
 
   test.each(HOSTILE.filter((v) => v !== ''))('mailbox %j', async (value) => {
-    expect('denied' in classifyOutlook(TOOL.listFolders, { mailbox: value }, [mailbox])).toBe(true);
+    expect('declined' in partsOf(TOOL.listFolders, { mailbox: value })).toBe(true);
     const fetch = mockFetch([]);
     const result = await executeOutlook(context(fetch), TOOL.listFolders, { mailbox: value });
     expect(result.isError).toBe(true);
     expect(fetch.calls).toHaveLength(0);
   });
 
-  test('an accepted id names exactly the classified message, percent-encoded', async () => {
+  test('an accepted id names exactly the split message, percent-encoded', async () => {
     const id = 'AAMk+A=';
     const fetch = mockFetch([{ method: 'GET', url: () => true, body: { id } }]);
     await executeOutlook(context(fetch), TOOL.getMessage, { message_id: id });

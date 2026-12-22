@@ -185,6 +185,12 @@ them all to place a part, risk model §3.1). So what it answers must not depend 
   facts the real resources carry (a Vercel project's production branch, an Axonaut company's
   currency) before reaching for the exemption.
 
+- **A call 5.x let through and the split declines is said where it is read**: in the tool's
+  description (what is declined and what to do instead), in the CHANGELOG entry of the plugin's
+  new major, and with a test of the exact refusal. GitHub 8.0.0 declines a pull request from a
+  fork's branch (`owner:branch` names no branch of the repository, `create_pull_request`); 7.x
+  opened it.
+
 ## Default limits
 
 Risk model §4.6, the rule for every port: an action's default limit is the busy day of its use

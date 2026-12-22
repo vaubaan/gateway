@@ -1,18 +1,20 @@
 /**
- * Identifiers that reach a request path : what `classify` names is what
+ * Identifiers that reach a request path : what the split reads is what
  * `execute` sends, or the call is refused by both.
  *
  * `encodeURIComponent` leaves `.` and `..` untouched and every URL parser
  * removes dot segments, so `DELETE …/domains/..` is sent as
  * `DELETE …/projects/{id}/`. Each identifier kind therefore has one grammar
  * (`pathIdent`, `domainName`, `readDeploymentTargets`), shared by the
- * classifier and the executor. A refused value costs no network call.
+ * split and the executor. A refused value costs no network call.
  */
 import { describe, expect, test } from 'vitest';
-import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
+import type { Part, PartsOutcome, Resource } from '@vaubaan/plugin-sdk';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 
+import { domainName, pathIdent, readDeploymentTargets } from '../../src/classify.ts';
 import { vercelPlugin, VERCEL_API_BASE } from '../../src/index.ts';
+import { ACTION } from '../../src/parts.ts';
 import {
   app,
   credential,
@@ -23,7 +25,7 @@ import {
   mcpRoute,
   TEAM,
   executeOnProject,
-  classifyOnProject,
+  onProject,
 } from './fixtures.ts';
 
 /** Values no identifier position may let through. */
@@ -42,22 +44,31 @@ const HOSTILE: ReadonlyArray<readonly [label: string, value: string]> = [
   ['a backslash', 'a\\b'],
 ];
 
-function slicesOf(
+/** A part on the project of the case (`app`). */
+const onApp = (action: string): Part => ({ type: 'project', resource: 'prj_abc', action });
+
+/** A part on one environment of the project of the case. */
+const inEnv = (env: string, action: string): Part => ({
+  type: 'environment',
+  resource: `prj_abc:${env}`,
+  action,
+});
+
+/** The plugin's split, as the host calls it, the call naming its project as `onProject` says. */
+function partsOf(
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = [app],
-): string[] {
-  const out = classifyOnProject(tool, args, resources);
-  if ('denied' in out) throw new Error(`unexpected denial: ${out.denied}`);
-  return out.slices.map(serializeSlice);
+): PartsOutcome {
+  return vercelPlugin.parts(tool, onProject(tool, args), resources);
 }
 
-function isDenied(
+function isDeclined(
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = [app],
 ): boolean {
-  return 'denied' in classifyOnProject(tool, args, resources);
+  return 'declined' in partsOf(tool, args, resources);
 }
 
 /** `execute` declines the call itself and no request leaves. */
@@ -132,12 +143,12 @@ const POSITIONS: ReadonlyArray<{
   },
 ];
 
-describe('vercel identifiers — a value that could leave its position is refused by classify and by execute', () => {
+describe('vercel identifiers — a value that could leave its position is refused by the split and by execute', () => {
   test.each(POSITIONS.map((p) => [p.position, p] as const))(
-    '%s : every hostile value is denied by the classifier and refused by execute before any network call',
+    '%s : every hostile value is declined by the split and refused by execute before any network call',
     async (_position, { tool, args }) => {
       for (const [label, value] of HOSTILE) {
-        expect(isDenied(tool, args(value)), label).toBe(true);
+        expect(isDeclined(tool, args(value)), label).toBe(true);
         await expectRefusedWithoutCall(tool, args(value), [app], label);
       }
     },
@@ -154,7 +165,7 @@ describe('vercel identifiers — a value that could leave its position is refuse
       ['vercel__add_project_domain', {}],
     ] as const) {
       const label = `${tool} ${JSON.stringify(args)}`;
-      expect(isDenied(tool, args), label).toBe(true);
+      expect(isDeclined(tool, args), label).toBe(true);
       await expectRefusedWithoutCall(tool, args, [app], label);
     }
   });
@@ -162,8 +173,8 @@ describe('vercel identifiers — a value that could leave its position is refuse
 
 describe('vercel identifiers — the dot-segment reproductions', () => {
   test('remove_project_domain `..` never becomes DELETE /v9/projects/{id}/', async () => {
-    expect(classifyOnProject('vercel__remove_project_domain', { domain: '..' }, [app])).toEqual({
-      denied: 'domain: missing or malformed domain name',
+    expect(partsOf('vercel__remove_project_domain', { domain: '..' })).toEqual({
+      declined: 'domain: missing or malformed domain name',
     });
     await expectRefusedWithoutCall('vercel__remove_project_domain', { domain: '..' });
   });
@@ -173,25 +184,28 @@ describe('vercel identifiers — the dot-segment reproductions', () => {
   });
 
   test('delete_env_var `..` never becomes DELETE /v9/projects/{id}/env', async () => {
-    expect(classifyOnProject('vercel__delete_env_var', { id: '..' }, [app])).toEqual({
-      denied: 'id: missing or malformed env var id',
+    expect(partsOf('vercel__delete_env_var', { id: '..' })).toEqual({
+      declined: 'id: missing or malformed env var id',
     });
     await expectRefusedWithoutCall('vercel__delete_env_var', { id: '..' });
   });
 });
 
-describe('vercel identifiers — legitimate shapes keep working, and the request names what was classified', () => {
+describe('vercel identifiers — legitimate shapes keep working, and the request names what the split reads', () => {
   test.each([
-    ['www.example.com', '*'],
-    ['example.com', '*'],
-    ['*.example.com', '*'],
-    ['xn--bcher-kva.example', '*'],
-    ['a-b.c-d.example.co.uk', '*'],
-    ['localhost', 'localhost'],
-  ])('domain %s is classified on domain[%s] and sent as one path segment', async (domain, seg) => {
-    expect(slicesOf('vercel__remove_project_domain', { domain })).toEqual([
-      `vercel.project[prj_abc].domain[${seg}].W`,
-    ]);
+    'www.example.com',
+    'example.com',
+    '*.example.com',
+    'xn--bcher-kva.example',
+    'a-b.c-d.example.co.uk',
+    'localhost',
+  ])('domain %s is read whole by the split and sent as one path segment', async (domain) => {
+    // A domain is no resource on SDK 6: the part names the project, and the domain is read by
+    // `domainName`, the grammar the split and execute share, into the path sent.
+    expect(partsOf('vercel__remove_project_domain', { domain })).toEqual({
+      parts: [onApp(ACTION.domainWrite)],
+    });
+    expect(domainName(domain)).toBe(domain);
     const fetch = mockFetch([{ method: 'DELETE', url: /./, body: {} }]);
     await executeOnProject(ctx(fetch), 'vercel__remove_project_domain', { domain });
     expect(fetch.calls.map((c) => c.url)).toEqual([
@@ -212,22 +226,28 @@ describe('vercel identifiers — legitimate shapes keep working, and the request
       'exa_mple.com',
       'a.*.com',
     ]) {
-      expect(isDenied('vercel__verify_project_domain', { domain }), domain).toBe(true);
+      expect(isDeclined('vercel__verify_project_domain', { domain }), domain).toBe(true);
       await expectRefusedWithoutCall('vercel__verify_project_domain', { domain }, [app], domain);
     }
   });
 
   test('a domain longer than 253 characters is refused', async () => {
     const domain = `${'a'.repeat(60)}.`.repeat(5) + 'com';
-    expect(isDenied('vercel__add_project_domain', { name: domain })).toBe(true);
+    expect(isDeclined('vercel__add_project_domain', { name: domain })).toBe(true);
     await expectRefusedWithoutCall('vercel__add_project_domain', { name: domain });
   });
 
-  test('an env var id is classified and sent as the same single segment', async () => {
+  test('an env var id is read by the split and sent as the same single segment', async () => {
     const id = 'Ab12Cd34Ef56Gh78';
-    expect(slicesOf('vercel__delete_env_var', { id })).toContain(
-      `vercel.project[prj_abc].env[prod].env-var[${id}].W`,
-    );
+    expect(partsOf('vercel__delete_env_var', { id })).toEqual({
+      parts: [
+        inEnv('production', ACTION.envVarWrite),
+        inEnv('preview', ACTION.envVarWrite),
+        inEnv('development', ACTION.envVarWrite),
+        onApp(ACTION.envVarFanOut),
+      ],
+    });
+    expect(pathIdent(id)).toBe(id);
     const fetch = mockFetch([{ method: 'DELETE', url: /./, body: {} }]);
     await executeOnProject(ctx(fetch), 'vercel__delete_env_var', { id });
     expect(fetch.calls.map((c) => c.url)).toEqual([
@@ -250,18 +270,30 @@ describe('vercel identifiers — legitimate shapes keep working, and the request
       expect(result.isError).toBeUndefined();
       expect(forwardedArgs(fetch.calls.find(isMcpCall)!).deploymentId).toBe('dpl_own');
     }
-    expect(slicesOf('vercel__get_deployment', { idOrUrl: 'dpl_abc' })).toEqual([
-      'vercel.project[prj_abc].env[*].deployment[dpl_abc].R',
-    ]);
-    expect(slicesOf('vercel__get_deployment', { idOrUrl: 'my-app-abc123.vercel.app' })).toEqual([
-      'vercel.project[prj_abc].env[*].deployment[*].R',
-    ]);
+    // A deployment is no resource on SDK 6: an id and a hostname split alike, on the project,
+    // and `readDeploymentTargets`, the reading the split and execute share, gives the key looked up.
+    for (const idOrUrl of ['dpl_abc', 'my-app-abc123.vercel.app']) {
+      expect(partsOf('vercel__get_deployment', { idOrUrl }), idOrUrl).toEqual({
+        parts: [onApp(ACTION.readDeployment), onApp(ACTION.readProject)],
+      });
+      expect(readDeploymentTargets('vercel__get_deployment', { idOrUrl }), idOrUrl).toEqual({
+        targets: [{ arg: 'idOrUrl', key: idOrUrl, href: null }],
+      });
+      const fetch = mockFetch([
+        deploymentRoute(idOrUrl, { id: 'dpl_own', projectId: 'prj_abc', ownerId: TEAM }),
+        mcpRoute,
+      ]);
+      await executeOnProject(ctx(fetch), 'vercel__get_deployment', { idOrUrl });
+      expect(fetch.calls[0]!.url, idOrUrl).toBe(
+        `${VERCEL_API_BASE}/v13/deployments/${idOrUrl}?teamId=${TEAM}`,
+      );
+    }
   });
 });
 
 describe('vercel identifiers — the deployment segment is read like execute reads it', () => {
-  test('a `url` that execute refuses (no scheme) is denied by the classifier too', async () => {
-    expect(isDenied('vercel__get_access_to_vercel_url', { url: 'dep-foo' })).toBe(true);
+  test('a `url` that execute refuses (no scheme) is declined by the split too', async () => {
+    expect(isDeclined('vercel__get_access_to_vercel_url', { url: 'dep-foo' })).toBe(true);
     await expectRefusedWithoutCall('vercel__get_access_to_vercel_url', { url: 'dep-foo' });
   });
 
@@ -275,27 +307,32 @@ describe('vercel identifiers — the deployment segment is read like execute rea
   ] as const)(
     '%s %j : a deployment argument the tool does not declare is refused, never forwarded unverified',
     async (tool, args) => {
-      expect(isDenied(tool, args)).toBe(true);
+      expect(isDeclined(tool, args)).toBe(true);
       await expectRefusedWithoutCall(tool, args);
     },
   );
 
-  test('a required deployment argument that is missing is denied by the classifier, as by execute', async () => {
-    expect(isDenied('vercel__get_deployment', {})).toBe(true);
+  test('a required deployment argument that is missing is declined by the split, as by execute', async () => {
+    expect(isDeclined('vercel__get_deployment', {})).toBe(true);
     await expectRefusedWithoutCall('vercel__get_deployment', {});
     // Optional : `get_runtime_logs` without `deploymentId` reads the whole project.
-    expect(slicesOf('vercel__get_runtime_logs', {})).toEqual([
-      'vercel.project[prj_abc].env[*].deployment[*].runtime-log.R',
-    ]);
+    expect(partsOf('vercel__get_runtime_logs', {})).toEqual({
+      parts: [onApp(ACTION.readDeployment), onApp(ACTION.readProject)],
+    });
+    expect(readDeploymentTargets('vercel__get_runtime_logs', {})).toEqual({ targets: [] });
+    const fetch = mockFetch([mcpRoute]);
+    await executeOnProject(ctx(fetch), 'vercel__get_runtime_logs', {});
+    expect(fetch.calls.filter((c) => !isMcpCall(c))).toEqual([]);
+    expect(forwardedArgs(fetch.calls.find(isMcpCall)!).deploymentId).toBeUndefined();
   });
 });
 
 describe('vercel identifiers — values that only travel in a JSON body or a query', () => {
-  test('firewall ruleId with any hostile value : slice on [*], URL unchanged, id in the JSON body', async () => {
+  test('firewall ruleId with any hostile value : parts on the project, URL unchanged, id in the JSON body', async () => {
     for (const [label, ruleId] of HOSTILE.filter(([, value]) => value !== '')) {
-      expect(slicesOf('vercel__remove_firewall_rule', { ruleId }), label).toEqual([
-        'vercel.project[prj_abc].firewall.firewall-rule[*].W',
-      ]);
+      expect(partsOf('vercel__remove_firewall_rule', { ruleId }), label).toEqual({
+        parts: [onApp(ACTION.firewallRuleWrite)],
+      });
       const fetch = mockFetch([{ method: 'PATCH', url: /./, body: {} }]);
       await executeOnProject(ctx(fetch), 'vercel__remove_firewall_rule', { ruleId });
       expect(
@@ -308,24 +345,29 @@ describe('vercel identifiers — values that only travel in a JSON body or a que
     }
   });
 
-  test('manage_ip_blocking insert ignores `id` : the slice does not name it', () => {
-    expect(
-      slicesOf('vercel__manage_ip_blocking', {
-        operation: 'insert',
-        ip: '1.2.3.4',
-        id: 'ip_other',
-      }),
-    ).toEqual(['vercel.project[prj_abc].firewall.ip-rule[*].W']);
-    expect(slicesOf('vercel__manage_ip_blocking', { operation: 'remove', id: 'ip_1' })).toEqual([
-      'vercel.project[prj_abc].firewall.ip-rule[ip_1].W',
-    ]);
+  test('manage_ip_blocking insert ignores `id` : the parts do not depend on it, nor does the request', async () => {
+    const insert = { operation: 'insert', ip: '1.2.3.4', id: 'ip_other' };
+    const remove = { operation: 'remove', id: 'ip_1' };
+    for (const args of [insert, remove]) {
+      expect(partsOf('vercel__manage_ip_blocking', args), args.operation).toEqual({
+        parts: [onApp(ACTION.ipRuleWrite)],
+      });
+    }
+    const sent = async (args: Record<string, unknown>): Promise<unknown> => {
+      const fetch = mockFetch([{ method: 'PATCH', url: /./, body: {} }]);
+      await executeOnProject(ctx(fetch), 'vercel__manage_ip_blocking', args);
+      expect(fetch.calls).toHaveLength(1);
+      return fetch.calls[0]!.json;
+    };
+    expect(await sent(insert)).toEqual({ action: 'ip.insert', value: { ip: '1.2.3.4' } });
+    expect(await sent(remove)).toEqual({ action: 'ip.remove', id: 'ip_1' });
   });
 
-  test('an env var key that is not slice-safe is classified on [*] and sent in the body only', async () => {
+  test('an env var key that is not path-safe splits on its environment and is sent in the body only', async () => {
     const key = 'A/../B';
-    expect(slicesOf('vercel__upsert_env_var', { key, value: 'v', target: ['preview'] })).toEqual([
-      'vercel.project[prj_abc].env[preview].env-var[*].W',
-    ]);
+    expect(partsOf('vercel__upsert_env_var', { key, value: 'v', target: ['preview'] })).toEqual({
+      parts: [inEnv('preview', ACTION.envVarWrite)],
+    });
     const fetch = mockFetch([{ method: 'POST', url: /./, body: {} }]);
     await executeOnProject(ctx(fetch), 'vercel__upsert_env_var', {
       key,
@@ -335,6 +377,7 @@ describe('vercel identifiers — values that only travel in a JSON body or a que
     expect(fetch.calls.map((c) => c.url)).toEqual([
       `${VERCEL_API_BASE}/v10/projects/prj_abc/env?teamId=${TEAM}&upsert=true`,
     ]);
+    expect((fetch.calls[0]!.json as { key?: unknown }).key).toBe(key);
   });
 });
 
@@ -346,9 +389,9 @@ describe('vercel identifiers — a project ref that is not a path-safe identifie
     'resource ref $ref : named or implied, the call is refused',
     async (res) => {
       for (const args of [{}, { projectId: res.ref }]) {
-        expect(isDenied('vercel__list_env_vars', args, [res])).toBe(true);
+        expect(isDeclined('vercel__list_env_vars', args, [res])).toBe(true);
         await expectRefusedWithoutCall('vercel__list_env_vars', args, [res]);
-        expect(isDenied('vercel__get_project', args, [res])).toBe(true);
+        expect(isDeclined('vercel__get_project', args, [res])).toBe(true);
         await expectRefusedWithoutCall('vercel__get_project', args, [res]);
       }
     },

@@ -50,7 +50,7 @@ describe('miro plugin — structural kit', () => {
     expect(miroPlugin.paths.root.word.one).toBe('team');
   });
 
-  test('hostile identifiers are refused by classify and by execute, or never reach a URL', async () => {
+  test('hostile identifiers are refused by the split and by execute, or never reach a URL', async () => {
     const report = await assertIdentifiersRefused(miroPlugin, SAMPLES, {
       resources: [workshop],
       context: (fetch, resources) => context(fetch, resources),

@@ -158,7 +158,7 @@ describe('resend plugin — structural kit', () => {
   // What is executed is what was classified (SDK kit) : every string argument of
   // every sample above is fed the hostile identifiers, through `classify` and
   // through `execute`. The finer cases are in this plugin's identifier tests.
-  test('hostile identifiers are refused by classify and by execute, or named exactly', async () => {
+  test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(resendPlugin, SAMPLES, {
       resources: mission,
       context: (fetch, resources) => ctxOf(fetch, resources),
@@ -170,8 +170,8 @@ describe('resend plugin — structural kit', () => {
       'segment_id',
     ]);
     // Whatever classify refused, execute sent nothing for.
-    expect(report.refusedByClassify).toBeGreaterThan(0);
-    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedByClassify);
+    expect(report.refusedBySplit).toBeGreaterThan(0);
+    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
 });
 

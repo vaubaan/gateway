@@ -38,7 +38,7 @@ describe('outlook plugin — structural kit', () => {
     assertLevelsMatchExamples(outlookPlugin);
   });
 
-  test('hostile identifiers are refused by classify and by execute, or never reach a URL', async () => {
+  test('hostile identifiers are refused by the split and by execute, or never reach a URL', async () => {
     const report = await assertIdentifiersRefused(outlookPlugin, SAMPLES, {
       resources: mission,
       context: (fetch, resources) => context(fetch, resources),
@@ -56,7 +56,7 @@ describe('outlook plugin — structural kit', () => {
       // A closed enum mapped to Graph's action (accept → /accept, tentative → /tentativelyAccept).
       'response',
     ]);
-    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedByClassify);
+    expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
 
   test('the tools are the TOOL table, in order', () => {

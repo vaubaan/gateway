@@ -805,28 +805,29 @@ export const INVARIANTS: readonly Invariant[] = [
   {
     id: 'plugin-identifiers-shared-grammar',
     statement:
-      'In every plugin, an identifier that reaches a path, a query, a header, a GraphQL variable, an SQL text or a command is validated by one grammar shared by classify and execute, which refuses instead of escaping: what is executed is what was classified.',
+      'In every plugin, an identifier that reaches a path, a query, a header, a GraphQL variable, an SQL text or a command is validated by one grammar shared by the split (parts()) and execute, which refuses instead of escaping: what is executed is what was split.',
     source: 'ADR plugin-identifiers-one-grammar-for-classify-and-execute',
     proofs: [
       {
         file: `${STRUCTURAL}/plugin-identifier-tests.test.ts`,
         tests: [
-          'every plugin has a test feeding hostile identifiers to classify and to execute',
+          'every plugin has a test feeding hostile identifiers to its split and to execute',
           'every plugin runs the identifier proof of the SDK kit',
         ],
       },
       {
         file: 'packages/plugin-sdk/tests/unit/identifiers-kit.test.ts',
         tests: [
-          'passes a plugin whose classify and execute share one grammar, and says what it ran',
-          'finds a grammar applied in classify only : refused, yet sent',
+          'passes a plugin whose split and execute share one grammar, and says what it ran',
+          'finds a grammar applied in the split only : declined, yet sent',
+          'a plugin with no parts() has no proof : it is a finding, not a pass',
           'finds a dot segment that escaping left in place, and accepts what escaping names exactly',
           'refuses to pass on nothing : no identifier seen in a path must be stated, with its reason',
         ],
       },
       {
         file: 'plugins/github/tests/unit/injection.test.ts',
-        tests: ['identifier positions — classify and execute agree on every hostile value'],
+        tests: ['identifier positions — the split and execute agree on every hostile value'],
       },
       {
         file: 'plugins/gmail/tests/unit/injection.test.ts',
@@ -834,7 +835,7 @@ export const INVARIANTS: readonly Invariant[] = [
       },
       {
         file: 'plugins/ssh/tests/unit/injection.test.ts',
-        tests: ['cmd — what is sent is what was classified'],
+        tests: ['cmd — what is sent is what was split'],
       },
       {
         file: 'plugins/vercel/tests/unit/identifier-injection.test.ts',
@@ -842,7 +843,7 @@ export const INVARIANTS: readonly Invariant[] = [
       },
       {
         file: 'plugins/railway/tests/unit/identifier-injection.test.ts',
-        tests: ['railway identifiers — execute runs on the target the classifier resolved'],
+        tests: ['railway identifiers — execute runs on the target the split resolved'],
       },
       {
         file: 'plugins/supabase/tests/unit/identifier-injection.test.ts',
@@ -866,16 +867,18 @@ export const INVARIANTS: readonly Invariant[] = [
       },
       {
         file: 'plugins/context7/tests/unit/execute.test.ts',
-        tests: ['hostile identifiers : what classify refuses, execute does not send'],
+        tests: ['hostile identifiers : what the split refuses, execute does not send'],
       },
       {
         file: 'plugins/context7/tests/unit/plugin.test.ts',
-        tests: ['hostile identifiers are refused by classify and by execute, or never reach a URL'],
+        tests: [
+          'hostile identifiers are refused by the split and by execute, or never reach a URL',
+        ],
       },
       {
         file: 'plugins/miro/tests/unit/identifiers.test.ts',
         tests: [
-          '`board` and `item_id` — what classify refuses, execute does not send, and the URL sent is the gateway’s',
+          '`board` and `item_id` — what the split declines, execute does not send, and the URL sent is the gateway’s',
         ],
       },
       {
@@ -886,13 +889,13 @@ export const INVARIANTS: readonly Invariant[] = [
         file: 'plugins/notion/tests/unit/identifiers.test.ts',
         tests: [
           'a hostile page id or space is refused on both sides, with no request',
-          'the undashed spelling is named in the canonical form, in the slice and in what is placed',
+          'every spelling of a page id is placed and sent in the canonical form, and splits like it',
         ],
       },
       {
         file: 'plugins/asana/tests/unit/identifiers.test.ts',
         tests: [
-          'an accepted gid is named exactly in the path, and the slice',
+          'an accepted gid is named exactly in the path, and read by the split',
           'a resource ref outside the grammar is refused on both sides, even when it is in the mission',
         ],
       },
@@ -900,7 +903,7 @@ export const INVARIANTS: readonly Invariant[] = [
         file: 'plugins/_template/tests/unit/plugin.test.ts',
         tests: [
           'an identifier that is not one path segment is refused, never escaped',
-          "execute applies the classifier's identifier check : nothing is sent for an unsafe id",
+          "execute applies the split's identifier check : nothing is sent for an unsafe id",
         ],
       },
     ],

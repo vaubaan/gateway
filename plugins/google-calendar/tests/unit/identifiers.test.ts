@@ -1,13 +1,12 @@
 /**
  * The identifier grammars of `google-calendar`, and the proof that a hostile
- * identifier is refused by `classify` and by `execute` alike, before any
+ * identifier is refused by the split (`parts()`) and by `execute` alike, before any
  * request (ADR plugin-identifiers-one-grammar-for-classify-and-execute).
  */
 import { describe, expect, test } from 'vitest';
 
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 
-import { classifyGoogleCalendar } from '../../src/classify.ts';
 import { executeGoogleCalendar } from '../../src/execute.ts';
 import {
   calendarIdOf,
@@ -18,6 +17,7 @@ import {
   pathSegment,
 } from '../../src/identifiers.ts';
 import { TOOL } from '../../src/identity.ts';
+import { googleCalendarPlugin } from '../../src/index.ts';
 import { context, primary, team } from './fixtures.ts';
 
 const HOSTILE = ['..', '../x', '%2e%2e', 'a/..', '%2fetc', 'a b', '*', ''];
@@ -70,10 +70,12 @@ describe('grammars', () => {
   });
 });
 
-describe('hostile identifiers are refused by classify and by execute', () => {
+describe('hostile identifiers are refused by the split and by execute', () => {
   test.each(HOSTILE)('eventId %j', async (value) => {
     const args = { eventId: value };
-    expect('denied' in classifyGoogleCalendar(TOOL.getEvent, args, [primary, team])).toBe(true);
+    expect('declined' in googleCalendarPlugin.parts(TOOL.getEvent, args, [primary, team])).toBe(
+      true,
+    );
     const fetch = mockFetch([]);
     const result = await executeGoogleCalendar(context(fetch), TOOL.getEvent, args);
     expect(result.isError).toBe(true);
@@ -82,7 +84,9 @@ describe('hostile identifiers are refused by classify and by execute', () => {
 
   test.each(HOSTILE)('calendarId %j', async (value) => {
     const args = { calendarId: value };
-    expect('denied' in classifyGoogleCalendar(TOOL.listEvents, args, [primary, team])).toBe(true);
+    expect('declined' in googleCalendarPlugin.parts(TOOL.listEvents, args, [primary, team])).toBe(
+      true,
+    );
     const fetch = mockFetch([]);
     const result = await executeGoogleCalendar(context(fetch), TOOL.listEvents, args);
     expect(result.isError).toBe(true);
