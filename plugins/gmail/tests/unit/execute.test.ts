@@ -23,6 +23,7 @@ import underTest, {
   textPartOf,
   userLabels,
 } from '../../src/index.ts';
+import { CORRESPONDENT_LABELS_IN_THE_CATALOG } from '../../src/classify.ts';
 import { ALL, DRAFTS, FOLDERS, fakeGmail, message, type FakeGmail } from './fake-imap.ts';
 
 const MAILBOX = 'me@myorg.com';
@@ -407,10 +408,15 @@ describe('label and unlabel', () => {
 });
 
 describe('the mission’s mailbox and the credential', () => {
-  test('describe_zones answers from the resource, the labels and the settings, without any account', async () => {
+  test('describe_zones answers the mailbox and the sensitive labels, and points to the catalog for the correspondents, without any account', async () => {
     const t = seeded();
     const labels = [
-      { name: 'internal', level: 'correspondent', pattern: '*@myorg.com', identifiers: [] },
+      {
+        name: 'internal',
+        level: 'correspondent',
+        pattern: '*@partner.example',
+        identifiers: ['ann@client.example'],
+      },
       { name: 'other', level: 'mailbox', pattern: null, identifiers: [] },
     ];
     const settings = { sensitive_labels: 'HR' };
@@ -418,9 +424,26 @@ describe('the mission’s mailbox and the credential', () => {
     expect(body(r)).toEqual({
       mailbox: MAILBOX,
       sensitive_labels: ['HR'],
-      correspondents: [{ label: 'internal', pattern: '*@myorg.com', addresses: [] }],
-      not_labelled: 'unlabelled',
+      labels_of_people: CORRESPONDENT_LABELS_IN_THE_CATALOG,
     });
+    // SDK 6 sorts the correspondents by the catalog's labels: the answer never lists them, not
+    // even empty, so it never says that nobody is sorted.
+    const text = JSON.stringify(body(r));
+    expect(text).toContain('GET /mcp/catalog');
+    expect(text).toContain('the account of this call');
+    expect(text).toContain('first of those rules that matches');
+    for (const gone of [
+      '"correspondents"',
+      '"not_labelled"',
+      '"addresses"',
+      '"pattern"',
+      '"zones"',
+    ]) {
+      expect(text).not.toContain(gone);
+    }
+    for (const named of ['partner.example', 'ann@client.example', 'internal', 'unlabelled']) {
+      expect(text).not.toContain(named);
+    }
     expect(t.calls).toEqual([]);
   });
 

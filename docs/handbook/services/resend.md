@@ -8,8 +8,8 @@ last_reviewed: 2026-12-16
 
 # Resend plugin — handbook
 
-`@vaubaan/plugin-resend`: sends, domains, contacts, segments and broadcasts. Zones, envelope headers
-and the catalog rationale are product rules: spec [`resend.md`](../../spec/resend.md).
+`@vaubaan/plugin-resend`: sends, domains, contacts, segments and broadcasts. Recipients, envelope
+headers and the catalog rationale are product rules: spec [`resend.md`](../../spec/resend.md).
 
 > The resource tree below is the 5.x one, regenerated when 5.x is removed; the SDK 6 tree is in [SDK 6: tree, use cases and default limits](#sdk-6-tree-use-cases-and-default-limits).
 
@@ -90,8 +90,9 @@ account  · root, the account itself
   (frozen in [migration 0083's inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json), lot 7's
   format, word for word brevo's; the 5.x zone rights go to `send-to`, the strictest when several
   meet). The external zone has no label: its recipients stay Unsorted and carry no rights.
-  Discovery keeps writing the lists, and `describe_zones` answers them, while the 5.x catalog
-  reads them.
+  Discovery keeps writing the lists while the 5.x catalog reads them; `describe_zones` never
+  answers them (P893): it gives the mission's domains (ref, env) and points to the mission's
+  catalog (`GET /mcp/catalog`), where the recipient labels and their rules are read.
 - **Porting table** (frozen in [migration 0083's inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json)):
   the three `send-email-<zone>` → `send-from` on the domain's label, declared `most_permissive`;
   the 5.x replacements `read-audiences` → `read-segments`, `audience-write` → `segment-write`;
@@ -151,8 +152,9 @@ take the internal zone's (60 a minute), `broadcast-from` the draft's (20).
 
 ## Start here
 
-- [`src/zones.ts`](../../../plugins/resend/src/zones.ts) — `parseAddress`, the zone of an address,
-  the worst zone of a send.
+- [`src/zones.ts`](../../../plugins/resend/src/zones.ts) — `parseAddress` and `collectRecipients`
+  (the recipients `parts` reads), and the zone of an address and worst zone of a send the 5.x
+  classifier still computes until 5.x is removed.
 - [`src/resources.ts`](../../../plugins/resend/src/resources.ts) — resource kinds and every
   identifier grammar, shared by classify and execute.
 - [`src/classify.ts`](../../../plugins/resend/src/classify.ts) — pure; `from` **is** the resource.
@@ -161,11 +163,13 @@ take the internal zone's (60 a minute), `broadcast-from` the draft's (20).
 
 ## Invariants
 
-- **One string is one address**: the field is zoned on the parsed address and sent as given, so a
+- **One string is one address**: the field is decided on the parsed address and sent as given, so a
   string a mail API could split into several recipients is refused (no `,` `;` `@` `"` `\`, angle
   bracket or control character in the display name; no `,` `;` in the local part). Several
   recipients are an array.
-- Empty zone lists make every recipient `external-unbounded` (fail closed).
+- A recipient no rule matches is Unsorted and receives nothing (fail closed). Empty zone lists make
+  every recipient `external-unbounded` in the 5.x classifier, which `parts` still runs first for its
+  refusals, until 5.x is removed.
 - The refusal of an external send is the **engine's** (`action-not-granted` when the mission did not
   accept `send-email-external-unbounded`), not the classifier's: a touched risk is never dropped.
   Pinned by `tests/unit/mission-evaluation.test.ts`.
@@ -211,8 +215,9 @@ take the internal zone's (60 a minute), `broadcast-from` the draft's (20).
   `replaced_by`.
 - A 403 is a `validation_error` when the `from` domain is unverified, not an auth failure; any other
   403 is `UpstreamAuthError`.
-- The created-resource hook reads the new domain or segment from Resend's answer; a new domain has
-  empty zone lists, so it sends externally to nobody until the owner fills them.
+- The created-resource hook reads the new domain or segment from Resend's answer; the recipients of
+  a new domain are placed by the account's recipient rules as soon as a call names them, and one
+  no rule matches is Unsorted and receives nothing.
 - `create_contact` with `segment_id` is two calls; an answer without a valid `id` stops before the
   second.
 
@@ -220,16 +225,16 @@ take the internal zone's (60 a minute), `broadcast-from` the draft's (20).
 
 - A **Full access** API key, checked at paste with `GET /domains` (the domains name the account); a
   Sending access key answers `401 restricted_api_key` and is refused with the permission to choose.
-- The owner labels each sending domain and fills its zone lists in the gateway; nothing in Resend
-  holds them.
+- The owner labels each sending domain, and sorts recipients into labels by rules on the address
+  or its domain, in the gateway; nothing in Resend holds them.
 
 ## Debug
 
 - `from: 'x' is not a known sending domain` → the domain is not discovered on the account (a
   subdomain is not the verified domain); one the mission does not reach is refused by the gateway.
-- Every send is `external-unbounded` → zone lists empty or the recipient domain not listed exactly;
-  `describe_zones` shows what the classifier sees.
+- A send refused on a recipient (`label-not-in-mission`, or `action-not-granted` on `send-to`) →
+  the address is Unsorted or in a label the mission does not hold or does not grant `send-to`:
+  sort it into a label by a rule, or grant the label; the mission's catalog shows the labels it
+  holds and their rules.
 - `carries no domain_id` → refresh the account's resources.
-- `action-not-granted` on `send-email-external-unbounded` → add the recipient to the zone lists, or
-  accept the risk in the mission.
 - A field missing upstream → not declared in `tools.ts`; declare and classify it.

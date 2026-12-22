@@ -221,7 +221,7 @@ function withLabel(label: string, resources: readonly KitResource[], root = fals
  * said once, under the accounts.
  */
 export const CREATED_RESOURCES_LINE =
-  "A resource this mission creates through the gateway lands where the account's rules place it: from your next call on, the mission reaches it when that label is one it picks; otherwise a call that cites it is refused `label-not-in-mission` (or `resource-unsorted` when no rule sorts it), which asks for it.";
+  "A resource this mission creates through the gateway lands where the account's rules place it: from your next call on, the mission reaches it when that label is one it picks; otherwise a call that cites it is refused `label-not-in-mission`, in Unsorted as in a label it does not pick, which asks for it.";
 
 /** "per day", or "in total" for a right whose period is not known. */
 function quotaPeriodPhrase(entry: KitPolicyLine): string {

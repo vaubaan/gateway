@@ -97,11 +97,11 @@ google account  · root, the account itself
   credential.
 - **A refused call opens no IMAP and no SMTP connection**: execute re-reads every argument with
   classify's functions before the session.
-- **A draft or a send is priced per label of its recipients**, Bcc included: one
-  `correspondent[<label>].draft-to.W` / `.send-to.W` slice per distinct label among them, an
-  address carrying two labels bringing both, `unlabelled` for anyone no label is given to. Each is
-  accepted, gated and charged on its own (`gmail[partners].send-to`). The mailbox's own address
-  alone is `to-zone[self]` / `send-zone[self]`, outside the labels. 1 to 100 recipients.
+- **A draft or a send is decided per recipient**, Bcc included: one `draft-to` / `send-to` part
+  on each recipient's correspondent (`parts.ts`, `addressed`), decided on the label the account's
+  rules put that address in; each must pass, and an address no rule matches is Unsorted and
+  receives nothing. The mailbox's own address is a correspondent like any other (the default rule
+  sends it to `self`); a draft to nobody is a part on it. 1 to 100 recipients for a send.
 - **`send_draft` is priced on the recipients its arguments declare**: execute reads the draft's
   envelope and refuses it unsent (`recipients_mismatch`) unless To, Cc and Bcc are exactly the
   declared ones. It relays the stored source byte for byte minus its `Bcc` header, then removes the
@@ -128,8 +128,12 @@ google account  · root, the account itself
   that carries a label. With no label, every correspondent is `unlabelled`. Nothing suggests a
   label from the mailbox's domain: `*@gmail.com` would make every Gmail user internal.
 - **A label the permissions of a running mission name keeps its name**: the gateway refuses to
-  rename or delete it; its globs and addresses may change, from the next call. The executor's
-  `describe_zones` answers the labels and their patterns, from `ExecuteContext.labels`.
+  rename or delete it; its globs and addresses may change, from the next call.
+- **`describe_zones` lists no correspondent** (P893): it answers the mailbox, the sensitive labels
+  and a sentence (`labels_of_people`) pointing to the mission's catalog (`GET /mcp/catalog`), which
+  shows per account and type the labels the mission holds and the rules in order. A list of
+  correspondents, even empty, would tell the agent nobody is sorted; the unit test of
+  `execute.test.ts` fails on any `correspondents` / `not_labelled` key or a label's pattern.
 - One string is one address (`addr` or `Name <addr>`); any other recipient shape denies. `TRASH`
   and `SPAM` are denied as labels: a deletion is not a label write.
 

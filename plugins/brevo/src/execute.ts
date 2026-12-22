@@ -33,7 +33,7 @@ import {
 import { readCall, type BrevoRequest } from './call.ts';
 import { API_KEY_FIELD, BREVO_API_BASE, SERVICE_ID } from './identity.ts';
 import { ACCOUNT_TYPE, LIST_TYPE, SENDING_DOMAIN_TYPE } from './resource-types.ts';
-import { domainName, domainResources, listResources, parseAddress, zoneConfigOf } from './zones.ts';
+import { domainName, domainResources, listResources, parseAddress } from './zones.ts';
 
 /** At most this many contact lists are read at discovery (Brevo pages by 50). */
 export const MAX_DISCOVERED_LISTS = 500;
@@ -51,7 +51,7 @@ export async function executeBrevo(
       return jsonResult((await send(ctx, action.request)) ?? { done: true });
 
     case 'describe-zones':
-      return jsonResult({ domains: describeZones(ctx.resources) });
+      return jsonResult(describeZones(ctx.resources));
 
     case 'list-domains': {
       const answer = await request(ctx, 'GET', '/senders/domains', isRecord);
@@ -60,9 +60,7 @@ export async function executeBrevo(
         if (!isRecord(d)) return [];
         const ref = domainName(d.domain_name);
         const resource = ref === null ? undefined : mission.get(ref);
-        return resource === undefined
-          ? []
-          : [{ ...d, env: resource.env ?? null, ...zoneConfigOf(resource) }];
+        return resource === undefined ? [] : [{ ...d, env: resource.env ?? null }];
       });
       return jsonResult({ domains });
     }
@@ -149,13 +147,23 @@ export function targetedList(campaign: unknown): number | null {
   return lists[0];
 }
 
-/** The zone lists of every mission domain, answered without calling Brevo. */
+/**
+ * Where an agent reads who a recipient is sorted to: the mission's catalog. SDK 6 sorts the
+ * recipients of each sending domain by the user's labels and rules, which the catalog shows; the
+ * 5.x zone lists still on the domains decide nothing, so `describe_zones` never answers them.
+ */
+export const RECIPIENT_LABELS_IN_THE_CATALOG =
+  "The labels of the people each sending domain writes to, with their rules, are in the mission's catalog: GET /mcp/catalog with the mission's key (or the tool vaubaan__get_catalog), under the account of this call, resource type `recipient`. An address the catalog does not list yet is placed by the first of those rules that matches it; a rule shown only by its rank above that one belongs to a label outside the mission, so where the address goes is then not certain.";
+
+/**
+ * What `describe_zones` answers without calling Brevo: the mission's sending domains by ref and
+ * env, and where the labels of their recipients are read.
+ */
 export function describeZones(resources: readonly Resource[]) {
-  return domainResources(resources).map((r) => ({
-    domain: r.ref,
-    env: r.env ?? null,
-    ...zoneConfigOf(r),
-  }));
+  return {
+    domains: domainResources(resources).map((r) => ({ domain: r.ref, env: r.env ?? null })),
+    labels_of_people: RECIPIENT_LABELS_IN_THE_CATALOG,
+  };
 }
 
 /**

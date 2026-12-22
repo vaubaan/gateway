@@ -82,7 +82,14 @@ agents speak git, the git remote of §4.1 ter: same token, admission, decision a
   `token-revoked`, `token-expired`. It counts nothing and leaves no call entry.
 - **Catalog**: a read endpoint, by token: the full tool surface, what the mission may call, the
   labels it holds with their type and rights, the refs of their resources, the mission's remainder
-  per label and action. The agent's only discovery of upstream refs.
+  per label and action. The agent's only discovery of upstream refs. For each resource type of an
+  account, it also gives the rules of that type in the account's order, so the agent knows where
+  a resource not listed yet (an address a call will name) is placed (P893): a rule into a label
+  the mission holds shows that label's name and its conditions; a rule into any other label, or
+  into Unsorted, standing above one of those shows only that a rule stands at its rank, nothing
+  of its label or its conditions; one below them is not shown. A label the mission does not hold,
+  and Unsorted, are named nowhere in the catalog. A plugin's own description of its zones points
+  there for the labels of the people it writes to.
 - **One request tool**, `vaubaan__request`: given a request of its mission, the agent reads its
   state at once (open, granted, refused, expired, and what to do next; a granted "approve this
   call" says until when the same call may be sent again), adds its reason, or waits for it with a

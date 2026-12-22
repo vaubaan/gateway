@@ -1,6 +1,6 @@
 /**
- * `@vaubaan/plugin-brevo` — Brevo email : transactional sends zoned by
- * recipient, contact lists, email campaigns. Email only.
+ * `@vaubaan/plugin-brevo` — Brevo email : transactional sends decided per
+ * recipient on its label, contact lists, email campaigns. Email only.
  *
  * Spec     : docs/spec/brevo.md.
  * Handbook : docs/handbook/services/brevo.md.
@@ -45,7 +45,7 @@ export const brevoPlugin = definePlugin({
   description:
     'Brevo email through its API v3: transactional emails held by who they go to, batches, contact lists and their contacts, and email campaigns drafted then sent. No SMS, no WhatsApp.',
   summary:
-    'One account is one Brevo API key; its resources are its sending domains and its contact lists, labelled by the owner. A send is held by its worst recipient against the zone lists the owner sets on the sending domain; a batch and a campaign send each need their own permission, and an email to any address is a permission Careful leaves out.',
+    'One account is one Brevo API key; its resources are its sending domains and its contact lists, labelled by the owner. Each recipient of a send is decided on the label the owner sorts it into by rules on the address or its domain, and one no rule matches is Unsorted and receives nothing; a batch and a campaign send each need their own permission.',
   manualRevocation:
     'In Brevo, open SMTP & API, then API Keys, and delete the key this gateway was given.',
   docsUrl: 'https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/brevo.md',

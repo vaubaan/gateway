@@ -70,10 +70,17 @@ import {
   resolveDomainArg,
   resolveSegmentArg,
   segmentResources,
-  zoneConfigOf,
 } from './resources.ts';
 import { EMAIL_FIELDS, RESEND_TOOL_NAMES, declaredFieldsOf } from './tools.ts';
 import { parseAddress } from './zones.ts';
+
+/**
+ * Where an agent reads who a recipient is sorted to: the mission's catalog. SDK 6 sorts the
+ * recipients of each sending domain by the user's labels and rules, which the catalog shows; the
+ * 5.x zone lists still on the domains decide nothing, so `describe_zones` never answers them.
+ */
+export const RECIPIENT_LABELS_IN_THE_CATALOG =
+  "The labels of the people each sending domain writes to, with their rules, are in the mission's catalog: GET /mcp/catalog with the mission's key (or the tool vaubaan__get_catalog), under the account of this call, resource type `recipient`. An address the catalog does not list yet is placed by the first of those rules that matches it; a rule shown only by its rank above that one belongs to a label outside the mission, so where the address goes is then not certain.";
 
 /** Public API of the service — a fact about Resend, not instance configuration. */
 export const RESEND_API_BASE = 'https://api.resend.com';
@@ -298,11 +305,8 @@ async function dispatch(ctx: ExecuteContext, tool: string, args: Args): Promise<
     // ─── Synthetic ────────────────────────────────────────────────────────
     case TOOL.describeZones:
       return {
-        domains: domainResources(ctx.resources).map((r) => ({
-          domain: r.ref,
-          env: r.env ?? null,
-          ...zoneConfigOf(r),
-        })),
+        domains: domainResources(ctx.resources).map((r) => ({ domain: r.ref, env: r.env ?? null })),
+        labels_of_people: RECIPIENT_LABELS_IN_THE_CATALOG,
       };
 
     default:

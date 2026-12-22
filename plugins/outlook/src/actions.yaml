@@ -16,9 +16,10 @@ actions:
     type: mailbox
     label: Read the mailbox structure (folders, message lists, attachment lists)
     reason: >-
-      Folder names and counts, the containment slice of a message or an attachment read
-      (whose content risk is carried by the from-zone permission needed alongside), and
-      the zoning configuration `outlook__describe_zones` returns. The baseline every read
+      Folder names and counts, and the mailbox side of a message or an attachment read
+      (whose content is carried by read-from on its sender, or read-any-sender, needed
+      alongside). Also covers `outlook__describe_zones`, which answers the mailbox and points
+      to the mission's catalog for the labels of the correspondents. The baseline every read
       needs.
     facts:
       { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }
@@ -53,7 +54,7 @@ actions:
     label: Bulk read across the mailbox (non-discriminating search)
     reason: >-
       A search not bounded by exactly one from: address (is:unread, free words, no sender)
-      may return many messages of anyone at once and bypass per-sender zoning. A distinct
+      may return many messages of anyone at once and bypass the per-sender read-from. A distinct
       permission forces an explicit acceptance.
     facts: { reversibility: reversible, blast: bulk, data: data, cost: free, visibility: internal }
     default_limit: { limit: 6, period_seconds: 86400 }
@@ -63,8 +64,8 @@ actions:
     type: mailbox
     label: Create a draft or a reply draft (any recipient)
     reason: >-
-      The baseline of a draft, whatever its recipients; who could receive it is the
-      draft-to-zone permission needed alongside. A draft is deleted in Outlook and is
+      The baseline of a draft, whatever its recipients; who could receive it is draft-to on
+      each recipient, needed alongside. A draft is deleted in Outlook and is
       never sent by being written.
     facts:
       { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }

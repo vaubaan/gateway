@@ -7,7 +7,7 @@
 import { TOOL } from './identity.ts';
 
 export const outlookToolTitles: Readonly<Record<string, string>> = {
-  [TOOL.describeZones]: 'Read the mailbox zoning',
+  [TOOL.describeZones]: 'Show where the mailbox sorts people',
   [TOOL.listFolders]: 'List mail folders',
   [TOOL.searchMessages]: 'Search messages',
   [TOOL.getMessage]: 'Read a message',

@@ -29,15 +29,16 @@ Resend account.
   member of one segment.
 - **Broadcast** — a campaign email targeting one segment; a draft until sent. **Email** — a sent
   transactional email (status only). **Batch** — 1 to 100 transactional emails in one call.
-- **Recipient zone** — a recipient's class relative to a sending domain: `internal`, `allowlist`,
-  `external-unbounded` (§4). **Zone lists** — per sending domain: `internal_domains`,
-  `allowlist_domains`, `allowlist_addresses`.
+- **Recipient** — who an email sent from a sending domain goes to: a resource under that domain,
+  named by calls and never listed, sorted by the owner's rules like any resource: "the first rule
+  that matches a resource puts it in its label", and **Unsorted** "holds every resource no rule
+  matches and carries no rights" ([gateway-risk-model](./gateway-risk-model.md) §4.7).
 - **Envelope header** — a header deciding who receives or sends (`To`, `Cc`, `Bcc`, `From`,
   `Sender`, `Reply-To`, `Return-Path`, their `Resent-*`).
 
 ## 2. Data model
 
-One plane, `email`: `domain` (with `dns-record`, and the synthetic `to-zone` and
+One plane, `email`: `domain` (with `dns-record`, the recipients of its emails, and the synthetic
 `recipient-count[batch]`), `segment` (with the synthetic `member`, and `broadcast`), `contact`,
 `email`. Synthetic entities exist so a risk can be named for them.
 
@@ -56,8 +57,8 @@ could be selected.
 ### 3.2 Resources
 
 One resource per sending domain (ref: the lower-cased name) and per segment (its id), each with an
-owner may label; a domain also carries the three zone lists. Discovery reads a bounded
-number of each.
+owner may label. The recipients of a domain are named by calls, never listed. Discovery reads a
+bounded number of each.
 
 ### 3.3 Mission scope
 
@@ -68,36 +69,36 @@ number of each.
 - Lists of domains, segments and broadcasts return only the mission's. A refusal never falls back to
   "any domain of the account".
 
-### 3.4 Labels and zone lists
+### 3.4 Labels and rules
 
-Both belong to the owner. Zone lists are **empty at discovery**: an empty list matches nobody, so
-every recipient is `external-unbounded` until filled. A resource refresh never erases what the owner
+Both belong to the owner. A recipient "the account does not know yet" is placed "by the rules on the
+fields the call gives, and one no rule matches is Unsorted" ([gateway-risk-model](./gateway-risk-model.md)
+§3.1): until a rule sorts it, a recipient is refused. A resource refresh never erases what the owner
 set.
 
-## 4. Identity zoning
+## 4. Who an email goes to
 
-### 4.1 Recipient zones
+### 4.1 Recipients
 
-Against the zone lists of the email's sending domain: `internal` when its domain is in
-`internal_domains`; else `allowlist` when its address or domain is listed; else
-`external-unbounded`.
+A send is a part on the domain of its `from` and one on each distinct recipient, decided on the
+label the rules put it in: "Several recipients: one part per recipient; each must pass"
+([gateway-risk-model](./gateway-risk-model.md) §7.5).
 
-- All recipients count (`to` ∪ `cc` ∪ `bcc`); **the worst zone wins**.
-- Matching is exact and case-insensitive; a listed domain does not cover its subdomains.
+- All recipients count (`to` ∪ `cc` ∪ `bcc`).
 - Addresses are parsed (`Alice <alice@acme.com>` reads as its address); an unparseable address, or
   no recipient, is refused.
-- The zone uses `from`, `to`, `cc`, `bcc` only: a custom header naming an envelope field, a
+- Who an email goes to is read from `from`, `to`, `cc`, `bcc` only: a custom header naming an envelope field, a
   malformed header name or a multi-line value is refused.
 
 ### 4.2 Recipient count
 
-Only a batch emits `batch` and touches its zone risk _and_ the batch risk; a single send emits no
-count. A batch of 0 or over 100 emails is refused; its emails are grouped by sending domain, each
-group zoned on its own worst recipient.
+Only a batch carries the batch action, on each of its sending domains, beside the parts of its
+emails' recipients, each recipient once; a single send carries none. A batch of 0 or over 100 emails
+is refused.
 
 ### 4.3 Broadcasts
 
-Not zoned (members are unknown at classification). `resend.broadcast-send` is self-contained; reach
+Not split by recipient (members are unknown at the call). `resend.broadcast-send` is self-contained; reach
 is controlled by who may change membership and which segments the mission selected. A create or
 update asking to send or schedule is refused.
 
@@ -107,16 +108,14 @@ Ids are `resend.<name>`; the catalog file holds labels, patterns and vectors.
 
 ### 5.1 Reads
 
-`read-email-status` (no body); `read-domains` (with zone lists); `read-segments` (members and the
+`read-email-status` (no body); `read-domains` (with their DNS records); `read-segments` (members and the
 account's contacts: **personal data**); `read-broadcasts` (campaign metadata, no contact data, so a
 campaign is checked without opening the contacts).
 
 ### 5.2 Transactional sends
 
-`send-email-internal`, `send-email-allowlist` (at least one allow-listed),
-`send-email-external-unbounded` (at least one in no list, §9), and
-`send-batch` touched together with the zone risk. Zone risks are exclusive per domain; a wider zone
-does not imply the narrower.
+`send-from` on the sending domain, `send-to` on each recipient (§4.1), and `send-batch` on each
+sending domain of a batch; `send-from` never goes without `send-to`.
 
 ### 5.3 Segments and contacts
 
@@ -156,14 +155,13 @@ bound is a classification refusal, not a cap.
   contacts, segments, broadcasts; batch sends, segment writes and broadcast sends under approval; no
   domain change.
 - `domain-admin` — read and verify domains freely, change them under approval; no send.
-- **No preset reaches a recipient outside the zone lists**: the creator adds the qualified risk by
-  hand.
+- **No preset reaches a recipient no rule sorts**: Unsorted carries no rights.
 
 ## 6. Tools
 
 Resource arguments are explicit (the domain ref, the segment ref, the domain of `from`).
-`describe_zones` is answered by the gateway without calling Resend, so an agent sees why a send was
-zoned so. Zone lists are never edited through a tool. A domain created by a tool joins no mission
+`describe_zones` is answered by the gateway without calling Resend: the mission's sending domains,
+and where the labels of their recipients are read, the mission's catalog with their rules. Labels and rules are never edited through a tool. A domain created by a tool joins no mission
 until discovered and selected.
 
 ## 7. Classification
@@ -186,8 +184,8 @@ is not its decision (§9).
 
 ### 7.2 Multi-slice examples
 
-A batch from two domains emits a zone slice and a batch slice per domain and touches each domain's
-zone risk plus `send-batch`; a contact created into a segment emits a contact and a member slice and
+A batch from two domains has, per domain, `send-from` and `send-batch` on the domain and `send-to`
+on each of its recipients; a contact created into a segment emits a contact and a member slice and
 touches `contact-write` only.
 
 ## 8. Guarantees at execution
@@ -199,23 +197,19 @@ touches `contact-write` only.
    segment.
 4. Lists are filtered to the mission.
 
-## 9. Sending outside the zone lists
+## 9. Sending to someone no rule sorts
 
-No risk is qualified by a label: Resend gives a domain no word of its own, and a catalog qualifies
-only by a service label ([gateway-risk-model](./gateway-risk-model.md) §4.4).
-
-- `send-email-external-unbounded` is one risk, the one that lets an agent write to anybody: a
-  mission that has not accepted it cannot send to an address outside the domain's zone lists, and
-  one such email refuses the whole batch; no other risk touched alongside carries it.
-- Where a mission accepts it, its trust level per label of the domain sets the difference ("runs
-  freely on staging, ask me first on prod"); a mission that holds only staging domains never sends
-  from production.
+- A recipient no rule matches is Unsorted, which "carries no rights"
+  ([gateway-risk-model](./gateway-risk-model.md) §4.7): no mission can send to them, and one such
+  recipient refuses the whole send or batch, each part having to pass (§7.5).
+- Where a mission may send, the rights of the labels of the domain and of its recipients set the
+  difference ("runs freely on staging, ask me first on prod"); a mission that holds only staging
+  domains never sends from production.
 
 ## 10. Out of scope
 
 - Refused when asked: **attachments**, **scheduled sends**, **scheduled broadcasts**.
-- Not exposed: API key management, webhooks, templates, receiving email, editing zone lists,
-  per-recipient decisions (a send is decided whole on its worst recipient).
+- Not exposed: API key management, webhooks, templates, receiving email, editing labels or rules.
 
 ## 11. Open points
 

@@ -29,6 +29,7 @@ import {
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
+import { RECIPIENT_LABELS_IN_THE_CATALOG } from '../../src/execute.ts';
 import { API_KEY_FIELD, BREVO_API_BASE, SERVICE_ID, TOOL } from '../../src/identity.ts';
 import defaultExport, {
   EXAMPLE_DOMAIN,
@@ -380,7 +381,7 @@ describe('executeBrevo with mockFetch', () => {
     expect(fetch.calls).toHaveLength(2);
   });
 
-  test('lists and domains are filtered to the mission ; zones are answered locally', async () => {
+  test('lists and domains are filtered to the mission ; describe_zones is answered locally', async () => {
     const fetch = mockFetch([
       {
         url: `${BREVO_API_BASE}/contacts/lists?limit=50&offset=0`,
@@ -406,10 +407,68 @@ describe('executeBrevo with mockFetch', () => {
     };
     expect(listed.domains).toHaveLength(1);
     const zones = await brevoPlugin.execute(ctx(mockFetch([])), TOOL.describeZones, {});
-    const described = JSON.parse((zones.content[0] as { text: string }).text) as {
-      domains: { internal_domains: string[] }[];
-    };
-    expect(described.domains[0]!.internal_domains).toEqual(['acme.com']);
+    expect(JSON.parse((zones.content[0] as { text: string }).text)).toEqual({
+      domains: [{ domain: 'mail.acme.com', env: 'prod' }],
+      labels_of_people: RECIPIENT_LABELS_IN_THE_CATALOG,
+    });
+  });
+
+  test('list_domains answers what Brevo says of a mission domain and its env, never a zone list', async () => {
+    const fetch = mockFetch([
+      {
+        url: `${BREVO_API_BASE}/senders/domains`,
+        body: {
+          domains: [
+            { domain_name: 'mail.acme.com', authenticated: true, verified: true },
+            { domain_name: 'other.io', authenticated: true, verified: true },
+          ],
+        },
+      },
+    ]);
+    const answer = await brevoPlugin.execute(ctx(fetch), TOOL.listDomains, {});
+    const text = (answer.content[0] as { text: string }).text;
+    expect(JSON.parse(text)).toEqual({
+      domains: [{ domain_name: 'mail.acme.com', authenticated: true, verified: true, env: 'prod' }],
+    });
+    // SDK 6 sorts the recipients by the catalog's labels: the 5.x zone lists the domain still
+    // carries (acme.com, partner.example, ceo@client.example) are never answered.
+    for (const gone of [
+      '"internal_domains"',
+      '"allowlist_domains"',
+      '"allowlist_addresses"',
+      '"zones"',
+      '"acme.com"',
+      'partner.example',
+      'ceo@client.example',
+    ]) {
+      expect(text).not.toContain(gone);
+    }
+  });
+
+  test('describe_zones points to the catalog for the recipients and never answers a zone list', async () => {
+    const fetch = mockFetch([]);
+    const answer = await brevoPlugin.execute(ctx(fetch), TOOL.describeZones, {});
+    // SDK 6 sorts the recipients by the catalog's labels: the 5.x zone lists the domain still
+    // carries (acme.com, partner.example, ceo@client.example) are never answered.
+    const text = (answer.content[0] as { text: string }).text;
+    expect(text).toContain('GET /mcp/catalog');
+    expect(text).toContain('the account of this call');
+    expect(text).toContain('first of those rules that matches');
+    for (const gone of [
+      '"zones"',
+      '"internal_domains"',
+      '"allowlist_domains"',
+      '"allowlist_addresses"',
+      '"recipients"',
+      '"correspondents"',
+      '"not_labelled"',
+      '"acme.com"',
+      'partner.example',
+      'ceo@client.example',
+    ]) {
+      expect(text).not.toContain(gone);
+    }
+    expect(fetch.calls).toHaveLength(0);
   });
 
   test('discovery : the root, one resource per domain, zone lists empty, and one per list', async () => {

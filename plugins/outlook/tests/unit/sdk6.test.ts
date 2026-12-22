@@ -179,3 +179,40 @@ describe('outlook in SDK 6', () => {
     );
   });
 });
+
+describe('outlook in SDK 6: what the actions say', () => {
+  it('no action label or reason speaks of zones; describe_zones points to the catalog', () => {
+    const actions = outlookPlugin.actions ?? [];
+    expect(actions.length).toBeGreaterThan(0);
+    for (const action of actions) {
+      // The tool keeps its name; what the action says around it names no zone.
+      const said = `${action.id}: ${action.label} — ${action.reason}`.replaceAll(
+        /\w*describe_zones/g,
+        'the tool',
+      );
+      expect(said).not.toMatch(/zon(e|ing)/i);
+    }
+    const readMailbox = actions.find((action) => action.id === ACTION.readMailbox);
+    expect(readMailbox?.reason).toContain("mission's catalog for the labels of the correspondents");
+  });
+});
+
+describe('outlook in SDK 6: what the mail tools and the summary say', () => {
+  it('a draft or a send says each recipient is a part decided on its label, and names no zone', () => {
+    for (const name of [TOOL.createDraft, TOOL.createReplyDraft, TOOL.sendMessage]) {
+      const description = outlookPlugin.tools.find((t) => t.name === name)?.description ?? '';
+      expect(description).not.toMatch(/zon(e|ing)|worst|allow-?list|internal domains/i);
+      expect(description).toContain('is a part on its `correspondent` under the mailbox');
+      expect(description).toContain("decided on the label the account's rules put it in");
+      expect(description).toContain('one part per recipient; each must pass');
+      expect(description).toContain('one no rule matches is Unsorted and receives nothing');
+      expect(description).toContain('GET /mcp/catalog');
+    }
+  });
+
+  it('the summary says each person is decided on its label, and names no zone', () => {
+    const summary = outlookPlugin.summary ?? '';
+    expect(summary).not.toMatch(/zon(e|ing)|worst|allow-?list|internal domains/i);
+    expect(summary).toContain("decided on the label the owner's rules sort their address into");
+  });
+});

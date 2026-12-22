@@ -117,6 +117,11 @@ export type MissionAccount = Pick<Account, 'id' | 'service' | 'display_name' | '
    * Absent: not said.
    */
   readonly place_part?: (part: Part) => string | null | undefined;
+  /**
+   * SDK 6: the account's rules as the mission's catalog shows them (spec §4.1 "Catalog", P893),
+   * one entry per resource type a held label is of. Absent: not said.
+   */
+  readonly catalog_labels?: readonly CatalogLabelsOfType[];
   /** The account's resources are sorted into labels by its rules, and the mission's
    *  holdings are the labels it picks: a slice naming no resource goes to the label
    *  root alone, refused when the mission does not pick it. Absent: false. */
@@ -135,6 +140,32 @@ export type MissionResource = AccountResource;
  * that name it, its policy. A resource may be reached by several holdings (named in one,
  * carrying the label of another): a call reaching it is judged against each.
  */
+/**
+ * The labels a mission holds of one resource type of an account, and the rules of that type in the
+ * account's order as far as the last rule into one of them: a rule into another label or into
+ * Unsorted shows only its rank. Nothing else of a label the mission does not hold is ever said.
+ */
+export interface CatalogLabelsOfType {
+  readonly type: string;
+  /** The held labels of the type, by name, in the account's order of its labels. */
+  readonly labels: readonly string[];
+  readonly rules: readonly CatalogRule[];
+}
+
+/** A rule of the type at its rank (from 1): held, with its label and conditions, or a marker. */
+export type CatalogRule =
+  | {
+      readonly rank: number;
+      readonly label: string;
+      readonly operator: 'and' | 'or';
+      readonly when: readonly {
+        readonly field: string;
+        readonly glob: string;
+        readonly negated: boolean;
+      }[];
+    }
+  | { readonly rank: number; readonly outside_mission: true };
+
 export interface MissionHolding {
   readonly id: string;
   readonly account_id: string;

@@ -23,6 +23,7 @@ import resendPlugin, {
   SENDER_DOMAIN_REQUIRED,
   TOOL,
 } from '../../src/index.ts';
+import { resendCredential } from '../../src/credential.ts';
 
 const resources = demoResources(resendPlugin, resendDemo);
 const MAIL = 'mail.northwind.example';
@@ -157,5 +158,47 @@ describe('resend in SDK 6', () => {
     ]);
     const withoutRoot = resources.filter((r) => r.type !== 'account');
     expect(partsOfResend(TOOL.listDomains, {}, withoutRoot)).toEqual({ declined: ROOT_UNKNOWN });
+  });
+});
+
+describe('resend in SDK 6: what the actions and the send tools say', () => {
+  it('no action label or reason speaks of zones; list-domains points to the catalog', () => {
+    const actions = resendPlugin.actions ?? [];
+    expect(actions.length).toBeGreaterThan(0);
+    for (const action of actions) {
+      // The tool keeps its name; what the action says around it names no zone.
+      const said = `${action.id}: ${action.label} — ${action.reason}`.replaceAll(
+        /\w*describe_zones/g,
+        'the tool',
+      );
+      expect(said).not.toMatch(/zon(e|ing)/i);
+    }
+    const listDomains = actions.find((action) => action.id === ACTION.listDomains);
+    expect(listDomains?.reason).toContain("mission's catalog for the labels of the recipients");
+  });
+
+  it('a send tool says each recipient is a part decided on its label, and names no zone', () => {
+    for (const name of [TOOL.sendEmail, TOOL.sendBatchEmails]) {
+      const description = resendPlugin.tools.find((t) => t.name === name)?.description ?? '';
+      expect(description).not.toMatch(/zon(e|ing)|worst|allowlist|external-unbounded/i);
+      expect(description).toContain('is a part on its `recipient` under');
+      expect(description).toContain("decided on the label the account's rules put it in");
+      expect(description).toContain('one part per recipient; each must pass');
+      expect(description).toContain('GET /mcp/catalog');
+    }
+  });
+});
+
+describe('resend at connection: what the key help and the summary say', () => {
+  it('the key help says the recipients are sorted into labels, and names no zone', () => {
+    const help = resendCredential.fields.map((field) => field.help ?? '').join(' ');
+    expect(help).not.toMatch(/zon(e|ing)|worst|allow-?list/i);
+    expect(help).toContain('sort the recipients into labels by rules on the address or its domain');
+  });
+
+  it('the summary says how a recipient is decided, and names no zone', () => {
+    const summary = resendPlugin.summary ?? '';
+    expect(summary).not.toMatch(/zon(e|ing)|worst|allow-?list/i);
+    expect(summary).toMatch(/recipient.*(label|sorts)/);
   });
 });

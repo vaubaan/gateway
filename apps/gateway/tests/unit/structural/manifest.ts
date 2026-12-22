@@ -1201,6 +1201,21 @@ export const INVARIANTS: readonly Invariant[] = [
     ],
   },
   {
+    id: 'agent-texts-name-no-dead-code',
+    statement:
+      "No text an agent reads (the kit, the instructions, the refusals and their hints, the catalog, the plugins' tool descriptions) names a refusal code the gateway no longer answers.",
+    source: 'P852 option B; lot 7 W1c (Refacto, 2026-12-22)',
+    proofs: [
+      {
+        file: `${STRUCTURAL}/agent-texts-name-no-dead-code.test.ts`,
+        tests: [
+          'scans the kit, the refusals and their hints, the catalog and every plugin source',
+          'no such text names a code of RECORDED_ONLY_REFUSAL_CODES',
+        ],
+      },
+    ],
+  },
+  {
     id: 'no-french-vocabulary',
     statement:
       'The repository speaks English: no file names the trust level, its tier or the three levels by their first, French names, except the changelog, the applied migrations that stored them and the History of their ADR.',

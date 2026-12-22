@@ -12,7 +12,7 @@
 import { TOOL } from './identity.ts';
 
 export const gmailToolTitles: Readonly<Record<string, string>> = {
-  [TOOL.describeZones]: 'Show how the mailbox is zoned',
+  [TOOL.describeZones]: 'Show where the mailbox sorts people',
   [TOOL.searchThreads]: 'Search the mailbox',
   [TOOL.getThread]: 'Read a thread',
   [TOOL.getAttachment]: 'Download an attachment',

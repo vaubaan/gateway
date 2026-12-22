@@ -14,8 +14,8 @@ tools on Microsoft Graph v1.0 (`https://graph.microsoft.com/v1.0`), called with 
 the OAuth broker's `microsoft` provider
 ([outlook-through-the-oauth-broker-microsoft-provider](../../decisions/outlook-through-the-oauth-broker-microsoft-provider.md),
 [broker contract](../oauth-broker-contract.md)). Its resources are the account's mailbox and each of
-its calendars (level `mailbox` or `calendar`, Lot 7); no service label. Mail keeps the zoning model Gmail had before its correspondent
-labels, the calendar Google Calendar's. Rules common to every plugin:
+its calendars (level `mailbox` or `calendar`, Lot 7); no service label. Mail follows Gmail's correspondents (each address sorted into a
+label by the user's rules), the calendar Google Calendar's. Rules common to every plugin:
 [services README](README.md). Outlook 2.0.0 declares SDK 6 beside it ([plugin-sdk-6-porting](../plugin-sdk-6-porting.md)): the
 Microsoft account is the root (ref the id Graph gives the user, `/me` `id`), holding the calendar
 list and free/busy; the mailbox and each calendar hang under it (`src/resource-types.ts`,
@@ -85,6 +85,10 @@ microsoft account  · root, the account itself
 - **The 5.x classify stays until the host switch** (porting guide: the 5.x members go when 5.x
   is removed): the refusal of a draft outside the allowlists lives in `classify` only, since
   `parts` and `execute` let the user's rules on each correspondent decide.
+- **`describe_zones` answers no zoning** (P893): the mailbox, its address and a sentence
+  (`labels_of_people`) pointing to the mission's catalog (`GET /mcp/catalog`), which shows per
+  account and type the labels the mission holds and the rules in order. The zone lists still on
+  the mailbox's metadata decide nothing in SDK 6; `execute-mail.test.ts` fails if one comes back.
 - [`src/call.ts`](../../../plugins/outlook/src/call.ts) — `readOutlookCall`, shared by classify and
   execute: mailbox, identifiers, addresses, zones, argument rules.
 - [`src/mission-resources.ts`](../../../plugins/outlook/src/mission-resources.ts) — the mission's
@@ -129,66 +133,62 @@ never narrower. A calendar with neither and no mailbox in the mission zones ever
 the mission, else the mailbox's, else from `GET /me`. No sensitive-label marker in this version (Outlook
 categories could play that part later).
 
-## 2. Tool → slice mapping
+## 2. Tool → parts
 
-`m` the mailbox ref, `c` the ref of a calendar of the mission (`default` resolved); `z` a zone.
+What decides a call in SDK 6 is `parts` ([`src/parts.ts`](../../../plugins/outlook/src/parts.ts)),
+checked against `toolActions`. `m` the mailbox, `c` a calendar of the mission (`default`
+resolved), `r` the root; a person part is one per address, on the correspondent (mail) or the
+attendee (event) under `m` or `c`, decided on the label the account's rules put that address in.
+The 5.x slices stay in the header of [`src/classify.ts`](../../../plugins/outlook/src/classify.ts)
+until 5.x is removed.
 
-| Tool                                 | Slices                                                                                      |
-| ------------------------------------ | ------------------------------------------------------------------------------------------- |
-| `describe_zones`                     | `mailbox[m].R`                                                                              |
-| `list_folders`                       | `mailbox[m].folder[*].R`                                                                    |
-| `search_messages`                    | `mailbox[m].message[*].R` + `from-zone[z].R` (+ `bulk-marker.R`) (+ `draft[*].R` in Drafts) |
-| `get_message`                        | `mailbox[m].message[id].R` + `from-zone[unknown].R`                                         |
-| `list_attachments`, `get_attachment` | `mailbox[m].message[id].attachment[*\|a].R` + `from-zone[unknown].R`                        |
-| `list_drafts`                        | `mailbox[m].draft[*].R`                                                                     |
-| `create_draft`, `create_reply_draft` | `mailbox[m].draft.W` + `to-zone[z].W`                                                       |
-| `send_message`, `send_draft`         | `mailbox[m].send-zone[z].W`                                                                 |
-| `move_message`, `update_message`     | `mailbox[m].message[id].W`                                                                  |
-| `create_folder`                      | `mailbox[m].folder.W`                                                                       |
-| `list_calendars`                     | `calendar[*].R`                                                                             |
-| `list_events`, `search_events`       | `calendar[c].event[*].R`                                                                    |
-| `get_event`                          | `calendar[c].event[e].R`                                                                    |
-| `suggest_time`                       | `free-busy.R`                                                                               |
-| `create_event`                       | `calendar[c].event.W` (+ `guests[z].W`)                                                     |
-| `update_event`                       | `calendar[c].event[e].W` + `event[e].notify.W` (+ `guests[z].W`)                            |
-| `delete_event`                       | `calendar[c].event[e].delete.W` + `event[e].notify.W`                                       |
-| `respond_to_event`                   | `calendar[c].event[e].response.W`                                                           |
+| Tool                                        | Parts                                                                                                                                                    |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `describe_zones`, `list_folders`            | `read-mailbox` on `m`                                                                                                                                    |
+| `search_messages`                           | one `from:` sender: `read-mailbox` + `read-from` on that correspondent; else `read-mailbox` + `read-any-sender` + `bulk-read`; + `read-drafts` in Drafts |
+| `get_message`, attachments                  | `read-mailbox` + `read-any-sender` on `m` (the sender is known only after the fetch)                                                                     |
+| `list_drafts`                               | `read-drafts` on `m`                                                                                                                                     |
+| `create_draft`, `create_reply_draft`        | `draft-write` on `m` + `draft-to` on each recipient (to, cc, bcc)                                                                                        |
+| `send_message`, `send_draft`                | `send-to` on each recipient (to, cc, bcc), the account's own address included                                                                            |
+| `move_message`, `update_message`            | `message-organize` on `m`                                                                                                                                |
+| `create_folder`                             | `folder-create` on `m`                                                                                                                                   |
+| `list_calendars`, `suggest_time`            | `calendar-list`, `free-busy-read` on `r`                                                                                                                 |
+| `list_events`, `search_events`, `get_event` | `event-read` on `c`                                                                                                                                      |
+| `create_event`                              | `event-create` on `c` + `invite` on each attendee it adds, the account left out                                                                          |
+| `update_event`                              | `event-change` + `notify-guests` on `c` + `invite` on each attendee it adds                                                                              |
+| `delete_event`                              | `event-delete` + `notify-guests` on `c`                                                                                                                  |
+| `respond_to_event`                          | `event-respond` on `c`                                                                                                                                   |
 
-## 3. Catalog and macro-actions
+## 3. Actions
 
-27 named risks + `outlook.uncategorized-write`; no risk label-scoped. Nine macro-actions, each at
-one level of the tree (SDK 5.0, root word "microsoft account"; two grant levels, so a label has a
-`labels.level`):
-
-- root: `list-calendars` (`calendar-list`), `free-busy` "Find free time" (`free-busy-read`);
-- mailbox: `read-mail` (every mail read), `draft` (`draft-write` + three draft zones), `send`
-  (four send zones), `tidy` (`message-organize`, `folder-create`);
-- calendar: `read-agenda` (`event-read`), `schedule` (`event-create`/`change`/`delete`/`respond`),
-  `invite` (`invite-internal`, `invite-external`, `notify-guests`);
-- the fallback at `[mailbox, calendar]`.
-
-Catalog 4 split the old `read` by kind (P715 §1.6); no risk id changed, so nothing carries. Vectors and base budgets are Gmail's and Google Calendar's; at Trusting,
-`send-to-zone-external`, `invite-external` and `notify-guests` ask first (irreversible, public).
+[`src/actions.yaml`](../../../plugins/outlook/src/actions.yaml): on the root `calendar-list`,
+`free-busy-read`; on the mailbox `read-mailbox`, `read-any-sender`, `read-drafts`, `bulk-read`,
+`draft-write`, `message-organize`, `folder-create`; on the correspondent `read-from`, `draft-to`,
+`send-to`; on a calendar `event-read`, `event-create`, `event-change`, `event-delete`,
+`event-respond`, `notify-guests`; on the attendee `invite`. Who mail reaches or comes from is the
+label of the correspondent; who an event invites, the label of the attendee: the owner sorts an
+address into a label by a rule on it or its `domain`, and an address no rule matches is Unsorted,
+with no rights. The 5.x risk catalog (`src/risk-catalog.yaml`, macro-actions included) stays
+beside it until 5.x is removed.
 
 ## 4. Coverage
 
-Every tool reaches a named risk; none reaches the fallback (`plugin.test.ts`: `fallbackHits` and
-`risksUntouched` empty, all 27 touched).
+The samples cover every tool and every action (`sdk6.test.ts`, `assertPartsCoverage`).
 
-| Risk                                            | Tools                                                                          |
-| ----------------------------------------------- | ------------------------------------------------------------------------------ |
-| `read-mailbox`                                  | describe_zones, list_folders, search, get/list attachments, get_message        |
-| `read-from-zone-*`                              | search_messages (zone of its one sender), get_message, attachments (`unknown`) |
-| `read-drafts`                                   | list_drafts, search_messages in Drafts                                         |
-| `bulk-read`                                     | search_messages without exactly one from:                                      |
-| `draft-write`, `draft-to-zone-*`                | create_draft, create_reply_draft                                               |
-| `send-to-zone-*`                                | send_message, send_draft                                                       |
-| `message-organize`                              | move_message, update_message                                                   |
-| `folder-create`                                 | create_folder                                                                  |
-| `calendar-list`, `event-read`, `free-busy-read` | list_calendars; list/search/get_event; suggest_time                            |
-| `event-create`/`change`/`delete`/`respond`      | create_event; update_event; delete_event; respond_to_event                     |
-| `invite-internal`, `invite-external`            | create_event, update_event (by attendee zone)                                  |
-| `notify-guests`                                 | update_event, delete_event (always)                                            |
+| Action                                          | Tools                                                          |
+| ----------------------------------------------- | -------------------------------------------------------------- |
+| `read-mailbox`                                  | describe_zones, list_folders, search, get_message, attachments |
+| `read-from`                                     | search_messages bounded by one `from:`                         |
+| `read-any-sender`, `bulk-read`                  | get_message, attachments; any other search                     |
+| `read-drafts`                                   | list_drafts, search_messages in Drafts                         |
+| `draft-write`, `draft-to`                       | create_draft, create_reply_draft                               |
+| `send-to`                                       | send_message, send_draft                                       |
+| `message-organize`                              | move_message, update_message                                   |
+| `folder-create`                                 | create_folder                                                  |
+| `calendar-list`, `free-busy-read`, `event-read` | list_calendars; suggest_time; list/search/get_event            |
+| `event-create`/`change`/`delete`/`respond`      | create_event; update_event; delete_event; respond_to_event     |
+| `invite`                                        | create_event, update_event (each attendee added)               |
+| `notify-guests`                                 | update_event, delete_event (always)                            |
 
 ## 5. Edge cases
 
@@ -197,7 +197,7 @@ Every tool reaches a named risk; none reaches the fallback (`plugin.test.ts`: `f
 - **A search is bounded only by exactly one `from:<address>`**; then every message returned is that
   sender's: Graph filters it (`$filter`), or, after a full-text `$search`, the executor drops the
   others (`holdsQuery`, also applied after `$filter` as a second lock). Anything else is
-  `from-zone[unknown]` + `bulk-marker`. The grammar is closed: OR, negation, quotes, parentheses,
+  `read-any-sender` + `bulk-read` on the mailbox. The grammar is closed: OR, negation, quotes, parentheses,
   wildcards, KQL operators (`AND`, `OR`, `NOT`, `NEAR`) and unknown operators are refused, so the
   `$search` value is a list of plain words inside one pair of quotes.
 - **`$search` and `$filter` are never combined**: Graph documents no such combination on messages

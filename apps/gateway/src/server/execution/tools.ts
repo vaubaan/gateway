@@ -25,6 +25,7 @@ import {
   ACCOUNT_ARGUMENT,
   CONFIRM_CREATE_ARGUMENT,
   type AccountLoss,
+  type CatalogLabelsOfType,
   type MissionAccount,
   type MissionContext,
 } from '@vaubaan/gateway-core';
@@ -167,6 +168,11 @@ export interface CatalogAccount {
    */
   readonly lost?: AccountLoss;
   readonly resources: readonly CatalogResource[];
+  /**
+   * The labels the mission holds on the account, by type, with the rules that place a resource
+   * not listed yet (spec §4.1 "Catalog", P893): a rule outside the mission is its rank alone.
+   */
+  readonly labels?: readonly CatalogLabelsOfType[];
 }
 
 export interface CatalogBudgetLine {
@@ -271,6 +277,7 @@ export function buildCatalog(
             : {}),
           ...setLabelOfResource(ctx, r.id),
         })),
+      ...(account.catalog_labels ? { labels: account.catalog_labels } : {}),
     })),
     budget: ctx.policy.map((entry) => {
       // An inactive mission has nothing left to spend.

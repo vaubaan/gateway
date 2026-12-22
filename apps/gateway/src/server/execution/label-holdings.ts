@@ -23,7 +23,7 @@
  * grants what its rights grant, nothing until a user opens it.
  * Each right's quota restarts with its own period, counted from the mission's anchor.
  */
-import type { MissionHolding } from '@vaubaan/gateway-core';
+import type { CatalogLabelsOfType, CatalogRule, MissionHolding } from '@vaubaan/gateway-core';
 import type { MissionPolicyEntry } from '@vaubaan/shared';
 import type { Part } from '@vaubaan/plugin-sdk';
 
@@ -50,6 +50,59 @@ export interface LabelHoldings {
    * `undefined`: undecidable until discovery reads a field the call does not give.
    */
   readonly placePart: (part: Part) => string | null | undefined;
+  /** The account's rules as the mission's catalog shows them (`catalogLabelsOf`). */
+  readonly catalogLabels: readonly CatalogLabelsOfType[];
+}
+
+/**
+ * What the mission's catalog shows of the account's sorting (spec §4.1 "Catalog", P893): for
+ * each resource type a picked label is of, the picked labels by name and the type's rules in the
+ * account's order, ranked from 1 within the type. A rule into a picked label shows its label and
+ * conditions; a rule into any other label, or into Unsorted, standing above the last of those is
+ * a marker with its rank alone; one below is left out. The built-in root has no rule.
+ */
+export function catalogLabelsOf(
+  sorting: Pick<AccountSorting, 'labels' | 'rules'>,
+  picks: readonly string[],
+): CatalogLabelsOfType[] {
+  const picked = new Set(picks);
+  const labelOf = new Map(sorting.labels.map((l) => [l.id, l]));
+  const out: CatalogLabelsOfType[] = [];
+  const types: string[] = [];
+  for (const label of sorting.labels) {
+    if (label.builtin === 'root' || !picked.has(label.id)) continue;
+    if (!types.includes(label.level)) types.push(label.level);
+  }
+  const ordered = [...sorting.rules].sort((a, b) => a.position - b.position);
+  for (const type of types) {
+    const ofType = ordered.filter(
+      (rule) => (rule.labelId === null ? rule.level : labelOf.get(rule.labelId)?.level) === type,
+    );
+    let last = 0;
+    ofType.forEach((rule, index) => {
+      if (rule.labelId !== null && picked.has(rule.labelId)) last = index + 1;
+    });
+    const rules: CatalogRule[] = ofType.slice(0, last).map((rule, index) => {
+      const label = rule.labelId === null ? undefined : labelOf.get(rule.labelId);
+      if (label === undefined || !picked.has(label.id)) {
+        return { rank: index + 1, outside_mission: true };
+      }
+      return {
+        rank: index + 1,
+        label: label.name,
+        operator: rule.operator,
+        when: rule.conditions.map((c) => ({ field: c.field, glob: c.glob, negated: c.negated })),
+      };
+    });
+    out.push({
+      type,
+      labels: sorting.labels
+        .filter((l) => l.level === type && l.builtin !== 'root' && picked.has(l.id))
+        .map((l) => l.name),
+      rules,
+    });
+  }
+  return out;
 }
 
 export function labelHoldingsOf(input: {
@@ -123,6 +176,7 @@ export function labelHoldingsOf(input: {
   };
   return {
     placePart,
+    catalogLabels: catalogLabelsOf(sorting, input.picks),
     holdings,
     reached: input.discovered.filter((r) => reachedIds.has(r.id)),
     policy,

@@ -123,26 +123,25 @@ export function readMailboxMetadata(
 }
 
 /**
- * What `describe_zones` answers: the mailbox, its sensitive labels, and the owner's labels
- * of the correspondents (`ExecuteContext.labels`) with what each is given to; anyone else
- * is `unlabelled`.
+ * Where an agent reads who a correspondent is sorted to: the mission's catalog. SDK 6 sorts the
+ * correspondents by the user's labels and rules, which the mission's catalog shows; this plugin
+ * holds no list of them, so `describe_zones` answers this sentence, never a list.
+ */
+export const CORRESPONDENT_LABELS_IN_THE_CATALOG =
+  "The labels of the people this mailbox reads from and writes to, with their rules, are in the mission's catalog: GET /mcp/catalog with the mission's key (or the tool vaubaan__get_catalog), under the account of this call, resource type `correspondent`. An address the catalog does not list yet is placed by the first of those rules that matches it; a rule shown only by its rank above that one belongs to a label outside the mission, so where the address goes is then not certain.";
+
+/**
+ * What `describe_zones` answers: the mailbox, the Gmail labels the account marks sensitive, and
+ * where the labels of the correspondents are read (the mission's catalog).
  */
 export function describeZones(
   mailbox: Resource,
-  labels: readonly IdentifierLabel[] = [],
   settings?: AccountSettingValues,
 ): Record<string, unknown> {
   return {
     mailbox: mailbox.ref,
     sensitive_labels: sensitiveLabelsOfAccount({ settings }),
-    correspondents: labels
-      .filter((label) => label.level === CORRESPONDENT_LEVEL)
-      .map((label) => ({
-        label: label.name,
-        pattern: label.pattern,
-        addresses: label.identifiers,
-      })),
-    not_labelled: NOT_LABELLED,
+    labels_of_people: CORRESPONDENT_LABELS_IN_THE_CATALOG,
   };
 }
 

@@ -14,7 +14,7 @@ import { mockFetch, refusalText } from '@vaubaan/plugin-sdk/testing';
 import { executeOutlook } from '../../src/execute.ts';
 import { TOOL } from '../../src/identity.ts';
 import { outlookPlugin } from '../../src/index.ts';
-import { filterOf, holdsQuery } from '../../src/mail.ts';
+import { CORRESPONDENT_LABELS_IN_THE_CATALOG, filterOf, holdsQuery } from '../../src/mail.ts';
 import { parseQuery } from '../../src/q-parser.ts';
 import {
   ACCOUNT,
@@ -57,19 +57,34 @@ describe('headers and reads', () => {
     expect(requestOf(call!).query.$select).toContain('body');
   });
 
-  test('describe_zones is answered by the gateway, without a request', async () => {
+  test('describe_zones is answered by the gateway, without a request, and points to the catalog', async () => {
     const fetch = mockFetch([]);
     const result = await executeOutlook(context(fetch), TOOL.describeZones, {});
     expect(fetch.calls).toHaveLength(0);
     expect(json(result)).toEqual({
       mailbox: MAILBOX,
-      zones: {
-        account_email: ACCOUNT,
-        internal_domains: ['contoso.example'],
-        allowlist_domains: ['partner.example'],
-        allowlist_addresses: ['carol@customer.example'],
-      },
+      address: ACCOUNT,
+      labels_of_people: CORRESPONDENT_LABELS_IN_THE_CATALOG,
     });
+    // SDK 6 sorts the correspondents by the catalog's labels: the 5.x zoning the mailbox still
+    // carries (contoso.example, partner.example, carol@customer.example) is never answered.
+    const text = JSON.stringify(json(result));
+    expect(text).toContain('GET /mcp/catalog');
+    expect(text).toContain('the account of this call');
+    expect(text).toContain('first of those rules that matches');
+    for (const gone of [
+      '"zones"',
+      '"internal_domains"',
+      '"allowlist_domains"',
+      '"allowlist_addresses"',
+      '"correspondents"',
+      '"not_labelled"',
+      '"contoso.example"',
+      'partner.example',
+      'carol@customer.example',
+    ]) {
+      expect(text).not.toContain(gone);
+    }
   });
 
   test('list_folders: the top, or the children of a folder', async () => {

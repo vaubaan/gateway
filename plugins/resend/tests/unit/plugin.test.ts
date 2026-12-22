@@ -38,6 +38,7 @@ import underTest, {
   resendPlugin,
   zoneConfigOf,
 } from '../../src/index.ts';
+import { RECIPIENT_LABELS_IN_THE_CATALOG } from '../../src/execute.ts';
 
 const prodDomain: Resource = {
   service: 'resend',
@@ -936,27 +937,37 @@ describe('executeResend with mockFetch', () => {
     expect(fetch.pending()).toEqual([]);
   });
 
-  test('describe_zones answers from the mission resources without any call', async () => {
+  test('describe_zones answers the mission domains without any call and points to the catalog', async () => {
     const fetch = mockFetch([]);
     const out = jsonOf(await resendPlugin.execute(ctxOf(fetch), 'resend__describe_zones', {}));
     expect(out).toEqual({
       domains: [
-        {
-          domain: 'notifications.acme.com',
-          env: 'prod',
-          internal_domains: ['acme.com', 'acme.io'],
-          allowlist_domains: ['partner.com'],
-          allowlist_addresses: ['support@vendor.com'],
-        },
-        {
-          domain: 'staging.acme.dev',
-          env: 'staging',
-          internal_domains: ['acme.com'],
-          allowlist_domains: [],
-          allowlist_addresses: [],
-        },
+        { domain: 'notifications.acme.com', env: 'prod' },
+        { domain: 'staging.acme.dev', env: 'staging' },
       ],
+      labels_of_people: RECIPIENT_LABELS_IN_THE_CATALOG,
     });
+    // SDK 6 sorts the recipients by the catalog's labels: the 5.x zone lists the domains still
+    // carry (acme.com, acme.io, partner.com, support@vendor.com) are never answered.
+    const text = JSON.stringify(out);
+    expect(text).toContain('GET /mcp/catalog');
+    expect(text).toContain('the account of this call');
+    expect(text).toContain('first of those rules that matches');
+    for (const gone of [
+      '"zones"',
+      '"internal_domains"',
+      '"allowlist_domains"',
+      '"allowlist_addresses"',
+      '"recipients"',
+      '"correspondents"',
+      '"not_labelled"',
+      '"acme.com"',
+      'acme.io',
+      'partner.com',
+      'vendor.com',
+    ]) {
+      expect(text.toLowerCase()).not.toContain(gone.toLowerCase());
+    }
     expect(fetch.calls).toHaveLength(0);
   });
 

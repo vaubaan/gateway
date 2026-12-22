@@ -166,6 +166,7 @@ export async function loadMissionContext(
       hosts_instance: discovered.some((r) => isSelfResource(selfResources, account.service, r.ref)),
       holds_labels: true,
       place_part: held.placePart,
+      catalog_labels: held.catalogLabels,
       sorted_by_labels: true,
       // A revoked account's part of the mission is lost: its status is final.
       ...(account.status === 'revoked' ? { lost: 'account-revoked' as const } : {}),

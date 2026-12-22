@@ -25,6 +25,7 @@ import brevoPlugin, {
   partsOfBrevo,
   TOOL,
 } from '../../src/index.ts';
+import { brevoCredential } from '../../src/credential.ts';
 
 const resources = demoResources(brevoPlugin, brevoDemo);
 const parts = (tool: string, args: Record<string, unknown>) => {
@@ -140,5 +141,51 @@ describe('brevo in SDK 6', () => {
   it('declines a listing when discovery listed no root', () => {
     const withoutRoot = resources.filter((r) => r.type !== 'account');
     expect(partsOfBrevo(TOOL.listLists, {}, withoutRoot)).toEqual({ declined: ROOT_UNKNOWN });
+  });
+});
+
+describe('brevo in SDK 6: what the actions and the send tools say', () => {
+  it('no action label or reason speaks of zones; read-domains points to the catalog', () => {
+    const actions = brevoPlugin.actions ?? [];
+    expect(actions.length).toBeGreaterThan(0);
+    for (const action of actions) {
+      // The tool keeps its name; what the action says around it names no zone.
+      const said = `${action.id}: ${action.label} — ${action.reason}`.replaceAll(
+        /\w*describe_zones/g,
+        'the tool',
+      );
+      expect(said).not.toMatch(/zon(e|ing)/i);
+    }
+    const readDomains = actions.find((action) => action.id === ACTION.readDomains);
+    expect(readDomains?.reason).toContain("mission's catalog for the labels of the recipients");
+  });
+
+  it('a send tool says each recipient is a part decided on its label, and names no zone', () => {
+    for (const name of [TOOL.sendEmail, TOOL.sendBatchEmail, TOOL.listDomains]) {
+      const description = brevoPlugin.tools.find((t) => t.name === name)?.description ?? '';
+      expect(description).not.toBe('');
+      expect(description).not.toMatch(/zon(e|ing)|worst|allow-?list/i);
+    }
+    for (const name of [TOOL.sendEmail, TOOL.sendBatchEmail]) {
+      const description = brevoPlugin.tools.find((t) => t.name === name)?.description ?? '';
+      expect(description).toContain('a part on its `recipient` under the sending domain');
+      expect(description).toContain("decided on the label the account's rules put it in");
+      expect(description).toContain('one part per recipient; each must pass');
+      expect(description).toContain('GET /mcp/catalog');
+    }
+  });
+});
+
+describe('brevo at connection: what the key help and the summary say', () => {
+  it('the key help says the recipients are sorted into labels, and names no zone', () => {
+    const help = brevoCredential.fields.map((field) => field.help ?? '').join(' ');
+    expect(help).not.toMatch(/zon(e|ing)|worst|allow-?list/i);
+    expect(help).toContain('sort the recipients into labels by rules on the address or its domain');
+  });
+
+  it('the summary says how a recipient is decided, and names no zone', () => {
+    const summary = brevoPlugin.summary ?? '';
+    expect(summary).not.toMatch(/zon(e|ing)|worst|allow-?list/i);
+    expect(summary).toMatch(/recipient.*(label|sorts)/);
   });
 });

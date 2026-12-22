@@ -164,8 +164,9 @@ const READ_TOOLS: readonly McpToolDeclaration[] = [
   {
     name: TOOL.describeZones,
     description:
-      'Return the recipient-zone configuration (internal_domains, allowlist_domains, allowlist_addresses) ' +
-      'of every sending domain of the mission. Synthetic : no upstream call.',
+      "Return the sending domains of the mission, and say where the labels of their recipients are read: the mission's catalog " +
+      '(GET /mcp/catalog, or vaubaan__get_catalog) lists, for this account, the labels the mission holds with their rules ' +
+      'in order, so the agent knows where an address not listed yet is placed. Synthetic : no upstream call.',
     inputSchema: { type: 'object', properties: {} },
   },
 ];
@@ -176,9 +177,11 @@ const WRITE_TOOLS: readonly McpToolDeclaration[] = [
   {
     name: TOOL.sendEmail,
     description:
-      'Send a transactional email from a sending domain of the mission. Classified by recipient zone ' +
-      '(internal / allowlist / external-unbounded) : the worst zone among to, cc and bcc. Attachments ' +
-      'and scheduling are refused. Backed by POST /emails.',
+      'Send a transactional email from a sending domain of the mission. Each distinct recipient of to, ' +
+      'cc and bcc is a part on its `recipient` under that domain, decided on the label the ' +
+      "account's rules put it in: one part per recipient; each must pass, and one no rule matches is " +
+      "Unsorted and receives nothing. The labels and their rules are in the mission's catalog " +
+      '(GET /mcp/catalog). Attachments and scheduling are refused. Backed by POST /emails.',
     inputSchema: {
       type: 'object',
       properties: { ...SINGLE_EMAIL_PROPS },
@@ -189,7 +192,10 @@ const WRITE_TOOLS: readonly McpToolDeclaration[] = [
     name: TOOL.sendBatchEmails,
     description:
       'Send up to 100 transactional emails in one call. Every from address must be on a sending domain ' +
-      'of the mission ; the worst recipient zone per domain applies. Backed by POST /emails/batch.',
+      'of the mission ; each distinct recipient of every email is a part on its `recipient` under ' +
+      "that email's domain, decided on the label the account's rules put it in: one part per " +
+      'recipient; each must pass. The call also needs send-batch on each sending domain. The labels ' +
+      "and their rules are in the mission's catalog (GET /mcp/catalog). Backed by POST /emails/batch.",
     inputSchema: {
       type: 'object',
       properties: {

@@ -21,7 +21,7 @@ export const resendToolTitles: Readonly<Record<string, string>> = {
   [TOOL.getContact]: 'Read a contact',
   [TOOL.listBroadcasts]: 'List broadcasts',
   [TOOL.getBroadcast]: 'Read a broadcast',
-  [TOOL.describeZones]: 'Read the recipient zones',
+  [TOOL.describeZones]: 'Show where the domains sort recipients',
   [TOOL.sendEmail]: 'Send an email',
   [TOOL.sendBatchEmails]: 'Send a batch of emails',
   [TOOL.createDomain]: 'Add a sending domain',

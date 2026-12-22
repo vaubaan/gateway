@@ -48,7 +48,7 @@ export const resendCredential: ApiKeyCredentialSpec = {
       secret: true,
       placeholder: 're_…',
       pattern: '^re_[A-Za-z0-9_-]+$',
-      help: 'A Full access key. Recipient zones are set per domain on the account page after connecting.',
+      help: 'A Full access key. After connecting, sort the recipients into labels by rules on the address or its domain, on the account page.',
     },
   ],
   guide: {

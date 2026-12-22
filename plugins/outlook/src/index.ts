@@ -52,7 +52,7 @@ export const outlookPlugin = definePlugin({
   description:
     'Mail and calendar of a Microsoft 365 or Outlook.com account, through Microsoft Graph',
   summary:
-    "One account is one Microsoft 365 or Outlook.com account: you sign in at Microsoft through the OAuth broker this gateway is enrolled with, with nothing to create or paste. Its one resource is the account's mailbox, which also holds its calendars. Reads are priced by who sent the mail, drafts and sends by who receives them, invitations by who is invited; a draft to an address outside the internal domains and the allowlists is refused, and a send there is its own permission, external and irreversible.",
+    "One account is one Microsoft 365 or Outlook.com account: you sign in at Microsoft through the OAuth broker this gateway is enrolled with, with nothing to create or paste. Its one resource is the account's mailbox, which also holds its calendars. Reads are priced by who sent the mail, drafts and sends by who receives them, invitations by who is invited: each person is decided on the label the owner's rules sort their address into, and one no rule matches is Unsorted and receives nothing. A send is irreversible.",
   manualRevocation:
     "In your Microsoft account, under Privacy → App access (personal accounts) or My Apps → manage apps (work accounts), remove the gateway's app.",
   docsUrl: 'https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/outlook.md',

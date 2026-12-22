@@ -1,5 +1,5 @@
 /**
- * Recipient zoning — pure helpers shared by the classifier and `describe_zones`.
+ * Recipient zoning — pure helpers shared by the classifier, `parts` and the executor.
  *
  * Spec : docs/spec/resend.md §4 (identity-zoning on the recipient axis).
  *
