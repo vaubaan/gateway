@@ -4,7 +4,7 @@ tracks:
   - apps/gateway/src/server/migration-dry-run/
   - apps/gateway/src/server/store/migrate.ts
   - scripts/build-commands.mjs
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-22
 ---
 
 # Migration dry run — handbook
@@ -84,6 +84,14 @@ numbers for each condition that must block the release — an access widened (a 
 account or a mission they did not reach), a working key lost. Its test seeds a store at the last
 migration before it, with distinctive names, and checks the verdict and that no name reaches the
 report.
+
+A report whose lines are per plugin or name an id takes `rows` in `before` too (0083): the
+lines it builds carry counts, ids and shapes, never a value of a row. 0083's report reads the
+migration's own SELECTs (`migration-0083/generate.ts`, `withDefinitions`) over the frozen inputs
+the command bundles (`migrations/inputs/0083/inputs.json`, imported as JSON: the image traces
+only `migrations/*.sql`), so its counts are what the migration does; its `blocked` names, by the
+account's id, an id or a stored type no table knows, a right no category takes, a user label at a
+root type, several resources at Gmail's fold level, and a label name already taken.
 
 ## Traps
 

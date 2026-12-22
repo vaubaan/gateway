@@ -1,0 +1,1550 @@
+{
+  "plugins": {
+    "asana": {
+      "types": [
+        { "id": "account", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "workspace", "parent": "account", "underParent": false, "correspondent": false },
+        { "id": "project", "parent": "workspace", "underParent": false, "correspondent": false }
+      ],
+      "actions": {
+        "asana.comment-create": "project",
+        "asana.comment-read": "project",
+        "asana.project-read": "project",
+        "asana.read-projects-list": "account",
+        "asana.task-create": "project",
+        "asana.task-delete": "project",
+        "asana.task-read": "project",
+        "asana.task-rewrite": "project",
+        "asana.task-update": "project"
+      },
+      "ids5": [
+        "asana.comment-create",
+        "asana.comment-read",
+        "asana.project-read",
+        "asana.read-projects-list",
+        "asana.task-create",
+        "asana.task-delete",
+        "asana.task-read",
+        "asana.task-rewrite",
+        "asana.task-update",
+        "asana.uncategorized-write"
+      ],
+      "formerIds": { "asana.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["project"]
+    },
+    "axonaut": {
+      "types": [
+        { "id": "company-file", "parent": null, "underParent": false, "correspondent": false }
+      ],
+      "actions": {
+        "axonaut.crm-write": "company-file",
+        "axonaut.delete-record": "company-file",
+        "axonaut.invoice-create": "company-file",
+        "axonaut.opportunity-outcome": "company-file",
+        "axonaut.opportunity-write": "company-file",
+        "axonaut.payment-record": "company-file",
+        "axonaut.quotation-create": "company-file",
+        "axonaut.quotation-outcome": "company-file",
+        "axonaut.read-catalog": "company-file",
+        "axonaut.read-crm": "company-file",
+        "axonaut.read-sales": "company-file",
+        "axonaut.read-work": "company-file",
+        "axonaut.work-write": "company-file"
+      },
+      "ids5": [
+        "axonaut.crm-write",
+        "axonaut.delete-record",
+        "axonaut.invoice-create",
+        "axonaut.opportunity-outcome",
+        "axonaut.opportunity-write",
+        "axonaut.payment-record",
+        "axonaut.quotation-create",
+        "axonaut.quotation-outcome",
+        "axonaut.read-catalog",
+        "axonaut.read-crm",
+        "axonaut.read-sales",
+        "axonaut.read-work",
+        "axonaut.uncategorized-write",
+        "axonaut.work-write"
+      ],
+      "formerIds": { "axonaut.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": { "account": "company-file" },
+      "grant5": ["account"]
+    },
+    "brevo": {
+      "types": [
+        { "id": "account", "parent": null, "underParent": false, "correspondent": false },
+        {
+          "id": "sending-domain",
+          "parent": "account",
+          "underParent": false,
+          "correspondent": false
+        },
+        { "id": "list", "parent": "account", "underParent": false, "correspondent": false },
+        {
+          "id": "recipient",
+          "parent": "sending-domain",
+          "underParent": true,
+          "correspondent": true
+        }
+      ],
+      "actions": {
+        "brevo.campaign-draft": "list",
+        "brevo.campaign-from": "sending-domain",
+        "brevo.campaign-send": "list",
+        "brevo.contact-write": "account",
+        "brevo.list-campaigns": "account",
+        "brevo.list-lists": "account",
+        "brevo.list-member-write": "list",
+        "brevo.list-templates": "account",
+        "brevo.read-campaigns": "list",
+        "brevo.read-domains": "account",
+        "brevo.read-email-events": "account",
+        "brevo.read-lists": "list",
+        "brevo.read-templates": "sending-domain",
+        "brevo.send-batch": "sending-domain",
+        "brevo.send-from": "sending-domain",
+        "brevo.send-to": "recipient",
+        "brevo.template-write": "sending-domain"
+      },
+      "ids5": [
+        "brevo.campaign-draft",
+        "brevo.campaign-send",
+        "brevo.contact-write",
+        "brevo.list-campaigns",
+        "brevo.list-lists",
+        "brevo.list-member-write",
+        "brevo.list-templates",
+        "brevo.read-campaigns",
+        "brevo.read-domains",
+        "brevo.read-email-events",
+        "brevo.read-lists",
+        "brevo.read-templates",
+        "brevo.send-batch",
+        "brevo.send-email-allowlist",
+        "brevo.send-email-external-unbounded",
+        "brevo.send-email-internal",
+        "brevo.template-write",
+        "brevo.uncategorized-write"
+      ],
+      "formerIds": {
+        "brevo.send-email-allowlist": "brevo.send-from",
+        "brevo.send-email-external-unbounded": "brevo.send-from",
+        "brevo.send-email-internal": "brevo.send-from",
+        "brevo.uncategorized-write": null
+      },
+      "mostPermissive": { "brevo.send-from": ["brevo.send-to"] },
+      "grantWith": { "brevo.campaign-from": ["brevo.campaign-draft", "brevo.campaign-send"] },
+      "zones": [
+        {
+          "label": "internal",
+          "type": "recipient",
+          "source": "metadata",
+          "key": "internal_domains",
+          "action": "brevo.send-to",
+          "field": "domain",
+          "formerIds": ["brevo.send-email-internal"]
+        },
+        {
+          "label": "allowlist",
+          "type": "recipient",
+          "source": "metadata",
+          "key": "allowlist_domains",
+          "action": "brevo.send-to",
+          "field": "domain",
+          "formerIds": ["brevo.send-email-allowlist"]
+        },
+        {
+          "label": "allowlist",
+          "type": "recipient",
+          "source": "metadata",
+          "key": "allowlist_addresses",
+          "action": "brevo.send-to",
+          "field": "name",
+          "formerIds": ["brevo.send-email-allowlist"]
+        }
+      ],
+      "qualifiers": [],
+      "formerLevels": { "domain": "sending-domain" },
+      "grant5": ["domain", "list"]
+    },
+    "caldav": {
+      "types": [
+        { "id": "account", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "calendar", "parent": "account", "underParent": false, "correspondent": false },
+        { "id": "attendee", "parent": "calendar", "underParent": true, "correspondent": true }
+      ],
+      "actions": {
+        "caldav.event-change": "calendar",
+        "caldav.event-create": "calendar",
+        "caldav.event-delete": "calendar",
+        "caldav.notify-attendee": "attendee",
+        "caldav.read-calendars": "calendar",
+        "caldav.read-events": "calendar",
+        "caldav.read-wide-range": "calendar"
+      },
+      "ids5": [
+        "caldav.attendees-allowlisted",
+        "caldav.attendees-external",
+        "caldav.attendees-internal",
+        "caldav.event-change",
+        "caldav.event-create",
+        "caldav.event-delete",
+        "caldav.read-calendars",
+        "caldav.read-events",
+        "caldav.read-wide-range",
+        "caldav.uncategorized-write"
+      ],
+      "formerIds": {
+        "caldav.attendees-allowlisted": null,
+        "caldav.attendees-external": null,
+        "caldav.attendees-internal": null,
+        "caldav.uncategorized-write": null
+      },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [
+        {
+          "label": "internal",
+          "type": "attendee",
+          "source": "metadata",
+          "key": "internal_domains",
+          "action": "caldav.notify-attendee",
+          "field": "domain",
+          "formerIds": ["caldav.attendees-internal"]
+        },
+        {
+          "label": "allowlist",
+          "type": "attendee",
+          "source": "metadata",
+          "key": "allowlist_domains",
+          "action": "caldav.notify-attendee",
+          "field": "domain",
+          "formerIds": ["caldav.attendees-allowlisted"]
+        },
+        {
+          "label": "allowlist",
+          "type": "attendee",
+          "source": "metadata",
+          "key": "allowlist_addresses",
+          "action": "caldav.notify-attendee",
+          "field": "name",
+          "formerIds": ["caldav.attendees-allowlisted"]
+        }
+      ],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["calendar"]
+    },
+    "cloudflare-dns": {
+      "types": [
+        { "id": "account", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "zone", "parent": "account", "underParent": false, "correspondent": false }
+      ],
+      "actions": {
+        "cloudflare-dns.cache-purge": "zone",
+        "cloudflare-dns.critical-record-write": "zone",
+        "cloudflare-dns.dnssec-write": "zone",
+        "cloudflare-dns.export-zone-file": "zone",
+        "cloudflare-dns.import-records": "zone",
+        "cloudflare-dns.read-records": "zone",
+        "cloudflare-dns.read-zone-list": "account",
+        "cloudflare-dns.read-zone-metadata": "zone",
+        "cloudflare-dns.record-delete": "zone",
+        "cloudflare-dns.record-write": "zone",
+        "cloudflare-dns.zone-delete": "zone",
+        "cloudflare-dns.zone-settings-write": "zone"
+      },
+      "ids5": [
+        "cloudflare-dns.cache-purge",
+        "cloudflare-dns.critical-record-write",
+        "cloudflare-dns.dnssec-write",
+        "cloudflare-dns.export-zone-file",
+        "cloudflare-dns.import-records",
+        "cloudflare-dns.read-records",
+        "cloudflare-dns.read-zone-list",
+        "cloudflare-dns.read-zone-metadata",
+        "cloudflare-dns.record-delete",
+        "cloudflare-dns.record-write",
+        "cloudflare-dns.uncategorized-write",
+        "cloudflare-dns.zone-delete",
+        "cloudflare-dns.zone-settings-write"
+      ],
+      "formerIds": { "cloudflare-dns.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["zone"]
+    },
+    "context7": {
+      "types": [{ "id": "index", "parent": null, "underParent": false, "correspondent": false }],
+      "actions": { "context7.query-docs": "index" },
+      "ids5": ["context7.query-docs", "context7.uncategorized-write"],
+      "formerIds": { "context7.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["index"]
+    },
+    "fly": {
+      "types": [
+        { "id": "organization", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "app", "parent": "organization", "underParent": false, "correspondent": false }
+      ],
+      "actions": {
+        "fly.app-create": "organization",
+        "fly.app-destroy": "app",
+        "fly.certificate-remove": "app",
+        "fly.certificate-write": "app",
+        "fly.deploy": "app",
+        "fly.ip-release": "app",
+        "fly.ip-write": "app",
+        "fly.machine-config-write": "app",
+        "fly.machine-create": "app",
+        "fly.machine-destroy": "app",
+        "fly.machine-exec": "app",
+        "fly.machine-power": "app",
+        "fly.read-app": "app",
+        "fly.read-logs": "app",
+        "fly.read-org": "organization",
+        "fly.read-runtime": "app",
+        "fly.read-secret-names": "app",
+        "fly.scale": "app",
+        "fly.secret-write": "app",
+        "fly.volume-backup-settings": "app",
+        "fly.volume-create": "app",
+        "fly.volume-destroy": "app",
+        "fly.volume-extend": "app",
+        "fly.volume-restore": "app",
+        "fly.volume-snapshot": "app"
+      },
+      "ids5": [
+        "fly.app-create",
+        "fly.app-destroy",
+        "fly.certificate-remove",
+        "fly.certificate-write",
+        "fly.deploy",
+        "fly.ip-release",
+        "fly.ip-write",
+        "fly.machine-config-write",
+        "fly.machine-create",
+        "fly.machine-destroy",
+        "fly.machine-exec",
+        "fly.machine-power",
+        "fly.read-app",
+        "fly.read-logs",
+        "fly.read-org",
+        "fly.read-runtime",
+        "fly.read-secret-names",
+        "fly.scale",
+        "fly.secret-write",
+        "fly.uncategorized-write",
+        "fly.volume-backup-settings",
+        "fly.volume-create",
+        "fly.volume-destroy",
+        "fly.volume-extend",
+        "fly.volume-restore",
+        "fly.volume-snapshot"
+      ],
+      "formerIds": { "fly.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["app"]
+    },
+    "github": {
+      "types": [
+        { "id": "repository", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "branch", "parent": "repository", "underParent": true, "correspondent": false }
+      ],
+      "actions": {
+        "github.artifact-delete": "branch",
+        "github.branch-create": "repository",
+        "github.branch-delete": "branch",
+        "github.branch-protection-write": "branch",
+        "github.branch-write": "branch",
+        "github.bulk-file-write": "branch",
+        "github.comment-write": "repository",
+        "github.create-pr": "branch",
+        "github.create-release": "repository",
+        "github.delete-release": "repository",
+        "github.deployment-review": "branch",
+        "github.force-push": "branch",
+        "github.force-push-tag": "repository",
+        "github.git-push": "branch",
+        "github.git-push-tag": "repository",
+        "github.issue-write": "repository",
+        "github.label-write": "repository",
+        "github.mint-install-token-clone": "repository",
+        "github.mint-install-token-push": "repository",
+        "github.pr-write": "repository",
+        "github.read-code": "branch",
+        "github.read-meta": "repository",
+        "github.read-repository": "repository",
+        "github.release-asset-delete": "repository",
+        "github.release-asset-upload": "repository",
+        "github.release-edit": "repository",
+        "github.release-publish": "repository",
+        "github.search-global": "repository",
+        "github.secret-delete": "repository",
+        "github.secret-write": "repository",
+        "github.tag-write": "repository",
+        "github.variable-delete": "repository",
+        "github.variable-write": "repository",
+        "github.workflow-cancel": "branch",
+        "github.workflow-rerun": "branch",
+        "github.workflow-start": "branch",
+        "github.workflow-write-via-file": "branch"
+      },
+      "ids5": [
+        "github.artifact-delete",
+        "github.branch-delete",
+        "github.branch-protection-write",
+        "github.bulk-file-write",
+        "github.comment-write",
+        "github.create-pr",
+        "github.create-release",
+        "github.delete-release",
+        "github.deployment-review",
+        "github.feature-branch-write",
+        "github.force-push",
+        "github.force-push-tag",
+        "github.git-push",
+        "github.git-push-tag",
+        "github.issue-write",
+        "github.label-write",
+        "github.merge-protected",
+        "github.mint-install-token-clone",
+        "github.mint-install-token-push",
+        "github.pr-write",
+        "github.read-code",
+        "github.read-meta",
+        "github.read-repository",
+        "github.release-asset-delete",
+        "github.release-asset-upload",
+        "github.release-edit",
+        "github.release-publish",
+        "github.search-global",
+        "github.secret-delete",
+        "github.secret-write",
+        "github.tag-write",
+        "github.uncategorized-write",
+        "github.variable-delete",
+        "github.variable-write",
+        "github.workflow-cancel",
+        "github.workflow-rerun",
+        "github.workflow-start",
+        "github.workflow-write-via-file"
+      ],
+      "formerIds": {
+        "github.feature-branch-write": "github.branch-write",
+        "github.merge-protected": "github.branch-write",
+        "github.uncategorized-write": null
+      },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["branch"]
+    },
+    "github-org": {
+      "types": [
+        { "id": "organization", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "secret", "parent": "organization", "underParent": false, "correspondent": false },
+        { "id": "variable", "parent": "organization", "underParent": false, "correspondent": false }
+      ],
+      "actions": {
+        "github-org.list-secrets": "organization",
+        "github-org.list-variables": "organization",
+        "github-org.read": "variable",
+        "github-org.read-secret": "secret",
+        "github-org.secret-delete": "secret",
+        "github-org.secret-reach": "secret",
+        "github-org.secret-reach-wide": "secret",
+        "github-org.secret-write": "secret",
+        "github-org.variable-delete": "variable",
+        "github-org.variable-reach": "variable",
+        "github-org.variable-write": "variable"
+      },
+      "ids5": [
+        "github-org.list-secrets",
+        "github-org.list-variables",
+        "github-org.read",
+        "github-org.read-secret",
+        "github-org.secret-delete",
+        "github-org.secret-reach",
+        "github-org.secret-reach-wide",
+        "github-org.secret-write",
+        "github-org.uncategorized-write",
+        "github-org.variable-delete",
+        "github-org.variable-reach",
+        "github-org.variable-write"
+      ],
+      "formerIds": { "github-org.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["secret", "variable"]
+    },
+    "github-projects": {
+      "types": [{ "id": "project", "parent": null, "underParent": false, "correspondent": false }],
+      "actions": {
+        "github-projects.board-shape": "project",
+        "github-projects.item-add": "project",
+        "github-projects.item-delete": "project",
+        "github-projects.item-write": "project",
+        "github-projects.read": "project"
+      },
+      "ids5": [
+        "github-projects.board-shape",
+        "github-projects.item-add",
+        "github-projects.item-delete",
+        "github-projects.item-write",
+        "github-projects.read",
+        "github-projects.uncategorized-write"
+      ],
+      "formerIds": { "github-projects.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["project"]
+    },
+    "gmail": {
+      "types": [
+        { "id": "mailbox", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "correspondent", "parent": "mailbox", "underParent": false, "correspondent": true }
+      ],
+      "actions": {
+        "gmail.bulk-read": "mailbox",
+        "gmail.draft-to": "correspondent",
+        "gmail.label-create": "mailbox",
+        "gmail.label-write": "mailbox",
+        "gmail.read-any-sender": "mailbox",
+        "gmail.read-drafts": "mailbox",
+        "gmail.read-from": "correspondent",
+        "gmail.read-mailbox": "mailbox",
+        "gmail.read-sensitive-label": "mailbox",
+        "gmail.send-to": "correspondent",
+        "gmail.sensitive-label-write": "mailbox"
+      },
+      "ids5": [
+        "gmail.bulk-label-write",
+        "gmail.bulk-read",
+        "gmail.draft-to",
+        "gmail.draft-to-zone-self",
+        "gmail.label-create",
+        "gmail.label-write",
+        "gmail.read-drafts",
+        "gmail.read-from",
+        "gmail.read-from-zone-automated",
+        "gmail.read-mailbox",
+        "gmail.read-sensitive-label",
+        "gmail.send-to",
+        "gmail.send-to-zone-self",
+        "gmail.uncategorized-write"
+      ],
+      "formerIds": {
+        "gmail.bulk-label-write": null,
+        "gmail.draft-to-zone-self": null,
+        "gmail.read-from-zone-automated": null,
+        "gmail.send-to-zone-self": null,
+        "gmail.uncategorized-write": null
+      },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [
+        {
+          "label": "self",
+          "type": "correspondent",
+          "source": "metadata",
+          "key": "account_email",
+          "action": "gmail.draft-to",
+          "field": "name",
+          "formerIds": ["gmail.draft-to-zone-self"]
+        },
+        {
+          "label": "self",
+          "type": "correspondent",
+          "source": "metadata",
+          "key": "account_email",
+          "action": "gmail.send-to",
+          "field": "name",
+          "formerIds": ["gmail.send-to-zone-self"]
+        }
+      ],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["mailbox"]
+    },
+    "google-calendar": {
+      "types": [
+        { "id": "account", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "calendar", "parent": "account", "underParent": false, "correspondent": false },
+        { "id": "attendee", "parent": "calendar", "underParent": true, "correspondent": true }
+      ],
+      "actions": {
+        "google-calendar.calendar-list": "account",
+        "google-calendar.event-change": "calendar",
+        "google-calendar.event-create": "calendar",
+        "google-calendar.event-delete": "calendar",
+        "google-calendar.event-read": "calendar",
+        "google-calendar.event-respond": "calendar",
+        "google-calendar.free-busy-read": "account",
+        "google-calendar.invite": "attendee",
+        "google-calendar.notify-guests": "calendar"
+      },
+      "ids5": [
+        "google-calendar.calendar-list",
+        "google-calendar.event-change",
+        "google-calendar.event-create",
+        "google-calendar.event-delete",
+        "google-calendar.event-read",
+        "google-calendar.event-respond",
+        "google-calendar.free-busy-read",
+        "google-calendar.invite-external",
+        "google-calendar.invite-internal",
+        "google-calendar.notify-guests",
+        "google-calendar.uncategorized-write"
+      ],
+      "formerIds": {
+        "google-calendar.invite-external": null,
+        "google-calendar.invite-internal": null,
+        "google-calendar.uncategorized-write": null
+      },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [
+        {
+          "label": "internal",
+          "type": "attendee",
+          "source": "metadata",
+          "key": "internal_domains",
+          "action": "google-calendar.invite",
+          "field": "domain",
+          "formerIds": ["google-calendar.invite-internal"]
+        }
+      ],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["calendar"]
+    },
+    "google-drive": {
+      "types": [
+        { "id": "account", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "drive", "parent": "account", "underParent": false, "correspondent": false }
+      ],
+      "actions": {
+        "google-drive.file-list": "drive",
+        "google-drive.file-read": "drive",
+        "google-drive.file-upload": "drive",
+        "google-drive.folder-create": "drive"
+      },
+      "ids5": [
+        "google-drive.file-list",
+        "google-drive.file-read",
+        "google-drive.file-upload",
+        "google-drive.folder-create",
+        "google-drive.uncategorized-write"
+      ],
+      "formerIds": { "google-drive.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["drive"]
+    },
+    "meta-ads": {
+      "types": [
+        { "id": "business", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "account", "parent": "business", "underParent": false, "correspondent": false }
+      ],
+      "actions": {
+        "meta-ads.activate": "account",
+        "meta-ads.budget-write": "account",
+        "meta-ads.create-paused": "account",
+        "meta-ads.pause": "account",
+        "meta-ads.read-ad-accounts": "business",
+        "meta-ads.read-ads": "account"
+      },
+      "ids5": [
+        "meta-ads.activate",
+        "meta-ads.budget-write",
+        "meta-ads.create-paused",
+        "meta-ads.pause",
+        "meta-ads.read-ad-accounts",
+        "meta-ads.read-ads",
+        "meta-ads.uncategorized-write"
+      ],
+      "formerIds": { "meta-ads.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["account"]
+    },
+    "miro": {
+      "types": [
+        { "id": "team", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "board", "parent": "team", "underParent": false, "correspondent": false }
+      ],
+      "actions": {
+        "miro.board-create": "team",
+        "miro.board-details-write": "board",
+        "miro.board-share": "board",
+        "miro.boardcast-create": "board",
+        "miro.bulk-create": "board",
+        "miro.content-write": "board",
+        "miro.frame-delete": "board",
+        "miro.item-delete": "board",
+        "miro.read-board-access": "board",
+        "miro.read-board-content": "board",
+        "miro.read-board-details": "board",
+        "miro.read-boards": "team",
+        "miro.read-format-guide": "team"
+      },
+      "ids5": [
+        "miro.board-create",
+        "miro.board-details-write",
+        "miro.board-share",
+        "miro.boardcast-create",
+        "miro.bulk-create",
+        "miro.content-write",
+        "miro.frame-delete",
+        "miro.item-delete",
+        "miro.read-board-access",
+        "miro.read-board-content",
+        "miro.read-board-details",
+        "miro.read-boards",
+        "miro.read-format-guide",
+        "miro.uncategorized-write"
+      ],
+      "formerIds": { "miro.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["board"]
+    },
+    "mux": {
+      "types": [
+        { "id": "environment", "parent": null, "underParent": false, "correspondent": false }
+      ],
+      "actions": {
+        "mux.asset-delete": "environment",
+        "mux.asset-write": "environment",
+        "mux.live-delete": "environment",
+        "mux.live-write": "environment",
+        "mux.playback-public": "environment",
+        "mux.playback-write": "environment",
+        "mux.read-video": "environment"
+      },
+      "ids5": [
+        "mux.asset-delete",
+        "mux.asset-write",
+        "mux.live-delete",
+        "mux.live-write",
+        "mux.playback-public",
+        "mux.playback-write",
+        "mux.read-video",
+        "mux.uncategorized-write"
+      ],
+      "formerIds": { "mux.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["environment"]
+    },
+    "notion": {
+      "types": [
+        { "id": "workspace", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "space", "parent": "workspace", "underParent": false, "correspondent": false }
+      ],
+      "actions": {
+        "notion.comment-create": "space",
+        "notion.comment-edit": "space",
+        "notion.database-create": "space",
+        "notion.database-update": "space",
+        "notion.entry-create": "space",
+        "notion.page-create": "space",
+        "notion.page-move": "space",
+        "notion.page-restore": "space",
+        "notion.page-trash": "space",
+        "notion.page-update": "space",
+        "notion.query-databases": "space",
+        "notion.read-comments": "space",
+        "notion.read-content": "space",
+        "notion.read-docs": "workspace",
+        "notion.read-spaces": "workspace"
+      },
+      "ids5": [
+        "notion.comment-create",
+        "notion.comment-edit",
+        "notion.database-create",
+        "notion.database-update",
+        "notion.entry-create",
+        "notion.page-create",
+        "notion.page-move",
+        "notion.page-restore",
+        "notion.page-trash",
+        "notion.page-update",
+        "notion.query-databases",
+        "notion.read-comments",
+        "notion.read-content",
+        "notion.read-docs",
+        "notion.read-spaces",
+        "notion.uncategorized-write"
+      ],
+      "formerIds": { "notion.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["space"]
+    },
+    "onedrive": {
+      "types": [
+        { "id": "account", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "drive", "parent": "account", "underParent": false, "correspondent": false }
+      ],
+      "actions": {
+        "onedrive.file-list": "drive",
+        "onedrive.file-read": "drive",
+        "onedrive.file-upload": "drive",
+        "onedrive.folder-create": "drive"
+      },
+      "ids5": [
+        "onedrive.file-list",
+        "onedrive.file-read",
+        "onedrive.file-upload",
+        "onedrive.folder-create",
+        "onedrive.uncategorized-write"
+      ],
+      "formerIds": { "onedrive.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["drive"]
+    },
+    "outlook": {
+      "types": [
+        { "id": "account", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "mailbox", "parent": "account", "underParent": false, "correspondent": false },
+        { "id": "calendar", "parent": "account", "underParent": false, "correspondent": false },
+        { "id": "correspondent", "parent": "mailbox", "underParent": true, "correspondent": true },
+        { "id": "attendee", "parent": "calendar", "underParent": true, "correspondent": true }
+      ],
+      "actions": {
+        "outlook.bulk-read": "mailbox",
+        "outlook.calendar-list": "account",
+        "outlook.draft-to": "correspondent",
+        "outlook.draft-write": "mailbox",
+        "outlook.event-change": "calendar",
+        "outlook.event-create": "calendar",
+        "outlook.event-delete": "calendar",
+        "outlook.event-read": "calendar",
+        "outlook.event-respond": "calendar",
+        "outlook.folder-create": "mailbox",
+        "outlook.free-busy-read": "account",
+        "outlook.invite": "attendee",
+        "outlook.message-organize": "mailbox",
+        "outlook.notify-guests": "calendar",
+        "outlook.read-any-sender": "mailbox",
+        "outlook.read-drafts": "mailbox",
+        "outlook.read-from": "correspondent",
+        "outlook.read-mailbox": "mailbox",
+        "outlook.send-to": "correspondent"
+      },
+      "ids5": [
+        "outlook.bulk-read",
+        "outlook.calendar-list",
+        "outlook.draft-to-zone-allowlist",
+        "outlook.draft-to-zone-internal",
+        "outlook.draft-to-zone-self",
+        "outlook.draft-write",
+        "outlook.event-change",
+        "outlook.event-create",
+        "outlook.event-delete",
+        "outlook.event-read",
+        "outlook.event-respond",
+        "outlook.folder-create",
+        "outlook.free-busy-read",
+        "outlook.invite-external",
+        "outlook.invite-internal",
+        "outlook.message-organize",
+        "outlook.notify-guests",
+        "outlook.read-drafts",
+        "outlook.read-from-zone-automated",
+        "outlook.read-from-zone-internal",
+        "outlook.read-from-zone-known-external",
+        "outlook.read-from-zone-unknown",
+        "outlook.read-mailbox",
+        "outlook.send-to-zone-allowlist",
+        "outlook.send-to-zone-external",
+        "outlook.send-to-zone-internal",
+        "outlook.send-to-zone-self",
+        "outlook.uncategorized-write"
+      ],
+      "formerIds": {
+        "outlook.draft-to-zone-allowlist": null,
+        "outlook.draft-to-zone-internal": null,
+        "outlook.draft-to-zone-self": null,
+        "outlook.invite-external": null,
+        "outlook.invite-internal": null,
+        "outlook.read-from-zone-automated": null,
+        "outlook.read-from-zone-internal": null,
+        "outlook.read-from-zone-known-external": null,
+        "outlook.read-from-zone-unknown": "outlook.read-any-sender",
+        "outlook.send-to-zone-allowlist": null,
+        "outlook.send-to-zone-external": null,
+        "outlook.send-to-zone-internal": null,
+        "outlook.send-to-zone-self": null,
+        "outlook.uncategorized-write": null
+      },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [
+        {
+          "label": "internal",
+          "type": "correspondent",
+          "source": "metadata",
+          "key": "internal_domains",
+          "action": "outlook.read-from",
+          "field": "domain",
+          "formerIds": ["outlook.read-from-zone-internal"]
+        },
+        {
+          "label": "internal",
+          "type": "correspondent",
+          "source": "metadata",
+          "key": "internal_domains",
+          "action": "outlook.draft-to",
+          "field": "domain",
+          "formerIds": ["outlook.draft-to-zone-internal"]
+        },
+        {
+          "label": "internal",
+          "type": "correspondent",
+          "source": "metadata",
+          "key": "internal_domains",
+          "action": "outlook.send-to",
+          "field": "domain",
+          "formerIds": ["outlook.send-to-zone-internal"]
+        },
+        {
+          "label": "allowlist",
+          "type": "correspondent",
+          "source": "metadata",
+          "key": "allowlist_domains",
+          "action": "outlook.read-from",
+          "field": "domain",
+          "formerIds": ["outlook.read-from-zone-known-external"]
+        },
+        {
+          "label": "allowlist",
+          "type": "correspondent",
+          "source": "metadata",
+          "key": "allowlist_domains",
+          "action": "outlook.draft-to",
+          "field": "domain",
+          "formerIds": ["outlook.draft-to-zone-allowlist"]
+        },
+        {
+          "label": "allowlist",
+          "type": "correspondent",
+          "source": "metadata",
+          "key": "allowlist_domains",
+          "action": "outlook.send-to",
+          "field": "domain",
+          "formerIds": ["outlook.send-to-zone-allowlist"]
+        },
+        {
+          "label": "allowlist",
+          "type": "correspondent",
+          "source": "metadata",
+          "key": "allowlist_addresses",
+          "action": "outlook.read-from",
+          "field": "name",
+          "formerIds": ["outlook.read-from-zone-known-external"]
+        },
+        {
+          "label": "allowlist",
+          "type": "correspondent",
+          "source": "metadata",
+          "key": "allowlist_addresses",
+          "action": "outlook.draft-to",
+          "field": "name",
+          "formerIds": ["outlook.draft-to-zone-allowlist"]
+        },
+        {
+          "label": "allowlist",
+          "type": "correspondent",
+          "source": "metadata",
+          "key": "allowlist_addresses",
+          "action": "outlook.send-to",
+          "field": "name",
+          "formerIds": ["outlook.send-to-zone-allowlist"]
+        },
+        {
+          "label": "self",
+          "type": "correspondent",
+          "source": "metadata",
+          "key": "account_email",
+          "action": "outlook.draft-to",
+          "field": "name",
+          "formerIds": ["outlook.draft-to-zone-self"]
+        },
+        {
+          "label": "self",
+          "type": "correspondent",
+          "source": "metadata",
+          "key": "account_email",
+          "action": "outlook.send-to",
+          "field": "name",
+          "formerIds": ["outlook.send-to-zone-self"]
+        },
+        {
+          "label": "internal",
+          "type": "attendee",
+          "source": "metadata",
+          "key": "internal_domains",
+          "action": "outlook.invite",
+          "field": "domain",
+          "formerIds": ["outlook.invite-internal"]
+        }
+      ],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["mailbox", "calendar"]
+    },
+    "posthog": {
+      "types": [
+        { "id": "account", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "project", "parent": "account", "underParent": false, "correspondent": false }
+      ],
+      "actions": {
+        "posthog.analysis-write": "project",
+        "posthog.flag-delete": "project",
+        "posthog.flag-write": "project",
+        "posthog.read-analytics": "project",
+        "posthog.read-events": "project"
+      },
+      "ids5": [
+        "posthog.analysis-write",
+        "posthog.flag-delete",
+        "posthog.flag-write",
+        "posthog.read-analytics",
+        "posthog.read-events",
+        "posthog.uncategorized-write"
+      ],
+      "formerIds": { "posthog.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["project"]
+    },
+    "railway": {
+      "types": [
+        { "id": "account", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "project", "parent": "account", "underParent": false, "correspondent": false },
+        { "id": "environment", "parent": "project", "underParent": true, "correspondent": false }
+      ],
+      "actions": {
+        "railway.agent-action": "account",
+        "railway.bulk-variables-replace": "environment",
+        "railway.create-project": "account",
+        "railway.deploy": "environment",
+        "railway.read-account": "account",
+        "railway.read-logs": "environment",
+        "railway.read-runtime": "environment",
+        "railway.read-variables": "environment",
+        "railway.upsert-variable": "environment"
+      },
+      "ids5": [
+        "railway.agent-action",
+        "railway.bulk-variables-replace",
+        "railway.create-project",
+        "railway.deploy",
+        "railway.read-account",
+        "railway.read-logs",
+        "railway.read-runtime",
+        "railway.read-variables",
+        "railway.uncategorized-write",
+        "railway.upsert-variable"
+      ],
+      "formerIds": { "railway.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["environment"]
+    },
+    "resend": {
+      "types": [
+        { "id": "account", "parent": null, "underParent": false, "correspondent": false },
+        {
+          "id": "sending-domain",
+          "parent": "account",
+          "underParent": false,
+          "correspondent": false
+        },
+        {
+          "id": "recipient",
+          "parent": "sending-domain",
+          "underParent": true,
+          "correspondent": true
+        },
+        { "id": "segment", "parent": "account", "underParent": false, "correspondent": false }
+      ],
+      "actions": {
+        "resend.broadcast-delete": "segment",
+        "resend.broadcast-draft": "segment",
+        "resend.broadcast-from": "sending-domain",
+        "resend.broadcast-send": "segment",
+        "resend.contact-write": "account",
+        "resend.domain-create": "account",
+        "resend.domain-verify": "sending-domain",
+        "resend.domain-write": "sending-domain",
+        "resend.list-broadcasts": "account",
+        "resend.list-domains": "account",
+        "resend.list-segments": "account",
+        "resend.read-broadcasts": "segment",
+        "resend.read-contacts": "account",
+        "resend.read-domains": "sending-domain",
+        "resend.read-email-status": "account",
+        "resend.read-segments": "segment",
+        "resend.segment-create": "account",
+        "resend.segment-member-write": "segment",
+        "resend.segment-write": "segment",
+        "resend.send-batch": "sending-domain",
+        "resend.send-from": "sending-domain",
+        "resend.send-to": "recipient"
+      },
+      "ids5": [
+        "resend.audience-write",
+        "resend.broadcast-delete",
+        "resend.broadcast-draft",
+        "resend.broadcast-send",
+        "resend.contact-write",
+        "resend.domain-create",
+        "resend.domain-verify",
+        "resend.domain-write",
+        "resend.list-broadcasts",
+        "resend.list-domains",
+        "resend.list-segments",
+        "resend.read-audiences",
+        "resend.read-broadcasts",
+        "resend.read-contacts",
+        "resend.read-domains",
+        "resend.read-email-status",
+        "resend.read-segments",
+        "resend.segment-create",
+        "resend.segment-member-write",
+        "resend.segment-write",
+        "resend.send-batch",
+        "resend.send-email-allowlist",
+        "resend.send-email-external-unbounded",
+        "resend.send-email-internal",
+        "resend.uncategorized-write"
+      ],
+      "formerIds": {
+        "resend.audience-write": "resend.segment-write",
+        "resend.read-audiences": "resend.read-segments",
+        "resend.send-email-allowlist": "resend.send-from",
+        "resend.send-email-external-unbounded": "resend.send-from",
+        "resend.send-email-internal": "resend.send-from",
+        "resend.uncategorized-write": null
+      },
+      "mostPermissive": { "resend.send-from": ["resend.send-to"] },
+      "grantWith": { "resend.broadcast-from": ["resend.broadcast-draft", "resend.broadcast-send"] },
+      "zones": [
+        {
+          "label": "internal",
+          "type": "recipient",
+          "source": "metadata",
+          "key": "internal_domains",
+          "action": "resend.send-to",
+          "field": "domain",
+          "formerIds": ["resend.send-email-internal"]
+        },
+        {
+          "label": "allowlist",
+          "type": "recipient",
+          "source": "metadata",
+          "key": "allowlist_domains",
+          "action": "resend.send-to",
+          "field": "domain",
+          "formerIds": ["resend.send-email-allowlist"]
+        },
+        {
+          "label": "allowlist",
+          "type": "recipient",
+          "source": "metadata",
+          "key": "allowlist_addresses",
+          "action": "resend.send-to",
+          "field": "name",
+          "formerIds": ["resend.send-email-allowlist"]
+        }
+      ],
+      "qualifiers": [],
+      "formerLevels": { "domain": "sending-domain" },
+      "grant5": ["domain", "segment"]
+    },
+    "ssh": {
+      "types": [
+        { "id": "login", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "host", "parent": "login", "underParent": false, "correspondent": false }
+      ],
+      "actions": {
+        "ssh.exec-destructive": "host",
+        "ssh.exec-package-install": "host",
+        "ssh.exec-read": "host",
+        "ssh.exec-read-secret-files": "host",
+        "ssh.exec-service-control": "host",
+        "ssh.exec-sudo": "host",
+        "ssh.exec-write": "host"
+      },
+      "ids5": [
+        "ssh.exec-destructive",
+        "ssh.exec-package-install",
+        "ssh.exec-read",
+        "ssh.exec-read-secret-files",
+        "ssh.exec-service-control",
+        "ssh.exec-sudo",
+        "ssh.exec-write",
+        "ssh.uncategorized-write"
+      ],
+      "formerIds": { "ssh.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["host"]
+    },
+    "stripe": {
+      "types": [
+        { "id": "account", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "mode", "parent": "account", "underParent": false, "correspondent": false }
+      ],
+      "actions": {
+        "stripe.catalog-write": "mode",
+        "stripe.customer-delete": "mode",
+        "stripe.invoice-create-draft": "mode",
+        "stripe.invoice-finalize": "mode",
+        "stripe.invoice-void": "mode",
+        "stripe.mint-webhook-secret": "mode",
+        "stripe.payout-create": "mode",
+        "stripe.read-balance": "mode",
+        "stripe.read-billing-history": "mode",
+        "stripe.read-catalog": "mode",
+        "stripe.read-customer-pii": "mode",
+        "stripe.read-webhook-endpoints": "mode",
+        "stripe.refund-create": "mode",
+        "stripe.subscription-cancel": "mode",
+        "stripe.subscription-create": "mode",
+        "stripe.subscription-update": "mode",
+        "stripe.webhook-endpoint-write": "mode"
+      },
+      "ids5": [
+        "stripe.catalog-write",
+        "stripe.customer-delete",
+        "stripe.invoice-create-draft",
+        "stripe.invoice-finalize",
+        "stripe.invoice-void",
+        "stripe.mint-webhook-secret",
+        "stripe.payout-create",
+        "stripe.read-balance",
+        "stripe.read-billing-history",
+        "stripe.read-catalog",
+        "stripe.read-customer-pii",
+        "stripe.read-webhook-endpoints",
+        "stripe.refund-create",
+        "stripe.subscription-cancel",
+        "stripe.subscription-create",
+        "stripe.subscription-update",
+        "stripe.uncategorized-write",
+        "stripe.webhook-endpoint-write"
+      ],
+      "formerIds": { "stripe.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [
+        { "qualifier": "live", "label": "live", "type": "mode", "field": "mode", "value": "live" },
+        { "qualifier": "test", "label": "test", "type": "mode", "field": "mode", "value": "test" }
+      ],
+      "formerLevels": {},
+      "grant5": ["mode"]
+    },
+    "supabase": {
+      "types": [
+        { "id": "account", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "project", "parent": "account", "underParent": false, "correspondent": false }
+      ],
+      "actions": {
+        "supabase.auth-config-write": "project",
+        "supabase.auth-generate-link": "project",
+        "supabase.auth-read-users": "project",
+        "supabase.auth-user-credential-write": "project",
+        "supabase.auth-user-write-one": "project",
+        "supabase.branch-delete": "project",
+        "supabase.branch-reset": "project",
+        "supabase.bucket-write": "project",
+        "supabase.bulk-row-write": "project",
+        "supabase.db-role-write": "project",
+        "supabase.extension-write": "project",
+        "supabase.function-secret-write": "project",
+        "supabase.functions-body-write": "project",
+        "supabase.functions-deploy": "project",
+        "supabase.functions-read": "project",
+        "supabase.list-projects": "account",
+        "supabase.migration-write": "project",
+        "supabase.policy-write": "project",
+        "supabase.read-data": "project",
+        "supabase.read-managed-schemas": "project",
+        "supabase.sso-provider-write": "project",
+        "supabase.storage-bulk-object-write": "project",
+        "supabase.storage-config-write": "project",
+        "supabase.storage-object-read": "project",
+        "supabase.storage-object-write-one": "project",
+        "supabase.storage-signed-url-read": "project",
+        "supabase.third-party-auth-write": "project"
+      },
+      "ids5": [
+        "supabase.auth-config-write",
+        "supabase.auth.bulk-user-write",
+        "supabase.auth.generate-link",
+        "supabase.auth.read-users",
+        "supabase.auth.user-credential-write",
+        "supabase.auth.user-write-one",
+        "supabase.branch-delete",
+        "supabase.branch-reset",
+        "supabase.bucket-write",
+        "supabase.bulk-row-write",
+        "supabase.db-role-write",
+        "supabase.extension-write",
+        "supabase.function-secret-write",
+        "supabase.functions.body-write",
+        "supabase.functions.deploy",
+        "supabase.functions.read",
+        "supabase.list-projects",
+        "supabase.migration-write",
+        "supabase.policy-write",
+        "supabase.read-data",
+        "supabase.read-managed-schemas",
+        "supabase.row-write-one",
+        "supabase.sso-provider-write",
+        "supabase.storage-config-write",
+        "supabase.storage.bulk-object-write",
+        "supabase.storage.object-read",
+        "supabase.storage.object-write-one",
+        "supabase.storage.signed-url-read",
+        "supabase.third-party-auth-write",
+        "supabase.uncategorized-write"
+      ],
+      "formerIds": {
+        "supabase.auth.bulk-user-write": null,
+        "supabase.auth.generate-link": "supabase.auth-generate-link",
+        "supabase.auth.read-users": "supabase.auth-read-users",
+        "supabase.auth.user-credential-write": "supabase.auth-user-credential-write",
+        "supabase.auth.user-write-one": "supabase.auth-user-write-one",
+        "supabase.functions.body-write": "supabase.functions-body-write",
+        "supabase.functions.deploy": "supabase.functions-deploy",
+        "supabase.functions.read": "supabase.functions-read",
+        "supabase.row-write-one": null,
+        "supabase.storage.bulk-object-write": "supabase.storage-bulk-object-write",
+        "supabase.storage.object-read": "supabase.storage-object-read",
+        "supabase.storage.object-write-one": "supabase.storage-object-write-one",
+        "supabase.storage.signed-url-read": "supabase.storage-signed-url-read",
+        "supabase.uncategorized-write": null
+      },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["project"]
+    },
+    "upstash-redis": {
+      "types": [
+        { "id": "account", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "database", "parent": "account", "underParent": false, "correspondent": false }
+      ],
+      "actions": {
+        "upstash-redis.create-database": "account",
+        "upstash-redis.delete-data": "database",
+        "upstash-redis.delete-database": "database",
+        "upstash-redis.execute-arbitrary": "database",
+        "upstash-redis.flush-database": "database",
+        "upstash-redis.modify-database": "database",
+        "upstash-redis.read-data": "database",
+        "upstash-redis.read-database-list": "account",
+        "upstash-redis.read-database-metadata": "database",
+        "upstash-redis.read-stats": "database",
+        "upstash-redis.write-data": "database"
+      },
+      "ids5": [
+        "upstash-redis.create-database",
+        "upstash-redis.delete-data",
+        "upstash-redis.delete-database",
+        "upstash-redis.execute-arbitrary",
+        "upstash-redis.flush-database",
+        "upstash-redis.modify-database",
+        "upstash-redis.read-data",
+        "upstash-redis.read-database-list",
+        "upstash-redis.read-database-metadata",
+        "upstash-redis.read-stats",
+        "upstash-redis.uncategorized-write",
+        "upstash-redis.write-data"
+      ],
+      "formerIds": { "upstash-redis.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["database"]
+    },
+    "vaubaan": {
+      "types": [{ "id": "account", "parent": null, "underParent": false, "correspondent": false }],
+      "actions": {
+        "vaubaan.account-connect": "account",
+        "vaubaan.mission-edit": "account",
+        "vaubaan.mission-issue": "account",
+        "vaubaan.mission-key-rotate": "account",
+        "vaubaan.mission-rename": "account",
+        "vaubaan.mission-revoke": "account",
+        "vaubaan.plugin-read": "account",
+        "vaubaan.plugin-upload": "account",
+        "vaubaan.read-missions": "account",
+        "vaubaan.read-setup": "account"
+      },
+      "ids5": [
+        "vaubaan.account-connect",
+        "vaubaan.mission-edit",
+        "vaubaan.mission-issue",
+        "vaubaan.mission-key-rotate",
+        "vaubaan.mission-rename",
+        "vaubaan.mission-revoke",
+        "vaubaan.plugin-read",
+        "vaubaan.plugin-upload",
+        "vaubaan.read-missions",
+        "vaubaan.read-setup",
+        "vaubaan.uncategorized-write"
+      ],
+      "formerIds": { "vaubaan.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [],
+      "formerLevels": {},
+      "grant5": ["account"]
+    },
+    "vercel": {
+      "types": [
+        { "id": "team", "parent": null, "underParent": false, "correspondent": false },
+        { "id": "project", "parent": "team", "underParent": false, "correspondent": false },
+        { "id": "environment", "parent": "project", "underParent": true, "correspondent": false }
+      ],
+      "actions": {
+        "vercel.deploy": "environment",
+        "vercel.domain-write": "project",
+        "vercel.env-var-fan-out": "project",
+        "vercel.env-var-write": "environment",
+        "vercel.fetch-deployment-url": "project",
+        "vercel.firewall-read": "project",
+        "vercel.firewall-rule-write": "project",
+        "vercel.firewall-write": "project",
+        "vercel.ip-rule-write": "project",
+        "vercel.mint-bypass-token": "project",
+        "vercel.project-settings-write": "project",
+        "vercel.read-account": "team",
+        "vercel.read-deployment": "project",
+        "vercel.read-env-var": "project",
+        "vercel.read-env-var-plaintext": "project",
+        "vercel.read-project": "project",
+        "vercel.read-public": "team"
+      },
+      "ids5": [
+        "vercel.deploy",
+        "vercel.domain-write",
+        "vercel.env-var-fan-out",
+        "vercel.env-var-write",
+        "vercel.fetch-deployment-url",
+        "vercel.firewall-read",
+        "vercel.firewall-rule-write",
+        "vercel.firewall-write",
+        "vercel.ip-rule-write",
+        "vercel.mint-bypass-token",
+        "vercel.project-settings-write",
+        "vercel.read-account",
+        "vercel.read-deployment",
+        "vercel.read-env-var",
+        "vercel.read-env-var-plaintext",
+        "vercel.read-project",
+        "vercel.read-public",
+        "vercel.uncategorized-write"
+      ],
+      "formerIds": { "vercel.uncategorized-write": null },
+      "mostPermissive": {},
+      "grantWith": {},
+      "zones": [],
+      "qualifiers": [
+        {
+          "qualifier": "prod",
+          "label": "production",
+          "type": "environment",
+          "field": "name",
+          "value": "production"
+        },
+        {
+          "qualifier": "preview",
+          "label": "preview",
+          "type": "environment",
+          "field": "name",
+          "value": "preview"
+        },
+        {
+          "qualifier": "development",
+          "label": "development",
+          "type": "environment",
+          "field": "name",
+          "value": "development"
+        }
+      ],
+      "formerLevels": {},
+      "grant5": ["project"]
+    }
+  }
+}

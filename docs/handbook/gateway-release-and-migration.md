@@ -100,3 +100,11 @@ and only then the tag.
 | `restore-at-start.test.ts`                       | installs it when plugins.enabled names it, though no image carries it yet                                                                    | the pinned signed archive loading at the start                |
 | `outgrown-before-labels.test.ts`                 | replaces an installed one at the start by the catalog version this release knows, audited as the start and shown on Administration › Plugins | the known catalog version loading as the replacement          |
 | `outgrown-before-labels.test.ts`                 | keeps the replaced version as a previous one, names it in the audit entry of the replacement, and in one info log line                       | the same replacement                                          |
+
+The same last commit removes `apps/gateway/src/server/migration-0083/live-inputs.test.ts` and
+`live-inputs.ts` (with `freeze` in `apps/gateway/scripts/write-migration-0083.ts`): until the
+tag, that test checks that the frozen inputs of migration 0083 (`apps/gateway/migrations/inputs/0083/inputs.json`)
+equal the plugins' porting tables and types; after it, the frozen copy alone is the
+migration's source, and `generated.test.ts` keeps requiring the migration's exact bytes
+(Refacto, 2026-12-21). Before the tag, the dry run of 0083 runs on copies of dalae and fiabilis
+(the cloud project, after this branch's push): a stop there names the account by its id.

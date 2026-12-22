@@ -1,0 +1,605 @@
+/**
+ * Writes migration 0083, the one migration of rights of the release (lot 7 step 9; docs/
+ * handbook/plugin-sdk-6-porting.md, "The migration", "Stored types", "Qualified rights",
+ * "Correspondents"), from the frozen copy of its inputs (`inputs.ts`). Pure: the same inputs
+ * give the same text, byte for byte (`migration-0083-generated.test.ts`).
+ *
+ * The migration is a list of named SELECTs (`definitions`), each reading the store and the ones
+ * before it. The migration keeps each as a TEMP table, checks its guards, then writes; the
+ * dry-run report reads the same SELECTs as one WITH clause (`withDefinitions`), so what the
+ * report counts is what the migration does.
+ */
+import { rootOf, type Migration0083Inputs, type PluginInputs, type ZoneInputs } from './inputs';
+
+import {
+  CORRESPONDENTS_5X,
+  FOLDS,
+  SERVICE_FIELDS,
+  WEBMAIL_DOMAINS,
+  WEBMAIL_PREFIXES,
+} from './decisions';
+
+/** One step of the migration: a SELECT, kept as a TEMP table, read as a CTE by the report. */
+export interface Definition {
+  readonly name: string;
+  readonly sql: string;
+  /** A recursive SELECT: `name` refers to itself, with these columns. */
+  readonly recursive?: readonly string[];
+}
+
+const q = (value: string | null): string =>
+  value === null ? 'NULL' : `'${value.replaceAll("'", "''")}'`;
+
+/** A table of literal rows; none: an empty table of those columns. */
+function values(
+  columns: readonly string[],
+  rows: readonly (readonly (string | number | null)[])[],
+): string {
+  if (rows.length === 0) {
+    return `SELECT ${columns.map((c) => `NULL AS ${c}`).join(', ')} WHERE 0`;
+  }
+  const lit = (v: string | number | null) => (typeof v === 'number' ? String(v) : q(v));
+  const body = rows.map((row) => `(${row.map(lit).join(', ')})`).join(',\n    ');
+  const cols = columns.map((c, i) => `column${i + 1} AS ${c}`).join(', ');
+  return `SELECT ${cols} FROM (VALUES\n    ${body})`;
+}
+
+const entries = <T>(inputs: Migration0083Inputs, f: (id: string, p: PluginInputs) => T[]): T[] =>
+  Object.entries(inputs.plugins).flatMap(([id, p]) => f(id, p));
+
+/** The level a label of the type is stored at: `root` for the root of a plugin of several types. */
+function levelOfType(plugin: PluginInputs, type: string): string {
+  return plugin.types.length > 1 && type === rootOf(plugin) ? 'root' : type;
+}
+
+function renamed(plugin: PluginInputs, level: string): string {
+  return plugin.formerLevels[level] ?? level;
+}
+
+/** Each zone former id goes to one label and action; two would be a table no one can read. */
+function zoneTargets(id: string, zones: readonly ZoneInputs[]) {
+  const by = new Map<string, { label: string; type: string; action: string }>();
+  for (const zone of zones) {
+    for (const former of zone.formerIds) {
+      const target = { label: zone.label, type: zone.type, action: zone.action };
+      const known = by.get(former);
+      if (known && JSON.stringify(known) !== JSON.stringify(target)) {
+        throw new Error(`${id}: ${former} goes to two zone labels`);
+      }
+      by.set(former, target);
+    }
+  }
+  return [...by].map(([former, t]) => [id, former, t.label, t.type, t.action] as const);
+}
+
+function checkInputs(inputs: Migration0083Inputs): void {
+  for (const [id, plugin] of Object.entries(inputs.plugins)) {
+    for (const zone of plugin.zones) {
+      if (zone.source !== 'metadata')
+        throw new Error(`${id}: zone source ${zone.source} is not read`);
+      if (!plugin.types.some((t) => t.id === zone.type && t.parent !== null)) {
+        throw new Error(`${id}: zone type ${zone.type} has no parent`);
+      }
+    }
+    for (const qual of plugin.qualifiers) {
+      if (!plugin.types.some((t) => t.id === qual.type))
+        throw new Error(`${id}: qualifier type ${qual.type}`);
+    }
+  }
+  for (const id of Object.keys(FOLDS)) if (!inputs.plugins[id]) throw new Error(`fold: ${id}`);
+}
+
+/** A new id, as migration 0073 writes one (a UUID v7 from the clock and random bytes). */
+export const NEW_ID = `lower(
+    substr(printf('%012x', CAST(unixepoch('subsec') * 1000 AS INTEGER)), 1, 8) || '-'
+    || substr(printf('%012x', CAST(unixepoch('subsec') * 1000 AS INTEGER)), 9, 4) || '-'
+    || '7' || substr(hex(randomblob(2)), 2, 3) || '-'
+    || substr('89ab', 1 + (abs(random()) % 4), 1) || substr(hex(randomblob(2)), 2, 3) || '-'
+    || hex(randomblob(6))
+  )`;
+
+/** The strictest of rights merging: asked when one asked, the smallest quota, the longest period. */
+const STRICTEST = `CASE WHEN MAX(gate = 'approval') = 1 THEN 'approval' ELSE 'auto' END AS gate,
+    MIN(quota) AS quota, MAX(period_seconds) AS period_seconds`;
+
+export function definitions(inputs: Migration0083Inputs): Definition[] {
+  checkInputs(inputs);
+  const defs: Definition[] = [];
+  const def = (name: string, sql: string, recursive?: readonly string[]) =>
+    defs.push({ name, sql, ...(recursive ? { recursive } : {}) });
+
+  // ── The frozen inputs ──────────────────────────────────────────────────────────────
+  def(
+    'm83_plugin',
+    values(
+      ['service', 'root', 'multi', 'grant_one'],
+      entries(inputs, (id, p) => [
+        [
+          id,
+          rootOf(p),
+          p.types.length > 1 ? 1 : 0,
+          p.grant5.length === 1 && p.grant5[0] !== undefined ? renamed(p, p.grant5[0]) : null,
+        ],
+      ]),
+    ),
+  );
+  def(
+    'm83_type',
+    values(
+      ['service', 'type', 'parent', 'parent_level', 'level'],
+      entries(inputs, (id, p) =>
+        p.types.map((t) => [
+          id,
+          t.id,
+          t.parent,
+          t.parent === null ? null : levelOfType(p, t.parent),
+          levelOfType(p, t.id),
+        ]),
+      ),
+    ),
+  );
+  def(
+    'm83_level',
+    values(
+      ['service', 'old', 'new'],
+      entries(inputs, (id, p) => Object.entries(p.formerLevels).map(([o, n]) => [id, o, n])),
+    ),
+  );
+  def(
+    'm83_action',
+    values(
+      ['service', 'action', 'type', 'level'],
+      entries(inputs, (id, p) =>
+        Object.entries(p.actions).map(([a, t]) => [id, a, t, levelOfType(p, t)]),
+      ),
+    ),
+  );
+  def(
+    'm83_port',
+    values(
+      ['service', 'old', 'new'],
+      entries(inputs, (id, p) => Object.entries(p.formerIds).map(([o, n]) => [id, o, n])),
+    ),
+  );
+  // The 5.x ids each action takes the rights of: all must be held for the right to stay.
+  def(
+    'm83_req',
+    values(
+      ['service', 'new_id', 'old'],
+      entries(inputs, (id, p) =>
+        p.ids5.flatMap((old) => {
+          const target = old in p.formerIds ? p.formerIds[old] : old in p.actions ? old : null;
+          return target === null || target === undefined ? [] : [[id, target, old]];
+        }),
+      ),
+    ),
+  );
+  def(
+    'm83_mp',
+    values(
+      ['service', 'action'],
+      entries(inputs, (id, p) => Object.keys(p.mostPermissive).map((a) => [id, a])),
+    ),
+  );
+  def(
+    'm83_gw',
+    values(
+      ['service', 'action', 'source'],
+      entries(inputs, (id, p) =>
+        Object.entries(p.grantWith).flatMap(([a, sources]) => sources.map((s) => [id, a, s])),
+      ),
+    ),
+  );
+  def(
+    'm83_zone',
+    values(
+      ['service', 'label', 'type', 'key', 'field'],
+      entries(inputs, (id, p) => p.zones.map((z) => [id, z.label, z.type, z.key, z.field])),
+    ),
+  );
+  def(
+    'm83_zt',
+    values(
+      ['service', 'former_id', 'label', 'type', 'action'],
+      entries(inputs, (id, p) => zoneTargets(id, p.zones).map((row) => [...row])),
+    ),
+  );
+  def(
+    'm83_qual',
+    values(
+      ['service', 'qualifier', 'label', 'type', 'field', 'value'],
+      entries(inputs, (id, p) =>
+        p.qualifiers.map((x) => [id, x.qualifier, x.label, x.type, x.field, x.value]),
+      ),
+    ),
+  );
+  def(
+    'm83_fold',
+    values(
+      ['service', 'level'],
+      Object.entries(FOLDS).map(([id, f]) => [id, f.level]),
+    ),
+  );
+  def(
+    'm83_fold5',
+    values(
+      ['service', 'id'],
+      Object.entries(FOLDS).flatMap(([id, f]) => f.rootDecides5.map((x) => [id, x])),
+    ),
+  );
+  def(
+    'm83_corr5',
+    values(
+      ['service', 'level5', 'type'],
+      Object.entries(CORRESPONDENTS_5X).map(([id, c]) => [id, c.level, c.type]),
+    ),
+  );
+  def(
+    'm83_webmail',
+    values(
+      ['domain'],
+      WEBMAIL_DOMAINS.map((d) => [d]),
+    ),
+  );
+  def(
+    'm83_webmail_prefix',
+    values(
+      ['prefix'],
+      WEBMAIL_PREFIXES.map((d) => [d]),
+    ),
+  );
+  def(
+    'm83_sfield',
+    values(
+      ['service', 'level', 'field', 'label_name', 'value', 'otherwise'],
+      SERVICE_FIELDS.flatMap((f) =>
+        Object.entries(f.values).map(([name, value]) => [
+          f.service,
+          f.level,
+          f.field,
+          name,
+          value,
+          f.otherwise,
+        ]),
+      ),
+    ),
+  );
+
+  // ── The store as the migration reads it ────────────────────────────────────────────
+  def(
+    'm83_acct',
+    `SELECT a.id AS account_id, a.service FROM accounts a
+  JOIN m83_plugin p ON p.service = a.service`,
+  );
+
+  // Each label with its type after the renames; `fold`: a user label at the fold level;
+  // `froot`: the root label of a fold plugin's account.
+  def(
+    'm83_lab',
+    `SELECT l.id AS label_id, l.account_id, a.service, l.name, l.builtin,
+    coalesce(m.new, l.level) AS level,
+    CASE WHEN l.builtin IS NULL AND f.level = coalesce(m.new, l.level) THEN 1 ELSE 0 END AS fold,
+    CASE WHEN l.builtin = 'root' AND f.level IS NOT NULL THEN 1 ELSE 0 END AS froot
+  FROM labels l JOIN m83_acct a ON a.account_id = l.account_id
+  LEFT JOIN m83_level m ON m.service = a.service AND m.old = l.level
+  LEFT JOIN m83_fold f ON f.service = a.service`,
+  );
+
+  // Each resource with its type after the renames; no level stored: the grant's one level.
+  def(
+    'm83_res',
+    `SELECT r.id AS resource_id, r.account_id, a.service, r.metadata_json,
+    coalesce(m.new, r.level, p.grant_one) AS level, r.level AS level_stored
+  FROM account_resources r JOIN m83_acct a ON a.account_id = r.account_id
+  JOIN m83_plugin p ON p.service = a.service
+  LEFT JOIN m83_level m ON m.service = a.service AND m.old = r.level`,
+  );
+
+  // The 5.x correspondent labels (Gmail's), kept in account_labels.
+  def(
+    'm83_al5',
+    `SELECT al.id, al.account_id, a.service, al.name, al.pattern, c.type
+  FROM account_labels al JOIN m83_acct a ON a.account_id = al.account_id
+  JOIN m83_corr5 c ON c.service = a.service AND c.level5 = al.level
+  WHERE al.kind = 'user'`,
+  );
+
+  // Each stored right, its qualifier (`[q]`) and base id apart.
+  def(
+    'm83_rr',
+    `SELECT g.label_id, l.account_id, l.service, l.builtin, l.level, l.fold, l.froot,
+    g.risk_id, g.gate, g.quota, g.period_seconds,
+    CASE WHEN instr(g.risk_id, '[') > 0 AND instr(g.risk_id, '].') > instr(g.risk_id, '[')
+      THEN substr(g.risk_id, instr(g.risk_id, '[') + 1, instr(g.risk_id, '].') - instr(g.risk_id, '[') - 1)
+    END AS q,
+    CASE WHEN instr(g.risk_id, '[') > 0 AND instr(g.risk_id, '].') > instr(g.risk_id, '[')
+      THEN substr(g.risk_id, 1, instr(g.risk_id, '[') - 1) || substr(g.risk_id, instr(g.risk_id, '].') + 1)
+      ELSE g.risk_id
+    END AS base
+  FROM label_rights g JOIN m83_lab l ON l.label_id = g.label_id`,
+  );
+
+  // ── What becomes of each right ─────────────────────────────────────────────────────
+  // Output A: the right on the label that held it (or the label its qualifier names).
+  // Output B: a zone former id's right on its zone label. A zone id has both (the porting
+  // table says what becomes of it on its label, the zone file what the zone label gets).
+  def(
+    'm83_out',
+    `SELECT r.*, 'A' AS output,
+    CASE WHEN pt.old IS NOT NULL THEN pt.new ELSE r.base END AS new_id,
+    CASE
+      WHEN r.builtin = 'unsorted' THEN 'on-unsorted'
+      WHEN r.q = 'unlabelled' THEN 'unlabelled'
+      WHEN pt.old IS NOT NULL AND pt.new IS NULL THEN 'tombe'
+      WHEN ma.action IS NULL THEN 'unknown'
+      WHEN r.froot = 1 AND f5.id IS NULL THEN 'out-of-level'
+      WHEN r.q IS NOT NULL THEN CASE
+        WHEN mq.qualifier IS NOT NULL THEN CASE
+          WHEN coalesce(r.builtin, '') <> 'root' THEN 'qualified-narrow'
+          WHEN ma.type <> mq.type THEN 'out-of-level'
+          ELSE 'qualified' END
+        WHEN al.id IS NOT NULL THEN CASE
+          WHEN ma.type <> al.type THEN 'out-of-level'
+          ELSE 'correspondent' END
+        ELSE 'qualifier-unknown' END
+      WHEN (CASE WHEN r.fold = 1 THEN 'root' ELSE r.level END) = ma.level
+        OR (p.multi = 0 AND r.builtin = 'root')
+        THEN CASE WHEN pt.old IS NOT NULL THEN 'renamed' ELSE 'kept' END
+      ELSE 'out-of-level'
+    END AS category,
+    CASE WHEN mq.qualifier IS NOT NULL THEN mq.label WHEN al.id IS NOT NULL THEN al.name END AS t_name,
+    CASE WHEN mq.qualifier IS NOT NULL THEN mq.type WHEN al.id IS NOT NULL THEN al.type END AS t_type
+  FROM m83_rr r JOIN m83_plugin p ON p.service = r.service
+  LEFT JOIN m83_port pt ON pt.service = r.service AND pt.old = r.base
+  LEFT JOIN m83_action ma ON ma.service = r.service
+    AND ma.action = CASE WHEN pt.old IS NOT NULL THEN pt.new ELSE r.base END
+  LEFT JOIN m83_fold5 f5 ON f5.service = r.service AND f5.id = r.base
+  LEFT JOIN m83_qual mq ON mq.service = r.service AND mq.qualifier = r.q
+  LEFT JOIN m83_al5 al ON al.account_id = r.account_id AND al.name = r.q
+UNION ALL
+  SELECT r.*, 'B' AS output, zt.action AS new_id,
+    CASE
+      WHEN r.builtin = 'unsorted' THEN 'on-unsorted'
+      WHEN r.q IS NOT NULL THEN 'qualifier-unknown'
+      WHEN r.froot = 1 AND f5.id IS NULL THEN 'out-of-level'
+      WHEN (CASE WHEN r.fold = 1 THEN 'root' ELSE r.level END) = t.parent_level THEN 'zone'
+      ELSE 'out-of-level'
+    END AS category,
+    zt.label AS t_name, zt.type AS t_type
+  FROM m83_rr r
+  JOIN m83_zt zt ON zt.service = r.service AND zt.former_id = r.base
+  JOIN m83_type t ON t.service = r.service AND t.type = zt.type
+  LEFT JOIN m83_fold5 f5 ON f5.service = r.service AND f5.id = r.base`,
+  );
+
+  // "Merging never widens": a right stays only when its label held each old id it merges.
+  def(
+    'm83_out2',
+    `SELECT o.*,
+    CASE
+      WHEN o.output = 'A' AND o.category IN ('kept', 'renamed', 'qualified', 'correspondent')
+        AND NOT EXISTS (SELECT 1 FROM m83_mp mp WHERE mp.service = o.service AND mp.action = o.new_id)
+        AND EXISTS (
+          SELECT 1 FROM m83_req rq
+          WHERE rq.service = o.service AND rq.new_id = o.new_id
+            AND NOT EXISTS (
+              SELECT 1 FROM m83_out o2
+              WHERE o2.output = 'A' AND o2.label_id = o.label_id AND o2.new_id = o.new_id
+                AND o2.category = o.category AND coalesce(o2.q, '') = coalesce(o.q, '')
+                AND o2.base = rq.old))
+        THEN 'merge-missing'
+      ELSE o.category
+    END AS final
+  FROM m83_out o`,
+  );
+
+  // ── Zone lists, read on the zone type's parent resources ──────────────────────────
+  def(
+    'm83_zlist',
+    `SELECT r.account_id, z.service, z.label, z.type, z.key, z.field, r.resource_id,
+    (SELECT json_group_array(v) FROM (
+      SELECT DISTINCT trim(lower(CAST(j.value AS TEXT))) AS v
+      FROM json_each(CASE json_type(r.metadata_json, '$."' || z.key || '"')
+        WHEN 'array' THEN json_extract(r.metadata_json, '$."' || z.key || '"')
+        WHEN 'text' THEN json_array(json_extract(r.metadata_json, '$."' || z.key || '"'))
+        ELSE '[]' END) j
+      WHERE j.type = 'text' AND trim(j.value) <> ''
+      ORDER BY v)) AS list
+  FROM m83_zone z
+  JOIN m83_type t ON t.service = z.service AND t.type = z.type
+  JOIN m83_res r ON r.service = z.service AND r.level = t.parent
+  WHERE r.metadata_json IS NOT NULL AND json_valid(r.metadata_json)`,
+  );
+  // A zone label whose lists differ between parents is not written (no rule names a parent yet,
+  // risk model §16): one parent's list would open another's sends.
+  def(
+    'm83_zdiffer',
+    `SELECT DISTINCT account_id, service, label, type FROM m83_zlist
+  GROUP BY account_id, service, label, type, key, field HAVING COUNT(DISTINCT list) > 1`,
+  );
+  def(
+    'm83_zentry',
+    `SELECT DISTINCT zl.account_id, zl.service, zl.label, zl.type, zl.field,
+    CAST(j.value AS TEXT) AS entry
+  FROM m83_zlist zl JOIN json_each(zl.list) j
+  WHERE NOT EXISTS (SELECT 1 FROM m83_zdiffer d WHERE d.account_id = zl.account_id
+      AND d.label = zl.label AND d.type = zl.type)`,
+  );
+  def(
+    'm83_zentry2',
+    `SELECT e.*,
+    CASE WHEN e.field = 'domain' AND (e.entry IN (SELECT domain FROM m83_webmail)
+      OR EXISTS (SELECT 1 FROM m83_webmail_prefix w WHERE e.entry GLOB w.prefix || '.*'))
+      THEN 'webmail'
+      WHEN e.entry GLOB '*[*?[]*' THEN 'not-converted'
+      ELSE 'rule' END AS fate
+  FROM m83_zentry e`,
+  );
+
+  // ── Gmail's 5.x correspondent labels: their patterns and addresses ────────────────
+  def(
+    'm83_piece',
+    `SELECT id, account_id, service, '' AS piece, coalesce(pattern, '') || ',' AS rest
+    FROM m83_al5
+  UNION ALL
+  SELECT id, account_id, service, trim(substr(rest, 1, instr(rest, ',') - 1)),
+    substr(rest, instr(rest, ',') + 1)
+  FROM m83_piece WHERE rest <> ''`,
+    ['id', 'account_id', 'service', 'piece', 'rest'],
+  );
+  def(
+    'm83_corule',
+    `SELECT p.id AS al_id, p.account_id, p.service, p.piece AS source,
+    CASE
+      WHEN p.piece GLOB '[*]@*' AND substr(p.piece, 3) NOT GLOB '*[*?[@]*' AND substr(p.piece, 3) <> ''
+        THEN CASE WHEN lower(substr(p.piece, 3)) IN (SELECT domain FROM m83_webmail)
+          OR EXISTS (SELECT 1 FROM m83_webmail_prefix w WHERE lower(substr(p.piece, 3)) GLOB w.prefix || '.*')
+          THEN 'webmail' ELSE 'domain' END
+      WHEN p.piece NOT GLOB '*[*?[]*' AND p.piece GLOB '?*@?*' THEN 'name'
+      ELSE 'not-converted'
+    END AS fate,
+    CASE WHEN p.piece GLOB '[*]@*' THEN lower(substr(p.piece, 3)) ELSE lower(p.piece) END AS value
+  FROM m83_piece p WHERE p.piece <> ''
+  UNION ALL
+  SELECT al.id, al.account_id, al.service, i.identifier,
+    CASE WHEN i.identifier NOT GLOB '*[*?[]*' AND i.identifier GLOB '?*@?*' THEN 'name'
+      ELSE 'not-converted' END,
+    lower(i.identifier)
+  FROM m83_al5 al JOIN account_label_identifiers i ON i.label_id = al.id`,
+  );
+
+  // ── The labels the migration writes ────────────────────────────────────────────────
+  def(
+    'm83_new',
+    `SELECT DISTINCT o.account_id, o.service, o.t_name AS name, o.t_type AS level, 'qualifier' AS made_for
+    FROM m83_out2 o WHERE o.final = 'qualified'
+  UNION
+  SELECT DISTINCT e.account_id, e.service, e.label, e.type, 'zone' FROM m83_zentry2 e WHERE e.fate = 'rule'
+  UNION
+  SELECT DISTINCT al.account_id, al.service, al.name, al.type, 'correspondent' FROM m83_al5 al
+    WHERE EXISTS (SELECT 1 FROM m83_corule c WHERE c.al_id = al.id AND c.fate IN ('name', 'domain'))
+      OR EXISTS (SELECT 1 FROM m83_out2 o WHERE o.final = 'correspondent' AND o.account_id = al.account_id
+        AND o.t_name = al.name)`,
+  );
+  // A name the account already has, or two labels the migration writes under one name.
+  def(
+    'm83_collision',
+    `SELECT n.account_id, n.name FROM m83_new n
+    WHERE EXISTS (SELECT 1 FROM labels l WHERE l.account_id = n.account_id AND l.name = n.name)
+  UNION
+  SELECT account_id, name FROM m83_new GROUP BY account_id, name HAVING COUNT(*) > 1`,
+  );
+
+  // A zone right with no label to go to: its account's lists differ, or name nothing.
+  def(
+    'm83_out3',
+    `SELECT o.*,
+    CASE WHEN o.final = 'zone' AND EXISTS (SELECT 1 FROM m83_zdiffer d WHERE d.account_id = o.account_id
+        AND d.label = o.t_name AND d.type = o.t_type) THEN 'zone-lists-differ'
+      WHEN o.final = 'zone' AND NOT EXISTS (SELECT 1 FROM m83_new n WHERE n.account_id = o.account_id
+        AND n.name = o.t_name AND n.level = o.t_type) THEN 'zone-no-list'
+      ELSE o.final END AS fate
+  FROM m83_out2 o`,
+  );
+
+  // Who picks a zone label: a mission that picked a label holding one of its rights, and only
+  // when each label of the zone type's parent it picks with a right held one (else it would
+  // reach the zone from a parent that never could): otherwise left out, named by id.
+  def(
+    'm83_zpick',
+    `SELECT DISTINCT ml.mission_id, ml.account_id, o.service, o.t_name AS name, o.t_type AS level,
+    CASE WHEN EXISTS (
+      SELECT 1 FROM mission_labels ml2 JOIN m83_lab l2 ON l2.label_id = ml2.label_id
+      JOIN m83_type t ON t.service = o.service AND t.type = o.t_type
+      WHERE ml2.mission_id = ml.mission_id AND ml2.account_id = ml.account_id
+        AND (CASE WHEN l2.fold = 1 THEN 'root' ELSE l2.level END) = t.parent_level
+        AND EXISTS (SELECT 1 FROM m83_out3 h WHERE h.label_id = l2.label_id
+          AND ((h.output = 'A' AND h.fate IN ('kept', 'renamed')) OR (h.output = 'B' AND h.fate = 'zone')))
+        AND NOT EXISTS (SELECT 1 FROM m83_out3 h WHERE h.label_id = l2.label_id AND h.output = 'B'
+          AND h.fate = 'zone' AND h.t_name = o.t_name AND h.t_type = o.t_type)
+    ) THEN 1 ELSE 0 END AS left_out
+  FROM m83_out3 o JOIN mission_labels ml ON ml.label_id = o.label_id
+  WHERE o.output = 'B' AND o.fate = 'zone'`,
+  );
+
+  // ── The fold onto the root (Gmail's mailbox labels) ───────────────────────────────
+  // The effective rights of each label folding: its own, in level, merged strictest.
+  def(
+    'm83_feff',
+    `SELECT o.label_id, o.account_id, o.service, o.new_id, ${STRICTEST}
+  FROM m83_out3 o WHERE (o.fold = 1 OR o.froot = 1) AND o.output = 'A' AND o.fate IN ('kept', 'renamed')
+  GROUP BY o.label_id, o.account_id, o.service, o.new_id`,
+  );
+  // The folding labels with an effective right, and the missions that pick one.
+  def('m83_fne', `SELECT DISTINCT label_id, account_id, service FROM m83_feff`);
+  def(
+    'm83_fmission',
+    `SELECT DISTINCT ml.mission_id, ml.account_id
+  FROM mission_labels ml JOIN m83_fne n ON n.label_id = ml.label_id`,
+  );
+  // An action every such mission held, on each folding label with rights it picks: the folded
+  // root grants it, the strictest. No such mission: what every label with rights held.
+  def(
+    'm83_fgrant',
+    `SELECT e.account_id, e.service, e.new_id,
+    CASE WHEN MAX(e.gate = 'approval') = 1 THEN 'approval' ELSE 'auto' END AS gate,
+    MIN(e.quota) AS quota, MAX(e.period_seconds) AS period_seconds
+  FROM m83_feff e
+  WHERE CASE
+    WHEN EXISTS (SELECT 1 FROM m83_fmission m WHERE m.account_id = e.account_id) THEN
+      NOT EXISTS (
+        SELECT 1 FROM m83_fmission m JOIN mission_labels ml ON ml.mission_id = m.mission_id
+        JOIN m83_fne n ON n.label_id = ml.label_id
+        WHERE m.account_id = e.account_id
+          AND NOT EXISTS (SELECT 1 FROM m83_feff e2 WHERE e2.label_id = n.label_id AND e2.new_id = e.new_id))
+      AND e.label_id IN (SELECT ml.label_id FROM mission_labels ml JOIN m83_fmission m
+        ON m.mission_id = ml.mission_id AND m.account_id = e.account_id)
+    ELSE NOT EXISTS (
+      SELECT 1 FROM m83_fne n WHERE n.account_id = e.account_id
+        AND NOT EXISTS (SELECT 1 FROM m83_feff e2 WHERE e2.label_id = n.label_id AND e2.new_id = e.new_id))
+    END
+  GROUP BY e.account_id, e.service, e.new_id`,
+  );
+  // A mission picking only folding labels without rights does not pick the folded root.
+  def(
+    'm83_fleft',
+    `SELECT DISTINCT ml.mission_id, ml.account_id, l.service
+  FROM mission_labels ml JOIN m83_lab l ON l.label_id = ml.label_id
+  WHERE (l.fold = 1 OR l.froot = 1)
+    AND NOT EXISTS (SELECT 1 FROM m83_fmission m WHERE m.mission_id = ml.mission_id AND m.account_id = ml.account_id)`,
+  );
+  // The fold's guard: one resource at the fold level per account.
+  def(
+    'm83_fmany',
+    `SELECT r.account_id, COUNT(*) AS n FROM m83_res r
+  JOIN m83_fold f ON f.service = r.service AND f.level = r.level
+  GROUP BY r.account_id HAVING COUNT(*) > 1`,
+  );
+
+  // ── Guards: the migration stops on what it cannot place ───────────────────────────
+  def(
+    'm83_unknown_level',
+    `SELECT l.account_id, 'label' AS what, l.level FROM m83_lab l
+    WHERE coalesce(l.builtin, '') <> 'root'
+      AND NOT EXISTS (SELECT 1 FROM m83_type t WHERE t.service = l.service AND t.type = l.level)
+  UNION ALL
+  SELECT r.account_id, 'resource', r.level FROM m83_res r
+    WHERE r.level IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM m83_type t WHERE t.service = r.service AND t.type = r.level)`,
+  );
+  def(
+    'm83_root_label',
+    `SELECT l.account_id, l.label_id FROM m83_lab l JOIN m83_plugin p ON p.service = l.service
+  WHERE l.builtin IS NULL AND p.multi = 1 AND l.level = p.root AND l.fold = 0`,
+  );
+  return defs;
+}
+
+/** The definitions as one WITH clause, for the dry-run report's SELECTs. */
+export function withDefinitions(inputs: Migration0083Inputs): string {
+  const defs = definitions(inputs);
+  const parts = defs.map((d) =>
+    d.recursive ? `${d.name}(${d.recursive.join(', ')}) AS (${d.sql})` : `${d.name} AS (${d.sql})`,
+  );
+  return `WITH RECURSIVE\n${parts.join(',\n')}\n`;
+}

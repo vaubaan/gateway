@@ -13,6 +13,7 @@ tracks:
   - plugins/github/src/
   - plugins/ssh/src/
   - plugins/vaubaan/src/
+  - apps/gateway/src/server/migration-0083/
   - plugins/_template/src/
   - packages/plugin-sdk/src/testing/porting-table.ts
   - plugins/github/porting/
@@ -22,7 +23,7 @@ tracks:
   - packages/plugin-sdk/src/qualifiers.ts
   - packages/plugin-sdk/src/testing/qualifiers.ts
   - packages/plugin-sdk/src/testing/field-or-type.ts
-last_reviewed: 2026-12-20
+last_reviewed: 2026-12-22
 ---
 
 # Porting a plugin to SDK 6
@@ -306,6 +307,14 @@ The migration:
 - each `porting/zone-labels.yaml` label is created on every account with one rule per entry
   of its list (a string is a list of one entry; two entries naming one label add up) and the
   rights of its former zone risks, the strictest when several meet;
+- a zone list is read on each parent resource of the label's type; the label is written only
+  when the account has one parent or all its parents carry the same list, otherwise its rights
+  drop and the dry-run report names the account. A mission picks it only when each label of the
+  parent type it picks with a right held one of the zone's rights. Both rules hold while the
+  placement reads no rule on a parent (risk model §16); relax them the day it does (Refacto,
+  2026-12-22);
+- a label the migration writes under a name the account already has stops the migration, the
+  report naming the account and the name, nothing else (Refacto, 2026-12-22);
 - an entry on a public webmail domain (`gmail.com`, `outlook.com`…: the list of migration
   `0051_gmail_correspondent_labels`) never becomes a whole-domain rule (`domain` is
   `gmail.com`): the dry-run report names the account for sorting by hand (operator decision
@@ -322,7 +331,9 @@ The migration:
   no mission line named carries no rights; a right a mission held only on `unlabelled` drops
   (Unsorted carries none). This closes the two `named_by` gaps above for migrated data: the
   missions that named a label now pick it;
-- service labels become resource fields (`fields_json`) of the type the plugin declares, and
+- service labels become resource fields (`fields_json`) of the type the plugin declares (stripe:
+  `mode` from the label `live` or `test`; supabase: `type` is `preview` in the label `preview`,
+  `main` otherwise, what its 5.x `ruleFields` read, so no project changes label), and
   `account_labels`/`account_label_items` rows of SDK 6 plugins are deleted once converted;
 - a right a 5.x label holds outside its level (an action its level does not decide, written by
   "open this label" before it was bounded, or by the labels migration) drops: it never let a
@@ -332,7 +343,10 @@ The migration:
 - a qualified right held on a narrower label than the root drops too (_Qualified rights_); the
   R3 dry-run report counts them per plugin on a line of their own, for Refacto to decide gateway
   by gateway before the switch;
-- it stops on an id no table and no action knows, and ships its dry-run report.
+- each stored type moves to its SDK 6 type (_Stored types_ below) before any right is read;
+- it stops on an id no table and no action knows, on a stored type no table and no type knows,
+  and on a right it cannot place in one of the cases above (never in silence), and ships its
+  dry-run report.
 
 Its tests include: a correspondent label converted gives no mission a right on an address the
 5.x refused it (same label, same addresses, same actions; a pattern not convertible stays out),
@@ -422,6 +436,57 @@ field: mode, value: live }`, the field declared on that type. Each entry gives o
   §16): the right drops and the dry-run report names the mission. A stored qualified id whose
   qualifier has no entry is never converted through its base id: the right drops and the report
   names it.
+
+## Stored types
+
+Stores hold the 5.x level of each label (`labels.level`) and resource (`account_resources.level`).
+Most ports kept the level's id as the type's (`branch`, `project`, `mailbox`…). Three renamed it,
+and each writes `porting/types.yaml` beside its table (no archive carries it, no gateway reads it;
+the migration reads its frozen copy under `apps/gateway/migrations/inputs/0083/`, with each
+plugin's SDK 6 types and root, so step 17 can remove `porting/` without touching the migration):
+
+```yaml
+service: resend
+former_levels:
+  domain: sending-domain # a 5.x level, and the SDK 6 type that takes its place
+```
+
+- **A rename** (`resend`, `brevo`: `domain` → `sending-domain`; `axonaut`: `account` →
+  `company-file`): the migration rewrites the level
+  of the labels and resources stored at it, counted per plugin on a line of the dry-run report.
+  It is what a rediscovery would write; it widens nothing, the right still comes from the label
+  holding the resource. Brevo's rows stored by 1.x are among them (Refacto, option c).
+- **A plugin of one type** (`axonaut`, `mux`, `context7`, `github-projects`, `vaubaan`): its one
+  type is its root, yet its labels hold that type (`labelPathsOf`, `labelledRootTypeOf` gives
+  none) and the engine judges a part on the rights of the label holding its resource. The stored
+  level stays the type's id, never `root`, so migration 0073's constraint does not touch it; a
+  right on a user label for an action of that type is effective, kept as it is, never counted
+  out of level (Refacto, 2026-12-22).
+- **A level that became the root of a plugin of several types**: `gmail` alone (5.x granted the
+  mailbox, SDK 6 makes it the root). The labels migration wrote one user label per Gmail account
+  at `mailbox`, holding its rights (`migrate-labels/plan.ts` on v2.0.0-alpha.54). The migration
+  first turns its 5.x correspondents into correspondent labels (_The migration_), then folds the
+  mailbox labels into the root, on the **effective** rights (Refacto, 2026-12-22):
+  - a right outside the level its label decided in 5.x drops first; the 5.x root decided no
+    Gmail action (every macro-action sat at the mailbox), so the root label's rights all drop;
+  - an action stays on the folded root only when every mission picking a mailbox label with
+    rights held it on each such label it picks, at the strictest of those rights; no such
+    mission: the intersection of the labels with rights. A mission keeps exactly what it had
+    when it picked the one mailbox label; it never gains an action or a looser right;
+  - what the fold takes away goes on the report line "rights reduced by the fold", per plugin;
+  - a mission that picked only labels without effective rights there (root alone) does not pick
+    the folded root: it held nothing decided and holds nothing decided, still on the account
+    (it may ask to reach a resource); the report names it by id;
+  - an account with no root label gets one, from the same intersection;
+  - an account storing more than one resource at `mailbox` stops the migration (the report
+    names the account by its id).
+
+  For any other plugin, a user label stored at the root type of a plugin of several types stops
+  the migration (`no_user_label_at_root_type`), the account named by its id: no version wrote
+  one.
+
+- A stored level that is neither an SDK 6 type of its plugin nor in its table stops the
+  migration: nothing is guessed.
 
 ## Traps
 

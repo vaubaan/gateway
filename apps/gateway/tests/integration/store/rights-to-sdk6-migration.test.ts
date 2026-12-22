@@ -1,0 +1,317 @@
+/**
+ * Migration 0083 — the rights of the SDK 6 plugins (lot 7 step 9; docs/handbook/
+ * plugin-sdk-6-porting.md, "The migration", "Stored types", "Qualified rights"). An old id moves
+ * to its new action or drops; merging keeps the strictest and never widens; a right outside its
+ * label's level, held through unlabelled, or qualified on a narrower label drops; a qualifier
+ * becomes a label with its rule; a 5.x level moves to its SDK 6 type. It stops on what it cannot
+ * place. Gmail's fold and the zones: `rights-to-sdk6-fold-migration.test.ts`,
+ * `rights-to-sdk6-zones-migration.test.ts`.
+ */
+import { describe, expect, it } from 'vitest';
+
+import { resourcesByLabel } from '../../../src/server/accounts/label-placement.ts';
+import { dryRun } from '../../../src/server/migration-dry-run/cli.ts';
+import { MIGRATION_REPORTS } from '../../../src/server/migration-dry-run/reports.ts';
+import { loadMigrations } from '../../../src/server/store/migrate.ts';
+import { createAccountSortingReads } from '../../../src/server/store/repositories/account-sorting.ts';
+import type { AccountResourceRecord } from '../../../src/server/store/types.ts';
+import { StoreBefore0083 } from '../../support/store/migration-0083';
+
+const DAY = 86_400;
+
+describe('migration 0083: the rights of the SDK 6 plugins', () => {
+  describe('ids', () => {
+    it('moves a merged id to its action, the strictest, and drops a tombe id', () => {
+      const s = new StoreBefore0083()
+        .account('gh', 'github')
+        .root('gh-root', 'gh')
+        .label('gh-main', 'gh', 'main', 'branch')
+        .right('gh-main', 'github.feature-branch-write', 'auto', 20, DAY)
+        .right('gh-main', 'github.merge-protected', 'approval', 5, DAY)
+        .right('gh-main', 'github.uncategorized-write')
+        .right('gh-main', 'github.read-code', 'auto', 100, DAY);
+      s.migrate();
+      expect(s.rightsOf('gh-main')).toEqual([
+        { risk: 'github.branch-write', gate: 'approval', quota: 5, period: DAY },
+        { risk: 'github.read-code', gate: 'auto', quota: 100, period: DAY },
+      ]);
+    });
+
+    it('gives no right when the label held only some of the old ids that merge (never widens)', () => {
+      const s = new StoreBefore0083()
+        .account('gh', 'github')
+        .root('gh-root', 'gh')
+        .label('gh-main', 'gh', 'main', 'branch')
+        .right('gh-main', 'github.feature-branch-write');
+      s.migrate();
+      expect(s.rightsOf('gh-main')).toEqual([]);
+    });
+
+    it('renames a 5.x id to its SDK 6 id (supabase.functions.deploy)', () => {
+      const s = new StoreBefore0083()
+        .account('sb', 'supabase')
+        .root('sb-root', 'sb')
+        .label('sb-p', 'sb', 'prod', 'project')
+        .right('sb-p', 'supabase.functions.deploy', 'approval', 3, DAY);
+      s.migrate();
+      expect(s.rightsOf('sb-p')).toEqual([
+        { risk: 'supabase.functions-deploy', gate: 'approval', quota: 3, period: DAY },
+      ]);
+    });
+
+    it('drops a right outside its label level and one held on Unsorted', () => {
+      const s = new StoreBefore0083()
+        .account('gh', 'github')
+        .root('gh-root', 'gh')
+        .label('gh-main', 'gh', 'main', 'branch')
+        .label('gh-u', 'gh', '*unsorted:branch', 'branch', 'unsorted')
+        .right('gh-main', 'github.issue-write') // a repository action on a branch label
+        .right('gh-root', 'github.read-code') // a branch action on root
+        .right('gh-root', 'github.issue-write')
+        .right('gh-u', 'github.read-code');
+      s.migrate();
+      expect(s.rightsOf('gh-main')).toEqual([]);
+      expect(s.rightsOf('gh-root').map((r) => r.risk)).toEqual(['github.issue-write']);
+      expect(s.rightsOf('gh-u')).toEqual([]);
+    });
+
+    it('keeps a right of a plugin of one type on its user label and on root (the engine reads both)', () => {
+      const s = new StoreBefore0083()
+        .account('vb', 'vaubaan')
+        .root('vb-root', 'vb')
+        .label('vb-l', 'vb', 'ops', 'account')
+        .right('vb-l', 'vaubaan.mission-issue', 'approval', 2, DAY)
+        .right('vb-root', 'vaubaan.read-missions');
+      s.migrate();
+      expect(s.rightsOf('vb-l').map((r) => r.risk)).toEqual(['vaubaan.mission-issue']);
+      expect(s.rightsOf('vb-root').map((r) => r.risk)).toEqual(['vaubaan.read-missions']);
+    });
+  });
+
+  describe('qualified rights', () => {
+    it('moves a right qualified on root to the label of its qualifier, with its rule, picked by the missions picking root', () => {
+      const s = new StoreBefore0083()
+        .account('vc', 'vercel')
+        .root('vc-root', 'vc')
+        .label('vc-web', 'vc', 'web', 'project')
+        .right('vc-root', 'vercel[prod].deploy', 'approval', 2, DAY)
+        .right('vc-root', 'vercel[preview].deploy', 'auto', 50, DAY)
+        .mission('m', 'vc')
+        .pick('m', 'vc', 'vc-root');
+      s.migrate();
+      const prod = s.labelNamed('vc', 'production');
+      const preview = s.labelNamed('vc', 'preview');
+      expect(prod?.level).toBe('environment');
+      expect(s.rulesOf(prod?.id ?? '')).toEqual([{ field: 'name', glob: 'production' }]);
+      expect(s.rightsOf(prod?.id ?? '')).toEqual([
+        { risk: 'vercel.deploy', gate: 'approval', quota: 2, period: DAY },
+      ]);
+      expect(s.rightsOf(preview?.id ?? '')).toEqual([
+        { risk: 'vercel.deploy', gate: 'auto', quota: 50, period: DAY },
+      ]);
+      expect(s.rightsOf('vc-root')).toEqual([]);
+      expect(s.picksOf('m', 'vc')).toEqual([prod?.id, preview?.id, 'vc-root'].sort());
+      expect(s.labelNamed('vc', 'development')).toBeUndefined();
+    });
+
+    it('drops a right qualified on a narrower label, and one whose qualifier has no entry', () => {
+      const s = new StoreBefore0083()
+        .account('vc', 'vercel')
+        .root('vc-root', 'vc')
+        .label('vc-web', 'vc', 'web', 'project')
+        .right('vc-web', 'vercel[prod].deploy')
+        .right('vc-root', 'vercel[staging].deploy');
+      s.migrate();
+      expect(s.rightsOf('vc-web')).toEqual([]);
+      expect(s.rightsOf('vc-root')).toEqual([]);
+      expect(s.labelNamed('vc', 'production')).toBeUndefined();
+    });
+
+    it('drops a right held through unlabelled', () => {
+      const s = new StoreBefore0083()
+        .account('st', 'stripe')
+        .root('st-root', 'st')
+        .right('st-root', 'stripe[unlabelled].refund-create');
+      s.migrate();
+      expect(s.rightsOf('st-root')).toEqual([]);
+    });
+  });
+
+  describe('stored types', () => {
+    it("moves brevo's and resend's domain to sending-domain, labels, Unsorted and resources", () => {
+      const s = new StoreBefore0083()
+        .account('bv', 'brevo')
+        .root('bv-root', 'bv')
+        .label('bv-d', 'bv', 'news', 'domain')
+        .label('bv-u', 'bv', '*unsorted:domain', 'domain', 'unsorted')
+        .resource('bv-r', 'bv', 'domain')
+        .right('bv-d', 'brevo.send-batch')
+        .account('rs', 'resend')
+        .root('rs-root', 'rs')
+        .label('rs-d', 'rs', 'tx', 'domain')
+        .resource('rs-r', 'rs', 'domain');
+      s.migrate();
+      expect(s.labelNamed('bv', 'news')?.level).toBe('sending-domain');
+      expect(s.labelNamed('bv', '*unsorted:sending-domain')?.id).toBe('bv-u');
+      expect(s.labelNamed('rs', 'tx')?.level).toBe('sending-domain');
+      expect(
+        s.all<{ level: string }>(
+          "SELECT level FROM account_resources WHERE id IN ('bv-r', 'rs-r')",
+        ),
+      ).toEqual([{ level: 'sending-domain' }, { level: 'sending-domain' }]);
+      expect(s.rightsOf('bv-d').map((r) => r.risk)).toEqual(['brevo.send-batch']);
+    });
+
+    it("keeps the stored type of a plugin of one type (axonaut's account becomes company-file, never root)", () => {
+      const s = new StoreBefore0083()
+        .account('ax', 'axonaut')
+        .root('ax-root', 'ax')
+        .label('ax-l', 'ax', 'books', 'account')
+        .right('ax-l', 'axonaut.invoice-create');
+      s.migrate();
+      expect(s.labelNamed('ax', 'books')?.level).toBe('company-file');
+    });
+  });
+
+  describe('service labels', () => {
+    it('writes stripe mode and supabase type as rule fields, and drops account_labels', () => {
+      const s = new StoreBefore0083()
+        .account('st', 'stripe')
+        .root('st-root', 'st')
+        .resource('st-live', 'st', 'mode')
+        .resource('st-test', 'st', 'mode')
+        .accountLabel('st-l', 'st', 'mode', 'live', 'service')
+        .accountLabel('st-t', 'st', 'mode', 'test', 'service')
+        .item('st-l', 'st-live')
+        .item('st-t', 'st-test')
+        .account('sb', 'supabase')
+        .root('sb-root', 'sb')
+        .resource('sb-main', 'sb', 'project')
+        .resource('sb-pr', 'sb', 'project')
+        .accountLabel('sb-p', 'sb', 'project', 'preview', 'service')
+        .item('sb-p', 'sb-pr');
+      s.migrate();
+      const fields = Object.fromEntries(
+        s
+          .all<{ id: string; fields_json: string | null }>(
+            'SELECT id, fields_json FROM account_resources',
+          )
+          .map((r) => [r.id, r.fields_json === null ? null : JSON.parse(r.fields_json)]),
+      );
+      expect(fields).toEqual({
+        'st-live': { mode: 'live' },
+        'st-test': { mode: 'test' },
+        'sb-main': { type: 'main' },
+        'sb-pr': { type: 'preview' },
+      });
+      expect(s.all('SELECT * FROM account_labels')).toEqual([]);
+    });
+  });
+
+  it("places supabase's projects where 5.x placed them: the default `main` is what 5.x read (ruleFields type, otherwise main)", () => {
+    // supabase at v2.0.0-alpha.54 (5.x): `type` read from the service label
+    // `preview`, otherwise `main`; its preset `previews-apart` wrote these two rules.
+    const s = new StoreBefore0083()
+      .account('sb', 'supabase')
+      .root('sb-root', 'sb')
+      .label('sb-preview', 'sb', 'preview', 'project')
+      .label('sb-main', 'sb', 'main', 'project')
+      .label('sb-u', 'sb', '*unsorted:project', 'project', 'unsorted')
+      .resource('sb-prod', 'sb', 'project')
+      .resource('sb-pr-12', 'sb', 'project')
+      .accountLabel('sb-p', 'sb', 'project', 'preview', 'service')
+      .item('sb-p', 'sb-pr-12');
+    const rule = (id: string, position: number, label: string, glob: string) => {
+      s.run(
+        `INSERT INTO label_rules (id, account_id, position, label_id, operator, created_at)
+         VALUES (?, 'sb', ?, ?, 'or', '2026-12-01T08:00:00.000Z')`,
+        id,
+        position,
+        label,
+      );
+      s.run(
+        `INSERT INTO label_rule_conditions (rule_id, position, field, glob) VALUES (?, 1, 'type', ?)`,
+        id,
+        glob,
+      );
+    };
+    rule('r1', 1, 'sb-preview', 'preview');
+    rule('r2', 2, 'sb-main', 'main');
+    s.migrate();
+    const sorting = createAccountSortingReads(s.db).sortingOf('sb');
+    const discovered = s
+      .all<{ id: string; fields_json: string | null }>(
+        "SELECT id, fields_json FROM account_resources WHERE account_id = 'sb'",
+      )
+      .map(
+        (r) =>
+          ({
+            id: r.id,
+            accountId: 'sb',
+            ref: r.id,
+            displayName: r.id,
+            level: 'project',
+            labels: [],
+            serviceLabel: null,
+            metadata: null,
+            ownerMetadata: null,
+            staleSince: null,
+            fields:
+              r.fields_json === null ? null : (JSON.parse(r.fields_json) as Record<string, string>),
+          }) as unknown as AccountResourceRecord,
+      );
+    const placed: Record<string, string> = {};
+    for (const [label, resources] of resourcesByLabel(
+      null,
+      sorting,
+      discovered,
+      () => false,
+      undefined,
+    )) {
+      for (const r of resources) placed[r.id] = label;
+    }
+    expect(placed).toEqual({ 'sb-prod': 'sb-main', 'sb-pr-12': 'sb-preview' });
+  });
+
+  describe('stops', () => {
+    const stops = (s: StoreBefore0083, constraint: string) =>
+      expect(() => s.migrate()).toThrow(new RegExp(constraint));
+
+    it('on an id no table and no action knows', () => {
+      const s = new StoreBefore0083()
+        .account('gh', 'github')
+        .root('gh-root', 'gh')
+        .right('gh-root', 'github.made-up');
+      stops(s, 'no_unknown_id');
+    });
+
+    it('on a stored type no table and no type knows', () => {
+      const s = new StoreBefore0083()
+        .account('gh', 'github')
+        .root('gh-root', 'gh')
+        .resource('gh-r', 'gh', 'repo-folder');
+      stops(s, 'no_unknown_stored_type');
+    });
+
+    it('on a user label at the root type of a plugin of several types, Gmail apart', () => {
+      const s = new StoreBefore0083()
+        .account('gh', 'github')
+        .root('gh-root', 'gh')
+        .label('gh-repo', 'gh', 'repos', 'repository');
+      stops(s, 'no_user_label_at_root_type');
+    });
+
+    it('on a label name the account already has, named in the dry run by the account and the name alone', () => {
+      const build = () =>
+        new StoreBefore0083()
+          .account('vc', 'vercel')
+          .root('vc-root', 'vc')
+          .label('vc-prod', 'vc', 'production', 'project')
+          .right('vc-root', 'vercel[prod].deploy');
+      expect(dryRun(build().db, loadMigrations(), MIGRATION_REPORTS).stopped).toEqual([
+        '0083_rights_to_sdk6: account vc: the label name production is already taken',
+      ]);
+      stops(build(), 'no_label_name_taken');
+    });
+  });
+});
