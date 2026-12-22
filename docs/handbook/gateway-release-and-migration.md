@@ -75,6 +75,20 @@ What happens after the tag: who moves each hosted gateway to the new image, in w
 4. Same day: catalog, gateway release, gateways updated — a gateway on the old SDK cannot install the republished plugins.
 5. When the release breaks the agent contract: client gateways before the dogfood (the cloud mission goes through the dogfood).
 
+### R3: what owners give again after the update
+
+Migration 0083 carries over no right that SDK 6 decides elsewhere (P916, Renaud 2026-12-22): it
+drops it, and the dry run names the missions, by id, per account. The release notes of R3 say,
+per plugin, what to give again and where:
+
+- **Vercel**: `deploy` and `env-var-write` held on a project label (and `vercel[<env>].deploy`
+  held on one) are decided on the environment in SDK 6. Give them again on a label of the
+  environment type (`production`, `preview`, `development`, or one of the owner's), and pick that
+  label in the missions the dry run names (lines "vercel rights that served in 5.x and drop").
+- **Resources stored without a type** that 0083 cannot type (lines "resources stored without a
+  type 0083 cannot tell"): calls on them are refused until the account's next discovery, at most
+  an hour after the update, or at once from the account's page (its refresh). Nothing to give again.
+
 ### R3: tests waiting for the signed notion 6.x
 
 The switch to SDK 6.0.0 (lot 7) waits on its stacked branch with the rights migration and the
@@ -100,3 +114,11 @@ and only then the tag.
 | `restore-at-start.test.ts`                       | installs it when plugins.enabled names it, though no image carries it yet                                                                    | the pinned signed archive loading at the start                |
 | `outgrown-before-labels.test.ts`                 | replaces an installed one at the start by the catalog version this release knows, audited as the start and shown on Administration › Plugins | the known catalog version loading as the replacement          |
 | `outgrown-before-labels.test.ts`                 | keeps the replaced version as a previous one, names it in the audit entry of the replacement, and in one info log line                       | the same replacement                                          |
+
+The same last commit removes `apps/gateway/src/server/migration-0083/live-inputs.test.ts` and
+`live-inputs.ts` (with `freeze` in `apps/gateway/scripts/write-migration-0083.ts`): until the
+tag, that test checks that the frozen inputs of migration 0083 (`apps/gateway/migrations/inputs/0083/inputs.json`)
+equal the plugins' porting tables and types; after it, the frozen copy alone is the
+migration's source, and `generated.test.ts` keeps requiring the migration's exact bytes
+(Refacto, 2026-12-21). Before the tag, the dry run of 0083 runs on copies of dalae and fiabilis
+(the cloud project, after this branch's push): a stop there names the account by its id.

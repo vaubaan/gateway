@@ -156,10 +156,20 @@ export async function runMigrationDryRunCli(
     try {
       const migrations = deps.migrations ?? loadMigrations();
       outcome = dryRun(db, migrations, deps.reports ?? MIGRATION_REPORTS);
-      // On the schema the migrations made: one failed or blocked leaves none to read plugins on;
-      // a report's own reason to stop does not.
-      if (deps.plugins !== undefined && atSchemaOf(db, migrations)) {
-        const plugins = await readPluginsAtStart(db, installedDirFor(path), deps.plugins(loaded));
+      // On the schema the migrations reached: the plugins read only accounts and installed
+      // versions, which a migration that failed or was blocked leaves as they were; the
+      // section then says the schema it was read at.
+      if (deps.plugins !== undefined && readsPlugins(db)) {
+        const read = await readPluginsAtStart(db, installedDirFor(path), deps.plugins(loaded));
+        const plugins = atSchemaOf(db, migrations)
+          ? read
+          : {
+              ...read,
+              notes: [
+                `read at schema ${outcome.to}, before the migration that stopped: accounts and installed versions as the copy holds them`,
+                ...read.notes,
+              ],
+            };
         outcome = {
           ...outcome,
           plugins,
@@ -170,7 +180,7 @@ export async function runMigrationDryRunCli(
       db.close();
     }
     io.stdout(
-      `Migration dry run of ${path} (copied; the copy migrated, then deleted) at ${now.toISOString()}\nCounts only: no name, identifier, address or secret.\n\n${formatOutcome(outcome)}\n`,
+      `Migration dry run of ${path} (copied; the copy migrated, then deleted) at ${now.toISOString()}\nCounts, account and mission ids only: no name, no resource identifier, address or secret.\n\n${formatOutcome(outcome)}\n`,
     );
     return outcome.stopped.length > 0 ? EXIT_STOPPED : EXIT_OK;
   } finally {
@@ -183,6 +193,8 @@ export interface MigrationSection {
   readonly before: readonly ReportLine[];
   readonly after: readonly ReportLine[];
   readonly stopped: readonly string[];
+  /** How long the migration took on the copy, when it ran (not when its guard stopped it). */
+  readonly ms?: number;
 }
 
 export interface DryRunOutcome {
@@ -193,6 +205,16 @@ export interface DryRunOutcome {
   readonly plugins?: PluginsAtStartReport;
   /** Every reason not to go on: a failed migration, a report's own, or a service set aside. */
   readonly stopped: readonly string[];
+}
+
+/** Whether `db` has the two tables the plugins at start read. */
+function readsPlugins(db: StoreDb): boolean {
+  const n = db
+    .prepare<[], { readonly n: number }>(
+      "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('accounts', 'plugin_versions')",
+    )
+    .get();
+  return n?.n === 2;
 }
 
 /** Whether every migration of the image is applied on `db`. */
@@ -225,8 +247,16 @@ export function dryRun(
   for (const m of pending) {
     const report = reportOf.get(m.version);
     try {
-      const was = report ? report.before(count) : [];
-      const blocked = report?.blocked?.(rows) ?? [];
+      const exec = (sql: string) => void db.exec(sql);
+      report?.prepare?.(exec);
+      let was: readonly ReportLine[];
+      let blocked: readonly string[];
+      try {
+        was = report ? report.before(count, rows) : [];
+        blocked = report?.blocked?.(rows) ?? [];
+      } finally {
+        report?.release?.(exec);
+      }
       if (blocked.length > 0) {
         // Its own guard would stop it: the dry run stops here, naming why, the migration not run.
         return {
@@ -236,17 +266,20 @@ export function dryRun(
           stopped: blocked.map((reason) => `${labelOf(m)}: ${reason}`),
         };
       }
+      const started = performance.now();
       runMigrations(
         db,
         migrations.filter((other) => other.version <= m.version),
         systemClock,
       );
+      const ms = Math.round(performance.now() - started);
       const is = report ? report.after(count) : [];
       sections.push({
         label: labelOf(m),
         before: was,
         after: is,
         stopped: report ? report.stopped(was, is) : [],
+        ms,
       });
     } catch (err) {
       return {
@@ -286,7 +319,6 @@ export function formatOutcome(outcome: DryRunOutcome): string {
     out.push('', `## ${section.label}`);
     if (section.before.length === 0 && section.after.length === 0) {
       out.push('  applied (no report)');
-      continue;
     }
     for (const [when, lines] of [
       ['before', section.before],
@@ -294,6 +326,7 @@ export function formatOutcome(outcome: DryRunOutcome): string {
     ] as const) {
       for (const l of lines) out.push(`  ${when.padEnd(6)} ${l.label}: ${l.value}`);
     }
+    if (section.ms !== undefined) out.push(`  took   ${section.ms} ms on the copy`);
   }
   if (outcome.plugins !== undefined) out.push('', ...formatPluginsAtStart(outcome.plugins));
   out.push('');

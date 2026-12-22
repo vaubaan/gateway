@@ -21,8 +21,11 @@ export interface ReportLine {
 export interface MigrationReport {
   /** The migration it reports on (`NNNN` of its file). */
   readonly version: number;
-  /** Counted on the copy just before this migration runs: the schema it meets. */
-  before(count: Count): readonly ReportLine[];
+  /**
+   * Counted on the copy just before this migration runs: the schema it meets. `rows` for a
+   * report whose lines are per plugin or name an id (0083); never a value of a row.
+   */
+  before(count: Count, rows?: Rows): readonly ReportLine[];
   /** Counted just after this migration ran, before the next one. */
   after(count: Count): readonly ReportLine[];
   /**
@@ -36,7 +39,17 @@ export interface MigrationReport {
    * the migration not run, each reason naming what blocks — ids and counts, never a name.
    */
   blocked?(rows: Rows): readonly string[];
+  /**
+   * Run on the copy before `before` and `blocked`, for what both read: temporary tables a
+   * report computes once rather than in every query (0083's definitions). `release` drops them
+   * before the migration runs, which may create the same names.
+   */
+  prepare?(exec: Exec): void;
+  release?(exec: Exec): void;
 }
+
+/** One statement run on the copy, returning nothing: for `prepare` and `release` only. */
+export type Exec = (sql: string) => void;
 
 /** `count` over a database: the one way a report reads it. */
 export function countOn(db: StoreDb): Count {

@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { ManualClock } from '../../../src/server/store/clock.ts';
 import { MEMORY_PATH, openDb } from '../../../src/server/store/db.ts';
 import { loadMigrations, runMigrations } from '../../../src/server/store/migrate.ts';
+import { RIGHTS_TO_SDK6 } from '../../support/store/migrations-before.ts';
 
 const AT = '2026-12-01T08:00:00.000Z';
 
@@ -192,7 +193,12 @@ function upgraded(): Db {
   mission('m-gh', 'gh');
   holding('h-gh', 'm-gh', 'gh', [{ risk: 'github.repo-read' }], { read: 'careful' });
 
-  runMigrations(db, migrations, new ManualClock());
+  // Read as it left them, in the 5.x tables 0083 empties for the SDK 6 plugins.
+  runMigrations(
+    db,
+    migrations.filter((m) => m.version < RIGHTS_TO_SDK6),
+    new ManualClock(),
+  );
   return db;
 }
 

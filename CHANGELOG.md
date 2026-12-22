@@ -53,6 +53,16 @@ same work **v5** (see the pivot ADR). Tags are `v2.x.y`.
   its service aside; a 5.x gateway refuses the 6.x builds. Every plugin of the repository is
   ported, so none is kept out of the build. The catalog publishes the 6.x builds the same day as
   this release.
+- **The rights of every account move to SDK 6, in one migration** (0083). Each old permission
+  id moves to its action or drops; merging keeps the strictest and never widens; a right outside
+  its label's type, held through "not labelled", or qualified on a narrower label drops. Vercel's
+  and Stripe's qualified rights become the labels `production`, `preview`, `development`, `live`,
+  `test` with their rule; zone lists become `internal`, `allowlist`, `self` labels of the
+  correspondents or guests (never a webmail domain); Gmail's correspondent labels become sorting
+  labels (an exact address or @domain; the rest is listed by its shape for sorting by hand), and
+  its mailbox label folds into the root: a mission keeps the actions it had, never one more.
+  Brevo's and Resend's sending domains, Axonaut's company file take their SDK 6 type. The
+  migration stops on what it cannot place, and its dry run names the account by its id.
 - **An SDK 6 plugin's `execute` reads the account's root, whether or not the mission picks the
   root label** (`ExecuteContext.root`, required: the root `parts` split the call on, `null` on a
   5.x plugin or when it is missing or ambiguous). It is there to read only (a calendar home, a

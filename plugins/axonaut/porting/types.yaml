@@ -1,0 +1,9 @@
+# Type conversion of the `axonaut` service: each SDK 5 level stored on labels and resources
+# (`labels.level`, `account_resources.level`) that is no SDK 6 type id, and the type that takes
+# its place. A level kept as is is not listed. Read by the one migration of rights of the
+# release (its frozen copy), never by a gateway (docs/handbook/plugin-sdk-6-porting.md, "Stored
+# types").
+service: axonaut
+former_levels:
+  # The company file, the one type: its labels hold it, as the 5.x labels held the account.
+  account: company-file
