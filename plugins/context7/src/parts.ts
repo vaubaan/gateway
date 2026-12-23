@@ -14,7 +14,7 @@
 
 import type { PartsOutcome, Resource } from '@vaubaan/plugin-sdk';
 
-import { readCall } from './classify.ts';
+import { readCall } from './call.ts';
 import { INDEX_REF, INDEX_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 
 export { INDEX_TYPE } from './identity.ts';

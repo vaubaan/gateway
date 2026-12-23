@@ -71,12 +71,7 @@ import {
   type UpstreamIo,
 } from '@vaubaan/plugin-sdk';
 
-import {
-  branchParentOf,
-  missionProjects,
-  readSupabaseCall,
-  type ToolIdentifiers,
-} from './classify.ts';
+import { branchParentOf, missionProjects, readSupabaseCall, type ToolIdentifiers } from './call.ts';
 import { supabaseBearerOf, supabaseOrganizations } from './credential.ts';
 import { SERVICE_ID, SUPABASE_API_BASE, TOOL, projectUrl } from './identity.ts';
 import { ACCOUNT_TYPE, PROJECT_KIND_FIELD, PROJECT_TYPE } from './parts.ts';

@@ -26,7 +26,7 @@ import {
   rootResourceOf,
 } from '@vaubaan/plugin-sdk';
 
-import { readCloudflareDnsCall } from './classify.ts';
+import { readCloudflareDnsCall } from './call.ts';
 import { ACCOUNT_TYPE, SERVICE_ID, TOOL, ZONE_TYPE } from './identity.ts';
 import { cloudflareDnsResourceTypes } from './resource-types.ts';
 import { recordSensitivity, resolveZoneResource, zoneNameOf } from './resources.ts';

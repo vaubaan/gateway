@@ -53,7 +53,7 @@ import {
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
-import { undeclaredArgument } from './classify.ts';
+import { undeclaredArgument } from './call.ts';
 import {
   callCloudflareApi,
   callCloudflareText,

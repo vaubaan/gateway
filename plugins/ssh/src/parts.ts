@@ -21,7 +21,7 @@
 
 import { declinedOf, type Part, type PartsOutcome, type Resource } from '@vaubaan/plugin-sdk';
 
-import { resolveExecArgs } from './classify.ts';
+import { resolveExecArgs } from './call.ts';
 import { profileCommandLine } from './command/profile.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import { HOST_TYPE } from './resource-types.ts';

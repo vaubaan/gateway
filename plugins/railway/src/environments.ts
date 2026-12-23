@@ -17,7 +17,7 @@
  */
 import { isRecord, qualifiedRef, type Resource } from '@vaubaan/plugin-sdk';
 
-import { environmentsOf, servicesOf } from './classify.ts';
+import { environmentsOf, servicesOf } from './call.ts';
 import {
   ACCOUNT_REF,
   ACCOUNT_TYPE,

@@ -23,7 +23,7 @@ import {
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
-import { railwayId } from './classify.ts';
+import { railwayId } from './call.ts';
 import { nodesOf } from './graphql.ts';
 import { projectResources } from './environments.ts';
 import { TOOL } from './identity.ts';

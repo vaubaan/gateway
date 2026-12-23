@@ -71,7 +71,7 @@ account  · root, the account itself
 - [`src/execute.ts`](../../../plugins/supabase/src/execute.ts) and
   [`src/redact.ts`](../../../plugins/supabase/src/redact.ts) — requests, redaction.
 - [`src/parts.ts`](../../../plugins/supabase/src/parts.ts) — SDK 6: the parts of a call, from the
-  slices of `readSupabaseCall` (`classify.ts`), the one reading `parts`, `execute` and the 5.x
+  slices of `readSupabaseCall` (`call.ts`), the one reading `parts`, `execute` and the 5.x
   `classifySupabase` share; [`src/actions.yaml`](../../../plugins/supabase/src/actions.yaml)
   and [`src/resource-types.ts`](../../../plugins/supabase/src/resource-types.ts) declare what they
   name.

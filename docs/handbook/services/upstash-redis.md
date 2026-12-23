@@ -52,7 +52,7 @@ account  · root, the account itself
   whose name holds `prod` is labelled `production`, a label that starts with no rights. Key
   spaces are no type: nobody sorts keys by hand.
 - **Split** ([`src/parts.ts`](../../../plugins/upstash-redis/src/parts.ts), read by
-  `resolveDatabase` and the command table of `classify.ts`): `list_databases` and
+  `resolveDatabase` and the command table of `call.ts`): `list_databases` and
   `create_database` are one part on the root (`rootResourceOf`; declined when discovery did not
   list it), every other call one part per action on its database. The 5.x layers are kept on
   purpose: a key read is also `read-database-metadata`, a deletion (`del`, `expire`, `set` with

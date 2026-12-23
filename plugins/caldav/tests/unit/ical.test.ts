@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 import fc from 'fast-check';
 import { propertyRuns } from '@vaubaan/plugin-sdk/testing';
 
-import { readEventInput } from '../../src/classify.ts';
+import { readEventInput } from '../../src/call.ts';
 import {
   applyChange,
   buildEvent,

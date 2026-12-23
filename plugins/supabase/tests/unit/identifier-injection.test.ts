@@ -18,7 +18,7 @@ import type { ExecuteContext, Part, PartsOutcome, Resource } from '@vaubaan/plug
 import { mockFetch, type MockRoute, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 import { namingProject } from './naming-project.ts';
-import { readIdentifiers } from '../../src/classify.ts';
+import { readIdentifiers } from '../../src/call.ts';
 import underTest, { SUPABASE_API_BASE } from '../../src/index.ts';
 import { ACTION } from '../../src/parts.ts';
 import { supabasePlugin } from './naming-project.ts';

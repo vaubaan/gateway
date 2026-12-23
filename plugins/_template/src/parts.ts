@@ -18,7 +18,7 @@
 
 import { declinedOf, pathIdent, type PartsOutcome, type Resource } from '@vaubaan/plugin-sdk';
 
-import { MALFORMED_WIDGET_ID, resolveWorkspace } from './classify.ts';
+import { MALFORMED_WIDGET_ID, resolveWorkspace } from './call.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import { WORKSPACE_TYPE } from './resource-types.ts';
 

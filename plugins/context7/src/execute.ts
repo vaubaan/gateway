@@ -53,7 +53,7 @@ import {
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
-import { readCall, resolveIndex } from './classify.ts';
+import { readCall, resolveIndex } from './call.ts';
 import { CONTEXT7_MCP_SERVER, INDEX_REF, INDEX_TYPE, SERVICE_ID } from './identity.ts';
 import { context7KeyOf, isQuotaSpent, readPlan, requestUsage } from './usage.ts';
 

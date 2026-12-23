@@ -18,7 +18,8 @@ import {
   loadCatalogFile,
 } from '@vaubaan/plugin-sdk';
 
-import { classifyRailway, environmentsOf, isProjectScopedTool } from './classify.ts';
+import { classifyRailway } from './classify.ts';
+import { environmentsOf, isProjectScopedTool } from './call.ts';
 import { railwayDataModel } from './data-model.ts';
 import { partsOfRailway, railwayToolActions } from './parts.ts';
 import { railwayPaths } from './paths.ts';
@@ -115,7 +116,7 @@ export {
   railwayTools,
   toUpstreamName,
 };
-export type { RailwayEnvironmentRef } from './classify.ts';
+export type { RailwayEnvironmentRef } from './call.ts';
 export {
   ACCOUNT_RESOURCE,
   environmentResources,

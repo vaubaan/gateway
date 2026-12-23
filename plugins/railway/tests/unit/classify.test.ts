@@ -28,7 +28,8 @@ import {
   type Slice,
 } from '@vaubaan/plugin-sdk';
 
-import { classifyRailway, PROJECT_ID_MISSING } from '../../src/classify.ts';
+import { classifyRailway } from '../../src/classify.ts';
+import { PROJECT_ID_MISSING } from '../../src/call.ts';
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 

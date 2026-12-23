@@ -10,7 +10,7 @@
  */
 import { definePluginDemo } from '@vaubaan/plugin-sdk';
 
-import { VERCEL_ENVS } from './classify.ts';
+import { VERCEL_ENVS } from './call.ts';
 import { ENVIRONMENT_TYPE, PROJECT_TYPE, TEAM_TYPE, TOOL } from './identity.ts';
 import { ENVIRONMENT_NAME, environmentRefOf } from './parts.ts';
 

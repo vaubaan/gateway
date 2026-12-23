@@ -55,7 +55,7 @@ import {
   statedPeople,
   zoneOf,
   type CalendarZoning,
-} from './classify.ts';
+} from './call.ts';
 import { caldavAccount, caldavCredentialFields } from './credential.ts';
 import {
   CALDAV_NS,

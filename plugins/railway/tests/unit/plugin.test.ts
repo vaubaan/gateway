@@ -38,7 +38,7 @@ import underTest, {
   environmentsOf,
   railwayPlugin,
 } from '../../src/index.ts';
-import { PROJECT_ID_MISSING } from '../../src/classify.ts';
+import { PROJECT_ID_MISSING } from '../../src/call.ts';
 import { environmentResources, projectsOf } from '../../src/environments.ts';
 import { railwayPaths } from '../../src/paths.ts';
 

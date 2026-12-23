@@ -45,7 +45,7 @@ import {
   selectMailbox,
   SYSTEM_LABEL_IDS,
   writableLabel,
-} from './classify.ts';
+} from './call.ts';
 import { gmailAccount, gmailCredentialFields, type GmailAccount } from './credential.ts';
 import { buildDraft, draftProblem, hasControlCharacter, withoutBccHeader } from './draft.ts';
 import { htmlToText, MAX_HTML_BYTES } from './html.ts';

@@ -30,7 +30,7 @@ import railwayPlugin, {
   RAILWAY_MCP_URL,
   TOOL,
 } from '../../src/index.ts';
-import { ENVIRONMENT_NAMED_REQUIRED } from '../../src/classify.ts';
+import { ENVIRONMENT_NAMED_REQUIRED } from '../../src/call.ts';
 
 const resources = demoResources(railwayPlugin, railwayDemo);
 const PROJECT = 'nw-api';

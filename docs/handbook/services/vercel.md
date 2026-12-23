@@ -81,7 +81,7 @@ in its own label. Default rules: an environment named `production` in `protected
 in `work`; every project in `projects` (a label holds one type). All start with no rights.
 
 [`src/parts.ts`](../../../plugins/vercel/src/parts.ts) first runs `readCheckedVercelCall`
-(`classify.ts`, the reading `classifyVercel` writes its slices from): `readVercelCall`, the one
+(`call.ts`, the reading `classifyVercel` writes its slices from): `readVercelCall`, the one
 `execute` sends from (tool, project, deployments, the environments of a `target`), then the env
 var id and domain grammars and the undeclared arguments, which `execute` applies too. It declines
 what that refuses with the same sentence. Then:

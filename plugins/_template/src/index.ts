@@ -94,7 +94,8 @@ export const templatePlugin = definePlugin({
 export default templatePlugin;
 
 export { classifyTemplate, templateDataModel, templatePaths, templateTools };
-export { MALFORMED_WIDGET_ID, PATH_IDENT, pathIdent, resolveWorkspace } from './classify.ts';
+export { PATH_IDENT, pathIdent } from './classify.ts';
+export { MALFORMED_WIDGET_ID, resolveWorkspace } from './call.ts';
 export {
   TEMPLATE_KEYS_PAGE,
   TEMPLATE_KEY_PERMISSIONS,

@@ -6,7 +6,8 @@ import { describe, expect, test } from 'vitest';
 
 import { serializeSlice, type ClassifyOutcome } from '@vaubaan/plugin-sdk';
 
-import { CALENDAR_MISSING, classifyCaldav, readZoning, zoneOf } from '../../src/classify.ts';
+import { classifyCaldav } from '../../src/classify.ts';
+import { CALENDAR_MISSING, readZoning, zoneOf } from '../../src/call.ts';
 import { parseAttendee } from '../../src/address.ts';
 import { TOOL } from '../../src/identity.ts';
 import { githubRepo, home, work } from './fixtures.ts';

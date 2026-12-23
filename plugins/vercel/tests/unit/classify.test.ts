@@ -17,7 +17,8 @@
 import { describe, expect, test } from 'vitest';
 import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
 
-import { classifyVercel, isAccountTool, PROJECT_ID_MISSING } from '../../src/classify.ts';
+import { classifyVercel } from '../../src/classify.ts';
+import { isAccountTool, PROJECT_ID_MISSING } from '../../src/call.ts';
 
 const resource: Resource = { service: 'vercel', ref: 'prj_abc', displayName: 'prj_abc' };
 

@@ -20,7 +20,8 @@ import {
   type ServicePlugin,
 } from '@vaubaan/plugin-sdk';
 
-import { classifySsh, resolveExecArgs } from './classify.ts';
+import { classifySsh } from './classify.ts';
+import { resolveExecArgs } from './call.ts';
 import {
   SSH_DEFAULT_PORT,
   SSH_FINGERPRINT_PATTERN,
@@ -143,12 +144,12 @@ export {
   TOOL,
   TOOL_PREFIX,
 };
-export { HOST_MISSING } from './classify.ts';
+export { HOST_MISSING } from './call.ts';
 export { EXAMPLE_HOST, EXAMPLE_STAGING_HOST, sshExamples } from './examples.ts';
 export { ACTION, partsOfSsh, sshToolActions } from './parts.ts';
 export { HOST_TYPE, LOGIN_TYPE } from './resource-types.ts';
 export { sshResourceTypes } from './resource-types.ts';
-export type { ExecArgs } from './classify.ts';
+export type { ExecArgs } from './call.ts';
 export type { SshTarget } from './credential.ts';
 export type { SshRuntime, SshRuntimeOptions } from './execute.ts';
 export type { ExecResult, SshExecOptions, SshTransport } from './transport.ts';

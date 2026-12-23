@@ -36,6 +36,7 @@ import {
   httpJson,
   isRecord,
   jsonResult,
+  pathIdent,
   refusalResult,
   type AccountContext,
   type ExecuteContext,
@@ -44,7 +45,7 @@ import {
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
-import { MALFORMED_WIDGET_ID, pathIdent, resolveWorkspace } from './classify.ts';
+import { MALFORMED_WIDGET_ID, resolveWorkspace } from './call.ts';
 import { API_KEY_FIELD, SERVICE_ID, TOOL } from './identity.ts';
 import { ACCOUNT_TYPE, PLANS, WORKSPACE_TYPE } from './resource-types.ts';
 

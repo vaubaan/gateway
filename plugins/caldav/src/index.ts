@@ -79,10 +79,9 @@ export const caldavPlugin: ServicePlugin = createCaldavPlugin();
 
 export default caldavPlugin;
 
+export { CALDAV_METADATA_KEYS, classifyCaldav } from './classify.ts';
 export {
-  CALDAV_METADATA_KEYS,
   calendarRef,
-  classifyCaldav,
   etagValue,
   eventId,
   readCaldavCall,
@@ -90,8 +89,8 @@ export {
   readZoning,
   resolveCalendar,
   zoneOf,
-} from './classify.ts';
-export type { AttendeeZone, CaldavCall, CalendarZoning, EventInput } from './classify.ts';
+} from './call.ts';
+export type { AttendeeZone, CaldavCall, CalendarZoning, EventInput } from './call.ts';
 export { ACTION, caldavToolActions, partsOfCaldav } from './parts.ts';
 export { caldavResourceTypes } from './resource-types.ts';
 export {

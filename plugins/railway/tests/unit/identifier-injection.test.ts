@@ -27,7 +27,7 @@ import underTest, {
   RAILWAY_MCP_URL,
   railwayPlugin,
 } from '../../src/index.ts';
-import { readVariableWrite, resolveTarget } from '../../src/classify.ts';
+import { readVariableWrite, resolveTarget } from '../../src/call.ts';
 import { ACCOUNT_RESOURCE, environmentResources, projectsOf } from '../../src/environments.ts';
 import { UNBOUND_ARGUMENTS } from '../../src/tools.ts';
 import upstreamTools from '../../src/upstream-tools.json' with { type: 'json' };

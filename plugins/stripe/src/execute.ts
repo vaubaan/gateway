@@ -46,11 +46,7 @@ import {
   type UpstreamIo,
 } from '@vaubaan/plugin-sdk';
 
-import {
-  DECLARED_ARGUMENTS,
-  malformedStripeArgument,
-  undeclaredStripeArgument,
-} from './classify.ts';
+import { DECLARED_ARGUMENTS, malformedStripeArgument, undeclaredStripeArgument } from './call.ts';
 import { SERVICE_ID, STRIPE_API_BASE, TOOL } from './identity.ts';
 import { ACCOUNT_TYPE, MODE_FIELD, MODE_TYPE } from './parts.ts';
 import {

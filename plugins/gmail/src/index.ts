@@ -30,16 +30,18 @@ import {
   GMAIL_METADATA_KEYS,
   classifyGmail,
   correspondentLabels,
+  recipientLabels,
+  senderLabels,
+} from './classify.ts';
+import {
   creatableLabel,
   gmailId,
   gmailPartId,
   labelRef,
   readMailboxMetadata,
-  recipientLabels,
   selectMailbox,
-  senderLabels,
   writableLabel,
-} from './classify.ts';
+} from './call.ts';
 import {
   GMAIL_APP_PASSWORDS_URL,
   GMAIL_FIELDS,
@@ -197,7 +199,8 @@ export {
   withoutBccHeader,
   writableLabel,
 };
-export type { Correspondents, GmailMailboxMetadata } from './classify.ts';
+export type { Correspondents } from './classify.ts';
+export type { GmailMailboxMetadata } from './call.ts';
 export type { GmailAccount };
 export type { GmailRuntime, GmailRuntimeOptions } from './execute.ts';
 export { SERVICE_ID, TOOL, TOOL_PREFIX } from './identity.ts';

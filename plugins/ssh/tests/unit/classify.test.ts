@@ -7,7 +7,8 @@ import { describe, expect, test } from 'vitest';
 
 import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
 
-import { classifySsh, HOST_MISSING } from '../../src/classify.ts';
+import { classifySsh } from '../../src/classify.ts';
+import { HOST_MISSING } from '../../src/call.ts';
 import { looksLikeSecretFileRead } from '../../src/command/secret-paths.ts';
 
 function host(ref: string, env?: string): Resource {

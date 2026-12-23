@@ -6,7 +6,7 @@
 import type { ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
 import type { MockRoute, RecordedCall } from '@vaubaan/plugin-sdk/testing';
 
-import { isAccountTool } from '../../src/classify.ts';
+import { isAccountTool } from '../../src/call.ts';
 import underTest, {
   VERCEL_API_BASE,
   VERCEL_MCP_URL,

@@ -11,9 +11,8 @@
  * non-secret metadata keys).
  */
 
-import { jsonObjectsOf, type McpToolResult, type Resource } from '@vaubaan/plugin-sdk';
+import { jsonObjectsOf, pathIdent, type McpToolResult, type Resource } from '@vaubaan/plugin-sdk';
 
-import { pathIdent } from './classify.ts';
 import { DATABASE_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 
 /** `ServicePlugin.createdResources` : the database `create_database` made, or `[]`. */

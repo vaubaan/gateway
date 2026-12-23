@@ -34,7 +34,7 @@
 import { declinedOf, ROOT_UNKNOWN, rootResourceOf, unknownResource } from '@vaubaan/plugin-sdk';
 import type { Part, PartsOutcome, Resource, Slice } from '@vaubaan/plugin-sdk';
 
-import { branchParentOf, readSupabaseCall } from './classify.ts';
+import { branchParentOf, readSupabaseCall } from './call.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import {
   ACCOUNT_TYPE,

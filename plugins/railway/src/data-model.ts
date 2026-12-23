@@ -40,7 +40,7 @@
 
 import type { DataModel } from '@vaubaan/plugin-sdk';
 
-import { REPLACE_ALL_VARIABLES_ENTITY } from './classify.ts';
+import { REPLACE_ALL_VARIABLES_ENTITY } from './call.ts';
 import { SERVICE_ID } from './identity.ts';
 
 export const railwayDataModel: DataModel = {

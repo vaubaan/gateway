@@ -34,7 +34,7 @@ import {
   rootResourceOf,
 } from '@vaubaan/plugin-sdk';
 
-import { ENVIRONMENT_NAME, readCheckedVercelCall, type VercelEnv } from './classify.ts';
+import { ENVIRONMENT_NAME, readCheckedVercelCall, type VercelEnv } from './call.ts';
 import { ENVIRONMENT_TYPE, PROJECT_TYPE, SERVICE_ID, TEAM_TYPE, TOOL } from './identity.ts';
 import { vercelResourceTypes } from './resource-types.ts';
 import { ACCOUNT_TOOLS } from './tools.ts';

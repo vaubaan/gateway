@@ -10,11 +10,12 @@ import {
   UpstreamAuthError,
   isList,
   isRecord,
+  pathIdent,
   type AccountContext,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
-import { pathIdent, VERCEL_ENVS } from './classify.ts';
+import { VERCEL_ENVS } from './call.ts';
 import { vercelAuth } from './credential.ts';
 import { ENVIRONMENT_TYPE, PROJECT_TYPE, SERVICE_ID, TEAM_TYPE } from './identity.ts';
 import { ENVIRONMENT_NAME, environmentRefOf } from './parts.ts';

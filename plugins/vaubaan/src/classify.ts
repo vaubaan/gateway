@@ -35,23 +35,11 @@ import {
   type SliceSegment,
 } from '@vaubaan/plugin-sdk';
 
+import { MALFORMED_MISSION_ID, MALFORMED_SERVICE, idOf } from './call.ts';
 import { actOf, SERVICE_ID } from './identity.ts';
 import { vaubaanTools } from './tools.ts';
 
-/** The longest id the host accepts (`mission_id`, `service`, `account_id`). */
-export const MAX_ID_LENGTH = 300;
-
 const DECLARED_ARGUMENTS = declaredArgumentsOf(vaubaanTools);
-
-export const MALFORMED_MISSION_ID = 'mission_id: expected the id of one of the user’s missions.';
-export const MALFORMED_SERVICE = 'service: expected a service id, e.g. `github`.';
-
-/** The value as an id: a non-empty string of at most `MAX_ID_LENGTH` characters, or `null`. */
-export function idOf(value: unknown): string | null {
-  return typeof value === 'string' && value.length > 0 && value.length <= MAX_ID_LENGTH
-    ? value
-    : null;
-}
 
 /** The verb leaf of each act that changes one named mission. */
 const VERB_LEAF = {

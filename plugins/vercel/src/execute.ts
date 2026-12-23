@@ -62,6 +62,7 @@ import {
   declining,
   isRecord,
   jsonResult,
+  pathIdent,
   type ExecuteContext,
   type McpToolResult,
   type Resource,
@@ -75,13 +76,11 @@ import {
   MALFORMED_DOMAIN,
   MALFORMED_DOMAIN_NAME,
   MALFORMED_ENV_VAR_ID,
-  pathIdent,
   readVercelCall,
   unboundToolDenial,
-  UNBOUND_TOOLS,
   undeclaredArgument,
   type DeploymentTarget,
-} from './classify.ts';
+} from './call.ts';
 import { vercelAuth, type VercelAuth } from './credential.ts';
 import { TOOL, VERCEL_MCP_SERVER } from './identity.ts';
 import {
@@ -101,7 +100,13 @@ import {
 import { PROJECT_TOOLS, redactProjectResult } from './project-redact.ts';
 import { redactEncryptedEnvListing } from './redact.ts';
 import { teamListResult } from './team-list.ts';
-import { isCustomTool, toUpstreamName, toolAcceptsArgument, vercelToolByName } from './tools.ts';
+import {
+  isCustomTool,
+  toUpstreamName,
+  toolAcceptsArgument,
+  UNBOUND_TOOLS,
+  vercelToolByName,
+} from './tools.ts';
 import {
   callOf,
   HTTP_FORBIDDEN,

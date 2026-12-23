@@ -22,7 +22,7 @@ import {
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
-import { resolveExecArgs } from './classify.ts';
+import { resolveExecArgs } from './call.ts';
 import { sshTarget, type SshTarget } from './credential.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import { HOST_TYPE, LOGIN_TYPE } from './resource-types.ts';

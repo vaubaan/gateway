@@ -33,7 +33,7 @@ import {
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
-import { readCaldavCall } from './classify.ts';
+import { readCaldavCall } from './call.ts';
 import { ATTENDEE_TYPE, CALDAV_PLUGIN_ID, CALENDAR_TYPE, TOOL } from './identity.ts';
 import { caldavResourceTypes } from './resource-types.ts';
 

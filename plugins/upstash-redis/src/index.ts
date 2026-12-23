@@ -17,9 +17,9 @@ import {
   loadCatalogFile,
 } from '@vaubaan/plugin-sdk';
 
+import { classifyUpstashRedis, pathIdent, redisVerbOf } from './classify.ts';
 import {
   classifyRedisCommands,
-  classifyUpstashRedis,
   KNOWN_ADMIN,
   KNOWN_ARBITRARY,
   KNOWN_DELETES,
@@ -28,12 +28,10 @@ import {
   KNOWN_WRITES,
   redisCommandClass,
   redisCommandOf,
-  pathIdent,
-  redisVerbOf,
   resolveDatabase,
   TRANSACTION_CONTROL,
   type RedisCommandClass,
-} from './classify.ts';
+} from './call.ts';
 import {
   basicAuthHeader,
   upstashAuth,

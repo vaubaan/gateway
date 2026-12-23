@@ -34,7 +34,7 @@ import {
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
-import { idOf, MALFORMED_MISSION_ID, MALFORMED_SERVICE } from './classify.ts';
+import { idOf, MALFORMED_MISSION_ID, MALFORMED_SERVICE } from './call.ts';
 import { actOf, SERVICE_ID, type VaubaanActName } from './identity.ts';
 import { ACCOUNT_TYPE, vaubaanResourceTypes } from './resource-types.ts';
 import { vaubaanTools } from './tools.ts';

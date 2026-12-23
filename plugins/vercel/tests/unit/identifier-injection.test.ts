@@ -12,7 +12,8 @@ import { describe, expect, test } from 'vitest';
 import type { Part, PartsOutcome, Resource } from '@vaubaan/plugin-sdk';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 
-import { domainName, pathIdent, readDeploymentTargets } from '../../src/classify.ts';
+import { pathIdent } from '../../src/classify.ts';
+import { domainName, readDeploymentTargets } from '../../src/call.ts';
 import { vercelPlugin, VERCEL_API_BASE } from '../../src/index.ts';
 import { ACTION } from '../../src/parts.ts';
 import {

@@ -27,7 +27,7 @@ import {
   gmailId,
   labelRef,
   writableLabel,
-} from '../../src/classify.ts';
+} from '../../src/call.ts';
 import { MAILBOX_TYPE } from '../../src/identity.ts';
 import underTest, { ACTION, createGmailPlugin, gmailPlugin } from '../../src/index.ts';
 import { fakeGmail, message } from './fake-imap.ts';

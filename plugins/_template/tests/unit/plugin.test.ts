@@ -31,7 +31,7 @@ import {
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
-import { MALFORMED_WIDGET_ID, WORKSPACE_MISSING } from '../../src/classify.ts';
+import { MALFORMED_WIDGET_ID, WORKSPACE_MISSING } from '../../src/call.ts';
 import { TEMPLATE_API_BASE } from '../../src/execute.ts';
 import { API_KEY_FIELD, SERVICE_ID, TOOL } from '../../src/identity.ts';
 import defaultExport, {

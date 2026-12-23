@@ -32,13 +32,8 @@ import {
   rootResourceOf,
 } from '@vaubaan/plugin-sdk';
 
-import {
-  classifyRailway,
-  environmentsOf,
-  readVariableWrite,
-  resolveTarget,
-  unknownGiven,
-} from './classify.ts';
+import { classifyRailway } from './classify.ts';
+import { environmentsOf, readVariableWrite, resolveTarget, unknownGiven } from './call.ts';
 import { projectsOf } from './environments.ts';
 import { ACCOUNT_TYPE, ENVIRONMENT_TYPE, PROJECT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { railwayResourceTypes } from './resource-types.ts';

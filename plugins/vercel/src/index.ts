@@ -17,13 +17,8 @@ import {
   loadCatalogFile,
 } from '@vaubaan/plugin-sdk';
 
-import {
-  classifyVercel,
-  toVercelEnv,
-  unboundToolDenial,
-  VERCEL_ENVS,
-  type VercelEnv,
-} from './classify.ts';
+import { classifyVercel, toVercelEnv } from './classify.ts';
+import { unboundToolDenial, VERCEL_ENVS, type VercelEnv } from './call.ts';
 import {
   vercelAuth,
   vercelCredential,
@@ -98,7 +93,7 @@ export const vercelPlugin = definePlugin({
 
 export default vercelPlugin;
 
-export { PROJECT_ID_MISSING } from './classify.ts';
+export { PROJECT_ID_MISSING } from './call.ts';
 export {
   classifyVercel,
   discoverVercelResources,

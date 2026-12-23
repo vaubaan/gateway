@@ -83,7 +83,7 @@ export {
   SUPABASE_CLASSIFIED_TOOLS,
   SUPABASE_TOOL_PLANES,
 };
-export type { SupabasePlane } from './classify.ts';
+export type { SupabasePlane } from './call.ts';
 export { MAX_DISCOVERED_PROJECTS } from './execute.ts';
 export { SERVICE_ID, SUPABASE_API_BASE, TOOL, projectUrl } from './identity.ts';
 export {

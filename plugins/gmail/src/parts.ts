@@ -48,7 +48,7 @@ import {
   staleMailboxDenial,
   SYSTEM_LABEL_IDS,
   type GmailMailboxMetadata,
-} from './classify.ts';
+} from './call.ts';
 import { CORRESPONDENT_TYPE, DOMAIN_FIELD, MAILBOX_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { parseQ } from './q-parser.ts';
 import { gmailResourceTypes } from './resource-types.ts';

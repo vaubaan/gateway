@@ -25,7 +25,8 @@ import {
 } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
-import { classesOfExecute, pathIdent, resolveDatabase } from '../../src/classify.ts';
+import { pathIdent } from '../../src/classify.ts';
+import { classesOfExecute, resolveDatabase } from '../../src/call.ts';
 import { buildCommand } from '../../src/execute.ts';
 import underTest, { upstashRedisPlugin, UPSTASH_MANAGEMENT_API } from '../../src/index.ts';
 import { ACTION } from '../../src/parts.ts';

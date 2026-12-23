@@ -23,7 +23,7 @@ import underTest, {
   textPartOf,
   userLabels,
 } from '../../src/index.ts';
-import { CORRESPONDENT_LABELS_IN_THE_CATALOG } from '../../src/classify.ts';
+import { CORRESPONDENT_LABELS_IN_THE_CATALOG } from '../../src/call.ts';
 import { ALL, DRAFTS, FOLDERS, fakeGmail, message, type FakeGmail } from './fake-imap.ts';
 
 const MAILBOX = 'me@myorg.com';

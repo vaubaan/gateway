@@ -85,10 +85,8 @@ export {
   ACCOUNT_IMPORT_CALL,
   classifyAccountImport,
   classifyVaubaan,
-  MALFORMED_MISSION_ID,
-  MALFORMED_SERVICE,
-  MAX_ID_LENGTH,
 } from './classify.ts';
+export { MALFORMED_MISSION_ID, MALFORMED_SERVICE, MAX_ID_LENGTH } from './call.ts';
 export { vaubaanDataModel } from './data-model.ts';
 export { vaubaanPaths } from './paths.ts';
 export {

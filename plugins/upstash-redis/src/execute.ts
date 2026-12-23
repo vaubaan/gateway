@@ -64,7 +64,7 @@ import {
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
-import { databaseArg, redisCommandOf, resolveDatabase } from './classify.ts';
+import { databaseArg, redisCommandOf, resolveDatabase } from './call.ts';
 import { databaseResource } from './created.ts';
 import {
   UPSTASH_MANAGEMENT_API,

@@ -20,7 +20,7 @@
  */
 
 import { addressOfCalAddress, type EmailAddress } from './address.ts';
-import type { EventInput } from './classify.ts';
+import type { EventInput } from './call.ts';
 import {
   escapeText,
   paramOf,

@@ -36,7 +36,7 @@ import {
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
-import { classesOfExecute, resolveDatabase, type RedisCommandClass } from './classify.ts';
+import { classesOfExecute, resolveDatabase, type RedisCommandClass } from './call.ts';
 import { ACCOUNT_TYPE, DATABASE_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { upstashRedisResourceTypes } from './resource-types.ts';
 import { ACCOUNT_TOOL_NAMES, DATA_TOOL_NAMES, MANAGEMENT_TOOL_NAMES } from './tools.ts';

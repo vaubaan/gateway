@@ -39,7 +39,7 @@ import {
   malformedStripeArgument,
   readStripeSlices,
   undeclaredStripeArgument,
-} from './classify.ts';
+} from './call.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import { modeOf, resolveStripeResource } from './resources.ts';
 

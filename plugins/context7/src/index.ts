@@ -91,7 +91,7 @@ export {
   malformedText,
   readCall,
   resolveIndex,
-} from './classify.ts';
+} from './call.ts';
 export { CONTEXT7_DASHBOARD, context7CredentialSpec, verifyContext7Key } from './credential.ts';
 export { INDEX_DISPLAY_NAME, discoverContext7Resources, executeContext7 } from './execute.ts';
 export {

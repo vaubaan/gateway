@@ -6,7 +6,8 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { isAccountTool, UNBOUND_TOOLS } from '../../src/classify.ts';
+import { UNBOUND_TOOLS } from '../../src/classify.ts';
+import { isAccountTool } from '../../src/call.ts';
 import { vercelPlugin } from '../../src/index.ts';
 import { PROJECT_ID_PROPERTY, toolAcceptsArgument } from '../../src/tools.ts';
 import upstream from '../../src/upstream-tools.json' with { type: 'json' };
