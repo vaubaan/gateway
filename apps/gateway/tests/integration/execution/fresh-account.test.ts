@@ -24,6 +24,8 @@ describe('a freshly connected account', () => {
 
   it('has every branch in Unsorted, its built-in root closed, and allows no call', async () => {
     const upstream = mockFetch([
+      // The branches GitHub protects (`?protected=true`, rulesets included): none.
+      { method: 'GET', url: /\/repos\/acme\/app\/branches\?protected=true&/, body: [] },
       { method: 'GET', url: /\/repos\/acme\/app\/branches/, body: [{ name: 'main' }] },
       { method: 'GET', url: /\/contents\//, body: { content: '' } },
     ]);

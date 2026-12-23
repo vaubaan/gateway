@@ -166,7 +166,20 @@ function readParts(
     const placed = ctx.holdings.some(
       (h) => h.account_id === account.id && h.places_part?.(part) === true,
     );
-    if (!placed) return { kind: 'foreign', type: part.type, ref: part.resource };
+    if (!placed) {
+      // A git push names a ref the service advertises (P934): one its rules cannot place yet is
+      // a resource discovery has not read, not a value no resource bears; refused all the same.
+      const undiscovered =
+        call.channel === 'git' &&
+        account.place_part !== undefined &&
+        account.place_part(part) === undefined;
+      return {
+        kind: 'foreign',
+        type: part.type,
+        ref: part.resource,
+        ...(undiscovered ? { undiscovered: true as const } : {}),
+      };
+    }
   }
   return named === undefined
     ? { kind: 'none', resource: null }
@@ -272,8 +285,12 @@ interface Pool {
 type AccountReading =
   /** The call names resources the mission reaches on this account. */
   | { readonly kind: 'named'; readonly resource: MissionResource | null }
-  /** The call names a resource this account holds that the mission does not reach. */
-  | ({ readonly kind: 'foreign' } & CitedResource)
+  /**
+   * The call names a resource this account holds that the mission does not reach, or one it
+   * does not list yet that its rules place in no label the mission picks. `undiscovered`: a git
+   * push's ref, which the service holds, whose rules cannot place it until discovery reads it.
+   */
+  | ({ readonly kind: 'foreign'; readonly undiscovered?: true } & CitedResource)
   /** SDK 6: the plugin declined a value no resource of the account carries (`unknownResource`). */
   | ({ readonly kind: 'unknown' } & CitedResource)
   /** The call names nothing of this account; `resource` is its only one, if so. */
@@ -320,7 +337,7 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
    * It names the account the agent named (`vaubaan_account`), and none otherwise.
    */
   function notInMission(
-    cited: CitedResource,
+    cited: CitedResource & { readonly undiscovered?: true },
     named: MissionAccount | undefined,
     allowed: readonly MissionResource[],
   ): ResourceResolution {
@@ -332,6 +349,7 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
         allowed_resources: allowed.map(resourceView),
       }),
       cited: { type: cited.type, ref: cited.ref },
+      ...(cited.undiscovered === true ? { undiscovered: true as const } : {}),
     };
   }
 

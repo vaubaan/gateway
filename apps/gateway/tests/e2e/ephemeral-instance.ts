@@ -252,13 +252,19 @@ function mockedGithub(): MockFetch {
       method: 'GET',
       url: new RegExp(`^${api}/repos/[^/]+/[^/]+/branches(\\?|$)`),
       // The auto-refresh spec's token sees one branch its account does not know yet.
-      respond: (call) =>
-        githubTokenOf(call.headers.authorization ?? null) === MOCK_GITHUB_REFRESH.token
-          ? [MOCK_GITHUB_REFRESH.known, MOCK_GITHUB_REFRESH.appearing].map((name) => ({
-              name,
-              protected: false,
-            }))
-          : MOCK_GITHUB.branches,
+      respond: (call) => {
+        const branches =
+          githubTokenOf(call.headers.authorization ?? null) === MOCK_GITHUB_REFRESH.token
+            ? [MOCK_GITHUB_REFRESH.known, MOCK_GITHUB_REFRESH.appearing].map((name) => ({
+                name,
+                protected: false,
+              }))
+            : MOCK_GITHUB.branches;
+        // The branches GitHub protects (`?protected=true`, rulesets included), read by discovery.
+        return new URL(call.url).searchParams.get('protected') === 'true'
+          ? branches.filter((b) => b.protected)
+          : branches;
+      },
     },
     {
       method: 'GET',

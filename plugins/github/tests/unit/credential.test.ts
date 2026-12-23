@@ -188,6 +188,12 @@ describe('github token — discovery and execution', () => {
         url: `${APP_REPO_URL}/branches?per_page=100&page=1`,
         body: [{ name: 'trunk', protected: false }],
       },
+      // The branches GitHub protects, rulesets included: none here.
+      {
+        method: 'GET',
+        url: `${APP_REPO_URL}/branches?protected=true&per_page=100&page=1`,
+        body: [],
+      },
     ]);
     const resources = await githubPlugin.discoverResources(
       accountCtx(fetch, { credential: repoCredential }),

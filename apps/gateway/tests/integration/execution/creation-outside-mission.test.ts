@@ -51,6 +51,8 @@ describe('a creating call whose name lands outside the mission', () => {
       ...(listed.length === 0
         ? []
         : [
+            // The branches GitHub protects (`?protected=true`, rulesets included): none.
+            { method: 'GET', url: /\/repos\/acme\/app\/branches\?protected=true&/, body: [] },
             {
               method: 'GET',
               url: /\/repos\/acme\/app\/branches/,

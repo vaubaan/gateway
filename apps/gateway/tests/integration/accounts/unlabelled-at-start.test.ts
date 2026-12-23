@@ -49,6 +49,8 @@ function fakeGithub() {
       });
     }
     if (url.pathname === '/repos/acme/a/branches') {
+      // None is protected: the filter discovery reads (`?protected=true`) returns none.
+      if (url.searchParams.get('protected') === 'true') return json([]);
       return json(url.searchParams.get('page') === '2' ? [] : [{ name: 'main', protected: false }]);
     }
     if (url.pathname.includes('/contents/')) {
@@ -369,6 +371,8 @@ describe('a GitHub outage never cleans an item nor touches a holding', () => {
         return json({ full_name: 'acme/post', default_branch: 'main' });
       }
       if (url.pathname === '/repos/acme/post/branches') {
+        // None is protected: the filter discovery reads (`?protected=true`) returns none.
+        if (url.searchParams.get('protected') === 'true') return json([]);
         return json(branches().map((name) => ({ name, protected: false })));
       }
       return json({ message: 'Not Found' }, 404);

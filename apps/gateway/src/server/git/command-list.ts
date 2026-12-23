@@ -103,13 +103,24 @@ export function commandListIssue(list: CommandList): string | null {
   return null;
 }
 
-/** What git sent, before any review: the precheck's arguments (fast-forward assumed, no files). */
-export function provisional(c: RefCommand): GitReviewedUpdate {
+/**
+ * What git sent, before any review: the precheck's arguments (fast-forward assumed, no files).
+ * `upstream`: the refs the service advertises now (`TemporaryRefs.advertised`). A write's `old`
+ * is then the service's value, never the client's claim (all zeros for a ref it believes new):
+ * a ref the service holds is never a creation, one it does not hold always is (P934). A delete
+ * keeps the client's `old`, which the review checks at the service. `null`: the client's
+ * values, for a push stopped before the service was read (its record only).
+ */
+export function provisional(
+  c: RefCommand,
+  upstream: ReadonlyMap<string, string> | null,
+): GitReviewedUpdate {
+  const old = upstream === null || c.new === null ? c.old : (upstream.get(c.ref) ?? null);
   return {
     ref: c.ref,
-    old: c.old,
+    old,
     new: c.new,
-    kind: c.old === null ? 'create' : c.new === null ? 'delete' : 'fast-forward',
+    kind: old === null ? 'create' : c.new === null ? 'delete' : 'fast-forward',
     commits: 0,
     files: [],
     workflow_files: [],

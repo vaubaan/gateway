@@ -7,9 +7,13 @@
  * call gave and the account the agent named, if any. Nothing is read of where the resource is:
  * the person answering finds it on their own accounts when they open the request.
  *
- * The one exception is a resource a call of this same mission created, before the discovery
- * that reads its facts has run: the agent knows it exists, so the refusal says so and asks
- * nothing. A call naming no resource, on an account whose root the mission does not hold, is the
+ * Two exceptions, where the agent knows the resource exists, ask nothing and say so: a resource
+ * a call of this same mission created, before the discovery that reads its facts has run; and a
+ * ref a git push names that the service advertises, which the account does not list yet and
+ * whose rules cannot place it without a fact discovery reads (`undiscovered`, P934: a branch
+ * made elsewhere since the last discovery, maybe protected). The latter schedules that
+ * discovery, so the retry the refusal advises is decided on the service's facts; asking now
+ * would ask for a label the branch may not be in, main's maybe. A call naming no resource, on an account whose root the mission does not hold, is the
  * risk stage's (`grant-ask.ts`, "add this label" for the root), never this.
  *
  * Wraps the resource stage outside the plugin's ceiling (`ceiling.ts`), which never judges such a
@@ -53,11 +57,20 @@ export interface ReachAskDeps {
    * discovery that reads its facts has not run yet (`DiscoveryAfterCall.awaits`).
    */
   readonly awaitingDiscovery: (missionId: string, accountId: string, ref: string) => boolean;
+  /**
+   * Schedules the discovery of the accounts of the mission of the tool's service, after a git
+   * push refused on a ref they do not list yet (`DiscoveryAfterCall.schedule`).
+   */
+  readonly discover: (ctx: MissionContext, accountId: string, tool: string) => void;
 }
 
 /** The last sentence of a refusal on a resource this mission just created, before discovery has read it. */
 export const JUST_CREATED_SENTENCE =
   'This resource was just created and the account is reading its facts at the service (discovery in progress): it is held where they are known to put it only once that is done. Retry in a few seconds; nothing was asked.';
+
+/** The last sentence of a refusal on a ref a git push names that the account has not discovered yet. */
+export const NOT_DISCOVERED_SENTENCE =
+  'The service holds this branch, but the account has not discovered it yet: it was made since the last discovery, and its facts (its protection) decide which label holds it. The account is reading them now (discovery in progress). Push again in a few seconds; nothing was asked.';
 
 /** What a yes does, as the refusal tells the agent: nothing of where the resource is. */
 const REACH_YES =
@@ -72,6 +85,7 @@ export function withReachAsk(stage: ResourceStage, deps: ReachAskDeps): Resource
       if (resolution.ok || !('refusal' in resolution)) return resolution;
       const { refusal, cited } = resolution;
       if (refusal.code !== 'label-not-in-mission' || cited === undefined) return resolution;
+      if (resolution.undiscovered === true) return notDiscovered(deps, ctx, call, refusal, cited);
       // The record of the call keeps what it named; the refusal does not (P852).
       return { ...(await askToReach(deps, ctx, call, refusal, cited)), cited };
     },
@@ -122,6 +136,25 @@ async function askToReach(
       request_url: url,
     },
   };
+}
+
+/**
+ * A git push's ref the account does not list yet (P934): refused with nothing asked, and the
+ * discovery of the mission's accounts of the tool's service scheduled, so that the retry is
+ * decided on what the service says of the ref.
+ */
+function notDiscovered(
+  deps: Pick<ReachAskDeps, 'registry' | 'discover'>,
+  ctx: MissionContext,
+  call: CallRequest,
+  refusal: LabelNotInMissionRefusal,
+  cited: CitedResource,
+): Refused {
+  const service = deps.registry.serviceForTool(call.tool)?.plugin.id;
+  for (const account of ctx.accounts) {
+    if (account.service === service) deps.discover(ctx, account.id, call.tool);
+  }
+  return { ok: false, refusal: withLastSentence(refusal, NOT_DISCOVERED_SENTENCE), cited };
 }
 
 /** Whether a call of this mission created the cited resource on one of its accounts of the tool's service, and discovery has not read it yet. */

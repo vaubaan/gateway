@@ -22,6 +22,7 @@ import type { BuildInfo } from '../compose/root';
 import type { RateLimiter } from '../compose/ports';
 import type { InstanceConfig } from '../config';
 import type { AccountsModule } from '../accounts';
+import { callerUserId } from '../accounts/discovery-after-call';
 import { stackFramesOf, type Logger } from '../logging';
 import type { MissionsModule } from '../missions';
 import type { Store } from '../store';
@@ -154,6 +155,12 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
         notifications: deps.notifications ?? NO_NOTIFICATIONS,
         awaitingDiscovery: (missionId, accountId, ref) =>
           deps.accounts.discoveryAfterCall.awaits(missionId, accountId, ref),
+        discover: (ctx, accountId, tool) =>
+          deps.accounts.discoveryAfterCall.schedule(accountId, {
+            missionId: ctx.mission.id,
+            tool,
+            userId: callerUserId(ctx),
+          }),
       },
     ),
     // An action missing from a label the mission holds: the refusal raises "grant this

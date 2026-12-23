@@ -26,16 +26,27 @@ export function refuseAll(
   });
 }
 
-/** The report of a decided push, from its outcome. */
+/**
+ * The report of a decided push, from its outcome. `wordOf`: the plugin's word for a resource
+ * type (`branch`), naming on the one line the resource a refusal of the resource stage cites.
+ */
 export function reportOf(
   outcome: CallOutcome,
   commands: readonly RefCommand[],
   format: ReportFormat,
   service: string,
+  wordOf: (type: string) => string | undefined,
 ): Response {
   switch (outcome.kind) {
-    case 'refused':
-      return refuseAll(format, commands, refusalLine(outcome.refusal), messagesOf(outcome.refusal));
+    case 'refused': {
+      const reached = outcome.cited === undefined ? undefined : wordOf(outcome.cited.type);
+      return refuseAll(
+        format,
+        commands,
+        refusalLine(outcome.refusal, reached),
+        messagesOf(outcome.refusal),
+      );
+    }
     case 'rejected':
       return refuseAll(format, commands, outcome.reason);
     case 'failed': {

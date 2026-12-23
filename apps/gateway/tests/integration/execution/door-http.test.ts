@@ -54,6 +54,12 @@ function githubRoutes() {
         permissions: { contents: 'read' },
       },
     },
+    // The branches GitHub protects (`?protected=true`, rulesets included): none.
+    {
+      method: 'GET',
+      url: /^https:\/\/api\.github\.com\/repos\/acme\/app\/branches\?protected=true&/,
+      body: [],
+    },
     {
       method: 'GET',
       url: /^https:\/\/api\.github\.com\/repos\/acme\/app\/branches/,

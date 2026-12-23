@@ -27,6 +27,8 @@ describe('a repository-wide call on a mission that picks only root', () => {
 
   async function onAccountOnly(withBranchLabel: boolean, withAccount = true) {
     const upstream = mockFetch([
+      // The branches GitHub protects (`?protected=true`, rulesets included): none.
+      { method: 'GET', url: /\/repos\/acme\/app\/branches\?protected=true&/, body: [] },
       { method: 'GET', url: /\/repos\/acme\/app\/branches/, body: [{ name: 'main' }] },
     ]);
     rig = await executionInstance({ plugins: [githubPlugin], deps: { serviceFetch: upstream } });

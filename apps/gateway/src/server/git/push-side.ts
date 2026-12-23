@@ -52,6 +52,7 @@ const PUSH_CAPABILITIES = [
 export interface PushSideDeps extends TemporaryRefsDeps {
   readonly pipeline: CallPipeline;
   readonly inFlight: InFlightPushes;
+  readonly discoveryAfterCall: PushDeps['discoveryAfterCall'];
   readonly logger: Logger;
 }
 

@@ -77,6 +77,8 @@ function fakeGithub(behaviour: Behaviour) {
       return json({ full_name: REPOSITORY, default_branch: 'main' });
     }
     if (url.pathname === `/repos/${REPOSITORY}/branches`) {
+      // None is protected: the filter discovery reads (`?protected=true`) returns none.
+      if (url.searchParams.get('protected') === 'true') return json([]);
       return json([
         { name: 'main', protected: false },
         { name: 'dev', protected: false },

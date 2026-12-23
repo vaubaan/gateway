@@ -48,6 +48,7 @@ import {
 import { FetchSide } from './fetch';
 import type { InFlightPushes } from './in-flight';
 import { GIT_DOOR_SEGMENT, parseGitPath, type GitPath } from './paths';
+import type { PushDeps } from './push';
 import { PushSide } from './push-side';
 import type { Scope } from './scope';
 import type { PluginCallGate } from '../plugins/call-gate';
@@ -67,6 +68,8 @@ export interface GitDoorDeps extends UpstreamDeps {
   readonly jobs: RelayJobs;
   readonly pendingRefs: PendingRefsRepo;
   readonly inFlight: InFlightPushes;
+  /** Schedules the account's discovery after a push that created a branch (`push.ts`). */
+  readonly discoveryAfterCall: PushDeps['discoveryAfterCall'];
   readonly logger: Logger;
 }
 

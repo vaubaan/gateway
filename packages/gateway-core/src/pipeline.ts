@@ -273,6 +273,12 @@ export type ResourceResolution =
       readonly refusal: Refusal;
       /** What the call names, off the refusal (P852): for the record and the reach request. */
       readonly cited?: CitedResource;
+      /**
+       * The cited resource is one the call shows the service holds (a git push on a ref the
+       * service advertises), the account does not list it yet, and its rules cannot place it
+       * without a fact discovery reads: refused, closed, until discovery has read it (P934).
+       */
+      readonly undiscovered?: true;
     }
   | { readonly ok: false; readonly reason: string };
 
@@ -430,7 +436,16 @@ export interface CallPipelineDeps {
 
 export type CallOutcome =
   | { readonly kind: 'allowed'; readonly result: unknown; readonly audit: CallAuditEntry }
-  | { readonly kind: 'refused'; readonly refusal: Refusal; readonly audit: CallAuditEntry }
+  | {
+      readonly kind: 'refused';
+      readonly refusal: Refusal;
+      readonly audit: CallAuditEntry;
+      /**
+       * What the call names, when the resource stage refused it (P852): for the door's own words
+       * (the git door names the type in its one line). Never in the refusal the agent reads.
+       */
+      readonly cited?: CitedResource;
+    }
   | {
       /** Structural refusal without a code: unknown tool, classifier denial,
        *  catalog not loaded (fail closed). */
@@ -643,7 +658,11 @@ export class CallPipeline {
     const resolved = attempt.value;
     if (!resolved.ok) {
       return 'refusal' in resolved
-        ? this.refused({ ...base, resource_ref: resolved.cited?.ref ?? null }, resolved.refusal)
+        ? this.refused(
+            { ...base, resource_ref: resolved.cited?.ref ?? null },
+            resolved.refusal,
+            resolved.cited,
+          )
         : this.rejected(base, resolved.reason, auditReason(resolved.reason, call.args));
     }
     const { target } = resolved;
@@ -833,7 +852,11 @@ export class CallPipeline {
     }
   }
 
-  private async refused(base: CallAuditEntry, refusal: Refusal): Promise<CallOutcome> {
+  private async refused(
+    base: CallAuditEntry,
+    refusal: Refusal,
+    cited?: CitedResource,
+  ): Promise<CallOutcome> {
     const entry: CallAuditEntry = {
       ...base,
       decision: 'refused',
@@ -841,7 +864,7 @@ export class CallPipeline {
       refusal_reason: base.refusal_reason ?? refusal.hint,
     };
     await this.deps.audit.write(entry);
-    return { kind: 'refused', refusal, audit: entry };
+    return { kind: 'refused', refusal, audit: entry, ...(cited ? { cited } : {}) };
   }
 
   /**

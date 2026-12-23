@@ -50,7 +50,13 @@ describe('a GitHub account connected with a token', () => {
         method: 'GET',
         // The tool's listing, and discovery's pages (`?per_page=100&page=N`).
         url: (url) => url.startsWith('https://api.github.com/repos/acme/app/branches'),
-        respond: () => (rejectToken ? { message: 'Bad credentials' } : [{ name: 'main' }]),
+        // None is protected: the filter discovery reads (`?protected=true`) returns none.
+        respond: (call) =>
+          rejectToken
+            ? { message: 'Bad credentials' }
+            : call.url.includes('protected=true')
+              ? []
+              : [{ name: 'main' }],
       },
     ]);
     root = await buildRoot({

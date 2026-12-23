@@ -4,9 +4,12 @@
  *   1. read     the command list, bounded and judged (`command-list.ts`); the
  *               pack stays in the stream
  *   2. admit    at most `MAX_PUSHES_IN_FLIGHT_PER_MISSION` pushes of a mission at once
- *   3. precheck with the updates as git sent them (fast-forward assumed, no
- *               files), the limits included: a push its mission or its budget
- *               refuses is refused, and audited, before any byte leaves
+ *   3. precheck with the updates as git sent them, each `old` read on the refs
+ *               the service advertises now (a ref it does not hold is a
+ *               creation, whatever the client claims; P934; fast-forward
+ *               assumed, no files), the limits included: a push its mission or
+ *               its budget refuses is refused, and audited, before any byte
+ *               leaves
  *   4. inspect  the pack read whole (at most `git.max_pack_mb`), its objects
  *               hashed here, and the plugin asked what each tip changes in the
  *               CI workflows (`gitRemote.inspectPack`); a change found is
@@ -23,6 +26,10 @@
  *   8. move     allowed: the plugin's `execute` moves the real refs
  *   9. clean    the temporary refs are deleted — except while the push waits
  *               for an approval
+ *   10. discover allowed and creating a branch: the account's discovery is
+ *               scheduled, as after a creating tool (`discovery-after-call.ts`),
+ *               so GitHub's facts replace the ones assumed for the new branch
+ *               (P934; the plugin's `createdBranchFields`)
  *
  * Every refusal reaches git as `ng <ref> <reason>` on each ref of the push
  * (`report.ts`), and the instruction on `remote:` lines.
@@ -46,6 +53,7 @@ import {
   type GitReviewedUpdate,
 } from '@vaubaan/plugin-sdk/git';
 
+import { callerUserId, type DiscoveryAfterCall } from '../accounts/discovery-after-call';
 import type { Logger } from '../logging';
 import { provisional, readPushCommands } from './command-list';
 import type { InFlightPushes } from './in-flight';
@@ -55,9 +63,14 @@ import { errorName, PushStop, TemporaryRefs, type TemporaryRefsDeps } from './te
 import type { GitTarget } from './upstream';
 import { errPacket, type ReportFormat } from './wire';
 
+/** A branch's full ref name starts so; a tag's does not (`refs/tags/`). */
+const BRANCH_PREFIX = 'refs/heads/';
+
 export interface PushDeps extends TemporaryRefsDeps {
   readonly pipeline: CallPipeline;
   readonly inFlight: InFlightPushes;
+  /** The account's discovery after a push that created a branch (step 10). */
+  readonly discoveryAfterCall: Pick<DiscoveryAfterCall, 'schedule'>;
   readonly logger: Logger;
 }
 
@@ -128,20 +141,23 @@ export class Push {
     format: ReportFormat,
   ): Promise<Response> {
     const { ctx, target } = this.input;
-    const commands = list.commands;
-    const early = await this.deps.pipeline.precheck(
-      ctx,
-      this.call({ repository: target.repository, updates: commands.map(provisional) }),
-      { limits: true },
-    );
-    if (early) return this.answer(early, list, format);
-
     const refs = new TemporaryRefs(this.deps, this.input);
     try {
+      // The updates as the service holds the refs (P934): a creation is one it does not hold.
+      const writes = list.commands.some((c) => c.new !== null);
+      const advertised = writes ? await refs.advertised() : null;
+      const updates = list.commands.map((c) => provisional(c, advertised));
+      const early = await this.deps.pipeline.precheck(
+        ctx,
+        this.call({ repository: target.repository, updates: [...updates] }),
+        { limits: true },
+      );
+      if (early) return this.answer(early, list, format);
+
       const pack = await readPack(reader, this.deps.config.git.maxPackBytes, this.input.signal);
       let read: Promise<GitPackObjects> | undefined;
       const objects = (): Promise<GitPackObjects> => (read ??= readPackObjects(pack));
-      const changed = await this.inspect(refs, list, objects);
+      const changed = await this.inspect(refs, list, updates, objects);
       if (changed.some((u) => u.workflow_files.length > 0)) {
         // What the push's own objects change, decided before a byte leaves.
         const refused = await this.deps.pipeline.precheck(
@@ -177,7 +193,10 @@ export class Push {
       } else {
         await refs.cleanUp();
       }
-      if (outcome.kind === 'allowed') await refs.cleanUpEarlier(review);
+      if (outcome.kind === 'allowed') {
+        await refs.cleanUpEarlier(review);
+        this.discoverCreated(review);
+      }
       return this.answer(outcome, list, format);
     } catch (err) {
       await refs.cleanUp();
@@ -195,10 +214,10 @@ export class Push {
   private async inspect(
     refs: TemporaryRefs,
     list: CommandList,
+    updates: readonly GitReviewedUpdate[],
     objects: () => Promise<GitPackObjects>,
   ): Promise<readonly GitReviewedUpdate[]> {
     const { target } = this.input;
-    const updates = list.commands.map(provisional);
     const inspectPack = target.remote.inspectPack?.bind(target.remote);
     if (!inspectPack || list.commands.every((c) => c.new === null)) return updates;
     const own = await objects();
@@ -310,6 +329,23 @@ export class Push {
     return review.updates;
   }
 
+  /**
+   * An allowed push that created a branch schedules the account's discovery, off the request
+   * path, as a creating tool does (ADR created-resources-join-the-mission): until it lists the
+   * branch with GitHub's facts, the branch was judged on the ones assumed for a creation
+   * (unprotected, placed by its name). The account records nothing from a push, so no created
+   * refs: the discovery looks again while it adds nothing. A tag is no resource of the account.
+   */
+  private discoverCreated(review: readonly GitReviewedUpdate[]): void {
+    if (!review.some((u) => u.kind === 'create' && u.ref.startsWith(BRANCH_PREFIX))) return;
+    const { ctx, target } = this.input;
+    this.deps.discoveryAfterCall.schedule(target.account.id, {
+      missionId: ctx.mission.id,
+      tool: target.remote.pushTool,
+      userId: callerUserId(ctx),
+    });
+  }
+
   /** A push that could not go on: one audit entry, the reason on every ref. */
   private async stopped(
     list: CommandList,
@@ -320,7 +356,7 @@ export class Push {
       this.input.ctx,
       this.call({
         repository: this.input.target.repository,
-        updates: list.commands.map(provisional),
+        updates: list.commands.map((c) => provisional(c, null)),
       }),
       stop.reason,
       stop.audited,
@@ -342,7 +378,14 @@ export class Push {
 
   private answer(outcome: CallOutcome, list: CommandList, format: ReportFormat): Response {
     this.log(outcome);
-    return reportOf(outcome, list.commands, format, this.input.target.plugin.displayName);
+    const { plugin } = this.input.target;
+    return reportOf(
+      outcome,
+      list.commands,
+      format,
+      plugin.displayName,
+      (type) => plugin.resourceTypes.find((t) => t.id === type)?.word.one,
+    );
   }
 
   private log(outcome: CallOutcome): void {

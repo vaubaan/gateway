@@ -19,10 +19,16 @@ export const GIT_MESSAGE_PREFIX = 'Vaubaan: ';
 /** The request's URL after a dash, when the refusal raised one. */
 const urlOf = (url: string | null | undefined): string => (url ? ` — ${url}` : '');
 
-/** The one-line reason of a refusal. Keyed by code, so a new code fails to compile. */
-const LINE_OF: { readonly [C in Refusal['code']]: (r: Extract<Refusal, { code: C }>) => string } = {
-  'label-not-in-mission': (r) =>
-    `this mission does not reach a repository this call names${urlOf(r.request_url)}`,
+/**
+ * The one-line reason of a refusal. Keyed by code, so a new code fails to compile. `reached`:
+ * the word of the type of the resource the call names that the mission does not reach (a
+ * `branch`), when the resource stage refused it; otherwise the repository itself.
+ */
+const LINE_OF: {
+  readonly [C in Refusal['code']]: (r: Extract<Refusal, { code: C }>, reached?: string) => string;
+} = {
+  'label-not-in-mission': (r, reached) =>
+    `this mission does not reach a ${reached ?? 'repository'} this call names${urlOf(r.request_url)}`,
   'action-not-granted': (r) =>
     `${r.missing_risks.length === 1 ? 'permission' : 'permissions'} ${r.missing_risks.join(', ')} ${r.missing_risks.length === 1 ? 'is' : 'are'} not in this mission's label${urlOf(r.request_url)}`,
   'limit-reached': (r) => `limit of ${r.risk_id} reached — ${r.request_url}`,
@@ -43,9 +49,12 @@ const LINE_OF: { readonly [C in Refusal['code']]: (r: Extract<Refusal, { code: C
   'call-declined': (r) => `the plugin declined ${r.tool}: ${r.reason}`,
 };
 
-export function refusalLine(refusal: Refusal): string {
+export function refusalLine(refusal: Refusal, reached?: string): string {
   // nosemgrep: unsafe-dynamic-method -- refusal.code is the closed RefusalCode union and LINE_OF is total over it
-  const line = (LINE_OF[refusal.code] as (r: Refusal) => string)(refusal);
+  const line = (LINE_OF[refusal.code] as (r: Refusal, reached?: string) => string)(
+    refusal,
+    reached,
+  );
   return oneLine(line);
 }
 

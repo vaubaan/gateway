@@ -114,6 +114,15 @@ async function listedRefs(
   upstream: GitUpstream,
   signal?: AbortSignal,
 ): Promise<Set<string>> {
+  return new Set((await advertisedRefs(ctx, upstream, signal)).keys());
+}
+
+/** The refs the service's receive-pack advertises now, each with the object it points at. */
+async function advertisedRefs(
+  ctx: ExecuteContext,
+  upstream: GitUpstream,
+  signal?: AbortSignal,
+): Promise<Map<string, string>> {
   const answer = await callUpstream(ctx, upstream, {
     method: 'GET',
     suffix: `/info/refs?service=${RECEIVE_PACK_SERVICE}`,
@@ -126,7 +135,7 @@ async function listedRefs(
     throw new Error(`HTTP ${answer.status}`);
   }
   const ad = parseAdvertisement(new Uint8Array(await answer.arrayBuffer()));
-  return new Set(ad.refs.map((r) => r.name));
+  return new Map(ad.refs.map((r) => [r.name, r.oid]));
 }
 
 export interface TemporaryRefsDeps extends UpstreamDeps {
@@ -171,6 +180,24 @@ export class TemporaryRefs {
       throw new PushStop(
         `the ${target.plugin.displayName} account of this mission could not be used (${errorName(err)}); tell the human`,
         `the service account could not be used (${errorName(err)})`,
+      );
+    }
+  }
+
+  /**
+   * The refs the service advertises now, each with its object id: what a push's updates are
+   * read against before the precheck (`provisional`), so that a ref the service holds is never
+   * taken for one the push creates on the client's word (P934). A read that fails stops the
+   * push, nothing stored.
+   */
+  async advertised(): Promise<ReadonlyMap<string, string>> {
+    const { execCtx, upstream } = await this.upstream();
+    try {
+      return await advertisedRefs(execCtx, upstream, this.scope.signal);
+    } catch (err) {
+      throw new PushStop(
+        `${this.scope.target.plugin.displayName} could not be asked which refs it holds (${errorName(err)}); push again`,
+        `the refs at the service could not be read (${errorName(err)})`,
       );
     }
   }

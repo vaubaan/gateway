@@ -823,6 +823,10 @@ describe('discoverResources — the branches of the one repository, paged', () =
   const repoUrl = 'https://api.github.com/repos/acme/app';
   const pageUrl = (page: number) =>
     `${repoUrl}/branches?per_page=${DISCOVERY_PAGE_SIZE}&page=${page}`;
+  /** The branches GitHub protects, by branch protection or ruleset (`?protected=true`). */
+  const guardedUrl = (page: number) =>
+    `${repoUrl}/branches?protected=true&per_page=${DISCOVERY_PAGE_SIZE}&page=${page}`;
+  const noneGuarded = { method: 'GET' as const, url: guardedUrl(1), body: [] };
   const repository = { full_name: 'acme/app', default_branch: 'main' };
   const ctx = (fetch: Parameters<typeof accountCtx>[0]) =>
     accountCtx(fetch, { credential: repoCredential });
@@ -838,6 +842,7 @@ describe('discoverResources — the branches of the one repository, paged', () =
           { name: 'feature/x', protected: false },
         ],
       },
+      noneGuarded,
     ]);
     expect(await githubPlugin.discoverResources(ctx(fetch))).toEqual([
       // The root first: the repository, the parent of every branch.
@@ -870,6 +875,7 @@ describe('discoverResources — the branches of the one repository, paged', () =
       { method: 'GET', url: repoUrl, body: repository },
       { method: 'GET', url: pageUrl(1), body: first, times: 1 },
       { method: 'GET', url: pageUrl(2), body: [{ name: 'last' }], times: 1 },
+      noneGuarded,
     ]);
     const resources = await githubPlugin.discoverResources(ctx(fetch));
     // The whole list: a plain array, never flagged as cut.
@@ -890,20 +896,22 @@ describe('discoverResources — the branches of the one repository, paged', () =
         body: full(i + 1),
         times: 1,
       })),
+      noneGuarded,
     ]);
     const resources = await githubPlugin.discoverResources(ctx(fetch));
     expect(resources).toMatchObject({ truncated: true });
     expect(discoveredList(resources).resources).toHaveLength(
       1 + DISCOVERY_MAX_PAGES * DISCOVERY_PAGE_SIZE,
     );
-    // No page past the limit is asked for.
-    expect(fetch.calls).toHaveLength(1 + DISCOVERY_MAX_PAGES);
+    // No page past the limit is asked for; then the branches GitHub protects, one page.
+    expect(fetch.calls).toHaveLength(2 + DISCOVERY_MAX_PAGES);
   });
 
   test('a branch whose name no call could name is left out', async () => {
     const fetch = mockFetch([
       { method: 'GET', url: repoUrl, body: repository },
       { method: 'GET', url: pageUrl(1), body: [{ name: 'refs/heads/x' }, { name: 7 }, 'main'] },
+      noneGuarded,
     ]);
     expect(
       discoveredList(await githubPlugin.discoverResources(ctx(fetch))).resources.map((r) => r.ref),
@@ -929,6 +937,88 @@ describe('discoverResources — the branches of the one repository, paged', () =
       name: 'UpstreamAuthError',
       upstreamStatus: 401,
     });
+  });
+
+  test('a branch the protected filter returns is protected, even when its own field says false; one it does not return keeps its field', async () => {
+    const fetch = mockFetch([
+      { method: 'GET', url: repoUrl, body: repository },
+      {
+        method: 'GET',
+        url: pageUrl(1),
+        body: [
+          { name: 'main', protected: true },
+          // A ruleset protects it: the branch list says false, the filter returns it.
+          { name: 'release/1', protected: false },
+          { name: 'feat/x', protected: false },
+        ],
+      },
+      { method: 'GET', url: guardedUrl(1), body: [{ name: 'release/1', protected: true }] },
+    ]);
+    const resources = discoveredList(await githubPlugin.discoverResources(ctx(fetch))).resources;
+    expect(resources.map((r) => [r.ref, r.fields?.protection])).toEqual([
+      ['acme/app', undefined],
+      ['acme/app:main', 'protected'],
+      ['acme/app:release/1', 'protected'],
+      ['acme/app:feat/x', 'unprotected'],
+    ]);
+    // The same headers as the branch list.
+    expect(fetch.calls[2]!.url).toBe(guardedUrl(1));
+    expect(fetch.calls[2]!.headers).toEqual(fetch.calls[1]!.headers);
+  });
+
+  test('the protected filter is read to its last page: a branch on page 2 is protected', async () => {
+    const guardedFirst = Array.from({ length: DISCOVERY_PAGE_SIZE }, (_, i) => ({
+      name: `locked-${i}`,
+    }));
+    const fetch = mockFetch([
+      { method: 'GET', url: repoUrl, body: repository },
+      {
+        method: 'GET',
+        url: pageUrl(1),
+        body: [
+          { name: 'locked-0', protected: false },
+          { name: 'late', protected: false },
+          { name: 'free', protected: false },
+        ],
+      },
+      { method: 'GET', url: guardedUrl(1), body: guardedFirst, times: 1 },
+      { method: 'GET', url: guardedUrl(2), body: [{ name: 'late' }], times: 1 },
+    ]);
+    const resources = discoveredList(await githubPlugin.discoverResources(ctx(fetch))).resources;
+    expect(resources.slice(1).map((r) => [r.displayName, r.fields?.protection])).toEqual([
+      ['locked-0', 'protected'],
+      ['late', 'protected'],
+      ['free', 'unprotected'],
+    ]);
+    expect(fetch.pending()).toEqual([]);
+  });
+
+  test('the protected filter cut at the page limit protects every branch: one it did not show may be protected', async () => {
+    const full = (page: number) =>
+      Array.from({ length: DISCOVERY_PAGE_SIZE }, (_, i) => ({ name: `locked-${page}-${i}` }));
+    const fetch = mockFetch([
+      { method: 'GET', url: repoUrl, body: repository },
+      { method: 'GET', url: pageUrl(1), body: [{ name: 'free', protected: false }] },
+      ...Array.from({ length: DISCOVERY_MAX_PAGES }, (_, i) => ({
+        method: 'GET' as const,
+        url: guardedUrl(i + 1),
+        body: full(i + 1),
+        times: 1,
+      })),
+    ]);
+    const resources = discoveredList(await githubPlugin.discoverResources(ctx(fetch))).resources;
+    expect(resources.slice(1).map((r) => [r.displayName, r.fields?.protection])).toEqual([
+      ['free', 'protected'],
+    ]);
+  });
+
+  test('a protected filter read that fails fails the discovery, as the branch list does: nothing is listed unprotected', async () => {
+    const fetch = mockFetch([
+      { method: 'GET', url: repoUrl, body: repository },
+      { method: 'GET', url: pageUrl(1), body: [{ name: 'feat/x', protected: false }] },
+      { method: 'GET', url: guardedUrl(1), status: 500, body: { message: 'boom' } },
+    ]);
+    await expect(githubPlugin.discoverResources(ctx(fetch))).rejects.toThrow();
   });
 
   test('an account that names no repository is refused: its owner reconnects it', async () => {

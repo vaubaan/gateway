@@ -136,7 +136,8 @@ function refusalOf(tool: string, denied: string): string {
 /**
  * Resources of the account : the branches of its one repository (named on the connect
  * form), `GET /repos/{owner}/{repo}` for the default branch then
- * `GET /repos/{owner}/{repo}/branches`, paged by `DISCOVERY_PAGE_SIZE` up to
+ * `GET /repos/{owner}/{repo}/branches?protected=true` (`protectedBranchNames`) and
+ * `GET /repos/{owner}/{repo}/branches`, each paged by `DISCOVERY_PAGE_SIZE` up to
  * `DISCOVERY_MAX_PAGES`. Each is `owner/repo:branch` (`resource-types.ts`), named by its branch,
  * its metadata marking the default branch (`scope.ts` reads it). An account that names no repository is refused
  * with `NOT_ONE_REPOSITORY` : its owner reconnects it. An answer that is not a list is
@@ -159,24 +160,59 @@ export async function discoverGithubResources(
   const out: Resource[] = [
     { service: SERVICE_ID, ref: named.ref, displayName: named.ref, type: REPOSITORY_TYPE },
   ];
+  const listed: unknown[] = [];
+  let truncated = true;
   for (let page = 1; page <= DISCOVERY_MAX_PAGES; page++) {
     const url = `${base}?per_page=${DISCOVERY_PAGE_SIZE}&page=${page}`;
     const branches = await httpJson(ctx, { url, headers }, isList);
-    for (const branch of branches) {
-      const resource = branchResourceOf(named, branch, defaultBranch);
-      if (resource !== null) {
-        out.push(resource);
-        continue;
-      }
-      // A name the reader of the calls would refuse is of no use to a mission : it is
-      // left out, and said, instead of listing a branch no call can name.
-      ctx.logger?.warn('github: branch left out, its name is not a branch name', {
-        name: String(isRecord(branch) ? branch.name : branch).slice(0, 200),
-      });
+    listed.push(...branches);
+    if (branches.length < DISCOVERY_PAGE_SIZE) {
+      truncated = false;
+      break;
     }
-    if (branches.length < DISCOVERY_PAGE_SIZE) return out;
   }
-  return { resources: out, truncated: true };
+  // Read after the list, and before any branch is described: a failure lists nothing.
+  const guarded = await protectedBranchNames(ctx, base, headers);
+  for (const branch of listed) {
+    const resource = branchResourceOf(named, branch, defaultBranch, guarded);
+    if (resource !== null) {
+      out.push(resource);
+      continue;
+    }
+    // A name the reader of the calls would refuse is of no use to a mission : it is
+    // left out, and said, instead of listing a branch no call can name.
+    ctx.logger?.warn('github: branch left out, its name is not a branch name', {
+      name: String(isRecord(branch) ? branch.name : branch).slice(0, 200),
+    });
+  }
+  return truncated ? { resources: out, truncated: true } : out;
+}
+
+/**
+ * The branches GitHub protects, by name: `GET …/branches?protected=true`, which "returns only
+ * branches protected by branch protections or rulesets" (GitHub REST, Branches), paged as the
+ * branch list. A branch's own `protected` field may say `false` for one a ruleset protects: the
+ * filter's answer wins, and only ever tightens. `'all'`: the filter's pages ran out on a full
+ * one, so GitHub may protect a branch it did not show: every branch counts as protected (fail
+ * closed). A read that fails fails the discovery, as the branch list's does: the account keeps
+ * what it listed, and nothing turns unprotected because of it.
+ */
+async function protectedBranchNames(
+  ctx: AccountContext,
+  base: string,
+  headers: Readonly<Record<string, string>>,
+): Promise<ReadonlySet<string> | 'all'> {
+  const names = new Set<string>();
+  for (let page = 1; page <= DISCOVERY_MAX_PAGES; page++) {
+    const url = `${base}?protected=true&per_page=${DISCOVERY_PAGE_SIZE}&page=${page}`;
+    const branches = await httpJson(ctx, { url, headers }, isList);
+    for (const branch of branches) {
+      const name = isRecord(branch) ? branchName(branch.name) : null;
+      if (name !== null) names.add(name);
+    }
+    if (branches.length < DISCOVERY_PAGE_SIZE) return names;
+  }
+  return 'all';
 }
 
 /** One branch of `/branches` as a resource, or `null` when its name is no branch name. */
@@ -184,10 +220,12 @@ function branchResourceOf(
   target: RepoTarget,
   branch: unknown,
   defaultBranch: string | null,
+  guarded: ReadonlySet<string> | 'all',
 ): Resource | null {
   if (!isRecord(branch)) return null;
   const name = branchName(branch.name);
   if (name === null) return null;
+  const isProtected = branch.protected === true || guarded === 'all' || guarded.has(name);
   return {
     service: SERVICE_ID,
     ref: branchRefOf(target, name),
@@ -195,7 +233,7 @@ function branchResourceOf(
     // SDK 6: its type, its parent and the rule field GitHub gives it.
     type: BRANCH_TYPE,
     parent: target.ref,
-    fields: { [PROTECTION_FIELD]: branch.protected === true ? 'protected' : 'unprotected' },
+    fields: { [PROTECTION_FIELD]: isProtected ? 'protected' : 'unprotected' },
     metadata: {
       repository: target.ref,
       [DEFAULT_BRANCH_MARK]: name === defaultBranch,

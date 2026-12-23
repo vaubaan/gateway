@@ -21,6 +21,7 @@
 
 import {
   declinedOf,
+  NAME_FIELD,
   type Part,
   type PartsAccount,
   type PartsOutcome,
@@ -38,8 +39,8 @@ import { GITHUB_REPOSITORY_FIELD } from './credential.ts';
 import { isGitTool, readGitCall, type GitCall, type GitTargetUpdate } from './git-call.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import { edits, publishes } from './release-call.ts';
-import { BRANCH_TYPE, REPOSITORY_TYPE } from './resource-types.ts';
-import { branchRefOf, githubScopeOf, repositoryOfBranches } from './scope.ts';
+import { BRANCH_TYPE, PROTECTION_FIELD, REPOSITORY_TYPE } from './resource-types.ts';
+import { branchRefOf, githubScopeOf, repositoryOfBranches, type GithubScope } from './scope.ts';
 
 const a = (name: string) => `${SERVICE_ID}.${name}`;
 
@@ -93,8 +94,19 @@ function onRoot(p: Parts, action: string): void {
   p.out.push({ type: REPOSITORY_TYPE, resource: p.root, action });
 }
 
-function onBranch(p: Parts, target: RepoTarget, branch: string, action: string): void {
-  p.out.push({ type: BRANCH_TYPE, resource: branchRefOf(target, branch), action });
+function onBranch(
+  p: Parts,
+  target: RepoTarget,
+  branch: string,
+  action: string,
+  fields?: Readonly<Record<string, string>>,
+): void {
+  p.out.push({
+    type: BRANCH_TYPE,
+    resource: branchRefOf(target, branch),
+    action,
+    ...(fields !== undefined ? { fields } : {}),
+  });
 }
 
 function dedup(parts: readonly Part[]): Part[] {
@@ -126,25 +138,56 @@ export function partsOfGithub(
   if (isGitTool(tool)) {
     const git = readGitCall(tool, args, scope);
     if ('denied' in git) return declinedOf(git);
-    return { parts: gitPartsOf(git) };
+    return { parts: gitPartsOf(git, scope) };
   }
   const call = readGithubCall(tool, args, scope);
   if ('denied' in call) return declinedOf(call);
   return partsOfCall(call, repository);
 }
 
-/** The parts of a git fetch or push. */
-export function gitPartsOf(call: GitCall): Part[] {
+/**
+ * The parts of a git fetch or push. `scope.branches`: the branches the account lists, which
+ * tell a branch the push creates from one it does not list yet (`createdBranchFields`).
+ */
+export function gitPartsOf(call: GitCall, scope: Pick<GithubScope, 'branches'>): Part[] {
   const p: Parts = { root: call.target.ref, out: [] };
   if (call.tool === TOOL.gitFetch) {
     onRoot(p, ACTION.readRepository);
     return p.out;
   }
-  for (const update of call.updates) gitUpdateParts(p, call.target, update);
+  const listed = new Set(scope.branches.map((r) => r.ref));
+  for (const update of call.updates) gitUpdateParts(p, call.target, update, listed);
   return dedup(p.out);
 }
 
-function gitUpdateParts(p: Parts, target: RepoTarget, ref: GitTargetUpdate): void {
+/**
+ * The rule fields of a branch the push creates and the account does not list (P934, option
+ * d): its name, and `unprotected`, so that the name rules place it (main and release/* in
+ * Protected, feat/* in Work) until the discovery the push schedules reads GitHub's fact.
+ *
+ * "Creates" is GitHub's word, never the client's: the host builds the precheck's updates on
+ * the refs GitHub advertises (`provisional`, command-list.ts) and the decision's on the review,
+ * which reads each ref at GitHub and refuses a stale `old` (`git-review.ts`): `kind: 'create'`
+ * reaches here only for a ref GitHub does not hold. A branch GitHub holds and the account does
+ * not list yet gets no field: it may be protected, so its rules stay undecidable (closed), and
+ * the host says it is not discovered yet (`reach-ask.ts`). A listed branch keeps its facts:
+ * a part's fields would win over them.
+ */
+function createdBranchFields(
+  ref: GitTargetUpdate,
+  resource: string,
+  listed: ReadonlySet<string>,
+): Readonly<Record<string, string>> | undefined {
+  if (ref.update.kind !== 'create' || listed.has(resource)) return undefined;
+  return { [NAME_FIELD]: ref.name, [PROTECTION_FIELD]: 'unprotected' };
+}
+
+function gitUpdateParts(
+  p: Parts,
+  target: RepoTarget,
+  ref: GitTargetUpdate,
+  listed: ReadonlySet<string>,
+): void {
   const { update } = ref;
   // The branches its commits come from are read, a tag's as a branch's (risk model §2.1,
   // `provenance`); a delete copies nothing and reads none.
@@ -157,9 +200,10 @@ function gitUpdateParts(p: Parts, target: RepoTarget, ref: GitTargetUpdate): voi
     if (update.kind === 'force') onRoot(p, ACTION.forcePushTag);
     return;
   }
-  onBranch(p, target, ref.name, ACTION.gitPush);
+  const fields = createdBranchFields(ref, branchRefOf(target, ref.name), listed);
+  onBranch(p, target, ref.name, ACTION.gitPush, fields);
   // Deleting `main` is a write on `main`.
-  onBranch(p, target, ref.name, ACTION.branchWrite);
+  onBranch(p, target, ref.name, ACTION.branchWrite, fields);
   if (update.kind === 'delete') {
     onBranch(p, target, ref.name, ACTION.branchDelete);
     return;
@@ -167,7 +211,7 @@ function gitUpdateParts(p: Parts, target: RepoTarget, ref: GitTargetUpdate): voi
   if (update.kind === 'create') onRoot(p, ACTION.branchCreate);
   if (update.kind === 'force') onBranch(p, target, ref.name, ACTION.forcePush);
   if (update.workflow_files.length > 0 || update.files.some((path) => isWorkflowPath(path))) {
-    onBranch(p, target, ref.name, ACTION.workflowWriteViaFile);
+    onBranch(p, target, ref.name, ACTION.workflowWriteViaFile, fields);
   }
 }
 

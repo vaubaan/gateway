@@ -199,6 +199,12 @@ function githubRoutes(): MockRoute[] {
       }),
     },
     // ── Reads ───────────────────────────────────────────────────────────────
+    // The branches GitHub protects (`?protected=true`, rulesets included), read by discovery.
+    {
+      method: 'GET',
+      url: new RegExp(`${repo}/branches\\?protected=true&`),
+      body: BRANCHES.filter((b) => b.protected),
+    },
     { method: 'GET', url: new RegExp(`${repo}/branches(\\?|$)`), body: BRANCHES },
     { method: 'GET', url: new RegExp(`${repo}/commits(\\?|$)`), body: COMMITS },
     { method: 'GET', url: new RegExp(`${repo}/commits/[^/]+$`), body: COMMITS[0] },

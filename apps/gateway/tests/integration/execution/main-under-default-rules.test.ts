@@ -80,6 +80,8 @@ describe('a GitHub account connected under the default rules alone', () => {
     }
     if (method === 'GET' && url.startsWith(`${API}/repos/${REPOSITORY}/branches`)) {
       if (branchListHeld) await branchListHeld;
+      // None is protected: the filter discovery reads (`?protected=true`) returns none.
+      if (new URL(url).searchParams.get('protected') === 'true') return json([]);
       const refs = await host.refs(REPOSITORY);
       return json(
         Object.keys(refs)

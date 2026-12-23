@@ -25,7 +25,8 @@ export interface GitModuleDeps {
   readonly store: Pick<Store, 'pendingRefs' | 'accounts'>;
   readonly registry: PluginRegistry;
   readonly execution: Pick<ExecutionModule, 'door' | 'stages' | 'credentialCache'>;
-  readonly accounts: Pick<AccountsModule, 'credentials'>;
+  /** `discoveryAfterCall`: the account's discovery after a push that created a branch. */
+  readonly accounts: Pick<AccountsModule, 'credentials' | 'discoveryAfterCall'>;
   readonly logger: Logger;
   readonly clock?: Clock;
   /** Holds a service against a swap of its plugin's version; absent: nothing held. */
@@ -72,6 +73,7 @@ export function createGitModule(deps: GitModuleDeps): GitModule {
     credentials,
     credentialCache,
     accounts: deps.store.accounts,
+    discoveryAfterCall: deps.accounts.discoveryAfterCall,
     logger,
     ...(deps.callGate ? { callGate: deps.callGate } : {}),
   });
