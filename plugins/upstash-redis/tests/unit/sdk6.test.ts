@@ -16,7 +16,7 @@ import {
   executeContextOf,
   mockFetch,
 } from '@vaubaan/plugin-sdk/testing';
-import { ROOT_UNKNOWN, type Resource } from '@vaubaan/plugin-sdk';
+import { ROOT_UNKNOWN, type PartsOutcome, type Resource } from '@vaubaan/plugin-sdk';
 
 import upstashRedisDemo from '../../src/demo.ts';
 import { TOOL } from '../../src/identity.ts';
@@ -201,5 +201,43 @@ describe('upstash-redis in SDK 6', () => {
     ] as [string, Record<string, unknown>][]) {
       expect(actions(tool, args), JSON.stringify(args)).toEqual(onCache(ACTION.writeData));
     }
+  });
+});
+
+// SDK `unknownResource`: `value` is the agent's value as given. A database named by its name
+// splits as named by its id, and a decline cites the name, never the id it resolved to (the
+// defect Supabase's branch tools had, Lot 7, 2026-12-23): over every sample naming a database,
+// with each database of the account in its place.
+describe('upstash-redis in SDK 6: a database named by its name', () => {
+  /** The outcome by id, as the same call by name reads: the name wherever the id was cited. */
+  const citingName = (outcome: PartsOutcome, ref: string, name: string): PartsOutcome =>
+    !('declined' in outcome)
+      ? outcome
+      : {
+          declined: outcome.declined.split(`'${ref}'`).join(`'${name}'`),
+          ...(outcome.unknown === undefined
+            ? {}
+            : {
+                unknown:
+                  outcome.unknown.ref === ref ? { ...outcome.unknown, ref: name } : outcome.unknown,
+              }),
+        };
+
+  it('splits and declines as by its id, a decline citing the name given, never the id', () => {
+    let calls = 0;
+    for (const [tool, samples] of Object.entries(upstashRedisPlugin.examples ?? {})) {
+      for (const sample of samples) {
+        const on = sample.resources ?? [];
+        const named = on.filter((r) => r.type === 'database' && r.displayName !== r.ref);
+        if (!named.some((r) => r.ref === sample.args.databaseId)) continue;
+        for (const { ref, displayName: name } of named) {
+          const byRef = partsOfUpstashRedis(tool, { ...sample.args, databaseId: ref }, on);
+          const byName = partsOfUpstashRedis(tool, { ...sample.args, databaseId: name }, on);
+          expect(byName, `${tool} by '${name}'`).toEqual(citingName(byRef, ref, name));
+          calls += 1;
+        }
+      }
+    }
+    expect(calls).toBeGreaterThan(0);
   });
 });

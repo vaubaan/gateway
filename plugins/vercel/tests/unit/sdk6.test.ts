@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { ROOT_UNKNOWN, type Resource } from '@vaubaan/plugin-sdk';
+import { ROOT_UNKNOWN, type PartsOutcome, type Resource } from '@vaubaan/plugin-sdk';
 import {
   assertDeclinesTellNothing,
   assertFieldsDescribeResources,
@@ -195,5 +195,43 @@ describe('vercel in SDK 6', () => {
     expect(partsOfVercel(TOOL.getProject, { projectId: 'prj_docs' }, [...resources, twin])).toEqual(
       onDocs,
     );
+  });
+});
+
+// SDK `unknownResource`: `value` is the agent's value as given. A project named by its name
+// splits as named by its id, and a decline cites the name, never the id it resolved to (the
+// defect Supabase's branch tools had, Lot 7, 2026-12-23): over every sample naming a project,
+// with each project of the account in its place.
+describe('vercel in SDK 6: a project named by its name', () => {
+  /** The outcome by id, as the same call by name reads: the name wherever the id was cited. */
+  const citingName = (outcome: PartsOutcome, ref: string, name: string): PartsOutcome =>
+    !('declined' in outcome)
+      ? outcome
+      : {
+          declined: outcome.declined.split(`'${ref}'`).join(`'${name}'`),
+          ...(outcome.unknown === undefined
+            ? {}
+            : {
+                unknown:
+                  outcome.unknown.ref === ref ? { ...outcome.unknown, ref: name } : outcome.unknown,
+              }),
+        };
+
+  it('splits and declines as by its id, a decline citing the name given, never the id', () => {
+    let calls = 0;
+    for (const [tool, samples] of Object.entries(vercelPlugin.examples ?? {})) {
+      for (const sample of samples) {
+        const on = sample.resources ?? [];
+        const named = on.filter((r) => r.type === 'project' && r.displayName !== r.ref);
+        if (!named.some((r) => r.ref === sample.args.projectId)) continue;
+        for (const { ref, displayName: name } of named) {
+          const byRef = partsOfVercel(tool, { ...sample.args, projectId: ref }, on);
+          const byName = partsOfVercel(tool, { ...sample.args, projectId: name }, on);
+          expect(byName, `${tool} by '${name}'`).toEqual(citingName(byRef, ref, name));
+          calls += 1;
+        }
+      }
+    }
+    expect(calls).toBeGreaterThan(0);
   });
 });

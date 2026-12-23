@@ -16,6 +16,11 @@
  *   2. a project of the account outside the mission;
  *   3. a project of the mission that is no preview branch (the "outside the mission" wording is
  *      then approximate: the price of not telling them apart).
+ *
+ * A project named by its name is refused alike, and the "reach this resource" it raises cites
+ * the name as the agent gave it, never the ref it resolves to (SDK `unknownResource`): the
+ * request a name raises is not the one its ref raises, so the agent cannot match a name to a
+ * ref outside the mission by the request it gets back.
  */
 import { NOT_REACHED } from '@vaubaan/gateway-core';
 import { ACCOUNT_ROOT_REF } from '@vaubaan/plugin-sdk';
@@ -35,7 +40,7 @@ import {
   type ExecutionInstance,
   type IssuedMission,
 } from '../../support/execution/testing';
-import { refusalShape } from '../../support/requests/rig';
+import { citedBy, refusalShape } from '../../support/requests/rig';
 import { sortAccount } from '../../support/store/labels';
 
 const TOKEN = `sbp_${'0123456789abcdef'.repeat(2)}`;
@@ -143,6 +148,24 @@ describe('a Supabase branch tool on a ref that is no preview branch', () => {
       }
       expect(shapes[1]).toBe(shapes[0]);
       expect(shapes[2]).toBe(shapes[0]);
+      expect(supabase.calls).toEqual([]);
+    },
+  );
+
+  it.each(['supabase__get_branch', 'supabase__delete_branch', 'supabase__reset_branch'])(
+    '%s cites a project named by its name as the name given, never its ref',
+    async (tool) => {
+      const { supabase, mission } = await stagingMission();
+      const ghost = refusalShape(await rig!.call(mission, tool, { project_ref: GHOST }));
+      const byRef = await rig!.call(mission, tool, { project_ref: OTHER });
+      for (const name of ['Lumen / app-other', 'Lumen / app-staging']) {
+        const body = await rig!.call(mission, tool, { project_ref: name });
+        expect(refusalShape(body)).toBe(ghost);
+        expect(await citedBy(rig!.root.store, body)).toEqual({ type: PROJECT_TYPE, ref: name });
+        expect(JSON.stringify(body.error)).not.toContain(OTHER);
+        expect(body.error?.data?.request_id).not.toBe(byRef.error?.data?.request_id);
+      }
+      expect(await citedBy(rig!.root.store, byRef)).toEqual({ type: PROJECT_TYPE, ref: OTHER });
       expect(supabase.calls).toEqual([]);
     },
   );

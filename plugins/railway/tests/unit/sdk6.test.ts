@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { ROOT_UNKNOWN, type Resource } from '@vaubaan/plugin-sdk';
+import { ROOT_UNKNOWN, type PartsOutcome, type Resource } from '@vaubaan/plugin-sdk';
 import {
   assertFieldsDescribeResources,
   assertDeclinesTellNothing,
@@ -344,5 +344,56 @@ describe('railway in SDK 6: what the shared resolveTarget refuses, in parts and 
       ),
     ).toBe("'shop' is not a known project");
     expect(fetch.calls).toHaveLength(0);
+  });
+});
+
+// SDK `unknownResource`: `value` is the agent's value as given. A project named by its name
+// splits as named by its id, and a decline cites the name, never the id it resolved to (the
+// defect Supabase's branch tools had, Lot 7, 2026-12-23): over every sample naming a project,
+// with each project of the account in its place.
+describe('railway in SDK 6: a project named by its name', () => {
+  /** The outcome by id, as the same call by name reads: the name wherever the id was cited. */
+  const citingName = (outcome: PartsOutcome, ref: string, name: string): PartsOutcome =>
+    !('declined' in outcome)
+      ? outcome
+      : {
+          declined: outcome.declined.split(`'${ref}'`).join(`'${name}'`),
+          ...(outcome.unknown === undefined
+            ? {}
+            : {
+                unknown:
+                  outcome.unknown.ref === ref ? { ...outcome.unknown, ref: name } : outcome.unknown,
+              }),
+        };
+
+  it('splits and declines as by its id, a decline citing the name given, never the id', () => {
+    let calls = 0;
+    for (const [tool, samples] of Object.entries(railwayPlugin.examples ?? {})) {
+      for (const sample of samples) {
+        const on = sample.resources ?? [];
+        const named = on.filter((r) => r.type === 'project' && r.displayName !== r.ref);
+        if (!named.some((r) => r.ref === sample.args.projectId)) continue;
+        for (const { ref, displayName: name } of named) {
+          const byRef = partsOfRailway(tool, { ...sample.args, projectId: ref }, on);
+          const byName = partsOfRailway(tool, { ...sample.args, projectId: name }, on);
+          expect(byName, `${tool} by '${name}'`).toEqual(citingName(byRef, ref, name));
+          calls += 1;
+        }
+      }
+    }
+    expect(calls).toBeGreaterThan(0);
+  });
+
+  it('declines a service the project named by its name does not list citing the name', () => {
+    const name = resources.find((r) => r.ref === PROJECT)!.displayName;
+    const foreign = {
+      ...staging,
+      projectId: name,
+      serviceId: '00000000-0000-4000-8000-0000000000bb',
+    };
+    expect(parts(TOOL.redeploy, foreign)).toEqual({
+      declined: `'${name}' is not a known project`,
+      unknown: { type: 'project', ref: name },
+    });
   });
 });

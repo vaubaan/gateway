@@ -520,7 +520,9 @@ const PICK_PROJECT = `${TOOL.listProjects} lists the ones you can name.`;
  *     always the resource's ref, held to the ref grammar. A name two projects share is
  *     declined exactly as a name no project bears (`unknownResource`) : telling them apart
  *     would say a second project exists (P852), so the agent names it by its ref ; anything
- *     else, an array or an object included, is a denial — never coerced, never skipped ;
+ *     else, an array or an object included, is a denial — never coerced, never skipped. The
+ *     value as the agent gave it comes back with the ref (`given`) : a later refusal names it,
+ *     never the ref it resolved to (SDK `unknownResource`) ;
  *   - `project_ref` absent : refused, never deduced, even when one project alone is given ;
  *   - the camelCase `projectRef` is not an argument of any tool : a call
  *     carrying it is denied, so no second spelling can name another project.
@@ -531,7 +533,7 @@ const PICK_PROJECT = `${TOOL.listProjects} lists the ones you can name.`;
 export function resolveProjectRef(
   args: Args,
   resources: readonly Resource[],
-): { ref: string } | Denial {
+): { ref: string; given: string } | Denial {
   if (args.projectRef !== undefined) {
     return { denied: 'projectRef: unknown argument, name the project with project_ref.' };
   }
@@ -543,9 +545,9 @@ export function resolveProjectRef(
   const own = resources.filter(isProjectResource);
   const given = args.project_ref;
   const byRef = own.find((r) => r.ref === given);
-  if (byRef !== undefined) return refOf(byRef);
+  if (byRef !== undefined) return refOf(byRef, byRef.ref);
   const byName = own.filter((r) => r.displayName === given);
-  if (byName.length === 1) return refOf(byName[0]!);
+  if (byName.length === 1) return refOf(byName[0]!, byName[0]!.displayName);
   const explicit = projectRefIdent(given);
   if (explicit === null) return { denied: missing('project_ref') };
   return unknownResource(PROJECT_TYPE, explicit);
@@ -556,7 +558,9 @@ export function resolveProjectRef(
  * described as a branch. Any other ref, a project of the mission among them, is declined as an
  * unknown project (`unknownResource`), word for word as a ref no project bears: a refusal that
  * told them apart would say whether a ref exists outside the mission (P852; Lot 7,
- * 2026-12-23). `execute` checks it again at Supabase before acting.
+ * 2026-12-23). The refusal names the value the agent gave, a project's name as given, never
+ * the ref it resolved to: the "reach this resource" it raises cites that value alone.
+ * `execute` checks it again at Supabase before acting.
  */
 const BRANCH_ONLY_TOOLS: ReadonlySet<string> = new Set([
   TOOL.getBranch,
@@ -578,10 +582,13 @@ export function branchParentOf(ref: string, resources: readonly Resource[]): str
   return parent !== null && parent !== ref ? parent : null;
 }
 
-/** The resource's ref as the call sends it : a URL path segment and a host label. */
-function refOf(resource: Resource): { ref: string } | { denied: string } {
+/**
+ * The resource's ref as the call sends it (a URL path segment and a host label), with the
+ * value the agent named it by.
+ */
+function refOf(resource: Resource, given: string): { ref: string; given: string } | Denial {
   const ref = projectRefIdent(resource.ref);
-  return ref === null ? { denied: missing('project_ref') } : { ref };
+  return ref === null ? { denied: missing('project_ref') } : { ref, given };
 }
 
 /** One project of the mission, as `list_projects` answers it. */
@@ -674,7 +681,7 @@ export function readSupabaseCall(
   const target = resolveProjectRef(args, resources);
   if ('denied' in target) return target;
   if (BRANCH_ONLY_TOOLS.has(tool) && branchParentOf(target.ref, resources) === null) {
-    return unknownResource(PROJECT_TYPE, target.ref);
+    return unknownResource(PROJECT_TYPE, target.given);
   }
   const read = readIdentifiers(tool, args);
   if ('denied' in read) return read;

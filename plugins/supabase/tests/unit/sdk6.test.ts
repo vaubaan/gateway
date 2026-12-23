@@ -393,6 +393,44 @@ describe('supabase in SDK 6: a reset reads its parent project', () => {
       });
     },
   );
+
+  // SDK `unknownResource`: `value` is the agent's value as given. A project named by its name
+  // is declined with that name, never with the ref it resolves to, in `parts` and in `execute`
+  // alike: the "reach this resource" the refusal raises cites the name, not a ref the agent
+  // never gave (a project's ref outside the mission among them).
+  it.each([TOOL.getBranch, TOOL.deleteBranch, TOOL.resetBranch])(
+    '%s declines a project named by its name with the name as given, never its ref',
+    async (tool) => {
+      const shop: Resource[] = [
+        resources.find((r) => r.type === 'account')!,
+        { service: 'supabase', type: 'project', ref: 'abcdefghijklmnopqrst', displayName: 'shop' },
+      ];
+      const staging = resources.find((r) => r.ref === STAGING)!.displayName;
+      for (const [name, list, ref] of [
+        ['shop', shop, 'abcdefghijklmnopqrst'],
+        [staging, resources, STAGING],
+      ] as const) {
+        const outcome = partsOfSupabase(tool, { project_ref: name }, list);
+        expect(outcome).toEqual({
+          declined: `'${name}' is not a known project`,
+          unknown: { type: 'project', ref: name },
+        });
+        expect(JSON.stringify(outcome)).not.toContain(ref);
+        const fetch = mockFetch([]);
+        const ctx = executeContextOf(supabasePlugin, {
+          credential: { kind: 'api-key', fields: { access_token: 'sbp_access' }, metadata: {} },
+          fetch,
+          resources: list,
+        });
+        const result = await supabasePlugin.execute(ctx, tool, { project_ref: name });
+        expect(fetch.calls).toHaveLength(0);
+        expect(result.isError).toBe(true);
+        expect((result.content[0] as { text: string }).text).toBe(
+          `'${name}' is not a known project`,
+        );
+      }
+    },
+  );
 });
 
 // From risk-catalog.test.ts (5.x) "cardinality mutual exclusion": a one-item write is never the
