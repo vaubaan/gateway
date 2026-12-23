@@ -20,6 +20,7 @@ import { backupTo, MEMORY_PATH, openDb, openReadonlyDb, type StoreDb } from '../
 import { MigrationError } from '../store/errors.ts';
 import { listApplied, loadMigrations, runMigrations, type Migration } from '../store/migrate.ts';
 import { installedDirFor } from '../plugins';
+import { formatHealth, healthOf, healthStops, type CopyHealth } from './copy-health';
 import {
   formatPluginsAtStart,
   pluginsAtStartStops,
@@ -176,6 +177,9 @@ export async function runMigrationDryRunCli(
           stopped: [...outcome.stopped, ...pluginsAtStartStops(plugins)],
         };
       }
+      // Last, on the copy as the migrations left it: nobody can open it once it is deleted.
+      const health = healthOf(db, migrations);
+      outcome = { ...outcome, health, stopped: [...outcome.stopped, ...healthStops(health)] };
     } finally {
       db.close();
     }
@@ -203,6 +207,8 @@ export interface DryRunOutcome {
   readonly sections: readonly MigrationSection[];
   /** The plugins the start would load, when read. */
   readonly plugins?: PluginsAtStartReport;
+  /** The migrated copy's health, read before it is deleted (`copy-health.ts`). */
+  readonly health?: CopyHealth;
   /** Every reason not to go on: a failed migration, a report's own, or a service set aside. */
   readonly stopped: readonly string[];
 }
@@ -329,6 +335,7 @@ export function formatOutcome(outcome: DryRunOutcome): string {
     if (section.ms !== undefined) out.push(`  took   ${section.ms} ms on the copy`);
   }
   if (outcome.plugins !== undefined) out.push('', ...formatPluginsAtStart(outcome.plugins));
+  if (outcome.health !== undefined) out.push('', ...formatHealth(outcome.health));
   out.push('');
   if (outcome.stopped.length === 0) out.push('Verdict: may go on.');
   else out.push('Verdict: STOPPED', ...outcome.stopped.map((r) => `  - ${r}`));

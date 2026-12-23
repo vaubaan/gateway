@@ -4,7 +4,7 @@ tracks:
   - apps/gateway/src/server/migration-dry-run/
   - apps/gateway/src/server/store/migrate.ts
   - scripts/build-commands.mjs
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-23
 ---
 
 # Migration dry run — handbook
@@ -36,6 +36,12 @@ move on a copy.
   the configuration's `plugins.dir`, passed by `main.ts` only. It takes the configuration `cli.ts`
   loaded, never loads it itself: `loadProcessConfig` scrubs the secrets from the environment, so a
   second load fails on the master key and the pins read as "not read".
+- [`copy-health.ts`](../../apps/gateway/src/server/migration-dry-run/copy-health.ts) — the last
+  section, read on the migrated copy just before it is deleted (nobody can open it afterwards):
+  the migration it reached against the image's last, `PRAGMA integrity_check` and
+  `PRAGMA foreign_key_check`, each `ok` or its first 10 lines and their count, as table, row id
+  and parent table, a quoted literal withheld. A copy that fails either check makes the run
+  STOPPED.
 
 ## Procedure
 
