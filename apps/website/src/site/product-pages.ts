@@ -137,16 +137,16 @@ export const HOW_IT_WORKS: ProductPage = {
       heading: 'Each service modelled, then folded into verbs',
       drawing: 'modelled-then-verbs',
       body: {
-        dev: 'Supabase, for instance: a project carries its labels, Supabase’s preview and your own staging and prod, and a mission sets its trust level per label, so a migration runs freely on staging and asks first on prod. The permissions then fold into a few verbs a person ticks.',
+        dev: 'Supabase, for instance: a project carries its labels, Supabase’s preview and your own staging and prod, and a mission sets its template per label, so a migration runs freely on staging and asks first on prod. The permissions then fold into a few verbs a person ticks.',
         consultant:
           'Gmail, for instance: Vaubaan adds what Gmail does not know — who wrote a mail and who receives it, sorted by your own labels of people, such as internal and partners — so reading, drafting and sending are held per label, and anyone not labelled is a label of its own. The permissions then fold into a few verbs a person ticks.',
       },
     },
     {
       id: 'trust-levels',
-      heading: 'You tick verbs; the trust level writes each line',
+      heading: 'You tick verbs; the template writes each line',
       drawing: 'two-ticks',
-      body: 'Careful, Trusting or Autonomous: the trust level of a verb sets each permission’s gate from its row — runs freely, asks you first, or left out — and multiplies its daily limit by one, three or ten. The mission holds every line explicitly, and each stays editable.',
+      body: 'Careful, Trusting or Autonomous: the template of a verb sets each permission’s gate from its row — runs freely, asks you first, or left out — and multiplies its daily limit by one, three or ten. The mission holds every line explicitly, and each stays editable.',
     },
     {
       id: 'the-map',

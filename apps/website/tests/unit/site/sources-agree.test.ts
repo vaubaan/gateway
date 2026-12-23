@@ -27,7 +27,6 @@ import {
   loadPlugins,
 } from '../../../src/content/plugins';
 import { readRepoFile, REPO_ROOT } from '../../../src/content/repo';
-import { trustLevelsMarkdown } from '../../../src/content/references';
 import { parseThresholds, THRESHOLDS_SOURCE } from '../../../src/content/thresholds';
 
 const FAMILIES = ['sign_in.<id>.<field>', 'oauth_brokers.<name>.<field>'];
@@ -144,48 +143,6 @@ describe('the words of the risk model', () => {
       const source = readRepoFile(file);
       for (const word of words) expect(source, `${file}: '${word}'`).not.toContain(`'${word}'`);
     }
-  });
-});
-
-describe('the rows by trust level', () => {
-  const page = trustLevelsMarkdown();
-  const matrix = page.split('## The matrix')[1]?.split('\n## ')[0] ?? '';
-  const rows = matrix.split('\n').filter((line) => /^\| \d\. /.test(line));
-
-  it('print, for each row and trust level, the gate the policy engine gives', () => {
-    expect(rows).toHaveLength(4);
-    for (const line of rows) {
-      const [label = '', ...cells] = line
-        .replace(/^\||\|$/g, '')
-        .split('|')
-        .map((c) => c.trim());
-      const row = Number(label[0]) as 1 | 2 | 3 | 4;
-      expect(label).toBe(`${row}. ${policyEngine.ROW_WORDS[row]}`);
-      policyEngine.TRUST_LEVELS.forEach((level, i) => {
-        const gate = policyEngine.TRUST_LEVEL_GATES[level][row];
-        const word =
-          gate === null
-            ? policyEngine.GATE_WORDS.off
-            : policyEngine.GATE_WORDS[policyEngine.gateWordOf(gate)];
-        expect(cells[i], `${level}, row ${row}`).toContain(word);
-        if (gate !== null) expect(cells[i]).toContain(`\`${gate}\``);
-      });
-    }
-  });
-
-  it('carry the levels’ own words, their budget factors and every reason with its row', () => {
-    for (const level of policyEngine.TRUST_LEVELS) {
-      expect(page).toContain(
-        `| ${policyEngine.TRUST_LEVEL_LABELS[level]} | ${policyEngine.TRUST_LEVEL_HINTS[level]} | ×${policyEngine.TRUST_LEVEL_BUDGET_FACTOR[level]} |`,
-      );
-    }
-    for (const reason of policyEngine.REASONS) {
-      const row = policyEngine.ROW_OF_REASON[reason];
-      expect(page).toContain(
-        `| ${policyEngine.REASON_WORDS[reason]} | ${row}. ${policyEngine.ROW_WORDS[row]} |`,
-      );
-    }
-    expect(page).toContain(policyEngine.TREE_LEGEND);
   });
 });
 

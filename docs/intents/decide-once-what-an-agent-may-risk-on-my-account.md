@@ -192,7 +192,7 @@ anchors: apps/gateway/src/server/missions/draft-schema.ts, apps/gateway/src/serv
 acceptance:
 
 - The mission form picks accounts, then labels within each (all by default); it shows no action, gate or quota to set.
-- Each label reads its rights, read-only, in one line per action: the trust level its owners gave it (Careful, Trusting, Autonomous), or "set by hand" when its lines match none, and the actions that ask first; `vaubaan__list_my_accounts` gives an agent the same, per label.
+- Each label reads its rights, read-only, in one line per action: the template its owners gave it (Careful, Trusting, Autonomous), or "set by hand" when its lines match none, and the actions that ask first; `vaubaan__list_my_accounts` gives an agent the same, per label.
 - On an account card, on the mission form and on the mission page, each action a label's rights line names links to its card in the service's Reference, `/reference/<service>#action-<id>` (in a new tab on the form, so the mission being written is kept).
 - «Build new features outside finance» is written by not adding the payment account, or by unticking its `finance` label; the mission page reads the role back as its accounts and labels.
 - A mission has no end by default; "Set an end" is there for a truly one-off role.

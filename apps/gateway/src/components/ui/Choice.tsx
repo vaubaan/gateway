@@ -1,6 +1,6 @@
 /**
  * One choice among a few, each said in a word or two with a short hint beside
- * it: the trust level of a macro-action while a mission is created.
+ * it: the template of a macro-action while a mission is created.
  *
  * `ChoiceRow` is the group (a `fieldset` named by its `legend`, which is read
  * out and not drawn); `ChoiceChip` is one radio, drawn as a chip. A chip that
@@ -8,8 +8,8 @@
  * hint ("needs a prod project — none selected"), so that nobody picks a
  * choice that would yield nothing, and nobody wonders where it went.
  *
- * This is the trust level picker: the chosen chip is the ink, twice (border and
- * weight), never a colour — trust levels are said in ink (style guide §3.1).
+ * This is the template picker: the chosen chip is the ink, twice (border and
+ * weight), never a colour — templates are said in ink (style guide §3.1).
  * shadcn/ui's RadioGroup look on native radios, on the shared tokens.
  *
  * No hook: renders in server and client components alike.
@@ -21,7 +21,7 @@ export function ChoiceRow({
   children,
   testId,
 }: {
-  /** Names the group for assistive technology: "Trust level of Read on GitHub acme". */
+  /** Names the group for assistive technology: "Template of Read on GitHub acme". */
   legend: string;
   children: React.ReactNode;
   testId?: string;

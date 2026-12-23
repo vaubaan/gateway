@@ -21,7 +21,6 @@ import {
   refusalFields,
   refusalsMarkdown,
   SPEC_AS_BUILT,
-  trustLevelsMarkdown,
   wordsMarkdown,
   WORDS_SOURCE,
 } from '../../../src/content/references';
@@ -85,7 +84,6 @@ describe('the refusals reference', () => {
     const paths = referenceDocs().map((d) => d.path);
     expect(paths).toEqual([
       '/docs/reference/refusals',
-      '/docs/reference/trust-levels',
       '/docs/reference/words',
       '/docs/reference/for-agents',
     ]);
@@ -105,9 +103,6 @@ describe('the words reference', () => {
   it('links to the spec at the commit that still describes the product as built', () => {
     expect(wordsMarkdown(words)).toContain(
       `https://github.com/vaubaan/gateway/blob/${SPEC_AS_BUILT}/docs/spec/vaubaan-gateway.md#0-bis-interface-words`,
-    );
-    expect(trustLevelsMarkdown()).toContain(
-      `https://github.com/vaubaan/gateway/blob/${SPEC_AS_BUILT}/docs/spec/gateway-risk-model.md#46-macro-actions-and-trust-levels`,
     );
   });
 

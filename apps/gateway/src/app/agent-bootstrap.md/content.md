@@ -235,7 +235,7 @@ Rules of a draft (the field names are the protocol's):
   left out, the mission picks every label of the account. `*root` is the
   built-in label for the account itself, under the service's word (calls that
   name no resource: creating a repository, listing across labels);
-- a draft never carries a permission, a limit, a gate or a trust level: those
+- a draft never carries a permission, a limit, a gate or a template: those
   are the labels' rights. If no label allows what the task needs, say so to
   the human; the account's users change the label, not the mission;
 - ask for the least that does the job. A narrow proposal is accepted faster.

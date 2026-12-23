@@ -106,7 +106,7 @@ const THE_MISSION: Section = {
   id: 'the-mission',
   heading: 'You tick verbs. Vaubaan writes the lines.',
   drawing: 'two-ticks',
-  body: 'A mission names the accounts and resources the agent may touch, the permissions it holds, each from the service’s reviewed catalog, a limit per day for each, and what asks you first. You do not write rules: you tick a few verbs and pick a trust level, Careful, Trusting or Autonomous, and every line is written out for you to read and edit.',
+  body: 'A mission names the accounts and resources the agent may touch, the permissions it holds, each from the service’s reviewed catalog, a limit per day for each, and what asks you first. You do not write rules: you tick a few verbs and pick a template, Careful, Trusting or Autonomous, and every line is written out for you to read and edit.',
   link: {
     label: { dev: 'Read every GitHub permission', consultant: 'See what Gmail allows' },
     href: { dev: '/plugins/github', consultant: '/plugins/gmail' },

@@ -2,7 +2,7 @@
 
 /**
  * Gallery, part four: the components added with the mission pages — the rest
- * behind "···", a choice among trust levels, a key shown once, a form with its
+ * behind "···", a choice among templates, a key shown once, a form with its
  * rail. Every value is invented.
  */
 import { useState } from 'react';
@@ -42,7 +42,7 @@ export const MISSION_SECTION_ITEMS = [
 function TrustLevels({ theme }: { theme: string }) {
   const [value, setValue] = useState('trusting');
   return (
-    <ChoiceRow legend="Trust level of Propose on GitHub acme">
+    <ChoiceRow legend="Template of Propose on GitHub acme">
       <ChoiceChip
         name={`design-trust-level-${theme}`}
         value="careful"
@@ -101,7 +101,7 @@ export function MissionSections() {
         rule="One choice among a few, each with a short fact beside it. A choice that would yield nothing is not hidden and not offered silently: it is dashed, cannot be picked, and says why."
       >
         <Specimen
-          name="Trust level of a macro-action"
+          name="Template of a macro-action"
           note="chosen, available, unavailable with its reason"
         >
           {(theme) => <TrustLevels theme={theme} />}

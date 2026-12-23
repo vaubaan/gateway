@@ -45,7 +45,7 @@ The facts are never added up or scored, and no decision on a call reads them. Th
 
 A sent mail cannot be unsent: `gmail.send-to` is row 4 whoever the recipient is, while writing a draft is row 1, since a draft reaches nobody. Who the mail goes to is not in the action: it is the correspondent's label. Reading the events of a calendar shows who meets whom: row 2, worth a look, not because it breaks anything but because of what it reveals.
 
-The full rule, every reason and its row: [rows by template](/docs/reference/trust-levels#how-a-permission-gets-its-row).
+The full rule, the facts that decide each row: [the declaration files](/docs/plugins-guide/reference/catalog#the-five-facts).
 
 ## Labels hold resources, rights are per action
 
@@ -66,7 +66,7 @@ Nobody types forty lines one by one. On a label, a user of the account picks a t
 - **Trusting**: Up to sensitive actions run freely; costly and irreversible ones ask first. Limits ×3. Rows 1 and 2 run freely, rows 3 and 4 ask first.
 - **Autonomous**: Everything but irreversible actions runs freely; those ask first. Limits ×10. Rows 1 to 3 run freely, row 4 asks first.
 
-The limit is the action's default limit, declared by its plugin and sized for a busy, ordinary day, times the template's factor, over the default limit's period (a day). No template lets an action that cannot be repaired run freely. The matrix, generated from the gateway: [rows by template](/docs/reference/trust-levels).
+The limit is the action's default limit, declared by its plugin and sized for a busy, ordinary day, times the template's factor, over the default limit's period (a day). No template lets an action that cannot be repaired run freely. The matrix: [what a template does with a row](/docs/plugins-guide/reference/catalog#what-a-template-does-with-a-row).
 
 **The developer** fills the label `work` at Careful. Reading code and opening a pull request are row 1: they run freely. `github.branch-write` is row 2 (moderate cost): it asks first, so the developer opens that one action at Trusting and pushes to feature branches run freely. `github.force-push` and `github.branch-delete` are row 3: at Careful each asks first. The label `protected` stays at Careful: every merge into `main` asks first, a force push on it asks first, and nothing that cannot be repaired is in it. On Supabase, the default rules put main projects in `main` and preview branches in `preview`; `supabase.migration-write` is row 3, so at Careful on `main` every migration asks first, while `preview` at Autonomous runs migrations freely within their limits. A mission picking both labels runs both ways, each part judged by its project's label.
 

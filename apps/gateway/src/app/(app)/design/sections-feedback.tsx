@@ -552,7 +552,7 @@ export function FormSections() {
               />
               <Select
                 size="sm"
-                aria-label="TrustLevel"
+                aria-label="Template"
                 defaultValue="trusting"
                 style={{ width: 160 }}
               >

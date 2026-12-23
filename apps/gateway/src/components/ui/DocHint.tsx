@@ -9,7 +9,7 @@
  *
  * - At the right of a page's title (`PageHeader`'s `doc`), on every page that
  *   has a page in the docs.
- * - Inside a form, beside a concept that trips people (a trust level, the
+ * - Inside a form, beside a concept that trips people (a template, the
  *   resources found later, a label): a few, no more.
  *
  * It opens on hover (after a short delay) and on focus; a click or a tap pins

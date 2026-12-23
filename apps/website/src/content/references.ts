@@ -8,9 +8,6 @@
  *   each (the builders of `@vaubaan/gateway-core`), and what the person does
  *   (`PERSON_NEXT`, the one part written here, keyed by code so a new code
  *   fails to compile until it has its sentence);
- * - `/docs/reference/trust-levels` — the rows by trust level, from the
- *   policy engine (`TRUST_LEVEL_GATES`, `ROW_WORDS`, the reasons and the
- *   budget factors);
  * - `/docs/reference/words` — the interface's words and the protocol's, from
  *   the vocabulary of the gateway spec (§0 and §0 bis) frozen as the product
  *   speaks it today (`WORDS_SOURCE`), until the interface takes the spec's
@@ -31,21 +28,6 @@ import {
   type AuthFailureReason,
   type Refusal,
 } from '@vaubaan/gateway-core';
-import {
-  GATE_WORDS,
-  gateWordOf,
-  REASON_WORDS,
-  REASONS,
-  ROW_OF_REASON,
-  ROW_WORDS,
-  TREE_LEGEND,
-  TRUST_LEVEL_BUDGET_FACTOR,
-  TRUST_LEVEL_GATES,
-  TRUST_LEVEL_HINTS,
-  TRUST_LEVEL_LABELS,
-  TRUST_LEVELS,
-  type Row,
-} from '@vaubaan/policy-engine';
 import { REFUSAL_CODES, type RefusalCode } from '@vaubaan/shared';
 
 import { cellsOf, markdownTable, rewriteRelativeLinks, sectionsOf, splitTitle } from './markdown';
@@ -62,13 +44,12 @@ export const GATEWAY_SPEC = 'docs/spec/vaubaan-gateway.md';
  * interface does not speak yet, so the words page reads this frozen copy until it does.
  */
 export const WORDS_SOURCE = 'apps/website/src/content/words-as-built.md';
-/** The commit whose spec still describes the product as built (trust levels, today's words). */
+/** The commit whose spec still describes the product as built (today's words). */
 export const SPEC_AS_BUILT = '8413ab23d0caf964c27b1708ab688c7ad2c984f2';
 /** Its shared words, the `- **word** —` list. */
 export const VOCABULARY_SECTION = '0. Vocabulary';
 /** Its two-column table, interface word → protocol word. */
 export const INTERFACE_WORDS_SECTION = '0 bis. Interface words';
-const RISK_MODEL = 'docs/spec/gateway-risk-model.md';
 
 /** A generated docs page before it is framed (`build-site.ts` adds the title and the MDX file). */
 export interface ReferenceDoc {
@@ -332,64 +313,6 @@ export function refusalsMarkdown(bootstrap: string): string {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Rows by trust level
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** The rows, hardest to repair first, as the interface lists them. */
-const ROWS_WORST_FIRST: readonly Row[] = [4, 3, 2, 1];
-
-function gateCell(row: Row, level: (typeof TRUST_LEVELS)[number]): string {
-  const gate = TRUST_LEVEL_GATES[level][row];
-  return gate === null ? GATE_WORDS.off : `${GATE_WORDS[gateWordOf(gate)]} (\`${gate}\`)`;
-}
-
-export function trustLevelsMarkdown(): string {
-  const levels = TRUST_LEVELS.map((level) => TRUST_LEVEL_LABELS[level]);
-  return [
-    "A trust level is what an account's owners set a macro-action to when they open it on a label; from the row of each permission, it decides whether that permission runs freely, asks first or is left out, and it multiplies the limits. This page is generated from the gateway's policy engine; why the model works this way is explained in [how a permission is decided](/docs/concepts/permissions).",
-    '',
-    '## The matrix',
-    '',
-    markdownTable(
-      ['Row', ...levels],
-      ROWS_WORST_FIRST.map((row) => [
-        `${row}. ${ROW_WORDS[row]}`,
-        ...TRUST_LEVELS.map((level) => gateCell(row, level)),
-      ]),
-    ),
-    '',
-    "It only pre-fills the label: every line stays editable on the account's rules page, and the label stores the explicit list of permissions. A mission picks labels and carries no trust level.",
-    '',
-    '## The levels',
-    '',
-    markdownTable(
-      ['Trust level', 'What it does', 'Limits'],
-      TRUST_LEVELS.map((level) => [
-        TRUST_LEVEL_LABELS[level],
-        TRUST_LEVEL_HINTS[level],
-        `×${TRUST_LEVEL_BUDGET_FACTOR[level]}`,
-      ]),
-    ),
-    '',
-    "The limits are the macro-action's base limits (per period and per minute) multiplied; the per-minute rate stays under the ceiling the service's catalog declares for the permission.",
-    '',
-    '## How a permission gets its row',
-    '',
-    `${TREE_LEGEND} The first reason that answers is the one shown beside the permission.`,
-    '',
-    markdownTable(
-      ['Reason', 'Row'],
-      REASONS.map((reason) => [
-        REASON_WORDS[reason],
-        `${ROW_OF_REASON[reason]}. ${ROW_WORDS[ROW_OF_REASON[reason]]}`,
-      ]),
-    ),
-    '',
-    `The model, normative: [gateway-risk-model §4.6](https://github.com/vaubaan/gateway/blob/${SPEC_AS_BUILT}/${RISK_MODEL}#46-macro-actions-and-trust-levels).`,
-  ].join('\n');
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Words
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -466,18 +389,6 @@ export function referenceDocs(): ReferenceDoc[] {
       description: `Every code the gateway refuses a call with (${REFUSAL_CODES.length}), what happened, what the agent does and what the person does next.`,
       body: refusalsMarkdown(bootstrap),
       sources: [ERRORS_SOURCE, 'packages/shared/src/refusal.ts', AGENT_BOOTSTRAP],
-    },
-    {
-      file: 'reference/trust-levels.mdx',
-      path: '/docs/reference/trust-levels',
-      title: 'Rows by trust level',
-      description:
-        'What Careful, Trusting and Autonomous do with each row of permissions, the limits they give, and how a permission gets its row.',
-      body: trustLevelsMarkdown(),
-      sources: [
-        'packages/policy-engine/src/trust-level.ts',
-        'packages/policy-engine/src/risk-words.ts',
-      ],
     },
     {
       file: 'reference/words.mdx',
