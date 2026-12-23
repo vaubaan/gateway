@@ -907,6 +907,17 @@ CREATE TEMP TABLE m83_req AS SELECT column1 AS service, column2 AS new_id, colum
     ('vercel', 'vercel.read-env-var-plaintext', 'vercel.read-env-var-plaintext'),
     ('vercel', 'vercel.read-project', 'vercel.read-project'),
     ('vercel', 'vercel.read-public', 'vercel.read-public'));
+CREATE TEMP TABLE m83_prot5 AS SELECT column1 AS service, column2 AS new_id, column3 AS old FROM (VALUES
+    ('github', 'github.branch-write', 'github.merge-protected'));
+CREATE TEMP TABLE m83_pname AS SELECT column1 AS service, column2 AS name, column3 AS prefix FROM (VALUES
+    ('github', 'main', 0),
+    ('github', 'master', 0),
+    ('github', 'prod', 0),
+    ('github', 'production', 0),
+    ('github', 'release-', 1),
+    ('github', 'release/', 1));
+CREATE TEMP TABLE m83_pfield AS SELECT column1 AS service, column2 AS field, column3 AS protected, column4 AS unprotected FROM (VALUES
+    ('github', 'protection', 'protected', 'unprotected'));
 CREATE TEMP TABLE m83_mp AS SELECT column1 AS service, column2 AS action FROM (VALUES
     ('brevo', 'brevo.send-from'),
     ('resend', 'resend.send-from'));
@@ -1075,6 +1086,54 @@ CREATE TEMP TABLE m83_rr AS SELECT g.label_id, l.account_id, l.service, l.builti
       ELSE g.risk_id
     END AS base
   FROM label_rights g JOIN m83_lab l ON l.label_id = g.label_id;
+CREATE TEMP TABLE m83_bpiece AS WITH RECURSIVE m83_bpiece_r(rule_id, position, service, account_id, piece, rest) AS (
+  SELECT c.rule_id, c.position, l.service, l.account_id, '' AS piece, c.glob || ',' AS rest
+    FROM label_rule_conditions c JOIN label_rules lr ON lr.id = c.rule_id
+    JOIN m83_lab l ON l.label_id = lr.label_id
+    WHERE c.field = 'name' AND c.negated = 0
+      AND l.service IN (SELECT service FROM m83_prot5)
+  UNION ALL
+  SELECT rule_id, position, service, account_id, lower(trim(substr(rest, 1, instr(rest, ',') - 1))),
+    substr(rest, instr(rest, ',') + 1)
+  FROM m83_bpiece_r WHERE rest <> ''
+) SELECT * FROM m83_bpiece_r;
+CREATE TEMP TABLE m83_bopen AS SELECT DISTINCT bp.rule_id, bp.position FROM m83_bpiece bp
+    WHERE bp.piece <> '' AND (bp.piece GLOB '*[^a-z0-9._/*-]*'
+      OR EXISTS (SELECT 1 FROM m83_pname pn WHERE pn.service = bp.service AND pn.prefix = 0
+        AND pn.name GLOB bp.piece)
+      OR EXISTS (SELECT 1 FROM m83_pname pn WHERE pn.service = bp.service AND pn.prefix = 1
+        AND CASE WHEN instr(bp.piece, '*') = 0 THEN bp.piece GLOB pn.name || '?*'
+          ELSE pn.name GLOB substr(bp.piece, 1, instr(bp.piece, '*') - 1) || '*'
+            OR substr(bp.piece, 1, instr(bp.piece, '*') - 1) GLOB pn.name || '*' END));
+CREATE TEMP TABLE m83_bgopen AS SELECT DISTINCT bp.rule_id, bp.position FROM m83_bpiece bp
+    JOIN m83_pfield pf ON pf.service = bp.service
+    WHERE bp.piece <> '' AND (bp.piece GLOB '*[^a-z0-9._/*-]*'
+      OR EXISTS (SELECT 1 FROM account_resources r WHERE r.account_id = bp.account_id
+        AND r.fields_json IS NOT NULL AND json_valid(r.fields_json)
+        AND json_extract(r.fields_json, '$."' || pf.field || '"') = pf.protected
+        AND lower(r.display_name) GLOB bp.piece));
+CREATE TEMP TABLE m83_bsafe AS SELECT l.label_id FROM m83_lab l
+    WHERE l.service IN (SELECT service FROM m83_prot5)
+      AND EXISTS (SELECT 1 FROM label_rules lr WHERE lr.label_id = l.label_id)
+      AND NOT EXISTS (SELECT 1 FROM label_rules lr WHERE lr.label_id = l.label_id
+        AND NOT EXISTS (
+        SELECT 1 FROM m83_lab ll JOIN m83_pfield pf ON pf.service = ll.service
+        WHERE ll.label_id = lr.label_id
+          AND NOT EXISTS (SELECT 1 FROM label_rule_conditions bc WHERE bc.rule_id = lr.id
+            AND bc.field = pf.field AND NOT (bc.negated = 0 AND lower(trim(bc.glob)) = pf.unprotected))
+          AND ((lr.operator = 'and'
+              AND EXISTS (SELECT 1 FROM label_rule_conditions bc WHERE bc.rule_id = lr.id AND (bc.field = 'name' AND bc.negated = 0 AND NOT EXISTS (SELECT 1 FROM m83_bopen bo
+            WHERE bo.rule_id = bc.rule_id AND bo.position = bc.position)))
+              AND EXISTS (SELECT 1 FROM label_rule_conditions bc WHERE bc.rule_id = lr.id AND ((bc.field = pf.field AND bc.negated = 0 AND lower(trim(bc.glob)) = pf.unprotected)
+            OR (bc.field = 'name' AND bc.negated = 0 AND NOT EXISTS (SELECT 1 FROM m83_bgopen bg
+              WHERE bg.rule_id = bc.rule_id AND bg.position = bc.position)))))
+            OR (lr.operator = 'or'
+              AND EXISTS (SELECT 1 FROM label_rule_conditions bc WHERE bc.rule_id = lr.id)
+              AND NOT EXISTS (SELECT 1 FROM label_rule_conditions bc WHERE bc.rule_id = lr.id
+                AND NOT ((bc.field = 'name' AND bc.negated = 0 AND NOT EXISTS (SELECT 1 FROM m83_bopen bo
+            WHERE bo.rule_id = bc.rule_id AND bo.position = bc.position)) AND ((bc.field = pf.field AND bc.negated = 0 AND lower(trim(bc.glob)) = pf.unprotected)
+            OR (bc.field = 'name' AND bc.negated = 0 AND NOT EXISTS (SELECT 1 FROM m83_bgopen bg
+              WHERE bg.rule_id = bc.rule_id AND bg.position = bc.position)))))))));
 CREATE TEMP TABLE m83_out AS SELECT r.*, 'A' AS output,
     CASE WHEN pt.old IS NOT NULL THEN pt.new ELSE r.base END AS new_id,
     CASE
@@ -1132,16 +1191,28 @@ UNION ALL
 CREATE INDEX temp.m83_out_label ON m83_out (label_id, new_id);
 CREATE TEMP TABLE m83_out2 AS SELECT o.*,
     CASE
-      WHEN o.output = 'A' AND o.category IN ('kept', 'renamed', 'qualified-kept', 'qualified', 'correspondent')
-        AND NOT EXISTS (SELECT 1 FROM m83_mp mp WHERE mp.service = o.service AND mp.action = o.new_id)
-        AND EXISTS (
+      WHEN o.output <> 'A' OR o.category NOT IN ('kept', 'renamed', 'qualified-kept', 'qualified', 'correspondent')
+        OR EXISTS (SELECT 1 FROM m83_mp mp WHERE mp.service = o.service AND mp.action = o.new_id)
+        THEN o.category
+      WHEN EXISTS (
           SELECT 1 FROM m83_req rq
-          WHERE rq.service = o.service AND rq.new_id = o.new_id
+          WHERE rq.service = o.service AND rq.new_id = o.new_id AND NOT EXISTS (SELECT 1 FROM m83_prot5 p5
+      WHERE p5.service = rq.service AND p5.new_id = rq.new_id AND p5.old = rq.old)
             AND NOT EXISTS (SELECT 1 FROM m83_out o2 WHERE o2.output = 'A' AND o2.label_id = o.label_id AND o2.new_id = o.new_id
     AND (o2.category = o.category
       OR (o2.category IN ('kept', 'renamed') AND o.category IN ('kept', 'renamed')))
     AND coalesce(o2.q, '') = coalesce(o.q, '') AND o2.base = rq.old))
         THEN 'merge-missing'
+      WHEN EXISTS (
+          SELECT 1 FROM m83_req rq
+          WHERE rq.service = o.service AND rq.new_id = o.new_id AND EXISTS (SELECT 1 FROM m83_prot5 p5
+      WHERE p5.service = rq.service AND p5.new_id = rq.new_id AND p5.old = rq.old)
+            AND NOT EXISTS (SELECT 1 FROM m83_out o2 WHERE o2.output = 'A' AND o2.label_id = o.label_id AND o2.new_id = o.new_id
+    AND (o2.category = o.category
+      OR (o2.category IN ('kept', 'renamed') AND o.category IN ('kept', 'renamed')))
+    AND coalesce(o2.q, '') = coalesce(o.q, '') AND o2.base = rq.old))
+        AND NOT EXISTS (SELECT 1 FROM m83_bsafe bs WHERE bs.label_id = o.label_id)
+        THEN 'protected-content'
       ELSE o.category
     END AS final
   FROM m83_out o;
@@ -1565,6 +1636,10 @@ DROP TABLE m83_zdiffer;
 DROP TABLE m83_zlist;
 DROP TABLE m83_out2;
 DROP TABLE m83_out;
+DROP TABLE m83_bsafe;
+DROP TABLE m83_bgopen;
+DROP TABLE m83_bopen;
+DROP TABLE m83_bpiece;
 DROP TABLE m83_rr;
 DROP TABLE m83_al5;
 DROP TABLE m83_mfill;
@@ -1585,6 +1660,9 @@ DROP TABLE m83_zt;
 DROP TABLE m83_zone;
 DROP TABLE m83_gw;
 DROP TABLE m83_mp;
+DROP TABLE m83_pfield;
+DROP TABLE m83_pname;
+DROP TABLE m83_prot5;
 DROP TABLE m83_req;
 DROP TABLE m83_port;
 DROP TABLE m83_action;

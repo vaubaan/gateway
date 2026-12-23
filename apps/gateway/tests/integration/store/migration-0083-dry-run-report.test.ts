@@ -366,6 +366,109 @@ describe('the dry-run report of migration 0083', () => {
     expect(s.rightsOf('rs-all').map((r) => r.risk)).toEqual(['resend.segment-write']);
   });
 
+  it('names, per label by its id and per mission, each branch-write not given because the label may hold a protected branch, with the reason', () => {
+    const s = new StoreBefore0083()
+      .account('gh', 'github')
+      .root('gh-root', 'gh')
+      .label('gh-work', 'gh', 'Work', 'branch')
+      .label('gh-all', 'gh', 'Everything', 'branch')
+      .label('gh-bare', 'gh', 'Bare', 'branch')
+      .right('gh-work', 'github.feature-branch-write')
+      .right('gh-all', 'github.feature-branch-write')
+      .right('gh-bare', 'github.feature-branch-write')
+      .mission('m', 'gh')
+      .pick('m', 'gh', 'gh-all')
+      .pick('m', 'gh', 'gh-work');
+    rule(s, 'gh', 'r1', 1, 'gh-work', [
+      ['name', 'feat/*', 0],
+      ['name', 'fix/*', 0],
+    ]);
+    rule(s, 'gh', 'r2', 2, 'gh-all', [['name', 'feat/*', 0]]);
+    rule(s, 'gh', 'r3', 3, 'gh-all', [['name', '*', 0]]);
+    const lines = before(s);
+    expect(
+      lines
+        .filter((l) => l.label.includes('may hold a protected branch'))
+        .map((l) => [l.label, l.value]),
+    ).toEqual([
+      [
+        'github rights not given, the label lacked the protected-branch id and may hold a protected branch',
+        2,
+      ],
+      [
+        'github rights not given, the label may hold a protected branch: account gh, label gh-all, holds github.feature-branch-write, lacks github.merge-protected, its rule at position 3 may take a protected branch: github.branch-write not granted',
+        1,
+      ],
+      [
+        'github rights not given, the label may hold a protected branch: account gh, label gh-bare, holds github.feature-branch-write, lacks github.merge-protected, it has no rule, so what it holds is not known: github.branch-write not granted',
+        1,
+      ],
+      [
+        'github rights not given, the label may hold a protected branch: mission m, account gh, label gh-all (github.branch-write)',
+        1,
+      ],
+    ]);
+    expect(JSON.stringify(lines)).not.toMatch(/Work|Everything|Bare/);
+    s.migrate();
+    expect(s.rightsOf('gh-work').map((r) => r.risk)).toEqual(['github.branch-write']);
+    expect(s.rightsOf('gh-all')).toEqual([]);
+    expect(s.rightsOf('gh-bare')).toEqual([]);
+  });
+
+  it('names, per label by its id and per mission, each branch-write given to a label whose rules may take a branch outside the 5.x feature names (option A)', () => {
+    const s = new StoreBefore0083()
+      .account('gh', 'github')
+      .root('gh-root', 'gh')
+      .label('gh-work', 'gh', 'Work', 'branch')
+      .label('gh-dev', 'gh', 'Dev', 'branch')
+      .label('gh-both', 'gh', 'Both', 'branch')
+      .label('gh-any', 'gh', 'Anything', 'branch')
+      .right('gh-work', 'github.feature-branch-write')
+      .right('gh-dev', 'github.feature-branch-write')
+      .right('gh-both', 'github.feature-branch-write')
+      .right('gh-both', 'github.merge-protected')
+      .right('gh-any', 'github.feature-branch-write')
+      .right('gh-any', 'github.merge-protected')
+      .right('gh-any', 'github.uncategorized-write')
+      .mission('m', 'gh')
+      .pick('m', 'gh', 'gh-dev')
+      .pick('m', 'gh', 'gh-work');
+    rule(s, 'gh', 'r1', 1, 'gh-work', [
+      ['name', 'feat/*', 0],
+      ['name', 'fix/*, Docs/*', 0],
+    ]);
+    rule(s, 'gh', 'r2', 2, 'gh-dev', [['name', 'feat/*', 0]]);
+    rule(s, 'gh', 'r3', 3, 'gh-dev', [['name', 'feature-*', 0]]);
+    rule(s, 'gh', 'r4', 4, 'gh-both', [['name', 'develop', 0]]);
+    rule(s, 'gh', 'r5', 5, 'gh-any', [['name', '*', 0]]);
+    const lines = before(s);
+    const reason =
+      "may take a branch outside the 5.x feature names; it now gets the label's branch-write, where 5.x asked for github.uncategorized-write";
+    expect(
+      lines
+        .filter((l) => l.label.includes('beyond the 5.x feature names'))
+        .map((l) => [l.label, l.value]),
+    ).toEqual([
+      [
+        `github rights given beyond the 5.x feature names: account gh, label gh-both, its rule at position 4 ${reason}`,
+        1,
+      ],
+      [
+        `github rights given beyond the 5.x feature names: account gh, label gh-dev, its rule at position 3 ${reason}`,
+        1,
+      ],
+      [
+        'github rights given beyond the 5.x feature names: mission m, account gh, label gh-dev (github.branch-write)',
+        1,
+      ],
+    ]);
+    expect(JSON.stringify(lines)).not.toMatch(/Work|Dev|Both|Anything/);
+    s.migrate();
+    for (const label of ['gh-work', 'gh-dev', 'gh-both', 'gh-any']) {
+      expect(s.rightsOf(label).map((r) => r.risk)).toEqual(['github.branch-write']);
+    }
+  });
+
   it('never counts as served a right on the root of a fold plugin whose id the root did not decide (Gmail)', () => {
     // At alpha.54 Gmail declared singleResource: a call naming no resource went to the labels
     // of the one mailbox, and root was never asked.

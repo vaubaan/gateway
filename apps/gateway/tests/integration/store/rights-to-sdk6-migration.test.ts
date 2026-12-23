@@ -39,7 +39,9 @@ describe('migration 0083: the rights of the SDK 6 plugins', () => {
       ]);
     });
 
-    it('gives no right when the label held only some of the old ids that merge (never widens)', () => {
+    // P934: github.feature-branch-write alone keeps branch-write on a label that cannot hold a
+    // protected branch ("github branch-write"); this label has no rule, so what it holds is not known.
+    it('gives no right when the label held only some of the old ids that merge and has no rule (never widens)', () => {
       const s = new StoreBefore0083()
         .account('gh', 'github')
         .root('gh-root', 'gh')
@@ -88,6 +90,211 @@ describe('migration 0083: the rights of the SDK 6 plugins', () => {
       expect(s.rightsOf('vb-l').map((r) => r.risk)).toEqual(['vaubaan.mission-issue']);
       expect(s.rightsOf('vb-root').map((r) => r.risk)).toEqual(['vaubaan.read-missions']);
     });
+  });
+
+  // P934 (Renaud, 2026-12-23): github.feature-branch-write and github.merge-protected merge into
+  // github.branch-write. 5.x told them apart by the branch name alone (risk-catalog.yaml at
+  // 093ec8128: merge-protected matched main, master, prod, production, release-*); the
+  // supervisor's condition adds release/* and a branch GitHub protects. A label holding
+  // feature-branch-write keeps branch-write, its values unchanged, unless one of its rules may
+  // take such a branch and it lacked merge-protected: it would gain a write there.
+  describe('github branch-write', () => {
+    type Condition = readonly [field: string, glob: string, negated?: 1];
+    function branchLabel(
+      rules: readonly (readonly [operator: 'and' | 'or', conditions: readonly Condition[]])[],
+      listed: readonly (readonly [name: string, protection: 'protected' | 'unprotected'])[] = [],
+    ): StoreBefore0083 {
+      const s = new StoreBefore0083()
+        .account('gh', 'github')
+        .root('gh-root', 'gh')
+        .label('gh-l', 'gh', 'l', 'branch');
+      // Branches the account lists with their protection at GitHub (SDK 6 discovery's field).
+      for (const [name, protection] of listed) {
+        s.run(
+          `INSERT INTO account_resources (id, account_id, ref, display_name, discovered_at, level, fields_json)
+           VALUES (?, 'gh', ?, ?, '2026-12-01T08:00:00.000Z', 'branch', ?)`,
+          `gh-${name}`,
+          `acme/web:${name}`,
+          name,
+          JSON.stringify({ protection }),
+        );
+      }
+      rules.forEach(([operator, conditions], i) => {
+        s.run(
+          `INSERT INTO label_rules (id, account_id, position, label_id, operator, created_at)
+           VALUES (?, 'gh', ?, 'gh-l', ?, '2026-12-01T08:00:00.000Z')`,
+          `r${i}`,
+          i + 1,
+          operator,
+        );
+        conditions.forEach(([field, glob, negated], j) =>
+          s.run(
+            `INSERT INTO label_rule_conditions (rule_id, position, field, glob, negated) VALUES (?, ?, ?, ?, ?)`,
+            `r${i}`,
+            j + 1,
+            field,
+            glob,
+            negated ?? 0,
+          ),
+        );
+      });
+      return s;
+    }
+    const WORK = [
+      [
+        'or',
+        [
+          ['name', 'feat/*'],
+          ['name', 'feature-*'],
+          ['name', 'fix/*'],
+        ],
+      ],
+    ] as const;
+
+    it.each([
+      { what: 'the Work rules (feat/*, feature-*, fix/*)', rules: WORK },
+      { what: 'one condition of several globs', rules: [['or', [['name', 'feat/*, Fix/*']]]] },
+      { what: 'a branch placed by hand', rules: [['or', [['name', 'feat/checkout']]]] },
+      {
+        what: 'an and rule with one name condition ruling them out',
+        rules: [
+          [
+            'and',
+            [
+              ['name', 'chore/*'],
+              ['protection', 'unprotected'],
+            ],
+          ],
+        ],
+      },
+      {
+        what: 'a glob near a protected name',
+        rules: [['or', [['name', 'mains, release, prod-*']]]],
+      },
+      {
+        what: 'a listed branch GitHub protects ruled out by an unprotected condition',
+        rules: [
+          [
+            'and',
+            [
+              ['name', 'feat/*'],
+              ['protection', 'unprotected'],
+            ],
+          ],
+        ],
+        listed: [['feat/locked', 'protected']],
+      },
+      {
+        what: 'a branch GitHub protects listed outside its rules',
+        rules: WORK,
+        listed: [
+          ['main', 'protected'],
+          ['feat/open', 'unprotected'],
+        ],
+      },
+    ] as const)(
+      'keeps branch-write, its values unchanged, on a label holding only feature-branch-write with $what',
+      ({ rules, ...rest }) => {
+        const s = branchLabel(rules, 'listed' in rest ? rest.listed : []).right(
+          'gh-l',
+          'github.feature-branch-write',
+          'auto',
+          500,
+          DAY,
+        );
+        s.migrate();
+        expect(s.rightsOf('gh-l')).toEqual([
+          { risk: 'github.branch-write', gate: 'auto', quota: 500, period: DAY },
+        ]);
+      },
+    );
+
+    it.each([
+      { what: 'main', rules: [...WORK, ['or', [['name', 'main']]]] },
+      { what: 'release-*', rules: [['or', [['name', 'release-*']]]] },
+      { what: 'a release branch by hand', rules: [['or', [['name', 'release-1.4']]]] },
+      { what: 'every branch', rules: [['or', [['name', '*']]]] },
+      { what: 'a glob that may meet release-*', rules: [['or', [['name', 'rel*']]]] },
+      { what: 'master in capitals', rules: [['or', [['name', 'feat/*, MASTER']]]] },
+      { what: 'a glob that may meet prod', rules: [['or', [['name', 'p*d']]]] },
+      { what: 'a negated name', rules: [['or', [['name', 'feat/*', 1]]]] },
+      { what: 'the protection at GitHub', rules: [['or', [['protection', 'protected']]]] },
+      { what: 'the identifier', rules: [['or', [['identifier', 'acme/web:feat/*']]]] },
+      { what: 'a character read as a wildcard', rules: [['or', [['name', 'feat/[ab]']]]] },
+      { what: 'release/*', rules: [['or', [['name', 'release/*']]]] },
+      { what: 'release/1.4 by hand', rules: [['or', [['name', 'release/1.4']]]] },
+      { what: 'a glob that may meet release/*', rules: [['or', [['name', 'rel*/1.4']]]] },
+      {
+        what: 'a listed branch GitHub protects',
+        rules: WORK,
+        listed: [['feat/locked', 'protected']],
+      },
+      {
+        what: 'a protection condition other than unprotected (negated)',
+        rules: [
+          [
+            'and',
+            [
+              ['name', 'feat/*'],
+              ['protection', 'unprotected', 1],
+            ],
+          ],
+        ],
+      },
+      {
+        what: 'an and rule ruling nothing out by name',
+        rules: [
+          [
+            'and',
+            [
+              ['name', 'feat/*', 1],
+              ['protection', 'unprotected'],
+            ],
+          ],
+        ],
+      },
+    ] as const)(
+      'gives no branch-write to a label holding only feature-branch-write whose rules may take $what',
+      ({ rules, ...rest }) => {
+        const s = branchLabel(rules, 'listed' in rest ? rest.listed : []).right(
+          'gh-l',
+          'github.feature-branch-write',
+          'auto',
+          500,
+          DAY,
+        );
+        s.migrate();
+        expect(s.rightsOf('gh-l')).toEqual([]);
+      },
+    );
+
+    it.each([
+      { what: 'the Work rules', rules: WORK },
+      { what: 'main', rules: [['or', [['name', 'main']]]] },
+    ] as const)(
+      'gives branch-write, the strictest, to a label holding both ids, with $what',
+      ({ rules }) => {
+        const s = branchLabel(rules)
+          .right('gh-l', 'github.feature-branch-write', 'auto', 500, DAY)
+          .right('gh-l', 'github.merge-protected', 'approval', 50, 7 * DAY);
+        s.migrate();
+        expect(s.rightsOf('gh-l')).toEqual([
+          { risk: 'github.branch-write', gate: 'approval', quota: 50, period: 7 * DAY },
+        ]);
+      },
+    );
+
+    it.each([
+      { what: 'the Work rules', rules: WORK },
+      { what: 'main', rules: [['or', [['name', 'main']]]] },
+    ] as const)(
+      'gives no branch-write to a label holding only merge-protected, with $what (never widens)',
+      ({ rules }) => {
+        const s = branchLabel(rules).right('gh-l', 'github.merge-protected', 'auto', 50, DAY);
+        s.migrate();
+        expect(s.rightsOf('gh-l')).toEqual([]);
+      },
+    );
   });
 
   // Every action of the frozen inputs reached by two old ids or more (github's branch-write

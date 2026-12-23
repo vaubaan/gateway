@@ -14,6 +14,7 @@ import { rootOf, type Migration0083Inputs, type PluginInputs, type ZoneInputs } 
 import {
   CORRESPONDENTS_5X,
   FOLDS,
+  PROTECTED_ONLY_5X,
   SERVICE_FIELDS,
   WEBMAIL_DOMAINS,
   WEBMAIL_PREFIXES,
@@ -169,6 +170,50 @@ export const HOLDS_THE_OLD_ID = `o2.output = 'A' AND o2.label_id = o.label_id AN
     AND coalesce(o2.q, '') = coalesce(o.q, '') AND o2.base = rq.old`;
 
 /**
+ * Whether the old id `rq.old` is one that decided writes on protected branches alone
+ * (`PROTECTED_ONLY_5X`): read where `rq` is an entry of `m83_req`.
+ */
+export const PROTECTED_ONLY_ID = `EXISTS (SELECT 1 FROM m83_prot5 p5
+      WHERE p5.service = rq.service AND p5.new_id = rq.new_id AND p5.old = rq.old)`;
+
+/**
+ * A rule (`lr`) of a label that may take a protected branch (`PROTECTED_ONLY_5X`): a name 5.x
+ * called protected or the SDK 6 default rules keep apart (`m83_bopen`), or a branch GitHub
+ * protects. Safe only when no condition on the protection field asks other than "unprotected"
+ * and, for an `and` rule, one condition rules the names out and one rules GitHub's protection out;
+ * for an `or` rule, every condition rules both out. A name condition, not negated, rules the names
+ * out when no glob of it may meet one, and GitHub's protection out when no glob of it may meet a
+ * listed branch whose protection field is "protected" (`m83_bgopen`); the condition
+ * `protection = unprotected` rules GitHub's protection out alone. A condition on another field
+ * (the identifier, the type) rules nothing out; a plugin with no protection entry: every rule may.
+ * The rules before it are not read: an owner reorders them without the label's rights changing.
+ */
+export const MAY_TAKE_A_PROTECTED_BRANCH = (lr: string): string => `NOT EXISTS (
+        SELECT 1 FROM m83_lab ll JOIN m83_pfield pf ON pf.service = ll.service
+        WHERE ll.label_id = ${lr}.label_id
+          AND NOT EXISTS (SELECT 1 FROM label_rule_conditions bc WHERE bc.rule_id = ${lr}.id
+            AND bc.field = pf.field AND NOT (bc.negated = 0 AND lower(trim(bc.glob)) = pf.unprotected))
+          AND ((${lr}.operator = 'and'
+              AND EXISTS (SELECT 1 FROM label_rule_conditions bc WHERE bc.rule_id = ${lr}.id AND ${rulesOutNames('bc')})
+              AND EXISTS (SELECT 1 FROM label_rule_conditions bc WHERE bc.rule_id = ${lr}.id AND ${rulesOutGithub('bc')}))
+            OR (${lr}.operator = 'or'
+              AND EXISTS (SELECT 1 FROM label_rule_conditions bc WHERE bc.rule_id = ${lr}.id)
+              AND NOT EXISTS (SELECT 1 FROM label_rule_conditions bc WHERE bc.rule_id = ${lr}.id
+                AND NOT (${rulesOutNames('bc')} AND ${rulesOutGithub('bc')})))))`;
+
+function rulesOutNames(c: string): string {
+  return `(${c}.field = 'name' AND ${c}.negated = 0 AND NOT EXISTS (SELECT 1 FROM m83_bopen bo
+            WHERE bo.rule_id = ${c}.rule_id AND bo.position = ${c}.position))`;
+}
+
+/** Read where `pf` is the plugin's protection entry. */
+function rulesOutGithub(c: string): string {
+  return `((${c}.field = pf.field AND ${c}.negated = 0 AND lower(trim(${c}.glob)) = pf.unprotected)
+            OR (${c}.field = 'name' AND ${c}.negated = 0 AND NOT EXISTS (SELECT 1 FROM m83_bgopen bg
+              WHERE bg.rule_id = ${c}.rule_id AND bg.position = ${c}.position)))`;
+}
+
+/**
  * The rules (`lb`) of another label (`l2`) of the type of label `l` placed before `l`'s first
  * rule that could take a resource of the qualifier's value (first match wins: such a rule would
  * hold some of the qualifier's resources away from `l`, so `l` does not hold them all). The FROM
@@ -256,6 +301,37 @@ export function definitions(inputs: Migration0083Inputs): Definition[] {
           return target === null || target === undefined ? [] : [[id, target, old]];
         }),
       ),
+    ),
+  );
+  // The 5.x ids that decided writes on protected branches alone, and the names 5.x called
+  // protected (`PROTECTED_ONLY_5X`): exact, or a prefix followed by one character at least.
+  def(
+    'm83_prot5',
+    values(
+      ['service', 'new_id', 'old'],
+      Object.entries(PROTECTED_ONLY_5X).map(([id, p]) => [id, p.action, p.id]),
+    ),
+  );
+  def(
+    'm83_pname',
+    values(
+      ['service', 'name', 'prefix'],
+      Object.entries(PROTECTED_ONLY_5X).flatMap(([id, p]) => [
+        ...p.names.map((n) => [id, n, 0]),
+        ...p.prefixes.map((n) => [id, n, 1]),
+      ]),
+    ),
+  );
+  def(
+    'm83_pfield',
+    values(
+      ['service', 'field', 'protected', 'unprotected'],
+      Object.entries(PROTECTED_ONLY_5X).map(([id, p]) => [
+        id,
+        p.protection.field,
+        p.protection.protected,
+        p.protection.unprotected,
+      ]),
     ),
   );
   def(
@@ -450,6 +526,61 @@ export function definitions(inputs: Migration0083Inputs): Definition[] {
   FROM label_rights g JOIN m83_lab l ON l.label_id = g.label_id`,
   );
 
+  // ── The labels that may hold a branch 5.x called protected ─────────────────────────
+  // Each glob of a name condition, not negated, on a label of a plugin of `m83_prot5`, split as
+  // the engine splits a pattern (`,`, trimmed spaces).
+  def(
+    'm83_bpiece',
+    `SELECT c.rule_id, c.position, l.service, l.account_id, '' AS piece, c.glob || ',' AS rest
+    FROM label_rule_conditions c JOIN label_rules lr ON lr.id = c.rule_id
+    JOIN m83_lab l ON l.label_id = lr.label_id
+    WHERE c.field = 'name' AND c.negated = 0
+      AND l.service IN (SELECT service FROM m83_prot5)
+  UNION ALL
+  SELECT rule_id, position, service, account_id, lower(trim(substr(rest, 1, instr(rest, ',') - 1))),
+    substr(rest, instr(rest, ',') + 1)
+  FROM m83_bpiece WHERE rest <> ''`,
+    ['rule_id', 'position', 'service', 'account_id', 'piece', 'rest'],
+  );
+  // A glob that may meet a protected name, read as the engine matches (case aside, `*` any
+  // run, none included): a character other than a letter, a digit, `.`, `_`, `/`, `-` or
+  // `*` is read as possibly meeting one; else it meets an exact name it globs, and a prefix
+  // when, without a star, it is the prefix and more, or when the part before its first star and
+  // the prefix start alike.
+  def(
+    'm83_bopen',
+    `SELECT DISTINCT bp.rule_id, bp.position FROM m83_bpiece bp
+    WHERE bp.piece <> '' AND (bp.piece GLOB '*[^a-z0-9._/*-]*'
+      OR EXISTS (SELECT 1 FROM m83_pname pn WHERE pn.service = bp.service AND pn.prefix = 0
+        AND pn.name GLOB bp.piece)
+      OR EXISTS (SELECT 1 FROM m83_pname pn WHERE pn.service = bp.service AND pn.prefix = 1
+        AND CASE WHEN instr(bp.piece, '*') = 0 THEN bp.piece GLOB pn.name || '?*'
+          ELSE pn.name GLOB substr(bp.piece, 1, instr(bp.piece, '*') - 1) || '*'
+            OR substr(bp.piece, 1, instr(bp.piece, '*') - 1) GLOB pn.name || '*' END))`,
+  );
+  // A glob that may meet a branch the account lists as protected at GitHub (its protection field,
+  // SDK 6 discovery; a 5.x discovery wrote none, so a 5.x store lists none): a character read as
+  // possibly meeting one, as above, or a listed branch's name, case aside, it globs.
+  def(
+    'm83_bgopen',
+    `SELECT DISTINCT bp.rule_id, bp.position FROM m83_bpiece bp
+    JOIN m83_pfield pf ON pf.service = bp.service
+    WHERE bp.piece <> '' AND (bp.piece GLOB '*[^a-z0-9._/*-]*'
+      OR EXISTS (SELECT 1 FROM account_resources r WHERE r.account_id = bp.account_id
+        AND r.fields_json IS NOT NULL AND json_valid(r.fields_json)
+        AND json_extract(r.fields_json, '$."' || pf.field || '"') = pf.protected
+        AND lower(r.display_name) GLOB bp.piece))`,
+  );
+  // The labels of such a plugin with a rule, none of which may take a protected branch.
+  def(
+    'm83_bsafe',
+    `SELECT l.label_id FROM m83_lab l
+    WHERE l.service IN (SELECT service FROM m83_prot5)
+      AND EXISTS (SELECT 1 FROM label_rules lr WHERE lr.label_id = l.label_id)
+      AND NOT EXISTS (SELECT 1 FROM label_rules lr WHERE lr.label_id = l.label_id
+        AND ${MAY_TAKE_A_PROTECTED_BRANCH('lr')})`,
+  );
+
   // ── What becomes of each right ─────────────────────────────────────────────────────
   // Output A: the right on the label that held it (or the label its qualifier names).
   // Output B: a zone former id's right on its zone label. A zone id has both (the porting
@@ -507,18 +638,27 @@ UNION ALL
   );
 
   // "Merging never widens": a right stays only when its label held each old id it merges
-  // (`HOLDS_THE_OLD_ID`).
+  // (`HOLDS_THE_OLD_ID`), but an id that decided protected branches alone (`m83_prot5`, P934):
+  // lacking it, the label keeps the action when none of its rules may take a protected branch
+  // (`m83_bsafe`), else drops it (`protected-content`).
   def(
     'm83_out2',
     `SELECT o.*,
     CASE
-      WHEN o.output = 'A' AND o.category IN ('kept', 'renamed', 'qualified-kept', 'qualified', 'correspondent')
-        AND NOT EXISTS (SELECT 1 FROM m83_mp mp WHERE mp.service = o.service AND mp.action = o.new_id)
-        AND EXISTS (
+      WHEN o.output <> 'A' OR o.category NOT IN ('kept', 'renamed', 'qualified-kept', 'qualified', 'correspondent')
+        OR EXISTS (SELECT 1 FROM m83_mp mp WHERE mp.service = o.service AND mp.action = o.new_id)
+        THEN o.category
+      WHEN EXISTS (
           SELECT 1 FROM m83_req rq
-          WHERE rq.service = o.service AND rq.new_id = o.new_id
+          WHERE rq.service = o.service AND rq.new_id = o.new_id AND NOT ${PROTECTED_ONLY_ID}
             AND NOT EXISTS (SELECT 1 FROM m83_out o2 WHERE ${HOLDS_THE_OLD_ID}))
         THEN 'merge-missing'
+      WHEN EXISTS (
+          SELECT 1 FROM m83_req rq
+          WHERE rq.service = o.service AND rq.new_id = o.new_id AND ${PROTECTED_ONLY_ID}
+            AND NOT EXISTS (SELECT 1 FROM m83_out o2 WHERE ${HOLDS_THE_OLD_ID}))
+        AND NOT EXISTS (SELECT 1 FROM m83_bsafe bs WHERE bs.label_id = o.label_id)
+        THEN 'protected-content'
       ELSE o.category
     END AS final
   FROM m83_out o`,

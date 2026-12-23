@@ -50,6 +50,48 @@ export const SERVICE_FIELDS: readonly {
   },
 ];
 
+/**
+ * The 5.x ids that decided a write on a protected branch alone, by plugin, with what a protected
+ * branch is for 0083 (P934, Renaud 2026-12-23). GitHub at 093ec8128 (`risk-catalog.yaml`):
+ * `merge-protected` matched `branch[main,master,prod,production,release-*]`, by the branch name
+ * alone (exact names, case kept; `release-` and one character more at least), and
+ * `feature-branch-write` the working-branch names (`workingPrefixes`, read by the dry run alone, with the fallback id
+ * `fallback5` that 5.x asked for on any other name).
+ * Both merge into `branch-write`, which the labels' rules sort by branch. To the 5.x names the
+ * supervisor's condition adds `release/` and one character more (the SDK 6 default rules' Protected)
+ * and a branch GitHub protects (`protection`, the branch's rule field). A label holding `id` keeps
+ * the action with the other ids; one lacking it keeps it only when no rule of it may take a
+ * protected branch (`m83_bsafe`), else it would gain a write on a protected branch it did not have.
+ */
+export const PROTECTED_ONLY_5X: Readonly<
+  Record<
+    string,
+    {
+      readonly action: string;
+      readonly id: string;
+      readonly names: readonly string[];
+      readonly prefixes: readonly string[];
+      readonly protection: {
+        readonly field: string;
+        readonly protected: string;
+        readonly unprotected: string;
+      };
+      readonly workingPrefixes: readonly string[];
+      readonly fallback5: string;
+    }
+  >
+> = {
+  github: {
+    action: 'github.branch-write',
+    id: 'github.merge-protected',
+    names: ['main', 'master', 'prod', 'production'],
+    prefixes: ['release-', 'release/'],
+    protection: { field: 'protection', protected: 'protected', unprotected: 'unprotected' },
+    workingPrefixes: ['feature/', 'feat/', 'fix/', 'chore/', 'bug/', 'docs/', 'refactor/'],
+    fallback5: 'github.uncategorized-write',
+  },
+};
+
 /** Public webmail domains: never a whole-domain rule (migration 0051's list, P787). */
 export const WEBMAIL_DOMAINS: readonly string[] = [
   'gmail.com',

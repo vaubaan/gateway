@@ -5,8 +5,8 @@
  *
  * The mission is composed from the GitHub plugin's macro-actions as they ship:
  * Administer at Careful gates writing a workflow file (row 3) `approval`, at
- * its base budget of 50; Propose at Trusting runs the feature-branch write
- * freely, at three times its base budget of 500. The
+ * its base budget of 50; Propose at Trusting runs the branch write
+ * freely, at three times its base budget of 50 (150). The
  * executor is an MCP client holding the mission token; its calls go over HTTP
  * on `/mcp`, through the real execution door.
  *
@@ -155,9 +155,12 @@ test('a gated action of the developer trust levels: refused, approved by a user 
   await expect(hedy.getByTestId('approval-gate')).toHaveText('ask me first');
   await expect(needed.locator('[data-row]')).toHaveCount(1);
   // What is left of every permission the call counts against, once it has run: the
-  // whole call is what waits, so the one that runs freely is listed too.
+  // whole call is what waits, so the one that runs freely is listed too. The branch write's
+  // limit is its SDK 6 default_limit, 50 a day (plugins/github/src/actions.yaml,
+  // github.branch-write), ×3 at Trusting: 150. It was 1,500 in 5.x, from feature-branch-write's
+  // base quota of 500 (risk-catalog.yaml at 093ec8128, macro-action propose).
   await expect(hedy.getByTestId(`approval-room-${GATED}`)).toContainText('49 of 50 left');
-  await expect(hedy.getByTestId(`approval-room-${UNGATED}`)).toContainText('1,499 of 1,500 left');
+  await expect(hedy.getByTestId(`approval-room-${UNGATED}`)).toContainText('149 of 150 left');
   // The fingerprint and what the call touches are one click away.
   await showCallDetails(hedy);
   await expect(hedy.getByTestId('approval-fingerprint')).toHaveText(String(refusal.fingerprint));
@@ -249,9 +252,9 @@ test('a gated action of the developer trust levels: refused, approved by a user 
 
   await hedy.reload();
   await expect(hedy.getByTestId('approval-outcome')).toContainText('The agent ran it on');
-  // The approved action counted against both permissions it touches.
+  // The approved action counted against both permissions it touches (150: see above).
   await expect(hedy.getByTestId(`approval-room-${GATED}`)).toContainText('49 of 50 left');
-  await expect(hedy.getByTestId(`approval-room-${UNGATED}`)).toContainText('1,499 of 1,500 left');
+  await expect(hedy.getByTestId(`approval-room-${UNGATED}`)).toContainText('149 of 150 left');
 
   // The same call again: the approval was single-use, a new request is dropped.
   const second = approvalRequired(await write());

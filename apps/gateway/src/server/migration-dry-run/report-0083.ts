@@ -2,7 +2,8 @@
  * Migration 0083 (the rights of the SDK 6 plugins, lot 7 step 9) in a dry run. Its lines come
  * from the very SELECTs the migration runs (`migration-0083/generate.ts`), created once as its
  * temporary tables (`prepare`, dropped by `release` before it runs), per plugin: what becomes of each stored right (kept, renamed, tombe, unlabelled, out
- * of level, qualified on a narrower label, merged with an old id missing, moved to a qualifier,
+ * of level, qualified on a narrower label, merged with an old id missing, a branch write not
+ * given to a label that may hold a protected branch (by the label's id), moved to a qualifier,
  * correspondent or zone label), the types moved, the labels written, the correspondent patterns
  * not converted (by their shape, never their value), the webmail entries to sort by hand, the
  * zone lists that differ between parents, the rights the fold reduced, and the missions left
@@ -13,10 +14,12 @@ import frozen from '../../../migrations/inputs/0083/inputs.json' with { type: 'j
 import {
   definitions,
   HOLDS_THE_OLD_ID,
+  MAY_TAKE_A_PROTECTED_BRANCH,
   RULES_TAKING_THE_QUALIFIER_BEFORE,
   sortsOnlyTheQualifier,
   withDefinitions,
 } from '../migration-0083/generate';
+import { PROTECTED_ONLY_5X } from '../migration-0083/decisions';
 import { definitionStatements } from '../migration-0083/migration-text';
 import { rootOf, type Migration0083Inputs } from '../migration-0083/inputs';
 import type { Count, Exec, MigrationReport, ReportLine, Rows } from './report-lines';
@@ -120,6 +123,8 @@ const FATES: Readonly<Record<string, string>> = {
     'qualified rights dropped, a mission picks the label of that name the account has without the root',
   'qualifier-unknown': 'qualified rights whose qualifier has no entry, dropped',
   'merge-missing': 'rights merging with an old id the label lacked, dropped',
+  'protected-content':
+    'rights not given, the label lacked the protected-branch id and may hold a protected branch',
   'on-unsorted': 'rights on Unsorted, dropped',
   qualified: 'qualified rights moved to their qualifier label',
   correspondent: 'correspondent rights moved to their correspondent label',
@@ -134,6 +139,43 @@ export function shapeOf(pattern: string): string {
 }
 
 const num = (v: string | number | null | undefined): number => Number(v ?? 0);
+
+/** The 5.x fallback ids of the plugins of `PROTECTED_ONLY_5X`, as an SQL list. */
+const FALLBACKS = Object.values(PROTECTED_ONLY_5X)
+  .map((p) => quote(p.fallback5))
+  .join(', ');
+
+/**
+ * A glob piece (`bp`, of `m83_bpiece`) every name it may meet is a 5.x working name: only
+ * letters, digits, `.`, `_`, `/`, `-` or `*`, and, before its first star (or whole, and one
+ * character more), the start of one of the plugin's `workingPrefixes`.
+ */
+const inWorkingNames = (bp: string): string => {
+  const working = Object.entries(PROTECTED_ONLY_5X).flatMap(([service, p]) =>
+    p.workingPrefixes.map((w) => `(${quote(service)}, ${quote(w)})`),
+  );
+  return `(${bp}.piece NOT GLOB '*[^a-z0-9._/*-]*' AND EXISTS (SELECT 1 FROM (VALUES ${working.join(', ')}) wp
+      WHERE wp.column1 = ${bp}.service AND CASE WHEN instr(${bp}.piece, '*') = 0
+        THEN ${bp}.piece GLOB wp.column2 || '?*'
+        ELSE substr(${bp}.piece, 1, instr(${bp}.piece, '*') - 1) GLOB wp.column2 || '*' END))`;
+};
+
+/**
+ * A rule (`lr`) that may take a branch outside the 5.x working names: an `and` rule with no name
+ * condition, not negated, whose every glob is within them, or an `or` rule with a condition that
+ * is not one, or none. Report-only: the migration does not read it.
+ */
+const mayTakeOutsideWorking = (lr: string): string => {
+  const within = (c: string) => `(${c}.field = 'name' AND ${c}.negated = 0
+        AND NOT EXISTS (SELECT 1 FROM m83_bpiece bp WHERE bp.rule_id = ${c}.rule_id
+          AND bp.position = ${c}.position AND bp.piece <> '' AND NOT ${inWorkingNames('bp')}))`;
+  return `NOT (
+      (${lr}.operator = 'and' AND EXISTS (SELECT 1 FROM label_rule_conditions wc
+        WHERE wc.rule_id = ${lr}.id AND ${within('wc')}))
+      OR (${lr}.operator = 'or' AND EXISTS (SELECT 1 FROM label_rule_conditions wc WHERE wc.rule_id = ${lr}.id)
+        AND NOT EXISTS (SELECT 1 FROM label_rule_conditions wc WHERE wc.rule_id = ${lr}.id
+          AND NOT ${within('wc')})))`;
+};
 
 function lines(rows: Rows): ReportLine[] {
   const out: ReportLine[] = [];
@@ -186,6 +228,69 @@ function lines(rows: Rows): ReportLine[] {
       ORDER BY d.service, ml.mission_id, d.account_id, d.label_id`)) {
     push(
       `${String(r.service)} rights merging with an old id the label lacked, dropped: mission ${String(r.mission_id)}, account ${String(r.account_id)}, label ${String(r.label_id)} (${sorted(r.actions)})`,
+      num(r.n),
+    );
+  }
+  // Each action a label does not get because it lacked the old id that decided protected
+  // branches alone and may hold one (`protected-content`, m83_out2, P934): per label, by its id,
+  // the reason (no rule, or the first rule that may take such a branch, by its position), then
+  // per mission picking it.
+  const protectedContent = `SELECT o.service, o.account_id, o.label_id, o.new_id,
+      group_concat(DISTINCT o.risk_id) AS held,
+      (SELECT group_concat(p5.old) FROM m83_prot5 p5
+        WHERE p5.service = o.service AND p5.new_id = o.new_id) AS lacked,
+      (SELECT MIN(lr.position) FROM label_rules lr WHERE lr.label_id = o.label_id
+        AND ${MAY_TAKE_A_PROTECTED_BRANCH('lr')}) AS rule_at
+    FROM m83_out3 o WHERE o.output = 'A' AND o.fate = 'protected-content'
+    GROUP BY o.service, o.account_id, o.label_id, o.new_id`;
+  for (const r of rows(
+    `SELECT * FROM (${protectedContent}) ORDER BY service, account_id, label_id, new_id`,
+  )) {
+    const why =
+      r.rule_at === null || r.rule_at === undefined
+        ? 'it has no rule, so what it holds is not known'
+        : `its rule at position ${String(r.rule_at)} may take a protected branch`;
+    push(
+      `${String(r.service)} rights not given, the label may hold a protected branch: account ${String(r.account_id)}, label ${String(r.label_id)}, holds ${sorted(r.held)}, lacks ${sorted(r.lacked)}, ${why}: ${String(r.new_id)} not granted`,
+      1,
+    );
+  }
+  for (const r of rows(`SELECT d.service, ml.mission_id, d.account_id, d.label_id, COUNT(*) AS n,
+        group_concat(DISTINCT d.new_id) AS actions
+      FROM (${protectedContent}) d JOIN mission_labels ml ON ml.label_id = d.label_id
+      GROUP BY d.service, ml.mission_id, d.account_id, d.label_id
+      ORDER BY d.service, ml.mission_id, d.account_id, d.label_id`)) {
+    push(
+      `${String(r.service)} rights not given, the label may hold a protected branch: mission ${String(r.mission_id)}, account ${String(r.account_id)}, label ${String(r.label_id)} (${sorted(r.actions)})`,
+      num(r.n),
+    );
+  }
+  // Each label given the merged action whose rules may take a branch outside the 5.x working
+  // names (option A, Renaud 2026-12-23): 5.x asked for its fallback id there, the merged action
+  // does not. A label that held the fallback is not listed: 5.x let those writes pass. Per label
+  // by its id, with its first such rule by position, then per mission picking it.
+  const wider = `SELECT o.service, o.account_id, o.label_id, o.new_id,
+      (SELECT MIN(lr.position) FROM label_rules lr WHERE lr.label_id = o.label_id
+        AND ${mayTakeOutsideWorking('lr')}) AS rule_at
+    FROM m83_out3 o JOIN m83_prot5 p5 ON p5.service = o.service AND p5.new_id = o.new_id
+    WHERE o.output = 'A' AND o.fate IN ('kept', 'renamed')
+      AND NOT EXISTS (SELECT 1 FROM m83_rr f WHERE f.label_id = o.label_id AND f.base IN (${FALLBACKS}))
+    GROUP BY o.service, o.account_id, o.label_id, o.new_id`;
+  for (const r of rows(`SELECT * FROM (${wider}) WHERE rule_at IS NOT NULL
+      ORDER BY service, account_id, label_id, new_id`)) {
+    push(
+      `${String(r.service)} rights given beyond the 5.x feature names: account ${String(r.account_id)}, label ${String(r.label_id)}, its rule at position ${String(r.rule_at)} may take a branch outside the 5.x feature names; it now gets the label's branch-write, where 5.x asked for github.uncategorized-write`,
+      1,
+    );
+  }
+  for (const r of rows(`SELECT d.service, ml.mission_id, d.account_id, d.label_id, COUNT(*) AS n,
+        group_concat(DISTINCT d.new_id) AS actions
+      FROM (${wider}) d JOIN mission_labels ml ON ml.label_id = d.label_id
+      WHERE d.rule_at IS NOT NULL
+      GROUP BY d.service, ml.mission_id, d.account_id, d.label_id
+      ORDER BY d.service, ml.mission_id, d.account_id, d.label_id`)) {
+    push(
+      `${String(r.service)} rights given beyond the 5.x feature names: mission ${String(r.mission_id)}, account ${String(r.account_id)}, label ${String(r.label_id)} (${sorted(r.actions)})`,
       num(r.n),
     );
   }
