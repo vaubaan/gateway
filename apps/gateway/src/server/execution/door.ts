@@ -52,9 +52,11 @@
  */
 import {
   createMcpHandler,
+  DEFAULT_MAX_REQUEST_BODY_SIZE,
   isLegacyRequest,
   legacyStatelessFallback,
   ProtocolError,
+  readRequestBody,
   Server,
   WebStandardStreamableHTTPServerTransport,
   type AuthInfo,
@@ -104,6 +106,7 @@ export const CALL_REJECTED_RPC_CODE = -32602;
 const HTTP_FORBIDDEN = 403;
 const HTTP_METHOD_NOT_ALLOWED = 405;
 const HTTP_TOO_MANY_REQUESTS = 429;
+const HTTP_PAYLOAD_TOO_LARGE = 413;
 const MS_PER_SECOND = 1000;
 /** Key under which the request scope rides `AuthInfo.extra` to the per-request server. */
 const SCOPE_KEY = 'vaubaan';
@@ -206,10 +209,13 @@ export class ExecutionDoor {
   async handleMcp(request: Request): Promise<Response> {
     const gate = await this.admit(request);
     if (gate instanceof Response) return gate;
+    const read = await readBodyOnce(request);
+    if (read instanceof Response) return read;
+    const { forward, parsed } = read;
     // The handshake hands the agent its instructions (spec §4.4). A call or a listing
     // answers none: the block is not built for them.
     const instructions =
-      this.deps.instructionsOf && (await mayBeHandshake(request))
+      this.deps.instructionsOf && mayBeHandshake(forward.method, parsed)
         ? (await this.deps.instructionsOf(gate.mission, gate.ctx.token.prefix)).short
         : undefined;
     const scope: RequestScope = {
@@ -225,8 +231,10 @@ export class ExecutionDoor {
       scopes: [],
       extra: { [SCOPE_KEY]: scope },
     };
-    if (await isLegacyRequest(request)) return this.serveLegacy(request, scope, authInfo);
-    return this.modern.fetch(request, { authInfo });
+    if (await isLegacyRequest(forward, parsed)) {
+      return this.serveLegacy(forward, parsed, scope, authInfo);
+    }
+    return this.modern.fetch(forward, { authInfo, ...parsedBodyOf(parsed) });
   }
 
   /** `GET /mcp/catalog` — spec §4.1 "Catalog". */
@@ -318,6 +326,7 @@ export class ExecutionDoor {
    */
   private async serveLegacy(
     request: Request,
+    parsed: unknown,
     scope: RequestScope,
     authInfo: AuthInfo,
   ): Promise<Response> {
@@ -327,7 +336,9 @@ export class ExecutionDoor {
         Allow: 'POST',
       });
     }
-    if (await asksForProgress(request)) return this.legacyStream(request, { authInfo });
+    if (asksForProgress(parsed)) {
+      return this.legacyStream(request, { authInfo, ...parsedBodyOf(parsed) });
+    }
     const server = this.buildServer(scope);
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
@@ -335,7 +346,7 @@ export class ExecutionDoor {
     });
     await server.connect(transport);
     try {
-      return await transport.handleRequest(request);
+      return await transport.handleRequest(request, parsedBodyOf(parsed));
     } finally {
       await server.close();
     }
@@ -555,35 +566,69 @@ function scopeOf(authInfo: AuthInfo | undefined): RequestScope | undefined {
   return authInfo?.extra?.[SCOPE_KEY] as RequestScope | undefined;
 }
 
+/** A POST's body, read once: the request handed on, and its JSON when it parses. */
+interface BodyRead {
+  /** The same request, its body rebuilt from the bytes read, for whoever reads it next. */
+  readonly forward: Request;
+  /** The body's JSON; absent when there is none or it does not parse (the SDK refuses it). */
+  readonly parsed?: unknown;
+}
+
 /**
- * Does this POST carry a single `tools/call` with a `progressToken`? Read on
- * a clone, so the SDK still reads the body itself. Anything else — a batch,
- * another method, an unreadable body — is served as JSON.
+ * Reads a POST's body once, within the SDK's own bound (`DEFAULT_MAX_REQUEST_BODY_SIZE`),
+ * before anything parses it: a declared length over the bound is refused unread, and a
+ * stream with no length stops being read once past it. Over the bound: the SDK's own 413.
+ * The parsed body goes to the SDK as `parsedBody`, so nothing reads or parses it again;
+ * a body that does not parse is handed on as bytes, and the SDK refuses it as it always did.
  */
+async function readBodyOnce(request: Request): Promise<BodyRead | Response> {
+  if (request.method !== 'POST') return { forward: request };
+  let text: string;
+  try {
+    const read = await readRequestBody(request, DEFAULT_MAX_REQUEST_BODY_SIZE);
+    if (read.tooLarge) {
+      return json(
+        HTTP_PAYLOAD_TOO_LARGE,
+        rpcError(
+          null,
+          -32000,
+          `Payload Too Large: Request body must not exceed ${DEFAULT_MAX_REQUEST_BODY_SIZE} bytes`,
+        ),
+      );
+    }
+    text = read.text;
+  } catch {
+    // expected: a broken stream; the SDK's answer to a body it cannot read
+    return json(400, rpcError(null, -32700, 'Parse error: the request body could not be read'));
+  }
+  const forward = new Request(request, { body: text });
+  if (text.length === 0) return { forward };
+  try {
+    return { forward, parsed: JSON.parse(text) as unknown };
+  } catch {
+    // expected: not JSON; handed on unparsed, the SDK answers its parse error
+    return { forward };
+  }
+}
+
+function parsedBodyOf(parsed: unknown): { parsedBody?: unknown } {
+  return parsed === undefined ? {} : { parsedBody: parsed };
+}
+
 /**
  * Whether a request may be the MCP handshake: anything but a tool call or a tool listing
- * (the two requests an agent repeats). An unreadable body is left to the SDK to refuse.
+ * (the two requests an agent repeats). A body that does not parse is left to the SDK to refuse.
  */
-async function mayBeHandshake(request: Request): Promise<boolean> {
-  if (request.method !== 'POST') return false;
-  let body: unknown;
-  try {
-    body = await request.clone().json();
-  } catch {
-    // expected: an unreadable body is not a handshake; the SDK refuses it itself
-    return false;
-  }
+function mayBeHandshake(method: string, body: unknown): boolean {
+  if (method !== 'POST') return false;
   return isRecord(body) && body.method !== TOOLS_CALL_METHOD && body.method !== 'tools/list';
 }
 
-async function asksForProgress(request: Request): Promise<boolean> {
-  let body: unknown;
-  try {
-    body = await request.clone().json();
-  } catch {
-    // expected: an unreadable body asks for no progress; the SDK refuses it itself
-    return false;
-  }
+/**
+ * Does this POST carry a single `tools/call` with a `progressToken`? Anything else — a
+ * batch, another method, a body that does not parse — is served as JSON.
+ */
+function asksForProgress(body: unknown): boolean {
   if (!isRecord(body) || body.method !== TOOLS_CALL_METHOD || !isRecord(body.params)) return false;
   const meta = body.params._meta;
   if (!isRecord(meta)) return false;
