@@ -16,7 +16,12 @@
  */
 import type { ResourceType, ServicePlugin } from '@vaubaan/plugin-sdk';
 
-import { hasExclusion, LABEL_PATTERN_MAX } from '../../lib/labels/labels';
+import {
+  CORRESPONDENT_NAME_RULE,
+  hasExclusion,
+  isCorrespondentName,
+  LABEL_PATTERN_MAX,
+} from '../../lib/labels/labels';
 import { NAME_FIELD, type RuleCondition } from '../../lib/labels/sorting';
 import type { AccountRecord } from '../store/types';
 import type { Actor } from './account-views';
@@ -242,11 +247,8 @@ export class SortedCorrespondents {
   // ── Checks ─────────────────────────────────────────────────────────────────
 
   private checkName(raw: string): string {
-    const name = raw.trim();
-    if (name === '' || name.startsWith('*') || hasControl(name)) {
-      throw invalid('a label needs a name, never starting with *');
-    }
-    return name;
+    if (!isCorrespondentName(raw)) throw invalid(CORRESPONDENT_NAME_RULE);
+    return raw.trim();
   }
 
   private conditionsOf(pattern: string | null, identifiers: readonly string[]): RuleCondition[] {

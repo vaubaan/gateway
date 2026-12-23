@@ -14,6 +14,7 @@ import { useState } from 'react';
 
 import { Button, Field, Input, LabelTag, Section, Textarea } from '@/components/ui';
 import { deleteJson, patchJson, postJson } from '@/lib/http/post-json';
+import { CORRESPONDENT_NAME_RULE } from '@/lib/labels/labels';
 import { ACTIONS, CORRESPONDENT_WORDS } from '@/lib/vocabulary';
 import type {
   CorrespondentLabelView,
@@ -122,7 +123,7 @@ function CorrespondentPartSection({
       <Field
         label={CORRESPONDENT_WORDS.name}
         htmlFor={`correspondent-name-${part.type}`}
-        shape="a-z, 0-9, -"
+        shape={CORRESPONDENT_NAME_RULE}
       >
         <Input
           id={`correspondent-name-${part.type}`}

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { labelsOfItem, matchesPattern, serviceLabelOfItem, type LabelDefinition } from './labels';
+import {
+  CORRESPONDENT_NAME_RULE,
+  isCorrespondentName,
+  labelsOfItem,
+  matchesPattern,
+  serviceLabelOfItem,
+  type LabelDefinition,
+} from './labels';
 
 function label(overrides: Partial<LabelDefinition> & { name: string }): LabelDefinition {
   return {
@@ -73,5 +80,27 @@ describe('what an item carries', () => {
   it('only a service label given by discovery qualifies a risk', () => {
     expect(serviceLabelOfItem({ id: 'i2' }, labels)).toBe('preview');
     expect(serviceLabelOfItem({ id: 'i3' }, labels)).toBeNull();
+  });
+});
+
+describe('a correspondent label name', () => {
+  it('accepts every name the hint allows, the 5.x hint refused some of them', () => {
+    expect(CORRESPONDENT_NAME_RULE).toBe('a label needs a name, never starting with *');
+    for (const name of [
+      'partners',
+      'my_team',
+      'Partners Europe',
+      'unlabelled',
+      'é-clients',
+      ' x ',
+    ]) {
+      expect(isCorrespondentName(name)).toBe(true);
+    }
+  });
+
+  it('refuses an empty name, one starting with *, and a control character', () => {
+    for (const name of ['', '   ', '*root', ' *x', 'a\tb']) {
+      expect(isCorrespondentName(name)).toBe(false);
+    }
   });
 });

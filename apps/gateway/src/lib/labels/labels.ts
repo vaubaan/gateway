@@ -53,6 +53,18 @@ export interface LabelledItem {
   readonly displayName: string;
 }
 
+/**
+ * The one rule of a correspondent label's name (SDK 6 sorting), written once: the server's
+ * refusal and the section's hint both read this text.
+ */
+export const CORRESPONDENT_NAME_RULE = 'a label needs a name, never starting with *';
+
+/** Whether a correspondent label's name keeps CORRESPONDENT_NAME_RULE (trimmed, no control). */
+export const isCorrespondentName = (raw: string): boolean => {
+  const name = raw.trim();
+  return name !== '' && !name.startsWith('*') && ![...name].some((c) => c.charCodeAt(0) < 0x20);
+};
+
 /** A label name: lowercase letters, digits, `-` and `_`, starting with a letter or digit. */
 export const LABEL_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
