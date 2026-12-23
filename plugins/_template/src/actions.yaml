@@ -1,8 +1,8 @@
 # Actions of the `template` service (SDK 6, ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
 #
 # Spec : docs/spec/gateway-risk-model.md §4 (an action, the five facts), §4bis (rate ceilings).
-# Ported from risk-catalog.yaml by `vaubaan-plugin port-actions`: same ids, so the rights a
-# gateway keeps on them still name them. Never rename nor remove an id: deprecate it.
+# The labels' rights name these ids: never rename nor remove one; deprecate it
+# (`deprecated: true`, `replaced_by`).
 service: template
 
 actions:

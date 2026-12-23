@@ -36,18 +36,18 @@ rebuilt. The fix is always on this side: upgrade, check, rebuild, upload again.
    replace it with its new name now, aliases are removed in a later minor.
 4. Fix what the new rules refuse: `npm run check`. `definePlugin` and the loader list every problem
    at once, each with its path; read them all. A rule that now refuses something is a fix to make
-   in the plugin. Never loosen a test, a classifier branch or an assertion of the kit to pass.
-5. If a fix makes a classification stricter, or a risk changes, follow the catalog's rules: bump
-   `catalog_version`; never rename or delete a risk id (`deprecated: true`, `replaced_by`); prove the
-   affected tools again with `npm run try` (skill `vaubaan-parts`, step 9).
+   in the plugin. Never loosen a test, a branch of `parts` or an assertion of the kit to pass.
+5. If a fix makes the split stricter, or an action changes, follow the rules of `actions.yaml`:
+   never rename or remove an action id (`deprecated: true`, `replaced_by`); prove the affected
+   tools again with `npm run try` (skill `vaubaan-parts`, step 9).
 6. Bump the plugin's version, in `package.json` and in `src/index.ts` (`definePlugin`), equal: a
-   patch for an upgrade alone, a minor before 1.0 (a major after) for a stricter classification.
+   patch for an upgrade alone, a minor before 1.0 (a major after) for a stricter split.
 7. Rebuild and sign (skill `vaubaan-ship`, steps 3 to 7), and hand the new archive over. Tell the
    human an administrator activates the new version, on trial.
 
 ## Stop for the human
 
-When a changelog line changes what a mission allows (a risk, a vector, a classification), show the
-human the change before writing it, as `vaubaan-risk-catalog` does for a write risk.
+When a changelog line changes what a mission allows (an action, its facts, a split), show the
+human the change before writing it, as `vaubaan-actions` does for the facts of an action.
 
 Done when: `npm run check && npm run build` exits 0.

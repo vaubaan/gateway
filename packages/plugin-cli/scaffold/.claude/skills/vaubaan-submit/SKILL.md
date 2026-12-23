@@ -10,7 +10,7 @@ The same step for a person, with its reasons: https://vaubaan.com/docs/plugins-g
 The catalog is the public repository `vaubaan/gateway-plugins`. It holds no plugin code: one
 declaration per plugin, `catalog/<id>.yaml`, naming a public repository and an exact commit. A
 pull request adding or changing a declaration is rebuilt from that commit without any secret and
-reviewed; once merged, the catalog rebuilds the same commit, signs it (trust level "Vaubaan") and
+reviewed; once merged, the catalog rebuilds the same commit, signs it (trust `vaubaan`) and
 publishes it as the release `<id>-v<version>`. Your own archive and your company key play no part.
 
 ## Inputs
@@ -47,18 +47,18 @@ publishes it as the release `<id>-v<version>`. Your own archive and your company
 5. **Open the pull request** once the human agrees: `npx vaubaan-plugin submit [--owners …]`. With
    `gh` logged in as the human, it forks `vaubaan/gateway-plugins`, commits the declaration on the
    branch `submit/<id>-<version>` and opens the pull request; it prints its URL. Then add to the
-   pull request's description what the reviewer needs: what the service is, the resource, each
-   tool with its slice, each write risk with its vector and why, the documentation the classifier
-   was written from (`gh pr edit <url> --body-file <file>`).
+   pull request's description what the reviewer needs: what the service is, its resource tree,
+   each tool and the parts it splits into, each action with its five facts and why, the use cases
+   its default limits come from, and the documentation pages the split was written from (`gh pr edit <url> --body-file <file>`).
 6. **Optionally rebuild as the catalog will**, in a clone of the catalog:
    `bash scripts/build.sh <id> "$(mktemp -d)"`. It fetches the catalog's toolchain and your commit,
    installs, builds, and fails if the archive's id or version differs from the declaration.
 7. **Read the check.** The `check` workflow validates every declaration, rebuilds what the pull
    request declares, and writes in its job summary what the reviewer reads: the declaration before
-   and after, the permissions (risk ids) of the risk catalog, the files of the archive. A failure
-   names its step: fix the plugin, push, update `commit`. The maintainers then review the risk
-   catalog, the classifier and the execution code of the declared commit; a write classified as a
-   read is a refusal.
+   and after, the files of the archive; it also checks the demo data and the use cases, with their
+   volumes and the default limits derived from them. A failure names its step: fix the plugin,
+   push, update `commit`. The maintainers then review the actions, the split and the execution
+   code of the declared commit; a call split into a milder action than it does is a refusal.
 8. After the merge: the release `<id>-v<version>` appears on the catalog, signed by Vaubaan, and
    gateways see it in their versions feed. A new version is a new pull request changing `version`
    and `commit`; only the owners named may change the declaration.

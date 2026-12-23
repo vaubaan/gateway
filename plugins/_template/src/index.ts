@@ -40,9 +40,9 @@ export const templatePlugin = definePlugin({
   version: '0.6.0',
   description: 'Scaffold plugin. Copy it to start a real one.',
   // The paragraph of the service reference (`/services/<id>`), in plain words: what one
-  // account is, what one resource is, which labels it carries.
+  // account is, what one resource is, how its labels are filled.
   summary:
-    'One account is one API key of the template service; one resource is one workspace. The owner of the account labels each workspace (staging, prod) by hand, and a mission holds labels, each at its own trust levels.',
+    "One account is one API key of the template service; its resources are the account's workspaces. The account's rules put each workspace in a label (production for prod-*, work for the others); a mission picks labels, and may do on a workspace what its label's rights allow.",
   manualRevocation: "Delete the API key in the service's dashboard.",
   // Add `docsUrl` once the service handbook exists (docs/handbook/services/<id>.md).
   tools: templateTools,
@@ -51,7 +51,7 @@ export const templatePlugin = definePlugin({
   toolTitles: templateToolTitles,
   // Tools of the service this plugin deliberately does not expose, one sentence each,
   // shown on its public page; never a declared tool, and `parts` declines the name.
-  // Optional : declare it when the risk model leaves a tool out (risk model §7.2).
+  // Optional : declare it when the plugin leaves a tool out on purpose (risk model §7.2).
   // excludedTools: { <a tool name written in identity.ts>: '<why, in one sentence>' },
   // Representative calls of every tool (`examples.ts`) : what the tests run through the kit
   // and the site splits to show worked calls.

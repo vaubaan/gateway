@@ -2,8 +2,8 @@
  * Arguments of the `template` service: the workspace resolver and its refusals, that `parts`
  * and `execute` share.
  *
- * Spec : docs/spec/gateway-risk-model.md §7 ; docs/spec/vaubaan-gateway.md §10
- *        ("a classification error is a security hole").
+ * Spec : docs/spec/gateway-risk-model.md §7 ("a wrong split is a security hole") ;
+ *        docs/spec/vaubaan-gateway-10-tests.md.
  *
  * Pure : no IO, no credential, no `Date`. A named workspace must be one of the mission's
  * resources (`resolveWorkspace`) ; `execute` resolves it with the same function, so the call

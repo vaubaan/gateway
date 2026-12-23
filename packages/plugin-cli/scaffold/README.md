@@ -1,7 +1,7 @@
 # {{displayName}} — Vaubaan Gateway plugin
 
 A plugin that teaches [Vaubaan Gateway](https://github.com/vaubaan/gateway) the service `{{id}}`:
-its data model, its risk catalog, the MCP tools agents call, the classifier that sorts each call,
+its resource tree, its actions, the MCP tools agents call, the split of each call into its parts,
 how an account connects, and the calls to the service.
 
 ## Quick start
@@ -22,16 +22,16 @@ Then open your coding agent in this folder (Claude Code reads `CLAUDE.md`, other
 service's API documentation. It follows the skills in this order, each ending on a command that
 says whether its step is done:
 
-| Skill                   | What it does                                           | Stops for you            |
-| ----------------------- | ------------------------------------------------------ | ------------------------ |
-| `vaubaan-model-service` | Resource, entities, tools, from the service's API docs | to confirm the model     |
-| `vaubaan-risk-catalog`  | Risks, vectors, macro-actions                          | on every write risk      |
-| `vaubaan-parts`         | The split, its tests, one `npm run try` per tool       | when a call is unclear   |
-| `vaubaan-credential`    | The token guide and the check at paste                 | on the credential choice |
-| `vaubaan-execute`       | The calls to the service, against a mocked `fetch`     |                          |
-| `vaubaan-ship`          | Build, sign, hand the archive to your gateway          | for the signing key      |
-| `vaubaan-submit`        | Publish in the public catalog (optional)               | before publishing        |
-| `vaubaan-upgrade`       | Move to a newer `@vaubaan/plugin-sdk`                  |                          |
+| Skill                   | What it does                                         | Stops for you              |
+| ----------------------- | ---------------------------------------------------- | -------------------------- |
+| `vaubaan-model-service` | Resource tree and tools, from the service's API docs | to confirm the model       |
+| `vaubaan-actions`       | Actions, their five facts and limits, each tool's    | on every action not a read |
+| `vaubaan-parts`         | The split, its tests, one `npm run try` per tool     | when a call is unclear     |
+| `vaubaan-credential`    | The token guide and the check at paste               | on the credential choice   |
+| `vaubaan-execute`       | The calls to the service, against a mocked `fetch`   |                            |
+| `vaubaan-ship`          | Build, sign, hand the archive to your gateway        | for the signing key        |
+| `vaubaan-submit`        | Publish in the public catalog (optional)             | before publishing          |
+| `vaubaan-upgrade`       | Move to a newer `@vaubaan/plugin-sdk`                |                            |
 
 ## See how a call splits, without a gateway
 
@@ -66,5 +66,5 @@ without `--dry-run` to open the pull request (skill `vaubaan-submit`).
 
 ## The plugin
 
-To fill for the real service: the data model, the credential and what one resource is, the tools,
-one line per risk, the macro-actions.
+To fill for the real service: the resource tree, the credential and what one resource is, the
+tools with the actions their parts carry, one line per action.

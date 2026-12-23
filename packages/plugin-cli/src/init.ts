@@ -13,7 +13,7 @@
  *
  * Renaming is textual, by case: `TEMPLATE` → `ACME_CRM`, `Template` → `AcmeCrm`,
  * `template` before a capital → `acmeCrm` (identifiers), any other `template` → `acme-crm`
- * (the service id in strings, slices and the risk catalog). The template keeps its ids in
+ * (the service id in strings, action ids and `actions.yaml`). The template keeps its ids in
  * `src/identity.ts`, so the words left are names, never logic.
  */
 

@@ -1,9 +1,11 @@
 ---
 name: vaubaan-parts
-description: Use once src/resource-types.ts and src/actions.yaml are written, to write src/parts.ts (pure, fail closed), its exact tests and src/examples.ts, then prove every tool with npm run try. The gateway decides every call from the parts this file returns.
+description: Use after vaubaan-actions, once src/resource-types.ts and src/actions.yaml are written, to write src/parts.ts (pure, fail closed), its exact tests and src/examples.ts, then prove every tool with npm run try. The gateway decides every call from the parts this file returns.
 ---
 
 # Write the split
+
+The same step for a person, with its reasons: https://vaubaan.com/docs/plugins-guide/parts and https://vaubaan.com/docs/plugins-guide/test (append `.md` to the path for Markdown). Read them when a rule below is unclear; this skill decides what you do and where you stop.
 
 `parts(tool, args, resources, account?)` returns `{ parts: [{ type, resource, action }] }`, or
 `{ declined: '<sentence>' }`. `resources` are every resource of the account, inside the mission
