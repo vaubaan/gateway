@@ -1,9 +1,9 @@
 ---
 title: Your first plugin
-description: A tutorial — make a plugin project with the published kit, see its checks pass, try one call without a gateway, build the archive and sign it. No service account needed.
+description: A tutorial — make a plugin project with the published kit, see its checks pass, split one call without a gateway, build the archive and sign it. No service account needed.
 ---
 
-This tutorial makes a complete plugin project with the published kit, checks it, tries one call through its classifier and the gateway's policy without any gateway, and builds the signed archive a gateway installs. The project describes an imaginary service, Acme CRM, whose widgets live in workspaces: you replace it with your real service in the next pages.
+This tutorial makes a complete plugin project with the published kit, checks it, splits one call into its parts without any gateway, and builds the signed archive a gateway installs. The project describes an imaginary service, Acme CRM, whose widgets live in workspaces: you replace it with your real service in the next pages.
 
 You need Node.js 22.14 or later and npm. Nothing else: no gateway, no account at a service, no clone of the gateway's repository.
 
@@ -15,7 +15,7 @@ cd acme-crm
 npm install
 ```
 
-`--id` is the plugin's id for good: a lowercase slug (`acme-crm`, `cloudflare-dns`). It is the first segment of every slice and permission (`acme-crm.widget-write`) and, with `-` turned into `_`, the prefix of every tool (`acme_crm__update_widget`).
+`--id` is the plugin's id for good: a lowercase slug (`acme-crm`, `cloudflare-dns`). It is the first segment of every action id (`acme-crm.widget-write`) and, with `-` turned into `_`, the prefix of every tool (`acme_crm__update_widget`).
 
 The project holds the plugin's sources in `src/`, its tests in `tests/unit/`, and the instructions and skills a coding agent follows (`AGENTS.md`, `CLAUDE.md`, `.claude/skills`, `.agents/skills`).
 
@@ -25,7 +25,7 @@ The project holds the plugin's sources in `src/`, its tests in `tests/unit/`, an
 npm run check
 ```
 
-It type-checks the project and runs its tests, which call the SDK's test kit: the definition is well formed, every tool has a realistic sample call, every sample lands on a named permission and never on the catch-all, identifiers that try to escape (`..`, `%2f`) are refused before any request. It passes before you change anything. Keep it passing: each page of this guide ends on it.
+It type-checks the project and runs its tests, which call the SDK's test kit: the definition is well formed, every tool has a realistic sample call that splits into declared parts, every action is reached by a sample, a decline tells nothing of the resources the mission does not reach, the use cases replay on the demo data, identifiers that try to escape (`..`, `%2f`) are refused before any request. It passes before you change anything. Keep it passing: each page of this guide ends on it.
 
 ## 3. Try one call
 
@@ -33,21 +33,21 @@ It type-checks the project and runs its tests, which call the SDK's test kit: th
 npm run try -- acme_crm__update_widget
 ```
 
-`try` runs the tool's first sample call through your classifier, then through the gateway's own policy against a sample mission that ticks every macro-action at Careful, and prints:
+`try` runs the tool's first sample call through your plugin's `parts()` and prints:
 
-- the **slices** the call touches (`acme-crm.workspace[ws-stg].widget[w1].W`);
-- the **permissions** those slices need;
-- the **decision**: allowed, asks first, or refused, and why.
+- the call: the tool, its arguments, the account's resources the split reads;
+- the **parts**: each with its resource type, its resource and its action (`workspace ws-stg  acme-crm.widget-write`);
+- what the call creates, if it creates something, and what the declaration finds wrong with the parts; or the split's **decline**, with the reason the plugin wrote.
 
-Exit code 0 means allowed. Give the arguments yourself, and decide which permissions the mission holds, or at which trust level:
+It decides nothing: whether a mission allows those parts is the gateway's to say, from the labels it picks. Exit code 0 means the call split into declared parts. Give the arguments yourself, and the resources the split reads:
 
 ```bash
 npm run try -- acme_crm__update_widget '{"workspace":"ws-stg","widget_id":"w1","name":"x"}'
-npm run try -- acme_crm__delete_widget '{"workspace":"ws-stg","widget_id":"w1"}' --trust trusting
+npm run try -- acme_crm__delete_widget '{"workspace":"ws-stg","widget_id":"w1"}'
 npm run try -- acme_crm__update_widget '{"workspace":"ws-other","widget_id":"w1","name":"x"}'
 ```
 
-The delete, at Trusting, is allowed once a person approves it: deleting a widget cannot be repaired. The last one is refused: `ws-other` is not a resource of the sample mission, and a classifier refuses a resource the mission does not hold. That refusal, not a broader guess, is what makes a plugin safe ([classify calls](/docs/plugins-guide/classify)).
+The delete is one part of its own action, `acme-crm.widget-delete`, never a write as well: a label may allow a change without a delete. The last one is declined: `ws-other` is no resource of the account, and the split says so with `unknownResource`, never a broader guess. That decline is what makes a plugin safe ([split calls into parts](/docs/plugins-guide/parts)).
 
 ## 4. Build the archive
 
@@ -55,7 +55,7 @@ The delete, at Trusting, is allowed once a person approves it: deleting a widget
 npm run build
 ```
 
-It writes `dist/plugin/` and `dist/plugin.tgz`: the bundled plugin, its risk catalog and a manifest of the digests of every file. It also loads the bundle once, as a gateway would: its default export must be the plugin.
+It writes `dist/plugin/` and `dist/plugin.tgz`: the bundled plugin, its `actions.yaml` and a manifest of the digests of every file. It also loads the bundle once, as a gateway would: its default export must be the plugin.
 
 ## 5. Sign it
 
@@ -73,4 +73,4 @@ npx vaubaan-plugin sign dist/plugin --key ~/.vaubaan/acme-plugins.key.pem
 
 ## Next
 
-Replace the imaginary service with yours, in order: [model the service](/docs/plugins-guide/model-a-service), then its [risk catalog](/docs/plugins-guide/risk-catalog). With a coding agent, open it in the project and give it the link to your service's API documentation: its skills follow the same order and stop for you at each decision.
+Replace the imaginary service with yours, in order: [model the service](/docs/plugins-guide/model-a-service), then [declare its actions](/docs/plugins-guide/actions). With a coding agent, open it in the project and give it the link to your service's API documentation: its skills follow the same order and stop for you at each decision.

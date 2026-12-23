@@ -4,9 +4,9 @@
  *
  * - the command line: every usage line of `vaubaan-plugin` (`USAGE` in the CLI) is on the page,
  *   verbatim, and the page documents no command the CLI does not have;
- * - the risk catalog file: every value of the five facts (`RISK_VECTOR_AXES`), the row words,
- *   the gate of each row at each trust level and the budget factors are the policy engine's,
- *   and the narrative limit is the loader's;
+ * - the declaration files: every value of the five facts (`RISK_VECTOR_AXES`), the row words,
+ *   the right each template gives each row and the limit factors are the policy engine's,
+ *   and the narrative limit is the resource types loader's;
  * - when something fails: every message quoted in the first column is written, piece by piece
  *   around its `…`, in the sources of the SDK, the CLI, the scaffold or the gateway.
  *
@@ -83,7 +83,7 @@ describe('the command line reference', () => {
   });
 });
 
-describe('the risk catalog file reference', () => {
+describe('the declaration files reference', () => {
   const reference = page('reference/catalog');
 
   it('lists every value of the five facts', () => {
@@ -94,7 +94,7 @@ describe('the risk catalog file reference', () => {
     }
   });
 
-  it('writes the gate of each row at each trust level, and the budget factors, as the policy engine does', () => {
+  it('writes the right of each row under each template, and the limit factors, as the policy engine does', () => {
     const header = reference
       .split('\n')
       .find((line) => line.startsWith('| Row') && line.includes(TRUST_LEVEL_LABELS.careful));
@@ -118,15 +118,15 @@ describe('the risk catalog file reference', () => {
         }),
       );
     }
-    const budget = reference.split('\n').find((line) => line.startsWith('| Budget'));
-    expect(cells(budget).slice(1)).toEqual(
+    const factors = reference.split('\n').find((line) => line.startsWith('| Default limit'));
+    expect(cells(factors).slice(1)).toEqual(
       TRUST_LEVELS.map((level) => `×${TRUST_LEVEL_BUDGET_FACTOR[level]}`),
     );
   });
 
   it('gives the narrative the loader’s limit', () => {
     const limit = /NARRATIVE_MAX_LENGTH = (\d+)/.exec(
-      readRepoFile('packages/plugin-sdk/src/catalog-document.ts'),
+      readRepoFile('packages/plugin-sdk/src/resource-types.ts'),
     )?.[1];
     expect(reference).toContain(`string, ${limit} characters at most`);
   });

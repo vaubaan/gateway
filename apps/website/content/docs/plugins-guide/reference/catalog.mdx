@@ -1,37 +1,30 @@
 ---
-title: The risk catalog file
-description: Every key of risk-catalog.yaml — the document, a risk, its five facts and their values, a macro-action and its entries — the rows the facts sort into, and what each trust level does with a row.
+title: The declaration files
+description: Every key of actions.yaml — the document, an action, its five facts and their values, its default limit and rate ceiling — every key of a resource type, its rule fields and default rules, the rows the facts sort into, and what each template does with a row.
 ---
 
-`risk-catalog.yaml`, beside the plugin's `src/index.ts`, is read by the SDK's catalog loader when the plugin loads, in the gateway and in the tests; an unknown key, a value outside its list or a broken rule stops the load and names every problem with its path. How to write one: [write the risk catalog](/docs/plugins-guide/risk-catalog).
+A plugin declares its service in two places: the resource tree, `resourceTypes` (in `src/resource-types.ts` by convention), and the actions, `src/actions.yaml`, beside the plugin's `src/index.ts`. Both are checked when the plugin loads, in the gateway and in the tests; an unknown key, a value outside its list or a broken rule stops the load and names every problem with its path. How to write them: [model the service](/docs/plugins-guide/model-a-service) and [declare the actions](/docs/plugins-guide/actions).
 
-## The document
+## `actions.yaml`: the document
 
-| Key               | Type                  | Required | What                                                                                 |
-| ----------------- | --------------------- | -------- | ------------------------------------------------------------------------------------ |
-| `service`         | string                | yes      | The plugin's id; the prefix of every risk id and pattern.                            |
-| `catalog_version` | positive integer      | yes      | Bumped on every reviewed change of the content; independent of the plugin's version. |
-| `catalog_date`    | date (YYYY-MM-DD)     | yes      | The date of that change.                                                             |
-| `risks`           | list of risks         | yes      | The permissions, below.                                                              |
-| `macro_actions`   | list of macro-actions | yes      | The service's verbs, below. At least one; aim for 3 to 6.                            |
+| Key       | Type            | Required | What                                            |
+| --------- | --------------- | -------- | ----------------------------------------------- |
+| `service` | string          | yes      | The plugin's id; the prefix of every action id. |
+| `actions` | list of actions | yes      | The actions, below. At least one. No other key. |
 
-`presets` is refused: presets were retired, and macro-actions replace them.
+## An action
 
-## A risk
-
-| Key                  | Type                              | What                                                                                                      |
-| -------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `id`                 | `service.name`, lowercase, dashes | Never renamed, never deleted: missions store it.                                                          |
-| `label`              | string                            | The permission's name, as people read it.                                                                 |
-| `reason`             | string                            | Why it is a risk, two sentences at most.                                                                  |
-| `matches`            | pattern, or list of patterns      | The slices it covers. `[*]` one identifier, `[**]` any identifier and anything below it, `[a,b]` a list.  |
-| `vector`             | the five facts                    | Required; below.                                                                                          |
-| `vector_overrides`   | facts by service label            | Optional: the facts that change under one service label (`live: ...`).                                    |
-| `acceptable_in_envs` | list of service labels            | Makes the permission depend on a service label of `paths`; in a mission, qualified: `stripe[live].…`.     |
-| `infra_limits`       | `calls_per_minute_max`            | Optional: the ceiling of the rate limit a mission can carry for this permission. No other key.            |
-| `fallback`           | `true`                            | On the catch-all only: exactly one per catalog, named `service.uncategorized-…`, matching `service.**.W`. |
-| `deprecated`         | `true`                            | A retired permission: kept so missions that hold it still read, in no macro-action.                       |
-| `replaced_by`        | risk id                           | With `deprecated`: its successor.                                                                         |
+| Key             | Type                                           | Required | What                                                                                             |
+| --------------- | ---------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------ |
+| `id`            | `service.name`, lowercase, dashes, no wildcard | yes      | Unique; never renamed, never removed: labels store it.                                           |
+| `type`          | a resource type id                             | yes      | The one type of the tree it acts on.                                                             |
+| `label`         | string                                         | yes      | The action's name, as people read it: a verb and its object.                                     |
+| `reason`        | string                                         | yes      | What makes it matter, two sentences at most.                                                     |
+| `facts`         | the five facts                                 | yes      | Below.                                                                                           |
+| `default_limit` | `{ limit, period_seconds }`                    | yes      | Positive whole numbers; the period from a minute to a year. What a template's limit starts from. |
+| `rate_ceiling`  | `{ calls, window_seconds }`                    | no       | Positive whole numbers: at most `calls` per window on one account, whatever the mission.         |
+| `deprecated`    | `true`                                         | no       | A retired action: it still splits, so labels allowing it keep working; a template skips it.      |
+| `replaced_by`   | action id                                      | no       | Only with `deprecated`: its successor, an action of the same type.                               |
 
 ## The five facts
 
@@ -43,7 +36,7 @@ description: Every key of risk-catalog.yaml — the document, a risk, its five f
 | `cost`          | `free`, `moderate`, `unbounded`        |
 | `visibility`    | `internal`, `team`, `public`           |
 
-There is no sixth fact; the gateway never adds them up. It reads them in order, and the first that answers gives the permission its row:
+There is no sixth fact; the gateway never adds them up, and no decision on a call reads them. They are read in order, and the first that answers gives the action its row:
 
 | Row                        | When                                                                                           |
 | -------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -52,9 +45,9 @@ There is no sixth fact; the gateway never adds them up. It reads them in order, 
 | 2 · Worth a look           | `data: secret` or `pii`, `blast: account` or `bulk`, `cost: moderate`, or `visibility: public` |
 | 1 · Harmless               | anything else                                                                                  |
 
-## What a trust level does with a row
+## What a template does with a row
 
-A mission's creator ticks a macro-action at a trust level; each of its permissions gets the gate its row has at that level, and its base budget multiplied by the level's factor.
+A user of the account picks a template for a label, or for one action on it; each action gets the right its row has under that template, and its default limit multiplied by the template's factor, over the default limit's period. The result is the label's own lines, editable one by one; the template is not stored.
 
 | Row                        | Careful      | Trusting     | Autonomous   |
 | -------------------------- | ------------ | ------------ | ------------ |
@@ -62,16 +55,21 @@ A mission's creator ticks a macro-action at a trust level; each of its permissio
 | 3 · Repairable, at a price | ask me first | ask me first | runs freely  |
 | 2 · Worth a look           | ask me first | runs freely  | runs freely  |
 | 1 · Harmless               | runs freely  | runs freely  | runs freely  |
-| Budget                     | ×1           | ×3           | ×10          |
+| Default limit              | ×1           | ×3           | ×10          |
 
-## A macro-action
+## A resource type
 
-| Key           | Type                           | What                                                                                                                                         |
-| ------------- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`          | lowercase, dashes              | Unique in the catalog.                                                                                                                       |
-| `label`       | string                         | The verb, in the service's words ("Read", "Ship").                                                                                           |
-| `description` | string                         | One line under the macro-action in New mission.                                                                                              |
-| `narrative`   | string, 600 characters at most | Two to four sentences: what an agent does under this verb, and why its permissions are cut this way. Shown on the plugin's public page only. |
-| `entries`     | list of entries                | Not empty.                                                                                                                                   |
+| Key              | Type                           | What                                                                                                                                  |
+| ---------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`             | lowercase, a letter first      | Unique in the plugin, at most 32 characters.                                                                                          |
+| `word`           | `{ one, other }`               | What the service calls one resource of it, and several.                                                                               |
+| `parent`         | a type id                      | The type it hangs from. Absent on the root only: exactly one type has none.                                                           |
+| `nameWord`       | string                         | The name field in the service's word (`path`, `domain`); absent: `name`.                                                              |
+| `example`        | string, 100 characters at most | A pattern on the name the label editor shows (`prod-*`), without spaces.                                                              |
+| `fields`         | list of rule fields            | What a rule may test beyond the name: `name` (lowercase), `word`, and `values` when the service gives a closed set.                   |
+| `finding`        | `listed` or `named`            | Listed by discovery (the default), or named by calls only. The root is always listed.                                                 |
+| `refUnderParent` | `true`                         | The identifier is unique only under the parent: the ref is the parent's ref, `:`, and its own.                                        |
+| `defaultRules`   | list of rules                  | Written, in order, when an account is connected, with no rights: `{ label, operator: 'and' or 'or', when: [conditions] }`.            |
+| `narrative`      | string, 600 characters at most | Two to four sentences: what an agent does on this type, and why its actions are cut this way. Shown on the plugin's public page only. |
 
-An entry: `risk_id` (an unqualified permission of this catalog, never the catch-all), `quota` (the base budget per period, a positive integer) and `rate_limit` (`max` calls per `window_seconds`). Every permission but the catch-all and the deprecated ones belongs to exactly one macro-action; the gateway adds "Anything else" for the catch-all.
+A condition of a default rule is `{ field, glob }` or `{ field, from: { metadata: <key> } }`, with `not: true` to negate it; `field` is `name`, the parent type's id, or one of the type's `fields`, and a glob on a field with `values` is one of them. `*` stands for any run of characters. A label is lowercase, at most 40 characters. A rule taking the account's own value (`from`) is not written when the account has none.

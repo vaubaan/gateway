@@ -1,0 +1,77 @@
+---
+title: Split calls into parts
+description: The security-critical file — parts(tool, args, resources) returns the parts a call has, one resource and one action each, with what a creating call makes, or the plugin's own decline; pure, fail-closed, telling nothing of the resources it was given, one grammar per identifier shared with execute; written in src/parts.ts and src/call.ts.
+---
+
+The split turns one tool call into its parts, one resource and one action declared on that resource's type each, or declines it; the gateway places each part's resource in its label and judges it against that label's rights, from the parts alone. A part that understates a call lets the call through. A plugin splits, it never decides.
+
+`parts(tool, args, resources, account)` returns `{ parts }` (with `creates` for a creating call) or `{ declined: 'a sentence' }`. `resources` are the account's resources the gateway knows, the root among them, the mission's and the others; `account` carries the account's non-secret form fields and settings, never a secret nor a label:
+
+```ts
+export function partsOfAcme(tool, args, resources): PartsOutcome {
+  const action = ACTION_OF_TOOL[tool];
+  if (action === undefined) return { declined: `unknown tool '${tool}'` };
+  const workspace = resolveWorkspace(args, resources); // src/call.ts, shared with execute
+  if ('denied' in workspace) return declinedOf(workspace);
+  if (tool !== TOOL.listWidgets && !pathIdent(args.widget_id)) {
+    return { declined: MALFORMED_WIDGET_ID };
+  }
+  return { parts: [{ type: WORKSPACE_TYPE, resource: workspace.ref, action }] };
+}
+```
+
+## The rules
+
+- **Pure.** No network, no credential, no clock, no file, and nothing of labels, rights or missions. Same input, same output.
+- **Fail closed.** An unknown tool, a missing or malformed argument: `declined`. A call that may touch resources you cannot name (a wildcard, a set you cannot enumerate) gets a part on every resource it could touch, or a part of the matching action on their parent. A call split into no part at all is a gap of the plugin, which the gateway answers `call-declined`.
+- **Never a milder action than the call does.** A call that changes anything, sends anything, or hands out a credential or a signed URL never carries a read alone. When the documentation leaves it unclear, ask.
+- **Say everything the call does.** A call touching several resources returns a part on each, all required: merging a pull request is a write on its base branch and a read of its head; a mail is a part per recipient. A tool whose effect depends on an argument — a SQL statement, a shell command, a `force` flag — is split from that argument, and declined when it cannot be read.
+- **Never deduce a resource the call leaves out.** A resource below the root is named by the call, or the call is declined as missing, even when the account holds one. A call on the account itself names the root, read with `rootResourceOf(resources, resourceTypes)`, never the first resource of a type; when the root is missing, decline with `ROOT_UNKNOWN`.
+- **A decline tells nothing of the other resources.** `resources` holds what the mission does not reach too: a decline names no resource the call did not name, counts none and states no fact of one (a ceiling, a setting, whether one is set). A value that names no resource of the account is declined with `unknownResource(type, value)`: the gateway answers it as it answers a resource outside the mission, so the agent cannot tell one from the other.
+- **Fields the call gives.** When the call itself says a rule field of its resource (a correspondent's domain, a payment platform's mode named in the call), put it in the part's `fields`: it wins over what discovery gave.
+
+## What a call creates
+
+A tool whose call creates a resource is listed in `creatingTools`, and its parts carry the creating action on the **parent** (a branch is created on its repository). When the call carries the new resource's name, return it in `creates` — `{ type, parent, name }` — read by the same reading that gave the parts: the gateway runs the name through the account's rules before the call is sent, and warns the agent when the mission would lose reach of what it creates. A name the service picks is left out.
+
+After the call succeeds, the gateway calls your `createdResources(tool, args, result)`, which reads the new resource from the service's answer, described exactly as discovery would describe it, so the account holds it at once and its rules place it ([execute](/docs/plugins-guide/execute#what-a-creating-call-made)). A tool whose success only reveals resources without creating them (a listing of preview branches) goes in `resourceRevealingTools`: the gateway runs the account's discovery again after it.
+
+## Identifiers: one grammar, refuse, never repair
+
+Every identifier a call carries — an argument, a resource ref, account metadata, a value the service answered — is read by the grammar function of its kind, which returns the value or `null` (`pathIdent` in the scaffold). The same function is called by `parts` and by `execute`. A value outside its grammar is declined here and refused in `execute` before any request: it is never trimmed, escaped, replaced or read as absent.
+
+- **Choose the grammar for where the value lands.** A URL path segment: `pathIdent`, letters, digits, `_` and `-`, 1 to 64 characters — no dot-only value, no separator, no `%` (`..` survives `encodeURIComponent`, and the URL parser then removes it: the request would leave what the part named). A value that is legitimately dotted or made of segments (a domain, a file path, a git ref, a bucket) gets a grammar of its own that forbids empty and dot-only segments, backslashes and control characters, and bounds the length. A query is built with `URLSearchParams`; a GraphQL value is a variable, never part of the document; an SQL identifier has a closed grammar, no quoting; a string the service could split, such as a recipient, is one value.
+
+## One reader for both sides
+
+Export the function that reads the identifiers of a call (the target and every other one), in `src/call.ts`, and call it from `execute` too: `execute` builds its request from what that function returned, never from `args`, so a call runs where it was placed, and stays safe when called alone.
+
+## Only declared arguments
+
+An argument the split does not read was judged by no part. Whether you must refuse it depends on how `execute` builds its request:
+
+- **`execute` forwards the arguments it was given** — a JSON body or a query built from `args`, an upstream tool that receives them whole: an undeclared argument would reach the service unseen. Call `undeclaredArgumentDenial(declared, tool, args, routing)` in `parts` **and** in `execute`, with `declared = declaredArgumentsOf(tools)` built once, through one function of your own. In `parts` it declines the call before anything is counted; in `execute` it is the second lock. `routing` is the set of arguments your plugin reads itself whatever the tool declares and writes again or drops before the call leaves; nothing else belongs there.
+- **`execute` builds its request field by field** from the declared arguments: it never reads another one and needs no check.
+
+## Samples (`src/examples.ts`)
+
+Give every tool at least one realistic sample call, each on the resources it runs on, every resource with its `type` (and its `parent` and `fields` as discovery gives them), and the declines you mean (`expectDenied: true`). `definePlugin` splits every sample when the module loads, the tests run them, `npm run try` uses the first one of a tool, and the plugin's public page splits them to show worked calls:
+
+```ts
+export const acmeExamples = samplesOn([staging], {
+  [TOOL.listWidgets]: [{ args: { workspace: 'ws-stg' } }, { args: {}, expectDenied: true }],
+  [TOOL.updateWidget]: [
+    { args: { workspace: 'ws-stg', widget_id: 'w1', name: 'x' } },
+    { args: { widget_id: 'w1', name: 'x' }, resources: [staging, prod], expectDenied: true },
+  ],
+});
+```
+
+## Check each tool
+
+```bash
+npm run try -- acme__update_widget '{"workspace":"ws-stg","widget_id":"w1","name":"x"}'
+npm run try -- acme__update_widget '{"workspace":"ws-other","widget_id":"w1","name":"x"}' --resources ws-stg
+```
+
+`try` prints each part, its resource type, resource and action, what the call creates, and what the declaration finds wrong with them; or the decline, as you wrote it. It decides nothing: whether a mission allows the parts is the gateway's to say. It exits 0 when the call splits into parts the declaration accepts, 1 when it is declined or a part is wrong. Next: [the credential](/docs/plugins-guide/credential).

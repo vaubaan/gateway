@@ -1,0 +1,113 @@
+---
+title: Declare the actions
+description: The actions a call can carry, each on one resource type, with its five facts and the row they sort it into, its default limit sized from the plugin's use cases and its rate ceiling, and the actions each tool may carry; written in src/actions.yaml and toolActions.
+---
+
+The actions are the plugin's security statement and the file reviewers read first: one action per thing a call can do on one resource type that deserves its own decision — not one per tool, not one per endpoint — each with five facts about what it does, a default limit and a rate ceiling. A label's rights are written action by action, so two acts of different consequences are two actions: a push and a force push, a draft and a send, a change and a delete.
+
+## An example (`src/actions.yaml`)
+
+```yaml
+service: acme
+
+actions:
+  - id: acme.read-widgets # never renamed, never removed: deprecate instead
+    type: workspace # the one resource type it acts on
+    label: Read widgets
+    reason: Reads expose widget contents to the agent; nothing is modified.
+    facts:
+      reversibility: reversible # reversible | costly | irreversible
+      blast: single #             single | env | account | bulk
+      data: data #                metadata | data | secret | pii
+      cost: free #                free | moderate | unbounded
+      visibility: internal #      internal | team | public
+    default_limit: { limit: 50, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: acme.widget-write
+    type: workspace
+    label: Create or modify a widget
+    reason: Visible to customers until reverted when the workspace is in production; read as such, whatever the workspace is.
+    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: public }
+    default_limit: { limit: 15, period_seconds: 86400 }
+    rate_ceiling: { calls: 5, window_seconds: 60 }
+
+  - id: acme.widget-delete # its own action: a label may allow a change without a delete
+    type: workspace
+    label: Delete a widget
+    reason: A deleted widget cannot be restored.
+    facts:
+      { reversibility: irreversible, blast: single, data: data, cost: free, visibility: public }
+    default_limit: { limit: 2, period_seconds: 86400 }
+    rate_ceiling: { calls: 2, window_seconds: 60 }
+```
+
+Load it beside the tree, in `src/index.ts`:
+
+```ts
+export const acmeActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  acmeResourceTypes,
+);
+```
+
+Every key, its type and its limits: [the declaration files](/docs/plugins-guide/reference/catalog).
+
+## One action, one type
+
+- **Each action sits on exactly one type** (`type`), and a part carries it only on a resource of that type. A label holds resources of one type and offers that type's actions only.
+- **Creation lives on the parent.** Creating a branch is an action of the repository, creating a record one of the zone: the new thing does not exist yet.
+- **Bulk is an action of its own.** When one-versus-many changes what an act does, declare two actions (delete one object, delete in bulk on its parent), never a count inside a part.
+- **No qualification.** A production deploy and a preview deploy are one action, on two resources the account's rules put in two labels with different rights. Never put a service's word or a user's word in an action id: a mark the service has (production, live mode) is a field of the type ([model the service](/docs/plugins-guide/model-a-service)).
+- **No catch-all.** There is no fallback action and no "anything else": a call your split cannot read into declared actions is declined by your `parts()`, as a gap of the plugin.
+
+## The five facts and the row
+
+Fill each fact for what the act does at the service, wherever it acts: the labels keep production apart, never the action. The gateway never adds the facts up, and no decision on a call reads them: they are your method to sort the action into a **row**, read in a fixed order, the first fact that answers giving the row and its **reason**:
+
+| Row                        | When                                                                                           |
+| -------------------------- | ---------------------------------------------------------------------------------------------- |
+| 4 · Cannot be repaired     | `reversibility: irreversible`                                                                  |
+| 3 · Repairable, at a price | `reversibility: costly`, or `cost: unbounded`                                                  |
+| 2 · Worth a look           | `data: secret` or `pii`, `blast: account` or `bulk`, `cost: moderate`, or `visibility: public` |
+| 1 · Harmless               | anything else                                                                                  |
+
+The row decides what the templates a user picks on a label write for the action: row 4 asks first or stays out, row 3 asks until Autonomous, row 2 asks at Careful. So a wrong fact is a wrong right. A read that spends a paid quota is `cost: moderate`; a read that changes nothing is `reversible` even when the question leaves the company (say so in the `reason`). Sending an email is `irreversible` and `visibility: public`; dropping a production table is `irreversible` with `blast: env`.
+
+## Default limits and rate ceilings
+
+- **`default_limit`** is what a template's limit starts from (×1 at Careful, ×3 at Trusting, ×10 at Autonomous), over its period, a minute to a year. Size it from your **use cases** (`src/demo.ts`): a few classic tasks, run against invented demo data, each with its runs per busy day. The test kit replays them and counts the calls of a busy day per action; the default limit is that day times the row's headroom, ×2, ×1.5, ×1.25 and ×1 for rows 1 to 4, rounded up to a round number (`defaultLimitFrom`). An action no use case reaches keeps the limit you give it.
+- **`rate_ceiling`** protects the service's API: at most `calls` per `window_seconds` on one account, whatever the mission. No user sets or raises it; a call over it is answered `rate-limited` and counts nothing.
+
+## The actions of each tool (`toolActions`)
+
+`toolActions` lists, for each tool, every action its parts may carry. Every tool has an entry with at least one action, every action of the file is carried by a tool unless it is deprecated, and a part of an action outside its tool's list is a plugin error. The gateway filters `tools/list` on it.
+
+```ts
+export const acmeToolActions = {
+  [TOOL.listWidgets]: [ACTION.read],
+  [TOOL.getWidget]: [ACTION.read],
+  [TOOL.updateWidget]: [ACTION.write],
+  [TOOL.deleteWidget]: [ACTION.delete],
+};
+```
+
+An action no tool carries but the gateway itself decides on (the Vaubaan plugin's account import) goes in `hostActions` instead.
+
+## Words people read
+
+`label` and `reason` are shown as written in the gateway's interface, where an action is called a permission. A sentence that addresses the reader about the product uses the interface's words ("a label must allow this permission too"); a sentence that describes the service keeps the service's.
+
+## Rules the loader enforces
+
+- **Ids** are `service.name`, lowercase with dashes, no wildcard, and are never renamed or removed, because labels store them: mark an action `deprecated: true` with `replaced_by: <id>`, an action of the same type, instead. A deprecated action still splits, so labels allowing it keep working; a template skips it.
+- **Every fact** is one of its scale; there is no sixth fact.
+- **Unknown keys are refused**, so a typo never silently disables a rule.
+
+## Check
+
+```bash
+npx vitest run -t 'well-formed'
+```
+
+A failure lists every problem with its path (`actions[2] (acme.widget-delete).facts.blast: one of single, env, account, bulk`). This checks the actions against their own rules and the tree; whether your split carries them as your tools really act is checked by the [tests](/docs/plugins-guide/test). Next: [split calls into parts](/docs/plugins-guide/parts).

@@ -1,21 +1,43 @@
 ---
 title: Discover resources and execute calls
-description: discoverResources lists what an account reaches; execute performs an allowed call through the SDK's transport, throws the service's failures typed and declines with ExecutorRefusal; written in src/execute.ts.
+description: discoverResources lists what an account reaches, the root first, each resource with its type, parent and fields; createdResources reads what a creating call made; execute performs an allowed call through the SDK's transport, throws the service's failures typed and declines with ExecutorRefusal; written in src/execute.ts.
 ---
 
-Discovery lists the resources an account reaches, once when the account is connected and whenever one of its users refreshes it; execution performs one call the gateway already allowed and counted, with the credential it hands over for that call.
+Discovery lists the resources an account reaches, when the account is connected, whenever one of its users refreshes it, and after a creating call; execution performs one call the gateway already allowed and counted, with the credential it hands over for that call.
 
 ## Discover resources
 
 ```ts
-return workspaces.map((w) => ({ service: SERVICE_ID, ref: w.id, displayName: w.name }));
+const root: Resource = {
+  service: SERVICE_ID,
+  ref: ACCOUNT_ROOT_REF,
+  displayName: 'Your account',
+  type: ACCOUNT_TYPE,
+};
+return [
+  root,
+  ...workspaces.map((w) => ({
+    service: SERVICE_ID,
+    ref: w.id,
+    displayName: w.name,
+    type: WORKSPACE_TYPE,
+    parent: ACCOUNT_ROOT_REF,
+    fields: { plan: w.plan }, // only a value of the field's closed set
+  })),
+];
 ```
 
-- `ref` is the identifier your tools take as their resource argument and your classifier compares with: the service's stable id, never a name that can change.
-- `metadata` (optional, strings) carries non-secret facts the classifier needs later, such as an account id or a zone name.
-- Do not set `env` unless the service itself tells production from test (Stripe's live and test modes): the environment is a label the account's users set.
+- **The root first.** Its `type` is the root type, its `ref` the id the service gives the account, or `ACCOUNT_ROOT_REF` when the service gives none.
+- **Every resource names its `type`**, one of your tree, and every resource but the root its `parent`, the parent's ref. The gateway leaves out, with a warning, a resource listed without a type.
+- `ref` is the identifier your tools take as their resource argument and your split compares with: the service's stable id, never a name that can change. Under a parent that makes it unique (`refUnderParent`), it is the parent's ref, `:` and the resource's own.
+- `fields` carries the values of the type's rule fields the service gives (a branch's protection, a project's kind). A field you cannot read is left out: a rule on it then decides nothing, and what it would have caught stays in Unsorted.
+- `metadata` (optional, strings) carries non-secret facts the split needs later, such as an account id or a zone name. Never a label: the labels are the account's users'.
 - **The service's answer is untrusted.** Read it through a type guard, never a cast: the third argument of `httpJson`, or `readShape(value, guard, what)` for a value you hold already. A payload the guard refuses is the service's failure (`UpstreamProtocolError`), never a `TypeError` deep in your code. Pass every id it carries through the grammar of its kind before it becomes a `ref`.
-- Follow the service's pagination up to a ceiling, a named constant of the plugin ("at most 500 zones").
+- Follow the service's pagination up to a ceiling, a named constant of the plugin ("at most 500 zones"). A list the ceiling or the service cut is returned as `{ resources, truncated: true }`: the gateway then adds and updates what it saw, and marks nothing as gone.
+
+## What a creating call made
+
+For each tool of `creatingTools`, `createdResources(tool, args, result)` reads from the service's answer the resource the call created, described exactly as discovery describes it: same ref, type, parent, fields and metadata. The gateway calls it on the request path, after an allowed call that did not fail, records what it returns on the account, where the account's rules place it, and runs the discovery again off the request path. It is pure; the answer is untrusted, so read every ref through the grammar discovery uses, and return `[]` when the answer cannot be read. A field the answer does not say gets the value under which every rule on it treats the resource as the strictest case (GitHub records a new branch `protected`) until discovery reads it.
 
 ## Execute a call
 
@@ -24,7 +46,7 @@ return workspaces.map((w) => ({ service: SERVICE_ID, ref: w.id, displayName: w.n
 - **Call the service through the SDK's transport**: `httpJson(ctx, request, guard)` for an API that answers JSON, the upstream MCP client (`callUpstreamTool`, `mcpRequest`) for a service's own MCP server. It takes `fetch` and the caller's `signal` from the context (tests inject `mockFetch`), bounds the answer (10 MB by default), reads it through your guard and throws every failure typed. A body you must read yourself (a stream, a binary file) goes through `readBounded`, and its failure through `upstreamFailure(res, what)`: never call `.json()` or `.text()` on a response.
 - **Redirects are refused**: a redirect to another origin would carry your custom headers (`apikey`, `x-api-key`) with it.
 - **Take the secret with `expectCredentialKind(SERVICE_ID, ctx.credential, kind)`.** Never log it, never put it in a result or an error message.
-- **Resolve the target with the classifier's functions**, never from `args` ([one reader for both sides](/docs/plugins-guide/classify#one-reader-for-both-sides)).
+- **Resolve the target with the split's functions**, never from `args` ([one reader for both sides](/docs/plugins-guide/parts#one-reader-for-both-sides)). `ctx.root` is the account's root, there to read (a calendar home, a mailbox), never to act on.
 - **A service failure is thrown, never returned**, and the transport throws it for you: `UpstreamAuthError` on 401 or 403, `UpstreamHttpError` on any other failed status, `UpstreamProtocolError` for an answer the protocol does not allow. A network error propagates. A plugin that reaches its service over SSH or another socket of its own throws `ServiceConnectionError` with the stage it failed at (`unreachable`, `timeout`, `socket`, `handshake`) and the network code: the gateway logs them with your sentence, so write it without any secret. A 401 means the credential itself is invalid: the gateway then tries a refresh, and otherwise marks the account expired.
 - **`isError: true` is for what your executor declines itself**, before any request: an unknown tool, an argument it cannot read, an undeclared argument, a target outside the mission. Never catch a service failure into an `isError` result: the activity would say the call went through.
 - **Decline with `ExecutorRefusal`, never a plain `Error`.** A plain `Error` reads as a service failure: the activity records an upstream error although no request left, and the agent gets a transport error instead of a sentence it can act on. Return `refusalResult(message)` at the entry point; deeper, throw `new ExecutorRefusal(message)` inside `declining`:
@@ -53,37 +75,28 @@ if (!response.ok || !response.body) throw await upstreamFailure(response, 'acme 
 return streamToolResult(ctx, textParts(response.body));
 ```
 
-## Environment in the call
-
-When the service's environment is part of the call rather than a label on the resource (Vercel's `env[prod]` segment), give it a level in `paths` and declare each environment the service has as a service label read on the path: `{ name: 'prod', word: 'production', level: 'env', readFrom: 'path', effect: '…' }`. The gateway reads the identifier at that level of each slice (`serviceLabelOnPath`):
-
-| The slice names at that level                               | The gateway                                                                |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------- |
-| one declared label                                          | qualifies the permissions touched with it                                  |
-| nothing: the level is absent, or another entity follows it  | falls back to the service label discovery gave the resource                |
-| a wildcard, a list, or a word the declaration does not give | resolves no service label: every permission that depends on one is refused |
-
-Emit `[*]` there only for slices no label-scoped permission matches: a call that reaches several environments is never priced as one of them.
-
 ## Wire it (`src/index.ts`)
 
 ```ts
-export const acmeCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
+export const acmeActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  acmeResourceTypes,
+);
 
 export default definePlugin({
   id: SERVICE_ID,
   displayName: 'Acme',
   version: '0.1.0', // equal to the version in package.json
   tools: acmeTools,
-  dataModel: acmeDataModel,
-  paths: acmePaths, // src/paths.ts: levels, what a mission ticks, labels
-  catalog: acmeCatalog.catalog,
   credential: acmeCredential,
-  classify: classifyAcme,
+  resourceTypes: acmeResourceTypes, // src/resource-types.ts: the tree
+  actions: acmeActions, //             src/actions.yaml
+  toolActions: acmeToolActions, //     the actions each tool's parts may carry
+  parts: partsOfAcme, //               src/parts.ts
   execute: executeAcme,
   discoverResources: discoverAcmeResources,
   examples: acmeExamples,
 });
 ```
 
-Load the catalog with `catalogPathNextTo(import.meta.url)` exactly as above, never `new URL('./risk-catalog.yaml', import.meta.url)`: a bundler rewrites that expression and the build cannot find the file. `definePlugin` validates the whole definition when the module loads and reports every problem at once. Next: [test the plugin](/docs/plugins-guide/test).
+Load the actions with `catalogPathNextTo(import.meta.url, 'actions.yaml')` exactly as above, never `new URL('./actions.yaml', import.meta.url)`: a bundler rewrites that expression and the build cannot find the file. `definePlugin` validates the whole definition when the module loads — the tree, the actions, the actions of each tool, the split of every sample — and reports every problem at once. Next: [test the plugin](/docs/plugins-guide/test).

@@ -11,13 +11,13 @@ An agent can prepare missions for other agents the way it does any other work: t
 2. On the account page, **Create the platform management mission**: the creation form opens prefilled with your Vaubaan account and its labels, with no end. While its "account" label allows nothing yet, the form offers to open it at Careful in one click. Change anything, then create it.
 3. Give the agent the key and the kit, as for any mission ([missions and agents](/docs/missions)).
 
-At Careful the agent reads your accounts, the catalogs and your missions freely, and asks you before it issues a mission, replaces a key, stops a mission or connects an account. Those rights are your Vaubaan account's labels', changed on its rules page like any account's. The permissions, their rows and their limits are on the [Vaubaan plugin page](/plugins/vaubaan).
+With its label at Careful the agent reads your accounts, the catalogs and your missions freely, and asks you before it issues a mission, replaces a key, stops a mission or connects an account. Those rights are your Vaubaan account's labels', changed on its rules page like any account's. The actions, their rows and their default limits are on the [Vaubaan plugin page](/plugins/vaubaan).
 
 ## What the agent can do there
 
-In this order: list the accounts you may put in a mission, with their labels and each label's rights (per macro-action, at the trust level its users gave it); preview a draft until it is valid; then issue the mission. The answer carries the mission key, shown once, and the kit for the agent that will do the work.
+In this order: list the accounts you may put in a mission, with their labels and each label's rights (per action: runs freely or asks first, and its limit); preview a draft until it is valid; then issue the mission. The answer carries the mission key, shown once, and the kit for the agent that will do the work.
 
-- A draft names accounts and, on each, the labels it picks (all by default), and an optional end. It never carries a permission, a gate, a limit or a trust level: those are the labels', and a draft carrying one is refused.
+- A draft names accounts and, on each, the labels it picks (all by default), and an optional end. It never carries an action, an ask, a limit or a template: those are the labels', and a draft carrying one is refused.
 - A label or an account you may not use is refused, with what is not covered.
 - It acts for you, the one user of your Vaubaan account: you are the creator of every mission it issues, and the mission is marked as prepared by the platform mission. Deactivated, you stop it: its calls are refused until you are back.
 
@@ -27,7 +27,7 @@ It can also list your missions, and rename, change, stop or replace the key of a
 
 An agent of a mission holding your Vaubaan account can connect a plugin account with its key — a service that connects by a key, not by signing in — when it already holds that key. The key goes from the agent's own files to the gateway, never through the model or a tool's arguments, and the service checks it first: a key it refuses stores nothing.
 
-- It is the permission **Connect an account in my name**, in the macro-action **Connect accounts**, on the "account" label of your Vaubaan account. Without it the call is refused, and the agent may ask you for that one call. At Careful you approve each account before it is connected; at Trusting and Autonomous it runs freely.
+- It is the action **Connect an account in my name** (`vaubaan.account-connect`), in the rights of the label holding your Vaubaan account. Without it the call is refused, and the agent may ask you for that one call. Its row is Worth a look: written by Careful, you approve each account before it is connected; by Trusting or Autonomous, it runs freely.
 - The account is yours, in your Accounts, and joins no mission until you add it; you remove it in one click. Nothing changes at the service.
 - The audit names the mission that connected it; neither the audit nor an approval request ever holds the key.
 

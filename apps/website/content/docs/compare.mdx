@@ -28,7 +28,7 @@ A secrets manager stores credentials and hands them to the programs allowed to r
 
 Many MCP gateways and proxies put several MCP servers behind one endpoint and add sign-in, logging and lists of allowed tools. What Vaubaan Gateway adds, and what it gives up:
 
-- **Decisions below the tool name.** A plugin classifies each call, with its arguments, into named permissions of a reviewed catalog (`github.merge-protected` is not `github.git-push`); a call that touches a permission its label does not allow is refused, and an unknown tool or an unclassified call is refused too.
+- **Decisions below the tool name.** A reviewed plugin splits each call, with its arguments, into parts, one named action on one resource each (`github.force-push` is not `github.git-push`, and a push to `main` is judged in the label holding `main`); a call with a part its label does not allow is refused, and an unknown tool or a call the plugin cannot split is refused too.
 - **Limits and approvals per permission**, set on each label by the account's users, counted per mission, answered by a validator in the interface; an agent can neither widen its own mission nor approve its own action.
 - **Your infrastructure only.** One instance per company, behind your identity provider, with your company's own app at each service; no hosted tenant.
 - **Fewer services.** Only the services a plugin covers, and only their tools the plugin declares; it does not relay arbitrary MCP servers.

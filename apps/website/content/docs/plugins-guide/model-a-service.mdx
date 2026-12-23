@@ -1,94 +1,62 @@
 ---
 title: Model the service
-description: Choose the resource a mission is limited to, the entities a call can touch, the levels and labels a person reads and the tools agents get; written in src/data-model.ts, src/paths.ts, src/identity.ts and src/tools.ts.
+description: Draw the service's resource tree from the root, the account itself — each type under its parent, the fields a rule may test, the default rules — and choose the tools agents get; written in src/resource-types.ts, src/identity.ts and src/tools.ts.
 ---
 
-Modelling a service means choosing what one resource is, which entities below it a call can touch, and which tools agents get; the classifier, the catalog and the credential are all written against this model. Read the service's API documentation from its source before you start, never from memory, and note the pages you used in a comment of the file that relies on them.
+Modelling a service means drawing its resource tree and choosing which tools agents get; the actions, the split and the credential are all written against this tree. Read the service's API documentation from its source before you start, never from memory, and note the pages you used in a comment of the file that relies on them.
 
-## The resource
+## The resource tree (`src/resource-types.ts`)
 
-The resource is what a mission is limited to and what an account lists: a repository at GitHub, a project at Supabase, a zone at a DNS host, a mailbox for Gmail. It is the root entity of the model and what `discoverResources` returns. Use the service's stable id for it, never a name a person can change.
-
-## Levels and labels (`src/paths.ts`)
-
-The `paths` declaration says, on the paths your classifier emits, what a person reads and labels (plugin SDK 3.0):
+A plugin draws the shape of its service before anything else: a tree of resource types from the **root**, the account itself, in the service's words. Every action sits on one type; the account's users sort resources into labels one type at a time.
 
 ```ts
-export const acmePaths: PathsDeclaration = {
-  levels: [
-    { entity: 'workspace', word: { one: 'workspace', other: 'workspaces' } },
-    { entity: 'widget', word: { one: 'widget', other: 'widgets' } },
-  ],
-  grant: ['workspace'], // what a mission ticks: the console counts "3 workspaces"
-  userLabels: [{ level: 'workspace', pattern: { on: 'name', example: 'prod-*' }, byHand: true }],
-  ruleCanName: ['workspace'], // whose labels a "Never in the same mission" rule may name
-};
+export const ACCOUNT_TYPE = 'account';
+export const WORKSPACE_TYPE = 'workspace';
+
+export const acmeResourceTypes: readonly ResourceType[] = [
+  { id: ACCOUNT_TYPE, word: { one: 'account', other: 'accounts' } },
+  {
+    id: WORKSPACE_TYPE,
+    example: 'prod-*',
+    word: { one: 'workspace', other: 'workspaces' },
+    parent: ACCOUNT_TYPE,
+    fields: [{ name: 'plan', word: 'plan', values: ['free', 'team'] }],
+    defaultRules: [
+      { label: 'production', operator: 'and', when: [{ field: 'name', glob: 'prod-*' }] },
+      { label: 'work', operator: 'or', when: [{ field: 'name', glob: '*' }] },
+    ],
+    narrative: 'A workspace holds the widgets an agent reads and changes. …',
+  },
+];
 ```
 
-- **`levels`**: entities of the model, from the top down, each in the service's own word, singular and plural.
-- **`grant`**: the levels a mission ticks; usually the resource.
-- **`userLabels`**: where the account's users label items their own way (`staging`, `customer`), by a pattern on the identifier or the name, by hand, or both. Every plugin declares at least one.
-- **`serviceLabels`**: only words the service really has, with an effect there. `readFrom: 'path'` when the identifier on the path is the label (Vercel's `env[prod]`, [execute](/docs/plugins-guide/execute#environment-in-the-call)); `readFrom: 'discovery'` when your discovery gives it (a Supabase preview branch). Most services have none: never invent one.
-- **`ruleCanName`** and **`suggest`**: the levels a rule may name, and labels or rules shown to the person as suggestions, never applied.
+- **One root.** Exactly one type has no `parent`: the account the key opens. Every other type has one parent, a type of the tree. GitHub's root is the repository a key reaches, its branches under it; Google Calendar's root is the Google account, its calendars under it, the guests of an event under a calendar.
+- **`word`**: what the service calls one resource of the type and several. `nameWord` names the name field in the service's word (`path`, `domain`); absent, it is `name`.
+- **`example`**: a pattern on the name the label editor shows as an example (`prod-*`, `*@acme.com`), at most 100 characters, no space.
+- **`fields`**: what a rule may test beyond the name: a repository's visibility, a branch's protection, a payment platform's mode. `values` lists a closed set the editor offers; absent, the field is free text. A type with a parent also offers its parent's name to a rule. What the service itself marks — a production environment, a live mode — is a field, never a label and never part of an action.
+- **`defaultRules`**: the ordered rules written when an account is connected, each naming the label it puts what it matches in (`protected`, `work`). They start with no rights, and nothing links the account to them afterwards: its users edit them like their own. A condition may take the account's own value instead of a glob (`from: { metadata: 'account_email' }`): the mailbox's own address in `self`.
+- **`finding`**: `listed` (the default) when discovery lists the resources with the account's key; `named` when only calls name them (a mailbox's correspondents). The root is always listed.
+- **`refUnderParent`**: the resource's identifier is unique only under its parent (a branch under its repository), so its ref is the parent's, a `:`, and its own (`acme/web:main`).
+- **`narrative`**: two to four sentences in the service's words, at most 600 characters: what an agent does on this type and why its actions are cut the way they are. The plugin's public page shows it; no decision reads it.
 
-`definePlugin` checks every level against the data model and names the field and the reason of each problem.
+Where one resource holds parts with different stakes (production beside staging in one project), make the smaller one a type of its own, so each lands in its own label. Creating a resource is an action of its parent's type: the new thing does not exist yet.
 
-## The data model (`src/data-model.ts`)
+**People a call names** (a mail's recipients, an event's guests) are a type of their own, built with `correspondentType({ parent, id, narrative })`: named by calls, never listed, sorted by the user's rules on the address and its domain.
 
-List the entities a call can touch and how they contain each other. One **plane** per independent area of the service: Supabase has `db`, `storage`, `auth` and `functions`; most services have one.
-
-```ts
-export const acmeDataModel: DataModel = {
-  service: SERVICE_ID,
-  planes: [
-    {
-      slug: 'workspace',
-      description: 'A workspace of the service and the widgets it holds.',
-      entities: [
-        {
-          name: 'workspace',
-          parent: null, // a root entity of the plane: the resource
-          cardinalities: ['one'],
-          description: 'The resource an account exposes.',
-        },
-        {
-          name: 'widget',
-          parent: 'workspace',
-          cardinalities: ['one', 'unbounded'], // one widget, or all of them
-          description: 'A widget inside a workspace.',
-        },
-        { name: 'delete', parent: 'widget', cardinalities: ['one'] }, // a verb leaf
-      ],
-    },
-  ],
-};
-```
-
-- `cardinalities` says how a slice may name the entity: `one` (a single identifier, or none: a creation), `bounded` (an explicit list `[a,b]`), `unbounded` (`[*]`, all of them: a list call).
-- **Verb leaves.** A slice ends in `R` or `W` and nothing else. To give an operation its own permission among the writes — a deletion, a publication, a transfer, an invitation — declare a leaf entity under the entity it acts on, emit `…widget[w-7].delete.W` from the classifier, and match it in the catalog.
-- **Paths.** Every slice of the classifier and every pattern of the catalog is a path of these entities, rooted at a declared entity, each name a child of the one before (any descendant after `[**]`). Only the last name may be a **virtual leaf** the model does not declare, an act rather than an entity (`branch[main].merge-into`). A leaf one or two letters away from an entity is reported as its typo.
-
-A slice is written `service.entity[id].entity[id]….R` or `.W`:
-
-| Form                                        | Meaning                                                                      |
-| ------------------------------------------- | ---------------------------------------------------------------------------- |
-| `acme.workspace[ws-1].widget[w-7].W`        | A write on one widget.                                                       |
-| `acme.workspace[ws-1].widget[*].R`          | A read of every widget of the workspace (a list): the entity is `unbounded`. |
-| `acme.workspace[ws-1].widget.W`             | A write on the collection, without an id: a creation.                        |
-| `acme.workspace[ws-1].widget[w-7].delete.W` | A verb leaf: an operation with a permission of its own.                      |
+`definePlugin` checks the tree when the module loads and names every problem with its path.
 
 ## The tools (`src/identity.ts`, `src/tools.ts`)
 
 Offer the operations agents need for the use case, not the whole API: one tool per operation, named `verb_noun` (`list_projects`, `delete_record`). Write each name once, in `TOOL` in `src/identity.ts`, built with the prefix `toolPrefixFor(SERVICE_ID)` gives; every other file imports `SERVICE_ID` and `TOOL` and never writes an id or a tool name as a literal.
 
-- **Every tool that acts on a resource takes the resource's ref** as an explicit argument. The one exception is an upstream tool rewrapped as is, whose schema has no resource argument: acceptable only when an account has exactly one resource, so the classifier resolves the mission's single one and refuses none or several.
-- **The input schema is the whole argument surface.** An argument is declared in `properties` before the classifier or the executor may use it.
-- **A title per tool** (`toolTitles`): a verb and its object, sentence case, no final period, 60 characters at most. When a call asks a person first, the request is headed by it and the resource — "Delete a widget · acme-staging" — so the person reads what the agent wants to do, not the name of a permission. Agents never see it; they read the description.
-- **A tool you leave out on purpose** goes in `excludedTools` in `src/index.ts`, with one sentence; the plugin's public page shows it, and your classifier refuses the name.
+- **Every tool that acts on a resource below the root takes the resource's ref** as an explicit argument, required even when the account holds one: the split never deduces a resource the call leaves out. A call on the account itself needs none: its part names the root.
+- **The input schema is the whole argument surface.** An argument is declared in `properties` before the split or the executor may use it.
+- **A title per tool** (`toolTitles`): a verb and its object, sentence case, no final period, 60 characters at most. When a call asks a person first, the request is headed by it and the resource — "Delete a widget · acme-staging" — so the person reads what the agent wants to do, not the name of an action. Agents never see it; they read the description.
+- **A tool you leave out on purpose** goes in `excludedTools` in `src/index.ts`, with one sentence; the plugin's public page shows it, and your `parts()` declines the name.
 
 ## The plugin's identity (`src/index.ts`, `src/icon.ts`)
 
-Set `displayName`, `description`, `summary` (at most 600 characters, in the interface's words: what one account is, what one resource is, which labels the service has), `paths` (above) and the service's mark in `src/icon.ts`: the `d` of one SVG path on a 24×24 grid, usually from Simple Icons (CC0; name the slug in a comment), with its colour. The API base URL is a constant of the plugin, in `src/execute.ts`: a fact about the service, not a setting of the instance.
+Set `displayName`, `description`, `summary` (at most 600 characters, in the interface's words: what one account is, what one resource is), and the service's mark in `src/icon.ts`: the `d` of one SVG path on a 24×24 grid, usually from Simple Icons (CC0; name the slug in a comment), with its colour. The API base URL is a constant of the plugin, in `src/execute.ts`: a fact about the service, not a setting of the instance.
 
 ## Check
 
@@ -97,4 +65,4 @@ npx tsc --noEmit
 grep -rniE 'widget|workspace|example\.com' src tests   # what is left of the imaginary service
 ```
 
-The type check passes once the model and the tools compile; the tests pass again at the end of [execute](/docs/plugins-guide/execute). Next: the [risk catalog](/docs/plugins-guide/risk-catalog).
+The type check passes once the tree and the tools compile; the tests pass again at the end of [execute](/docs/plugins-guide/execute). Next: [declare the actions](/docs/plugins-guide/actions).

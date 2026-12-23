@@ -1,26 +1,35 @@
 ---
 title: When something fails
-description: The messages a plugin author meets — from the catalog loader, definePlugin, the test kit, the build and a gateway's upload or start — what each means and what to do.
+description: The messages a plugin author meets — from the actions loader, definePlugin, the test kit, the build and a gateway's upload or start — what each means and what to do.
 ---
 
 The kit and the gateway name every problem they refuse, with its path or its cause; this table gives, for each message you are likely to meet, its cause and the fix. A `…` stands for the part of the message that varies.
 
-## The catalog and the definition
+## The declaration and the definition
 
-| Message                                               | Cause and fix                                                                                           |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `Invalid risk catalog '…'` followed by bullets        | Read every bullet: each path is exact (`risks[3].vector.blast`, `macro_actions[1].entries[2].risk_id`). |
-| `exactly one fallback entry per catalog, found …`     | A second entry matches `service.**.W` or carries `fallback: true`: give it a narrower pattern.          |
-| `missing fallback risk`                               | Declare the catch-all: `service.uncategorized-write`, matching `service.**.W`, with `fallback: true`.   |
-| `… is the fallback, which belongs to no macro-action` | Remove the catch-all from the macro-action; the gateway offers it as "Anything else".                   |
-| `presets: presets were retired`                       | Move the permissions into `macro_actions` and delete the `presets` key.                                 |
-| `must start with '…'` (`PluginDefinitionError`)       | A tool name was written by hand: build it in `src/identity.ts` with `toolPrefixFor`.                    |
+| Message                                                            | Cause and fix                                                                                                                  |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `Invalid actions '…'` followed by bullets                          | `actions.yaml` does not load. Read every bullet: each path is exact (`actions[3] (acme.widget-delete).facts.blast`).           |
+| `Invalid plugin definition '…'` followed by bullets                | `definePlugin` refused the definition. Read every bullet: the tree, the actions, `toolActions` and the samples are all listed. |
+| `resourceTypes: exactly one root (a type with no parent), found …` | Give every type but the account itself a `parent`.                                                                             |
+| `actions[…].type: '…' is no resource type of the plugin`           | The action names a type the tree does not have: fix the `type`, or declare the type.                                           |
+| `actions: '…' is in no tool's toolActions`                         | No tool carries the action: add it to the `toolActions` of the tools whose parts carry it, or mark it `deprecated`.            |
+| `toolActions: no entry for …`                                      | Every tool lists the actions its parts may carry, at least one.                                                                |
+| `createdResources: required when creatingTools is declared`        | A tool of `creatingTools` needs `createdResources`, which reads the new resource from the service's answer.                    |
+| `must start with '…'` (`PluginDefinitionError`)                    | A tool name was written by hand: build it in `src/identity.ts` with `toolPrefixFor`.                                           |
 
 ## The tests
 
 | Message                                                         | Cause and fix                                                                                                                                                                          |
 | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cannot be read back`                                           | The classifier wrote a raw value into an identifier: refuse it in its grammar, or emit `identSegment(value)` ([classify](/docs/plugins-guide/classify)).                               |
+| `examples: no sample call of …`                                 | Give the tool at least one realistic sample in `src/examples.ts`.                                                                                                                      |
+| `examples: no sample of … reaches …`                            | The tool's `toolActions` lists an action none of its samples splits into: add the sample that does, or take the action out of the list.                                                |
+| `expects a refusal, the split gives parts`                      | A sample marked `expectDenied` was split: fix the split, or the sample.                                                                                                                |
+| `no part (the host answers call-declined)`                      | The split returned an empty list of parts: return the parts the call has, or decline it with a reason.                                                                                 |
+| `not in toolActions of …`                                       | A part carries an action its tool does not list: add it to the tool's `toolActions`, or fix the split ([split calls into parts](/docs/plugins-guide/parts)).                           |
+| `the decline names a resource the call does not name`           | A decline repeats a resource of the account the agent did not give: say only what the agent gave, and use `unknownResource(type, value)` for a value no resource carries.              |
+| `the decline states a fact of a resource`                       | A decline tells a field or a metadata of a resource: write one sentence for every case a fact would tell apart.                                                                        |
+| `no demo data and no use cases (src/demo.ts, definePluginDemo)` | Write `src/demo.ts`: invented resources and a few use cases, each with its calls and its runs per busy day.                                                                            |
 | `not an argument of '…' — nothing reads it, so it is not sent.` | The call, or a test sample, carries an argument the tool's schema does not declare: declare it and read it in the plugin's parts, or remove it; `declaredOnly` for shared test tables. |
 | `mockFetch: unexpected …`                                       | The plugin requested a URL no route covers: add the route, or fix the URL.                                                                                                             |
 
@@ -28,11 +37,11 @@ The kit and the gateway name every problem they refuse, with its path or its cau
 
 | Symptom or message                                                | Cause and fix                                                                                                                                                                                      |
 | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The build cannot read `risk-catalog.yaml`                         | The catalog is loaded with `new URL(…, import.meta.url)`: use `catalogPathNextTo(import.meta.url)`.                                                                                                |
+| The build cannot read `actions.yaml`                              | The actions are loaded with `new URL(…, import.meta.url)`: use `catalogPathNextTo(import.meta.url, 'actions.yaml')`.                                                                               |
 | The activity shows an upstream error for a call that sent nothing | `execute` threw a plain `Error` to decline: throw `ExecutorRefusal` inside `declining`, or return `refusalResult` ([execute](/docs/plugins-guide/execute)).                                        |
 | `… was built for …; this gateway runs …`                          | The gateway reads another SDK version: upgrade the SDK, rebuild, sign and upload again ([upgrade the SDK](/docs/plugins-guide/sign-and-deploy#upgrade-the-sdk)).                                   |
 | `plugin-refused` at upload                                        | The `reason` says which: a signature the instance does not trust (an administrator adds the key under Trusted signers), unsigned and not allowed, or an id reserved for the catalog's own plugins. |
 | `administrator-only` at upload                                    | The mission whose key `deploy` used was not created by an administrator.                                                                                                                           |
-| `action-not-granted` at upload                                    | The mission does not tick "Install plugins" on the gateway's Vaubaan account.                                                                                                                      |
+| `action-not-granted` at upload                                    | The label the mission picks on the gateway's Vaubaan account does not allow `vaubaan.plugin-upload`.                                                                                               |
 
 An administrator's side of a plugin that does not load: [plugins on an instance](/docs/operations/plugins#when-the-start-stops).

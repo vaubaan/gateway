@@ -1,84 +1,83 @@
 ---
 title: How a permission is decided
-description: How Vaubaan Gateway turns an agent's call into named permissions, sorts each by how hard it is to repair, and lets the trust level an account's users give each label decide which run freely, ask first or are left out — worked on a developer's and a consultant's accounts.
+description: How Vaubaan Gateway splits an agent's call into parts, one action on one resource each, judges each part by the rights of the label its resource is in, and how the templates Careful, Trusting and Autonomous fill those rights from how hard each action is to repair — worked on a developer's and a consultant's accounts.
 ---
 
-A permission is one named thing an agent may do at one service, such as `github.create-pr` or `gmail[partners].send-to`; Vaubaan Gateway decides every call by the permissions it needs. An account's users sort what it holds into labels and give each label its rights: which permissions it allows, which run freely and which ask first. A mission picks labels; it never carries a permission of its own.
+An action is one named thing an agent may do at one service, on one type of resource, such as `github.branch-write` on a branch or `gmail.send-to` on a correspondent; the interface calls it a **permission**. Vaubaan Gateway decides every call by the actions it carries. An account's users sort what it holds into labels and give each label its rights: which actions it allows, how many per period, and which ask first. A mission picks labels; it never carries an action of its own.
 
 This page explains how that works, on two projects used across these docs:
 
 - **A developer** working alone with a coding agent on GitHub and Supabase, then with a teammate.
 - **A consultant** with an assistant on Gmail, Notion and Google Calendar.
 
-Every permission named here is a real one; each service's full list is on its [plugin page](/plugins).
+Every action named here is a real one; each service's full list is on its [plugin page](/plugins).
 
-## A call becomes permissions
+## A call becomes parts
 
-The agent never names a permission. It calls a tool, say `supabase__apply_migration` on the staging project, or `gmail__send_message` to a client. The service's plugin reads the call and says what it touches (this migration writes the schema of that project; this message goes to an address you labelled `partners`). The gateway then looks up which permissions of the service's catalog that touches, finds the label the resource is in, and checks them against that label's rights:
+The agent never names an action. It calls a tool, say `github__merge_pull_request` or `gmail__send_message` to a client. The service's plugin splits the call into **parts**, each one resource and one action declared on that resource's type: merging a pull request into `main` is `github.branch-write` on `main` and `github.read-code` on the branch merged from; a mail to two people is `gmail.send-to` once per recipient. The gateway then finds, for each part, the one label its resource is in now, and judges the part against that label:
 
-- the mission picks that label and its rights allow **every one**: the call goes on to its limits and to "ask me first";
-- they lack **any one**: the call is refused with `action-not-granted`, nothing runs, and the agent learns which permissions were missing; the refusal raises a request to grant the action to the label;
-- the mission does not pick the label: the call is refused with `label-not-in-mission`, with a request to reach the resource; a resource in Unsorted, on an account the mission does not hold or on none is refused the same way, so the agent never learns where a resource is.
+- the mission does not pick the label: the call is refused with `label-not-in-mission`, with a request to reach the resource; a resource in Unsorted, on an account the mission does not hold or on none is refused the same way, so the agent never learns where a resource is;
+- the label's rights lack the part's action: the call is refused with `action-not-granted`, nothing runs, and the agent learns which actions were missing;
+- every part passes: the call goes on to its limits and to "ask me first".
 
-A plugin classifies; it never decides. A call is all or nothing: never run in part, never changed to fit. What happens to a call from start to end: [how a call flows](/docs/concepts/how-a-call-flows).
+The plugin splits; it never decides, and it never sees labels, rights or missions. A call is all or nothing: never run in part, never changed to fit. A call the plugin cannot split into declared actions is refused by the plugin itself, `call-declined`: there is no catch-all action. What happens to a call from start to end: [how a call flows](/docs/concepts/how-a-call-flows).
+
+### What protects `main`
+
+With the GitHub plugin's default rules, written when the account is connected, `main`, every `release/*` branch and every branch GitHub itself protects land in the label `protected`; `feature-*`, `feat/*` and `fix/*` land in `work`. Both start with no rights. A write on a branch — a commit, a file written, a pull request merged into it — is one action, `github.branch-write`, whatever the branch is called: on `main` it is judged by the rights of `protected`, on `feat/billing` by those of `work`. A mission that does not pick `protected` is refused `label-not-in-mission` on every write to `main`; one that picks it, while the label's rights lack `github.branch-write`, is refused `action-not-granted`. A force push, a branch deletion and a change to the branch's protection are actions of their own (`github.force-push`, `github.branch-delete`, `github.branch-protection-write`).
+
+### When a call reaches several labels
+
+A call is refused with `action-not-granted` when an action is missing in any label it reaches. A call whose parts all sit in one label raises a request, to grant the first missing action to that label; a yes gives the label the right, for every mission that picks it. A call whose parts reach several labels raises a request only when it is refused in more than one of them, and then for the first of them alone; refused in exactly one of the labels it reaches, it raises none.
 
 ## Five facts, four rows
 
-Each permission of a catalog carries five facts, chosen by the plugin's author and reviewed with the catalog: **undo** (easy, costly or impossible), **blast radius** (one thing, one project or host, the whole account, many at once), **data** (metadata, contents, secrets, personal data), **cost** (free, moderate, unbounded) and **visible to** (internal, the team, public).
+Each action carries five facts, chosen by the plugin's author and reviewed with the plugin: **undo** (easy, costly or impossible), **blast radius** (one thing, one project or host, the whole account, many at once), **data** (metadata, contents, secrets, personal data), **cost** (free, moderate, unbounded) and **visible to** (internal, the team, public).
 
-The facts are never added up or scored. They sort the permission into one of four rows, by how hard a mistake would be to repair, and the first fact that answers is the reason printed beside it:
+The facts are never added up or scored, and no decision on a call reads them. They sort the action into one of four rows, by how hard a mistake would be to repair, and the first fact that answers is the reason printed beside it:
 
-| Row                       | Developer: GitHub, Supabase                                                        | Consultant: Gmail, Notion, Google Calendar                                                                            |
-| ------------------------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| 4. Cannot be repaired     | `github.delete-release`, `supabase.storage-bulk-object-write` (irreversible)       | `gmail[partners].send-to`, `google-calendar.invite` (irreversible)                                                    |
-| 3. Repairable, at a price | `github.force-push`, `supabase.migration-write` (costly to undo)                   | `notion.page-trash`, `google-calendar.event-change` (costly to undo)                                                  |
-| 2. Worth a look           | `github.search-global` (whole account), `supabase.auth-read-users` (personal data) | `gmail[unlabelled].draft-to` (secret data), `google-calendar.event-read` (personal data), `gmail.bulk-read` (in bulk) |
-| 1. Harmless               | `github.read-code`, `github.create-pr`, `supabase.read-data`                       | `gmail[partners].draft-to`, `notion.page-create`, `google-calendar.free-busy-read`                                    |
+| Row                       | Developer: GitHub, Supabase                                                                                               | Consultant: Gmail, Notion, Google Calendar                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| 4. Cannot be repaired     | `github.delete-release`, `supabase.storage-bulk-object-write` (irreversible)                                              | `gmail.send-to`, `google-calendar.invite` (irreversible)                                            |
+| 3. Repairable, at a price | `github.force-push`, `supabase.migration-write` (costly to undo)                                                          | `notion.page-trash`, `google-calendar.event-change` (costly to undo)                                |
+| 2. Worth a look           | `github.branch-write` (moderate cost), `github.search-global` (whole account), `supabase.auth-read-users` (personal data) | `notion.query-databases`, `google-calendar.event-read` (personal data), `gmail.bulk-read` (in bulk) |
+| 1. Harmless               | `github.read-code`, `github.create-pr`, `supabase.read-data`                                                              | `gmail.draft-to`, `notion.page-create`, `google-calendar.free-busy-read`                            |
 
-A sent mail cannot be unsent: sending to anyone but yourself is row 4, while writing the draft to `partners` is row 1. A draft to anyone not labelled is row 2: it reaches nobody yet, but it is how an injected instruction prepares a leak. Reading the events of a calendar shows who meets whom: row 2, worth a look, not because it breaks anything but because of what it reveals.
+A sent mail cannot be unsent: `gmail.send-to` is row 4 whoever the recipient is, while writing a draft is row 1, since a draft reaches nobody. Who the mail goes to is not in the action: it is the correspondent's label. Reading the events of a calendar shows who meets whom: row 2, worth a look, not because it breaks anything but because of what it reveals.
 
-The full rule, every reason and its row: [rows by trust level](/docs/reference/trust-levels#how-a-permission-gets-its-row).
+The full rule, every reason and its row: [rows by template](/docs/reference/trust-levels#how-a-permission-gets-its-row).
 
-## Macro-actions are the service's verbs
+## Labels hold resources, rights are per action
 
-Nobody ticks forty permissions one by one. Each catalog groups its permissions into three to seven **macro-actions**, named the way people who use the service talk about it, each permission in exactly one, each with base limits:
+An account's resources are sorted type by type: an ordered list of rules per resource type, the first rule that matches a resource putting it in its label. A label holds resources of one type and offers the actions of that type only: a label of GitHub branches offers `github.branch-write`, `github.read-code`, `github.force-push` and the other branch actions, never a repository action. What no rule catches is in **Unsorted**, which carries no rights. The account itself is the resource of its root label ("Whole repository" for GitHub), where the actions on the account as a whole are allowed: issues, pull requests, releases, secrets.
 
-- GitHub: Read, Search everywhere, Propose, Ship, Administer.
-- Supabase: Query, Change data, Change the schema, Ship functions, Administer.
-- Gmail: Search the mail, Read, Draft to yourself, Draft, Send to yourself, Send, Tidy. Read, Draft and Send are offered once per label of your correspondents: "Send to partners".
-- Notion: Read, Comment, Write, Reorganize.
-- Google Calendar: Read the agenda, Schedule, Invite.
+Each label's rights are a list of actions, each with:
 
-The gateway adds **Anything else** to a service whose catalog has a fallback: the writes no named permission covers, which nobody reviewed. A mission holding it is a sign a permission is missing from the catalog.
+- **ask**: runs freely, or asks first;
+- **limit** and **period**: how many calls of that action each mission picking the label may make per period.
 
-A user of the account ticks macro-actions on a label, on the account's rules page. The label stores the permissions they expand to, written out one by one: a catalog that later adds a permission does not grow a label, nor any mission picking it.
+An action not in the list is not allowed. Nothing is ever "all": a plugin that later adds an action does not grow a label, nor any mission picking it, until a user grants it.
 
-## A trust level decides, row by row
+## Templates fill a label's rights
 
-Each macro-action ticked on a label gets a trust level. It reads the row of each of its permissions and pre-fills the label's line: runs freely, ask first, or not included.
+Nobody types forty lines one by one. On a label, a user of the account picks a template, for the whole label or for one action on it, and it writes each action's line from the action's row:
 
-- **Careful** (the default): Mild actions run freely; sensitive or costly ones ask first; irreversible ones are left out.
-- **Trusting**: Up to sensitive actions run freely; costly and irreversible ones ask first. Limits ×3.
-- **Autonomous**: Everything but irreversible actions runs freely; those ask first. Limits ×10.
+- **Careful** (the default): Mild actions run freely; sensitive or costly ones ask first; irreversible ones are left out. Row 1 runs freely, rows 2 and 3 ask first, row 4 is left out; limits ×1.
+- **Trusting**: Up to sensitive actions run freely; costly and irreversible ones ask first. Limits ×3. Rows 1 and 2 run freely, rows 3 and 4 ask first.
+- **Autonomous**: Everything but irreversible actions runs freely; those ask first. Limits ×10. Rows 1 to 3 run freely, row 4 asks first.
 
-No level lets a permission that cannot be repaired run freely. The matrix, generated from the gateway: [rows by trust level](/docs/reference/trust-levels).
+The limit is the action's default limit, declared by its plugin and sized for a busy, ordinary day, times the template's factor, over the default limit's period (a day). No template lets an action that cannot be repaired run freely. The matrix, generated from the gateway: [rows by template](/docs/reference/trust-levels).
 
-**The developer** opens GitHub "Propose" at Careful on the label of the feature branches. Creating a branch, pushing to it, opening a pull request and commenting are row 1: they run freely. `github.force-push` and `github.branch-delete` are row 3: each asks first. Ticking "Ship" at Careful as well, the merge into `main` and the release ask first, and `github.delete-release` is left out. On Supabase, "Change the schema" at Trusting makes every migration ask first; with the label `staging` at Autonomous beside the label `prod` at Trusting, a mission picking both runs migrations on staging freely within their limits while production ones still ask.
+**The developer** fills the label `work` at Careful. Reading code and opening a pull request are row 1: they run freely. `github.branch-write` is row 2 (moderate cost): it asks first, so the developer opens that one action at Trusting and pushes to feature branches run freely. `github.force-push` and `github.branch-delete` are row 3: at Careful each asks first. The label `protected` stays at Careful: every merge into `main` asks first, a force push on it asks first, and nothing that cannot be repaired is in it. On Supabase, the default rules put main projects in `main` and preview branches in `preview`; `supabase.migration-write` is row 3, so at Careful on `main` every migration asks first, while `preview` at Autonomous runs migrations freely within their limits. A mission picking both labels runs both ways, each part judged by its project's label.
 
-**The consultant** opens Gmail "Draft to partners" at Careful on the mailbox's label: those drafts run freely, since a draft reaches nobody. "Draft to anyone not labelled" at Careful asks first. "Send to yourself" at Careful lets the assistant mail the consultant's own address freely. "Send to partners" at Careful is left out entirely, since a sent mail cannot be called back; at Trusting, it asks first, each time. Notion "Read" at Careful reads pages freely but asks before querying a database of contacts; at Trusting it runs freely. Google Calendar "Read the agenda" at Careful asks before reading events, since they are personal data; free/busy runs freely.
+**The consultant** writes a rule on Gmail's correspondents: `*@acme.com` → `partners`. The mailbox's own address is in `self`, by the plugin's default rule. `partners` at Careful lets the assistant read mail from partners and draft to them freely, and leaves `gmail.send-to` out, since a sent mail cannot be called back; opened at Trusting, each send to a partner asks first. A mail to a partner and a colleague is two parts: both labels must allow it. On Notion, a teamspace's label at Careful reads pages freely but asks before querying a database of contacts, which is personal data. On Google Calendar, a calendar's label at Careful asks before reading events; free/busy, an action on the account itself, runs freely at Careful on the account's root label.
 
-The trust level only pre-fills. Every line of a label stays editable on the account's rules page: its limit and period, runs freely or ask first. The label keeps the lines; the mission form reads each macro-action back at its level, or "set by hand" once a line was changed. Who creates a mission picks labels and sets nothing of this.
-
-## Labels: trust per label, permissions per service label
-
-Trust is set **per label**, by the account's users. The developer's rules put the Supabase projects in `staging` and `prod`: "Change the schema" at Autonomous on `staging`, at Careful on `prod`, and one mission picks both. `supabase.migration-write` is one permission; each label carries its own line, gate and limit, and a call is judged by the label of the project it names.
-
-A permission itself depends on a label only where the **service** has that word with an effect: Vercel's environments (`vercel[prod].deploy`, `vercel[preview].deploy`) and Stripe's modes (`stripe[live].refund-create`, `stripe[test].refund-create`) are two permissions each, and a mission holding the test one is refused with `action-not-granted` on live. A catalog never depends on your own words, which it cannot know, with one exception: Gmail's correspondents. You label them yourself, by address pattern (`*@acme.com`) or by hand, and reading, drafting and sending are held per label: `gmail[partners].send-to`, and `gmail[unlabelled].send-to` for anyone not labelled. A mail to two labels needs the permission of each. GitHub's, Notion's and Google Calendar's permissions depend on no label. Labelling resources: [labels and rules](/docs/accounts#labels).
+The template only fills. Every line of a label stays editable on the account's rules page: its limit and period, runs freely or ask first. A template is never stored; the label keeps the lines. Who creates a mission picks labels and sets nothing of this.
 
 ## Limits
 
-Every line of a label has a limit per period: the macro-action's base limit, multiplied by its trust level. Each mission picking the label counts its own calls against it, however many teammates and keys work on it. A reached limit refuses the call with `limit-reached` and a link where a user of the account resets the counter; a limit for good is changed on the label by the account's users. How fast calls go is not a label's: a plugin may declare a ceiling that protects its service's API, per account and action, and a call over it is refused `rate-limited`; the agent waits, and nothing is counted. Every refusal and what to do: [refusals](/docs/reference/refusals).
+Every line of a label has a limit per period. Each mission picking the label counts its own calls against it, however many teammates and keys work on it; parts of one call on the same label and action count once. A reached limit refuses the call with `limit-reached` and a link where a user of the account resets the counter; a limit for good is changed on the label by the account's users. How fast calls go is not a label's: a plugin may declare a ceiling per action that protects its service's API, on every account whatever the mission, and a call over it is refused `rate-limited`; the agent waits, and nothing is counted. Every refusal and what to do: [refusals](/docs/reference/refusals).
 
 ## Where the model is written
 
-The normative text, for contributors and plugin authors: the [risk model](https://github.com/vaubaan/gateway/blob/main/docs/spec/gateway-risk-model.md), §4 for the catalog, the rows and the trust levels, §8 for the decision.
+The normative text, for contributors and plugin authors: the [decision model](https://github.com/vaubaan/gateway/blob/main/docs/spec/gateway-risk-model.md), §2 for the resource tree, §3 for parts, §4 for the actions, their facts, rows and templates, §4.7 for labels, §8 for the decision.

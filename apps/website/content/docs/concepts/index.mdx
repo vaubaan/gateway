@@ -1,9 +1,9 @@
 ---
 title: Concepts
-description: The words of Vaubaan Gateway — instance, account, resource, label, mission, key, permission, macro-action, trust level, limit, ask me first, validator, activity — and where to read how they work together.
+description: The words of Vaubaan Gateway — instance, account, resource, label, mission, key, action, part, template, limit, ask me first, validator, activity — and where to read how they work together.
 ---
 
-A mission is what a person allows an agent to do through Vaubaan Gateway: which accounts it may touch and, on each, which labels. An account's users sort what it holds into labels and give each label its rights: which permissions it allows, the limits of each, and which actions ask first. The other words of the interface follow from these two.
+A mission is what a person allows an agent to do through Vaubaan Gateway: which accounts it may touch and, on each, which labels. An account's users sort what it holds into labels and give each label its rights: which actions it allows, the limits of each, and which ask first. The other words of the interface follow from these two.
 
 ## Instance
 
@@ -15,39 +15,39 @@ Your account at one service — a GitHub organisation through your company's Git
 
 ## Resource
 
-What an account holds at the level its service grants: a repository's branches, a project, a database, a DNS zone, a host. The service lists them; the gateway checks them again on its own. Some permissions exist only for a word the service has (`stripe[live].refund-create`).
+One thing an account holds, of one of the resource types its plugin declares: a repository and its branches, a project, a DNS zone, a host, a correspondent. The account itself is the root resource; every other has one parent. The service lists them, or a call names them; the gateway checks them again on its own.
 
 ## Label
 
-A group of an account's resources, named by its users (`staging`, `prod`, `customer-a`), filled by an ordered list of rules: the first rule that matches a resource puts it there. What no rule catches is in "no label", which grants nothing. Each label carries its rights: the permissions it allows, at a trust level per macro-action, each with its limits and whether it asks first. Built in beside them, "account" holds the calls that name no single resource; "open" is for the tools that touch no data of the account, and holds none yet. [Labels and rules](/docs/accounts#labels).
+A group of an account's resources of one type, named by its users (`staging`, `prod`, `customer-a`), filled by an ordered list of rules: the first rule that matches a resource puts it there. What no rule catches is in Unsorted, which grants nothing. Each label carries its rights: the actions of its type it allows, each with its limit and whether it asks first. The account itself is in a label of its own, where the calls on the account as a whole are decided. [Labels and rules](/docs/accounts#labels).
 
 ## Mission
 
-The unit of delegation. A mission is a role: the accounts the agent may touch and, on each, the labels it picks. It reaches what the account's rules put in those labels at each call, with the rights the labels carry; it carries no permission, limit or trust level of its own. It runs with no end by default, can be given one, be stopped, and be worked on by teammates, each with their own key.
+The unit of delegation. A mission is a role: the accounts the agent may touch and, on each, the labels it picks. It reaches what the account's rules put in those labels at each call, with the rights the labels carry; it carries no action, limit or template of its own. It runs with no end by default, can be given one, be stopped, and be worked on by teammates, each with their own key.
 
 ## Key
 
 The secret an agent presents to the gateway, one per mission and per holder. It opens the execution door of that mission and nothing else: not the interface. It is shown once; the gateway keeps a digest. Replace it or stop the mission at any time.
 
-## Permission
+## Action
 
-A named risk from a service's catalog, such as `github.merge-protected` or `vercel[prod].deploy`, with the reason it exists and its row: Harmless, Worth a look, Repairable, at a price, or Cannot be repaired, read from five facts (undo, blast radius, data, cost, visible to); the first fact that answers is the reason shown beside it. A label stores an explicit list of permissions; nothing is ever "all". Every service's permissions are on its [plugin page](/plugins); how the rows and the trust levels decide is explained in [how a permission is decided](/docs/concepts/permissions).
+One thing a call can do on one type of resource, named by the service's plugin, such as `github.branch-write` on a branch or `vercel.deploy` on an environment; the interface calls it a **permission**. Each has the reason it exists and its row: Harmless, Worth a look, Repairable, at a price, or Cannot be repaired, read from five facts (undo, blast radius, data, cost, visible to); the first fact that answers is the reason shown beside it. A label stores an explicit list of actions; nothing is ever "all". Every service's actions are on its [plugin page](/plugins); how the rows and the templates decide is explained in [how a permission is decided](/docs/concepts/permissions).
 
-## Macro-action
+## Part
 
-One thing to do with a service, in its own words — "Read", "Propose", "Ship" — grouping the permissions it needs, each with a base limit. Every permission belongs to one macro-action; "Anything else" holds the uncategorized writes. A user of the account ticks macro-actions on a label; the label stores the explicit list of permissions they expand to.
+One resource and one action of a call. The plugin splits each call into its parts (a merge is a write on its base branch and a read of its head; a mail, a send to each recipient), and the gateway judges each part by the rights of the label its resource is in. A call runs only when every part passes.
 
-## Trust level
+## Template
 
-What a macro-action ticked on a label is set to: Careful, Trusting or Autonomous. From how hard each permission is to undo, the level decides whether it runs freely, asks first or is left out, and it raises the limits. It only pre-fills: every line of the label stays editable, and the mission form reads it back, or "set by hand" once a line was changed. What each level does with each row: [rows by trust level](/docs/reference/trust-levels).
+What fills a label's rights at once: Careful, Trusting or Autonomous, for the whole label or for one action. From how hard each action is to repair, it writes whether the action runs freely, asks first or is left out, and its limit, the action's default limit ×1, ×3 or ×10. It only fills: every line of the label stays editable, and nothing keeps the template. What each template does with each row: [rows by template](/docs/reference/trust-levels).
 
 ## Limit
 
-How many times a label's permission may be used per period. Each mission picking the label counts its own calls. A limit that is reached refuses the call with `limit-reached` and a link where a user of the account can reset the counter. How fast a call may go is the plugin's ceiling, per account, never a label's.
+How many times a label's action may be used per period. Each mission picking the label counts its own calls. A limit that is reached refuses the call with `limit-reached` and a link where a user of the account can reset the counter. How fast a call may go is the plugin's ceiling, per account, never a label's.
 
 ## Ask me first
 
-A permission a label marks "ask me first" makes each use wait for a validator of the account, who answers under "Waiting for you" in the interface. The gateway never holds a call: it refuses it with `approval-required` and the link of the request; the agent replays the same call once approved. Every refusal and what to do about it: [refusals](/docs/reference/refusals). The other permissions "run freely", within their limits.
+An action a label marks "ask me first" makes each use wait for a validator of the account, who answers under "Waiting for you" in the interface. The gateway never holds a call: it refuses it with `approval-required` and the link of the request; the agent replays the same call once approved. Every refusal and what to do about it: [refusals](/docs/reference/refusals). The other actions "run freely", within their limits.
 
 ## Validator
 
@@ -55,7 +55,7 @@ Who answers the requests of an account: an approval, a limit reached, one call n
 
 ## Activity
 
-The record of every call, allowed or refused, with the permissions it needed, whose key made it and the decision taken, and of every change a person made. A call's arguments are kept as a fingerprint only.
+The record of every call, allowed or refused, with its parts and the label each was judged in, whose key made it and the decision taken, and of every change a person made. A call's arguments are kept as a fingerprint only.
 
 ## The other words
 
@@ -66,4 +66,4 @@ The record of every call, allowed or refused, with the permissions it needed, wh
 
 ## The same things, in the protocol
 
-The interface, the code and the protocol say account, service and plugin alike; for the other words, tool names, refusal codes, permission ids, the API and the configuration keep the protocol's names: a permission is a risk, a key a mission token, "ask me first" the gate `approval`. The whole table, generated from the specification: [words](/docs/reference/words).
+The interface, the code and the protocol say account, service and plugin alike; for the other words, tool names, refusal codes, action ids, the API and the configuration keep the protocol's names: a permission is an action, a key a mission token, "ask me first" the gate `approval`. The whole table, generated from the specification: [words](/docs/reference/words).

@@ -3,8 +3,8 @@
   "pages": [
     "first-plugin",
     "model-a-service",
-    "risk-catalog",
-    "classify",
+    "actions",
+    "parts",
     "credential",
     "execute",
     "test",

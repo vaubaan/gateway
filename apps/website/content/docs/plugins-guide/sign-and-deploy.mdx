@@ -22,26 +22,26 @@ npx vaubaan-plugin sign dist/plugin --key ~/.vaubaan/acme-plugins.key.pem
 1. **An administrator trusts the key, once.** On the gateway, Settings → Administration → Plugins → Trusted signers: a name (your company's) and the content of `acme-plugins.pub.pem`, the public part only. Every administrator is notified. An archive signed by a key the instance does not trust is refused at upload; an unsigned one is accepted only for an id the operator's configuration lists in `plugins.allow_unsigned`.
 2. **Upload the archive**, one of:
    - an administrator uploads `dist/plugin.tgz` under Settings → Administration → Plugins → Install a plugin;
-   - from the command line, with the key of a mission an administrator issued on the gateway's Vaubaan account with the macro-action "Install plugins": `VAUBAAN_MISSION_TOKEN=... npx vaubaan-plugin deploy --gateway https://your-gateway`. It uploads `dist/plugin.tgz`, prints the activation address, and exits 1 with the gateway's refusal otherwise. Set the key in the environment, never on the command line;
+   - from the command line, with the key of a mission an administrator issued on the gateway's Vaubaan account, picking a label whose rights hold `vaubaan.plugin-upload` ("Upload a plugin to the instance"): `VAUBAAN_MISSION_TOKEN=... npx vaubaan-plugin deploy --gateway https://your-gateway`. It uploads `dist/plugin.tgz`, prints the activation address, and exits 1 with the gateway's refusal otherwise. Set the key in the environment, never on the command line;
    - an agent connected to the gateway's `vaubaan` tools under such a mission calls `vaubaan__upload_plugin` with the archive in base64.
-3. **An administrator activates it**: on the activation page, or the pending version under Settings → Administration → Plugins, they read the permissions it adds and activate it by typing its id. It starts on trial at the next start. Neither the command line nor an agent ever activates, rolls back or removes a plugin.
-4. **A person connects an account** of the service and creates a mission that ticks its macro-actions.
+3. **An administrator activates it**: on the activation page, or the pending version under Settings → Administration → Plugins, they read the actions it adds and activate it by typing its id. It starts on trial at the next start. Neither the command line nor an agent ever activates, rolls back or removes a plugin.
+4. **A person connects an account** of the service: the plugin's default rules are written, its users give the labels their rights, and a mission picks labels.
 
 What the administrator's side looks like, and safe mode when a plugin breaks an instance: [plugins on an instance](/docs/operations/plugins).
 
 ## Versions
 
-`version` in `package.json` and in `definePlugin`, always equal. A new plugin starts at `0.1.0`; every archive that differs from one already uploaded gets a new version, since telemetry and the gateway's records name a classifier by it.
+`version` in `package.json` and in `definePlugin`, always equal. A new plugin starts at `0.1.0`; every archive that differs from one already uploaded gets a new version, since telemetry and the gateway's records name a split by it.
 
-| Change                                                                                                                   | From `1.0.0` | Before `1.0.0`        |
-| ------------------------------------------------------------------------------------------------------------------------ | ------------ | --------------------- |
-| A fix that changes no tool, permission or macro-action                                                                   | patch        | patch                 |
-| A new tool, permission or macro-action; a widened pattern                                                                | minor        | patch                 |
-| A removed tool; a stricter classification (calls once allowed are refused); a change of what `execute` throws or returns | major        | minor (`0.2` → `0.3`) |
+| Change                                                                                                                               | From `1.0.0` | Before `1.0.0`        |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ------------ | --------------------- |
+| A fix that changes no tool, action or resource type                                                                                  | patch        | patch                 |
+| A new tool, action, resource type or rule field                                                                                      | minor        | patch                 |
+| A removed tool; a stricter split (calls once allowed are declined, or get a part more); a change of what `execute` throws or returns | major        | minor (`0.2` → `0.3`) |
 
-The third row is the one that is forgotten: closing the argument surface of a plugin, binding an identifier to its resource, or pricing a call on a more severe permission all change what an agent's call does.
+The third row is the one that is forgotten: closing the argument surface of a plugin, binding an identifier to its resource, or splitting a call into another action or one part more all change what an agent's call does.
 
-**Catalog version.** `catalog_version` in the YAML, an integer, independent of the plugin version. Bump it and set `catalog_date` on every reviewed change of the catalog's content: an entry, a pattern, a fact, a limit, a macro-action, a label, a reason.
+**Action ids.** An action id is never renamed or removed, whatever the version: labels store it. An action that must go is marked `deprecated`, with `replaced_by` ([declare the actions](/docs/plugins-guide/actions#rules-the-loader-enforces)).
 
 ## Upgrade the SDK
 
