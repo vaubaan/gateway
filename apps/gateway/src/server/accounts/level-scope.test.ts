@@ -258,6 +258,21 @@ describe('labelPathsOf on every plugin of the repository', () => {
     );
   });
 
+  it('offers a pattern on the name to the plugins whose types give no example, with none shown', () => {
+    for (const id of ['stripe', 'gmail', 'context7', 'vaubaan']) {
+      const plugin = REPOSITORY_PLUGINS.find((p) => p.id === id);
+      const types = plugin?.resourceTypes ?? [];
+      expect(types.length, id).toBeGreaterThan(0);
+      expect(
+        types.every((type) => type.example === undefined),
+        id,
+      ).toBe(true);
+      const name = fieldsOf(labelPathsOf(plugin!), types).find((f) => f.name === 'name');
+      // A free-text field: a rule tests it with any glob, `*` for any run of characters.
+      expect(name?.values, id).toBeNull();
+    }
+  });
+
   it('reads from the types what it read from the 5.x paths, the differences listed', () => {
     const found: Record<string, Record<string, [unknown, unknown]>> = {};
     for (const { plugin, types } of sdk6Plugins) {

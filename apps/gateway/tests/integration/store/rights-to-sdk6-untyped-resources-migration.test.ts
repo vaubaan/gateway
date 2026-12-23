@@ -16,6 +16,11 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import {
+  labelOfResource,
+  resourceFields,
+  type SortingRule,
+} from '../../../src/lib/labels/sorting.ts';
 import { dryRun } from '../../../src/server/migration-dry-run/cli.ts';
 import type { ReportLine } from '../../../src/server/migration-dry-run/report-lines.ts';
 import { MIGRATION_REPORTS } from '../../../src/server/migration-dry-run/reports.ts';
@@ -109,6 +114,57 @@ describe('migration 0083: the resources stored without a type', () => {
     expect(rows['p1:e2']?.fields).toBeNull();
     expect(rows['p1:e3']?.fields).toBeNull();
     expect(rows.p1?.fields).toBeNull();
+  });
+
+  it('sorts by a 5.x rule environment = production as before, the field now free text (R1)', () => {
+    const s = new StoreBefore0083()
+      .account('rw', 'railway')
+      .label('l-prod', 'rw', 'protected', 'environment')
+      .label('l-eu', 'rw', 'eu', 'environment')
+      .resource('p1:e1', 'rw', 'environment', { environment: 'production' })
+      .resource('p1:e2', 'rw', 'environment', { environment: 'staging' })
+      .resource('p1:e3', 'rw', 'environment', { environment: 'prod-eu' });
+    const rule = (id: string, position: number, label: string, glob: string) => {
+      s.run(
+        `INSERT INTO label_rules (id, account_id, position, label_id, operator, created_at)
+         VALUES (?, 'rw', ?, ?, 'and', '2026-12-01T08:00:00.000Z')`,
+        id,
+        position,
+        label,
+      );
+      s.run(
+        `INSERT INTO label_rule_conditions (rule_id, position, field, glob, negated)
+         VALUES (?, 1, 'environment', ?, 0)`,
+        id,
+        glob,
+      );
+    };
+    rule('r1', 1, 'l-prod', 'production');
+    // A value the 5.x editor's closed list (production, staging) never offered.
+    rule('r2', 2, 'l-eu', 'prod-eu');
+    const rows = after(s);
+    const rules: SortingRule[] = s
+      .all<{ id: string; label_id: string; glob: string }>(
+        `SELECT r.id, r.label_id, c.glob FROM label_rules r
+         JOIN label_rule_conditions c ON c.rule_id = r.id ORDER BY r.position`,
+      )
+      .map((r) => ({
+        labelId: r.label_id,
+        operator: 'and',
+        conditions: [{ field: 'environment', glob: r.glob, negated: false }],
+      }));
+    const labelOf = (ref: string) => {
+      const fields = (rows[ref]?.fields ?? {}) as Record<string, string>;
+      return labelOfResource(
+        rules,
+        resourceFields({ ref, displayName: ref }, (field) => fields[field] ?? null),
+      );
+    };
+    expect([labelOf('p1:e1'), labelOf('p1:e2'), labelOf('p1:e3')]).toEqual([
+      'l-prod',
+      null,
+      'l-eu',
+    ]);
   });
 
   it('keeps the environment field discovery already gave', () => {
