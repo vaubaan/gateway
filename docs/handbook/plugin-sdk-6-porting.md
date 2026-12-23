@@ -388,7 +388,7 @@ Its tests include: a correspondent label converted gives no mission a right on a
 5.x refused it (same label, same addresses, same actions; a pattern not convertible stays out),
 and a label no line named gets no right.
 
-Two exceptions to "the strictest", each only for the actions a table names, never the default.
+Two exceptions to "the strictest", each only for the actions a table names, never the default (a third, GitHub's, follows the table below).
 Both are safe for one reason: a call is allowed only when each of its parts is, so an action
 every call reaches beside a partner never decides alone; the partner's right, kept strictest,
 does. Until step 17b, `assertPortingTable(dir, plugin, demo)` failed on any sample or use-case call that
@@ -415,6 +415,33 @@ Lot 7's tables, as the pattern:
 | github  | `github.uncategorized-write`  | tombe                 |
 | ssh     | `ssh.uncategorized-write`     | tombe                 |
 | vaubaan | `vaubaan.uncategorized-write` | tombe                 |
+
+The GitHub pair is the third exception to "the strictest" (P934, Refacto 2026-12-23, for R3):
+a label holding `github.feature-branch-write` keeps `github.branch-write` with its values, even
+without `github.merge-protected`, when nothing it holds can be a protected branch. "Protected" is
+the union of the names 5.x's classifier protected in silence (`main`, `master`, `prod`,
+`production`, `release-` plus a character: `risk-catalog.yaml:211-222` at 093ec8128), `release/`
+plus a character (the SDK 6 default rule) and a branch GitHub protects. 0083 reads it on the
+label's own rules (since 0078, its hand-placed items are rules too), on the safe side:
+
+- a `name` condition, not negated, rules out a protected branch when none of its globs could
+  match a protected name (case aside) nor a listed branch whose `protection` is `protected`;
+  `protection = unprotected` rules out GitHub protection; any other condition rules out
+  nothing, and the order of rules is not read;
+- an `and` rule is safe when its conditions rule out both; an `or` rule when each of them does;
+  a label is safe when it has rules and each is safe. Otherwise it gets no branch-write (fate
+  `protected-content`), and the dry-run report names it by id with the rule at fault, and each
+  mission that picks it;
+- a label holding both ids gets `branch-write`, the strictest; one holding only `merge-protected`
+  gets none. A label given `branch-write` whose rules may take a name outside the 5.x feature
+  names (`feature/*`, `feat/*`, `fix/*`, `chore/*`, `bug/*`, `docs/*`, `refactor/*`), which 5.x
+  put under `github.uncategorized-write`, is named in the report too;
+- a 5.x store holds no branch's GitHub protection (5.x discovery wrote only `repository` and
+  `default`), so a `feat/x` protected at GitHub after the migration is written by a Work label
+  until the target, the proposed intent "Keep protected branches behind their own action".
+
+Tests: `tests/integration/store/rights-to-sdk6-migration.test.ts` ("github branch-write") and
+`migration-0083-dry-run-report.test.ts`.
 
 `github.branch-create` is new: no old id reaches it, so no right moves to it. The template has
 no table: no gateway holds rights on it, and a plugin `init` makes has no old ids.

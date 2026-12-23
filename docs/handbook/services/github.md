@@ -370,10 +370,22 @@ whole repository  · root, the account itself
 - **Discovery** reads `GET /repos/{owner}/{repo}` (the default branch) then the branches, 100 a
   page, at most 10 pages; a branch name no call could name is skipped with a warning. Each
   branch carries `repository` and `default` (read by `scope.ts`) and the rule field
-  `protection`, GitHub's branch protection, which the default rules read.
+  `protection`, GitHub's branch protection, which the default rules read. A second paginated
+  read, `GET /repos/{owner}/{repo}/branches?protected=true` (GitHub: "branches protected by
+  branch protections or rulesets"), marks `protected` every branch it returns, whatever the
+  branch's own field says (`protectedBranchNames`, `execute.ts`); a failed read fails the
+  discovery, and a read cut at the page cap counts every branch protected (P934, 2026-12-23).
 - **A branch made since the last discovery** is reached when the account's rules place its part,
   on its type and the call's fields, in a label the mission holds (`places_part` of
   `label-holdings.ts` in the app); otherwise refused until the next discovery.
+- **A branch a git push creates** (absent from the refs GitHub advertises, never judged on the
+  client's old id) is judged as `{name, protection: unprotected}` until its discovery
+  (`createdBranchFields`, `parts.ts`): the name rules place it (`feat/*` in work, `main` and
+  `release/*` in protected), and the allowed push schedules discovery. A branch GitHub protects
+  by a pattern other than `main` or `release/*` thus counts as ordinary at its first push, until
+  that discovery (P934, R3). A branch GitHub holds but the account does not list is no creation:
+  refused closed, no request, the hint saying it is not discovered yet, and the refusal starts
+  the discovery (`reach-ask.ts`, `notDiscovered`).
   Never on the account of the repository that hosts the gateway (`hosts_instance`).
 
 ## Debug

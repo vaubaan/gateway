@@ -94,6 +94,13 @@ plugin: [services/github](services/github.md).
   tip's tree (`?recursive=1`) — under the same 100-commit / 300-file limits.
   An empty initial commit (`--allow-empty`) has git's empty tree
   (`4b825dc6…`): it counts no file and GitHub is not asked to list it.
+- A push's creations are read on the refs GitHub advertises (`TemporaryRefs.advertised()`,
+  `command-list.ts` `provisional()`), never on the old id the client sends: a ref GitHub
+  holds is never a creation. If they cannot be read, the push stops with nothing stored. An
+  allowed push that creates a branch schedules the account's discovery (`push.ts`,
+  `discoverCreated`); a push refused on a branch GitHub holds but the account does not list
+  yet starts it too, asks nothing, and says to push again in a few seconds. The reject line
+  names the type the call named (`words.ts`): "does not reach a branch".
 - "No history in common" is a 404 of the compare API: a history that shares
   no commit with the base. The refusal tells the agent to fetch the branch
   and rebase onto it; it is never lifted, because no base means no diff to

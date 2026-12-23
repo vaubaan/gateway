@@ -175,6 +175,20 @@ acceptance:
 - A service's alias the agent writes (`primary`, `default`) resolves from the account's declared root alone, never by searching the other resources' facts, and a refusal never says what it stands for; left out, the argument stays required
 - The plugin kit checks it on every sample of every SDK 6 plugin: the same refusal with and without resources cloned from the samples' own, and no decoy named or targeted when the argument is left out
 
+### Call a resource by its name when only my mission's resources are looked at
+
+status: proposed
+requires: mission, resource, account
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/gateway-risk-model.md#31-how-a-call-is-split
+acceptance:
+
+- Delivered after R3 (P923, accepted for R3 as leak A51 of the threat model on 2026-12-23)
+- A call that names a resource by its name, when one resource the mission reaches has that name, acts on that resource, whatever the account holds outside the mission under the same name; its parts and its record name that resource's ref
+- A name that no resource the mission reaches has is refused `label-not-in-mission`, word for word as a name the account does not list, whether the account holds none, one or several resources of that name outside the mission
+- A name that several resources the mission reaches share is declined (`call-declined`), naming those resources' refs and asking for one by its ref; the refusal never names or counts a resource outside the mission
+- Calling the same resource by its ref behaves as before, and the plugin kit checks every SDK 6 plugin that resolves names: adding resources of the same name outside the mission to its samples changes neither the split nor the refusal
+
 ### Have the kit prove that a decline tells my agent no fact of what its mission does not reach
 
 status: implemented

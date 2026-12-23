@@ -242,6 +242,19 @@ acceptance:
 - A default rule that names a field its type does not declare stops the plugin at build and at load, and so does a negated account value (`from`) in an OR rule, which cannot be written as one rule
 - A default rule reading the account's own value (`from`) is written with that value, read from the first discovery; with no such value it is not written, and what it would catch stays in Unsorted
 
+### Keep protected branches behind their own action
+
+status: proposed
+requires: label, resource, rule, action
+spec: ../spec/gateway-risk-model.md#74-github--one-repository-per-account-labels-of-branches
+acceptance:
+
+- Delivered after R3 (P934, Renaud 2026-12-23: a temporary loosening is accepted for R3, provided the target is clean); for R3 a write on any branch is one action, `github.branch-write`, and migration 0083 gives it to a label that held `github.feature-branch-write`, so under Trusting a write to `main` passes without a yes
+- A merge or a write into a protected branch is an action of its own, which `github.branch-write` does not grant, and migration 0083 maps each 5.x right one for one (`github.merge-protected` to that action, `github.feature-branch-write` to `github.branch-write`)
+- A branch counts as protected when the repository is empty, when it is the repository's default branch, or when GitHub's rules for it (`GET /repos/{owner}/{repo}/rules/branches/{branch}`, with classic branch protection) hold a protection; a read that fails counts it as protected
+- A push that creates a branch starts its discovery, so the branch lands in its label from the fact GitHub gives; until then it counts as protected; a branch GitHub already holds but the account does not list yet is never taken for a new one
+- The evaluated patch (`$PROJECT_DATA_DIR/p934-target/merge-protected.patch`, outside the repository) and the R1' evaluation (`$PROJECT_DATA_DIR/p934-target/r1-prime-evaluation.md`) are its starting point
+
 ## Read the model's twelve words everywhere
 
 ### Read the twelve words in every screen and doc

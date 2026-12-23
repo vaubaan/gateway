@@ -65,6 +65,11 @@ requires: site
 spec: ../spec/website.md#21-landing--
 acceptance:
 
+- Delivered after R3 (P931, Renaud 2026-12-23: every drawing stays as it is until this redesign); until then the four drawings below show the SDK 5.x model, from `apps/website/drawings/facts.json` (`apps/website/src/content/drawing-facts.ts`) through `apps/website/drawings/gen.py`, each in a developer and a consultant variant, light and dark, under `apps/website/drawings/svg/` and `apps/website/public/drawings/` (`<name>[-consultant]-<light|dark>.svg`)
+- `repair-scale` (`gen.py` `repair_scale`) is redrawn to put a row on each action, where it puts one on each 5.x permission ("One question for every permission")
+- `modelled-then-verbs` (`modelled_then_verbs`) is redrawn as resource types and their actions, where it shows planes, entities, permissions and the macro verbs they fold into
+- `the-map` (`the_map`) is redrawn as a service's actions by row and resource type, where it counts permissions by macro label with the catalog's per-label vector overrides
+- `two-ticks` (`two_ticks`) is redrawn as a label's rights filled by a template, where it shows ticked verbs and "the trust level of a verb"
 - Every figure a drawing shows (an action, its type, its row, its limit and its gates) is read from the plugins' resource types and actions, never from a file frozen from SDK 5.x
 - No drawing names a macro-action, a permission or a plane
 - A change to one of the drawn plugins' actions makes the site's tests fail until the drawings are redrawn
