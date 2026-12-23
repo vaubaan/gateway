@@ -2,7 +2,8 @@
  * The text of migration 0083: its definitions as TEMP tables (`generate.ts`), its guard, then its
  * writes. Pure: the same frozen inputs give the same bytes (`generated.test.ts`).
  */
-import { definitions, NEW_ID } from './generate';
+import { definitions } from './generate';
+import { NEW_ID } from './sql-pieces';
 import type { Migration0083Inputs } from './inputs';
 
 const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`;

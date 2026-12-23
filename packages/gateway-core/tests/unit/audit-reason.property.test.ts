@@ -9,7 +9,11 @@ import { propertyRuns } from '@vaubaan/plugin-sdk/testing';
 import fc from 'fast-check';
 import { describe, it } from 'vitest';
 
-import { ARGUMENT_PLACEHOLDER, AUDIT_REASON_MAX_LENGTH, auditReason } from '../../src/pipeline.ts';
+import {
+  ARGUMENT_PLACEHOLDER,
+  AUDIT_REASON_MAX_LENGTH,
+  auditReason,
+} from '../../src/audit-reason.ts';
 
 /** Argument values made of digits and `/`: none can be found inside the placeholder. */
 const argumentValue = fc.stringMatching(/^[0-9/]{3,20}$/);

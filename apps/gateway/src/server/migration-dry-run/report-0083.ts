@@ -11,14 +11,13 @@
  * does an id or a type it does not know (`blocked`, which names the account by its id).
  */
 import frozen from '../../../migrations/inputs/0083/inputs.json' with { type: 'json' };
+import { definitions, withDefinitions } from '../migration-0083/generate';
 import {
-  definitions,
   HOLDS_THE_OLD_ID,
   MAY_TAKE_A_PROTECTED_BRANCH,
   RULES_TAKING_THE_QUALIFIER_BEFORE,
   sortsOnlyTheQualifier,
-  withDefinitions,
-} from '../migration-0083/generate';
+} from '../migration-0083/sql-pieces';
 import { PROTECTED_ONLY_5X } from '../migration-0083/decisions';
 import { definitionStatements } from '../migration-0083/migration-text';
 import { rootOf, type Migration0083Inputs } from '../migration-0083/inputs';

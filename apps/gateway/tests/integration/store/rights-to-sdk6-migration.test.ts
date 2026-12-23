@@ -11,7 +11,7 @@ import resendPlugin from '@vaubaan/plugin-resend';
 import { describe, expect, it } from 'vitest';
 
 import { resourcesByLabel } from '../../../src/server/accounts/label-placement.ts';
-import { MATCHED_NO_CALL_5X } from '../../../src/server/migration-0083/generate.ts';
+import { MATCHED_NO_CALL_5X } from '../../../src/server/migration-0083/sql-pieces.ts';
 import { dryRun } from '../../../src/server/migration-dry-run/cli.ts';
 import { MIGRATION_REPORTS } from '../../../src/server/migration-dry-run/reports.ts';
 import { loadMigrations } from '../../../src/server/store/migrate.ts';
