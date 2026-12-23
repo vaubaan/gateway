@@ -1,6 +1,6 @@
 /**
  * Identity of the `github-projects` service — the one place its ids are
- * written. Everything else (the plugin id, the data-model service, the tool
+ * written. Everything else (the plugin id, the action ids, the tool
  * names, the resources discovery returns, the credential fields) is derived
  * from this module.
  *
@@ -17,7 +17,7 @@ export const PROJECT_TYPE = 'project';
 
 const prefix = toolPrefixFor(SERVICE_ID);
 
-/** The MCP tool names. Declared in `tools.ts`, dispatched in `classify.ts` and `execute.ts`. */
+/** The MCP tool names. Declared in `tools.ts`, dispatched in `parts.ts` and `execute.ts`. */
 export const TOOL = {
   getProject: `${prefix}get_project`,
   listProjectFields: `${prefix}list_project_fields`,
@@ -35,7 +35,7 @@ export const TOOL = {
 
 /**
  * Tools of the service left out on purpose (`excludedTools`), refused by name
- * in `classify` and `execute`.
+ * in `parts` and `execute`.
  */
 export const EXCLUDED_TOOL = {
   listProjects: `${prefix}list_projects`,

@@ -81,7 +81,7 @@ whose exit code 0 means its step is done. Do not start a skill before the previo
 
 ```bash
 npm run check                          # tsc --noEmit, then vitest run: the kit's assertions
-npm run try -- <tool> '<json args>' [--resources <ref>[:<env>],…]
+npm run try -- <tool> '<json args>' [--resources <ref>,…]
                                        # one call split by parts(): each part's type, resource, action
                                        # exit 0 split, 1 declined or a part outside the declaration, 2 usage error
 npm run build                          # dist/plugin/ and dist/plugin.tgz (unsigned)

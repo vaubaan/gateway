@@ -1,6 +1,6 @@
 /**
  * Representative calls of every tool (`ServicePlugin.examples`) : what the
- * plugin's tests run through the kit and the site classifies to show worked
+ * plugin's tests run through the kit and the site splits to show worked
  * calls. At least one per tool, none landing on the fallback.
  */
 import { ACCOUNT_ROOT_REF, samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
@@ -19,7 +19,6 @@ export const EXAMPLE_ACCOUNT: Resource = {
 export const EXAMPLE_DOMAIN: Resource = {
   service: SERVICE_ID,
   ref: 'mail.acme.com',
-  env: 'prod',
   type: 'sending-domain',
   parent: ACCOUNT_ROOT_REF,
   level: 'domain',
@@ -36,7 +35,6 @@ export const EXAMPLE_DOMAIN: Resource = {
 export const EXAMPLE_STAGING_DOMAIN: Resource = {
   service: SERVICE_ID,
   ref: 'staging.acme.com',
-  env: 'staging',
   type: 'sending-domain',
   parent: ACCOUNT_ROOT_REF,
   level: 'domain',
@@ -52,7 +50,6 @@ export const EXAMPLE_STAGING_DOMAIN: Resource = {
 export const EXAMPLE_LIST: Resource = {
   service: SERVICE_ID,
   ref: '12',
-  env: 'prod',
   type: 'list',
   parent: ACCOUNT_ROOT_REF,
   level: 'list',

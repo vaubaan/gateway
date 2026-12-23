@@ -18,7 +18,7 @@ const LIST = 'yard__list_sheds';
 
 const plugin = {
   id: 'yard',
-  resourceCreatingTools: [CREATE],
+  creatingTools: [CREATE],
   resourceRevealingTools: [LIST],
 } as unknown as ServicePlugin;
 

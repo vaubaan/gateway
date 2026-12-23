@@ -18,6 +18,7 @@ import {
   googleDrivePlugin,
   readFolders,
 } from '../../src/index.ts';
+import { EXAMPLE_ACCOUNT } from '../../src/examples.ts';
 import { alice, context, requestOf } from './fixtures.ts';
 
 const FOLDER = '1FoLdEr_x-2';
@@ -95,20 +96,19 @@ describe('the Folders setting', () => {
 });
 
 describe('naming a folder resource in a call', () => {
-  test('the agent names it by its ref or the address, then the folder id; the slices carry the ref', () => {
+  test('the agent names it by its ref or the address, then the folder id; the parts carry the ref', () => {
     for (const drive of [`alice~acme.example/${FOLDER}`, `alice@acme.example/${FOLDER}`]) {
-      const outcome = googleDrivePlugin.classify(TOOL.listFolder, { drive }, [alice, folder]);
+      const outcome = googleDrivePlugin.parts(TOOL.listFolder, { drive }, [
+        EXAMPLE_ACCOUNT,
+        alice,
+        folder,
+      ]);
       expect(outcome, drive).toEqual({
-        slices: [
+        parts: [
           {
-            service: SERVICE_ID,
-            action: 'R',
-            path: [
-              { kind: 'name', value: 'drive' },
-              { kind: 'ident', value: `alice~acme.example/${FOLDER}` },
-              { kind: 'name', value: 'folder' },
-              { kind: 'ident', value: FOLDER },
-            ],
+            type: 'drive',
+            resource: `alice~acme.example/${FOLDER}`,
+            action: 'google-drive.file-list',
           },
         ],
       });
@@ -123,7 +123,8 @@ describe('naming a folder resource in a call', () => {
       'alice~acme.example/',
     ]) {
       expect(
-        'denied' in googleDrivePlugin.classify(TOOL.listFolder, { drive }, [folder]),
+        'declined' in
+          googleDrivePlugin.parts(TOOL.listFolder, { drive }, [EXAMPLE_ACCOUNT, folder]),
         drive,
       ).toBe(true);
     }

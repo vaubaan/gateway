@@ -7,7 +7,7 @@
  *        docs/decisions/plugin-identifiers-one-grammar-for-classify-and-execute.md.
  * Handbook : docs/handbook/services/gmail.md.
  *
- * `execute` takes its ids and labels from the classifier's grammar functions
+ * `execute` takes its ids and labels from the split's grammar functions
  * only (`gmailId`, `writableLabel`) and its recipients from the same parser
  * (`collectRecipients`), checks that the mission's mailbox is the mailbox of
  * the credential, then runs the call in one IMAP session. Folders are found
@@ -355,7 +355,7 @@ async function messageUid(
   message: { hex: string; decimal: string },
 ): Promise<number> {
   const uids = await threadUids(session, all, thread);
-  // The message must belong to the thread the call was classified on.
+  // The message must belong to the thread the call was split on.
   const found = (await session.search(all, { messageId: message.decimal })).filter((uid) =>
     uids.includes(uid),
   );
@@ -446,7 +446,7 @@ const listDrafts: Work = async (session) => {
   return structuredResult({ drafts: messages.map((m) => messageView(m, false, true)) });
 };
 
-/** Recipients of one field, with the classifier's parser ; the refusal when one does not parse. */
+/** Recipients of one field, with the split's parser ; the refusal when one does not parse. */
 function recipientsOf(
   args: Readonly<Record<string, unknown>>,
   field: 'to' | 'cc' | 'bcc',
@@ -620,7 +620,7 @@ function planSendDraft(account: GmailAccount, args: Readonly<Record<string, unkn
     }
     const [draft] = await session.fetch(drafts, [uid], { bodyBytes: null });
     if (!draft) return refused('not_found', `draft ${id.hex} could not be read.`);
-    // The call was classified on the declared recipients : the draft must hold exactly them.
+    // The call was split on the declared recipients : the draft must hold exactly them.
     const mismatch = draftRecipientsProblem(id.hex, draft, declared);
     if (mismatch !== null) return mismatch;
     const source = await session.source(drafts, uid, MAX_SENT_DRAFT_BYTES);

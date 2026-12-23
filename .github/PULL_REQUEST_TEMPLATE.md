@@ -21,21 +21,21 @@ Tick what is done; explain under "Notes for the reviewer" what is not or does no
 - [ ] **Handbook** — the handbook of every subsystem touched describes the code as it is now, and its `tracks:` list covers the files changed.
 - [ ] **Tests** — unit tests beside the code; new integration or browser scenarios listed in `docs/tests/`; no test calls a real service.
 - [ ] **English** — every new or modified file, comment and message.
-- [ ] **No hard-coded configuration** — no instance URL, secret, project or account identifier; no second list of services; no wildcard in a list of risks.
+- [ ] **No hard-coded configuration** — no instance URL, secret, project or account identifier; no second list of services; no wildcard in a list of rights.
 - [ ] **Local gate** — `npm run ci` is green (type-check, lint, format check, build, tests).
 - [ ] **Sign-off** — every commit carries a `Signed-off-by:` line (`git commit -s`, see CONTRIBUTING.md).
 - [ ] **CHANGELOG** — an entry under `## [Unreleased]` when the change is visible to a user, an operator or a plugin author.
 
-### For a plugin or a risk catalog
+### For a plugin
 
 Delete this section when the pull request touches nothing under `plugins/`.
 
-- [ ] The classifier was written from the service's documentation (link below), and every branch of `classify.ts` has a test, refusals included.
-- [ ] The SDK test kit passes: `assertPluginWellFormed`, `assertNoWildcard`, `assertCatalogCoverage` with at least one sample per tool, `assertIdentifiersRefused` and `assertSlicesOnDataModel` on the same samples, no `fallbackHits`; the executor calls its service through the SDK's transport (`httpJson` or the MCP client).
-- [ ] The catalog has exactly one `fallback: true` entry, in no macro-action; every other risk belongs to exactly one macro-action, with a base budget; no risk id was renamed or deleted (deprecated instead).
-- [ ] `catalog_version` and `catalog_date` are bumped for a change of the catalog's content; the plugin `version` is bumped per the rule of `plugins/README.md` and equals the one in its `package.json`.
+- [ ] The split (`parts()` in `src/parts.ts`) was written from the service's documentation (link below), and every branch of it has a test, refusals included.
+- [ ] The SDK test kit passes: `assertPluginWellFormed`, `assertPartsCoverage` (every action of every tool reached by a sample of `src/examples.ts`), `assertIdentifiersRefused`, `assertDeclinesTellNothing`, and `assertUseCases` on the demo of `src/demo.ts`; the executor calls its service through the SDK's transport (`httpJson` or the MCP client).
+- [ ] Every action of `src/actions.yaml` sits on a type of `src/resource-types.ts` with its five facts and a `default_limit` (`rate_ceiling` is optional); each action a use case reaches has the `suggestedLimit` `assertUseCases` returns; no action id was renamed or deleted (`deprecated: true` instead, with `replaced_by` when a successor exists).
+- [ ] The plugin `version` is bumped per the rule of `plugins/README.md` (a stricter split is a major, minor before 1.0) and equals the one in its `package.json`.
 - [ ] `plugins/<service>/README.md` and `docs/handbook/services/<service>.md` (with its row in the index) are written or updated.
-- [ ] A new plugin is registered in `apps/gateway/src/server/compose/shipped-plugins.ts` and nowhere else.
+- [ ] A new plugin is reachable as `plugins/README.md` step 5 says (`apps/gateway/package.json` `devDependencies`, `apps/gateway/tests/support/plugins/repository.ts`, `AWAITING_FIRST_CATALOG_RELEASE` of `catalog-versions.test.ts`) and in no other list.
 
 Service documentation used:
 

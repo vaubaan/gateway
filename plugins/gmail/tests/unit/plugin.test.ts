@@ -1,30 +1,25 @@
 /**
- * Mandatory suite of the `gmail` plugin : the SDK kit (tools, catalog
- * coverage, identifiers), the credential spec (an app password over IMAP),
- * `verify` and `discoverResources` against a fake IMAP transport, resource
- * selection and the macro-actions. No network : the transport is `fakeGmail()`.
+ * Mandatory suite of the `gmail` plugin : the SDK kit (tools, identifiers),
+ * the credential spec (an app password over IMAP), `verify` and
+ * `discoverResources` against a fake IMAP transport, mailbox selection and
+ * the actions. No network : the transport is `fakeGmail()`.
  * Tool by tool, execution is in `execute.test.ts`.
  */
 import { describe, expect, test } from 'vitest';
 
 import {
   CredentialKindMismatch,
+  ROOT_UNKNOWN,
   UpstreamAuthError,
-  serializeSlice,
   type ApiKeySecret,
   type AccountContext,
   type ExecuteContext,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 import {
-  assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertLevelsMatchExamples,
-  assertSlicesOnDataModel,
   guideText,
-  levelFindings,
   mockFetch,
-  policyFromMacroActions,
   type ToolSamples,
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
@@ -91,33 +86,7 @@ describe('gmail plugin — SDK kit', () => {
     }
   });
 
-  test('every tool maps to slices the catalog covers', () => {
-    const report = assertCatalogCoverage(gmailPlugin);
-    // Paths only : this model's cardinalities count instances, not how a slice names them.
-    assertSlicesOnDataModel(gmailPlugin, SAMPLES, { resources: [mailbox], cardinalities: false });
-    expect(report.toolsChecked).toBe(14);
-    // Untouched on purpose : no modelled tool emits a bulk write. Every write
-    // of these samples is covered by a specific entry, so the fallback is never
-    // the only match — a macro-action can therefore grant drafts and labels.
-    expect(report.risksUntouched).toEqual(['gmail.bulk-label-write']);
-    // The five samples writing under a sensitive label: SDK 6 gives them
-    // `gmail.sensitive-label-write`; the 5.x catalog had only its fallback.
-    expect(report.fallbackHits).toHaveLength(5);
-  });
-
-  test('every permission its examples touch sits at its group’s level: the mailbox, by singleResource', () => {
-    // `bulk-label-write` is kept for a future batch tool and no tool reaches it (risk-catalog
-    // test): it is the one permission no example proves.
-    expect(levelFindings(gmailPlugin)).toEqual([
-      "'gmail.bulk-label-write' (macro-action at 'mailbox') is reached by no example at its level",
-    ]);
-    assertLevelsMatchExamples(gmailPlugin, gmailPlugin.examples, { requireEveryRisk: false });
-    expect(new Set((gmailPlugin.catalog.macro_actions ?? []).map((a) => a.level))).toEqual(
-      new Set(['mailbox']),
-    );
-  });
-
-  test('a hostile identifier is refused by classify and reaches no IMAP or SMTP command', async () => {
+  test('a hostile identifier is refused by the split and reaches no IMAP or SMTP command', async () => {
     const transport = fakeGmail();
     const smtp = fakeSmtp();
     const report = await assertIdentifiersRefused(createGmailPlugin({ transport, smtp }), SAMPLES, {
@@ -145,65 +114,50 @@ describe('gmail plugin — SDK kit', () => {
 // Resource selection and metadata
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('gmail classify — mailbox selection', () => {
-  test('exactly one gmail resource is required ; other services are ignored', () => {
-    expect(gmailPlugin.classify('gmail__list_labels', {}, [])).toEqual({
-      denied: 'no gmail mailbox is a resource of this mission.',
+describe('gmail parts — mailbox selection', () => {
+  const read = [{ type: 'mailbox', resource: mailbox.ref, action: 'gmail.read-mailbox' }];
+
+  test('exactly one gmail mailbox, the root, is required ; other services are ignored', () => {
+    expect(gmailPlugin.parts('gmail__list_labels', {}, [])).toEqual({ declined: ROOT_UNKNOWN });
+    expect(gmailPlugin.parts('gmail__list_labels', {}, [githubRepo])).toEqual({
+      declined: ROOT_UNKNOWN,
     });
-    expect(gmailPlugin.classify('gmail__list_labels', {}, [githubRepo])).toEqual({
-      denied: 'no gmail mailbox is a resource of this mission.',
+    expect(gmailPlugin.parts('gmail__list_labels', {}, [mailbox, otherMailbox])).toEqual({
+      declined: ROOT_UNKNOWN,
     });
-    expect(gmailPlugin.classify('gmail__list_labels', {}, [mailbox, otherMailbox])).toEqual({
-      denied: 'ambiguous gmail target: this mission has several mailboxes.',
-    });
-    expect(gmailPlugin.classify('gmail__list_labels', {}, [githubRepo, mailbox])).toEqual({
-      slices: [
-        {
-          service: 'gmail',
-          action: 'R',
-          path: [
-            { kind: 'name', value: 'mailbox' },
-            { kind: 'name', value: 'label' },
-            { kind: 'ident', value: '*' },
-          ],
-        },
-      ],
+    expect(gmailPlugin.parts('gmail__list_labels', {}, [githubRepo, mailbox])).toEqual({
+      parts: read,
     });
   });
 
   test('a stale mailbox is refused: the account now signs in as another address', () => {
     const fields = (email: string) => ({ fields: { email } });
-    const stale = gmailPlugin.classify(
-      'gmail__list_labels',
-      {},
-      [mailbox],
-      fields('new@myorg.com'),
-    );
+    const stale = gmailPlugin.parts('gmail__list_labels', {}, [mailbox], fields('new@myorg.com'));
     expect(stale).toEqual({
-      denied: `mailbox '${mailbox.ref}' is stale: this account now signs in as 'new@myorg.com'. Refresh the account, then pick its mailbox again.`,
+      declined: `mailbox '${mailbox.ref}' is stale: this account now signs in as 'new@myorg.com'. Refresh the account, then pick its mailbox again.`,
     });
     for (const tool of GMAIL_CLASSIFIED_TOOLS) {
-      expect(gmailPlugin.classify(tool, {}, [mailbox], fields('new@myorg.com'))).toHaveProperty(
-        'denied',
+      expect(gmailPlugin.parts(tool, {}, [mailbox], fields('new@myorg.com'))).toHaveProperty(
+        'declined',
         expect.stringMatching(/is stale/),
       );
     }
     // The same address, in any case, is the live mailbox; no field from the host: unchanged.
-    const live = gmailPlugin.classify(
+    const live = gmailPlugin.parts(
       'gmail__list_labels',
       {},
       [mailbox],
       fields(mailbox.ref.toUpperCase()),
     );
-    expect(live).toHaveProperty('slices');
-    expect(
-      gmailPlugin.classify('gmail__list_labels', {}, [mailbox], { fields: {} }),
-    ).toHaveProperty('slices');
+    expect(live).toEqual({ parts: read });
+    expect(gmailPlugin.parts('gmail__list_labels', {}, [mailbox], { fields: {} })).toEqual({
+      parts: read,
+    });
   });
 
-  test('unknown tool is denied even with a mailbox', () => {
-    expect(gmailPlugin.classify('gmail__delete_message', {}, [mailbox])).toEqual({
-      denied: "unknown gmail tool 'gmail__delete_message'.",
+  test('unknown tool is declined even with a mailbox', () => {
+    expect(gmailPlugin.parts('gmail__delete_message', {}, [mailbox])).toEqual({
+      declined: "unknown gmail tool 'gmail__delete_message'.",
     });
   });
 
@@ -226,25 +180,6 @@ describe('gmail classify — mailbox selection', () => {
     expect(
       readMailboxMetadata({ service: 'gmail', ref: 'mailbox-1', displayName: 'x' }),
     ).toMatchObject({ account_email: null });
-  });
-
-  test('without labels from the host every correspondent is unlabelled', () => {
-    const search = gmailPlugin.classify(
-      'gmail__search_threads',
-      { q: 'from:colleague@myorg.com' },
-      [otherMailbox],
-    );
-    expect('slices' in search && search.slices.map(serializeSlice)).toContain(
-      'gmail.mailbox.correspondent[unlabelled].from.R',
-    );
-    const draft = gmailPlugin.classify(
-      'gmail__create_draft',
-      { to: ['colleague@myorg.com'], subject: 's', body: 'b' },
-      [otherMailbox],
-    );
-    expect('slices' in draft && draft.slices.map(serializeSlice)).toEqual([
-      'gmail.mailbox.correspondent[unlabelled].draft-to.W',
-    ]);
   });
 });
 
@@ -398,87 +333,20 @@ describe('gmail verify and discoverResources', () => {
 // Macro-actions
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('gmail macro-actions', () => {
-  const riskOf = (riskId: string) => gmailPlugin.catalog.risks.find((r) => r.id === riskId)!;
-  const isWrite = (riskId: string) => String(riskOf(riskId).matches).endsWith('.W');
-  const gates = (trustLevels: Parameters<typeof policyFromMacroActions>[1]) =>
-    Object.fromEntries(
-      policyFromMacroActions(gmailPlugin, trustLevels).map((l) => [l.risk_id, l.gate]),
-    );
+describe('gmail actions', () => {
+  const action = (id: string) => gmailPlugin.actions.find((a) => a.id === id);
 
-  const labels = { envs: ['internal', 'partners', 'unlabelled'] };
-
-  test('ships search, read, draft and send (each per label), and tidy', () => {
-    expect(gmailPlugin.catalog.macro_actions?.map((a) => a.id)).toEqual([
-      'search',
-      'read',
-      'draft-self',
-      'draft',
-      'send-self',
-      'send',
-      'tidy',
-    ]);
-    expect(
-      gmailPlugin.catalog.macro_actions?.filter((a) => a.per_label).map((a) => a.per_label),
-    ).toEqual(['Read from {label}', 'Draft to {label}', 'Send to {label}']);
-    expect(gmailPlugin.catalog.catalog_version).toBe(13);
+  test('a send cannot be taken back ; a bulk read reaches the whole mailbox ; a sensitive label holds personal data', () => {
+    expect(action('gmail.send-to')?.facts.reversibility).toBe('irreversible');
+    expect(action('gmail.bulk-read')?.facts.blast).toBe('bulk');
+    expect(action('gmail.read-sensitive-label')?.facts.data).toBe('pii');
   });
 
-  test('search at Careful : reads only ; bulk and sensitive reads ask first', () => {
-    const g = gates({ search: 'careful' });
-    expect(Object.keys(g).some(isWrite)).toBe(false);
-    expect(g['gmail.read-from-zone-automated']).toBe('auto');
-    expect(g['gmail.bulk-read']).toBe('approval');
-    expect(g['gmail.read-sensitive-label']).toBe('approval');
-  });
-
-  test('read, draft and tidy at Careful : one line per action, a draft to anyone asks first (nothing qualifies)', () => {
-    const lines = policyFromMacroActions(
-      gmailPlugin,
-      { read: 'careful', 'draft-self': 'careful', draft: 'careful', tidy: 'careful' },
-      labels,
-    );
-    expect(lines.some((l) => l.risk_id.includes('['))).toBe(false);
-    const g = Object.fromEntries(lines.map((l) => [l.risk_id, l.gate]));
-    // The 5.x lines only: an SDK 6 mission takes its rights from actions.yaml on each label.
-    expect(g).toEqual({
-      'gmail.bulk-label-write': 'approval',
-      'gmail.draft-to': 'approval',
-      'gmail.draft-to-zone-self': 'auto',
-      'gmail.label-create': 'auto',
-      'gmail.label-write': 'auto',
-      'gmail.read-from': 'auto',
-    });
-  });
-
-  test('a send asks first at Trusting', () => {
-    const g = Object.fromEntries(
-      policyFromMacroActions(gmailPlugin, { send: 'trusting' }, labels).map((l) => [
-        l.risk_id,
-        l.gate,
-      ]),
-    );
-    expect(g['gmail.send-to']).toBe('approval');
-  });
-
-  test('no macro-action carries the fallback ; without a label no qualified line is written', () => {
-    const listed = (gmailPlugin.catalog.macro_actions ?? []).flatMap((a) =>
-      a.entries.map((e) => e.risk_id),
-    );
-    expect(listed).not.toContain('gmail.uncategorized-write');
-    const all = policyFromMacroActions(gmailPlugin, {
-      search: 'autonomous',
-      read: 'autonomous',
-      draft: 'autonomous',
-      tidy: 'autonomous',
-    });
-    expect(all.some((l) => l.risk_id.includes('['))).toBe(false);
+  test('no action is a catch-all', () => {
+    expect(gmailPlugin.actions.map((a) => a.id)).not.toContain('gmail.uncategorized-write');
   });
 
   test('reads from the correspondents of a label start at 30 calls per minute', () => {
-    const entry = gmailPlugin.catalog.macro_actions
-      ?.flatMap((a) => a.entries)
-      .find((e) => e.risk_id === 'gmail.read-from');
-    expect(entry?.rate_limit).toEqual({ max: 30, window_seconds: 60 });
+    expect(action('gmail.read-from')?.rateCeiling).toEqual({ calls: 30, windowSeconds: 60 });
   });
 });

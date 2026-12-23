@@ -5,9 +5,9 @@ mission: companies and their contacts, the sales pipeline, quotations, invoices 
 received on them, projects, tasks, support tickets and the product catalog of one Axonaut account.
 
 - **What it lets an agent do, permission by permission**: its page,
-  [vaubaan.com/plugins/axonaut](https://vaubaan.com/plugins/axonaut) — the data model, every
-  permission and its five facts, the macro-actions and what each trust level does with them,
-  the tools, and how to connect an account. Generated from this folder; nothing here repeats it.
+  [vaubaan.com/plugins/axonaut](https://vaubaan.com/plugins/axonaut) — the resource tree, every
+  action and its five facts, the tools, and how to connect an account. Generated from this folder;
+  nothing here repeats it.
 - **How it is modelled, and why**: handbook
   [`docs/handbook/services/axonaut.md`](../../docs/handbook/services/axonaut.md).
 - **Writing or changing a plugin**: the

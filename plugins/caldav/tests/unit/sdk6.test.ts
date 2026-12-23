@@ -27,7 +27,6 @@ import caldavPlugin, {
 import { plainServer } from './fake-caldav.ts';
 import { execCtx } from './fixtures.ts';
 
-type Splitting = Parameters<typeof assertUseCases>[0];
 const resources = [EXAMPLE_HOME, EXAMPLE_WORK_CALENDAR, EXAMPLE_HOME_CALENDAR];
 const EVENT = { summary: 'Sync', start: '2026-10-27T09:00:00Z', end: '2026-10-27T10:00:00Z' };
 const actionsOf = (tool: string, args: Record<string, unknown>) => {
@@ -57,7 +56,7 @@ describe('caldav in SDK 6', () => {
   });
 
   it('replays its use cases on its demo data, every action reached, each default limit the busy day with its row headroom', () => {
-    const volumes = assertUseCases(caldavPlugin as Splitting, caldavDemo);
+    const volumes = assertUseCases(caldavPlugin, caldavDemo);
     for (const volume of volumes) {
       expect(volume.busyDay, volume.action).toBeGreaterThan(0);
       // Risk model §4.6: the busy day, ×2 to ×1 by row, rounded up (defaultLimitFrom).

@@ -5,22 +5,14 @@
  * ADR      : docs/decisions/plugin-contract-and-credential-spec.md.
  * Handbook : docs/handbook/services/asana.md ; guide : plugins/README.md.
  *
- * The plugin imports `@vaubaan/plugin-sdk` only. The YAML catalog is loaded
+ * The plugin imports `@vaubaan/plugin-sdk` only. The YAML actions are loaded
  * here, once, when the module is first imported (at gateway boot).
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadActionsYaml,
-  loadCatalogFile,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyAsana } from './classify.ts';
 import { asanaCredential } from './credential.ts';
-import { asanaDataModel } from './data-model.ts';
 import { asanaToolActions, partsOfAsana } from './parts.ts';
-import { asanaPaths } from './paths.ts';
 import { asanaResourceTypes } from './resource-types.ts';
 import { discoverAsanaResources } from './discovery.ts';
 import { executeAsana } from './execute.ts';
@@ -28,9 +20,6 @@ import { asanaExamples } from './examples.ts';
 import { ASANA_ICON, ASANA_ICON_COLOR } from './icon.ts';
 import { SERVICE_ID } from './identity.ts';
 import { asanaToolTitles, asanaTools } from './tools.ts';
-
-// A filesystem path next to this module (docs/handbook/plugin-sdk.md).
-export const asanaCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
 // SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
 export const asanaActions = loadActionsYaml(
@@ -55,32 +44,19 @@ export const asanaPlugin = definePlugin({
   tools: asanaTools,
   toolTitles: asanaToolTitles,
   examples: asanaExamples,
-  dataModel: asanaDataModel,
-  paths: asanaPaths,
-  catalog: asanaCatalog.catalog,
   credential: asanaCredential,
-  classify: classifyAsana,
   resourceTypes: asanaResourceTypes,
   actions: asanaActions,
   toolActions: asanaToolActions,
   parts: partsOfAsana,
-  // No environment : no `envOf` hook, no env-scoped risk.
   execute: executeAsana,
   discoverResources: discoverAsanaResources,
 });
 
 export default asanaPlugin;
 
-export {
-  classifyAsana,
-  discoverAsanaResources,
-  executeAsana,
-  asanaDataModel,
-  asanaPaths,
-  asanaTools,
-};
+export { discoverAsanaResources, executeAsana, asanaTools };
 export { readCall, resolveProject } from './call.ts';
-export { slicesOf } from './classify.ts';
 export { ASANA_API_BASE } from './api.ts';
 export { ASANA_DEVELOPER_CONSOLE, asanaCredential, verifyAsanaToken } from './credential.ts';
 export { MAX_PROJECTS, accountResource } from './discovery.ts';

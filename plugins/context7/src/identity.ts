@@ -1,11 +1,11 @@
 /**
  * Identity of the `context7` service — the one place its ids are written.
  *
- * The plugin id, the data-model service, the tool names, the resource
+ * The plugin id, the tool names, the resource
  * `discoverResources` returns and the credential field are derived from this
- * module, so a classifier can never emit slices under one service while the
+ * module, so a split can never emit parts under one service while the
  * executor reads resources under another. `service:` and the ids of
- * `risk-catalog.yaml`, and the package name in `package.json`, are the other
+ * `actions.yaml`, and the package name in `package.json`, are the other
  * places the id is written.
  */
 

@@ -198,7 +198,10 @@ describe('a GitHub account connected with a token', () => {
         r.hidden,
         r.hiddenEdited,
       ]),
-    ).toEqual([['acme/app:main', false, false]]);
+    ).toEqual([
+      ['acme/app', false, false],
+      ['acme/app:main', false, false],
+    ]);
     // The plugin's default rules, written at connection with no rights (risk model §2.3).
     const sorting = root.store.accountSorting.sortingOf(account!.id);
     expect(sorting.labels.filter((l) => l.builtin === null).map((l) => [l.name, l.level])).toEqual([

@@ -7,9 +7,9 @@ token; the instance keeps the refresh token and the current access token, and ve
 attestation before it sends it anything. Calendar data never goes through the broker.
 
 - **What it lets an agent do, permission by permission**: its page,
-  [vaubaan.com/plugins/google-calendar](https://vaubaan.com/plugins/google-calendar) — the data model, every
-  permission and its five facts, the macro-actions and what each trust level does with them,
-  the tools, and how to connect an account. Generated from this folder; nothing here repeats it.
+  [vaubaan.com/plugins/google-calendar](https://vaubaan.com/plugins/google-calendar) — the resource
+  tree, every action and its five facts, the tools, and how to connect an account. Generated from
+  this folder; nothing here repeats it.
 - **How it is modelled, and why**: handbook
   [`docs/handbook/services/google-calendar.md`](../../docs/handbook/services/google-calendar.md).
 - **Writing or changing a plugin**: the

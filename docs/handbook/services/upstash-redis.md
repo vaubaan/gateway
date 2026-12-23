@@ -9,7 +9,7 @@ last_reviewed: 2026-12-16
 # Upstash Redis plugin — handbook
 
 `@vaubaan/plugin-upstash-redis`: Upstash Management API and each database's REST data API under one
-plane, the database as resource, labelled by its owner only; no risk depends on a label. No upstream MCP server.
+plane, the database as resource, labelled by its owner only; no action depends on a label. No upstream MCP server.
 
 <!-- resource-tree:begin -->
 
@@ -53,7 +53,7 @@ account  · root, the account itself
   purpose: a key read is also `read-database-metadata`, a deletion (`del`, `expire`, `set` with
   a time to live) also `write-data`, a flush and an arbitrary command also `write-data`. One
   action alone would widen a label through the port. Checked against the 5.x classifier on
-  every sample.
+  every sample before its removal (lot 7).
 - **Porting table** (frozen in [migration 0083's inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json)):
   every action keeps its id; the fallback `upstash-redis.uncategorized-write` falls (`tombe`).
 - **Use cases** ([`src/demo.ts`](../../../plugins/upstash-redis/src/demo.ts), replayed by
@@ -91,17 +91,18 @@ account  · root, the account itself
 
 ## Start here
 
-- [`src/classify.ts`](../../../plugins/upstash-redis/src/classify.ts) — the command table of
+- [`src/call.ts`](../../../plugins/upstash-redis/src/call.ts) — the command table of
   `execute` (six verb sets), `resolveDatabase`, `redisCommandOf`.
 - [`src/execute.ts`](../../../plugins/upstash-redis/src/execute.ts) — the pinned REST endpoint,
   redaction, discovery.
 - [`tests/unit/command-table.test.ts`](../../../plugins/upstash-redis/tests/unit/command-table.test.ts)
-  — one class per command, deletions in disguise.
+  — one class per command, deletions in disguise; `parts-by-tool.test.ts` — the actions of
+  each tool.
 
 ## Invariants
 
-- **The same Redis command costs the same risk whichever tool carries it**, and a command the
-  classifier cannot read is never cheaper than the catch-all (`execute-arbitrary`). Each verb is in
+- **The same Redis command costs the same actions whichever tool carries it**, and a command the
+  plugin cannot read is never cheaper than the catch-all (`execute-arbitrary`). Each verb is in
   exactly one set; a verb in two fails the import, so the gateway does not boot.
 - **Whatever makes data go away, now or later, is a deletion**: every expiry, relative or absolute
   (a one-second TTL is a deletion in all but name); the moves (`RENAME`, `LMOVE`…); `*STORE` and
@@ -111,7 +112,7 @@ account  · root, the account itself
 - Verbs are read as ASCII `[A-Za-z][A-Za-z0-9._-]*`, then case-insensitive: `ſet` or `ınfo` is
   unknown. A command is a flat non-empty array of strings or finite numbers, else unreadable →
   catch-all. Pipelines and MULTI bodies cost the union; the executor refuses them anyway, but the
-  classification does not rely on it.
+  split does not rely on it.
 - **The REST endpoint is pinned to Upstash**: the token is posted there, so the Management API
   answer does not choose the destination; `restEndpointOf` rebuilds `https://<label>.upstash.io`
   from one DNS label.
@@ -120,9 +121,9 @@ account  · root, the account itself
 - The database ref is the only identifier in a URL: refused outside `pathIdent`, never escaped
   (`/redis/database/..` would become `/redis/`,
   [ADR](../../decisions/plugin-identifiers-one-grammar-for-classify-and-execute.md)). Keys travel in
-  the JSON body; a key the slice grammar cannot carry becomes `[*]` (audit precision only).
-- **`databaseId` takes the id or the exact name of a database; the slice and the URL carry the
-  id**, through the one `resolveDatabase` that `classify`, `parts` and `execute` share. `parts`
+  the JSON body; no part names a key.
+- **`databaseId` takes the id or the exact name of a database; the part and the URL carry the
+  id**, through the one `resolveDatabase` that `parts` and `execute` share. `parts`
   reads the account's known databases (the gateway then checks the mission reaches the one named),
   `execute` the mission's. The id wins over a name; a name two databases share is refused, asking
   for the id. A refusal names no database and counts none, since `parts` may see some outside the
@@ -130,22 +131,20 @@ account  · root, the account itself
   `databaseId` is never deduced, even when one database alone is given (porting guide, "What a
   refusal of parts() says").
 - **`list_databases` answers the mission's databases only** (`{ databases, note }`): the account
-  list is fetched, then kept to the refs of `ctx.resources`. Its slice stays
-  `account.database[*]`, an upper bound.
-- **The tree (SDK 5.0, ADR
-  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):**
-  root is the "account". Only `list_databases` and `create_database` name no database: "List
-  databases" (`read-database-list`, split from `read-database-metadata` with
-  `carries_rights_of`) and "Create databases" (`create-database`) sit at root, as two groups so a
-  mission can list without creating. Every other group sits at the database; the fallback at
-  both. `delete_database` emits `database[D].delete.W`: `delete-database` is `database[*]`, never
-  `[**]`, which would also match a key deletion (`database[D].key-space[K].delete.W`).
+  list is fetched, then kept to the refs of `ctx.resources`. Its part sits on the root, the
+  account.
+- **The tree**: root is the "account". Only `list_databases` and `create_database` name no
+  database: `read-database-list` and `create-database` sit on the root, apart, so a mission can
+  list without creating. Every other action sits on the database; `delete-database` is its own
+  action, never given by a key deletion (`delete-data`).
+- **Discovery is capped at 200 databases** (`MAX_DISCOVERED_DATABASES`): a list cut at it is
+  returned `truncated`.
 
 ## Traps
 
 - `write-data` still overwrites: writing or renaming over a key destroys the old value without
   `delete-data`. That is a Redis write.
-- `execute-arbitrary` accepts everything in its environment: scripts are not read.
+- `execute-arbitrary` grants everything on its database: scripts are not read.
 - A cache write with a TTL needs `delete-data` next to `write-data`.
 - The name `databaseId` accepts is the gateway resource's display name, set at discovery: a database
   renamed at Upstash (`rename_database` included) answers to its old name until the account's
@@ -161,7 +160,7 @@ account  · root, the account itself
 
 ## Procedures
 
-- **A harmless verb lands on `execute-arbitrary`**: add it to exactly one set in `classify.ts`
+- **A harmless verb lands on `execute-arbitrary`**: add it to exactly one set in `call.ts`
   (`KNOWN_READS` only if no argument can make it write), add a row to `command-table.test.ts`, bump
   the plugin minor version.
 - **A new Upstash REST domain**: change `restEndpointOf` with its tests.

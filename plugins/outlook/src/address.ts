@@ -1,5 +1,5 @@
 /**
- * Strict e-mail address parsing for the `outlook` classifier — the rules of
+ * Strict e-mail address parsing for the `outlook` call reader — the rules of
  * `plugins/gmail/src/address.ts` (plugins do not import each other).
  *
  * Handbook : docs/handbook/services/outlook.md.

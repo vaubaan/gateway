@@ -6,28 +6,16 @@
  * Handbook : docs/handbook/services/brevo.md.
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadCatalogFile,
-  loadActionsYaml,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyBrevo } from './classify.ts';
 import { partsOfBrevo, brevoToolActions } from './parts.ts';
 import { brevoResourceTypes } from './resource-types.ts';
 import { brevoCredential } from './credential.ts';
-import { brevoDataModel } from './data-model.ts';
-import { brevoPaths } from './paths.ts';
 import { brevoExamples } from './examples.ts';
 import { discoverBrevoResources, executeBrevo } from './execute.ts';
 import { BREVO_ICON, BREVO_ICON_COLOR } from './icon.ts';
 import { SERVICE_ID } from './identity.ts';
 import { brevoToolTitles, brevoTools } from './tools.ts';
-
-// `catalogPathNextTo` keeps the path a filesystem path the bundler leaves alone
-// (docs/handbook/plugin-sdk.md).
-export const brevoCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
 // SDK 6: the actions sit next to this module too (`src/actions.yaml`).
 export const brevoActions = loadActionsYaml(
@@ -52,11 +40,7 @@ export const brevoPlugin = definePlugin({
   tools: brevoTools,
   toolTitles: brevoToolTitles,
   examples: brevoExamples,
-  dataModel: brevoDataModel,
-  paths: brevoPaths,
-  catalog: brevoCatalog.catalog,
   credential: brevoCredential,
-  classify: classifyBrevo,
   resourceTypes: brevoResourceTypes,
   actions: brevoActions,
   toolActions: brevoToolActions,
@@ -69,7 +53,7 @@ export const brevoPlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default brevoPlugin;
 
-export { brevoDataModel, brevoPaths, brevoTools, brevoToolTitles, classifyBrevo };
+export { brevoTools, brevoToolTitles };
 export { MAX_RECIPIENTS, MAX_VERSIONS, readCall, type BrevoCall } from './call.ts';
 export { BREVO_KEYS_PAGE, brevoCredential, verifyBrevoKey } from './credential.ts';
 export {
@@ -87,6 +71,6 @@ export {
   brevoExamples,
 } from './examples.ts';
 export { API_KEY_FIELD, BREVO_API_BASE, SERVICE_ID, TOOL } from './identity.ts';
-export { parseAddress, worstZone, zoneConfigOf } from './zones.ts';
+export { parseAddress } from './zones.ts';
 export * from './parts.ts';
 export { brevoResourceTypes } from './resource-types.ts';

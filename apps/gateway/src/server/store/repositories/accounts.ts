@@ -129,12 +129,14 @@ export interface AccountsRepo {
    *  - the service label discovery gives (`serviceLabel`, a service label of the account
    *    read at discovery) replaces the one the item had; another name is ignored;
    *  - a ref the discovery no longer returns is marked stale (`staleSince`), unless it
-   *    was first seen less than `FRESH_RESOURCE_STALE_GRACE_MS` ago; a stale ref that
-   *    comes back is cleared (and counts as first seen again).
+   *    was first seen less than `FRESH_RESOURCE_STALE_GRACE_MS` ago, or the list is cut
+   *    (`truncated`: a page limit of the service, the ref may sit on a page not read); a
+   *    stale ref that comes back is cleared (and counts as first seen again).
    */
   syncDiscoveredResources(
     accountId: string,
     resources: readonly DiscoveredResource[],
+    options?: { readonly truncated: boolean },
   ): Promise<AccountResourceRecord[]>;
   /**
    * The resources a creating call made, read from its answer (ADR
@@ -537,7 +539,7 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
       }
       return serviceGrantStmt.run(outcome, id).changes === 1 ? requireAccount(id) : null;
     },
-    async syncDiscoveredResources(accountId, resources) {
+    async syncDiscoveredResources(accountId, resources, options) {
       requireAccount(accountId);
       const now = nowIso(ctx);
       const graceCutoff = toIso(new Date(Date.parse(now) - FRESH_RESOURCE_STALE_GRACE_MS));
@@ -548,6 +550,7 @@ export function createAccountsRepo(ctx: RepoContext): AccountsRepo {
           seen.add(r.ref);
           discoveryWrites.merge(accountId, r, now, false);
         }
+        if (options?.truncated === true) return;
         for (const row of resourcesOf.all(accountId)) {
           if (!seen.has(row.ref)) discoveryWrites.markStale(now, row.id, graceCutoff);
         }

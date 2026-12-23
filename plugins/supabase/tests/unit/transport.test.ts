@@ -10,6 +10,7 @@
 import { describe, expect, test } from 'vitest';
 
 import {
+  discoveredList,
   UpstreamAuthError,
   UpstreamHttpError,
   UpstreamProtocolError,
@@ -261,7 +262,9 @@ describe('discovery and the check at paste', () => {
         body: [{ ref: REF, name: ['app'], organization_id: 'o', region: 7 }],
       },
     ]);
-    expect((await supabasePlugin.discoverResources(connCtx(fetch))).slice(1)).toEqual([
+    expect(
+      discoveredList(await supabasePlugin.discoverResources(connCtx(fetch))).resources.slice(1),
+    ).toEqual([
       {
         service: SERVICE_ID,
         ref: REF,
@@ -282,7 +285,9 @@ describe('discovery and the check at paste', () => {
         body: [{ ref: REF, name: 'app', organization_slug: 'acme', region: 'eu-west-3' }],
       },
     ]);
-    expect((await supabasePlugin.discoverResources(connCtx(fetch))).slice(1)).toEqual([
+    expect(
+      discoveredList(await supabasePlugin.discoverResources(connCtx(fetch))).resources.slice(1),
+    ).toEqual([
       {
         service: SERVICE_ID,
         ref: REF,

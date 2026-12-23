@@ -17,8 +17,7 @@ last_reviewed: 2026-12-22
 
 `@vaubaan/plugin-vaubaan`: how an agent prepares missions for other agents. A person connects their
 **Vaubaan account** (one click, a `host` account: no secret, theirs alone, never shared), issues a
-mission on it — the account page offers the **platform management mission**, every macro-action at
-Careful — and the agent calls the `vaubaan__*` tools on `/mcp` with that mission's key. Spec:
+mission on it — the account page offers the **platform management mission** — and the agent calls the `vaubaan__*` tools on `/mcp` with that mission's key. Spec:
 [vaubaan-gateway](../../spec/vaubaan-gateway.md) §4.1 bis, §6, §8. ADR:
 [platform-management-is-a-plugin-on-the-execution-door](../../decisions/platform-management-is-a-plugin-on-the-execution-door.md).
 Rules common to every plugin: [services README](README.md).
@@ -177,13 +176,13 @@ spec §4.1 quater. Two pieces, neither in the plugin:
   catalog; the documentation says what it does (`missions/platform-management.mdx`). Only the
   `curl` recipe stays with the tool.
 
-## The catalog, row by row
+## The actions, row by row
 
-Ten risks and the fallback, one per act a person tells apart; no service label (the gateway has
-none). Rows are read from the five facts by the decision tree
+Ten actions, one per act a person tells apart, all on the account, the one resource type, with no
+field (`src/actions.yaml`, split by `src/parts.ts`). Rows are read from the five facts by the decision tree
 ([gateway-risk-model](../../spec/gateway-risk-model.md) §4):
 
-| Risk                         | Facts that decide                               | Row | Why                                                                                             |
+| Action                       | Facts that decide                               | Row | Why                                                                                             |
 | ---------------------------- | ----------------------------------------------- | --- | ----------------------------------------------------------------------------------------------- |
 | `vaubaan.read-setup`         | reversible, metadata, internal                  | 1   | names, ids and permissions; no key or account secret ever leaves                                |
 | `vaubaan.read-missions`      | reversible, metadata, internal                  | 1   | a key is shown by its masked prefix only                                                        |
@@ -196,15 +195,12 @@ none). Rows are read from the five facts by the decision tree
 | `vaubaan.plugin-upload`      | reversible, metadata, team                      | 1   | an inert archive an administrator must activate; refused and deleted in one click               |
 | `vaubaan.account-connect`    | reversible, **`data: secret`**                  | 2   | the gateway then holds a long-lived key acting as the person; removed in one click              |
 
-Macro-actions: **Read my setup** (both reads; preview is a read of the accounts and labels, of a mission
-too with `mission_id`), **Prepare missions** (issue, rename, edit), **Rotate a key**, **Stop
-missions** (revoke), **Install plugins** (read, upload), **Connect accounts** (connect, reached only by the import route). Rotate is
-apart from Prepare because it cuts off an agent holding the old key. `account-connect` is not row
-3 although the key acts as the person at the service: the account reaches nothing until the
-person puts it in a mission, and removing it costs one click.
-At Careful the reads, a rename and an upload run freely and every other write asks the person first; at
-Trusting issuing, editing, rotating and connecting run freely and stopping still asks.
-`tests/unit/plugin.test.ts` of the plugin pins these gates.
+A preview is `read-setup`, plus `read-missions` with `mission_id`. `account-connect` is reached only
+by the import route (`partsOfAccountImport`; its names `ACCOUNT_CONNECT_RISK` and
+`ACCOUNT_IMPORT_CALL` live in `src/account-import.ts`), never by a tool. Rotating a key is its own
+action because it cuts off an agent holding the old key. `account-connect` is not row 3 although
+the key acts as the person at the service: the account reaches nothing until the person puts it in
+a mission, and removing it costs one click.
 
 ## Refusals of the tools
 
@@ -236,7 +232,7 @@ refusal, as for any service. `acts.test.ts` holds this table to `VAUBAAN_REFUSAL
 - There is no output schema any more: the SDK's tool declaration has none, and the door does not
   validate `structuredContent`. The TypeScript answers of `acts.ts` are the contract.
 - The mutation budget of the former door is gone: the calling mission's own quota on
-  each risk is the limit.
+  each action is the limit.
 - `/mcp/manage` answers 404 with a JSON hint (`retired-door.ts`), needing no root; an MCP client
   configured for it says so to its person.
 - `account-connect` runs only where the Vaubaan account's label grants it: the route refuses
@@ -249,8 +245,8 @@ refusal, as for any service. `acts.test.ts` holds this table to `VAUBAAN_REFUSAL
 
 - A new tool: an act in `acts.ts`, its schema in `inputs.ts`, its port in `index.ts` and
   `VAUBAAN_PORT_NAMES`, its name in `identity.ts`, its description and title in `tools.ts`, its
-  slice in `classify.ts` (a new verb leaf in `data-model.ts`), a risk or an entry in
-  `risk-catalog.yaml` (bump `catalog_version`), then `npm run vaubaan:schemas`. A new need of the
+  action in `parts.ts` (`ACTION_OF_ACT`) and, if it is a new one, in `actions.yaml`, then
+  `npm run vaubaan:schemas`. A new need of the
   mission service changes `ports.ts` first, then `compose/vaubaan.ts`.
 
 ## Migration 0040: duplicates of an earlier build

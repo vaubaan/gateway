@@ -6,28 +6,16 @@
  * Handbook : docs/handbook/services/mux.md.
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadActionsYaml,
-  loadCatalogFile,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyMux } from './classify.ts';
 import { muxCredential } from './credential.ts';
-import { muxDataModel } from './data-model.ts';
 import { muxToolActions, partsOfMux } from './parts.ts';
-import { muxPaths } from './paths.ts';
 import { muxResourceTypes } from './resource-types.ts';
 import { muxExamples } from './examples.ts';
 import { discoverMuxResources, executeMux } from './execute.ts';
 import { MUX_ICON, MUX_ICON_COLOR } from './icon.ts';
 import { SERVICE_ID } from './identity.ts';
 import { muxToolTitles, muxTools } from './tools.ts';
-
-// `catalogPathNextTo` keeps the path a filesystem path the bundler leaves alone
-// (docs/handbook/plugin-sdk.md).
-export const muxCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
 // SDK 6: the actions sit next to this module too (`src/actions.yaml`).
 export const muxActions = loadActionsYaml(
@@ -52,11 +40,7 @@ export const muxPlugin = definePlugin({
   tools: muxTools,
   toolTitles: muxToolTitles,
   examples: muxExamples,
-  dataModel: muxDataModel,
-  paths: muxPaths,
-  catalog: muxCatalog.catalog,
   credential: muxCredential,
-  classify: classifyMux,
   resourceTypes: muxResourceTypes,
   actions: muxActions,
   toolActions: muxToolActions,
@@ -69,7 +53,7 @@ export const muxPlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default muxPlugin;
 
-export { classifyMux, muxDataModel, muxPaths, muxTools, muxToolTitles };
+export { muxTools, muxToolTitles };
 export { METRICS, readCall, resolveEnvironment, type MuxCall } from './call.ts';
 export {
   MUX_TOKENS_PAGE,

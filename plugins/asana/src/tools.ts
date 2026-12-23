@@ -5,7 +5,7 @@
  *
  * Every tool but `list_projects` takes `project`, a project of the mission ;
  * every task tool takes `task_gid` too, because a task gid says nothing about
- * its project : the classifier names the project the caller claims, and the
+ * its project : the split names the project the caller claims, and the
  * executor proves the task belongs to it before acting.
  */
 

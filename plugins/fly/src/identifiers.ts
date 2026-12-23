@@ -1,6 +1,6 @@
 /**
  * The grammars of the `fly` plugin : one function per kind of identifier,
- * shared by `classify` and `execute` (ADR
+ * shared by `parts` and `execute` (ADR
  * plugin-identifiers-one-grammar-for-classify-and-execute). Each returns the
  * value or `null` ; a value outside its grammar is refused, never repaired.
  *

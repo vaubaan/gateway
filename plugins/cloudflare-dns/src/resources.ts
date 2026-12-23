@@ -7,13 +7,12 @@
  * A Cloudflare API token reaches N zones, possibly across accounts. The
  * account exposes **one resource per zone** : `ref` is the zone id (what
  * every tool takes as `zone_id`), `displayName` the zone name, and
- * `metadata` carries the non-secret facts the classifier needs :
+ * `metadata` carries the non-secret facts the split needs :
  *   - `account_id`  → the `account[…]` segment of every slice ;
  *   - `zone_name`   → tells an apex record (`example.com`, `@`) from a
  *                     subdomain record (`www.example.com`).
  *
- * DNS has no test/live mode : no resource carries an `env` at discovery ;
- * the owner may label zones later, but no catalog risk is env-scoped.
+ * DNS has no test/live mode : the owner may label zones later.
  */
 
 import { PATH_IDENT, pathIdent, unknownResource } from '@vaubaan/plugin-sdk';
@@ -92,7 +91,7 @@ function metadataString(resource: Resource, key: string): string | null {
 /**
  * The Cloudflare account id a zone belongs to, when discovery recorded one
  * that is an identifier (`pathIdent`) ; `null` otherwise, which the
- * classifier turns into the glob.
+ * reader turns into the glob.
  */
 export function accountIdOf(resource: Resource): string | null {
   return pathIdent(metadataString(resource, 'account_id'));
@@ -176,7 +175,7 @@ export function isCriticalRecord(type: string, name: string, zoneName: string | 
 /**
  * The sensitivity a record write declares through its arguments. `type`
  * and `name` must both be strings for the write to count as regular ;
- * anything else is classified critical, so an under-specified update or
+ * anything else is taken as critical, so an under-specified update or
  * deletion can never slip past the critical-record risk.
  */
 export function recordSensitivity(

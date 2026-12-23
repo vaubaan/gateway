@@ -5,9 +5,12 @@
  * Spec     : docs/spec/gateway-risk-model.md §3, §7.
  * Handbook : docs/handbook/services/railway.md.
  *
- * Pure. A call is first read by `classifyRailway`'s reader, the one `execute` sends from
- * (`resolveTarget`, `readVariableWrite`, the undeclared and unbound arguments): what it refuses
- * is declined here with the same sentence. Then:
+ * Pure. A call is first read by the reader `execute` sends from (`call.ts`), its refusals in
+ * this order, each declined with the sentence `execute` refuses with: an unknown tool
+ * (`TOOL_KIND`), an undeclared or unbound argument (`undeclaredArgument`), then for a project
+ * tool the target (`resolveTarget`), the variables written (`readVariableWrite`), a project
+ * with no environment listed, and for `list-services` an environment of the project that is
+ * not a Railway id. Then:
  *
  * - the account tools (who is signed in, the project list, project creation) are one part on
  *   the account, the root; a creation names the project it makes;
@@ -15,8 +18,8 @@
  *   (risk model §2.3: production and staging do not carry the same stakes). `list-services`,
  *   whose upstream takes no environment, reads every environment of the project, one part
  *   each, and so does Railway's agent when the call names none;
- * - a read of the logs or the variables also carries `read-runtime`, as the 5.x catalog's
- *   co-matching pattern did: a label never reads them without the runtime read;
+ * - a read of the logs or the variables also carries `read-runtime`: a label never reads them
+ *   without the runtime read;
  * - a replacement of every variable adds `bulk-variables-replace`; the agent carries its session
  *   on the account and, in each environment it may reach, a deploy, a variable write and a
  *   replacement of every variable.
@@ -32,8 +35,15 @@ import {
   rootResourceOf,
 } from '@vaubaan/plugin-sdk';
 
-import { classifyRailway } from './classify.ts';
-import { environmentsOf, readVariableWrite, resolveTarget, unknownGiven } from './call.ts';
+import {
+  environmentsOf,
+  railwayId,
+  readVariableWrite,
+  resolveTarget,
+  TOOL_KIND,
+  undeclaredArgument,
+  unknownGiven,
+} from './call.ts';
 import { projectsOf } from './environments.ts';
 import { ACCOUNT_TYPE, ENVIRONMENT_TYPE, PROJECT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { railwayResourceTypes } from './resource-types.ts';
@@ -73,10 +83,12 @@ export function partsOfRailway(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): PartsOutcome {
+  if (!Object.hasOwn(TOOL_KIND, tool)) return { declined: `unknown railway tool '${tool}'.` };
+  // The rewrapped tools forward their arguments whole: one the schema does not declare is
+  // refused here rather than left to the upstream schema to reject.
+  const undeclared = undeclaredArgument(tool, args);
+  if (undeclared !== null) return { declined: undeclared };
   const projects = projectsOf(resources);
-  const classified = classifyRailway(tool, args, projects);
-  // A refusal of the target is returned whole by the classifier, its unknown value with it.
-  if ('denied' in classified) return declinedOf(classified);
 
   if (tool === TOOL.whoami || tool === TOOL.listProjects || tool === TOOL.createProject) {
     const root = rootResourceOf(resources, railwayResourceTypes);
@@ -93,20 +105,25 @@ export function partsOfRailway(
 
   const actions = ENVIRONMENT_ACTIONS[tool];
   if (actions === undefined) return { declined: `unknown railway tool '${tool}'.` };
+  // A refusal of the target carries its unknown value with it.
   const target = resolveTarget(tool, args, projects);
   if ('denied' in target) return declinedOf(target);
+  const write = readVariableWrite(tool, args);
+  if (write !== null && 'denied' in write) return declinedOf(write);
   const project = target.project.ref;
-  // The environment the call names, else every environment of the project (the classifier
-  // refuses a project whose environments are unknown wherever the call needs them).
+  // The environment the call names, else every environment of the project.
   const environments =
     target.environmentId !== null
       ? [target.environmentId]
       : environmentsOf(target.project).map((env) => env.id);
   // None listed: no fact of discovery on a project the mission may not reach (P852).
   if (environments.length === 0) return declinedOf(unknownGiven(args));
+  // `list-services` reads every environment of the project: each must be a Railway id.
+  if (tool === TOOL.listServices && environments.some((env) => railwayId(env) === null)) {
+    return { declined: `${TOOL.listServices}: an environment of the project is not a Railway id.` };
+  }
 
-  const write = readVariableWrite(tool, args);
-  const replacesAll = write !== null && !('denied' in write) && write.replacesAll;
+  const replacesAll = write !== null && write.replacesAll;
   const reached =
     tool === TOOL.upsertVariables && replacesAll
       ? [...actions, ACTION.bulkVariablesReplace]

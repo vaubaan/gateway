@@ -1,9 +1,11 @@
 /**
  * Discovery : the workspace (the root), the teamspaces the person joined (not one in the
- * trash, not one they have not joined), then Private ; the ten-teamspace limit is logged.
+ * trash, not one they have not joined), then Private ; the ten-teamspace limit is logged and
+ * flags the list as cut.
  */
 import { describe, expect, test, vi } from 'vitest';
 
+import { discoveredList } from '@vaubaan/plugin-sdk';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 
 import {
@@ -27,7 +29,10 @@ import {
 describe('discovery', () => {
   test('the workspace first, one resource per joined teamspace under it, then Private', async () => {
     const fetch = worldFetch();
-    const resources = await discoverNotionResources(context(fetch));
+    const listed = await discoverNotionResources(context(fetch));
+    // Notion said it had no more: a whole list.
+    expect(Array.isArray(listed)).toBe(true);
+    const { resources } = discoveredList(listed);
     expect(resources.map((r) => [r.ref, r.type, r.parent, r.displayName])).toEqual([
       [WORKSPACE, 'workspace', undefined, 'Acme'],
       [ENGINEERING, 'space', WORKSPACE, 'Engineering'],
@@ -85,7 +90,7 @@ describe('discovery', () => {
     expect(joinedTeamspaces(null, WORKSPACE)).toEqual([]);
   });
 
-  test('more than ten joined teamspaces : a warning, and the ten Notion listed', async () => {
+  test('more than ten joined teamspaces : a warning, and the ten Notion listed, flagged as cut', async () => {
     const warn = vi.fn();
     const fetch = mockFetch([
       {
@@ -105,7 +110,8 @@ describe('discovery', () => {
       ...context(fetch),
       logger: { warn, info: vi.fn(), debug: vi.fn(), error: vi.fn() },
     });
-    expect(resources).toHaveLength(3);
+    expect(resources).toMatchObject({ truncated: true });
+    expect(discoveredList(resources).resources).toHaveLength(3);
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/at most ten/));
   });
 });

@@ -4,9 +4,9 @@
  *
  * Handbook : docs/handbook/services/miro.md.
  *
- * `SERVICE_ID` is also written as `service:` and as the prefix of every id
- * in `risk-catalog.yaml`, and in the package name. Everything else — the
- * plugin id, the data-model service, the tool names, the resources
+ * `SERVICE_ID` is also written as the prefix of every id
+ * in `actions.yaml`, and in the package name. Everything else — the
+ * plugin id, the action ids, the tool names, the resources
  * discovery returns — is derived from this module.
  */
 
@@ -49,7 +49,7 @@ export const MIRO_BOARD_URL_BASE = 'https://miro.com/app/board/';
  * The argument through which Miro's MCP tools are told which board (and, with
  * `moveToWidget`, which item) they act on. The gateway never forwards the
  * agent's value : it builds the URL itself from the `board` and `item_id` it
- * classified (`call.ts`). Confirmed by the capture of 2026-10-23.
+ * split (`call.ts`). Confirmed by the capture of 2026-10-23.
  */
 export const BOARD_LOCATOR = 'miro_url';
 
@@ -57,7 +57,7 @@ export const BOARD_LOCATOR = 'miro_url';
  * The tools whose locator has another name than `miro_url` : Miro's
  * `content_item_list_roles` takes a board (or a space) as
  * `content_item_url`. The gateway writes it the same way, from the
- * classified board.
+ * board the split read.
  */
 const LOCATOR_ARGUMENT: Readonly<Record<string, string>> = {
   content_item_list_roles: 'content_item_url',
@@ -131,16 +131,16 @@ export const BOARD_NOTE =
 /**
  * Arguments of an upstream tool whose name looks like a locator (`…url`,
  * `board…`, `…_id`) but that point outside the mission's boards, or that the
- * classifier reads itself : the image a new image item is made from, the
+ * split reads itself : the image a new image item is made from, the
  * comment a reply or a resolution names. Any other such argument stops the
  * module at import (`tools.ts`) until it is modelled.
  */
 export const MODELLED_LOCATING_ARGUMENTS: ReadonlySet<string> = new Set([
   // The public image a new image item is made from : fetched by Miro, not a board.
   'image_url',
-  // A comment thread of the classified board (grammar in identifiers.ts).
+  // A comment thread of the board the split read (grammar in identifiers.ts).
   'comment_id',
-  // Items of the classified board : canvas_read_as_svg's selection, an earlier
+  // Items of the board the split read : canvas_read_as_svg's selection, an earlier
   // search result of canvas_search, a screen of prototype_read, a row of the
   // table item. Miro resolves them inside the board of miro_url.
   'widget_ids',
@@ -328,7 +328,7 @@ function asSentence(reason: string): string {
 
 /**
  * The left-out upstream tools under the gateway's names, one sentence each :
- * the plugin's `excludedTools`. None is declared, so `classify` refuses each
+ * the plugin's `excludedTools`. None is declared, so `parts` refuses each
  * as an unknown tool.
  */
 export const EXCLUDED_TOOLS: Readonly<Record<string, string>> = Object.fromEntries(

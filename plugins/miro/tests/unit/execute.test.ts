@@ -11,11 +11,13 @@ import {
   UpstreamAuthError,
   UpstreamHttpError,
   UpstreamProtocolError,
+  discoveredList,
 } from '@vaubaan/plugin-sdk';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 
 import {
   DISCOVERY_PAGE_SIZE,
+  MAX_DISCOVERED_BOARDS,
   MCP_SERVER_REFUSED,
   boardsIn,
   discoverMiroResources,
@@ -334,6 +336,33 @@ describe('discovery — the boards of the team, from board_search_boards', () =>
     ]);
   });
 
+  test('the ceiling cuts the list while Miro has more ; a list that ends at it is whole', async () => {
+    const discovery = (pages: number) => {
+      const page = (offset: number) => {
+        const boards = Array.from({ length: DISCOVERY_PAGE_SIZE }, (_, i) => ({
+          name: `B ${offset + i}`,
+          miro_url: `https://miro.com/app/board/b${offset + i}=/`,
+        }));
+        const body = { data: boards, has_more: offset / DISCOVERY_PAGE_SIZE < pages - 1 };
+        return { content: [{ type: 'text', text: JSON.stringify(body) }] };
+      };
+      return mockFetch([
+        mcpRoute((call) => {
+          const rpc = rpcOf(call);
+          if (rpc.method === 'tools/list') return { tools: UPSTREAM_TOOL_LIST.tools };
+          if (isWhoAmI(call)) return WHO_AM_I;
+          return page(Number(rpc.params?.arguments?.offset ?? 0));
+        }),
+      ]);
+    };
+    const cut = await discoverMiroResources(context(discovery(20)));
+    expect(cut).toMatchObject({ truncated: true });
+    expect(discoveredList(cut).resources).toHaveLength(1 + MAX_DISCOVERED_BOARDS);
+    const whole = await discoverMiroResources(context(discovery(10)));
+    expect(Array.isArray(whole)).toBe(true);
+    expect(whole).toHaveLength(1 + 10 * DISCOVERY_PAGE_SIZE);
+  });
+
   test('a server that ignores offset is not asked again for the same page', async () => {
     const body = { data: [{ name: 'Workshop', miro_url: BOARD_URL }], total: 99, has_more: true };
     const fetch = mockFetch([
@@ -364,7 +393,9 @@ describe('discovery — the boards of the team, from board_search_boards', () =>
       ],
     };
     expect(teamNameIn(answer)).toBe('Design');
-    const [team, board] = await discoverMiroResources(context(discoveryFetch(answer)));
+    const [team, board] = discoveredList(
+      await discoverMiroResources(context(discoveryFetch(answer))),
+    ).resources;
     expect(team).toEqual({ service: 'miro', ref: TEAM_ID, type: 'team', displayName: 'Design' });
     expect(board).toMatchObject({ ref: BOARD, type: 'board', parent: TEAM_ID });
   });

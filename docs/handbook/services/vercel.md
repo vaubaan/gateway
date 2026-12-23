@@ -46,15 +46,18 @@ team  · root, the account itself
 
 ## Start here
 
-- [`src/classify.ts`](../../../plugins/vercel/src/classify.ts) — `resolveProject` (id or name),
-  the id grammars, `readDeploymentTargets`, `vercelEnvOf`, `UNBOUND_TOOLS`.
+- [`src/call.ts`](../../../plugins/vercel/src/call.ts) — `readCheckedVercelCall`, the reading
+  `parts` and `execute` share: `resolveProject` (id or name), the id grammars,
+  `readDeploymentTargets`, `envsForUpsert`; [`src/parts.ts`](../../../plugins/vercel/src/parts.ts)
+  — `partsOfVercel` and the actions each tool's parts carry.
 - [`src/tools.ts`](../../../plugins/vercel/src/tools.ts) — the declared schema an agent reads
   (`projectId` added, `teamId` never required) and the forward schema (`toolAcceptsArgument`).
 - [`src/credential.ts`](../../../plugins/vercel/src/credential.ts) — `vercelAuth` (the mode from
   the field there), `verifyVercelToken`, the two alternatives.
 - [`src/execute.ts`](../../../plugins/vercel/src/execute.ts) — `pinArgs`, `bindDeployments`,
   `executeRestRead`; [`src/discovery.ts`](../../../plugins/vercel/src/discovery.ts) — the team,
-  its projects and their environments, `discoverOneProject` for a project token;
+  its projects and their environments, `discoverOneProject` for a project token, the list flagged
+  `truncated` when Vercel still has a page past `DISCOVERY_MAX_PAGES`;
   [`src/vercel-call.ts`](../../../plugins/vercel/src/vercel-call.ts) — `rest`, the one REST
   request both use; [`src/rest-reads.ts`](../../../plugins/vercel/src/rest-reads.ts)
   — the reads served without the MCP server, in both modes;
@@ -66,8 +69,7 @@ team  · root, the account itself
 
 ## SDK 6: parts, use cases and default limits
 
-The plugin declares SDK 6 beside its 5.x classifier, which goes when 5.x is removed
-([porting guide](../plugin-sdk-6-porting.md)). The tree: **`team`**, the root, listed first by
+The plugin declares SDK 6 alone ([porting guide](../plugin-sdk-6-porting.md)). The tree: **`team`**, the root, listed first by
 discovery (its ref the account's team id; for a token scoped to one project, the `accountId`
 Vercel files the project under, else the constant `account`); **`project`** under it; and each
 project's three **`environment`**s, `production`, `preview`, `development`, listed under it
@@ -78,7 +80,7 @@ in its own label. Default rules: an environment named `production` in `protected
 in `work`; every project in `projects` (a label holds one type). All start with no rights.
 
 [`src/parts.ts`](../../../plugins/vercel/src/parts.ts) first runs `readCheckedVercelCall`
-(`call.ts`, the reading `classifyVercel` writes its slices from): `readVercelCall`, the one
+(`call.ts`): `readVercelCall`, the one
 `execute` sends from (tool, project, deployments, the environments of a `target`), then the env
 var id and domain grammars and the undeclared arguments, which `execute` applies too. It declines
 what that refuses with the same sentence. Then:
@@ -92,10 +94,11 @@ what that refuses with the same sentence. Then:
   `delete_env_var` on all three (Vercel removes it everywhere whatever the hint); a write on more
   than one environment adds `env-var-fan-out` on the project;
 - every other call names no environment and is a part on its project (§3.1). A read there also
-  carries `read-project`, and a fetch of a deployment `read-deployment` too: the reads it assumed
-  in 5.x through co-matching patterns, so no label reads deployments or variables without them.
+  carries `read-project`, and a fetch of a deployment `read-deployment` too
+  (`BASELINE_OF`), so no label reads deployments or variables without them.
 
-The actions keep their 5.x ids and splits (checked sample by sample against the 5.x classifier);
+The actions keep their 5.x ids and splits (checked sample by sample against the 5.x classifier
+when they were ported; `tests/unit/parts-by-tool.test.ts` keeps its inputs);
 `deploy` and `env-var-write` move to the environment and keep one set of facts, production's
 (costly, public for a deploy); the catch-all `vercel.uncategorized-write` drops
 (migration 0083's frozen inputs).
@@ -104,10 +107,9 @@ Porting notes, read by the release's migration (lot 7, Refacto decision 2026-12-
 plugin-sdk-6-porting, "Qualified rights"):
 
 - SDK 6 refuses service labels: the plugin no longer declares prod, preview and development on
-  the path, and `env` is no longer a rule name. `risk-catalog.yaml` keeps `acceptable_in_envs`
-  and `vector_overrides.prod` as the record of the qualified ids stores hold, until the 5.x
-  members go; no SDK 6 gateway reads them. The 5.x classifier still emits the `env[<label>]`
-  segment, so the `env` level stays in `paths.ts`.
+  the path, and `env` is no longer a rule name. The record of the qualified ids stores hold
+  (`acceptable_in_envs`, `vector_overrides.prod`) left with `risk-catalog.yaml`; migration
+  0083's frozen inputs carry what the release needs.
 - [Migration 0083's frozen inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json) convert each
   qualifier to a label on the environment resources under each project, one rule on their
   name: `prod` to `production` (`name is production`), `preview` to `preview`, `development`
@@ -176,11 +178,9 @@ under Trusting.
   gone; their qualified rights convert to environment labels (porting notes above).
 - **The account's top level** (`CredentialCheck.top`, 4.6.0): `team <slug>` for a team token,
   `project <name>` for a token scoped to one project.
-- **Slices walk the data model**: deployments and env vars sit under `env` (`project[p].env[e].…`).
-  The deployment, log and env-var reads and the bypass-token mint do not know their environment and
-  emit `env[*]` (`get_runtime_logs` names it when its `environment` filter does); in SDK 6 they are
-  parts on the project. The catalog's `project[**]` patterns match with or without the `env`
-  segment.
+- **Reads name no environment**: the deployment, log and env-var reads and the bypass-token mint
+  do not know their environment and are parts on the project, `get_runtime_logs` whatever its
+  `environment` filter.
 - **Two modes, read from the field the host kept** (`vercelAuth`; the form's choice is not stored):
   `team_id` → team mode, every account made before 2026-11-11 included, no migration;
   `project_id` → project mode. Both or neither is a host bug (plain `Error`).
@@ -204,7 +204,7 @@ under Trusting.
   `pagination.next` as the next `until`), `get_deployment` (the binding lookup's own answer) and
   `get_deployment_build_logs` (`GET /v3/deployments/{id}/events?follow=0&direction=backward`, at
   most 1 000 lines, reduced to `created`/`type`/`text`, oldest first), under `teamId` in team mode;
-  same names, declared schemas, classification and redaction. `list_projects` makes no request: it
+  same names, declared schemas, parts and redaction. `list_projects` makes no request: it
   answers the mission's projects of the account from the resources (`id`, `name`, `framework`,
   team), so the names it lists are the names `projectId` accepts.
 - **`web_fetch_vercel_url` in project mode** (4.7.0, `preview-fetch.ts`): served by the plugin.
@@ -220,7 +220,7 @@ under Trusting.
 - **A project is named by its id or its name** (`resolveProject`): the resource's `ref` (`prj_…`)
   or its `displayName` (Vercel's project slug, as discovered); a name two projects of the team share
   is declined exactly as a name no project bears (`unknownResource`): telling them apart would say
-  a second project exists; the agent calls again with the id. The slice and every request carry the id. A project tool without
+  a second project exists; the agent calls again with the id. The part and every request carry the id. A project tool without
   `projectId` is refused, even on an account of one project; no refusal names or counts a project:
   `parts` sees every project of the team, so a refusal repeats only what the agent gave and points
   to `list_projects` (handbook plugin-sdk-6-porting, "What a refusal of parts() says").
@@ -235,32 +235,26 @@ under Trusting.
 - **Deployment binding**: a rewrapped tool declaring `idOrUrl`, `deploymentId` or `url` is forwarded
   only after `GET /v13/deployments/{…}?teamId=<pinned>` returns the resolved project. A 404, 403, an
   answer without `projectId` (a foreign deployment's reduced view) or another project is a refusal;
-  ids are replaced by the verified id and `url` re-serialised. The deployment slice segment is not
+  ids are replaced by the verified id and `url` re-serialised. A deployment named in a call is not
   proof of ownership.
 - Thread-addressed toolbar tools are left out (`excludedTools`, `UNBOUND_TOOLS` in `tools.ts`, plugin
   6.0.0) and still refused by name: no lookup ties a thread to a project, so they could act on any
   thread of the team. Re-enabling needs a verified thread → project lookup.
-  Their risk `toolbar-write`, reached by nothing, left the catalog in 5.0.0 (catalog 8).
-- **The tree** (SDK 5.0, ADR
-  [a-plugin-declares-its-resource-tree-from-root](../../decisions/a-plugin-declares-its-resource-tree-from-root.md)):
-  the root word is "team". The four `ACCOUNT_TOOLS` emit `account.*` slices naming no project:
-  the team list and the project list touch `read-account`, in the root group `browse-team`
-  ("Browse the team"); the docs search and the domain price touch `read-public`, in the root group
-  `look-up` ("Look up"), which carries the rights of `read-account` so the missions that searched
-  the docs (through "open" until now) keep it. Every project read touches `read-project`
-  (`project[**].R`) in `watch`, which carries the rights of `read-account` too. Every other group
-  and the fallback sit at `project`.
+  Their action `toolbar-write`, reached by nothing, left in 5.0.0 (catalog 8).
+- **The team tools**: the four `ACCOUNT_TOOLS` are one part on the team, naming no project: the
+  team list and the project list `read-account`, the docs search and the domain price
+  `read-public`.
 - **`list_teams` answers the account's team alone** (`team-list.ts`, P715 §2.6): Vercel's MCP
   server lists every team of the token's user whatever `teamId` it is sent. A team object is kept
   when its `id` is the credential's `team_id` (`{ teams, pagination }` or a bare list; the
   pagination is cut to the count kept); any other shape or non-JSON text is replaced by a note.
-- Rewrapped tools forward their arguments whole, so undeclared arguments are denied in classify and
+- Rewrapped tools forward their arguments whole, so undeclared arguments are declined in `parts` and
   again in execute; another spelling is another argument (`project_id`). `teamId` / `projectId` are
   rewritten, never forwarded as given.
-- An unreadable env-var `target` (non-array, `prod`, `Production`) is refused, never classified on
+- An unreadable env-var `target` (non-array, `prod`, `Production`) is refused, never split on
   its readable part. `delete_env_var` always touches the three environments: Vercel removes the
   variable everywhere.
-- Ids are re-read with the classifier's grammars and interpolated as they are, never escaped
+- Ids are re-read with the grammars of `call.ts` and interpolated as they are, never escaped
   (`encodeURIComponent` leaves `..`;
   [ADR](../../decisions/plugin-identifiers-one-grammar-for-classify-and-execute.md)).
 - Metadata reads are redacted by allow-list: env-var values without `decrypt=true`, and project
@@ -287,11 +281,11 @@ under Trusting.
 - `GET /v1/security/firewall/config/active` answers `404 {"error":{"code":"not_found","message":
 "Config not found"}}` for a project whose firewall was never configured: `get_firewall_config`
   answers `active: null` (both modes); any other 404 is still an upstream failure.
-- `deploy_to_vercel` is always classified `prod`: upstream declares no `target`, and deploys "the
+- `deploy_to_vercel` is always a part on `production`: upstream declares no `target`, and deploys "the
   current project" from CLI context; whether it honours the pinned team and project is not verified.
 - `get_access_to_vercel_url` mints a bypass token: a credential write, not a read.
 - Deployment Protection (SSO / password) cannot be changed with an API token.
-- `disconnect_git` (`DELETE /v9/projects/{id}/link`) is classified `project-settings.W`, like
+- `disconnect_git` (`DELETE /v9/projects/{id}/link`) is `project-settings-write`, like
   `update_project_settings`: no Git-triggered build afterwards. Vercel answers with the project
   object; the tool drops it and answers `{ ok: true, projectId }`. Relinking has no tool: the
   Vercel dashboard.

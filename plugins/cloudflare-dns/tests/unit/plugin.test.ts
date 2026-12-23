@@ -1,35 +1,35 @@
 /**
- * Mandatory suite of the Cloudflare DNS plugin : the SDK kit, the
- * classifier (zone resolution, critical / delete overlays, malformed ids),
- * `execute` and `discoverResources` against `mockFetch`, the credential spec
- * and the macro-actions. The per-tool classifier cases live in `classify.test.ts`.
+ * Mandatory suite of the Cloudflare DNS plugin : the SDK kit, the split (zone
+ * resolution, critical / delete actions, malformed ids), `execute` and
+ * `discoverResources` against `mockFetch`, the credential spec. The per-tool
+ * refusals live in `refusals.test.ts`.
  */
 import { describe, expect, test } from 'vitest';
 
 import {
   UpstreamProtocolError,
-  serializeSlice,
+  discoveredList,
   type AccountContext,
   type ExecuteContext,
+  type PartsOutcome,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 import {
-  assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertLevelsMatchExamples,
-  assertSlicesOnDataModel,
   declaredOnly,
   mockFetch,
-  policyFromMacroActions,
   type ToolSamples,
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
 import underTest, {
+  ACCOUNT_RESOURCE,
+  ACCOUNT_TYPE,
+  ACTION,
   CLOUDFLARE_API_BASE,
   MAX_DISCOVERED_ZONES,
-  classifyCloudflareDns,
   cloudflareDnsPlugin,
+  partsOfCloudflareDns,
   isCriticalRecord,
   recordSensitivity,
   ZONE_ID_MISSING,
@@ -57,53 +57,54 @@ const otherNet: Resource = {
 };
 const github: Resource = { service: 'github', ref: 'acme/app', displayName: 'app' };
 
-const slices = (
+/** The split, on the account's root and the resources given (SDK 6: discovery lists the root). */
+const split = (
   tool: string,
   args: Record<string, unknown> = {},
   resources: readonly Resource[] = [exampleCom],
-) => {
-  const out = classifyCloudflareDns(tool, args, resources);
-  if ('denied' in out) throw new Error(out.denied);
-  return out.slices.map(serializeSlice);
+): PartsOutcome => partsOfCloudflareDns(tool, args, [ACCOUNT_RESOURCE, ...resources]);
+/** The actions of a call that splits, in order; it throws on a decline. */
+const actions = (
+  tool: string,
+  args: Record<string, unknown> = {},
+  resources: readonly Resource[] = [exampleCom],
+): string[] => {
+  const out = split(tool, args, resources);
+  if ('declined' in out) throw new Error(out.declined);
+  return out.parts.map((p) => p.action);
+};
+/** The resources a call that splits acts on, each once. */
+const on = (
+  tool: string,
+  args: Record<string, unknown> = {},
+  resources: readonly Resource[] = [exampleCom],
+): string[] => {
+  const out = split(tool, args, resources);
+  if ('declined' in out) throw new Error(out.declined);
+  return [...new Set(out.parts.map((p) => p.resource))];
 };
 const denied = (
   tool: string,
   args: Record<string, unknown> = {},
   resources: readonly Resource[] = [exampleCom],
 ) => {
-  const out = classifyCloudflareDns(tool, args, resources);
-  return 'denied' in out ? out.denied : null;
+  const out = split(tool, args, resources);
+  return 'declined' in out ? out.declined : null;
 };
 
-describe('cloudflare-dns plugin — structural kit', () => {
-  // One table for the catalog coverage and for the identifier proof : the plugin's own
-  // `examples` (`src/examples.ts`), each sample with its resources.
-  const SAMPLES: ToolSamples = cloudflareDnsPlugin.examples;
+const RECORD_WRITE = [ACTION.recordWrite];
+const CRITICAL_WRITE = [ACTION.recordWrite, ACTION.criticalRecordWrite];
+const RECORD_DELETE = [ACTION.recordWrite, ACTION.recordDelete];
+const CRITICAL_DELETE = [ACTION.recordWrite, ACTION.recordDelete, ACTION.criticalRecordWrite];
 
-  test('every tool classifies to slices the catalog covers ; every risk is touched', () => {
-    const report = assertCatalogCoverage(cloudflareDnsPlugin);
-    // Paths only : this model's cardinalities count instances, not how a slice names them.
-    assertSlicesOnDataModel(cloudflareDnsPlugin, SAMPLES, {
-      resources: [exampleCom],
-      cardinalities: false,
-    });
-    expect(report.toolsChecked).toBe(15);
-    expect(report.risksUntouched).toEqual([]);
-    expect(report.fallbackHits).toEqual([]);
-  });
+describe('cloudflare-dns plugin — structural kit', () => {
+  // The table of the identifier proof : the plugin's own `examples` (`src/examples.ts`), each
+  // sample with its resources.
+  const SAMPLES: ToolSamples = cloudflareDnsPlugin.examples;
 
   // What is executed is what was split (SDK kit) : every string argument of
   // every sample above is fed the hostile identifiers, through `parts` and
   // through `execute`. The finer cases are in `identifiers.test.ts`.
-  test('every permission its examples reach sits at its group’s level : the zone list at root', () => {
-    assertLevelsMatchExamples(cloudflareDnsPlugin);
-    expect(cloudflareDnsPlugin.paths.root.word.one).toBe('account');
-    const split = cloudflareDnsPlugin.catalog.risks.find(
-      (r) => r.id === 'cloudflare-dns.read-zone-list',
-    );
-    expect(split?.carries_rights_of).toBe('cloudflare-dns.read-zone-metadata');
-  });
-
   test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(cloudflareDnsPlugin, SAMPLES, {
       resources: [exampleCom],
@@ -119,25 +120,21 @@ describe('cloudflare-dns plugin — structural kit', () => {
       'record_id',
       'zone_id',
     ]);
-    // Whatever classify refused, execute sent nothing for.
+    // Whatever the split refused, execute sent nothing for.
     expect(report.refusedBySplit).toBeGreaterThan(0);
     expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
 });
 
-describe('classifyCloudflareDns — zone resolution', () => {
-  test('the zone named is the target, never the only one taken in its place ; account from metadata', () => {
+describe('partsOfCloudflareDns — zone resolution', () => {
+  test('the zone named is the target, never the only one taken in its place', () => {
     expect(denied('cloudflare_dns__get_zone', {})).toBe(ZONE_ID_MISSING);
-    expect(slices('cloudflare_dns__get_zone', { zone_id: 'z1' })).toEqual([
-      'cloudflare-dns.account[acct1].zone[z1].R',
-    ]);
+    expect(on('cloudflare_dns__get_zone', { zone_id: 'z1' })).toEqual(['z1']);
   });
 
   test('the explicit zone_id picks among several zones', () => {
     const both = [exampleCom, exampleOrg];
-    expect(slices('cloudflare_dns__list_records', { zone_id: 'z2' }, both)).toEqual([
-      'cloudflare-dns.account[acct1].zone[z2].record[*].R',
-    ]);
+    expect(on('cloudflare_dns__list_records', { zone_id: 'z2' }, both)).toEqual(['z2']);
   });
 
   test('refuses an absent, unknown or malformed zone, naming none and counting none', () => {
@@ -158,17 +155,15 @@ describe('classifyCloudflareDns — zone resolution', () => {
     expect(denied('cloudflare_dns__get_zone', { zone_id: 42 })).toBe('zone_id: malformed zone id');
   });
 
-  test('zone_id takes the zone name, case-insensitive, and the slice carries the id', () => {
+  test('zone_id takes the zone name, case-insensitive, and the part carries the id', () => {
     const both = [exampleCom, exampleOrg];
     for (const zoneId of ['example.org', 'Example.ORG', 'example.org.']) {
-      expect(slices('cloudflare_dns__list_records', { zone_id: zoneId }, both)).toEqual([
-        'cloudflare-dns.account[acct1].zone[z2].record[*].R',
-      ]);
+      expect(on('cloudflare_dns__list_records', { zone_id: zoneId }, both)).toEqual(['z2']);
     }
     // The name metadata wins over a display name the owner may have relabelled.
     const relabelled: Resource = { ...exampleOrg, displayName: 'Marketing site' };
-    expect(slices('cloudflare_dns__get_zone', { zone_id: 'example.org' }, [relabelled])).toEqual([
-      'cloudflare-dns.account[acct1].zone[z2].R',
+    expect(on('cloudflare_dns__get_zone', { zone_id: 'example.org' }, [relabelled])).toEqual([
+      'z2',
     ]);
     // A name is matched whole : no prefix, suffix or subdomain.
     expect(denied('cloudflare_dns__get_zone', { zone_id: 'www.example.org' }, both)).toMatch(
@@ -189,9 +184,7 @@ describe('classifyCloudflareDns — zone resolution', () => {
     expect(denied('cloudflare_dns__get_zone', { zone_id: 'example.com' }, [exampleCom, twin])).toBe(
       "'example.com' is not a known zone",
     );
-    expect(slices('cloudflare_dns__get_zone', { zone_id: 'z8' }, [exampleCom, twin])).toEqual([
-      'cloudflare-dns.account[acct2].zone[z8].R',
-    ]);
+    expect(on('cloudflare_dns__get_zone', { zone_id: 'z8' }, [exampleCom, twin])).toEqual(['z8']);
     // However many zones the account holds, a refusal names none and counts none.
     const many = Array.from({ length: 12 }, (_, i): Resource => ({
       service: 'cloudflare-dns',
@@ -204,134 +197,114 @@ describe('classifyCloudflareDns — zone resolution', () => {
     expect(refusal).not.toMatch(/d\d+\.com|z\d|12/);
   });
 
-  test('ignores resources of other services ; account[*] when the metadata lacks it', () => {
+  test('ignores resources of other services, and a zone without account metadata', () => {
     const bare: Resource = { service: 'cloudflare-dns', ref: 'z7', displayName: 'bare.io' };
-    expect(slices('cloudflare_dns__get_zone', { zone_id: 'z7' }, [github, bare])).toEqual([
-      'cloudflare-dns.account[*].zone[z7].R',
-    ]);
+    expect(on('cloudflare_dns__get_zone', { zone_id: 'z7' }, [github, bare])).toEqual(['z7']);
   });
 
-  test('list_zones is the root leaf, whatever Cloudflare accounts its zones are in ; denied without a zone', () => {
-    expect(slices('cloudflare_dns__list_zones', {}, [exampleCom, exampleOrg])).toEqual([
-      'cloudflare-dns.zones-list.R',
-    ]);
-    expect(slices('cloudflare_dns__list_zones', {}, [exampleCom, otherNet])).toEqual([
-      'cloudflare-dns.zones-list.R',
-    ]);
+  test('list_zones is one part on the root, whatever Cloudflare accounts its zones are in ; denied without a zone', () => {
+    const onRoot = [
+      { type: ACCOUNT_TYPE, resource: ACCOUNT_RESOURCE.ref, action: ACTION.readZoneList },
+    ];
+    expect(split('cloudflare_dns__list_zones', {}, [exampleCom, exampleOrg])).toEqual({
+      parts: onRoot,
+    });
+    expect(split('cloudflare_dns__list_zones', {}, [exampleCom, otherNet])).toEqual({
+      parts: onRoot,
+    });
     expect(denied('cloudflare_dns__list_zones', {}, [github])).toBe(
       'the mission touches no Cloudflare DNS zone',
     );
   });
 });
 
-describe('classifyCloudflareDns — record writes', () => {
-  test('an ordinary subdomain record write emits record.W only', () => {
+describe('partsOfCloudflareDns — record writes', () => {
+  test('an ordinary subdomain record write is record-write only', () => {
     expect(
-      slices('cloudflare_dns__create_record', {
+      actions('cloudflare_dns__create_record', {
         zone_id: 'z1',
         type: 'A',
         name: 'www.example.com',
         content: '192.0.2.1',
       }),
-    ).toEqual(['cloudflare-dns.account[acct1].zone[z1].record.W']);
+    ).toEqual(RECORD_WRITE);
     expect(
-      slices('cloudflare_dns__update_record', {
+      actions('cloudflare_dns__update_record', {
         zone_id: 'z1',
         record_id: 'r1',
         type: 'CNAME',
         name: 'api.example.com',
       }),
-    ).toEqual(['cloudflare-dns.account[acct1].zone[z1].record[r1].W']);
+    ).toEqual(RECORD_WRITE);
   });
 
-  test('apex, wildcard, MX and NS writes also emit the critical overlay', () => {
+  test('apex, wildcard, MX and NS writes also carry the critical write', () => {
     const critical = (args: Record<string, unknown>) =>
-      slices('cloudflare_dns__create_record', { zone_id: 'z1', content: 'x', ...args });
-    const expected = [
-      'cloudflare-dns.account[acct1].zone[z1].record.W',
-      'cloudflare-dns.account[acct1].zone[z1].record.critical.W',
-    ];
-    expect(critical({ type: 'A', name: 'example.com' })).toEqual(expected);
-    expect(critical({ type: 'A', name: 'EXAMPLE.COM.' })).toEqual(expected);
-    expect(critical({ type: 'TXT', name: '@' })).toEqual(expected);
-    expect(critical({ type: 'A', name: '*.example.com' })).toEqual(expected);
-    expect(critical({ type: 'mx', name: 'mail.example.com' })).toEqual(expected);
-    expect(critical({ type: 'NS', name: 'sub.example.com' })).toEqual(expected);
+      actions('cloudflare_dns__create_record', { zone_id: 'z1', content: 'x', ...args });
+    expect(critical({ type: 'A', name: 'example.com' })).toEqual(CRITICAL_WRITE);
+    expect(critical({ type: 'A', name: 'EXAMPLE.COM.' })).toEqual(CRITICAL_WRITE);
+    expect(critical({ type: 'TXT', name: '@' })).toEqual(CRITICAL_WRITE);
+    expect(critical({ type: 'A', name: '*.example.com' })).toEqual(CRITICAL_WRITE);
+    expect(critical({ type: 'mx', name: 'mail.example.com' })).toEqual(CRITICAL_WRITE);
+    expect(critical({ type: 'NS', name: 'sub.example.com' })).toEqual(CRITICAL_WRITE);
     expect(
-      slices('cloudflare_dns__update_record', {
+      actions('cloudflare_dns__update_record', {
         zone_id: 'z1',
         record_id: 'r1',
         type: 'MX',
         name: 'example.com',
       }),
-    ).toEqual([
-      'cloudflare-dns.account[acct1].zone[z1].record[r1].W',
-      'cloudflare-dns.account[acct1].zone[z1].record[r1].critical.W',
-    ]);
+    ).toEqual(CRITICAL_WRITE);
   });
 
   test('an under-specified write, or an unknown zone name, is critical by default', () => {
     expect(
-      slices('cloudflare_dns__update_record', { zone_id: 'z1', record_id: 'r1', content: 'x' }),
-    ).toEqual([
-      'cloudflare-dns.account[acct1].zone[z1].record[r1].W',
-      'cloudflare-dns.account[acct1].zone[z1].record[r1].critical.W',
-    ]);
+      actions('cloudflare_dns__update_record', { zone_id: 'z1', record_id: 'r1', content: 'x' }),
+    ).toEqual(CRITICAL_WRITE);
     const nameless: Resource = { service: 'cloudflare-dns', ref: 'z8', displayName: '' };
     expect(
-      slices(
+      actions(
         'cloudflare_dns__create_record',
         { zone_id: 'z8', type: 'A', name: 'www.example.com', content: 'x' },
         [nameless],
       ),
-    ).toEqual([
-      'cloudflare-dns.account[*].zone[z8].record.W',
-      'cloudflare-dns.account[*].zone[z8].record.critical.W',
-    ]);
+    ).toEqual(CRITICAL_WRITE);
   });
 
-  test('deleting an ordinary record emits the delete verb leaf only', () => {
+  test('deleting an ordinary record is record-write and record-delete only', () => {
     expect(
-      slices('cloudflare_dns__delete_record', {
+      actions('cloudflare_dns__delete_record', {
         zone_id: 'z1',
         record_id: 'r1',
         type: 'CNAME',
         name: 'api.example.com',
       }),
-    ).toEqual(['cloudflare-dns.account[acct1].zone[z1].record[r1].delete.W']);
+    ).toEqual(RECORD_DELETE);
   });
 
-  test('deleting an apex, wildcard, MX or NS record also emits the critical overlay', () => {
-    const expected = [
-      'cloudflare-dns.account[acct1].zone[z1].record[r1].delete.W',
-      'cloudflare-dns.account[acct1].zone[z1].record[r1].critical.W',
-    ];
+  test('deleting an apex, wildcard, MX or NS record also carries the critical write', () => {
     const del = (args: Record<string, unknown>) =>
-      slices('cloudflare_dns__delete_record', { zone_id: 'z1', record_id: 'r1', ...args });
-    expect(del({ type: 'A', name: 'example.com' })).toEqual(expected);
-    expect(del({ type: 'A', name: 'EXAMPLE.COM.' })).toEqual(expected);
-    expect(del({ type: 'TXT', name: '@' })).toEqual(expected);
-    expect(del({ type: 'A', name: '*.example.com' })).toEqual(expected);
-    expect(del({ type: 'mx', name: 'mail.example.com' })).toEqual(expected);
-    expect(del({ type: 'NS', name: 'sub.example.com' })).toEqual(expected);
+      actions('cloudflare_dns__delete_record', { zone_id: 'z1', record_id: 'r1', ...args });
+    expect(del({ type: 'A', name: 'example.com' })).toEqual(CRITICAL_DELETE);
+    expect(del({ type: 'A', name: 'EXAMPLE.COM.' })).toEqual(CRITICAL_DELETE);
+    expect(del({ type: 'TXT', name: '@' })).toEqual(CRITICAL_DELETE);
+    expect(del({ type: 'A', name: '*.example.com' })).toEqual(CRITICAL_DELETE);
+    expect(del({ type: 'mx', name: 'mail.example.com' })).toEqual(CRITICAL_DELETE);
+    expect(del({ type: 'NS', name: 'sub.example.com' })).toEqual(CRITICAL_DELETE);
   });
 
   test('a deletion that does not name the record, or on an unknown zone name, is critical', () => {
-    expect(slices('cloudflare_dns__delete_record', { zone_id: 'z1', record_id: 'r1' })).toEqual([
-      'cloudflare-dns.account[acct1].zone[z1].record[r1].delete.W',
-      'cloudflare-dns.account[acct1].zone[z1].record[r1].critical.W',
-    ]);
+    expect(actions('cloudflare_dns__delete_record', { zone_id: 'z1', record_id: 'r1' })).toEqual(
+      CRITICAL_DELETE,
+    );
     const nameless: Resource = { service: 'cloudflare-dns', ref: 'z8', displayName: '' };
     expect(
-      slices(
+      actions(
         'cloudflare_dns__delete_record',
         { zone_id: 'z8', record_id: 'r1', type: 'A', name: 'www.example.com' },
         [nameless],
       ),
-    ).toEqual([
-      'cloudflare-dns.account[*].zone[z8].record[r1].delete.W',
-      'cloudflare-dns.account[*].zone[z8].record[r1].critical.W',
-    ]);
+    ).toEqual(CRITICAL_DELETE);
   });
 
   test('record_id is required and validated ; a dot segment is refused', () => {
@@ -350,11 +323,9 @@ describe('classifyCloudflareDns — record writes', () => {
   });
 
   test('zone-level writes and the unknown tool', () => {
-    expect(slices('cloudflare_dns__delete_zone', { zone_id: 'z1' })).toEqual([
-      'cloudflare-dns.account[acct1].zone[z1].W',
-    ]);
-    expect(slices('cloudflare_dns__edit_dnssec', { zone_id: 'z1', status: 'active' })).toEqual([
-      'cloudflare-dns.account[acct1].zone[z1].dnssec.W',
+    expect(actions('cloudflare_dns__delete_zone', { zone_id: 'z1' })).toEqual([ACTION.zoneDelete]);
+    expect(actions('cloudflare_dns__edit_dnssec', { zone_id: 'z1', status: 'active' })).toEqual([
+      ACTION.dnssecWrite,
     ]);
     expect(denied('cloudflare_dns__create_zone', { name: 'new.com' })).toBe(
       "unknown cloudflare-dns tool 'cloudflare_dns__create_zone'.",
@@ -458,7 +429,7 @@ describe('executeCloudflareDns with mockFetch', () => {
     ).toMatch(/per_page/);
   });
 
-  test('execute resolves zone_id by name like classify, and sends the id', async () => {
+  test('execute resolves zone_id by name like the split, and sends the id', async () => {
     const fetch = mockFetch([
       { method: 'GET', url: `${BASE}/zones/z2`, body: { result: { id: 'z2' } } },
     ]);
@@ -556,12 +527,12 @@ describe('executeCloudflareDns with mockFetch', () => {
     ['cloudflare_dns__list_zones', { zone_id: 'z1' }, 'zone_id'],
     ['cloudflare_dns__list_zones', { 'account.id': 'other' }, 'an argument with a malformed name'],
   ])(
-    '%s %j : the argument it does not declare is refused by classify and by execute, nothing is sent',
+    '%s %j : the argument it does not declare is refused by the split and by execute, nothing is sent',
     async (tool, given, label) => {
       // A zone tool names its zone (never deduced), so the refusal read is the argument's.
       const args = tool === 'cloudflare_dns__list_zones' ? given : { zone_id: 'z1', ...given };
-      const reason = `${label}: not an argument of '${tool}' — nothing classifies it, so it is not sent.`;
-      expect(classifyCloudflareDns(tool, args, [exampleCom])).toEqual({ denied: reason });
+      const reason = `${label}: not an argument of '${tool}' — nothing reads it, so it is not sent.`;
+      expect(split(tool, args, [exampleCom])).toEqual({ declined: reason });
       const fetch = mockFetch([]);
       expect(refusalOf(await cloudflareDnsPlugin.execute(ctx(fetch), tool, args))).toBe(
         `cloudflare-dns: ${reason}`,
@@ -979,7 +950,8 @@ describe('discoverCloudflareDnsResources with mockFetch', () => {
       },
     ]);
     const resources = await cloudflareDnsPlugin.discoverResources(ctx(fetch));
-    // The root, then the 53 zones.
+    // The root, then the 53 zones: the whole list, a plain array.
+    expect(Array.isArray(resources)).toBe(true);
     expect(resources).toHaveLength(54);
     expect(fetch.calls.map((c) => pageOf(c.url))).toEqual([1, 2]);
 
@@ -994,8 +966,34 @@ describe('discoverCloudflareDnsResources with mockFetch', () => {
       },
     ]);
     const capped = await cloudflareDnsPlugin.discoverResources(ctx(endless));
-    expect(capped).toHaveLength(1 + MAX_DISCOVERED_ZONES);
+    // Stopped at the cap with pages left: the list is cut, so the host marks nothing as gone.
+    expect(capped).toMatchObject({ truncated: true });
+    expect(discoveredList(capped).resources).toHaveLength(1 + MAX_DISCOVERED_ZONES);
     expect(endless.calls).toHaveLength(MAX_DISCOVERED_ZONES / 50);
+  });
+
+  test('a list that ends exactly at the cap is whole ; one with a page left past the cap is cut', async () => {
+    const pages = (total: number, last: number) =>
+      mockFetch([
+        {
+          method: 'GET',
+          url: (u) => u.startsWith(`${BASE}/zones?page=`),
+          respond: (call) => {
+            const page = pageOf(call.url);
+            const count = page === total ? last : 50;
+            return {
+              result: Array.from({ length: count }, (_, i) => zone((page - 1) * 50 + i + 1)),
+              result_info: { total_pages: total },
+            };
+          },
+        },
+      ]);
+    const exact = await cloudflareDnsPlugin.discoverResources(ctx(pages(10, 50)));
+    expect(Array.isArray(exact)).toBe(true);
+    expect(exact).toHaveLength(1 + MAX_DISCOVERED_ZONES);
+    const over = await cloudflareDnsPlugin.discoverResources(ctx(pages(11, 7)));
+    expect(over).toMatchObject({ truncated: true });
+    expect(discoveredList(over).resources).toHaveLength(1 + MAX_DISCOVERED_ZONES);
   });
 
   test('a rejected token surfaces as UpstreamAuthError ; an empty token never calls out', async () => {
@@ -1024,7 +1022,7 @@ describe('discoverCloudflareDnsResources with mockFetch', () => {
   });
 });
 
-describe('credential spec and macro-actions', () => {
+describe('credential spec', () => {
   test('api-key with one required secret field ; the pattern refuses a Global API Key', () => {
     const spec = cloudflareDnsPlugin.credential;
     expect(spec.kind).toBe('api-key');
@@ -1037,49 +1035,5 @@ describe('credential spec and macro-actions', () => {
     expect(pattern.test('Sn3lZJTBX6kkg7OdcBUAxOO963GEIyGQqnFTOFYY')).toBe(true);
     expect(pattern.test('user@example.com|144c9defac04969c7bfad8efaa8ea194')).toBe(false);
     expect(pattern.test('short')).toBe(false);
-  });
-
-  test('macro-actions : list-zones at root ; look-up, point, change-domain, rule-zone at the zone ; the writes ask first below Autonomous', () => {
-    expect((cloudflareDnsPlugin.catalog.macro_actions ?? []).map((a) => [a.id, a.level])).toEqual([
-      ['list-zones', 'root'],
-      ['look-up', 'zone'],
-      ['point', 'zone'],
-      ['change-domain', 'zone'],
-      ['rule-zone', 'zone'],
-    ]);
-    const all = (trustLevel: 'careful' | 'trusting' | 'autonomous') =>
-      policyFromMacroActions(cloudflareDnsPlugin, {
-        'look-up': trustLevel,
-        point: trustLevel,
-        'change-domain': trustLevel,
-        'rule-zone': trustLevel,
-      });
-    const withGate = (trustLevel: 'careful' | 'trusting' | 'autonomous', gate: string) =>
-      all(trustLevel)
-        .filter((l) => l.gate === gate)
-        .map((l) => l.risk_id);
-
-    expect(withGate('careful', 'auto')).toEqual([
-      'cloudflare-dns.read-zone-metadata',
-      'cloudflare-dns.read-records',
-    ]);
-    expect(withGate('trusting', 'approval')).toEqual([
-      'cloudflare-dns.record-write',
-      'cloudflare-dns.critical-record-write',
-      'cloudflare-dns.record-delete',
-      'cloudflare-dns.import-records',
-      'cloudflare-dns.zone-settings-write',
-      'cloudflare-dns.dnssec-write',
-      'cloudflare-dns.zone-delete',
-    ]);
-    // Autonomous : only the irreversible zone deletion still asks first.
-    expect(withGate('autonomous', 'approval')).toEqual(['cloudflare-dns.zone-delete']);
-    // Careful leaves the zone deletion out ; the fallback is ticked on its own.
-    expect(all('careful').map((l) => l.risk_id)).not.toContain('cloudflare-dns.zone-delete');
-    for (const trustLevel of ['careful', 'trusting', 'autonomous'] as const) {
-      expect(all(trustLevel).map((l) => l.risk_id)).not.toContain(
-        'cloudflare-dns.uncategorized-write',
-      );
-    }
   });
 });

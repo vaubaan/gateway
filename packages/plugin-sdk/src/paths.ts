@@ -1,5 +1,7 @@
 /**
- * `ServicePlugin.paths` — what a plugin declares on the paths it already produces (SDK 3.0).
+ * The paths declaration of SDK 5 (`PathsDeclaration`): no longer a member of `ServicePlugin`
+ * (SDK 6.0 declares `resourceTypes`), kept as the shape the gateway builds its label view
+ * with (`labelPathsOf`) from a plugin's resource types.
  *
  * ADR  : docs/decisions/a-plugin-declares-levels-labels-and-rule-names-on-its-paths.md.
  * Intent : docs/intents/scope-a-mission-with-my-own-labels.md.
@@ -10,18 +12,10 @@
  * the words the service itself gives some items (`serviceLabels`), where a person
  * labels items their own way (`userLabels`), what a "Never in the same mission" rule may
  * name. The host derives its screens
- * and its rules from it; `definePlugin` checks it against the data model
- * (`paths-issues.ts`). It replaces `resourceNoun`, `envOf` and the data model's
- * `envScopable` of SDK 2.
+ * and its rules from it.
  */
 
-import { NO_SINGLE_ENV, type EnvDeriver } from '@vaubaan/policy-engine';
-import type { Slice } from '@vaubaan/shared';
-import { NOT_LABELLED } from '@vaubaan/shared/label-pattern';
-
 import type { RuleField, RulePreset } from './rule-declaration.ts';
-
-export { NO_SINGLE_ENV };
 
 /** A word in its singular and plural, lowercase, as a person reads it after a count. */
 export interface ServiceWord {
@@ -49,8 +43,8 @@ export interface PathLevel {
   /**
    * The verb leaves whose identifier names an item of this level as well, under the same
    * parent (GitHub's `branch[feat/x].propose-to[main]`: a pull request names its base
-   * `main` beside its head): the host reads that identifier as one more item of the level
-   * (`qualifiedItemsOnSlice`), so the call is placed in that item's label too (risk model
+   * `main` beside its head): the host reads that identifier as one more item of the level,
+   * so the call is placed in that item's label too (risk model
    * §4.7). Only on a level `qualifiedBy` another; a leaf is no entity of the data model.
    * Absent: a leaf's identifier names no item. Since SDK 4.0.0.
    */
@@ -169,103 +163,4 @@ export function grantWord(paths: Pick<PathsDeclaration, 'levels' | 'grant'>): Se
     one: words.map((word) => word.one).join(' or '),
     other: words.map((word) => word.other).join(' and '),
   };
-}
-
-/** The levels a label sits on, service's or person's, in the order of `levels`. Pure. */
-export function labelledLevels(paths: PathsDeclaration): string[] {
-  const labelled = new Set<string>([
-    ...(paths.serviceLabels ?? []).map((label) => label.level),
-    ...paths.userLabels.map((user) => user.level),
-  ]);
-  return paths.levels.map((level) => level.entity).filter((entity) => labelled.has(entity));
-}
-
-/**
- * The service label a slice names on its path, for the host's environment resolution
- * (`envResolverFor` of the policy engine): the label read at a level whose labels come
- * from the path; `NO_SINGLE_ENV` when that level holds a wildcard, a list or an
- * identifier that is no label the declaration gives it (the slice then reaches several
- * labels, or one the service does not have, and no resource label stands in);
- * `undefined` when the slice does not name the level, so the resource's label applies.
- * `undefined` as a whole when no label is read from the path. Pure.
- */
-export function serviceLabelOnPath(paths: PathsDeclaration): EnvDeriver | undefined {
-  const byLevel = new Map<string, Set<string>>();
-  for (const label of paths.serviceLabels ?? []) {
-    if (label.readFrom !== 'path') continue;
-    const names = byLevel.get(label.level) ?? new Set<string>();
-    names.add(label.name);
-    byLevel.set(label.level, names);
-  }
-  if (byLevel.size === 0) return undefined;
-  return (slice: Slice) => {
-    for (let i = 0; i < slice.path.length - 1; i += 1) {
-      const segment = slice.path[i];
-      if (segment?.kind !== 'name') continue;
-      const names = byLevel.get(segment.value);
-      if (names === undefined) continue;
-      const next = slice.path[i + 1];
-      // Another entity follows the level's name: the slice names no item of it.
-      if (next === undefined || next.kind === 'name') return undefined;
-      return next.kind === 'ident' && names.has(next.value) ? next.value : NO_SINGLE_ENV;
-    }
-    return undefined;
-  };
-}
-
-/** The levels whose labels qualify permissions (`UserLabelLevel.qualifies`), in declaration order. Pure. */
-export function qualifyingLevels(paths: Pick<PathsDeclaration, 'userLabels'>): string[] {
-  return paths.userLabels.filter((user) => user.qualifies === true).map((user) => user.level);
-}
-
-/**
- * The label a slice names at a level that qualifies permissions, for the host's
- * resolution: the identifier there when it is one of `labels` (the account's labels of
- * that level) or `NOT_LABELLED`; `NO_SINGLE_ENV` for anything else (a wildcard, a list,
- * a word the account does not have: no label stands in, and every risk qualified by the
- * level is refused); `undefined` when the slice does not name the level. `undefined` as
- * a whole when no level qualifies. Pure.
- */
-export function qualifierOnPath(
-  paths: Pick<PathsDeclaration, 'userLabels'>,
-  labels: readonly string[],
-): EnvDeriver | undefined {
-  const levels = new Set(qualifyingLevels(paths));
-  if (levels.size === 0) return undefined;
-  const known = new Set([...labels, NOT_LABELLED]);
-  return (slice: Slice) => {
-    for (let i = 0; i < slice.path.length - 1; i += 1) {
-      const segment = slice.path[i];
-      if (segment?.kind !== 'name' || !levels.has(segment.value)) continue;
-      const next = slice.path[i + 1];
-      if (next === undefined || next.kind === 'name') return undefined;
-      return next.kind === 'ident' && known.has(next.value) ? next.value : NO_SINGLE_ENV;
-    }
-    return undefined;
-  };
-}
-
-/**
- * The derivation of a call's label when a plugin reads labels on the path: the service
- * label it names (`serviceLabelOnPath`) first, then the label at a level that qualifies
- * permissions (`qualifierOnPath`, with the account's labels of it). `undefined` when
- * neither applies. Pure.
- */
-export function labelOnPath(
-  paths: PathsDeclaration,
-  qualifierLabels: readonly string[] = [],
-): EnvDeriver | undefined {
-  const service = serviceLabelOnPath(paths);
-  const qualifier = qualifierOnPath(paths, qualifierLabels);
-  if (!qualifier) return service;
-  if (!service) return qualifier;
-  return (slice, resources) => {
-    const read = service(slice, resources);
-    return read === undefined || read === null ? qualifier(slice, resources) : read;
-  };
-}
-
-/** Whether some service label is read from the call's path rather than from the resource. Pure. */
-export function readsLabelsOnPath(paths: PathsDeclaration): boolean {
-  return (paths.serviceLabels ?? []).some((label) => label.readFrom === 'path');
 }

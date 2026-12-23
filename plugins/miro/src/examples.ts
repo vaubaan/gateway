@@ -1,7 +1,7 @@
 /**
  * Representative calls of every tool of the `miro` service
  * (`ServicePlugin.examples`) : the samples the plugin's tests run through the
- * kit (catalog coverage, identifier proof) and the site classifies when it
+ * kit (coverage, identifier proof) and the site splits when it
  * builds (ADR plugin-contract-and-credential-spec, amendment 2026-11-05). Ids
  * follow the shapes of Miro's documentation.
  */

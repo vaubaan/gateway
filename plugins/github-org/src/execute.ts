@@ -4,7 +4,7 @@
  * Spec : docs/spec/gateway-risk-model.md §7.2bis. Handbook :
  * docs/handbook/services/github-org.md.
  *
- * - The call is read by `readOrgCall` (`call.ts`), the classifier's own reader, told the
+ * - The call is read by `readOrgCall` (`call.ts`), the reader `parts` uses too, told the
  *   account's organization : a repository of another owner never leaves. Requests are
  *   built field by field from the checked call.
  * - A secret's value leaves only sealed : the organization's public key is read
@@ -25,15 +25,15 @@ import {
   type AccountContext,
   type ExecuteContext,
   type McpToolResult,
+  type DiscoveredResources,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
 import { HTTP_FORBIDDEN } from './api.ts';
 import { actionsName, isDenied, readOrgCall, type Kind, type OrgCall } from './call.ts';
 import { accountOrgOf, githubSaid, statusOf } from './credential.ts';
-import { SERVICE_ID } from './identity.ts';
+import { SERVICE_ID, STORE } from './identity.ts';
 import { ORGANIZATION_TYPE, SECRET_TYPE, VARIABLE_TYPE } from './parts.ts';
-import { STORE } from './paths.ts';
 import { VISIBILITY_FIELD } from './resource-types.ts';
 import { missingPermissionSentence } from './permissions.ts';
 import {
@@ -238,7 +238,10 @@ async function setRepositories(
 
 // ─── discovery ─────────────────────────────────────────────────────────────
 
-/** Pages read per store at discovery : 1000 secrets, 1020 variables. */
+/**
+ * Pages read per store at discovery : 1000 secrets, 1020 variables. A store whose last page
+ * read is full may hold more: the list is then flagged as cut.
+ */
 const DISCOVERY = {
   secret: { size: 100, pages: 10 },
   variable: { size: 30, pages: 34 },
@@ -246,17 +249,20 @@ const DISCOVERY = {
 
 /**
  * Resources of the account : every secret and variable of its organization, each in its
- * store (`secrets:DEPLOY_KEY`, `variables:REGION`, `paths.ts`), named by its name, its
- * `visibility` in its metadata. A name the reader of the calls would refuse is left out, and said.
+ * store (`secrets:DEPLOY_KEY`, `variables:REGION`), named by its name, its `visibility` in
+ * its metadata. A name the reader of the calls would refuse is left out, and said. A store
+ * the page limit stopped on a full page makes the list `truncated`: the host then marks no
+ * secret or variable it did not see as gone.
  */
 export async function discoverGithubOrgResources(
   ctx: AccountContext,
-): Promise<readonly Resource[]> {
+): Promise<readonly Resource[] | DiscoveredResources> {
   const org = accountOrgOf(ctx);
   // SDK 6: the root first, the organization itself; each secret and variable under it.
   const out: Resource[] = [
     { service: SERVICE_ID, ref: org, displayName: org, type: ORGANIZATION_TYPE },
   ];
+  let cut = false;
   for (const of of ['secret', 'variable'] as const) {
     const key = of === 'secret' ? 'secrets' : 'variables';
     const { size, pages } = DISCOVERY[of];
@@ -279,9 +285,10 @@ export async function discoverGithubOrgResources(
           });
       }
       if (items.length < size) break;
+      if (page === pages) cut = true;
     }
   }
-  return out;
+  return cut ? { resources: out, truncated: true } : out;
 }
 
 function resourceOf(of: Kind, item: unknown, org: string): Resource | null {

@@ -1,6 +1,6 @@
 /**
- * The slice builders the `supabase` classifier shares with its SQL slicing
- * (`classify.ts`, `sql-slices.ts`). Pure.
+ * The slice builders the `supabase` reader shares with its SQL slicing
+ * (`call.ts`, `sql-slices.ts`). Pure.
  */
 import { identSegment, type Slice, type SliceSegment } from '@vaubaan/plugin-sdk';
 

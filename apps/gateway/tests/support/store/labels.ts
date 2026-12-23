@@ -31,10 +31,11 @@ import {
   prefillOfTrustLevels,
   type MacroActionTrustLevels,
 } from '../../../src/lib/missions/macro-actions.ts';
-import type { ResourceType } from '@vaubaan/plugin-sdk';
+import { rootTypeOf, type ResourceType } from '@vaubaan/plugin-sdk';
 import { labelPathsOf } from '../../../src/server/accounts/level-scope.ts';
 import { UnknownRiskIdError, WrongTypeRightsError } from '../../../src/server/store/errors.ts';
 import type { Store } from '../../../src/server/store/index.ts';
+import { REPOSITORY_PLUGINS } from '../plugins/repository';
 import {
   BUILTIN_LABEL_NAMES,
   type AccountSorting,
@@ -502,18 +503,35 @@ export function onlyLabel(
 }
 
 /**
+ * The root type the account's plugin declares, among the repository's plugins, when its labels do
+ * not hold it (`labelPathsOf`: a plugin of the root type alone labels that type); none otherwise.
+ */
+function rootTypeOfAccount(store: Pick<Store, 'db'>, accountId: string): string | undefined {
+  const service = store.db
+    .prepare<[string], { service: string }>('SELECT service FROM accounts WHERE id = ?')
+    .get(accountId)?.service;
+  const plugin = REPOSITORY_PLUGINS.find((p) => p.id === service);
+  const root = plugin ? rootTypeOf(plugin.resourceTypes)?.id : undefined;
+  return root !== undefined && !labelPathsOf(plugin!).grant.includes(root) ? root : undefined;
+}
+
+/**
  * The type a fixture's labels hold when the test names none: the one type the account's labels,
- * resources or Unsorted labels name, else `item`. On a plugin granting one type the rules do not
+ * resources or Unsorted labels name, else `item`. The type its plugin declares as the root is not
+ * counted: the account keeps the root's row (cleanGoneItems never deletes it), and no label holds
+ * the root. On a plugin granting one type the rules do not
  * read it (`labelLevelsOf`); a test on a plugin granting two says `level`.
  */
 export function knownType(store: Pick<Store, 'db'>, accountId: string): string {
+  const root = rootTypeOfAccount(store, accountId);
   const types = store.db
     .prepare<[string, string], { level: string }>(
       `SELECT level FROM labels WHERE account_id = ? AND (builtin IS NULL OR builtin = 'unsorted')
        UNION SELECT level FROM account_resources WHERE account_id = ? AND level IS NOT NULL`,
     )
     .all(accountId, accountId)
-    .map((row) => row.level);
+    .map((row) => row.level)
+    .filter((level) => level !== root);
   if (types.length > 1) {
     throw new Error(`sortAccount: say the type its labels hold (\`level\`): ${types.join(', ')}`);
   }

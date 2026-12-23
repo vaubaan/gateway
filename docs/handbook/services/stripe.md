@@ -46,49 +46,42 @@ account  · root, the account itself
 
 - [`src/resources.ts`](../../../plugins/stripe/src/resources.ts) — the mode of a resource,
   `resolveStripeResource`, the id grammars.
-- [`src/classify.ts`](../../../plugins/stripe/src/classify.ts) — pure; slices rooted at
-  `account[<ref>].mode[<mode>]`.
+- [`src/call.ts`](../../../plugins/stripe/src/call.ts) — pure; `readStripeSlices`, the one
+  reading of a call, slices rooted at `account[<ref>].mode[<mode>]`, and the argument refusals.
 - [`src/execute.ts`](../../../plugins/stripe/src/execute.ts) — `ROUTES`, form-urlencoded bodies,
   discovery.
-- [`src/parts.ts`](../../../plugins/stripe/src/parts.ts) — SDK 6: the parts of a call, from the
-  same `readStripeSlices` as `classify`; [`src/actions.yaml`](../../../plugins/stripe/src/actions.yaml)
+- [`src/parts.ts`](../../../plugins/stripe/src/parts.ts) — SDK 6: the parts of a call, one
+  action per slice of `readStripeSlices`; [`src/actions.yaml`](../../../plugins/stripe/src/actions.yaml)
   and [`src/resource-types.ts`](../../../plugins/stripe/src/resource-types.ts) declare what they name.
 
 ## Invariants
 
 - **The mode comes from the key, never from the label**: `modeOf` reads the ref suffix, then
   `metadata.mode`; `execute` picks the key from the mode. A resource whose mode cannot be read is
-  refused in classify and execute.
-- **The service label must equal the mode**: `test` and `live` are service labels (`paths.ts`, level
-  `mode`, given at discovery as `Resource.env` from the key's mode, as migration 0048 wrote them);
-  every risk is label-scoped on `[test, live]` and the engine qualifies from that label, so the
-  classifier refuses a resource whose label is absent or differs, and a live call is never judged
-  as `stripe[test].…`. Both layers are pinned in `policy.test.ts`; the owner cannot give or take a
-  service label.
-- The fallback is label-scoped too, so a mission on the test mode never accepts a live write.
+  refused in `parts` and `execute` (`policy.test.ts`).
 - **A call names its mode** (SDK 6): `account` (`acct_…/live`) is required and never deduced,
   even when one mode alone is known. A refusal names and counts no mode and sends to the mission's
   catalog (`GET /mcp/catalog`). The 5.x qualifiers live and test convert through
   [migration 0083's frozen inputs](../../../apps/gateway/migrations/inputs/0083/inputs.json) to the labels of
-  the mode field; `paths.ts` declares no service label any more.
+  the mode field.
 - **SDK 6: the mode is a rule field, never a qualifier.** The root is the Stripe account
   (`acct_…`, listed first by discovery); each mode is a resource under it (`acct_123/live`) with
   the rule field `mode`, read from the ref the key fixes, and given again on every part
   (`fields: { mode }`). The default rules put live in `live` and test in `test`, with no rights.
   A qualified 5.x id a store holds (`stripe[live].refund-create`) is rewritten through its base id
-  by the release's migration of rights. The 5.x `env` check stays in `classify` until the host
-  switches.
+  by the release's migration of rights. Discovery writes no `env` any more: the mode is the
+  rule field.
 - **Nothing reaches the root**: balance, events, webhook endpoints and payouts look account-wide
   but Stripe keeps each per mode, so every action sits on `mode`. Both keys name the same account;
   the first key read names the root.
 - **What the 5.x patterns covered is kept** (`actionsOfSlice`): customer fields in an answer also
   touch `read-billing-history`, a subscription created or cancelled also touches
-  `subscription-update`. The sdk6 test checks every sample against the 5.x classifier, so the port
-  widens no label. Porting table: every id is kept but the fallback `stripe.uncategorized-write`
+  `subscription-update`. The sdk6 test pins each sample's exact parts (`pinned-parts.ts`, taken
+  from the 5.x classifier before its removal), so the port widened no label. Porting table: every id is kept but the fallback `stripe.uncategorized-write`
   (`tombe`).
-- **Only declared arguments**: the classifier and the executor refuse any key the tool does not
+- **Only declared arguments**: `parts` and the executor refuse any key the tool does not
   declare (`undeclaredStripeArgument`, the SDK's `undeclaredArgumentDenial`); declaring a property
-  means deciding its cost in `classify.ts`.
+  means deciding its cost in `call.ts`.
 - **Customer PII overlay**: every read whose answer carries customer fields (invoices, charges,
   payment intents, events embedding their object) also emits `customer[C].pii.R`, so billing history
   is grantable without identities. `list_events` drops it only for a `type` naming a family without
@@ -97,10 +90,10 @@ account  · root, the account itself
   `false` or a non-empty `cancel_at` makes an update a cancellation; `auto_advance` other than
   `false` makes `create_invoice` a finalization. `execute` sends `auto_advance=false` when unset,
   whatever the account's API version defaults to.
-- **An argument that changes the nature of a call adds its slice** (`classify.ts` rule 7):
+- **An argument that changes the nature of a call adds its slice** (`call.ts` rule 7):
   `transfer_lookup_key` on `create_price` also writes `product[*].price[*]`, the price that loses
   the key. `tax_behavior` outside inclusive/exclusive/unspecified and a `lookup_key` over 200
-  characters are refused by classify and execute alike (`malformedStripeArgument`).
+  characters are refused by `parts` and `execute` alike (`malformedStripeArgument`).
 - **Only creation mints a webhook secret**: `update_webhook_endpoint` emits the endpoint write
   alone; its answer and `list_webhook_endpoints`'s have any `secret` field dropped
   (`withoutWebhookSecret`), whatever Stripe sends.
@@ -155,8 +148,8 @@ Use cases (runs per busy day): look up a customer, their subscription, invoices 
 
 ## Traps
 
-- A trailing `[**]` in the catalog matches zero identifiers too, so one slice can touch two entries
-  (e.g. `subscription.W` touches create and update); `risk-catalog.test.ts` pins the sets.
+- One slice can give two actions (`actionsOfSlice`): a subscription created or cancelled also
+  carries `subscription-update`, customer fields also `read-billing-history`.
 - The answer of a write is not modelled as a read.
 - `account` is consumed by the gateway, never sent.
 
@@ -171,8 +164,7 @@ Use cases (runs per busy day): look up a customer, their subscription, invoices 
 - `account: argument missing and the mission touches 2 Stripe resources` → the mission holds test
   and live; pass `account`.
 - `this account has no live-mode key` → re-run discovery.
-- `… is a live-mode resource but its service label is not 'live'` → service label and key mode diverge;
-  re-run discovery.
-- `list_invoices` refused with `read-customer-pii` missing → the PII overlay; `read-only` leaves it
-  out.
-- `uncategorized-write` missing → a catalog entry is missing.
+- `list_invoices` refused with `read-customer-pii` missing → the PII overlay; the mode's label does
+  not grant it.
+- `<tool>: no action of the plugin names this call` → a slice of `readStripeSlices` maps to no
+  action in `actionOfSlice`.

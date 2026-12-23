@@ -11,9 +11,9 @@
  * returns the mailbox and the sensitive labels, and points to the mission's
  * catalog for the labels of the correspondents, without any upstream call.
  *
- * Argument names are the ones the classifier reads (`q`, `id`,
+ * Argument names are the ones the split reads (`q`, `id`,
  * `thread_id`, `message_id`, `part`, `label`, `name`, `to` / `cc` / `bcc`), and execute reads
- * the same ones. The `required` lists mirror the classifier : it refuses a
+ * the same ones. The `required` lists mirror the split : it refuses a
  * call whose id or label is missing.
  */
 
@@ -74,7 +74,7 @@ export const gmailClassifiedToolDeclarations: readonly McpToolDeclaration[] = [
   {
     name: TOOL.getThread,
     description:
-      'Read a thread: the headers, labels, text body (capped; an HTML-only message is converted to text, links kept) and the list of attachments of its newest 50 messages. Classified as a read from an unknown sender, and under a Gmail label the owner marked sensitive when they marked some (sender and labels are only known after the fetch).',
+      'Read a thread: the headers, labels, text body (capped; an HTML-only message is converted to text, links kept) and the list of attachments of its newest 50 messages. Decided as a read of mail whoever sent it, and of mail under a Gmail label the owner marked sensitive when they marked some (sender and labels are only known after the fetch).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -89,7 +89,7 @@ export const gmailClassifiedToolDeclarations: readonly McpToolDeclaration[] = [
   {
     name: TOOL.getAttachment,
     description:
-      'Download one attachment of a message, base64-encoded, at most 5 MiB (a larger one is refused). The part comes from the attachments get_thread lists. Classified like get_thread: a read from an unknown sender, and under a Gmail label the owner marked sensitive when they marked some.',
+      'Download one attachment of a message, base64-encoded, at most 5 MiB (a larger one is refused). The part comes from the attachments get_thread lists. Decided like get_thread: a read of mail whoever sent it, and of mail under a Gmail label the owner marked sensitive when they marked some.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -218,10 +218,10 @@ export const gmailClassifiedToolDeclarations: readonly McpToolDeclaration[] = [
   },
 ];
 
-/** What the gateway lists to MCP clients : every classified tool. */
+/** What the gateway lists to MCP clients : every tool. */
 export const gmailTools: readonly McpToolDeclaration[] = gmailClassifiedToolDeclarations;
 
-/** The fourteen tools the classifier knows, in `tools/list` order. Any other name is `denied`. */
+/** The fourteen tools the split knows, in `tools/list` order. Any other name is `denied`. */
 export const GMAIL_CLASSIFIED_TOOLS: readonly string[] = gmailClassifiedToolDeclarations.map(
   (t) => t.name,
 );

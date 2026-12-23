@@ -1,5 +1,5 @@
 /**
- * The one reader of a `meta-ads` call, shared by `classify` and `execute`.
+ * The one reader of a `meta-ads` call, shared by `parts` and `execute`.
  *
  * Spec     : docs/spec/meta-ads.md §3.3, §4, §6, §7.
  * Handbook : docs/handbook/services/meta-ads.md.
@@ -7,7 +7,7 @@
  * `readCall` turns `(tool, args, resources)` into the slices the call touches
  * and what `execute` sends : the request, and the object whose ad account
  * must be checked first. Budgets and bids are checked here against the
- * owner's ceiling, so an amount above it never classifies.
+ * owner's ceiling, so an amount above it is never split.
  *
  *   reads       meta-ads.account[<a>].(campaign|adset|ad)[<id>|*].R, …insights.R
  *   the list    meta-ads.ad-accounts-list.R (root : names no ad account)

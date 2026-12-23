@@ -1,38 +1,32 @@
 /**
- * Mandatory suite of the `upstash-redis` plugin : the SDK kit, the v5
- * classifier conventions (database resolution against mission resources,
- * verb routing of `execute`), environment resolution through the resource
- * label, the credential spec, `execute` and `discoverResources` against
- * `mockFetch`.
+ * Mandatory suite of the `upstash-redis` plugin : the SDK kit, the split's
+ * conventions (database resolution against the account's resources, verb
+ * routing of `execute`), the credential spec, `execute` and
+ * `discoverResources` against `mockFetch`.
  *
- * The per-tool slice expectations live in `classify.test.ts`.
+ * The per-tool action expectations live in `parts-by-tool.test.ts`.
  * No test ever reaches the network : an unmatched request rejects.
  */
 import { describe, expect, test, vi } from 'vitest';
 
 import {
   CredentialKindMismatch,
-  serializeSlice,
+  discoveredList,
   type ExecuteContext,
   type PluginLogger,
   type Resource,
   UpstreamProtocolError,
 } from '@vaubaan/plugin-sdk';
 import {
-  assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertLevelsMatchExamples,
-  assertSlicesOnDataModel,
   mockFetch,
-  policyFromMacroActions,
-  resourceEnvResolver,
   type ToolSamples,
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
 import underTest, {
   basicAuthHeader,
-  classifyUpstashRedis,
+  partsOfUpstashRedis,
   LIST_DATABASES_NOTE,
   MAX_DISCOVERED_DATABASES,
   redactDatabases,
@@ -46,16 +40,21 @@ import { named } from './named.ts';
 const cache: Resource = {
   service: 'upstash-redis',
   ref: 'db-abc-123',
-  env: 'staging',
   displayName: 'app-cache',
 };
 const queue: Resource = {
   service: 'upstash-redis',
   ref: 'db-def-456',
-  env: 'prod',
   displayName: 'app-queue',
 };
 const foreign: Resource = { service: 'github', ref: 'acme/app', displayName: 'acme/app' };
+/** The account, the root the account tools sit on. */
+const account: Resource = {
+  service: 'upstash-redis',
+  ref: 'ops@acme.com',
+  type: 'account',
+  displayName: 'ops@acme.com',
+};
 
 /** Where a refusal sends the agent: it names no database. */
 const PICK_HINT = 'upstash_redis__list_databases lists the ones you can name.';
@@ -103,109 +102,9 @@ const databaseRoute = {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('upstash-redis plugin — structural kit', () => {
-  test('ships list-databases and create-databases at root, peek, write, delete and manage at the database ; key-level writes at Careful ; the fallback in none', () => {
-    const actions = upstashRedisPlugin.catalog.macro_actions ?? [];
-    expect(actions.map((a) => [a.id, a.level])).toEqual([
-      ['list-databases', 'root'],
-      ['create-databases', 'root'],
-      ['peek', 'database'],
-      ['write', 'database'],
-      ['delete', 'database'],
-      ['manage', 'database'],
-    ]);
-    for (const a of actions) {
-      expect(
-        a.entries.some((e) => e.risk_id.includes('uncategorized')),
-        `${a.id} must not carry the fallback`,
-      ).toBe(false);
-    }
-    const peek = actions.find((a) => a.id === 'peek')!;
-    expect(peek.entries.every((e) => e.risk_id.startsWith('upstash-redis.read-'))).toBe(true);
-
-    // No risk is qualified : a database's label is the owner's, held by the mission.
-    const developer = policyFromMacroActions(upstashRedisPlugin, {
-      peek: 'careful',
-      write: 'careful',
-      delete: 'careful',
-    });
-    const devRisks = developer.map((e) => e.risk_id);
-    expect(devRisks).toEqual(
-      expect.arrayContaining([
-        'upstash-redis.read-data',
-        'upstash-redis.write-data',
-        'upstash-redis.delete-data',
-      ]),
-    );
-    expect(devRisks.some((id) => id.includes('['))).toBe(false);
-    // The irreversible flush is left out at Careful ; `manage` is not ticked.
-    for (const forbidden of [
-      'flush-database',
-      'execute-arbitrary',
-      'create-database',
-      'delete-database',
-      'modify-database',
-    ]) {
-      expect(
-        devRisks.some((id) => id.includes(forbidden)),
-        `developer: ${forbidden}`,
-      ).toBe(false);
-    }
-    const devGate = (id: string) => developer.find((e) => e.risk_id === id)?.gate;
-    expect(devGate('upstash-redis.write-data')).toBe('auto');
-    expect(devGate('upstash-redis.delete-data')).toBe('approval');
-
-    const operator = policyFromMacroActions(upstashRedisPlugin, {
-      'create-databases': 'trusting',
-      peek: 'trusting',
-      write: 'trusting',
-      delete: 'trusting',
-      manage: 'trusting',
-    });
-    const gated = operator.filter((e) => e.gate === 'approval').map((e) => e.risk_id);
-    expect(gated).toEqual(
-      expect.arrayContaining([
-        'upstash-redis.flush-database',
-        'upstash-redis.delete-database',
-        'upstash-redis.modify-database',
-        'upstash-redis.delete-data',
-        'upstash-redis.execute-arbitrary',
-      ]),
-    );
-    const auto = operator.filter((e) => e.gate === 'auto').map((e) => e.risk_id);
-    expect(auto).toContain('upstash-redis.write-data');
-    expect(auto).toContain('upstash-redis.create-database');
-  });
-
-  // One table for the catalog coverage and for the identifier proof : the plugin's own
-  // `examples` (`src/examples.ts`), each sample with its resources.
+  // The identifier proof runs the plugin's own `examples` (`src/examples.ts`), each sample
+  // with its resources.
   const SAMPLES: ToolSamples = upstashRedisPlugin.examples;
-
-  test('every tool classifies to slices the catalog covers, every named risk is reached', () => {
-    const report = assertCatalogCoverage(upstashRedisPlugin);
-    // Paths only : this model's cardinalities count instances, not how a slice names them.
-    assertSlicesOnDataModel(upstashRedisPlugin, SAMPLES, {
-      resources: [cache, foreign],
-      cardinalities: false,
-    });
-    expect(report.toolsChecked).toBe(21);
-    // Every named risk is reached by at least one tool ; no sample lands on
-    // the fallback (ADR fallback-risk-only-when-uncategorized).
-    const named = upstashRedisPlugin.catalog.risks
-      .map((r) => r.id)
-      .filter((id) => id !== 'upstash-redis.uncategorized-write');
-    expect(report.risksTouched).toEqual(named);
-    expect(report.risksUntouched).toEqual([]);
-    expect(report.fallbackHits).toEqual([]);
-  });
-
-  test('every permission its examples reach sits at its group’s level : the list and a new database at root', () => {
-    assertLevelsMatchExamples(upstashRedisPlugin);
-    expect(upstashRedisPlugin.paths.root.word.one).toBe('account');
-    const split = upstashRedisPlugin.catalog.risks.find(
-      (r) => r.id === 'upstash-redis.read-database-list',
-    );
-    expect(split?.carries_rights_of).toBe('upstash-redis.read-database-metadata');
-  });
 
   // What is executed is what was split (SDK kit) : every string argument of
   // every sample above is fed the hostile identifiers, through `parts` and
@@ -220,74 +119,79 @@ describe('upstash-redis plugin — structural kit', () => {
     expect([...new Set(report.pathIdentifiers.map((p) => p.argument))].sort()).toEqual([
       'databaseId',
     ]);
-    // Whatever classify refused, execute sent nothing for.
+    // Whatever the split refused, execute sent nothing for.
     expect(report.refusedBySplit).toBeGreaterThan(0);
     expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Classifier conventions (the per-tool slice expectations are in classify.test.ts)
+// Split conventions (the per-tool action expectations are in parts-by-tool.test.ts)
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('classifyUpstashRedis — database resolution against mission resources', () => {
-  const slices = (tool: string, args: Record<string, unknown>, resources: readonly Resource[]) => {
-    const out = classifyUpstashRedis(tool, args, resources);
-    if ('denied' in out) throw new Error(out.denied);
-    return out.slices.map(serializeSlice);
+describe('partsOfUpstashRedis — database resolution against the account resources', () => {
+  /** The parts of a call, each as `resource:action`. */
+  const partsAt = (tool: string, args: Record<string, unknown>, resources: readonly Resource[]) => {
+    const out = partsOfUpstashRedis(tool, args, resources);
+    if ('declined' in out) throw new Error(out.declined);
+    return out.parts.map((part) => `${part.resource}:${part.action}`);
   };
+  const R = (db: string) => [
+    `${db}:upstash-redis.read-database-metadata`,
+    `${db}:upstash-redis.read-data`,
+  ];
 
   test('a call naming no database is refused, even with one Upstash resource given', () => {
     const missing = {
-      denied:
+      declined:
         'databaseId: argument missing; name one with databaseId. upstash_redis__list_databases lists the ones you can name.',
     };
-    expect(classifyUpstashRedis('upstash_redis__get', { key: 'k' }, [cache, foreign])).toEqual(
+    expect(partsOfUpstashRedis('upstash_redis__get', { key: 'k' }, [cache, foreign])).toEqual(
       missing,
     );
-    expect(classifyUpstashRedis('upstash_redis__get_database', {}, [cache])).toEqual(missing);
-    expect(classifyUpstashRedis('upstash_redis__delete_database', {}, [cache])).toEqual(missing);
+    expect(partsOfUpstashRedis('upstash_redis__get_database', {}, [cache])).toEqual(missing);
+    expect(partsOfUpstashRedis('upstash_redis__delete_database', {}, [cache])).toEqual(missing);
   });
 
   test('refuses a database the mission does not hold, an ambiguous or missing one, a malformed ref', () => {
     expect(
-      classifyUpstashRedis('upstash_redis__get', { databaseId: 'db-other', key: 'k' }, [cache]),
+      partsOfUpstashRedis('upstash_redis__get', { databaseId: 'db-other', key: 'k' }, [cache]),
     ).toEqual({
-      denied: "'db-other' is not a known database",
+      declined: "'db-other' is not a known database",
       unknown: { type: 'database', ref: 'db-other' },
     });
-    expect(classifyUpstashRedis('upstash_redis__get', { key: 'k' }, [cache, queue])).toEqual({
-      denied: 'databaseId: argument missing; name one with databaseId. ' + PICK_HINT,
+    expect(partsOfUpstashRedis('upstash_redis__get', { key: 'k' }, [cache, queue])).toEqual({
+      declined: 'databaseId: argument missing; name one with databaseId. ' + PICK_HINT,
     });
-    expect(classifyUpstashRedis('upstash_redis__get', { key: 'k' }, [foreign])).toEqual({
-      denied: `databaseId: argument missing; name one with databaseId. ${PICK_HINT}`,
+    expect(partsOfUpstashRedis('upstash_redis__get', { key: 'k' }, [foreign])).toEqual({
+      declined: `databaseId: argument missing; name one with databaseId. ${PICK_HINT}`,
     });
     expect(
-      classifyUpstashRedis('upstash_redis__get', { databaseId: 'db abc', key: 'k' }, [cache]),
-    ).toEqual({ denied: 'databaseId: malformed database ref' });
+      partsOfUpstashRedis('upstash_redis__get', { databaseId: 'db abc', key: 'k' }, [cache]),
+    ).toEqual({ declined: 'databaseId: malformed database ref' });
     expect(
-      classifyUpstashRedis('upstash_redis__get', { database_id: 42, key: 'k' }, [cache]),
-    ).toEqual({ denied: 'databaseId: malformed database ref' });
+      partsOfUpstashRedis('upstash_redis__get', { database_id: 42, key: 'k' }, [cache]),
+    ).toEqual({ declined: 'databaseId: malformed database ref' });
   });
 
-  test('databaseId takes a database of the mission by its exact name : the slice names its id', () => {
+  test('databaseId takes a database of the mission by its exact name : the part names its id', () => {
     expect(
-      slices('upstash_redis__get', { databaseId: 'app-queue', key: 'k' }, [cache, queue]),
-    ).toEqual(['upstash-redis.database[db-def-456].key-space[k].R']);
+      partsAt('upstash_redis__get', { databaseId: 'app-queue', key: 'k' }, [cache, queue]),
+    ).toEqual(R('db-def-456'));
     expect(
-      slices('upstash_redis__get_database', { database_id: 'app-cache' }, [cache, queue]),
-    ).toEqual(['upstash-redis.database[db-abc-123].R']);
+      partsAt('upstash_redis__get_database', { database_id: 'app-cache' }, [cache, queue]),
+    ).toEqual(['db-abc-123:upstash-redis.read-database-metadata']);
     // Exact : no case folding, no trimming, no prefix.
     for (const near of ['App-Cache', ' app-cache', 'app-cache ', 'app']) {
-      const out = classifyUpstashRedis('upstash_redis__get', { databaseId: near, key: 'k' }, [
+      const out = partsOfUpstashRedis('upstash_redis__get', { databaseId: near, key: 'k' }, [
         cache,
       ]);
-      expect('denied' in out, near).toBe(true);
+      expect('declined' in out, near).toBe(true);
     }
     // A name outside the mission, or another service's resource name, is refused.
     expect(
-      'denied' in
-        classifyUpstashRedis('upstash_redis__get', { databaseId: 'acme/app', key: 'k' }, [
+      'declined' in
+        partsOfUpstashRedis('upstash_redis__get', { databaseId: 'acme/app', key: 'k' }, [
           cache,
           foreign,
         ]),
@@ -299,18 +203,18 @@ describe('classifyUpstashRedis — database resolution against mission resources
     // apart would say a second one exists (P852, option B).
     const twin: Resource = { ...queue, displayName: 'app-cache' };
     expect(
-      classifyUpstashRedis('upstash_redis__get', { databaseId: 'app-cache', key: 'k' }, [
+      partsOfUpstashRedis('upstash_redis__get', { databaseId: 'app-cache', key: 'k' }, [
         cache,
         twin,
       ]),
     ).toEqual({
-      denied: "'app-cache' is not a known database",
+      declined: "'app-cache' is not a known database",
       unknown: { type: 'database', ref: 'app-cache' },
     });
     // The id still names each of them.
     expect(
-      slices('upstash_redis__get', { databaseId: 'db-def-456', key: 'k' }, [cache, twin]),
-    ).toEqual(['upstash-redis.database[db-def-456].key-space[k].R']);
+      partsAt('upstash_redis__get', { databaseId: 'db-def-456', key: 'k' }, [cache, twin]),
+    ).toEqual(R('db-def-456'));
   });
 
   test('a refusal names no database: the resources parts() reads may lie outside the mission', () => {
@@ -319,109 +223,71 @@ describe('classifyUpstashRedis — database resolution against mission resources
       ref: `db-${i}`,
       displayName: `cache-${i}`,
     }));
-    const out = classifyUpstashRedis('upstash_redis__get', { key: 'k' }, many);
+    const out = partsOfUpstashRedis('upstash_redis__get', { key: 'k' }, many);
     expect(out).toEqual({
-      denied: `databaseId: argument missing; name one with databaseId. ${PICK_HINT}`,
+      declined: `databaseId: argument missing; name one with databaseId. ${PICK_HINT}`,
     });
     expect(JSON.stringify(out)).not.toMatch(/cache-|db-\d/);
   });
 
   test('account-level tools need no database but still refuse a foreign databaseId', () => {
-    expect(slices('upstash_redis__list_databases', {}, [])).toEqual([
-      'upstash-redis.account.database[*].R',
+    expect(partsAt('upstash_redis__list_databases', {}, [account])).toEqual([
+      'ops@acme.com:upstash-redis.read-database-list',
     ]);
     expect(
-      slices('upstash_redis__create_database', { name: 'n', region: 'r' }, [cache, queue]),
-    ).toEqual(['upstash-redis.account.database.W']);
+      partsAt('upstash_redis__create_database', { name: 'n', region: 'r' }, [
+        account,
+        cache,
+        queue,
+      ]),
+    ).toEqual(['ops@acme.com:upstash-redis.create-database']);
     expect(
-      classifyUpstashRedis('upstash_redis__list_databases', { databaseId: 'db-other' }, [cache]),
+      partsOfUpstashRedis('upstash_redis__list_databases', { databaseId: 'db-other' }, [cache]),
     ).toEqual({
-      denied: "'db-other' is not a known database",
+      declined: "'db-other' is not a known database",
       unknown: { type: 'database', ref: 'db-other' },
     });
   });
 
   test('unknown tool is refused before any database resolution', () => {
-    expect(classifyUpstashRedis('upstash_redis__flushall', {}, [])).toEqual({
-      denied: "unknown upstash-redis tool 'upstash_redis__flushall'.",
+    expect(partsOfUpstashRedis('upstash_redis__flushall', {}, [])).toEqual({
+      declined: "unknown upstash-redis tool 'upstash_redis__flushall'.",
     });
   });
 
   test('execute is routed on the command : read, write, delete, flush, unknown ; empty command is the catch-all', () => {
     const run = (command: unknown) =>
-      slices('upstash_redis__execute', named('upstash_redis__execute', { command }, [cache]), [
+      partsAt('upstash_redis__execute', named('upstash_redis__execute', { command }, [cache]), [
         cache,
       ]);
-    expect(run(['hgetall', 'h'])).toEqual(['upstash-redis.database[db-abc-123].key-space[*].R']);
-    expect(run(['INCR', 'k'])).toEqual(['upstash-redis.database[db-abc-123].key-space[*].W']);
-    expect(run(['DEL', 'k'])).toEqual(['upstash-redis.database[db-abc-123].key-space[*].delete.W']);
-    expect(run(['flushall'])).toEqual(['upstash-redis.database[db-abc-123].key-space.flush.W']);
-    expect(run(['CONFIG', 'SET', 'x', 'y'])).toEqual([
-      'upstash-redis.database[db-abc-123].key-space[*].execute.W',
-    ]);
-    expect(run([])).toEqual(['upstash-redis.database[db-abc-123].key-space[*].execute.W']);
-    expect(run('GET k')).toEqual(['upstash-redis.database[db-abc-123].key-space[*].execute.W']);
+    const on = (...actions: string[]) => actions.map((a) => `db-abc-123:upstash-redis.${a}`);
+    const arbitrary = on('write-data', 'execute-arbitrary');
+    expect(run(['hgetall', 'h'])).toEqual(R('db-abc-123'));
+    expect(run(['INCR', 'k'])).toEqual(on('write-data'));
+    expect(run(['DEL', 'k'])).toEqual(on('write-data', 'delete-data'));
+    expect(run(['flushall'])).toEqual(on('write-data', 'flush-database'));
+    expect(run(['CONFIG', 'SET', 'x', 'y'])).toEqual(arbitrary);
+    expect(run([])).toEqual(arbitrary);
+    expect(run('GET k')).toEqual(arbitrary);
   });
 
-  test('keys that are not slice-safe (colons, braces, globs) fall back to [*] ; multi-key DEL too', () => {
-    expect(
-      slices(
-        'upstash_redis__set',
-        named('upstash_redis__set', { key: 'session:1', value: 'v' }, [cache]),
-        [cache],
-      ),
-    ).toEqual(['upstash-redis.database[db-abc-123].key-space[*].W']);
-    expect(
-      slices(
-        'upstash_redis__set',
-        named('upstash_redis__set', { key: 'user:{1}', value: 'v' }, [cache]),
-        [cache],
-      ),
-    ).toEqual(['upstash-redis.database[db-abc-123].key-space[*].W']);
-    expect(
-      slices('upstash_redis__del', named('upstash_redis__del', { keys: ['a', 'b'] }, [cache]), [
-        cache,
-      ]),
-    ).toEqual(['upstash-redis.database[db-abc-123].key-space[*].delete.W']);
-    expect(
-      slices(
-        'upstash_redis__del',
-        named('upstash_redis__del', { keys: ['user/1.json'] }, [cache]),
-        [cache],
-      ),
-    ).toEqual(['upstash-redis.database[db-abc-123].key-space[user/1.json].delete.W']);
-  });
-});
-
-describe('environment — resolved from the owner label of the database resource', () => {
-  const envOf = (tool: string, args: Record<string, unknown>, resources: readonly Resource[]) => {
-    const out = classifyUpstashRedis(tool, args, resources);
-    if ('denied' in out) throw new Error(out.denied);
-    return resourceEnvResolver(resources).resolveEnv(out.slices[0]!);
-  };
-
-  test('database-rooted slices resolve to the label of the database they name', () => {
-    expect(
-      envOf('upstash_redis__set', { databaseId: 'db-def-456', key: 'k', value: 'v' }, [
-        cache,
-        queue,
-      ]),
-    ).toBe('prod');
-    expect(
-      envOf('upstash_redis__execute', { databaseId: 'db-abc-123', command: ['FLUSHDB'] }, [cache]),
-    ).toBe('staging');
-    expect(
-      envOf('upstash_redis__delete_database', { databaseId: 'db-abc-123' }, [cache, queue]),
-    ).toBe('staging');
-  });
-
-  test('account-rooted slices take the single database label, null when ambiguous or unlabelled', () => {
-    expect(envOf('upstash_redis__create_database', { name: 'n', region: 'r' }, [cache])).toBe(
-      'staging',
-    );
-    expect(envOf('upstash_redis__list_databases', {}, [cache, queue])).toBeNull();
-    const unlabelled: Resource = { service: 'upstash-redis', ref: 'db-x', displayName: 'x' };
-    expect(envOf('upstash_redis__get', { databaseId: 'db-x', key: 'k' }, [unlabelled])).toBeNull();
+  test('a key adds nothing to the parts, whatever its characters (colons, braces, dots) ; multi-key DEL too', () => {
+    const write = ['db-abc-123:upstash-redis.write-data'];
+    const del = ['db-abc-123:upstash-redis.write-data', 'db-abc-123:upstash-redis.delete-data'];
+    for (const key of ['session:1', 'user:{1}', 'k']) {
+      expect(
+        partsAt('upstash_redis__set', named('upstash_redis__set', { key, value: 'v' }, [cache]), [
+          cache,
+        ]),
+        key,
+      ).toEqual(write);
+    }
+    for (const keys of [['a', 'b'], ['user/1.json']]) {
+      expect(
+        partsAt('upstash_redis__del', named('upstash_redis__del', { keys }, [cache]), [cache]),
+        keys.join(),
+      ).toEqual(del);
+    }
   });
 });
 
@@ -561,14 +427,14 @@ describe('executeUpstashRedis with mockFetch', () => {
     expect(fetch.calls).toHaveLength(0);
   });
 
-  test('a database named by its name : execute sends its id, the one the slice names', async () => {
+  test('a database named by its name : execute sends its id, the one the part names', async () => {
     const fetch = mockFetch([
       databaseRoute,
       { method: 'POST', url: REST_URL, body: { result: 'v' } },
     ]);
     const args = { databaseId: 'app-cache', key: 'k' };
-    expect(classifyUpstashRedis('upstash_redis__get', args, [cache, queue])).toMatchObject({
-      slices: [expect.anything()],
+    expect(partsOfUpstashRedis('upstash_redis__get', args, [cache, queue])).toMatchObject({
+      parts: [{ resource: 'db-abc-123' }, { resource: 'db-abc-123' }],
     });
     const result = await run(ctx(fetch, [cache, queue]), 'upstash_redis__get', args);
     expect(result.isError).toBeUndefined();
@@ -688,7 +554,9 @@ describe('discoverUpstashRedisResources with mockFetch', () => {
         ],
       },
     ]);
-    const resources = await upstashRedisPlugin.discoverResources(ctx(fetch));
+    const outcome = await upstashRedisPlugin.discoverResources(ctx(fetch));
+    expect(Array.isArray(outcome)).toBe(true);
+    const { resources } = discoveredList(outcome);
     expect(resources.map((r) => r.ref)).toEqual(['ops@acme.com', 'db-abc-123', 'db-def-456']);
     expect(resources[0]).toEqual({
       service: 'upstash-redis',
@@ -716,11 +584,10 @@ describe('discoverUpstashRedisResources with mockFetch', () => {
       read_regions: ['eu-west-1'],
     });
     expect(JSON.stringify(resources)).not.toContain('secret');
-    expect(resources.every((r) => r.env === undefined)).toBe(true);
     expect(fetch.calls[0]!.headers.authorization).toBe(EXPECTED_BASIC);
   });
 
-  test('caps the list at MAX_DISCOVERED_DATABASES and warns through the logger', async () => {
+  test('caps the list at MAX_DISCOVERED_DATABASES, flags it truncated and warns through the logger', async () => {
     const many = Array.from({ length: MAX_DISCOVERED_DATABASES + 1 }, (_, i) => ({
       database_id: `db-${i}`,
       database_name: `db ${i}`,
@@ -728,7 +595,9 @@ describe('discoverUpstashRedisResources with mockFetch', () => {
     const fetch = mockFetch([{ method: 'GET', url: /\/redis\/databases$/, body: many }]);
     const warn = vi.fn();
     const logger: PluginLogger = { debug: vi.fn(), info: vi.fn(), warn, error: vi.fn() };
-    const resources = await upstashRedisPlugin.discoverResources(ctx(fetch, [], logger));
+    const outcome = await upstashRedisPlugin.discoverResources(ctx(fetch, [], logger));
+    expect(outcome).toMatchObject({ truncated: true });
+    const { resources } = discoveredList(outcome);
     // The account, then the capped databases.
     expect(resources).toHaveLength(MAX_DISCOVERED_DATABASES + 1);
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/truncated/), {
@@ -753,7 +622,9 @@ describe('discoverUpstashRedisResources with mockFetch', () => {
         body: [{ database_id: 'db-1', database_name: 7, region: { r: 1 }, state: 'active' }],
       },
     ]);
-    expect((await upstashRedisPlugin.discoverResources(ctx(fetch))).slice(1)).toEqual([
+    expect(
+      discoveredList(await upstashRedisPlugin.discoverResources(ctx(fetch))).resources.slice(1),
+    ).toEqual([
       {
         service: 'upstash-redis',
         ref: 'db-1',

@@ -1,6 +1,6 @@
 /**
  * Arguments of the `template` service: the workspace resolver and its refusals, that `parts`
- * (SDK 6), `execute` and the 5.x `classify` share.
+ * and `execute` share.
  *
  * Spec : docs/spec/gateway-risk-model.md §7 ; docs/spec/vaubaan-gateway.md §10
  *        ("a classification error is a security hole").
@@ -19,7 +19,7 @@ import { ACCOUNT_TYPE, WORKSPACE_TYPE } from './resource-types.ts';
 export const MALFORMED_WIDGET_ID = 'widget_id: missing or malformed';
 
 /**
- * The workspace a call targets, for `parts`, `classify` and `execute` alike: `args.workspace`,
+ * The workspace a call targets, for `parts` and `execute` alike: `args.workspace`,
  * a well-formed ref of one of the workspaces given. Anything else is refused, naming no
  * resource and counting none, and a missing one is never deduced, not even the only one
  * (handbook plugin-sdk-6-porting, "What a refusal of parts() says": `parts` sees every

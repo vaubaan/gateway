@@ -61,7 +61,7 @@ const LIST_PROJECTS_NOTE =
  * to the mission's project, with what the caller does instead. Discovery
  * stores the environments and the services of a project — no deployment, no
  * agent thread — and the OAuth token reaches every project of the workspace,
- * so such an id is **never forwarded** : the classifier and the executor
+ * so such an id is **never forwarded** : the split and the executor
  * refuse a call that carries one, and the schema the agent reads does not
  * offer it (`withoutUnboundArguments`).
  */
@@ -100,7 +100,7 @@ function withoutUnboundArguments(tool: McpToolDeclaration): McpToolDeclaration {
  * Project reads whose upstream takes an optional `environmentId` that this gateway requires :
  * the environment names the label that decides the call (SDK 5.0, P715 §3.4). Without it,
  * Railway reads a default environment (`get-status`) or all of them (`list-deployments`),
- * which no environment's label could decide. `classify.ts` refuses a call without it.
+ * which no environment's label could decide. `call.ts` refuses a call without it.
  */
 export const TOOLS_NAMING_ENVIRONMENT: ReadonlySet<string> = new Set([
   TOOL.listDeployments,

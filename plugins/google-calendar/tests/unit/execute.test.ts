@@ -13,12 +13,14 @@ import {
   UpstreamAuthError,
   UpstreamHttpError,
   UpstreamProtocolError,
+  discoveredList,
 } from '@vaubaan/plugin-sdk';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 
 import {
   CALENDAR_API_REFUSED,
   calendarsIn,
+  MAX_DISCOVERED_CALENDARS,
   discoverGoogleCalendarResources,
   executeGoogleCalendar,
   mergedAttendees,
@@ -456,6 +458,34 @@ describe('discovery', () => {
         },
       },
     ]);
+  });
+
+  test('the page limit or the calendar cap cuts the list while Google has more ; a last page makes it whole', async () => {
+    const page = (n: number) =>
+      Array.from({ length: 100 }, (_, i) => ({
+        id: `c${n}-${i}@acme.example`,
+        summary: `C ${n} ${i}`,
+        accessRole: 'reader',
+      }));
+    const pages = (last: number) =>
+      mockFetch([
+        {
+          method: 'GET',
+          url: (url) => url.startsWith(api('/users/me/calendarList')),
+          respond: (call) => {
+            const n = Number(requestOf(call).query.pageToken ?? '0');
+            return { items: page(n), ...(n < last ? { nextPageToken: String(n + 1) } : {}) };
+          },
+        },
+      ]);
+    // Five pages of 100 and more to come: the cap (250) stopped it.
+    const cut = await discoverGoogleCalendarResources(context(pages(9)));
+    expect(cut).toMatchObject({ truncated: true });
+    expect(discoveredList(cut).resources).toHaveLength(1 + MAX_DISCOVERED_CALENDARS);
+    // Two pages, the second the last: whole, even with 200 calendars.
+    const whole = await discoverGoogleCalendarResources(context(pages(1)));
+    expect(Array.isArray(whole)).toBe(true);
+    expect(whole).toHaveLength(1 + 200);
   });
 
   test('a consumer account is not its own company: no internal domain is seeded', () => {

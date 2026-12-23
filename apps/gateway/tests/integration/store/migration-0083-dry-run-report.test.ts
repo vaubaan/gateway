@@ -319,6 +319,53 @@ describe('the dry-run report of migration 0083', () => {
     expect(s.picksOf('m', 'st')).toEqual(['st-root']);
   });
 
+  it('names, per label and per mission, each action dropped because the label lacked an old id merging into it', () => {
+    const s = new StoreBefore0083()
+      .account('rs', 'resend')
+      .root('rs-root', 'rs')
+      .label('rs-news', 'rs', 'Newsletter', 'segment')
+      .label('rs-old', 'rs', 'Legacy', 'segment')
+      .label('rs-all', 'rs', 'Everyone', 'segment')
+      // The kept ids alone: kept, the deprecated ones matched no call (MATCHED_NO_CALL_5X).
+      .right('rs-news', 'resend.segment-write')
+      .right('rs-news', 'resend.read-segments')
+      .right('rs-old', 'resend.audience-write')
+      .right('rs-old', 'resend.read-audiences')
+      .right('rs-all', 'resend.segment-write')
+      .right('rs-all', 'resend.audience-write')
+      .mission('m', 'rs')
+      .pick('m', 'rs', 'rs-news')
+      .mission('n', 'rs')
+      .pick('n', 'rs', 'rs-old')
+      .pick('n', 'rs', 'rs-all');
+    const lines = before(s);
+    expect(
+      lines.filter((l) => l.label.includes('the label lacked')).map((l) => [l.label, l.value]),
+    ).toEqual([
+      ['resend rights merging with an old id the label lacked, dropped', 2],
+      [
+        'resend rights merging with an old id the label lacked, dropped: account rs, label rs-old, holds resend.read-audiences, lacks resend.read-segments: resend.read-segments not granted',
+        1,
+      ],
+      [
+        'resend rights merging with an old id the label lacked, dropped: account rs, label rs-old, holds resend.audience-write, lacks resend.segment-write: resend.segment-write not granted',
+        1,
+      ],
+      [
+        'resend rights merging with an old id the label lacked, dropped: mission n, account rs, label rs-old (resend.read-segments, resend.segment-write)',
+        2,
+      ],
+    ]);
+    expect(JSON.stringify(lines)).not.toMatch(/Newsletter|Legacy|Everyone/);
+    s.migrate();
+    expect(s.rightsOf('rs-news').map((r) => r.risk)).toEqual([
+      'resend.read-segments',
+      'resend.segment-write',
+    ]);
+    expect(s.rightsOf('rs-old')).toEqual([]);
+    expect(s.rightsOf('rs-all').map((r) => r.risk)).toEqual(['resend.segment-write']);
+  });
+
   it('never counts as served a right on the root of a fold plugin whose id the root did not decide (Gmail)', () => {
     // At alpha.54 Gmail declared singleResource: a call naming no resource went to the labels
     // of the one mailbox, and root was never asked.

@@ -50,7 +50,6 @@ const resource: MissionResource = {
   account_id: 'con_1',
   service: 'supabase',
   ref: 'prj_x',
-  env: 'staging',
   displayName: 'API staging',
   discovered_at: '2026-10-01T00:00:00.000Z',
 };

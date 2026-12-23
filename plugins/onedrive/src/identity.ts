@@ -5,8 +5,8 @@
  * Handbook : docs/handbook/services/onedrive.md.
  * ADR      : docs/decisions/local-instance-carries-installed-oauth-clients.md.
  *
- * `SERVICE_ID` is also written as `service:` and as the prefix of every id in
- * `risk-catalog.yaml`, and in the package name. The tool prefix is the SDK's
+ * `SERVICE_ID` is also written as the prefix of every id in `actions.yaml`,
+ * and in the package name. The tool prefix is the SDK's
  * rule (`toolPrefixFor`): `onedrive__`.
  */
 

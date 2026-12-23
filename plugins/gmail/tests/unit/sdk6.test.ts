@@ -50,7 +50,7 @@ describe('gmail in SDK 6', () => {
   });
 
   it('replays its use cases on its demo data, every action reached, each default limit the busy day with its row headroom', () => {
-    const volumes = assertUseCases(gmailPlugin as Parameters<typeof assertUseCases>[0], gmailDemo);
+    const volumes = assertUseCases(gmailPlugin, gmailDemo);
     for (const volume of volumes) {
       expect(volume.busyDay, volume.action).toBeGreaterThan(0);
       // Risk model §4.6: the busy day, ×2 to ×1 by row, rounded up (defaultLimitFrom).

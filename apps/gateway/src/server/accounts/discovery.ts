@@ -6,6 +6,7 @@
  */
 import { isCredentialRefusal, isUpstreamAuthError, UpstreamAuthError } from '@vaubaan/shared';
 import {
+  discoveredList,
   type AccountContext,
   type CredentialCheck,
   type CredentialSecret,
@@ -40,10 +41,19 @@ import { grantedNames } from './token-permissions';
 import { isHostAccount } from './host-account';
 import type { AccountService, AccountServiceDeps } from './service';
 
+/**
+ * What a discovery listed: the resources, and whether the list is cut (a page limit of the
+ * service), in which case nothing it misses is marked gone (`syncDiscoveredResources`).
+ */
+export interface DiscoveryListing {
+  readonly resources: readonly Resource[];
+  readonly truncated: boolean;
+}
+
 /** The outcome of the discovery attempted before the account is written. */
 export interface FirstDiscovery {
   /** `null` when the discovery was deferred or failed. */
-  readonly resources: readonly Resource[] | null;
+  readonly listing: DiscoveryListing | null;
   /** The failure a `best-effort` policy tolerated, recorded on the account. */
   readonly error: string | null;
 }
@@ -106,13 +116,13 @@ export class AccountDiscovery {
     secret: CredentialSecret,
     policy: DiscoveryPolicy,
   ): Promise<FirstDiscovery> {
-    if (policy === 'deferred') return { resources: null, error: null };
+    if (policy === 'deferred') return { listing: null, error: null };
     try {
-      const resources = await this.discoverWith(plugin, {
+      const listing = await this.discoverWith(plugin, {
         credential: secret,
         fetch: this.deps.fetch,
       });
-      return { resources, error: null };
+      return { listing, error: null };
     } catch (err) {
       const rejected = isUpstreamAuthError(err);
       if (policy === 'required') {
@@ -122,7 +132,7 @@ export class AccountDiscovery {
         );
       }
       // Recorded on the account, which other users read: the status only.
-      return { resources: null, error: serviceFailureReason(err) };
+      return { listing: null, error: serviceFailureReason(err) };
     }
   }
 
@@ -382,9 +392,9 @@ export class AccountDiscovery {
     }
     try {
       let resolved = await this.deps.broker.resolve(account.id);
-      let resources: readonly Resource[];
+      let listing: DiscoveryListing;
       try {
-        resources = await this.discoverWith(resolved.plugin, this.discoveryContextOf(resolved));
+        listing = await this.discoverWith(resolved.plugin, this.discoveryContextOf(resolved));
       } catch (err) {
         // A `CredentialRefusal` is the plugin's own sentence on what the account lacks
         // (a GitHub account that names no repository): no refresh changes it, so the
@@ -400,9 +410,9 @@ export class AccountDiscovery {
             err.upstreamStatus,
           );
         }
-        resources = await this.discoverWith(resolved.plugin, this.discoveryContextOf(resolved));
+        listing = await this.discoverWith(resolved.plugin, this.discoveryContextOf(resolved));
       }
-      return await this.storeDiscovery(account, resolved.plugin, resources, sinks, afterCall);
+      return await this.storeDiscovery(account, resolved.plugin, listing, sinks, afterCall);
     } catch (err) {
       this.deps.logger.warn('resource discovery failed', {
         account_id: account.id,
@@ -420,21 +430,26 @@ export class AccountDiscovery {
     return this.deps.broker.contextOf(resolved, AbortSignal.timeout(DISCOVERY_TIMEOUT_MS));
   }
 
+  /** The plugin's discovery, as a list and whether it is cut (`discoveredList`). */
   private async discoverWith(
     plugin: ServicePlugin,
     ctx: AccountContext,
-  ): Promise<readonly Resource[]> {
-    return plugin.discoverResources(ctx);
+  ): Promise<DiscoveryListing> {
+    return discoveredList(await plugin.discoverResources(ctx));
   }
 
   async storeDiscovery(
     account: AccountRecord,
     plugin: ServicePlugin,
-    resources: readonly Resource[],
+    listing: DiscoveryListing,
     sinks: DiscoverySinks,
     afterCall: DiscoveryAfterCallCause | null = null,
   ): Promise<DiscoveryRecord> {
-    const { usable, unusable } = usableResourcesOf(plugin.id, resources, storedTypesOf(plugin));
+    const { usable, unusable } = usableResourcesOf(
+      plugin.id,
+      listing.resources,
+      storedTypesOf(plugin),
+    );
     for (const r of usable) sinks.returned?.add(r.ref);
     for (let i = 0; i < unusable; i += 1) {
       this.deps.logger.warn('plugin returned an unusable resource; ignored', {
@@ -443,7 +458,10 @@ export class AccountDiscovery {
       });
     }
     // The service labels first: the discovery gives some of them to the items it returns.
-    await this.deps.store.accounts.syncDiscoveredResources(account.id, usable);
+    // A cut list marks nothing gone: what it misses may sit on a page the plugin did not read.
+    await this.deps.store.accounts.syncDiscoveredResources(account.id, usable, {
+      truncated: listing.truncated,
+    });
     return this.recordDiscovery(account.id, usable.length, null, afterCall);
   }
 

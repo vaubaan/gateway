@@ -13,27 +13,26 @@ import { acmePlugin, acmeTools } from '../fixtures/acme/acme-plugin.ts';
 /** A second valid plugin, derived from acme with another id. */
 function cloneAs(id: string, overrides: Partial<ServicePlugin> = {}): ServicePlugin {
   const prefix = `${id.replaceAll('-', '_')}__`;
-  const rename = (s: string) =>
-    s.replace(/^acme/, id).replaceAll('acme.', `${id}.`).replaceAll('acme[', `${id}[`);
+  const action = (s: string) => s.replace(/^acme\./, `${id}.`);
+  const tool = (s: string) => s.replace('acme__', prefix);
   return {
     ...acmePlugin,
     id,
     displayName: id.toUpperCase(),
-    tools: acmeTools.map((t) => ({ ...t, name: t.name.replace('acme__', prefix) })),
-    dataModel: { ...acmePlugin.dataModel, service: id },
-    catalog: {
-      ...acmePlugin.catalog,
-      service: id,
-      risks: acmePlugin.catalog.risks.map((r) => ({
-        ...r,
-        id: rename(r.id),
-        matches: typeof r.matches === 'string' ? rename(r.matches) : r.matches.map(rename),
-        ...(r.replaced_by ? { replaced_by: rename(r.replaced_by) } : {}),
-      })),
-      macro_actions: (acmePlugin.catalog.macro_actions ?? []).map((a) => ({
-        ...a,
-        entries: a.entries.map((e) => ({ ...e, risk_id: rename(e.risk_id) })),
-      })),
+    tools: acmeTools.map((t) => ({ ...t, name: tool(t.name) })),
+    actions: acmePlugin.actions.map((a) => ({
+      ...a,
+      id: action(a.id),
+      ...(a.replacedBy ? { replacedBy: action(a.replacedBy) } : {}),
+    })),
+    toolActions: Object.fromEntries(
+      Object.entries(acmePlugin.toolActions).map(([t, ids]) => [tool(t), ids.map(action)]),
+    ),
+    parts(name, args, resources, account) {
+      const outcome = acmePlugin.parts(name.replace(prefix, 'acme__'), args, resources, account);
+      return 'parts' in outcome
+        ? { parts: outcome.parts.map((part) => ({ ...part, action: action(part.action) })) }
+        : outcome;
     },
     ...overrides,
   };
@@ -116,11 +115,6 @@ describe('PluginRegistry — derivations', () => {
     expect(() => new PluginRegistry([]).idEnum()).toThrow(/empty/);
   });
 
-  test('catalogOf is indexed', () => {
-    expect(registry.catalogOf('acme').entries).toHaveLength(4);
-    expect(registry.catalogOf('beta-cloud').entries[1]!.entry.id).toBe('beta-cloud.thing-write');
-  });
-
   test('registered plugin exposes its prefix and tool names', () => {
     const r = registry.require('beta-cloud');
     expect(r.toolPrefix).toBe('beta_cloud__');
@@ -155,11 +149,19 @@ describe('PluginRegistry — derivations', () => {
       upstream: () => Promise.reject(new Error('not called')),
       review: () => Promise.reject(new Error('not called')),
     });
-    const withRemotes = createRegistry([
-      cloneAs('gamma', { gitRemote: remoteOf('gamma') }),
-      acmePlugin,
-      cloneAs('delta', { gitRemote: remoteOf('delta') }),
-    ]);
+    const withRemote = (id: string): ServicePlugin => {
+      const plugin = cloneAs(id);
+      return {
+        ...plugin,
+        gitRemote: remoteOf(id),
+        toolActions: {
+          ...plugin.toolActions,
+          [`${id}__git_fetch`]: [`${id}.read-things`],
+          [`${id}__git_push`]: [`${id}.thing-write`],
+        },
+      };
+    };
+    const withRemotes = createRegistry([withRemote('gamma'), acmePlugin, withRemote('delta')]);
     expect(withRemotes.gitRemotes().map((r) => r.plugin.id)).toEqual(['gamma', 'delta']);
     expect(withRemotes.gitRemoteOf('delta')?.plugin.gitRemote?.pushTool).toBe('delta__git_push');
     expect(withRemotes.gitRemoteOf('acme')).toBeNull();
@@ -189,17 +191,43 @@ describe('PluginRegistry — conflicts', () => {
     const broken = cloneAs('broken', { version: 'latest' });
     expect(() => createRegistry([broken])).toThrow(/plugin 'broken': version: expected semver/);
   });
+
+  test('a build still carrying a 5.x member is refused by name, at start and when added', () => {
+    // A built plugin is a plain object: the host's own check refuses it, whatever its SDK copy said.
+    const built = { ...cloneAs('stale'), classify: () => ({ denied: 'SDK 5' }) } as ServicePlugin;
+    expect(() => createRegistry([built])).toThrow(
+      "plugin 'stale': classify: removed in SDK 6, use parts",
+    );
+    const registry = createRegistry([acmePlugin]);
+    expect(() => registry.register(built)).toThrow(
+      "plugin 'stale': classify: removed in SDK 6, use parts",
+    );
+    expect(() =>
+      registry.replace({
+        ...acmePlugin,
+        version: '9.9.9',
+        resourceCreatingTools: [],
+      } as ServicePlugin),
+    ).toThrow("plugin 'acme': resourceCreatingTools: removed in SDK 6, use creatingTools");
+    expect(registry.ids).toEqual(['acme']);
+    expect(registry.get('acme')?.plugin).toBe(acmePlugin);
+  });
 });
 
 describe('PluginRegistry — replace (a version swapped while the instance runs)', () => {
   test('swaps the entry in place: the new version serves its tools, the order stays', () => {
     const registry = createRegistry([acmePlugin, beta]);
+    const dropped = acmePlugin.tools[0]!.name;
+    // The new version drops a tool, and deprecates the action only that tool carried.
     const newer: ServicePlugin = {
       ...acmePlugin,
       version: '9.9.9',
       tools: acmePlugin.tools.slice(1),
+      toolActions: { acme__update_thing: ['acme.thing-write'] },
+      actions: acmePlugin.actions.map((a) =>
+        a.id === 'acme.read-things' ? { ...a, deprecated: true } : a,
+      ),
     };
-    const dropped = acmePlugin.tools[0]!.name;
     const registered = registry.replace(newer);
     expect(registered.plugin.version).toBe('9.9.9');
     expect(registry.get('acme')?.plugin).toBe(newer);

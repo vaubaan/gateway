@@ -1,5 +1,5 @@
 /**
- * The one reader of a `google-drive` call, shared by `classify` and
+ * The one reader of a `google-drive` call, shared by `parts` and
  * `execute`: what is sent is built from what it returned, never from `args`
  * (ADR plugin-identifiers-one-grammar-for-classify-and-execute).
  *

@@ -1,16 +1,16 @@
 name: Catalog correction
-description: A risk of a plugin is wrong, missing or misdescribed, or a call is classified wrongly.
+description: An action of a plugin is wrong, missing or misdescribed, or a call is split wrongly.
 title: '[catalog] '
 labels: ['catalog']
 body:
   - type: markdown
     attributes:
       value: |
-        A plugin's risk catalog (`plugins/<service>/src/risk-catalog.yaml`) and its classifier decide what a mission lets an agent do.
+        A plugin's actions (`plugins/<service>/src/actions.yaml`: each one's resource type, facts and limits) and its split (`parts()`, which turns each call into actions on resources) decide what a mission lets an agent do.
 
-        **Stop if the problem lets a mission do more than it accepted** (a write classified as a read, a call that escapes its resource, a dangerous call no risk covers). That is a vulnerability: report it privately as `SECURITY.md` says, not here.
+        **Stop if the problem lets a mission do more than it accepted** (a write split as a read, a call that reaches a resource its parts do not name). That is a vulnerability: report it privately as `SECURITY.md` says, not here.
 
-        This form is for everything else: a call refused that should not be, a risk that is too broad or too narrow to be useful, a risk in the wrong row, a misleading label, a macro-action that does not fit real work.
+        This form is for everything else: a call refused that should not be, an action that is too broad or too narrow to be useful, an action on the wrong resource type, wrong facts, a misleading label, a default limit that does not fit real work.
   - type: input
     id: service
     attributes:
@@ -22,9 +22,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: Plugin version and catalog version
-      description: '`version` in `plugins/<service>/src/index.ts` and `catalog_version` in its `risk-catalog.yaml`, or the commit you read.'
-      placeholder: plugin 2.0.0, catalog 2 / abc1234
+      label: Plugin version
+      description: '`version` in `plugins/<service>/src/index.ts`, or the commit you read.'
+      placeholder: 2.0.0 / abc1234
     validations:
       required: true
   - type: dropdown
@@ -33,13 +33,13 @@ body:
       label: What is wrong
       multiple: true
       options:
-        - A call is refused or needs a risk it should not need (classified too strictly)
-        - A risk groups operations that deserve separate decisions (too broad)
-        - A risk is missing for an operation that is only covered by the fallback
-        - The vector of a risk is wrong (reversibility, blast, data, cost, visibility)
+        - A call is refused or needs an action it should not need (split too strictly)
+        - An action groups operations that deserve separate decisions (too broad)
+        - An operation is refused because no action names it
+        - The facts of an action are wrong (reversibility, blast, data, cost, visibility)
         - A label, a reason or a description is wrong or unclear
-        - A macro-action does not fit real work (risks, base budgets, what each trust level writes)
-        - The environments a risk is acceptable in are wrong
+        - A default limit or a rate ceiling does not fit real work
+        - An action is on the wrong resource type
         - Something else
     validations:
       required: true
@@ -47,25 +47,25 @@ body:
     id: today
     attributes:
       label: What happens today
-      description: The tool and its arguments (redacted), the risk ids the call touches or the refusal you got, or the catalog entry as it is written.
+      description: The tool and its arguments (redacted), the parts the call is split into or the refusal you got, or the action as it is written in `actions.yaml`.
       placeholder: |
-        Tool: github__create_branch { owner, repo, branch: "feature/x" }
-        Touches: github.feature-branch-write
-        Entry: matches 'github.repo[**].branch[feature/*,fix/*,chore/*,bug/*,docs/*,refactor/*].W'
+        Tool: github__create_branch { owner, repo, branch: "feat/x", from_branch: "main" }
+        Parts: github.branch-create on the repository, github.read-code on the branch main
+        Action: github.branch-create, type repository
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
       label: What it should be
-      description: The classification, entry, vector or macro-action you propose, and why. A risk id is never renamed or deleted; propose a new entry and a deprecation instead.
+      description: The split, action, facts or limit you propose, and why. An action id is never renamed or deleted; propose a new action and a deprecation instead.
     validations:
       required: true
   - type: input
     id: source
     attributes:
       label: Service documentation
-      description: Link to the service's documentation of the operation. A catalog is never changed from memory.
+      description: Link to the service's documentation of the operation. An action or a split is never changed from memory.
     validations:
       required: true
   - type: dropdown
@@ -85,4 +85,4 @@ body:
       options:
         - label: This does not let a mission do more than it accepted (otherwise I am using private vulnerability reporting).
           required: true
-        - label: I read the plugin's handbook under `docs/handbook/services/`, including its "Edge cases" section.
+        - label: I read the plugin's handbook under `docs/handbook/services/`, including its "Invariants" section.

@@ -37,7 +37,7 @@ export const ACTION = {
   flagDelete: a('flag-delete'),
 } as const;
 
-/** The actions of one 5.x slice of the reader: its entity, its verb leaf, R or W. */
+/** The actions of one slice of the reader (`call.ts`): its entity, its verb leaf, R or W. */
 function actionsOfSlice(slice: Slice): string[] {
   const names = slice.path.filter((s) => s.kind === 'name').map((s) => s.value);
   const entity = names[1];

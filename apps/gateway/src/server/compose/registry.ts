@@ -9,7 +9,7 @@
  * Two derivations live here because they bridge the registry with another
  * port of the root:
  *   - `RegistryCatalogIndex` answers the store's "does this RiskId exist?"
- *     from the loaded catalogs, env-qualified ids included;
+ *     from the loaded plugins' actions;
  *   - `checkSelfResources` compares the configured self resources with the
  *     registered ids;
  *   - `checkBrokeredPlugins` compares each brokered plugin with the OAuth
@@ -26,7 +26,6 @@ import {
   rootTypeOf,
   type ServicePlugin,
 } from '@vaubaan/plugin-sdk';
-import { findRiskEntry, isAcceptableInEnv, isEnvScopedEntry } from '@vaubaan/policy-engine';
 import { baseRiskId, parseRiskId, ROOT_LEVEL, type RiskId } from '@vaubaan/shared';
 
 import { ConfigError, type InstanceConfig } from '../config';
@@ -41,13 +40,10 @@ export async function buildEmptyRegistry(): Promise<PluginRegistry> {
 }
 
 /**
- * `CatalogIndex` over the registry's catalogs. An SDK 6 plugin's id exists when it is one of
- * its declared actions. A base id (`acme.thing-write`)
- * exists when its service is registered and its catalog has the entry; an
- * env-qualified id (`acme[prod].thing-write`) exists when, in addition, the
- * entry is env-scoped and lists that environment in `acceptable_in_envs`.
- * Anything else — unknown service, wildcard, sentinel, malformed id — does
- * not exist, so the store refuses to persist it (spec §10).
+ * `CatalogIndex` over the registry's plugins. An id exists when it is one of its plugin's
+ * declared actions (`acme.thing-write`). Anything else — unknown service, an env-qualified id
+ * (`acme[prod].thing-write`), wildcard, sentinel, malformed id, any id of a plugin that
+ * declares no actions — does not exist, so the store refuses to persist it (spec §10).
  */
 export class RegistryCatalogIndex implements CatalogIndex {
   constructor(private readonly registry: PluginRegistry) {}
@@ -57,15 +53,10 @@ export class RegistryCatalogIndex implements CatalogIndex {
     if (!parsed) return false;
     const registered = this.registry.get(parsed.service);
     if (!registered) return false;
-    // SDK 6: a right names a declared action, never qualified (risk model §4.4).
-    const actions = registered.plugin.actions;
-    if (actions !== undefined) {
-      return parsed.env === null && actions.some((action) => action.id === riskId);
-    }
-    const entry = findRiskEntry(registered.catalog, baseRiskId(riskId));
-    if (!entry) return false;
-    if (parsed.env === null) return true;
-    return isEnvScopedEntry(entry) && isAcceptableInEnv(entry, parsed.env);
+    // A right names a declared action, never qualified (risk model §4.4); a plugin that
+    // declares no actions (SDK 5.x) has none.
+    const actions = registered.plugin.actions ?? [];
+    return parsed.env === null && actions.some((action) => action.id === riskId);
   }
 
   levelOf(riskId: RiskId): readonly string[] | null {

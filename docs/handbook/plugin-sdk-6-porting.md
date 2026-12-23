@@ -43,8 +43,8 @@ host action), `plugins/ssh` (a root with no action, every part on the host), `pl
    limits are set from the use cases (step 5).
 3. **The parts** — `src/parts.ts`: `parts(tool, args, resources, account?)` and `toolActions`.
    Read the arguments with the plugin's existing reader (the one `execute` sends from), never a
-   second parser. Wire both into `definePlugin` beside the 5.x members, plus `hostActions` for
-   an action no tool carries.
+   second parser. Wire both into `definePlugin`, plus `hostActions` for an action no tool
+   carries.
 4. **The samples** — `src/examples.ts` stays the samples' home. `definePlugin` splits every sample
    that is not `expectDenied` and fails on a part outside the declaration;
    `assertPartsCoverage` fails until every action of every tool is reached by a sample of that tool.
@@ -69,16 +69,20 @@ host action), `plugins/ssh` (a root with no action, every part on the host), `pl
 8. **The version** — the plugin's major goes up (`package.json` and `definePlugin`'s `version`),
    as at the SDK 3, 4 and 5 switches.
 
-Its 5.x members go when 5.x is removed (step 17 of lot 7), before R3. Step 17a removed the 5.x
-decision path (a plugin that declares no `parts` has every call declined with one fixed reason,
-`NO_PARTS_PLUGIN_REASON`, and the operator one warn line). Step 17b removed the plugins'
+**The 5.x members are gone in 6.0.0.** `ServicePlugin` has no `classify`, `catalog`, `paths`,
+`dataModel` nor `resourceCreatingTools`, and `Resource` no `env`; `resourceTypes`, `actions`,
+`toolActions` and `parts` are required (`SDK 6: declare …` at `definePlugin`). A gateway refuses
+a build that declares no resource types as built before labels (cause `before-labels`, replaced
+from the catalog at the start, [plugin-loading](plugin-loading.md)), and an archive without
+`actions.yaml`. Before that, step 17a removed the 5.x decision path (a plugin without `parts`
+had every call declined with one fixed reason, and is now refused at `definePlugin`). Step 17b removed the plugins'
 `porting/` folders, `vaubaan-plugin port-actions` and the kit's porting checks
 (`assertPortingTable`, `assertZoneLabels`, `assertQualifiers`): the tables live on only in
 migration 0083's frozen inputs (`apps/gateway/migrations/inputs/0083/inputs.json`), and the
 sections below that describe them (_Correspondents_, _Rights of merged ids_, _Qualified rights_,
-_Stored types_) say what that copy holds. The contract's 5.x members (`classify`, the catalog,
-`paths`, the data model) and each plugin's files for them leave together, once the public plugin
-page reads SDK 6 only (P892), with no seam in between. The gateway's catalog bridge (`accounts/actions-catalog.ts`, a
+_Stored types_) say what that copy holds. Each plugin's own files for the 5.x members
+(its `risk-catalog.yaml`, its classifier) are read by no member of the contract and leave with
+its port. The gateway's catalog bridge (`accounts/actions-catalog.ts`, a
 `RiskCatalog` built from the SDK 6 actions for the rights, trust levels and `/reference`) stays:
 it is internal, outside the published contract, built from SDK 6 data only (Refacto,
 2026-12-22). Every plugin of the repository was ported before the switch to 6.0.0, so no list
@@ -244,8 +248,7 @@ porting table and the 5.x catalog. An external zone has no label:
 its risks `tombe` in the porting table, and so does a zone whose members no list names (5.x
 `automated`): mapping it into another label would hand that label rights it never held.
 
-SDK 6 refuses `paths.serviceLabels` and a `userLabels` level that `qualifies` (`sdk6Issues`):
-a ported plugin's correspondents are a resource type, never `account_labels`, and the host
+SDK 6 has no `paths` (6.0.0): a ported plugin's correspondents are a resource type, never `account_labels`, and the host
 reads no account label for its accounts. On an SDK 6 account the Correspondents section goes
 through the sorting (`correspondents-sorted.ts`, step 9 of lot 7): its labels are the sorting
 labels at the marked type, `named_by` is the missions that pick each one, and a label a mission
@@ -270,8 +273,8 @@ the types' `fields`, so Railway's `environment` becomes free text (5.x closed it
   the names into labels instead. The merge goes in the porting table.
 - **A creation lives on the parent.** A call that makes a resource has its part on the parent
   (`branch-create` on the repository) and returns `creates: { type, parent, name }`, read from the
-  same arguments. Its tool goes in `creatingTools`, which replaces `resourceCreatingTools` (an
-  SDK 6 plugin declaring the old member is refused), with `createdResources` reading what the
+  same arguments. Its tool goes in `creatingTools`, which replaces `resourceCreatingTools` (gone
+  from the contract in 6.0.0), with `createdResources` reading what the
   answer made. A `creates` from a tool not listed is a plugin error: `definePlugin` refuses the
   sample, the host answers `call-declined`. `creates` names what the call names; when the
   service picks the name (a Fly app id), leave `creates` out and keep the tool in
@@ -449,14 +452,10 @@ A qualifier that becomes a rule field gives `field` and `value` in place of `nam
 field: mode, value: live }`, the field declared on that type. Each entry gives one rule,
 `<name|field> is <value>`, exact (no `*`).
 
-- **The 5.x record stays in the source.** SDK 6 refuses `paths.serviceLabels`, but a ported
-  plugin keeps `acceptable_in_envs` and `vector_overrides` in its `src/risk-catalog.yaml` until
-  5.x is removed: they are the record of the qualifiers stores hold. `definePlugin` takes them out
-  of the catalog it builds for an SDK 6 plugin, so no 5.x reader (the lines a mission is emitted
-  with, the catalog view, the plugin page, the site) describes the plugin with qualifiers it no
-  longer has; `strayQualifiers` does not read an SDK 6 plugin either, and `ruleCanName` loses the
-  level, which carries no label any more. Remove them from the YAML only with the rest of the
-  5.x members.
+- **The 5.x record left the contract.** 6.0.0 reads no catalog: a plugin's
+  `src/risk-catalog.yaml`, with its `acceptable_in_envs` and `vector_overrides`, is no member of
+  `ServicePlugin`, and the record of the qualifiers stores held is migration 0083's frozen inputs.
+  Remove the YAML with the rest of the plugin's 5.x files.
 - **No silent fallback.** Until step 17b, `assertQualifiers(new URL('../../', import.meta.url), plugin)` in the
   plugin's sdk6 test read `src/risk-catalog.yaml`, not the built catalog, and failed on a
   qualifier of it (or of `paths.serviceLabels`, before it goes) with no entry, on an entry for a

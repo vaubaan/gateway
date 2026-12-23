@@ -15,15 +15,15 @@
  *   - Stripe takes `application/x-www-form-urlencoded` bodies with bracket
  *     notation for nested keys (`items[0][price]=…`), and query parameters on
  *     GET ; the `account` argument is consumed here and never forwarded ;
- *   - the resource is resolved by the classifier's own `resolveStripeResource`
- *     and every identifier argument is read by its `readIdArgs` / `stripeId` :
+ *   - the resource is resolved by `resolveStripeResource`, as `parts` resolves it,
+ *     and every identifier argument is read by `readIdArgs` / `stripeId` :
  *     the id in the path and the ids in the query or the body are the ones
- *     the slices named, or the call is not made ;
+ *     the parts were split on, or the call is not made ;
  *   - a call carrying an argument the tool's schema does not declare is
- *     declined with the classifier's own sentence (`undeclaredStripeArgument`) :
- *     the classifier judged the declared ones and no other, so a Stripe
- *     parameter nobody classified (`expand`, `collection_method`…) never
- *     reaches the API, even if a caller skipped the classifier.
+ *     declined with the sentence `parts` declines it with (`undeclaredStripeArgument`) :
+ *     `parts` judged the declared ones and no other, so a Stripe parameter
+ *     nobody read (`expand`, `collection_method`…) never reaches the API,
+ *     even if a caller skipped `parts`.
  */
 
 import {
@@ -79,7 +79,7 @@ interface Route {
 }
 
 /**
- * The object id a path is built from, read by the classifier's own `stripeId` :
+ * The object id a path is built from, read by `stripeId`, as `parts` reads it :
  * one path segment of unreserved characters, interpolated as it is. A call
  * without one never reaches a collection endpoint.
  */
@@ -94,7 +94,7 @@ const byId = (prefix: string, suffix = '') => ({
   consumes: ['id'],
 });
 
-/** Tool → Stripe endpoint. Every declared tool has a row ; the classifier enforces the inverse. */
+/** Tool → Stripe endpoint. Every declared tool has a row ; the reader enforces the inverse. */
 const ROUTES: Readonly<Record<string, Route>> = {
   // reads
   [TOOL.listProducts]: { method: 'GET', path: () => '/products' },
@@ -196,8 +196,8 @@ async function executeDeclared(
   const key = keyFor(ctx, mode);
 
   const path = route.path(args);
-  // Every identifier argument is read the way the classifier read it : one
-  // that it would have refused is not sent in a query string or a body either.
+  // Every identifier argument is read the way `parts` read it : one it would
+  // have refused is not sent in a query string or a body either.
   const ids = readIdArgs(args);
   if ('denied' in ids) throw new ExecutorRefusal(`stripe: ${ids.denied}`);
 
@@ -216,8 +216,8 @@ async function executeDeclared(
 /**
  * Tools whose answer is a webhook endpoint, or a list of them, that must not
  * carry its signing secret. Stripe returns `secret` at creation only ; the
- * gateway drops it from these answers anyway, since the slices they classify
- * to read no secret (`create_webhook_endpoint` keeps it : it mints one).
+ * gateway drops it from these answers anyway, since their parts
+ * read no secret (`create_webhook_endpoint` keeps it : it mints one).
  */
 const WITHOUT_SECRET: ReadonlySet<string> = new Set([
   TOOL.listWebhookEndpoints,
@@ -301,7 +301,7 @@ async function readAccount(
 
 /**
  * One resource per mode the credential carries a key for (`stripeAccounts`) :
- * `ref` = `<account id>/<mode>`, `env` = the mode.
+ * `ref` = `<account id>/<mode>`, the `mode` field = the mode.
  */
 export async function discoverStripeResources(ctx: AccountContext): Promise<readonly Resource[]> {
   const modes = await stripeAccounts(ctx);
@@ -320,7 +320,6 @@ export async function discoverStripeResources(ctx: AccountContext): Promise<read
       type: MODE_TYPE,
       parent: id,
       fields: { [MODE_FIELD]: mode },
-      env: mode,
       displayName: `${label} (${mode})`,
       metadata: { account_id: id, mode },
     })),
@@ -348,7 +347,7 @@ const NEVER_FORWARDED: ReadonlySet<string> = new Set(['account']);
 /**
  * What goes to Stripe : the arguments the tool declares, minus the ones the
  * gateway or the path consumed, over the route's defaults. Anything else the
- * call carried is dropped — it was never classified.
+ * call carried is dropped — it was never read.
  */
 function forwardedArgs(tool: string, route: Route, args: Args): Args {
   if (route.forward === false) return {};

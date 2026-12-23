@@ -13,27 +13,21 @@
  *   - a name, an address or a pattern the section cannot write is refused.
  *
  * The call decisions on a correspondent are in gmail `sdk6.test.ts`, `one-type-per-label.test.ts`
- * and `outlook-draft-to-unsorted.test.ts`. A plugin of SDK 5.x, even one declaring a level
- * whose labels qualify permissions (Gmail's former shape), has no correspondents any more:
- * its account offers no section and each of its calls is declined `NO_PARTS_PLUGIN_REASON`.
+ * and `outlook-draft-to-unsorted.test.ts`. A plugin of SDK 5.x (Gmail's former shape among
+ * them) never loads: the loader refuses a build without resource types (`loader.test.ts`).
  */
-import { NO_PARTS_PLUGIN_REASON, REFUSAL_RPC_CODE } from '@vaubaan/gateway-core';
 import { CORRESPONDENT_TYPE, gmailPlugin } from '@vaubaan/plugin-gmail';
-import type { ServicePlugin } from '@vaubaan/plugin-sdk';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { serializeSecret, type Actor } from '../../../src/server/accounts';
 import type { AccountRecord } from '../../../src/server/store/types';
-import { fiveXPlugin } from '../../support/compose/testing';
 import {
   depotSecret,
   executionInstance,
   type ExecutionInstance,
 } from '../../support/execution/testing';
-import { heldBy } from '../../support/store/labels';
 
 const MAILBOX = 'me@myorg.com';
-const PERSON = 'person';
 
 describe("an SDK 6 mailbox's correspondent labels", () => {
   let instance: ExecutionInstance | undefined;
@@ -211,77 +205,5 @@ describe("an SDK 6 mailbox's correspondent labels", () => {
     await expect(
       labels.update(owner, gmail.id, partners, { pattern: '*@vendor.com, !boss@vendor.com' }),
     ).rejects.toThrow(/leaving addresses out with "!" is not offered here/);
-  });
-
-  it('a 5.x plugin declaring a level that qualifies has no correspondents: no section, and each call declined NO_PARTS_PLUGIN_REASON', async () => {
-    const base = fiveXPlugin();
-    // Gmail's former shape: the owner's labels at a level that qualified permissions.
-    const qualifying: ServicePlugin = {
-      ...base,
-      paths: {
-        ...base.paths,
-        levels: [...base.paths.levels, { entity: PERSON, word: { one: PERSON, other: 'people' } }],
-        userLabels: [
-          ...base.paths.userLabels,
-          {
-            level: PERSON,
-            pattern: { on: 'identifier', example: '*@acme.com' },
-            byHand: true,
-            qualifies: true,
-          },
-        ],
-      },
-      dataModel: {
-        ...base.dataModel,
-        planes: base.dataModel.planes.map((plane) => ({
-          ...plane,
-          entities: [
-            ...plane.entities,
-            {
-              name: PERSON,
-              parent: 'space',
-              cardinalities: ['one', 'unbounded'],
-              description: 'Someone a call names.',
-            },
-          ],
-        })),
-      },
-    };
-    const rig = await executionInstance({ plugins: [qualifying] });
-    instance = rig;
-    const { root, ada } = rig;
-    const owner = { user: ada };
-    const acme = await root.store.accounts.create({
-      service: 'acme',
-      firstUserId: ada.id,
-      displayName: 'Acme main',
-      credential: serializeSecret({ kind: 'api-key', fields: { api_key: 'k' }, metadata: {} }),
-    });
-    await root.store.accounts.syncDiscoveredResources(acme.id, [
-      { ref: 'main', displayName: 'main', level: 'space' },
-    ]);
-    const labels = root.accounts.correspondents;
-    expect(await labels.view(owner, acme.id)).toBeNull();
-    await expect(
-      labels.create(owner, acme.id, { type: PERSON, name: 'partners', pattern: '*@vendor.com' }),
-    ).rejects.toMatchObject({ code: 'not-found' });
-    expect(root.store.labels.labelsOf(acme.id).filter((l) => l.kind === 'user')).toEqual([]);
-
-    const issued = await root.missions.service.issue(ada, {
-      name: 'Acme',
-      accounts: [heldBy(root.store, acme.id, ['main'], { 'acme.read-things': 'auto' })],
-    });
-    if (!issued.ok) throw new Error(`issue refused: ${JSON.stringify(issued)}`);
-    const body = await rig.call(
-      { mission: issued.mission, token: issued.token.secret, prefix: issued.token.prefix },
-      'acme__list_things',
-      { space: 'main' },
-    );
-    expect(body.result).toBeUndefined();
-    expect(body.error?.code).toBe(REFUSAL_RPC_CODE);
-    expect(body.error?.data).toMatchObject({
-      code: 'call-declined',
-      reason: NO_PARTS_PLUGIN_REASON,
-    });
   });
 });

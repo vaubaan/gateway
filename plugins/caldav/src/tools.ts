@@ -7,7 +7,7 @@
  * Six tools : the calendars, events over a time range, one event, and
  * creating, changing and deleting one. They read and write events as JSON
  * fields ; the plugin builds the iCalendar itself, and never takes or returns
- * a raw iCalendar text. The argument names are the ones the classifier and
+ * a raw iCalendar text. The argument names are the ones the split and
  * the executor read ; the argument surface is closed (an undeclared argument
  * refuses the call).
  */
@@ -104,7 +104,7 @@ export const caldavTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.createEvent,
     description:
-      'Create an event. With attendees, the account becomes its organizer and the calendar server may e-mail each attendee an invitation: the call is classified by the zone of the attendees (inside the company domains, on the allowlist, or outside).',
+      'Create an event. With attendees, the account becomes its organizer and the calendar server may e-mail each attendee an invitation: the gateway decides the call on the calendar and on each attendee other than the account, by the label the address of that attendee falls under.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -118,7 +118,7 @@ export const caldavTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.updateEvent,
     description:
-      'Change an event the account organizes (or that concerns nobody else); only the fields given change. Changing an event others attend sends them an update: when the event has attendees, give attendees, the full list after the change (get_event lists them), and removed_attendees, the people taken off; the call is classified by their zone and refused if the event concerns somebody else. Invitations organized by somebody else are not changed.',
+      'Change an event the account organizes (or that concerns nobody else); only the fields given change. Changing an event others attend sends them an update: when the event has attendees, give attendees, the full list after the change (get_event lists them), and removed_attendees, the people taken off; the gateway decides the call on the calendar and on each of them, by the label the address of each one falls under, and refuses it if the event concerns somebody else. Invitations organized by somebody else are not changed.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -135,7 +135,7 @@ export const caldavTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.deleteEvent,
     description:
-      'Delete an event, a recurring series whole. There is no bin. Deleting a meeting sends its attendees a cancellation, and deleting an invitation sends its organizer a decline: give attendees, the organizer and attendees get_event listed, so the call is classified by their zone; it is refused if the event concerns somebody else.',
+      'Delete an event, a recurring series whole. There is no bin. Deleting a meeting sends its attendees a cancellation, and deleting an invitation sends its organizer a decline: give attendees, the organizer and attendees get_event listed, so the gateway decides the call on each of them, by the label the address of each one falls under; it is refused if the event concerns somebody else.',
     inputSchema: {
       type: 'object',
       properties: {

@@ -6,7 +6,7 @@
  *
  * Every request goes through the SDK's `httpJson` to Brevo's API v3 with the
  * key in the `api-key` header. The request comes from `readCall`, which
- * `classify` ran on the same arguments. Lists of domains, lists and campaigns
+ * `parts` ran on the same arguments. Lists of domains, lists and campaigns
  * are filtered to the mission ; a campaign is read before it is sent, and
  * declined unless it targets exactly the named list ; a template is read
  * before it is answered or changed, and declined unless its sender is on the
@@ -24,6 +24,7 @@ import {
   jsonResult,
   refusalResult,
   type AccountContext,
+  type DiscoveredResources,
   type ExecuteContext,
   type Guard,
   type McpToolResult,
@@ -60,14 +61,14 @@ export async function executeBrevo(
         if (!isRecord(d)) return [];
         const ref = domainName(d.domain_name);
         const resource = ref === null ? undefined : mission.get(ref);
-        return resource === undefined ? [] : [{ ...d, env: resource.env ?? null }];
+        return resource === undefined ? [] : [d];
       });
       return jsonResult({ domains });
     }
 
     case 'list-lists': {
       const mission = new Set(listResources(ctx.resources).map((r) => r.ref));
-      const lists = (await allLists(ctx)).filter((l) => mission.has(String(l.id)));
+      const lists = (await allLists(ctx)).lists.filter((l) => mission.has(String(l.id)));
       return jsonResult({ lists });
     }
 
@@ -156,21 +157,24 @@ export const RECIPIENT_LABELS_IN_THE_CATALOG =
   "The labels of the people each sending domain writes to, with their rules, are in the mission's catalog: GET /mcp/catalog with the mission's key (or the tool vaubaan__get_catalog), under the account of this call, resource type `recipient`. An address the catalog does not list yet is placed by the first of those rules that matches it; a rule shown only by its rank above that one belongs to a label outside the mission, so where the address goes is then not certain.";
 
 /**
- * What `describe_zones` answers without calling Brevo: the mission's sending domains by ref and
- * env, and where the labels of their recipients are read.
+ * What `describe_zones` answers without calling Brevo: the mission's sending domains by ref,
+ * and where the labels of their recipients are read.
  */
 export function describeZones(resources: readonly Resource[]) {
   return {
-    domains: domainResources(resources).map((r) => ({ domain: r.ref, env: r.env ?? null })),
+    domains: domainResources(resources).map((r) => ({ domain: r.ref })),
     labels_of_people: RECIPIENT_LABELS_IN_THE_CATALOG,
   };
 }
 
 /**
  * One resource per sending domain (zone lists empty until the owner fills
- * them) and one per contact list.
+ * them) and one per contact list. When the list ceiling stops on a full page,
+ * the list is flagged as cut (`truncated`), so no list past it is taken for gone.
  */
-export async function discoverBrevoResources(ctx: AccountContext): Promise<readonly Resource[]> {
+export async function discoverBrevoResources(
+  ctx: AccountContext,
+): Promise<readonly Resource[] | DiscoveredResources> {
   const answer = await request(ctx, 'GET', '/senders/domains', isRecord);
   const domains: Resource[] = (isList(answer.domains) ? answer.domains : []).flatMap((d) => {
     if (!isRecord(d)) return [];
@@ -193,7 +197,8 @@ export async function discoverBrevoResources(ctx: AccountContext): Promise<reado
       },
     ];
   });
-  const lists: Resource[] = (await allLists(ctx)).map((l) => ({
+  const { lists: found, cut } = await allLists(ctx);
+  const lists: Resource[] = found.map((l) => ({
     service: SERVICE_ID,
     ref: String(l.id),
     type: LIST_TYPE,
@@ -210,7 +215,8 @@ export async function discoverBrevoResources(ctx: AccountContext): Promise<reado
     type: ACCOUNT_TYPE,
     displayName: 'Brevo account',
   };
-  return [root, ...domains, ...lists];
+  const resources = [root, ...domains, ...lists];
+  return cut ? { resources, truncated: true } : resources;
 }
 
 interface ListDto {
@@ -218,8 +224,12 @@ interface ListDto {
   readonly name: string;
 }
 
-async function allLists(ctx: AccountContext): Promise<readonly ListDto[]> {
+/** The contact lists up to the ceiling ; `cut` when its last page was full (Brevo may have more). */
+async function allLists(
+  ctx: AccountContext,
+): Promise<{ readonly lists: readonly ListDto[]; readonly cut: boolean }> {
   const out: ListDto[] = [];
+  let full = false;
   for (let offset = 0; offset < MAX_DISCOVERED_LISTS; offset += 50) {
     const page = await request(ctx, 'GET', `/contacts/lists?limit=50&offset=${offset}`, isRecord);
     const lists = isList(page.lists) ? page.lists : [];
@@ -229,9 +239,10 @@ async function allLists(ctx: AccountContext): Promise<readonly ListDto[]> {
       }
       out.push({ id: l.id, name: typeof l.name === 'string' ? l.name : String(l.id) });
     }
-    if (lists.length < 50) break;
+    full = lists.length >= 50;
+    if (!full) break;
   }
-  return out;
+  return { lists: out, cut: full };
 }
 
 function send(ctx: AccountContext, req: BrevoRequest): Promise<unknown> {

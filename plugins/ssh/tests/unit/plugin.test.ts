@@ -1,43 +1,30 @@
 /**
- * Mandatory suite of the SSH plugin : the SDK kit, the v5 classifier (host
- * resolution, read / write, command classes, opaque lines), missions written
- * from macro-actions at trust levels evaluated through the policy engine, the command-line splitter, the
- * credential spec and the pin helpers, `execute` and `discoverResources` over
- * a fake transport. No socket is opened here : the real `ssh2` transport is
- * replaced through `createSshPlugin({ transport })` ; it is exercised, host
- * key verification included, by `host-key-pinning.test.ts`. The classifier's
- * scenario-by-scenario suites are `classify.test.ts` and `adversarial.test.ts`.
+ * Mandatory suite of the SSH plugin : the identifier kit, the split (host resolution, read /
+ * write, command classes, opaque lines), the command-line splitter, the credential spec and
+ * the pin helpers, `execute` and `discoverResources` over a fake transport. No socket is
+ * opened here : the real `ssh2` transport is replaced through `createSshPlugin({ transport })` ;
+ * it is exercised, host key verification included, by `host-key-pinning.test.ts`. The split's
+ * scenario-by-scenario suites are `refusals.test.ts` and `adversarial.test.ts`.
  */
 import { createHash } from 'node:crypto';
 
 import { describe, expect, test } from 'vitest';
 
 import {
-  parseSlice,
+  discoveredList,
   refusalResult,
-  serializeSlice,
   type AccountContext,
   type ExecuteContext,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 import {
-  assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertSlicesOnDataModel,
-  evaluateCall,
-  indexCatalog,
-  type MacroActionTrustLevelChoice,
-  type MissionPolicyEntry,
-  policyFromMacroActions,
-  resourceEnvResolver,
-  risksTouchedBy,
   type ToolSamples,
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
 import underTest, {
   ACTION,
-  classifySsh,
   createSshPlugin,
   DISCOVERY_PROBE,
   fingerprintOf,
@@ -72,15 +59,9 @@ const HOST = 'vps-1.example.com';
 const OTHER = '10.0.0.7';
 const FINGERPRINT = 'SHA256:' + 'A'.repeat(43);
 
-const staging: Resource = {
-  service: 'ssh',
-  ref: HOST,
-  env: 'staging',
-  displayName: `deploy@${HOST}:22`,
-};
-const prod: Resource = { service: 'ssh', ref: OTHER, env: 'prod', displayName: `ops@${OTHER}:22` };
-const dev: Resource = { service: 'ssh', ref: HOST, env: 'dev', displayName: `deploy@${HOST}:22` };
-const unlabelled: Resource = { service: 'ssh', ref: HOST, displayName: HOST };
+const staging: Resource = { service: 'ssh', ref: HOST, displayName: `deploy@${HOST}:22` };
+const prod: Resource = { service: 'ssh', ref: OTHER, displayName: `ops@${OTHER}:22` };
+const bare: Resource = { service: 'ssh', ref: HOST, displayName: HOST };
 
 const credential = {
   kind: 'ssh-key' as const,
@@ -133,42 +114,35 @@ const connCtx = (): AccountContext => ({
 
 /** The call on `HOST` unless it names its own host or leaves it out on purpose (`host: undefined`). */
 const onHost = (args: Record<string, unknown>) => ('host' in args ? args : { host: HOST, ...args });
-const slices = (
+/** The parts of the call, as `<host>:<action>`. */
+const parts = (
   args: Record<string, unknown>,
   resources: readonly Resource[] = [staging],
 ): string[] => {
-  const out = classifySsh('ssh__exec', onHost(args), resources);
-  if ('denied' in out) throw new Error(out.denied);
-  return out.slices.map(serializeSlice);
+  const out = partsOfSsh('ssh__exec', onHost(args), resources);
+  if ('declined' in out) throw new Error(out.declined);
+  return out.parts.map((part) => `${part.resource}:${part.action}`);
 };
 const denied = (args: Record<string, unknown>, resources: readonly Resource[] = [staging]) => {
-  const out = classifySsh('ssh__exec', onHost(args), resources);
-  return 'denied' in out ? out.denied : null;
+  const out = partsOfSsh('ssh__exec', onHost(args), resources);
+  return 'declined' in out ? out.declined : null;
+};
+/** The actions of the parts of `cmd` on `host`. */
+const actionsOf = (cmd: string, host: Resource = staging): string[] => {
+  const out = partsOfSsh('ssh__exec', { host: host.ref, cmd }, [host]);
+  if ('declined' in out) throw new Error(out.declined);
+  return out.parts.map((part) => part.action);
 };
 
 // ─── kit ─────────────────────────────────────────────────────────────────────
 
 describe('ssh plugin — structural kit', () => {
-  // One table for the catalog coverage and for the identifier proof : the plugin's own
-  // `examples` (`src/examples.ts`), each sample with its resources.
+  // The identifier proof runs the plugin's own `examples` (`src/examples.ts`), each sample
+  // with its resources.
   const SAMPLES: ToolSamples = sshExamples;
 
-  test('the single tool classifies to slices every catalog risk covers', () => {
+  test('the plugin carries its own examples', () => {
     expect(sshPlugin.examples).toBe(sshExamples);
-    const report = assertCatalogCoverage(sshPlugin);
-    assertSlicesOnDataModel(sshPlugin, SAMPLES, { resources: [staging] });
-    expect(report.toolsChecked).toBe(1);
-    expect(report.risksUntouched).toEqual([]);
-    expect(report.fallbackHits).toEqual([]);
-    expect(report.risksTouched).toEqual([
-      'ssh.exec-read',
-      'ssh.exec-read-secret-files',
-      'ssh.exec-write',
-      'ssh.exec-destructive',
-      'ssh.exec-package-install',
-      'ssh.exec-service-control',
-      'ssh.exec-sudo',
-    ]);
   });
 
   // What is executed is what was split (SDK kit) : every string argument of
@@ -189,60 +163,22 @@ describe('ssh plugin — structural kit', () => {
     expect(report.toolsChecked).toBe(1);
     // Found by running the samples : the arguments that are a segment of a request path.
     expect([...new Set(report.pathIdentifiers.map((p) => p.argument))].sort()).toEqual([]);
-    // Whatever classify refused, execute sent nothing for.
+    // Whatever the split refused, execute sent nothing for.
     expect(report.refusedBySplit).toBeGreaterThan(0);
     expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
-
-  test('the fallback covers a write slice no dedicated risk matches, and only that', () => {
-    const indexed = indexCatalog(sshPlugin.catalog);
-    expect(risksTouchedBy(parseSlice('ssh.host[h].sftp.W'), indexed)).toEqual([
-      'ssh.uncategorized-write',
-    ]);
-    expect(risksTouchedBy(parseSlice('ssh.host[h].command.W'), indexed)).toEqual([
-      'ssh.exec-write',
-    ]);
-  });
-
-  test('macro-actions : look, fix, install ; the fallback in none ; the reads apart from the writes', () => {
-    const actions = sshPlugin.catalog.macro_actions ?? [];
-    const ids = (id: string) =>
-      actions.find((a) => a.id === id)?.entries.map((e) => e.risk_id) ?? [];
-    expect(actions.map((a) => a.id)).toEqual(['look', 'fix', 'install']);
-    expect(actions.flatMap((a) => a.entries.map((e) => e.risk_id))).not.toContain(
-      'ssh.uncategorized-write',
-    );
-    expect(ids('look')).toEqual(['ssh.exec-read', 'ssh.exec-read-secret-files']);
-    expect(ids('install')).toEqual(['ssh.exec-package-install', 'ssh.exec-sudo']);
-  });
-
-  test('at Careful, a credential-file read asks first and a destructive line is left out everywhere', () => {
-    const policy = policyFromMacroActions(
-      sshPlugin,
-      { look: 'careful', fix: 'careful' },
-      { envs: ['dev', 'staging', 'prod'] },
-    );
-    const gate = (id: string) => policy.find((line) => line.risk_id === id)?.gate;
-    expect(gate('ssh.exec-read')).toBe('auto');
-    expect(gate('ssh.exec-read-secret-files')).toBe('approval');
-    expect(
-      policy.map((line) => line.risk_id).filter((id) => id.includes('exec-destructive')),
-    ).toEqual([]);
-    // A write is read as on a production host, irreversible : left out at Careful.
-    expect(gate('ssh.exec-write')).toBeUndefined();
-  });
 });
 
-// ─── classifier ──────────────────────────────────────────────────────────────
+// ─── split ───────────────────────────────────────────────────────────────────
 
-describe('classifySsh — host resolution against mission resources', () => {
+describe('partsOfSsh — host resolution against mission resources', () => {
   test('a call without host is refused, even when the mission holds a single SSH host', () => {
     expect(denied({ host: undefined, cmd: 'uptime' })).toBe(HOST_MISSING);
   });
 
   test('an explicit host picks among several resources', () => {
-    expect(slices({ host: OTHER, cmd: 'uptime' }, [staging, prod])).toEqual([
-      `ssh.host[${OTHER}].command.R`,
+    expect(parts({ host: OTHER, cmd: 'uptime' }, [staging, prod])).toEqual([
+      `${OTHER}:${ACTION.read}`,
     ]);
   });
 
@@ -269,96 +205,110 @@ describe('classifySsh — host resolution against mission resources', () => {
         'timeout_s: must be a positive number of seconds',
       );
     }
-    expect(classifySsh('ssh__sftp_put', { cmd: 'x' }, [staging])).toEqual({
-      denied: "unknown tool 'ssh__sftp_put'",
+    expect(partsOfSsh('ssh__sftp_put', { cmd: 'x' }, [staging])).toEqual({
+      declined: "unknown tool 'ssh__sftp_put'",
     });
   });
 });
 
-describe('classifySsh — read, write and command classes', () => {
-  const H = `ssh.host[${HOST}].command`;
+describe('partsOfSsh — read, write and command classes', () => {
+  const H = HOST;
 
-  test('a whitelisted read is one R slice ; piped reads stay reads', () => {
-    expect(slices({ cmd: 'journalctl -u nginx' })).toEqual([`${H}.R`]);
-    expect(slices({ cmd: 'ls -la /srv | grep app' })).toEqual([`${H}.R`]);
-    expect(slices({ cmd: 'df -h && free -m' })).toEqual([`${H}.R`]);
+  test('a whitelisted read is one read part ; piped reads stay reads', () => {
+    expect(parts({ cmd: 'journalctl -u nginx' })).toEqual([`${H}:${ACTION.read}`]);
+    expect(parts({ cmd: 'ls -la /srv | grep app' })).toEqual([`${H}:${ACTION.read}`]);
+    expect(parts({ cmd: 'df -h && free -m' })).toEqual([`${H}:${ACTION.read}`]);
   });
 
-  test('a credential-bearing read adds the secret-file marker', () => {
-    expect(slices({ cmd: 'cat /etc/shadow' })).toEqual([`${H}.R`, `${H}.secret-file.R`]);
-    expect(slices({ cmd: 'stat /home/ubuntu/.ssh/authorized_keys' })).toEqual([
-      `${H}.R`,
-      `${H}.secret-file.R`,
+  test('a credential-bearing read adds the secret-file part', () => {
+    expect(parts({ cmd: 'cat /etc/shadow' })).toEqual([
+      `${H}:${ACTION.read}`,
+      `${H}:${ACTION.secretFile}`,
     ]);
-    expect(slices({ cmd: 'cat /etc/hostname' })).toEqual([`${H}.R`]);
-  });
-
-  test('a plain write is one W slice', () => {
-    expect(slices({ cmd: 'touch /tmp/x' })).toEqual([`${H}.W`]);
-    expect(slices({ cmd: 'git pull --ff-only' })).toEqual([`${H}.W`]);
-  });
-
-  test('destructive, package, service and privilege markers ride next to the W slice', () => {
-    expect(slices({ cmd: 'rm -rf /srv/old' })).toEqual([`${H}.W`, `${H}.destructive.W`]);
-    expect(slices({ cmd: 'apt-get install -y nginx' })).toEqual([`${H}.W`, `${H}.package.W`]);
-    expect(slices({ cmd: 'systemctl restart nginx' })).toEqual([`${H}.W`, `${H}.service.W`]);
-    expect(slices({ cmd: 'sudo systemctl restart nginx' })).toEqual([
-      `${H}.W`,
-      `${H}.service.W`,
-      `${H}.privilege.W`,
+    expect(parts({ cmd: 'stat /home/ubuntu/.ssh/authorized_keys' })).toEqual([
+      `${H}:${ACTION.read}`,
+      `${H}:${ACTION.secretFile}`,
     ]);
-    expect(slices({ cmd: 'sudo -u postgres psql -c "select 1"' })).toEqual([
-      `${H}.W`,
-      `${H}.privilege.W`,
+    expect(parts({ cmd: 'cat /etc/hostname' })).toEqual([`${H}:${ACTION.read}`]);
+  });
+
+  test('a plain write is one write part', () => {
+    expect(parts({ cmd: 'touch /tmp/x' })).toEqual([`${H}:${ACTION.write}`]);
+    expect(parts({ cmd: 'git pull --ff-only' })).toEqual([`${H}:${ACTION.write}`]);
+  });
+
+  test('destructive, package, service and privilege parts ride next to the write part', () => {
+    expect(parts({ cmd: 'rm -rf /srv/old' })).toEqual([
+      `${H}:${ACTION.write}`,
+      `${H}:${ACTION.destructive}`,
+    ]);
+    expect(parts({ cmd: 'apt-get install -y nginx' })).toEqual([
+      `${H}:${ACTION.write}`,
+      `${H}:${ACTION.packageInstall}`,
+    ]);
+    expect(parts({ cmd: 'systemctl restart nginx' })).toEqual([
+      `${H}:${ACTION.write}`,
+      `${H}:${ACTION.serviceControl}`,
+    ]);
+    expect(parts({ cmd: 'sudo systemctl restart nginx' })).toEqual([
+      `${H}:${ACTION.write}`,
+      `${H}:${ACTION.serviceControl}`,
+      `${H}:${ACTION.privilege}`,
+    ]);
+    expect(parts({ cmd: 'sudo -u postgres psql -c "select 1"' })).toEqual([
+      `${H}:${ACTION.write}`,
+      `${H}:${ACTION.privilege}`,
     ]);
   });
 
   test('sudo on a whitelisted inspection verb stays a read ; sudo cat on a secret is a privileged write that still flags the secret', () => {
-    expect(slices({ cmd: 'sudo journalctl -u nginx' })).toEqual([`${H}.R`]);
-    expect(slices({ cmd: 'sudo systemctl status nginx' })).toEqual([`${H}.R`]);
-    expect(slices({ cmd: 'sudo cat /etc/shadow' })).toEqual([
-      `${H}.secret-file.R`,
-      `${H}.W`,
-      `${H}.privilege.W`,
+    expect(parts({ cmd: 'sudo journalctl -u nginx' })).toEqual([`${H}:${ACTION.read}`]);
+    expect(parts({ cmd: 'sudo systemctl status nginx' })).toEqual([`${H}:${ACTION.read}`]);
+    expect(parts({ cmd: 'sudo cat /etc/shadow' })).toEqual([
+      `${H}:${ACTION.secretFile}`,
+      `${H}:${ACTION.write}`,
+      `${H}:${ACTION.privilege}`,
     ]);
   });
 
   test('a mixed line touches both sides : reads and writes with their classes', () => {
-    expect(slices({ cmd: 'ls /srv; rm -rf /srv/old' })).toEqual([
-      `${H}.R`,
-      `${H}.W`,
-      `${H}.destructive.W`,
+    expect(parts({ cmd: 'ls /srv; rm -rf /srv/old' })).toEqual([
+      `${H}:${ACTION.read}`,
+      `${H}:${ACTION.write}`,
+      `${H}:${ACTION.destructive}`,
     ]);
   });
 
-  /** What a line the classifier cannot see through emits : every class, no read. */
+  /** What a line the split cannot see through gives : every class, no read. */
   const OPAQUE = [
-    `${H}.secret-file.R`,
-    `${H}.W`,
-    `${H}.destructive.W`,
-    `${H}.package.W`,
-    `${H}.service.W`,
-    `${H}.privilege.W`,
+    `${H}:${ACTION.secretFile}`,
+    `${H}:${ACTION.write}`,
+    `${H}:${ACTION.destructive}`,
+    `${H}:${ACTION.packageInstall}`,
+    `${H}:${ACTION.serviceControl}`,
+    `${H}:${ACTION.privilege}`,
   ];
 
   test('a redirection to a file makes the line a write ; a descriptor duplication does not', () => {
-    expect(slices({ cmd: 'ls > /tmp/listing' })).toEqual([`${H}.W`]);
-    expect(slices({ cmd: 'ls >> /tmp/listing' })).toEqual([`${H}.W`]);
-    expect(slices({ cmd: 'ls 2>&1' })).toEqual([`${H}.R`]);
-    expect(slices({ cmd: 'journalctl -u nginx 2>&1 | grep -c error' })).toEqual([`${H}.R`]);
-    expect(slices({ cmd: 'ls >&listing' })).toEqual([`${H}.W`]);
+    expect(parts({ cmd: 'ls > /tmp/listing' })).toEqual([`${H}:${ACTION.write}`]);
+    expect(parts({ cmd: 'ls >> /tmp/listing' })).toEqual([`${H}:${ACTION.write}`]);
+    expect(parts({ cmd: 'ls 2>&1' })).toEqual([`${H}:${ACTION.read}`]);
+    expect(parts({ cmd: 'journalctl -u nginx 2>&1 | grep -c error' })).toEqual([
+      `${H}:${ACTION.read}`,
+    ]);
+    expect(parts({ cmd: 'ls >&listing' })).toEqual([`${H}:${ACTION.write}`]);
     // `>&2file` is not a duplication (bash writes the file `2file`), and after
     // `>&` a `-` is a token of its own (`rm >&--rf x` runs `rm -rf x`) : opaque.
-    expect(slices({ cmd: 'ls >&2file' })).toEqual(OPAQUE);
-    expect(slices({ cmd: 'rm >&--rf /srv/old' })).toEqual(OPAQUE);
+    expect(parts({ cmd: 'ls >&2file' })).toEqual(OPAQUE);
+    expect(parts({ cmd: 'rm >&--rf /srv/old' })).toEqual(OPAQUE);
   });
 
   test('a line that cannot be seen through carries every class and is never a read', () => {
-    expect(slices({ cmd: 'echo $(cat /etc/shadow)' })).toEqual(OPAQUE);
-    expect(slices({ cmd: 'uptime `whoami`' })).toEqual(OPAQUE);
-    expect(slices({ cmd: "bash -c 'uptime'" })).toEqual(OPAQUE);
-    expect(slices({ cmd: 'uptime; cat <<EOF\nx\nEOF' })).toEqual(OPAQUE);
-    expect(slices({ cmd: "grep 'oops /var/log/syslog" })).toEqual(OPAQUE);
+    expect(parts({ cmd: 'echo $(cat /etc/shadow)' })).toEqual(OPAQUE);
+    expect(parts({ cmd: 'uptime `whoami`' })).toEqual(OPAQUE);
+    expect(parts({ cmd: "bash -c 'uptime'" })).toEqual(OPAQUE);
+    expect(parts({ cmd: 'uptime; cat <<EOF\nx\nEOF' })).toEqual(OPAQUE);
+    expect(parts({ cmd: "grep 'oops /var/log/syslog" })).toEqual(OPAQUE);
     expect(profileCommandLine('uptime `whoami`')?.opaque).toEqual(['substitution']);
     expect(profileCommandLine("bash -c 'uptime'")?.opaque).toEqual(['inline-code']);
     expect(profileCommandLine("grep $'a' f")?.opaque).toEqual(['ansi-c-quoting']);
@@ -371,95 +321,41 @@ describe('classifySsh — read, write and command classes', () => {
   });
 
   test('quotes and comments are read the way the shell reads them', () => {
-    expect(slices({ cmd: 'grep "a;b" /var/log/syslog' })).toEqual([`${H}.R`]);
-    expect(slices({ cmd: "grep 'a|b' /var/log/syslog" })).toEqual([`${H}.R`]);
-    expect(slices({ cmd: 'uptime # how long' })).toEqual([`${H}.R`]);
+    expect(parts({ cmd: 'grep "a;b" /var/log/syslog' })).toEqual([`${H}:${ACTION.read}`]);
+    expect(parts({ cmd: "grep 'a|b' /var/log/syslog" })).toEqual([`${H}:${ACTION.read}`]);
+    expect(parts({ cmd: 'uptime # how long' })).toEqual([`${H}:${ACTION.read}`]);
     // The quote sits inside a comment : the shell runs `touch` on the next line.
-    expect(slices({ cmd: "uptime #'\ntouch /tmp/x #'" })).toEqual([`${H}.R`, `${H}.W`]);
+    expect(parts({ cmd: "uptime #'\ntouch /tmp/x #'" })).toEqual([
+      `${H}:${ACTION.read}`,
+      `${H}:${ACTION.write}`,
+    ]);
     // `a#b` is one word, not a comment.
-    expect(slices({ cmd: 'grep a#b /var/log/syslog; rm -rf /srv/old' })).toEqual([
-      `${H}.R`,
-      `${H}.W`,
-      `${H}.destructive.W`,
+    expect(parts({ cmd: 'grep a#b /var/log/syslog; rm -rf /srv/old' })).toEqual([
+      `${H}:${ACTION.read}`,
+      `${H}:${ACTION.write}`,
+      `${H}:${ACTION.destructive}`,
     ]);
   });
 });
 
-describe("classifySsh — a host label is the person's own: it never qualifies a risk", () => {
-  const indexed = indexCatalog(sshPlugin.catalog);
-
+describe("partsOfSsh — a host label is the person's own: the parts never depend on it", () => {
   test.each([
-    ['labelled prod', prod],
-    ['labelled staging', staging],
-    ['unlabelled', unlabelled],
-  ])(
-    'a destructive write on a host %s needs ssh.exec-write and ssh.exec-destructive',
-    (_label, host) => {
-      const out = classifySsh('ssh__exec', { host: host.ref, cmd: 'rm -rf /srv/old' }, [host]);
-      if ('denied' in out) throw new Error(out.denied);
-      const decision = evaluateCall({
-        executed_slices: out.slices,
-        accepted_risks: new Set(['ssh.exec-write']),
-        catalog: indexed,
-        envResolver: resourceEnvResolver([host]),
-      });
-      expect(decision).toMatchObject({
-        outcome: 'denied',
-        code: 'action-not-granted',
-        missing_risks: ['ssh.exec-destructive'],
-        covered_risks: ['ssh.exec-write'],
-      });
-    },
-  );
+    ['prod', prod],
+    ['staging', staging],
+    ['bare', bare],
+  ])('a destructive write on the %s host is a write and a destructive part', (_name, host) => {
+    expect(actionsOf('rm -rf /srv/old', host)).toEqual([ACTION.write, ACTION.destructive]);
+  });
 
-  test('a read needs only ssh.exec-read, whatever the label', () => {
-    const out = classifySsh('ssh__exec', { host: prod.ref, cmd: 'uptime' }, [prod]);
-    if ('denied' in out) throw new Error(out.denied);
-    const decision = evaluateCall({
-      executed_slices: out.slices,
-      accepted_risks: new Set(['ssh.exec-read']),
-      catalog: indexed,
-      envResolver: resourceEnvResolver([prod]),
-    });
-    expect(decision.outcome).toBe('allowed');
+  test('a read is the read part alone, whatever the host', () => {
+    expect(actionsOf('uptime', prod)).toEqual([ACTION.read]);
   });
 });
 
-// ─── missions from macro-actions, evaluated ──────────────────────────────────
+// ─── what the parts leave to the plain read and to a plain write ─────────────
 
-describe('missions from macro-actions — evaluated through the policy engine, not just listed', () => {
-  const indexed = indexCatalog(sshPlugin.catalog);
-  type Verdict = 'auto' | 'approval' | 'denied';
-  const ENVS = ['dev', 'staging', 'prod'];
-
-  /** A mission holding exactly these lines. */
-  const linesOf = (trustLevels: MacroActionTrustLevelChoice): MissionPolicyEntry[] =>
-    policyFromMacroActions(sshPlugin, trustLevels, { envs: ENVS });
-  /** Only the plain read : the narrowest mission. */
-  const READ_ONLY: MissionPolicyEntry[] = [
-    {
-      risk_id: 'ssh.exec-read',
-      quota: 2000,
-      gate: 'auto',
-    },
-  ];
-
-  /** What a mission holding exactly `policy` does with `cmd` on `host`. */
-  const verdict = (policy: readonly MissionPolicyEntry[], cmd: string, host: Resource): Verdict => {
-    const out = classifySsh('ssh__exec', { host: host.ref, cmd }, [host]);
-    if ('denied' in out) return 'denied';
-    const decision = evaluateCall({
-      executed_slices: out.slices,
-      accepted_risks: new Set(policy.map((e) => e.risk_id)),
-      catalog: indexed,
-      envResolver: resourceEnvResolver([host]),
-    });
-    if (decision.outcome === 'denied') return 'denied';
-    const gates = decision.risks_touched.map((id) => policy.find((e) => e.risk_id === id)?.gate);
-    return gates.includes('approval') ? 'approval' : 'auto';
-  };
-
-  const HOSTS: readonly Resource[] = [dev, staging, prod, unlabelled];
+describe('the parts keep inspection apart from every write and every class that hurts', () => {
+  const HOSTS: readonly Resource[] = [staging, prod, bare];
 
   const INSPECTION = [
     'uptime',
@@ -495,19 +391,9 @@ describe('missions from macro-actions — evaluated through the policy engine, n
     '/bin/ls',
   ];
 
-  test.each(INSPECTION)(
-    'look, at any trust level, runs the inspection %j freely on every host',
-    (cmd) => {
-      for (const trustLevel of ['careful', 'trusting', 'autonomous'] as const) {
-        for (const host of HOSTS) {
-          expect(
-            verdict(linesOf({ look: trustLevel }), cmd, host),
-            `${trustLevel} on ${host.env ?? 'unlabelled'}`,
-          ).toBe('auto');
-        }
-      }
-    },
-  );
+  test.each(INSPECTION)('the inspection %j is the read part alone, on every host', (cmd) => {
+    for (const host of HOSTS) expect(actionsOf(cmd, host), host.ref).toEqual([ACTION.read]);
+  });
 
   test.each(NEVER_A_READ)(
     'parts splits %j with a part beyond the plain read, so a read-only label never runs it',
@@ -518,43 +404,6 @@ describe('missions from macro-actions — evaluated through the policy engine, n
       expect(outcome.parts.some((part) => part.action !== ACTION.read)).toBe(true);
     },
   );
-
-  test.each(NEVER_A_READ)(
-    'the plain read refuses %j on every host ; look at Careful never runs it freely',
-    (cmd) => {
-      for (const host of HOSTS) {
-        expect(verdict(READ_ONLY, cmd, host), host.env ?? 'unlabelled').toBe('denied');
-        expect(verdict(linesOf({ look: 'careful' }), cmd, host), host.env ?? 'unlabelled').not.toBe(
-          'auto',
-        );
-      }
-    },
-  );
-
-  test('fix at Careful : a plain write is read as on production, so it is left out on every host ; service control asks first', () => {
-    const policy = linesOf({ look: 'careful', fix: 'careful' });
-    for (const host of HOSTS) {
-      for (const cmd of ['touch /tmp/x', 'git pull --ff-only', './deploy.sh', 'bash deploy.sh']) {
-        expect(verdict(policy, cmd, host), `${cmd} on ${host.env ?? 'unlabelled'}`).toBe('denied');
-      }
-    }
-  });
-
-  test('fix at Autonomous : plain writes and service control ask first on every host', () => {
-    const policy = linesOf({ look: 'careful', fix: 'autonomous' });
-    for (const host of HOSTS) {
-      for (const cmd of [
-        'touch /tmp/x',
-        'git pull --ff-only',
-        'systemctl restart app',
-        'kill 1234',
-      ]) {
-        expect(verdict(policy, cmd, host), `${cmd} on ${host.env ?? 'unlabelled'}`).toBe(
-          'approval',
-        );
-      }
-    }
-  });
 
   test.each([
     'rm -rf /srv/old',
@@ -582,14 +431,16 @@ describe('missions from macro-actions — evaluated through the policy engine, n
     'ssh other-host uptime',
     'systemctl poweroff',
     "python3 -c 'print(1)'",
-  ])('fix at Careful, without look or install, refuses %j on every host', (cmd) => {
-    const policy = linesOf({ fix: 'careful' });
-    for (const host of HOSTS) expect(verdict(policy, cmd, host)).toBe('denied');
-  });
+  ])(
+    '%j carries a part beyond the read and the plain write, so a label granting only those never runs it',
+    (cmd) => {
+      const beyond = actionsOf(cmd).filter((a) => a !== ACTION.read && a !== ACTION.write);
+      expect(beyond.length).toBeGreaterThan(0);
+    },
+  );
 
-  test('everything at Autonomous : every write and the classes that hurt still ask first, on every host', () => {
-    const policy = linesOf({ look: 'careful', fix: 'autonomous', install: 'autonomous' });
-    const asksFirst = [
+  test('every write and every class that hurts carries a part beyond the read', () => {
+    for (const cmd of [
       'touch /tmp/x',
       'rm -rf /srv/old',
       '/bin/rm -rf /srv/old',
@@ -598,20 +449,19 @@ describe('missions from macro-actions — evaluated through the policy engine, n
       'systemctl restart app',
       'sudo systemctl restart app',
       'sudo -n true',
-      // A credential-file read asks first at Careful.
       'cat /etc/shadow',
       'cat .env',
-      // An opaque line carries the credential-file marker too.
+      // An opaque line carries the credential-file part too.
       "bash -c 'make build'",
       'echo $(date)',
-    ];
-    for (const host of HOSTS) {
-      for (const cmd of asksFirst) {
-        expect(verdict(policy, cmd, host), `${cmd} on ${host.env ?? 'unlabelled'}`).toBe(
-          'approval',
-        );
-      }
+    ]) {
+      expect(
+        actionsOf(cmd).some((a) => a !== ACTION.read),
+        cmd,
+      ).toBe(true);
     }
+    expect(actionsOf("bash -c 'make build'")).toContain(ACTION.secretFile);
+    expect(actionsOf('echo $(date)')).toContain(ACTION.secretFile);
   });
 });
 
@@ -1309,7 +1159,7 @@ describe('discoverResources over an injected transport', () => {
     const plugin = createSshPlugin({
       transport: fakeTransport(() => ok('', 127, 'uname: not found')),
     });
-    const [, host] = await plugin.discoverResources(connCtx());
+    const [, host] = discoveredList(await plugin.discoverResources(connCtx())).resources;
     expect(host!.ref).toBe(HOST);
     expect(host!.metadata).toEqual({
       user: 'deploy',

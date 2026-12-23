@@ -7,7 +7,7 @@
  * Spec : docs/spec/gateway-risk-model.md §7.2bis, §7.3 (a resource placed by
  *        a filter : proven before anything leaves), §7.4.
  *
- * A review acts on one run, classified on the branch its caller declared :
+ * A review acts on one run, split on the branch its caller declared :
  * the run is read first and the review declined unless the run is on that
  * branch of this repository (`run-branch.ts`). Then the run's pending
  * deployments are read, and the review declined, naming the environment,

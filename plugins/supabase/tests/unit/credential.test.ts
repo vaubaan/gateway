@@ -5,7 +5,12 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { UpstreamAuthError, type AccountContext, type ExecuteContext } from '@vaubaan/plugin-sdk';
+import {
+  discoveredList,
+  UpstreamAuthError,
+  type AccountContext,
+  type ExecuteContext,
+} from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 import supabasePlugin, {
@@ -178,7 +183,7 @@ describe('supabase token — discovery and execution', () => {
       },
       { method: 'GET', url: `${SUPABASE_API_BASE}/projects/${REF}`, body: { ref: REF } },
     ]);
-    const resources = await supabasePlugin.discoverResources(ctx(fetch));
+    const { resources } = discoveredList(await supabasePlugin.discoverResources(ctx(fetch)));
     expect(resources.map((r) => r.ref)).toEqual(['account', REF]);
     const exec: ExecuteContext = executeContextOf(underTest, {
       ...ctx(fetch),

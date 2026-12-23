@@ -6,7 +6,7 @@
  *
  * The plugin builds the whole message itself ; nothing the agent writes is
  * copied into a header as it is :
- *   - addresses are the ones `collectRecipients` parsed (the classifier's
+ *   - addresses are the ones `collectRecipients` parsed (the split's
  *     grammar : one bare `local@domain` each, no display name), so no comma,
  *     quote or line break of the agent's reaches `To`, `Cc` or `Bcc` ;
  *   - the subject must hold no CR, LF or other control character (refused,

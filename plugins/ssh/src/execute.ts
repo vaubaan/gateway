@@ -3,8 +3,8 @@
  *
  * Spec : docs/spec/vaubaan-gateway.md §2.4, §5, §7.2.
  *
- * `execute` re-validates the arguments with the same function the classifier
- * used (`resolveExecArgs`), checks that the host named by the mission is the
+ * `execute` re-validates the arguments with the same function `parts`
+ * uses (`resolveExecArgs`), checks that the host named by the mission is the
  * host of the credential, then runs the command line through the transport.
  * `discoverResources` connects once — which verifies the pinned host key and
  * the key pair — runs `uname` to name the host, and returns the host as the

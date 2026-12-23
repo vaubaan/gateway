@@ -152,7 +152,7 @@ export const HOW_IT_WORKS: ProductPage = {
       id: 'the-map',
       heading: 'Every permission of a service, on one page',
       drawing: 'the-map',
-      body: 'Each service has a page on this site, generated from its catalog: how it is modelled, its verbs, the map of its permissions by row, a few real calls and how to connect an account.',
+      body: 'Each service has a page on this site, generated from its declaration: how it is modelled, its actions, the map of its permissions by row, a few real calls and how to connect an account.',
       link: {
         label: { dev: 'Open GitHub’s page', consultant: 'Open Gmail’s page' },
         href: { dev: '/plugins/github', consultant: '/plugins/gmail' },
@@ -316,7 +316,7 @@ export const WRITE_A_PLUGIN: ProductPage = {
     {
       id: 'read-a-real-one',
       heading: 'Read a real one',
-      body: `How to write, test and deploy a plugin, step by step: the [author guide](/docs/plugins-guide). GitHub’s [risk catalog](${githubBlob('plugins/github/src/risk-catalog.yaml')}) and [its page on this site](/plugins/github), generated from it. The repository’s own plugins and how they are reviewed: [plugins/README.md](${githubBlob('plugins/README.md')}).`,
+      body: `How to write, test and deploy a plugin, step by step: the [author guide](/docs/plugins-guide). GitHub’s [actions](${githubBlob('plugins/github/src/actions.yaml')}) and [its page on this site](/plugins/github), generated from them. The repository’s own plugins and how they are reviewed: [plugins/README.md](${githubBlob('plugins/README.md')}).`,
     },
   ],
 };

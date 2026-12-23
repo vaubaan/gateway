@@ -1,0 +1,36 @@
+# Fixture actions for the SDK's own tests. Not a real service.
+service: acme
+
+actions:
+  - id: acme.read-things
+    type: space
+    label: Read things
+    reason: Reads leak nothing but the thing itself.
+    facts:
+      { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
+    default_limit: { limit: 500, period_seconds: 86400 }
+    rate_ceiling: { calls: 60, window_seconds: 60 }
+
+  - id: acme.thing-write
+    type: thing
+    label: Write a thing
+    reason: Reversible edit of one thing.
+    facts: { reversibility: reversible, blast: single, data: data, cost: free, visibility: team }
+    default_limit: { limit: 50, period_seconds: 86400 }
+    rate_ceiling: { calls: 10, window_seconds: 60 }
+
+  - id: acme.legacy-export
+    type: space
+    label: Legacy export
+    reason: Kept for missions issued before v3.
+    facts:
+      {
+        reversibility: reversible,
+        blast: account,
+        data: data,
+        cost: moderate,
+        visibility: internal,
+      }
+    default_limit: { limit: 5, period_seconds: 86400 }
+    deprecated: true
+    replaced_by: acme.read-things

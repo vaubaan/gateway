@@ -9,20 +9,12 @@
  *
  * Credential : `oauth2` whose client is the broker's (`broker: { provider:
  * 'microsoft' }`). Discovery yields one resource, the account's mailbox. The
- * YAML catalog is loaded here, once, at import.
+ * YAML actions are loaded here, once, at import.
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadActionsYaml,
-  loadCatalogFile,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyOutlook } from './classify.ts';
 import { outlookCredential } from './credential.ts';
-import { outlookDataModel } from './data-model.ts';
-import { outlookPaths } from './paths.ts';
 import { outlookToolActions, partsOfOutlook } from './parts.ts';
 import { outlookResourceTypes } from './resource-types.ts';
 import { discoverOutlookResources, executeOutlook } from './execute.ts';
@@ -32,11 +24,8 @@ import { EXCLUDED_TOOLS, SERVICE_ID } from './identity.ts';
 import { outlookToolTitles } from './tool-titles.ts';
 import { outlookTools } from './tools.ts';
 
-// `catalogPathNextTo` keeps the path a filesystem path the bundler leaves alone
-// (docs/handbook/plugin-sdk.md).
-export const outlookCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
-
-// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts). `catalogPathNextTo`
+// keeps the path a filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
 export const outlookActions = loadActionsYaml(
   catalogPathNextTo(import.meta.url, 'actions.yaml'),
   outlookResourceTypes,
@@ -60,11 +49,7 @@ export const outlookPlugin = definePlugin({
   toolTitles: outlookToolTitles,
   excludedTools: EXCLUDED_TOOLS,
   examples: outlookExamples,
-  dataModel: outlookDataModel,
-  paths: outlookPaths,
-  catalog: outlookCatalog.catalog,
   credential: outlookCredential,
-  classify: classifyOutlook,
   resourceTypes: outlookResourceTypes,
   actions: outlookActions,
   toolActions: outlookToolActions,
@@ -76,7 +61,6 @@ export const outlookPlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default outlookPlugin;
 
-export { classifyOutlook, slicesOf } from './classify.ts';
 export { readOutlookCall, type OutlookCall } from './call.ts';
 export { CALENDAR_MISSING, MAILBOX_MISSING, resolveMailbox } from './mission-resources.ts';
 export {
@@ -102,7 +86,7 @@ export {
   TOOL,
 } from './identity.ts';
 export { parseQuery, type ParsedQuery } from './q-parser.ts';
-export { outlookDataModel, outlookPaths, outlookToolTitles, outlookTools };
+export { outlookToolTitles, outlookTools };
 export {
   EXAMPLE_CALENDAR,
   EXAMPLE_DEFAULT_CALENDAR,
@@ -119,4 +103,3 @@ export {
   CORRESPONDENT_TYPE,
   MAILBOX_TYPE,
 } from './identity.ts';
-export { DRAFT_OUTSIDE_ALLOWLISTS } from './classify.ts';

@@ -1,8 +1,7 @@
 /**
- * Mandatory suite of the Stripe plugin : the SDK kit, the v5 classifier
- * (resource resolution, mode, malformed ids, new tools), `execute` and
- * `discoverResources` against `mockFetch`, and the credential spec.
- * The classifier's tool-by-tool security suite is `classify.test.ts` ; the
+ * Mandatory suite of the Stripe plugin : the identifier kit, the split (resource resolution,
+ * mode, malformed ids, new tools), `execute` and `discoverResources` against `mockFetch`, and
+ * the credential spec. The split's tool-by-tool security suite is `refusals.test.ts` ; the
  * request shapes sent to Stripe are in `execute.test.ts`.
  */
 import { describe, expect, test } from 'vitest';
@@ -10,45 +9,35 @@ import { describe, expect, test } from 'vitest';
 import {
   UpstreamProtocolError,
   serializeSlice,
-  serviceLabelOnPath,
   type AccountContext,
   type ExecuteContext,
-  type ServicePlugin,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 import {
-  assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertLevelsMatchExamples,
-  assertSlicesOnDataModel,
   mockFetch,
-  policyFromMacroActions,
   refusalText,
-  resourceEnvResolver,
   type ToolSamples,
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
 import underTest, {
   STRIPE_API_BASE,
-  classifyStripe as classifyStripeOf,
-  stripeCatalog,
   modeOf,
+  partsOfStripe as partsOfStripeOf,
   stripeResourceRef,
 } from '../../src/index.ts';
-import { classifyStripe, stripePlugin } from './naming-mode.ts';
+import { partsOfStripe, readerSlices, stripePlugin } from './naming-mode.ts';
 
 const testRes: Resource = {
   service: 'stripe',
   ref: 'acct_1/test',
-  env: 'test',
   displayName: 'Acme (test)',
   metadata: { account_id: 'acct_1', mode: 'test' },
 };
 const liveRes: Resource = {
   service: 'stripe',
   ref: 'acct_1/live',
-  env: 'live',
   displayName: 'Acme (live)',
   metadata: { account_id: 'acct_1', mode: 'live' },
 };
@@ -59,7 +48,7 @@ const slices = (
   args: Record<string, unknown> = {},
   resources: readonly Resource[] = [liveRes],
 ) => {
-  const out = classifyStripe(tool, args, resources);
+  const out = readerSlices(tool, args, resources);
   if ('denied' in out) throw new Error(out.denied);
   return out.slices.map(serializeSlice);
 };
@@ -68,30 +57,13 @@ const denied = (
   args: Record<string, unknown> = {},
   resources: readonly Resource[] = [liveRes],
 ) => {
-  const out = classifyStripe(tool, args, resources);
-  return 'denied' in out ? out.denied : null;
+  const out = partsOfStripe(tool, args, resources);
+  return 'declined' in out ? out.declined : null;
 };
 
 describe('stripe plugin — structural kit', () => {
-  // One table for the catalog coverage and for the identifier proof : the plugin's own
-  // `examples` (`src/examples.ts`), on the live mode.
+  // The identifier proof runs the plugin's own `examples` (`src/examples.ts`), on the live mode.
   const SAMPLES: ToolSamples = stripePlugin.examples;
-
-  test('every permission its examples touch sits at its group’s level: the mode', () => {
-    assertLevelsMatchExamples(stripePlugin);
-    expect(stripePlugin.paths.root.word.one).toBe('account');
-  });
-
-  test('every tool classifies to slices the catalog covers', () => {
-    const report = assertCatalogCoverage(stripePlugin);
-    // Paths only : this model's cardinalities count instances, not how a slice names them.
-    assertSlicesOnDataModel(stripePlugin, SAMPLES, { resources: [liveRes], cardinalities: false });
-    expect(report.toolsChecked).toBe(34);
-    // Every named risk is reached ; the fallback is reachable by design only
-    // and left out of `risksUntouched` ; no sample lands on it.
-    expect(report.risksUntouched).toEqual([]);
-    expect(report.fallbackHits).toEqual([]);
-  });
 
   // What is executed is what was split (SDK kit) : every string argument of
   // every sample above is fed the hostile identifiers, through `parts` and
@@ -112,16 +84,16 @@ describe('stripe plugin — structural kit', () => {
     expect(report.toolsChecked).toBe(34);
     // Found by running the samples : the arguments that are a segment of a request path.
     expect([...new Set(report.pathIdentifiers.map((p) => p.argument))].sort()).toEqual(['id']);
-    // Whatever classify refused, execute sent nothing for.
+    // Whatever the split refused, execute sent nothing for.
     expect(report.refusedBySplit).toBeGreaterThan(0);
     expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
 });
 
-describe('classifyStripe — resource resolution', () => {
+describe('partsOfStripe — resource resolution', () => {
   test('a call names its mode, even the only one : never deduced', () => {
-    expect(classifyStripeOf('stripe__get_balance', {}, [testRes])).toEqual({
-      denied:
+    expect(partsOfStripeOf('stripe__get_balance', {}, [testRes])).toEqual({
+      declined:
         "account: argument missing; name the mode with account. The mission's catalog (GET /mcp/catalog) lists the ones you can name.",
     });
     expect(slices('stripe__get_balance', { account: 'acct_1/test' }, [testRes])).toEqual([
@@ -159,30 +131,21 @@ describe('classifyStripe — resource resolution', () => {
     expect(denied('stripe__get_balance', {}, [other])).toMatch(/^account: argument missing; /);
   });
 
-  test('the env resolver qualifies from the ref, whichever mode the mission holds', () => {
-    const resolver = resourceEnvResolver(both);
-    const out = classifyStripe(
-      'stripe__create_refund',
-      { account: 'acct_1/live', charge: 'ch_x' },
-      both,
-    );
-    if ('denied' in out) throw new Error(out.denied);
-    expect(resolver.resolveEnv(out.slices[0]!)).toBe('live');
+  test('the part carries the mode of the ref as its rule field, whichever mode the mission holds', () => {
+    expect(
+      partsOfStripe('stripe__create_refund', { account: 'acct_1/live', charge: 'ch_x' }, both),
+    ).toMatchObject({ parts: [{ resource: 'acct_1/live', fields: { mode: 'live' } }] });
   });
 });
 
 describe('modeOf', () => {
-  test('ref suffix wins over metadata ; the env label is never a source of the mode', () => {
+  test('ref suffix wins over metadata ; a resource carrying neither has no mode', () => {
     expect(modeOf(liveRes)).toBe('live');
-    expect(modeOf({ ...liveRes, env: 'prod' })).toBe('live');
     expect(modeOf({ ...liveRes, metadata: { mode: 'test' } })).toBe('live');
     expect(
       modeOf({ service: 'stripe', ref: 'acct_1', displayName: 'x', metadata: { mode: 'test' } }),
     ).toBe('test');
-    expect(modeOf({ service: 'stripe', ref: 'acct_1', env: 'live', displayName: 'x' })).toBeNull();
-    expect(
-      modeOf({ service: 'stripe', ref: 'acct_1', env: 'production', displayName: 'x' }),
-    ).toBeNull();
+    expect(modeOf({ service: 'stripe', ref: 'acct_1', displayName: 'x' })).toBeNull();
   });
 
   test('stripeResourceRef builds the ref modeOf reads back', () => {
@@ -200,7 +163,7 @@ describe('modeOf', () => {
   });
 });
 
-describe('classifyStripe — arguments', () => {
+describe('partsOfStripe — arguments', () => {
   test('malformed identifiers are refused, never escaped', () => {
     expect(denied('stripe__retrieve_customer', { id: 'cus x' })).toBe('id: malformed identifier');
     expect(denied('stripe__create_refund', { charge: 'ch_x]' })).toBe(
@@ -363,7 +326,7 @@ describe('discoverStripeResources with mockFetch', () => {
     settings: { dashboard: { display_name: display } },
   });
 
-  test('one resource per key, env = mode, ref = account/mode, one GET /account per key', async () => {
+  test('one resource per key, its mode field = the mode, ref = account/mode, one GET /account per key', async () => {
     const fetch = mockFetch([
       {
         method: 'GET',
@@ -386,7 +349,6 @@ describe('discoverStripeResources with mockFetch', () => {
         type: 'mode',
         parent: 'acct_1',
         fields: { mode: 'test' },
-        env: 'test',
         displayName: 'Acme Inc. (test)',
         metadata: { account_id: 'acct_1', mode: 'test' },
       },
@@ -396,7 +358,6 @@ describe('discoverStripeResources with mockFetch', () => {
         type: 'mode',
         parent: 'acct_1',
         fields: { mode: 'live' },
-        env: 'live',
         displayName: 'Acme (live)',
         metadata: { account_id: 'acct_1', mode: 'live' },
       },
@@ -471,11 +432,6 @@ describe('plugin declaration', () => {
   test('docsUrl points at the modelling handbook of this service', () => {
     expect(stripePlugin.docsUrl).toMatch(/\/docs\/handbook\/services\/stripe\.md$/);
   });
-
-  test('no label read on the path : the environment is the label discovery wrote, checked against the mode', () => {
-    const contract: ServicePlugin = stripePlugin;
-    expect(serviceLabelOnPath(contract.paths)).toBeUndefined();
-  });
 });
 
 describe('credential spec', () => {
@@ -494,42 +450,5 @@ describe('credential spec', () => {
     expect(new RegExp(testField!.pattern!).test('sk_live_abc')).toBe(false);
     expect(new RegExp(liveField!.pattern!).test('sk_live_abc')).toBe(true);
     expect(new RegExp(liveField!.pattern!).test('sk_test_abc')).toBe(false);
-  });
-
-  test('macro-actions : the live money-out and irreversible entries never run freely', () => {
-    // The 5.x record of risk-catalog.yaml: definePlugin takes its qualifiers out of an SDK 6
-    // plugin's catalog (porting guide, "Qualified rights").
-    const recorded = { ...stripePlugin, catalog: stripeCatalog.catalog };
-    const actions = recorded.catalog.macro_actions ?? [];
-    expect(actions.map((a) => a.id)).toEqual(['books', 'set-up', 'bill', 'money-out', 'cancel']);
-    const irreversible = [
-      'stripe[live].customer-delete',
-      'stripe[live].invoice-void',
-      'stripe[live].payout-create',
-      'stripe[live].refund-create',
-      'stripe[live].subscription-cancel',
-    ];
-    // Left out at Careful ; asked first at Trusting and at Autonomous.
-    const careful = policyFromMacroActions(
-      recorded,
-      { 'money-out': 'careful', cancel: 'careful' },
-      { envs: ['live'] },
-    );
-    expect(careful).toEqual([]);
-    for (const trustLevel of ['trusting', 'autonomous'] as const) {
-      const lines = policyFromMacroActions(
-        recorded,
-        { 'money-out': trustLevel, cancel: trustLevel },
-        { envs: ['live'] },
-      );
-      expect(lines.map((e) => e.risk_id).sort(), trustLevel).toEqual(irreversible);
-      expect(
-        lines.every((e) => e.gate === 'approval'),
-        trustLevel,
-      ).toBe(true);
-    }
-    // One mode given, one mode written.
-    const testMode = policyFromMacroActions(recorded, { books: 'trusting' }, { envs: ['test'] });
-    expect(testMode.every((e) => e.risk_id.startsWith('stripe[test].'))).toBe(true);
   });
 });

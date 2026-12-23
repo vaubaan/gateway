@@ -1,5 +1,5 @@
 /**
- * The Mux plugin : the SDK kit, the classifier and `execute` against
+ * The Mux plugin : the SDK kit, the split and `execute` against
  * `mockFetch`. No test calls Mux.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -8,24 +8,16 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 
 import {
-  catalogPathIssues,
   catalogPathNextTo,
-  parseSlice,
   ROOT_UNKNOWN,
-  serializeSlice,
   type ExecuteContext,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 import {
-  assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertLevelsMatchExamples,
   assertNoWildcard,
   assertPluginWellFormed,
-  assertSlicesOnDataModel,
   mockFetch,
-  policyFromMacroActions,
-  risksTouchedBy,
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
@@ -40,8 +32,6 @@ import defaultExport, {
   EXAMPLE_DEVELOPMENT,
   EXAMPLE_PRODUCTION,
   STREAM_KEY_WITHHELD,
-  classifyMux,
-  muxCatalog,
   muxPlugin,
   withholdStreamKeys,
 } from '../../src/index.ts';
@@ -67,42 +57,32 @@ const ctx = (
     resources,
   });
 
+/** Each part of a call as `<action> on <resource>`. */
 const slices = (
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = [prod],
 ) => {
-  const out = classifyMux(tool, args, resources);
-  if ('denied' in out) throw new Error(out.denied);
-  return out.slices.map(serializeSlice);
+  const out = muxPlugin.parts(tool, args, resources);
+  if ('declined' in out) throw new Error(out.declined);
+  return out.parts.map((p) => `${p.action} on ${p.resource}`);
 };
 
-const touched = (tool: string, args: Record<string, unknown>): string[] =>
-  [
-    ...new Set(
-      slices(tool, args).flatMap((s) => [...risksTouchedBy(parseSlice(s), muxCatalog.indexed)]),
-    ),
-  ].sort();
+/** The actions of a call's parts, each once, sorted. */
+const touched = (tool: string, args: Record<string, unknown>): string[] => {
+  const out = muxPlugin.parts(tool, args, [prod]);
+  if ('declined' in out) throw new Error(out.declined);
+  return [...new Set(out.parts.map((p) => p.action))].sort();
+};
 
 describe('mux plugin — structural kit', () => {
-  test('every permission its examples touch sits at its group’s level: the environment', () => {
-    assertLevelsMatchExamples(muxPlugin);
-    expect(muxPlugin.paths.root.word.one).toBe('account');
+  test('the root is the environment, the account itself', () => {
+    expect(muxPlugin.resourceTypes.map((t) => [t.id, t.parent])).toEqual([[prod.type, undefined]]);
   });
 
   test('well-formed, no wildcard', () => {
     assertPluginWellFormed(muxPlugin);
-    assertNoWildcard(muxPlugin);
-  });
-
-  test('every tool classifies to slices the catalog covers, never the fallback', () => {
-    const report = assertCatalogCoverage(muxPlugin);
-    assertSlicesOnDataModel(muxPlugin, muxPlugin.examples, { resources: [prod] });
-    expect(catalogPathIssues(muxPlugin)).toEqual([]);
-    const risks = muxCatalog.catalog.risks;
-    expect(report.risksTouched).toEqual(risks.filter((r) => !r.fallback).map((r) => r.id));
-    expect(report.risksUntouched).toEqual([]);
-    expect(report.fallbackHits).toEqual([]);
+    assertNoWildcard(muxPlugin.actions.map((a) => a.id));
   });
 
   test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
@@ -114,9 +94,9 @@ describe('mux plugin — structural kit', () => {
     expect(report.pathIdentifiers).toContainEqual({ tool: TOOL.getAsset, argument: 'asset_id' });
   });
 
-  test('the catalog is read from a filesystem path next to the plugin module', () => {
-    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url));
-    expect(path).toBe(fileURLToPath(new URL('../../src/risk-catalog.yaml', import.meta.url)));
+  test('the actions are read from a filesystem path next to the plugin module', () => {
+    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url), 'actions.yaml');
+    expect(path).toBe(fileURLToPath(new URL('../../src/actions.yaml', import.meta.url)));
     expect(existsSync(path)).toBe(true);
   });
 
@@ -129,30 +109,18 @@ describe('mux plugin — structural kit', () => {
     expect(muxPlugin.tools.map((t) => t.name)).toEqual(Object.values(TOOL));
   });
 
-  test('macro-actions : at Careful a public video waits for a yes and a deletion is not accepted', () => {
-    const gatesAt = (level: 'careful' | 'trusting') =>
-      Object.fromEntries(
-        policyFromMacroActions(muxPlugin, {
-          read: level,
-          publish: level,
-          delete: level,
-          live: level,
-        }).map((line) => [line.risk_id, line.gate]),
-      );
-    const careful = gatesAt('careful');
-    expect(careful).toMatchObject({ 'mux.read-video': 'auto', 'mux.playback-public': 'approval' });
-    // An irreversible deletion is not accepted at Careful (risk model §4.6), asked at Trusting.
-    expect(Object.keys(careful)).not.toContain('mux.asset-delete');
-    expect(gatesAt('trusting')).toMatchObject({ 'mux.asset-delete': 'approval' });
-    expect(Object.keys(careful)).not.toContain(`${SERVICE_ID}.uncategorized-write`);
+  test('the facts : a public video cannot be unseen, a deletion cannot be undone ; no catch-all', () => {
+    const facts = (id: string) => muxPlugin.actions.find((a) => a.id === id)?.facts;
+    expect(facts('mux.read-video')?.reversibility).toBe('reversible');
+    expect(facts('mux.playback-public')).toMatchObject({ visibility: 'public' });
+    expect(facts('mux.asset-delete')?.reversibility).toBe('irreversible');
+    expect(muxPlugin.actions.map((a) => a.id)).not.toContain(`${SERVICE_ID}.uncategorized-write`);
   });
 });
 
-describe('classifyMux', () => {
-  test('reads touch read-video only', () => {
-    expect(slices(TOOL.getAsset, { asset_id: ASSET })).toEqual([
-      `mux.environment[env-prod-1].asset[${ASSET}].R`,
-    ]);
+describe('the split, parts()', () => {
+  test('reads are read-video only', () => {
+    expect(slices(TOOL.getAsset, { asset_id: ASSET })).toEqual(['mux.read-video on env-prod-1']);
     for (const [tool, args] of [
       [TOOL.listAssets, {}],
       [TOOL.getDirectUpload, { upload_id: 'Up01' }],
@@ -164,7 +132,7 @@ describe('classifyMux', () => {
     }
   });
 
-  test('importing from an https URL touches asset-write ; another scheme is refused', () => {
+  test('importing from an https URL is asset-write ; another scheme is refused', () => {
     expect(touched(TOOL.createAsset, { url: 'https://cdn.example.org/a.mp4' })).toEqual([
       'mux.asset-write',
     ]);
@@ -174,12 +142,12 @@ describe('classifyMux', () => {
       'https://u:p@x.org/a.mp4',
       'not a url',
     ]) {
-      const out = classifyMux(TOOL.createAsset, { url }, [prod]);
-      expect('denied' in out && out.denied, url).toMatch(/^url: expected an https URL/);
+      const out = muxPlugin.parts(TOOL.createAsset, { url }, [prod]);
+      expect('declined' in out && out.declined, url).toMatch(/^url: expected an https URL/);
     }
   });
 
-  test('a public playback id touches playback-write and playback-public ; a signed one playback-write', () => {
+  test('a public playback id is playback-write and playback-public ; a signed one playback-write', () => {
     expect(touched(TOOL.createPlaybackId, { asset_id: ASSET, policy: 'public' })).toEqual([
       'mux.playback-public',
       'mux.playback-write',
@@ -195,7 +163,7 @@ describe('classifyMux', () => {
     expect(touched(TOOL.createLiveStream, {})).toEqual(['mux.live-write']);
   });
 
-  test('deleting a video touches asset-write and asset-delete ; a live stream live-write and live-delete', () => {
+  test('deleting a video is asset-write and asset-delete ; a live stream live-write and live-delete', () => {
     expect(touched(TOOL.deleteAsset, { asset_id: ASSET })).toEqual([
       'mux.asset-delete',
       'mux.asset-write',
@@ -209,14 +177,15 @@ describe('classifyMux', () => {
 
   test("the environment : the account's own, named or not ; never another, never one of two", () => {
     expect(slices(TOOL.listAssets, { environment: 'env-dev-1' }, [dev])).toEqual([
-      'mux.environment[env-dev-1].asset[*].R',
+      'mux.read-video on env-dev-1',
     ]);
-    expect(slices(TOOL.listAssets, {}, [dev])).toEqual(['mux.environment[env-dev-1].asset[*].R']);
-    expect(classifyMux(TOOL.listAssets, { environment: 'env-dev-1' }, [prod])).toEqual({
-      denied: "'env-dev-1' is not a known environment",
+    expect(slices(TOOL.listAssets, {}, [dev])).toEqual(['mux.read-video on env-dev-1']);
+    expect(muxPlugin.parts(TOOL.listAssets, { environment: 'env-dev-1' }, [prod])).toEqual({
+      declined: "'env-dev-1' is not a known environment",
+      unknown: { type: 'environment', ref: 'env-dev-1' },
     });
     // Two environments are two accounts: a call is never sent to the one left over.
-    expect(classifyMux(TOOL.listAssets, {}, [prod, dev])).toEqual({ denied: ROOT_UNKNOWN });
+    expect(muxPlugin.parts(TOOL.listAssets, {}, [prod, dev])).toEqual({ declined: ROOT_UNKNOWN });
   });
 
   test('an identifier outside its grammar is refused, never escaped', () => {
@@ -233,17 +202,17 @@ describe('classifyMux', () => {
   });
 
   test('refuses an unknown tool, an undeclared argument, a rename with nothing to change', () => {
-    expect(classifyMux('mux__create_signing_key', {}, [prod])).toEqual({
-      denied: "unknown tool 'mux__create_signing_key'",
+    expect(muxPlugin.parts('mux__create_signing_key', {}, [prod])).toEqual({
+      declined: "unknown tool 'mux__create_signing_key'",
     });
-    const extra = classifyMux(
+    const extra = muxPlugin.parts(
       TOOL.createAsset,
       { url: 'https://x.org/a.mp4', playback_policies: ['public'] },
       [prod],
     );
-    expect('denied' in extra && extra.denied).toMatch(/playback_policies/);
-    expect(classifyMux(TOOL.updateAsset, { asset_id: ASSET }, [prod])).toEqual({
-      denied: 'title or passthrough: nothing to change',
+    expect('declined' in extra && extra.declined).toMatch(/playback_policies/);
+    expect(muxPlugin.parts(TOOL.updateAsset, { asset_id: ASSET }, [prod])).toEqual({
+      declined: 'title or passthrough: nothing to change',
     });
   });
 });

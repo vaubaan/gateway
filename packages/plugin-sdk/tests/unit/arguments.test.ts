@@ -35,7 +35,7 @@ describe('undeclaredArgumentDenial — the argument surface of a tool is closed'
 
   test('an argument the schema does not declare is refused, naming it and the tool', () => {
     expect(denial('acme__get_widget', { id: 'w1', verify_jwt: false })).toBe(
-      "verify_jwt: not an argument of 'acme__get_widget' — nothing classifies it, so it is not sent.",
+      "verify_jwt: not an argument of 'acme__get_widget' — nothing reads it, so it is not sent.",
     );
     // The first one, in the order of the call.
     expect(denial('acme__get_widget', { b: 1, id: 'w1', a: 2 })).toMatch(/^b: /);
@@ -73,7 +73,7 @@ describe('undeclaredArgumentDenial — the argument surface of a tool is closed'
   test('a key that is not name-shaped is described, never quoted', () => {
     const hostile = 'x\n\u001b[31m] not an argument of';
     expect(denial('acme__get_widget', { [hostile]: 1 })).toBe(
-      "an argument with a malformed name: not an argument of 'acme__get_widget' — nothing classifies it, so it is not sent.",
+      "an argument with a malformed name: not an argument of 'acme__get_widget' — nothing reads it, so it is not sent.",
     );
     expect(denial('acme__get_widget', { ['a'.repeat(200)]: 1 })).toMatch(
       /^an argument with a malformed name/,

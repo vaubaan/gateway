@@ -17,7 +17,7 @@ mission gets exactly what I meant and nothing I did not see.
 status: implemented
 requires: account, service, plugin
 relieves: an-agent-that-keeps-hitting-walls
-anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/app/(app)/missions/cards/account-picker.tsx, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/src/app/(app)/activity/record/cells.tsx, apps/gateway/src/lib/vocabulary/labels.ts, plugins/notion/src/paths.ts, apps/gateway/src/app/(app)/missions/cards/card-model.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
+anchors: apps/gateway/src/app/(app)/accounts/[id]/account-items.tsx, apps/gateway/src/app/(app)/missions/cards/account-picker.tsx, apps/gateway/src/app/(app)/missions/cards/card-model.ts, apps/gateway/src/app/(app)/activity/record/cells.tsx, apps/gateway/src/lib/vocabulary/labels.ts, plugins/notion/src/resource-types.ts, apps/gateway/src/app/(app)/missions/cards/card-model.test.ts, apps/gateway/tests/e2e/labels-and-rules.spec.ts
 
 ## Read an account's resources by resource type
 
@@ -94,11 +94,11 @@ anchors: apps/gateway/src/app/(app)/missions/cards/account-picker.tsx, apps/gate
 status: implemented
 requires: account, plugin, mission
 relieves: a-permission-that-silently-needs-a-label
-anchors: plugins/github/src/paths.ts, plugins/vercel/src/paths.ts, plugins/supabase/src/paths.ts, plugins/gmail/src/paths.ts, packages/plugin-sdk/src/mission-card.ts, packages/plugin-sdk/src/item-refs.ts, packages/policy-engine/src/qualifier-labels.ts, apps/gateway/src/app/(app)/activity/record/cells.tsx, apps/gateway/src/server/execution/mission-context.ts, apps/gateway/tests/integration/execution/correspondent-labels.test.ts, apps/gateway/tests/integration/store/github-branches-migration.test.ts
+anchors: plugins/github/src/resource-types.ts, plugins/vercel/src/resource-types.ts, plugins/supabase/src/resource-types.ts, plugins/gmail/src/resource-types.ts, packages/plugin-sdk/src/mission-card.ts, packages/plugin-sdk/src/item-refs.ts, packages/policy-engine/src/qualifier-labels.ts, apps/gateway/src/app/(app)/activity/record/cells.tsx, apps/gateway/src/server/execution/mission-context.ts, apps/gateway/tests/integration/execution/correspondent-labels.test.ts, apps/gateway/tests/integration/store/github-branches-migration.test.ts
 acceptance:
 
-- A GitHub account is one repository and a mission is granted by branch; its presets sort the default and release branches apart by name, written only when the user picks one.
-- Vercel's production, preview and development, and Supabase's preview on a preview branch, are service labels; the Supabase reference says that a project can hold preview branches, not that it runs one project per environment.
+- A GitHub account is one repository and a mission is granted by branch; its default rules, written when the account is connected, put `main`, `release/*` and protected branches in `protected`, and `feature-*`, `feat/*` and `fix/*` in `work`.
+- Vercel's production, preview and development are resources of their own type, `environment`, under each project, and a Supabase preview branch is a project resource whose rule field `type` is `preview`; the Supabase reference says that a project can hold preview branches, not that it runs one project per environment.
 - A plugin can add its own section to the mission card (the Git remote address) without restating the rights already picked.
 - The account page opens on the account's top level in the service's word ("team acme", "repository acme-org/web"), never only the service's name.
 - The Activity's "Where" shows the whole path of a call, level by level (repository › branch, team › project › environment), not only the item it named.
@@ -164,7 +164,7 @@ anchors: apps/gateway/src/server/store/repositories/missions/edit.ts, apps/gatew
 
 status: implemented
 requires: account, mission
-anchors: apps/gateway/migrations/0048_labels_replace_environments.sql, packages/plugin-sdk/src/paths-issues.ts, apps/gateway/src/server/plugins/loader.ts, apps/gateway/src/server/compose/outgrown-plugins.ts, apps/gateway/tests/integration/store/labels-migration.test.ts, apps/gateway/tests/integration/plugins/outgrown-before-labels.test.ts, CHANGELOG.md
+anchors: apps/gateway/migrations/0048_labels_replace_environments.sql, apps/gateway/src/server/plugins/loader.test.ts, apps/gateway/src/server/plugins/loader.ts, apps/gateway/src/server/compose/outgrown-plugins.ts, apps/gateway/tests/integration/store/labels-migration.test.ts, apps/gateway/tests/integration/plugins/outgrown-before-labels.test.ts, CHANGELOG.md
 
 ## Keep my Gmail permissions through the change
 

@@ -41,7 +41,7 @@ actions:
       sessions, refresh tokens), `vault` (secrets and their decrypted view), `storage`
       internals, `pgsodium` keys, `net` and `cron` queues, and the catalog relations that
       hold password hashes or other sessions' queries. Decided by what the SQL names, not
-      by what the database role may read. Also touched by any query the classifier cannot
+      by what the database role may read. Also touched by any query the gateway cannot
       read with confidence : a statement that is not a plain query, a function outside the
       list it knows to be inert, dollar quoting, prefixed strings.
     facts:
@@ -69,7 +69,7 @@ actions:
       CREATE/ALTER TABLE or INDEX. Costly to revert (manual down migration) and can break
       the applications that read the schema. Touched by every migration ; a migration that
       also writes rows, drops a table or a column, changes RLS, privileges or extensions
-      needs the matching permission too, and one the classifier cannot read (function
+      needs the matching permission too, and one the gateway cannot read (function
       body, dynamic SQL) touches all of them. Matches the schema/table-level write
       strictly (no row segment), so a row write never fires it by accident.
     facts: { reversibility: costly, blast: env, data: metadata, cost: free, visibility: internal }

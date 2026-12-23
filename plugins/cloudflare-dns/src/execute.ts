@@ -12,7 +12,7 @@
  *   - the zone in the URL is the **resolved mission resource**, never the
  *     raw argument ; `zone_id` / `record_id` are consumed and not forwarded ;
  *   - every identifier interpolated into the path (zone ref, `record_id`)
- *     passes `pathIdent`, the function the classifier uses : a dot segment
+ *     passes `pathIdent`, the function the split uses : a dot segment
  *     or a separator is refused before any call ;
  *   - `update_record` and `delete_record` are preceded by a read of the
  *     record when the call declared an ordinary one (`type` + `name`) : if
@@ -50,6 +50,7 @@ import {
   type AccountContext,
   type ExecuteContext,
   type McpToolResult,
+  type DiscoveredResources,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
@@ -106,7 +107,7 @@ const SENSITIVITY_GUARDED_TOOLS: ReadonlySet<string> = new Set([
   TOOL.deleteRecord,
 ]);
 
-/** Tool → Cloudflare endpoint. Every declared tool has a row ; the classifier enforces the inverse. */
+/** Tool → Cloudflare endpoint. Every declared tool has a row ; the split enforces the inverse. */
 const ROUTES: Readonly<Record<string, Route>> = {
   // reads
   [TOOL.listZones]: { method: 'GET', path: () => '/zones', payload: 'query' },
@@ -199,7 +200,7 @@ async function executeRoute(
   const target = resolveZoneResource(args, ctx.resources);
   if ('denied' in target) throw new ExecutorRefusal(`${SERVICE_ID}: ${target.denied}`);
   // The query string and the JSON body below are built from the arguments: only what
-  // the tool declares — hence what the classifier read — may be in them.
+  // the tool declares — hence what the split read — may be in them.
   refuseUndeclared(tool, args);
   const zone = target.resource;
   const { zone_id: _zone, record_id, ...rest } = args;
@@ -237,13 +238,16 @@ const isZonePage = envelopeOf(isZoneList);
  * One resource per zone the token reaches : `GET /zones` paginated (50 per
  * page, at most `MAX_DISCOVERED_ZONES`). No account filter — a token may
  * cover zones of several accounts ; the account travels in the metadata.
+ * A list stopped at the cap while Cloudflare holds more zones is cut
+ * (`truncated`): the host then marks no zone it did not see as gone.
  */
 export async function discoverCloudflareDnsResources(
   ctx: AccountContext,
-): Promise<readonly Resource[]> {
+): Promise<readonly Resource[] | DiscoveredResources> {
   const token = tokenOf(ctx);
   const resources: Resource[] = [];
-  for (let page = 1; resources.length < MAX_DISCOVERED_ZONES; page += 1) {
+  let cut = false;
+  for (let page = 1; ; page += 1) {
     const answer = await callCloudflareApi(
       ctx,
       token,
@@ -253,14 +257,18 @@ export async function discoverCloudflareDnsResources(
       isZonePage,
     );
     const zones = answer.result;
-    for (const zone of zones) {
-      if (resources.length >= MAX_DISCOVERED_ZONES) break;
-      resources.push(zoneResource(zone));
+    const room = MAX_DISCOVERED_ZONES - resources.length;
+    for (const zone of zones.slice(0, room)) resources.push(zoneResource(zone));
+    const more = zones.length >= DISCOVERY_PAGE_SIZE && page < totalPages(answer.result_info, page);
+    if (zones.length > room || (resources.length >= MAX_DISCOVERED_ZONES && more)) {
+      cut = true;
+      break;
     }
-    if (zones.length < DISCOVERY_PAGE_SIZE || page >= totalPages(answer.result_info, page)) break;
+    if (!more) break;
   }
   // SDK 6: the account, the root, first; each zone under it.
-  return [ACCOUNT_RESOURCE, ...resources];
+  const listed = [ACCOUNT_RESOURCE, ...resources];
+  return cut ? { resources: listed, truncated: true } : listed;
 }
 
 /** `result_info.total_pages` of a page of zones ; the current page when Cloudflare omits it. */
@@ -359,7 +367,7 @@ async function assertDeclaredSensitivity(
     throw new ExecutorRefusal(
       `${SERVICE_ID}: the record is a critical record (${type} ${name}) but the call ` +
         `declared an ordinary one (${String(args.type)} ${String(args.name)}) ; name the ` +
-        'record as it is so the change is classified as a critical record write',
+        'record as it is so the change asks for the critical record permission',
     );
   }
 }

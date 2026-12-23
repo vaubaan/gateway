@@ -1,18 +1,12 @@
 /**
- * Mandatory suite of the `miro` plugin : the SDK kit (definition, macro-actions,
- * no wildcard, catalog coverage, identifier proof), the identity, the
- * version, the catalog path, the credential, the tool surface built from
+ * Mandatory suite of the `miro` plugin : the SDK kit (definition, identifier
+ * proof), the resource tree and the actions, the credential, the tool surface built from
  * the upstream list. No network.
  */
 import { describe, expect, test } from 'vitest';
 
-import { grantWord, isBrokeredSpec, readsLabelsOnPath } from '@vaubaan/plugin-sdk';
-import {
-  assertCatalogCoverage,
-  assertIdentifiersRefused,
-  assertLevelsMatchExamples,
-  assertSlicesOnDataModel,
-} from '@vaubaan/plugin-sdk/testing';
+import { isBrokeredSpec } from '@vaubaan/plugin-sdk';
+import { assertIdentifiersRefused } from '@vaubaan/plugin-sdk/testing';
 
 import {
   BOARD_LOCATOR,
@@ -25,7 +19,8 @@ import {
   WITHHELD_ARGUMENTS,
 } from '../../src/identity.ts';
 import { toolDrift } from '../../src/execute.ts';
-import { miroCatalog, miroPlugin } from '../../src/index.ts';
+import { miroPlugin } from '../../src/index.ts';
+import { EXAMPLE_BOARD, EXAMPLE_TEAM } from '../../src/examples.ts';
 import {
   UPSTREAM_TOOL_LIST,
   declarationsOf,
@@ -35,19 +30,31 @@ import {
 import { SAMPLES, context, mcpRoute, textResult, workshop } from './fixtures.ts';
 
 describe('miro plugin — structural kit', () => {
-  test('every tool classifies to slices the catalog covers, none to the fallback', () => {
-    const report = assertCatalogCoverage(miroPlugin);
-    assertSlicesOnDataModel(miroPlugin, SAMPLES, { resources: [workshop] });
-    const named = miroCatalog.catalog.risks.filter((r) => !r.fallback).map((r) => r.id);
-    expect(report.risksTouched).toEqual(named);
-    expect(report.risksTouched).toHaveLength(13);
-    expect(report.risksUntouched).toEqual([]);
-    expect(report.fallbackHits).toEqual([]);
+  test('the root is the team ; boards are under it', () => {
+    expect(miroPlugin.resourceTypes.map((t) => [t.id, t.word.one, t.parent])).toEqual([
+      ['team', 'team', undefined],
+      ['board', 'board', 'team'],
+    ]);
   });
 
-  test('every permission its examples reach sits at its group’s level : the board list, new boards and the format guides at root, the team', () => {
-    assertLevelsMatchExamples(miroPlugin);
-    expect(miroPlugin.paths.root.word.one).toBe('team');
+  test('the actions keep the ids of catalogs 1 and 2, each with a per-minute ceiling', () => {
+    const ids = miroPlugin.actions.map((a) => a.id);
+    for (const id of [
+      'miro.read-boards',
+      'miro.read-board-content',
+      'miro.content-write',
+      'miro.bulk-create',
+      'miro.item-delete',
+      'miro.frame-delete',
+      'miro.read-format-guide',
+      'miro.board-create',
+    ]) {
+      expect(ids).toContain(id);
+    }
+    for (const action of miroPlugin.actions) {
+      expect(action.rateCeiling?.calls, action.id).toBeGreaterThan(0);
+      expect(action.rateCeiling?.windowSeconds, action.id).toBe(60);
+    }
   });
 
   test('hostile identifiers are refused by the split and by execute, or never reach a URL', async () => {
@@ -56,7 +63,7 @@ describe('miro plugin — structural kit', () => {
       context: (fetch, resources) => context(fetch, resources),
       routes: [mcpRoute(() => textResult('ok'))],
       pathIdentifiers: {
-        none: "every call is a JSON-RPC body to the one URL of Miro's MCP server; the board URL inside it is written by the gateway from the classified ref (identifiers.test.ts)",
+        none: "every call is a JSON-RPC body to the one URL of Miro's MCP server; the board URL inside it is written by the gateway from the ref the split read (identifiers.test.ts)",
       },
     });
     expect(report.toolsChecked).toBe(miroPlugin.tools.length);
@@ -69,12 +76,12 @@ describe('miro plugin — structural kit', () => {
     expect(miroPlugin.creatingTools).toEqual([TOOL.boardCreate]);
   });
 
-  test('no environment anywhere : no service label, no env-scoped risk', () => {
-    expect(miroPlugin.paths.serviceLabels).toBeUndefined();
-    expect(readsLabelsOnPath(miroPlugin.paths)).toBe(false);
-    expect(grantWord(miroPlugin.paths)).toEqual({ one: 'board', other: 'boards' });
-    for (const risk of miroCatalog.catalog.risks) {
-      expect(risk.acceptable_in_envs, risk.id).toBeUndefined();
+  test('no environment anywhere : no rule field names one', () => {
+    for (const type of miroPlugin.resourceTypes) {
+      expect(
+        (type.fields ?? []).map((f) => f.name),
+        type.id,
+      ).not.toContain('env');
     }
   });
 });
@@ -260,5 +267,19 @@ describe('miro tools — built from the upstream list', () => {
     expect(() =>
       readUpstreamToolList({ source: 'x', captured_at: null, tools: [{ name: 1 }] }),
     ).toThrow();
+  });
+});
+
+describe('miro excluded tools — refused by name', () => {
+  test('each excluded tool is no MCP tool and its split is declined, naming the tool', () => {
+    const excluded = Object.keys(miroPlugin.excludedTools ?? {});
+    expect(excluded).toHaveLength(Object.keys(LEFT_OUT_UPSTREAM_TOOLS).length);
+    const offered = new Set(miroPlugin.tools.map((t) => t.name));
+    for (const tool of excluded) {
+      expect(offered.has(tool), tool).toBe(false);
+      expect(miroPlugin.parts(tool, {}, [EXAMPLE_TEAM, EXAMPLE_BOARD]), tool).toEqual({
+        declined: `unknown tool '${tool}'`,
+      });
+    }
   });
 });

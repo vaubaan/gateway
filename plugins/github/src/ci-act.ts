@@ -2,7 +2,7 @@
  * Arguments of the CI acts of the `github` service : start a workflow
  * (`workflow_dispatch`), re-run a run or only its failed jobs, cancel a run.
  * Read by `readGithubCall` (`call.ts`), with its grammars and the same rule :
- * what is classified is what is sent, a value outside its grammar refuses the
+ * what is split is what is sent, a value outside its grammar refuses the
  * call.
  *
  * Spec : docs/spec/gateway-risk-model.md §7.2bis (acting on CI), §7.4 (a
@@ -16,7 +16,7 @@
  *     (GitHub's dispatch takes no commit) ;
  *   - a re-run or a cancel names a run by its id, which says nothing of its
  *     branch : the caller declares it (`branch`, the run's `head_branch`), the
- *     call is classified on it, and the dispatcher reads the run before acting
+ *     call is split on it, and the dispatcher reads the run before acting
  *     and declines unless the run is on that branch of this repository
  *     (`run-branch.ts`, risk model §7.3 : proven before anything leaves).
  *

@@ -16,6 +16,7 @@
  */
 import { describe, expect, test } from 'vitest';
 
+import { discoveredList } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch, refusalText } from '@vaubaan/plugin-sdk/testing';
 
 import { githubPlugin } from '../../src/index.ts';
@@ -803,7 +804,7 @@ describe('identifier positions — the account', () => {
     const resources = await githubPlugin.discoverResources(
       accountCtx(fetch, { credential: repoCredential, logger }),
     );
-    expect(resources.map((r) => r.ref)).toEqual([
+    expect(discoveredList(resources).resources.map((r) => r.ref)).toEqual([
       'acme/app',
       'acme/app:main',
       'acme/app:feature/x',

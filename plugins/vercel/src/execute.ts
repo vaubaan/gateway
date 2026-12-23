@@ -38,8 +38,8 @@
  *     every other rewrapped tool is refused before any request ; a call
  *     naming another project is refused, and discovery returns that project
  *     alone ;
- *   - the call is read by `readVercelCall`, the reading `parts` and the
- *     classifier share : the project is the one it resolved, and the argument
+ *   - the call is read by `readVercelCall`, the reading `parts` shares :
+ *     the project is the one it resolved, and the argument
  *     is overwritten with it, never forwarded as received ; an
  *     `upsert_env_var` `target` is written from the environments it read
  *     (absent or `[]` is all three, sent as such), never forwarded as received ;
@@ -459,8 +459,8 @@ async function executeCustom(
   tool: string,
   args: Readonly<Record<string, unknown>>,
 ): Promise<unknown> {
-  // `pinArgs` wrote the project the classifier resolved ; the team is the credential's.
-  // Every identifier below went through the classifier's own grammar
+  // `pinArgs` wrote the project `parts` resolved ; the team is the credential's.
+  // Every identifier below went through the split's own grammar
   // (`pathIdent`, `domainName`) : one path segment each, interpolated as it is.
   const project = pathIdent(args.projectId);
   if (project === null) {

@@ -65,15 +65,13 @@ Part of the [Vaubaan Gateway spec](vaubaan-gateway.md); section numbers are the 
   - no configuration value is hard-coded;
   - every persisted `accepted_risks` is an enumerated list, never a wildcard, never
     a preset reference;
-  - every risk catalog groups each of its risks but the fallback in exactly one macro-action, and no
-    risk catalog ships presets;
+  - every plugin declares one root, one parent per other type, each action on exactly one type;
+    its test kit replays its use cases on its demo data;
   - access to a mission is derived from the users of its accounts, never stored;
   - the git remote admits with the execution door's own admission.
 - **Structural, in the target**: each joins the list above, with its invariant, in the change that
   makes it true, and takes the place of the as-built bullet it replaces; until then the list above
   states what the code holds today.
   - every persisted right names one declared action of its label's type, never a wildcard nor a
-    template (replaces the `accepted_risks` and risk catalog bullets);
-  - every plugin declares one root, one parent per other type, each action on exactly one type;
-    its test kit replays its use cases on its demo data.
+    template (replaces the `accepted_risks` bullet).
 - **Out of scope**: integration tests against real services.

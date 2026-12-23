@@ -1,6 +1,6 @@
 /**
  * Representative calls of every tool (`ServicePlugin.examples`) : what the
- * tests run through the kit and the site classifies to show worked calls.
+ * tests run through the kit and the site splits to show worked calls.
  * Ids are written as digits (strings), as the identifier proof feeds the
  * string arguments ; agents may send them as numbers too.
  */

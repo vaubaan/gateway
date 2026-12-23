@@ -21,5 +21,5 @@ requires: mission, resource
 creates: event
 relieves: an-agent-that-keeps-hitting-walls
 delivers: my-agent-works-alone-on-real-things
-anchors: plugins/github/src/tools.ts, plugins/github/src/pull-call.ts, plugins/github/src/classify.ts, plugins/github/src/octokit-dispatch.ts, plugins/github/src/risk-catalog.yaml, plugins/github/tests/unit/execute.test.ts, plugins/github/tests/unit/classify.test.ts, plugins/github/tests/unit/risk-catalog.test.ts
+anchors: plugins/github/src/tools.ts, plugins/github/src/pull-call.ts, plugins/github/src/parts.ts, plugins/github/src/octokit-dispatch.ts, plugins/github/src/actions.yaml, plugins/github/tests/unit/execute.test.ts, plugins/github/tests/unit/split.test.ts, plugins/github/tests/unit/sdk6.test.ts
 spec: ../spec/gateway-risk-model.md#4-the-actions

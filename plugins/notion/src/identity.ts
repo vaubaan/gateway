@@ -5,9 +5,9 @@
  * Handbook : docs/handbook/services/notion.md.
  * ADR      : docs/decisions/notion-resource-is-a-teamspace-filtered-not-proven.md.
  *
- * `SERVICE_ID` is also written as `service:` and as the prefix of every id
- * in `risk-catalog.yaml`, and in the package name. Everything else — the
- * plugin id, the data-model service, the tool names, the resources
+ * `SERVICE_ID` is also written as the prefix of every id in `actions.yaml`,
+ * and in the package name. Everything else — the plugin id, the action ids,
+ * the tool names, the resources
  * discovery returns — is derived from this module.
  */
 
@@ -203,7 +203,7 @@ function asSentence(reason: string): string {
 
 /**
  * The left-out upstream tools under the gateway's names, one sentence each :
- * the plugin's `excludedTools`. None is declared, so `classify` refuses each
+ * the plugin's `excludedTools`. None is declared, so `parts` refuses each
  * as an unknown tool.
  */
 export const EXCLUDED_TOOLS: Readonly<Record<string, string>> = Object.fromEntries(

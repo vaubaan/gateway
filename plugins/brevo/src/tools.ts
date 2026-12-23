@@ -108,7 +108,7 @@ const templateFields = {
 export const brevoTools: readonly McpToolDeclaration[] = [
   tool(
     TOOL.listDomains,
-    'List the sending domains of the mission, with their authentication status and env.',
+    'List the sending domains of the mission, with their authentication status.',
     {},
   ),
   tool(

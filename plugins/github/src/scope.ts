@@ -4,10 +4,10 @@
  * 2026-12-08 "GitHub granted by branch"; risk model §7.4).
  *
  * An account is one repository, named on the connect form; its items are its branches
- * (`acme/web:main`, `paths.ts`). A call names the repository by `owner`/`repo` (or the
+ * (`acme/web:main`, `resource-types.ts`). A call names the repository by `owner`/`repo` (or the
  * git remote's path): any other is refused. The branch it acts on is a slice segment the
  * host checks against the mission (a branch made since the last discovery included).
- * One thing is read off the branches the classifier is shown, the mission's own at the
+ * One thing is read off the branches the split is shown, the mission's own at the
  * door: the default branch, which a call that omits its optional branch acts on (a file or
  * the commits read without `ref`/`sha`, a merge without `base`, a release without
  * `target_commitish`): that branch must then be one the mission holds. A branch whose
@@ -26,8 +26,7 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { ownerName, repoFullName, repoName, type RepoTarget } from './call.ts';
-import { SERVICE_ID } from './identity.ts';
-import { DEFAULT_BRANCH_MARK } from './paths.ts';
+import { DEFAULT_BRANCH_MARK, SERVICE_ID } from './identity.ts';
 import { BRANCH_TYPE, REPOSITORY_TYPE } from './resource-types.ts';
 
 /**
@@ -69,7 +68,7 @@ export function githubScopeOf(
 }
 
 /**
- * The one repository the branches shown are in, or `null`: what a classifier given no
+ * The one repository the branches shown are in, or `null`: what a split given no
  * account reads (the plugin's samples, the site's build, the test kit). The host always
  * gives the account, whose form field alone names the repository then.
  */

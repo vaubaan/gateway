@@ -36,7 +36,7 @@ says whether its step is done:
 ## See how a call splits, without a gateway
 
 ```bash
-npm run try -- <tool> '<json args>' [--resources <ref>[:<env>],…]
+npm run try -- <tool> '<json args>' [--resources <ref>,…]
 ```
 
 prints the parts `parts()` gives the call, each with its resource type, resource and action, or

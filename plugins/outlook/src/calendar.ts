@@ -4,7 +4,7 @@
  *
  * Handbook : docs/handbook/services/outlook.md.
  *
- * An event is always reached under the calendar the call was classified on
+ * An event is always reached under the calendar the call was split on
  * (`/me/calendar/events/{id}` for `default`, `/me/calendars/{c}/events/{id}`
  * otherwise), never as `/me/events/{id}`, so the request names the calendar
  * the slice names. Times are asked and answered in UTC.

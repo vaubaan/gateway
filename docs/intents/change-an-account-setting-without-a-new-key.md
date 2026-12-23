@@ -23,7 +23,7 @@ spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
 
 status: implemented
 requires: owner, account
-anchors: plugins/gmail/src/settings.ts, plugins/gmail/src/classify.ts, plugins/gmail/src/risk-catalog.yaml, plugins/gmail/tests/unit/settings.test.ts, apps/gateway/migrations/0068_gmail_sensitive_labels_setting.sql, apps/gateway/tests/integration/store/gmail-sensitive-labels-migration.test.ts, apps/gateway/tests/unit/structural/plugin-metadata-settable.test.ts
+anchors: plugins/gmail/src/settings.ts, plugins/gmail/src/parts.ts, plugins/gmail/src/actions.yaml, plugins/gmail/tests/unit/settings.test.ts, apps/gateway/migrations/0068_gmail_sensitive_labels_setting.sql, apps/gateway/tests/integration/store/gmail-sensitive-labels-migration.test.ts, apps/gateway/tests/unit/structural/plugin-metadata-settable.test.ts
 spec: ../spec/vaubaan-gateway-04-surfaces.md#42-human-surface
 
 ## Reconnect an account without typing again what has not changed

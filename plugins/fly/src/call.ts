@@ -1,7 +1,7 @@
 /**
  * The one reader of a `fly` call : `readFlyCall(tool, args, resources)`
  * checks every identifier and value the call carries and returns them, or
- * the denial. `classify` turns what it returns into slices ; `execute` builds
+ * the denial. `parts` turns what it returns into parts ; `execute` builds
  * its requests from it and from nothing else (kit step 4, "One reader for both
  * sides"). Pure.
  */
@@ -44,8 +44,7 @@ export interface FlyCall {
   readonly tool: string;
   /**
    * The org slug the call is cited under : the account's (its form field),
-   * else the one the mission's apps share ; `null` when neither says it (the
-   * slice then says `org[*]`).
+   * else the one the mission's apps share ; `null` when neither says it.
    */
   readonly org: string | null;
   /** The resolved app : a resource of the mission. Absent for org-level tools. */

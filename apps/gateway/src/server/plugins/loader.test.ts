@@ -2,7 +2,7 @@
  * The plugins directory, read against fixture directories (ADR
  * plugins-bundled-or-pinned-by-the-operator). The pinned plugin is a real bundle:
  * the SDK's `acme` fixture built by esbuild the way `scripts/build-plugin-bundle.mjs`
- * builds one (its own SDK copy inside, its catalog read beside it), then copied into
+ * builds one (its own SDK copy inside, its actions read beside it), then copied into
  * directories whose manifests vary. No network, no service.
  */
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -41,21 +41,13 @@ let bundle: string;
 async function bundleAcme(
   version: string,
   credential?: string,
-  shape: 'current' | 'legacy' | 'suggest' | 'refused' = 'current',
+  shape: 'current' | 'sdk5' | 'refused' = 'current',
 ): Promise<string> {
-  const overrides =
-    (credential === undefined ? '' : `, credential: ${credential}`) +
-    // SDK 4.0 removed `paths.suggest`: its definePlugin refuses a plugin still declaring it.
-    (shape === 'suggest'
-      ? `, paths: { ...acmePlugin.paths, suggest: [{ rule: { apart: ['a', 'b'] }, why: 'Apart.' }] }`
-      : '');
-  // A bundle of an SDK before 0.9.4 says provider where this one says service.
-  const legacy = [
-    `const { service, ...catalog } = plugin.catalog;`,
-    `const { service: model, ...dataModel } = plugin.dataModel;`,
-    `const old = { ...plugin, catalog: { ...catalog, provider: service }, dataModel: { ...dataModel, provider: model },`,
-    `  classify: (...a) => { const o = plugin.classify(...a); return 'slices' in o ? { slices: o.slices.map(({ service: s, ...r }) => ({ ...r, provider: s })) } : o; } };`,
-    `export default old;`,
+  const overrides = credential === undefined ? '' : `, credential: ${credential}`;
+  // A build of SDK 5 or older: no resource types, actions nor parts, a classifier instead.
+  const sdk5 = [
+    `const { resourceTypes: _t, actions: _a, toolActions: _ta, parts: _p, ...rest } = plugin;`,
+    `export default { ...rest, classify: () => ({ denied: 'SDK 5' }) };`,
   ];
   const result = await build({
     stdin: {
@@ -63,8 +55,8 @@ async function bundleAcme(
         `import { acmePlugin } from ${JSON.stringify(join(ACME, 'acme-plugin.ts'))};`,
         `import { definePlugin, UpstreamAuthError } from '@vaubaan/plugin-sdk';`,
         `const plugin = definePlugin({ ...acmePlugin, version: ${JSON.stringify(version)}${overrides} });`,
-        ...(shape === 'legacy'
-          ? legacy
+        ...(shape === 'sdk5'
+          ? sdk5
           : shape === 'refused'
             ? // Accepted by the build's own SDK copy at import, refused by the host's registry.
               [`export default { ...plugin, displayName: '' };`]
@@ -91,7 +83,7 @@ interface PinFixture {
   readonly version?: string;
   readonly range?: string;
   readonly manifest?: Record<string, unknown>;
-  readonly catalog?: boolean;
+  readonly actions?: boolean;
   readonly code?: string;
 }
 
@@ -100,8 +92,7 @@ function pin(dir: string, name: string, fixture: PinFixture = {}): string {
   const path = join(dir, name);
   mkdirSync(path, { recursive: true });
   writeFileSync(join(path, 'index.js'), fixture.code ?? bundle);
-  if (fixture.catalog !== false)
-    cpSync(join(ACME, 'risk-catalog.yaml'), join(path, 'risk-catalog.yaml'));
+  if (fixture.actions !== false) cpSync(join(ACME, 'actions.yaml'), join(path, 'actions.yaml'));
   writeFileSync(
     join(path, 'package.json'),
     JSON.stringify({
@@ -153,17 +144,28 @@ describe('readPinnedPlugins', () => {
     expect(pins.map((p) => [p.id, p.version, p.path])).toEqual([
       ['acme', '1.2.4', join(dir, 'acme')],
     ]);
-    // The catalog was read beside the bundle, by the bundle's own SDK.
-    expect(pins[0]?.plugin.catalog.service).toBe('acme');
+    // The actions were read beside the bundle, by the bundle's own SDK.
+    expect(pins[0]?.plugin.actions.map((a) => a.id)).toContain('acme.thing-write');
   });
 
-  it('refuses a bundle of an SDK before 0.9.4 (it says provider), asking for a rebuild', async () => {
-    const dir = freshDir('legacy');
-    const path = pin(dir, 'acme', { code: await bundleAcme('1.2.4', undefined, 'legacy') });
+  it('refuses a build without resource types as built before labels, and hands it to the start', async () => {
+    const dir = freshDir('sdk5');
+    const code = await bundleAcme('1.2.4', undefined, 'sdk5');
+    const path = pin(dir, 'acme', { code });
     const message = await refusal(() => readPinnedPlugins(dir, { sdkVersion: SDK }));
     expect(message).toContain(path);
-    expect(message).toContain('before 0.9.4');
-    expect(message).toContain('pin a build of the plugin for this gateway');
+    expect(message).toContain(
+      '@vaubaan/plugin-acme 1.2.4 was built before labels (it declares no resource types: a plugin of SDK 5 or older): install a build of the plugin for this gateway, or remove the directory',
+    );
+    const outgrown: OutgrownPin[] = [];
+    const pins = await readPinnedPlugins(dir, {
+      sdkVersion: SDK,
+      outgrown: (left) => outgrown.push(left),
+    });
+    expect(pins).toEqual([]);
+    expect(outgrown).toEqual([
+      { id: 'acme', version: '1.2.4', sdkRange: `^${SDK}`, outgrown: 'before-labels', path },
+    ]);
   });
 
   it('recognises an error of the pinned copy of the SDK by its brand, not instanceof', async () => {
@@ -203,16 +205,6 @@ describe('readPinnedPlugins', () => {
     expect(message).not.toContain('imported');
   });
 
-  it('refuses a 4.x build still declaring suggest: its own SDK copy refuses it at import', async () => {
-    const dir = freshDir('sdk4-suggest');
-    const path = pin(dir, 'acme', {
-      code: await bundleAcme('1.2.4', undefined, 'suggest'),
-    });
-    const message = await refusal(() => readPinnedPlugins(dir, { sdkVersion: SDK }));
-    expect(message).toContain(path);
-    expect(message).toContain('paths.suggest: removed in SDK 4.0');
-  });
-
   it('hands a pin refused for its SDK range alone to the start, which goes on without it', async () => {
     const dir = freshDir('outgrown');
     const path = pin(dir, 'acme', { range: '^2.0.0' });
@@ -249,7 +241,7 @@ describe('readPinnedPlugins', () => {
   it('refuses a plugin the registry refuses, naming the SDK and its complaint', async () => {
     const dir = freshDir('refused');
     const path = pin(dir, 'bad', {
-      code: "export default { id: 'Bad Id', version: '1.2.4' };",
+      code: "export default { id: 'Bad Id', version: '1.2.4', resourceTypes: [] };",
     });
     const message = await refusal(() => readPinnedPlugins(dir, { sdkVersion: SDK }));
     expect(message).toContain(
@@ -302,11 +294,11 @@ describe('readPinnedPlugins', () => {
     );
   });
 
-  it('refuses a pin without its catalog, without a manifest, or a missing directory', async () => {
-    const noCatalog = freshDir('no-catalog');
-    pin(noCatalog, 'acme', { catalog: false });
-    expect(await refusal(() => readPinnedPlugins(noCatalog, { sdkVersion: SDK }))).toContain(
-      'no risk-catalog.yaml beside the entry',
+  it('refuses a pin without its actions, without a manifest, or a missing directory', async () => {
+    const noActions = freshDir('no-actions');
+    pin(noActions, 'acme', { actions: false });
+    expect(await refusal(() => readPinnedPlugins(noActions, { sdkVersion: SDK }))).toContain(
+      'no actions.yaml beside the entry',
     );
     const noManifest = freshDir('no-manifest');
     mkdirSync(join(noManifest, 'acme'));

@@ -412,6 +412,8 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
     'github.create-pr': demoRight(10),
   };
   sortAccount(root.store, github.id, {
+    // The account lists its repository, the root, and its branches: the labels hold branches.
+    level: 'branch',
     labels: {
       // The default branch: reads and pull requests into it run freely, a merge asks first,
       // and nothing else is given on it (no push).
@@ -439,6 +441,8 @@ export async function seedDemo(ctx: SeedContext): Promise<SeedSummary> {
   });
   // The web repository is read sparingly: a few file reads a day.
   sortAccount(root.store, webGithub.id, {
+    // The account lists its repository, the root, and its branches: the labels hold branches.
+    level: 'branch',
     labels: {
       sparing: { when: ['name *'], rights: { 'github.read-code': demoRight(SMALL_QUOTA) } },
     },

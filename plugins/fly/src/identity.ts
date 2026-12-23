@@ -1,7 +1,7 @@
 /**
  * Identity of the `fly` service — the one place its ids are written.
  *
- * Everything else (data-model service, tool names, resources, credential
+ * Everything else (tool names, resources, credential
  * fields) is derived from this module.
  */
 
@@ -85,7 +85,7 @@ export const ORGANIZATION_TYPE = 'organization';
 export const APP_TYPE = 'app';
 
 /**
- * The ref of the root: a constant, the organization's slug its name. The slug itself would be
- * read by 5.x as an app wherever a slice names `org[<slug>]`; the constant goes with 5.x.
+ * The ref of the root: a constant, the organization's slug its name (5.x read the slug as an app
+ * wherever a slice named `org[<slug>]`).
  */
 export const ORGANIZATION_REF = 'organization';

@@ -25,23 +25,12 @@ export { RISK_KINDS, riskKindOf, type RiskKind } from './risk-kind.ts';
 export { budgetIssues, exceedsRateCeiling, isValidBudget, ratePerMinute } from './budget.ts';
 export type { BudgetField } from './budget.ts';
 export {
-  carriesGlobIdentifier,
-  evaluateCall,
-  type EvaluateCallInput,
-  UNQUALIFIED,
-} from './risk-runtime.ts';
-export {
-  envResolverFor,
   isAcceptableInEnv,
   isEnvScopedEntry,
-  NO_SINGLE_ENV,
-  noEnvResolver,
   qualifyRiskId,
   resolveVector,
-  resourceEnvResolver,
   unqualifyRiskId,
 } from './qualify.ts';
-export type { EnvDeriver, EnvResolver } from './qualify.ts';
 export {
   hasQualifiedEntries,
   NOT_LABELLED_WORDS,

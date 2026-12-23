@@ -6,7 +6,7 @@
  * ADR      : docs/decisions/outlook-through-the-oauth-broker-microsoft-provider.md.
  *
  * `SERVICE_ID` is also written as `service:` and as the prefix of every id
- * in `risk-catalog.yaml`, and in the package name. The tool prefix is the
+ * in `actions.yaml`, and in the package name. The tool prefix is the
  * SDK's rule (`toolPrefixFor`): `outlook__`.
  */
 
@@ -119,7 +119,7 @@ export const TOOL = {
 /**
  * Tools of Outlook the plugin deliberately leaves out (handbook
  * services/outlook.md, "Tools deliberately left out"), each with the sentence
- * its public page shows: declared nowhere, so `classify` refuses each as an
+ * its public page shows: declared nowhere, so `parts` refuses each as an
  * unknown tool, and the plugin's `excludedTools`.
  */
 export const EXCLUDED_TOOLS: Readonly<Record<string, string>> = {

@@ -15,7 +15,7 @@
  *     replaced whole. These reads are what an agent needs first to find its
  *     way : they no longer depend on the server's tool list.
  *
- * Same tool names, same declared schemas, same classification and
+ * Same tool names, same declared schemas, same parts and
  * redaction ; every other rewrapped tool of a project-mode account is refused
  * before any request (`projectModeRefusal`).
  *

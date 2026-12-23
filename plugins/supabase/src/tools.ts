@@ -85,7 +85,7 @@ export const supabaseTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.applyMigration,
     description:
-      'Apply a database migration. Backed by POST /v1/projects/{ref}/database/migrations. Every migration is a schema write ; statements that write rows or drop a table or a column, change RLS, privileges or extensions each add the matching risk, and SQL the gateway cannot read statement by statement (DO blocks, function, trigger or view definitions, CTEs, SET, COPY, bare SELECT) requires all of them. A migration that writes rows is recorded in the migration history of the project like any other. Whether it may run on a given project (production included) is for the mission to decide, per label and trust level.',
+      'Apply a database migration. Backed by POST /v1/projects/{ref}/database/migrations. Every migration is a schema write ; statements that write rows or drop a table or a column, change RLS, privileges or extensions each add the matching permission, and SQL the gateway cannot read statement by statement (DO blocks, function, trigger or view definitions, CTEs, SET, COPY, bare SELECT) requires all of them. A migration that writes rows is recorded in the migration history of the project like any other. Whether it may run on a given project (production included) is for the mission to decide, per label.',
     inputSchema: {
       type: 'object',
       properties: {

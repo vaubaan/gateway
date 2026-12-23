@@ -1,7 +1,7 @@
 /**
  * Representative calls of every tool of the `outlook` service
  * (`ServicePlugin.examples`): the samples the plugin's tests run through the
- * kit (catalog coverage, data model, identifier proof) and the site classifies
+ * kit (parts coverage, identifier proof) and the site reads
  * when it builds (ADR plugin-contract-and-credential-spec, amendment
  * 2026-11-05). One realistic call per tool, on a Microsoft 365 mailbox whose
  * zoning lists are filled, and the refused ones. Ids follow the shapes of
@@ -106,7 +106,7 @@ export const outlookExamples: ToolSamples = samplesOn(EXAMPLE_MISSION, {
     { args: { subject: 'Note', body: 'for me' } },
     { args: { to: ['bob@contoso.example'], subject: 'Plan', body: 'draft' } },
     { args: { to: ['dan@partner.example'], subject: 'Offer', body: 'draft' } },
-    // A recipient no rule sorts (5.x refused it here) splits like any other: it is Unsorted,
+    // A recipient no rule sorts splits like any other: it is Unsorted,
     // and the gateway refuses it on the label (outlook-draft-to-unsorted.test.ts, gateway).
   ],
   [TOOL.createReplyDraft]: [

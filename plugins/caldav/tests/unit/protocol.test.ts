@@ -13,6 +13,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import type { AccountContext, ExecuteContext, McpToolResult, Resource } from '@vaubaan/plugin-sdk';
+import { discoveredList } from '@vaubaan/plugin-sdk';
 
 import underTest, { createCaldavPlugin } from '../../src/index.ts';
 import { TOOL } from '../../src/identity.ts';
@@ -80,7 +81,7 @@ test('verify, discover, create, list, read, change and delete over HTTP', async 
     `${origin}/dav/`,
   ]);
 
-  const resources = await plugin.discoverResources(ctx());
+  const { resources } = discoveredList(await plugin.discoverResources(ctx()));
   const work = zoned(resources.find((r) => r.ref === 'work')!);
   const exec: ExecuteContext = executeContextOf(underTest, {
     ...ctx(),

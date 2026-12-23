@@ -6,7 +6,7 @@
  * Spec : docs/spec/gateway-risk-model.md §7.2bis, §7.3 (a resource placed by
  *        a filter : proven before anything leaves), §7.4.
  *
- * Each call was classified on the branch its caller declared : the run, or the
+ * Each call was split on the branch its caller declared : the run, or the
  * artifact's run, is read first and the call declined unless it is on that
  * branch of this repository (`run-branch.ts`). Nothing of an artifact is
  * returned, and nothing deleted, before.

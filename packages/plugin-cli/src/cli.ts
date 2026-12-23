@@ -3,7 +3,7 @@
  * `vaubaan-plugin` — the plugin author's command line (spec plugin-authoring §1).
  *
  *   vaubaan-plugin init <dir> --id <id> [--name <name>]  a new plugin project (init.ts)
- *   vaubaan-plugin try <tool> [<json args>] [--resources ref[:env],…]
+ *   vaubaan-plugin try <tool> [<json args>] [--resources ref,…]
  *                                                       how the plugin splits one call, without a
  *                                                       gateway (try.ts)
  *   vaubaan-plugin build [<plugin dir>] [--out <dir>]   the archive: <out>/ and <out>.tgz
@@ -46,7 +46,7 @@ import {
 
 export const USAGE = [
   'usage: vaubaan-plugin init <dir> --id <id> [--name <display name>]',
-  "       vaubaan-plugin try <tool> ['<json args>'] [--resources ref[:env],…]",
+  "       vaubaan-plugin try <tool> ['<json args>'] [--resources ref,…]",
   '       vaubaan-plugin build [<plugin dir>] [--out <dir>]',
   '       vaubaan-plugin deploy [<archive .tgz>] --gateway <url>   (token in VAUBAAN_MISSION_TOKEN)',
   '       vaubaan-plugin submit [--owners <user or org/team>,…] [--dry-run]',

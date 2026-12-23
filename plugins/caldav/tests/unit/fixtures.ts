@@ -4,6 +4,7 @@ import type { ApiKeySecret, AccountContext, ExecuteContext, Resource } from '@va
 import { PASSWORD, USER, type FakeCaldavServer } from './fake-caldav.ts';
 import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
 import underTest from '../../src/index.ts';
+import { ACCOUNT_TYPE, CALENDAR_TYPE } from '../../src/identity.ts';
 
 export const ORIGIN = 'https://cal.example.com';
 export const HOME = `${ORIGIN}/dav/calendars/ada/`;
@@ -14,6 +15,8 @@ export function calendarResource(ref: string, href = `${HOME}${ref}/`): Resource
     service: 'caldav',
     ref,
     displayName: ref,
+    type: CALENDAR_TYPE,
+    parent: HOME,
     metadata: {
       href,
       account_addresses: [USER],
@@ -24,6 +27,13 @@ export function calendarResource(ref: string, href = `${HOME}${ref}/`): Resource
   };
 }
 
+/** The account, the root discovery lists first (SDK 6): the calendar home. */
+export const root: Resource = {
+  service: 'caldav',
+  ref: HOME,
+  displayName: 'ada (cal.example.com)',
+  type: ACCOUNT_TYPE,
+};
 export const work = calendarResource('work');
 export const home = calendarResource('home');
 export const githubRepo: Resource = {

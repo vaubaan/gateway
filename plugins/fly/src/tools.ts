@@ -3,7 +3,7 @@
  *
  * Every tool that acts on an app takes `app`, the app name — one of the
  * mission's Fly apps ; absent, the call is refused. The `properties` of
- * each schema are the whole argument surface of the tool : the classifier
+ * each schema are the whole argument surface of the tool : the split
  * refuses any other argument (handbook).
  */
 

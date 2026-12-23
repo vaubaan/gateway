@@ -101,6 +101,19 @@ acceptance:
 - At most ten new requests of the sorts reach this resource, add this label and grant this action per mission per rolling 24 hours; a refusal past that raises none and says so
 - An answer never runs the call: the agent sends it again
 
+### Ask for access when a call reaches several labels
+
+status: proposed
+requires: request, mission, label
+relieves: an-agent-that-keeps-hitting-walls
+spec: ../spec/vaubaan-gateway-03-authority.md#33-bis-asking-for-more-one-request
+acceptance:
+
+- A call refused `action-not-granted` whose parts reach several labels raises one request to grant each missing action to the label its part landed in; today a call refused in exactly one of its labels raises none, and one refused in several raises one for the first label alone (`apps/gateway/src/server/execution/grant-ask.ts:55-67`), the hint then sending the agent to the human
+- Example: `github__merge_pull_request` from `feat/x` into `main` under the default rules reaches `work` (read the head) and `protected` (write `main`); the refusal names `github.branch-write` in `protected` and carries a request URL
+- Example: `github__create_release` reaches the root (`github.create-release`) and `main` (`github.read-code` of the tagged commit); in 5.x its refusal raised a request, and the refusal carries one again
+- The request still never runs the call, and a user still answers it for the label alone
+
 ### Ask for a resource my agent's mission does not reach without telling it whether the resource exists
 
 status: implemented

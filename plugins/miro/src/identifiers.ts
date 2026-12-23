@@ -1,6 +1,6 @@
 /**
  * The identifier grammars of the `miro` service : one function per kind,
- * shared by `classify`, `execute` and discovery. Each returns the value or
+ * shared by `parts`, `execute` and discovery. Each returns the value or
  * `null` ; a value outside its grammar is refused, never repaired.
  *
  * Handbook : docs/handbook/services/miro.md.
@@ -18,7 +18,7 @@ export const MIRO_BOARD_ID = /^[A-Za-z0-9_-]{1,62}={0,2}$/;
 
 /**
  * A board ref : the Miro id with each trailing `=` written `~`
- * (`uXjVOD6LSME~`). Carried as is by a slice identifier, never sent.
+ * (`uXjVOD6LSME~`). Carried as is by a resource ref, never sent.
  */
 export const BOARD_REF = /^[A-Za-z0-9_-]{1,62}~{0,2}$/;
 

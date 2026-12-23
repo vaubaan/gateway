@@ -16,8 +16,6 @@ last_reviewed: 2026-11-13
 
 ## Start here
 
-- [`risk-runtime.ts`](../../packages/policy-engine/src/risk-runtime.ts) — `evaluateCall`, the risk
-  step of the call decision.
 - [`risk-evaluator.ts`](../../packages/policy-engine/src/risk-evaluator.ts) — catalog index,
   `risksTouchedBy`, fallback detection.
 - [`qualify.ts`](../../packages/policy-engine/src/qualify.ts) — service labels: qualification and

@@ -1,6 +1,6 @@
 /**
  * Binding of the second identifier : a tool addressed by a deployment id, a
- * deployment URL or a toolbar thread is classified on the mission's project,
+ * deployment URL or a toolbar thread is split on the mission's project,
  * so `execute` must prove the target belongs to that project before the
  * upstream call — or refuse the tool when it cannot.
  *
@@ -10,7 +10,7 @@
 import { describe, expect, test } from 'vitest';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 
-import { UNBOUND_TOOLS } from '../../src/classify.ts';
+import { UNBOUND_TOOLS } from '../../src/tools.ts';
 import { vercelPlugin, VERCEL_API_BASE } from '../../src/index.ts';
 import { isCustomTool } from '../../src/tools.ts';
 import {
@@ -24,7 +24,7 @@ import {
   TEAM,
   text,
   executeOnProject,
-  classifyOnProject,
+  partsOnProject,
 } from './fixtures.ts';
 
 const OWN = { id: 'dpl_own', projectId: 'prj_abc', ownerId: TEAM };
@@ -268,9 +268,9 @@ describe('thread-addressed tools cannot be bound to a project : refused', () => 
     expect(Object.keys(vercelPlugin.excludedTools ?? {}).sort()).toEqual([...THREAD_TOOLS].sort());
   });
 
-  test.each(THREAD_TOOLS)('%s is denied by the classifier', (tool) => {
-    const out = classifyOnProject(tool, { projectId: 'prj_abc', threadId: 'thr_1' }, [app]);
-    expect('denied' in out ? out.denied : null).toMatch(
+  test.each(THREAD_TOOLS)('%s is declined by the split', (tool) => {
+    const out = partsOnProject(tool, { projectId: 'prj_abc', threadId: 'thr_1' }, [app]);
+    expect('declined' in out ? out.declined : null).toMatch(
       /cannot be bound to a project of this mission/,
     );
   });
@@ -300,7 +300,7 @@ describe('thread-addressed tools cannot be bound to a project : refused', () => 
   });
 });
 
-describe('executeVercel — the project is the one the classifier resolved', () => {
+describe('executeVercel — the project is the one the split resolved', () => {
   test('a projectId outside the mission, a non-string one or an unknown tool is refused with no call', async () => {
     for (const [tool, args] of [
       ['vercel__get_project', { projectId: 'prj_victim' }],

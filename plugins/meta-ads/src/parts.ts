@@ -39,7 +39,7 @@ export const ACTION = {
   activate: a('activate'),
 } as const;
 
-/** The action of one 5.x slice of the reader on an ad account. */
+/** The action of one slice of the reader on an ad account. */
 function actionOfSlice(slice: Slice): string | null {
   if (slice.action === 'R') return ACTION.readAds;
   const names = slice.path.filter((s) => s.kind === 'name').map((s) => s.value);

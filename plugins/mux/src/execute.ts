@@ -6,7 +6,7 @@
  *
  * Every request goes through the SDK's `httpJson` to `https://api.mux.com`,
  * with the access token over HTTP Basic auth. The path and every identifier
- * in it come from `readCall`, which `classify` ran on the same arguments.
+ * in it come from `readCall`, which `parts` ran on the same arguments.
  * Every answer goes through `withholdStreamKeys` before the agent reads it.
  */
 

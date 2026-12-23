@@ -54,7 +54,7 @@ spec: ../spec/vaubaan-gateway-04-surfaces.md#41-quater-account-import--a-key-han
 status: implemented
 requires: vaubaan-account, mission
 creates: account
-anchors: plugins/vaubaan/src/risk-catalog.yaml, plugins/vaubaan/src/classify.ts, apps/gateway/src/server/account-import/index.ts, apps/gateway/tests/integration/accounts/account-import.test.ts, plugins/vaubaan/tests/unit/plugin.test.ts
+anchors: plugins/vaubaan/src/actions.yaml, plugins/vaubaan/src/parts.ts, apps/gateway/src/server/account-import/index.ts, apps/gateway/tests/integration/accounts/account-import.test.ts, plugins/vaubaan/tests/unit/plugin.test.ts
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-quater-account-import--a-key-handed-in-by-an-agent
 
 ### Offer the vaubaan root card's "Install plugins" only to administrators

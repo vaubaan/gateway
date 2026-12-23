@@ -19,10 +19,10 @@
  *     failed at the service.
  *   - the service's public API base is a constant of the plugin : it is a
  *     fact about the service, not configuration of the instance.
- *   - the workspace is resolved by the classifier's own `resolveWorkspace`
- *     and every identifier that reaches the request path goes through the
- *     classifier's own `pathIdent` : the call runs on the workspace and the
- *     widget the slice named, or not at all.
+ *   - the workspace is resolved by the split's own `resolveWorkspace`
+ *     (`call.ts`) and every identifier that reaches the request path goes
+ *     through the split's own `pathIdent` : the call runs on the workspace and
+ *     the widget the part named, or not at all.
  *   - what the service answers is untrusted : read through a type guard
  *     (`httpJson`'s third argument) before it becomes a `Resource` ; an
  *     answer passed to the agent as it is takes `anyJson`.
@@ -101,7 +101,7 @@ export async function executeTemplate(
 /** Resources reachable with this credential : one `Resource` per workspace. */
 export async function discoverTemplateResources(ctx: AccountContext): Promise<readonly Resource[]> {
   const workspaces = await request(ctx, 'GET', '/workspaces', isWorkspaceDtoList);
-  // A ref the classifier would refuse is of no use to a mission : say so at
+  // A ref the split would refuse is of no use to a mission : say so at
   // account time instead of listing a resource no call can name.
   const unusable = workspaces.find((w) => pathIdent(w.id) === null);
   if (unusable) {

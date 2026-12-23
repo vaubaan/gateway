@@ -306,6 +306,82 @@ describe('the actions', () => {
   });
 });
 
+describe('the limits of actions.yaml', () => {
+  const LIMIT_ISSUE =
+    'actions[0] (acme.write).defaultLimit: a positive limit and a period of a minute to a year';
+  const CEILING_ISSUE =
+    'actions[0] (acme.write).rateCeiling: positive whole calls and windowSeconds';
+  /** One action of actions.yaml with its `default_limit` and `rate_ceiling` lines as given. */
+  const yamlWith = (limit: string | null, ceiling: string | null = null) =>
+    [
+      'service: acme',
+      'actions:',
+      '  - id: acme.write',
+      '    type: branch',
+      '    label: Write on a branch',
+      '    reason: Changes files.',
+      '    facts: { reversibility: costly, blast: single, data: data, cost: free, visibility: internal }',
+      ...(limit === null ? [] : [`    default_limit: ${limit}`]),
+      ...(ceiling === null ? [] : [`    rate_ceiling: ${ceiling}`]),
+    ].join('\n');
+  const issuesOf = (yaml: string): readonly string[] => {
+    try {
+      parseActionsYaml(yaml, TYPES);
+      return [];
+    } catch (error) {
+      if (!(error instanceof ActionsError)) throw error;
+      return error.issues;
+    }
+  };
+
+  it('accepts a whole limit over a period of exactly a minute or exactly 366 days', () => {
+    expect(issuesOf(yamlWith('{ limit: 1, period_seconds: 60 }'))).toEqual([]);
+    expect(issuesOf(yamlWith('{ limit: 1, period_seconds: 31622400 }'))).toEqual([]);
+    expect(
+      issuesOf(yamlWith('{ limit: 1, period_seconds: 60 }', '{ calls: 1, window_seconds: 1 }')),
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['a fractional limit', '{ limit: 1.5, period_seconds: 86400 }'],
+    ['a zero limit', '{ limit: 0, period_seconds: 86400 }'],
+    ['a negative limit', '{ limit: -3, period_seconds: 86400 }'],
+    ['an infinite limit', '{ limit: .inf, period_seconds: 86400 }'],
+    ['a NaN limit', '{ limit: .nan, period_seconds: 86400 }'],
+    ['a limit as text', "{ limit: '50', period_seconds: 86400 }"],
+    ['no limit', '{ period_seconds: 86400 }'],
+    ['a period below a minute', '{ limit: 50, period_seconds: 59 }'],
+    ['a period above 366 days', '{ limit: 50, period_seconds: 31622401 }'],
+    ['a fractional period', '{ limit: 50, period_seconds: 60.5 }'],
+    ['no period', '{ limit: 50 }'],
+    ['a default_limit that is no object', '50'],
+    ['a default_limit that is null', '~'],
+  ])('refuses %s', (_, limit) => {
+    expect(issuesOf(yamlWith(limit))).toEqual([LIMIT_ISSUE]);
+  });
+
+  it('refuses an action without default_limit', () => {
+    expect(issuesOf(yamlWith(null))).toEqual([LIMIT_ISSUE]);
+  });
+
+  it.each([
+    ['zero calls', '{ calls: 0, window_seconds: 60 }'],
+    ['fractional calls', '{ calls: 2.5, window_seconds: 60 }'],
+    ['infinite calls', '{ calls: .inf, window_seconds: 60 }'],
+    ['no calls', '{ window_seconds: 60 }'],
+    ['a negative window', '{ calls: 10, window_seconds: -60 }'],
+    ['a fractional window', '{ calls: 10, window_seconds: 0.5 }'],
+    ['a NaN window', '{ calls: 10, window_seconds: .nan }'],
+    ['no window', '{ calls: 10 }'],
+    ['a rate_ceiling that is no object', '10'],
+    ['a rate_ceiling that is null', '~'],
+  ])('refuses a rate_ceiling with %s', (_, ceiling) => {
+    expect(issuesOf(yamlWith('{ limit: 50, period_seconds: 86400 }', ceiling))).toEqual([
+      CEILING_ISSUE,
+    ]);
+  });
+});
+
 describe("a call's parts", () => {
   it('accepts declared parts and a creation with a part on its parent', () => {
     expect(
@@ -487,18 +563,11 @@ describe('the root and the default limits', () => {
 describe('the creating tools (creatingTools)', () => {
   const TOOLS = new Set(['acme__read', 'acme__push', 'acme__branch']);
   const read = () => [];
-  /** The fixture's paths as SDK 6 has them: no service label, no qualifying level. */
-  const SDK6_PATHS = {
-    ...acmePlugin.paths,
-    serviceLabels: [],
-    userLabels: acmePlugin.paths.userLabels.filter((user) => user.qualifies !== true),
-  };
   /** An SDK 6 plugin of the fixture's members, with no sample to split. */
   const declaring = (extra: Record<string, unknown>) =>
     ({
       ...acmePlugin,
       ...plugin,
-      paths: SDK6_PATHS,
       examples: {},
       createdResources: read,
       ...extra,
@@ -507,16 +576,7 @@ describe('the creating tools (creatingTools)', () => {
   it('accepts its creating tools, each one of its tools, with createdResources', () => {
     expect(sdk6Issues(declaring({}), TOOLS)).toEqual([]);
     expect(creatingToolsOf(declaring({}))).toEqual(['acme__branch']);
-    // A 5.x plugin's creating tools are still resourceCreatingTools.
-    expect(creatingToolsOf({ ...acmePlugin, resourceCreatingTools: ['acme__x'] })).toEqual([
-      'acme__x',
-    ]);
-  });
-
-  it('refuses resourceCreatingTools on an SDK 6 plugin: creatingTools replaces it', () => {
-    expect(sdk6Issues(declaring({ resourceCreatingTools: ['acme__branch'] }), TOOLS)).toEqual([
-      'SDK 6: name the creating tools in creatingTools, not resourceCreatingTools',
-    ]);
+    expect(creatingToolsOf(acmePlugin)).toEqual([]);
   });
 
   it('refuses an empty list, a name that is no tool, a name twice and no createdResources', () => {
@@ -544,20 +604,6 @@ describe('the creating tools (creatingTools)', () => {
     };
     expect(sdk6Issues(declaring({ examples, creatingTools: ['acme__read'] }), TOOLS)).toEqual([
       'examples.acme__branch[0]: acme__branch creates: the tool is not in creatingTools',
-    ]);
-  });
-
-  it("refuses service labels and a qualifying label level: SDK 6 has the user's labels only", () => {
-    const paths = (extra: Record<string, unknown>) => ({
-      paths: { ...SDK6_PATHS, ...extra },
-    });
-    const service = [{ name: 'live', level: 'repository', readFrom: 'discovery' }];
-    expect(sdk6Issues(declaring(paths({ serviceLabels: service })), TOOLS)).toEqual([
-      'paths.serviceLabels: SDK 6 has no service labels; declare a field of the type',
-    ]);
-    const qualifying = [{ level: 'correspondent', byHand: true, qualifies: true }];
-    expect(sdk6Issues(declaring(paths({ userLabels: qualifying })), TOOLS)).toEqual([
-      "paths.userLabels: 'correspondent' qualifies; SDK 6 sorts it as a resource type of its own",
     ]);
   });
 });

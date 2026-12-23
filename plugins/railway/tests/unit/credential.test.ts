@@ -5,7 +5,12 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { UpstreamAuthError, type AccountContext, type CredentialSecret } from '@vaubaan/plugin-sdk';
+import {
+  UpstreamAuthError,
+  discoveredList,
+  type AccountContext,
+  type CredentialSecret,
+} from '@vaubaan/plugin-sdk';
 import {
   guideText,
   type MockFetch,
@@ -214,7 +219,7 @@ describe('railway token — discovery', () => {
         },
       }),
     ]);
-    const resources = await railwayPlugin.discoverResources(ctx(fetch));
+    const { resources } = discoveredList(await railwayPlugin.discoverResources(ctx(fetch)));
     // The root, then each project and its environments: ref `project:environment`.
     expect(resources.map((r) => r.ref)).toEqual([
       'account',
@@ -233,7 +238,7 @@ describe('railway token — discovery', () => {
 
   test('a workspace token: its projects, and the refused me ends the list', async () => {
     const fetch = mockFetch([graphqlRoute(WORKSPACE_TOKEN_API)]);
-    const resources = await railwayPlugin.discoverResources(ctx(fetch));
+    const { resources } = discoveredList(await railwayPlugin.discoverResources(ctx(fetch)));
     expect(resources.map((r) => r.ref)).toEqual(['account', TEAM, `${TEAM}:${ENV}`]);
     for (const call of fetch.calls) expect(call.headers.authorization).toBe(`Bearer ${TOKEN}`);
   });

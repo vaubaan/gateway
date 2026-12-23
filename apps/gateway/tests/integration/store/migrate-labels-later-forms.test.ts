@@ -16,7 +16,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
+import type { Resource } from '@vaubaan/plugin-sdk';
 import outlookPlugin from '@vaubaan/plugin-outlook';
 
 import { labelOfResource, type SortingRule } from '../../../src/lib/labels/sorting.ts';
@@ -306,7 +306,7 @@ function decide(db: StoreDb, [missionId, accountId, ref, risk, gate, quota]: Cal
   return null;
 }
 
-/** The calendar the real Outlook classifier names for a new event on `default`. */
+/** The calendar the real Outlook plugin's parts name for a new event on `default`. */
 function defaultCalendarRef(db: StoreDb): string {
   const resources: Resource[] = resourcesOf(db, 'ol').map((r) => ({
     service: 'outlook',
@@ -317,7 +317,7 @@ function defaultCalendarRef(db: StoreDb): string {
       ? {}
       : { metadata: JSON.parse(r.metadata_json) as Record<string, unknown> }),
   }));
-  const out = outlookPlugin.classify(
+  const out = outlookPlugin.parts(
     'outlook__create_event',
     {
       calendar: 'default',
@@ -327,9 +327,8 @@ function defaultCalendarRef(db: StoreDb): string {
     },
     resources,
   );
-  if ('denied' in out) throw new Error(out.denied);
-  const match = /calendar\[([^\]]+)\]/.exec(out.slices.map(serializeSlice).join(' '));
-  return match?.[1] ?? '';
+  if ('declined' in out) throw new Error(out.declined);
+  return out.parts.find((part) => part.action === 'outlook.event-create')?.resource ?? '';
 }
 
 async function migrate(path: string): Promise<void> {

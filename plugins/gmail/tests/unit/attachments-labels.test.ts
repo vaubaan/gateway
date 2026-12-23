@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 
 import {
   jsonObjectsOf,
-  serializeSlice,
+  type PartsOutcome,
   type ExecuteContext,
   type McpToolResult,
   type Resource,
@@ -17,7 +17,7 @@ import { mockFetch, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 import underTest, {
   attachmentsOf,
   bodyPartOf,
-  classifyGmail,
+  partsOfGmail,
   createGmailPlugin,
   creatableLabel,
   gmailPartId,
@@ -32,7 +32,13 @@ const mailbox: Resource = {
   service: 'gmail',
   ref: MAILBOX,
   displayName: MAILBOX,
+  type: 'mailbox',
   metadata: { account_email: MAILBOX },
+};
+/** Each part as `<action> on <resource>`. */
+const partsText = (outcome: PartsOutcome): string[] => {
+  if ('declined' in outcome) throw new Error(outcome.declined);
+  return outcome.parts.map((p) => `${p.action} on ${p.resource}`);
 };
 /** The account : one Gmail label marked sensitive. */
 const SENSITIVE_RH = { fields: {}, settings: { sensitive_labels: 'RH' } };
@@ -229,12 +235,12 @@ describe('attachments', () => {
   });
 
   test.each(['', '0', '01', '1.', '.1', '1..2', '1.a', 'HEADER', '1]', '2 ', '1'.repeat(5)])(
-    'a part %j outside the grammar is refused by classify and opens no connection',
+    'a part %j outside the grammar is refused by the split and opens no connection',
     async (part) => {
       expect(gmailPartId(part)).toBeNull();
       expect(
-        classifyGmail('gmail__get_attachment', { thread_id: T1, message_id: M1, part }, [mailbox]),
-      ).toHaveProperty('denied');
+        partsOfGmail('gmail__get_attachment', { thread_id: T1, message_id: M1, part }, [mailbox]),
+      ).toHaveProperty('declined');
       const t = seeded();
       const r = await run(t, 'gmail__get_attachment', { thread_id: T1, message_id: M1, part });
       expect(r.isError).toBe(true);
@@ -242,18 +248,22 @@ describe('attachments', () => {
     },
   );
 
-  test('get_attachment is classified like get_thread, the sensitive marker included', () => {
-    const outcome = classifyGmail(
-      'gmail__get_attachment',
-      { thread_id: T1, message_id: M1, part: '1.2' },
-      [mailbox],
-      SENSITIVE_RH,
+  test('get_attachment is split like get_thread, the sensitive label read included', () => {
+    const attachment = partsText(
+      partsOfGmail(
+        'gmail__get_attachment',
+        { thread_id: T1, message_id: M1, part: '1.2' },
+        [mailbox],
+        SENSITIVE_RH,
+      ),
     );
-    if ('denied' in outcome) throw new Error(outcome.denied);
-    expect(outcome.slices.map(serializeSlice)).toEqual([
-      `gmail.mailbox.thread[${T1}].message[${M1}].R`,
-      'gmail.mailbox.correspondent[unlabelled].from.R',
-      'gmail.mailbox.sensitive-label[*].R',
+    expect(attachment).toEqual(
+      partsText(partsOfGmail('gmail__get_thread', { id: T1 }, [mailbox], SENSITIVE_RH)),
+    );
+    expect(attachment).toEqual([
+      `gmail.read-mailbox on ${MAILBOX}`,
+      `gmail.read-any-sender on ${MAILBOX}`,
+      `gmail.read-sensitive-label on ${MAILBOX}`,
     ]);
   });
 });
@@ -285,15 +295,14 @@ describe('label names with spaces and accents', () => {
     });
   });
 
-  test('sensitive matching folds case and spaces, and a name that is no slice identifier is `*`', () => {
-    const outcome = classifyGmail(
+  test('sensitive matching folds case and spaces', () => {
+    const outcome = partsOfGmail(
       'gmail__label_thread',
       { thread_id: T1, label: 'ressources humaines/Paies' },
       [mailbox],
       { fields: {}, settings: { sensitive_labels: 'Ressources Humaines' } },
     );
-    if ('denied' in outcome) throw new Error(outcome.denied);
-    expect(outcome.slices.map(serializeSlice)).toContain('gmail.mailbox.sensitive-label[*].W');
+    expect(partsText(outcome)).toContain(`gmail.sensitive-label-write on ${MAILBOX}`);
   });
 
   test('labelRef bounds : the length is counted in characters', () => {
@@ -303,17 +312,15 @@ describe('label names with spaces and accents', () => {
 });
 
 describe('create_label', () => {
-  test('CREATE from the segments ; classified as label-create', async () => {
+  test('CREATE from the segments ; split as label-create', async () => {
     const t = seeded();
     const r = await run(t, 'gmail__create_label', { name: 'Projets/Été 2026' });
     expect(body(r)).toEqual({ label: 'Projets/Été 2026', created: true });
     expect(t.calls.filter((c) => c.op === 'create')).toEqual([
       { op: 'create', segments: ['Projets', 'Été 2026'] },
     ]);
-    const outcome = classifyGmail('gmail__create_label', { name: 'Clients/2026' }, [mailbox]);
-    expect('slices' in outcome && outcome.slices.map(serializeSlice)).toEqual([
-      'gmail.mailbox.label[Clients/2026].W',
-    ]);
+    const outcome = partsOfGmail('gmail__create_label', { name: 'Clients/2026' }, [mailbox]);
+    expect(partsText(outcome)).toEqual([`gmail.label-create on ${MAILBOX}`]);
   });
 
   test('a name that exists, in any case, is refused and nothing is created', async () => {
@@ -344,11 +351,10 @@ describe('create_label', () => {
     expect([...t.ops(), ...u.ops()]).not.toContain('create');
   });
 
-  test('a sensitive name, or one nested under it, also carries the sensitive-label marker', () => {
+  test('a sensitive name, or one nested under it, also carries the sensitive-label write', () => {
     for (const name of ['RH', 'rh/Paies']) {
-      const outcome = classifyGmail('gmail__create_label', { name }, [mailbox], SENSITIVE_RH);
-      if ('denied' in outcome) throw new Error(outcome.denied);
-      expect(outcome.slices.map(serializeSlice)).toContain('gmail.mailbox.sensitive-label[RH].W');
+      const outcome = partsOfGmail('gmail__create_label', { name }, [mailbox], SENSITIVE_RH);
+      expect(partsText(outcome)).toContain(`gmail.sensitive-label-write on ${MAILBOX}`);
     }
   });
 

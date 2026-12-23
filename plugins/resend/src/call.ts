@@ -1,6 +1,6 @@
 /**
- * Arguments of the `resend` service: the one reader, `readResendCall`, that `parts` (SDK 6),
- * `execute` and the 5.x `classify` share.
+ * Arguments of the `resend` service: the one reader, `readResendCall`, that `parts` and
+ * `execute` share.
  *
  * Spec : docs/spec/resend.md §4, §7, §10 ; docs/spec/gateway-risk-model.md §3, §7 ;
  *        docs/spec/vaubaan-gateway.md §10 ("a classification error is a security hole").
@@ -14,7 +14,14 @@
  *   - custom headers cannot rewrite the envelope : a flat object of plain header names and
  *     single-line string values, no recipient or sender field (`ENVELOPE_HEADERS`) ;
  *   - a broadcast create or update stays a draft (no `send`, whatever its value) ;
- *   - every identifier goes through its grammar (`resources.ts`), never escaped.
+ *   - every identifier goes through its grammar (`resources.ts`), never escaped ;
+ *   - a listing (`list_domains`, `describe_zones`, `list_segments`, `list_broadcasts`) names
+ *     no resource : it answers the mission's items only, and its one part is on the account ;
+ *   - every broadcast call names its segment ; `execute` checks upstream that the broadcast
+ *     belongs to it before acting.
+ *
+ * Fields the reader does not read never reach Resend : `execute` forwards the declared
+ * fields of each tool only.
  */
 
 import type { Denial, Resource } from '@vaubaan/plugin-sdk';
@@ -86,13 +93,10 @@ export type ResendCall =
   | { readonly tool: T['listContacts'] | T['createContact']; readonly segment: Resource | null }
   | {
       readonly tool: T['getContact'] | T['updateContact'] | T['deleteContact'];
-      /** The contact as a 5.x ident : its id, or the glob for an address. */
-      readonly contact: string;
     }
   | {
       readonly tool: T['addContactToSegment'] | T['removeContactFromSegment'];
       readonly segment: Resource;
-      readonly contact: string;
     }
   | { readonly tool: T['createDomain'] | T['createSegment']; readonly name: string }
   | { readonly tool: T['sendEmail']; readonly send: ResendSend }
@@ -214,9 +218,9 @@ function readId(args: Args): string | Denial {
   return pathIdent(args.id) ?? { denied: MALFORMED_ID };
 }
 
-/** A contact selector : an id (ident) or an email address (glob — unknown member). */
-function readContact(args: Args): string | Denial {
-  return contactSelector(args.id)?.ident ?? { denied: MALFORMED_CONTACT };
+/** A contact selector : an id or an email address ; the refusal of anything else. */
+function readContact(args: Args): Denial | null {
+  return contactSelector(args.id) === null ? { denied: MALFORMED_CONTACT } : null;
 }
 
 /** The segment and the broadcast `id` of a broadcast call, in that order. */
@@ -236,7 +240,7 @@ const isDenial = (value: unknown): value is Denial =>
 /**
  * Read the arguments of one tool call against the account's resources. Returns the call with
  * every identifier checked by its grammar and every resource resolved, or the refusal (with
- * the unknown value it names, for a resolver's). `parts`, `execute` and `classify` start here.
+ * the unknown value it names, for a resolver's). `parts` and `execute` start here.
  */
 export function readResendCall(
   tool: string,
@@ -277,15 +281,13 @@ export function readResendCall(
     case TOOL.getContact:
     case TOOL.updateContact:
     case TOOL.deleteContact: {
-      const contact = readContact(args);
-      return isDenial(contact) ? contact : { tool, contact };
+      return readContact(args) ?? { tool };
     }
     case TOOL.addContactToSegment:
     case TOOL.removeContactFromSegment: {
       const seg = resolveSegmentArg(args.segment_id, resources);
       if ('denied' in seg) return seg;
-      const contact = readContact(args);
-      return isDenial(contact) ? contact : { tool, segment: seg.resource, contact };
+      return readContact(args) ?? { tool, segment: seg.resource };
     }
     case TOOL.createDomain:
     case TOOL.createSegment: {

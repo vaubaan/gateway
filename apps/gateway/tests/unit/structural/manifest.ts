@@ -178,8 +178,14 @@ export const INVARIANTS: readonly Invariant[] = [
       {
         file: 'packages/plugin-sdk/tests/unit/define-plugin.test.ts',
         tests: [
-          'resourceCreatingTools is optional; it names MCP tools of the plugin, once each',
-          'a plugin that declares resourceCreatingTools reads the created resource (createdResources)',
+          'a plugin that declares creatingTools reads the created resource (createdResources)',
+        ],
+      },
+      {
+        file: 'packages/plugin-sdk/tests/unit/sdk6-contract.test.ts',
+        tests: [
+          'accepts its creating tools, each one of its tools, with createdResources',
+          'refuses an empty list, a name that is no tool, a name twice and no createdResources',
         ],
       },
     ],
@@ -210,18 +216,14 @@ export const INVARIANTS: readonly Invariant[] = [
   {
     id: 'plugin-contract-held-once',
     statement:
-      'Every plugin of the repository holds the generic plugin contract, checked once over all plugins: its package exports it as its only plugin, it is well formed with no wildcard, its data model is consistent, its catalog is the file next to its module, its tool names carry its service id, and every slice its examples emit parses back.',
+      'Every plugin of the repository holds the generic plugin contract, checked once over all plugins: its package exports it as its only plugin (importing it runs definePlugin, which refuses an unsound SDK 6 declaration), and its tool names carry its service id.',
     source: 'ADR plugin-contract-and-credential-spec',
     proofs: [
       {
         file: `${STRUCTURAL}/plugin-contract.test.ts`,
         tests: [
           'every package imports, and its plugin is the default export',
-          'well-formed, no wildcard',
-          'every entity.parent references an existing entity in the same plane',
-          'the catalog is read from a filesystem path next to the plugin module',
           'tool names are derived from the service id, once, and each has a title',
-          'emitted slices parse back (round-trip), on every example of every tool',
         ],
       },
     ],
@@ -258,61 +260,32 @@ export const INVARIANTS: readonly Invariant[] = [
     ],
   },
   {
-    id: 'catalogs-on-their-data-model',
+    id: 'plugins-declare-a-sound-tree-and-replay-their-use-cases',
     statement:
-      "Every live pattern of a shipped catalog, and every slice a plugin test samples, is a path of the plugin's own data model: rooted at a declared entity, each name a child of the one before, a virtual leaf last only.",
-    source:
-      'risk-model spec §2, §3; ADR plugin-contract-and-credential-spec (amendment of 2026-10-31)',
-    proofs: [
-      {
-        file: `${STRUCTURAL}/plugin-data-model-paths.test.ts`,
-        tests: ['every live pattern walks its data model'],
-      },
-      {
-        file: 'packages/plugin-sdk/tests/unit/data-model-paths.test.ts',
-        tests: [
-          'a typo in a pattern is reported with its risk ; a deprecated entry is not read',
-          'lists every slice off the model, naming the sample',
-        ],
-      },
-    ],
-  },
-  {
-    id: 'catalogs-qualify-by-service-labels-only',
-    statement:
-      "No shipped catalog qualifies a risk by a word that is not a service label its plugin declares: the owner's labels are held by missions, never named by a catalog.",
-    source: 'risk-model spec §4.4; ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths',
-    proofs: [
-      {
-        file: `${STRUCTURAL}/plugin-data-model-paths.test.ts`,
-        tests: [
-          'no shipped catalog qualifies a risk by a word that is not one of its service labels',
-        ],
-      },
-    ],
-  },
-  {
-    id: 'macro-actions-group-the-catalog',
-    statement:
-      'Every shipped catalog groups each of its live risks but the fallback in exactly one macro-action of its own explicit risks, never a wildcard; no catalog ships presets or declares a macro-action named "anything-else" or "everything-i-hold".',
-    source: 'spec §10, §3.2; ADR macro-actions-and-trust-levels-prefill-the-policy',
+      'Every shipped plugin declares one root, one parent per other type, each action on exactly one declared type (definePlugin refuses any other at import), and its own tests replay its use cases on its demo data with the SDK test kit.',
+    source: 'spec §10; ADR plugin-sdk-6-declares-resource-types-actions-and-parts',
     specBullet:
-      'every risk catalog groups each of its risks but the fallback in exactly one macro-action, and no risk catalog ships presets',
+      'every plugin declares one root, one parent per other type, each action on exactly one type; its test kit replays its use cases on its demo data',
     proofs: [
       {
-        file: `${STRUCTURAL}/shipped-macro-actions.test.ts`,
+        file: `${STRUCTURAL}/plugin-contract.test.ts`,
+        tests: ['every package imports, and its plugin is the default export'],
+      },
+      {
+        file: `${STRUCTURAL}/plugin-use-cases.test.ts`,
         tests: [
-          'no catalog source declares presets',
-          'ships no presets key',
-          'ships at least one macro-action, each with at least one entry',
-          'puts each live risk but the fallback in exactly one macro-action',
-          'names only explicit risks of its own catalog, never a wildcard',
-          'leaves "anything-else" and "everything-i-hold" to the gateway, and names each macro-action once',
+          'the check reads a call, and not a mention in a comment or a string',
+          'calls assertUseCases in its own tests',
         ],
       },
       {
-        file: 'packages/plugin-sdk/tests/unit/testing-kit.test.ts',
-        tests: ['explicit lists pass, wildcards and sentinels fail'],
+        file: 'packages/plugin-sdk/tests/unit/sdk6-contract.test.ts',
+        tests: [
+          'refuses no root, two roots, an unknown parent and a cycle',
+          'refuses another service, an unknown type, a missing fact, an unknown axis and a bad limit',
+          'replays every use case and counts the calls of a busy day per action',
+          'fails without demo data or use cases',
+        ],
       },
     ],
   },
@@ -527,14 +500,19 @@ export const INVARIANTS: readonly Invariant[] = [
   {
     id: 'catalog-declares-only-enforced-limits',
     statement:
-      'A shipped catalog declares no limit the door does not enforce: an operator never reads a control they do not have.',
+      'A plugin declares no limit the door does not enforce: an action carries only its default limit and its rate ceiling, and the door enforces the ceiling; an operator never reads a control they do not have.',
     source: 'ADR scope-caps-amplification-axis',
     proofs: [
       {
-        file: `${STRUCTURAL}/catalog-caps-enforced.test.ts`,
+        file: 'packages/plugin-sdk/tests/unit/sdk6-contract.test.ts',
         tests: [
-          'every shipped catalog declares no unenforced cap',
-          'the enforced list is exactly what the code enforces today',
+          'refuses another service, an unknown type, a missing fact, an unknown axis and a bad limit',
+        ],
+      },
+      {
+        file: `${INTEGRATION}/execution/plugin-ceiling.test.ts`,
+        tests: [
+          'over the ceiling with the limit reached: rate-limited, the counter unchanged, no request',
         ],
       },
     ],
@@ -766,15 +744,21 @@ export const INVARIANTS: readonly Invariant[] = [
   {
     id: 'every-slice-covered',
     statement:
-      'A call is allowed only when every slice it executes matches a catalog entry and every risk touched is accepted: no slice, no risk, an uncovered slice and a missing catalog all refuse (a classifier that throws: see every-refused-call-audited).',
-    source: 'spec §3.1, §6',
+      'A call is allowed only when every part it carries is an action of its tool on a declared type and every action touched is granted: no part, a part outside the tool, a refused action and a missing catalog all refuse (a split that throws: see every-refused-call-audited).',
+    source: 'spec §3.1, §6; risk model §15',
     proofs: [
       {
-        file: 'packages/policy-engine/tests/unit/risk-runtime.test.ts',
+        file: 'packages/plugin-sdk/tests/unit/sdk6-contract.test.ts',
         tests: [
-          'a slice no catalog entry matches denies the call, although another slice is covered and accepted',
-          'a slice of another service is not dropped: it denies',
-          'no slice → deny (classification gap)',
+          'counts no part at all as the gap the host answers call-declined',
+          'refuses an action on another type, outside its tool, or a field its type does not have',
+        ],
+      },
+      {
+        file: 'packages/gateway-core/tests/unit/pipeline.test.ts',
+        tests: [
+          'action not granted: the decision core refuses a write the policy does not accept; budget untouched',
+          'a declined split is call-declined with its code; a missing catalog is rejected without one (fail closed)',
         ],
       },
     ],
@@ -820,7 +804,7 @@ export const INVARIANTS: readonly Invariant[] = [
         tests: [
           'passes a plugin whose split and execute share one grammar, and says what it ran',
           'finds a grammar applied in the split only : declined, yet sent',
-          'a plugin with no parts() has no proof : it is a finding, not a pass',
+          'refuses to pass on nothing : no identifier seen in a path must be stated, with its reason',
           'finds a dot segment that escaping left in place, and accepts what escaping names exactly',
           'refuses to pass on nothing : no identifier seen in a path must be stated, with its reason',
         ],
@@ -1017,14 +1001,10 @@ export const INVARIANTS: readonly Invariant[] = [
   {
     id: 'shipped-plugin-page-declarations',
     statement:
-      'Every plugin the image ships declares what its public page shows: a narrative per macro-action of its catalog (two to four sentences, at most 600 characters), its tool samples as `examples` (one per tool, each with its resources), and the tools the risk model leaves out as `excludedTools`, which its classifier refuses by name.',
+      'Every plugin the image ships declares what its public page shows: its tool samples as `examples` (one per tool, each with its resources), and the tools the risk model leaves out as `excludedTools`, none of them a declared tool, so the door refuses a call of one as an unknown tool.',
     source:
       'ADR plugin-contract-and-credential-spec, amendment 2026-11-05; spec gateway-risk-model §4.6, §7.2, §15',
     proofs: [
-      {
-        file: `${STRUCTURAL}/plugin-narratives.test.ts`,
-        tests: ['every macro-action of a shipped catalog has a narrative'],
-      },
       {
         file: `${STRUCTURAL}/plugin-examples.test.ts`,
         tests: [
@@ -1033,18 +1013,30 @@ export const INVARIANTS: readonly Invariant[] = [
         ],
       },
       {
-        file: `${STRUCTURAL}/plugin-excluded-tools.test.ts`,
-        tests: ['declares the tools spec §7.2 leaves out', 'refuses every excluded tool by name'],
-      },
-      {
-        file: 'packages/plugin-sdk/tests/unit/catalog-loader.test.ts',
-        tests: ['a narrative that is not a string of at most 600 characters refuses the catalog'],
-      },
-      {
         file: 'packages/plugin-sdk/tests/unit/define-plugin.test.ts',
         tests: [
           'excludedTools is optional; it names tools the plugin does not declare, one sentence each',
           'examples is optional; it maps tools of the plugin to well-formed sample calls',
+        ],
+      },
+      {
+        file: `${INTEGRATION}/execution/pipeline.test.ts`,
+        tests: [
+          'rejects an unknown tool, a service the mission has no account for, and unplaceable arguments',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'read-write-grants-reviewed',
+    statement:
+      'Every read-write permission or scope a shipped plugin asks for is pinned, with the tools it names: since SDK 6.0 no action says whether it reads, so a new or changed read-write grant is reviewed by hand before it ships.',
+    source: 'decision of 2026-12-23 (SDK 6.0); handbook plugin-sdk, Traps',
+    proofs: [
+      {
+        file: `${STRUCTURAL}/plugin-read-write-grants.test.ts`,
+        tests: [
+          'lists the 39 read-write permissions and scopes of the 28 plugins, with their tools',
         ],
       },
     ],

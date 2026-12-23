@@ -796,7 +796,6 @@ CREATE TEMP TABLE m83_req AS SELECT column1 AS service, column2 AS new_id, colum
     ('railway', 'railway.read-runtime', 'railway.read-runtime'),
     ('railway', 'railway.read-variables', 'railway.read-variables'),
     ('railway', 'railway.upsert-variable', 'railway.upsert-variable'),
-    ('resend', 'resend.segment-write', 'resend.audience-write'),
     ('resend', 'resend.broadcast-delete', 'resend.broadcast-delete'),
     ('resend', 'resend.broadcast-draft', 'resend.broadcast-draft'),
     ('resend', 'resend.broadcast-send', 'resend.broadcast-send'),
@@ -807,7 +806,6 @@ CREATE TEMP TABLE m83_req AS SELECT column1 AS service, column2 AS new_id, colum
     ('resend', 'resend.list-broadcasts', 'resend.list-broadcasts'),
     ('resend', 'resend.list-domains', 'resend.list-domains'),
     ('resend', 'resend.list-segments', 'resend.list-segments'),
-    ('resend', 'resend.read-segments', 'resend.read-audiences'),
     ('resend', 'resend.read-broadcasts', 'resend.read-broadcasts'),
     ('resend', 'resend.read-contacts', 'resend.read-contacts'),
     ('resend', 'resend.read-domains', 'resend.read-domains'),
@@ -1139,11 +1137,10 @@ CREATE TEMP TABLE m83_out2 AS SELECT o.*,
         AND EXISTS (
           SELECT 1 FROM m83_req rq
           WHERE rq.service = o.service AND rq.new_id = o.new_id
-            AND NOT EXISTS (
-              SELECT 1 FROM m83_out o2
-              WHERE o2.output = 'A' AND o2.label_id = o.label_id AND o2.new_id = o.new_id
-                AND o2.category = o.category AND coalesce(o2.q, '') = coalesce(o.q, '')
-                AND o2.base = rq.old))
+            AND NOT EXISTS (SELECT 1 FROM m83_out o2 WHERE o2.output = 'A' AND o2.label_id = o.label_id AND o2.new_id = o.new_id
+    AND (o2.category = o.category
+      OR (o2.category IN ('kept', 'renamed') AND o.category IN ('kept', 'renamed')))
+    AND coalesce(o2.q, '') = coalesce(o.q, '') AND o2.base = rq.old))
         THEN 'merge-missing'
       ELSE o.category
     END AS final

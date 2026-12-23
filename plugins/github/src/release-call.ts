@@ -4,7 +4,7 @@
  * latest release, edit a release (its notes, its name, its prerelease flag,
  * a draft published), upload a file to it, delete one of its files. Read by
  * `readGithubCall` (`call.ts`), with its grammars and the same rule : what is
- * classified is what is sent, a value outside its grammar refuses the call.
+ * split is what is sent, a value outside its grammar refuses the call.
  * Creating and deleting a release stay in `call.ts`.
  *
  * A release is the whole repository's (root, SDK 5.0, ADR

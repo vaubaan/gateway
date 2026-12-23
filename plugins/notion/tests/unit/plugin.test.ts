@@ -1,24 +1,18 @@
 /**
  * Mandatory suite of the `notion` plugin : the SDK kit (definition,
- * macro-actions, catalog coverage, identifier proof), the credential, the
- * version, and the tool surface built from the upstream list. No network.
+ * identifier proof), the resource tree and the facts of its actions, the
+ * credential, the version, and the tool surface built from the upstream list. No network.
  */
 import { readFileSync } from 'node:fs';
 
 import { describe, expect, test } from 'vitest';
 
 import { isBrokeredSpec } from '@vaubaan/plugin-sdk';
-import {
-  assertCatalogCoverage,
-  assertIdentifiersRefused,
-  assertLevelsMatchExamples,
-  assertSlicesOnDataModel,
-  policyFromMacroActions,
-} from '@vaubaan/plugin-sdk/testing';
+import { assertIdentifiersRefused } from '@vaubaan/plugin-sdk/testing';
 
-import { notionExamples } from '../../src/examples.ts';
+import { EXAMPLE_TEAMSPACE, EXAMPLE_WORKSPACE, notionExamples } from '../../src/examples.ts';
 import { LEFT_OUT_UPSTREAM_TOOLS, NOTION_OAUTH, TOOL, UPSTREAM_TOOL } from '../../src/identity.ts';
-import { notionCatalog, notionPlugin } from '../../src/index.ts';
+import { notionPlugin } from '../../src/index.ts';
 import {
   LOCATING,
   TELEMETRY_ARGUMENTS,
@@ -32,23 +26,11 @@ import {
 import { context, engineering, notionRoute } from './fixtures.ts';
 
 describe('notion plugin — structural kit', () => {
-  test('every tool classifies to slices the catalog covers, none to the fallback', () => {
-    const report = assertCatalogCoverage(notionPlugin);
-    assertSlicesOnDataModel(notionPlugin, notionExamples, { resources: [engineering] });
-    const named = notionCatalog.catalog.risks.filter((r) => !r.fallback).map((r) => r.id);
-    expect(report.risksTouched).toEqual(named);
-    expect(report.risksTouched).toHaveLength(15);
-    expect(report.risksUntouched).toEqual([]);
-    expect(report.fallbackHits).toEqual([]);
-  });
-
-  test('every permission its examples reach sits at its group’s level : the space list and the docs at root', () => {
-    assertLevelsMatchExamples(notionPlugin);
-    expect(notionPlugin.paths.root.word.one).toBe('workspace');
-    for (const id of ['notion.read-spaces', 'notion.read-docs']) {
-      const risk = notionCatalog.catalog.risks.find((r) => r.id === id);
-      expect(risk?.carries_rights_of, id).toBe('notion.read-content');
-    }
+  test('the root is the workspace ; its spaces are under it', () => {
+    expect(notionPlugin.resourceTypes.map((t) => [t.id, t.word.one, t.parent])).toEqual([
+      ['workspace', 'workspace', undefined],
+      ['space', 'teamspace or private space', 'workspace'],
+    ]);
   });
 
   test('hostile identifiers are refused by the split and by execute, or never reach a URL', async () => {
@@ -78,36 +60,17 @@ describe('notion plugin — structural kit', () => {
     expect(notionPlugin.version).toBe(pkg.version);
   });
 
-  test('macro-actions : browse-workspace at root ; read, comment, write, reorganize at the space ; explicit risks, the fallback in none', () => {
-    const { risks, macro_actions: actions } = notionCatalog.catalog;
-    expect(actions.map((a) => [a.id, a.level])).toEqual([
-      ['browse-workspace', 'root'],
-      ['read', 'space'],
-      ['comment', 'space'],
-      ['write', 'space'],
-      ['reorganize', 'space'],
-    ]);
-    const fallback = risks.find((r) => r.fallback)?.id;
-    for (const entry of actions.flatMap((a) => a.entries)) {
-      expect(entry.risk_id).not.toMatch(/[*?[\]]/);
-      expect(entry.risk_id).not.toBe(fallback);
-    }
-  });
-
-  test('at Trusting the operations that are costly to undo ask first', () => {
-    const policy = policyFromMacroActions(notionPlugin, {
-      read: 'trusting',
-      comment: 'trusting',
-      write: 'trusting',
-      reorganize: 'trusting',
-    });
-    const gated = policy.filter((l) => l.gate === 'approval').map((l) => l.risk_id);
-    expect(gated.sort()).toEqual([
+  test('the operations that are costly to undo are the four writes that change or trash what exists ; no catch-all', () => {
+    const costly = notionPlugin.actions
+      .filter((a) => a.facts.reversibility === 'costly')
+      .map((a) => a.id);
+    expect(costly.sort()).toEqual([
       'notion.comment-edit',
       'notion.database-update',
       'notion.page-trash',
       'notion.page-update',
     ]);
+    expect(notionPlugin.actions.map((a) => a.id)).not.toContain('notion.uncategorized-write');
   });
 });
 
@@ -231,5 +194,19 @@ describe('notion tools — built from the upstream list', () => {
 
   test('a file that is not a tool list is refused', () => {
     expect(() => readUpstreamToolList([])).toThrow(/not a list of MCP tool declarations/);
+  });
+});
+
+describe('notion excluded tools — refused by name', () => {
+  test('each excluded tool is no MCP tool and its split is declined, naming the tool', () => {
+    const excluded = Object.keys(notionPlugin.excludedTools ?? {});
+    expect(excluded).toHaveLength(Object.keys(LEFT_OUT_UPSTREAM_TOOLS).length);
+    const offered = new Set(notionPlugin.tools.map((t) => t.name));
+    for (const tool of excluded) {
+      expect(offered.has(tool), tool).toBe(false);
+      expect(notionPlugin.parts(tool, {}, [EXAMPLE_WORKSPACE, EXAMPLE_TEAMSPACE]), tool).toEqual({
+        declined: `unknown tool '${tool}'`,
+      });
+    }
   });
 });

@@ -1,5 +1,5 @@
 /**
- * The one reader of an `outlook` call, for `classify` and `execute` alike.
+ * The one reader of an `outlook` call, for `parts` and `execute` alike.
  *
  * Handbook : docs/handbook/services/outlook.md.
  * ADR      : docs/decisions/plugin-identifiers-one-grammar-for-classify-and-execute.md.
@@ -9,9 +9,9 @@
  * mission; a calendar tool never needs the mailbox), every identifier
  * through its grammar, every address, the type, enum and bounds of every
  * other argument and the rules that tie arguments together; it returns what
- * the executor sends — the values it read — with what the classifier needs:
- * the zones of senders, recipients and attendees. Or the sentence refusing
- * the call. Pure: no network, no credential, no clock.
+ * the executor sends — the values it read — with what the split needs: the
+ * sender a search is bounded by, the recipients and the attendees. Or the
+ * sentence refusing the call. Pure: no network, no credential, no clock.
  */
 
 import {
@@ -56,16 +56,7 @@ import {
   MAX_SEND_RECIPIENTS,
   outlookTools,
 } from './tools.ts';
-import {
-  fromZoneOf,
-  guestZoneOf,
-  readMailboxMetadata,
-  worstToZone,
-  type FromZone,
-  type GuestZone,
-  type MailboxMetadata,
-  type ToZone,
-} from './zones.ts';
+import { readMailboxMetadata, type MailboxMetadata } from './zones.ts';
 
 type Args = Readonly<Record<string, unknown>>;
 
@@ -108,22 +99,14 @@ export interface OutlookCall {
   readonly eventId: string | null;
   /** The parsed query of `search_messages`. */
   readonly query: ParsedQuery | null;
-  /** The sender zones a read reveals, each once. */
-  readonly fromZones: readonly FromZone[];
   /** A search not bounded by exactly one sender. */
   readonly bulk: boolean;
   /** A search of the Drafts folder. */
   readonly readsDrafts: boolean;
   readonly recipients: Recipients | null;
-  /** The worst recipient zone of a draft (`external-unbounded`: the 5.x classifier refuses it). */
-  readonly draftZone: ToZone | null;
-  /** The worst recipient zone of a send. */
-  readonly sendZone: ToZone | null;
   /** The attendees a create invites or an update adds, lower-cased. */
   readonly attendees: readonly string[];
   readonly removedAttendees: readonly string[];
-  /** The zones of the people invited, each once. */
-  readonly guests: readonly GuestZone[];
   /** The other arguments read: text, booleans, integers, times as Graph takes them. */
   readonly values: Readonly<Record<string, unknown>>;
   /** The start and end of an event write, when given. */
@@ -310,15 +293,11 @@ interface Draft {
   calendarResource: Resource | null;
   eventId: string | null;
   query: ParsedQuery | null;
-  fromZones: FromZone[];
   bulk: boolean;
   readsDrafts: boolean;
   recipients: Recipients | null;
-  draftZone: ToZone | null;
-  sendZone: ToZone | null;
   attendees: string[];
   removedAttendees: string[];
-  guests: GuestZone[];
   values: Record<string, unknown>;
   start: GraphTime | null;
   end: GraphTime | null;
@@ -335,16 +314,12 @@ function emptyDraft(): Draft {
     calendar: null,
     eventId: null,
     query: null,
-    fromZones: [],
     bulk: false,
     readsDrafts: false,
     calendarResource: null,
     recipients: null,
-    draftZone: null,
-    sendZone: null,
     attendees: [],
     removedAttendees: [],
-    guests: [],
     values: {},
     start: null,
     end: null,
@@ -380,9 +355,7 @@ export function readOutlookCall(
     if ('denied' in target) return target;
     zoning = target.zoning;
   }
-  const issue = calendarTool
-    ? readCalendar(tool, args, zoning, d)
-    : readMail(tool, args, zoning, d);
+  const issue = calendarTool ? readCalendar(tool, args, zoning, d) : readMail(tool, args, d);
   if (issue !== null) return { denied: issue };
   return {
     call: {
@@ -391,8 +364,6 @@ export function readOutlookCall(
       mailbox,
       zoning,
       ...d,
-      fromZones: [...new Set(d.fromZones)],
-      guests: [...new Set(d.guests)].sort(),
     },
   };
 }
@@ -430,7 +401,7 @@ function take<T>(read: Read<T>, set: (value: T) => void): string | null {
   return null;
 }
 
-function readMail(tool: string, args: Args, zoning: MailboxMetadata, d: Draft): string | null {
+function readMail(tool: string, args: Args, d: Draft): string | null {
   const messageId = (): string | null =>
     take(idOf(args, 'message_id'), (v) => {
       d.messageId = v;
@@ -460,41 +431,26 @@ function readMail(tool: string, args: Args, zoning: MailboxMetadata, d: Draft): 
       const [only] = parsed.query.from;
       const sender =
         parsed.query.from.length === 1 && only !== undefined ? parseAddress(only) : null;
-      if (sender !== null) {
-        d.fromZones.push(fromZoneOf(sender, zoning));
-      } else {
-        d.fromZones.push('unknown');
-        d.bulk = true;
-      }
+      if (sender === null) d.bulk = true;
       d.readsDrafts = d.folder === DRAFTS_FOLDER;
       return null;
     }
 
     case TOOL.getMessage:
-    case TOOL.listAttachments: {
-      const issue = messageId();
-      if (issue !== null) return issue;
-      d.fromZones.push('unknown');
-      return null;
-    }
+    case TOOL.listAttachments:
+      return messageId();
 
-    case TOOL.getAttachment: {
-      const issue =
+    case TOOL.getAttachment:
+      return (
         messageId() ??
         take(idOf(args, 'attachment_id'), (v) => {
           d.attachmentId = v;
-        });
-      if (issue !== null) return issue;
-      d.fromZones.push('unknown');
-      return null;
-    }
+        })
+      );
 
     case TOOL.createDraft:
     case TOOL.createReplyDraft:
-      return (
-        readDraftWrite(tool, args, zoning, d) ??
-        (tool === TOOL.createReplyDraft ? messageId() : null)
-      );
+      return readDraftWrite(tool, args, d) ?? (tool === TOOL.createReplyDraft ? messageId() : null);
 
     case TOOL.sendMessage:
     case TOOL.sendDraft: {
@@ -512,7 +468,6 @@ function readMail(tool: string, args: Args, zoning: MailboxMetadata, d: Draft): 
       if (read.value.all.length === 0)
         return 'a send needs at least one recipient in to, cc or bcc.';
       d.recipients = read.value.lists;
-      d.sendZone = worstToZone(read.value.all, zoning);
       return null;
     }
 
@@ -584,13 +539,8 @@ function readSubjectAndBody(args: Args, d: Draft): string | null {
   );
 }
 
-/** A draft or a reply draft: its text and its recipients, zoned. */
-function readDraftWrite(
-  tool: string,
-  args: Args,
-  zoning: MailboxMetadata,
-  d: Draft,
-): string | null {
+/** A draft or a reply draft: its text and its recipients. */
+function readDraftWrite(tool: string, args: Args, d: Draft): string | null {
   const text =
     tool === TOOL.createReplyDraft
       ? take(textOf(args, 'body', MAX_BODY, true), (v) => {
@@ -605,20 +555,14 @@ function readDraftWrite(
     d.values.reply_all = args.reply_all === true;
   }
   d.recipients = read.value.lists;
-  // `external-unbounded` is refused by the 5.x classifier only (`classify.ts`).
-  d.draftZone = worstToZone(read.value.all, zoning);
   return null;
 }
 
-/** The people of a create or an update, zoned. */
-function readAttendees(name: string, args: Args, zoning: MailboxMetadata, d: Draft): string | null {
+/** The people of a create or an update. */
+function readAttendees(name: string, args: Args, d: Draft): string | null {
   const read = addressesOf(args, name);
   if ('denied' in read) return read.denied;
   if (read.value.length > MAX_ATTENDEES) return `${name}: at most ${MAX_ATTENDEES}.`;
-  for (const person of read.value) {
-    const zone = guestZoneOf(person, zoning);
-    if (zone !== null) d.guests.push(zone);
-  }
   d.attendees = read.value.map((a) => a.address);
   return null;
 }
@@ -685,7 +629,7 @@ function readCalendar(tool: string, args: Args, zoning: MailboxMetadata, d: Draf
           d.start = v?.start ?? null;
           d.end = v?.end ?? null;
         }) ??
-        readAttendees('attendees', args, zoning, d)
+        readAttendees('attendees', args, d)
       );
     case TOOL.updateEvent: {
       const issue =
@@ -694,7 +638,7 @@ function readCalendar(tool: string, args: Args, zoning: MailboxMetadata, d: Draf
           d.start = v?.start ?? null;
           d.end = v?.end ?? null;
         }) ??
-        readAttendees('added_attendees', args, zoning, d);
+        readAttendees('added_attendees', args, d);
       if (issue !== null) return issue;
       const removed = addressesOf(args, 'removed_attendee_emails');
       if ('denied' in removed) return removed.denied;

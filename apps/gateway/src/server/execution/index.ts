@@ -177,6 +177,8 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
         config: deps.config,
         clock,
         notifications: deps.notifications,
+        awaitingDiscovery: (missionId, accountId, ref) =>
+          deps.accounts.discoveryAfterCall.awaits(missionId, accountId, ref),
       },
     ),
     budget: createBudgetStage({ service: deps.budget, missions: deps.store.missions }),

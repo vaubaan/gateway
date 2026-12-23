@@ -1,6 +1,6 @@
 /**
  * The identifier grammars of the `supabase` service — one per kind, shared
- * by `classify.ts` and `execute.ts`.
+ * by `call.ts` (the reader `parts` splits) and `execute.ts`.
  *
  * Spec : docs/spec/vaubaan-gateway.md §10 ("a classification error is a security hole").
  * Handbook : docs/handbook/services/supabase.md ; ADR
@@ -10,11 +10,11 @@
  * or the SQL text the plugin writes is read with the grammar of its kind :
  * `pathIdent` for opaque ids and slugs, `bucketId` and `objectPath` for the
  * dotted storage names, `emailAddress`, and closed sets or integers for the
- * rest. The classifier's `readIdentifiers(tool, args)` (and `tableSchemas`
+ * rest. The reader's `readIdentifiers(tool, args)` (and `tableSchemas`
  * for `list_tables`) applies them ; `execute.ts` builds its request from the
  * same answer, never from `args`. A value outside its grammar is denied —
  * never escaped, never replaced by another argument : a dot-only segment
- * would otherwise be classified as a function or an object and sent to the
+ * would otherwise be read as a function or an object and sent to the
  * parent endpoint, which URL parsers resolve `..` to.
  *
  * Pure : no IO.
@@ -168,7 +168,7 @@ const SCHEMA_NAME = /^[A-Za-z_][A-Za-z0-9_$]{0,62}$/;
 const DEFAULT_SCHEMAS: readonly string[] = ['public'];
 
 /**
- * The schemas `list_tables` reads, for `classify` and `execute` alike :
+ * The schemas `list_tables` reads, for `parts` and `execute` alike :
  * `public` when the argument is absent or empty, otherwise an array of
  * schema identifiers. `null` — a denial — for anything else : a name that is
  * not an identifier is refused, never quoted nor dropped, since the names are

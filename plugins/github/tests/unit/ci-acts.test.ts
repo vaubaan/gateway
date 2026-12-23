@@ -7,14 +7,13 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
+import type { Resource } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 
-import { classifyGithub } from '../../src/classify.ts';
 import { GITHUB_NEW_TOKEN_URL } from '../../src/credential.ts';
 import { GITHUB_TOKEN_PERMISSIONS } from '../../src/permissions.ts';
 import { TOOL, githubPlugin } from '../../src/index.ts';
-import { branchesOf, executeCtx } from './fixtures.ts';
+import { branchesOf, declinedText, executeCtx, partsText } from './fixtures.ts';
 
 const repo = { owner: 'acme', repo: 'app' };
 const API = 'https://api.github.com/repos/acme/app';
@@ -25,63 +24,59 @@ const json = (r: { content: readonly unknown[] }): unknown =>
 const textOf = (r: { content: readonly unknown[] }): string =>
   (r.content[0] as { text: string }).text;
 
-function slices(
+function partsOf(
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = HELD,
 ): string[] {
-  const outcome = classifyGithub(tool, { ...repo, ...args }, resources);
-  if (!('slices' in outcome)) throw new Error(outcome.denied);
-  return outcome.slices.map(serializeSlice);
+  return partsText(tool, { ...repo, ...args }, resources);
 }
 
 function deniedOf(tool: string, args: Record<string, unknown>): string {
-  const outcome = classifyGithub(tool, { ...repo, ...args }, HELD);
-  if (!('denied' in outcome)) throw new Error('expected a refusal');
-  return outcome.denied;
+  return declinedText(tool, { ...repo, ...args }, HELD);
 }
 
-describe('each act names the branch it runs on, a segment the host checks against the mission', () => {
+describe('each act names the branch it runs on, a resource the host checks against the mission', () => {
   test.each([
     [
       TOOL.runWorkflow,
       { workflow_id: 'deploy.yml', ref: 'feature/x' },
-      'github.repo[acme/app].branch[feature/x].workflow-dispatch[deploy.yml].W',
+      'github.workflow-start on acme/app:feature/x',
     ],
-    [
-      TOOL.runWorkflow,
-      { workflow_id: 7 },
-      'github.repo[acme/app].branch[main].workflow-dispatch[7].W',
-    ],
+    [TOOL.runWorkflow, { workflow_id: 7 }, 'github.workflow-start on acme/app:main'],
     [
       TOOL.rerunWorkflowRun,
       { run_id: 42, branch: 'feature/x' },
-      'github.repo[acme/app].branch[feature/x].run-rerun[42].W',
+      'github.workflow-rerun on acme/app:feature/x',
     ],
     [
       TOOL.rerunFailedJobs,
       { run_id: 42, branch: 'main' },
-      'github.repo[acme/app].branch[main].run-rerun[42].W',
+      'github.workflow-rerun on acme/app:main',
     ],
     [
       TOOL.cancelWorkflowRun,
       { run_id: 42, branch: 'feature/x' },
-      'github.repo[acme/app].branch[feature/x].run-cancel[42].W',
+      'github.workflow-cancel on acme/app:feature/x',
     ],
   ])('%s %o → %s', (tool, args, slice) => {
-    expect(slices(tool, args)).toEqual([slice]);
+    expect(partsOf(tool, args)).toEqual([slice]);
   });
 
   test('a start without ref runs on the default branch, refused when the mission does not hold it', () => {
-    expect(slices(TOOL.runWorkflow, { workflow_id: 'ci.yml' })).toEqual([
-      'github.repo[acme/app].branch[main].workflow-dispatch[ci.yml].W',
+    expect(partsOf(TOOL.runWorkflow, { workflow_id: 'ci.yml' })).toEqual([
+      'github.workflow-start on acme/app:main',
     ]);
-    const outcome = classifyGithub(
-      TOOL.runWorkflow,
-      { ...repo, workflow_id: 'ci.yml' },
-      branchesOf(['feature/x']).map((r) => ({ ...r, metadata: { ...r.metadata, default: false } })),
-    );
-    expect('denied' in outcome && outcome.denied).toContain("'acme/app' is not a known branch");
+    expect(
+      declinedText(
+        TOOL.runWorkflow,
+        { ...repo, workflow_id: 'ci.yml' },
+        branchesOf(['feature/x']).map((r) => ({
+          ...r,
+          metadata: { ...r.metadata, default: false },
+        })),
+      ),
+    ).toContain("'acme/app' is not a known branch");
   });
 
   test('a start on a commit or on a ref spelling is refused for want of a branch to check', () => {

@@ -6,18 +6,12 @@
  * Handbook : docs/handbook/services/upstash-redis.md ; guide : plugins/README.md.
  *
  * The plugin imports `@vaubaan/plugin-sdk` only. `definePlugin` validates the
- * definition at import time ; the YAML catalog is loaded here, once, when the
+ * definition at import time ; the YAML actions are loaded here, once, when the
  * module is first imported (that is, at gateway boot).
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadActionsYaml,
-  loadCatalogFile,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyUpstashRedis, pathIdent, redisVerbOf } from './classify.ts';
 import {
   classifyRedisCommands,
   KNOWN_ADMIN,
@@ -43,9 +37,7 @@ import {
   type UpstashAuth,
 } from './credential.ts';
 import { createdUpstashRedisResources } from './created.ts';
-import { upstashRedisDataModel } from './data-model.ts';
 import { upstashRedisToolActions, partsOfUpstashRedis } from './parts.ts';
-import { upstashRedisPaths } from './paths.ts';
 import { upstashRedisResourceTypes } from './resource-types.ts';
 import {
   buildCommand,
@@ -64,13 +56,9 @@ import { upstashRedisToolTitles } from './tool-titles.ts';
 import { upstashRedisTools } from './tools.ts';
 import { upstashRedisExamples } from './examples.ts';
 
-// The YAML sits next to this module ; `catalogPathNextTo` keeps the path a
-// filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
-export const UPSTASH_REDIS_CATALOG_PATH = catalogPathNextTo(import.meta.url);
-
-export const upstashRedisCatalog = loadCatalogFile(UPSTASH_REDIS_CATALOG_PATH);
-
-// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts): the actions sit next to
+// this module ; `catalogPathNextTo` keeps the path a filesystem path the bundler leaves alone
+// (docs/handbook/plugin-sdk.md).
 export const upstashRedisActions = loadActionsYaml(
   catalogPathNextTo(import.meta.url, 'actions.yaml'),
   upstashRedisResourceTypes,
@@ -85,7 +73,7 @@ export const upstashRedisPlugin = definePlugin({
   description:
     'Serverless Redis plane — databases through the Management API, key-value data through each database REST endpoint.',
   summary:
-    'One account is one Upstash account (email and management API key); one resource is one Redis database. Its owner labels the databases, and a mission holds labels or databases by name, each at its own trust levels; key reads and writes, deletions, FLUSH, arbitrary commands and database management are separate permissions.',
+    'One account is one Upstash account (email and management API key); one resource is one Redis database. Its owner labels the databases, and a mission holds labels or databases by name, each with its own permissions; key reads and writes, deletions, FLUSH, arbitrary commands and database management are separate permissions.',
   manualRevocation:
     'Delete the management API key in the Upstash console, under Account, Management API.',
   docsUrl: 'https://github.com/vaubaan/gateway/blob/main/docs/handbook/services/upstash-redis.md',
@@ -98,11 +86,7 @@ export const upstashRedisPlugin = definePlugin({
   // Read from the call's answer: the mission that created it reaches it at once
   // (ADR created-resources-join-the-mission).
   createdResources: createdUpstashRedisResources,
-  dataModel: upstashRedisDataModel,
-  paths: upstashRedisPaths,
-  catalog: upstashRedisCatalog.catalog,
   credential: upstashRedisCredential,
-  classify: classifyUpstashRedis,
   resourceTypes: upstashRedisResourceTypes,
   actions: upstashRedisActions,
   toolActions: upstashRedisToolActions,
@@ -118,19 +102,14 @@ export {
   basicAuthHeader,
   buildCommand,
   classifyRedisCommands,
-  classifyUpstashRedis,
   discoverUpstashRedisResources,
   executeUpstashRedis,
   redactDatabases,
   redisCommandClass,
   redisCommandOf,
-  pathIdent,
-  redisVerbOf,
   resolveDatabase,
   upstashAuth,
   upstashRedisCredential,
-  upstashRedisDataModel,
-  upstashRedisPaths,
   upstashRedisTools,
   KNOWN_ADMIN,
   KNOWN_ARBITRARY,

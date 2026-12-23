@@ -406,7 +406,7 @@ export const INSTALL_WORDS = {
     'archive-too-large': 'The archive is larger than 16 MB.',
     'archive-invalid': 'This is not a plugin archive this gateway reads',
     'sdk-out-of-range': 'The plugin was built for another version of the SDK',
-    'catalog-invalid': 'The plugin’s risk catalog is invalid',
+    'catalog-invalid': 'The plugin’s action catalog is invalid',
     'id-mismatch': 'The archive does not agree with itself',
     'no-data-directory': 'Nothing can be installed on a store in memory',
     'unsigned-not-allowed': 'The plugin is not signed',

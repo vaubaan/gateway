@@ -7,7 +7,7 @@
  * Handbook : docs/handbook/services/onedrive.md.
  *
  * Rules:
- *   - the call is read by `readDriveCall`, the classifier's own reader: what
+ *   - the call is read by `readDriveCall`, the reader `parts` uses too: what
  *     is sent is built from what it returned, never from `args`;
  *   - JSON answers go through the SDK's `httpJson`; a file's text is read
  *     from its pre-authenticated download address (a OneDrive or SharePoint
@@ -408,7 +408,7 @@ const isMe: Guard<Me> = (x): x is Me =>
 const CONTROL = /[\u0000-\u001f\u007f]/g;
 
 /** What a person reads when Microsoft names the account by no address. */
-/** What a person reads when the account's address cannot name a drive in a slice. */
+/** What a person reads when the account's address cannot name a drive in a ref. */
 export const ADDRESS_OUTSIDE_GRAMMAR =
   "This account's address holds a character a drive's name cannot carry (only letters, digits, '.', '_' and '-' before the @): its drive cannot be named.";
 
@@ -521,7 +521,7 @@ export async function discoverOneDriveResources(ctx: AccountContext): Promise<re
   const address = accountAddress(me.mail) ?? accountAddress(me.userPrincipalName);
   if (address === null) throw new CredentialRefusal(NO_ADDRESS, 403);
   const driveRef = driveRefOf(address);
-  // Every ref discovered fits a slice: one that did not would name no drive (`classify.ts`).
+  // Every ref discovered fits the ref grammar: one that did not would name no drive (`call.ts`).
   if (!isSliceIdent(driveRef)) throw new CredentialRefusal(ADDRESS_OUTSIDE_GRAMMAR, 403);
   const name = me.displayName ? clean(me.displayName) : '';
   // SDK 6: the root, the Microsoft account itself, named by its address; no call acts on it.

@@ -3,7 +3,7 @@
  *
  * Handbook : docs/handbook/services/asana.md.
  *
- * Everything else — the plugin id, the data-model service, the tool names,
+ * Everything else — the plugin id, the tool names,
  * the resources `discoverResources` returns, the credential field — is
  * derived from this module.
  */

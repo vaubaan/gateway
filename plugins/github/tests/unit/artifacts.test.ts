@@ -8,14 +8,13 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
+import type { Resource } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 
 import { ARTIFACT_LIMITS, ZipFormatError, zipEntries } from '../../src/artifact-zip.ts';
-import { classifyGithub } from '../../src/classify.ts';
 import { GITHUB_TOKEN_PERMISSIONS } from '../../src/permissions.ts';
 import { TOOL, githubPlugin } from '../../src/index.ts';
-import { PAT, branchesOf, executeCtx } from './fixtures.ts';
+import { branchesOf, declinedText, executeCtx, partsText, PAT } from './fixtures.ts';
 import { zipOf, type FixtureFile } from './zip-fixture.ts';
 
 const repo = { owner: 'acme', repo: 'app' };
@@ -29,20 +28,16 @@ const textOf = (r: { content: readonly unknown[] }): string =>
 const json = (r: { content: readonly unknown[] }): Record<string, unknown> =>
   JSON.parse(textOf(r)) as Record<string, unknown>;
 
-function slices(
+function partsOf(
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = HELD,
 ) {
-  const outcome = classifyGithub(tool, { ...repo, ...args }, resources);
-  if (!('slices' in outcome)) throw new Error(outcome.denied);
-  return outcome.slices.map(serializeSlice);
+  return partsText(tool, { ...repo, ...args }, resources);
 }
 
 function deniedOf(tool: string, args: Record<string, unknown>): string {
-  const outcome = classifyGithub(tool, { ...repo, ...args }, HELD);
-  if (!('denied' in outcome)) throw new Error('expected a refusal');
-  return outcome.denied;
+  return declinedText(tool, { ...repo, ...args }, HELD);
 }
 
 /** A run of `acme/app` as GitHub answers it, cut to what the guard reads. */
@@ -304,9 +299,9 @@ describe('a binary or oversized file is named, not returned', () => {
 });
 
 describe('deleting an artifact is a permission of its own, outside Read', () => {
-  test('its slice is a write of its own leaf, on the run’s branch', () => {
-    expect(slices(TOOL.deleteArtifact, { artifact_id: 11, branch: 'feature/x' })).toEqual([
-      'github.repo[acme/app].branch[feature/x].artifact-delete[11].W',
+  test('its part is an action of its own, on the run’s branch', () => {
+    expect(partsOf(TOOL.deleteArtifact, { artifact_id: 11, branch: 'feature/x' })).toEqual([
+      'github.artifact-delete on acme/app:feature/x',
     ]);
   });
 
@@ -341,12 +336,12 @@ describe('deleting an artifact is a permission of its own, outside Read', () => 
 
 describe("reading an artifact follows the branch rule of reads : the run's branch must be held", () => {
   test.each([
-    [TOOL.listRunArtifacts, { run_id: 42 }, 'run-artifacts[42].R'],
-    [TOOL.readArtifact, { artifact_id: 11 }, 'artifact[11].R'],
-    [TOOL.readArtifact, { artifact_id: 11, path: 'a b/ü.txt' }, 'artifact[11].R'],
-  ])('%s %o is a read on the declared branch, a segment the host checks', (tool, args, leaf) => {
-    expect(slices(tool, { ...args, branch: 'feature/x' })).toEqual([
-      `github.repo[acme/app].branch[feature/x].${leaf}`,
+    [TOOL.listRunArtifacts, { run_id: 42 }],
+    [TOOL.readArtifact, { artifact_id: 11 }],
+    [TOOL.readArtifact, { artifact_id: 11, path: 'a b/ü.txt' }],
+  ])('%s %o is a read on the declared branch, a resource the host checks', (tool, args) => {
+    expect(partsOf(tool, { ...args, branch: 'feature/x' })).toEqual([
+      'github.read-code on acme/app:feature/x',
     ]);
   });
 

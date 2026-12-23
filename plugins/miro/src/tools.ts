@@ -17,7 +17,7 @@
  *     `content_item_url` for one tool) ; the gateway's take `board` (a board
  *     of the mission : its ref or its URL) and, where the tool acts on one
  *     item, `item_id`, and the executor writes the URL itself from what was
- *     classified ;
+ *     split ;
  *   - Miro's telemetry of the agent's host (`TELEMETRY_ARGUMENTS`) and the
  *     arguments the gateway withholds (`WITHHELD_ARGUMENTS`) are not
  *     declared, so never sent ;
@@ -30,7 +30,7 @@
  *     (`LEFT_OUT_UPSTREAM_TOOLS`) — a new Miro tool waits for its model ;
  *   - gives an offered tool a declared argument whose name looks like a
  *     locator (`…url`, `…_id`, `board…`) the model does not know : it could
- *     aim the call at another board than the classified one.
+ *     aim the call at another board than the one the split read.
  */
 
 import type { McpToolDeclaration } from '@vaubaan/plugin-sdk';

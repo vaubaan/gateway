@@ -4,8 +4,8 @@ Upstash Redis plugin for Vaubaan Gateway: databases through the Upstash Manageme
 data through each database's REST endpoint.
 
 - **What it lets an agent do, permission by permission**: its page,
-  [vaubaan.com/plugins/upstash-redis](https://vaubaan.com/plugins/upstash-redis) — the data model, every
-  permission and its five facts, the macro-actions and what each trust level does with them,
+  [vaubaan.com/plugins/upstash-redis](https://vaubaan.com/plugins/upstash-redis) — its resources, every
+  permission and its five facts,
   the tools, and how to connect an account. Generated from this folder; nothing here repeats it.
 - **How it is modelled, and why**: handbook
   [`docs/handbook/services/upstash-redis.md`](../../docs/handbook/services/upstash-redis.md).

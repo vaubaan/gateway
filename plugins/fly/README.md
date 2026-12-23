@@ -6,9 +6,9 @@ snapshots, secrets, IP addresses and certificates, through the Machines REST API
 gateway instances included.
 
 - **What it lets an agent do, permission by permission**: its page,
-  [vaubaan.com/plugins/fly](https://vaubaan.com/plugins/fly) — the data model, every
-  permission and its five facts, the macro-actions and what each trust level does with them,
-  the tools, and how to connect an account. Generated from this folder; nothing here repeats it.
+  [vaubaan.com/plugins/fly](https://vaubaan.com/plugins/fly) — the resource tree, every action and
+  its five facts, the tools, and how to connect an account. Generated from this folder; nothing here
+  repeats it.
 - **How it is modelled, and why**: handbook
   [`docs/handbook/services/fly.md`](../../docs/handbook/services/fly.md).
 - **Writing or changing a plugin**: the

@@ -9,9 +9,9 @@ OAuth client at Miro the first time someone connects (RFC 7591). On a Miro Enter
 administrator first enables Miro's MCP server for the organisation.
 
 - **What it lets an agent do, permission by permission**: its page,
-  [vaubaan.com/plugins/miro](https://vaubaan.com/plugins/miro) — the data model, every
-  permission and its five facts, the macro-actions and what each trust level does with them,
-  the tools, and how to connect an account. Generated from this folder; nothing here repeats it.
+  [vaubaan.com/plugins/miro](https://vaubaan.com/plugins/miro) — the resource tree, every action and
+  its five facts, the tools, and how to connect an account. Generated from this folder; nothing here
+  repeats it.
 - **How it is modelled, and why**: handbook
   [`docs/handbook/services/miro.md`](../../docs/handbook/services/miro.md).
 - **Writing or changing a plugin**: the

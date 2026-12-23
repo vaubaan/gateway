@@ -13,7 +13,7 @@
  *
  *   managed   a `schema.` qualifier naming a sensitive managed schema, or the
  *             bare name of a sensitive catalog relation (`pg_authid`,
- *             `pg_stat_activity`…) — both lists live in `data-model.ts` ;
+ *             `pg_stat_activity`…) — both lists live in `managed-schemas.ts` ;
  *   unread    anything this reader cannot vouch for : text the tokeniser
  *             refuses (dollar quoting, prefixed strings, a backslash in a
  *             string, a positional parameter), no statement at all, a
@@ -35,7 +35,7 @@
  * company's.
  */
 
-import { SUPABASE_SENSITIVE_CATALOG_RELATIONS, isSensitiveSchema } from './data-model.ts';
+import { SUPABASE_SENSITIVE_CATALOG_RELATIONS, isSensitiveSchema } from './managed-schemas.ts';
 import { isPunct, tokenise, type Statement, type Token } from './sql-tokens.ts';
 
 /** Why a query touches the managed-schema risk ; `null` for an application read. */

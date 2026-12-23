@@ -1,17 +1,17 @@
 /**
  * Arguments of the `github` service : the grammars of every identifier and
- * the one reader, `readGithubCall`, that `classify` and `execute` share.
+ * the one reader, `readGithubCall`, that `parts` and `execute` share.
  *
  * Spec : docs/spec/gateway-risk-model.md §7 ; docs/spec/vaubaan-gateway.md §10
  *        ("a classification error is a security hole").
  *
  * Pure : no IO, no credential, no `Date`.
  *
- * What is classified must be what is sent. An identifier of a call — the
- * repository, a branch, a file path, a revision, a number — lands in a slice
+ * What is split must be what is sent. An identifier of a call — the
+ * repository, a branch, a file path, a revision, a number — lands in a part
  * **and** in a request (path, query string or body). Both sides therefore
  * take it from the `GithubCall` this module builds, never from the raw
- * arguments : `classify.ts` turns the call into slices, `octokit-dispatch.ts`
+ * arguments : `parts.ts` turns the call into parts, `octokit-dispatch.ts`
  * into requests. A value outside its grammar refuses the call ; nothing is
  * repaired, trimmed or defaulted on one side only.
  *
@@ -91,7 +91,7 @@ export function repoFullName(value: unknown): RepoTarget | null {
 }
 
 /**
- * A file path of a repository in the one spelling the classifier reasons
+ * A file path of a repository in the one spelling the split reasons
  * about : relative, `/`-separated, with no empty, `.` or `..` segment, no
  * backslash and no control character. Any other spelling is refused rather
  * than normalised, so neither `isWorkflowPath` nor the request path depends
@@ -329,7 +329,7 @@ function isFileEntry(item: unknown): item is FileEntry {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// The call — what `classify` turns into slices and `execute` into requests
+// The call — what `parts` turns into slices and `execute` into requests
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** A repository-scoped call : `target` is one of the mission's repositories. */
@@ -439,7 +439,7 @@ type NonCiCall = { readonly target: RepoTarget } & (
       readonly tool: typeof TOOL.mergePullRequest;
       readonly pullNumber: number;
       /**
-       * The declared base, the default branch when omitted : classified on, then compared
+       * The declared base, the default branch when omitted : split on, then compared
        * with the pull request's real base.
        */
       readonly base: string;
@@ -478,7 +478,7 @@ export function revisionOf(at: GitAt): string {
  * Read the arguments of one tool call against the account's repository and the
  * branches shown (`scope.ts`). Returns the call with every identifier checked by its
  * grammar and every omitted branch resolved to the default one, or the refusal.
- * `classify` and `execute` both start here.
+ * `parts` and `execute` both start here.
  */
 export function readGithubCall(
   tool: string,
@@ -663,10 +663,9 @@ export function readGithubCall(
     case TOOL.mergePullRequest: {
       const pullNumber = positiveInteger(args.pull_number);
       if (pullNumber === null) return denied(tool, "requires 'pull_number'");
-      // The declared base selects the risk class (`merge-protected` covers
-      // `branch[main|master|...].merge-into.W`) ; GitHub never receives it, so
-      // the dispatcher reads the pull request and refuses the merge when its
-      // real base is another branch. Omitted, it is the default branch.
+      // The declared base is the branch the merge writes on (its labels decide) ; GitHub
+      // never receives it, so the dispatcher reads the pull request and refuses the merge
+      // when its real base is another branch. Omitted, it is the default branch.
       const declared = optional(args.base, branchName);
       if (declared === null) return denied(tool, notABranch(args.base));
       // The head is merged into the base: it is read (risk model §2.1), so it is named.

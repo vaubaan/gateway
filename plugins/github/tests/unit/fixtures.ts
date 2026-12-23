@@ -6,7 +6,7 @@
 import type { AccountContext, ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
 import type { MockFetch } from '@vaubaan/plugin-sdk/testing';
 import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
-import underTest from '../../src/index.ts';
+import underTest, { partsOfGithub } from '../../src/index.ts';
 
 /** A fine-grained token of the shape the field accepts ; it opens nothing. */
 export const PAT = 'github_pat_11ABCDEFG0123456789_abcdefghijklmnopqrstuvwxyz';
@@ -61,4 +61,30 @@ export function executeCtx(
     resources,
     ...overrides,
   });
+}
+
+/**
+ * The parts of a call that splits, each as `<action> on <resource>`, in order; it throws on a
+ * decline. `resources` are the branches shown; the repository is read off them.
+ */
+export function partsText(
+  tool: string,
+  args: Record<string, unknown>,
+  resources: readonly Resource[],
+): string[] {
+  const outcome = partsOfGithub(tool, args, resources);
+  if ('declined' in outcome) throw new Error(outcome.declined);
+  return outcome.parts.map((part) => `${part.action} on ${part.resource}`);
+}
+
+/** The sentence `parts` declines a call with; it throws when the call splits. */
+export function declinedText(
+  tool: string,
+  args: Record<string, unknown>,
+  resources: readonly Resource[],
+): string {
+  const outcome = partsOfGithub(tool, args, resources);
+  if (!('declined' in outcome))
+    throw new Error(`expected a decline, got ${JSON.stringify(outcome)}`);
+  return outcome.declined;
 }

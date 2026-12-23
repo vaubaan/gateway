@@ -17,8 +17,8 @@
  * otherwise. Only audit precision is lost, and only for those values.
  */
 
-import { BRACKET_IDENT_CHAR_CLASS, parseSlice, serializeSlice } from '@vaubaan/policy-engine';
-import type { Slice, SliceSegment } from '@vaubaan/shared';
+import { BRACKET_IDENT_CHAR_CLASS } from '@vaubaan/policy-engine';
+import type { SliceSegment } from '@vaubaan/shared';
 
 const SLICE_IDENT = new RegExp(`^${BRACKET_IDENT_CHAR_CLASS}+$`);
 
@@ -37,28 +37,4 @@ export function isSliceIdent(value: string): boolean {
  */
 export function identSegment(value: string): SliceSegment {
   return isSliceIdent(value) ? { kind: 'ident', value } : ANY_IDENT;
-}
-
-/**
- * Why a slice a classifier emitted cannot be written and read back as itself ;
- * empty when it can. Checked by the plugin kit on every sample
- * (`assertCatalogCoverage`).
- */
-export function sliceRoundTripIssues(slice: Slice): string[] {
-  let text: string;
-  try {
-    text = serializeSlice(slice);
-  } catch (error) {
-    return [`cannot be serialised (${error instanceof Error ? error.message : String(error)})`];
-  }
-  let back: Slice;
-  try {
-    back = parseSlice(text);
-  } catch {
-    return [
-      `'${text}' cannot be read back: an identifier holds a character outside the slice grammar`,
-    ];
-  }
-  const again = serializeSlice(back);
-  return again === text ? [] : [`'${text}' reads back as '${again}'`];
 }

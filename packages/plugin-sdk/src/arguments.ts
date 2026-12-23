@@ -50,7 +50,7 @@ export function undeclaredArgumentDenial(
   if (!names) return null;
   for (const [key, value] of Object.entries(args)) {
     if (value !== undefined && !names.has(key) && !routing.has(key)) {
-      return `${argumentLabel(key)}: not an argument of '${tool}' — nothing classifies it, so it is not sent.`;
+      return `${argumentLabel(key)}: not an argument of '${tool}' — nothing reads it, so it is not sent.`;
     }
   }
   return null;

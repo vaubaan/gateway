@@ -1,7 +1,7 @@
 /**
  * Representative calls of every tool of the `fly` service
  * (`ServicePlugin.examples`) : the samples the plugin's tests run through the
- * kit and the site classifies when it builds (ADR
+ * kit and the site splits when it builds (ADR
  * plugin-contract-and-credential-spec, amendment 2026-11-05).
  *
  * One realistic call per tool, and the refusals worth showing. Unless a sample
@@ -13,11 +13,10 @@ import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk'
 import { APP_TYPE, ORGANIZATION_REF, ORGANIZATION_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 
 /** An app of the `vaubaan` organization as discovery returns it, labelled by its owner. */
-function exampleApp(name: string, env: 'prod' | 'staging', id: string): Resource {
+function exampleApp(name: string, id: string): Resource {
   return {
     service: SERVICE_ID,
     ref: name,
-    env,
     displayName: name,
     type: APP_TYPE,
     parent: ORGANIZATION_REF,
@@ -38,9 +37,9 @@ export const EXAMPLE_ORGANIZATION: Resource = {
 };
 
 /** A production app. */
-export const EXAMPLE_PROD_APP = exampleApp('acme-gw', 'prod', 'app-acme');
+export const EXAMPLE_PROD_APP = exampleApp('acme-gw', 'app-acme');
 /** A canary instance. */
-export const EXAMPLE_CANARY_APP = exampleApp('canary-gw', 'staging', 'app-canary');
+export const EXAMPLE_CANARY_APP = exampleApp('canary-gw', 'app-canary');
 
 /** An image pinned by digest, under the account's allowed prefix. */
 const IMAGE = `ghcr.io/vaubaan/gateway:1.4.0@sha256:${'a'.repeat(64)}`;

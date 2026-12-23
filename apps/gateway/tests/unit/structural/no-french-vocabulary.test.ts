@@ -49,11 +49,19 @@ const ALLOWED: Record<string, string> = {
 
 const TEXT = /\.(ts|tsx|js|mjs|cjs|json|md|mdx|ya?ml|sql|css|html|sh|txt|toml)$/;
 
-/** The files of the repository: what git tracks, so nothing generated or ignored. */
+/** The paths of `git ls-files -z <args>`. */
+const gitFiles = (...args: string[]): string[] =>
+  execFileSync('git', ['ls-files', '-z', ...args], { cwd: REPO, encoding: 'utf8' }).split('\0');
+
+/**
+ * The files of the repository: what git tracks, so nothing generated or ignored, less what the
+ * working tree deleted and the index still lists (a deletion not staged yet).
+ */
 function trackedFiles(): string[] {
-  return execFileSync('git', ['ls-files', '-z'], { cwd: REPO, encoding: 'utf8' })
-    .split('\0')
-    .filter((f) => TEXT.test(f) && !f.endsWith('package-lock.json'));
+  const deleted = new Set(gitFiles('--deleted'));
+  return gitFiles().filter(
+    (f) => TEXT.test(f) && !f.endsWith('package-lock.json') && !deleted.has(f),
+  );
 }
 
 /** The ADR may name the old words in its History section only. */
@@ -75,7 +83,7 @@ describe('structural: no French vocabulary left in the repository', () => {
         ADR,
         'docs/spec/gateway-risk-model.md',
         'packages/policy-engine/src/trust-level.ts',
-        'plugins/github/src/risk-catalog.yaml',
+        'plugins/github/src/actions.yaml',
         'apps/gateway/src/lib/vocabulary/index.ts',
         'apps/gateway/src/lib/vocabulary/missions.ts',
       ]),

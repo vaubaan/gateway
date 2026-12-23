@@ -15,8 +15,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
 
-import { NO_PARTS_PLUGIN_REASON } from '@vaubaan/gateway-core';
-import { parseCatalogYaml, samplePartsAccount, type ServicePlugin } from '@vaubaan/plugin-sdk';
+import { actionIdsOfYaml, samplePartsAccount, type ServicePlugin } from '@vaubaan/plugin-sdk';
 import {
   ARCHIVE_MANIFEST_FILE,
   ArchiveFormatError,
@@ -29,7 +28,7 @@ import {
 import { ConfigError } from '../config';
 import type { Logger } from '../logging';
 import {
-  PINNED_CATALOG_FILE,
+  PINNED_ACTIONS_FILE,
   readPinManifest,
   readPluginDirectory,
   sdkInRange,
@@ -76,7 +75,7 @@ export interface StoredArchive {
   /** `name` of its `package.json`. */
   readonly packageName: string;
   readonly sdkRange: string;
-  /** The risk ids of its catalog: the store accepts them while the version is kept. */
+  /** The action ids of its `actions.yaml`: the store accepts them while the version is kept. */
   readonly riskIds: readonly string[];
   readonly path: string;
   /**
@@ -139,20 +138,20 @@ export async function storeArchive(
       `${read.manifest.name} ${manifest.version} was built for ${SDK_PACKAGE} ${read.manifest.sdkRange}; this gateway runs ${options.sdkVersion}: rebuild the plugin for this gateway`,
     );
   }
-  const catalogText = text(files.get(PINNED_CATALOG_FILE));
-  if (catalogText === undefined) {
-    throw new InstallRefusal('catalog-invalid', `no ${PINNED_CATALOG_FILE} in the archive`);
+  const actionsText = text(files.get(PINNED_ACTIONS_FILE));
+  if (actionsText === undefined) {
+    throw new InstallRefusal('catalog-invalid', `no ${PINNED_ACTIONS_FILE} in the archive`);
   }
   let riskIds: string[];
   try {
-    const { catalog } = parseCatalogYaml(catalogText, { source: PINNED_CATALOG_FILE });
-    if (catalog.service !== manifest.id) {
+    const actions = actionIdsOfYaml(actionsText, PINNED_ACTIONS_FILE);
+    if (actions.service !== manifest.id) {
       throw new InstallRefusal(
         'id-mismatch',
-        `the catalog is for '${catalog.service}', the archive for '${manifest.id}'`,
+        `the actions are for '${actions.service}', the archive for '${manifest.id}'`,
       );
     }
-    riskIds = catalog.risks.map((risk) => risk.id);
+    riskIds = [...actions.ids];
   } catch (err) {
     if (err instanceof InstallRefusal) throw err;
     throw new InstallRefusal(
@@ -246,16 +245,13 @@ export async function installedFolderProblem(path: string): Promise<string | nul
 /**
  * Splits the plugin's own examples (`examples`, the samples its tests run) with its `parts`:
  * the health check of a version on trial. The problem, or `null`. A plugin that declares no
- * example passes; one with no `parts` fails with `NO_PARTS_PLUGIN_REASON`, since the gateway
- * declines its every call (step 17a of lot 7; until step 17b).
+ * example passes; one without resource types never gets here (refused at load, `loader.ts`).
  */
 export function examplesProblem(plugin: ServicePlugin): string | null {
-  const parts = plugin.parts;
-  if (parts === undefined || plugin.resourceTypes === undefined) return NO_PARTS_PLUGIN_REASON;
   for (const [tool, samples] of Object.entries(plugin.examples ?? {})) {
     for (const sample of samples) {
       try {
-        parts(tool, sample.args, sample.resources ?? [], samplePartsAccount(sample));
+        plugin.parts(tool, sample.args, sample.resources ?? [], samplePartsAccount(sample));
       } catch (err) {
         return `splitting its example of ${tool} threw: ${err instanceof Error ? err.message : String(err)}`;
       }

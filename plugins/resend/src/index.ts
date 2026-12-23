@@ -8,23 +8,14 @@
  *
  * Credential : `api-key`, one secret field (`api_key`, `re_…`), Full access
  * (`credential.ts`). Resources :
- * the account's sending domains (ref = domain name, recipient-zone lists in
- * the metadata) and segments (ref = segment id). The YAML catalog is loaded
- * here, once, at import (that is, at gateway boot).
+ * the account's sending domains (ref = domain name) and segments (ref = segment
+ * id). The YAML actions are loaded here, once, at import (that is, at gateway boot).
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadActionsYaml,
-  loadCatalogFile,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyResend } from './classify.ts';
 import { createdResendResources } from './created.ts';
 import { resendCredential } from './credential.ts';
-import { resendDataModel } from './data-model.ts';
-import { resendPaths } from './paths.ts';
 import { partsOfResend, resendToolActions } from './parts.ts';
 import { resendResourceTypes } from './resource-types.ts';
 import { resendExamples } from './examples.ts';
@@ -34,11 +25,9 @@ import { SERVICE_ID, TOOL } from './identity.ts';
 import { resendToolTitles } from './tool-titles.ts';
 import { resendTools } from './tools.ts';
 
-// The YAML sits next to this module ; `catalogPathNextTo` keeps the path a
-// filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
-export const resendCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
-
-// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts). The YAML sits next
+// to this module ; `catalogPathNextTo` keeps the path a filesystem path the bundler leaves
+// alone (docs/handbook/plugin-sdk.md).
 export const resendActions = loadActionsYaml(
   catalogPathNextTo(import.meta.url, 'actions.yaml'),
   resendResourceTypes,
@@ -66,11 +55,7 @@ export const resendPlugin = definePlugin({
   // Read from the call's answer: the mission that created it reaches it at once
   // (ADR created-resources-join-the-mission).
   createdResources: createdResendResources,
-  dataModel: resendDataModel,
-  paths: resendPaths,
-  catalog: resendCatalog.catalog,
   credential: resendCredential,
-  classify: classifyResend,
   resourceTypes: resendResourceTypes,
   actions: resendActions,
   toolActions: resendToolActions,
@@ -81,7 +66,7 @@ export const resendPlugin = definePlugin({
 
 export default resendPlugin;
 
-export { classifyResend, resendDataModel, resendPaths, resendTools };
+export { resendTools };
 export {
   ACCOUNT_DISPLAY_NAME,
   ACCOUNT_TYPE,
@@ -92,7 +77,7 @@ export {
   TOOL,
   TOOL_PREFIX,
 } from './identity.ts';
-export { ACTION, SENDER_DOMAIN_REQUIRED, partsOfResend, resendToolActions } from './parts.ts';
+export { ACTION, partsOfResend, resendToolActions } from './parts.ts';
 export { resendResourceTypes } from './resource-types.ts';
 export { BATCH_MAX_EMAILS } from './call.ts';
 export { RESEND_API_KEYS_PAGE, resendCredential, verifyResendKey } from './credential.ts';
@@ -105,7 +90,6 @@ export {
   fromDomainOf,
 } from './execute.ts';
 export {
-  EMPTY_ZONE_CONFIG,
   CONTACT_EMAIL,
   DOMAIN_NAME,
   PATH_IDENT,
@@ -121,20 +105,8 @@ export {
   resolveDomainArg,
   resolveSegmentArg,
   segmentResources,
-  zoneConfigOf,
   type ResendResourceKind,
-  type ZoneConfig,
 } from './resources.ts';
-export {
-  RECIPIENT_COUNTS,
-  TO_ZONES,
-  collectRecipients,
-  parseAddress,
-  worstZone,
-  zoneOfAddress,
-  type EmailAddress,
-  type RecipientCount,
-  type ToZone,
-} from './zones.ts';
+export { collectRecipients, parseAddress, type EmailAddress } from './zones.ts';
 export { RESEND_WRITE_TOOL_NAMES } from './tools.ts';
 export { EXAMPLE_MISSION, resendExamples } from './examples.ts';

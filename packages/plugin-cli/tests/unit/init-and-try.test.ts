@@ -56,10 +56,10 @@ describe('the names of a plugin id', () => {
       renameTemplate(
         [
           "export const SERVICE_ID = 'template';",
-          'export function classifyTemplate() {}',
+          'export function partsOfTemplate() {}',
           'export const templateExamples = TEMPLATE_API_BASE;',
           "displayName: 'Template service',",
-          "matches: 'template.workspace[**].W'",
+          '  - id: template.read-widgets',
           '// Replace with the real base URL in a copy of this template.',
         ].join('\n'),
         names,
@@ -67,10 +67,10 @@ describe('the names of a plugin id', () => {
     ).toBe(
       [
         "export const SERVICE_ID = 'acme-crm';",
-        'export function classifyAcmeCrm() {}',
+        'export function partsOfAcmeCrm() {}',
         'export const acmeCrmExamples = ACME_CRM_API_BASE;',
         "displayName: 'Acme\\'s CRM',",
-        "matches: 'acme-crm.workspace[**].W'",
+        '  - id: acme-crm.read-widgets',
         '// Replace with the real base URL in this plugin.',
       ].join('\n'),
     );
@@ -95,9 +95,7 @@ describe('a new plugin project', () => {
     expect(readFileSync(join(dir, 'src/identity.ts'), 'utf8')).toContain(
       "export const SERVICE_ID = 'acme-crm';",
     );
-    expect(readFileSync(join(dir, 'src/risk-catalog.yaml'), 'utf8')).toMatch(
-      /^service: acme-crm$/m,
-    );
+    expect(readFileSync(join(dir, 'src/actions.yaml'), 'utf8')).toMatch(/^service: acme-crm$/m);
     const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as {
       name: string;
       version: string;
@@ -218,12 +216,12 @@ describe('the command line', () => {
       id: 'acme',
       displayName: 'Acme',
     });
-    expect(parseCommand(['try', 't', '{}', '--resources', 'ws-1:prod'], '/w')).toEqual({
+    expect(parseCommand(['try', 't', '{}', '--resources', 'acme/web:main'], '/w')).toEqual({
       name: 'try',
       pluginDir: '/w',
       tool: 't',
       args: '{}',
-      resources: 'ws-1:prod',
+      resources: 'acme/web:main',
     });
     expect(() => parseCommand(['init', 'x'], '/w')).toThrow(/usage/);
   });

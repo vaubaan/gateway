@@ -9,7 +9,7 @@
  * ADR      : docs/decisions/outlook-through-the-oauth-broker-microsoft-provider.md.
  *
  * Rules:
- *   - the call is read by `readOutlookCall`, the classifier's own reader:
+ *   - the call is read by `readOutlookCall`, the split's own reader:
  *     what is sent is built from what it returned, never from `args`;
  *   - `describe_zones` is answered from the mailbox resource and points to the catalog;
  *   - every other tool is one to a few requests through `graph` (`httpJson`):
@@ -34,6 +34,7 @@ import {
   type ExecuteContext,
   type Guard,
   type McpToolResult,
+  type DiscoveredResources,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
@@ -151,7 +152,9 @@ const isMe: Guard<Me> = (x): x is Me => isRecord(x);
  * consumer one. A token granted fewer permissions than asked is refused
  * first, in the gateway's words.
  */
-export async function discoverOutlookResources(ctx: AccountContext): Promise<readonly Resource[]> {
+export async function discoverOutlookResources(
+  ctx: AccountContext,
+): Promise<readonly Resource[] | DiscoveredResources> {
   expectRequiredScopes(ctx);
   let me: Me | null;
   try {
@@ -173,11 +176,19 @@ export async function discoverOutlookResources(ctx: AccountContext): Promise<rea
   const listed = calendarResources(calendars?.value ?? [], accountZoningOf(mailbox));
   const defaultCalendar = listed.find((c) => c.metadata?.default === true)?.ref ?? null;
   const root = accountResource(me ?? {}, mailbox, defaultCalendar);
-  return [
+  const resources: Resource[] = [
     root,
     { ...mailbox, type: MAILBOX_TYPE, parent: root.ref },
     ...listed.map((c) => ({ ...c, type: CALENDAR_TYPE, parent: root.ref })),
   ];
+  // More calendars than one page: the host marks no calendar it did not see as gone.
+  return hasNextPage(calendars) ? { resources, truncated: true } : resources;
+}
+
+/** Graph announces a next page by a non-empty `@odata.nextLink`. */
+function hasNextPage(page: CalendarPage | null): boolean {
+  const next = page?.['@odata.nextLink'];
+  return typeof next === 'string' && next !== '';
 }
 
 /**
@@ -207,7 +218,7 @@ export function accountResource(
 
 /**
  * What every calendar carries of the account (P715 §4): its address and the internal domains
- * seeded as on the mailbox, so a calendar tool zones guests without the mailbox. The owner
+ * seeded as on the mailbox, so a calendar tool knows the account without the mailbox. The owner
  * edits a calendar's `internal_domains` like the mailbox's.
  */
 function accountZoningOf(mailbox: Resource): Readonly<Record<string, unknown>> {
@@ -215,11 +226,12 @@ function accountZoningOf(mailbox: Resource): Readonly<Record<string, unknown>> {
   return { account_email: md.account_email, internal_domains: md.internal_domains };
 }
 
-/** Most calendars one discovery lists (one Graph page). */
+/** Most calendars one discovery lists (one Graph page); more makes the answer `truncated`. */
 const MAX_CALENDARS = 100;
 
 interface CalendarPage {
   readonly value: readonly unknown[];
+  readonly '@odata.nextLink'?: unknown;
 }
 
 const isCalendarPage: Guard<CalendarPage> = (x): x is CalendarPage =>

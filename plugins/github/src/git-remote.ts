@@ -20,7 +20,6 @@
  *
  * `github__git_fetch` is never executed here : the host relays the bytes.
  */
-import type { RiskCatalog } from '@vaubaan/plugin-sdk';
 import type { GitRemoteCapability } from '@vaubaan/plugin-sdk/git';
 
 import { GITHUB_WEB_BASE } from './api.ts';
@@ -34,29 +33,8 @@ export { COMPARE_MAX_COMMITS, COMPARE_MAX_FILES } from './git-rest.ts';
 export { COMMITS_REVIEWED_MAX } from './git-review.ts';
 export { executeGit } from './git-moves.ts';
 
-/** The risk a push to a working branch touches ; its catalog patterns name the branches. */
-const WORKING_BRANCH_RISK = 'github.feature-branch-write';
-
-/** The branch write of a pattern (`….branch[feature/*,fix/*].W`), capturing its bracket list. */
-const BRANCH_WRITE = /\.branch\[([^\]]+)\]\.W$/;
-
-/**
- * The working-branch globs, read from the catalog's `feature-branch-write`
- * pattern : the YAML holds the one list, the git remote's words never restate
- * it. Throws at boot when the entry or its branch-write pattern is missing.
- */
-export function workingBranchesOf(catalog: RiskCatalog): readonly string[] {
-  const entry = catalog.risks.find((risk) => risk.id === WORKING_BRANCH_RISK);
-  const patterns: readonly string[] = entry === undefined ? [] : [entry.matches].flat();
-  for (const pattern of patterns) {
-    const list = BRANCH_WRITE.exec(pattern)?.[1];
-    if (list !== undefined) return list.split(',');
-  }
-  throw new Error(`${WORKING_BRANCH_RISK}: no 'branch[…].W' pattern in the github catalog`);
-}
-
-/** The plugin's git remote, its words built from `catalog`. */
-export const githubGitRemoteOf = (catalog: RiskCatalog): GitRemoteCapability => ({
+/** The plugin's git remote. */
+export const githubGitRemote: GitRemoteCapability = {
   fetchTool: GIT_FETCH_TOOL,
   pushTool: GIT_PUSH_TOOL,
   // A branch push needs `git-push` on the branch's label; a tag push `git-push-tag` at root.
@@ -71,13 +49,11 @@ export const githubGitRemoteOf = (catalog: RiskCatalog): GitRemoteCapability => 
   abilities: [
     { risk_id: 'github.read-repository', words: 'clone and fetch' },
     { risk_id: 'github.git-push', words: 'push branches' },
+    // Every branch push writes on its branch (`gitPartsOf`, parts.ts): which branches, a working
+    // one or a protected one, is the labels' choice and the branch's `protection` field.
     {
-      risk_id: WORKING_BRANCH_RISK,
-      words: `push to working branches (${workingBranchesOf(catalog).join(', ')})`,
-    },
-    {
-      risk_id: 'github.merge-protected',
-      words: 'push to main, master, prod, production and release-* branches',
+      risk_id: 'github.branch-write',
+      words: 'write on the branches the mission holds (working or protected, by their labels)',
     },
     { risk_id: 'github.force-push', words: 'force-push (rewrite a branch)' },
     { risk_id: 'github.branch-delete', words: 'delete branches' },
@@ -89,4 +65,4 @@ export const githubGitRemoteOf = (catalog: RiskCatalog): GitRemoteCapability => 
       words: 'change CI workflows (.github/workflows/)',
     },
   ],
-});
+};

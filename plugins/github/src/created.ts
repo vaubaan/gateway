@@ -14,8 +14,7 @@
 import { jsonObjectsOf, type McpToolResult, type Resource } from '@vaubaan/plugin-sdk';
 
 import { branchName, repoFullName } from './call.ts';
-import { SERVICE_ID, TOOL } from './identity.ts';
-import { DEFAULT_BRANCH_MARK } from './paths.ts';
+import { DEFAULT_BRANCH_MARK, SERVICE_ID, TOOL } from './identity.ts';
 import { BRANCH_TYPE, PROTECTION_FIELD } from './resource-types.ts';
 import { branchRefOf } from './scope.ts';
 

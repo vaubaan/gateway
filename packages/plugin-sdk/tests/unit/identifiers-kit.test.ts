@@ -176,13 +176,6 @@ describe('assertIdentifiersRefused', () => {
     );
   });
 
-  test('a plugin with no parts() has no proof : it is a finding, not a pass', async () => {
-    const { parts: _none, ...withoutParts } = acmeWith({ execute: guardedExecute });
-    expect(await findingsOf(withoutParts)).toEqual([
-      'SDK 6: the plugin declares no parts, the proof has no split to run',
-    ]);
-  });
-
   test('refuses to pass on nothing : no identifier seen in a path must be stated, with its reason', async () => {
     const silent: Execute = async () => declined;
     const plugin = acmeWith({ parts: guardedParts, execute: silent });

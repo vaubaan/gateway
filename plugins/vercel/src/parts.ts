@@ -5,7 +5,7 @@
  * Spec     : docs/spec/gateway-risk-model.md §3, §6 (rule fields at call time), §7.
  * Handbook : docs/handbook/services/vercel.md.
  *
- * Pure. A call is first read by `readCheckedVercelCall` (`classify.ts`): `readVercelCall`, the
+ * Pure. A call is first read by `readCheckedVercelCall` (`call.ts`): `readVercelCall`, the
  * reading `execute` sends from (project, deployment arguments, the environments of a
  * `target`), then the path identifiers (domains, env var ids) and the undeclared arguments,
  * by the rules `execute` applies too. What it refuses is declined here with the same
@@ -19,9 +19,8 @@
  *   the hint), `deploy_to_vercel` production (it takes no target). A write on more than one
  *   environment adds `env-var-fan-out` on the project;
  * - every other call names no environment: a part on its project (risk model §3.1). A read
- *   in the project also carries `read-project`, the baseline every project read assumes, as
- *   the 5.x catalog's co-matching pattern did: a label never reads deployments, variables or
- *   the firewall without it.
+ *   in the project also carries `read-project`, the baseline every project read assumes: a
+ *   label never reads deployments, variables or the firewall without it.
  */
 
 import {
@@ -92,8 +91,7 @@ const PROJECT_ACTION: Readonly<Record<string, string>> = {
 };
 
 /**
- * The reads that also carry the reads they assume, as the 5.x catalog's co-matching patterns
- * did: every read in the project assumes `read-project`, a fetch of a deployment's page also
+ * The reads that also carry the reads they assume: every read in the project assumes `read-project`, a fetch of a deployment's page also
  * reads the deployment.
  */
 const BASELINE_OF: Readonly<Record<string, readonly string[]>> = {

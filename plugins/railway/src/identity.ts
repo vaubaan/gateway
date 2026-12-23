@@ -5,8 +5,8 @@
  * Handbook : docs/handbook/services/railway.md.
  *
  * `SERVICE_ID` is also written as `service:` and as the prefix of every id
- * in `risk-catalog.yaml`, and in the package name. Everything else — the
- * plugin id, the data-model service, the tool names, the resources
+ * in `actions.yaml`, and in the package name. Everything else — the
+ * plugin id, the tool names, the resources
  * discovery returns — is derived from this module.
  */
 

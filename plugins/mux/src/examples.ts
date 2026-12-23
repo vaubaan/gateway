@@ -1,7 +1,7 @@
 /**
  * Representative calls of every tool (`ServicePlugin.examples`) : what the
- * plugin's tests run through the kit and the site classifies to show worked
- * calls. At least one per tool, none landing on the fallback.
+ * plugin's tests run through the kit and the site splits to show worked
+ * calls. At least one per tool.
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
@@ -11,7 +11,6 @@ export const EXAMPLE_PRODUCTION: Resource = {
   service: SERVICE_ID,
   ref: 'env-prod-1',
   type: ENVIRONMENT_TYPE,
-  env: 'prod',
   displayName: 'Production',
   // What discovery writes: a refusal must tell none of it.
   metadata: { environmentType: 'production' },
@@ -20,7 +19,6 @@ export const EXAMPLE_DEVELOPMENT: Resource = {
   service: SERVICE_ID,
   ref: 'env-dev-1',
   type: ENVIRONMENT_TYPE,
-  env: 'dev',
   displayName: 'Development',
   // What discovery writes: a refusal must tell none of it.
   metadata: { environmentType: 'development' },

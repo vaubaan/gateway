@@ -5,8 +5,8 @@
  * Spec     : docs/spec/gateway-risk-model.md §3, §7.
  * Handbook : docs/handbook/services/cloudflare-dns.md.
  *
- * Pure. A call is first read as `classifyCloudflareDns` reads it (`resolveZoneResource`, the
- * record id, the undeclared arguments): what it refuses is declined here with the same sentence.
+ * Pure. A call is first read by `readCloudflareDnsCall` (`resolveZoneResource`, the record id,
+ * the undeclared arguments): what it refuses is declined here with the same sentence.
  * Then `list_zones` is one part on the account, the root; every other call is parts on its
  * zone, as the 5.x patterns co-matched them:
  *
@@ -79,8 +79,8 @@ export function partsOfCloudflareDns(
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
 ): PartsOutcome {
-  const classified = readCloudflareDnsCall(tool, args, resources);
-  if ('denied' in classified) return declinedOf(classified);
+  const read = readCloudflareDnsCall(tool, args, resources);
+  if ('denied' in read) return declinedOf(read);
 
   if (tool === TOOL.listZones) {
     const root = rootResourceOf(resources, cloudflareDnsResourceTypes);

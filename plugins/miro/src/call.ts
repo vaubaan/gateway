@@ -1,5 +1,5 @@
 /**
- * The one reader of a `miro` call, for `classify` and `execute` alike.
+ * The one reader of a `miro` call, for `parts` and `execute` alike.
  *
  * Handbook : docs/handbook/services/miro.md.
  * ADR      : docs/decisions/plugin-identifiers-one-grammar-for-classify-and-execute.md.
@@ -8,10 +8,10 @@
  * surface, the board (a board of the mission), the item and the comment
  * through their grammars, the type of every other argument, and returns
  * what to send — the upstream tool and its arguments, the board URL
- * (`miro_url`) written by the gateway from the classified board and item —
+ * (`miro_url`) written by the gateway from the board and item the split read —
  * or the sentence refusing
- * the call. `classify` turns a `MiroCall` into slices, `execute` into the
- * upstream request ; neither reads `args` past it, so what is classified is
+ * the call. `parts` turns a `MiroCall` into parts, `execute` into the
+ * upstream request ; neither reads `args` past it, so what is split is
  * what is sent. Pure : no network, no credential, no clock.
  */
 
@@ -70,7 +70,7 @@ const DECLARED_ARGUMENTS = declaredArgumentsOf(miroTools);
 
 /**
  * The refusal for an argument `tool` does not declare, `null` when there is
- * none : the one rule `classify` and `execute` both apply.
+ * none : the one rule `parts` and `execute` both apply.
  */
 export function undeclaredArgument(tool: string, args: Args): string | null {
   return undeclaredArgumentDenial(DECLARED_ARGUMENTS, tool, args);

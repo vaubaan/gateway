@@ -1,6 +1,6 @@
 /**
  * Recipient zoning and resource kinds — pure helpers shared by the
- * classifier and the executor.
+ * split and the executor.
  *
  * Spec : docs/spec/brevo.md §3, §4 ; the rules are Resend's
  *        (docs/spec/resend.md §4), adapted from `plugins/resend/src/zones.ts`

@@ -17,14 +17,10 @@ import {
   catalogPathNextTo,
   definePlugin,
   loadActionsYaml,
-  loadCatalogFile,
   type ServicePlugin,
 } from '@vaubaan/plugin-sdk';
 
-import { classifyCaldav } from './classify.ts';
-import { caldavDataModel } from './data-model.ts';
 import { caldavToolActions, partsOfCaldav } from './parts.ts';
-import { caldavPaths } from './paths.ts';
 import { caldavResourceTypes } from './resource-types.ts';
 import { caldavExamples } from './examples.ts';
 import { createCaldavRuntime, type CaldavRuntimeOptions } from './execute.ts';
@@ -32,10 +28,6 @@ import { CALDAV_ICON, CALDAV_ICON_COLOR } from './icon.ts';
 import { CALDAV_PLUGIN_ID, CALDAV_PLUGIN_VERSION } from './identity.ts';
 import { caldavToolTitles } from './tool-titles.ts';
 import { caldavTools } from './tools.ts';
-
-// The YAML sits next to this module ; `catalogPathNextTo` keeps the path a
-// filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
-export const caldavCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
 // SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
 export const caldavActions = loadActionsYaml(
@@ -61,11 +53,7 @@ export function createCaldavPlugin(options: CaldavRuntimeOptions = {}): ServiceP
     tools: caldavTools,
     toolTitles: caldavToolTitles,
     examples: caldavExamples,
-    dataModel: caldavDataModel,
-    paths: caldavPaths,
-    catalog: caldavCatalog.catalog,
     credential: runtime.credential,
-    classify: classifyCaldav,
     resourceTypes: caldavResourceTypes,
     actions: caldavActions,
     toolActions: caldavToolActions,
@@ -79,7 +67,6 @@ export const caldavPlugin: ServicePlugin = createCaldavPlugin();
 
 export default caldavPlugin;
 
-export { CALDAV_METADATA_KEYS, classifyCaldav } from './classify.ts';
 export {
   calendarRef,
   etagValue,
@@ -100,8 +87,6 @@ export {
   caldavGuide,
   normalizeServerUrl,
 } from './credential.ts';
-export { caldavDataModel } from './data-model.ts';
-export { caldavPaths } from './paths.ts';
 export {
   caldavExamples,
   EXAMPLE_HOME,

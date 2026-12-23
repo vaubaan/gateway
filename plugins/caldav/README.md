@@ -9,9 +9,9 @@ and deletes events, under risks zoned by who the attendees are.
 plugin.
 
 - **What it lets an agent do, permission by permission**: its page,
-  [vaubaan.com/plugins/caldav](https://vaubaan.com/plugins/caldav) — the data model, every
-  permission and its five facts, the macro-actions and what each trust level does with them,
-  the tools, and how to connect an account. Generated from this folder; nothing here repeats it.
+  [vaubaan.com/plugins/caldav](https://vaubaan.com/plugins/caldav) — the resource tree, every action
+  and its five facts, the tools, and how to connect an account. Generated from this folder; nothing
+  here repeats it.
 - **How it is modelled, and why**: handbook
   [`docs/handbook/services/caldav.md`](../../docs/handbook/services/caldav.md).
 - **Writing or changing a plugin**: the

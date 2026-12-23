@@ -6,23 +6,15 @@
  * Guide : plugins/README.md ; docs/handbook/plugin-sdk.md.
  *
  * A plugin imports `@vaubaan/plugin-sdk` only. `definePlugin` validates the
- * definition at import time : id grammar, tool prefixes, catalog service,
- * macro-actions, data-model integrity, credential spec. The YAML catalog is loaded
+ * definition at import time : id grammar, tool prefixes, resource types, actions, the
+ * actions each tool's parts may carry, credential spec. The YAML actions are loaded
  * here, once, when the module is first imported (that is, at gateway boot).
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadActionsYaml,
-  loadCatalogFile,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyTemplate } from './classify.ts';
 import { templateCredential } from './credential.ts';
-import { templateDataModel } from './data-model.ts';
 import { partsOfTemplate, templateToolActions } from './parts.ts';
-import { templatePaths } from './paths.ts';
 import { templateResourceTypes } from './resource-types.ts';
 import { discoverTemplateResources, executeTemplate } from './execute.ts';
 import { templateExamples } from './examples.ts';
@@ -30,13 +22,10 @@ import { _TEMPLATE_ICON, _TEMPLATE_ICON_COLOR } from './icon.ts';
 import { SERVICE_ID } from './identity.ts';
 import { templateTools, templateToolTitles } from './tools.ts';
 
-// `catalogPathNextTo` builds a filesystem path from `import.meta.url` ; never
-// write `new URL('./risk-catalog.yaml', import.meta.url)` here — the Next.js
-// bundler rewrites that literal into a static asset and the YAML cannot be
-// read at boot (docs/handbook/plugin-sdk.md).
-export const templateCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
-
-// SDK 6: the actions sit next to this module too (`src/actions.yaml`).
+// The actions sit next to this module (`src/actions.yaml`). `catalogPathNextTo` builds a
+// filesystem path from `import.meta.url` ; never write `new URL('./actions.yaml',
+// import.meta.url)` here — the Next.js bundler rewrites that literal into a static asset and
+// the YAML cannot be read at boot (docs/handbook/plugin-sdk.md).
 export const templateActions = loadActionsYaml(
   catalogPathNextTo(import.meta.url, 'actions.yaml'),
   templateResourceTypes,
@@ -61,17 +50,12 @@ export const templatePlugin = definePlugin({
   // interface ("Delete a widget · <workspace>"). Optional ; a tool without one is shown by its name.
   toolTitles: templateToolTitles,
   // Tools of the service this plugin deliberately does not expose, one sentence each,
-  // shown on its public page; never a declared tool, and `classify` refuses the name.
+  // shown on its public page; never a declared tool, and `parts` declines the name.
   // Optional : declare it when the risk model leaves a tool out (risk model §7.2).
   // excludedTools: { <a tool name written in identity.ts>: '<why, in one sentence>' },
   // Representative calls of every tool (`examples.ts`) : what the tests run through the kit
-  // and the site classifies to show worked calls.
+  // and the site splits to show worked calls.
   examples: templateExamples,
-  dataModel: templateDataModel,
-  // The levels of the paths the classifier emits, in the service's words, what a mission
-  // ticks and where labels go (`paths.ts`); checked against the data model.
-  paths: templatePaths,
-  catalog: templateCatalog.catalog,
   // How an account of this service is obtained : the one way, the
   // simplest the service offers — a key a person makes by hand whenever the
   // service has one. The host runs the flow from this declaration (here : a
@@ -80,7 +64,6 @@ export const templatePlugin = definePlugin({
   // no token a person can make), `ssh-key` — are in plugins/README.md, step 5.
   // An `api-key` way carries its guide and its check at paste (`credential.ts`).
   credential: templateCredential,
-  classify: classifyTemplate,
   resourceTypes: templateResourceTypes,
   actions: templateActions,
   toolActions: templateToolActions,
@@ -93,8 +76,7 @@ export const templatePlugin = definePlugin({
 // (apps/gateway/src/server/compose/shipped-plugins.ts).
 export default templatePlugin;
 
-export { classifyTemplate, templateDataModel, templatePaths, templateTools };
-export { PATH_IDENT, pathIdent } from './classify.ts';
+export { templateTools };
 export { MALFORMED_WIDGET_ID, resolveWorkspace } from './call.ts';
 export {
   TEMPLATE_KEYS_PAGE,

@@ -21,10 +21,10 @@
  * 401 / 403 → `UpstreamAuthError` so the host can refresh and retry ; the
  * API bases are facts about the service, not instance configuration.
  *
- * A project-scoped call is resolved by the classifier's own `resolveTarget`
+ * A project-scoped call is resolved by the split's own `resolveTarget`
  * and `readVariableWrite` : the project, environment, service and deployment
  * ids of the request are written from their answer, never copied from the
- * arguments, so the call runs on what the slices named or not at all. No id
+ * arguments, so the call runs on what the parts named or not at all. No id
  * reaches a URL : the rewrapped tools carry them as JSON-RPC arguments, the
  * variable tools as GraphQL variables of a constant document.
  *
@@ -48,6 +48,7 @@ import {
   jsonResult,
   refusalResult,
   type AccountContext,
+  type DiscoveredResources,
   type ExecuteContext,
   type McpToolResult,
   type Resource,
@@ -271,37 +272,48 @@ async function callMcpTool(
  * Resources reachable with this credential : one `Resource` per environment
  * of each Railway project (`environmentResources`), so the owner's rules sort
  * production apart; each carries its project, every environment and service of
- * it, so the classifier resolves `environmentId` back to its project.
+ * it, so the split resolves `environmentId` back to its project. A projects query stopped at
+ * `RAILWAY_MAX_PROJECT_PAGES` while Railway says it has more cuts the list (`truncated`): the
+ * host then marks none it did not see as gone.
  */
-export async function discoverRailwayResources(ctx: AccountContext): Promise<readonly Resource[]> {
+export async function discoverRailwayResources(
+  ctx: AccountContext,
+): Promise<readonly Resource[] | DiscoveredResources> {
   const token = railwayBearerOf(ctx.credential);
   // The projects the token reaches (a workspace token: its workspace's ;
   // an account token: its personal ones), then, for an account token only, each
   // of its workspaces'. A workspace token has no `me` : its refusal ends the list.
   // SDK 6: the account, the root, first.
-  const out = [ACCOUNT_RESOURCE, ...(await listProjects(ctx, token, PROJECTS_QUERY, {}))];
+  const own = await listProjects(ctx, token, PROJECTS_QUERY, {});
+  const out = [ACCOUNT_RESOURCE, ...own.projects];
+  let cut = own.cut;
+  const listed = (): readonly Resource[] | DiscoveredResources =>
+    cut ? { resources: out, truncated: true } : out;
   const me = await askRailwayGraphql(ctx, token, WORKSPACES_REQUEST, isRecord);
-  if (!me.ok) return out;
+  if (!me.ok) return listed();
   const account = me.data.me;
   const workspaces = isRecord(account) ? nodesOf(account.workspaces) : [];
   for (const { id } of workspaces) {
     if (typeof id !== 'string') continue;
-    for (const project of await listProjects(ctx, token, WORKSPACE_PROJECTS_QUERY, {
-      workspaceId: id,
-    })) {
+    const read = await listProjects(ctx, token, WORKSPACE_PROJECTS_QUERY, { workspaceId: id });
+    if (read.cut) cut = true;
+    for (const project of read.projects) {
       if (!out.some((known) => known.ref === project.ref)) out.push(project);
     }
   }
-  return out;
+  return listed();
 }
 
-/** Every project a projects query answers, page by page up to `RAILWAY_MAX_PROJECT_PAGES`. */
+/**
+ * Every project a projects query answers, page by page up to `RAILWAY_MAX_PROJECT_PAGES`;
+ * `cut` when the last page read still says Railway has more.
+ */
 async function listProjects(
   ctx: AccountContext,
   token: string,
   query: Omit<GraphqlRequest, 'variables'>,
   variables: Readonly<Record<string, unknown>>,
-): Promise<Resource[]> {
+): Promise<{ readonly projects: Resource[]; readonly cut: boolean }> {
   const out: Resource[] = [];
   let after: string | null = null;
   for (let page = 0; page < RAILWAY_MAX_PROJECT_PAGES; page += 1) {
@@ -311,7 +323,7 @@ async function listProjects(
     };
     const data: ProjectsPage = await railwayGraphql(ctx, token, request, isProjectsPage);
     for (const { node } of data.projects.edges) {
-      // A ref the classifier would refuse is of no use to a mission : say so
+      // A ref the split would refuse is of no use to a mission : say so
       // when the account is connected instead of listing a resource no call can name.
       if (railwayId(node.id) === null) {
         throw new UpstreamProtocolError(
@@ -331,10 +343,10 @@ async function listProjects(
       );
     }
     const pageInfo = data.projects.pageInfo;
-    if (!pageInfo?.hasNextPage || !pageInfo.endCursor) break;
+    if (!pageInfo?.hasNextPage || !pageInfo.endCursor) return { projects: out, cut: false };
     after = pageInfo.endCursor;
   }
-  return out;
+  return { projects: out, cut: true };
 }
 
 /** The `{ id, name }` nodes of a GraphQL connection ; a node without both as strings is skipped. */
@@ -496,7 +508,7 @@ export function missionProjects(resources: readonly Resource[]): {
 }
 
 /**
- * The arguments to send, with every id written from what the classifier's
+ * The arguments to send, with every id written from what the split's
  * own functions resolved : the project (its id, whether the caller named it by
  * id or by name or not at all), the environment, the service. A call they
  * deny is refused, and so is one that names a deployment or an agent thread,

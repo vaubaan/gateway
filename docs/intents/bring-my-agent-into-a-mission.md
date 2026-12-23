@@ -99,7 +99,7 @@ spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
 ## Have my agent pointed to the catalog when it asks who a mail plugin sorts where
 
 status: implemented
-anchors: plugins/gmail/src/classify.ts, plugins/outlook/src/mail.ts, plugins/brevo/src/execute.ts, plugins/resend/src/execute.ts, plugins/gmail/tests/unit/execute.test.ts, plugins/outlook/tests/unit/execute-mail.test.ts, plugins/brevo/tests/unit/plugin.test.ts, plugins/resend/tests/unit/plugin.test.ts
+anchors: plugins/gmail/src/parts.ts, plugins/outlook/src/mail.ts, plugins/brevo/src/execute.ts, plugins/resend/src/execute.ts, plugins/gmail/tests/unit/execute.test.ts, plugins/outlook/tests/unit/execute-mail.test.ts, plugins/brevo/tests/unit/plugin.test.ts, plugins/resend/tests/unit/plugin.test.ts
 relieves: an-agent-that-keeps-hitting-walls
 requires: mission, label, rule, account
 spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface

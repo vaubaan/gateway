@@ -5,8 +5,8 @@
  * Handbook : docs/handbook/services/github.md ; guide : plugins/README.md, step 1.
  *
  * `SERVICE_ID` is also written as `service:` and as the prefix of every id
- * in `risk-catalog.yaml`, and in the package name. Everything else — the
- * plugin id, the data-model service, the tool names, the resources
+ * in `actions.yaml`, and in the package name. Everything else — the
+ * plugin id, the tool names, the resources
  * discovery returns, the credential kind check — is derived from this module.
  */
 
@@ -92,3 +92,6 @@ export const TOOL = {
   gitFetch: `${TOOL_PREFIX}git_fetch`,
   gitPush: `${TOOL_PREFIX}git_push`,
 } as const;
+
+/** The key of a branch's metadata set by discovery on the repository's default branch. */
+export const DEFAULT_BRANCH_MARK = 'default';

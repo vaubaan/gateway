@@ -291,10 +291,7 @@ describe('railway identifiers — variable names', () => {
       expect(partsOf('railway__upsert-variable', args)).toEqual({
         parts: [onEnv(PROJECT, ENV, ACTION.upsertVariable)],
       });
-      expect(readVariableWrite('railway__upsert-variable', args)).toEqual({
-        segment: { kind: 'list', values: [name] },
-        replacesAll: false,
-      });
+      expect(readVariableWrite('railway__upsert-variable', args)).toEqual({ replacesAll: false });
       // No service named: none resolved, none sent.
       expect(targetOf('railway__upsert-variable', args)).toEqual({
         project: PROJECT,
@@ -560,7 +557,7 @@ describe('railway discovery — a project id the split would refuse', () => {
 
 describe('railway arguments — a tool takes what its schema declares, nothing else', () => {
   const refusal = (tool: string, name: string): string =>
-    `${name}: not an argument of '${tool}' — nothing classifies it, so it is not sent.`;
+    `${name}: not an argument of '${tool}' — nothing reads it, so it is not sent.`;
 
   test.each<[string, Record<string, unknown>, string]>([
     // The upstream schemas of the two account tools are open: anything was forwarded.

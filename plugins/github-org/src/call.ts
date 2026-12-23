@@ -1,7 +1,7 @@
 /**
- * The one reader of a `github-org` call, shared by `classify` and `execute` : every
+ * The one reader of a `github-org` call, shared by `parts` and `execute` : every
  * identifier and every argument a request carries is read here, by its grammar, into a
- * checked call. `classify` prices the checked call ; `execute` builds its requests from
+ * checked call. `parts` splits the checked call ; `execute` builds its requests from
  * it, field by field, never from `args` (ADR
  * plugin-identifiers-one-grammar-for-classify-and-execute).
  *
@@ -10,12 +10,12 @@
  *
  * A secret's or a variable's name is GitHub's : letters, digits and `_`, not starting
  * with a digit nor with `GITHUB_`, case aside ; read in capitals, as GitHub keeps it, so
- * the slice, the request and the answer name it alike (the GitHub plugin's grammar,
+ * the part, the request and the answer name it alike (the GitHub plugin's grammar,
  * copied). A repository is named `owner/name` ; its owner must be the account's
  * organization when the reader is told it (always at `execute`, from the account's
- * credential ; at `classify` from the account's public fields).
+ * credential ; at `parts` from the root resource's ref, the login).
  *
- * A secret's value is never quoted : not by a refusal of this module, not in a slice.
+ * A secret's value is never quoted : not by a refusal of this module, not in a part.
  * It leaves this module only for `execute`, which seals it before anything is sent.
  *
  * Pure : no IO, no credential, no `Date`.
@@ -114,7 +114,7 @@ export type OrgCall =
       readonly kind: 'set';
       readonly of: Kind;
       readonly name: string;
-      /** The clear value : for a secret, sealed before it is sent, never a slice, never in an answer. */
+      /** The clear value : for a secret, sealed before it is sent, never in a part, never in an answer. */
       readonly value: string;
       /** Absent : an existing one keeps its reach ; a new one reaches no repository. */
       readonly reach?: Reach;

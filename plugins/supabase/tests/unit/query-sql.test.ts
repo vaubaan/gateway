@@ -13,7 +13,7 @@ import {
   SUPABASE_SENSITIVE_CATALOG_RELATIONS,
   isManagedSchema,
   isSensitiveSchema,
-} from '../../src/data-model.ts';
+} from '../../src/managed-schemas.ts';
 import { readQuerySql } from '../../src/query-sql.ts';
 
 describe('readQuerySql — plain application reads', () => {

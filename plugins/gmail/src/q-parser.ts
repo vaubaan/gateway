@@ -1,6 +1,6 @@
 /**
  * Gmail `q` query parser — a minimal extractor of the few operators the
- * classifier zones on.
+ * split reads senders and sensitive labels from.
  *
  * Handbook : docs/handbook/services/gmail.md.
  *
@@ -9,11 +9,11 @@
  *   - four operators : `from:`, `to:`, `label:`, `newer_than:` (suffix `d` /
  *     `m` / `y`, converted to days) ;
  *   - the implicit conjunction between terms, and an explicit `AND` ;
- *   - one negation, `-label:<name>`, collected apart (the classifier uses it
+ *   - one negation, `-label:<name>`, collected apart (the split uses it
  *     to prove a sensitive label is excluded).
  *
  * Everything else is **reported, never interpreted** — the parser says what
- * it cannot bound and the classifier takes the worst case :
+ * it cannot bound and the split takes the worst case :
  *
  *   - `hasDisjunction` : an `OR` (any case), a grouping character
  *     (`(` `)` `{` `}` `|`) or a double quote anywhere in the query. A union
@@ -27,8 +27,8 @@
  *     bare keyword, a malformed `newer_than:`).
  *
  * This is NOT a full Gmail query parser and it authorises nothing : it only
- * extracts the signal the zone classification needs. Values are returned as
- * written ; the classifier validates them (a `from:` value that is not one
+ * extracts the signal the split needs. Values are returned as
+ * written ; the split validates them (a `from:` value that is not one
  * full address bounds nothing).
  */
 
@@ -52,7 +52,7 @@ export interface QParsed {
   /** True iff the query holds a negated term other than `-label:<name>`. */
   readonly hasNegation: boolean;
   /** True iff at least one token matched no modelled operator. The
-   *  classifier adds `from-zone[unknown]` — the worst-case default. */
+   *  split reads from anyone — the worst-case default. */
   readonly hasUnknownOps: boolean;
 }
 

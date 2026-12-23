@@ -51,13 +51,13 @@ The image reads `/plugins` (`VAUBAAN_PLUGINS_DIR`; `plugins.dir` elsewhere). At 
 
 The start stops with exit code 78, like an invalid configuration key, and a message naming the directory, when:
 
-| Message says                                | Meaning and what to do                                                                                                                             |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `was built for @vaubaan/plugin-sdk <range>` | the pin was built for another gateway: pin the build for this one (a newer catalog version)                                                        |
-| `refused:` / `the plugin failed to load`    | the plugin is not one this gateway accepts, or it throws at import: check the archive you copied                                                   |
-| `pins plugin '<id>' again`                  | two directories hold the same plugin: keep one                                                                                                     |
-| `no package.json` / `no risk-catalog.yaml`  | the directory is not an unpacked catalog archive                                                                                                   |
-| `'<id>' is not a plugin of this instance`   | `plugins.enabled` names an id neither bundled, pinned, installed nor in the catalog                                                                |
-| `the store holds <n> accounts of '<id>'`    | accounts exist for a plugin you disabled, or one the start could not install from the catalog: enable it, give the instance the catalog, or pin it |
+| Message says                                           | Meaning and what to do                                                                                                                             |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `was built for @vaubaan/plugin-sdk <range>`            | the pin was built for another gateway: pin the build for this one (a newer catalog version)                                                        |
+| `refused:` / `the plugin failed to load`               | the plugin is not one this gateway accepts, or it throws at import: check the archive you copied                                                   |
+| `pins plugin '<id>' again`                             | two directories hold the same plugin: keep one                                                                                                     |
+| `no package.json` / `no actions.yaml beside the entry` | the directory is not an unpacked catalog archive                                                                                                   |
+| `'<id>' is not a plugin of this instance`              | `plugins.enabled` names an id neither bundled, pinned, installed nor in the catalog                                                                |
+| `the store holds <n> accounts of '<id>'`               | accounts exist for a plugin you disabled, or one the start could not install from the catalog: enable it, give the instance the catalog, or pin it |
 
 How the gateway loads plugins: [plugin loading handbook](https://github.com/vaubaan/gateway/blob/main/docs/handbook/plugin-loading.md).

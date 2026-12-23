@@ -12,7 +12,7 @@
  *     (Streamable HTTP, SSE-framed JSON-RPC, stateless : no
  *     `Mcp-Session-Id`, no `initialize` before `tools/call`). Our
  *     `tools/call` is forwarded with the `context7__` prefix stripped and the
- *     arguments rebuilt from the classifier's `readCall` ;
+ *     arguments rebuilt from the split's `readCall` ;
  *   - the REST API, `GET /api/v2/usage` (`usage.ts`), for discovery and to
  *     explain a tool error.
  *

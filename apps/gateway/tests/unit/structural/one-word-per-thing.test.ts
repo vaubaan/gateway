@@ -3,8 +3,8 @@
  * agent reads says **account**, **service** and **plugin**, each in its one sense, never the
  * words they replaced. The scan covers the interface's words (`lib/vocabulary/`), the
  * agent's bootstrap text, the public site (its documentation, its landing and trust
- * pages), the handbooks, and every plugin's README, risk catalog, tool schemas, data model
- * and the declarations the site and the connect page show (credential guide, summary,
+ * pages), the handbooks, and every plugin's README, actions, resource types, tool schemas
+ * (the risk catalog and data model of a plugin not moved to SDK 6 yet), and the declarations the site and the connect page show (credential guide, summary,
  * tool titles).
  *
  * - **connection** (rename R1) keeps its unrelated senses — a TLS, SMTP, IMAP, SSH or
@@ -44,7 +44,7 @@ const SCOPE: readonly RegExp[] = [
   /^apps\/website\/src\/content\/trust\.ts$/,
   /^docs\/handbook\/.+\.md$/,
   /^plugins\/[^/]+\/README\.md$/,
-  /^plugins\/[^/]+\/src\/(risk-catalog\.yaml|tool-schemas\.json|data-model\.ts)$/,
+  /^plugins\/[^/]+\/src\/(actions\.yaml|resource-types\.ts|risk-catalog\.yaml|tool-schemas\.json|data-model\.ts)$/,
   /^plugins\/[^/]+\/src\/(credential|index|tool-titles)\.ts$/,
   // The service's page, drawn by the site and by the gateway's Reference.
   /^packages\/plugin-page\/src\/.+\.(ts|tsx)$/,
@@ -203,7 +203,8 @@ describe('structural: one word per thing — account, service, plugin', () => {
         'docs/handbook/accounts.md',
         'docs/handbook/services/github.md',
         'plugins/github/README.md',
-        'plugins/github/src/risk-catalog.yaml',
+        'plugins/github/src/actions.yaml',
+        'plugins/github/src/resource-types.ts',
         'plugins/github/src/credential.ts',
         'plugins/vaubaan/src/tool-schemas.json',
         'packages/plugin-page/src/ServicePage.tsx',

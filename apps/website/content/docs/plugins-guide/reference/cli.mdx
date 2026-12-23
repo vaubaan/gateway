@@ -18,13 +18,13 @@ A new plugin project in `dir`, which must be absent or empty: a complete plugin 
 ## try
 
 ```
-vaubaan-plugin try <tool> ['<json args>'] [--resources ref[:env],…]
+vaubaan-plugin try <tool> ['<json args>'] [--resources ref,…]
 ```
 
 How the project's plugin splits one call, without a gateway (`npm run try -- …`). It prints each part its `parts()` gives the call, with its resource type, resource and action, or the split's refusal with the reason the plugin wrote. It decides nothing: whether a mission allows the parts is the gateway's to say.
 
 - **Arguments**: the JSON given, else the tool's first sample's.
-- `--resources`: the account's resources the split reads, each ref with an optional environment (`acct_1/live:live`); else those of the tool's first sample.
+- `--resources`: the account's resources the split reads, each a plain ref (`acct_1/live`); else those of the tool's first sample.
 
 ## build
 

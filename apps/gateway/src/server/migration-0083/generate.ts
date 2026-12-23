@@ -145,6 +145,30 @@ const neverTakesTheQualifier = (lr: string): string => `(
                     AND NOT ${excludesTheValue('rc')})))`;
 
 /**
+ * The 5.x ids that matched no call at v2.0.0-alpha.54, by plugin (Refacto, 2026-12-23): Resend's
+ * two deprecated "audience" ids, whose patterns no slice of its classifier reached
+ * (`plugins/resend/tests/unit/plugin.test.ts`, `risksUntouched`, at 093ec8128). A merge does not
+ * require them: a label holding only the kept id keeps it, the merged action covering only calls
+ * the kept id decided (`rights-to-sdk6-migration.test.ts`, "merged ids"). A label holding only
+ * such an id still gets nothing, and one holding both keeps the strictest.
+ */
+export const MATCHED_NO_CALL_5X: Readonly<Record<string, readonly string[]>> = {
+  resend: ['resend.audience-write', 'resend.read-audiences'],
+};
+
+/**
+ * Whether right `o2` is the old id `rq.old` merging into right `o`'s action, held on `o`'s label
+ * with `o`'s qualifier: the WHERE of a SELECT on `m83_out o2`. An id the action keeps (`kept`)
+ * and one renamed into it (`renamed`) are one placement, so a label holding both holds every id;
+ * any other category must be `o`'s. `m83_out2` drops `o` when one old id has no such `o2`; the
+ * dry run names the ids lacking.
+ */
+export const HOLDS_THE_OLD_ID = `o2.output = 'A' AND o2.label_id = o.label_id AND o2.new_id = o.new_id
+    AND (o2.category = o.category
+      OR (o2.category IN ('kept', 'renamed') AND o.category IN ('kept', 'renamed')))
+    AND coalesce(o2.q, '') = coalesce(o.q, '') AND o2.base = rq.old`;
+
+/**
  * The rules (`lb`) of another label (`l2`) of the type of label `l` placed before `l`'s first
  * rule that could take a resource of the qualifier's value (first match wins: such a rule would
  * hold some of the qualifier's resources away from `l`, so `l` does not hold them all). The FROM
@@ -219,13 +243,15 @@ export function definitions(inputs: Migration0083Inputs): Definition[] {
       entries(inputs, (id, p) => Object.entries(p.formerIds).map(([o, n]) => [id, o, n])),
     ),
   );
-  // The 5.x ids each action takes the rights of: all must be held for the right to stay.
+  // The 5.x ids each action takes the rights of: all must be held for the right to stay, but
+  // an id that matched no call (`MATCHED_NO_CALL_5X`).
   def(
     'm83_req',
     values(
       ['service', 'new_id', 'old'],
       entries(inputs, (id, p) =>
         p.ids5.flatMap((old) => {
+          if (MATCHED_NO_CALL_5X[id]?.includes(old) === true) return [];
           const target = old in p.formerIds ? p.formerIds[old] : old in p.actions ? old : null;
           return target === null || target === undefined ? [] : [[id, target, old]];
         }),
@@ -480,7 +506,8 @@ UNION ALL
   LEFT JOIN m83_fold5 f5 ON f5.service = r.service AND f5.id = r.base`,
   );
 
-  // "Merging never widens": a right stays only when its label held each old id it merges.
+  // "Merging never widens": a right stays only when its label held each old id it merges
+  // (`HOLDS_THE_OLD_ID`).
   def(
     'm83_out2',
     `SELECT o.*,
@@ -490,11 +517,7 @@ UNION ALL
         AND EXISTS (
           SELECT 1 FROM m83_req rq
           WHERE rq.service = o.service AND rq.new_id = o.new_id
-            AND NOT EXISTS (
-              SELECT 1 FROM m83_out o2
-              WHERE o2.output = 'A' AND o2.label_id = o.label_id AND o2.new_id = o.new_id
-                AND o2.category = o.category AND coalesce(o2.q, '') = coalesce(o.q, '')
-                AND o2.base = rq.old))
+            AND NOT EXISTS (SELECT 1 FROM m83_out o2 WHERE ${HOLDS_THE_OLD_ID}))
         THEN 'merge-missing'
       ELSE o.category
     END AS final

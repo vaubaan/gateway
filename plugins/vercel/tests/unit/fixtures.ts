@@ -10,7 +10,7 @@ import { isAccountTool } from '../../src/call.ts';
 import underTest, {
   VERCEL_API_BASE,
   VERCEL_MCP_URL,
-  classifyVercel,
+  partsOfVercel,
   vercelPlugin,
 } from '../../src/index.ts';
 import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
@@ -38,12 +38,12 @@ export const executeOnProject = (
   args: Readonly<Record<string, unknown>>,
 ) => vercelPlugin.execute(context, tool, onProject(tool, args));
 
-/** `classifyVercel`, the call naming its project as `onProject` says. */
-export const classifyOnProject = (
+/** `partsOfVercel`, the call naming its project as `onProject` says. */
+export const partsOnProject = (
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
-) => classifyVercel(tool, onProject(tool, args), resources);
+) => partsOfVercel(tool, onProject(tool, args), resources);
 
 export const credential = {
   kind: 'api-key' as const,

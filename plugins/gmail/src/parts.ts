@@ -5,9 +5,8 @@
  * Spec     : docs/spec/gateway-risk-model.md §3, §7, §7.5.
  * Handbook : docs/handbook/services/gmail.md.
  *
- * Pure. The arguments are read by the classifier's own readers (`requireArg` and the id
- * grammars, `collectRecipients`, `parseQ`, the sensitive-label checks), the ones `classify`
- * prices with; nothing of the owner's labels is read here (invariant 10). An account is one
+ * Pure. The arguments are read by the readers `execute` shares (`requireArg` and the id
+ * grammars, `collectRecipients`, `parseQ`, the sensitive-label checks); nothing of the owner's labels is read here (invariant 10). An account is one
  * mailbox, the root; who a mail is from or to is a correspondent under it, named by calls and
  * placed by the user's rules on its address (`name`) and its `domain`.
  *

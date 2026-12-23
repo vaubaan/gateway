@@ -17,12 +17,7 @@ import {
 import { ROOT_UNKNOWN } from '@vaubaan/plugin-sdk';
 
 import resendDemo from '../../src/demo.ts';
-import resendPlugin, {
-  ACTION,
-  partsOfResend,
-  SENDER_DOMAIN_REQUIRED,
-  TOOL,
-} from '../../src/index.ts';
+import resendPlugin, { ACTION, partsOfResend, TOOL } from '../../src/index.ts';
 import { resendCredential } from '../../src/credential.ts';
 
 const resources = demoResources(resendPlugin, resendDemo);
@@ -129,7 +124,6 @@ describe('resend in SDK 6', () => {
       `sending-domain:${NEWS}:${ACTION.broadcastFrom}`,
     ]);
     expect(declined(TOOL.sendBroadcast, { ...seg, id: 'brd_1' })).toMatch(/^sender_domain: /);
-    expect(SENDER_DOMAIN_REQUIRED).toMatch(/^sender_domain: required/);
   });
 
   it('send-from never goes without send-to, broadcast-from never without its segment, on every sample', () => {

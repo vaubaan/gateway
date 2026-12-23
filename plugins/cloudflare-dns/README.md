@@ -6,9 +6,9 @@ mission touches exactly the domains it was given, and with apex / MX / NS change
 risks of their own.
 
 - **What it lets an agent do, permission by permission**: its page,
-  [vaubaan.com/plugins/cloudflare-dns](https://vaubaan.com/plugins/cloudflare-dns) — the data model, every
-  permission and its five facts, the macro-actions and what each trust level does with them,
-  the tools, and how to connect an account. Generated from this folder; nothing here repeats it.
+  [vaubaan.com/plugins/cloudflare-dns](https://vaubaan.com/plugins/cloudflare-dns) — the resource
+  tree, every action and its five facts, the tools, and how to connect an account. Generated from
+  this folder; nothing here repeats it.
 - **How it is modelled, and why**: handbook
   [`docs/handbook/services/cloudflare-dns.md`](../../docs/handbook/services/cloudflare-dns.md).
 - **Writing or changing a plugin**: the

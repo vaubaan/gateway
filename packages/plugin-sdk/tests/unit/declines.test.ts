@@ -111,13 +111,6 @@ describe('assertDeclinesTellNothing', () => {
     );
   });
 
-  it('reports a plugin that does not split, rather than passing it', () => {
-    const { parts: _none, ...unsplit } = pluginWith(() => ({ declined: 'x' }));
-    expect(declineIssues(unsplit as ServicePlugin)).toEqual([
-      'SDK 6: the plugin declares no parts',
-    ]);
-  });
-
   it('fails on a plugin that takes the only resource for the one missing', () => {
     const plugin = pluginWith((_tool, args, resources) => {
       const deploys = resources.filter((r) => r.type === 'deploy');

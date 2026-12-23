@@ -66,7 +66,7 @@ describe('headers and reads', () => {
       address: ACCOUNT,
       labels_of_people: CORRESPONDENT_LABELS_IN_THE_CATALOG,
     });
-    // SDK 6 sorts the correspondents by the catalog's labels: the 5.x zoning the mailbox still
+    // SDK 6 sorts the correspondents by the catalog's labels: the zoning lists the mailbox still
     // carries (contoso.example, partner.example, carol@customer.example) is never answered.
     const text = JSON.stringify(json(result));
     expect(text).toContain('GET /mcp/catalog');
@@ -535,7 +535,7 @@ describe('failures and refusals', () => {
     const fetch = mockFetch([]);
     for (const [tool, args] of [
       [TOOL.sendMessage, { to: ['bob'], subject: 's', body: 'b' }],
-      // A draft to a stranger is no reader refusal: the 5.x classifier refuses it, SDK 6 rules decide.
+      // A draft to a stranger is no reader refusal: the user's rules on the label decide.
       [TOOL.createDraft, { to: ['eve'], subject: 's', body: 'b' }],
       [TOOL.moveMessage, { message_id: MESSAGE, folder: 'deleteditems' }],
       [TOOL.getMessage, { message_id: MESSAGE, extra: 1 }],

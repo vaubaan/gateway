@@ -1,6 +1,6 @@
 /**
  * Representative calls of every tool (`ServicePlugin.examples`): the samples
- * the plugin's tests run through the kit and the site classifies when it
+ * the plugin's tests run through the kit and the site splits when it
  * builds. At least one per tool, none landing on the fallback.
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';

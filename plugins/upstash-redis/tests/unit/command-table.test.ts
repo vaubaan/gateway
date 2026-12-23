@@ -2,18 +2,16 @@
  * Adversarial table of the generic `execute` tool : what each Redis command
  * costs, whichever spelling carries it.
  *
- * The rule under test : the same upstream command costs the same risk
- * whichever tool carries it, and a command the classifier cannot read is
- * never cheaper than the catch-all. Slices are compared in their serialized
- * form ; the risks they touch are checked through the engine in
- * `policy.test.ts`.
+ * The rule under test : the same upstream command costs the same actions
+ * whichever tool carries it, and a command the plugin cannot read is
+ * never cheaper than the catch-all. Each command class is compared as the
+ * actions of the parts `parts()` gives it, in their order.
  */
 import { describe, expect, test } from 'vitest';
-import { type Resource, serializeSlice } from '@vaubaan/plugin-sdk';
+import { type Resource } from '@vaubaan/plugin-sdk';
 
 import {
   classifyRedisCommands,
-  classifyUpstashRedis,
   KNOWN_ADMIN,
   KNOWN_ARBITRARY,
   KNOWN_DELETES,
@@ -30,15 +28,14 @@ import { named } from './named.ts';
 
 const database: Resource = { service: 'upstash-redis', ref: 'db-1', displayName: 'db-1' };
 
-const KS = 'upstash-redis.database[db-1].key-space';
-const READ = `${KS}[*].R`;
-const WRITE = `${KS}[*].W`;
-const DELETE = `${KS}[*].delete.W`;
-const FLUSH = `${KS}.flush.W`;
-const ARBITRARY = `${KS}[*].execute.W`;
+const READ = 'read';
+const WRITE = 'write';
+const DELETE = 'delete';
+const FLUSH = 'flush';
+const ARBITRARY = 'arbitrary';
 
-/** Each 5.x slice of a command class as the SDK 6 actions of its parts, in their order. */
-const ACTIONS_OF_SLICE: Readonly<Record<string, readonly string[]>> = {
+/** Each command class as the SDK 6 actions of its parts, in their order. */
+const ACTIONS_OF_CLASS: Readonly<Record<string, readonly string[]>> = {
   [READ]: [ACTION.readDatabaseMetadata, ACTION.readData],
   [WRITE]: [ACTION.writeData],
   [DELETE]: [ACTION.writeData, ACTION.deleteData],
@@ -56,15 +53,13 @@ function partActions(command: unknown): string[] {
   return out.parts.map((part) => part.action);
 }
 
-function execute(command: unknown): string[] {
-  const out = classifyUpstashRedis(
-    'upstash_redis__execute',
-    named('upstash_redis__execute', { command }, [database]),
-    [database],
-  );
-  if ('denied' in out) throw new Error(`unexpected denial: ${out.denied}`);
-  return out.slices.map(serializeSlice);
+/** The actions of a list of classes, each once, in order. */
+function actionsOf(classes: readonly string[]): string[] {
+  return [...new Set(classes.flatMap((cls) => ACTIONS_OF_CLASS[cls]!))];
 }
+
+/** The actions of the generic tool's command (the 5.x helper's name, kept for the tables). */
+const execute = partActions;
 
 describe('the command table — every command sits in exactly one class', () => {
   const classes: ReadonlyArray<readonly [RedisCommandClass, ReadonlySet<string>]> = [
@@ -165,7 +160,7 @@ describe('the command table — every command sits in exactly one class', () => 
       expect(KNOWN_READS.has(verb), `${verb} in KNOWN_READS`).toBe(false);
       expect(KNOWN_WRITES.has(verb), `${verb} in KNOWN_WRITES`).toBe(false);
       expect(KNOWN_DELETES.has(verb), `${verb} in KNOWN_DELETES`).toBe(true);
-      expect(execute([verb, 'k']), verb).toEqual([DELETE]);
+      expect(execute([verb, 'k']), verb).toEqual(actionsOf([DELETE]));
     }
   });
 
@@ -187,7 +182,7 @@ describe('the command table — every command sits in exactly one class', () => 
       'UNWATCH',
     ]) {
       expect(KNOWN_ARBITRARY.has(verb), verb).toBe(true);
-      expect(execute([verb, 'x']), verb).toEqual([ARBITRARY]);
+      expect(execute([verb, 'x']), verb).toEqual(actionsOf([ARBITRARY]));
     }
     for (const verb of TRANSACTION_CONTROL) expect(KNOWN_ARBITRARY.has(verb), verb).toBe(true);
   });
@@ -195,7 +190,7 @@ describe('the command table — every command sits in exactly one class', () => 
   test('server administration costs the catch-all', () => {
     for (const verb of ['CONFIG', 'ACL', 'SHUTDOWN', 'DEBUG', 'REPLICAOF', 'SWAPDB', 'MIGRATE']) {
       expect(KNOWN_ADMIN.has(verb), verb).toBe(true);
-      expect(execute([verb, 'x']), verb).toEqual([ARBITRARY]);
+      expect(execute([verb, 'x']), verb).toEqual(actionsOf([ARBITRARY]));
     }
   });
 });
@@ -294,16 +289,8 @@ describe('execute — one command', () => {
   ];
 
   for (const [title, command, expected] of table) {
-    test(`${title} -> ${expected.map((s) => s.slice(KS.length)).join(' + ')}`, () => {
-      expect(execute(command)).toEqual(expected);
-    });
-  }
-
-  for (const [title, command, expected] of table) {
-    test(`parts: ${title} splits into the actions of ${expected.map((s) => s.slice(KS.length)).join(' + ')}`, () => {
-      expect(partActions(command)).toEqual([
-        ...new Set(expected.flatMap((slice) => ACTIONS_OF_SLICE[slice]!)),
-      ]);
+    test(`parts: ${title} splits into the actions of ${expected.join(' + ')}`, () => {
+      expect(execute(command)).toEqual(actionsOf(expected));
     });
   }
 });
@@ -349,7 +336,7 @@ describe('execute — a pipeline or a MULTI / EXEC body costs the union of its c
 
   for (const [title, command, expected] of table) {
     test(title, () => {
-      expect(execute(command)).toEqual(expected);
+      expect(execute(command)).toEqual(actionsOf(expected));
     });
   }
 
@@ -370,45 +357,49 @@ describe('execute — a pipeline or a MULTI / EXEC body costs the union of its c
 });
 
 describe('the dedicated tools cost what the same command costs through execute', () => {
-  const slicesOf = (tool: string, args: Record<string, unknown>) => {
-    const out = classifyUpstashRedis(tool, named(tool, args, [database]), [database]);
-    if ('denied' in out) throw new Error(out.denied);
-    return out.slices.map(serializeSlice);
+  const actionsOfTool = (tool: string, args: Record<string, unknown>) => {
+    const out = partsOfUpstashRedis(tool, named(tool, args, [database]), [database]);
+    if ('declined' in out) throw new Error(out.declined);
+    return out.parts.map((part) => part.action);
   };
 
   test('del is the delete marker', () => {
-    expect(slicesOf('upstash_redis__del', { keys: ['a', 'b'] })).toEqual(
+    expect(actionsOfTool('upstash_redis__del', { keys: ['a', 'b'] })).toEqual(
       execute(['DEL', 'a', 'b']),
     );
+    expect(execute(['DEL', 'a', 'b'])).toEqual(actionsOf([DELETE]));
   });
 
   test('set without a time to live is a write ; with one, the delete marker, like SET … EX through execute', () => {
-    expect(slicesOf('upstash_redis__set', { key: 'k', value: 'v' })).toEqual([`${KS}[k].W`]);
-    expect(slicesOf('upstash_redis__set', { key: 'k', value: 'v', nx: true })).toEqual([
-      `${KS}[k].W`,
-    ]);
+    expect(actionsOfTool('upstash_redis__set', { key: 'k', value: 'v' })).toEqual(
+      actionsOf([WRITE]),
+    );
+    expect(actionsOfTool('upstash_redis__set', { key: 'k', value: 'v', nx: true })).toEqual(
+      actionsOf([WRITE]),
+    );
     // Whatever the value: the executor appends EX / PX whenever the argument is present.
     for (const ttl of [60, 1, 0, -1, '60', null, 'soon', Number.NaN]) {
       for (const option of ['ex', 'px']) {
         expect(
-          slicesOf('upstash_redis__set', { key: 'k', value: 'v', [option]: ttl }),
+          actionsOfTool('upstash_redis__set', { key: 'k', value: 'v', [option]: ttl }),
           `${option}=${String(ttl)}`,
-        ).toEqual([`${KS}[k].delete.W`]);
+        ).toEqual(actionsOf([DELETE]));
       }
     }
-    expect(execute(['SET', 'k', 'v', 'EX', '60'])).toEqual([`${KS}[*].delete.W`]);
+    expect(execute(['SET', 'k', 'v', 'EX', '60'])).toEqual(actionsOf([DELETE]));
   });
 
   test('expire is the delete marker whatever the TTL : positive, zero, negative, missing or unreadable', () => {
     for (const seconds of [60, 1, 0, -1, '0', '-5', undefined, null, 1.5, 'soon', Number.NaN]) {
-      expect(slicesOf('upstash_redis__expire', { key: 'k', seconds }), String(seconds)).toEqual([
-        `${KS}[k].delete.W`,
-      ]);
+      expect(
+        actionsOfTool('upstash_redis__expire', { key: 'k', seconds }),
+        String(seconds),
+      ).toEqual(actionsOf([DELETE]));
     }
   });
 });
 
-describe('redisCommandOf — the one reading of `command` the classifier and the executor share', () => {
+describe('redisCommandOf — the one reading of `command` the split and the executor share', () => {
   test('a flat, non-empty array of strings and finite numbers, numbers rendered as text', () => {
     expect(redisCommandOf(['SET', 'k', 'v'])).toEqual(['SET', 'k', 'v']);
     expect(redisCommandOf(['EXPIRE', 'k', 60])).toEqual(['EXPIRE', 'k', '60']);

@@ -37,14 +37,14 @@ spec: ../spec/gateway-risk-model.md
 
 ## Let my agent build databases and their views in the mission's teamspaces
 
-Creating a database (`notion.database-create`) sits in Write, and changing its columns (`notion.database-update`) in Reorganize.
+Creating a database (`notion.database-create`) and changing its columns (`notion.database-update`) are each an action of its own.
 
 ### Create a database and change its columns
 
 status: implemented
 requires: mission, resource
 creates: event
-anchors: plugins/notion/src/call.ts, plugins/notion/src/tools.ts, plugins/notion/src/risk-catalog.yaml, plugins/notion/tests/unit/classify.test.ts, plugins/notion/tests/unit/risk-catalog.test.ts
+anchors: plugins/notion/src/call.ts, plugins/notion/src/tools.ts, plugins/notion/src/actions.yaml, plugins/notion/tests/unit/sdk6.test.ts, plugins/notion/tests/unit/plugin.test.ts
 spec: ../spec/gateway-risk-model.md#4-the-actions
 
 ### Add a view to a database

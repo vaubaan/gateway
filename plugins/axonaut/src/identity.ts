@@ -4,8 +4,8 @@
  * Handbook : docs/handbook/services/axonaut.md.
  *
  * `SERVICE_ID` is also written as `service:` and as the prefix of every id
- * in `risk-catalog.yaml`, and in the package name. Everything else — the
- * plugin id, the data-model service, the tool names, the resource discovery
+ * in `actions.yaml`, and in the package name. Everything else — the
+ * plugin id, the tool names, the resource discovery
  * returns, the credential field — is derived from this module.
  */
 

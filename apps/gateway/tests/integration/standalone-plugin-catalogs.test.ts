@@ -1,12 +1,12 @@
 /**
- * Plugin risk catalogs survive the Next.js build (Turbopack, `output: 'standalone'`).
+ * Plugin action catalogs survive the Next.js build (Turbopack, `output: 'standalone'`).
  *
- * A plugin reads `risk-catalog.yaml` from disk at import time through
- * `loadCatalogFile(catalogPathNextTo(import.meta.url))`. Next's file tracing
+ * A plugin reads `actions.yaml` from disk at import time through
+ * `loadActionsYaml(catalogPathNextTo(import.meta.url, 'actions.yaml'))`. Next's file tracing
  * cannot follow a `readFileSync` behind a computed path, so `next.config.ts`
  * lists the YAML of the plugins compiled into the server (`vaubaan`, `ssh`) in
  * `outputFileTracingIncludes` (see docs/handbook/plugin-sdk.md). This test reads the
- * build output and checks that those catalogs are under `.next/standalone`, at the path
+ * build output and checks that those `actions.yaml` are under `.next/standalone`, at the path
  * the module computes relative to itself, and that no other plugin's file is: every
  * other plugin is installed from the catalog (ADR plugins-installed-when-first-needed).
  *
@@ -19,7 +19,7 @@
  *
  * Skipped when `apps/gateway/.next/standalone` is absent (no build yet). CI
  * builds before testing, so it runs there; the container smoke test
- * (`deploy/docker/smoke.sh`) boots the image, which fails if a catalog is
+ * (`deploy/docker/smoke.sh`) boots the image, which fails if an `actions.yaml` is
  * missing.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -64,10 +64,10 @@ function isTestFile(path: string): boolean {
 /** The plugins compiled into the server (`SHIPPED_PLUGINS`; ADR plugins-installed-when-first-needed). */
 const COMPILED = ['ssh', 'vaubaan'];
 
-describe.skipIf(!hasBuild)('standalone output keeps the plugin risk catalogs (Next build)', () => {
-  it('traces the catalogs of the plugins compiled into the server, next to their modules', () => {
+describe.skipIf(!hasBuild)('standalone output keeps the plugin actions.yaml (Next build)', () => {
+  it('traces the actions.yaml of the plugins compiled into the server, beside their modules', () => {
     for (const id of COMPILED) {
-      expect(existsSync(join(standaloneDir, `plugins/${id}/src/risk-catalog.yaml`)), id).toBe(true);
+      expect(existsSync(join(standaloneDir, `plugins/${id}/src/actions.yaml`)), id).toBe(true);
     }
   });
 

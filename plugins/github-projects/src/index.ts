@@ -6,27 +6,17 @@
  * Handbook : docs/handbook/services/github-projects.md.
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadActionsYaml,
-  loadCatalogFile,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
 import { EXCLUDED_LIST_PROJECTS } from './call.ts';
-import { classifyGithubProjects } from './classify.ts';
 import { githubProjectsCredential } from './credential.ts';
-import { githubProjectsDataModel } from './data-model.ts';
 import { githubProjectsToolActions, partsOfGithubProjects } from './parts.ts';
-import { githubProjectsPaths } from './paths.ts';
 import { githubProjectsResourceTypes } from './resource-types.ts';
 import { discoverGithubProjectsResources, executeGithubProjects } from './execute.ts';
 import { githubProjectsExamples } from './examples.ts';
 import { GITHUB_PROJECTS_ICON, GITHUB_PROJECTS_ICON_COLOR } from './icon.ts';
 import { EXCLUDED_TOOL, SERVICE_ID } from './identity.ts';
 import { githubProjectsToolTitles, githubProjectsTools } from './tools.ts';
-
-export const githubProjectsCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
 // SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
 export const githubProjectsActions = loadActionsYaml(
@@ -50,11 +40,7 @@ export const githubProjectsPlugin = definePlugin({
   toolTitles: githubProjectsToolTitles,
   excludedTools: { [EXCLUDED_TOOL.listProjects]: EXCLUDED_LIST_PROJECTS },
   examples: githubProjectsExamples,
-  dataModel: githubProjectsDataModel,
-  paths: githubProjectsPaths,
-  catalog: githubProjectsCatalog.catalog,
   credential: githubProjectsCredential,
-  classify: classifyGithubProjects,
   resourceTypes: githubProjectsResourceTypes,
   actions: githubProjectsActions,
   toolActions: githubProjectsToolActions,
@@ -65,12 +51,7 @@ export const githubProjectsPlugin = definePlugin({
 
 export default githubProjectsPlugin;
 
-export {
-  classifyGithubProjects,
-  githubProjectsDataModel,
-  githubProjectsPaths,
-  githubProjectsTools,
-};
+export { githubProjectsTools };
 export * from './call.ts';
 export { ACTION, githubProjectsToolActions, partsOfGithubProjects, PROJECT_TYPE } from './parts.ts';
 export { githubProjectsResourceTypes } from './resource-types.ts';

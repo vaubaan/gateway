@@ -1,86 +1,73 @@
 /**
- * The five firewall (WAF) tools : the slice and the risk each call touches,
+ * The five firewall (WAF) tools : the actions of the parts each call gives,
  * and the REST request `execute` sends — method, URL with the pinned team and
  * the project, JSON body — plus the "argument required" refusals.
  *
  * No test reaches the network : an unmatched request rejects.
  */
 import { describe, expect, test } from 'vitest';
-import { serializeSlice } from '@vaubaan/plugin-sdk';
-import { executeContextOf, mockFetch, risksTouchedBy } from '@vaubaan/plugin-sdk/testing';
-import { PluginRegistry } from '@vaubaan/plugin-sdk';
+import { executeContextOf, mockFetch } from '@vaubaan/plugin-sdk/testing';
 
 import { vercelPlugin, VERCEL_API_BASE } from '../../src/index.ts';
-import { app, ctx, TEAM, text, executeOnProject, classifyOnProject } from './fixtures.ts';
+import { app, ctx, TEAM, text, executeOnProject, partsOnProject } from './fixtures.ts';
 
 const CONFIG_URL = `${VERCEL_API_BASE}/v1/security/firewall/config?teamId=${TEAM}&projectId=prj_abc`;
 const ACTIVE_URL = `${VERCEL_API_BASE}/v1/security/firewall/config/active?teamId=${TEAM}&projectId=prj_abc`;
 
-const catalog = new PluginRegistry([vercelPlugin]).catalogOf(vercelPlugin.id);
-
-/** Serialised slices and the catalog risks they touch, for one call of the single-project mission. */
+/** The actions of the parts of one call of the single-project mission, every part on `app`. */
 function classified(tool: string, args: Record<string, unknown>) {
-  const out = classifyOnProject(tool, args, [app]);
-  if ('denied' in out) throw new Error(`unexpected denial: ${out.denied}`);
-  const risks = new Set(out.slices.flatMap((s) => risksTouchedBy(s, catalog)));
-  return { slices: out.slices.map(serializeSlice), risks: [...risks] };
+  const out = partsOnProject(tool, args, [app]);
+  if ('declined' in out) throw new Error(`unexpected denial: ${out.declined}`);
+  for (const part of out.parts)
+    expect(part).toMatchObject({ type: 'project', resource: 'prj_abc' });
+  return out.parts.map((part) => part.action);
 }
 
-describe('classifyVercel — firewall tools', () => {
-  test('get_firewall_config → firewall.R, risks firewall-read and the catch-all read', () => {
-    // `vercel.read-project` matches every project read (`vercel.project[**].R`) ; the
-    // dedicated `firewall-read` is the one a mission must add to it.
-    expect(classified('vercel__get_firewall_config', {})).toEqual({
-      slices: ['vercel.project[prj_abc].firewall.R'],
-      risks: ['vercel.read-project', 'vercel.firewall-read'],
-    });
+describe('partsOfVercel — firewall tools', () => {
+  test('get_firewall_config → firewall-read and the baseline read-project', () => {
+    // `vercel.read-project` comes with every project read ; the dedicated `firewall-read` is
+    // the one a mission must add to it.
+    expect(classified('vercel__get_firewall_config', {})).toEqual([
+      'vercel.firewall-read',
+      'vercel.read-project',
+    ]);
   });
 
-  test('toggle_firewall → firewall.W, risk firewall-write', () => {
-    expect(classified('vercel__toggle_firewall', { enabled: false })).toEqual({
-      slices: ['vercel.project[prj_abc].firewall.W'],
-      risks: ['vercel.firewall-write'],
-    });
+  test('toggle_firewall → firewall-write', () => {
+    expect(classified('vercel__toggle_firewall', { enabled: false })).toEqual([
+      'vercel.firewall-write',
+    ]);
   });
 
-  test('upsert_firewall_rule → firewall-rule[R].W (or [*] on insert), risk firewall-rule-write', () => {
-    expect(classified('vercel__upsert_firewall_rule', { name: 'r', ruleId: 'rule_1' })).toEqual({
-      slices: ['vercel.project[prj_abc].firewall.firewall-rule[rule_1].W'],
-      risks: ['vercel.firewall-rule-write'],
-    });
-    expect(classified('vercel__upsert_firewall_rule', { name: 'r' })).toEqual({
-      slices: ['vercel.project[prj_abc].firewall.firewall-rule[*].W'],
-      risks: ['vercel.firewall-rule-write'],
-    });
+  test('upsert_firewall_rule → firewall-rule-write, on update and on insert', () => {
+    expect(classified('vercel__upsert_firewall_rule', { name: 'r', ruleId: 'rule_1' })).toEqual([
+      'vercel.firewall-rule-write',
+    ]);
+    expect(classified('vercel__upsert_firewall_rule', { name: 'r' })).toEqual([
+      'vercel.firewall-rule-write',
+    ]);
   });
 
-  test('remove_firewall_rule → firewall-rule[R].W, risk firewall-rule-write', () => {
-    expect(classified('vercel__remove_firewall_rule', { ruleId: 'rule_1' })).toEqual({
-      slices: ['vercel.project[prj_abc].firewall.firewall-rule[rule_1].W'],
-      risks: ['vercel.firewall-rule-write'],
-    });
+  test('remove_firewall_rule → firewall-rule-write', () => {
+    expect(classified('vercel__remove_firewall_rule', { ruleId: 'rule_1' })).toEqual([
+      'vercel.firewall-rule-write',
+    ]);
   });
 
-  test('manage_ip_blocking → ip-rule[I].W (or [*] on insert), risk ip-rule-write', () => {
-    expect(classified('vercel__manage_ip_blocking', { operation: 'remove', id: 'ip_1' })).toEqual({
-      slices: ['vercel.project[prj_abc].firewall.ip-rule[ip_1].W'],
-      risks: ['vercel.ip-rule-write'],
-    });
+  test('manage_ip_blocking → ip-rule-write, on remove and on insert', () => {
+    expect(classified('vercel__manage_ip_blocking', { operation: 'remove', id: 'ip_1' })).toEqual([
+      'vercel.ip-rule-write',
+    ]);
     expect(
       classified('vercel__manage_ip_blocking', { operation: 'insert', ip: '10.0.0.0/8' }),
-    ).toEqual({
-      slices: ['vercel.project[prj_abc].firewall.ip-rule[*].W'],
-      risks: ['vercel.ip-rule-write'],
-    });
+    ).toEqual(['vercel.ip-rule-write']);
   });
 
   test('a firewall tool on a project outside the mission is denied', () => {
-    expect(classifyOnProject('vercel__toggle_firewall', { projectId: 'prj_other' }, [app])).toEqual(
-      {
-        denied: "'prj_other' is not a known project",
-        unknown: { type: 'project', ref: 'prj_other' },
-      },
-    );
+    expect(partsOnProject('vercel__toggle_firewall', { projectId: 'prj_other' }, [app])).toEqual({
+      declined: "'prj_other' is not a known project",
+      unknown: { type: 'project', ref: 'prj_other' },
+    });
   });
 });
 

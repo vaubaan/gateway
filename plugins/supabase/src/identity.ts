@@ -4,9 +4,9 @@
  *
  * Handbook : docs/handbook/services/supabase.md ; guide : plugins/README.md, step 1.
  *
- * `SERVICE_ID` is also written as `service:` and as the prefix of every id
- * in `risk-catalog.yaml`, and in the package name. Everything else — the
- * plugin id, the data-model service, the tool names, the resources
+ * `SERVICE_ID` is also written as the prefix of every action id in
+ * `actions.yaml`, and in the package name. Everything else — the
+ * plugin id, the action ids `parts` gives, the tool names, the resources
  * discovery returns, the credential checks — is derived from this module, so
  * a renamed tool is a compile error everywhere it is dispatched.
  */

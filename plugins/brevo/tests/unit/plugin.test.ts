@@ -1,43 +1,30 @@
 /**
- * The Brevo plugin : the SDK kit, recipient zoning, the classifier and
- * `execute` against `mockFetch`. No test calls Brevo.
+ * The Brevo plugin : the SDK kit, the split's refusals and `execute` against
+ * `mockFetch` (`sdk6.test.ts` pins the parts). No test calls Brevo.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 
 import { describe, expect, test } from 'vitest';
 
 import {
-  catalogPathIssues,
-  catalogPathNextTo,
-  parseSlice,
-  serializeSlice,
+  discoveredList,
   type ExecuteContext,
   type PartsOutcome,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 import {
-  assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertLevelsMatchExamples,
-  assertNoWildcard,
   assertPluginWellFormed,
-  assertSlicesOnDataModel,
   mockFetch,
-  policyFromMacroActions,
-  risksTouchedBy,
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
-import { RECIPIENT_LABELS_IN_THE_CATALOG } from '../../src/execute.ts';
+import { MAX_DISCOVERED_LISTS, RECIPIENT_LABELS_IN_THE_CATALOG } from '../../src/execute.ts';
 import { API_KEY_FIELD, BREVO_API_BASE, SERVICE_ID, TOOL } from '../../src/identity.ts';
 import defaultExport, {
   EXAMPLE_DOMAIN,
   EXAMPLE_LIST,
-  EXAMPLE_STAGING_DOMAIN,
-  brevoCatalog,
   brevoPlugin,
-  classifyBrevo,
   parseAddress,
   targetedList,
 } from '../../src/index.ts';
@@ -59,38 +46,6 @@ const ctx = (
     resources,
   });
 
-const slices = (
-  tool: string,
-  args: Record<string, unknown>,
-  resources: readonly Resource[] = mission,
-) => {
-  const out = classifyBrevo(tool, args, resources);
-  if ('denied' in out) throw new Error(out.denied);
-  return out.slices.map(serializeSlice);
-};
-
-const touched = (
-  tool: string,
-  args: Record<string, unknown>,
-  resources: readonly Resource[] = mission,
-) =>
-  [
-    ...new Set(
-      slices(tool, args, resources).flatMap((s) => [
-        ...risksTouchedBy(parseSlice(s), brevoCatalog.indexed),
-      ]),
-    ),
-  ].sort();
-
-const denied = (
-  tool: string,
-  args: Record<string, unknown>,
-  resources: readonly Resource[] = mission,
-) => {
-  const out = classifyBrevo(tool, args, resources);
-  return 'denied' in out ? out.denied : null;
-};
-
 /** The plugin's split, `parts()`: what the host decides the call on. */
 const partsOf = (
   tool: string,
@@ -100,20 +55,19 @@ const partsOf = (
   return brevoPlugin.parts(tool, args, resources);
 };
 
-describe('brevo plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
-    assertPluginWellFormed(brevoPlugin);
-    assertNoWildcard(brevoPlugin);
-  });
+/** The split's refusal of a call, or `null` when it splits. */
+const denied = (
+  tool: string,
+  args: Record<string, unknown>,
+  resources: readonly Resource[] = mission,
+) => {
+  const out = partsOf(tool, args, resources);
+  return 'declined' in out ? out.declined : null;
+};
 
-  test('every tool classifies to slices the catalog covers, never the fallback', () => {
-    const report = assertCatalogCoverage(brevoPlugin);
-    assertSlicesOnDataModel(brevoPlugin, brevoPlugin.examples, { resources: mission });
-    expect(catalogPathIssues(brevoPlugin)).toEqual([]);
-    const risks = brevoCatalog.catalog.risks;
-    expect(report.risksTouched).toEqual(risks.filter((r) => !r.fallback).map((r) => r.id));
-    expect(report.risksUntouched).toEqual([]);
-    expect(report.fallbackHits).toEqual([]);
+describe('brevo plugin — structural kit', () => {
+  test('well-formed', () => {
+    assertPluginWellFormed(brevoPlugin);
   });
 
   test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
@@ -124,36 +78,6 @@ describe('brevo plugin — structural kit', () => {
     expect(report.toolsChecked).toBe(brevoPlugin.tools.length);
   });
 
-  test('every permission its examples touch sits at its group’s level: root, the domain or the list', () => {
-    assertLevelsMatchExamples(brevoPlugin);
-    expect((brevoCatalog.catalog.macro_actions ?? []).map((a) => [a.id, a.level])).toEqual([
-      ['look-around', 'root'],
-      ['events', 'root'],
-      ['contacts', 'root'],
-      ['send', 'domain'],
-      ['read-templates', 'domain'],
-      ['templates', 'domain'],
-      ['check', 'list'],
-      ['campaign', 'list'],
-    ]);
-  });
-
-  test('the listings emit root leaves ; delivery events stay a root read of every domain', () => {
-    expect(slices(TOOL.listDomains, {})).toEqual(['brevo.domains.R']);
-    expect(slices(TOOL.describeZones, {})).toEqual(['brevo.domains.R']);
-    expect(touched(TOOL.listLists, {})).toEqual(['brevo.list-lists']);
-    expect(touched(TOOL.listCampaigns, {})).toEqual(['brevo.list-campaigns']);
-    expect(touched(TOOL.getEmailEvents, {})).toEqual(['brevo.read-email-events']);
-    const events = (brevoCatalog.catalog.macro_actions ?? []).find((a) => a.id === 'events');
-    expect(events?.description).toMatch(/all domains of the account/);
-  });
-
-  test('the catalog is read from a filesystem path next to the plugin module', () => {
-    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url));
-    expect(path).toBe(fileURLToPath(new URL('../../src/risk-catalog.yaml', import.meta.url)));
-    expect(existsSync(path)).toBe(true);
-  });
-
   test('the plugin is the default export, and its version is the package version', () => {
     expect(defaultExport).toBe(brevoPlugin);
     const manifest: unknown = JSON.parse(
@@ -162,63 +86,10 @@ describe('brevo plugin — structural kit', () => {
     expect(manifest).toMatchObject({ version: brevoPlugin.version });
     expect(brevoPlugin.tools.map((t) => t.name)).toEqual(Object.values(TOOL));
   });
-
-  test('macro-actions : at Careful, reads run, sends wait, a campaign send is not accepted', () => {
-    const gates = Object.fromEntries(
-      policyFromMacroActions(
-        brevoPlugin,
-        { 'look-around': 'careful', check: 'careful', send: 'careful', campaign: 'careful' },
-        {
-          envs: ['staging', 'prod'],
-        },
-      ).map((line) => [line.risk_id, line.gate]),
-    );
-    expect(gates).toMatchObject({
-      'brevo.read-domains': 'auto',
-      'brevo.send-email-internal': 'approval',
-      'brevo.campaign-draft': 'auto',
-    });
-    expect(Object.keys(gates)).not.toContain('brevo.campaign-send');
-    expect(Object.keys(gates)).not.toContain(`${SERVICE_ID}.uncategorized-write`);
-  });
 });
 
-describe('recipient zoning', () => {
-  test('a send touches the risk of its worst recipient', () => {
-    expect(slices(TOOL.sendEmail, { sender, to: [{ email: 'bob@acme.com' }], ...body })).toEqual([
-      'brevo.domain[mail.acme.com].to-zone[internal].W',
-    ]);
-    expect(
-      touched(TOOL.sendEmail, { sender, to: [{ email: 'Ann@Partner.example' }], ...body }),
-    ).toEqual(['brevo.send-email-allowlist']);
-    expect(
-      touched(TOOL.sendEmail, {
-        sender,
-        to: [{ email: 'bob@acme.com' }],
-        bcc: [{ email: 'leak@anyone.example' }],
-        ...body,
-      }),
-    ).toEqual(['brevo.send-email-external-unbounded']);
-    expect(
-      touched(TOOL.sendEmail, { sender, to: [{ email: 'ceo@client.example' }], ...body }),
-    ).toEqual(['brevo.send-email-allowlist']);
-  });
-
-  test('empty zone lists make every recipient external', () => {
-    const bare: Resource = { ...domain, metadata: { kind: 'domain' } };
-    expect(
-      touched(TOOL.sendEmail, { sender, to: [{ email: 'bob@acme.com' }], ...body }, [bare]),
-    ).toEqual(['brevo.send-email-external-unbounded']);
-  });
-
-  test('a batch touches send-batch besides the worst zone', () => {
-    expect(
-      touched(TOOL.sendBatchEmail, {
-        sender,
-        ...body,
-        versions: [{ to: [{ email: 'bob@acme.com' }] }, { to: [{ email: 'x@anyone.example' }] }],
-      }),
-    ).toEqual(['brevo.send-batch', 'brevo.send-email-external-unbounded']);
+describe('recipients and senders — what the split refuses', () => {
+  test('a batch needs 1 to 100 versions', () => {
     expect(denied(TOOL.sendBatchEmail, { sender, ...body, versions: [] })).toMatch(
       /1 to 100 versions/,
     );
@@ -260,20 +131,6 @@ describe('recipient zoning', () => {
       ).toMatch(extra);
     }
   });
-
-  test('an external send is one unqualified risk, irreversible : Careful leaves it out', () => {
-    const external = slices(
-      TOOL.sendEmail,
-      { sender: { email: 'qa@staging.acme.com' }, to: [{ email: 'x@anyone.example' }], ...body },
-      [EXAMPLE_STAGING_DOMAIN],
-    );
-    expect(external).toEqual(['brevo.domain[staging.acme.com].to-zone[external-unbounded].W']);
-    const entry = brevoCatalog.catalog.risks.find(
-      (r) => r.id === 'brevo.send-email-external-unbounded',
-    );
-    expect(entry?.acceptable_in_envs).toBeUndefined();
-    expect(entry?.vector.reversibility).toBe('irreversible');
-  });
 });
 
 describe('lists, contacts and campaigns', () => {
@@ -282,36 +139,6 @@ describe('lists, contacts and campaigns', () => {
     expect(denied(TOOL.createContact, { email: 'a@b.io', list_ids: [99] })).toMatch(
       /not a known list/,
     );
-  });
-
-  test('reading contacts touches read-lists ; a contact contact-write, a membership list-member-write', () => {
-    expect(touched(TOOL.getListContacts, { list_id: 12 })).toEqual(['brevo.read-lists']);
-    expect(touched(TOOL.createContact, { email: 'a@b.io' })).toEqual(['brevo.contact-write']);
-    expect(touched(TOOL.createContact, { email: 'a@b.io', list_ids: [12] })).toEqual([
-      'brevo.contact-write',
-      'brevo.list-member-write',
-    ]);
-    expect(touched(TOOL.addContactsToList, { list_id: 12, emails: ['a@b.io'] })).toEqual([
-      'brevo.list-member-write',
-    ]);
-  });
-
-  test('a campaign draft touches campaign-draft ; a send campaign-send only', () => {
-    expect(
-      touched(TOOL.createCampaign, {
-        list_id: 12,
-        name: 'n',
-        sender,
-        subject: 's',
-        htmlContent: '<p>content here</p>',
-      }),
-    ).toEqual(['brevo.campaign-draft']);
-    expect(
-      slices(TOOL.sendCampaign, { list_id: 12, campaign_id: 7, sender_domain: 'mail.acme.com' }),
-    ).toEqual(['brevo.list[12].campaign[7].send.W']);
-    expect(
-      touched(TOOL.sendCampaign, { list_id: 12, campaign_id: 7, sender_domain: 'mail.acme.com' }),
-    ).toEqual(['brevo.campaign-send']);
   });
 
   test('a campaign targets one list exactly, or none', () => {
@@ -408,12 +235,12 @@ describe('executeBrevo with mockFetch', () => {
     expect(listed.domains).toHaveLength(1);
     const zones = await brevoPlugin.execute(ctx(mockFetch([])), TOOL.describeZones, {});
     expect(JSON.parse((zones.content[0] as { text: string }).text)).toEqual({
-      domains: [{ domain: 'mail.acme.com', env: 'prod' }],
+      domains: [{ domain: 'mail.acme.com' }],
       labels_of_people: RECIPIENT_LABELS_IN_THE_CATALOG,
     });
   });
 
-  test('list_domains answers what Brevo says of a mission domain and its env, never a zone list', async () => {
+  test('list_domains answers what Brevo says of a mission domain, never a zone list', async () => {
     const fetch = mockFetch([
       {
         url: `${BREVO_API_BASE}/senders/domains`,
@@ -428,7 +255,7 @@ describe('executeBrevo with mockFetch', () => {
     const answer = await brevoPlugin.execute(ctx(fetch), TOOL.listDomains, {});
     const text = (answer.content[0] as { text: string }).text;
     expect(JSON.parse(text)).toEqual({
-      domains: [{ domain_name: 'mail.acme.com', authenticated: true, verified: true, env: 'prod' }],
+      domains: [{ domain_name: 'mail.acme.com', authenticated: true, verified: true }],
     });
     // SDK 6 sorts the recipients by the catalog's labels: the 5.x zone lists the domain still
     // carries (acme.com, partner.example, ceo@client.example) are never answered.
@@ -510,6 +337,28 @@ describe('executeBrevo with mockFetch', () => {
     ]);
   });
 
+  test('discovery : a list ceiling reached on a full page cuts the list ; a short last page makes it whole', async () => {
+    const pages = (last: number) =>
+      mockFetch([
+        { url: `${BREVO_API_BASE}/senders/domains`, body: { domains: [] } },
+        ...Array.from({ length: 10 }, (_, page) => ({
+          url: `${BREVO_API_BASE}/contacts/lists?limit=50&offset=${page * 50}`,
+          body: {
+            lists: Array.from({ length: page === 9 ? last : 50 }, (_, i) => ({
+              id: page * 50 + i + 1,
+              name: `L${page * 50 + i + 1}`,
+            })),
+          },
+        })),
+      ]);
+    const cut = await brevoPlugin.discoverResources(ctx(pages(50)));
+    expect(cut).toMatchObject({ truncated: true });
+    expect(discoveredList(cut).resources).toHaveLength(1 + MAX_DISCOVERED_LISTS);
+    const whole = await brevoPlugin.discoverResources(ctx(pages(49)));
+    expect(Array.isArray(whole)).toBe(true);
+    expect(discoveredList(whole).resources).toHaveLength(MAX_DISCOVERED_LISTS);
+  });
+
   test('a campaign whose sender is off the named domain is not sent', async () => {
     const fetch = mockFetch([
       {
@@ -555,22 +404,6 @@ describe('transactional templates', () => {
   const ref = { domain: 'mail.acme.com', template_id: 3 };
   const template = (email: string) => ({ id: 3, name: 'Voucher', sender: { email } });
 
-  test('reads touch read-templates only ; writes template-write only, on the sender domain', () => {
-    expect(touched(TOOL.listTemplates, {})).toEqual(['brevo.list-templates']);
-    expect(touched(TOOL.getTemplate, ref)).toEqual(['brevo.read-templates']);
-    expect(
-      slices(TOOL.createTemplate, {
-        sender,
-        templateName: 'V',
-        subject: 'S',
-        htmlContent: '<p>voucher</p>',
-      }),
-    ).toEqual(['brevo.domain[mail.acme.com].template.W']);
-    expect(touched(TOOL.updateTemplate, { ...ref, subject: 'New' })).toEqual([
-      'brevo.template-write',
-    ]);
-  });
-
   test('a domain or a new sender off the mission is refused ; an empty update too', () => {
     expect(denied(TOOL.getTemplate, { domain: 'other.example', template_id: 3 })).toMatch(
       /not a known sending-domain/,
@@ -582,18 +415,6 @@ describe('transactional templates', () => {
     expect(
       denied(TOOL.createTemplate, { sender, templateName: 'V', subject: 'S', htmlContent: 'x' }),
     ).toMatch(/at least 10/);
-  });
-
-  test('moving a template to another mission domain writes on both', () => {
-    expect(
-      slices(TOOL.updateTemplate, { ...ref, sender: { email: 'qa@staging.acme.com' } }, [
-        domain,
-        EXAMPLE_STAGING_DOMAIN,
-      ]),
-    ).toEqual([
-      'brevo.domain[mail.acme.com].template[3].W',
-      'brevo.domain[staging.acme.com].template[3].W',
-    ]);
   });
 
   test('the list answers only templates sent from a mission domain, without the account count', async () => {

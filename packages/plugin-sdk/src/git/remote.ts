@@ -125,7 +125,7 @@ export interface GitPushResult {
 }
 
 /**
- * What one permission of the catalog means for git, in the interface's words
+ * What one action of the plugin means for git, in the interface's words
  * ("push to branches named feature/*, fix/*…"). The mission page sorts these
  * lines into "can", "asks you first" and "cannot" from the mission's policy:
  * the plugin says what each permission is for git, the policy says whether
@@ -143,8 +143,8 @@ export interface GitRemoteCapability {
   /** Audited name of a push (`github__git_push`) ; classified and executed. */
   readonly pushTool: string;
   /**
-   * The permission a push touches (`github.git-push`), or the permissions one
-   * may touch (a branch push, a tag push at root: SDK 5.0). A mission that holds
+   * The action a push touches (`github.git-push`), or the actions one may
+   * touch (a branch push, a tag push at root); each a declared action (`definePlugin`). A mission that holds
    * none is refused the push advertisement itself, before any write credential
    * is minted for it; each ref is then judged on its own.
    */
@@ -219,7 +219,7 @@ export interface GitRemoteCapability {
    * mission too. Absent: the kit offers no rewrite.
    */
   readonly insteadOf?: string;
-  /** What the permissions of the catalog mean for git, most common first. */
+  /** What the plugin's actions mean for git, most common first; each `risk_id` a declared action. */
   readonly abilities?: readonly GitAbility[];
   /** A page of the service showing what an update brings, for the person who approves it. */
   compareUrl?(repository: string, update: GitReviewedUpdate): string | null;

@@ -516,7 +516,7 @@ function grantIssues(
       grant.tools.every((tool) => typeof tool === 'string' && writes.get(tool) === false)
     ) {
       issues.push(
-        `${where}.access: 'read-write' but every tool it names only reads (their samples classify to no W slice): ask 'read'`,
+        `${where}.access: 'read-write' but every tool it names only reads (a git remote's fetch): ask 'read'`,
       );
     }
   });

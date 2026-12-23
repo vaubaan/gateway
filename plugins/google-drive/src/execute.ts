@@ -7,7 +7,7 @@
  * Handbook : docs/handbook/services/google-drive.md.
  *
  * Rules:
- *   - the call is read by `readDriveCall`, the classifier's own reader: what
+ *   - the call is read by `readDriveCall`, the reader `parts` uses too: what
  *     is sent is built from what it returned, never from `args`;
  *   - JSON answers go through the SDK's `httpJson`; a file read as text goes
  *     through `readBoundedText` after `upstreamFailure` for a failed status,

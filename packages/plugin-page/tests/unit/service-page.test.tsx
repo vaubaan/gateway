@@ -458,7 +458,7 @@ describe('the intent "Read on the service’s page which action each tool needs"
     }
     // The parts are the plugin's own: the first sample of push_files, as parts() splits it.
     const sample = plugin.examples!['github__push_files']![0]!;
-    const outcome = plugin.parts!('github__push_files', sample.args, sample.resources ?? []);
+    const outcome = plugin.parts('github__push_files', sample.args, sample.resources ?? []);
     const shown = github.examples.find((e) => e.tool === 'github__push_files' && e.sample === 1)!;
     expect('parts' in outcome && outcome.parts.map((p) => [p.type, p.resource, p.action])).toEqual(
       shown.parts.map((p) => [p.type, p.resource, p.action]),

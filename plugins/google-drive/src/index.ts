@@ -9,22 +9,14 @@
  * Credential : `oauth2` whose client is the instance's source for `google`
  * (`broker: { provider: 'google' }`). Discovery yields one resource per
  * account, its drive, or one per folder the owner names in the `folders`
- * setting (ADR drive-folder-is-a-resource-proven-by-its-parents). The YAML
- * catalog is loaded here, once, at import.
+ * setting (ADR drive-folder-is-a-resource-proven-by-its-parents). The
+ * actions YAML is loaded here, once, at import.
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadActionsYaml,
-  loadCatalogFile,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyGoogleDrive } from './classify.ts';
 import { googleDriveCredential } from './credential.ts';
-import { googleDriveDataModel } from './data-model.ts';
 import { googleDriveToolActions, partsOfGoogleDrive } from './parts.ts';
-import { googleDrivePaths } from './paths.ts';
 import { googleDriveResourceTypes } from './resource-types.ts';
 import { googleDriveExamples } from './examples.ts';
 import { discoverGoogleDriveResources, executeGoogleDrive } from './execute.ts';
@@ -32,10 +24,6 @@ import { googleDriveAccountSettings } from './folders.ts';
 import { GOOGLE_DRIVE_ICON, GOOGLE_DRIVE_ICON_COLOR } from './icon.ts';
 import { EXCLUDED_TOOLS, SERVICE_ID } from './identity.ts';
 import { googleDriveToolTitles, googleDriveTools } from './tools.ts';
-
-// `catalogPathNextTo` keeps the path a filesystem path the bundler leaves alone
-// (docs/handbook/plugin-sdk.md).
-export const googleDriveCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
 // SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
 export const googleDriveActions = loadActionsYaml(
@@ -61,12 +49,8 @@ export const googleDrivePlugin = definePlugin({
   toolTitles: googleDriveToolTitles,
   excludedTools: EXCLUDED_TOOLS,
   examples: googleDriveExamples,
-  dataModel: googleDriveDataModel,
-  paths: googleDrivePaths,
-  catalog: googleDriveCatalog.catalog,
   credential: googleDriveCredential,
   accountSettings: googleDriveAccountSettings,
-  classify: classifyGoogleDrive,
   resourceTypes: googleDriveResourceTypes,
   actions: googleDriveActions,
   toolActions: googleDriveToolActions,
@@ -78,13 +62,7 @@ export const googleDrivePlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default googleDrivePlugin;
 
-export {
-  classifyGoogleDrive,
-  googleDriveDataModel,
-  googleDrivePaths,
-  googleDriveTools,
-  googleDriveToolTitles,
-};
+export { googleDriveTools, googleDriveToolTitles };
 export { DRIVE_MISSING, readDriveCall, resolveDrive, type DriveCall } from './call.ts';
 export { REQUIRED_SCOPES, googleDriveCredential, missingScopes } from './credential.ts';
 export {

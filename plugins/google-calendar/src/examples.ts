@@ -1,7 +1,7 @@
 /**
  * Representative calls of every tool of the `google-calendar` service
  * (`ServicePlugin.examples`) : the samples the plugin's tests run through the
- * kit (catalog coverage, identifier proof) and the site classifies when it
+ * kit (coverage, identifier proof) and the site splits when it
  * builds (ADR plugin-contract-and-credential-spec, amendment 2026-11-05). Two
  * calendars, the primary one of a Workspace account and a team calendar; ids
  * follow the shapes of Google's documentation.

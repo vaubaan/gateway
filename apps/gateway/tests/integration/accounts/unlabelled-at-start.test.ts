@@ -169,6 +169,8 @@ async function issue(
 ) {
   const rights = rightsOfLines([line('github.read-code')]);
   sortAccount(r.root.store, accountId, {
+    // The account lists its root repository and its branches: the labels hold branches.
+    level: 'branch',
     labels: Object.fromEntries(
       Object.entries(rules).map(([name, when]) => [name, { when, rights }]),
     ),
@@ -191,7 +193,7 @@ describe('the update to alpha.41: items no longer found and the unlabelled items
     r = null;
   });
 
-  it('cleans the old repository row of a reconnected account and the row no longer found, and is idempotent', async () => {
+  it('cleans the repository row no longer found of a reconnected account and keeps its root, idempotent', async () => {
     r = await rig();
     r.root.store.db
       .prepare(`UPDATE account_resources SET stale_since = ? WHERE account_id = ? AND ref = ?`)
@@ -199,12 +201,13 @@ describe('the update to alpha.41: items no longer found and the unlabelled items
 
     await r.root.accounts.unlabelledAtStart.runAll();
 
-    // The repository's own row goes, and so does acme/old, no longer found: no mission names
-    // an item (a mission picks labels), so nothing holds it back.
-    expect(await refsOf(r, r.multi.id)).toEqual(['acme/app:main']);
+    // acme/old, a repository no longer found, goes: no mission names an item (a mission picks
+    // labels), so nothing holds it back. The account's own repository, its top, is the root
+    // row (SDK 6: every call reads the root from it) and stays.
+    expect(await refsOf(r, r.multi.id)).toEqual(['acme/app', 'acme/app:main']);
     // Idempotent: a second start changes nothing.
     await r.root.accounts.unlabelledAtStart.runAll();
-    expect(await refsOf(r, r.multi.id)).toEqual(['acme/app:main']);
+    expect(await refsOf(r, r.multi.id)).toEqual(['acme/app', 'acme/app:main']);
     // A mission whose label catches the branch reads it.
     const onMain = await issue(r, r.multi.id, { app: ['name main'] }, 'app');
     const body = await r.call(onMain, 'github__get_file_contents', {
@@ -241,7 +244,8 @@ describe('the update to alpha.41: items no longer found and the unlabelled items
       fields: { token: '', repository: 'acme/a' },
     });
 
-    expect(await refsOf(r, r.before.id)).toEqual(['acme/a:main']);
+    // acme/b, no longer found, goes; acme/a, the repository it names now, is its root and stays.
+    expect(await refsOf(r, r.before.id)).toEqual(['acme/a', 'acme/a:main']);
     const onA = await issue(r, r.before.id, { a: ['name main'] }, 'a');
     const body = await r.call(onA, 'github__get_file_contents', {
       owner: 'acme',
@@ -314,9 +318,9 @@ describe('a repair that fails at the start', () => {
             branches: ['main'],
           });
           const clean = store.missions.cleanGoneItems.bind(store.missions);
-          store.missions.cleanGoneItems = async (accountId, top) => {
+          store.missions.cleanGoneItems = async (accountId, top, root) => {
             if (broken) throw new Error('database is locked');
-            return clean(accountId, top);
+            return clean(accountId, top, root);
           };
           return store;
         },
@@ -440,7 +444,8 @@ describe('a GitHub outage never cleans an item nor touches a holding', () => {
       listed = ['main'];
       await instance.root.accounts.service.refreshOnItsOwn(post.id, 'scheduled');
       await instance.root.accounts.unlabelledAtStart.runAll();
-      expect(await refsOf(r, post.id)).toEqual(['acme/post:main']);
+      // The discovery that answered lists the root repository too: it stays.
+      expect(await refsOf(r, post.id)).toEqual(['acme/post', 'acme/post:main']);
     } finally {
       await instance.close();
     }

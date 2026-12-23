@@ -11,9 +11,6 @@
  *     `ref` is the domain name ; the owner labels it. A send is rooted at
  *     the domain of its `from` address (first ident = ref), so it reaches the
  *     label or named domain of the mission that holds it.
- *     The recipient-zone configuration (`internal_domains`,
- *     `allowlist_domains`, `allowlist_addresses`) lives in the domain
- *     resource's `metadata` : the owner edits it, the classifier reads it.
  *
  *   - **segments** — the contact lists broadcasts target (Resend renamed
  *     Audiences to Segments in November 2025 ; the Audiences API is
@@ -43,7 +40,7 @@ const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
 // nosemgrep: detect-redos -- linear: labels are joined by a literal separator the label class excludes (measured: 20 000 chars in < 1 ms)
 export const DOMAIN_NAME = new RegExp(`^(?=.{1,253}$)${LABEL}(?:\\.${LABEL})+$`, 'i');
 
-/** The value as a domain ref (lower-cased), or `null`. Shared by `classify` and `execute`. */
+/** The value as a domain ref (lower-cased), or `null`. Shared by `parts` and `execute`. */
 export function domainName(value: unknown): string | null {
   return typeof value === 'string' && DOMAIN_NAME.test(value) ? domainRef(value) : null;
 }
@@ -60,45 +57,29 @@ export const CONTACT_EMAIL = new RegExp(
   'i',
 );
 
-/** How a contact selector is sent (`segment`) and how the classifier names it (`ident`). */
+/** How a contact selector is sent. */
 export interface ContactSelector {
   /** The path segment, ready to interpolate. */
   readonly segment: string;
-  /** The slice ident : the id itself, or the glob for a contact named by address. */
-  readonly ident: string;
 }
 
 /**
  * A contact selector — a contact id or an email address — or `null`. Shared
- * by `classify` and `execute`. An id is interpolated as it is. An address is
+ * by `parts` and `execute`. An id is interpolated as it is. An address is
  * percent-encoded into one segment : its `@` becomes `%40`, so the segment is
  * never a dot segment, and the grammar leaves no character that could end it.
- * An address is an unknown member for the classifier : the glob.
  */
 export function contactSelector(value: unknown): ContactSelector | null {
   const id = pathIdent(value);
-  if (id !== null) return { segment: id, ident: id };
+  if (id !== null) return { segment: id };
   if (typeof value === 'string' && CONTACT_EMAIL.test(value)) {
-    return { segment: encodeURIComponent(value), ident: '*' };
+    return { segment: encodeURIComponent(value) };
   }
   return null;
 }
 
 export const RESOURCE_KINDS = ['domain', 'segment'] as const;
 export type ResendResourceKind = (typeof RESOURCE_KINDS)[number];
-
-/** Recipient zones of a sending domain (metadata keys on the domain resource). */
-export interface ZoneConfig {
-  readonly internal_domains: readonly string[];
-  readonly allowlist_domains: readonly string[];
-  readonly allowlist_addresses: readonly string[];
-}
-
-export const EMPTY_ZONE_CONFIG: ZoneConfig = {
-  internal_domains: [],
-  allowlist_domains: [],
-  allowlist_addresses: [],
-};
 
 /**
  * The kind of a resource: its SDK 6 type (a sending domain, a segment), or the 5.x `kind`
@@ -125,28 +106,6 @@ export function segmentResources(resources: readonly Resource[]): Resource[] {
 /** `Notifications.Acme.com` → `notifications.acme.com` : refs are lower-case domain names. */
 export function domainRef(name: string): string {
   return name.trim().toLowerCase();
-}
-
-/**
- * The zone configuration of a domain resource. Lists are lower-cased ; any
- * malformed or absent list is empty, so a freshly discovered domain classifies
- * every recipient as `external-unbounded` until the owner fills the lists.
- */
-export function zoneConfigOf(resource: Resource): ZoneConfig {
-  const raw = resource.metadata ?? {};
-  return {
-    internal_domains: stringList(raw.internal_domains),
-    allowlist_domains: stringList(raw.allowlist_domains),
-    allowlist_addresses: stringList(raw.allowlist_addresses),
-  };
-}
-
-function stringList(value: unknown): readonly string[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((x): x is string => typeof x === 'string')
-    .map((s) => s.trim().toLowerCase())
-    .filter((s) => s.length > 0);
 }
 
 export type Resolved = { readonly resource: Resource } | Denial;

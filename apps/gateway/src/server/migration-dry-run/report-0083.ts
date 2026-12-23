@@ -12,6 +12,7 @@
 import frozen from '../../../migrations/inputs/0083/inputs.json' with { type: 'json' };
 import {
   definitions,
+  HOLDS_THE_OLD_ID,
   RULES_TAKING_THE_QUALIFIER_BEFORE,
   sortsOnlyTheQualifier,
   withDefinitions,
@@ -154,6 +155,39 @@ function lines(rows: Rows): ReportLine[] {
       WHERE output = 'A' AND fate IN ('kept', 'renamed', 'qualified-kept') GROUP BY service, label_id, new_id HAVING COUNT(*) > 1)
     GROUP BY service ORDER BY service`)) {
     push(`${String(r.service)} rights merged into one, the strictest`, num(r.n));
+  }
+  // Each action a label loses because it lacked an old id merging into it (`merge-missing`,
+  // m83_out2): per label, the old ids it held and those it lacked, then per mission picking it.
+  // The label by its id, never its name.
+  const mergeMissing = `SELECT o.service, o.account_id, o.label_id, o.new_id,
+      group_concat(DISTINCT o.risk_id) AS held,
+      (SELECT group_concat(rq.old) FROM m83_req rq
+        WHERE rq.service = o.service AND rq.new_id = o.new_id
+          AND NOT EXISTS (SELECT 1 FROM m83_out o2 WHERE ${HOLDS_THE_OLD_ID})) AS lacked
+    FROM m83_out3 o WHERE o.output = 'A' AND o.fate = 'merge-missing'
+    GROUP BY o.service, o.account_id, o.label_id, o.new_id, coalesce(o.q, '')`;
+  const sorted = (list: unknown): string =>
+    String(list ?? '')
+      .split(',')
+      .sort()
+      .join(', ');
+  for (const r of rows(
+    `SELECT * FROM (${mergeMissing}) ORDER BY service, account_id, label_id, new_id`,
+  )) {
+    push(
+      `${String(r.service)} rights merging with an old id the label lacked, dropped: account ${String(r.account_id)}, label ${String(r.label_id)}, holds ${sorted(r.held)}, lacks ${sorted(r.lacked)}: ${String(r.new_id)} not granted`,
+      1,
+    );
+  }
+  for (const r of rows(`SELECT d.service, ml.mission_id, d.account_id, d.label_id, COUNT(*) AS n,
+        group_concat(DISTINCT d.new_id) AS actions
+      FROM (${mergeMissing}) d JOIN mission_labels ml ON ml.label_id = d.label_id
+      GROUP BY d.service, ml.mission_id, d.account_id, d.label_id
+      ORDER BY d.service, ml.mission_id, d.account_id, d.label_id`)) {
+    push(
+      `${String(r.service)} rights merging with an old id the label lacked, dropped: mission ${String(r.mission_id)}, account ${String(r.account_id)}, label ${String(r.label_id)} (${sorted(r.actions)})`,
+      num(r.n),
+    );
   }
   for (const r of rows(`SELECT l.service, COUNT(*) AS n FROM m83_lab l
       JOIN labels x ON x.id = l.label_id WHERE x.level <> l.level GROUP BY l.service ORDER BY l.service`)) {

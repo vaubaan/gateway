@@ -13,7 +13,7 @@
  *
  * Each tool is declared once here (`AXONAUT_TOOL_SPECS`): its schema for
  * `tools/list`, its title for people and the arguments the shared reader
- * (`fields.ts`) reads for `classify` and `execute` are all derived from it.
+ * (`fields.ts`) reads for `parts` and `execute` are all derived from it.
  * Bank details (IBAN, BIC), SEPA mandates, payment links and custom fields are
  * never declared, so no tool can send them.
  */

@@ -1,27 +1,23 @@
 /**
- * Mandatory suite of the `vercel` plugin : the SDK kit, the classifier
- * conventions (project resolution against mission resources), the credential
+ * Mandatory suite of the `vercel` plugin : the SDK kit, the split's
+ * conventions (project resolution against the account's resources), the credential
  * spec, `execute` and `discoverResources` against `mockFetch`.
  *
- * The per-tool slice shapes of the classifier are in `classify.test.ts`.
+ * The per-tool parts are in `parts-by-tool.test.ts`.
  * No test ever reaches the network : an unmatched request rejects.
  */
 import { describe, expect, test } from 'vitest';
 
 import {
-  catalogPathIssues,
   CredentialKindMismatch,
+  discoveredList,
   type ExecuteContext,
   type Resource,
-  serializeSlice,
   UpstreamHttpError,
   UpstreamProtocolError,
 } from '@vaubaan/plugin-sdk';
 import {
-  assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertLevelsMatchExamples,
-  assertSlicesOnDataModel,
   mockFetch,
   type RecordedCall,
   type ToolSamples,
@@ -29,7 +25,6 @@ import {
 } from '@vaubaan/plugin-sdk/testing';
 
 import underTest, {
-  classifyVercel,
   PROJECT_ID_MISSING,
   DISCOVERY_MAX_PAGES,
   partsOfVercel,
@@ -75,59 +70,9 @@ function sseError(call: RecordedCall, code: number, message: string): string {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('vercel plugin — structural kit', () => {
-  test('the fallback is in no macro-action', () => {
-    const actions = vercelPlugin.catalog.macro_actions ?? [];
-    expect(actions.length).toBeGreaterThan(0);
-    const listed = actions.flatMap((a) => a.entries.map((e) => e.risk_id));
-    expect(listed).not.toContain('vercel.uncategorized-write');
-  });
-
-  // One table for the catalog coverage and for the identifier proof : the plugin's own
-  // `examples` (`src/examples.ts`), each sample with its resources.
+  // The identifier proof runs the plugin's own `examples` (`src/examples.ts`), each sample with
+  // its resources.
   const SAMPLES: ToolSamples = vercelPlugin.examples;
-
-  test('every permission its examples touch sits at its group’s level: root or the project', () => {
-    assertLevelsMatchExamples(vercelPlugin);
-    expect(vercelPlugin.paths.root.word.one).toBe('team');
-    // Two root groups; today's missions keep the docs search through the carry.
-    const publicRisk = vercelPlugin.catalog.risks.find((r) => r.id === 'vercel.read-public');
-    expect(publicRisk?.carries_rights_of).toBe('vercel.read-account');
-    const levels = Object.fromEntries(
-      (vercelPlugin.catalog.macro_actions ?? []).map((a) => [a.id, a.level]),
-    );
-    expect(levels).toEqual({
-      'browse-team': 'root',
-      'look-up': 'root',
-      watch: 'project',
-      deploy: 'project',
-      configure: 'project',
-      protect: 'project',
-      own: 'project',
-    });
-  });
-
-  test('every tool classifies to slices the catalog covers', () => {
-    const report = assertCatalogCoverage(vercelPlugin);
-    expect(report.toolsChecked).toBe(27);
-    // Every named risk is reached by at least one tool ; no sample lands on the
-    // fallback (ADR fallback-risk-only-when-uncategorized). The thread-addressed
-    // toolbar tools are left out, and their dead `toolbar-write` is gone (SDK 5.0).
-    const named = vercelPlugin.catalog.risks
-      .map((r) => r.id)
-      .filter((id) => id !== 'vercel.uncategorized-write');
-    expect(report.risksTouched).toEqual(named);
-    expect(report.risksUntouched).toEqual([]);
-    expect(report.fallbackHits).toEqual([]);
-  });
-
-  test('every slice is a path of the data model, every catalog pattern too', () => {
-    // Cardinalities off : the model's are documentary (`project` and `team` declare `bounded` only).
-    assertSlicesOnDataModel(vercelPlugin, SAMPLES, {
-      resources: [app, foreign],
-      cardinalities: false,
-    });
-    expect(catalogPathIssues(vercelPlugin)).toEqual([]);
-  });
 
   test('TOOL names every declared tool and every left-out one, and only those', () => {
     const named = [
@@ -155,117 +100,123 @@ describe('vercel plugin — structural kit', () => {
       'idOrUrl',
       'projectId',
     ]);
-    // Whatever classify refused, execute sent nothing for.
+    // Whatever the split refused, execute sent nothing for.
     expect(report.refusedBySplit).toBeGreaterThan(0);
     expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Classifier conventions (the per-tool slice shapes are in classify.test.ts)
+// Split conventions (the per-tool parts are in parts-by-tool.test.ts)
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('classifyVercel — project resolution against mission resources', () => {
-  const slices = (tool: string, args: Record<string, unknown>, resources: readonly Resource[]) => {
-    const out = classifyVercel(tool, args, resources);
-    if ('denied' in out) throw new Error(out.denied);
-    return out.slices.map(serializeSlice);
+describe('partsOfVercel — project resolution against the account resources', () => {
+  /** The parts of a call, each as `resource:action`. */
+  const partsAt = (tool: string, args: Record<string, unknown>, resources: readonly Resource[]) => {
+    const out = partsOfVercel(tool, args, resources);
+    if ('declined' in out) throw new Error(out.declined);
+    return out.parts.map((part) => `${part.resource}:${part.action}`);
   };
+  const TEAM = 'team_abc';
+  const team: Resource = { service: 'vercel', ref: TEAM, type: 'team', displayName: 'team' };
 
   test('projectId is never deduced, even from the single Vercel resource of the mission', () => {
-    expect(classifyVercel('vercel__get_project', {}, [app, foreign])).toEqual({
-      denied: PROJECT_ID_MISSING,
+    expect(partsOfVercel('vercel__get_project', {}, [app, foreign])).toEqual({
+      declined: PROJECT_ID_MISSING,
     });
-    expect(slices('vercel__get_project', { projectId: 'prj_abc' }, [app, foreign])).toEqual([
-      'vercel.project[prj_abc].project-settings.R',
+    expect(partsAt('vercel__get_project', { projectId: 'prj_abc' }, [app, foreign])).toEqual([
+      'prj_abc:vercel.read-project',
     ]);
     // The URL is not proof of ownership : `execute` verifies the deployment
     // belongs to this project before the upstream call (binding.test.ts).
     expect(
-      slices(
+      partsAt(
         'vercel__get_access_to_vercel_url',
         { projectId: 'prj_abc', url: 'https://x.vercel.app/' },
         [app],
       ),
-    ).toEqual(['vercel.project[prj_abc].env[*].deployment[*].bypass-token.W']);
+    ).toEqual(['prj_abc:vercel.mint-bypass-token']);
   });
 
   test('refuses a project the mission does not hold, an ambiguous or missing one, a malformed ref', () => {
-    expect(classifyVercel('vercel__get_project', { projectId: 'prj_other' }, [app])).toEqual({
-      denied: "'prj_other' is not a known project",
+    expect(partsOfVercel('vercel__get_project', { projectId: 'prj_other' }, [app])).toEqual({
+      declined: "'prj_other' is not a known project",
       unknown: { type: 'project', ref: 'prj_other' },
     });
-    expect(classifyVercel('vercel__list_env_vars', {}, [app, site])).toEqual({
-      denied: PROJECT_ID_MISSING,
+    expect(partsOfVercel('vercel__list_env_vars', {}, [app, site])).toEqual({
+      declined: PROJECT_ID_MISSING,
     });
-    expect(classifyVercel('vercel__list_env_vars', {}, [foreign])).toEqual({
-      denied: PROJECT_ID_MISSING,
+    expect(partsOfVercel('vercel__list_env_vars', {}, [foreign])).toEqual({
+      declined: PROJECT_ID_MISSING,
     });
-    expect(classifyVercel('vercel__list_env_vars', { projectId: 'prj abc' }, [app])).toEqual({
-      denied: 'projectId: malformed project ref',
+    expect(partsOfVercel('vercel__list_env_vars', { projectId: 'prj abc' }, [app])).toEqual({
+      declined: 'projectId: malformed project ref',
     });
-    expect(classifyVercel('vercel__list_env_vars', { projectId: 42 }, [app])).toEqual({
-      denied: 'projectId: malformed project ref',
+    expect(partsOfVercel('vercel__list_env_vars', { projectId: 42 }, [app])).toEqual({
+      declined: 'projectId: malformed project ref',
     });
   });
 
-  test('a mission project is named by its id or by its name ; the slice names its id', () => {
-    expect(slices('vercel__get_project', { projectId: 'site' }, [app, site])).toEqual([
-      'vercel.project[prj_site].project-settings.R',
+  test('a mission project is named by its id or by its name ; the part names its id', () => {
+    expect(partsAt('vercel__get_project', { projectId: 'site' }, [app, site])).toEqual([
+      'prj_site:vercel.read-project',
     ]);
-    expect(slices('vercel__get_project', { projectId: 'prj_site' }, [app, site])).toEqual([
-      'vercel.project[prj_site].project-settings.R',
+    expect(partsAt('vercel__get_project', { projectId: 'prj_site' }, [app, site])).toEqual([
+      'prj_site:vercel.read-project',
     ]);
     // A name with a dot is not a path identifier : it is matched, then the id is sent.
     const dotted: Resource = { service: 'vercel', ref: 'prj_dot', displayName: 'my.site' };
-    expect(slices('vercel__list_env_vars', { projectId: 'my.site' }, [app, dotted])).toEqual([
-      'vercel.project[prj_dot].env[*].env-var[*].R',
+    expect(partsAt('vercel__list_env_vars', { projectId: 'my.site' }, [app, dotted])).toEqual([
+      'prj_dot:vercel.read-env-var',
+      'prj_dot:vercel.read-project',
     ]);
     // Two projects of that name (two teams): declined as a name no project bears (decision A,
     // 2026-12-23: telling them apart would say a second project exists, P852).
     const twin: Resource = { service: 'vercel', ref: 'prj_twin', displayName: 'site' };
-    const ambiguous = classifyVercel('vercel__get_project', { projectId: 'site' }, [site, twin]);
-    expect('denied' in ambiguous ? ambiguous.denied : null).toBe("'site' is not a known project");
+    const ambiguous = partsOfVercel('vercel__get_project', { projectId: 'site' }, [site, twin]);
+    expect('declined' in ambiguous ? ambiguous.declined : null).toBe(
+      "'site' is not a known project",
+    );
     // A name outside the mission is refused like an id, and the refusal names no project.
-    const refused = classifyVercel('vercel__get_project', { projectId: 'other' }, [app, site]);
-    expect('denied' in refused ? refused.denied : null).toBe("'other' is not a known project");
+    const refused = partsOfVercel('vercel__get_project', { projectId: 'other' }, [app, site]);
+    expect('declined' in refused ? refused.declined : null).toBe("'other' is not a known project");
   });
 
   test('account-level tools need no project but still refuse a foreign projectId', () => {
-    expect(slices('vercel__list_teams', {}, [])).toEqual(['vercel.account.team[*].R']);
-    expect(slices('vercel__list_projects', {}, [app, site])).toEqual([
-      'vercel.account.project[*].R',
+    expect(partsAt('vercel__list_teams', {}, [team])).toEqual([`${TEAM}:vercel.read-account`]);
+    expect(partsAt('vercel__list_projects', {}, [team, app, site])).toEqual([
+      `${TEAM}:vercel.read-account`,
     ]);
-    expect(classifyVercel('vercel__list_projects', { projectId: 'prj_other' }, [app])).toEqual({
-      denied: "'prj_other' is not a known project",
+    expect(partsOfVercel('vercel__list_projects', { projectId: 'prj_other' }, [app])).toEqual({
+      declined: "'prj_other' is not a known project",
       unknown: { type: 'project', ref: 'prj_other' },
     });
   });
 
   test('unknown tool is refused before any project resolution', () => {
-    expect(classifyVercel('vercel__drop_everything', {}, [])).toEqual({
-      denied: "unknown vercel tool 'vercel__drop_everything'.",
+    expect(partsOfVercel('vercel__drop_everything', {}, [])).toEqual({
+      declined: "unknown vercel tool 'vercel__drop_everything'.",
     });
   });
 
-  test('upsert with an unknown target is refused ; a deploy is on prod whatever the arguments', () => {
-    const refused = classifyVercel(
+  test('upsert with an unknown target is refused ; a deploy is on production whatever the arguments', () => {
+    const refused = partsOfVercel(
       'vercel__upsert_env_var',
       { projectId: 'prj_abc', key: 'K', value: 'v', target: ['nope'] },
       [app],
     );
-    expect('denied' in refused ? refused.denied : null).toMatch(/^target: expected an array of/);
-    expect(slices('vercel__deploy_to_vercel', { projectId: 'prj_abc' }, [app])).toEqual([
-      'vercel.project[prj_abc].env[prod].deployment.W',
+    expect('declined' in refused ? refused.declined : null).toMatch(
+      /^target: expected an array of/,
+    );
+    expect(partsAt('vercel__deploy_to_vercel', { projectId: 'prj_abc' }, [app])).toEqual([
+      'prj_abc:production:vercel.deploy',
     ]);
     // The upstream deploy tool has no `target` : naming one is refused, never ignored.
     expect(
-      classifyVercel('vercel__deploy_to_vercel', { projectId: 'prj_abc', target: 'preview' }, [
-        app,
-      ]),
+      partsOfVercel('vercel__deploy_to_vercel', { projectId: 'prj_abc', target: 'preview' }, [app]),
     ).toEqual({
-      denied:
-        "target: not an argument of 'vercel__deploy_to_vercel' — nothing classifies it, so it is not sent.",
+      declined:
+        "target: not an argument of 'vercel__deploy_to_vercel' — nothing reads it, so it is not sent.",
     });
   });
 });
@@ -544,8 +495,8 @@ describe('executeVercel with mockFetch', () => {
     '%s with an argument it does not declare is refused on both sides : nothing is sent',
     async (tool, args) => {
       const undeclared = Object.keys(args).at(-1)!;
-      const reason = `${undeclared}: not an argument of '${tool}' — nothing classifies it, so it is not sent.`;
-      expect(classifyVercel(tool, args, [app])).toEqual({ denied: reason });
+      const reason = `${undeclared}: not an argument of '${tool}' — nothing reads it, so it is not sent.`;
+      expect(partsOfVercel(tool, args, [app])).toEqual({ declined: reason });
       const fetch = mockFetch([]);
       const result = await vercelPlugin.execute(ctx(fetch), tool, args);
       expect(result.isError).toBe(true);
@@ -931,7 +882,10 @@ describe('discoverVercelResources with mockFetch', () => {
         body: { projects: [{ id: 'prj_c', name: 'c' }], pagination: { count: 1, next: null } },
       },
     ]);
-    const resources = await vercelPlugin.discoverResources(ctx(fetch));
+    const outcome = await vercelPlugin.discoverResources(ctx(fetch));
+    // Every page read: a plain list, never flagged.
+    expect(Array.isArray(outcome)).toBe(true);
+    const { resources } = discoveredList(outcome);
     // SDK 6: the team first, then each project followed by its three environments.
     expect(resources.map((r) => r.ref)).toEqual([
       'team_abc',
@@ -974,7 +928,7 @@ describe('discoverVercelResources with mockFetch', () => {
     expect(fetch.calls.every((c) => c.headers.authorization === 'Bearer vcp_secret')).toBe(true);
   });
 
-  test('stops after DISCOVERY_MAX_PAGES pages even when the API keeps paginating', async () => {
+  test('stops after DISCOVERY_MAX_PAGES pages even when the API keeps paginating, and flags the list truncated', async () => {
     let page = 0;
     const fetch = mockFetch([
       teamRoute,
@@ -990,7 +944,10 @@ describe('discoverVercelResources with mockFetch', () => {
         },
       },
     ]);
-    const resources = await vercelPlugin.discoverResources(ctx(fetch));
+    const outcome = await vercelPlugin.discoverResources(ctx(fetch));
+    // Vercel still had a page: the list is cut, flagged truncated, the read projects kept.
+    expect(outcome).toMatchObject({ truncated: true });
+    const { resources } = discoveredList(outcome);
     // The team, then each project and its three environments.
     expect(resources).toHaveLength(1 + 4 * DISCOVERY_MAX_PAGES);
     expect(fetch.calls).toHaveLength(1 + DISCOVERY_MAX_PAGES);
@@ -1005,7 +962,7 @@ describe('discoverVercelResources with mockFetch', () => {
         body: { projects: [{ id: 'prj_a', name: 'a' }], pagination: { next: null } },
       },
     ]);
-    const resources = await vercelPlugin.discoverResources(ctx(fetch));
+    const { resources } = discoveredList(await vercelPlugin.discoverResources(ctx(fetch)));
     // The team's ref is the account's team id even when its name cannot be read.
     expect(resources.map((r) => r.ref)).toEqual([
       'team_abc',
@@ -1056,7 +1013,7 @@ describe('discoverVercelResources with mockFetch', () => {
         body: { id: 'prj_a', name: 'a', framework: 'nextjs', accountId: 'team_abc' },
       },
     ]);
-    const resources = await vercelPlugin.discoverResources({
+    const outcome = await vercelPlugin.discoverResources({
       credential: {
         kind: 'api-key',
         fields: { token: 'vcp_secret', project_id: 'prj_a' },
@@ -1064,6 +1021,7 @@ describe('discoverVercelResources with mockFetch', () => {
       },
       fetch,
     });
+    const { resources } = discoveredList(outcome);
     expect(resources.slice(0, 2)).toEqual([
       { service: 'vercel', ref: 'team_abc', displayName: 'team_abc', type: 'team' },
       {

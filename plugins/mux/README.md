@@ -6,9 +6,9 @@ publicly and deleting one each under a permission of its own, and stream keys ne
 agent.
 
 - **What it lets an agent do, permission by permission**: its page,
-  [vaubaan.com/plugins/mux](https://vaubaan.com/plugins/mux) — the data model, every permission and
-  its five facts, the macro-actions and what each trust level does with them, the tools, and how to
-  connect an account. Generated from this folder; nothing here repeats it.
+  [vaubaan.com/plugins/mux](https://vaubaan.com/plugins/mux) — the resource tree, every action and
+  its five facts, the tools, and how to connect an account. Generated from this folder; nothing here
+  repeats it.
 - **How it is modelled, and why**: spec [`docs/spec/mux.md`](../../docs/spec/mux.md), handbook
   [`docs/handbook/services/mux.md`](../../docs/handbook/services/mux.md).
 - **Writing or changing a plugin**: the [author's guide](https://vaubaan.com/docs/plugins-guide);

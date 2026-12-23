@@ -225,6 +225,8 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   });
   await stray.close();
   expect(refused.outcome).toBe('refused');
+  // Two labels reached, so no request: the hint sends the agent to the human.
+  expect(refused.outcome === 'refused' && refused.refusal.request_url).toBeNull();
   await expect(kit.getByTestId('first-call-refused')).toContainText('was refused', {
     timeout: 15_000,
   });
@@ -316,11 +318,13 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
     `on ${MISSION} reached a limit`,
   );
   await expect(page.getByTestId('claim-budget')).toContainText(`${QUOTA} of ${QUOTA}`);
-  // The claim, the two requests to grant an action the refused release and the refused write
-  // on main raised (grant-action), and the two "reach this resource" raised by the refusals of
-  // LEFT_OUT and of acme/exists-nowhere in step 4 (P852, B: every refusal of a resource raises
-  // one; the second call is the one the byte-for-byte comparison makes).
-  await expect(page.getByTestId('open-request-count')).toHaveText('5');
+  // The claim, the request to grant an action the refused write on main raised (grant-action),
+  // and the two "reach this resource" raised by the refusals of LEFT_OUT and of
+  // acme/exists-nowhere in step 4 (P852, B: every refusal of a resource raises one; the second
+  // call is the one the byte-for-byte comparison makes). The refused release raised none: its
+  // parts reach two labels (create-release on the root, read-code on main), and nothing is asked
+  // for such a call (grant-ask.ts; intent "Ask for access when a call reaches several labels").
+  await expect(page.getByTestId('open-request-count')).toHaveText('4');
   await snap(page, 'cutover-claim');
   // The creator resets the counter of this risk, for the current period; no number to choose.
   await expect(page.getByTestId('answer-extend-quota')).toHaveCount(0);
@@ -328,9 +332,9 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await page.getByRole('button', { name: 'Reset the counter' }).click();
   await expect(page.getByTestId('request-decided')).toBeVisible();
   await expect(page.getByTestId('request-state')).toHaveText('answered');
-  // The claim answered, the two requests for an action and the two "reach this resource" of
-  // step 4 (LEFT_OUT, acme/exists-nowhere; P852, B) wait: answering a claim closes no other.
-  await expect(page.getByTestId('open-request-count')).toHaveText('4');
+  // The claim answered, the request for an action and the two "reach this resource" of step 4
+  // (LEFT_OUT, acme/exists-nowhere; P852, B) wait: answering a claim closes no other.
+  await expect(page.getByTestId('open-request-count')).toHaveText('3');
 
   // ── 7. The replay passes, with the same token ─────────────────────────────
   // The counter went back to zero: the quota again, not more; the refusal opens a claim of its own.
@@ -422,13 +426,13 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await creator.goto(secondClaimUrl);
   await expect(creator).toHaveURL(/\/waiting\/[0-9a-f-]{36}$/);
   await expect(creator.getByTestId('user-menu')).toContainText(E2E_CUTOVER_USER.email);
-  // The home shows it too, beside the two requests for an action and the two "reach this
-  // resource" of step 4 (LEFT_OUT, acme/exists-nowhere; P852, B), answerable from there.
+  // The home shows it too, beside the request for an action and the two "reach this resource"
+  // of step 4 (LEFT_OUT, acme/exists-nowhere; P852, B), answerable from there.
   const secondClaimId = new URL(secondClaimUrl).pathname.split('/').pop() ?? '';
   await creator.goto('/');
   await expect(
     creator.getByTestId('now-waiting').locator('[data-testid^="now-waiting-"]'),
-  ).toHaveCount(5);
+  ).toHaveCount(4);
   const secondClaimRow = creator.getByTestId(`now-waiting-${secondClaimId}`);
   await expect(secondClaimRow).toContainText(`${MISSION} reached its`);
   await secondClaimRow.getByRole('link', { name: 'Answer' }).click();
@@ -452,14 +456,14 @@ test('cutover smoke: sign in, connect, issue, call through the door, exhaust, cl
   await expect(creator).toHaveURL(/\/waiting\/[0-9a-f-]{36}\?decided=1$/);
   await expect(creator.getByTestId('claim-outcome')).toContainText('You reset the counter');
   await expect(creator.getByTestId('limit-answer')).toHaveCount(0);
-  // The same key goes on; the claim left the home, the two requests for an action and the two
+  // The same key goes on; the claim left the home, the request for an action and the two
   // "reach this resource" of step 4 (P852, B) wait.
   expect(await listBranches()).toMatchObject({ outcome: 'allowed' });
   await creator.goto('/');
   await expect(creator.getByTestId(`now-waiting-${secondClaimId}`)).toHaveCount(0);
   await expect(
     creator.getByTestId('now-waiting').locator('[data-testid^="now-waiting-"]'),
-  ).toHaveCount(4);
+  ).toHaveCount(3);
   await expect(creator.getByTestId('now-waiting')).not.toContainText(`${MISSION} reached its`);
   await creator.context().close();
 });

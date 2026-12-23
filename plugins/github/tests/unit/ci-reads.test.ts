@@ -9,13 +9,11 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { serializeSlice } from '@vaubaan/plugin-sdk';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
 
-import { classifyGithub } from '../../src/classify.ts';
 import { GITHUB_TOKEN_PERMISSIONS } from '../../src/permissions.ts';
 import { TOOL, githubCredential, githubPlugin } from '../../src/index.ts';
-import { appRepo, executeCtx } from './fixtures.ts';
+import { appRepo, executeCtx, partsText } from './fixtures.ts';
 
 const repo = { owner: 'acme', repo: 'app' };
 const API = 'https://api.github.com/repos/acme/app';
@@ -195,18 +193,16 @@ describe("list_commit_statuses — a commit's statuses and their combined state"
 });
 
 describe('each is a read beside the runs, under the repository', () => {
-  const slices = (tool: string, args: Record<string, unknown>) => {
-    const outcome = classifyGithub(tool, { ...repo, ...args }, [appRepo]);
-    if (!('slices' in outcome)) throw new Error(outcome.denied);
-    return outcome.slices.map(serializeSlice);
+  const partsOf = (tool: string, args: Record<string, unknown>) => {
+    return partsText(tool, { ...repo, ...args }, [appRepo]);
   };
 
   test.each([
-    [TOOL.getWorkflowRun, { run_id: 42 }, 'github.repo[acme/app].workflow[*].workflow-run[42].R'],
-    [TOOL.listCommitStatuses, { ref: 'main' }, 'github.repo[acme/app].commit-status[main].R'],
-    [TOOL.listCommitStatuses, { ref: 'feature/ü' }, 'github.repo[acme/app].commit-status[*].R'],
+    [TOOL.getWorkflowRun, { run_id: 42 }, 'github.read-meta on acme/app'],
+    [TOOL.listCommitStatuses, { ref: 'main' }, 'github.read-meta on acme/app'],
+    [TOOL.listCommitStatuses, { ref: 'feature/ü' }, 'github.read-meta on acme/app'],
   ])('%s %o → %s', (tool, args, slice) => {
-    expect(slices(tool, args)).toEqual([slice]);
+    expect(partsOf(tool, args)).toEqual([slice]);
   });
 });
 

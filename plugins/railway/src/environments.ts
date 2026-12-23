@@ -4,9 +4,9 @@
  * with production and staging is two resources, so an owner's rules put production in its own
  * label. Each one's ref is its project's id, `:` and its own id (`qualifiedRef`, the level
  * `environment` qualified by `project`); its name is `project/environment`; its metadata
- * carries what the classifier binds ids to: the project, every environment and service of it.
+ * carries what the split binds ids to: the project, every environment and service of it.
  *
- * The classifier and `execute` read projects (`resolveTarget`): `projectsOf` gives them back
+ * `parts` and `execute` read projects (`resolveTarget`): `projectsOf` gives them back
  * from the environments the gateway passes, one per project, its environments and services
  * as discovery listed them. A resource without a project in its metadata (the SDK 6 root and
  * project resources) is not read: nothing is kept for it.
@@ -63,7 +63,7 @@ export function environmentResources(project: RailwayProjectFacts): Resource[] {
 
 /**
  * The projects of the environments passed, one per project in first-seen order, as the
- * classifier reads them: the project's id as ref, its name, its environments and services.
+ * split reads them: the project's id as ref, its name, its environments and services.
  */
 /** The account, the root of the SDK 6 tree, listed first by discovery. */
 export const ACCOUNT_RESOURCE: Resource = {

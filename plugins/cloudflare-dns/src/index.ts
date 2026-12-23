@@ -7,22 +7,14 @@
  *
  * Credential : `api-key` with one secret field, a Cloudflare API token over
  * all zones (`credential.ts`). Discovery yields one resource per zone
- * the token reaches (`ref` = zone id). The YAML catalog is loaded here, once,
+ * the token reaches (`ref` = zone id). The YAML actions are loaded here, once,
  * at import (that is, at gateway boot).
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadActionsYaml,
-  loadCatalogFile,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyCloudflareDns } from './classify.ts';
 import { cloudflareDnsCredential } from './credential.ts';
-import { cloudflareDnsDataModel } from './data-model.ts';
 import { cloudflareDnsToolActions, partsOfCloudflareDns } from './parts.ts';
-import { cloudflareDnsPaths } from './paths.ts';
 import { cloudflareDnsResourceTypes } from './resource-types.ts';
 import { discoverCloudflareDnsResources, executeCloudflareDns } from './execute.ts';
 import { cloudflareDnsExamples } from './examples.ts';
@@ -30,10 +22,6 @@ import { CLOUDFLARE_DNS_ICON, CLOUDFLARE_DNS_ICON_COLOR } from './icon.ts';
 import { SERVICE_ID } from './identity.ts';
 import { cloudflareDnsToolTitles } from './tool-titles.ts';
 import { cloudflareDnsTools } from './tools.ts';
-
-// The YAML sits next to this module ; `catalogPathNextTo` keeps the path a
-// filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
-export const cloudflareDnsCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
 // SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
 export const cloudflareDnsActions = loadActionsYaml(
@@ -58,11 +46,7 @@ export const cloudflareDnsPlugin = definePlugin({
   tools: cloudflareDnsTools,
   toolTitles: cloudflareDnsToolTitles,
   examples: cloudflareDnsExamples,
-  dataModel: cloudflareDnsDataModel,
-  paths: cloudflareDnsPaths,
-  catalog: cloudflareDnsCatalog.catalog,
   credential: cloudflareDnsCredential,
-  classify: classifyCloudflareDns,
   resourceTypes: cloudflareDnsResourceTypes,
   actions: cloudflareDnsActions,
   toolActions: cloudflareDnsToolActions,
@@ -73,7 +57,7 @@ export const cloudflareDnsPlugin = definePlugin({
 
 export default cloudflareDnsPlugin;
 
-export { classifyCloudflareDns, cloudflareDnsDataModel, cloudflareDnsPaths, cloudflareDnsTools };
+export { cloudflareDnsTools };
 export { cloudflareDnsExamples, EXAMPLE_ZONE } from './examples.ts';
 export { ACTION, cloudflareDnsToolActions, partsOfCloudflareDns } from './parts.ts';
 export { cloudflareDnsResourceTypes } from './resource-types.ts';

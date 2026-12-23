@@ -8,7 +8,7 @@
  * Every request goes through the SDK's `httpJson` to the private API host of
  * the account's region, `/api/projects/<project>/…`, with the personal API key
  * as a Bearer. The project and every identifier in the path come from
- * `readCall`, which `classify` ran on the same arguments ; the body is built
+ * `readCall`, which `parts` ran on the same arguments ; the body is built
  * field by field there. A failed status is thrown typed (401 / 403
  * `UpstreamAuthError`, others `UpstreamHttpError`).
  */
@@ -25,6 +25,7 @@ import {
   queryString,
   refusalResult,
   type AccountContext,
+  type DiscoveredResources,
   type ExecuteContext,
   type Guard,
   type McpToolResult,
@@ -66,6 +67,10 @@ export async function executePosthog(
  * the organizations of the key's user, then the projects of each
  * (`GET /api/organizations/<id>/projects/`) ; an organization the key may not
  * read (a key limited to another organization) is passed over.
+ *
+ * A list cut by a cap while PostHog holds more (more organizations than `MAX_ORGANIZATIONS`, a
+ * project page with a `next` link, more limited projects than `MAX_PROJECTS_PER_ORGANIZATION`)
+ * is flagged (`truncated`): the host then marks none it did not see as gone.
  */
 /** SDK 6: discovery lists the root, the account itself, then each project under it. */
 const ROOT: Resource = {
@@ -79,17 +84,24 @@ function projectResource(ref: string, displayName: string): Resource {
   return { service: SERVICE_ID, ref, type: PROJECT_TYPE, parent: ACCOUNT_ROOT_REF, displayName };
 }
 
-export async function discoverPosthogResources(ctx: AccountContext): Promise<readonly Resource[]> {
+export async function discoverPosthogResources(
+  ctx: AccountContext,
+): Promise<readonly Resource[] | DiscoveredResources> {
   const key = await request(ctx, 'GET', '/api/personal_api_keys/@current/', isRecord);
   const me = await request(ctx, 'GET', '/api/users/@me/', isRecord);
   const limitedTo = isList(key.scoped_teams) ? key.scoped_teams : [];
-  if (limitedTo.length > 0) return [ROOT, ...projectsOfLimitedKey(limitedTo, me)];
-  const organizations = (isList(me.organizations) ? me.organizations : [])
+  if (limitedTo.length > 0) {
+    const listed = [ROOT, ...projectsOfLimitedKey(limitedTo, me)];
+    return limitedTo.length > MAX_PROJECTS_PER_ORGANIZATION
+      ? { resources: listed, truncated: true }
+      : listed;
+  }
+  const all = (isList(me.organizations) ? me.organizations : [])
     .map((o) => (isRecord(o) && typeof o.id === 'string' ? o.id : null))
-    .filter((id): id is string => id !== null && /^[0-9a-f-]{36}$/i.test(id))
-    .slice(0, MAX_ORGANIZATIONS);
+    .filter((id): id is string => id !== null && /^[0-9a-f-]{36}$/i.test(id));
+  let cut = all.length > MAX_ORGANIZATIONS;
   const resources: Resource[] = [ROOT];
-  for (const organization of organizations) {
+  for (const organization of all.slice(0, MAX_ORGANIZATIONS)) {
     let page: Readonly<Record<string, unknown>>;
     try {
       page = await request(
@@ -111,8 +123,9 @@ export async function discoverPosthogResources(ctx: AccountContext): Promise<rea
       const name = typeof project.name === 'string' && project.name !== '' ? project.name : ref;
       resources.push(projectResource(ref, name));
     }
+    if (typeof page.next === 'string' && page.next !== '') cut = true;
   }
-  return resources;
+  return cut ? { resources, truncated: true } : resources;
 }
 
 /** The projects a key limited to some names, with their names from the user's current organization. */

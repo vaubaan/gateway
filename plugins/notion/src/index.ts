@@ -10,21 +10,13 @@
  * Credential : `oauth2` against Notion's MCP authorization server, with a
  * client the gateway registers itself. Discovery yields the workspace (the
  * root, SDK 6), one resource per teamspace the person joined, and `private`.
- * The YAML catalog is loaded here, once, at import.
+ * The actions YAML is loaded here, once, at import.
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadActionsYaml,
-  loadCatalogFile,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyNotion } from './classify.ts';
 import { notionCredential } from './credential.ts';
-import { notionDataModel } from './data-model.ts';
 import { notionToolActions, partsOfNotion } from './parts.ts';
-import { notionPaths } from './paths.ts';
 import { notionResourceTypes } from './resource-types.ts';
 import { discoverNotionResources } from './discovery.ts';
 import { executeNotion } from './execute.ts';
@@ -32,9 +24,6 @@ import { notionExamples } from './examples.ts';
 import { NOTION_ICON, NOTION_ICON_COLOR } from './icon.ts';
 import { EXCLUDED_TOOLS, SERVICE_ID } from './identity.ts';
 import { notionToolTitles, notionTools } from './tools.ts';
-
-// A filesystem path next to this module (docs/handbook/plugin-sdk.md).
-export const notionCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
 // SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
 export const notionActions = loadActionsYaml(
@@ -61,16 +50,11 @@ export const notionPlugin = definePlugin({
   toolTitles: notionToolTitles,
   excludedTools: EXCLUDED_TOOLS,
   examples: notionExamples,
-  dataModel: notionDataModel,
-  paths: notionPaths,
-  catalog: notionCatalog.catalog,
   credential: notionCredential,
-  classify: classifyNotion,
   resourceTypes: notionResourceTypes,
   actions: notionActions,
   toolActions: notionToolActions,
   parts: partsOfNotion,
-  // No service label on its paths : no env-scoped risk.
   execute: executeNotion,
   discoverResources: discoverNotionResources,
 });
@@ -78,14 +62,7 @@ export const notionPlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default notionPlugin;
 
-export {
-  classifyNotion,
-  discoverNotionResources,
-  executeNotion,
-  notionDataModel,
-  notionPaths,
-  notionTools,
-};
+export { discoverNotionResources, executeNotion, notionTools };
 export { notionCredential } from './credential.ts';
 export {
   PRIVATE_NAME,

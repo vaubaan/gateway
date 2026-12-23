@@ -15,15 +15,15 @@
  *     another failed status `UpstreamHttpError`, an answer that is not what
  *     the plugin reads `UpstreamProtocolError` ;
  *   - what this executor declines itself (an unknown tool, a call the
- *     classifier denies) is an `isError` result (`refusalResult`,
+ *     reader denies) is an `isError` result (`refusalResult`,
  *     `ExecutorRefusal` under `declining`) : nothing failed at the service ;
  *   - the Management API base URL is a fact about the service, hence a
  *     constant of the plugin (`identity.ts`), not configuration of the instance ;
  *   - `execute_sql`, `list_tables` and `list_migrations` go through the
  *     **read-only** query endpoint : Postgres refuses any mutation there,
- *     which is what lets the classifier emit a read slice for opaque SQL ;
+ *     which is what lets the reader emit a read slice for opaque SQL ;
  *     `write_sql` alone goes through the writable query endpoint
- *     (`/database/query`), classified by the migration reader ;
+ *     (`/database/query`), read by the migration reader ;
  *   - the call is read **once**, by `readSupabaseCall(tool, args, ctx.resources)`,
  *     the reading `parts` splits : the target project comes from its
  *     `resolveProjectRef`, and every URL is built from its
@@ -64,6 +64,7 @@ import {
   refusalResult,
   upstreamFailure,
   type AccountContext,
+  type DiscoveredResources,
   type ExecuteContext,
   type Guard,
   type McpToolResult,
@@ -80,7 +81,10 @@ import { projectRefIdent, tableSchemas } from './identifiers.ts';
 import { redactAuthConfig, redactBranchConfig, redactFunctionSecrets } from './redact.ts';
 import { SUPABASE_DATA_PLANE_TOOLS, SUPABASE_TOOL_NAMES } from './tools.ts';
 
-/** Upper bound on the resources (projects, then preview branches) one account may expose. */
+/**
+ * Upper bound on the resources (projects, then preview branches) one account may expose ; a
+ * list cut at it is returned `truncated` (the host keeps the resources it already knows).
+ */
 export const MAX_DISCOVERED_PROJECTS = 200;
 
 /** What a call without an answer body returns to the agent (a `204`, a `DELETE`). */
@@ -143,7 +147,9 @@ interface SupabaseCall {
  * the organizations (403 : one limited to chosen projects) names its projects
  * without them. Its labels are the owner's, given on the account page.
  */
-export async function discoverSupabaseResources(ctx: AccountContext): Promise<readonly Resource[]> {
+export async function discoverSupabaseResources(
+  ctx: AccountContext,
+): Promise<readonly Resource[] | DiscoveredResources> {
   const token = supabaseBearerOf(SERVICE_ID, ctx.credential);
   const [organizations, projects] = await Promise.all([
     supabaseOrganizations(ctx, token),
@@ -162,7 +168,7 @@ export async function discoverSupabaseResources(ctx: AccountContext): Promise<re
     const ref = refOf(project);
     return ref === null ? [] : [{ ref, project }];
   });
-  // A ref the classifier would refuse is of no use to a mission : say so at
+  // A ref the reader would refuse is of no use to a mission : say so at
   // account time instead of listing a resource no call can name.
   const unusable = all.find(({ ref }) => projectRefIdent(ref) === null);
   if (unusable) {
@@ -217,7 +223,10 @@ export async function discoverSupabaseResources(ctx: AccountContext): Promise<re
     type: ACCOUNT_TYPE,
     displayName: 'Supabase account',
   };
-  return [root, ...discovered, ...branches.slice(0, room)];
+  const resources = [root, ...discovered, ...branches.slice(0, room)];
+  return all.length > MAX_DISCOVERED_PROJECTS || branches.length > room
+    ? { resources, truncated: true }
+    : resources;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -315,7 +324,6 @@ function branchResource(parent: Resource, { ref, record }: BranchEntry): Resourc
     parent: ACCOUNT_ROOT_REF,
     fields: { [PROJECT_KIND_FIELD]: persistent ? 'main' : 'preview' },
     displayName: `${parent.displayName} / ${name}`,
-    ...(persistent ? {} : { env: PREVIEW_ENV }),
     metadata: {
       ...pick(parent.metadata, ['organization', 'organization_name', 'region']),
       parent_project_ref: parent.ref,
@@ -337,13 +345,10 @@ function pick(
   return out;
 }
 
-/** The service label of a branch that lives with one pull request. */
-const PREVIEW_ENV = 'preview';
-
 /**
  * Before deleting or resetting : Supabase lists the call's ref among the
  * branches of the parent discovery named, and not as its default branch. The
- * classifier already refused a resource discovery did not describe as a
+ * reader already refused a resource discovery did not describe as a
  * branch ; this check holds when the description is out of date.
  */
 async function confirmBranch(call: SupabaseCall): Promise<void> {
@@ -425,7 +430,7 @@ async function projectKey(call: SupabaseCall, name: ProjectKeyName): Promise<str
 
 /**
  * Dispatch one resolved Management API call. The project ref and every
- * `id(…)` went through the classifier's grammars : an opaque id or a slug is
+ * `id(…)` went through the reader's grammars : an opaque id or a slug is
  * one path segment and is interpolated as it is. Nothing that reaches a
  * path, a query string or a header is read from `args`.
  */
@@ -680,7 +685,7 @@ async function callDataPlane(
     case TOOL.deleteObject:
       return data(objectPathOf(id), 'DELETE');
     case TOOL.createSignedUrl: {
-      // Bounded by the classifier (`signedUrlTtl`): 1 s to a day, 3600 by default.
+      // Bounded by the reader (`signedUrlTtl`): 1 s to a day, 3600 by default.
       const expiresIn = Number(id('expires_in'));
       return data(
         `/storage/v1/object/sign/${enc(id('bucket'))}/${encodePath(id('path'))}`,
@@ -702,7 +707,7 @@ function objectPathOf(id: ToolIdentifiers): string {
   return `/storage/v1/object/${enc(id('bucket'))}/${encodePath(id('path'))}`;
 }
 
-/** Percent-encode one dotted path segment the classifier's grammar accepted (never dot-only). */
+/** Percent-encode one dotted path segment the reader's grammar accepted (never dot-only). */
 function enc(segment: string): string {
   return encodeURIComponent(segment);
 }

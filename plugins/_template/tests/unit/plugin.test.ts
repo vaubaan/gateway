@@ -1,5 +1,5 @@
 /**
- * Mandatory test suite of a plugin : the SDK kit plus classifier cases.
+ * Mandatory test suite of a plugin : the SDK kit plus the split's refusals.
  * No network : `execute` runs against `mockFetch`.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -9,24 +9,16 @@ import { describe, expect, test } from 'vitest';
 
 import {
   UpstreamProtocolError,
-  catalogPathIssues,
   catalogPathNextTo,
-  parseSlice,
-  serializeSlice,
   toolPrefixFor,
   type ExecuteContext,
   type PartsOutcome,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 import {
-  assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertNoWildcard,
   assertPluginWellFormed,
-  assertSlicesOnDataModel,
   mockFetch,
-  policyFromMacroActions,
-  risksTouchedBy,
   type ToolSamples,
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
@@ -34,45 +26,22 @@ import {
 import { MALFORMED_WIDGET_ID, WORKSPACE_MISSING } from '../../src/call.ts';
 import { TEMPLATE_API_BASE } from '../../src/execute.ts';
 import { API_KEY_FIELD, SERVICE_ID, TOOL } from '../../src/identity.ts';
-import defaultExport, {
-  classifyTemplate,
-  templateCatalog,
-  templatePlugin,
-} from '../../src/index.ts';
+import { ACTION } from '../../src/parts.ts';
+import { WORKSPACE_TYPE } from '../../src/resource-types.ts';
+import defaultExport, { templateActions, templatePlugin } from '../../src/index.ts';
 import underTest from '../../src/index.ts';
 
-const staging: Resource = {
-  service: SERVICE_ID,
-  ref: 'ws-stg',
-  env: 'staging',
-  displayName: 'Staging',
-};
-const prod: Resource = { service: SERVICE_ID, ref: 'ws-prd', env: 'prod', displayName: 'Prod' };
+const staging: Resource = { service: SERVICE_ID, ref: 'ws-stg', displayName: 'Staging' };
+const prod: Resource = { service: SERVICE_ID, ref: 'ws-prd', displayName: 'Prod' };
 
 describe('template plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
+  test('well-formed', () => {
     assertPluginWellFormed(templatePlugin);
-    assertNoWildcard(templatePlugin);
   });
 
-  // One table for the catalog coverage and for the identifier proof : the plugin's own
-  // `examples` (`src/examples.ts`), each sample with its resources.
+  // The table of the identifier proof : the plugin's own `examples` (`src/examples.ts`),
+  // each sample with its resources (`tests/unit/sdk6.test.ts` runs the split's coverage on it).
   const SAMPLES: ToolSamples = templatePlugin.examples;
-
-  test('every tool classifies to slices the catalog covers', () => {
-    const report = assertCatalogCoverage(templatePlugin);
-    // What the classifier emits and what the catalog matches are paths of the data model.
-    assertSlicesOnDataModel(templatePlugin, SAMPLES, { resources: [staging] });
-    expect(catalogPathIssues(templatePlugin)).toEqual([]);
-    // A categorized write touches its entry alone ; the fallback is reachable
-    // by design and left out of `risksUntouched` (ADR fallback-risk-only-when-uncategorized).
-    // Expectations are derived from the catalog : every named risk is touched.
-    const risks = templateCatalog.catalog.risks;
-    expect(report.risksTouched).toEqual(risks.filter((r) => !r.fallback).map((r) => r.id));
-    expect(report.risksTouched).toHaveLength(3);
-    expect(report.risksUntouched).toEqual([]);
-    expect(report.fallbackHits).toEqual([]);
-  });
 
   // What is executed is what was split : every string argument of every
   // sample above is fed the hostile identifiers, through `parts` and through
@@ -92,20 +61,22 @@ describe('template plugin — structural kit', () => {
     expect(report.pathIdentifiers).toContainEqual({ tool: TOOL.getWidget, argument: 'workspace' });
   });
 
-  test('the catalog is read from a filesystem path next to the plugin module', () => {
+  test('the actions are read from a filesystem path next to the plugin module', () => {
     // Same computation as src/index.ts, from the test's own location : the
     // path must exist on disk (vitest here ; `next build` and the standalone
     // server are covered by apps/gateway/tests/integration/standalone-plugin-catalogs.test.ts).
     // The expected path is computed from this file too, so a copy of the
     // template needs no edit here whatever its folder is called.
-    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url));
-    expect(path).toBe(fileURLToPath(new URL('../../src/risk-catalog.yaml', import.meta.url)));
+    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url), 'actions.yaml');
+    expect(path).toBe(fileURLToPath(new URL('../../src/actions.yaml', import.meta.url)));
     expect(existsSync(path)).toBe(true);
-    expect(templateCatalog.catalog.service).toBe(SERVICE_ID);
     expect(templatePlugin.id).toBe(SERVICE_ID);
-    expect(templateCatalog.catalog.risks.find((r) => r.fallback)?.id).toBe(
-      `${SERVICE_ID}.uncategorized-write`,
-    );
+    expect(templatePlugin.actions).toBe(templateActions);
+    expect(templateActions.map((a) => a.id)).toEqual([
+      `${SERVICE_ID}.read-widgets`,
+      `${SERVICE_ID}.widget-write`,
+      `${SERVICE_ID}.widget-delete`,
+    ]);
   });
 
   test('tool names are derived from the service id, once', () => {
@@ -127,112 +98,83 @@ describe('template plugin — structural kit', () => {
     );
     expect(manifest).toMatchObject({ version: templatePlugin.version });
   });
-
-  // A mission is composed by ticking macro-actions at a trust level (ADR
-  // macro-actions-and-trust-levels-prefill-the-policy) ; `policyFromMacroActions`
-  // writes the explicit lines the creation form would.
-  test('macro-actions : read runs freely ; at Careful, writes ask first', () => {
-    const policy = policyFromMacroActions(templatePlugin, { read: 'careful', write: 'careful' });
-    const gates = Object.fromEntries(policy.map((line) => [line.risk_id, line.gate]));
-    expect(gates).toMatchObject({
-      'template.read-widgets': 'auto',
-      'template.widget-write': 'approval',
-    });
-    expect(Object.keys(gates)).not.toContain(`${SERVICE_ID}.uncategorized-write`);
-  });
 });
 
-describe('classifyTemplate', () => {
-  const slices = (
+describe('partsOfTemplate', () => {
+  const partsOf = (
     tool: string,
     args: Record<string, unknown>,
     resources: readonly Resource[] = [staging],
-  ) => {
-    const out = classifyTemplate(tool, args, resources);
-    if ('denied' in out) throw new Error(out.denied);
-    return out.slices.map(serializeSlice);
-  };
-
-  test('list → read slice on the named workspace, one of the mission resources', () => {
-    expect(slices(TOOL.listWidgets, { workspace: 'ws-prd' }, [staging, prod])).toEqual([
-      `${SERVICE_ID}.workspace[ws-prd].widget[*].R`,
-    ]);
+  ): PartsOutcome => templatePlugin.parts(tool, args, resources);
+  const onWorkspace = (resource: string, action: string): PartsOutcome => ({
+    parts: [{ type: WORKSPACE_TYPE, resource, action }],
   });
 
-  test('a named workspace outside the mission resources is refused', () => {
-    // The mission holds `ws-stg` only : naming `ws-prd` must not classify
-    // (and must not silently fall back to the single resource).
-    expect(classifyTemplate(TOOL.listWidgets, { workspace: 'ws-prd' }, [staging])).toEqual({
-      denied: "'ws-prd' is not a known workspace",
-    });
-    expect(
-      classifyTemplate(TOOL.updateWidget, { workspace: 'ws-prd', widget_id: 'w1' }, [staging]),
-    ).toEqual({ denied: "'ws-prd' is not a known workspace" });
-    // A resource of another service carrying the same ref does not count.
-    const foreign: Resource = { service: 'other', ref: 'ws-prd', displayName: 'Foreign' };
-    expect(classifyTemplate(TOOL.listWidgets, { workspace: 'ws-prd' }, [staging, foreign])).toEqual(
-      { denied: "'ws-prd' is not a known workspace" },
+  test('list → one read part on the named workspace, one of the mission resources', () => {
+    expect(partsOf(TOOL.listWidgets, { workspace: 'ws-prd' }, [staging, prod])).toEqual(
+      onWorkspace('ws-prd', ACTION.read),
     );
   });
 
-  test('update → write slice on the exact widget', () => {
-    expect(slices(TOOL.updateWidget, { workspace: 'ws-stg', widget_id: 'w7', name: 'n' })).toEqual([
-      `${SERVICE_ID}.workspace[ws-stg].widget[w7].W`,
-    ]);
+  test('a named workspace outside the mission resources is refused', () => {
+    // The mission holds `ws-stg` only : naming `ws-prd` must not split
+    // (and must not silently fall back to the single resource).
+    // The decline names the unknown value, so the host can ask for the resource.
+    const unknownPrd: PartsOutcome = {
+      declined: "'ws-prd' is not a known workspace",
+      unknown: { type: WORKSPACE_TYPE, ref: 'ws-prd' },
+    };
+    expect(partsOf(TOOL.listWidgets, { workspace: 'ws-prd' }, [staging])).toEqual(unknownPrd);
+    expect(partsOf(TOOL.updateWidget, { workspace: 'ws-prd', widget_id: 'w1' }, [staging])).toEqual(
+      unknownPrd,
+    );
+    // A resource of another service carrying the same ref does not count.
+    const foreign: Resource = { service: 'other', ref: 'ws-prd', displayName: 'Foreign' };
+    expect(partsOf(TOOL.listWidgets, { workspace: 'ws-prd' }, [staging, foreign])).toEqual(
+      unknownPrd,
+    );
   });
 
-  test('delete → the verb leaf, which touches the delete risk and the write risk', () => {
-    const [slice] = slices(TOOL.deleteWidget, { workspace: 'ws-stg', widget_id: 'w7' });
-    expect(slice).toBe(`${SERVICE_ID}.workspace[ws-stg].widget[w7].delete.W`);
-    // A slice may touch several risks ; the mission must accept each of them.
-    const touched = risksTouchedBy(parseSlice(slice!), templateCatalog.indexed);
-    expect([...touched].sort()).toEqual([
-      `${SERVICE_ID}.widget-delete`,
-      `${SERVICE_ID}.widget-write`,
-    ]);
-    // An ordinary write does not touch the delete risk.
-    const [write] = slices(TOOL.updateWidget, { workspace: 'ws-stg', widget_id: 'w7', name: 'n' });
-    expect(risksTouchedBy(parseSlice(write!), templateCatalog.indexed)).toEqual([
-      `${SERVICE_ID}.widget-write`,
-    ]);
+  test('update → one write part on the workspace of the widget', () => {
+    expect(partsOf(TOOL.updateWidget, { workspace: 'ws-stg', widget_id: 'w7', name: 'n' })).toEqual(
+      onWorkspace('ws-stg', ACTION.write),
+    );
+  });
+
+  test('delete → the delete action alone, never a write as well', () => {
+    // A label may allow a change without a delete : the two are separate actions.
+    expect(partsOf(TOOL.deleteWidget, { workspace: 'ws-stg', widget_id: 'w7' })).toEqual(
+      onWorkspace('ws-stg', ACTION.delete),
+    );
   });
 
   test('a call that names no workspace is refused, even when the mission holds only one', () => {
-    expect(classifyTemplate(TOOL.getWidget, { widget_id: 'w1' }, [staging])).toEqual({
-      denied: WORKSPACE_MISSING,
+    expect(partsOf(TOOL.getWidget, { widget_id: 'w1' }, [staging])).toEqual({
+      declined: WORKSPACE_MISSING,
     });
   });
 
   test('refuses an ambiguous or malformed workspace, a malformed id, an unknown tool', () => {
-    expect(classifyTemplate(TOOL.listWidgets, {}, [staging, prod])).toEqual({
-      denied: WORKSPACE_MISSING,
+    expect(partsOf(TOOL.listWidgets, {}, [staging, prod])).toEqual({ declined: WORKSPACE_MISSING });
+    expect(partsOf(TOOL.listWidgets, {}, [])).toEqual({ declined: WORKSPACE_MISSING });
+    expect(partsOf(TOOL.listWidgets, { workspace: 'a b' }, [staging])).toEqual({
+      declined: 'workspace: malformed ref',
     });
-    expect(classifyTemplate(TOOL.listWidgets, {}, [])).toEqual({ denied: WORKSPACE_MISSING });
-    expect(classifyTemplate(TOOL.listWidgets, { workspace: 'a b' }, [staging])).toEqual({
-      denied: 'workspace: malformed ref',
+    expect(partsOf(TOOL.listWidgets, { workspace: 42 }, [staging])).toEqual({
+      declined: 'workspace: malformed ref',
     });
-    expect(classifyTemplate(TOOL.listWidgets, { workspace: 42 }, [staging])).toEqual({
-      denied: 'workspace: malformed ref',
-    });
-    expect(classifyTemplate(TOOL.getWidget, { workspace: 'ws-stg' }, [staging])).toEqual({
-      denied: MALFORMED_WIDGET_ID,
+    expect(partsOf(TOOL.getWidget, { workspace: 'ws-stg' }, [staging])).toEqual({
+      declined: MALFORMED_WIDGET_ID,
     });
     const unknown = `${toolPrefixFor(SERVICE_ID)}delete_all`;
-    expect(classifyTemplate(unknown, { workspace: 'ws-stg' }, [staging])).toEqual({
-      denied: `unknown tool '${unknown}'`,
+    expect(partsOf(unknown, { workspace: 'ws-stg' }, [staging])).toEqual({
+      declined: `unknown tool '${unknown}'`,
     });
   });
 
   test('an identifier that is not one path segment is refused, never escaped', () => {
     // `..` would survive `encodeURIComponent` and be removed by the URL
     // parser : the request would hit the workspace while the part named a widget.
-    const partsOf = (
-      tool: string,
-      args: Record<string, unknown>,
-      resources: readonly Resource[],
-    ): PartsOutcome => {
-      return templatePlugin.parts(tool, args, resources);
-    };
     for (const hostile of ['..', '.', 'a/b', 'a%2Fb', 'w 1', '', 'x'.repeat(65), 7, null]) {
       expect(
         partsOf(TOOL.getWidget, { workspace: 'ws-stg', widget_id: hostile }, [staging]),
@@ -247,16 +189,6 @@ describe('classifyTemplate', () => {
     expect(partsOf(TOOL.listWidgets, { workspace: '..' }, [dotted])).toEqual({
       declined: 'workspace: malformed ref',
     });
-  });
-
-  test('emitted slices parse back (round-trip)', () => {
-    for (const s of slices(TOOL.updateWidget, {
-      workspace: 'ws-stg',
-      widget_id: 'w7',
-      name: 'n',
-    })) {
-      expect(serializeSlice(parseSlice(s))).toBe(s);
-    }
   });
 });
 
@@ -365,7 +297,7 @@ describe('executeTemplate with mockFetch', () => {
     );
   });
 
-  test('execute resolves the workspace like classify : outside the mission, nothing is sent', async () => {
+  test('execute resolves the workspace like the split : outside the mission, nothing is sent', async () => {
     const fetch = mockFetch([]);
     // Declined by the executor : an `isError` result, never a throw (a throw is a service failure).
     const foreign = await templatePlugin.execute(ctx(fetch), TOOL.listWidgets, {

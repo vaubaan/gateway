@@ -18,6 +18,10 @@ A discovery updates provider facts only (`metadata_json`); users' edits live in 
 (`owner_metadata_json`, edited name, `hidden`) and are never overwritten; a ref that disappears
 upstream is marked `stale_since` and keeps its row id.
 
+Amendment 2026-12-23: a discovery whose list is cut (a page limit of the service, the
+plugin's `DiscoveredResources` with `truncated`) adds and updates what it lists but marks
+nothing `stale_since`: a ref it misses may sit on a page it did not read.
+
 ## Consequences
 
 - Mission selections survive upstream churn; stale rows accumulate (no purge yet).

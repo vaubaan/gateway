@@ -2,14 +2,13 @@
 title: Known limitations — what has not been done, and what is not there
 tracks:
   - apps/gateway/src/server/execution/tools.ts
-  - apps/gateway/src/server/execution/scope-caps.ts
   - apps/gateway/src/server/execution/credential-cache.ts
   - apps/gateway/src/server/rate-limit/sliding-window.ts
   - apps/gateway/src/server/compose/memory.ts
   - apps/gateway/src/server/store/repositories/users.ts
   - packages/telemetry/src/queue.ts
   - plugins/railway/src/credential.ts
-  - plugins/railway/src/classify.ts
+  - plugins/railway/src/call.ts
   - apps/gateway/tests/integration/auth/fake-idp.ts
   - apps/gateway/tests/demo/guards.ts
   - .github/workflows/release.yml
@@ -34,10 +33,10 @@ in the change that removes it.
 
 ## Not enforced, or more coarsely than expected
 
-- **Scope caps are not enforced**: a catalog declares only the rate ceiling; a mission bounds a permission with quota, rate and gate. → [ADR](../decisions/scope-caps-amplification-axis.md)
+- **Scope caps are not enforced**: an action declares only its default limit and its rate ceiling (`actions.yaml`); a mission bounds a permission with quota, rate and gate. → [ADR](../decisions/scope-caps-amplification-axis.md)
 - **`tools/list` is per service, not per tool**: a tool whose own permission is missing is listed, then refused `action-not-granted`. → [execution-door](execution-door.md)
 - **Railway: no logs of a named deployment, no continued agent conversation**: `deploymentId` and `threadId` cannot be bound to the mission's project, so both are refused. → [railway](services/railway.md)
-- **Railway: `railway-agent` cannot be bound**: Railway's own agent acts with the whole credential; the gateway requires four risks but cannot see what it does (threat model A18). → [railway](services/railway.md)
+- **Railway: `railway-agent` cannot be bound**: Railway's own agent acts with the whole credential; the gateway requires four actions at once (`railway.agent-action` on the account; `deploy`, `upsert-variable` and `bulk-variables-replace` on each environment) but cannot see what it does (threat model A18). → [railway](services/railway.md)
 - **An administrative act and its audit entry are two writes**: if the entry fails, the request fails but the act stands. A call's entry is written before its answer. → [audit](audit.md)
 - **Git: a push larger than GitHub's compare API lists (300 files, 250 commits per ref) or bringing more than 100 commits is refused**, to be split. `--atomic`, push options, signed pushes and Git LFS are not served. → [git-remote](git-remote.md)
 

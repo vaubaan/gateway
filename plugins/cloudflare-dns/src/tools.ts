@@ -9,8 +9,8 @@
  * of the mission's Cloudflare DNS zones. `update_record` requires `type` and `name` so the
  * gateway can tell an apex / MX / NS change from an ordinary record update
  * before the call ; `delete_record` takes them as optional arguments and a
- * deletion that omits them is classified as a critical record write (see
- * `classify.ts`).
+ * deletion that omits them is a critical record write (see
+ * `parts.ts`).
  */
 
 import type { McpToolDeclaration } from '@vaubaan/plugin-sdk';
@@ -116,7 +116,7 @@ const WRITE_TOOLS: readonly McpToolDeclaration[] = [
   {
     name: TOOL.updateRecord,
     description:
-      'Update an existing DNS record. Backed by PATCH /zones/:zone_id/dns_records/:record_id. `type` and `name` are required so the gateway can classify the change ; the call is refused when they do not describe the current record.',
+      'Update an existing DNS record. Backed by PATCH /zones/:zone_id/dns_records/:record_id. `type` and `name` are required: they say whether the record is a critical one (apex, wildcard, MX, NS), which needs its own permission ; the call is refused when they do not describe the current record.',
     inputSchema: {
       type: 'object',
       properties: {

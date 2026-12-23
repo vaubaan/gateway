@@ -27,7 +27,7 @@ spec: ../spec/vaubaan-gateway.md#0-vocabulary
 
 status: implemented
 requires: mission, resource
-anchors: plugins/supabase/src/classify.ts, plugins/supabase/tests/unit/classify.test.ts
+anchors: plugins/supabase/src/parts.ts, plugins/supabase/tests/unit/sdk6.test.ts
 relieves: an-agent-that-keeps-hitting-walls
 spec: ../spec/vaubaan-gateway-03-authority.md#31-the-chain
 
@@ -54,7 +54,7 @@ spec: ../spec/vaubaan-gateway-02-domain.md#24-the-cross-cutting-invariant--the-e
 status: implemented
 requires: mission, resource
 creates: event
-anchors: plugins/supabase/src/risk-catalog.yaml, plugins/supabase/src/execute.ts, plugins/supabase/tests/unit/execute.test.ts, plugins/supabase/tests/unit/risk-catalog.test.ts
+anchors: plugins/supabase/src/actions.yaml, plugins/supabase/src/execute.ts, plugins/supabase/tests/unit/execute.test.ts, plugins/supabase/tests/unit/sdk6.test.ts
 relieves: an-agent-that-keeps-hitting-walls
 spec: ../spec/vaubaan-gateway-03-authority.md#32-the-labels-rights-and-limits
 

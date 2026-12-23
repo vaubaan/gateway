@@ -1,6 +1,6 @@
 /**
- * Arguments of the `vaubaan` service: the id reader and its refusals, that `parts` (SDK 6)
- * and the 5.x `classify` share.
+ * Arguments of the `vaubaan` service: the id reader and its refusals, that `parts` and the
+ * host share.
  *
  * Spec : docs/spec/gateway-risk-model.md §7.
  *

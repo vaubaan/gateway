@@ -1,7 +1,7 @@
 /**
  * Arguments of the `gmail` service: the mailbox metadata reader, the identifier and label
- * grammars, the label-write guards and the mailbox selection, that `parts` (SDK 6), `execute`
- * and the 5.x `classify` share.
+ * grammars, the label-write guards and the mailbox selection, that `parts` and `execute`
+ * share.
  *
  * Spec : docs/spec/gateway-risk-model.md §3, §4.4, §7 ; docs/spec/vaubaan-gateway.md §10
  *        ("a classification error is a security hole").
@@ -22,9 +22,9 @@ import { type QParsed } from './q-parser.ts';
 import { sensitiveLabelsOfAccount } from './settings.ts';
 import { MAILBOX_TYPE, SERVICE_ID } from './identity.ts';
 
-// ─── What the classifier knows of the mailbox ──────────────────────────────
+// ─── What the split knows of the mailbox ───────────────────────────────────
 
-/** The facts the classifier reads : the mailbox's address, and the owner's sensitive labels. */
+/** The facts the split reads : the mailbox's address, and the owner's sensitive labels. */
 export interface GmailMailboxMetadata {
   /**
    * Gmail labels the owner treats as sensitive (`Legal`, `HR`…), from the account's settings
@@ -36,7 +36,7 @@ export interface GmailMailboxMetadata {
 }
 
 /**
- * What the classifier knows of a mailbox : its address from the resource, the sensitive labels
+ * What the split knows of a mailbox : its address from the resource, the sensitive labels
  * from the account's settings (none when the host gives none).
  */
 export function readMailboxMetadata(
@@ -109,9 +109,9 @@ const LABEL_CHAR = /^[\p{L}\p{M}\p{N} _.,;:!?'’&+()@#=~^$€£«»–—/-]$/u
 /**
  * A Gmail thread or message id, or `null` : 1 to 16 lower-case hexadecimal
  * digits, the Gmail API's spelling of the 64-bit `X-GM-THRID` / `X-GM-MSGID`
- * the IMAP server numbers them with. The id lands in a slice and, converted
+ * the IMAP server numbers them with. The id is read by the split and, converted
  * to its decimal value, in an IMAP `SEARCH` ; a value outside the grammar is
- * refused, never escaped or normalised. The one check `classify` and
+ * refused, never escaped or normalised. The one check `parts` and
  * `execute` share (ADR plugin-identifiers-one-grammar-for-classify-and-execute).
  */
 export function gmailId(value: unknown): string | null {
@@ -187,7 +187,7 @@ const DELETING_LABELS: ReadonlySet<string> = new Set(['TRASH', 'SPAM']);
 
 /**
  * A label a write may name, or `null` : `labelRef`, and never `TRASH` or
- * `SPAM` in any case. The one check of a written label, for `classify` and
+ * `SPAM` in any case. The one check of a written label, for `parts` and
  * `execute`.
  */
 export function writableLabel(value: unknown): string | null {
@@ -285,9 +285,8 @@ export function selectMailbox(resources: readonly Resource[]): Resource | { deni
 /**
  * Why a call on a stale mailbox is refused, or `null`: the account now signs in as another
  * address (its public field `email`) than the mailbox the mission holds, so the next discovery
- * stales that mailbox. Its slices name no mailbox: decided at the classifier, the call never
- * falls to the root (`singleResource` routing holds only while the account has one live
- * mailbox; P715 §4). `execute` refuses the same mismatch against the credential.
+ * stales that mailbox. Decided at the split, the call never acts on a mailbox the account no
+ * longer signs in as. `execute` refuses the same mismatch against the credential.
  */
 export function staleMailboxDenial(
   mailbox: Resource,

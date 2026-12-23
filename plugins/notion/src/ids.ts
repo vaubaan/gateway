@@ -1,5 +1,5 @@
 /**
- * The grammar of a Notion id, for `classify` and `execute` alike.
+ * The grammar of a Notion id, for `parts` and `execute` alike.
  *
  * ADR : docs/decisions/plugin-identifiers-one-grammar-for-classify-and-execute.md.
  *

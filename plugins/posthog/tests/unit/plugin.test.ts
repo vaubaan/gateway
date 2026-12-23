@@ -1,42 +1,28 @@
 /**
- * The PostHog plugin : the SDK kit, the classifier and `execute` against
+ * The PostHog plugin : the SDK kit, the split and `execute` against
  * `mockFetch`. No test calls PostHog.
  */
-import { existsSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'vitest';
 
+import { discoveredList, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
 import {
-  catalogPathIssues,
-  catalogPathNextTo,
-  parseSlice,
-  serializeSlice,
-  type ExecuteContext,
-  type Resource,
-} from '@vaubaan/plugin-sdk';
-import {
-  assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertLevelsMatchExamples,
-  assertNoWildcard,
   assertPluginWellFormed,
-  assertSlicesOnDataModel,
   mockFetch,
-  policyFromMacroActions,
-  risksTouchedBy,
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
 import { API_KEY_FIELD, REGION_FIELD, REGION_HOSTS, SERVICE_ID, TOOL } from '../../src/identity.ts';
 import defaultExport, {
+  ACTION,
   EXAMPLE_PROD,
   EXAMPLE_STAGING,
-  posthogCatalog,
   posthogPlugin as definedPlugin,
 } from '../../src/index.ts';
-import { classifyPosthog, namingProject, posthogPlugin } from './naming-project.ts';
+import { MAX_ORGANIZATIONS, MAX_PROJECTS_PER_ORGANIZATION } from '../../src/execute.ts';
+import { namingProject, posthogPlugin } from './naming-project.ts';
 import underTest from '../../src/index.ts';
 
 const prod = EXAMPLE_PROD;
@@ -59,16 +45,6 @@ const ctx = (
     resources,
   });
 
-const slices = (
-  tool: string,
-  args: Record<string, unknown>,
-  resources: readonly Resource[] = [prod],
-): string[] => {
-  const out = classifyPosthog(tool, args, resources);
-  if ('denied' in out) throw new Error(out.denied);
-  return out.slices.map(serializeSlice);
-};
-
 /** The plugin's split, as the host calls it, on a call that names its case's project. */
 const partsOf = (
   tool: string,
@@ -78,33 +54,31 @@ const partsOf = (
   return definedPlugin.parts(tool, namingProject(args, resources), resources);
 };
 
-const touched = (tool: string, args: Record<string, unknown>): string[] =>
-  slices(tool, args)
-    .flatMap((s) => [...risksTouchedBy(parseSlice(s), posthogCatalog.indexed)])
-    .sort();
+/** The actions of a call's parts, sorted; it throws on a refusal. */
+const actions = (
+  tool: string,
+  args: Record<string, unknown>,
+  resources: readonly Resource[] = [prod],
+): string[] => {
+  const out = partsOf(tool, args, resources);
+  if ('declined' in out) throw new Error(out.declined);
+  return out.parts.map((p) => p.action).sort();
+};
+
+/** The project each part of a call is on; it throws on a refusal. */
+const projects = (
+  tool: string,
+  args: Record<string, unknown>,
+  resources: readonly Resource[] = [prod],
+): string[] => {
+  const out = partsOf(tool, args, resources);
+  if ('declined' in out) throw new Error(out.declined);
+  return out.parts.map((p) => `${p.type}:${p.resource}`);
+};
 
 describe('posthog plugin — structural kit', () => {
-  test('well-formed, no wildcard', () => {
+  test('well-formed', () => {
     assertPluginWellFormed(posthogPlugin);
-    assertNoWildcard(posthogPlugin);
-  });
-
-  test('every tool classifies to slices the catalog covers, never the fallback', () => {
-    const report = assertCatalogCoverage(posthogPlugin);
-    assertSlicesOnDataModel(posthogPlugin, posthogPlugin.examples, { resources: [prod] });
-    expect(catalogPathIssues(posthogPlugin)).toEqual([]);
-    const risks = posthogCatalog.catalog.risks;
-    expect(report.risksTouched).toEqual(risks.filter((r) => !r.fallback).map((r) => r.id));
-    expect(report.risksUntouched).toEqual([]);
-    expect(report.fallbackHits).toEqual([]);
-  });
-
-  test('every permission its examples reach sits at the project, its group’s level: nothing at root', () => {
-    assertLevelsMatchExamples(posthogPlugin);
-    expect(posthogPlugin.paths.root.word.one).toBe('account');
-    expect(new Set(posthogCatalog.catalog.macro_actions?.map((a) => a.level))).toEqual(
-      new Set(['project']),
-    );
   });
 
   test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
@@ -113,15 +87,6 @@ describe('posthog plugin — structural kit', () => {
       context: (fetch, resources) => ctx(fetch, resources),
     });
     expect(report.toolsChecked).toBe(posthogPlugin.tools.length);
-  });
-
-  test('the catalog is read from a filesystem path next to the plugin module', () => {
-    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url));
-    expect(path).toBe(fileURLToPath(new URL('../../src/risk-catalog.yaml', import.meta.url)));
-    expect(existsSync(path)).toBe(true);
-    expect(posthogCatalog.catalog.risks.find((r) => r.fallback)?.id).toBe(
-      `${SERVICE_ID}.uncategorized-write`,
-    );
   });
 
   test('the tools carry the names of PostHog’s MCP tools, prefixed, once', () => {
@@ -137,29 +102,13 @@ describe('posthog plugin — structural kit', () => {
     );
     expect(manifest).toMatchObject({ version: posthogPlugin.version });
   });
-
-  test('macro-actions : at Careful, reads and saved analyses run, flags wait for a yes', () => {
-    const policy = policyFromMacroActions(posthogPlugin, {
-      read: 'careful',
-      'query-events': 'careful',
-      analyse: 'careful',
-      flags: 'careful',
-    });
-    const gates = Object.fromEntries(policy.map((line) => [line.risk_id, line.gate]));
-    expect(gates).toMatchObject({
-      'posthog.read-analytics': 'auto',
-      'posthog.analysis-write': 'auto',
-      'posthog.flag-write': 'approval',
-      'posthog.flag-delete': 'approval',
-    });
-    expect(Object.keys(gates)).not.toContain(`${SERVICE_ID}.uncategorized-write`);
-  });
 });
 
-describe('classifyPosthog', () => {
-  test('a read touches read-analytics only', () => {
-    expect(slices(TOOL.dashboardGet, { id: 7 })).toEqual(['posthog.project[12345].dashboard[7].R']);
+describe('partsOfPosthog', () => {
+  test('a read is read-analytics only, on the project', () => {
+    expect(projects(TOOL.dashboardGet, { id: 7 })).toEqual(['project:12345']);
     for (const [tool, args] of [
+      [TOOL.dashboardGet, { id: 7 }],
       [TOOL.dashboardsGetAll, {}],
       [TOOL.insightQuery, { id: 42 }],
       [TOOL.featureFlagGetAll, {}],
@@ -167,68 +116,65 @@ describe('classifyPosthog', () => {
       [TOOL.annotationsList, {}],
       [TOOL.errorIssue, { issueId: ISSUE }],
     ] as const) {
-      expect(touched(tool, args), tool).toEqual(['posthog.read-analytics']);
+      expect(actions(tool, args), tool).toEqual([ACTION.readAnalytics]);
     }
   });
 
-  test('execute-sql touches read-events, never read-analytics', () => {
-    expect(slices(TOOL.executeSql, { query: 'select 1' })).toEqual([
-      'posthog.project[12345].events.R',
-    ]);
-    expect(touched(TOOL.executeSql, { query: 'select 1' })).toEqual(['posthog.read-events']);
+  test('execute-sql is read-events, never read-analytics', () => {
+    expect(projects(TOOL.executeSql, { query: 'select 1' })).toEqual(['project:12345']);
+    expect(actions(TOOL.executeSql, { query: 'select 1' })).toEqual([ACTION.readEvents]);
   });
 
-  test('saving an insight, a dashboard or an annotation touches analysis-write', () => {
+  test('saving an insight, a dashboard or an annotation is analysis-write', () => {
     const date = '2026-12-01T09:00:00Z';
-    expect(touched(TOOL.insightCreate, { name: 'n', query: { kind: 'x' } })).toEqual([
-      'posthog.analysis-write',
+    expect(actions(TOOL.insightCreate, { name: 'n', query: { kind: 'x' } })).toEqual([
+      ACTION.analysisWrite,
     ]);
-    expect(touched(TOOL.dashboardCreate, { name: 'n' })).toEqual(['posthog.analysis-write']);
-    expect(touched(TOOL.annotationCreate, { content: 'c', date_marker: date })).toEqual([
-      'posthog.analysis-write',
+    expect(actions(TOOL.dashboardCreate, { name: 'n' })).toEqual([ACTION.analysisWrite]);
+    expect(actions(TOOL.annotationCreate, { content: 'c', date_marker: date })).toEqual([
+      ACTION.analysisWrite,
     ]);
   });
 
   test('an annotation is never asked on the organization : scope is not an argument', () => {
-    const out = classifyPosthog(
+    const out = partsOf(
       TOOL.annotationCreate,
       { content: 'c', date_marker: '2026-12-01T09:00:00Z', scope: 'organization' },
       [prod],
     );
-    expect('denied' in out && out.denied).toMatch(/scope/);
+    expect('declined' in out && out.declined).toMatch(/scope/);
   });
 
-  test('a flag change touches flag-write ; a deletion flag-write and flag-delete', () => {
+  test('a flag change is flag-write ; a deletion flag-write and flag-delete', () => {
     for (const [tool, args] of [
       [TOOL.createFeatureFlag, { key: 'k' }],
       [TOOL.updateFeatureFlag, { id: 3, active: true }],
       [TOOL.featureFlagEnable, { id: 3 }],
       [TOOL.featureFlagDisable, { id: 3 }],
     ] as const) {
-      expect(touched(tool, args), tool).toEqual(['posthog.flag-write']);
+      expect(actions(tool, args), tool).toEqual([ACTION.flagWrite]);
     }
-    expect(slices(TOOL.deleteFeatureFlag, { id: 3 })).toEqual([
-      'posthog.project[12345].flag[3].delete.W',
-    ]);
-    expect(touched(TOOL.deleteFeatureFlag, { id: 3 })).toEqual([
-      'posthog.flag-delete',
-      'posthog.flag-write',
+    expect(actions(TOOL.deleteFeatureFlag, { id: 3 })).toEqual([
+      ACTION.flagDelete,
+      ACTION.flagWrite,
     ]);
   });
 
   test('the project : always named, never deduced ; never one outside the mission', () => {
-    expect(slices(TOOL.dashboardsGetAll, { project: '67890' }, [prod, staging])).toEqual([
-      'posthog.project[67890].dashboard[*].R',
+    expect(projects(TOOL.dashboardsGetAll, { project: '67890' }, [prod, staging])).toEqual([
+      'project:67890',
     ]);
-    expect(slices(TOOL.dashboardsGetAll, { project: 67890 }, [prod, staging])).toEqual([
-      'posthog.project[67890].dashboard[*].R',
+    expect(projects(TOOL.dashboardsGetAll, { project: 67890 }, [prod, staging])).toEqual([
+      'project:67890',
     ]);
-    const unknown = { denied: "'67890' is not a known project" };
-    expect(classifyPosthog(TOOL.dashboardsGetAll, { project: '67890' }, [prod])).toEqual(unknown);
+    const unknown = "'67890' is not a known project";
+    expect(partsOf(TOOL.dashboardsGetAll, { project: '67890' }, [prod])).toMatchObject({
+      declined: unknown,
+    });
     const foreign: Resource = { service: 'other', ref: '67890', displayName: 'x' };
-    expect(classifyPosthog(TOOL.dashboardsGetAll, { project: '67890' }, [prod, foreign])).toEqual(
-      unknown,
-    );
+    expect(partsOf(TOOL.dashboardsGetAll, { project: '67890' }, [prod, foreign])).toMatchObject({
+      declined: unknown,
+    });
   });
 
   test('an identifier outside its grammar is refused, never escaped', () => {
@@ -249,13 +195,13 @@ describe('classifyPosthog', () => {
   });
 
   test('refuses an unknown tool, an undeclared argument, a change with nothing to change', () => {
-    expect(classifyPosthog('posthog__switch-project', {}, [prod])).toEqual({
-      denied: "unknown tool 'posthog__switch-project'",
+    expect(partsOf('posthog__switch-project', {}, [prod])).toEqual({
+      declined: "unknown tool 'posthog__switch-project'",
     });
-    const extra = classifyPosthog(TOOL.dashboardGet, { id: 7, project_id: '1' }, [prod]);
-    expect('denied' in extra && extra.denied).toMatch(/project_id/);
-    expect(classifyPosthog(TOOL.updateFeatureFlag, { id: 3 }, [prod])).toEqual({
-      denied: 'name, filters or active: nothing to change',
+    const extra = partsOf(TOOL.dashboardGet, { id: 7, project_id: '1' }, [prod]);
+    expect('declined' in extra && extra.declined).toMatch(/project_id/);
+    expect(partsOf(TOOL.updateFeatureFlag, { id: 3 }, [prod])).toEqual({
+      declined: 'name, filters or active: nothing to change',
     });
   });
 });
@@ -406,5 +352,68 @@ describe('executePosthog with mockFetch', () => {
       },
     ]);
     expect(fetch.calls.some((c) => c.url.includes('/organizations/'))).toBe(false);
+  });
+
+  const orgId = (i: number) => `0189aaaa-0000-4000-8000-${String(i).padStart(12, '0')}`;
+  const project = (id: number) => ({ id, name: `P${id}` });
+
+  test('a project page with a next link: the list is flagged truncated, the read projects kept', async () => {
+    const org = orgId(1);
+    const fetch = mockFetch([
+      { url: `${US}/api/personal_api_keys/@current/`, body: { scoped_teams: [] } },
+      { url: `${US}/api/users/@me/`, body: { organizations: [{ id: org }] } },
+      {
+        url: `${US}/api/organizations/${org}/projects/?limit=${MAX_PROJECTS_PER_ORGANIZATION}`,
+        body: {
+          count: 101,
+          next: `${US}/api/organizations/${org}/projects/?limit=100&offset=100`,
+          results: [project(12345)],
+        },
+      },
+    ]);
+    const found = await posthogPlugin.discoverResources(ctx(fetch));
+    expect(found).toMatchObject({ truncated: true });
+    expect(discoveredList(found).resources.map((r) => r.ref)).toEqual(['account', '12345']);
+  });
+
+  test('more organizations than the cap: flagged truncated, only the first ones read', async () => {
+    const orgs = Array.from({ length: MAX_ORGANIZATIONS + 1 }, (_, i) => ({ id: orgId(i + 1) }));
+    const fetch = mockFetch([
+      { url: `${US}/api/personal_api_keys/@current/`, body: { scoped_teams: [] } },
+      { url: `${US}/api/users/@me/`, body: { organizations: orgs } },
+      ...orgs.slice(0, MAX_ORGANIZATIONS).map((o, i) => ({
+        url: `${US}/api/organizations/${o.id}/projects/?limit=${MAX_PROJECTS_PER_ORGANIZATION}`,
+        body: { count: 1, next: null, results: [project(100 + i)] },
+      })),
+    ]);
+    const found = await posthogPlugin.discoverResources(ctx(fetch));
+    expect(found).toMatchObject({ truncated: true });
+    expect(discoveredList(found).resources).toHaveLength(1 + MAX_ORGANIZATIONS);
+  });
+
+  test('a key limited to more projects than the cap: flagged truncated', async () => {
+    const limited = Array.from({ length: MAX_PROJECTS_PER_ORGANIZATION + 1 }, (_, i) => 1000 + i);
+    const fetch = mockFetch([
+      { url: `${US}/api/personal_api_keys/@current/`, body: { scoped_teams: limited } },
+      { url: `${US}/api/users/@me/`, body: { organizations: [] } },
+    ]);
+    const found = await posthogPlugin.discoverResources(ctx(fetch));
+    expect(found).toMatchObject({ truncated: true });
+    expect(discoveredList(found).resources).toHaveLength(1 + MAX_PROJECTS_PER_ORGANIZATION);
+  });
+
+  test('a list read to its end (next: null) is a plain list, no truncated flag', async () => {
+    const org = orgId(1);
+    const fetch = mockFetch([
+      { url: `${US}/api/personal_api_keys/@current/`, body: { scoped_teams: [] } },
+      { url: `${US}/api/users/@me/`, body: { organizations: [{ id: org }] } },
+      {
+        url: `${US}/api/organizations/${org}/projects/?limit=${MAX_PROJECTS_PER_ORGANIZATION}`,
+        body: { count: 1, next: null, results: [project(12345)] },
+      },
+    ]);
+    const found = await posthogPlugin.discoverResources(ctx(fetch));
+    expect(Array.isArray(found)).toBe(true);
+    expect(discoveredList(found).truncated).toBe(false);
   });
 });

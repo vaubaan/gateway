@@ -27,7 +27,6 @@ const REST_URL = 'https://us1-app-cache.upstash.io';
 const database: Resource = {
   service: 'upstash-redis',
   ref: DATABASE_ID,
-  env: 'staging',
   displayName: 'app-cache',
 };
 
@@ -190,7 +189,7 @@ describe('executeUpstashRedis — data tools build the Redis command', () => {
     ]);
   });
 
-  test('execute renders a finite number as text, exactly as the classifier read it', async () => {
+  test('execute renders a finite number as text, exactly as the split read it', async () => {
     expect(await commandOf('upstash_redis__execute', { command: ['EXPIRE', 'k', 60] }, 1)).toEqual([
       'EXPIRE',
       'k',
@@ -198,10 +197,10 @@ describe('executeUpstashRedis — data tools build the Redis command', () => {
     ]);
   });
 
-  test('execute refuses a command the classifier could not read as one command, before any network call', async () => {
+  test('execute refuses a command the split could not read as one command, before any network call', async () => {
     // `[["FLUSHALL"]]` used to be coerced to the single verb FLUSHALL after
-    // being classified as something else : the executor now reads `command`
-    // with the classifier's own function.
+    // being split as something else : the executor now reads `command`
+    // with the split's own function.
     for (const command of [
       [['FLUSHALL']],
       [

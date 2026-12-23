@@ -2,7 +2,7 @@
  * Arguments of the artifact tools of the `github` service : list the
  * artifacts of a run, read one (its files, the text of one of them), delete
  * one. Read by `readGithubCall` (`call.ts`), with its grammars and the same
- * rule : what is classified is what is sent, a value outside its grammar
+ * rule : what is split is what is sent, a value outside its grammar
  * refuses the call.
  *
  * Spec : docs/spec/gateway-risk-model.md §7.2bis (acting on CI : what a run
@@ -10,7 +10,7 @@
  *
  * What a run produced is read on the run's branch, as a file is read on its
  * branch : a run id or an artifact id names no branch, so the caller declares
- * it (`branch`, the run's `head_branch`), the call is classified on it
+ * it (`branch`, the run's `head_branch`), the call is split on it
  * (`repo[R].branch[B].…`, a segment the host checks against the mission), and
  * the dispatcher reads the run or the artifact before answering and declines
  * unless it is on that branch of this repository (`run-branch.ts`, risk model

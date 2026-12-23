@@ -164,7 +164,7 @@ describe('railway calls — the actions each one needs', () => {
   });
 
   test('the parts are the same whatever the owner calls the environment', () => {
-    const labelled: Resource = { ...project(), env: 'prod', fields: { environment: 'prod' } };
+    const labelled: Resource = { ...project(), fields: { environment: 'prod' } };
     expect(needs(...CALLS.redeploy, [ROOT, labelled])).toEqual(onEnv(ACTION.deploy));
   });
 });

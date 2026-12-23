@@ -33,6 +33,7 @@ import {
   type Guard,
   type ExecuteContext,
   type McpToolResult,
+  type DiscoveredResources,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
@@ -465,7 +466,7 @@ async function exec(ctx: ExecuteContext, call: FlyCall, machine: string): Promis
 
 async function listMissionApps(ctx: ExecuteContext): Promise<unknown> {
   const mission = new Set(ctx.resources.filter((r) => r.service === SERVICE_ID).map((r) => r.ref));
-  const apps = await allApps(ctx);
+  const { apps } = await allApps(ctx);
   return { apps: apps.filter((app) => mission.has(app.name)) };
 }
 
@@ -536,8 +537,11 @@ function isAppPage(x: unknown): x is AppPageDto {
   return isRecord(x) && isList(x.apps) && x.apps.every(isAppDto);
 }
 
-/** Every app of the account's organization, page by page, up to the ceiling. */
-async function allApps(ctx: AccountContext): Promise<AppDto[]> {
+/**
+ * Every app of the account's organization, page by page, up to the ceiling ; `cut` when the
+ * ceiling stopped it with apps left (a next cursor, or a page past the ceiling).
+ */
+async function allApps(ctx: AccountContext): Promise<{ apps: AppDto[]; cut: boolean }> {
   const org = orgSlugOf(ctx.credential);
   const apps: AppDto[] = [];
   let cursor: string | undefined;
@@ -551,13 +555,19 @@ async function allApps(ctx: AccountContext): Promise<AppDto[]> {
     cursor =
       typeof page.next_cursor === 'string' && page.next_cursor ? page.next_cursor : undefined;
   } while (cursor && apps.length < MAX_DISCOVERED_APPS);
-  return apps.slice(0, MAX_DISCOVERED_APPS);
+  const cut = apps.length > MAX_DISCOVERED_APPS || cursor !== undefined;
+  return { apps: apps.slice(0, MAX_DISCOVERED_APPS), cut };
 }
 
-/** One resource per app of the organization. */
-export async function discoverFlyResources(ctx: AccountContext): Promise<readonly Resource[]> {
+/**
+ * One resource per app of the organization. A list the ceiling cut is flagged (`truncated`):
+ * the host then marks no app it did not see as gone.
+ */
+export async function discoverFlyResources(
+  ctx: AccountContext,
+): Promise<readonly Resource[] | DiscoveredResources> {
   const org = orgSlugOf(ctx.credential);
-  const apps = await allApps(ctx);
+  const { apps, cut } = await allApps(ctx);
   const unusable = apps.find((app) => appName(app.name) === null);
   if (unusable) throw new Error(`${SERVICE_ID}: app name '${unusable.name}' is not a Fly app name`);
   const foreign = apps.find(
@@ -572,7 +582,7 @@ export async function discoverFlyResources(ctx: AccountContext): Promise<readonl
     displayName: org,
     type: ORGANIZATION_TYPE,
   };
-  return [
+  const listed: Resource[] = [
     root,
     ...apps.map((app) => ({
       service: SERVICE_ID,
@@ -587,6 +597,7 @@ export async function discoverFlyResources(ctx: AccountContext): Promise<readonl
       },
     })),
   ];
+  return cut ? { resources: listed, truncated: true } : listed;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

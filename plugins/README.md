@@ -1,8 +1,10 @@
 # Plugins — the first-party plugins of this repository
 
 A **plugin** teaches the gateway one service (GitHub, Supabase, Gmail…): its
-data model, its risk catalog and macro-actions, the classifier that sorts
-each call, the credential, resource discovery and the calls to the service.
+resource types (a tree from the root, `src/resource-types.ts`), its actions
+(`src/actions.yaml`), the split of each call into actions on resources
+(`parts()`, `src/parts.ts`), the credential, resource discovery and the calls
+to the service.
 
 **Writing a plugin?** The author's guide is on the site,
 [vaubaan.com/docs/plugins-guide](https://vaubaan.com/docs/plugins-guide): a
@@ -34,7 +36,8 @@ for the plugins maintained in this repository.
 
 1. **Agree first.** Record the plugin as a proposed intent
    ([`docs/intents/`](../docs/intents/)), with its tools and its dangerous
-   operations: the risk catalog is what reviewers argue about.
+   operations: its actions (`src/actions.yaml`) and how `parts()` splits each
+   call are what reviewers argue about.
 2. **Copy the template** and link the workspace:
 
    ```bash
@@ -44,8 +47,8 @@ for the plugins maintained in this repository.
    ```
 
    Give the copy its identity in `package.json` (`"name": "@vaubaan/plugin-acme"`),
-   `src/identity.ts` (`SERVICE_ID`), `src/icon.ts` and `src/risk-catalog.yaml`
-   (`service:` and the `template` prefix of every id and pattern), and rename the
+   `src/identity.ts` (`SERVICE_ID`), `src/icon.ts` and `src/actions.yaml`
+   (`service:` and the `template` prefix of every action id), and rename the
    exported symbols (`templatePlugin` → `acmePlugin`…). Ignore the audit summary
    `npm install` prints; never `npm audit fix`, which rewrites the lockfile.
 
@@ -62,16 +65,18 @@ for the plugins maintained in this repository.
    The repository's structural tests hold every plugin here to more than the kit
    does: ids and tool names written only in `identity.ts`, `tools.ts` and the YAML
    (`plugin-names-declared-once.test.ts`); a test that feeds hostile identifiers
-   to both `classify` and `execute` (`plugin-identifier-tests.test.ts`); the
+   to both the split (`parts`) and `execute`, and a running test that calls the
+   kit's `assertIdentifiersRefused` (`plugin-identifier-tests.test.ts`); the
    transport (`plugin-transport.test.ts`); an icon (`plugin-icons.test.ts`); a
-   complete token guide (`token-guides.test.ts`); a narrative per macro-action
-   and a title per tool; versions equal in `definePlugin` and `package.json`,
-   and stated nowhere else (`plugin-versions.test.ts`).
+   complete token guide (`token-guides.test.ts`); a title per tool
+   (`plugin-contract.test.ts`); versions equal in `definePlugin` and
+   `package.json`, and stated nowhere else (`plugin-versions.test.ts`).
 
 4. **Document it**, in the same pull request:
    - `plugins/acme/README.md`: a front door only — one paragraph on the
      service, a link to its page `https://vaubaan.com/plugins/acme` (the
-     permissions, macro-actions and connect guide are generated there), a
+     resource tree, the actions, the use cases and default limits and the
+     connect guide are generated there), a
      link to its handbook, and the tests command. No count, table or version
      copied from the code: they drift.
    - `docs/handbook/services/acme.md`: the model and the reasons behind it, for
@@ -98,45 +103,49 @@ for the plugins maintained in this repository.
    `### Security` for a change), naming the plugin and its version; plugins
    have no changelog of their own. One plugin per pull request, the
    [checklist](../.github/PULL_REQUEST_TEMPLATE.md) answered, naming the
-   service documentation the classifier was written from. `npm run ci` before
+   service documentation the split (`parts`) was written from. `npm run ci` before
    pushing.
 
 ### The service handbook
 
-`docs/handbook/services/<id>.md` starts with this frontmatter and covers six
-subjects, plus an "Identifiers" paragraph (each grammar and where the value
-lands) and a line saying whether the plugin refuses undeclared arguments or
-builds its requests field by field:
+`docs/handbook/services/<id>.md` has the sections of
+[`github.md`](../docs/handbook/services/github.md), the model; the rules every
+plugin follows are in the index
+[`README.md`](../docs/handbook/services/README.md), not repeated:
 
 ```markdown
 ---
 title: Acme plugin
-status: current
-date: 2026-10-13
-last_synced: 2026-10-13
 tracks:
   - plugins/acme/src/
-  - plugins/acme/tests/unit/
+  - plugins/acme/README.md
+last_reviewed: 2026-12-23
 ---
 
-# Acme plugin
+# Acme plugin — handbook
 
-## 1. Data model
+<!-- resource-tree:begin -->
+<!-- resource-tree:end -->
 
-## 2. Tool → slice mapping
+## Start here
 
-## 3. Catalog and macro-actions
+## Invariants
 
-## 4. Coverage
+## Traps
 
-## 5. Edge cases
+## Outside the repo
 
-## 6. Credential, discovery, execution, tests
+## Debug
 ```
 
-"Coverage" shows that every tool is covered by a named risk, not by the
-fallback. "Edge cases" argues each classification that is not obvious: it is
-the section a security reviewer reads.
+The resource tree block is generated from `src/resource-types.ts` and
+`src/actions.yaml` by `npx tsx apps/website/scripts/resource-trees.ts`, never
+written by hand (`resource-trees.test.ts` fails when it no longer matches).
+"Start here" names the files to open first (the split in `src/parts.ts`, the
+reader shared by `parts` and the executor). "Invariants" argues each split
+that is not obvious, each identifier grammar and where the value lands, and
+whether the plugin refuses undeclared arguments or builds its requests field
+by field: it is the section a security reviewer reads.
 
 ### How a plugin reaches an instance
 
@@ -151,37 +160,43 @@ the server. Decisions:
 for operators: [plugins on an instance](https://vaubaan.com/docs/operations/plugins); internals:
 [plugin-loading](../docs/handbook/plugin-loading.md).
 
-## Changing an existing plugin or its catalog
+## Changing an existing plugin or its actions
 
-To report a wrong or missing risk without writing the fix, use the **catalog
+To report a wrong or missing action without writing the fix, use the **catalog
 correction** issue
 ([template](../.github/ISSUE_TEMPLATE/catalog_correction.yml)). To make the
-change yourself:
+change yourself, then bump the plugin's `version` (`definePlugin` and
+`package.json`):
 
-- **A call is classified too leniently, or a risk is missing**: fix the
-  classifier or add the entry, add the test that would have caught it, update
-  the handbook's mapping and edge cases, bump `catalog_version` and the
-  plugin version (a stricter classification is a breaking step). If the gap
+- **A call is split too leniently, or an action is missing**: fix `parts()`
+  and `toolActions`, or add the action to `src/actions.yaml` on its resource
+  type with its five facts and limits; add the test that would have caught it
+  (a sample in `src/examples.ts`: `assertPartsCoverage` holds every action of
+  every tool reached by one), update the handbook's invariants. A stricter
+  split is a major (minor before 1.0;
+  [plugin-sdk](../docs/handbook/plugin-sdk.md), "Plugin versions"). If the gap
   lets a mission do more than it accepted, report it privately first:
   [`SECURITY.md`](../SECURITY.md).
-- **A vector, a label or a reason is wrong**: change the entry, bump
-  `catalog_version`, say why in the pull request.
-- **A risk must go**: never delete or rename it. `deprecated: true`, with
-  `replaced_by` when a successor exists; remove it from its macro-action.
-- **Base budgets** of the macro-actions are a starting point chosen by the
-  plugin's author; the gate follows the vector and the trust level. Propose a
-  change with the usage that motivates it.
+- **A fact, a label or a reason of an action is wrong**: change the action in
+  `src/actions.yaml`, say why in the pull request.
+- **An action must go**: never delete or rename its id: `deprecated: true`,
+  with `replaced_by` when a successor exists (`replaced_by` is accepted only on
+  a deprecated action, `packages/plugin-sdk/src/actions.ts`).
+- **Default limits** (`default_limit`) follow the use cases of `src/demo.ts`:
+  each action they reach has the `suggestedLimit` `assertUseCases` returns
+  ([porting guide](../docs/handbook/plugin-sdk-6-porting.md), "Default
+  limits"). Propose a change with the use case that motivates it.
 
 ## When something fails here
 
 The kit's messages: [when something fails](https://vaubaan.com/docs/plugins-guide/reference/errors).
 Those of this repository only:
 
-| Message                                            | Cause and fix                                                                                                                                                                                                                                                                                                                             |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Cannot find package '@vaubaan/plugin-<id>'`       | The workspace is not linked: run `npm install` at the root.                                                                                                                                                                                                                                                                               |
-| `next build` fails reading `risk-catalog.yaml`     | The catalog is loaded with `new URL(…, import.meta.url)`: use `catalogPathNextTo(import.meta.url)`.                                                                                                                                                                                                                                       |
-| `plugin-identifier-tests.test.ts` fails for `<id>` | No test file of the plugin feeds `'..'` and an encoded or separator form (`%2e%2e`, `%2f`, `../`) to both `classify` and `execute`. The file is read with the TypeScript parser: the values must be string literals of the code, the classifier and the executor must be called, and at least one test must run (not `skip`, not `todo`). |
+| Message                                            | Cause and fix                                                                                                                                                                                                                                                                                                                                                                                                  |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Cannot find package '@vaubaan/plugin-<id>'`       | The workspace is not linked: run `npm install` at the root.                                                                                                                                                                                                                                                                                                                                                    |
+| `next build` fails reading `actions.yaml`          | The actions are loaded with `new URL(…, import.meta.url)`: use `catalogPathNextTo(import.meta.url, 'actions.yaml')`.                                                                                                                                                                                                                                                                                           |
+| `plugin-identifier-tests.test.ts` fails for `<id>` | No test file of the plugin feeds `'..'` and an encoded or separator form (`%2e%2e`, `%2f`, `../`) to both the split (`parts`) and `execute`, or no running test calls the kit's `assertIdentifiersRefused`. The files are read with the TypeScript parser: the values must be string literals of the code, the split and the executor must be called, and at least one test must run (not `skip`, not `todo`). |
 
 More cases: SDK handbook, ["Debug"](../docs/handbook/plugin-sdk.md#debug).
 

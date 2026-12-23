@@ -2,12 +2,12 @@
  * Structural test (`plugins/README.md`, step 11): a plugin's version is
  * written in two places, `definePlugin`'s `version` and its `package.json`,
  * always equal. Telemetry reports the first, the lockfile and a release read
- * the second; one version never designates two classifiers.
+ * the second; one version never designates two builds.
  *
- * A plugin's README states no version, neither the plugin's nor its
- * catalog's: a third copy is the one that drifts (eight of sixteen READMEs
- * did), and the versions are in `package.json` and `catalog_version` for
- * whoever needs them.
+ * A plugin's README states no version, neither the plugin's nor the one a
+ * 5.x catalog carried: a third copy is the one that drifts (eight of sixteen
+ * READMEs did), and the version is in `package.json` for whoever needs it.
+ * The sentences below still catch the 5.x wordings a README may keep.
  *
  * Read from the plugins the image ships (`compose/shipped-plugins.ts`): each
  * shipped plugin's folder is its id.

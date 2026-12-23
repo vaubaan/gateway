@@ -1,17 +1,15 @@
 /**
- * The jobs of a workflow run and the log of one job : what is classified,
+ * The jobs of a workflow run and the log of one job : what is split,
  * what is sent, and how the log is bounded. No test reaches GitHub.
  */
 import { describe, expect, test } from 'vitest';
 
-import { serializeSlice } from '@vaubaan/plugin-sdk';
 import { mockFetch, refusalText } from '@vaubaan/plugin-sdk/testing';
 
 import { JOB_LOG_DEFAULT_BYTES, JOB_LOG_MAX_BYTES } from '../../src/ci-call.ts';
-import { classifyGithub } from '../../src/classify.ts';
-import { githubPlugin } from '../../src/index.ts';
+import { githubPlugin, partsOfGithub } from '../../src/index.ts';
 import { readLogWindow } from '../../src/job-logs.ts';
-import { PAT, appRepo, executeCtx } from './fixtures.ts';
+import { appRepo, executeCtx, partsText, PAT } from './fixtures.ts';
 
 const repo = { owner: 'acme', repo: 'app' };
 const API = 'https://api.github.com/repos/acme/app';
@@ -19,10 +17,8 @@ const DOWNLOAD = 'https://results-receiver.actions.githubusercontent.com/logs/9?
 
 const text = (r: { content: readonly unknown[] }) => (r.content[0] as { text: string }).text;
 
-function slicesOf(tool: string, args: Record<string, unknown>): string[] {
-  const outcome = classifyGithub(tool, args, [appRepo]);
-  if (!('slices' in outcome)) throw new Error(`denied: ${outcome.denied}`);
-  return outcome.slices.map(serializeSlice);
+function partsOf(tool: string, args: Record<string, unknown>): string[] {
+  return partsText(tool, args, [appRepo]);
 }
 
 function logRoutes(log: string) {
@@ -38,19 +34,19 @@ function logRoutes(log: string) {
   ];
 }
 
-describe('classify — jobs and logs are read-meta reads', () => {
+describe('parts — jobs and logs are read-meta reads', () => {
   // Through the declared parents : the run's workflow, and the job's run, are not
   // in the arguments, so they are "any".
-  test('list_workflow_jobs → workflow[*].workflow-run[run].job.R', () => {
-    expect(slicesOf('github__list_workflow_jobs', { ...repo, run_id: 7 })).toEqual([
-      'github.repo[acme/app].workflow[*].workflow-run[7].job.R',
+  test('list_workflow_jobs → read-meta on the repository', () => {
+    expect(partsOf('github__list_workflow_jobs', { ...repo, run_id: 7 })).toEqual([
+      'github.read-meta on acme/app',
     ]);
   });
 
-  test('get_job_logs → workflow[*].workflow-run[*].job[id].log.R, whatever the bounds', () => {
+  test('get_job_logs → read-meta on the repository, whatever the bounds', () => {
     expect(
-      slicesOf('github__get_job_logs', { ...repo, job_id: 9, max_bytes: 10, tail: true }),
-    ).toEqual(['github.repo[acme/app].workflow[*].workflow-run[*].job[9].log.R']);
+      partsOf('github__get_job_logs', { ...repo, job_id: 9, max_bytes: 10, tail: true }),
+    ).toEqual(['github.read-meta on acme/app']);
   });
 
   test.each([
@@ -63,8 +59,8 @@ describe('classify — jobs and logs are read-meta reads', () => {
     ['github__get_job_logs', { ...repo, job_id: 9, max_bytes: JOB_LOG_MAX_BYTES + 1 }],
     ['github__get_job_logs', { ...repo, job_id: 9, max_bytes: '100' }],
     ['github__get_job_logs', { ...repo, job_id: 9, tail: 'yes' }],
-  ])('%s %j is refused by classify and by execute, nothing sent', async (tool, args) => {
-    expect(classifyGithub(tool, args, [appRepo])).toHaveProperty('denied');
+  ])('%s %j is refused by the split and by execute, nothing sent', async (tool, args) => {
+    expect(partsOfGithub(tool, args, [appRepo])).toHaveProperty('declined');
     const fetch = mockFetch([]);
     expect(await refusalText(githubPlugin.execute(executeCtx(fetch), tool, args))).toContain(tool);
     expect(fetch.calls).toHaveLength(0);

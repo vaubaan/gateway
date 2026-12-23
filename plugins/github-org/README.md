@@ -5,9 +5,9 @@ each, over GitHub's REST API (`/orgs/{org}/actions/secrets|variables/…`). Sepa
 GitHub plugin, whose account is one repository.
 
 - **What it lets an agent do, permission by permission**: its page,
-  [vaubaan.com/plugins/github-org](https://vaubaan.com/plugins/github-org) — the data model, every
-  permission and its five facts, the macro-actions and what each trust level does with them,
-  the tools, and how to connect an account. Generated from this folder; nothing here repeats it.
+  [vaubaan.com/plugins/github-org](https://vaubaan.com/plugins/github-org) — the resource tree,
+  every action and its five facts, the tools, and how to connect an account. Generated from this
+  folder; nothing here repeats it.
 - **How it is modelled, and why**: handbook
   [`docs/handbook/services/github-org.md`](../../docs/handbook/services/github-org.md).
 - **Writing or changing a plugin**: the

@@ -182,7 +182,7 @@ export function wirePluginInstall(input: {
       return {
         version: entry.version,
         origin: entry.origin,
-        riskIds: registered.catalog.entries.map(({ entry }) => entry.id),
+        riskIds: registered.plugin.actions.map((action) => action.id),
       };
     },
     providedOtherwise: (pluginId) =>
@@ -473,7 +473,7 @@ async function activatePluginNow(
   try {
     await input.gate.swap(id, () => {
       registry.replace(pin.plugin);
-      for (const { entry: risk } of previous.catalog.entries) input.keptRiskIds.add(risk.id);
+      for (const action of previous.plugin.actions) input.keptRiskIds.add(action.id);
       const entries = input.entries as PluginInventoryEntry[];
       const at = entries.findIndex((e) => e.id === id);
       const next: PluginInventoryEntry = {

@@ -24,7 +24,6 @@ export function partsCoverageIssues(plugin: ServicePlugin): string[] {
   const tools = declaredToolNames(plugin);
   const issues = sdk6Issues(plugin, tools);
   if (issues.length > 0) return issues;
-  if (!plugin.parts || !plugin.toolActions) return ['SDK 6: the plugin declares no parts'];
   const examples = plugin.examples ?? {};
   issues.push(...untypedResourceIssues(plugin));
   for (const tool of tools) {

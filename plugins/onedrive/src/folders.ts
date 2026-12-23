@@ -10,7 +10,7 @@
  * the item id (`?id=D4648F06C91D9D3D%2154927`); a work or school one carries
  * the folder's path (`?id=%2Fpersonal%2Falice_contoso_com%2FDocuments%2FClients`),
  * resolved at Graph. A folder's resource ref is the drive's ref, `/`, then its
- * item id with `!` written `.` (the slice grammar has no `!`; an item id has
+ * item id with `!` written `.` (the ref grammar has no `!`; an item id has
  * no `.`). The setting is read at every call: a folder it no longer names is
  * refused before discovery stales its resource.
  */

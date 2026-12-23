@@ -11,7 +11,7 @@
  * Everything else — `DO` blocks, function, trigger, view and rule
  * definitions, CTEs, bare `SELECT`s (they call functions), `COPY`, `SET`,
  * commands this file does not list, text it cannot tokenise — makes the
- * whole migration `recognised: false`, and the classifier then requires
+ * whole migration `recognised: false`, and the reader then requires
  * every write class. A keyword filter over an opaque language only protects
  * against the honest caller ; an allow-list fails closed.
  *
@@ -37,13 +37,13 @@
  * never a recognised statement.
  */
 
-import { isManagedSchema } from './data-model.ts';
+import { isManagedSchema } from './managed-schemas.ts';
 import { isPunct, name, tokenise, word, type Statement, type Token } from './sql-tokens.ts';
 
 /** A write class a migration may take on top of the schema write. */
 export type MigrationWriteClass = 'bulk-row' | 'policy' | 'db-role' | 'extension';
 
-/** Every class, in the order the classifier emits them. */
+/** Every class, in the order the reader emits them. */
 export const MIGRATION_WRITE_CLASSES: readonly MigrationWriteClass[] = [
   'bulk-row',
   'policy',

@@ -1,51 +1,23 @@
 /**
  * Mandatory test suite of the `context7` plugin : the SDK kit, the frozen
- * upstream surface, the version and the catalog path. No network.
+ * upstream surface and the credential. No network.
  */
 import { describe, expect, test } from 'vitest';
 
 import { toolPrefixFor } from '@vaubaan/plugin-sdk';
-import {
-  assertCatalogCoverage,
-  assertIdentifiersRefused,
-  assertLevelsMatchExamples,
-  assertSlicesOnDataModel,
-  policyFromMacroActions,
-  type ToolSamples,
-} from '@vaubaan/plugin-sdk/testing';
+import { assertIdentifiersRefused, type ToolSamples } from '@vaubaan/plugin-sdk/testing';
 
 import upstream from '../../src/upstream-tools.json' with { type: 'json' };
-import {
-  API_KEY_FIELD,
-  SERVICE_ID,
-  TOOL,
-  context7Catalog,
-  context7Plugin,
-} from '../../src/index.ts';
+import { API_KEY_FIELD, SERVICE_ID, TOOL, context7Plugin } from '../../src/index.ts';
 import { DOCS_RESULT, ctx, index, mcpAnswers } from './support.ts';
 
 /**
- * One table for the catalog coverage and for the identifier proof (handbook) : the
- * plugin's own `examples` (`src/examples.ts`), each sample with its resources.
+ * The table of the identifier proof (handbook) : the plugin's own `examples`
+ * (`src/examples.ts`), each sample with its resources.
  */
 const SAMPLES: ToolSamples = context7Plugin.examples;
 
 describe('context7 plugin — structural kit', () => {
-  test('every permission its examples touch sits at its group’s level: the library index', () => {
-    assertLevelsMatchExamples(context7Plugin);
-    expect(context7Plugin.paths.root.word.one).toBe('teamspace');
-  });
-
-  test('every tool classifies to slices the catalog covers, none on the fallback', () => {
-    const report = assertCatalogCoverage(context7Plugin);
-    assertSlicesOnDataModel(context7Plugin, SAMPLES, { resources: [index] });
-    const named = context7Catalog.catalog.risks.filter((r) => !r.fallback).map((r) => r.id);
-    expect(named).toEqual([`${SERVICE_ID}.query-docs`]);
-    expect(report.risksTouched).toEqual(named);
-    expect(report.risksUntouched).toEqual([]);
-    expect(report.fallbackHits).toEqual([]);
-  });
-
   test('hostile identifiers are refused by the split and by execute, or never reach a URL', async () => {
     const report = await assertIdentifiersRefused(context7Plugin, SAMPLES, {
       resources: [index],
@@ -80,40 +52,12 @@ describe('context7 plugin — structural kit', () => {
     }
   });
 
-  test('one macro-action with the drafted base budget, the fallback in none', () => {
-    expect(context7Catalog.catalog.macro_actions).toEqual([
-      expect.objectContaining({
-        id: 'ask',
-        entries: [
-          {
-            risk_id: `${SERVICE_ID}.query-docs`,
-            quota: 300,
-            rate_limit: { max: 20, window_seconds: 60 },
-          },
-        ],
-      }),
-    ]);
-  });
-
-  // A documentation read (vector corrected 2026-11-13) : harmless, it runs
-  // freely at every trust level, within its budget.
-  test('a query runs freely from Careful on', () => {
-    expect(policyFromMacroActions(context7Plugin, { ask: 'careful' })).toEqual([
-      {
-        risk_id: `${SERVICE_ID}.query-docs`,
-        quota: 300,
-        gate: 'auto',
-      },
-    ]);
-  });
-
   test('no environment anywhere', () => {
     expect('envOf' in context7Plugin).toBe(false);
-    expect(context7Plugin.paths.serviceLabels).toBeUndefined();
-    expect(context7Plugin.paths.grant).toEqual(['index']);
-    for (const risk of context7Catalog.catalog.risks) {
-      expect(risk.acceptable_in_envs).toBeUndefined();
-    }
+    // One resource type, the index, with no rule field an environment could hide in.
+    expect(context7Plugin.resourceTypes.map((t) => [t.id, t.fields ?? []])).toEqual([
+      ['index', []],
+    ]);
   });
 });
 

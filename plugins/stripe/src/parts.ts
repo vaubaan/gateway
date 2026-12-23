@@ -5,7 +5,7 @@
  * Spec     : docs/spec/gateway-risk-model.md §2.3, §3, §7.
  * Handbook : docs/handbook/services/stripe.md.
  *
- * Pure. The call is read once, by `readStripeSlices` (`classify.ts`), the reading `execute`
+ * Pure. The call is read once, by `readStripeSlices` (`call.ts`), the reading `execute`
  * sends from; each slice gives the action named by what it touches, on the mode the call
  * targets, with that mode as the part's rule field (read from the ref, which the key fixes,
  * never from a label):
@@ -20,10 +20,10 @@
  *   a refund, a payout, a customer deleted          refund-create, payout-create, customer-delete
  *   an endpoint created                             + mint-webhook-secret
  *
- * An argument that changes what a call does adds its action, as the 5.x slices did
- * (scheduling a cancellation, `auto_advance`, `transfer_lookup_key`). What the 5.x patterns
- * covered beyond their entity is kept too (`actionsOfSlice`), so the port widens no label;
- * the sdk6 test checks every sample against the 5.x classifier.
+ * An argument that changes what a call does adds its action (scheduling a cancellation,
+ * `auto_advance`, `transfer_lookup_key`). What the 5.x patterns covered beyond their entity
+ * is kept too (`actionsOfSlice`), so the port widened no label; the sdk6 test pins each
+ * sample's exact parts (`tests/unit/pinned-parts.ts`).
  */
 
 import {

@@ -157,7 +157,7 @@ export const BASE_CANDIDATES = 3;
  *
  *   A commit reachable from a branch that exists at GitHub is already there:
  *   it came through the gateway (and was reviewed then), through a tool call
- *   (classified then), or from a person, outside any mission. What a push
+ *   (split then), or from a person, outside any mission. What a push
  *   brings is therefore the commits of `new` that no branch already holds,
  *   and the review of `base..new` for ANY existing branch `base` covers every
  *   one of them that is not reachable from `base`. A base chosen by the gateway

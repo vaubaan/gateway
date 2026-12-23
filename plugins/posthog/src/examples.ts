@@ -1,7 +1,7 @@
 /**
  * Representative calls of every tool (`ServicePlugin.examples`) : what the
- * plugin's tests run through the kit and the site classifies to show worked
- * calls. At least one per tool, none landing on the fallback.
+ * plugin's tests run through the kit and the site splits to show worked
+ * calls. At least one per tool.
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
@@ -12,14 +12,12 @@ export const EXAMPLE_PROD: Resource = {
   service: SERVICE_ID,
   type: PROJECT_TYPE,
   ref: '12345',
-  env: 'prod',
   displayName: 'Acme web',
 };
 export const EXAMPLE_STAGING: Resource = {
   service: SERVICE_ID,
   type: PROJECT_TYPE,
   ref: '67890',
-  env: 'staging',
   displayName: 'Acme web (staging)',
 };
 

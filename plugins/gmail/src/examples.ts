@@ -1,22 +1,18 @@
 /**
  * Representative calls of every tool of the `gmail` service
  * (`ServicePlugin.examples`) : the samples the plugin's tests run through the
- * kit (catalog coverage, identifier proof) and the site classifies when it
+ * kit (coverage, identifier proof) and the site splits when it
  * builds (ADR plugin-contract-and-credential-spec, amendment 2026-11-05). One
- * mailbox, the Gmail labels the owner marked sensitive, and the owner's labels of the
- * correspondents (`internal` by pattern, `partners` by pattern and by hand);
- * ids in the grammar (16 lower-case hexadecimal digits at most).
+ * mailbox and the Gmail labels the owner marked sensitive; ids in the grammar (16 lower-case hexadecimal digits at most).
  */
 import {
   samplesOn,
   type AccountSettingValues,
-  type IdentifierLabel,
   type Resource,
   type ToolSamples,
 } from '@vaubaan/plugin-sdk';
 
 import { CORRESPONDENT_TYPE, DOMAIN_FIELD, MAILBOX_TYPE, SERVICE_ID, TOOL } from './identity.ts';
-import { CORRESPONDENT_LEVEL } from './paths.ts';
 
 export const MAILBOX = 'me@myorg.com';
 export const THREAD = '18c2a9f0e1d2b3a4';
@@ -34,16 +30,6 @@ export const EXAMPLE_MAILBOX: Resource = {
 /** The account's settings the samples run with : two Gmail labels marked sensitive. */
 export const EXAMPLE_SETTINGS: AccountSettingValues = { sensitive_labels: 'LEGAL, HR' };
 
-/** The owner's labels of the correspondents the samples run with. */
-export const EXAMPLE_LABELS: readonly IdentifierLabel[] = [
-  { name: 'internal', level: CORRESPONDENT_LEVEL, pattern: '*@myorg.com', identifiers: [] },
-  {
-    name: 'partners',
-    level: CORRESPONDENT_LEVEL,
-    pattern: '*@vendor.com',
-    identifiers: ['ceo@partner.example'],
-  },
-];
 /**
  * A second mailbox, the root type like the first : an account listing two has no single root,
  * so a call on it is declined (`rootResourceOf` answers nothing, never the first).
@@ -157,6 +143,6 @@ export const gmailExamples: ToolSamples = samplesOn(
       { args: { thread_id: THREAD, label: 'LEGAL' } },
     ],
   },
-  EXAMPLE_LABELS,
+  undefined,
   EXAMPLE_SETTINGS,
 );

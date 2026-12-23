@@ -1,37 +1,25 @@
 /**
  * Mandatory suite of the `onedrive` plugin: the SDK kit (definition,
- * macro-actions, no wildcard, catalog coverage, identifier proof), the
- * identity, the version, the catalog path, the credential and the tool
+ * identifier proof), the resource tree, the facts of its actions, the
+ * identity, the version, the credential and the tool
  * surface. No network.
  */
 import { describe, expect, test } from 'vitest';
 
 import { toolPrefixFor } from '@vaubaan/plugin-sdk';
-import {
-  assertCatalogCoverage,
-  assertIdentifiersRefused,
-  assertLevelsMatchExamples,
-  assertSlicesOnDataModel,
-  policyFromMacroActions,
-} from '@vaubaan/plugin-sdk/testing';
+import { assertIdentifiersRefused } from '@vaubaan/plugin-sdk/testing';
 
 import { SCOPES, SERVICE_ID, TOOL } from '../../src/identity.ts';
-import { oneDriveCatalog, oneDrivePlugin } from '../../src/index.ts';
+import { EXAMPLE_ACCOUNT } from '../../src/examples.ts';
+import { oneDrivePlugin } from '../../src/index.ts';
 import { ANY_GRAPH, SAMPLES, alice, context } from './fixtures.ts';
 
 describe('onedrive plugin — structural kit', () => {
-  test('every tool classifies to slices the catalog covers, none to the fallback', () => {
-    const report = assertCatalogCoverage(oneDrivePlugin);
-    assertSlicesOnDataModel(oneDrivePlugin, SAMPLES, { resources: [alice] });
-    const named = oneDriveCatalog.catalog.risks.filter((r) => !r.fallback).map((r) => r.id);
-    expect([...report.risksTouched].sort()).toEqual([...named].sort());
-    expect(report.risksTouched).toHaveLength(4);
-    expect(report.risksUntouched).toEqual([]);
-    expect(report.fallbackHits).toEqual([]);
-  });
-
-  test('every permission its examples touch sits at its group’s level: the drive or folder', () => {
-    assertLevelsMatchExamples(oneDrivePlugin);
+  test('the root is the Microsoft account ; its drive and folders are under it', () => {
+    expect(oneDrivePlugin.resourceTypes.map((t) => [t.id, t.parent])).toEqual([
+      ['account', undefined],
+      ['drive', 'account'],
+    ]);
   });
 
   test('hostile identifiers are refused by the split and by execute, or never reach a URL', async () => {
@@ -53,21 +41,22 @@ describe('onedrive plugin — structural kit', () => {
     const names = oneDrivePlugin.tools.map((t) => t.name).join(' ');
     expect(names).not.toMatch(/share|delete|permission/);
     for (const excluded of Object.keys(oneDrivePlugin.excludedTools ?? {})) {
-      expect('denied' in oneDrivePlugin.classify(excluded, {}, [alice]), excluded).toBe(true);
+      expect(
+        'declined' in oneDrivePlugin.parts(excluded, {}, [EXAMPLE_ACCOUNT, alice]),
+        excluded,
+      ).toBe(true);
     }
   });
 
-  test('read and write; at Careful and Trusting uploading asks first, reading never does', () => {
-    const actions = oneDriveCatalog.catalog.macro_actions ?? [];
-    expect(actions.map((a) => a.id)).toEqual(['read', 'write']);
-    for (const level of ['careful', 'trusting'] as const) {
-      const policy = policyFromMacroActions(oneDrivePlugin, { read: level, write: level });
-      const gate = (id: string) => policy.find((l) => l.risk_id === id)?.gate;
-      expect(gate('onedrive.file-upload'), level).toBe('approval');
-      expect(gate('onedrive.file-read'), level).toBe('auto');
-      expect(gate('onedrive.file-list'), level).toBe('auto');
-      expect(gate('onedrive.folder-create'), level).toBe('auto');
+  test('the facts : uploading is costly to undo, reading and listing and creating a folder are not', () => {
+    const facts = (id: string) => oneDrivePlugin.actions.find((a) => a.id === id)?.facts;
+    expect(facts('onedrive.file-upload')?.reversibility).toBe('costly');
+    for (const id of ['onedrive.file-read', 'onedrive.file-list', 'onedrive.folder-create']) {
+      expect(facts(id)?.reversibility, id).toBe('reversible');
     }
+    expect(oneDrivePlugin.actions.map((a) => a.id)).not.toContain(
+      `${SERVICE_ID}.uncategorized-write`,
+    );
   });
 });
 

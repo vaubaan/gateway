@@ -1,7 +1,7 @@
 /**
  * Arguments of the `supabase` service: `readSupabaseCall`, the one reader of a call, with the
  * project resolution (`resolveProjectRef`, `branchParentOf`) and the mission's projects, that
- * `parts` (SDK 6), `execute` and the 5.x `classify` share.
+ * `parts` and `execute` share.
  *
  * Spec : docs/spec/gateway-risk-model.md §7 ; docs/spec/vaubaan-gateway.md §10
  *        ("a classification error is a security hole").
@@ -10,6 +10,71 @@
  * Pure : no IO, no credential, no `Date`. `execute.ts` resolves the project with the same
  * function and builds every URL from its answer, so the project a call was placed on is the
  * project the request reaches.
+ *
+ * ─── Cardinality markers ────────────────────────────────────────────────
+ *
+ * The slice DSL has no notion of cardinality, so the reader encodes it
+ * as literal identifiers in the identifier position :
+ *
+ *   row[bulk]   a write of rows (UPDATE/DELETE, TRUNCATE, a column rewrite…).
+ *               No tool writes one identified row : `row[one]` is emitted by
+ *               nothing, and the catalog entry it matched is deprecated.
+ *   object[one] / object[bulk]   idem for storage paths
+ *   user[one]   / user[bulk]     idem for GoTrue users
+ *
+ * `actionsOfSlice` (`parts.ts`) reads the same literals, so `user[one].W` is the
+ * single-user write and not the bulk one, and vice versa. Where the value
+ * does not matter for the risk (a schema or table name in a migration), the
+ * marker `any` is emitted (`UNNAMED`, which says why it is not `[*]`) ; the
+ * catalog uses `[*]` there.
+ *
+ * A single-user or single-object write emits the marker slice **alone**
+ * (`user[one].W`, `object[one].W`). The user id or object path is validated
+ * but is not a slice segment : no catalog entry names an arbitrary
+ * identifier there, so it would land on the fallback, and an id spelled
+ * `bulk` would be read as the bulk marker.
+ *
+ * ─── One project resolution, shared with execute ────────────────────────
+ *
+ * `resolveProjectRef(args, resources)` decides which project a call targets.
+ * `execute.ts` calls the same function with the same inputs and builds every
+ * URL from its answer, so the project named in the authorised slices is the
+ * project the request reaches. Never read `args.project_ref` anywhere else.
+ *
+ * ─── One grammar per identifier kind, shared with execute ───────────────
+ *
+ * Every argument that lands in a URL path, a query string, a host, a header
+ * or the SQL text the plugin writes is read by `readIdentifiers(tool, args)`
+ * (and `tableSchemas` for `list_tables`), with the grammar of its kind
+ * (`identifiers.ts`). `execute.ts` reads them through the same function and
+ * builds its request from the answer, never from `args`.
+ *
+ * ─── execute_sql is read-only, and reads two kinds of schema ────────────
+ *
+ * Risk-model spec §7.2 #2 : `execute_sql` is strictly read-only. The
+ * reader only ever emits R slices ; `execute.ts` enforces it by calling
+ * the Management API read-only endpoint, where Postgres refuses any mutation.
+ *
+ * Which read is decided by `query-sql.ts`, from what the SQL names :
+ * `schema[any].row[bulk].R` always, plus `schema[managed].row[bulk].R` when
+ * the query names a schema Supabase manages (`auth`, `vault`, `storage`…) or
+ * cannot be read with confidence. `managed` is a literal marker like `bulk` :
+ * the catalog entry `supabase.read-managed-schemas` names it, and no argument
+ * of a tool can spell it into a slice.
+ *
+ * ─── apply_migration and write_sql : one slice per write class, fail closed ─
+ *
+ * A migration is arbitrary SQL. `migration-sql.ts` reads it against an
+ * allow-list of statement shapes : the schema write is always emitted, plus
+ * `row[bulk].W`, `policy[any].W`, `db-role[any].W`, `extension[any].W` for
+ * the classes the recognised statements take. As soon as one statement is
+ * not recognised (dynamic SQL, function body, CTE, unknown command…) every
+ * class is emitted, so the mission needs all of them. A query that is not a
+ * non-empty string is denied.
+ *
+ * `write_sql` reads its SQL with the same reader : the same slices, except that
+ * SQL made only of row writes (INSERT, UPDATE, DELETE, TRUNCATE, with BEGIN /
+ * COMMIT around them) emits no schema write, so it needs the bulk row write alone.
  */
 
 import {
@@ -45,8 +110,6 @@ import { migrationSlices, writeSqlSlices } from './sql-slices.ts';
 import { readQuerySql } from './query-sql.ts';
 import { supabaseTools } from './tools.ts';
 
-export type SupabasePlane = 'db' | 'storage' | 'auth' | 'functions';
-
 export type Args = Readonly<Record<string, unknown>>;
 
 /** Read one identifier from the arguments ; `null` when it is missing or malformed. */
@@ -56,8 +119,6 @@ type Reader = (args: Args) => string | null;
 export type ToolIdentifiers = (name: string) => string;
 
 interface ToolDescriptor {
-  /** Informational : the slice path already encodes the plane through its entities. */
-  readonly plane: SupabasePlane;
   /**
    * The identifier arguments of the tool, each with its grammar, in the order
    * they are checked. The key names the argument in the denial. `execute`
@@ -80,7 +141,7 @@ function missing(name: string): string {
   return `${name}: missing or malformed.`;
 }
 
-/** A SQL text the classifier accepts to read : a non-blank string. */
+/** A SQL text the reader accepts : a non-blank string. */
 function sqlText(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value : null;
 }
@@ -137,16 +198,14 @@ function secretNames(raw: unknown, key: string): string[] | null {
 
 export const TOOLS: Readonly<Record<string, ToolDescriptor>> = {
   // ─── db ───────────────────────────────────────────────────────────────────
-  [TOOL.getProject]: { plane: 'db', produce: settingsRead },
-  [TOOL.getAnonKey]: { plane: 'db', produce: settingsRead },
+  [TOOL.getProject]: { produce: settingsRead },
+  [TOOL.getAnonKey]: { produce: settingsRead },
   [TOOL.getAdvisors]: {
-    plane: 'db',
     // The advisor family is a path segment of the request : a closed set.
     ids: { type: (args) => advisorType(args.type) },
     produce: settingsRead,
   },
   [TOOL.listTables]: {
-    plane: 'db',
     produce: (_id, ref, args) => {
       // The schema names are written into the SQL text `execute` sends.
       if (tableSchemas(args) === null) return missing('schemas');
@@ -154,11 +213,9 @@ export const TOOLS: Readonly<Record<string, ToolDescriptor>> = {
     },
   },
   [TOOL.listMigrations]: {
-    plane: 'db',
     produce: (_id, ref) => [slice([...project(ref), n('migration'), UNNAMED], 'R')],
   },
   [TOOL.applyMigration]: {
-    plane: 'db',
     produce: (_id, ref, args) => {
       const query = sqlText(args.query);
       return query === null ? missing('query') : migrationSlices(query, ref);
@@ -166,7 +223,6 @@ export const TOOLS: Readonly<Record<string, ToolDescriptor>> = {
   },
   // Free-form SQL that writes, on the writable endpoint, without a migration record.
   [TOOL.writeSql]: {
-    plane: 'db',
     produce: (_id, ref, args) => {
       const query = sqlText(args.query);
       return query === null ? missing('query') : writeSqlSlices(query, ref);
@@ -175,7 +231,6 @@ export const TOOLS: Readonly<Record<string, ToolDescriptor>> = {
   // Always R : the read-only endpoint enforces it. The data read, plus the managed
   // schemas when the SQL names one or cannot be read with confidence (fail closed).
   [TOOL.executeSql]: {
-    plane: 'db',
     produce: (_id, ref, args) => {
       const query = sqlText(args.query);
       if (query === null) return missing('query');
@@ -190,37 +245,29 @@ export const TOOLS: Readonly<Record<string, ToolDescriptor>> = {
   // itself, a resource with the service label `preview` (ADR a-plugin-declares-
   // levels-labels-and-rule-names-on-its-paths) : judged on the branch's holding.
   [TOOL.listBranches]: {
-    plane: 'db',
     produce: (_id, ref) => [slice([...project(ref), n('branch'), UNNAMED], 'R')],
   },
   [TOOL.getBranch]: {
-    plane: 'db',
     produce: (_id, ref) => [slice([...project(ref), n('branch')], 'R')],
   },
   [TOOL.deleteBranch]: {
-    plane: 'db',
     produce: (_id, ref) => [slice([...project(ref), n('branch'), n('delete')], 'W')],
   },
   [TOOL.resetBranch]: {
-    plane: 'db',
     produce: (_id, ref) => [slice([...project(ref), n('branch'), n('reset')], 'W')],
   },
 
   // ─── storage ──────────────────────────────────────────────────────────────
   [TOOL.listBuckets]: {
-    plane: 'storage',
     produce: (_id, ref) => [slice([...project(ref), n('bucket'), UNNAMED], 'R')],
   },
   [TOOL.getStorageConfig]: {
-    plane: 'storage',
     produce: (_id, ref) => [slice([...project(ref), n('storage-config')], 'R')],
   },
   [TOOL.updateStorageConfig]: {
-    plane: 'storage',
     produce: (_id, ref) => [slice([...project(ref), n('storage-config')], 'W')],
   },
   [TOOL.createBucket]: {
-    plane: 'storage',
     // Storage names the bucket after `id`, and after `name` when `id` is
     // absent. A malformed `id` is a denial : `name` is not a second chance,
     // `execute` sends both as given.
@@ -228,12 +275,10 @@ export const TOOLS: Readonly<Record<string, ToolDescriptor>> = {
     produce: (id, ref) => [slice([...project(ref), n('bucket'), i(id('id'))], 'W')],
   },
   [TOOL.updateBucket]: {
-    plane: 'storage',
     ids: arg('id', bucketId),
     produce: (id, ref) => [slice([...project(ref), n('bucket'), i(id('id'))], 'W')],
   },
   [TOOL.deleteBucket]: {
-    plane: 'storage',
     ids: arg('id', bucketId),
     // The bucket itself, plus the cascade on every object it holds.
     produce: (id, ref) => [
@@ -242,14 +287,12 @@ export const TOOLS: Readonly<Record<string, ToolDescriptor>> = {
     ],
   },
   [TOOL.listObjects]: {
-    plane: 'storage',
     ids: arg('bucket', bucketId),
     produce: (id, ref) => [
       slice([...project(ref), n('bucket'), i(id('bucket')), n('object'), UNNAMED], 'R'),
     ],
   },
   [TOOL.uploadObject]: {
-    plane: 'storage',
     ids: {
       ...arg('bucket', bucketId),
       ...arg('path', objectPath),
@@ -262,12 +305,10 @@ export const TOOLS: Readonly<Record<string, ToolDescriptor>> = {
     produce: (id, ref) => objectWrite(ref, id('bucket')),
   },
   [TOOL.deleteObject]: {
-    plane: 'storage',
     ids: { ...arg('bucket', bucketId), ...arg('path', objectPath) },
     produce: (id, ref) => objectWrite(ref, id('bucket')),
   },
   [TOOL.createSignedUrl]: {
-    plane: 'storage',
     ids: {
       ...arg('bucket', bucketId),
       ...arg('path', objectPath),
@@ -291,58 +332,46 @@ export const TOOLS: Readonly<Record<string, ToolDescriptor>> = {
 
   // ─── auth ─────────────────────────────────────────────────────────────────
   [TOOL.getAuthConfig]: {
-    plane: 'auth',
     produce: (_id, ref) => [slice([...project(ref), n('auth-config')], 'R')],
   },
   [TOOL.updateAuthConfig]: {
-    plane: 'auth',
     produce: (_id, ref) => [slice([...project(ref), n('auth-config')], 'W')],
   },
   [TOOL.listSsoProviders]: {
-    plane: 'auth',
     produce: (_id, ref) => [slice([...project(ref), n('sso-provider'), UNNAMED], 'R')],
   },
   [TOOL.getSsoProvider]: {
-    plane: 'auth',
     ids: arg('provider_id', pathIdent),
     produce: (id, ref) => [slice([...project(ref), n('sso-provider'), i(id('provider_id'))], 'R')],
   },
   [TOOL.createSsoProvider]: {
-    plane: 'auth',
     ids: arg('type', pathIdent),
     produce: (id, ref) => [slice([...project(ref), n('sso-provider'), i(id('type'))], 'W')],
   },
   [TOOL.updateSsoProvider]: {
-    plane: 'auth',
     ids: arg('provider_id', pathIdent),
     produce: (id, ref) => [slice([...project(ref), n('sso-provider'), i(id('provider_id'))], 'W')],
   },
   [TOOL.deleteSsoProvider]: {
-    plane: 'auth',
     ids: arg('provider_id', pathIdent),
     produce: (id, ref) => [slice([...project(ref), n('sso-provider'), i(id('provider_id'))], 'W')],
   },
   [TOOL.listThirdPartyAuth]: {
-    plane: 'auth',
     produce: (_id, ref) => [slice([...project(ref), n('third-party-auth'), UNNAMED], 'R')],
   },
   [TOOL.getThirdPartyAuth]: {
-    plane: 'auth',
     ids: arg('tpa_id', pathIdent),
     produce: (id, ref) => [slice([...project(ref), n('third-party-auth'), i(id('tpa_id'))], 'R')],
   },
   [TOOL.createThirdPartyAuth]: {
-    plane: 'auth',
     ids: arg('type', pathIdent),
     produce: (id, ref) => [slice([...project(ref), n('third-party-auth'), i(id('type'))], 'W')],
   },
   [TOOL.deleteThirdPartyAuth]: {
-    plane: 'auth',
     ids: arg('tpa_id', pathIdent),
     produce: (id, ref) => [slice([...project(ref), n('third-party-auth'), i(id('tpa_id'))], 'W')],
   },
   [TOOL.listUsers]: {
-    plane: 'auth',
     // Both numbers are written into the query string of the request.
     ids: {
       page: (args) => pageNumber(args.page, 1),
@@ -351,27 +380,22 @@ export const TOOLS: Readonly<Record<string, ToolDescriptor>> = {
     produce: (_id, ref) => [slice([...project(ref), n('user'), UNNAMED], 'R')],
   },
   [TOOL.getUser]: {
-    plane: 'auth',
     ids: arg('user_id', pathIdent),
     produce: (id, ref) => [slice([...project(ref), n('user'), i(id('user_id'))], 'R')],
   },
   [TOOL.createUser]: {
-    plane: 'auth',
     // The identity does not exist yet : one user is created, whatever names it.
     produce: (_id, ref, args) => userWriteWithCredential(ref, args, CREDENTIAL_FIELDS_AT_CREATE),
   },
   [TOOL.updateUser]: {
-    plane: 'auth',
     ids: arg('user_id', pathIdent),
     produce: (_id, ref, args) => userWriteWithCredential(ref, args, CREDENTIAL_FIELDS_AT_UPDATE),
   },
   [TOOL.deleteUser]: {
-    plane: 'auth',
     ids: arg('user_id', pathIdent),
     produce: (_id, ref) => userWrite(ref),
   },
   [TOOL.generateLink]: {
-    plane: 'auth',
     ids: { ...arg('email', emailAddress), ...arg('type', pathIdent) },
     produce: (id, ref) => [
       slice([...project(ref), n('user'), i(id('email')), n('link'), i(id('type'))], 'W'),
@@ -380,18 +404,15 @@ export const TOOLS: Readonly<Record<string, ToolDescriptor>> = {
 
   // ─── functions ────────────────────────────────────────────────────────────
   [TOOL.listFunctions]: {
-    plane: 'functions',
     produce: (_id, ref) => [slice([...project(ref), n('edge-function'), UNNAMED], 'R')],
   },
   [TOOL.getFunction]: {
-    plane: 'functions',
     ids: arg('function_slug', pathIdent),
     produce: (id, ref) => [
       slice([...project(ref), n('edge-function'), i(id('function_slug'))], 'R'),
     ],
   },
   [TOOL.getFunctionBody]: {
-    plane: 'functions',
     ids: arg('function_slug', pathIdent),
     produce: (id, ref) => [
       slice([...project(ref), n('edge-function'), i(id('function_slug')), n('function-body')], 'R'),
@@ -399,30 +420,25 @@ export const TOOLS: Readonly<Record<string, ToolDescriptor>> = {
     ],
   },
   [TOOL.listFunctionSecrets]: {
-    plane: 'functions',
     produce: (_id, ref) => [slice([...project(ref), n('function-secret'), UNNAMED], 'R')],
   },
   [TOOL.createFunction]: {
-    plane: 'functions',
     ids: arg('slug', pathIdent),
     produce: (id, ref) => [slice([...project(ref), n('edge-function'), i(id('slug'))], 'W')],
   },
   [TOOL.updateFunction]: {
-    plane: 'functions',
     ids: arg('function_slug', pathIdent),
     produce: (id, ref) => [
       slice([...project(ref), n('edge-function'), i(id('function_slug'))], 'W'),
     ],
   },
   [TOOL.deleteFunction]: {
-    plane: 'functions',
     ids: arg('function_slug', pathIdent),
     produce: (id, ref) => [
       slice([...project(ref), n('edge-function'), i(id('function_slug'))], 'W'),
     ],
   },
   [TOOL.deployFunction]: {
-    plane: 'functions',
     ids: arg('slug', pathIdent),
     produce: (id, ref, args) => {
       // A deployment replaces what runs : the code (`files`, in whatever shape the
@@ -439,7 +455,6 @@ export const TOOLS: Readonly<Record<string, ToolDescriptor>> = {
     },
   },
   [TOOL.createFunctionSecrets]: {
-    plane: 'functions',
     produce: (_id, ref, args) => {
       const names = secretNames(args.secrets, 'name');
       if (!names) return missing('secrets');
@@ -447,7 +462,6 @@ export const TOOLS: Readonly<Record<string, ToolDescriptor>> = {
     },
   },
   [TOOL.deleteFunctionSecrets]: {
-    plane: 'functions',
     produce: (_id, ref, args) => {
       const names = secretNames(args.names, 'name');
       if (!names) return missing('names');
@@ -458,9 +472,9 @@ export const TOOLS: Readonly<Record<string, ToolDescriptor>> = {
 
 /**
  * The identifier arguments of a call, each read by the grammar of its kind —
- * the **only** place that reads them, for `classifySupabase` and for
- * `executeSupabase` alike. The classifier builds its slices from the answer
- * and the executor its URLs, query strings and headers : what is classified
+ * the **only** place that reads them, for `partsOfSupabase` and for
+ * `executeSupabase` alike. The reader builds its slices from the answer
+ * and the executor its URLs, query strings and headers : what is split
  * is what is sent. A missing or malformed identifier is a denial, never
  * escaped nor replaced.
  */
@@ -499,7 +513,7 @@ const PICK_PROJECT = `${TOOL.listProjects} lists the ones you can name.`;
 
 /**
  * Which project the call targets — the **only** place that decides it, for
- * `classifySupabase` and for `executeSupabase` alike.
+ * `partsOfSupabase` and for `executeSupabase` alike.
  *
  *   - `project_ref` names one of the Supabase projects given (the account's known ones for
  *     `parts`, the mission's for `execute`), by its ref or by its exact name ; the answer is
@@ -644,7 +658,7 @@ export interface SupabaseCallReading {
 }
 
 /**
- * The one reading of a call that `classifySupabase` (5.x), `partsOfSupabase` (SDK 6) and
+ * The one reading of a call that `partsOfSupabase` and
  * `executeSupabase` share : the project (`resolveProjectRef`), the identifiers
  * (`readIdentifiers`), the declared arguments and the slices. A refusal here is the refusal
  * of all three, for the same reason.

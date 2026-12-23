@@ -1,5 +1,5 @@
 /**
- * The identifier grammars of the `onedrive` service, shared by `classify`,
+ * The identifier grammars of the `onedrive` service, shared by `parts`,
  * `execute` and discovery. Each returns the value or `null`; a value outside
  * its grammar is refused, never repaired.
  *
@@ -13,8 +13,7 @@ import { DOWNLOAD_HOST_SUFFIXES } from './identity.ts';
  * A drive item id: letters, digits, `!`, `_` and `-` (personal OneDrive
  * writes `D4648F06C91D9D3D!54927`, OneDrive for work `01BYE5RZ6QN3ZW…`), up
  * to 256 characters. `root` is one too: Graph's alias of the top folder.
- * Never a dot, a separator or `%`. In a slice it goes through `identSegment`
- * (a `!` makes it `[*]`).
+ * Never a dot, a separator or `%`.
  */
 export const ITEM_ID = /^[A-Za-z0-9!_-]{1,256}$/;
 

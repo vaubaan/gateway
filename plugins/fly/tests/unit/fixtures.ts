@@ -7,7 +7,13 @@ import type { ExecuteContext, Resource } from '@vaubaan/plugin-sdk';
 import type { MockRoute } from '@vaubaan/plugin-sdk/testing';
 
 import { FLY_API_BASE } from '../../src/token.ts';
-import { API_TOKEN_FIELD, ORG_SLUG_FIELD, SERVICE_ID } from '../../src/identity.ts';
+import {
+  API_TOKEN_FIELD,
+  APP_TYPE,
+  ORG_SLUG_FIELD,
+  ORGANIZATION_REF,
+  SERVICE_ID,
+} from '../../src/identity.ts';
 import { executeContextOf } from '@vaubaan/plugin-sdk/testing';
 import underTest from '../../src/index.ts';
 
@@ -17,12 +23,13 @@ export const IMAGE = `ghcr.io/vaubaan/gateway:1.4.0@sha256:${DIGEST}`;
 export const OLD_IMAGE = `ghcr.io/vaubaan/gateway:1.3.0@sha256:${'b'.repeat(64)}`;
 export const TOKEN = 'FlyV1 fm2_abcdefghijklmnopqrstuvwxyz0123456789';
 
-export function app(name: string, env: 'prod' | 'staging', id: string): Resource {
+export function app(name: string, id: string): Resource {
   return {
     service: SERVICE_ID,
     ref: name,
-    env,
     displayName: name,
+    type: APP_TYPE,
+    parent: ORGANIZATION_REF,
     metadata: {
       app_id: id,
       org_slug: ORG,
@@ -32,9 +39,9 @@ export function app(name: string, env: 'prod' | 'staging', id: string): Resource
 }
 
 /** A production app. */
-export const acme = app('acme-gw', 'prod', 'app-acme');
+export const acme = app('acme-gw', 'app-acme');
 /** A canary instance. */
-export const canary = app('canary-gw', 'staging', 'app-canary');
+export const canary = app('canary-gw', 'app-canary');
 
 export const credential = (fields: Record<string, string> = {}) => ({
   kind: 'api-key' as const,

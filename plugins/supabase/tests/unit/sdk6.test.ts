@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { ROOT_UNKNOWN, type Resource } from '@vaubaan/plugin-sdk';
+import { parseSlice, ROOT_UNKNOWN, type Resource } from '@vaubaan/plugin-sdk';
 
 import {
   assertDeclinesTellNothing,
@@ -25,6 +25,7 @@ import supabasePlugin, {
   supabaseExamples,
   TOOL,
 } from '../../src/index.ts';
+import { actionsOfSlice } from '../../src/parts.ts';
 import { PINNED_PARTS } from './pinned-parts.ts';
 
 const resources = demoResources(supabasePlugin, supabaseDemo);
@@ -45,7 +46,7 @@ describe('supabase in SDK 6', () => {
   });
 
   // Option A (lot 7, step 17b): each sample's exact parts, pinned once from the 5.x
-  // classifier and read against actions.yaml; the regression test of parts() without it.
+  // classifier and read against actions.yaml; the regression test of parts().
   it('gives every sample exactly its pinned parts, and declines those it declines', () => {
     expect(Object.keys(PINNED_PARTS).sort()).toEqual(Object.keys(supabaseExamples).sort());
     for (const [tool, samples] of Object.entries(supabaseExamples)) {
@@ -392,4 +393,24 @@ describe('supabase in SDK 6: a reset reads its parent project', () => {
       });
     },
   );
+});
+
+// From risk-catalog.test.ts (5.x) "cardinality mutual exclusion": a one-item write is never the
+// bulk action, nor the reverse; a marker no action names gives none (the call is declined).
+describe('supabase in SDK 6: the cardinality markers', () => {
+  const of = (text: string) => actionsOfSlice(parseSlice(text));
+  it('gives the one-item write and the bulk write apart, and nothing for a marker no action names', () => {
+    expect(of('supabase.project[p].schema[any].table[any].row[bulk].W')).toEqual([
+      ACTION.bulkRowWrite,
+    ]);
+    expect(of('supabase.project[p].schema[any].table[any].row[one].W')).toBeNull();
+    expect(of('supabase.project[p].user[one].W')).toEqual([ACTION.authUserWriteOne]);
+    expect(of('supabase.project[p].user[bulk].W')).toBeNull();
+    expect(of('supabase.project[p].bucket[b].object[one].W')).toEqual([
+      ACTION.storageObjectWriteOne,
+    ]);
+    expect(of('supabase.project[p].bucket[b].object[bulk].W')).toEqual([
+      ACTION.storageBulkObjectWrite,
+    ]);
+  });
 });

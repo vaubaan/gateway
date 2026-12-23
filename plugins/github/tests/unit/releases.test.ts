@@ -8,15 +8,13 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { serializeSlice } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 
-import { classifyGithub } from '../../src/classify.ts';
 import { GITHUB_NEW_TOKEN_URL } from '../../src/credential.ts';
 import { GITHUB_TOKEN_PERMISSIONS } from '../../src/permissions.ts';
 import { MAX_ASSET_BYTES } from '../../src/release-call.ts';
 import { TOOL, githubPlugin } from '../../src/index.ts';
-import { PAT, branchesOf, executeCtx } from './fixtures.ts';
+import { branchesOf, declinedText, executeCtx, partsText, PAT } from './fixtures.ts';
 
 const repo = { owner: 'acme', repo: 'app' };
 const API = 'https://api.github.com/repos/acme/app';
@@ -29,16 +27,12 @@ const json = (r: { content: readonly unknown[] }): unknown =>
 const textOf = (r: { content: readonly unknown[] }): string =>
   (r.content[0] as { text: string }).text;
 
-function slices(tool: string, args: Record<string, unknown>): string[] {
-  const outcome = classifyGithub(tool, { ...repo, ...args }, HELD);
-  if (!('slices' in outcome)) throw new Error(outcome.denied);
-  return outcome.slices.map(serializeSlice);
+function partsOf(tool: string, args: Record<string, unknown>): string[] {
+  return partsText(tool, { ...repo, ...args }, HELD);
 }
 
 function deniedOf(tool: string, args: Record<string, unknown>): string {
-  const outcome = classifyGithub(tool, { ...repo, ...args }, HELD);
-  if (!('denied' in outcome)) throw new Error('expected a refusal');
-  return outcome.denied;
+  return declinedText(tool, { ...repo, ...args }, HELD);
 }
 
 async function execute(tool: string, args: Record<string, unknown>, fetch: MockFetch) {
@@ -91,7 +85,7 @@ describe('an agent reads a release by its tag and the latest release, as reads o
     [TOOL.getReleaseByTag, { tag: 'v1.2.0' }],
     [TOOL.getLatestRelease, {}],
   ])('%s → release.R', (tool, args) => {
-    expect(slices(tool, args)).toEqual(['github.repo[acme/app].release.R']);
+    expect(partsOf(tool, args)).toEqual(['github.read-meta on acme/app']);
   });
 
   test('a release read by its tag is cut to what an agent acts on, with its files', async () => {
@@ -171,17 +165,17 @@ describe('an agent edits a release: its notes, its name, its prerelease flag', (
 
 describe('publishing a draft is a permission of its own, apart from editing it', () => {
   test.each([
-    [{ body: 'Notes.' }, ['github.repo[acme/app].release[3].edit.W']],
-    [{ name: 'v1', prerelease: true }, ['github.repo[acme/app].release[3].edit.W']],
-    [{ draft: false }, ['github.repo[acme/app].release[3].publish.W']],
+    [{ body: 'Notes.' }, ['github.release-edit on acme/app']],
+    [{ name: 'v1', prerelease: true }, ['github.release-edit on acme/app']],
+    [{ draft: false }, ['github.release-publish on acme/app']],
     // No longer a prerelease : the latest release, `release: released`.
-    [{ prerelease: false }, ['github.repo[acme/app].release[3].publish.W']],
+    [{ prerelease: false }, ['github.release-publish on acme/app']],
     [
       { body: 'Notes.', draft: false },
-      ['github.repo[acme/app].release[3].edit.W', 'github.repo[acme/app].release[3].publish.W'],
+      ['github.release-edit on acme/app', 'github.release-publish on acme/app'],
     ],
   ])('%o → %o', (args, expected) => {
-    expect(slices(TOOL.updateRelease, { ...at, ...args })).toEqual(expected);
+    expect(partsOf(TOOL.updateRelease, { ...at, ...args })).toEqual(expected);
   });
 
   test('a draft published answers so', async () => {
@@ -201,8 +195,10 @@ describe('a release is the whole repository’s: the branch it is cut from is de
     [TOOL.updateRelease, { body: 'x' }],
     [TOOL.uploadReleaseAsset, { name: 'a.zip', content_base64: 'aGk=' }],
     [TOOL.deleteReleaseAsset, { asset_id: 9 }],
-  ])('%s on a release cut from a branch no label holds classifies, at root', (tool, args) => {
-    expect(slices(tool, { ...args, release_id: 3, target_commitish: 'release-9' })).toHaveLength(1);
+  ])('%s on a release cut from a branch no label holds splits, at root', (tool, args) => {
+    expect(partsOf(tool, { ...args, release_id: 3, target_commitish: 'release-9' })).toHaveLength(
+      1,
+    );
   });
 
   test('the branch the release is cut from must be declared', () => {
@@ -216,8 +212,12 @@ describe('a release is the whole repository’s: the branch it is cut from is de
 
   test('a release cut from a commit is repository-wide, as create_release from a commit', async () => {
     expect(
-      slices(TOOL.updateRelease, { release_id: 3, target_commitish: SHA.toUpperCase(), body: 'x' }),
-    ).toEqual(['github.repo[acme/app].release[3].edit.W']);
+      partsOf(TOOL.updateRelease, {
+        release_id: 3,
+        target_commitish: SHA.toUpperCase(),
+        body: 'x',
+      }),
+    ).toEqual(['github.release-edit on acme/app']);
     const fetch = mockFetch([
       GET_RELEASE({ target_commitish: SHA }),
       { method: 'PATCH', url: `${API}/releases/3`, body: release() },
@@ -338,11 +338,11 @@ describe('an agent uploads a file to a release', () => {
 
   test('a file of exactly the limit is taken', () => {
     expect(
-      slices(
+      partsOf(
         TOOL.uploadReleaseAsset,
         upload({ content_base64: Buffer.alloc(MAX_ASSET_BYTES).toString('base64') }),
       ),
-    ).toEqual(['github.repo[acme/app].release[3].asset-upload[app-linux.tar.gz].W']);
+    ).toEqual(['github.release-asset-upload on acme/app']);
   });
 
   test.each(['../app.zip', 'dir/app.zip', '.', 'a\nb'])('the file name %j is refused', (name) => {
@@ -395,9 +395,9 @@ describe('an agent deletes a file of a release', () => {
     expect(writes(fetch)).toEqual([]);
   });
 
-  test('the slice names the file by its id, its own verb leaf beside the release', () => {
-    expect(slices(TOOL.deleteReleaseAsset, { ...at, asset_id: 9 })).toEqual([
-      'github.repo[acme/app].release[3].asset-delete[9].W',
+  test('deleting a file of a release is an action of its own, on the repository', () => {
+    expect(partsOf(TOOL.deleteReleaseAsset, { ...at, asset_id: 9 })).toEqual([
+      'github.release-asset-delete on acme/app',
     ]);
   });
 });

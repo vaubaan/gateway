@@ -1,53 +1,18 @@
 /**
  * Mandatory suite of the `google-calendar` plugin: the SDK kit (definition,
- * macro-actions, no wildcard, catalog coverage, identifier proof), the identity,
- * the version, the catalog path, the credential, the tool surface declared
+ * identifier proof), the facts of its actions, the identity, the credential, the tool surface declared
  * in code. No network.
  */
 import { describe, expect, test } from 'vitest';
 
 import { toolPrefixFor } from '@vaubaan/plugin-sdk';
-import {
-  assertCatalogCoverage,
-  assertIdentifiersRefused,
-  assertLevelsMatchExamples,
-  assertSlicesOnDataModel,
-  policyFromMacroActions,
-} from '@vaubaan/plugin-sdk/testing';
+import { assertIdentifiersRefused } from '@vaubaan/plugin-sdk/testing';
 
 import { SERVICE_ID, SCOPES, TOOL } from '../../src/identity.ts';
-import { googleCalendarCatalog, googleCalendarPlugin } from '../../src/index.ts';
+import { googleCalendarPlugin } from '../../src/index.ts';
 import { EVENT_GET, SAMPLES, context, primary, team } from './fixtures.ts';
 
 describe('google-calendar plugin — structural kit', () => {
-  test('every tool classifies to slices the catalog covers, none to the fallback', () => {
-    const report = assertCatalogCoverage(googleCalendarPlugin);
-    // Paths only : this model's cardinalities count instances, not how a slice names them.
-    assertSlicesOnDataModel(googleCalendarPlugin, SAMPLES, {
-      resources: [primary, team],
-      cardinalities: false,
-    });
-    const named = googleCalendarCatalog.catalog.risks.filter((r) => !r.fallback).map((r) => r.id);
-    expect([...report.risksTouched].sort()).toEqual([...named].sort());
-    expect(report.risksTouched).toHaveLength(10);
-    expect(report.risksUntouched).toEqual([]);
-    expect(report.fallbackHits).toEqual([]);
-  });
-
-  test('every permission its examples touch sits at its group’s level: root or the calendar', () => {
-    assertLevelsMatchExamples(googleCalendarPlugin);
-    const levels = Object.fromEntries(
-      (googleCalendarCatalog.catalog.macro_actions ?? []).map((a) => [a.id, a.level]),
-    );
-    expect(levels).toEqual({
-      'list-calendars': 'root',
-      'find-time': 'root',
-      read: 'calendar',
-      schedule: 'calendar',
-      invite: 'calendar',
-    });
-  });
-
   test('hostile identifiers are refused by the split and by execute, or never reach a URL', async () => {
     const report = await assertIdentifiersRefused(googleCalendarPlugin, SAMPLES, {
       resources: [primary, team],
@@ -70,26 +35,16 @@ describe('google-calendar plugin — structural kit', () => {
     expect(googleCalendarPlugin.tools).toHaveLength(9);
   });
 
-  test('list-calendars, find-time, read, schedule, invite; the fallback in none; at Trusting deleting and inviting outside ask first', () => {
-    const actions = googleCalendarCatalog.catalog.macro_actions ?? [];
-    expect(actions.map((a) => a.id)).toEqual([
-      'list-calendars',
-      'find-time',
-      'read',
-      'schedule',
-      'invite',
-    ]);
-    const policy = policyFromMacroActions(googleCalendarPlugin, {
-      read: 'trusting',
-      schedule: 'trusting',
-      invite: 'trusting',
-    });
-    const gate = (id: string) => policy.find((l) => l.risk_id === id)?.gate;
-    expect(gate('google-calendar.event-delete')).toBe('approval');
-    expect(gate('google-calendar.invite-external')).toBe('approval');
-    expect(gate('google-calendar.event-create')).toBe('auto');
-    expect(actions.flatMap((a) => a.entries.map((e) => e.risk_id))).not.toContain(
-      'google-calendar.uncategorized-write',
+  test('the facts : creating is repairable, changing and deleting at a price, inviting and emailing the guests cannot be undone ; no catch-all', () => {
+    const facts = (id: string) =>
+      googleCalendarPlugin.actions.find((a) => a.id === `${SERVICE_ID}.${id}`)?.facts;
+    expect(facts('event-create')?.reversibility).toBe('reversible');
+    expect(facts('event-change')?.reversibility).toBe('costly');
+    expect(facts('event-delete')?.reversibility).toBe('costly');
+    expect(facts('invite')?.reversibility).toBe('irreversible');
+    expect(facts('notify-guests')?.reversibility).toBe('irreversible');
+    expect(googleCalendarPlugin.actions.map((a) => a.id)).not.toContain(
+      `${SERVICE_ID}.uncategorized-write`,
     );
   });
 });

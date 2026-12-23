@@ -1,7 +1,7 @@
 /**
  * Arguments of the `upstash-redis` service: the Redis command table (`redisCommandOf`,
  * `redisCommandClass`, `classesOfExecute`) and the database resolution (`resolveDatabase`),
- * that `parts` (SDK 6), `execute` and the 5.x `classify` share.
+ * that `parts` and `execute` share.
  *
  * Spec     : docs/spec/gateway-risk-model.md §3, §7 ; docs/spec/vaubaan-gateway.md §10
  *            ("a classification error is a security hole").
@@ -10,6 +10,30 @@
  * Pure : no IO, no credential, no `Date`. The database ref goes through `pathIdent` (one path
  * segment), whether it comes from its id or from its name, and `execute` resolves it with the
  * same `resolveDatabase`.
+ *
+ * Conventions :
+ *   - the database ref comes from `databaseId` (or `database_id`), the id or the exact name of
+ *     a resource given, and the part names its id ; absent, a data tool is refused, even when
+ *     one database alone is given ;
+ *   - two account-level tools need no database (`list_databases`, `create_database`) but still
+ *     refuse a foreign `databaseId` ; `list_databases` answers the mission's databases alone
+ *     (`execute`) ; both sit on the root, the Upstash account ;
+ *   - a key never reaches a URL : the command travels as a JSON array in the body, and no part
+ *     names a key ;
+ *   - `execute` is routed on the Redis command it carries (the command table below) : every
+ *     command belongs to exactly one class — read, write, delete, flush, arbitrary execution,
+ *     administration — and the same command costs the same actions whichever tool carries it
+ *     (a DEL through `execute` costs what the `del` tool costs) ;
+ *   - **whatever makes data go away is a deletion**, at once or later : a key given a time to
+ *     live (EXPIRE, SETEX, SET … EX) is removed when it elapses, and a move (RENAME, LMOVE,
+ *     SMOVE…) takes a key or an element out of its source. All are the `delete` class, which
+ *     `parts` gives as `write-data` AND `delete-data` : a mission that may write alone cannot
+ *     delete by setting a one-second TTL ;
+ *   - a command the plugin cannot read (unknown verb, empty or non-string verb, an argument
+ *     that is neither a string nor a finite number, a `command` that is not an array) is the
+ *     `arbitrary` class, the catch-all — never a narrower class ;
+ *   - a `command` made of commands (a pipeline, a MULTI / EXEC body) is read command by
+ *     command and costs the union of their classes.
  */
 
 import {
@@ -28,12 +52,12 @@ import { ACCOUNT_TYPE, DATABASE_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 
 /**
  * What a Redis command does to a database, least severe first. `arbitrary`
- * and `admin` both cost the catch-all risk (`execute-arbitrary`) ; they are
+ * and `admin` both cost the catch-all action (`execute-arbitrary`) ; they are
  * kept apart so the table says why a verb is there.
  */
 export type RedisCommandClass = 'read' | 'write' | 'delete' | 'flush' | 'arbitrary' | 'admin';
 
-/** Severity order of the classes ; also the order of the slices of a pipeline. */
+/** Severity order of the classes ; also the order of the actions of a pipeline. */
 const CLASS_ORDER: readonly RedisCommandClass[] = [
   'read',
   'write',
@@ -307,7 +331,7 @@ export const KNOWN_DESTRUCTIVE: ReadonlySet<string> = new Set(['FLUSHDB', 'FLUSH
 /**
  * Transaction control. Alone, such a verb says nothing of what it commits
  * or queues, so it is arbitrary execution ; inside a body it adds nothing
- * to the commands it wraps, which are classified one by one.
+ * to the commands it wraps, which are read one by one.
  */
 export const TRANSACTION_CONTROL: ReadonlySet<string> = new Set([
   'MULTI',
@@ -318,9 +342,9 @@ export const TRANSACTION_CONTROL: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Commands that run code or a sequence the classifier does not see :
+ * Commands that run code or a sequence the plugin does not see :
  * scripts, functions, modules, transaction control. A script can delete or
- * flush ; the catch-all risk is what accepts that.
+ * flush ; the catch-all action is what grants that.
  */
 export const KNOWN_ARBITRARY: ReadonlySet<string> = new Set([
   'EVAL',
@@ -335,7 +359,7 @@ export const KNOWN_ARBITRARY: ReadonlySet<string> = new Set([
   ...TRANSACTION_CONTROL,
 ]);
 
-/** Server, connection and replication administration. Costs the catch-all risk. */
+/** Server, connection and replication administration. Costs the catch-all action. */
 export const KNOWN_ADMIN: ReadonlySet<string> = new Set([
   'ACL',
   'AUTH',
@@ -432,8 +456,8 @@ const ESCALATIONS: Readonly<Record<string, (command: readonly string[]) => boole
 };
 
 /**
- * The one reading of a Redis command, shared by the classifier and the
- * executor so that what is classified is what is sent : a flat, non-empty
+ * The one reading of a Redis command, shared by `parts` and the
+ * executor so that what is split is what is sent : a flat, non-empty
  * array whose first element is a non-empty string and whose other elements
  * are strings or finite numbers (rendered as text). `null` for anything
  * else — a nested array, an object, a boolean, `null`, a non-finite number.
@@ -474,7 +498,7 @@ export function redisCommandClass(command: readonly string[]): RedisCommandClass
  * The classes of a pipeline or a MULTI / EXEC body : one class per command,
  * deduplicated, least severe first. An unreadable command is `arbitrary` ;
  * transaction-control verbs add nothing to the commands they wrap ; a body
- * with no command to classify (empty, or control verbs only) is `arbitrary`.
+ * with no command to read (empty, or control verbs only) is `arbitrary`.
  */
 export function classifyRedisCommands(commands: readonly unknown[]): RedisCommandClass[] {
   const found = new Set<RedisCommandClass>();
@@ -509,7 +533,7 @@ export function databaseArg(args: Readonly<Record<string, unknown>>): unknown {
 const MALFORMED_DATABASE = 'databaseId: malformed database ref';
 
 /**
- * Resolve the database a call touches, for `classify`, `parts` and `execute` alike, among
+ * Resolve the database a call touches, for `parts` and `execute` alike, among
  * the resources given: the account's known ones for `parts`, the mission's for `execute`.
  * The explicit argument wins and must name one of them, by its id or by its name (the
  * resource's display name, Upstash's `database_name`, matched exactly) : the answer is always

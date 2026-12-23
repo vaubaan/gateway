@@ -562,8 +562,8 @@ export class AccountConnect {
     const account = await this.persist(actor, plugin, secret, options);
 
     let discovery: DiscoveryRecord | null = null;
-    if (first.resources) {
-      discovery = await this.discovery.storeDiscovery(account, plugin, first.resources, {
+    if (first.listing) {
+      discovery = await this.discovery.storeDiscovery(account, plugin, first.listing, {
         actorId: actor.user.id,
       });
     } else if (first.error) {
@@ -572,7 +572,7 @@ export class AccountConnect {
     // SDK 6: the plugin's default rules, once, on a new account (risk model §2.3); a
     // reconnected account keeps its own.
     if (!options.reconnectId) {
-      const sorting = defaultSortingOf(plugin, first.resources ?? []);
+      const sorting = defaultSortingOf(plugin, first.listing?.resources ?? []);
       if (sorting !== null && sorting.labels.length > 0) {
         this.deps.store.accountSorting.replaceSorting(account.id, sorting);
       }

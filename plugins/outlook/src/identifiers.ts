@@ -1,5 +1,5 @@
 /**
- * The identifier grammars of the `outlook` service, shared by `classify`,
+ * The identifier grammars of the `outlook` service, shared by `parts`,
  * `execute` and discovery. Each returns the value or `null`; a value outside
  * its grammar is refused, never repaired.
  *

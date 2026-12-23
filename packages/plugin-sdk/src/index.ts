@@ -35,14 +35,12 @@ export * from './transport/index.ts';
 export * from './paths.ts';
 export * from './rule-declaration.ts';
 export * from './item-refs.ts';
-export * from './slice-level.ts';
 export * from './mission-card.ts';
-export * from './paths-issues.ts';
 export * from './define-plugin.ts';
-export * from './data-model-paths.ts';
 export * from './registry.ts';
 export * from './streaming.ts';
 export * from './created-resources.ts';
+export * from './discovered.ts';
 export * from './version.ts';
 // SDK 6: the target's contract (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
 export {

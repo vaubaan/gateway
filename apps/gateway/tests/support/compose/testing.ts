@@ -5,7 +5,7 @@
  * (same schema, same repositories, gone on `close()`) and compiles in the
  * repository's plugins (`support/plugins/repository.ts`); `fakePlugin()` is the
  * smallest plugin `definePlugin` accepts, so registry-dependent behaviour
- * (service-app check, catalog index) can be exercised without
+ * (service-app check, the actions of a service) can be exercised without
  * real plugins.
  */
 import {
@@ -17,8 +17,6 @@ import {
   type ServicePlugin,
 } from '@vaubaan/plugin-sdk';
 import { apiKeyCredentialFixture } from '@vaubaan/plugin-sdk/testing';
-import { parseSlice } from '@vaubaan/policy-engine';
-import type { RiskCatalog } from '@vaubaan/shared';
 
 import argon2 from 'argon2';
 
@@ -66,140 +64,6 @@ export const memoryStoreDeps: Pick<
   bundled: REPOSITORY_PLUGINS,
   passwords: cheapPasswords,
 };
-
-const FAKE_CATALOG: RiskCatalog = {
-  service: 'acme',
-  risks: [
-    {
-      id: 'acme.read-things',
-      label: 'Read things',
-      reason: 'Reads leak nothing but the thing itself.',
-      matches: 'acme.space[**].thing[**].R',
-      vector: {
-        reversibility: 'reversible',
-        blast: 'single',
-        data: 'data',
-        cost: 'free',
-        visibility: 'internal',
-      },
-    },
-    {
-      id: 'acme.thing-write',
-      label: 'Write a thing',
-      reason: 'Reversible edit of one thing.',
-      matches: 'acme.space[**].thing[**].W',
-      vector: {
-        reversibility: 'reversible',
-        blast: 'single',
-        data: 'data',
-        cost: 'free',
-        visibility: 'team',
-      },
-    },
-    {
-      id: 'acme.uncategorized-write',
-      label: 'Uncategorized write',
-      reason: 'Catch-all for writes the catalog does not name.',
-      matches: 'acme.**.W',
-      levels: ['space'],
-      vector: {
-        reversibility: 'costly',
-        blast: 'env',
-        data: 'data',
-        cost: 'free',
-        visibility: 'internal',
-      },
-    },
-  ],
-  macro_actions: [
-    {
-      id: 'read',
-      label: 'Read',
-      level: 'space',
-      description: 'Read things.',
-      entries: [
-        { risk_id: 'acme.read-things', quota: 100, rate_limit: { max: 60, window_seconds: 60 } },
-      ],
-    },
-    {
-      id: 'write',
-      label: 'Write',
-      level: 'space',
-      description: 'Write things.',
-      entries: [
-        { risk_id: 'acme.thing-write', quota: 100, rate_limit: { max: 60, window_seconds: 60 } },
-      ],
-    },
-  ],
-};
-
-/**
- * A plugin of SDK 5.x only, with service id `acme`: no resource types, no actions, no parts().
- * The test of what the gateway does with such a plugin until step 4 makes `resourceTypes`
- * required (`tests/integration/execution/no-parts-plugin.test.ts`, option 1a): every call
- * declined at the risk stage. Every other test takes `fakePlugin()`, of SDK 6.
- */
-export function fiveXPlugin(): ServicePlugin {
-  return definePlugin({
-    id: 'acme',
-    displayName: 'Acme',
-    version: '0.0.1',
-    tools: [
-      {
-        name: 'acme__list_things',
-        description: 'List the things of a space.',
-        inputSchema: { type: 'object', properties: { space: { type: 'string' } } },
-      },
-    ],
-    paths: {
-      root: { word: { one: 'account', other: 'accounts' } },
-      levels: [{ entity: 'space', word: { one: 'space', other: 'spaces' } }],
-      grant: ['space'],
-      userLabels: [{ level: 'space', byHand: true }],
-      ruleCanName: ['space'],
-    },
-    dataModel: {
-      service: 'acme',
-      planes: [
-        {
-          slug: 'space',
-          entities: [
-            {
-              name: 'space',
-              parent: null,
-              cardinalities: ['one'],
-              description: 'A space.',
-            },
-            {
-              name: 'thing',
-              parent: 'space',
-              cardinalities: ['one', 'unbounded'],
-              description: 'A thing.',
-            },
-          ],
-        },
-      ],
-    },
-    catalog: FAKE_CATALOG,
-    credential: apiKeyCredentialFixture([{ name: 'api_key', label: 'API key', secret: true }]),
-    classify(_tool, args, resources) {
-      const space =
-        typeof args.space === 'string'
-          ? args.space
-          : resources.length === 1
-            ? resources[0]!.ref
-            : null;
-      if (!space) return { denied: 'space: argument missing' };
-      return { slices: [parseSlice(`acme.space[${space}].thing[*].R`)] };
-    },
-    async execute() {
-      return { content: [{ type: 'text', text: '[]' }] };
-    },
-    async discoverResources() {
-      return [];
-    },
-  });
-}
 
 const ACME_FACTS = {
   reversibility: 'reversible',
@@ -265,21 +129,32 @@ function partsOfFakeAcme(
  * whose environment is a rule field (`env`: staging or prod).
  */
 export function fakePlugin(): ServicePlugin {
-  const fiveX = fiveXPlugin();
   return definePlugin({
-    ...fiveX,
+    id: 'acme',
+    displayName: 'Acme',
+    version: '0.0.1',
     tools: [
-      ...fiveX.tools,
+      {
+        name: 'acme__list_things',
+        description: 'List the things of a space.',
+        inputSchema: { type: 'object', properties: { space: { type: 'string' } } },
+      },
       {
         name: 'acme__write_thing',
         description: 'Write a thing of a space.',
         inputSchema: { type: 'object', properties: { space: { type: 'string' } } },
       },
     ],
-    classify: () => ({ denied: 'SDK 6: Acme is split into parts.' }),
+    credential: apiKeyCredentialFixture([{ name: 'api_key', label: 'API key', secret: true }]),
     resourceTypes: ACME_TYPES,
     actions: ACME_ACTIONS,
     toolActions: ACME_TOOL_ACTIONS,
     parts: partsOfFakeAcme,
+    async execute() {
+      return { content: [{ type: 'text', text: '[]' }] };
+    },
+    async discoverResources() {
+      return [];
+    },
   });
 }

@@ -11,21 +11,13 @@
  * `microsoft` (`broker: { provider: 'microsoft' }`). Discovery yields one
  * resource per account, its drive, or one per folder the owner names in the
  * `folders` setting (ADR drive-folder-is-a-resource-proven-by-its-parents).
- * The YAML catalog is loaded here, once.
+ * The actions YAML is loaded here, once.
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadActionsYaml,
-  loadCatalogFile,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyOneDrive } from './classify.ts';
 import { oneDriveCredential } from './credential.ts';
-import { oneDriveDataModel } from './data-model.ts';
 import { oneDriveToolActions, partsOfOneDrive } from './parts.ts';
-import { oneDrivePaths } from './paths.ts';
 import { oneDriveResourceTypes } from './resource-types.ts';
 import { oneDriveExamples } from './examples.ts';
 import { discoverOneDriveResources, executeOneDrive } from './execute.ts';
@@ -33,10 +25,6 @@ import { oneDriveAccountSettings } from './folders.ts';
 import { ONEDRIVE_ICON, ONEDRIVE_ICON_COLOR } from './icon.ts';
 import { EXCLUDED_TOOLS, SERVICE_ID } from './identity.ts';
 import { oneDriveToolTitles, oneDriveTools } from './tools.ts';
-
-// `catalogPathNextTo` keeps the path a filesystem path the bundler leaves alone
-// (docs/handbook/plugin-sdk.md).
-export const oneDriveCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
 // SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
 export const oneDriveActions = loadActionsYaml(
@@ -62,12 +50,8 @@ export const oneDrivePlugin = definePlugin({
   toolTitles: oneDriveToolTitles,
   excludedTools: EXCLUDED_TOOLS,
   examples: oneDriveExamples,
-  dataModel: oneDriveDataModel,
-  paths: oneDrivePaths,
-  catalog: oneDriveCatalog.catalog,
   credential: oneDriveCredential,
   accountSettings: oneDriveAccountSettings,
-  classify: classifyOneDrive,
   resourceTypes: oneDriveResourceTypes,
   actions: oneDriveActions,
   toolActions: oneDriveToolActions,
@@ -79,7 +63,7 @@ export const oneDrivePlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default oneDrivePlugin;
 
-export { classifyOneDrive, oneDriveDataModel, oneDrivePaths, oneDriveTools, oneDriveToolTitles };
+export { oneDriveTools, oneDriveToolTitles };
 export {
   DRIVE_MISSING,
   driveRefOutsideGrammar,

@@ -8,7 +8,7 @@
  *     the count of its changed occurrences. Text from the server is
  *     unescaped and capped ; nothing of the raw iCalendar is returned.
  *   - **Create** (`buildEvent`) : a new `VCALENDAR` from the fields the
- *     classifier read, every value escaped (`escapeText`) and folded on
+ *     split read, every value escaped (`escapeText`) and folded on
  *     output (`serializeIcs`).
  *   - **Change** (`applyChange`) : the server's object, the named properties
  *     rewritten in place on the master event, everything else — alarms,
@@ -138,7 +138,7 @@ export function eventView(calendar: IcsComponent, descriptionChars: number): Eve
 /**
  * Every attendee and organizer of every event of the object, the people a
  * write may notify. A calendar user address that is not one `mailto:`
- * address is `null` : the classifier's zoning counts it as `external`.
+ * address is `null` : the split's zoning counts it as `external`.
  */
 export function concernedPeople(calendar: IcsComponent): (EmailAddress | null)[] {
   const out: (EmailAddress | null)[] = [];

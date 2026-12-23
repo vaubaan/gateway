@@ -22,25 +22,17 @@ export function declaresSdk6(
   return SDK6_MEMBERS.some((member) => plugin[member] !== undefined);
 }
 
-/**
- * The tools whose success creates a resource of the account: `creatingTools` for an SDK 6
- * plugin, `resourceCreatingTools` for a 5.x one. Pure.
- */
-export function creatingToolsOf(plugin: ServicePlugin): readonly string[] {
-  const declared: unknown = declaresSdk6(plugin)
-    ? plugin.creatingTools
-    : plugin.resourceCreatingTools;
+/** The tools whose success creates a resource of the account (`creatingTools`). Pure. */
+export function creatingToolsOf(plugin: Pick<ServicePlugin, 'creatingTools'>): readonly string[] {
+  const declared: unknown = plugin.creatingTools;
   return Array.isArray(declared) ? (declared as readonly string[]) : [];
 }
 
 /**
- * The findings of `creatingTools`: an SDK 6 plugin names its creating tools there, never in
- * `resourceCreatingTools`; each an MCP tool of the plugin, once; `createdResources` with it.
+ * The findings of `creatingTools`: each an MCP tool of the plugin, once; `createdResources`
+ * with it.
  */
 function creatingToolIssues(plugin: ServicePlugin, tools: ReadonlySet<string>): string[] {
-  if (plugin.resourceCreatingTools !== undefined) {
-    return ['SDK 6: name the creating tools in creatingTools, not resourceCreatingTools'];
-  }
   const declared: unknown = plugin.creatingTools;
   if (declared === undefined) return [];
   if (!Array.isArray(declared) || declared.length === 0) {
@@ -65,19 +57,15 @@ function creatingToolIssues(plugin: ServicePlugin, tools: ReadonlySet<string>): 
 }
 
 /**
- * Every finding of a plugin's SDK 6 members, each with its location; empty for a plugin
- * that declares none of them. All four together, the tree and actions sound, every tool with
- * its actions and every declared action reached by a tool unless deprecated, every sample
- * call split into declared parts. Pure.
+ * Every finding of a plugin's SDK 6 members, each with its location. All four required, the
+ * tree and actions sound, every tool with its actions and every declared action reached by a
+ * tool unless deprecated, every sample call split into declared parts. Pure.
  */
 export function sdk6Issues(plugin: ServicePlugin, tools: ReadonlySet<string>): string[] {
-  if (!declaresSdk6(plugin)) return [];
   const missing = SDK6_MEMBERS.filter((member) => plugin[member] === undefined);
-  if (missing.length > 0) return [`SDK 6: also declare ${missing.join(', ')}`];
+  if (missing.length > 0) return [`SDK 6: declare ${missing.join(', ')}`];
   const creating = creatingToolIssues(plugin, tools);
   if (creating.length > 0) return creating;
-  const labels = accountLabelIssues(plugin);
-  if (labels.length > 0) return labels;
   const { resourceTypes, actions, toolActions } = plugin as Required<
     Pick<ServicePlugin, 'resourceTypes' | 'actions' | 'toolActions'>
   >;
@@ -117,7 +105,7 @@ export function sdk6Issues(plugin: ServicePlugin, tools: ReadonlySet<string>): s
     if (!ids.has(id)) issues.push(`hostActions: '${id}' is no declared action`);
   }
   if (issues.length > 0) return issues;
-  const parts = plugin.parts!.bind(plugin);
+  const parts = plugin.parts.bind(plugin);
   for (const [tool, samples] of Object.entries(plugin.examples ?? {})) {
     samples.forEach((sample, i) => {
       if (sample.expectDenied === true) return;
@@ -143,25 +131,6 @@ export function sdk6Issues(plugin: ServicePlugin, tools: ReadonlySet<string>): s
         }).map((issue) => `examples.${tool}[${i}]: ${issue}`),
       );
     });
-  }
-  return issues;
-}
-
-/**
- * SDK 6 has one kind of label, the user's (risk model §2): a word the service gives is a field
- * of a resource type, a correspondent is a resource of its own type sorted by rules. So
- * neither service labels nor qualifying label levels, which the 5.x host stores apart
- * (`account_labels`).
- */
-function accountLabelIssues(plugin: ServicePlugin): string[] {
-  const issues: string[] = [];
-  if ((plugin.paths.serviceLabels ?? []).length > 0) {
-    issues.push('paths.serviceLabels: SDK 6 has no service labels; declare a field of the type');
-  }
-  for (const level of plugin.paths.userLabels.filter((user) => user.qualifies === true)) {
-    issues.push(
-      `paths.userLabels: '${level.level}' qualifies; SDK 6 sorts it as a resource type of its own`,
-    );
   }
   return issues;
 }

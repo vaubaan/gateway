@@ -4,9 +4,9 @@
  * Handbook : docs/handbook/services/asana.md.
  *
  * Order, for every tool :
- *   1. `readCall`, the classifier's own reader : the requests are built from
+ *   1. `readCall`, the split's own reader : the requests are built from
  *      what it returned, field by field, never from `args` (safe when called
- *      without `classify`) ;
+ *      without `parts`) ;
  *   2. the membership proof (`membership.ts`) for every task, parent and
  *      section the call names — reads included, the project of a mission
  *      being a confidentiality boundary — before anything is written or

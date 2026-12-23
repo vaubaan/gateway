@@ -1,14 +1,22 @@
 /**
- * The one reader of a `posthog` call, shared by `classify` and `execute`.
+ * The one reader of a `posthog` call, shared by `parts` and `execute`.
  *
  * Spec     : docs/spec/posthog.md §3.3, §6, §7.
  * Handbook : docs/handbook/services/posthog.md.
  *
  * `readCall` turns `(tool, args, resources)` into the project, the slices the
- * call touches and the request it sends ; `classify` keeps the slices,
- * `execute` the request. What is executed is what was classified : the
- * request is built field by field from the arguments this reader accepted,
- * and the project in its path is the mission's resource the slices name.
+ * call touches and the request it sends ; `parts` turns the slices into the
+ * actions on the project, `execute` sends the request. What is executed is
+ * what was split : the request is built field by field from the arguments this
+ * reader accepted, and the project in its path is the resource the parts name.
+ *
+ * The slices (one per entity and verb) are read by `parts.ts` only:
+ *
+ *   reads      → project[<p>].<entity>[<id>|*].R
+ *   SQL        → project[<p>].events.R
+ *   analyses   → project[<p>].(insight|dashboard|annotation)[*].W
+ *   flags      → project[<p>].flag[<id>|*].W
+ *   flag delete→ project[<p>].flag[<id>].delete.W
  *
  * Fields follow PostHog's OpenAPI schema (`https://us.posthog.com/api/schema/`,
  * read 2026-12-01) ; the routes are those PostHog's own MCP tools wrap

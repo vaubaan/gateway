@@ -184,8 +184,8 @@ actions:
     label: Create or update a broadcast (draft, not sent)
     reason: >-
       Draft a campaign for a segment of the mission. No side effect until sent — the
-      classifier refuses a create carrying `send` or `scheduled_at`, which would bypass
-      broadcast-send. Reversible (delete the draft).
+      gateway refuses a create or update carrying `send` or `scheduled_at`, which would
+      bypass broadcast-send. Reversible (delete the draft).
     facts:
       { reversibility: reversible, blast: single, data: data, cost: free, visibility: internal }
     default_limit: { limit: 8, period_seconds: 86400 }

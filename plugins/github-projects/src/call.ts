@@ -1,7 +1,7 @@
 /**
- * The one reader of a `github-projects` call, shared by `classify` and
+ * The one reader of a `github-projects` call, shared by `parts` and
  * `execute` : every identifier and every argument a request carries is read
- * here, by its grammar, into a checked call. `classify` prices the checked
+ * here, by its grammar, into a checked call. `parts` splits the checked
  * call ; `execute` builds its request from it, field by field, never from
  * `args` (ADR plugin-identifiers-one-grammar-for-classify-and-execute).
  *
@@ -27,7 +27,7 @@ const DIGITS = /^[1-9][0-9]{0,15}$/;
 export interface ProjectTarget {
   readonly org: string;
   readonly number: number;
-  /** `<org>/<number>`, the resource ref and the slice identifier. */
+  /** `<org>/<number>`, the resource ref the parts name. */
   readonly ref: string;
 }
 
@@ -433,7 +433,7 @@ function readNewView(args: Args): Read<NewView> {
 
 /**
  * The checked call, or the sentence refusing it. Pure : no IO, no clock.
- * `classify` and `execute` both call it, so what is priced is what is sent.
+ * `parts` and `execute` both call it, so what is priced is what is sent.
  */
 export function readProjectCall(
   tool: string,

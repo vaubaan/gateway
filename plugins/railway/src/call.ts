@@ -1,15 +1,39 @@
 /**
  * Arguments of the `railway` service: the target resolution (`resolveTarget`), the
  * environments and services of a project, the variable-write reader and the identifier
- * grammars, that `parts` (SDK 6), `execute` and the 5.x `classify` share.
+ * grammars, that `parts` and `execute` share.
  *
- * Spec     : docs/spec/gateway-risk-model.md §3 (slice DSL), §7 (plugin contract) ;
+ * Spec     : docs/spec/gateway-risk-model.md §3, §7 (plugin contract) ;
  *            docs/spec/vaubaan-gateway.md §10 ("a classification error is a security hole").
  * Handbook : docs/handbook/services/railway.md.
  *
- * Pure : no IO, no credential, no `Date`. The project is a resource of the mission, named by
- * `projectId` or found through `environmentId` ; anything else is refused, never the only
- * project.
+ * Pure : no IO, no credential, no `Date`. Conventions :
+ *   - The project is a resource of the mission. Project-scoped tools take `projectId`
+ *     explicitly, the id or the exact name (display name) of a resource of the mission, and
+ *     the request carries its id ; when absent, the project is the one whose discovered
+ *     environments contain the `environmentId` argument. Anything else is refused, never the
+ *     only project, and the refusal names no project : it points to list-projects.
+ *   - `environmentId` is forwarded upstream as given, so it must designate an environment of
+ *     the project the call is split on : it is checked against the environments discovery
+ *     stored on that project (`metadata.environments`). An id found nowhere in that list — or a
+ *     project with no discovered environment — is refused. `accept-deploy` has nothing but
+ *     `environmentId` to designate its target, so the argument is mandatory there.
+ *   - Every identifier has one grammar, which `parts` and `execute` both use : a Railway id
+ *     (`projectId`, `environmentId`, `serviceId`) is a `railwayId`, a variable name a
+ *     `variableName` ; a malformed one is refused, never escaped. Both resolve the call with
+ *     the same `resolveTarget` and `readVariableWrite`, and `execute` sends the ids they
+ *     return : what is split is what is sent.
+ *   - **Every id that is forwarded is bound to the mission's project.** A `serviceId` is one
+ *     of the services discovery stored on the project (`servicesOf`, `readService`, through
+ *     `resolveTarget`), an `environmentId` one of its environments. Two arguments of the
+ *     upstream tools name an object nothing here can bind — discovery stores no deployment
+ *     and no agent thread, and the split is pure — so they are **refused**, never forwarded :
+ *     `deploymentId` of `get-logs` and `threadId` of `railway-agent` (`UNBOUND_ARGUMENTS`). The
+ *     same credential reaches every project of the workspace : a forwarded id would let a
+ *     mission on one project read the logs, or continue the agent conversation, of another.
+ *   - `upsert-variables` replaces every variable when `replace` is anything but absent or
+ *     `false`, and when the payload is empty or malformed (pessimistic) : the split then adds
+ *     `bulk-variables-replace`.
  */
 
 import {
@@ -18,7 +42,6 @@ import {
   unknownResource,
   type Denial,
   type Resource,
-  type SliceSegment,
 } from '@vaubaan/plugin-sdk';
 
 import { ENVIRONMENT_TYPE, PROJECT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
@@ -31,7 +54,7 @@ import { railwayTools, TOOLS_NAMING_ENVIRONMENT, UNBOUND_ARGUMENTS } from './too
 /**
  * An id Railway issues (project, environment, service, deployment — UUIDs) :
  * letters, digits, `_` and `-`, bounded. No dot, no separator, no escape :
- * the value is safe in a slice segment and names one object wherever the
+ * the value is safe in a resource ref and names one object wherever the
  * service places it. Anything else is refused rather than escaped.
  */
 export const RAILWAY_ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -42,8 +65,8 @@ export function railwayId(value: unknown): string | null {
 }
 
 /**
- * A variable name : the characters a slice list item accepts (no comma, no
- * bracket, no whitespace), bounded. It travels as a GraphQL variable only.
+ * A variable name : no comma, no bracket, no whitespace, bounded. It travels as a GraphQL
+ * variable only.
  */
 export const VARIABLE_NAME = /^[a-zA-Z0-9_./~-]{1,256}$/;
 
@@ -51,13 +74,6 @@ export const VARIABLE_NAME = /^[a-zA-Z0-9_./~-]{1,256}$/;
 export function variableName(value: unknown): string | null {
   return typeof value === 'string' && VARIABLE_NAME.test(value) ? value : null;
 }
-
-/**
- * Leaf of the marker slice a "replace every variable" write emits next to
- * its `service-var[...]` slice. A virtual entity of the data model : the
- * catalog pattern of `railway.bulk-variables-replace` names it.
- */
-export const REPLACE_ALL_VARIABLES_ENTITY = 'service-var-replace';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Tool table
@@ -123,7 +139,7 @@ export const ENVIRONMENT_NAMED_REQUIRED =
   'environmentId: required — name the environment the call reads, one of the project’s ' +
   `environments as ${TOOL.listProjects} lists them ; its label decides the call.`;
 
-/** True when the tool needs a Railway project resource to be classified. */
+/** True when the tool needs a Railway project resource. */
 export function isProjectScopedTool(tool: string): boolean {
   const kind = TOOL_KIND[tool];
   return kind !== undefined && !isAccountKind(kind);
@@ -143,7 +159,7 @@ const DECLARED_ARGUMENTS = declaredArgumentsOf(railwayTools);
 
 /**
  * The refusal for an argument `tool` does not declare, `null` when there is none :
- * the one rule `classify` and `execute` both apply, so neither side sends what the
+ * the one rule `parts` and `execute` both apply, so neither side sends what the
  * other never read.
  */
 export function undeclaredArgument(
@@ -180,7 +196,7 @@ const LIST_HINT = `${TOOL.listProjects} lists the ones you can name, with their 
 export const PROJECT_ID_MISSING = `projectId: argument missing; name one with projectId. ${LIST_HINT}`;
 
 /**
- * What a project-scoped call runs on, as `classify` and `execute` both read
+ * What a project-scoped call runs on, as `parts` and `execute` both read
  * it. Every id went through `railwayId` ; `project` is a resource of the
  * mission, and `environmentId` and `serviceId`, when given, are one of its
  * discovered environments and one of its discovered services. There is no
@@ -197,7 +213,7 @@ export interface RailwayTarget {
  * Resolve the target of a project-scoped call — the **only** place that
  * decides it. `execute` calls it with the same inputs and writes the request
  * from its answer, so a call reaches the project, environment and service its
- * slices name, or nothing at all.
+ * parts name, or nothing at all.
  */
 export function resolveTarget(
   tool: string,
@@ -276,7 +292,7 @@ export function servicesOf(resource: Resource): readonly RailwayServiceRef[] | n
  * environment. The id is sent upstream and the OAuth token reaches every project of
  * the workspace : a service the project does not own would scope the call — a
  * redeploy, a variable write, the upstream agent's context — outside the mission
- * while the slice names the mission's project. `id` is `null` when the call names
+ * while the parts name the mission's project. `id` is `null` when the call names
  * no service.
  */
 function readService(
@@ -358,7 +374,7 @@ function locateProject(
  * Read `environmentId` and bind it to the located project, whichever way it
  * was located. The id is sent upstream and the OAuth token reaches every
  * project of the workspace, so an id the project does not own would run the
- * call outside the mission while the slice names the mission's project.
+ * call outside the mission while the parts name the mission's project.
  * `id` is `null` when the call names no environment.
  */
 function readEnvironment(
@@ -382,14 +398,13 @@ function readEnvironment(
   return { id: environmentId };
 }
 
-/** The variable leaf of a write, and whether the write replaces every variable. */
+/** Whether a variable write replaces every variable. */
 export interface VariableWrite {
-  readonly segment: SliceSegment;
   readonly replacesAll: boolean;
 }
 
 /**
- * The variables a call writes, as `classify` and `execute` both read them ;
+ * The variables a call writes, as `parts` and `execute` both read them ;
  * `null` for a tool that writes none. A denial here is a refusal there.
  */
 export function readVariableWrite(
@@ -403,27 +418,25 @@ export function readVariableWrite(
 }
 
 /**
- * `upsert-variable` / `delete-variable` : the named variable as a one-item
- * list (name-aware audit). A missing or malformed name is denied : without
- * it the classifier cannot tell which variable the call writes.
+ * `upsert-variable` / `delete-variable` : one named variable, never every one. A missing or
+ * malformed name is denied : the call would not say which variable it writes.
  */
 function singleVariableWrite(args: Readonly<Record<string, unknown>>): VariableWrite | Denial {
   if (args.name === undefined || args.name === '') return { denied: 'name: required.' };
   const id = variableName(args.name);
   if (id === null) return { denied: 'name: malformed variable name.' };
-  return { segment: { kind: 'list', values: [id] }, replacesAll: false };
+  return { replacesAll: false };
 }
 
 /**
- * `upsert-variables` : the list of keys in `variables` when the call only
- * upserts them. It replaces every variable — wildcard leaf plus the marker
- * slice — when `replace` is set to anything but `false` (a non-boolean is
+ * `upsert-variables` : the keys of `variables` when the call only upserts them.
+ * It replaces every variable when `replace` is set to anything but `false` (a non-boolean is
  * not trusted to mean "no"), and when the payload is empty or not an object
  * (pessimistic). A malformed key is denied.
  */
 function bulkVariableWrite(args: Readonly<Record<string, unknown>>): VariableWrite | Denial {
   if (args.replace !== undefined && args.replace !== false) {
-    return { segment: wildOne(), replacesAll: true };
+    return { replacesAll: true };
   }
   const vars = args.variables;
   if (vars && typeof vars === 'object' && !Array.isArray(vars)) {
@@ -432,12 +445,8 @@ function bulkVariableWrite(args: Readonly<Record<string, unknown>>): VariableWri
       if (!keys.every((k) => variableName(k) !== null)) {
         return { denied: 'variables: malformed variable name.' };
       }
-      return { segment: { kind: 'list', values: keys }, replacesAll: false };
+      return { replacesAll: false };
     }
   }
-  return { segment: wildOne(), replacesAll: true };
-}
-
-export function wildOne(): SliceSegment {
-  return { kind: 'wild-one' };
+  return { replacesAll: true };
 }

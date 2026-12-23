@@ -18,13 +18,11 @@ The kit and the gateway name every problem they refuse, with its path or its cau
 
 ## The tests
 
-| Message                                                              | Cause and fix                                                                                                                                                     |
-| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `no catalog risk matches it` (`assertCatalogCoverage`)               | The classifier emits a slice outside every pattern. A read needs its own entry: the catch-all only catches writes.                                                |
-| `cannot be read back`, or `carries '*' inside an identifier`         | The classifier wrote a raw value into an identifier: refuse it in its grammar, or emit `identSegment(value)` ([classify](/docs/plugins-guide/classify)).          |
-| `not an argument of '…' — nothing classifies it, so it is not sent.` | The call, or a test sample, carries an argument the tool's schema does not declare: declare and classify it, or remove it; `declaredOnly` for shared test tables. |
-| `report.fallbackHits` is not empty                                   | A realistic call is covered by the catch-all alone: add the catalog entry.                                                                                        |
-| `mockFetch: unexpected …`                                            | The plugin requested a URL no route covers: add the route, or fix the URL.                                                                                        |
+| Message                                                         | Cause and fix                                                                                                                                                                          |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cannot be read back`                                           | The classifier wrote a raw value into an identifier: refuse it in its grammar, or emit `identSegment(value)` ([classify](/docs/plugins-guide/classify)).                               |
+| `not an argument of '…' — nothing reads it, so it is not sent.` | The call, or a test sample, carries an argument the tool's schema does not declare: declare it and read it in the plugin's parts, or remove it; `declaredOnly` for shared test tables. |
+| `mockFetch: unexpected …`                                       | The plugin requested a URL no route covers: add the route, or fix the URL.                                                                                                             |
 
 ## The build and the gateway
 

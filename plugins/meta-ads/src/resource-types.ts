@@ -5,13 +5,13 @@
  * One account is one system user token of a business: the root, on which the gateway lists
  * the ad accounts the mission holds. The ad accounts assigned to the system user are under it,
  * listed by discovery; campaigns, ad sets and ads live inside an ad account and are never
- * sorted apart. The type keeps the 5.x level's id, `account`, in the word "ad account".
+ * sorted apart. The type's id is `account`, its word "ad account".
  */
 import type { ResourceType } from '@vaubaan/plugin-sdk';
 
 /** The root: the business of the system user the token belongs to. */
 export const BUSINESS_TYPE = 'business';
-/** An ad account, under the business (the 5.x level's id). */
+/** An ad account, under the business. */
 export const AD_ACCOUNT_TYPE = 'account';
 
 export const metaAdsResourceTypes: readonly ResourceType[] = [

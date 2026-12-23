@@ -10,7 +10,7 @@ import type { OAuth2BrokeredSpec } from '../../src/credential.ts';
 import { pluginIssues } from '../../src/define-plugin.ts';
 import { createRegistry } from '../../src/registry.ts';
 import type { ServicePlugin } from '../../src/plugin.ts';
-import { acmePlugin } from '../fixtures/acme/acme-plugin.ts';
+import { acmePlugin, acmeWithGitRemote } from '../fixtures/acme/acme-plugin.ts';
 
 const READ = { name: 'things:read', access: 'read', tools: ['acme__list_things'] } as const;
 const WRITE = {
@@ -66,12 +66,22 @@ describe('the scopes of an oauth2 way', () => {
     ]);
   });
 
-  test('read-write only where a tool it serves writes, as its samples classify', () => {
-    const examples = { acme__list_things: [{ args: { space: 'blue' } }] };
-    const wide = { ...READ, access: 'read-write' };
-    expect(pluginIssues({ ...withScopes([wide, WRITE]), examples })).toEqual([
-      "credential.scopeUses[0].access: 'read-write' but every tool it names only reads (their samples classify to no W slice): ask 'read'",
+  test("read-write only where a tool it serves writes: a git remote's fetch only reads", () => {
+    const git = (fetch: string, push: string) => ({
+      ...acmeWithGitRemote(),
+      credential: withScopes([
+        READ,
+        WRITE,
+        { name: 'git:fetch', access: fetch, tools: ['acme__git_fetch'] },
+        { name: 'git:push', access: push, tools: ['acme__git_push'] },
+      ]).credential,
+    });
+    expect(pluginIssues(git('read', 'read-write'))).toEqual([]);
+    expect(pluginIssues(git('read-write', 'read-write'))).toEqual([
+      "credential.scopeUses[2].access: 'read-write' but every tool it names only reads (a git remote's fetch): ask 'read'",
     ]);
+    // A tool outside the git remote is not judged: SDK 6 actions say no read or write.
+    expect(pluginIssues(withScopes([{ ...READ, access: 'read-write' }, WRITE]))).toEqual([]);
   });
 
   test('an empty list of scopes is refused, and so is a scope nothing says the use of', () => {

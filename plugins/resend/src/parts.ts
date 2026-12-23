@@ -70,10 +70,6 @@ export const ACTION = {
   broadcastDelete: a('broadcast-delete'),
 } as const;
 
-/** The refusal of a broadcast send whose sending domain is missing or outside the mission. */
-export const SENDER_DOMAIN_REQUIRED =
-  'sender_domain: required — the sending domain of the broadcast, as listed in the mission';
-
 type Args = Readonly<Record<string, unknown>>;
 type Outcome = { readonly parts: Part[] } | { readonly declined: string };
 

@@ -10,15 +10,13 @@
 import sodium from 'libsodium-wrappers-sumo';
 import { beforeAll, describe, expect, test } from 'vitest';
 
-import { serializeSlice } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 
-import { classifyGithub } from '../../src/classify.ts';
 import { GITHUB_NEW_TOKEN_URL } from '../../src/credential.ts';
 import { GITHUB_TOKEN_PERMISSIONS } from '../../src/permissions.ts';
-import { TOOL, githubPlugin } from '../../src/index.ts';
+import { TOOL, githubPlugin, partsOfGithub } from '../../src/index.ts';
 import { sealForGithub } from '../../src/secrets-seal.ts';
-import { branchesOf, executeCtx } from './fixtures.ts';
+import { branchesOf, declinedText, executeCtx, partsText } from './fixtures.ts';
 
 const repo = { owner: 'acme', repo: 'app' };
 const API = 'https://api.github.com/repos/acme/app';
@@ -30,16 +28,12 @@ const VALUE = 'npm_SECRET-VALUE-MARKER-7f3a';
 const json = (r: { content: readonly unknown[] }): unknown =>
   JSON.parse((r.content[0] as { text: string }).text);
 
-function slices(tool: string, args: Record<string, unknown>): string[] {
-  const outcome = classifyGithub(tool, { ...repo, ...args }, HELD);
-  if (!('slices' in outcome)) throw new Error(outcome.denied);
-  return outcome.slices.map(serializeSlice);
+function partsOf(tool: string, args: Record<string, unknown>): string[] {
+  return partsText(tool, { ...repo, ...args }, HELD);
 }
 
 function deniedOf(tool: string, args: Record<string, unknown>): string {
-  const outcome = classifyGithub(tool, { ...repo, ...args }, HELD);
-  if (!('denied' in outcome)) throw new Error('expected a refusal');
-  return outcome.denied;
+  return declinedText(tool, { ...repo, ...args }, HELD);
 }
 
 async function execute(tool: string, args: Record<string, unknown>, fetch: MockFetch) {
@@ -98,32 +92,28 @@ describe('the sealed box : what GitHub opens with the repository secret key', ()
   });
 });
 
-describe('secret names and variables are reads of the whole repository ; each write its own leaf', () => {
+describe('secret names and variables are reads of the whole repository ; each write its own action', () => {
   test.each([
-    [TOOL.listSecrets, {}, 'github.repo[acme/app].secret.R'],
-    [TOOL.listVariables, {}, 'github.repo[acme/app].variable.R'],
-    [TOOL.getVariable, { name: 'REGION' }, 'github.repo[acme/app].variable[REGION].R'],
-    [
-      TOOL.setSecret,
-      { name: 'NPM_TOKEN', value: VALUE },
-      'github.repo[acme/app].secret[NPM_TOKEN].set.W',
-    ],
-    [TOOL.deleteSecret, { name: 'NPM_TOKEN' }, 'github.repo[acme/app].secret[NPM_TOKEN].delete.W'],
-    [
-      TOOL.setVariable,
-      { name: 'REGION', value: 'eu' },
-      'github.repo[acme/app].variable[REGION].set.W',
-    ],
-    [TOOL.deleteVariable, { name: 'REGION' }, 'github.repo[acme/app].variable[REGION].delete.W'],
+    [TOOL.listSecrets, {}, 'github.read-meta on acme/app'],
+    [TOOL.listVariables, {}, 'github.read-meta on acme/app'],
+    [TOOL.getVariable, { name: 'REGION' }, 'github.read-meta on acme/app'],
+    [TOOL.setSecret, { name: 'NPM_TOKEN', value: VALUE }, 'github.secret-write on acme/app'],
+    [TOOL.deleteSecret, { name: 'NPM_TOKEN' }, 'github.secret-delete on acme/app'],
+    [TOOL.setVariable, { name: 'REGION', value: 'eu' }, 'github.variable-write on acme/app'],
+    [TOOL.deleteVariable, { name: 'REGION' }, 'github.variable-delete on acme/app'],
   ])('%s %o → %s', (tool, args, slice) => {
-    expect(slices(tool, args)).toEqual([slice]);
+    expect(partsOf(tool, args)).toEqual([slice]);
   });
 
-  test("a name is read in GitHub's capitals ; the value is never a segment", () => {
-    expect(slices(TOOL.setSecret, { name: 'npm_token', value: VALUE })).toEqual([
-      'github.repo[acme/app].secret[NPM_TOKEN].set.W',
+  // GitHub's capitals are what execute sends ('the public key is read, the value sealed with
+  // it, only the sealed box sent': `npm_token` is PUT as `NPM_TOKEN`).
+  test('a name in any case splits alike ; the value is never in a part', () => {
+    expect(partsOf(TOOL.setSecret, { name: 'npm_token', value: VALUE })).toEqual([
+      'github.secret-write on acme/app',
     ]);
-    expect(slices(TOOL.setSecret, { name: 'A', value: VALUE }).join()).not.toContain(VALUE);
+    expect(
+      JSON.stringify(partsOfGithub(TOOL.setSecret, { ...repo, name: 'A', value: VALUE }, HELD)),
+    ).not.toContain(VALUE);
   });
 
   test.each([

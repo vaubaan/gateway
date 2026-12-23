@@ -8,6 +8,7 @@ import { describe, expect, test } from 'vitest';
 
 import { CredentialRefusal, UpstreamHttpError } from '@vaubaan/plugin-sdk';
 import { mockFetch } from '@vaubaan/plugin-sdk/testing';
+import { discoveredList } from '@vaubaan/plugin-sdk';
 
 import { mergedAttendees } from '../../src/calendar.ts';
 import {
@@ -398,6 +399,34 @@ describe('discovery', () => {
         },
       },
     ]);
+  });
+
+  test('calendars past one page: flagged truncated, the listed ones kept; one page: a plain list', async () => {
+    const discover = (calendars: Record<string, unknown>) =>
+      discoverOutlookResources(
+        context(
+          mockFetch([
+            {
+              url: (u) => new URL(u).pathname.endsWith('/me'),
+              body: { id: 'u1', mail: 'alice@contoso.example' },
+            },
+            { url: (u) => new URL(u).pathname.endsWith('/me/calendars'), body: calendars },
+          ]),
+        ),
+      );
+    const value = [{ id: 'AAMkDefaultCal', name: 'Calendar', isDefaultCalendar: true }];
+    const cut = await discover({
+      value,
+      '@odata.nextLink': 'https://graph.microsoft.com/v1.0/me/calendars?$skip=100',
+    });
+    expect(cut).toMatchObject({ truncated: true });
+    expect(discoveredList(cut).resources.map((r) => r.ref)).toEqual([
+      'u1',
+      'alice~contoso.example',
+      'AAMkDefaultCal',
+    ]);
+    expect(Array.isArray(await discover({ value }))).toBe(true);
+    expect(Array.isArray(await discover({ value, '@odata.nextLink': '' }))).toBe(true);
   });
 
   test('a personal account: mail null, the userPrincipalName, a consumer domain not internal', () => {

@@ -1,6 +1,6 @@
 /**
  * Arguments of the `context7` service: `readCall`, the one reader of a call's arguments, and
- * `resolveIndex`, that `parts` (SDK 6), `execute` and the 5.x `classify` share.
+ * `resolveIndex`, that `execute` reads the index with ; `parts` and `execute` share `readCall`.
  *
  * Spec     : docs/spec/gateway-risk-model.md §7 ; docs/spec/vaubaan-gateway.md §10
  *            ("a classification error is a security hole").
@@ -25,12 +25,12 @@ export const MAX_TEXT_LENGTH = 500;
  * `/vercel/next.js@v14.3.0`), no dot-only segment, at most 500 characters.
  * No whitespace, control character, `*`, `?`, `#`, `%` or `\` can match. The
  * id travels in the JSON-RPC body, never in a URL ; it is also written into
- * the slice, where a `..` or a glob has no legitimate reading.
+ * the part's reading, where a `..` or a glob has no legitimate reading.
  */
 const LIBRARY_ID = /^(?:\/[A-Za-z0-9_.~@+-]+){1,4}$/;
 const DOT_ONLY_SEGMENT = /\/\.+(?=\/|$)/;
 
-/** The value as a Context7 library id, or `null`. Shared by `classify` and `execute`. */
+/** The value as a Context7 library id, or `null`. Shared by `parts` and `execute`. */
 export function libraryId(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > MAX_TEXT_LENGTH) return null;
   // nosemgrep: detect-redos -- each repetition of LIBRARY_ID starts with '/', outside its segment class, so a string splits one way only (linear), and the length is capped at 500 above (pinned by classify.test.ts)

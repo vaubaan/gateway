@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { UpstreamProtocolError, type Resource } from '@vaubaan/plugin-sdk';
+import { UpstreamProtocolError, discoveredList, type Resource } from '@vaubaan/plugin-sdk';
 import { mockFetch, refusalText, type MockRoute } from '@vaubaan/plugin-sdk/testing';
 
 import { TOOL } from '../../src/identity.ts';
@@ -646,9 +646,28 @@ describe('discoverResources', () => {
       { url: (u) => u.startsWith(`${API}/apps?`), body: { apps: page, next_cursor: 'more' } },
     ]);
     const found = await flyPlugin.discoverResources(context(fetch, []));
-    // The root, then the apps up to the ceiling.
-    expect(found).toHaveLength(1 + MAX_DISCOVERED_APPS);
+    // The root, then the apps up to the ceiling; Fly gave a next cursor, so the list is cut and
+    // the host marks no app it did not see as gone.
+    expect(found).toMatchObject({ truncated: true });
+    expect(discoveredList(found).resources).toHaveLength(1 + MAX_DISCOVERED_APPS);
     expect(fetch.calls).toHaveLength(MAX_DISCOVERED_APPS / 500);
+  });
+
+  test('a list that ends at the ceiling without a next cursor is whole', async () => {
+    const page = (n: number) =>
+      Array.from({ length: 500 }, (_, i) => ({ id: `id-${n}-${i}`, name: `app-${n}-${i}` }));
+    const fetch = mockFetch([
+      {
+        url: (u) => u.startsWith(`${API}/apps?`),
+        respond: (call) => {
+          const n = Number(new URL(call.url).searchParams.get('cursor') ?? '0');
+          return { apps: page(n), ...(n < 3 ? { next_cursor: String(n + 1) } : {}) };
+        },
+      },
+    ]);
+    const found = await flyPlugin.discoverResources(context(fetch, []));
+    expect(Array.isArray(found)).toBe(true);
+    expect(found).toHaveLength(1 + MAX_DISCOVERED_APPS);
   });
 
   test('refuses an unexpected payload, a name no call could use, an app of another organization', async () => {

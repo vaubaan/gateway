@@ -1,16 +1,14 @@
 /**
  * Representative calls of every tool of the `github` service
  * (`ServicePlugin.examples`) : the samples the plugin's tests run through the
- * kit and the site classifies when it builds (ADR
+ * kit and the site splits when it builds (ADR
  * plugin-contract-and-credential-spec, amendment 2026-11-05).
  *
- * Branches are feature/* and protected names, so both write classes are
- * exercised and no sample lands on the fallback.
+ * Branches are feature/* and protected names, so a write on each is exercised.
  */
 import { qualifiedRef, samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
-import { SERVICE_ID, TOOL } from './identity.ts';
-import { DEFAULT_BRANCH_MARK } from './paths.ts';
+import { DEFAULT_BRANCH_MARK, SERVICE_ID, TOOL } from './identity.ts';
 import { BRANCH_TYPE } from './resource-types.ts';
 
 /** A branch of `acme/app` as discovery lists it. */

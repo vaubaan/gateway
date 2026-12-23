@@ -6,7 +6,7 @@
  *   index.js               src/index.ts bundled by esbuild: one ESM file for Node 26, every
  *                          dependency inside, the SDK included (a loaded plugin carries
  *                          its own SDK copy; the host reads its errors by brand)
- *   *.yaml                 the files the plugin reads beside its module (risk-catalog.yaml,
+ *   *.yaml                 the files the plugin reads beside its module (actions.yaml,
  *                          through catalogPathNextTo); JSON imports are inlined by esbuild
  *   package.json           the plugin's name, version, licence, `type: module`, `exports`,
  *                          and the SDK range it was built against (peerDependencies)

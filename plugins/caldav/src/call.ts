@@ -1,15 +1,26 @@
 /**
  * Arguments of the `caldav` service: `readCaldavCall`, the one reader of a call, with the
  * identifier grammars (`calendarRef`, `eventId`, `etagValue`), the attendee zones and the
- * event reader, that `parts` (SDK 6), `execute` and the 5.x `classify` share.
+ * event reader, that `parts` and `execute` share.
  *
  * Spec     : docs/spec/gateway-risk-model.md §3, §7 ; docs/spec/vaubaan-gateway.md §10
  *            ("a classification error is a security hole").
  * Handbook : docs/handbook/services/caldav.md.
  *
- * Pure : no IO, no credential, no clock. A value outside its grammar is refused, never
- * escaped (ADR plugin-identifiers-one-grammar-for-classify-and-execute) ; an argument the
- * tool does not declare refuses the call.
+ * Pure : no IO, no credential, no clock. Rules :
+ *
+ *   1. One calendar per call, one of the account's calendars (`resolveCalendar`) ; anything
+ *      else is refused, never the single calendar as a silent substitute.
+ *   2. A read over more than 31 days is a wide read (`times.ts`) ; over more than 366 days,
+ *      or with a bound that does not parse, it is refused.
+ *   3. An attendee that does not parse as one address refuses the call.
+ *   4. For a change or a deletion, who the server will notify is stated in `attendees` ;
+ *      `execute` reads the event first and declines when it concerns somebody the call did
+ *      not name (handbook). The split cannot read the server, so the statement is what it
+ *      splits — and what the executor holds the call to.
+ *   5. A value outside its grammar is refused, never escaped (ADR
+ *      plugin-identifiers-one-grammar-for-classify-and-execute) ; an argument the tool does
+ *      not declare refuses the call.
  */
 
 import {
@@ -70,7 +81,7 @@ const ZONE_RANK: Readonly<Record<AttendeeZone, number>> = {
 export const worseZone = (a: AttendeeZone, b: AttendeeZone): AttendeeZone =>
   ZONE_RANK[a] >= ZONE_RANK[b] ? a : b;
 
-/** The non-secret facts the classifier reads from `Resource.metadata`. */
+/** The non-secret facts the split reads from `Resource.metadata`. */
 export interface CalendarZoning {
   readonly internal_domains: readonly string[];
   readonly allowlist_domains: readonly string[];
@@ -168,7 +179,7 @@ const isProblem = (v: unknown): v is Problem =>
 /**
  * The event fields of `create_event` (`mode: 'create'` : `summary`, `start`
  * and `end` required) or `update_event` (`'update'` : at least one field,
- * `start` and `end` together). One function for `classify` and `execute`.
+ * `start` and `end` together). One function for `parts` and `execute`.
  */
 export function readEventInput(
   args: Readonly<Record<string, unknown>>,
@@ -243,7 +254,7 @@ function readTimes(
 }
 
 /**
- * The people a write states it concerns, the ones the classifier prices :
+ * The people a write states it concerns, the ones the split prices :
  * `attendees` (create : the invited ; change : the list after the change ;
  * delete : the attendees and organizer of the event, as `get_event` listed
  * them), plus, for a change, `removed_attendees` (the people taken off the
@@ -275,7 +286,7 @@ const LIST_HINT = `${TOOL.listCalendars} lists the ones you can name.`;
 export const CALENDAR_MISSING = `calendar: argument missing; name one with calendar. ${LIST_HINT}`;
 
 /**
- * The calendar a call targets, for `classify` and `execute` alike: the one `calendar` names,
+ * The calendar a call targets, for `parts` and `execute` alike: the one `calendar` names,
  * among the resources given. A missing one is never deduced, not even the only one, and a
  * refusal names no calendar and counts none: `parts` receives every calendar of the account,
  * the mission's and the others (handbook plugin-sdk-6-porting, "What a refusal of parts()
@@ -324,10 +335,10 @@ export function maxResultsOf(value: unknown): number | null {
 
 const DECLARED = declaredArgumentsOf(caldavTools);
 
-// ─── Classifier ────────────────────────────────────────────────────────────
+// ─── The reading ───────────────────────────────────────────────────────────
 
 /**
- * What a call does, read once, for `classify` and `parts` alike (SDK 6: never a second reading
+ * What a call does, read once, for `parts` (SDK 6: never a second reading
  * of the arguments): the calendars it reads or writes, and how far it reaches.
  */
 export type CaldavCall =
@@ -337,15 +348,12 @@ export type CaldavCall =
   | {
       readonly kind: 'create';
       readonly calendar: string;
-      readonly zone: AttendeeZone;
       readonly people: readonly string[];
     }
   | {
       readonly kind: 'change' | 'delete';
       readonly calendar: string;
       readonly event: string;
-      /** The worst zone of the people stated (the 5.x classifier's). */
-      readonly zone: AttendeeZone;
       /** The addresses of the people stated, the account itself left out (SDK 6). */
       readonly people: readonly string[];
     };
@@ -399,10 +407,8 @@ export function readCaldavCall(
     case TOOL.createEvent: {
       const input = readEventInput(args, 'create');
       if (isProblem(input)) return input;
-      const zoning = readZoning(calendar);
-      const zone = zoneOf(input.attendees ?? [], zoning);
-      const people = addressesOf(input.attendees ?? [], zoning);
-      return { call: { kind: 'create', calendar: ref, zone, people } };
+      const people = addressesOf(input.attendees ?? [], readZoning(calendar));
+      return { call: { kind: 'create', calendar: ref, people } };
     }
 
     case TOOL.updateEvent:
@@ -417,11 +423,9 @@ export function readCaldavCall(
       }
       const people = statedPeople(tool, args);
       if (isProblem(people)) return people;
-      const zoning = readZoning(calendar);
-      const zone = zoneOf(people, zoning);
       const kind = tool === TOOL.deleteEvent ? 'delete' : 'change';
       return {
-        call: { kind, calendar: ref, event: id, zone, people: addressesOf(people, zoning) },
+        call: { kind, calendar: ref, event: id, people: addressesOf(people, readZoning(calendar)) },
       };
     }
 

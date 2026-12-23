@@ -7,22 +7,14 @@
  *
  * Credential : `oauth2` against Miro's MCP authorization server, with a
  * client the gateway registers itself. Discovery yields one resource per
- * board of the team the person chose at Miro. The YAML catalog is loaded
+ * board of the team the person chose at Miro. The actions YAML is loaded
  * here, once, at import.
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadActionsYaml,
-  loadCatalogFile,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyMiro } from './classify.ts';
 import { miroCredential } from './credential.ts';
-import { miroDataModel } from './data-model.ts';
 import { miroToolActions, partsOfMiro } from './parts.ts';
-import { miroPaths } from './paths.ts';
 import { miroResourceTypes } from './resource-types.ts';
 import { createdMiroResources } from './created.ts';
 import { discoverMiroResources, executeMiro } from './execute.ts';
@@ -31,10 +23,6 @@ import { miroExamples } from './examples.ts';
 import { EXCLUDED_TOOLS, SERVICE_ID, TOOL } from './identity.ts';
 import { miroToolTitles } from './tool-titles.ts';
 import { miroTools } from './tools.ts';
-
-// `catalogPathNextTo` keeps the path a filesystem path the bundler leaves alone
-// (docs/handbook/plugin-sdk.md).
-export const miroCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
 // SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
 export const miroActions = loadActionsYaml(
@@ -60,11 +48,7 @@ export const miroPlugin = definePlugin({
   toolTitles: miroToolTitles,
   excludedTools: EXCLUDED_TOOLS,
   examples: miroExamples,
-  dataModel: miroDataModel,
-  paths: miroPaths,
-  catalog: miroCatalog.catalog,
   credential: miroCredential,
-  classify: classifyMiro,
   resourceTypes: miroResourceTypes,
   actions: miroActions,
   toolActions: miroToolActions,
@@ -81,7 +65,7 @@ export const miroPlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default miroPlugin;
 
-export { classifyMiro, miroDataModel, miroPaths, miroTools, miroToolTitles };
+export { miroTools, miroToolTitles };
 export {
   NO_MIRO_BOARD,
   readMiroCall,
@@ -89,7 +73,6 @@ export {
   undeclaredArgument,
   type MiroCall,
 } from './call.ts';
-export { slicesOf } from './classify.ts';
 export { EXAMPLE_BOARD, EXAMPLE_OTHER_BOARD, miroExamples } from './examples.ts';
 export { createdMiroResources } from './created.ts';
 export { miroCredential } from './credential.ts';

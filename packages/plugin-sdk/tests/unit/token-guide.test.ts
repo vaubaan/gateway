@@ -11,7 +11,7 @@ import {
 import { pluginIssues } from '../../src/define-plugin.ts';
 import type { ServicePlugin } from '../../src/plugin.ts';
 import { guideText } from '../../src/testing/guide.ts';
-import { acmePlugin } from '../fixtures/acme/acme-plugin.ts';
+import { acmePlugin, acmeWithGitRemote } from '../fixtures/acme/acme-plugin.ts';
 
 const GUIDE: TokenGuide = {
   steps: [
@@ -81,11 +81,26 @@ describe('the token guide of an api-key credential', () => {
     ]);
   });
 
-  test('read-write only where a tool it names writes, as its samples classify', () => {
-    const examples = {
-      acme__list_things: [{ args: { space: 'blue' } }],
-      acme__update_thing: [{ args: { space: 'blue', thing_id: 't1', name: 'x' } }],
-    };
+  test("read-write only where a tool it names writes: a git remote's fetch only reads", () => {
+    const git = (fetch: string, mixed = false): ServicePlugin => ({
+      ...acmeWithGitRemote(),
+      credential: withGuide({
+        ...GUIDE,
+        permissions: [
+          ...GUIDE.permissions,
+          mixed
+            ? { name: 'Git', access: 'read-write', tools: ['acme__git_fetch', 'acme__git_push'] }
+            : { name: 'Git fetch', access: fetch, tools: ['acme__git_fetch'] },
+          ...(mixed ? [] : [{ name: 'Git push', access: 'read-write', tools: ['acme__git_push'] }]),
+        ],
+      }).credential,
+    });
+    expect(pluginIssues(git('read'))).toEqual([]);
+    expect(pluginIssues(git('read-write'))).toEqual([
+      "credential.guide.permissions[2].access: 'read-write' but every tool it names only reads (a git remote's fetch): ask 'read'",
+    ]);
+    // One writing tool is enough to ask read-write; a tool outside the git remote is not judged.
+    expect(pluginIssues(git('read-write', true))).toEqual([]);
     const readWriteForAReader = {
       ...GUIDE,
       permissions: [
@@ -93,21 +108,6 @@ describe('the token guide of an api-key credential', () => {
         { name: 'Things', access: 'read-write', tools: ['acme__update_thing'] },
       ],
     };
-    expect(pluginIssues({ ...withGuide(readWriteForAReader), examples })).toEqual([
-      "credential.guide.permissions[0].access: 'read-write' but every tool it names only reads (their samples classify to no W slice): ask 'read'",
-    ]);
-    // One writing tool is enough to ask read-write; a tool without a sample is not judged.
-    const mixed = {
-      ...GUIDE,
-      permissions: [
-        {
-          name: 'Things',
-          access: 'read-write',
-          tools: ['acme__list_things', 'acme__update_thing'],
-        },
-      ],
-    };
-    expect(pluginIssues({ ...withGuide(mixed), examples })).toEqual([]);
     expect(pluginIssues(withGuide(readWriteForAReader))).toEqual([]);
   });
 

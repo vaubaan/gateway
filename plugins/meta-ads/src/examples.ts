@@ -1,7 +1,7 @@
 /**
  * Representative calls of every tool (`ServicePlugin.examples`) : what the
- * plugin's tests run through the kit and the site classifies to show worked
- * calls. At least one per tool, none landing on the fallback.
+ * plugin's tests run through the kit and the site splits to show worked
+ * calls. At least one per tool.
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
@@ -21,7 +21,6 @@ export const EXAMPLE_ACCOUNT: Resource = {
   ref: '1234567890',
   type: 'account',
   parent: '61550000000001',
-  env: 'prod',
   displayName: 'Acme EU',
   metadata: { currency: 'EUR', max_daily_budget: ['50'], max_bid: ['2'] },
 };

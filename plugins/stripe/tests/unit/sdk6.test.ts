@@ -2,8 +2,9 @@
  * The `stripe` plugin in SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts):
  * the Stripe account as the root, its modes under it with their `mode` rule field, the use
  * cases replayed on the demo data under the default limits, the porting table, and the splits
- * a review asks for (risk model §7). Every sample gives the same actions as the 5.x
- * classifier gave risks (the fallback aside): the port changes no decision.
+ * a review asks for (risk model §7). Every sample gives its pinned parts
+ * (`pinned-parts.ts`, taken from the 5.x classifier before its removal): the port changed no
+ * decision.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -50,7 +51,7 @@ describe('stripe in SDK 6', () => {
   });
 
   // Option A (lot 7, step 17b): each sample's exact parts, pinned once from the 5.x
-  // classifier and read against actions.yaml; the regression test of parts() without it.
+  // classifier and read against actions.yaml; the regression test of parts().
   it('gives every sample exactly its pinned parts, and declines those it declines', () => {
     expect(Object.keys(PINNED_PARTS).sort()).toEqual(Object.keys(stripeExamples).sort());
     for (const [tool, samples] of Object.entries(stripeExamples)) {
@@ -158,7 +159,7 @@ describe('stripe in SDK 6: what the shared readers refuse, in parts and in execu
   it('declines a mode of the account whose test/live mode cannot be read: a label alone is no mode', async () => {
     for (const unread of [
       { metadata: {} },
-      { env: 'live', metadata: {} },
+      { fields: { mode: 'live' }, metadata: {} },
       { metadata: { mode: 'sandbox' } },
     ]) {
       const odd: Resource = {

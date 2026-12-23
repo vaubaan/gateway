@@ -8,25 +8,16 @@
  * An agent prepares missions the way it does everything else: a person connects
  * "Vaubaan" (one click, a `host` account with no secret), issues a mission on it,
  * and the agent calls the `vaubaan__*` tools on `/mcp` with that mission's key.
- * The risk catalog, the macro-actions and the Reference page are a service's like
- * any other.
+ * The actions and the Reference page are a service's like any other.
  *
  * The plugin's declared `execute` refuses every call: the host composes the
  * real one from its own services with `createVaubaanExecute(ports)` and a plugin
  * declaring a `host` account is never loaded from a pin (bundled only).
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadActionsYaml,
-  loadCatalogFile,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyVaubaan } from './classify.ts';
-import { vaubaanDataModel } from './data-model.ts';
 import { ACCOUNT_CONNECT_ACTION, partsOfVaubaan, vaubaanToolActions } from './parts.ts';
-import { vaubaanPaths } from './paths.ts';
 import { vaubaanResourceTypes } from './resource-types.ts';
 import { vaubaanExamples } from './examples.ts';
 import { discoverVaubaanResources, executeOutsideTheHost } from './execute.ts';
@@ -34,11 +25,8 @@ import { VAUBAAN_ICON, VAUBAAN_ICON_COLOR } from './icon.ts';
 import { SERVICE_ID } from './identity.ts';
 import { vaubaanToolTitles, vaubaanTools } from './tools.ts';
 
-// `catalogPathNextTo` keeps the path a filesystem path the bundler leaves
-// alone (docs/handbook/plugin-sdk.md).
-export const vaubaanCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
-
-// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
+// SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts). `catalogPathNextTo`
+// keeps the path a filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
 export const vaubaanActions = loadActionsYaml(
   catalogPathNextTo(import.meta.url, 'actions.yaml'),
   vaubaanResourceTypes,
@@ -61,12 +49,8 @@ export const vaubaanPlugin = definePlugin({
   tools: vaubaanTools,
   toolTitles: vaubaanToolTitles,
   examples: vaubaanExamples,
-  dataModel: vaubaanDataModel,
-  paths: vaubaanPaths,
-  catalog: vaubaanCatalog.catalog,
   // A host account: one button, no secret, created by the host alone.
   credential: { kind: 'host' },
-  classify: classifyVaubaan,
   resourceTypes: vaubaanResourceTypes,
   actions: vaubaanActions,
   toolActions: vaubaanToolActions,
@@ -80,15 +64,8 @@ export const vaubaanPlugin = definePlugin({
 // (apps/gateway/src/server/compose/shipped-plugins.ts).
 export default vaubaanPlugin;
 
-export {
-  ACCOUNT_CONNECT_RISK,
-  ACCOUNT_IMPORT_CALL,
-  classifyAccountImport,
-  classifyVaubaan,
-} from './classify.ts';
+export { ACCOUNT_CONNECT_RISK, ACCOUNT_IMPORT_CALL } from './account-import.ts';
 export { MALFORMED_MISSION_ID, MALFORMED_SERVICE, MAX_ID_LENGTH } from './call.ts';
-export { vaubaanDataModel } from './data-model.ts';
-export { vaubaanPaths } from './paths.ts';
 export {
   ACCOUNT_CONNECT_ACTION,
   ACTION_OF_ACT,

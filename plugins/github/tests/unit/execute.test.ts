@@ -5,10 +5,10 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { UpstreamProtocolError } from '@vaubaan/plugin-sdk';
+import { UpstreamProtocolError, discoveredList } from '@vaubaan/plugin-sdk';
 import { mockFetch, refusalText } from '@vaubaan/plugin-sdk/testing';
 
-import { DISCOVERY_PAGE_SIZE } from '../../src/execute.ts';
+import { DISCOVERY_MAX_PAGES, DISCOVERY_PAGE_SIZE } from '../../src/execute.ts';
 import { ACTION, TOOL, githubPlugin } from '../../src/index.ts';
 import { PAT, accountCtx, branchesOf, executeCtx, repoCredential } from './fixtures.ts';
 
@@ -620,7 +620,7 @@ describe('execute — merge_pull_request is bound to the declared base and head'
     expect(merges(fetch)).toEqual([]);
   });
 
-  test('without a declared base the pull request must target main, the branch the call was classified on', async () => {
+  test('without a declared base the pull request must target main, the branch the call was split on', async () => {
     const refused = mockFetch([pullRoute('develop'), mergeRoute]);
     expect(
       await refusalText(
@@ -799,7 +799,7 @@ describe('execute — create_branch from the default branch', () => {
   });
 });
 
-describe('execute — push_files reads `files` like the classifier', () => {
+describe('execute — push_files reads `files` like the split', () => {
   test('refuses a malformed entry before any call', async () => {
     const fetch = mockFetch([]);
     expect(
@@ -872,9 +872,32 @@ describe('discoverResources — the branches of the one repository, paged', () =
       { method: 'GET', url: pageUrl(2), body: [{ name: 'last' }], times: 1 },
     ]);
     const resources = await githubPlugin.discoverResources(ctx(fetch));
+    // The whole list: a plain array, never flagged as cut.
+    expect(Array.isArray(resources)).toBe(true);
     expect(resources).toHaveLength(DISCOVERY_PAGE_SIZE + 2);
-    expect(resources.at(-1)!.ref).toBe('acme/app:last');
+    expect(discoveredList(resources).resources.at(-1)!.ref).toBe('acme/app:last');
     expect(fetch.pending()).toEqual([]);
+  });
+
+  test('stopped at the page limit on a full page, the list is cut: no branch it did not see is gone', async () => {
+    const full = (page: number) =>
+      Array.from({ length: DISCOVERY_PAGE_SIZE }, (_, i) => ({ name: `b-${page}-${i}` }));
+    const fetch = mockFetch([
+      { method: 'GET', url: repoUrl, body: repository },
+      ...Array.from({ length: DISCOVERY_MAX_PAGES }, (_, i) => ({
+        method: 'GET' as const,
+        url: pageUrl(i + 1),
+        body: full(i + 1),
+        times: 1,
+      })),
+    ]);
+    const resources = await githubPlugin.discoverResources(ctx(fetch));
+    expect(resources).toMatchObject({ truncated: true });
+    expect(discoveredList(resources).resources).toHaveLength(
+      1 + DISCOVERY_MAX_PAGES * DISCOVERY_PAGE_SIZE,
+    );
+    // No page past the limit is asked for.
+    expect(fetch.calls).toHaveLength(1 + DISCOVERY_MAX_PAGES);
   });
 
   test('a branch whose name no call could name is left out', async () => {
@@ -882,9 +905,9 @@ describe('discoverResources — the branches of the one repository, paged', () =
       { method: 'GET', url: repoUrl, body: repository },
       { method: 'GET', url: pageUrl(1), body: [{ name: 'refs/heads/x' }, { name: 7 }, 'main'] },
     ]);
-    expect((await githubPlugin.discoverResources(ctx(fetch))).map((r) => r.ref)).toEqual([
-      'acme/app',
-    ]);
+    expect(
+      discoveredList(await githubPlugin.discoverResources(ctx(fetch))).resources.map((r) => r.ref),
+    ).toEqual(['acme/app']);
   });
 
   test('an answer that is not a list is GitHub failing, not a repository without branches', async () => {

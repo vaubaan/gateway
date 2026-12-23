@@ -6,8 +6,7 @@
  * Handbook : docs/handbook/services/notion.md.
  *
  * Pure: no IO, no credential. The arguments are read once, by `readNotionCall` (the reader
- * `execute` sends from); each target it finds is one part on its space, the 5.x slice it
- * gave, mapped to the action that slice touched:
+ * `execute` sends from); each target it finds is one part on its space, with its action:
  *
  *   list_spaces                       notion.read-spaces       on the workspace
  *   fetch of notion://docs/…          notion.read-docs         on the workspace

@@ -49,8 +49,7 @@ account  · root, the account itself
 
 ## SDK 6: parts, use cases and default limits
 
-The plugin declares SDK 6 beside its 5.x classifier, which goes when 5.x is removed
-([porting guide](../plugin-sdk-6-porting.md)). The tree: **`account`**, the root, listed first by
+The plugin declares SDK 6 alone ([porting guide](../plugin-sdk-6-porting.md)). The tree: **`account`**, the root, listed first by
 discovery with the constant ref `account` (a workspace token reaches one workspace, an account
 token every workspace of its account: no one id names either); **`project`** under it; and each
 project's **`environment`**s under the project, ref `project:environment` as in 5.x, their

@@ -7,28 +7,16 @@
  * Handbook : docs/handbook/services/meta-ads.md.
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadCatalogFile,
-  loadActionsYaml,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyMetaAds } from './classify.ts';
 import { partsOfMetaAds, metaAdsToolActions } from './parts.ts';
 import { metaAdsResourceTypes } from './resource-types.ts';
 import { metaAdsCredential } from './credential.ts';
-import { metaAdsDataModel } from './data-model.ts';
-import { metaAdsPaths } from './paths.ts';
 import { metaAdsExamples } from './examples.ts';
 import { discoverMetaAdsResources, executeMetaAds } from './execute.ts';
 import { META_ADS_ICON, META_ADS_ICON_COLOR } from './icon.ts';
 import { SERVICE_ID } from './identity.ts';
 import { metaAdsToolTitles, metaAdsTools } from './tools.ts';
-
-// `catalogPathNextTo` keeps the path a filesystem path the bundler leaves alone
-// (docs/handbook/plugin-sdk.md).
-export const metaAdsCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
 // SDK 6: the actions sit next to this module too (`src/actions.yaml`).
 export const metaAdsActions = loadActionsYaml(
@@ -53,11 +41,7 @@ export const metaAdsPlugin = definePlugin({
   tools: metaAdsTools,
   toolTitles: metaAdsToolTitles,
   examples: metaAdsExamples,
-  dataModel: metaAdsDataModel,
-  paths: metaAdsPaths,
-  catalog: metaAdsCatalog.catalog,
   credential: metaAdsCredential,
-  classify: classifyMetaAds,
   resourceTypes: metaAdsResourceTypes,
   actions: metaAdsActions,
   toolActions: metaAdsToolActions,
@@ -70,7 +54,7 @@ export const metaAdsPlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default metaAdsPlugin;
 
-export { classifyMetaAds, metaAdsDataModel, metaAdsPaths, metaAdsTools, metaAdsToolTitles };
+export { metaAdsTools, metaAdsToolTitles };
 export { readCall, resolveAccount, type MetaAdsCall } from './call.ts';
 export {
   META_APPS_PAGE,

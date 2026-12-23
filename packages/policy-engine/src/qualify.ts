@@ -1,5 +1,5 @@
 /**
- * RiskId qualification helpers (env qualifier) and environment resolution.
+ * RiskId qualification helpers (env qualifier).
  *
  * Spec : docs/spec/gateway-risk-model.md §4.4 ; docs/spec/vaubaan-gateway.md
  *        §0 "Resource" (environment-qualified RiskIds resolve against the
@@ -18,7 +18,7 @@
  * can never drift apart.
  */
 
-import type { Resource, RiskEntry, RiskId, RiskVector, Slice } from '@vaubaan/shared';
+import type { RiskEntry, RiskId, RiskVector } from '@vaubaan/shared';
 // Value imports come from the browser-safe subpath : the barrel pulls in
 // `api-key.ts` (node:crypto), which the issuance UI cannot bundle.
 import { formatRiskId, parseRiskId } from '@vaubaan/shared/risk-id';
@@ -49,7 +49,7 @@ export function isEnvScopedEntry(entry: QualifiableRiskEntry | undefined): boole
  * The one rule for "may this risk be accepted or touched in this env" : an
  * entry that is not env-scoped (no list, or an empty one) is acceptable
  * anywhere ; an env-scoped entry only in a listed env, so never without an
- * env. The runtime (`evaluateCall`) and the gateway's catalog registry call it.
+ * env. The gateway's catalog readers call it.
  */
 export function isAcceptableInEnv(
   entry: QualifiableRiskEntry | undefined,
@@ -100,147 +100,6 @@ export function unqualifyRiskId(qualifiedId: RiskId): RiskId {
   const parsed = parseRiskId(qualifiedId);
   if (!parsed || parsed.env === null) return qualifiedId;
   return formatRiskId({ service: parsed.service, name: parsed.name });
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Environment resolution — which env label does an executed slice fall under ?
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Resolves the environment label an executed slice falls under, or `null`
- * when it has none (account-rooted slice, unlabelled resource, ambiguity).
- *
- * The runtime depends on this interface, not on a resource list, so the
- * host may resolve environments any way it likes : from the plugin's
- * service labels read on the call's path, composed with the mission's resources (`envResolverFor`,
- * the default), from the resources alone (`resourceEnvResolver`), or from
- * a fixture in tests.
- */
-export interface EnvResolver {
-  resolveEnv(slice: Slice): string | null;
-}
-
-/**
- * Resolver that knows no environment : every slice resolves to `null`.
- * It is an ordinary resolver, not a switch — `evaluateCall` given this one
- * runs in the host mode and refuses every env-scoped risk (nothing is
- * labelled). The mode without qualification is requested by name :
- * `envResolver: 'unqualified'`.
- */
-export const noEnvResolver: EnvResolver = {
-  resolveEnv: () => null,
-};
-
-/**
- * Default resolver : match the slice against the resources the mission may
- * touch. The slice's service must equal `resource.service` ; the
- * identifiers of the slice path (`ident` segments and `list` entries) that
- * equal a `resource.ref` name the resources the slice touches, and their
- * environment is the answer **when they all carry the same one**.
- *
- * The resolver cannot know which segment of a slice is the resource : every
- * identifier is compared. So an identifier a caller chose (a table, a key, a
- * branch) that happens to equal the ref of another resource is counted too,
- * and when the cited resources disagree — two labels, or a labelled and an
- * unlabelled one — the answer is `null` : no environment, hence a refusal of
- * every env-scoped risk the call touches. Taking the first match instead
- * would let such an identifier lend its resource's label to the call.
- *
- * Returns `null` when no resource matches — either the slice is
- * account-rooted (no ref in the path, e.g. `vercel.account.team[…]`) or the
- * mission has no resource of that service. Both mean "no env to qualify
- * with". When the path carries no ref and the mission holds exactly one
- * resource of the service, that resource's env applies (account-rooted
- * operations still come from a specific account). Several resources and no
- * ref in the path is ambiguous → `null`.
- *
- * Ref conventions are the plugins' : `repo[owner/repo]` for GitHub,
- * `project[prj_xyz]` for Vercel, `project[<ref>]` for Supabase and Railway,
- * `host[<slug>]` for SSH. No entity name is required before the ident ;
- * the classifiers already encode the right shape.
- */
-export function resourceEnvResolver(resources: ReadonlyArray<Resource>): EnvResolver {
-  return {
-    resolveEnv(slice: Slice): string | null {
-      const matching = resources.filter((r) => r.service === slice.service);
-      if (matching.length === 0) return null;
-      const refToEnv = new Map<string, string | null>();
-      for (const r of matching) refToEnv.set(r.ref, r.env ?? null);
-      const cited = new Set<string | null>();
-      for (const seg of slice.path) {
-        const values = seg.kind === 'ident' ? [seg.value] : seg.kind === 'list' ? seg.values : [];
-        for (const value of values) {
-          const env = refToEnv.get(value);
-          if (env !== undefined) cited.add(env);
-        }
-      }
-      if (cited.size === 1) return [...cited][0] ?? null;
-      // Resources that disagree on the environment : none can be named.
-      if (cited.size > 1) return null;
-      if (matching.length === 1) return matching[0]!.env ?? null;
-      return null;
-    },
-  };
-}
-
-/**
- * What an `EnvDeriver` answers for a slice that names its environment but
- * not exactly one — `env[*]`, `env[prod,preview]`, `env[prod*]` : the slice
- * has no single environment, and the owner's label on the resource must not
- * stand in for it (the label says what the *resource* is, the slice says the
- * call reaches several environments of it). The composed resolver then
- * answers `null`, and every env-scoped risk the slice touches is refused.
- *
- * A value of its own rather than `null` : `null` and `undefined` both mean
- * "this slice says nothing about its environment, use the label".
- */
-export const NO_SINGLE_ENV: unique symbol = Symbol.for('@vaubaan/policy-engine/no-single-env');
-
-/**
- * A plugin-side derivation of the environment of a slice : the `env[prod]`
- * segment for Vercel, the only shipped plugin with one. Returns `undefined` (or
- * `null`) when the slice carries no environment of its own, so the
- * resource label applies, and `NO_SINGLE_ENV` when it names several. Mirrors
- * `serviceLabelOnPath` of the SDK without importing it (the SDK depends on
- * this package, not the reverse).
- */
-export type EnvDeriver = (
-  slice: Slice,
-  resources: readonly Resource[],
-) => string | null | undefined | typeof NO_SINGLE_ENV;
-
-/**
- * The composed default resolver (ADR fallback-risk-only-when-uncategorized,
- * § environment resolution ; spec vaubaan-gateway §0 "Resource" : "for
- * services where the environment lives in the arguments, the plugin
- * derives it") :
- *
- *   1. the service label the slice names on its path (`serviceLabelOnPath` of the SDK) —
- *      the environment is a slice segment or an argument (Vercel) ;
- *      `NO_SINGLE_ENV` ends the resolution there with `null` : the slice
- *      names several environments and no label may replace them ;
- *   2. else the owner's label on the matching resource
- *      (`resourceEnvResolver`) — Supabase, Railway, and Stripe whose
- *      plugin labels one resource per mode at discovery ;
- *   3. else `null` : the risk stays unqualified.
- *
- * Hosts build it once per call with the plugin's hook :
- * `envResolverFor(missionResources, serviceLabelOnPath(plugin.paths))`.
- */
-export function envResolverFor(
-  resources: ReadonlyArray<Resource>,
-  derive?: EnvDeriver,
-): EnvResolver {
-  const byLabel = resourceEnvResolver(resources);
-  if (!derive) return byLabel;
-  return {
-    resolveEnv(slice: Slice): string | null {
-      const derived = derive(slice, resources);
-      if (derived === NO_SINGLE_ENV) return null;
-      if (typeof derived === 'string' && derived.length > 0) return derived;
-      return byLabel.resolveEnv(slice);
-    },
-  };
 }
 
 /**

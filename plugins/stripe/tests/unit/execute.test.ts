@@ -29,7 +29,6 @@ const TOKEN = 'sk_test_abc123';
 const testResource: Resource = {
   service: 'stripe',
   ref: 'acct_1/test',
-  env: 'test',
   displayName: 'Acme (test)',
   metadata: { account_id: 'acct_1', mode: 'test' },
 };
@@ -201,7 +200,7 @@ describe('execute — POST form-encoding', () => {
 describe('execute — only declared arguments reach Stripe', () => {
   /** The refusal the split gives the same call : `execute` declines with that sentence. */
   const undeclared = (key: string, tool: string): string =>
-    `${key}: not an argument of '${tool}' — nothing classifies it, so it is not sent.`;
+    `${key}: not an argument of '${tool}' — nothing reads it, so it is not sent.`;
 
   test('an undeclared argument of a GET is declined with the split sentence, nothing sent', async () => {
     const fetch = mockFetch([]);

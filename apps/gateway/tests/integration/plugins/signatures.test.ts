@@ -80,8 +80,8 @@ function archive(code: string, key?: string, id = 'acme'): Uint8Array {
       ),
     ],
     [
-      'risk-catalog.yaml',
-      encode(readFileSync(join(ACME, 'risk-catalog.yaml'), 'utf8').replace(/\bacme\b/g, id)),
+      'actions.yaml',
+      encode(readFileSync(join(ACME, 'actions.yaml'), 'utf8').replace(/\bacme\b/g, id)),
     ],
   ]);
   const manifest = encode(JSON.stringify(manifestOfFiles(files, id, '1.0.0')));

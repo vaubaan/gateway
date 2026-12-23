@@ -282,7 +282,6 @@ const HOST = 'vps-1.example.com';
 const resource: Resource = {
   service: 'ssh',
   ref: HOST,
-  env: 'staging',
   displayName: `deploy@${HOST}:22`,
 };
 

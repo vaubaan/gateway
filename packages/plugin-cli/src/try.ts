@@ -6,7 +6,7 @@
  * first (any TypeScript the author writes), its YAML files read beside the bundle. The call
  * is split by the plugin's `parts()`:
  *
- *   resources  `--resources ref[:env],…`, else those of the tool's first example
+ *   resources  `--resources ref,…`, else those of the tool's first example
  *   arguments  the JSON given, else the tool's first example's
  *   account    the form fields and settings of the tool's first example, if it gives any
  *
@@ -37,7 +37,7 @@ export interface TryOptions {
   readonly tool: string;
   /** The call's arguments as JSON; the tool's first example's when absent. */
   readonly args?: string;
-  /** `ref[:env]`, comma separated. */
+  /** Resource refs, comma separated; a ref is taken whole (`acme/web:main`). */
   readonly resources?: string;
 }
 
@@ -47,9 +47,8 @@ export interface TryReport {
   readonly split: boolean;
 }
 
-/** An SDK 6 plugin: its split and the declaration its parts are checked against. */
-export type SplittingPlugin = ServicePlugin &
-  Required<Pick<ServicePlugin, 'parts' | 'resourceTypes' | 'actions' | 'toolActions'>>;
+/** A plugin: its split and the declaration its parts are checked against. */
+export type SplittingPlugin = ServicePlugin;
 
 function isPlugin(value: unknown): value is SplittingPlugin {
   if (typeof value !== 'object' || value === null) return false;
@@ -112,12 +111,7 @@ function parseResources(spec: string, service: string): Resource[] {
     .split(',')
     .map((part) => part.trim())
     .filter((part) => part !== '')
-    .map((part) => {
-      const at = part.lastIndexOf(':');
-      const ref = at < 0 ? part : part.slice(0, at);
-      const env = at < 0 ? null : part.slice(at + 1);
-      return { service, ref, env, displayName: ref };
-    });
+    .map((ref) => ({ service, ref, displayName: ref }));
 }
 
 function parseArgs(json: string): Record<string, unknown> {
@@ -134,7 +128,7 @@ function parseArgs(json: string): Record<string, unknown> {
 }
 
 function describeResource(resource: Resource): string {
-  return resource.env ? `${resource.ref} (${resource.env})` : resource.ref;
+  return resource.type ? `${resource.ref} (${resource.type})` : resource.ref;
 }
 
 /** Runs the plugin's split on one call. */

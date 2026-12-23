@@ -1,6 +1,6 @@
 /**
  * `@vaubaan/plugin-axonaut` — the CRM and the sales documents of one Axonaut
- * account, on the v5 SDK.
+ * account.
  *
  * Spec : docs/spec/vaubaan-gateway.md §5 (plugins) ; docs/spec/gateway-risk-model.md §7.
  * ADR  : docs/decisions/plugin-contract-and-credential-spec.md.
@@ -8,31 +8,19 @@
  *
  * Credential : `api-key`, the key of one Axonaut user (`credential.ts`). One
  * resource per account: the Axonaut account the key opens. No environment:
- * Axonaut has no test mode, and every risk is account-scoped.
+ * Axonaut has no test mode.
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadActionsYaml,
-  loadCatalogFile,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyAxonaut } from './classify.ts';
 import { axonautCredential } from './credential.ts';
-import { axonautDataModel } from './data-model.ts';
 import { axonautToolActions, partsOfAxonaut } from './parts.ts';
-import { axonautPaths } from './paths.ts';
 import { axonautResourceTypes } from './resource-types.ts';
 import { discoverAxonautResources, executeAxonaut } from './execute.ts';
 import { axonautExamples } from './examples.ts';
 import { AXONAUT_ICON, AXONAUT_ICON_COLOR } from './icon.ts';
 import { SERVICE_ID } from './identity.ts';
 import { axonautToolTitles, axonautTools } from './tools.ts';
-
-// The YAML sits next to this module ; `catalogPathNextTo` keeps the path a
-// filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
-export const axonautCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
 // SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
 export const axonautActions = loadActionsYaml(
@@ -56,11 +44,7 @@ export const axonautPlugin = definePlugin({
   tools: axonautTools,
   toolTitles: axonautToolTitles,
   examples: axonautExamples,
-  dataModel: axonautDataModel,
-  paths: axonautPaths,
-  catalog: axonautCatalog.catalog,
   credential: axonautCredential,
-  classify: classifyAxonaut,
   resourceTypes: axonautResourceTypes,
   actions: axonautActions,
   toolActions: axonautToolActions,
@@ -71,7 +55,7 @@ export const axonautPlugin = definePlugin({
 
 export default axonautPlugin;
 
-export { axonautDataModel, axonautPaths, axonautTools, classifyAxonaut };
+export { axonautTools };
 export { readCall, resolveAccount, type AxonautCall, type AxonautRequest } from './call.ts';
 export {
   AXONAUT_API_DOCS,

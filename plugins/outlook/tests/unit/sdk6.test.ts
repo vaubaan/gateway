@@ -19,7 +19,7 @@ import {
 } from '@vaubaan/plugin-sdk/testing';
 
 import outlookDemo from '../../src/demo.ts';
-import outlookPlugin, { ACTION, classifyOutlook, partsOfOutlook } from '../../src/index.ts';
+import outlookPlugin, { ACTION, partsOfOutlook } from '../../src/index.ts';
 import { TOOL } from '../../src/identity.ts';
 import { context } from './fixtures.ts';
 
@@ -124,14 +124,6 @@ describe('outlook in SDK 6', () => {
         person('correspondent', ACTION.sendTo, 'bob@contoso.example'),
       ],
     });
-    // The 5.x classifier still refuses a draft outside its zoning lists.
-    expect(
-      classifyOutlook(
-        TOOL.createDraft,
-        { to: ['eve@elsewhere.example'], subject: 's', body: 'b' },
-        resources,
-      ),
-    ).toHaveProperty('denied');
   });
 
   it('reads the message a reply draft quotes, read-mailbox and read-any-sender as get_message, and a plain draft reads nothing', () => {

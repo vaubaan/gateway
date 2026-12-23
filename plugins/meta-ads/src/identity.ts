@@ -1,10 +1,10 @@
 /**
  * Identity of the `meta-ads` service — the one place its ids are written.
  *
- * The plugin id, the data-model service, the tool names, the resources
+ * The plugin id, the action ids, the tool names, the resources
  * `discoverResources` returns and the credential field are derived from this
- * module. `service:` and the ids of `risk-catalog.yaml`, and the package name
- * in `package.json`, are the other places the id is written.
+ * module. The ids of `actions.yaml`, and the package name in `package.json`,
+ * are the other places the id is written.
  */
 
 import { toolPrefixFor } from '@vaubaan/plugin-sdk';

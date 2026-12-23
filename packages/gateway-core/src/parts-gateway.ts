@@ -32,6 +32,10 @@ export type PartsSplitter = Required<Pick<ServicePlugin, 'parts' | 'resourceType
   Pick<ServicePlugin, 'creatingTools'>;
 
 /** Whether a plugin decides its calls on parts (SDK 6): it declares `parts` and its tree. */
+/** The last sentence of an `action-not-granted` refusal's hint: what the agent may do. */
+export const GRANT_ADVICE =
+  'Restrict the operation, or ask a user of the account to grant the action to the label.';
+
 export function splitsIntoParts(
   plugin: Pick<ServicePlugin, 'parts' | 'resourceTypes'>,
 ): plugin is PartsSplitter {
@@ -267,7 +271,7 @@ export function evaluatePartsForHoldings(input: {
   const hint =
     `this mission does not accept [${missing_risks.join(', ')}] (${where}). ` +
     `Parts: ${outcome.parts.map((p) => `${p.action} on ${p.resource}`).join(' ; ')}. ` +
-    `Restrict the operation, or ask a user of the account to grant the action to the label, with this refusal's request.`;
+    GRANT_ADVICE;
   return {
     kind: 'deny',
     code: 'action-not-granted',

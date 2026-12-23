@@ -23,7 +23,7 @@
  *   copy.
  * - `import.meta.url` is rewritten, module by module, to the URL the module
  *   has in the repository, relative to the bundle. The standalone tree has the
- *   repository's layout, so a plugin still finds its `risk-catalog.yaml` next
+ *   repository's layout, so a plugin still finds its `actions.yaml` next
  *   to itself (`catalogPathNextTo`, traced by `next.config.ts`) and the store
  *   its migrations.
  *

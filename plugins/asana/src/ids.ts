@@ -1,5 +1,5 @@
 /**
- * Identifier and value grammars of the `asana` service, shared by `classify`
+ * Identifier and value grammars of the `asana` service, shared by `parts`
  * and `execute` (ADR plugin-identifiers-one-grammar-for-classify-and-execute).
  *
  * Handbook : docs/handbook/services/asana.md, "Identifiers".

@@ -3,9 +3,9 @@
  *
  * Handbook : docs/handbook/services/gmail.md.
  *
- * `SERVICE_ID` is also written as `service:` and as the prefix of every id
- * in `risk-catalog.yaml`, and in the package name. Everything else — the
- * plugin id, the data-model service, the slices, the credential kind check,
+ * `SERVICE_ID` is also written as the prefix of every id in `actions.yaml`,
+ * and in the package name. Everything else — the plugin id, the parts, the
+ * credential kind check,
  * the mailbox resource, the tool names — is derived from this module.
  */
 

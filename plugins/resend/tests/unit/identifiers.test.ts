@@ -65,7 +65,6 @@ const prodDomain: Resource = {
   service: 'resend',
   ref: 'notifications.acme.com',
   displayName: 'notifications.acme.com',
-  env: 'prod',
   metadata: { kind: 'domain', domain_id: 'dom_prod' },
 };
 
@@ -73,7 +72,6 @@ const segment: Resource = {
   service: 'resend',
   ref: 'seg_news',
   displayName: 'Newsletter',
-  env: 'prod',
   metadata: { kind: 'segment', segment_id: 'seg_news' },
 };
 
@@ -167,11 +165,10 @@ describe('the grammars', () => {
     }
   });
 
-  test('contactSelector : an id is itself, an address is one encoded segment and the glob', () => {
-    expect(contactSelector(UUID)).toEqual({ segment: UUID, ident: UUID });
+  test('contactSelector : an id is itself, an address is one encoded segment', () => {
+    expect(contactSelector(UUID)).toEqual({ segment: UUID });
     expect(contactSelector("bob.o'neil+tag@example.com")).toEqual({
       segment: "bob.o'neil%2Btag%40example.com",
-      ident: '*',
     });
     for (const value of [...HOSTILE, ...HOSTILE_EMAILS, 42, null, undefined]) {
       expect(contactSelector(value)).toBeNull();
@@ -263,16 +260,12 @@ describe('a contact selector — an id or an email address in the request path',
   }
 
   test('a contact named by address : the parts name the account, never the address', async () => {
-    // The 5.x slice was the glob `resend.contact[*].W`; on SDK 6 a contact is no resource and
-    // the one part is on the account. The address is read by `contactSelector`, the grammar the
-    // split and execute share, into one encoded path segment and no identifier.
+    // A contact is no resource: the one part is on the account. The address is read by
+    // `contactSelector`, the grammar the split and execute share, into one encoded path segment.
     expect(partsOf('resend__delete_contact', { id: 'bob@example.com' }, withRoot)).toEqual({
       parts: [{ type: ACCOUNT_TYPE, resource: 'account', action: ACTION.contactWrite }],
     });
-    expect(contactSelector('bob@example.com')).toEqual({
-      segment: 'bob%40example.com',
-      ident: '*',
-    });
+    expect(contactSelector('bob@example.com')).toEqual({ segment: 'bob%40example.com' });
     expect(await urlsOf('resend__delete_contact', { id: 'bob@example.com' })).toEqual([
       `DELETE ${RESEND_API_BASE}/contacts/bob%40example.com`,
     ]);

@@ -1,8 +1,8 @@
 /**
  * Representative calls of every tool of the `asana` service
  * (`ServicePlugin.examples`) : the samples the plugin's tests run through the
- * kit (catalog coverage, data-model walk, identifier proof) and the site
- * classifies when it builds (ADR plugin-contract-and-credential-spec,
+ * kit (parts coverage, identifier proof) and the site splits when it
+ * builds (ADR plugin-contract-and-credential-spec,
  * amendment 2026-11-05). One realistic call per tool, and the refused ones.
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';

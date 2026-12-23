@@ -12,8 +12,8 @@
  *   - the key travels in the `userApiKey` header, the scheme Axonaut's
  *     OpenAPI file declares; `page` travels as a header too, where the file
  *     declares it;
- *   - the request is the one `readCall` built, the reader `classify` used:
- *     what is executed is what was classified. What it refuses is declined
+ *   - the request is the one `readCall` built, the reader `parts` used:
+ *     what is executed is what was split. What it refuses is declined
  *     with `refusalResult`, before any request;
  *   - `GET /me` answers the API key itself (`user_api_key`): `readMe` keeps
  *     only the fields it names and nothing else of that answer is ever
@@ -122,7 +122,7 @@ export async function discoverAxonautResources(ctx: AccountContext): Promise<rea
   if (me.account === null) {
     throw new CredentialRefusal('This Axonaut key opens no company account.');
   }
-  // A ref the classifier would refuse is of no use to a mission: say so now.
+  // A ref the split would refuse is of no use to a mission: say so now.
   const ref = axonautId(me.account.id);
   if (ref === null) {
     throw new UpstreamProtocolError(`${SERVICE_ID} GET /me: the account id is not an Axonaut id`);

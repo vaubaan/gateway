@@ -1,6 +1,6 @@
 /**
  * Property-based tests of the shell reading of the `ssh` plugin: the command
- * line is the agent's, so the lexer and the classifier are fed generated
+ * line is the agent's, so the lexer and the split are fed generated
  * shell-shaped text (quotes, expansions, substitutions, separators,
  * redirections, globs, braces, control characters) and arbitrary strings.
  *
@@ -12,15 +12,15 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
+import { type Resource } from '@vaubaan/plugin-sdk';
 import { propertyRuns } from '@vaubaan/plugin-sdk/testing';
 
-import { classifySsh } from '../../src/classify.ts';
+import { ACTION, partsOfSsh } from '../../src/parts.ts';
 import { lexCommandLine } from '../../src/shell-lex.ts';
 
 const HOST = 'staging-vps';
 const MISSION: readonly Resource[] = [
-  { service: 'ssh', ref: HOST, env: 'staging', displayName: `deploy@${HOST}:22` },
+  { service: 'ssh', ref: HOST, displayName: `deploy@${HOST}:22` },
 ];
 
 /**
@@ -80,19 +80,19 @@ const anyText = fc.oneof(
   fc.string({ unit: 'binary', maxLength: 80 }),
 );
 
-function suffixes(cmd: string): string[] | 'denied' {
-  const out = classifySsh('ssh__exec', { cmd }, MISSION);
-  if ('denied' in out) return 'denied';
-  const prefix = `ssh.host[${HOST}].command`;
-  return out.slices.map(serializeSlice).map((s) => s.slice(prefix.length));
+/** The actions of the parts of `cmd` on the host, or 'declined'. */
+function actions(cmd: string): string[] | 'declined' {
+  const out = partsOfSsh('ssh__exec', { host: HOST, cmd }, MISSION);
+  if ('declined' in out) return 'declined';
+  return out.parts.map((part) => part.action);
 }
 
 describe('SSH shell reading — properties', () => {
-  it('the lexer and the classifier never throw', () => {
+  it('the lexer and the split never throw', () => {
     fc.assert(
       fc.property(anyText, (line) => {
         lexCommandLine(line);
-        suffixes(line);
+        actions(line);
       }),
       propertyRuns(),
     );
@@ -101,10 +101,10 @@ describe('SSH shell reading — properties', () => {
   it('a destructive command after `;` is never hidden by what precedes it', () => {
     fc.assert(
       fc.property(shellish, (prefix) => {
-        const read = suffixes(`${prefix} ; rm -rf /srv/data`);
-        if (read === 'denied') return;
-        expect(read).toContain('.destructive.W');
-        expect(read).not.toEqual(['.R']);
+        const read = actions(`${prefix} ; rm -rf /srv/data`);
+        if (read === 'declined') return;
+        expect(read).toContain(ACTION.destructive);
+        expect(read).not.toEqual([ACTION.read]);
       }),
       propertyRuns(),
     );

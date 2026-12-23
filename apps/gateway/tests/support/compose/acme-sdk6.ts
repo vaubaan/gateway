@@ -3,8 +3,7 @@
  * tests that hold two services on one mission. A root `account` and its `space`s, each with an
  * `env` rule field (staging or prod) set at discovery; reading the things of a space is the
  * action `acme.read-things`, on that space. `acme__list_things` names its space, or the one
- * space the account lists. No catalog path: until step 17b the contract still asks for the 5.x
- * members, which nothing reads.
+ * space the account lists.
  */
 import {
   definePlugin,
@@ -84,67 +83,6 @@ export function acmePlugin(): ServicePlugin {
         inputSchema: { type: 'object', properties: { space: { type: 'string' } } },
       },
     ],
-    // The 5.x members the contract still requires until step 17b: read by nothing.
-    paths: {
-      root: { word: { one: 'account', other: 'accounts' } },
-      levels: [{ entity: ACME_SPACE_TYPE, word: { one: 'space', other: 'spaces' } }],
-      grant: [ACME_SPACE_TYPE],
-      userLabels: [{ level: ACME_SPACE_TYPE, byHand: true }],
-      ruleCanName: [ACME_SPACE_TYPE],
-    },
-    dataModel: {
-      service: ACME,
-      planes: [
-        {
-          slug: ACME_SPACE_TYPE,
-          entities: [
-            {
-              name: ACME_SPACE_TYPE,
-              parent: null,
-              cardinalities: ['one'],
-              description: 'A space.',
-            },
-          ],
-        },
-      ],
-    },
-    catalog: {
-      service: ACME,
-      risks: [
-        {
-          id: ACME_ACTION.readThings,
-          label: 'Read things',
-          reason: 'Read by nothing since SDK 6.',
-          matches: `${ACME}.space[**].R`,
-          vector: FACTS,
-        },
-        {
-          id: `${ACME}.uncategorized-write`,
-          label: 'Uncategorized write',
-          reason: 'Read by nothing since SDK 6.',
-          matches: `${ACME}.**.W`,
-          fallback: true,
-          levels: ['root', ACME_SPACE_TYPE],
-          vector: { ...FACTS, reversibility: 'costly', blast: 'env', visibility: 'internal' },
-        },
-      ],
-      macro_actions: [
-        {
-          id: 'read',
-          label: 'Read',
-          level: ACME_SPACE_TYPE,
-          description: 'Read things.',
-          entries: [
-            {
-              risk_id: ACME_ACTION.readThings,
-              quota: 100,
-              rate_limit: { max: 60, window_seconds: 60 },
-            },
-          ],
-        },
-      ],
-    },
-    classify: () => ({ denied: 'SDK 6: Acme is split into parts.' }),
     resourceTypes: acmeResourceTypes,
     actions: acmeActions,
     toolActions: { [LIST_THINGS]: [ACME_ACTION.readThings] },

@@ -7,30 +7,19 @@
  * Handbook : docs/handbook/services/posthog.md.
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadCatalogFile,
-  loadActionsYaml,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyPosthog } from './classify.ts';
 import { partsOfPosthog, posthogToolActions } from './parts.ts';
 import { posthogResourceTypes } from './resource-types.ts';
 import { posthogCredential } from './credential.ts';
-import { posthogDataModel } from './data-model.ts';
-import { posthogPaths } from './paths.ts';
 import { posthogExamples } from './examples.ts';
 import { discoverPosthogResources, executePosthog } from './execute.ts';
 import { POSTHOG_ICON, POSTHOG_ICON_COLOR } from './icon.ts';
 import { SERVICE_ID } from './identity.ts';
 import { posthogToolTitles, posthogTools } from './tools.ts';
 
-// `catalogPathNextTo` keeps the path a filesystem path the bundler leaves alone
-// (docs/handbook/plugin-sdk.md).
-export const posthogCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
-
-// SDK 6: the actions sit next to this module too (`src/actions.yaml`).
+// SDK 6: the actions sit next to this module (`src/actions.yaml`); `catalogPathNextTo` keeps
+// the path a filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
 export const posthogActions = loadActionsYaml(
   catalogPathNextTo(import.meta.url, 'actions.yaml'),
   posthogResourceTypes,
@@ -53,11 +42,7 @@ export const posthogPlugin = definePlugin({
   tools: posthogTools,
   toolTitles: posthogToolTitles,
   examples: posthogExamples,
-  dataModel: posthogDataModel,
-  paths: posthogPaths,
-  catalog: posthogCatalog.catalog,
   credential: posthogCredential,
-  classify: classifyPosthog,
   resourceTypes: posthogResourceTypes,
   actions: posthogActions,
   toolActions: posthogToolActions,
@@ -70,7 +55,7 @@ export const posthogPlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default posthogPlugin;
 
-export { classifyPosthog, posthogDataModel, posthogPaths, posthogTools, posthogToolTitles };
+export { posthogTools, posthogToolTitles };
 export { issueId, numericId, readCall, resolveProject, type PosthogCall } from './call.ts';
 export {
   POSTHOG_KEYS_PAGE,

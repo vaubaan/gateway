@@ -29,6 +29,7 @@ import { WITH_NOTION_FIXTURE } from '../../support/plugins/catalog-fixture';
 import { REPOSITORY_PLUGINS } from '../../support/plugins/repository';
 
 const NOTION = readFileSync(new URL('../../fixtures/sigstore/notion-v1.0.0.tgz', import.meta.url));
+const NOTION_ACTIONS = new URL('../../../../../plugins/notion/src/actions.yaml', import.meta.url);
 const ADMIN = { userId: 'user-ops' };
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 
@@ -45,6 +46,9 @@ function unsignedNotion(version = '1.0.0'): Uint8Array {
   >;
   const peerDependencies = { '@vaubaan/plugin-sdk': `^${SDK_VERSION}` };
   files.set('package.json', encode(JSON.stringify({ ...pkg, version, peerDependencies })));
+  // An SDK 6 build carries its actions beside its entry, which the host reads before the
+  // signature: today's notion actions, so the archive reaches the signature check.
+  files.set('actions.yaml', readFileSync(NOTION_ACTIONS));
   files.set(
     'vaubaan-manifest.json',
     encode(JSON.stringify(manifestOfFiles(files, 'notion', version))),

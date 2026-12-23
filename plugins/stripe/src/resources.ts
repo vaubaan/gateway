@@ -2,18 +2,15 @@
  * Stripe resources — one `Resource` per (account, mode).
  *
  * Spec : docs/spec/vaubaan-gateway.md §0 "Resource", §3.1 (resources per
- *        account) ; docs/spec/gateway-risk-model.md §4.4 (env qualification).
+ *        account).
  *
  * A Stripe API key is pinned to one mode (`sk_test_*` / `sk_live_*`) and the
  * test and live namespaces are disjoint upstream. The account holds up to
  * two keys (one per mode) and exposes **one resource per mode the keys
- * allow** : `acct_123/test` and `acct_123/live`. The mode is therefore :
- *   - the resource's service label, `env` (so `stripe[live].refund-create`
- *     resolves through the default `resourceEnvResolver`), given by discovery ;
- *   - carried in the ref itself and in `metadata.mode`, so no label the owner
- *     gives in the UI can ever switch the API key `execute` uses.
- * The two must agree : a call on a resource whose label is not its mode is
- * refused by the classifier, so a live call is never judged as a test one.
+ * allow** : `acct_123/test` and `acct_123/live`. The mode is carried in the ref
+ * itself and in `metadata.mode`, so no label the owner gives in the UI can ever
+ * switch the API key `execute` uses ; discovery also writes it as the mode's
+ * `mode` field, which the owner's rules read.
  */
 
 import { unknownResource, type Denial, type Resource } from '@vaubaan/plugin-sdk';
@@ -47,8 +44,8 @@ export const KEY_FIELD_BY_MODE: Readonly<Record<StripeMode, string>> = {
 export const STRIPE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,254}$/;
 
 /**
- * The value as a Stripe object id, or `null`. The one check `classify` and
- * `execute` share : what is classified is what is sent.
+ * The value as a Stripe object id, or `null`. The one check `parts` and
+ * `execute` share : what is split is what is sent.
  */
 export function stripeId(value: unknown): string | null {
   return typeof value === 'string' && STRIPE_ID.test(value) ? value : null;
@@ -62,7 +59,7 @@ export function stripeId(value: unknown): string | null {
  */
 export const STRIPE_ACCOUNT_REF = /^[A-Za-z0-9_-]{1,64}(?:\/(?:test|live))?$/;
 
-/** The value as a Stripe resource ref, or `null`. Shared by `classify` and `execute`. */
+/** The value as a Stripe resource ref, or `null`. Shared by `parts` and `execute`. */
 export function stripeAccountRef(value: unknown): string | null {
   return typeof value === 'string' && STRIPE_ACCOUNT_REF.test(value) ? value : null;
 }
@@ -75,9 +72,9 @@ export type IdArg = (typeof ID_ARGS)[number];
 export type IdArgs = Readonly<Record<IdArg, string | null>>;
 
 /**
- * Read every identifier argument of a call, for `classify` and `execute`
+ * Read every identifier argument of a call, for `parts` and `execute`
  * alike. An absent, `null` or empty one is `null` (the call names no member :
- * the classifier emits the glob, the executor has nothing to put in a path) ;
+ * the reader emits the glob, the executor has nothing to put in a path) ;
  * the first one that is not a `stripeId` refuses the call.
  */
 export function readIdArgs(
@@ -115,9 +112,7 @@ export function stripeResourceRef(accountId: string, mode: StripeMode): string {
 /**
  * The mode a resource pins, or `null` when it cannot be determined. Order :
  * the ref suffix, then `metadata.mode` — both set by `discoverResources`
- * from the key itself. The `env` label is never a source : it is what the
- * risk qualifier reads, and the classifier refuses a resource whose label
- * differs from the mode found here.
+ * from the key itself. A label is never a source.
  */
 export function modeOf(resource: Resource): StripeMode | null {
   const fromRef = REF_MODE_SUFFIX.exec(resource.ref)?.[1];

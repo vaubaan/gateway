@@ -82,7 +82,7 @@ function acmeFiles(code: string, range: string = OLD_RANGE): Map<string, Uint8Ar
         }),
       ),
     ],
-    ['risk-catalog.yaml', readFileSync(join(ACME, 'risk-catalog.yaml'))],
+    ['actions.yaml', readFileSync(join(ACME, 'actions.yaml'))],
   ]);
 }
 

@@ -3,7 +3,7 @@
  * parts each test gives, judged against holdings whose rights are action ids.
  */
 import { describe, expect, test } from 'vitest';
-import type { Part, PartsOutcome, ResourceType } from '@vaubaan/plugin-sdk';
+import type { Part, PartsOutcome, ResourceType, ServicePlugin } from '@vaubaan/plugin-sdk';
 
 import {
   NO_PART_REASON,
@@ -102,7 +102,8 @@ describe('splitCall', () => {
 
   test('only a plugin with parts and its tree decides on parts', () => {
     expect(splitsIntoParts({ resourceTypes: TYPES, parts: () => ({ parts: [] }) })).toBe(true);
-    expect(splitsIntoParts({})).toBe(false);
+    // A value read at run time without either: the types require both, the guard still checks.
+    expect(splitsIntoParts({} as Pick<ServicePlugin, 'parts' | 'resourceTypes'>)).toBe(false);
   });
 });
 
@@ -223,7 +224,7 @@ describe('evaluatePartsForHoldings', () => {
     expect(verdict.kind === 'deny' && verdict.hint).toBe(
       `this mission does not accept [github.branch-write] (github.branch-write in the label "protected"). ` +
         `Parts: github.repository-read on acme/shop ; github.branch-write on acme/shop:main. ` +
-        `Restrict the operation, or ask a user of the account to grant the action to the label, with this refusal's request.`,
+        `Restrict the operation, or ask a user of the account to grant the action to the label.`,
     );
     expect(verdict).toMatchObject({
       parts: [

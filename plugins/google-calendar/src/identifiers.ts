@@ -1,6 +1,6 @@
 /**
  * The identifier grammars of the `google-calendar` service, shared by
- * `classify`, `execute` and discovery. Each returns the value or `null`; a
+ * `parts`, `execute` and discovery. Each returns the value or `null`; a
  * value outside its grammar is refused, never repaired.
  *
  * Handbook : docs/handbook/services/google-calendar.md.
@@ -18,14 +18,14 @@ export const CALENDAR_ID = /^[A-Za-z0-9._-]{1,128}@[A-Za-z0-9.-]{1,253}$/;
 
 /**
  * A calendar ref: the calendar id with its `@` written `~` (`alice~acme.com`),
- * which a slice identifier carries as it is. One to one with the id.
+ * a resource ref carries as it is. One to one with the id.
  */
 export const CALENDAR_REF = /^[A-Za-z0-9._-]{1,128}~[A-Za-z0-9.-]{1,253}$/;
 
 /**
  * An event id: Google writes base32hex ids, an instance of a recurring event
  * adds `_<date>`; imported events keep their own letters. Letters, digits, `_`
- * and `-`: a slice identifier and one URL path segment at once.
+ * and `-`: one URL path segment.
  */
 export const EVENT_ID = /^[A-Za-z0-9_-]{1,1024}$/;
 

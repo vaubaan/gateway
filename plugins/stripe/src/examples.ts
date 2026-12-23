@@ -1,7 +1,7 @@
 /**
  * Representative calls of every tool of the `stripe` service
  * (`ServicePlugin.examples`) : the samples the plugin's tests run through the
- * kit and the site classifies when it builds (ADR
+ * kit and the site splits when it builds (ADR
  * plugin-contract-and-credential-spec, amendment 2026-11-05).
  *
  * The samples run on the live mode of one account, the one a mission must
@@ -16,7 +16,6 @@ export const EXAMPLE_TEST_MODE: Resource = {
   service: SERVICE_ID,
   type: MODE_TYPE,
   ref: 'acct_1/test',
-  env: 'test',
   displayName: 'Acme (test)',
   metadata: { account_id: 'acct_1', mode: 'test' },
 };
@@ -24,7 +23,6 @@ export const EXAMPLE_LIVE_MODE: Resource = {
   service: SERVICE_ID,
   type: MODE_TYPE,
   ref: 'acct_1/live',
-  env: 'live',
   displayName: 'Acme (live)',
   metadata: { account_id: 'acct_1', mode: 'live' },
 };

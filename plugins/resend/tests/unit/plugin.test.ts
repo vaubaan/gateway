@@ -1,49 +1,41 @@
 /**
- * Mandatory suite of the Resend plugin : the SDK kit, the v5 classifier
- * (resource resolution, recipient zones, batch, out-of-scope refusals,
- * broadcasts), `execute` and `discoverResources` against `mockFetch`, the
- * credential spec and the macro-actions. The per-tool classifier scenarios live in
- * `classify.test.ts`.
+ * Mandatory suite of the Resend plugin : the identifier kit, what the split refuses
+ * (resource resolution, recipients, batch, out-of-scope refusals, broadcasts), `execute` and
+ * `discoverResources` against `mockFetch`, and the credential spec. The SDK 6 parts are in
+ * `sdk6.test.ts`, the finer refusals in `refusals.test.ts`.
  */
 import { describe, expect, test } from 'vitest';
 
 import {
   UpstreamHttpError,
   UpstreamProtocolError,
-  catalogPathIssues,
-  parseSlice,
-  serializeSlice,
-  slicePathIssue,
+  discoveredList,
   type AccountContext,
   type ExecuteContext,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 import {
-  assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertLevelsMatchExamples,
-  assertSlicesOnDataModel,
   mockFetch,
-  policyFromMacroActions,
   refusalText,
-  resourceEnvResolver,
   type ToolSamples,
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
 import underTest, {
+  ACTION,
+  DISCOVERY_PAGE_SIZE,
+  MAX_DISCOVERED_PER_KIND,
   RESEND_API_BASE,
-  classifyResend,
   parseAddress,
+  partsOfResend,
   resendPlugin,
-  zoneConfigOf,
 } from '../../src/index.ts';
 import { RECIPIENT_LABELS_IN_THE_CATALOG } from '../../src/execute.ts';
 
 const prodDomain: Resource = {
   service: 'resend',
   ref: 'notifications.acme.com',
-  env: 'prod',
   displayName: 'notifications.acme.com',
   metadata: {
     kind: 'domain',
@@ -57,7 +49,6 @@ const prodDomain: Resource = {
 const stagingDomain: Resource = {
   service: 'resend',
   ref: 'staging.acme.dev',
-  env: 'staging',
   displayName: 'staging.acme.dev',
   metadata: {
     kind: 'domain',
@@ -70,14 +61,12 @@ const stagingDomain: Resource = {
 const newsletter: Resource = {
   service: 'resend',
   ref: 'seg_news',
-  env: 'prod',
   displayName: 'Newsletter',
   metadata: { kind: 'segment', segment_id: 'seg_news' },
 };
 const testSegment: Resource = {
   service: 'resend',
   ref: 'seg_test',
-  env: 'staging',
   displayName: 'QA list',
   metadata: { kind: 'segment', segment_id: 'seg_test' },
 };
@@ -85,76 +74,29 @@ const mission = [prodDomain, stagingDomain, newsletter, testSegment];
 
 const FROM = 'Acme <noreply@notifications.acme.com>';
 
-const slices = (
+/** The parts of a call, as `type:resource:action`. */
+const partsOf = (
   tool: string,
   args: Record<string, unknown> = {},
   resources: readonly Resource[] = mission,
 ) => {
-  const out = classifyResend(tool, args, resources);
-  if ('denied' in out) throw new Error(out.denied);
-  return out.slices.map(serializeSlice);
+  const out = partsOfResend(tool, args, resources);
+  if ('declined' in out) throw new Error(out.declined);
+  return out.parts.map((part) => `${part.type}:${part.resource}:${part.action}`);
 };
 const denied = (
   tool: string,
   args: Record<string, unknown> = {},
   resources: readonly Resource[] = mission,
 ) => {
-  const out = classifyResend(tool, args, resources);
-  return 'denied' in out ? out.denied : null;
+  const out = partsOfResend(tool, args, resources);
+  return 'declined' in out ? out.declined : null;
 };
 
 describe('resend plugin — structural kit', () => {
-  // One table for the catalog coverage and for the identifier proof : the plugin's own
-  // `examples` (`src/examples.ts`), each sample with its resources.
+  // The identifier proof runs the plugin's own `examples` (`src/examples.ts`), each sample
+  // with its resources.
   const SAMPLES: ToolSamples = resendPlugin.examples;
-
-  test('every tool classifies to slices the catalog covers', () => {
-    const report = assertCatalogCoverage(resendPlugin);
-    // Paths only : this model's cardinalities count instances, not how a slice names them.
-    assertSlicesOnDataModel(resendPlugin, SAMPLES, { resources: mission, cardinalities: false });
-    expect(report.toolsChecked).toBe(27);
-    // No documented call reaches the fallback : every write slice has a named risk.
-    expect(report.fallbackHits).toEqual([]);
-    // Only the two retired catalog ids (account-rooted patterns) are never touched.
-    expect(report.risksUntouched).toEqual(['resend.read-audiences', 'resend.audience-write']);
-  });
-
-  test('every permission its examples touch sits at its group’s level: root, the domain or the segment', () => {
-    assertLevelsMatchExamples(resendPlugin);
-  });
-
-  // `catalogPathIssues` skips deprecated entries, and so does the check of the
-  // live ones below. A deprecated entry's patterns are kept for the id missions
-  // store ; the classifier emits nothing they match (`risksUntouched` above
-  // pins that), so they are not maintained against the data model. This test
-  // says so, and pins what they are today : rooted at an `account` the model
-  // does not have.
-  test('the patterns of the live entries walk the data model ; the deprecated ones are pinned as they are', () => {
-    expect(catalogPathIssues(resendPlugin)).toEqual([]);
-    const deprecated = Object.fromEntries(
-      resendPlugin.catalog.risks
-        .filter((risk) => risk.deprecated === true)
-        .map((risk) => [
-          risk.id,
-          Object.fromEntries(
-            [risk.matches]
-              .flat()
-              .map((pattern) => [
-                pattern,
-                slicePathIssue(resendPlugin.dataModel, parseSlice(pattern), 'pattern'),
-              ]),
-          ),
-        ]),
-    );
-    const noAccount = "'account' is not an entity of the data model";
-    expect(deprecated).toEqual({
-      'resend.read-audiences': {
-        'resend.account[**].audience[**].R': noAccount,
-        'resend.account[**].audience[**].contact[**].R': noAccount,
-      },
-      'resend.audience-write': { 'resend.account[**].audience[**].W': noAccount },
-    });
-  });
 
   // What is executed is what was split (SDK kit) : every string argument of
   // every sample above is fed the hostile identifiers, through `parts` and
@@ -170,24 +112,24 @@ describe('resend plugin — structural kit', () => {
       'id',
       'segment_id',
     ]);
-    // Whatever classify refused, execute sent nothing for.
+    // Whatever the split refused, execute sent nothing for.
     expect(report.refusedBySplit).toBeGreaterThan(0);
     expect(report.nothingSent).toBeGreaterThanOrEqual(report.refusedBySplit);
   });
 });
 
-describe('classifyResend — the from domain is the resource', () => {
-  test('a send is rooted at the domain of its from address, display name and case ignored', () => {
+describe('partsOfResend — the from domain is the resource', () => {
+  test('a send leaves from the domain of its from address, display name and case ignored', () => {
     expect(
-      slices('resend__send_email', { from: FROM, to: ['alice@acme.com'], subject: 'x' }),
-    ).toEqual(['resend.domain[notifications.acme.com].to-zone[internal].W']);
+      partsOf('resend__send_email', { from: FROM, to: ['alice@acme.com'], subject: 'x' })[0],
+    ).toBe(`sending-domain:notifications.acme.com:${ACTION.sendFrom}`);
     expect(
-      slices('resend__send_email', {
+      partsOf('resend__send_email', {
         from: 'NoReply@Staging.Acme.DEV',
         to: 'alice@acme.com',
         subject: 'x',
       })[0],
-    ).toBe('resend.domain[staging.acme.dev].to-zone[internal].W');
+    ).toBe(`sending-domain:staging.acme.dev:${ACTION.sendFrom}`);
   });
 
   test('a from outside the mission, or malformed, is refused — never widened', () => {
@@ -207,67 +149,9 @@ describe('classifyResend — the from domain is the resource', () => {
       /is not a known sending-domain/,
     );
   });
-
-  test('the env resolver qualifies from the domain or the segment the slice names', () => {
-    const resolver = resourceEnvResolver(mission);
-    const send = classifyResend(
-      'resend__send_email',
-      { from: 'x@staging.acme.dev', to: ['who@evil.com'], subject: 's' },
-      mission,
-    );
-    if ('denied' in send) throw new Error(send.denied);
-    expect(resolver.resolveEnv(send.slices[0]!)).toBe('staging');
-    const broadcast = classifyResend(
-      'resend__send_broadcast',
-      { segment_id: 'seg_news', id: 'brd_1', sender_domain: 'notifications.acme.com' },
-      mission,
-    );
-    if ('denied' in broadcast) throw new Error(broadcast.denied);
-    expect(resolver.resolveEnv(broadcast.slices[0]!)).toBe('prod');
-  });
 });
 
-describe('classifyResend — recipient zones', () => {
-  const send = (args: Record<string, unknown>) =>
-    slices('resend__send_email', { from: FROM, subject: 's', ...args });
-
-  test('internal, allowlist address, allowlist domain, external', () => {
-    expect(send({ to: ['alice@acme.io'] })[0]).toContain('to-zone[internal]');
-    expect(send({ to: ['support@vendor.com'] })[0]).toContain('to-zone[allowlist]');
-    expect(send({ to: ['Bob <bob@partner.com>'] })[0]).toContain('to-zone[allowlist]');
-    expect(send({ to: ['who@evil.com'] })[0]).toContain('to-zone[external-unbounded]');
-  });
-
-  test('worst case wins across to, cc and bcc', () => {
-    expect(send({ to: ['alice@acme.com'], cc: ['bob@partner.com'] })[0]).toContain(
-      'to-zone[allowlist]',
-    );
-    expect(send({ to: ['alice@acme.com'], bcc: 'spy@evil.com' })[0]).toContain(
-      'to-zone[external-unbounded]',
-    );
-  });
-
-  test('one recipient or several : a single send is its zone slice, never a count marker', () => {
-    const internal = ['resend.domain[notifications.acme.com].to-zone[internal].W'];
-    expect(send({ to: 'alice@acme.com' })).toEqual(internal);
-    expect(send({ to: ['alice@acme.com'], cc: ['bob@acme.io'] })).toEqual(internal);
-  });
-
-  test('zone lists come from the domain resource and are lower-cased', () => {
-    expect(zoneConfigOf(prodDomain).allowlist_addresses).toEqual(['support@vendor.com']);
-    expect(zoneConfigOf({ ...prodDomain, metadata: { kind: 'domain' } })).toEqual({
-      internal_domains: [],
-      allowlist_domains: [],
-      allowlist_addresses: [],
-    });
-    // Empty lists : every recipient is external.
-    expect(
-      slices('resend__send_email', { from: FROM, to: ['alice@acme.com'], subject: 's' }, [
-        { ...prodDomain, metadata: { kind: 'domain' } },
-      ])[0],
-    ).toContain('to-zone[external-unbounded]');
-  });
-
+describe('partsOfResend — recipients', () => {
   test('malformed recipients, no recipients, attachments and scheduling are refused', () => {
     expect(denied('resend__send_email', { from: FROM, to: ['alice@acme.com', 'nope'] })).toBe(
       "to: malformed address 'nope'",
@@ -301,25 +185,8 @@ describe('classifyResend — recipient zones', () => {
   });
 });
 
-describe('classifyResend — batch sends', () => {
+describe('partsOfResend — batch sends', () => {
   const email = (from: string, to: string) => ({ from, to: [to], subject: 's' });
-
-  test('one zone slice per sending domain plus the batch marker, worst zone per domain', () => {
-    expect(
-      slices('resend__send_batch_emails', {
-        emails: [
-          email(FROM, 'alice@acme.com'),
-          email(FROM, 'bob@partner.com'),
-          email('x@staging.acme.dev', 'who@evil.com'),
-        ],
-      }),
-    ).toEqual([
-      'resend.domain[notifications.acme.com].to-zone[allowlist].W',
-      'resend.domain[notifications.acme.com].recipient-count[batch].W',
-      'resend.domain[staging.acme.dev].to-zone[external-unbounded].W',
-      'resend.domain[staging.acme.dev].recipient-count[batch].W',
-    ]);
-  });
 
   test('refuses an empty batch, more than 100 emails, a non-object, a foreign from, an attachment', () => {
     expect(denied('resend__send_batch_emails', { emails: [] })).toMatch(/non-empty list/);
@@ -345,16 +212,11 @@ describe('classifyResend — batch sends', () => {
   });
 });
 
-describe('classifyResend — domains, segments, contacts', () => {
+describe('partsOfResend — domains, segments, contacts', () => {
   test('domain tools name a mission domain ; unknown or malformed refs are refused', () => {
-    expect(slices('resend__get_domain', { domain: 'notifications.acme.com' })).toEqual([
-      'resend.domain[notifications.acme.com].R',
-      'resend.domain[notifications.acme.com].dns-record[*].R',
+    expect(partsOf('resend__verify_domain', { domain: 'Staging.Acme.dev' })).toEqual([
+      `sending-domain:staging.acme.dev:${ACTION.domainVerify}`,
     ]);
-    expect(slices('resend__verify_domain', { domain: 'Staging.Acme.dev' })).toEqual([
-      'resend.domain[staging.acme.dev].dns-record[*].W',
-    ]);
-    expect(slices('resend__create_domain', { name: 'mail.acme.com' })).toEqual(['resend.domain.W']);
     expect(denied('resend__delete_domain', { domain: 'acme.com' })).toBe(
       "'acme.com' is not a known sending-domain",
     );
@@ -366,13 +228,6 @@ describe('classifyResend — domains, segments, contacts', () => {
   });
 
   test('segment tools name a mission segment', () => {
-    expect(slices('resend__get_segment', { segment_id: 'seg_test' })).toEqual([
-      'resend.segment[seg_test].R',
-    ]);
-    expect(slices('resend__delete_segment', { segment_id: 'seg_test' })).toEqual([
-      'resend.segment[seg_test].W',
-    ]);
-    expect(slices('resend__create_segment', { name: 'Beta' })).toEqual(['resend.segment.W']);
     expect(denied('resend__get_segment', { segment_id: 'seg_other' })).toBe(
       "'seg_other' is not a known segment",
     );
@@ -382,21 +237,7 @@ describe('classifyResend — domains, segments, contacts', () => {
     );
   });
 
-  test('contacts are account-level ; an email selector is the unknown member', () => {
-    expect(slices('resend__list_contacts')).toEqual(['resend.contact[*].R']);
-    expect(slices('resend__list_contacts', { segment_id: 'seg_news' })).toEqual([
-      'resend.segment[seg_news].member[*].R',
-    ]);
-    expect(slices('resend__get_contact', { id: 'ct_1' })).toEqual(['resend.contact[ct_1].R']);
-    expect(slices('resend__delete_contact', { id: 'bob@example.com' })).toEqual([
-      'resend.contact[*].W',
-    ]);
-    expect(
-      slices('resend__create_contact', { email: 'new@example.com', segment_id: 'seg_news' }),
-    ).toEqual(['resend.contact.W', 'resend.segment[seg_news].member[*].W']);
-    expect(
-      slices('resend__add_contact_to_segment', { segment_id: 'seg_news', id: 'ct_1' }),
-    ).toEqual(['resend.segment[seg_news].member[ct_1].W']);
+  test('a contact id or address is read by its grammar ; anything else is refused', () => {
     expect(denied('resend__get_contact', { id: 'not valid' })).toBe(
       'id: missing or malformed contact id or email',
     );
@@ -406,30 +247,8 @@ describe('classifyResend — domains, segments, contacts', () => {
   });
 });
 
-describe('classifyResend — broadcasts', () => {
+describe('partsOfResend — broadcasts', () => {
   const seg = { segment_id: 'seg_news' };
-
-  test('draft, update, send and delete are distinct leaves under the segment', () => {
-    expect(slices('resend__create_broadcast', { ...seg, from: FROM, subject: 'News' })).toEqual([
-      'resend.segment[seg_news].broadcast.W',
-    ]);
-    expect(slices('resend__update_broadcast', { ...seg, id: 'brd_1', html: '<p/>' })).toEqual([
-      'resend.segment[seg_news].broadcast[brd_1].W',
-    ]);
-    expect(
-      slices('resend__send_broadcast', {
-        ...seg,
-        id: 'brd_1',
-        sender_domain: 'notifications.acme.com',
-      }),
-    ).toEqual(['resend.segment[seg_news].broadcast[brd_1].send.W']);
-    expect(slices('resend__delete_broadcast', { ...seg, id: 'brd_1' })).toEqual([
-      'resend.segment[seg_news].broadcast[brd_1].delete.W',
-    ]);
-    expect(slices('resend__get_broadcast', { ...seg, id: 'brd_1' })).toEqual([
-      'resend.segment[seg_news].broadcast[brd_1].R',
-    ]);
-  });
 
   test('a draft can never be dispatched from create or update', () => {
     expect(
@@ -470,7 +289,7 @@ describe('classifyResend — broadcasts', () => {
   });
 });
 
-describe('classifyResend — misc', () => {
+describe('partsOfResend — misc', () => {
   test('unknown tool is denied', () => {
     expect(denied('resend__create_api_key', {})).toBe(
       "unknown resend tool 'resend__create_api_key'.",
@@ -680,7 +499,7 @@ describe('executeResend with mockFetch', () => {
     expect(fetch.calls).toHaveLength(1);
   });
 
-  test('a call the classifier refuses is never executed', async () => {
+  test('a call the reader refuses is never executed', async () => {
     const fetch = mockFetch([]);
     expect(
       await refusalText(
@@ -973,13 +792,10 @@ describe('executeResend with mockFetch', () => {
     const fetch = mockFetch([]);
     const out = jsonOf(await resendPlugin.execute(ctxOf(fetch), 'resend__describe_zones', {}));
     expect(out).toEqual({
-      domains: [
-        { domain: 'notifications.acme.com', env: 'prod' },
-        { domain: 'staging.acme.dev', env: 'staging' },
-      ],
+      domains: [{ domain: 'notifications.acme.com' }, { domain: 'staging.acme.dev' }],
       labels_of_people: RECIPIENT_LABELS_IN_THE_CATALOG,
     });
-    // SDK 6 sorts the recipients by the catalog's labels: the 5.x zone lists the domains still
+    // SDK 6 sorts the recipients by the catalog's labels: the zone lists the domains still
     // carry (acme.com, acme.io, partner.com, support@vendor.com) are never answered.
     const text = JSON.stringify(out);
     expect(text).toContain('GET /mcp/catalog');
@@ -1098,6 +914,7 @@ describe('discoverResendResources with mockFetch', () => {
       },
     ]);
     const resources = await resendPlugin.discoverResources(account(fetch));
+    // A complete read: a plain list, no truncated flag.
     expect(resources).toEqual([
       { service: 'resend', ref: 'account', type: 'account', displayName: 'Resend account' },
       {
@@ -1147,6 +964,45 @@ describe('discoverResendResources with mockFetch', () => {
     expect(fetch.pending()).toEqual([]);
   });
 
+  test('a kind cut at the cap while Resend has more: flagged truncated, the read items kept', async () => {
+    const pages = MAX_DISCOVERED_PER_KIND / DISCOVERY_PAGE_SIZE;
+    const page = (n: number) =>
+      Array.from({ length: DISCOVERY_PAGE_SIZE }, (_, i) => ({
+        id: `dom_${n}_${i}`,
+        name: `d${n}-${i}.acme.com`,
+      }));
+    const fetch = mockFetch([
+      ...Array.from({ length: pages }, (_, n) => ({
+        times: 1,
+        url: /\/domains\?limit=100/,
+        body: { data: page(n), has_more: true },
+      })),
+      { url: /\/segments\?limit=100$/, body: { data: [], has_more: false } },
+    ]);
+    const outcome = await resendPlugin.discoverResources(account(fetch));
+    expect(outcome).toMatchObject({ truncated: true });
+    const { resources } = discoveredList(outcome);
+    expect(resources).toHaveLength(1 + MAX_DISCOVERED_PER_KIND);
+    expect(fetch.pending()).toEqual([]);
+  });
+
+  test('a list that ends exactly at the cap is complete: no truncated flag', async () => {
+    const pages = MAX_DISCOVERED_PER_KIND / DISCOVERY_PAGE_SIZE;
+    const page = (n: number) =>
+      Array.from({ length: DISCOVERY_PAGE_SIZE }, (_, i) => ({ id: `seg_${n}_${i}` }));
+    const fetch = mockFetch([
+      { url: /\/domains\?limit=100$/, body: { data: [], has_more: false } },
+      ...Array.from({ length: pages }, (_, n) => ({
+        times: 1,
+        url: /\/segments\?limit=100/,
+        body: { data: page(n), has_more: n < pages - 1 },
+      })),
+    ]);
+    const outcome = await resendPlugin.discoverResources(account(fetch));
+    expect(Array.isArray(outcome)).toBe(true);
+    expect(discoveredList(outcome).resources).toHaveLength(1 + MAX_DISCOVERED_PER_KIND);
+  });
+
   test('an account with no domain and no segment yields its root alone (the owner adds a domain first)', async () => {
     const fetch = mockFetch([
       { url: /\/domains\?limit=100$/, body: { data: [], has_more: false } },
@@ -1186,7 +1042,7 @@ describe('discoverResendResources with mockFetch', () => {
   });
 });
 
-describe('credential spec and macro-actions', () => {
+describe('credential spec', () => {
   test('api-key with one secret field pinned to the re_ prefix', () => {
     const spec = resendPlugin.credential;
     expect(spec.kind).toBe('api-key');
@@ -1197,39 +1053,5 @@ describe('credential spec and macro-actions', () => {
     expect(pattern.test('re_123456789_AbCdEf')).toBe(true);
     expect(pattern.test('sk_live_abc')).toBe(false);
     expect(pattern.test('re_a b')).toBe(false);
-  });
-
-  test('macro-actions : at Trusting, bulk sends, segment writes and domain mutations ask first', () => {
-    const actions = resendPlugin.catalog.macro_actions ?? [];
-    expect(actions.map((a) => [a.id, a.level])).toEqual([
-      ['look-around', 'root'],
-      ['contacts', 'root'],
-      ['add', 'root'],
-      ['send', 'domain'],
-      ['check-domains', 'domain'],
-      ['domains', 'domain'],
-      ['check', 'segment'],
-      ['campaign', 'segment'],
-    ]);
-    const trustLevels = Object.fromEntries(actions.map((a) => [a.id, 'trusting' as const]));
-    const approvals = policyFromMacroActions(resendPlugin, trustLevels)
-      .filter((e) => e.gate === 'approval')
-      .map((e) => e.risk_id);
-    expect(approvals).toEqual(
-      expect.arrayContaining([
-        'resend.send-batch',
-        'resend.broadcast-send',
-        'resend.segment-write',
-        'resend.domain-write',
-        'resend.domain-create',
-      ]),
-    );
-    // Bulk sends are irreversible : they ask first even at Autonomous.
-    const autonomous = Object.fromEntries(actions.map((a) => [a.id, 'autonomous' as const]));
-    const gate = (id: string) =>
-      policyFromMacroActions(resendPlugin, autonomous).find((e) => e.risk_id === id)?.gate;
-    expect(gate('resend.send-batch')).toBe('approval');
-    expect(gate('resend.broadcast-send')).toBe('approval');
-    expect(gate('resend.read-email-status')).toBe('auto');
   });
 });

@@ -25,6 +25,7 @@ import {
   type ExecuteContext,
   type McpToolResult,
   type PluginLogger,
+  type DiscoveredResources,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
@@ -34,10 +35,9 @@ import { branchName, readGithubCall, type GithubCall, type RepoTarget } from './
 import { fetchGithubRepository, githubRepositoryOf, githubTokenOf } from './credential.ts';
 import { isGitTool } from './git-call.ts';
 import { executeGit } from './git-remote.ts';
-import { SERVICE_ID, TOOL } from './identity.ts';
+import { DEFAULT_BRANCH_MARK, SERVICE_ID, TOOL } from './identity.ts';
 import { readJobLogs } from './job-logs.ts';
 import { dispatchGithubTool, type OctokitLike } from './octokit-dispatch.ts';
-import { DEFAULT_BRANCH_MARK } from './paths.ts';
 import { BRANCH_TYPE, PROTECTION_FIELD, REPOSITORY_TYPE } from './resource-types.ts';
 import { isMissingPermissionRefusal, missingPermissionSentence } from './permissions.ts';
 import { branchRefOf, githubScopeOf, NOT_ONE_REPOSITORY } from './scope.ts';
@@ -65,8 +65,8 @@ async function executeRead(
   tool: string,
   args: Readonly<Record<string, unknown>>,
 ): Promise<McpToolResult> {
-  // The reader the classifier used, over the same mission branches : the
-  // call that runs is the call that was classified, or nothing runs.
+  // The reader the split used, over the same mission branches : the
+  // call that runs is the call that was split, or nothing runs.
   const call = readGithubCall(tool, args, githubScopeOf(githubRepositoryOf(ctx), ctx.resources));
   if ('denied' in call) throw new ExecutorRefusal(refusalOf(tool, call.denied));
   try {
@@ -123,13 +123,13 @@ function asAuthError(e: unknown, tool: string): unknown {
 }
 
 /**
- * What `execute` answers for a call the reader refuses : the classifier's
+ * What `execute` answers for a call the reader refuses : the split's
  * sentence, led by the tool name (`tool 'x' requires …` → `x requires …`).
  * Declined, like every refusal of this executor — nothing was sent.
  */
 function refusalOf(tool: string, denied: string): string {
-  const classifierLead = `tool '${tool}' `;
-  if (denied.startsWith(classifierLead)) return `${tool} ${denied.slice(classifierLead.length)}`;
+  const readerLead = `tool '${tool}' `;
+  if (denied.startsWith(readerLead)) return `${tool} ${denied.slice(readerLead.length)}`;
   return denied.startsWith(tool) ? denied : `${tool}: ${denied}`;
 }
 
@@ -137,12 +137,17 @@ function refusalOf(tool: string, denied: string): string {
  * Resources of the account : the branches of its one repository (named on the connect
  * form), `GET /repos/{owner}/{repo}` for the default branch then
  * `GET /repos/{owner}/{repo}/branches`, paged by `DISCOVERY_PAGE_SIZE` up to
- * `DISCOVERY_MAX_PAGES`. Each is `owner/repo:branch` (`paths.ts`), named by its branch,
+ * `DISCOVERY_MAX_PAGES`. Each is `owner/repo:branch` (`resource-types.ts`), named by its branch,
  * its metadata marking the default branch (`scope.ts` reads it). An account that names no repository is refused
  * with `NOT_ONE_REPOSITORY` : its owner reconnects it. An answer that is not a list is
  * GitHub's failure (`UpstreamProtocolError`), not a repository without branches.
+ * Stopped at `DISCOVERY_MAX_PAGES` on a full page, the list is cut (`truncated`): GitHub may
+ * hold more branches, so the host marks none it did not see as gone. A repository of exactly
+ * that many branches is flagged too, which deletes nothing.
  */
-export async function discoverGithubResources(ctx: AccountContext): Promise<readonly Resource[]> {
+export async function discoverGithubResources(
+  ctx: AccountContext,
+): Promise<readonly Resource[] | DiscoveredResources> {
   const named = githubRepositoryOf(ctx);
   if (named === null) throw new CredentialRefusal(`GitHub: ${NOT_ONE_REPOSITORY}`);
   const repository = await fetchGithubRepository(ctx, named);
@@ -169,9 +174,9 @@ export async function discoverGithubResources(ctx: AccountContext): Promise<read
         name: String(isRecord(branch) ? branch.name : branch).slice(0, 200),
       });
     }
-    if (branches.length < DISCOVERY_PAGE_SIZE) break;
+    if (branches.length < DISCOVERY_PAGE_SIZE) return out;
   }
-  return out;
+  return { resources: out, truncated: true };
 }
 
 /** One branch of `/branches` as a resource, or `null` when its name is no branch name. */

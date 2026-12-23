@@ -23,6 +23,7 @@ import {
   jsonResult,
   refusalResult,
   type AccountContext,
+  type DiscoveredResources,
   type ExecuteContext,
   type Guard,
   type McpToolResult,
@@ -66,7 +67,6 @@ export function missionAccounts(resources: readonly Resource[]) {
     .map((r) => ({
       ad_account: r.ref,
       name: r.displayName,
-      env: r.env ?? null,
       currency: currencyOf(r),
       max_daily_budget: ceilingOf(r, CEILINGS.dailyBudget),
       max_bid: ceilingOf(r, CEILINGS.bid),
@@ -98,9 +98,13 @@ export function withholdToken(value: unknown, token: string): unknown {
 
 /**
  * One resource per ad account the system user was assigned, with its
- * currency and empty ceilings the owner fills (`["50"]`, major units).
+ * currency and empty ceilings the owner fills (`["50"]`, major units). One page
+ * of 100 is read: when Meta names a next page, the list is flagged as cut
+ * (`truncated`), so no ad account past it is taken for gone.
  */
-export async function discoverMetaAdsResources(ctx: AccountContext): Promise<readonly Resource[]> {
+export async function discoverMetaAdsResources(
+  ctx: AccountContext,
+): Promise<readonly Resource[] | DiscoveredResources> {
   const me = await request(ctx, 'GET', '/me?fields=id,name', isRecord);
   const id = typeof me.id === 'string' && /^[0-9]{1,25}$/.test(me.id) ? me.id : null;
   if (id === null) throw new UpstreamProtocolError(`${SERVICE_ID}: /me names no system user id`);
@@ -143,7 +147,9 @@ export async function discoverMetaAdsResources(ctx: AccountContext): Promise<rea
       },
     ];
   });
-  return [root, ...accounts];
+  const resources = [root, ...accounts];
+  const cut = isRecord(answer.paging) && typeof answer.paging.next === 'string';
+  return cut ? { resources, truncated: true } : resources;
 }
 
 function send(ctx: AccountContext, req: GraphRequest): Promise<unknown> {

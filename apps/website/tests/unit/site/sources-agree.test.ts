@@ -202,15 +202,13 @@ describe('the explanation of permissions', () => {
   });
 
   it('names real permissions, and puts each example in its real row', async () => {
-    // The page explains the SDK 5 permissions: it is checked against each plugin's own risk
-    // catalog, not against the service page's data, which is SDK 6 only (website spec §2.3).
+    // Checked against each plugin's own actions and their facts, the row the service page
+    // prints (`rowOf(action.facts)`, website spec §2.3).
     const plugins = await Promise.all(
       discoverPluginDirs(REPO_ROOT).map(async (dir) => importPlugin(REPO_ROOT, dir)),
     );
     const rowOf = new Map(
-      plugins.flatMap((p) =>
-        p.catalog.risks.map((r) => [r.id, policyEngine.rowOf(r.vector)] as const),
-      ),
+      plugins.flatMap((p) => p.actions.map((a) => [a.id, policyEngine.rowOf(a.facts)] as const)),
     );
     const services = new Set(plugins.map((p) => p.id));
     // Every code span shaped like a permission id names one (the environment qualifier aside).

@@ -6,9 +6,9 @@ sets on each ad account**, campaigns created paused, and activation under the hi
 The person connects with a System User token of their own Business Manager.
 
 - **What it lets an agent do, permission by permission**: its page,
-  [vaubaan.com/plugins/meta-ads](https://vaubaan.com/plugins/meta-ads) — the data model, every
-  permission and its five facts, the macro-actions and what each trust level does with them, the
-  tools, and how to connect an account. Generated from this folder; nothing here repeats it.
+  [vaubaan.com/plugins/meta-ads](https://vaubaan.com/plugins/meta-ads) — the resource tree, every
+  action and its five facts, the tools, and how to connect an account. Generated from this folder;
+  nothing here repeats it.
 - **How it is modelled, and why**: spec [`docs/spec/meta-ads.md`](../../docs/spec/meta-ads.md),
   handbook [`docs/handbook/services/meta-ads.md`](../../docs/handbook/services/meta-ads.md).
 - **Writing or changing a plugin**: the [author's guide](https://vaubaan.com/docs/plugins-guide);

@@ -1,6 +1,6 @@
 /**
  * Representative calls of every tool (`ServicePlugin.examples`) : what the tests run
- * through the kit and the site classifies to show worked calls. The mission holds the
+ * through the kit and the site splits to show worked calls. The mission holds the
  * secret `DEPLOY_KEY` and the variable `REGION` of the organization `acme`.
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';

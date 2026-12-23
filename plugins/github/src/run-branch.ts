@@ -6,7 +6,7 @@
  * A re-run, a cancel (`ci-act-dispatch.ts`) and every artifact call
  * (`artifact-dispatch.ts`) name a run or an artifact by its id, which says
  * nothing of its branch : the caller declares the branch, the call is
- * classified on it, and GitHub's run is read here before anything else is
+ * split on it, and GitHub's run is read here before anything else is
  * sent or returned. The call is declined unless the run is on that branch of
  * this repository :
  *   - a run of a fork's branch (another `head_repository`) names no branch of

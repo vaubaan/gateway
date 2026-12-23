@@ -7,7 +7,7 @@
  * Handbook : docs/handbook/services/miro.md.
  *
  * Rules :
- *   - the call is read by `readMiroCall`, the classifier's own reader : the
+ *   - the call is read by `readMiroCall`, the reader `parts` uses too : the
  *     upstream arguments are the ones it returned (with `miro_url` written by
  *     the gateway), never `args`, so the executor is safe when called alone ;
  *   - `list_boards` is answered from the mission's boards, without a request ;
@@ -32,6 +32,7 @@ import {
   type AccountContext,
   type ExecuteContext,
   type McpToolResult,
+  type DiscoveredResources,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
@@ -113,8 +114,12 @@ export const DISCOVERY_PAGE_SIZE = 50;
  *
  * Also compares Miro's live `tools/list` with the plugin's model and logs
  * the differences (names only) : the signal to capture the tool list again.
+ * A list the ceiling cut is flagged (`truncated`): the host then marks no
+ * board it did not see as gone.
  */
-export async function discoverMiroResources(ctx: AccountContext): Promise<readonly Resource[]> {
+export async function discoverMiroResources(
+  ctx: AccountContext,
+): Promise<readonly Resource[] | DiscoveredResources> {
   const token = tokenOf(ctx);
   const found = new Map<string, Resource>();
   let teamName: string | null = null;
@@ -130,7 +135,9 @@ export async function discoverMiroResources(ctx: AccountContext): Promise<readon
     if (!hasMore(answer) || found.size === before) break;
   }
   const boards = [...found.values()];
-  if (boards.length > MAX_DISCOVERED_BOARDS) {
+  // The loop leaves past the ceiling only when Miro still had boards to give.
+  const cut = boards.length > MAX_DISCOVERED_BOARDS;
+  if (cut) {
     ctx.logger?.warn('discovery stopped at the board ceiling', {
       found: boards.length,
       kept: MAX_DISCOVERED_BOARDS,
@@ -144,10 +151,11 @@ export async function discoverMiroResources(ctx: AccountContext): Promise<readon
     type: TEAM_TYPE,
     displayName: teamName ?? `${TEAM_DISPLAY_NAME} ${teamId}`,
   };
-  return [
+  const resources = [
     team,
     ...boards.slice(0, MAX_DISCOVERED_BOARDS).map((board) => ({ ...board, parent: teamId })),
   ];
+  return cut ? { resources, truncated: true } : resources;
 }
 
 /**

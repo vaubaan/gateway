@@ -86,7 +86,7 @@ describe('buildArchive', () => {
     expect(manifest.format).toBe(ARCHIVE_MANIFEST_FORMAT);
     expect(manifest.id).toBe('template');
     expect(Object.keys(manifest.files)).toEqual(
-      expect.arrayContaining(['index.js', 'package.json', 'risk-catalog.yaml']),
+      expect.arrayContaining(['index.js', 'package.json', 'actions.yaml']),
     );
     expect(Object.keys(manifest.files)).not.toContain(ARCHIVE_MANIFEST_FILE);
     for (const [path, digest] of Object.entries(manifest.files)) {

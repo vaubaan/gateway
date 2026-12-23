@@ -1,5 +1,5 @@
 /**
- * The Meta Ads plugin : the SDK kit, the money axis, the classifier and
+ * The Meta Ads plugin : the SDK kit, the money axis, the split and
  * `execute` against `mockFetch`. No test calls Meta.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -8,38 +8,30 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 
 import {
-  catalogPathIssues,
   catalogPathNextTo,
-  parseSlice,
-  serializeSlice,
+  discoveredList,
   type ExecuteContext,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 import {
-  assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertLevelsMatchExamples,
   assertNoWildcard,
   assertPluginWellFormed,
-  assertSlicesOnDataModel,
   mockFetch,
-  policyFromMacroActions,
-  risksTouchedBy,
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
 import { GRAPH_API_BASE, SERVICE_ID, TOKEN_FIELD, TOOL } from '../../src/identity.ts';
 import defaultExport, {
   EXAMPLE_ACCOUNT,
+  EXAMPLE_BUSINESS,
   TOKEN_WITHHELD,
   amountOf,
-  metaAdsCatalog,
   offsetOf,
   withholdToken,
-  classifyMetaAds as classifyMetaAdsOf,
   metaAdsPlugin as definedPlugin,
 } from '../../src/index.ts';
-import { classifyMetaAds, metaAdsPlugin, namingAdAccount } from './naming-ad-account.ts';
+import { metaAdsPlugin, namingAdAccount } from './naming-ad-account.ts';
 import underTest from '../../src/index.ts';
 
 const account = EXAMPLE_ACCOUNT;
@@ -57,28 +49,32 @@ const ctx = (
     resources,
   });
 
+/** The split of a call naming its ad account, with the business (the root) among the resources. */
+const split = (tool: string, args: Record<string, unknown>, resources: readonly Resource[]) =>
+  metaAdsPlugin.parts(tool, args, [EXAMPLE_BUSINESS, ...resources]);
+/** Each part as `<action> on <resource>`. */
 const slices = (
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = [account],
 ) => {
-  const out = classifyMetaAds(tool, args, resources);
-  if ('denied' in out) throw new Error(out.denied);
-  return out.slices.map(serializeSlice);
+  const out = split(tool, args, resources);
+  if ('declined' in out) throw new Error(out.declined);
+  return out.parts.map((p) => `${p.action} on ${p.resource}`);
 };
-const touched = (tool: string, args: Record<string, unknown>) =>
-  [
-    ...new Set(
-      slices(tool, args).flatMap((s) => [...risksTouchedBy(parseSlice(s), metaAdsCatalog.indexed)]),
-    ),
-  ].sort();
+/** The actions of a call's parts, each once, sorted. */
+const touched = (tool: string, args: Record<string, unknown>) => {
+  const out = split(tool, args, [account]);
+  if ('declined' in out) throw new Error(out.declined);
+  return [...new Set(out.parts.map((p) => p.action))].sort();
+};
 const denied = (
   tool: string,
   args: Record<string, unknown>,
   resources: readonly Resource[] = [account],
 ) => {
-  const out = classifyMetaAds(tool, args, resources);
-  return 'denied' in out ? out.denied : null;
+  const out = split(tool, args, resources);
+  return 'declined' in out ? out.declined : null;
 };
 /** The split's refusal (SDK 6), for the hostile identifiers; the call names its ad account. */
 const declinedBy = (
@@ -93,31 +89,14 @@ const declinedBy = (
 describe('meta-ads plugin — structural kit', () => {
   test('well-formed, no wildcard', () => {
     assertPluginWellFormed(metaAdsPlugin);
-    assertNoWildcard(metaAdsPlugin);
+    assertNoWildcard(metaAdsPlugin.actions.map((a) => a.id));
   });
 
-  test('every tool classifies to slices the catalog covers, never the fallback', () => {
-    const report = assertCatalogCoverage(metaAdsPlugin);
-    assertSlicesOnDataModel(metaAdsPlugin, metaAdsPlugin.examples, { resources: [account] });
-    expect(catalogPathIssues(metaAdsPlugin)).toEqual([]);
-    const risks = metaAdsCatalog.catalog.risks;
-    expect(report.risksTouched).toEqual(risks.filter((r) => !r.fallback).map((r) => r.id));
-    expect(report.risksUntouched).toEqual([]);
-    expect(report.fallbackHits).toEqual([]);
-  });
-
-  test('every permission its examples reach sits at its group’s level : the ad account list at root, the business', () => {
-    assertLevelsMatchExamples(metaAdsPlugin);
-    expect(metaAdsPlugin.paths.root.word.one).toBe('business');
-    expect(metaAdsPlugin.paths.levels[0]?.word.one).toBe('ad account');
-    expect(metaAdsPlugin.catalog.macro_actions?.map((a) => [a.id, a.level])).toEqual([
-      ['list-ad-accounts', 'root'],
-      ['read', 'account'],
-      ['optimise', 'account'],
-      ['launch', 'account'],
+  test('the root is the business ; its ad accounts are under it', () => {
+    expect(metaAdsPlugin.resourceTypes.map((t) => [t.id, t.word.one, t.parent])).toEqual([
+      ['business', 'business', undefined],
+      ['account', 'ad account', 'business'],
     ]);
-    const split = metaAdsPlugin.catalog.risks.find((r) => r.id === 'meta-ads.read-ad-accounts');
-    expect(split?.carries_rights_of).toBe('meta-ads.read-ads');
   });
 
   test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
@@ -128,9 +107,9 @@ describe('meta-ads plugin — structural kit', () => {
     expect(report.toolsChecked).toBe(metaAdsPlugin.tools.length);
   });
 
-  test('the catalog is read from a filesystem path next to the plugin module', () => {
-    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url));
-    expect(path).toBe(fileURLToPath(new URL('../../src/risk-catalog.yaml', import.meta.url)));
+  test('the actions are read from a filesystem path next to the plugin module', () => {
+    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url), 'actions.yaml');
+    expect(path).toBe(fileURLToPath(new URL('../../src/actions.yaml', import.meta.url)));
     expect(existsSync(path)).toBe(true);
   });
 
@@ -143,21 +122,17 @@ describe('meta-ads plugin — structural kit', () => {
     expect(metaAdsPlugin.tools.map((t) => t.name)).toEqual(Object.values(TOOL));
   });
 
-  test('macro-actions : at Careful, reads and pauses run, budgets wait, an activation is not accepted', () => {
-    const gatesAt = (level: 'careful' | 'trusting') =>
-      Object.fromEntries(
-        policyFromMacroActions(metaAdsPlugin, { read: level, optimise: level, launch: level }).map(
-          (l) => [l.risk_id, l.gate],
-        ),
-      );
-    expect(gatesAt('careful')).toMatchObject({
-      'meta-ads.read-ads': 'auto',
-      'meta-ads.pause': 'auto',
-      'meta-ads.budget-write': 'approval',
-      'meta-ads.create-paused': 'auto',
+  test('the facts : a pause is undone, a budget costs, an activation spends and cannot be undone', () => {
+    const facts = (id: string) => metaAdsPlugin.actions.find((a) => a.id === id)?.facts;
+    expect(facts('meta-ads.pause')?.reversibility).toBe('reversible');
+    expect(facts('meta-ads.budget-write')).toMatchObject({
+      reversibility: 'costly',
+      cost: 'moderate',
     });
-    expect(Object.keys(gatesAt('careful'))).not.toContain('meta-ads.activate');
-    expect(gatesAt('trusting')).toMatchObject({ 'meta-ads.activate': 'approval' });
+    expect(facts('meta-ads.activate')?.reversibility).toBe('irreversible');
+    expect(metaAdsPlugin.actions.map((a) => a.id)).not.toContain(
+      `${SERVICE_ID}.uncategorized-write`,
+    );
   });
 });
 
@@ -176,7 +151,7 @@ describe('the money axis', () => {
   const outside = (name: string, amount: number, ceiling: string) =>
     `${name}: ${amount} is not within the ${ceiling} ceiling of the ad account you named; its owner sets each ceiling on the account page, in major units of the account's currency, read once the account's resources are refreshed`;
 
-  test('a budget within the ceiling touches budget-write ; above it is refused naming no fact of the account', () => {
+  test('a budget within the ceiling is budget-write ; above it is refused naming no fact of the account', () => {
     expect(touched(TOOL.setDailyBudget, { level: 'adset', id: ADSET, daily_budget: 50 })).toEqual([
       'meta-ads.budget-write',
     ]);
@@ -229,11 +204,9 @@ describe('the money axis', () => {
   });
 });
 
-describe('classifyMetaAds', () => {
-  test('pause, activate and create touch their own risk', () => {
-    expect(slices(TOOL.pause, { level: 'campaign', id: '42' })).toEqual([
-      `meta-ads.account[${A}].campaign[42].pause.W`,
-    ]);
+describe('the split, parts()', () => {
+  test('pause, activate and create are each their own action', () => {
+    expect(slices(TOOL.pause, { level: 'campaign', id: '42' })).toEqual([`meta-ads.pause on ${A}`]);
     expect(touched(TOOL.pause, { level: 'ad', id: '42' })).toEqual(['meta-ads.pause']);
     expect(touched(TOOL.activate, { level: 'adset', id: '42' })).toEqual(['meta-ads.activate']);
     expect(touched(TOOL.createCampaign, { name: 'n', objective: 'OUTCOME_TRAFFIC' })).toEqual([
@@ -242,8 +215,10 @@ describe('classifyMetaAds', () => {
     expect(touched(TOOL.getInsights, {})).toEqual(['meta-ads.read-ads']);
   });
 
-  test('list_ad_accounts emits the root leaf, touched by read-ad-accounts alone', () => {
-    expect(slices(TOOL.listAdAccounts, {})).toEqual(['meta-ads.ad-accounts-list.R']);
+  test('list_ad_accounts is a part on the root, read-ad-accounts alone', () => {
+    expect(slices(TOOL.listAdAccounts, {})).toEqual([
+      `meta-ads.read-ad-accounts on ${EXAMPLE_BUSINESS.ref}`,
+    ]);
     expect(touched(TOOL.listAdAccounts, {})).toEqual(['meta-ads.read-ad-accounts']);
   });
 
@@ -277,12 +252,12 @@ describe('classifyMetaAds', () => {
 
   test('the ad account : named with or without act_, never deduced ; never one outside the mission', () => {
     expect(slices(TOOL.listCampaigns, { ad_account: `act_${A}` })).toEqual([
-      `meta-ads.account[${A}].campaign[*].R`,
+      `meta-ads.read-ads on ${A}`,
     ]);
     expect(denied(TOOL.listCampaigns, { ad_account: '999' })).toBe("'999' is not a known account");
     // Never the one ad account of the case: the call names it.
-    expect(classifyMetaAdsOf(TOOL.listCampaigns, {}, [account])).toEqual({
-      denied:
+    expect(definedPlugin.parts(TOOL.listCampaigns, {}, [EXAMPLE_BUSINESS, account])).toEqual({
+      declined:
         'ad_account: argument missing; name one with ad_account. meta_ads__list_ad_accounts lists the ones you can name.',
     });
   });
@@ -426,6 +401,42 @@ describe('executeMetaAds with mockFetch', () => {
         metadata: { currency: 'EUR', max_daily_budget: [], max_bid: [] },
       },
     ]);
+  });
+
+  test('discovery : a next page Meta names cuts the list ; none makes it whole', async () => {
+    const answer = (paging: Record<string, unknown>) =>
+      mockFetch([
+        {
+          url: `${GRAPH_API_BASE}/me?fields=id,name`,
+          body: { id: '61550000000000', name: 'gateway' },
+        },
+        {
+          url: `${GRAPH_API_BASE}/61550000000000/assigned_ad_accounts?fields=account_id,name,currency&limit=100`,
+          body: { data: [{ account_id: A, name: 'Acme EU', currency: 'EUR' }], paging },
+        },
+      ]);
+    const cut = await metaAdsPlugin.discoverResources(
+      ctx(answer({ cursors: { after: 'x' }, next: 'https://graph.facebook.com/next' })),
+    );
+    expect(cut).toMatchObject({ truncated: true });
+    expect(discoveredList(cut).resources.map((r) => r.ref)).toEqual(['61550000000000', A]);
+    const whole = await metaAdsPlugin.discoverResources(ctx(answer({ cursors: { after: 'x' } })));
+    expect(Array.isArray(whole)).toBe(true);
+    expect(discoveredList(whole)).toEqual({
+      resources: discoveredList(cut).resources,
+      truncated: false,
+    });
+  });
+
+  test('list_ad_accounts answers the mission’s ad accounts with their currency and ceilings, nothing else', async () => {
+    const fetch = mockFetch([]);
+    const result = await metaAdsPlugin.execute(ctx(fetch), TOOL.listAdAccounts, {});
+    expect(JSON.parse((result.content[0] as { text: string }).text)).toEqual({
+      ad_accounts: [
+        { ad_account: A, name: 'Acme EU', currency: 'EUR', max_daily_budget: 50, max_bid: 2 },
+      ],
+    });
+    expect(fetch.calls).toHaveLength(0);
   });
 
   test('outside the mission, or with an unsafe id, nothing is sent', async () => {

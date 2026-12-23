@@ -9,7 +9,7 @@
  * ADR      : docs/decisions/google-calendar-through-an-oauth-broker.md.
  *
  * Rules:
- *   - the call is read by `readCalendarCall`, the classifier's own reader:
+ *   - the call is read by `readCalendarCall`, the reader `parts` uses too:
  *     what is sent is built from the arguments it returned, never `args`;
  *   - `list_calendars` is answered from the mission's calendars;
  *   - every other tool is one to two requests to the REST API through the
@@ -40,6 +40,7 @@ import {
   jsonResult,
   type McpToolResult,
   queryString,
+  type DiscoveredResources,
   type Resource,
   resourcesWithRoot,
   UpstreamAuthError,
@@ -530,16 +531,18 @@ function isCalendarListPage(x: unknown): x is CalendarListPage {
  * calendars (holidays, birthdays: an id with `#`) are outside it and left
  * out, and so are hidden entries (Google's default). Each resource carries
  * `primary`, `access_role`, `account_email` (the primary calendar's id) and
- * `internal_domains`, the list the classifier zones invited people with,
+ * `internal_domains`, the domains of the account's colleagues,
  * which the owner edits — seeded with the account's domain unless it is a
  * consumer one.
  *
  * A token Google granted fewer scopes than asked is refused first, in the
- * gateway's words (`CredentialRefusal`).
+ * gateway's words (`CredentialRefusal`). A list the page limit or the calendar
+ * cap stopped while Google still had more is flagged as cut (`truncated`):
+ * the host then marks no calendar it did not see as gone.
  */
 export async function discoverGoogleCalendarResources(
   ctx: AccountContext,
-): Promise<readonly Resource[]> {
+): Promise<readonly Resource[] | DiscoveredResources> {
   expectRequiredScopes(ctx);
   const found = new Map<string, FoundCalendar>();
   let pageToken: string | undefined;
@@ -552,7 +555,9 @@ export async function discoverGoogleCalendarResources(
     pageToken = next !== undefined && next.length > 0 && next.length <= 512 ? next : undefined;
     if (pageToken === undefined || found.size >= MAX_DISCOVERED_CALENDARS) break;
   }
-  return resourcesOf([...found.values()].slice(0, MAX_DISCOVERED_CALENDARS));
+  const resources = resourcesOf([...found.values()].slice(0, MAX_DISCOVERED_CALENDARS));
+  const cut = pageToken !== undefined || found.size > MAX_DISCOVERED_CALENDARS;
+  return cut ? { resources, truncated: true } : resources;
 }
 
 async function listCalendarPage(
@@ -610,7 +615,7 @@ function calendarObject(o: Record<string, unknown>): FoundCalendar | null {
   };
 }
 
-/** The resources of the calendars found, with the facts the classifier zones by. */
+/** The resources of the calendars found, with their facts. */
 export function resourcesOf(calendars: readonly FoundCalendar[]): Resource[] {
   const primary = calendars.find((c) => c.primary);
   const accountEmail = primary ? (parseAddress(primary.id)?.address ?? null) : null;

@@ -5,7 +5,7 @@
  * Spec : docs/spec/gateway-risk-model.md §7.2bis, §7.3 (a resource placed by
  *        a filter : proven before anything leaves).
  *
- * A re-run or a cancel was classified on the branch its caller declared. The
+ * A re-run or a cancel was split on the branch its caller declared. The
  * run is read first, and the act declined unless the run is on that branch of
  * this repository (`run-branch.ts`).
  *

@@ -58,6 +58,17 @@ requires: site
 anchors: apps/website/src/components/site/Project.tsx, apps/website/src/components/site/Landing.tsx, apps/website/src/components/site/ProductPageView.tsx, apps/website/src/site/landing.ts, apps/website/src/site/product-pages.ts, apps/website/src/site/drawings.ts, apps/website/drawings/gen.py, apps/website/src/app/consultants/page.tsx, apps/website/tests/unit/site/product-pages.test.ts, apps/website/tests/unit/site/drawings.test.ts
 spec: ../spec/website.md#21-landing--
 
+### Show the drawings' figures from the SDK 6 plugins (actions, types)
+
+status: proposed
+requires: site
+spec: ../spec/website.md#21-landing--
+acceptance:
+
+- Every figure a drawing shows (an action, its type, its row, its limit and its gates) is read from the plugins' resource types and actions, never from a file frozen from SDK 5.x
+- No drawing names a macro-action, a permission or a plane
+- A change to one of the drawn plugins' actions makes the site's tests fail until the drawings are redrawn
+
 ### Read each service's page from the catalog
 
 status: proposed

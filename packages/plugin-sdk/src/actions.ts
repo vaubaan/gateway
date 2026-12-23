@@ -282,3 +282,48 @@ export function loadActionsYaml(
   const path = file instanceof URL ? fileURLToPath(file) : file;
   return parseActionsYaml(readFileSync(path, 'utf8'), types, path).actions;
 }
+
+/** The ids of an `actions.yaml`, with those it marks deprecated: what a host compares versions by. */
+export interface ActionIds {
+  readonly service: string;
+  readonly ids: readonly string[];
+  readonly deprecated: readonly string[];
+}
+
+/**
+ * The ids of `actions.yaml` held in memory, read without the plugin's resource types (an
+ * uploaded archive is not imported to compare it): `service:` then `actions:`, each entry's
+ * `id` an action id of that service, once, and `deprecated` a boolean when present. Throws
+ * one `ActionsError` listing every finding. Pure.
+ */
+export function actionIdsOfYaml(text: string, source = '<inline>'): ActionIds {
+  let doc: unknown;
+  try {
+    doc = load(text, { filename: source, schema: CORE_SCHEMA });
+  } catch (error) {
+    const message = error instanceof YAMLException ? error.message : String(error);
+    throw new ActionsError(source, [`not YAML: ${message}`]);
+  }
+  if (!isRecord(doc) || typeof doc.service !== 'string' || !isList(doc.actions)) {
+    throw new ActionsError(source, ['a document { service, actions: [...] }']);
+  }
+  const service = doc.service;
+  const issues: string[] = [];
+  const ids: string[] = [];
+  const deprecated: string[] = [];
+  doc.actions.forEach((entry: unknown, i) => {
+    const id = isRecord(entry) ? entry.id : undefined;
+    if (typeof id !== 'string' || !ACTION_ID_RE.test(id) || !id.startsWith(`${service}.`)) {
+      issues.push(`actions[${i}].id: '${String(id)}' is no action id of '${service}'`);
+      return;
+    }
+    if (ids.includes(id)) issues.push(`actions[${i}].id: '${id}' is declared twice`);
+    ids.push(id);
+    const flag = isRecord(entry) ? entry.deprecated : undefined;
+    if (flag !== undefined && typeof flag !== 'boolean') {
+      issues.push(`actions[${i}].deprecated: a boolean when present`);
+    } else if (flag === true) deprecated.push(id);
+  });
+  if (issues.length > 0) throw new ActionsError(source, issues);
+  return { service, ids, deprecated };
+}

@@ -37,7 +37,6 @@ const mailbox: Resource = {
   ref: 'me@myorg.com',
   type: MAILBOX_TYPE,
   displayName: 'me@myorg.com',
-  env: null,
   metadata: { account_email: 'me@myorg.com' },
 };
 

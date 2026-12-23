@@ -1,12 +1,12 @@
 /**
  * The arguments of the `axonaut` tools: one declaration per argument, from
- * which the JSON schema of `tools/list`, the classifier and the executor are
+ * which the JSON schema of `tools/list`, the split and the executor are
  * all derived.
  *
  * Handbook : docs/handbook/services/axonaut.md ("Identifiers").
  *
  * `readArguments` is the one reader of a call: `readCall` (`call.ts`) runs it
- * for `classify` and for `execute` alike, and the request is built from what
+ * for `parts` and for `execute` alike, and the request is built from what
  * it returned, never from `args`. A value outside its kind is refused, never
  * repaired: an id with a leading zero, a date in another format, a text with
  * a control character, a number that is not finite. An argument a tool does
@@ -28,7 +28,7 @@ export const AXONAUT_ID = /^(0|[1-9][0-9]{0,14})$/;
 /**
  * The value as an Axonaut id (its decimal string), or `null`. The one grammar
  * of every identifier of this plugin: the account ref, a record id in a path,
- * an id in a body or a filter. Shared by `classify`, `execute` and discovery.
+ * an id in a body or a filter. Shared by `parts`, `execute` and discovery.
  */
 export function axonautId(value: unknown): string | null {
   if (typeof value === 'number') {

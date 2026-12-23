@@ -164,10 +164,7 @@ export interface DeclineCheckOptions {
 const UNKNOWN_SAID = /\bis not (a known|the (\S+ ){1,3}of this|this account's)\b/;
 
 export function declineIssues(plugin: ServicePlugin, options: DeclineCheckOptions = {}): string[] {
-  const parts = plugin.parts;
-  if (parts === undefined || plugin.resourceTypes === undefined) {
-    return ['SDK 6: the plugin declares no parts'];
-  }
+  const parts = plugin.parts.bind(plugin);
   const root = rootTypeOf(plugin.resourceTypes)?.id;
   const issues: string[] = [];
   let declinedWithFacts = 0;

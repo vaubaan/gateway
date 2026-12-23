@@ -1,5 +1,5 @@
 /**
- * `@vaubaan/plugin-stripe` — Stripe billing for SaaS operators, on the v5 SDK.
+ * `@vaubaan/plugin-stripe` — Stripe billing for SaaS operators, on the Plugin SDK (SDK 6).
  *
  * Spec : docs/spec/vaubaan-gateway.md §5 (plugins) ; docs/spec/gateway-risk-model.md §7.
  * ADR  : docs/decisions/plugin-contract-and-credential-spec.md.
@@ -7,24 +7,15 @@
  *
  * Credential : `api-key` with two optional secret fields, the test-mode key
  * and the live-mode key (`credential.ts`). Each key present yields one resource
- * (`acct_123/test`, `acct_123/live`) whose `env` is the mode, the service label
- * `paths.ts` declares, so label-scoped risks resolve as `stripe[live].refund-create`. The YAML catalog is loaded
- * here, once, at import (that is, at gateway boot).
+ * (`acct_123/test`, `acct_123/live`) whose `mode` field is the mode, the field the owner's
+ * rules read. The YAML actions are loaded here, once, at import (that is, at gateway boot).
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadCatalogFile,
-  loadActionsYaml,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyStripe } from './classify.ts';
 import { partsOfStripe, stripeToolActions } from './parts.ts';
 import { stripeResourceTypes } from './resource-types.ts';
 import { stripeCredential } from './credential.ts';
-import { stripeDataModel } from './data-model.ts';
-import { stripePaths } from './paths.ts';
 import { discoverStripeResources, executeStripe } from './execute.ts';
 import { SERVICE_ID } from './identity.ts';
 import { STRIPE_ICON, STRIPE_ICON_COLOR } from './icon.ts';
@@ -32,11 +23,8 @@ import { stripeToolTitles } from './tool-titles.ts';
 import { stripeTools } from './tools.ts';
 import { stripeExamples } from './examples.ts';
 
-// The YAML sits next to this module ; `catalogPathNextTo` keeps the path a
-// filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
-export const stripeCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
-
-// SDK 6: the actions sit next to this module too (`src/actions.yaml`).
+// SDK 6: the actions sit next to this module (`src/actions.yaml`) ; `catalogPathNextTo` keeps
+// the path a filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
 export const stripeActions = loadActionsYaml(
   catalogPathNextTo(import.meta.url, 'actions.yaml'),
   stripeResourceTypes,
@@ -59,11 +47,7 @@ export const stripePlugin = definePlugin({
   tools: stripeTools,
   toolTitles: stripeToolTitles,
   examples: stripeExamples,
-  dataModel: stripeDataModel,
-  paths: stripePaths,
-  catalog: stripeCatalog.catalog,
   credential: stripeCredential,
-  classify: classifyStripe,
   resourceTypes: stripeResourceTypes,
   actions: stripeActions,
   toolActions: stripeToolActions,
@@ -74,7 +58,7 @@ export const stripePlugin = definePlugin({
 
 export default stripePlugin;
 
-export { classifyStripe, stripeDataModel, stripePaths, stripeTools };
+export { stripeTools };
 export { STRIPE_KEYS_PAGE, stripeCredential, verifyStripeKeys } from './credential.ts';
 export { SERVICE_ID, STRIPE_API_BASE, TOOL, TOOL_PREFIX } from './identity.ts';
 export {

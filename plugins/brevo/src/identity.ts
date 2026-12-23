@@ -1,9 +1,9 @@
 /**
  * Identity of the `brevo` service — the one place its ids are written.
  *
- * The plugin id, the data-model service, the tool names, the resources
+ * The plugin id, the tool names, the resources
  * `discoverResources` returns and the credential field are derived from this
- * module. `service:` and the ids of `risk-catalog.yaml`, and the package name
+ * module. `service:` and the ids of `actions.yaml`, and the package name
  * in `package.json`, are the other places the id is written.
  */
 

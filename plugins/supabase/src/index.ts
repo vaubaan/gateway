@@ -6,21 +6,13 @@
  * Handbook : docs/handbook/services/supabase.md ; guide : plugins/README.md.
  *
  * The plugin imports `@vaubaan/plugin-sdk` only. `definePlugin` validates the
- * definition at import time and the YAML catalog is loaded here, once, when
+ * definition at import time and the YAML actions are loaded here, once, when
  * the module is first imported (that is, at gateway boot).
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadCatalogFile,
-  loadActionsYaml,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifySupabase, SUPABASE_CLASSIFIED_TOOLS, SUPABASE_TOOL_PLANES } from './classify.ts';
 import { supabaseCredential } from './credential.ts';
-import { supabaseDataModel } from './data-model.ts';
-import { supabasePaths } from './paths.ts';
 import { discoverSupabaseResources, executeSupabase } from './execute.ts';
 import { SUPABASE_ICON, SUPABASE_ICON_COLOR } from './icon.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
@@ -30,11 +22,8 @@ import { supabaseExamples } from './examples.ts';
 import { partsOfSupabase, supabaseToolActions } from './parts.ts';
 import { supabaseResourceTypes } from './resource-types.ts';
 
-// The YAML sits next to this module ; `catalogPathNextTo` keeps the path a
-// filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
-export const supabaseCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
-
-// SDK 6: the actions sit next to this module too (`src/actions.yaml`).
+// SDK 6: the actions sit next to this module (`src/actions.yaml`) ; `catalogPathNextTo` keeps
+// the path a filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
 export const supabaseActions = loadActionsYaml(
   catalogPathNextTo(import.meta.url, 'actions.yaml'),
   supabaseResourceTypes,
@@ -56,11 +45,7 @@ export const supabasePlugin = definePlugin({
   tools: supabaseTools,
   toolTitles: supabaseToolTitles,
   examples: supabaseExamples,
-  dataModel: supabaseDataModel,
-  paths: supabasePaths,
-  catalog: supabaseCatalog.catalog,
   credential: supabaseCredential,
-  classify: classifySupabase,
   resourceTypes: supabaseResourceTypes,
   actions: supabaseActions,
   toolActions: supabaseToolActions,
@@ -74,16 +59,7 @@ export const supabasePlugin = definePlugin({
 
 export default supabasePlugin;
 
-export {
-  classifySupabase,
-  supabaseCredential,
-  supabaseDataModel,
-  supabasePaths,
-  supabaseTools,
-  SUPABASE_CLASSIFIED_TOOLS,
-  SUPABASE_TOOL_PLANES,
-};
-export type { SupabasePlane } from './call.ts';
+export { supabaseCredential, supabaseTools };
 export { MAX_DISCOVERED_PROJECTS } from './execute.ts';
 export { SERVICE_ID, SUPABASE_API_BASE, TOOL, projectUrl } from './identity.ts';
 export {

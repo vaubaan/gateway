@@ -50,7 +50,7 @@ function partsOf(
 }
 
 describe('executeContext7 — the forwarded call', () => {
-  test('one JSON-RPC tools/call, prefix stripped, arguments as classified, Bearer key', async () => {
+  test('one JSON-RPC tools/call, prefix stripped, arguments as split, Bearer key', async () => {
     const fetch = mockFetch([mcpAnswers(DOCS_RESULT)]);
     const result = await executeContext7(ctx(fetch), TOOL.queryDocs, {
       libraryId: '/vercel/next.js@v14.3.0',
@@ -135,7 +135,7 @@ describe('executeContext7 — what it declines, before any request', () => {
         executeContext7(ctx(fetch), TOOL.queryDocs, { libraryName: '/evil/lib', query: QUERY }),
       ),
     ).toBe(
-      `libraryName: not an argument of '${TOOL.queryDocs}' — nothing classifies it, so it is not sent.`,
+      `libraryName: not an argument of '${TOOL.queryDocs}' — nothing reads it, so it is not sent.`,
     );
     expect(
       await refusalText(

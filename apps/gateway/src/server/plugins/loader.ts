@@ -9,7 +9,7 @@
  *                                          against (`peerDependencies`), the entry
  *                                          (`exports["."]` or `main`)
  *   <plugins.dir>/<dir>/<entry>.js          one self-contained ESM file, its own SDK copy
- *   <plugins.dir>/<dir>/risk-catalog.yaml   beside the entry, read by the plugin itself
+ *   <plugins.dir>/<dir>/actions.yaml        beside the entry, read by the plugin itself
  *
  * Every refusal stops the boot as an invalid key does (`ConfigError`, exit 78), with
  * the directory in the message: a pin is the operator's deliberate choice, never
@@ -27,7 +27,6 @@ import {
   createRegistry,
   PluginRegistryError,
   SDK_CONTRACT_SINCE,
-  strayQualifiers,
   type ServicePlugin,
 } from '@vaubaan/plugin-sdk';
 import { satisfies, subset, valid, validRange } from 'semver';
@@ -37,8 +36,8 @@ import { isRecord } from '@vaubaan/shared';
 
 /** The peer dependency that names the SDK range a pinned plugin was built against. */
 export const SDK_PACKAGE = '@vaubaan/plugin-sdk';
-/** The catalog a pinned plugin carries beside its entry. */
-export const PINNED_CATALOG_FILE = 'risk-catalog.yaml';
+/** The actions a pinned plugin carries beside its entry (`loadActionsYaml`). */
+export const PINNED_ACTIONS_FILE = 'actions.yaml';
 const MANIFEST_FILE = 'package.json';
 /** A manifest is a few hundred bytes; anything this large is not one. */
 const MANIFEST_MAX_BYTES = 64 * 1024;
@@ -89,9 +88,9 @@ function refuse(path: string, message: string): never {
 
 /**
  * Why this gateway outgrew a build: `sdk-range`, built for an SDK range it no longer runs;
- * `before-labels`, its catalog qualifies a risk by a word that is not one of its service
- * labels (`strayQualifiers`; risk model §4.4), so the missions migrated to labels name
- * risks it does not have; `refused`, its definition fails this gateway's SDK checks though its
+ * `before-labels`, it declares no resource types (a build of SDK 5 or older, made before the
+ * user's labels on resource types; risk model §2), so the missions name actions it does not
+ * have; `refused`, its definition fails this gateway's SDK checks though its
  * range fits (Brevo 1.0.0, `^5.0.0`, under SDK 5.1: a preset rule without the type its label
  * holds), the build's own SDK copy having accepted it at import.
  */
@@ -211,13 +210,6 @@ export function sdkInRange(
   return subset(range, `>=${contractSince} <=${sdkVersion}`, PRERELEASES);
 }
 
-/** A plugin built against an SDK before 0.9.4: its catalog names a `provider`, not a `service`. */
-function builtBeforeTheServiceWord(plugin: unknown): boolean {
-  if (!isRecord(plugin) || !isRecord(plugin['catalog'])) return false;
-  const catalog = plugin['catalog'];
-  return catalog['service'] === undefined && typeof catalog['provider'] === 'string';
-}
-
 /** The directories of `dir` a pin may sit in: no dotfile, no plain file, sorted. */
 async function pinDirectories(dir: string): Promise<string[]> {
   let names: string[];
@@ -307,8 +299,8 @@ async function readPin(path: string, options: PinReadOptions): Promise<PinnedPlu
   if (!(await stat(entry).catch(() => null))?.isFile()) {
     refuse(path, `the entry '${manifest.entry}' does not exist`);
   }
-  if (!(await stat(join(dirname(entry), PINNED_CATALOG_FILE)).catch(() => null))?.isFile()) {
-    refuse(path, `no ${PINNED_CATALOG_FILE} beside the entry '${manifest.entry}'`);
+  if (!(await stat(join(dirname(entry), PINNED_ACTIONS_FILE)).catch(() => null))?.isFile()) {
+    refuse(path, `no ${PINNED_ACTIONS_FILE} beside the entry '${manifest.entry}'`);
   }
   let loaded: unknown;
   try {
@@ -318,20 +310,12 @@ async function readPin(path: string, options: PinReadOptions): Promise<PinnedPlu
     refuse(path, `the plugin failed to load: ${errorText(err)}`);
   }
   const plugin = isRecord(loaded) ? loaded['default'] : undefined;
-  // A pin built against an SDK before 0.9.4 says provider where this host says service
-  // (ADR plugin-sdk-1-0-keeps-the-0-9-4-contract): no longer translated.
-  if (builtBeforeTheServiceWord(plugin)) {
-    refuse(
-      path,
-      `${manifest.name} ${manifest.version} was built against an SDK before 0.9.4 (it says provider, not service): pin a build of the plugin for this gateway, or remove the directory`,
-    );
-  }
-  // Built before labels: its missions name risks it does not have. Never run as it is.
-  const stray = isRecord(plugin) ? strayQualifiers(plugin) : [];
-  if (stray.length > 0) {
+  // Built before labels (SDK 5 or older): no resource types, so nothing a mission names.
+  // Never run as it is; the start replaces it from the catalog when it can.
+  if (isRecord(plugin) && plugin['resourceTypes'] === undefined) {
     throw new OutgrownRefusal(
       path,
-      `${manifest.name} ${manifest.version} was built before labels (a qualifier that is no service label: ${stray.join('; ')}): install a build of the plugin for this gateway, or remove the directory`,
+      `${manifest.name} ${manifest.version} was built before labels (it declares no resource types: a plugin of SDK 5 or older): install a build of the plugin for this gateway, or remove the directory`,
       manifest.name,
       manifest.version,
       manifest.sdkRange,

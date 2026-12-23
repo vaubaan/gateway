@@ -5,8 +5,8 @@
  * Handbook : docs/handbook/services/google-calendar.md.
  * ADR      : docs/decisions/google-calendar-through-an-oauth-broker.md.
  *
- * `SERVICE_ID` is also written as `service:` and as the prefix of every id
- * in `risk-catalog.yaml`, and in the package name. The tool prefix is the
+ * `SERVICE_ID` is also written as the prefix of every id in `actions.yaml`,
+ * and in the package name. The tool prefix is the
  * SDK's rule (`toolPrefixFor`): `google_calendar__`.
  */
 

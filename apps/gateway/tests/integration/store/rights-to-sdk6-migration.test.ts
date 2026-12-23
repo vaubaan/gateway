@@ -7,9 +7,11 @@
  * place. Gmail's fold and the zones: `rights-to-sdk6-fold-migration.test.ts`,
  * `rights-to-sdk6-zones-migration.test.ts`.
  */
+import resendPlugin from '@vaubaan/plugin-resend';
 import { describe, expect, it } from 'vitest';
 
 import { resourcesByLabel } from '../../../src/server/accounts/label-placement.ts';
+import { MATCHED_NO_CALL_5X } from '../../../src/server/migration-0083/generate.ts';
 import { dryRun } from '../../../src/server/migration-dry-run/cli.ts';
 import { MIGRATION_REPORTS } from '../../../src/server/migration-dry-run/reports.ts';
 import { loadMigrations } from '../../../src/server/store/migrate.ts';
@@ -85,6 +87,162 @@ describe('migration 0083: the rights of the SDK 6 plugins', () => {
       s.migrate();
       expect(s.rightsOf('vb-l').map((r) => r.risk)).toEqual(['vaubaan.mission-issue']);
       expect(s.rightsOf('vb-root').map((r) => r.risk)).toEqual(['vaubaan.read-missions']);
+    });
+  });
+
+  // Every action of the frozen inputs reached by two old ids or more (github's branch-write
+  // apart, P934): resend's segment actions, each a kept id and a renamed one, and the send-from
+  // of resend and brevo, which takes the most permissive (`most_permissive`).
+  describe('merged ids', () => {
+    const SEGMENT_MERGES = [
+      { action: 'resend.segment-write', renamed: 'resend.audience-write' },
+      { action: 'resend.read-segments', renamed: 'resend.read-audiences' },
+    ] as const;
+
+    function resendSegment(): StoreBefore0083 {
+      return new StoreBefore0083()
+        .account('rs', 'resend')
+        .root('rs-root', 'rs')
+        .label('rs-news', 'rs', 'news', 'segment');
+    }
+
+    it.each(SEGMENT_MERGES)(
+      'keeps $action, the strictest, on a label holding it and $renamed',
+      ({ action, renamed }) => {
+        const s = resendSegment()
+          .right('rs-news', renamed, 'approval', 20, DAY)
+          .right('rs-news', action, 'auto', 5, 7 * DAY);
+        s.migrate();
+        expect(s.rightsOf('rs-news')).toEqual([
+          { risk: action, gate: 'approval', quota: 5, period: 7 * DAY },
+        ]);
+      },
+    );
+
+    // Was "gives no $action to a label holding only $renamed, nor to one holding only $action
+    // (never widens)": the renamed id matched no call in 5.x (`MATCHED_NO_CALL_5X`), so the kept
+    // id alone keeps the action (Refacto, 2026-12-23); the renamed id alone still gives nothing.
+    it.each(SEGMENT_MERGES)(
+      'keeps $action, its values unchanged, on a label holding only $action',
+      ({ action }) => {
+        const s = resendSegment().right('rs-news', action, 'approval', 5, 7 * DAY);
+        s.migrate();
+        expect(s.rightsOf('rs-news')).toEqual([
+          { risk: action, gate: 'approval', quota: 5, period: 7 * DAY },
+        ]);
+      },
+    );
+
+    it.each(SEGMENT_MERGES)(
+      'gives no $action to a label holding only $renamed (never widens)',
+      ({ renamed }) => {
+        const s = resendSegment().right('rs-news', renamed);
+        s.migrate();
+        expect(s.rightsOf('rs-news')).toEqual([]);
+      },
+    );
+
+    // The condition of the rule: each SDK 6 tool reaching a merged action needed, at 093ec8128,
+    // only the kept id (5.x `classify.ts` slices, resolved by `risk-catalog.yaml`, one risk per
+    // slice: `plugins/resend/tests/unit/risk-catalog.test.ts`). `list_contacts` reaches
+    // read-segments only with a segment, whose slice `segment[S].member[*].R` 5.x decided by
+    // read-segments; without one it is read-contacts in both.
+    const NEEDED_IN_5X: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+      'resend.segment-write': { delete_segment: ['resend.segment-write'] },
+      'resend.read-segments': {
+        get_segment: ['resend.read-segments'],
+        list_contacts: ['resend.read-segments'],
+      },
+    };
+
+    it.each(SEGMENT_MERGES)(
+      'reaches $action only by tools that needed $action alone in 5.x',
+      ({ action, renamed }) => {
+        expect(MATCHED_NO_CALL_5X.resend).toContain(renamed);
+        const tools = Object.entries(resendPlugin.toolActions)
+          .filter(([, actions]) => actions.includes(action))
+          .map(([tool]) => tool.slice(tool.lastIndexOf('__') + 2))
+          .sort();
+        const needed = NEEDED_IN_5X[action] ?? {};
+        expect(tools).toEqual(Object.keys(needed).sort());
+        for (const ids of Object.values(needed)) expect(ids).toEqual([action]);
+      },
+    );
+
+    const SEND_IDS = [
+      'send-email-internal',
+      'send-email-allowlist',
+      'send-email-external-unbounded',
+    ];
+
+    it.each(['resend', 'brevo'])(
+      "gives %s's send-from the most permissive of the three send ids held",
+      (service) => {
+        const s = new StoreBefore0083()
+          .account('a', service)
+          .root('a-root', 'a')
+          .label('a-d', 'a', 'news', 'domain')
+          .right('a-d', `${service}.send-email-internal`, 'auto', 5, 7 * DAY)
+          .right('a-d', `${service}.send-email-allowlist`, 'approval', 50, DAY)
+          .right('a-d', `${service}.send-email-external-unbounded`, 'approval', 2, DAY);
+        s.migrate();
+        expect(s.rightsOf('a-d')).toEqual([
+          { risk: `${service}.send-from`, gate: 'auto', quota: 50, period: DAY },
+        ]);
+      },
+    );
+
+    it.each(SEND_IDS.flatMap((id) => ['resend', 'brevo'].map((service) => ({ service, id }))))(
+      "keeps $service's send-from on a label holding only $service.$id (most permissive)",
+      ({ service, id }) => {
+        const s = new StoreBefore0083()
+          .account('a', service)
+          .root('a-root', 'a')
+          .label('a-d', 'a', 'news', 'domain')
+          .right('a-d', `${service}.${id}`, 'approval', 3, DAY);
+        s.migrate();
+        expect(s.rightsOf('a-d')).toEqual([
+          { risk: `${service}.send-from`, gate: 'approval', quota: 3, period: DAY },
+        ]);
+      },
+    );
+
+    // Every plain rename of the frozen inputs (one old id, one new id, no kept id beside it).
+    it.each([
+      ...[
+        'auth.generate-link',
+        'auth.read-users',
+        'auth.user-credential-write',
+        'auth.user-write-one',
+        'functions.body-write',
+        'functions.deploy',
+        'functions.read',
+        'storage.bulk-object-write',
+        'storage.object-read',
+        'storage.object-write-one',
+        'storage.signed-url-read',
+      ].map((id) => ({
+        service: 'supabase',
+        type: 'project',
+        old: `supabase.${id}`,
+        renamed: `supabase.${id.replace('.', '-')}`,
+      })),
+      {
+        service: 'outlook',
+        type: 'mailbox',
+        old: 'outlook.read-from-zone-unknown',
+        renamed: 'outlook.read-any-sender',
+      },
+    ])('keeps a plain rename, $old to $renamed', ({ service, type, old, renamed }) => {
+      const s = new StoreBefore0083()
+        .account('a', service)
+        .root('a-root', 'a')
+        .label('a-l', 'a', 'l', type)
+        .right('a-l', old, 'approval', 3, DAY);
+      s.migrate();
+      expect(s.rightsOf('a-l')).toEqual([
+        { risk: renamed, gate: 'approval', quota: 3, period: DAY },
+      ]);
     });
   });
 

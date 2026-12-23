@@ -1,11 +1,11 @@
 import { vercelPlugin } from '@vaubaan/plugin-vercel';
-import type { RiskCatalog } from '@vaubaan/shared';
 import { describe, expect, it } from 'vitest';
 
 import { enumerateCatalog } from '@/lib/missions/catalog-view';
 import { macroActionOfRisk, macroActionsOf } from '@/lib/missions/macro-actions';
 import { catalogOfPlugin } from '@/server/accounts/actions-catalog';
 
+import { ACME_CATALOG } from '../../../tests/support/missions/testing';
 import {
   actionLinesOf,
   actionRowsOf,
@@ -20,41 +20,21 @@ import {
   withRight,
 } from './rights';
 
-/**
- * vercel's catalog as 5.x qualified it by environment (SDK 6 refuses service labels, so the
- * plugin no longer does): its two environment risks. No plugin qualifies its risks any more;
- * these lines keep the env code of `rights.ts` covered (production first, Custom). A trust
- * level writes no line of a qualified risk: no label holds its environment.
- */
-const PROD_DEPLOY = { reversibility: 'costly', blast: 'env', visibility: 'public' } as const;
-type CatalogRisk = RiskCatalog['risks'][number];
-const QUALIFIED_BY_ENV: Readonly<Record<string, Pick<CatalogRisk, 'vector_overrides'>>> = {
-  'vercel.deploy': { vector_overrides: { prod: PROD_DEPLOY } },
-  'vercel.env-var-write': { vector_overrides: { prod: { reversibility: 'costly' } } },
-};
-const qualifiedCatalog: RiskCatalog = {
-  ...vercelPlugin.catalog,
-  risks: vercelPlugin.catalog.risks.map((risk) =>
-    QUALIFIED_BY_ENV[risk.id] === undefined
-      ? risk
-      : {
-          ...risk,
-          acceptable_in_envs: ['preview', 'development', 'prod'],
-          ...QUALIFIED_BY_ENV[risk.id],
-        },
-  ),
-};
-
-const VERCEL: SortingCatalogView = {
-  risks: enumerateCatalog(qualifiedCatalog),
-  macro_actions: macroActionsOf(qualifiedCatalog),
-};
-
 /** vercel's catalog as the rules page reads it (`sortingCatalogOf`): its SDK 6 actions. */
 const sdk6Catalog = catalogOfPlugin(vercelPlugin);
 const VERCEL_SDK6: SortingCatalogView = {
   risks: enumerateCatalog(sdk6Catalog),
   macro_actions: macroActionsOf(sdk6Catalog),
+};
+
+/**
+ * The hand-made catalog whose risks are qualified by environment (`acme.write` in staging and
+ * prod): no SDK 6 plugin qualifies its actions, this keeps the env code of `rights.ts` covered
+ * (production first).
+ */
+const ACME: SortingCatalogView = {
+  risks: enumerateCatalog(ACME_CATALOG),
+  macro_actions: macroActionsOf(ACME_CATALOG),
 };
 
 const actionLines = (rights: Parameters<typeof linesByAction>[0], label: string, id: string) =>
@@ -118,7 +98,7 @@ describe("a label's rights read per macro-action, as issuance shows them", () =>
 
   it('reads the trust level a label was opened at, on each of its actions', () => {
     for (const level of ['careful', 'trusting', 'autonomous'] as const) {
-      const lines = actionLinesOf(VERCEL, stored(openedAt([], VERCEL, 'web', level)));
+      const lines = actionLinesOf(VERCEL_SDK6, stored(openedAt([], VERCEL_SDK6, 'web', level)));
       expect(lines.length).toBeGreaterThan(0);
       expect(new Set(lines.map((l) => l.trust_level))).toEqual(new Set([level]));
     }
@@ -126,39 +106,41 @@ describe("a label's rights read per macro-action, as issuance shows them", () =>
 
   it('reads each action at its own level, and "by hand" (null) once a line is changed', () => {
     const mixed = withMacroAction(
-      openedAt([], VERCEL, 'web', 'careful'),
-      VERCEL,
+      openedAt([], VERCEL_SDK6, 'web', 'careful'),
+      VERCEL_SDK6,
       'web',
-      'deploy',
+      'vercel.deploy',
       'autonomous',
     );
-    const read = actionLinesOf(VERCEL, stored(mixed));
-    expect(read.find((l) => l.id === 'deploy')?.trust_level).toBe('autonomous');
-    expect(read.filter((l) => l.id !== 'deploy').every((l) => l.trust_level === 'careful')).toBe(
-      true,
-    );
+    const read = actionLinesOf(VERCEL_SDK6, stored(mixed));
+    expect(read.find((l) => l.id === 'vercel.deploy')?.trust_level).toBe('autonomous');
+    expect(
+      read.filter((l) => l.id !== 'vercel.deploy').every((l) => l.trust_level === 'careful'),
+    ).toBe(true);
     const first = mixed.find((r) => r.label === 'web')!;
     const changed = withRight(mixed, 'web', first.riskId, { quota: first.quota + 1 });
     // Only the action holding the changed line reads "by hand"; the others keep their level.
-    const byHand = actionLinesOf(VERCEL, stored(changed)).filter((l) => l.trust_level === null);
+    const byHand = actionLinesOf(VERCEL_SDK6, stored(changed)).filter(
+      (l) => l.trust_level === null,
+    );
     expect(byHand).toHaveLength(1);
-    const risk = VERCEL.risks.find((r) => r.risk_id === first.riskId)!;
-    expect(byHand[0]?.id).toBe(macroActionOfRisk(VERCEL, risk)?.id);
+    const risk = VERCEL_SDK6.risks.find((r) => r.risk_id === first.riskId)!;
+    expect(byHand[0]?.id).toBe(macroActionOfRisk(VERCEL_SDK6, risk)?.id);
   });
 
   it('names what asks first, catalog order, and leaves out actions the label has no line of', () => {
-    const careful = stored(openedAt([], VERCEL, 'web', 'careful'));
-    const read = actionLinesOf(VERCEL, careful);
+    const careful = stored(openedAt([], VERCEL_SDK6, 'web', 'careful'));
+    const read = actionLinesOf(VERCEL_SDK6, careful);
     const asked = careful.filter((r) => r.gate === 'approval').map((r) => r.risk_id);
     expect(read.flatMap((l) => l.asks_first).sort()).toEqual([...asked].sort());
-    expect(actionLinesOf(VERCEL, [])).toEqual([]);
+    expect(actionLinesOf(VERCEL_SDK6, [])).toEqual([]);
   });
 });
 
 describe("a label's rights card on the account page, one row per group", () => {
   it('lists every group of the catalog, unticked on a closed label', () => {
-    const rows = actionRowsOf([], VERCEL, 'web');
-    expect(rows.map((r) => r.id)).toEqual(VERCEL.macro_actions.map((a) => a.id));
+    const rows = actionRowsOf([], VERCEL_SDK6, 'web');
+    expect(rows.map((r) => r.id)).toEqual(VERCEL_SDK6.macro_actions.map((a) => a.id));
     expect(rows.every((r) => r.level === null && r.free === 0 && r.ask === 0)).toBe(true);
   });
 
@@ -175,22 +157,22 @@ describe("a label's rights card on the account page, one row per group", () => {
   });
 
   it('Custom lists every permission of the group, production first, the ones left out as null', () => {
-    const lines = customLinesOf([], VERCEL, 'web', 'deploy');
+    const lines = customLinesOf([], ACME, 'web', 'change');
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.every((l) => l.right === null)).toBe(true);
-    const deploys = lines.map((l) => l.risk.risk_id).filter((id) => id.endsWith('].deploy'));
-    expect(deploys[0]).toBe('vercel[prod].deploy');
+    const writes = lines.map((l) => l.risk.risk_id).filter((id) => id.endsWith('].write'));
+    expect(writes[0]).toBe('acme[prod].write');
   });
 
   it('a permission left out runs freely, asks first or is left out again from Custom', () => {
-    const risk = customLinesOf([], VERCEL, 'web', 'deploy')[0]!.risk;
-    const added = withBehaviour([], VERCEL, 'web', risk, 'auto');
+    const risk = customLinesOf([], VERCEL_SDK6, 'web', 'vercel.deploy')[0]!.risk;
+    const added = withBehaviour([], VERCEL_SDK6, 'web', risk, 'auto');
     expect(added).toHaveLength(1);
     expect(added[0]).toMatchObject({ label: 'web', riskId: risk.risk_id, gate: 'auto' });
     expect(added[0]!.quota).toBeGreaterThan(0);
     expect(added[0]!.periodSeconds).toBe(DAY_SECONDS);
-    const asks = withBehaviour(added, VERCEL, 'web', risk, 'approval');
+    const asks = withBehaviour(added, VERCEL_SDK6, 'web', risk, 'approval');
     expect(asks).toEqual([{ ...added[0], gate: 'approval' }]);
-    expect(withBehaviour(asks, VERCEL, 'web', risk, null)).toEqual([]);
+    expect(withBehaviour(asks, VERCEL_SDK6, 'web', risk, null)).toEqual([]);
   });
 });

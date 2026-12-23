@@ -6,12 +6,7 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import {
-  isSliceIdent,
-  levelsOfSlice,
-  type ExecuteContext,
-  type Resource,
-} from '@vaubaan/plugin-sdk';
+import { isSliceIdent, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch, type MockRoute } from '@vaubaan/plugin-sdk/testing';
 
 import { SERVICE_ID, TOOL } from '../../src/identity.ts';
@@ -19,13 +14,11 @@ import {
   ADDRESS_OUTSIDE_GRAMMAR,
   ACTION,
   EXAMPLE_FOLDER,
-  classifyOneDrive,
   discoverOneDriveResources,
   driveRefOutsideGrammar,
   executeOneDrive,
   folderOfEntry,
   folderRefOf,
-  oneDrivePaths,
   oneDrivePlugin,
   partsOfOneDrive,
   splitRef,
@@ -123,17 +116,21 @@ describe('the Folders setting', () => {
       'alice~contoso.example/D4648F06C91D9D3D.54927',
       'alice@contoso.example/D4648F06C91D9D3D!54927',
     ]) {
-      const outcome = oneDrivePlugin.classify(TOOL.listFolder, { drive }, [alice, personal]);
-      if (!('slices' in outcome)) throw new Error(`${drive}: ${outcome.denied}`);
-      expect(outcome.slices[0]!.path.slice(0, 2), drive).toEqual([
-        { kind: 'name', value: 'drive' },
-        { kind: 'ident', value: 'alice~contoso.example/D4648F06C91D9D3D.54927' },
+      const outcome = oneDrivePlugin.parts(TOOL.listFolder, { drive }, [
+        EXAMPLE_ACCOUNT,
+        alice,
+        personal,
       ]);
+      if (!('parts' in outcome)) throw new Error(`${drive}: ${outcome.declined}`);
+      expect(outcome.parts[0]!.resource, drive).toBe(
+        'alice~contoso.example/D4648F06C91D9D3D.54927',
+      );
     }
     for (const drive of ['alice~contoso.example/OTHER', 'alice~contoso.example/root']) {
-      expect('denied' in oneDrivePlugin.classify(TOOL.listFolder, { drive }, [folder]), drive).toBe(
-        true,
-      );
+      expect(
+        'declined' in oneDrivePlugin.parts(TOOL.listFolder, { drive }, [EXAMPLE_ACCOUNT, folder]),
+        drive,
+      ).toBe(true);
     }
   });
 });
@@ -392,9 +389,9 @@ describe('every discovered ref fits a slice (the drive is never `[*]`)', () => {
       // The root (SDK 6), the Microsoft account, is no drive a call names.
       for (const resource of resources.filter((r) => r.type !== 'account')) {
         expect(isSliceIdent(resource.ref), resource.ref).toBe(true);
-        const out = classifyOneDrive(TOOL.listFolder, { drive: resource.ref }, resources);
-        if (!('slices' in out)) throw new Error(out.denied);
-        expect(levelsOfSlice(oneDrivePaths, out.slices[0]!, resources)).toEqual(['drive']);
+        const out = partsOfOneDrive(TOOL.listFolder, { drive: resource.ref }, resources);
+        if (!('parts' in out)) throw new Error(out.declined);
+        expect(out.parts.map((p) => p.resource)).toEqual([resource.ref]);
       }
     }
   });
@@ -422,8 +419,11 @@ describe('every discovered ref fits a slice (the drive is never `[*]`)', () => {
               : tool === TOOL.createFolder
                 ? { name: 'A', parentId: 'root' }
                 : {};
-      expect(classifyOneDrive(tool, { drive: stale.ref, ...args }, [stale]), tool).toEqual({
-        denied: driveRefOutsideGrammar(stale.ref),
+      expect(
+        partsOfOneDrive(tool, { drive: stale.ref, ...args }, [EXAMPLE_ACCOUNT, stale]),
+        tool,
+      ).toEqual({
+        declined: driveRefOutsideGrammar(stale.ref),
       });
     }
   });

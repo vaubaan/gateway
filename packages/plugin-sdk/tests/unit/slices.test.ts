@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { parseSlice, serializeSlice } from '@vaubaan/policy-engine';
 import type { Slice } from '@vaubaan/shared';
 
-import { ANY_IDENT, identSegment, isSliceIdent, sliceRoundTripIssues } from '../../src/slices.ts';
+import { ANY_IDENT, identSegment, isSliceIdent } from '../../src/slices.ts';
 
 const sliceWith = (value: string): Slice => ({
   service: 'acme',
@@ -17,7 +17,8 @@ describe('identSegment — what a classifier may write into a slice', () => {
     (value) => {
       expect(isSliceIdent(value)).toBe(true);
       expect(identSegment(value)).toEqual({ kind: 'ident', value });
-      expect(sliceRoundTripIssues(sliceWith(value))).toEqual([]);
+      const text = serializeSlice(sliceWith(value));
+      expect(serializeSlice(parseSlice(text))).toBe(text);
     },
   );
 
@@ -38,39 +39,6 @@ describe('identSegment — what a classifier may write into a slice', () => {
     expect(identSegment(value)).toBe(ANY_IDENT);
     const slice = sliceWith(value);
     expect(serializeSlice(slice)).toBe('acme.user[*].W');
-    expect(sliceRoundTripIssues(slice)).toEqual([]);
-  });
-});
-
-describe('sliceRoundTripIssues — a slice is written, so it must read back as itself', () => {
-  const raw = (value: string): Slice => ({
-    service: 'acme',
-    action: 'W',
-    path: [
-      { kind: 'name', value: 'user' },
-      { kind: 'ident', value },
-    ],
-  });
-
-  test('an identifier outside the grammar cannot be read back', () => {
-    expect(sliceRoundTripIssues(raw('a@b.co'))).toEqual([
-      "'acme.user[a@b.co].W' cannot be read back: an identifier holds a character outside the slice grammar",
-    ]);
-    expect(() => parseSlice(serializeSlice(raw('a@b.co')))).toThrow();
-  });
-
-  test('an identifier that reads back as something else is reported with both forms', () => {
-    // A comma inside one identifier is a list of two once written.
-    expect(serializeSlice(parseSlice(serializeSlice(raw('a, b'))))).toBe('acme.user[a,b].W');
-    expect(sliceRoundTripIssues(raw('a, b'))).toEqual([
-      "'acme.user[a, b].W' reads back as 'acme.user[a,b].W'",
-    ]);
-  });
-
-  test('wildcard segments and the placeholder read back as themselves', () => {
-    for (const text of ['acme.user[*].W', 'acme.user[**].R', 'acme.account.R', 'acme.a[x,y].W']) {
-      expect(sliceRoundTripIssues(parseSlice(text)), text).toEqual([]);
-    }
-    expect(sliceRoundTripIssues(raw('*'))).toEqual([]);
+    expect(serializeSlice(parseSlice('acme.user[*].W'))).toBe('acme.user[*].W');
   });
 });

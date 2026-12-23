@@ -10,9 +10,9 @@ https://context7.com/api/v2/usage`) is used around them only, to check a pasted 
 and to explain a failed call.
 
 - **What it lets an agent do, permission by permission**: its page,
-  [vaubaan.com/plugins/context7](https://vaubaan.com/plugins/context7) — the data model, every
-  permission and its five facts, the macro-actions and what each trust level does with them,
-  the tools, and how to connect an account. Generated from this folder; nothing here repeats it.
+  [vaubaan.com/plugins/context7](https://vaubaan.com/plugins/context7) — the resource tree, every
+  action and its five facts, the tools, and how to connect an account. Generated from this folder;
+  nothing here repeats it.
 - **How it is modelled, and why**: handbook
   [`docs/handbook/services/context7.md`](../../docs/handbook/services/context7.md).
 - **Writing or changing a plugin**: the

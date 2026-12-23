@@ -9,7 +9,7 @@
  * be a path identifier and the domain name a domain name, the grammars
  * discovery's refs and the request paths use. The resource is described as
  * discovery describes it : a domain with its `domain_id`, status, region and
- * empty recipient zones ; a segment with its `segment_id`.
+ * empty zone lists ; a segment with its `segment_id`.
  */
 
 import {

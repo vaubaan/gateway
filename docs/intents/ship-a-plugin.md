@@ -69,6 +69,17 @@ acceptance:
 - The project's `AGENTS.md` and `README.md` describe the same steps, and every check they name is a command of the kit that exits 0 on the scaffold as made
 - The kit of this release is published only once these hold (the guide of the website follows the public plugin page)
 
+### Say whether an action reads
+
+status: proposed
+requires: kit
+spec: ../spec/plugin-authoring.md#1-vision
+acceptance:
+
+- An action of `actions.yaml` declares whether it only reads, and `definePlugin` refuses a credential's permission or scope that asks `read-write` when every tool it names carries only reading actions (today checked by hand at the catalog review)
+- `plugin-read-write-grants.test.ts`, the snapshot of the 39 `read-write` grants of the shipped plugins, leaves in the same change
+- The admin catalog groups its rows by reading or writing from that declaration, never from a `.W` suffix every action carries today (defect K1: `riskKindOf` never answers `read`)
+
 ### Write my plugin's demo data and use cases
 
 status: proposed

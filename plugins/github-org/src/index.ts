@@ -7,26 +7,16 @@
  * Handbook : docs/handbook/services/github-org.md.
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadActionsYaml,
-  loadCatalogFile,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyGithubOrg } from './classify.ts';
 import { githubOrgCredential } from './credential.ts';
-import { githubOrgDataModel } from './data-model.ts';
 import { discoverGithubOrgResources, executeGithubOrg } from './execute.ts';
 import { githubOrgExamples } from './examples.ts';
 import { GITHUB_ORG_ICON, GITHUB_ORG_ICON_COLOR } from './icon.ts';
 import { SERVICE_ID, TOOL } from './identity.ts';
 import { githubOrgToolActions, partsOfGithubOrg } from './parts.ts';
-import { githubOrgPaths } from './paths.ts';
 import { githubOrgResourceTypes } from './resource-types.ts';
 import { githubOrgToolTitles, githubOrgTools } from './tools.ts';
-
-export const githubOrgCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
 // SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
 export const githubOrgActions = loadActionsYaml(
@@ -52,11 +42,7 @@ export const githubOrgPlugin = definePlugin({
   secretArguments: { [TOOL.setSecret]: ['value'] },
   resourceRevealingTools: [TOOL.listSecrets, TOOL.listVariables],
   examples: githubOrgExamples,
-  dataModel: githubOrgDataModel,
-  paths: githubOrgPaths,
-  catalog: githubOrgCatalog.catalog,
   credential: githubOrgCredential,
-  classify: classifyGithubOrg,
   resourceTypes: githubOrgResourceTypes,
   actions: githubOrgActions,
   toolActions: githubOrgToolActions,
@@ -67,7 +53,7 @@ export const githubOrgPlugin = definePlugin({
 
 export default githubOrgPlugin;
 
-export { classifyGithubOrg, githubOrgDataModel, githubOrgPaths, githubOrgTools };
+export { githubOrgTools };
 export * from './call.ts';
 export {
   ACTION,
@@ -83,7 +69,6 @@ export * from './credential.ts';
 export { GITHUB_API_BASE } from './api.ts';
 export { discoverGithubOrgResources, executeGithubOrg } from './execute.ts';
 export { SERVICE_ID, TOOL } from './identity.ts';
-export { STORE } from './paths.ts';
 export {
   EXAMPLE_ORGANIZATION,
   EXAMPLE_SECRET,

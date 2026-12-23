@@ -150,7 +150,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.getMessage,
     description:
-      'Read one message: headers, recipients, the text body (HTML converted to text by Microsoft), whether it has attachments. Classified as a read from an unknown sender: the sender is only known after the fetch.',
+      'Read one message: headers, recipients, the text body (HTML converted to text by Microsoft), whether it has attachments. Needs read-any-sender on the mailbox, besides read-mailbox: the sender is only known after the fetch.',
     inputSchema: {
       type: 'object',
       properties: { ...MAILBOX, message_id: id('The message id from search_messages') },
@@ -160,7 +160,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.listAttachments,
     description:
-      'List the attachments of a message: id, name, type, size. Classified like get_message.',
+      'List the attachments of a message: id, name, type, size. Needs the same permissions as get_message.',
     inputSchema: {
       type: 'object',
       properties: { ...MAILBOX, message_id: id('The message id') },
@@ -170,7 +170,7 @@ export const outlookTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.getAttachment,
     description:
-      'Download one file attachment of a message, base64-encoded, at most 7 MB (a larger one is refused). An attached item or a link is described, not downloaded. Classified like get_message.',
+      'Download one file attachment of a message, base64-encoded, at most 7 MB (a larger one is refused). An attached item or a link is described, not downloaded. Needs the same permissions as get_message.',
     inputSchema: {
       type: 'object',
       properties: {

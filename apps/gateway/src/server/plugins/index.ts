@@ -43,7 +43,6 @@ export {
 } from './connect-files';
 export {
   importEntryFile,
-  PINNED_CATALOG_FILE,
   readPinManifest,
   pluginIdOfPackage,
   readPinnedPlugins,

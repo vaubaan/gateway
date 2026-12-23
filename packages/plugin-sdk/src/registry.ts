@@ -3,11 +3,10 @@
  *
  * Plan §3.7 ; memory rule "one source of truth for the service list". The
  * host builds one registry from the plugins it ships ; every other list
- * (tool → service, UI labels, validation enums, catalogs per service) is
+ * (tool → service, UI labels, validation enums, actions per service) is
  * derived from it. Nothing else in the repository may enumerate services.
  */
 
-import { prepareCatalog, type IndexedRiskCatalog } from '@vaubaan/policy-engine';
 import { splitToolName, toolPrefixFor, type McpToolDeclaration } from '@vaubaan/shared';
 
 import { isBrokeredSpec } from './credential.ts';
@@ -16,8 +15,6 @@ import type { ServicePlugin } from './plugin.ts';
 
 export interface RegisteredPlugin {
   readonly plugin: ServicePlugin;
-  /** `plugin.catalog`, patterns parsed once at registration. */
-  readonly catalog: IndexedRiskCatalog;
   readonly toolPrefix: string;
   readonly toolNames: ReadonlySet<string>;
 }
@@ -83,16 +80,9 @@ export class PluginRegistry {
     if (!replacing && this.byId.has(plugin.id)) {
       return { issues: [`plugin '${plugin.id}' is registered twice`] };
     }
-    let catalog: IndexedRiskCatalog;
-    try {
-      catalog = prepareCatalog(plugin.catalog, { warn: () => undefined });
-    } catch (e) {
-      return { issues: [`plugin '${plugin.id}': ${e instanceof Error ? e.message : String(e)}`] };
-    }
     return {
       registered: {
         plugin,
-        catalog,
         toolPrefix: toolPrefixFor(plugin.id),
         toolNames: new Set(plugin.tools.map((t) => t.name)),
       },
@@ -172,7 +162,7 @@ export class PluginRegistry {
   /**
    * Resolve a tool name to its plugin, or `null`. Exact-name lookup first
    * (a plugin may declare tools the prefix rule alone would not attribute),
-   * then the prefix rule for tools a plugin classifies but does not list.
+   * then the prefix rule for tools a plugin splits but does not list.
    */
   serviceForTool(toolName: string): RegisteredPlugin | null {
     const exact = this.byToolName.get(toolName);
@@ -219,11 +209,6 @@ export class PluginRegistry {
       if (service !== null) out.add(service);
     }
     return [...out];
-  }
-
-  /** The indexed catalog of a service. */
-  catalogOf(id: string): IndexedRiskCatalog {
-    return this.require(id).catalog;
   }
 
   /** Every tool of every plugin, in registration order. */

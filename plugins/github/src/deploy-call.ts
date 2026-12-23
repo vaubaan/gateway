@@ -3,7 +3,7 @@
  * repository's deployments and the statuses of one, its environments with
  * their protection rules, what a run waits on, and the review of a run
  * waiting on an environment. Read by `readGithubCall` (`call.ts`), with its
- * grammars and the same rule : what is classified is what is sent, a value
+ * grammars and the same rule : what is split is what is sent, a value
  * outside its grammar refuses the call.
  *
  * Spec : docs/spec/gateway-risk-model.md §7.2bis (acting on CI : a run
@@ -16,7 +16,7 @@
  * listing is a filter of that listing, sent as given, never checked as a
  * branch — as the `branch` filter of `list_workflow_runs`. The review acts on
  * one run : its branch is declared (`branch`, the run's `head_branch`), the
- * call is classified on it, and the dispatcher reads the run before anything
+ * call is split on it, and the dispatcher reads the run before anything
  * else and declines unless it is on that branch of this repository
  * (`run-branch.ts`, §7.3).
  *

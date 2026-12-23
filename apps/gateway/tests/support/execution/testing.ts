@@ -248,62 +248,6 @@ export function depotPlugin(
       tool(TOOL.createSpace, 'Create a space.'),
     ],
     creatingTools: [TOOL.createSpace],
-    // The 5.x members the contract still requires until step 17b: read by nothing.
-    paths: {
-      root: { word: { one: 'account', other: 'accounts' } },
-      levels: [{ entity: SPACE_TYPE, word: { one: 'space', other: 'spaces' } }],
-      grant: [SPACE_TYPE],
-      userLabels: [{ level: SPACE_TYPE, byHand: true }],
-      ruleCanName: [SPACE_TYPE],
-    },
-    dataModel: {
-      service: DEPOT,
-      planes: [
-        {
-          slug: SPACE_TYPE,
-          entities: [
-            { name: SPACE_TYPE, parent: null, cardinalities: ['one'], description: 'A space.' },
-          ],
-        },
-      ],
-    },
-    catalog: {
-      service: DEPOT,
-      risks: [
-        {
-          id: DEPOT_ACTION.read,
-          label: 'Read items',
-          reason: 'Read by nothing since SDK 6.',
-          matches: `${DEPOT}.space[**].R`,
-          vector: FACTS,
-        },
-        {
-          id: `${DEPOT}.uncategorized-write`,
-          label: 'Uncategorized write',
-          reason: 'Read by nothing since SDK 6.',
-          matches: `${DEPOT}.**.W`,
-          fallback: true,
-          levels: ['root', SPACE_TYPE],
-          vector: { ...FACTS, reversibility: 'costly', blast: 'env' },
-        },
-      ],
-      macro_actions: [
-        {
-          id: 'read',
-          label: 'Read',
-          level: SPACE_TYPE,
-          description: 'Read items.',
-          entries: [
-            {
-              risk_id: DEPOT_ACTION.read,
-              quota: 100,
-              rate_limit: { max: 60, window_seconds: 60 },
-            },
-          ],
-        },
-      ],
-    },
-    classify: () => ({ denied: 'SDK 6: the Depot is split into parts.' }),
     resourceTypes: depotResourceTypes,
     actions: depotActions(ceilings),
     toolActions: TOOL_ACTIONS,

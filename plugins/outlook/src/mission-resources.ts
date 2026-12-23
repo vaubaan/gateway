@@ -114,11 +114,10 @@ export function resolveMailbox(
 }
 
 /**
- * The zoning a calendar tool reads: its calendar's, with what the mission's mailbox holds of
- * the account added (its address when the calendar has none, its internal domains joined).
- * A calendar stored before discovery wrote the account on it (gateway 2.0.0-alpha.50 and
- * earlier) carries neither, and its calls were zoned on the mailbox then, owner edits
- * included: they still are, so no stored calendar zones its guests narrower than before.
+ * What a calendar tool reads of the account: its calendar's metadata, with what the mission's
+ * mailbox holds of the account added (its address when the calendar has none, its internal
+ * domains joined). The split reads the address only: an attendee who is the account invites
+ * nobody (`parts.ts`).
  */
 export function calendarZoning(
   calendar: Resource | undefined,

@@ -1,7 +1,7 @@
 /**
  * Builds of the SDK 6 Acme (`../compose/acme-sdk6.ts`; the SDK's 5.x `acme` fixture fails the
  * trial check since step 17a) as a plugin folder holds them: the entry bundled with its own SDK
- * copy, its package.json, the SDK fixture's catalog file and its manifest. `refused` exports it, after its
+ * copy, its package.json, the SDK fixture's actions file and its manifest. `refused` exports it, after its
  * own `definePlugin` accepted it, with an empty display name, which the gateway's registry
  * refuses: a version whose range fits and whose definition this SDK refuses (Brevo 1.0.0 under
  * 2.0.0-alpha.52).
@@ -67,7 +67,7 @@ export function acmeFiles(version: string, code: string): Map<string, Uint8Array
         }),
       ),
     ],
-    ['risk-catalog.yaml', readFileSync(join(ACME, 'risk-catalog.yaml'))],
+    ['actions.yaml', readFileSync(join(ACME, 'actions.yaml'))],
   ]);
   files.set(ARCHIVE_MANIFEST_FILE, encode(JSON.stringify(manifestOfFiles(files, 'acme', version))));
   return files;

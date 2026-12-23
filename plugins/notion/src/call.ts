@@ -1,5 +1,5 @@
 /**
- * The one reader of a `notion` call, for `classify` and `execute` alike.
+ * The one reader of a `notion` call, for `parts` and `execute` alike.
  *
  * Handbook : docs/handbook/services/notion.md.
  * ADR      : docs/decisions/plugin-identifiers-one-grammar-for-classify-and-execute.md ;
@@ -9,9 +9,9 @@
  * argument surface, the space (one of the mission's), every id an argument
  * names through its grammar, the type of every other argument, and returns
  * what to send and what to place before sending — or the sentence refusing
- * the call. `classify` turns a `NotionCall` into slices, `execute` places its
+ * the call. `parts` turns a `NotionCall` into parts, `execute` places its
  * pages (`place.ts`) and sends it ; neither reads `args` past it. The ids a
- * call acts on leave in their canonical form, the one classified. Pure : no
+ * call acts on leave in their canonical form, the one split. Pure : no
  * network, no credential, no clock.
  */
 
@@ -66,7 +66,7 @@ export interface CommentCheck {
   readonly comment: string;
 }
 
-/** Where a slice of the call lands : its space, and below it. */
+/** Where a part of the call lands : its space, and below it. */
 export type Target =
   /** Notion's MCP documentation (`notion://docs/<name>`) : no space, nothing of the account. */
   | { readonly kind: 'docs' }

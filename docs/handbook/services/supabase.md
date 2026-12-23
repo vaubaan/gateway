@@ -9,12 +9,11 @@ last_reviewed: 2026-12-23
 # Supabase plugin — handbook
 
 `@vaubaan/plugin-supabase`: Management API plus each project's data plane (auth, storage), one
-resource per project, labelled by its owner; one resource per preview branch too, carrying the
-service label `preview` (`paths.ts`, given at discovery, level `project`). No risk is qualified,
-`preview` included (catalog rewritten for labels, as migration 0048 rewrote the missions): each
-carries the vector it had on production, and a mission sets its trust levels per label it holds.
-The writes once refused on prod (bulk rows, bulk storage, bulk users, branch delete and reset) are
-plain risks now: keep production apart with a rule, or hold its label at Careful.
+resource per project, labelled by its owner; one resource per preview branch too, a project
+whose `type` field is `preview` (given at discovery). No action depends on the label: each
+carries the facts it had on production, and a mission grants its rights per label it holds. The
+writes once refused on prod (bulk rows, bulk storage, branch delete and reset) are plain actions:
+keep production apart with a rule, or ask first on its label.
 
 <!-- resource-tree:begin -->
 
@@ -58,7 +57,9 @@ account  · root, the account itself
 
 ## Start here
 
-- [`src/classify.ts`](../../../plugins/supabase/src/classify.ts) — pure; readers shared with execute.
+- [`src/call.ts`](../../../plugins/supabase/src/call.ts) — pure; `readSupabaseCall`, the one
+  reading of a call `parts` and `execute` share, and its conventions (cardinality markers,
+  project resolution, read-only `execute_sql`, fail-closed migrations).
 - [`src/migration-sql.ts`](../../../plugins/supabase/src/migration-sql.ts),
   [`src/query-sql.ts`](../../../plugins/supabase/src/query-sql.ts),
   [`src/sql-tokens.ts`](../../../plugins/supabase/src/sql-tokens.ts) — the SQL allow-list readers;
@@ -67,8 +68,7 @@ account  · root, the account itself
 - [`src/execute.ts`](../../../plugins/supabase/src/execute.ts) and
   [`src/redact.ts`](../../../plugins/supabase/src/redact.ts) — requests, redaction.
 - [`src/parts.ts`](../../../plugins/supabase/src/parts.ts) — SDK 6: the parts of a call, from the
-  slices of `readSupabaseCall` (`call.ts`), the one reading `parts`, `execute` and the 5.x
-  `classifySupabase` share; [`src/actions.yaml`](../../../plugins/supabase/src/actions.yaml)
+  slices of `readSupabaseCall` (`call.ts`); [`src/actions.yaml`](../../../plugins/supabase/src/actions.yaml)
   and [`src/resource-types.ts`](../../../plugins/supabase/src/resource-types.ts) declare what they
   name.
 
@@ -103,14 +103,15 @@ account  · root, the account itself
   projects, the root comes on top.
 - **A call names its project** (SDK 6): `project_ref` (ref or exact name) is required and never
   deduced, even when one project alone is known. A refusal names and counts no project and sends
-  to `supabase__list_projects`. `paths.ts` declares no service label: `preview` is the project
-  type's `type` field, with its default rules.
+  to `supabase__list_projects`. `preview` is the project type's `type` field, with its default
+  rules; discovery writes no `env`.
 - **SDK 6 ids have one dot**: the 5.x `supabase.storage.*`, `supabase.auth.*` and
   `supabase.functions.*` become `supabase.storage-*`, `supabase.auth-*`, `supabase.functions-*`
   (porting table). `supabase.row-write-one` (deprecated) and `supabase.auth.bulk-user-write` (no
   tool emits `user[bulk]`) drop with the fallback (`tombe`): their rights granted nothing. Every read
-  also touches `read-data`, as the 5.x pattern `project[**].**.R` did; the sdk6 test checks every
-  sample against the 5.x classifier, on the project the call names (a reset's part on its parent
+  also touches `read-data`, as the 5.x pattern `project[**].**.R` did; the sdk6 test pins every
+  sample's parts (`pinned-parts.ts`, taken from the 5.x classifier before its removal), on the
+  project the call names (a reset's part on its parent
   is the one part 5.x did not price, below).
 - Every argument landing in a path, query, host, header or plugin-written SQL is read by
   `readIdentifiers` / `tableSchemas`, refused when out of grammar, never escaped:
@@ -145,19 +146,19 @@ account  · root, the account itself
   so priced as a managed-schema read: anything the tokeniser refuses, a first keyword outside
   `SELECT` / `WITH` / `VALUES` / `TABLE` / `EXPLAIN` / `SHOW`, and **any function outside the inert
   list** (a function is how a query reads a relation it does not name: `query_to_xml`, `set_config`,
-  `dblink`). The managed-schema list lives once, in `src/data-model.ts`.
-- `read-managed-schemas` (macro-action `query`) asks first at Careful: reading identities and
-  secrets is deliberate, a person approves it.
+  `dblink`). The managed-schema list lives once, in `src/managed-schemas.ts`.
+- `read-managed-schemas` is an action of its own, never implied by `read-data`: reading
+  identities and secrets is granted deliberately.
 - **Preview branches** (ADR [connect-driver-and-resource-curation](../../decisions/connect-driver-and-resource-curation.md), amendment 2026-11-26):
   discovery lists `GET /projects/{ref}/branches` for every project, after the projects, under the
-  same cap. A branch is a resource of its own (its `project_ref`), service label `preview` unless
-  `persistent` (then the owner labels it), metadata `parent_project_ref`, `git_branch`,
+  same cap (a list cut at it is returned `truncated`). A branch is a resource of its own (its
+  `project_ref`), `type` field `preview` unless `persistent` (then `main`), metadata `parent_project_ref`, `git_branch`,
   `pr_number`. The default branch (`is_default`, the project itself) is never a resource. A
   project whose branches cannot be listed (branching off, a token without Branching) adds none
   and fails nothing.
 - **A branch is judged as itself**: `get_branch`, `delete_branch`, `reset_branch` and every other
   tool take the branch's own ref, so the call lands in the holding that reaches the branch, never
-  the parent's. `list_branches` alone takes the parent. `branchParentOf` (classify) refuses the
+  the parent's. `list_branches` alone takes the parent. `branchParentOf` (`call.ts`) refuses the
   branch tools on a resource without a valid `parent_project_ref`; `delete_branch` and
   `reset_branch` then ask Supabase again (`confirmBranch`: listed under that parent, not default).
   That refusal is `unknownResource('project', <ref>)`, a project of the mission included: the
@@ -244,8 +245,8 @@ Use cases (runs per busy day): find the projects, read the tables and query the 
 - Known limits by construction: a recognised statement can evaluate an existing function
   (`DEFAULT f()`, `CHECK`); a named relation can be a view over `auth`. Creating either is itself a
   migration, priced on its own.
-- Adding a built-in to the inert list is a one-line change in `query-sql.ts`, reviewed like the
-  catalog. A new non-secret auth field shows redacted until added to the allow-list.
+- Adding a built-in to the inert list is a one-line change in `query-sql.ts`, reviewed like an
+  action. A new non-secret auth field shows redacted until added to the allow-list.
 
 ## Outside the repo
 

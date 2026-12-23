@@ -1,5 +1,5 @@
 /**
- * The one reader of a `onedrive` call, shared by `classify` and
+ * The one reader of a `onedrive` call, shared by `parts` and
  * `execute`: what is sent is built from what it returned, never from `args`
  * (ADR plugin-identifiers-one-grammar-for-classify-and-execute).
  *
@@ -53,8 +53,8 @@ const LIST_HINT = "The mission's catalog (/mcp/catalog) lists the drives and fol
 export const DRIVE_MISSING = `${DRIVE_ARGUMENT}: argument missing; name one with ${DRIVE_ARGUMENT}. ${LIST_HINT}`;
 
 /**
- * Why a call on a drive whose ref no slice can carry is refused: written `[*]`, its slice
- * would name no drive and reach the root (`levelsOfSlice`), the Microsoft account. Discovery
+ * Why a call on a drive whose ref is outside the SDK's ref grammar (`isSliceIdent`) is refused:
+ * no rule could name that drive, so the call would be decided on no drive. Discovery
  * makes no such ref (`ADDRESS_OUTSIDE_GRAMMAR`), but a gateway may still hold one stored
  * before it did. It repeats only the value the agent gave.
  */

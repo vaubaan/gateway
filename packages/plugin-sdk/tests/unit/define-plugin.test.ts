@@ -13,11 +13,8 @@ import {
   isBrokeredSpec,
   type OAuth2ScopeUse,
 } from '../../src/credential.ts';
-import { PluginRegistry, PluginRegistryError } from '../../src/registry.ts';
-import { RETIRED_PRESETS_ISSUE } from '../../src/catalog-rules.ts';
-import { PluginAssertionError, assertPluginWellFormed } from '../../src/testing/assertions.ts';
 import { apiKeyCredentialFixture } from '../../src/testing/guide.ts';
-import { acmePlugin } from '../fixtures/acme/acme-plugin.ts';
+import { acmePlugin, acmeWithGitRemote } from '../fixtures/acme/acme-plugin.ts';
 
 /** The scopes an oauth2 Acme asks: one per tool, as the scope rules want. */
 const ACME_SCOPE_USES: readonly OAuth2ScopeUse[] = [
@@ -58,8 +55,6 @@ describe('definePlugin', () => {
         expect.stringMatching(/^version: expected semver/),
         expect.stringMatching(/tools\[0\]\.name 'other__x' must start with 'Acme__'/),
         expect.stringMatching(/tools\[2\]\.name 'acme__list_things' is declared twice/),
-        expect.stringMatching(/dataModel.service 'acme' must equal the plugin id/),
-        expect.stringMatching(/catalog.service 'acme' must equal the plugin id/),
       ]),
     );
   });
@@ -99,12 +94,19 @@ describe('definePlugin', () => {
     ]);
   });
 
-  test('paths is required: SDK 3.0 replaces resourceNoun and envOf with it', () => {
-    const { paths: _paths, ...withoutPaths } = acmePlugin;
-    expect(pluginIssues(withoutPaths as ServicePlugin)).toEqual([
-      'paths: expected { levels, grant, userLabels, ruleCanName } (SDK 3.0: it replaces resourceNoun and envOf)',
+  test('the SDK 6 members are required: resource types, actions, the actions of each tool, parts', () => {
+    const { resourceTypes: _types, ...withoutTypes } = acmePlugin;
+    expect(pluginIssues(withoutTypes as ServicePlugin)).toEqual(['SDK 6: declare resourceTypes']);
+    expect(() => definePlugin(withoutTypes as ServicePlugin)).toThrow(PluginDefinitionError);
+    const { actions: _a, toolActions: _t, ...withoutActions } = acmePlugin;
+    expect(pluginIssues(withoutActions as ServicePlugin)).toEqual([
+      'SDK 6: declare actions, toolActions',
     ]);
-    expect(() => definePlugin(withoutPaths as ServicePlugin)).toThrow(PluginDefinitionError);
+    const { parts: _parts, ...withoutParts } = acmePlugin;
+    expect(pluginIssues(withoutParts as ServicePlugin)).toEqual([
+      'parts: expected a function',
+      'SDK 6: declare parts',
+    ]);
   });
 
   test('secretArguments is optional; it names declared arguments of declared tools', () => {
@@ -146,9 +148,8 @@ describe('definePlugin', () => {
 
   test('examples is optional; it maps tools of the plugin to well-formed sample calls', () => {
     const tool = 'acme__update_thing';
-    expect(pluginIssues({ ...acmePlugin, examples: { [tool]: [{ args: { id: 'x' } }] } })).toEqual(
-      [],
-    );
+    const sample = { args: { space: 'blue', thing_id: 't1', name: 'x' } };
+    expect(pluginIssues({ ...acmePlugin, examples: { [tool]: [sample] } })).toEqual([]);
     expect(
       pluginIssues({ ...acmePlugin, examples: [] as unknown as ServicePlugin['examples'] }),
     ).toEqual(['examples: expected a record tool → sample calls']);
@@ -168,25 +169,6 @@ describe('definePlugin', () => {
     ]);
   });
 
-  test('resourceCreatingTools is optional; it names MCP tools of the plugin, once each', () => {
-    const [tool] = acmePlugin.tools;
-    const name = tool!.name;
-    const reader = { createdResources: () => [] };
-    expect(pluginIssues({ ...acmePlugin, ...reader, resourceCreatingTools: [name] })).toEqual([]);
-    expect(pluginIssues({ ...acmePlugin, ...reader, resourceCreatingTools: [] })).toEqual([
-      'resourceCreatingTools: expected a non-empty list of tool names when present',
-    ]);
-    expect(
-      pluginIssues({ ...acmePlugin, ...reader, resourceCreatingTools: ['acme__create_nothing'] }),
-    ).toEqual(["resourceCreatingTools: 'acme__create_nothing' is not a tool of this plugin"]);
-    expect(pluginIssues({ ...acmePlugin, ...reader, resourceCreatingTools: [name, name] })).toEqual(
-      [`resourceCreatingTools: '${name}' is listed twice`],
-    );
-    expect(() =>
-      definePlugin({ ...acmePlugin, ...reader, resourceCreatingTools: ['acme__create_nothing'] }),
-    ).toThrow(PluginDefinitionError);
-  });
-
   test('resourceRevealingTools is optional; it names MCP tools of the plugin, once each, none creating', () => {
     const name = acmePlugin.tools[0]!.name;
     expect(pluginIssues({ ...acmePlugin, resourceRevealingTools: [name] })).toEqual([]);
@@ -203,18 +185,18 @@ describe('definePlugin', () => {
       pluginIssues({
         ...acmePlugin,
         createdResources: () => [],
-        resourceCreatingTools: [name],
+        creatingTools: [name],
         resourceRevealingTools: [name],
       }),
     ).toEqual([`resourceRevealingTools: '${name}' is a creating tool already`]);
   });
 
-  test('a plugin that declares resourceCreatingTools reads the created resource (createdResources)', () => {
+  test('a plugin that declares creatingTools reads the created resource (createdResources)', () => {
     const name = acmePlugin.tools[0]!.name;
-    expect(pluginIssues({ ...acmePlugin, resourceCreatingTools: [name] })).toEqual([
-      'createdResources: required when resourceCreatingTools is declared (read the created resource from the answer)',
+    expect(pluginIssues({ ...acmePlugin, creatingTools: [name] })).toEqual([
+      'createdResources: required when creatingTools is declared (read the created resource from the answer)',
     ]);
-    expect(() => definePlugin({ ...acmePlugin, resourceCreatingTools: [name] })).toThrow(
+    expect(() => definePlugin({ ...acmePlugin, creatingTools: [name] })).toThrow(
       PluginDefinitionError,
     );
     // The hook alone is harmless (nothing calls it); a non-function is refused.
@@ -380,93 +362,62 @@ describe('definePlugin', () => {
 
   test('a plugin that still declares tokenHandouts is refused: no tool hands a token', () => {
     const [tool] = acmePlugin.tools;
-    const [risk] = acmePlugin.catalog.risks;
+    const [action] = acmePlugin.actions;
     const withHandouts = {
       ...acmePlugin,
-      tokenHandouts: [{ tool: tool!.name, riskIds: [risk!.id] }],
+      tokenHandouts: [{ tool: tool!.name, riskIds: [action!.id] }],
     } as unknown as ServicePlugin;
     expect(pluginIssues(withHandouts)).toEqual([RETIRED_TOKEN_HANDOUTS_ISSUE]);
     expect(pluginIssues(acmePlugin)).toEqual([]);
   });
 
-  test('catalog rules apply (retired presets) through the definition', () => {
-    const withPresets = {
-      ...acmePlugin,
-      catalog: { ...acmePlugin.catalog, presets: [] },
-    } as ServicePlugin;
-    expect(pluginIssues(withPresets)).toEqual([`catalog: ${RETIRED_PRESETS_ISSUE}`]);
+  describe('a plugin still carrying a 5.x member SDK 6 retired is refused by name', () => {
+    const cases: readonly (readonly [string, unknown, string])[] = [
+      [
+        'resourceCreatingTools',
+        ['acme__update_thing'],
+        'resourceCreatingTools: removed in SDK 6, use creatingTools',
+      ],
+      ['classify', () => ({ kind: 'parts', parts: [] }), 'classify: removed in SDK 6, use parts'],
+      [
+        'catalog',
+        { risks: [] },
+        'catalog: removed in SDK 6, declare actions (src/actions.yaml) and toolActions',
+      ],
+      ['paths', [], 'paths: removed in SDK 6, declare resourceTypes'],
+      ['dataModel', { kinds: [] }, 'dataModel: removed in SDK 6, declare resourceTypes'],
+    ];
+    test.each(cases)('%s', (key, value, issue) => {
+      const carrying: ServicePlugin = { ...acmePlugin, [key]: value };
+      expect(pluginIssues(carrying)).toEqual([issue]);
+      expect(() => definePlugin(carrying)).toThrow(issue);
+    });
+
+    test('an undefined value is still a key carried', () => {
+      const carrying = { ...acmePlugin, classify: undefined } as unknown as ServicePlugin;
+      expect(pluginIssues(carrying)).toEqual(['classify: removed in SDK 6, use parts']);
+    });
   });
 
-  // A catalog written in TypeScript never goes through the YAML loader: the
-  // budget rule (spec §3.2, "always numbers, never unbounded") must hold on
-  // this path too, for `definePlugin`, the registry and the test kit.
-  describe('budget rules on a TypeScript catalog', () => {
-    const [first, ...others] = acmePlugin.catalog.macro_actions ?? [];
-    const withEntry = (entry: Record<string, unknown>): ServicePlugin =>
-      ({
-        ...acmePlugin,
-        catalog: {
-          ...acmePlugin.catalog,
-          macro_actions: [
-            {
-              ...first,
-              entries: [
-                {
-                  risk_id: 'acme.read-things',
-                  quota: 10,
-                  rate_limit: { max: 1, window_seconds: 60 },
-                  ...entry,
-                },
-              ],
-            },
-            ...others,
-          ],
+  test('a git remote pushes under declared actions, and its abilities name declared actions', () => {
+    const remote = (extra: Record<string, unknown>): ServicePlugin => {
+      const plugin = acmeWithGitRemote();
+      return {
+        ...plugin,
+        gitRemote: {
+          ...plugin.gitRemote!,
+          abilities: [{ risk_id: 'acme.read-things', words: 'clone and fetch' }],
+          ...extra,
         },
-      }) as unknown as ServicePlugin;
-    const at = 'catalog: macro_actions[0].entries[0]';
-
-    test('a legal budget passes', () => {
-      expect(pluginIssues(withEntry({}))).toEqual([]);
-    });
-
-    test.each([
-      ['an infinite quota', { quota: Infinity }, `${at}.quota: expected a positive integer`],
-      ['a zero quota', { quota: 0 }, `${at}.quota: expected a positive integer`],
-      ['a fractional quota', { quota: 1.5 }, `${at}.quota: expected a positive integer`],
-      ['a missing quota', { quota: undefined }, `${at}.quota: expected a positive integer`],
-      [
-        'a negative rate',
-        { rate_limit: { max: -1, window_seconds: 60 } },
-        `${at}.rate_limit.max: expected a positive integer`,
-      ],
-      [
-        'a zero window',
-        { rate_limit: { max: 1, window_seconds: 0 } },
-        `${at}.rate_limit.window_seconds: expected a positive integer`,
-      ],
-      [
-        'a missing rate limit',
-        { rate_limit: undefined },
-        `${at}.rate_limit: expected { max, window_seconds }`,
-      ],
-    ])('%s is refused', (_name, entry, expected) => {
-      const issues = pluginIssues(withEntry(entry));
-      expect(issues).toHaveLength(1);
-      expect(issues[0]).toContain(expected);
-      expect(() => definePlugin(withEntry(entry))).toThrow(PluginDefinitionError);
-      expect(() => new PluginRegistry([withEntry(entry)])).toThrow(PluginRegistryError);
-      expect(() => assertPluginWellFormed(withEntry(entry))).toThrow(PluginAssertionError);
-    });
-
-    test('every illegal value of one entry is listed', () => {
-      const issues = pluginIssues(
-        withEntry({
-          quota: Infinity,
-          rate_limit: { max: -1, window_seconds: 0 },
-        }),
-      );
-      expect(issues).toHaveLength(3);
-    });
+      };
+    };
+    expect(pluginIssues(remote({}))).toEqual([]);
+    expect(pluginIssues(remote({ pushRisk: ['acme.thing-write', 'acme.push-tag'] }))).toEqual([
+      "gitRemote.pushRisk 'acme.push-tag' is not a declared action",
+    ]);
+    expect(
+      pluginIssues(remote({ abilities: [{ risk_id: 'acme.force-push', words: 'force-push' }] })),
+    ).toEqual(["gitRemote.abilities[0].risk_id 'acme.force-push' is not a declared action"]);
   });
 
   test('optional hooks must be functions when present', () => {
@@ -479,42 +430,6 @@ describe('definePlugin', () => {
       refresh: (ctx) => Promise.resolve(ctx.credential),
     };
     expect(pluginIssues(good)).toEqual([]);
-  });
-
-  test('data-model integrity is checked', () => {
-    const orphan: ServicePlugin = {
-      ...acmePlugin,
-      dataModel: {
-        service: 'acme',
-        planes: [
-          {
-            slug: 'p',
-            entities: [{ name: 'a', parent: 'ghost', cardinalities: ['one'], description: 'x' }],
-          },
-        ],
-      },
-    };
-    expect(pluginIssues(orphan).join('\n')).toMatch(
-      /dataModel: service 'acme' plane 'p': entity 'a' has parent 'ghost'/,
-    );
-  });
-
-  test('a live catalog pattern off the data model is refused ; a deprecated one is not read', () => {
-    const [first, ...rest] = acmePlugin.catalog.risks;
-    if (!first) throw new Error('the acme fixture has risks');
-    const typo = { ...first, matches: 'acme.space[**].thnig[**].R' };
-    const offModel: ServicePlugin = {
-      ...acmePlugin,
-      catalog: { ...acmePlugin.catalog, risks: [typo, ...rest] },
-    };
-    expect(pluginIssues(offModel)).toEqual([
-      `catalog: risks[0] '${first.id}' matches 'acme.space[**].thnig[**].R': 'thnig' is not below 'space' : did you mean 'thing' ?`,
-    ]);
-    const retired: ServicePlugin = {
-      ...acmePlugin,
-      catalog: { ...acmePlugin.catalog, risks: [{ ...typo, deprecated: true }, ...rest] },
-    };
-    expect(pluginIssues(retired).filter((m) => m.includes('thnig'))).toEqual([]);
   });
 
   test('credential spec rules per kind', () => {

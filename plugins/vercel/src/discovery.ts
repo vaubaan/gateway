@@ -12,6 +12,7 @@ import {
   isRecord,
   pathIdent,
   type AccountContext,
+  type DiscoveredResources,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
@@ -35,10 +36,11 @@ export const DISCOVERY_MAX_PAGES = 10;
  * slug are then left out, and the project listing validates the token. SDK 6: the team
  * is the root, listed first; each project under it, and its three environments
  * (production, preview, development) under the project. `metadata.environments`
- * still names them for 5.x's classifier, which derives the one a call touches
- * from its arguments.
+ * names them; `parts` derives the one a call touches from its arguments.
  */
-export async function discoverVercelResources(ctx: AccountContext): Promise<readonly Resource[]> {
+export async function discoverVercelResources(
+  ctx: AccountContext,
+): Promise<readonly Resource[] | DiscoveredResources> {
   const auth = vercelAuth(ctx.credential);
   const call = callOf(ctx, auth);
   if (auth.mode === 'project') return discoverOneProject(call, auth.projectId);
@@ -48,6 +50,8 @@ export async function discoverVercelResources(ctx: AccountContext): Promise<read
 
   const projects: Project[] = [];
   let until: number | undefined;
+  // Vercel still had a page after the last one walked: the list is cut, flagged `truncated`.
+  let cut = false;
   for (let page = 0; page < DISCOVERY_MAX_PAGES; page++) {
     const query: Record<string, string> = { teamId, limit: String(DISCOVERY_PAGE_SIZE) };
     if (until !== undefined) query.until = String(until);
@@ -57,9 +61,10 @@ export async function discoverVercelResources(ctx: AccountContext): Promise<read
     const next = isList(answer) ? null : (answer.pagination?.next ?? null);
     if (next === null || batch.length === 0) break;
     until = next;
+    cut = page === DISCOVERY_MAX_PAGES - 1;
   }
 
-  // A ref the classifier would refuse is of no use to a mission : say so at
+  // A ref `parts` would refuse is of no use to a mission : say so at
   // account time instead of listing a resource no call can name.
   const unusable = projects.find((p) => pathIdent(p.id) === null);
   if (unusable) {
@@ -75,7 +80,7 @@ export async function discoverVercelResources(ctx: AccountContext): Promise<read
     displayName: team.name ?? team.slug ?? teamId,
     type: TEAM_TYPE,
   };
-  return [
+  const resources = [
     root,
     ...projects.flatMap((p) => [
       {
@@ -96,6 +101,7 @@ export async function discoverVercelResources(ctx: AccountContext): Promise<read
       ...environmentsOf(p.id),
     ]),
   ];
+  return cut ? { resources, truncated: true } : resources;
 }
 
 /** The three environments of a project, under it (SDK 6, risk model §2.3). */

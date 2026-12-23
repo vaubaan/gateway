@@ -1,14 +1,14 @@
 /**
- * One reading of an `axonaut` call, for `classify` and `execute` alike.
+ * One reading of an `axonaut` call, for `parts` and `execute` alike.
  *
  * Spec : docs/spec/gateway-risk-model.md §3, §7 ; handbook docs/handbook/services/axonaut.md §2.
  *
  * `readCall(tool, args, resources)` is pure: it resolves the account, reads
  * the declared arguments through `fields.ts`, and returns at once the slices
- * the call touches and the request that performs it. `classify` returns the
- * slices; `execute` sends the request. Both come from the same values, so
- * what is executed is what was classified, and `execute` is safe when called
- * without `classify`.
+ * the call touches and the request that performs it. `parts` turns the
+ * slices into parts; `execute` sends the request. Both come from the same values, so
+ * what is executed is what was split, and `execute` is safe when called
+ * without `parts`.
  *
  * Every slice is rooted at `axonaut.account[<ref>]`, the one resource of the
  * account. Axonaut's endpoints are flat, so every record is a direct child
@@ -205,7 +205,7 @@ function anyGiven(values: Values, keys: readonly string[]): boolean {
 
 /**
  * The slices and the request of one call, or the reason it cannot be read.
- * The one reader of the plugin: `classify` and `execute` both call it.
+ * The one reader of the plugin: `parts` and `execute` both call it.
  */
 export function readCall(tool: string, args: Args, resources: readonly Resource[]): CallReading {
   const spec = TOOL_SPEC_BY_NAME.get(tool);

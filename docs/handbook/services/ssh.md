@@ -9,8 +9,8 @@ last_reviewed: 2026-12-16
 # SSH plugin — handbook
 
 `@vaubaan/plugin-ssh`: one tool, `ssh__exec`, one shell line on one host per account; the host is
-the resource, labelled by its owner only; no risk depends on a label, every write carries the
-vector it had on a production host (catalog 9).
+the resource, labelled by its owner only; no action depends on a label, every write carries the
+facts it had on a production host.
 
 <!-- resource-tree:begin -->
 
@@ -37,6 +37,8 @@ login  · root, the account itself
 
 - [`src/shell-lex.ts`](../../../plugins/ssh/src/shell-lex.ts) — tokenises as `sh` / `bash` do.
 - [`src/policy.ts`](../../../plugins/ssh/src/policy.ts) — the read allow-list, on whole argv.
+- [`src/parts.ts`](../../../plugins/ssh/src/parts.ts) — SDK 6: the parts of a line on its host,
+  from `profileCommandLine`; [`src/call.ts`](../../../plugins/ssh/src/call.ts) — the arguments.
 - [`src/command/`](../../../plugins/ssh/src/command/) — one module per concern: wrappers
   (`wrappers.ts`), secret paths (`secret-paths.ts`), opaque commands (`opaque.ts`), class
   detectors (`classes.ts`) and `profileCommandLine` (`profile.ts`).
@@ -45,9 +47,9 @@ login  · root, the account itself
 ## Invariants
 
 - **Fail-closed rule**: a line is a read only when every simple command on it is recognised in full.
-  What the classifier cannot see through is priced as the union of the classes (`secret-file.R`, `W`
-  and the four markers `destructive`, `package`, `service`, `privilege`), never a plain `W`, never
-  an empty list.
+  What the plugin cannot see through is priced as the union of the classes (the secret-file read,
+  the write and the four markers `destructive`, `package`, `service`, `privilege`), never a plain
+  write, never an empty list.
 - The lexer models only quotes, escapes, comments, control operators, grouping, plain redirections,
   descriptor duplications, `$name`, `${name}`; everything else (substitution, ANSI-C quoting,
   here-documents, rich `${…}`, control characters, glued line continuations, odd `>&`) is opaque,
@@ -64,7 +66,7 @@ login  · root, the account itself
   `//` and `/./`, with words also cut on `=` `:` `,`. A path that cannot be seen (`..`, expansion,
   brace, a glob that could match a credential name) counts as a credential. Globs use the SDK's
   `matchWildcard`, never a regex (one backtracked for seconds and stalled the instance).
-- `host` goes through one grammar, `hostRef`, in classify, execute and the credential: never an
+- `host` goes through one grammar, `hostRef`, in `parts`, `execute` and the credential: never an
   option (`-oProxyCommand=…`), never `.` / `..`. Refused, never escaped
   ([ADR](../../decisions/plugin-identifiers-one-grammar-for-classify-and-execute.md)).
 - **`host` is required**, even on an account of one host: the host is a type below the root
@@ -108,7 +110,7 @@ login  · root, the account itself
   gateway's log line `resource discovery failed` carries `stage` (`unreachable` refused or
   unresolved, `timeout`, `socket`, `handshake`), `code` (`ECONNREFUSED`…) and `detail`, the
   plugin's sentence with `ssh2`'s wording for a handshake. The stored reason keeps the stage only.
-- A read lands in `W`, or a harmless line misses six risks → `profileCommandLine(cmd)` shows which
+- A read lands on `exec-write`, or a harmless line misses six permissions → `profileCommandLine(cmd)` shows which
   class fired and `.opaque` why. Use literals, `printf '…' > file` instead of a here-document, a
   script file instead of `bash -c`.
 - `exec-read-secret-files` on a line reading no secret → an expansion, `..` or glob in a path,

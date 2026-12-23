@@ -7,7 +7,7 @@
  *
  * Names are prefixed `vercel__` (the SDK prefix rule). Refresh procedure for
  * the upstream half : POST `tools/list` to mcp.vercel.com, copy each tool
- * with the prefix added, review the classifier for any new name.
+ * with the prefix added, review `parts.ts` for any new name.
  *
  * Two schemas per rewrapped tool :
  *   - the **declared** one, what an agent reads (`vercelTools`) : the frozen
@@ -64,7 +64,7 @@ function declared(tool: McpToolDeclaration): McpToolDeclaration {
 /**
  * Upstream tools left out (`excludedTools`) : they address a toolbar thread by id, the
  * upstream schema has no `projectId`, and no lookup ties a thread to a project. Declared
- * they would run on any thread of the team ; they are refused by name in `classify` and
+ * they would run on any thread of the team ; they are refused by name in `parts` and
  * `execute`. `list_toolbar_threads` takes `projectId` and stays available.
  */
 export const UNBOUND_TOOLS: ReadonlySet<string> = new Set([

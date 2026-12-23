@@ -437,7 +437,7 @@ describe('executeAsana — failures and refusals', () => {
     });
   });
 
-  test('what classify refuses, execute declines without a request', async () => {
+  test('what the split refuses, execute declines without a request', async () => {
     const fetch = mockFetch([]);
     const cases: [string, Record<string, unknown>][] = [
       [TOOL.getProject, { project: OTHER_PROJECT }],

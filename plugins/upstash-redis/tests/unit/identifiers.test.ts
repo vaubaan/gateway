@@ -18,6 +18,7 @@
 import { describe, expect, test } from 'vitest';
 
 import {
+  pathIdent,
   type ExecuteContext,
   type Part,
   type PartsOutcome,
@@ -25,7 +26,6 @@ import {
 } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
-import { pathIdent } from '../../src/classify.ts';
 import { classesOfExecute, resolveDatabase } from '../../src/call.ts';
 import { buildCommand } from '../../src/execute.ts';
 import underTest, { upstashRedisPlugin, UPSTASH_MANAGEMENT_API } from '../../src/index.ts';
@@ -56,7 +56,6 @@ const REST_URL = 'https://us1-app-cache.upstash.io';
 const database: Resource = {
   service: 'upstash-redis',
   ref: DATABASE_ID,
-  env: 'staging',
   displayName: 'app-cache',
 };
 

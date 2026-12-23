@@ -136,7 +136,10 @@ describe('the resource trees of the handbooks', () => {
 
   it('refuses a declaration with no root type', () => {
     expect(() =>
-      resourceTree({ resourceTypes: [{ id: 'zone', word: word('zone'), parent: 'x' }] }),
+      resourceTree({
+        resourceTypes: [{ id: 'zone', word: word('zone'), parent: 'x' }],
+        actions: [],
+      }),
     ).toThrow('the plugin declares no root type');
   });
 

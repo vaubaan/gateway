@@ -22,7 +22,7 @@ import {
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
 
-import { UNBOUND_TOOLS } from '../../src/classify.ts';
+import { UNBOUND_TOOLS } from '../../src/tools.ts';
 import { TEAMLESS_UPSTREAM_TOOLS } from '../../src/execute.ts';
 import underTest, { TOOL, vercelPlugin, VERCEL_API_BASE } from '../../src/index.ts';
 import { REST_READ_TOOLS } from '../../src/rest-reads.ts';

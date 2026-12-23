@@ -91,6 +91,7 @@ export {
   NO_PARTS_PLUGIN_REASON,
   SPLIT_FAILED_REASON,
   type SplitOutcome,
+  GRANT_ADVICE,
   evaluatePartsForHoldings,
   splitCall,
   splitsIntoParts,

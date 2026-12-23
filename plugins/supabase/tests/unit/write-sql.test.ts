@@ -8,27 +8,10 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import {
-  serviceLabelOnPath,
-  type ApiKeySecret,
-  type ExecuteContext,
-  type Resource,
-} from '@vaubaan/plugin-sdk';
-import {
-  envResolverFor,
-  evaluateCall,
-  executeContextOf,
-  mockFetch,
-} from '@vaubaan/plugin-sdk/testing';
+import { type ApiKeySecret, type ExecuteContext, type Resource } from '@vaubaan/plugin-sdk';
+import { executeContextOf, mockFetch } from '@vaubaan/plugin-sdk/testing';
 
-import {
-  ACTION,
-  partsOfSupabase,
-  SUPABASE_API_BASE,
-  supabaseCatalog,
-  supabasePlugin,
-} from '../../src/index.ts';
-import { classifySupabase } from '../../src/classify.ts';
+import { ACTION, partsOfSupabase, SUPABASE_API_BASE, supabasePlugin } from '../../src/index.ts';
 import { sentQuery } from './support.ts';
 
 const REF = 'tlqgxnezmthbpzhdwxgi';
@@ -87,7 +70,7 @@ describe('write_sql records no migration', () => {
 });
 
 describe('execute_sql keeps its read-only guarantee', () => {
-  test('a write sent to execute_sql still goes to the read-only endpoint, classified as a read', async () => {
+  test('a write sent to execute_sql still goes to the read-only endpoint, split as a read', async () => {
     const fetch = mockFetch([
       {
         method: 'POST',
@@ -103,13 +86,14 @@ describe('execute_sql keeps its read-only guarantee', () => {
     expect(String(fetch.calls[0]!.url)).toMatch(/\/database\/query\/read-only$/);
     expect(sentQuery(fetch.calls[0]!)).toBe(UPDATE);
 
-    const read = classifySupabase(
+    const read = partsOfSupabase(
       'supabase__execute_sql',
       { project_ref: REF, query: UPDATE },
       resources,
     );
-    if ('denied' in read) throw new Error(read.denied);
-    expect(read.slices.every((s) => s.action === 'R')).toBe(true);
+    if ('declined' in read) throw new Error(read.declined);
+    // A statement that is no plain query is unread: read as the managed schemas too, never a write.
+    expect(read.parts.map((p) => p.action)).toEqual([ACTION.readData, ACTION.readManagedSchemas]);
   });
 });
 
@@ -161,28 +145,12 @@ describe('write_sql is read by the migration reader and fails closed', () => {
 });
 
 describe('a mission without the bulk row write is refused before any request', () => {
-  const decide = (query: string, accepted: readonly string[]) => {
-    const outcome = supabasePlugin.classify(
-      'supabase__write_sql',
-      { project_ref: REF, query },
-      resources,
-    );
-    if ('denied' in outcome) throw new Error(outcome.denied);
-    return evaluateCall({
-      executed_slices: outcome.slices,
-      accepted_risks: new Set(accepted),
-      catalog: supabaseCatalog.indexed,
-      envResolver: envResolverFor(resources, serviceLabelOnPath(supabasePlugin.paths)),
-    });
-  };
-
-  test('an UPDATE is denied for the missing bulk row write, and allowed once it is held', () => {
-    const denied = decide(UPDATE, ['supabase.read-data', 'supabase.migration-write']);
-    expect(denied.outcome).toBe('denied');
-    if (denied.outcome === 'denied') {
-      expect(denied.missing_risks).toEqual(['supabase.bulk-row-write']);
-    }
-    expect(decide(UPDATE, ['supabase.bulk-row-write']).outcome).toBe('allowed');
+  // The gateway judges each part against the mission's rights (its own tests); the plugin's
+  // share is the one part an UPDATE gives, on its project.
+  test('an UPDATE is one part, the bulk row write on its project: read-data and migration-write do not cover it', () => {
+    expect(
+      partsOfSupabase('supabase__write_sql', { project_ref: REF, query: UPDATE }, resources),
+    ).toEqual({ parts: [{ type: 'project', resource: REF, action: ACTION.bulkRowWrite }] });
   });
 
   test('a declined call sends no request', async () => {

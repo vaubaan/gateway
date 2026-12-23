@@ -1,12 +1,11 @@
 /**
  * Representative calls of every tool of the `resend` service
  * (`ServicePlugin.examples`) : the samples the plugin's tests run through the
- * kit and the site classifies when it builds (ADR
+ * kit and the site splits when it builds (ADR
  * plugin-contract-and-credential-spec, amendment 2026-11-05).
  *
  * The mission holds the account (the SDK 6 root), a prod and a staging sending
- * domain, each with its recipient zones, and a prod and a staging segment :
- * sends reach the internal, allowlisted and outside zones.
+ * domain and a prod and a staging segment.
  */
 import { ACCOUNT_ROOT_REF, samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
@@ -30,7 +29,6 @@ export const EXAMPLE_ACCOUNT: Resource = {
 export const EXAMPLE_PROD_DOMAIN: Resource = {
   service: SERVICE_ID,
   ref: 'notifications.acme.com',
-  env: 'prod',
   level: 'domain',
   type: SENDING_DOMAIN_TYPE,
   parent: ACCOUNT_ROOT_REF,
@@ -39,15 +37,11 @@ export const EXAMPLE_PROD_DOMAIN: Resource = {
     kind: 'domain',
     domain_id: 'dom_prod',
     status: 'verified',
-    internal_domains: ['acme.com', 'acme.io'],
-    allowlist_domains: ['partner.com'],
-    allowlist_addresses: ['Support@Vendor.com'],
   },
 };
 export const EXAMPLE_STAGING_DOMAIN: Resource = {
   service: SERVICE_ID,
   ref: 'staging.acme.dev',
-  env: 'staging',
   level: 'domain',
   type: SENDING_DOMAIN_TYPE,
   parent: ACCOUNT_ROOT_REF,
@@ -55,15 +49,11 @@ export const EXAMPLE_STAGING_DOMAIN: Resource = {
   metadata: {
     kind: 'domain',
     domain_id: 'dom_stg',
-    internal_domains: ['acme.com'],
-    allowlist_domains: [],
-    allowlist_addresses: [],
   },
 };
 export const EXAMPLE_NEWSLETTER: Resource = {
   service: SERVICE_ID,
   ref: 'seg_news',
-  env: 'prod',
   level: 'segment',
   type: SEGMENT_TYPE,
   parent: ACCOUNT_ROOT_REF,
@@ -73,7 +63,6 @@ export const EXAMPLE_NEWSLETTER: Resource = {
 export const EXAMPLE_TEST_SEGMENT: Resource = {
   service: SERVICE_ID,
   ref: 'seg_test',
-  env: 'staging',
   level: 'segment',
   type: SEGMENT_TYPE,
   parent: ACCOUNT_ROOT_REF,

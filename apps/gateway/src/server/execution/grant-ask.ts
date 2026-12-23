@@ -13,11 +13,13 @@
  *
  * Wraps the risk stage: the stage decides, this raises the request. The request names what the
  * gateway read off the refused part — the label it was judged in and the first action missing
- * there — never what the agent says. Nothing is asked for a call reaching several labels or the
- * account's one resource without naming the label (the stage words itself), nor for one of the
- * instance's own resources.
+ * there — never what the agent says. A call reaching several labels is asked for only when it
+ * is refused in more than one, and then for the first of them alone (`missing_by_set`); refused
+ * in exactly one of its labels, or on the account's one resource without naming the label (the
+ * stage words itself), or on one of the instance's own resources, nothing is asked.
  */
 import {
+  GRANT_ADVICE,
   fingerprintArguments,
   requestCappedSentence,
   requestRaisedSentence,
@@ -32,6 +34,7 @@ import { requestUrl } from '../requests/url';
 import type { Store } from '../store';
 import type { Clock } from '../store/clock';
 import { DAILY_CAP } from '../store/repositories/request-raise';
+import { JUST_CREATED_SENTENCE } from './reach-ask';
 
 export interface GrantAskDeps {
   readonly store: Pick<Store, 'accountSorting' | 'requests'>;
@@ -41,6 +44,11 @@ export interface GrantAskDeps {
   readonly clock: Clock;
   /** Rings the lit bells of the account when a request is opened; default: nobody. */
   readonly notifications?: Pick<NotificationEvents, 'requestOpened'>;
+  /**
+   * Whether a creating call of the mission recorded the resource on the account and the
+   * discovery that reads its facts has not run yet (`DiscoveryAfterCall.awaits`).
+   */
+  readonly awaitingDiscovery: (missionId: string, accountId: string, ref: string) => boolean;
 }
 
 /** How a refusal names the built-in label root. */
@@ -87,6 +95,23 @@ export function withGrantAsk(stage: RiskStage, deps: GrantAskDeps): RiskStage {
         .labels.find((l) => l.id === missing.labelId);
       if (!label) return verdict;
       const name = label.builtin === 'root' ? ROOT_NAME : label.name;
+      // A resource this mission just created is held where its facts put it only once the
+      // discovery that reads them has run (GitHub: a new branch counts as protected till
+      // then): asking now would grant the label it sits in for the moment, main's maybe.
+      const justCreated = verdict.parts?.some(
+        (part) =>
+          (part.label === name || part.label === label.name) &&
+          deps.awaitingDiscovery(ctx.mission.id, account.id, part.resource),
+      );
+      if (justCreated === true) {
+        return {
+          ...verdict,
+          hint: verdict.hint.includes(GRANT_ADVICE)
+            ? verdict.hint.replace(GRANT_ADVICE, JUST_CREATED_SENTENCE)
+            : `${verdict.hint} ${JUST_CREATED_SENTENCE}`,
+          request: { request_id: null, request_url: null, label: name },
+        };
+      }
       const now = deps.clock.now();
       const raised = await deps.store.requests.raise({
         missionId: ctx.mission.id,

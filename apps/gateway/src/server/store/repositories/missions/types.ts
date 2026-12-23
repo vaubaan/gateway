@@ -62,9 +62,14 @@ export interface MissionsRepo {
    * The account's own top row (`topRef`, case aside: a GitHub repository) and every item
    * of it no longer found leave the account, with the mission rows naming them; each
    * holding with no label that named only such rows holds the unlabelled items instead.
-   * One transaction; idempotent.
+   * The live row of `rootType` (the plugin's root type; `null` for a plugin with no
+   * resource types) never goes: it is the account's root. One transaction; idempotent.
    */
-  cleanGoneItems(accountId: string, topRef: string): Promise<{ readonly removed: number }>;
+  cleanGoneItems(
+    accountId: string,
+    topRef: string,
+    rootType: string | null,
+  ): Promise<{ readonly removed: number }>;
   /**
    * An edit of the mission (ADR mission-editable-after-issuance, amendment 2026-12-13): its
    * name, expiry, accounts and the labels picked on each. In one `BEGIN IMMEDIATE`

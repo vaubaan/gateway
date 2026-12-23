@@ -34,8 +34,14 @@ import {
 } from '@vaubaan/plugin-sdk';
 
 import { isDenied, orgLogin, readOrgCall, type Kind, type OrgCall } from './call.ts';
-import { ORGANIZATION_TYPE, SECRET_TYPE, SERVICE_ID, TOOL, VARIABLE_TYPE } from './identity.ts';
-import { STORE } from './paths.ts';
+import {
+  ORGANIZATION_TYPE,
+  SECRET_TYPE,
+  SERVICE_ID,
+  STORE,
+  TOOL,
+  VARIABLE_TYPE,
+} from './identity.ts';
 import { githubOrgResourceTypes } from './resource-types.ts';
 
 export { ORGANIZATION_TYPE, SECRET_TYPE, VARIABLE_TYPE } from './identity.ts';

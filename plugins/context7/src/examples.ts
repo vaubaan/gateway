@@ -1,7 +1,7 @@
 /**
  * Representative calls of every tool of the `context7` service
  * (`ServicePlugin.examples`) : the samples the plugin's tests run through the
- * kit and the site classifies when it builds (ADR
+ * kit and the site splits when it builds (ADR
  * plugin-contract-and-credential-spec, amendment 2026-11-05).
  *
  * Unless a sample names its own, it runs on the one resource of an account,

@@ -5,8 +5,8 @@
  * Spec     : docs/spec/gateway-risk-model.md §3, §7.
  * Handbook : docs/handbook/services/caldav.md.
  *
- * Pure. The call is read once by `readCaldavCall`, the reader `classify` maps to slices and
- * `execute` resolves its calendar with. An account is one calendar home, the root, which no
+ * Pure. The call is read once by `readCaldavCall`, the reader `execute` resolves its
+ * calendar with too. An account is one calendar home, the root, which no
  * call acts on; its calendars are under it, and under each calendar the attendees a write names.
  *
  *   list_calendars   caldav.read-calendars on every calendar of the mission

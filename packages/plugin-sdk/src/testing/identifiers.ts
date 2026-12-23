@@ -265,12 +265,7 @@ export async function assertIdentifiersRefused(
   options: IdentifierProofOptions,
 ): Promise<IdentifierProofReport> {
   const run: Run = { plugin, options, findings: [] };
-  const parts: Split | undefined = plugin.parts?.bind(plugin);
-  if (!parts) {
-    throw new PluginAssertionError(`identifiers of plugin '${plugin.id}'`, [
-      'SDK 6: the plugin declares no parts, the proof has no split to run',
-    ]);
-  }
+  const parts: Split = plugin.parts.bind(plugin);
   const declared = new Set(plugin.tools.map((tool) => tool.name));
   const pathIdentifiers = new Map<string, PathIdentifier>();
   const tools = new Set<string>();

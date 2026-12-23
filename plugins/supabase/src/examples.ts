@@ -1,11 +1,11 @@
 /**
  * Representative calls of every tool of the `supabase` service
  * (`ServicePlugin.examples`) : the samples the plugin's tests run through the
- * kit and the site classifies when it builds (ADR
+ * kit and the site splits when it builds (ADR
  * plugin-contract-and-credential-spec, amendment 2026-11-05).
  *
  * Every sample runs on one staging project, the branch tools on that project
- * and one of its preview branches ; the ones the classifier must refuse say so.
+ * and one of its preview branches ; the ones the plugin must refuse say so.
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
@@ -42,7 +42,6 @@ export const EXAMPLE_PREVIEW_BRANCH: Resource = {
   type: 'project',
   parent: 'account',
   fields: { type: 'preview' },
-  env: 'preview',
   displayName: 'Acme / app-staging / feature/login',
   metadata: { parent_project_ref: STAGING_REF, git_branch: 'feature/login', persistent: false },
 };

@@ -1,6 +1,6 @@
 /**
  * Arguments of the `ssh` service: `resolveExecArgs`, the one reader of an `exec` call, that
- * `parts` (SDK 6), `execute` and the 5.x `classify` share.
+ * `parts` and `execute` share.
  *
  * Spec     : docs/spec/gateway-risk-model.md §7 ; docs/spec/vaubaan-gateway.md §10.
  * Handbook : docs/handbook/services/ssh.md.
@@ -24,8 +24,8 @@ export interface ExecArgs {
 
 /**
  * Validate the arguments of `ssh__exec` against the mission's resources.
- * Shared by `classify` and `execute`, so what runs is exactly what was
- * classified.
+ * Shared by `parts` and `execute`, so what runs is exactly what was
+ * split.
  */
 export function resolveExecArgs(
   args: Readonly<Record<string, unknown>>,

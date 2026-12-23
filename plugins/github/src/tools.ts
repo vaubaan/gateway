@@ -3,7 +3,7 @@
  * MCP server a coding agent needs, synthesised over the REST API.
  *
  * Naming : `github__<verb>_<noun>`, as the official server. Every
- * repository-scoped tool takes `owner` + `repo` explicitly ; the classifier
+ * repository-scoped tool takes `owner` + `repo` explicitly ; the split
  * checks `owner/repo` against the mission's resources.
  *
  * The CI acts (`run_workflow`, `rerun_workflow_run`, `rerun_failed_jobs`,
@@ -588,7 +588,7 @@ export const githubTools: readonly McpToolDeclaration[] = [
       required: ['owner', 'repo', 'branch'],
     },
   },
-  // Write - merge (touches `github.merge-protected` when the base is a protected branch)
+  // Write - merge (a write on its base branch, which its labels decide)
   {
     name: TOOL.mergePullRequest,
     description:

@@ -29,7 +29,7 @@ spec: ../spec/posthog.md#3-account-and-resources
 status: implemented
 requires: mission, resource
 relieves: an-agent-that-keeps-hitting-walls
-anchors: plugins/posthog/src/classify.ts, plugins/posthog/src/risk-catalog.yaml, plugins/posthog/tests/unit/plugin.test.ts
+anchors: plugins/posthog/src/parts.ts, plugins/posthog/src/actions.yaml, plugins/posthog/tests/unit/plugin.test.ts
 spec: ../spec/posthog.md#5-risk-catalog
 
 ### Query a project's events in SQL under a permission of its own
@@ -37,7 +37,7 @@ spec: ../spec/posthog.md#5-risk-catalog
 status: implemented
 requires: mission, resource
 creates: event
-anchors: plugins/posthog/src/tools.ts, plugins/posthog/src/classify.ts, plugins/posthog/src/risk-catalog.yaml, plugins/posthog/tests/unit/plugin.test.ts
+anchors: plugins/posthog/src/tools.ts, plugins/posthog/src/parts.ts, plugins/posthog/src/actions.yaml, plugins/posthog/tests/unit/plugin.test.ts
 spec: ../spec/posthog.md#5-risk-catalog
 
 ### Save insights, dashboards and annotations
@@ -45,7 +45,7 @@ spec: ../spec/posthog.md#5-risk-catalog
 status: implemented
 requires: mission, resource
 creates: event
-anchors: plugins/posthog/src/call.ts, plugins/posthog/src/classify.ts, plugins/posthog/src/execute.ts, plugins/posthog/tests/unit/plugin.test.ts
+anchors: plugins/posthog/src/call.ts, plugins/posthog/src/parts.ts, plugins/posthog/src/execute.ts, plugins/posthog/tests/unit/plugin.test.ts
 spec: ../spec/posthog.md#5-risk-catalog
 
 ### Change or delete a feature flag
@@ -54,7 +54,7 @@ status: implemented
 requires: mission, resource
 creates: event
 delivers: stopped-at-the-right-place
-anchors: plugins/posthog/src/classify.ts, plugins/posthog/src/risk-catalog.yaml, plugins/posthog/tests/unit/plugin.test.ts
+anchors: plugins/posthog/src/parts.ts, plugins/posthog/src/actions.yaml, plugins/posthog/tests/unit/plugin.test.ts
 spec: ../spec/posthog.md#5-risk-catalog
 
 ## Let my agent work on my Mux videos
@@ -74,7 +74,7 @@ spec: ../spec/mux.md#3-account-and-resources
 status: implemented
 requires: mission, resource
 relieves: an-agent-that-keeps-hitting-walls
-anchors: plugins/mux/src/classify.ts, plugins/mux/src/execute.ts, plugins/mux/src/risk-catalog.yaml, plugins/mux/tests/unit/plugin.test.ts
+anchors: plugins/mux/src/parts.ts, plugins/mux/src/execute.ts, plugins/mux/src/actions.yaml, plugins/mux/tests/unit/plugin.test.ts
 spec: ../spec/mux.md#4-secrets
 
 ### Import, publish or delete a video
@@ -83,7 +83,7 @@ status: implemented
 requires: mission, resource
 creates: event
 delivers: stopped-at-the-right-place
-anchors: plugins/mux/src/classify.ts, plugins/mux/src/risk-catalog.yaml, plugins/mux/tests/unit/plugin.test.ts
+anchors: plugins/mux/src/parts.ts, plugins/mux/src/actions.yaml, plugins/mux/tests/unit/plugin.test.ts
 spec: ../spec/mux.md#5-risk-catalog
 
 ### Run a live stream
@@ -91,7 +91,7 @@ spec: ../spec/mux.md#5-risk-catalog
 status: implemented
 requires: mission, resource
 creates: event
-anchors: plugins/mux/src/call.ts, plugins/mux/src/classify.ts, plugins/mux/src/execute.ts, plugins/mux/tests/unit/plugin.test.ts
+anchors: plugins/mux/src/call.ts, plugins/mux/src/parts.ts, plugins/mux/src/execute.ts, plugins/mux/tests/unit/plugin.test.ts
 spec: ../spec/mux.md#5-risk-catalog
 
 ## Let my agent send my Brevo emails
@@ -112,7 +112,7 @@ status: implemented
 requires: mission, resource
 creates: event
 delivers: stopped-at-the-right-place
-anchors: plugins/brevo/src/zones.ts, plugins/brevo/src/classify.ts, plugins/brevo/src/risk-catalog.yaml, plugins/brevo/tests/unit/plugin.test.ts
+anchors: plugins/brevo/src/zones.ts, plugins/brevo/src/parts.ts, plugins/brevo/src/actions.yaml, plugins/brevo/tests/unit/plugin.test.ts
 spec: ../spec/brevo.md#4-identity-zoning
 
 ### Draft and send a campaign to a list
@@ -120,7 +120,7 @@ spec: ../spec/brevo.md#4-identity-zoning
 status: implemented
 requires: mission, resource
 creates: event
-anchors: plugins/brevo/src/classify.ts, plugins/brevo/src/execute.ts, plugins/brevo/tests/unit/plugin.test.ts
+anchors: plugins/brevo/src/parts.ts, plugins/brevo/src/execute.ts, plugins/brevo/tests/unit/plugin.test.ts
 spec: ../spec/brevo.md#5-risk-catalog
 
 ### Manage the contacts of a list
@@ -128,7 +128,7 @@ spec: ../spec/brevo.md#5-risk-catalog
 status: implemented
 requires: mission, resource
 creates: event
-anchors: plugins/brevo/src/classify.ts, plugins/brevo/src/execute.ts, plugins/brevo/tests/unit/plugin.test.ts
+anchors: plugins/brevo/src/parts.ts, plugins/brevo/src/execute.ts, plugins/brevo/tests/unit/plugin.test.ts
 spec: ../spec/brevo.md#5-risk-catalog
 
 ### Write the transactional templates of a mission's sending domains
@@ -137,7 +137,7 @@ status: implemented
 requires: mission, resource
 creates: event
 relieves: an-agent-that-keeps-hitting-walls
-anchors: plugins/brevo/src/tools.ts, plugins/brevo/src/call.ts, plugins/brevo/src/execute.ts, plugins/brevo/src/risk-catalog.yaml, plugins/brevo/tests/unit/plugin.test.ts
+anchors: plugins/brevo/src/tools.ts, plugins/brevo/src/call.ts, plugins/brevo/src/execute.ts, plugins/brevo/src/actions.yaml, plugins/brevo/tests/unit/plugin.test.ts
 spec: ../spec/brevo.md#5-risk-catalog
 acceptance:
 
@@ -156,12 +156,12 @@ status: implemented
 requires: mission, resource
 creates: event
 relieves: an-agent-that-keeps-hitting-walls
-anchors: plugins/stripe/src/tools.ts, plugins/stripe/src/classify.ts, plugins/stripe/src/execute.ts, plugins/stripe/src/risk-catalog.yaml, plugins/stripe/tests/unit/classify.test.ts, plugins/stripe/tests/unit/execute.test.ts, plugins/stripe/tests/unit/policy.test.ts
+anchors: plugins/stripe/src/tools.ts, plugins/stripe/src/parts.ts, plugins/stripe/src/execute.ts, plugins/stripe/src/actions.yaml, plugins/stripe/tests/unit/refusals.test.ts, plugins/stripe/tests/unit/execute.test.ts, plugins/stripe/tests/unit/policy.test.ts
 spec: ../spec/gateway-risk-model.md#4-the-actions
 acceptance:
 
 - `stripe__create_price` accepts `tax_behavior` (inclusive, exclusive, unspecified), `lookup_key` and `transfer_lookup_key`; any other value of `tax_behavior` is refused.
-- It touches `stripe.catalog-write` on the named product; `transfer_lookup_key` also touches a write on another price of the account, under the same risk.
+- It is decided on the mode it names, as `stripe.catalog-write`, with or without `transfer_lookup_key`.
 
 ### Read and change coupons and promotion codes
 
@@ -169,12 +169,12 @@ status: implemented
 requires: mission, resource
 creates: event
 relieves: an-agent-that-keeps-hitting-walls
-anchors: plugins/stripe/src/tools.ts, plugins/stripe/src/classify.ts, plugins/stripe/src/execute.ts, plugins/stripe/src/risk-catalog.yaml, plugins/stripe/tests/unit/classify.test.ts, plugins/stripe/tests/unit/execute.test.ts, plugins/stripe/tests/unit/policy.test.ts
+anchors: plugins/stripe/src/tools.ts, plugins/stripe/src/parts.ts, plugins/stripe/src/execute.ts, plugins/stripe/src/actions.yaml, plugins/stripe/tests/unit/refusals.test.ts, plugins/stripe/tests/unit/execute.test.ts, plugins/stripe/tests/unit/policy.test.ts
 spec: ../spec/gateway-risk-model.md#4-the-actions
 acceptance:
 
-- `stripe__list_coupons`, `stripe__retrieve_coupon` and `stripe__list_promotion_codes` touch `stripe.read-catalog`.
-- `stripe__update_coupon` (name, metadata) and `stripe__update_promotion_code` (active, metadata) touch `stripe.catalog-write`; on a live resource they wait for a yes wherever the mission asks one for the catalog.
+- `stripe__list_coupons`, `stripe__retrieve_coupon` and `stripe__list_promotion_codes` are decided on the mode they name, as `stripe.read-catalog`.
+- `stripe__update_coupon` (name, metadata) and `stripe__update_promotion_code` (active, metadata) are decided on the mode they name, as `stripe.catalog-write`; on the live mode they wait for a yes wherever the rights of the live mode's label ask one.
 
 ### Create a coupon limited to products, a date or a number of uses
 
@@ -182,12 +182,12 @@ status: implemented
 requires: mission, resource
 creates: event
 relieves: an-agent-that-keeps-hitting-walls
-anchors: plugins/stripe/src/tools.ts, plugins/stripe/src/read-tools.ts, plugins/stripe/src/classify.ts, plugins/stripe/src/execute.ts, plugins/stripe/tests/unit/classify.test.ts, plugins/stripe/tests/unit/execute.test.ts, plugins/stripe/tests/unit/policy.test.ts
+anchors: plugins/stripe/src/tools.ts, plugins/stripe/src/read-tools.ts, plugins/stripe/src/parts.ts, plugins/stripe/src/execute.ts, plugins/stripe/tests/unit/refusals.test.ts, plugins/stripe/tests/unit/execute.test.ts, plugins/stripe/tests/unit/policy.test.ts
 spec: ../spec/gateway-risk-model.md#4-the-actions
 acceptance:
 
-- `stripe__create_coupon` accepts `applies_to` (`{ products: [prod_…] }`), `redeem_by` (a Unix timestamp), `max_redemptions` and `duration_in_months` (with `duration: repeating`), sent to Stripe as they are; it still touches `stripe.catalog-write` on a new coupon, and naming products touches no product.
-- An `applies_to` with another key than `products`, an empty or malformed product list, or a `redeem_by`, `max_redemptions` or `duration_in_months` that is not a positive whole number is refused by classify and execute alike.
+- `stripe__create_coupon` accepts `applies_to` (`{ products: [prod_…] }`), `redeem_by` (a Unix timestamp), `max_redemptions` and `duration_in_months` (with `duration: repeating`), sent to Stripe as they are; it is still decided on the mode it names, as `stripe.catalog-write`, and naming products adds no part.
+- An `applies_to` with another key than `products`, an empty or malformed product list, or a `redeem_by`, `max_redemptions` or `duration_in_months` that is not a positive whole number is refused by the split and execute alike.
 - `stripe__create_coupon`, `stripe__retrieve_coupon` and `stripe__list_coupons` answer each coupon with its `applies_to`, so an agent can check the restriction of an existing coupon.
 
 ### Read and change webhook endpoints
@@ -196,12 +196,12 @@ status: implemented
 requires: mission, resource
 creates: event
 relieves: an-agent-that-keeps-hitting-walls
-anchors: plugins/stripe/src/tools.ts, plugins/stripe/src/classify.ts, plugins/stripe/src/execute.ts, plugins/stripe/src/risk-catalog.yaml, plugins/stripe/tests/unit/classify.test.ts, plugins/stripe/tests/unit/execute.test.ts, plugins/stripe/tests/unit/policy.test.ts
+anchors: plugins/stripe/src/tools.ts, plugins/stripe/src/parts.ts, plugins/stripe/src/execute.ts, plugins/stripe/src/actions.yaml, plugins/stripe/tests/unit/refusals.test.ts, plugins/stripe/tests/unit/execute.test.ts, plugins/stripe/tests/unit/policy.test.ts
 spec: ../spec/gateway-risk-model.md#4-the-actions
 acceptance:
 
-- `stripe__list_webhook_endpoints` touches the new risk `stripe.read-webhook-endpoints` and never a secret.
-- `stripe__update_webhook_endpoint` (url, enabled_events, disabled, description, metadata) touches `stripe.webhook-endpoint-write` and not `stripe.mint-webhook-secret`: an update mints no secret.
+- `stripe__list_webhook_endpoints` is decided on the mode it names, as `stripe.read-webhook-endpoints`, and never a secret.
+- `stripe__update_webhook_endpoint` (url, enabled_events, disabled, description, metadata) is decided on the mode it names, as `stripe.webhook-endpoint-write` and not `stripe.mint-webhook-secret`: an update mints no secret.
 
 ## Let my agent steer my Meta ads within a budget ceiling
 
@@ -220,7 +220,7 @@ spec: ../spec/meta-ads.md#3-account-and-resources
 status: implemented
 requires: mission, resource
 relieves: an-agent-that-keeps-hitting-walls
-anchors: plugins/meta-ads/src/classify.ts, plugins/meta-ads/src/execute.ts, plugins/meta-ads/tests/unit/plugin.test.ts
+anchors: plugins/meta-ads/src/parts.ts, plugins/meta-ads/src/execute.ts, plugins/meta-ads/tests/unit/plugin.test.ts
 spec: ../spec/meta-ads.md#5-risk-catalog
 
 ### Pause ads and adjust spend within the ceiling
@@ -229,7 +229,7 @@ status: implemented
 requires: mission, resource
 creates: event
 delivers: stopped-at-the-right-place
-anchors: plugins/meta-ads/src/money.ts, plugins/meta-ads/src/classify.ts, plugins/meta-ads/tests/unit/plugin.test.ts
+anchors: plugins/meta-ads/src/money.ts, plugins/meta-ads/src/parts.ts, plugins/meta-ads/tests/unit/plugin.test.ts
 spec: ../spec/meta-ads.md#4-the-money-axis
 
 ### Prepare and activate campaigns
@@ -237,7 +237,7 @@ spec: ../spec/meta-ads.md#4-the-money-axis
 status: implemented
 requires: mission, resource
 creates: event
-anchors: plugins/meta-ads/src/tools.ts, plugins/meta-ads/src/classify.ts, plugins/meta-ads/src/risk-catalog.yaml, plugins/meta-ads/tests/unit/plugin.test.ts
+anchors: plugins/meta-ads/src/tools.ts, plugins/meta-ads/src/parts.ts, plugins/meta-ads/src/actions.yaml, plugins/meta-ads/tests/unit/plugin.test.ts
 spec: ../spec/meta-ads.md#5-risk-catalog
 
 ### Create a campaign whose ad sets carry the budget
@@ -263,7 +263,7 @@ Spec: [risk model](../spec/gateway-risk-model.md).
 status: implemented
 requires: mission, resource
 relieves: an-agent-that-keeps-hitting-walls
-anchors: plugins/supabase/src/tools.ts, plugins/supabase/src/classify.ts, plugins/supabase/src/migration-sql.ts, plugins/supabase/src/execute.ts, plugins/supabase/src/parts.ts, plugins/supabase/tests/unit/write-sql.test.ts
+anchors: plugins/supabase/src/tools.ts, plugins/supabase/src/parts.ts, plugins/supabase/src/migration-sql.ts, plugins/supabase/src/execute.ts, plugins/supabase/tests/unit/write-sql.test.ts
 spec: ../spec/gateway-risk-model.md#72-tools-deliberately-left-out
 
 ### Read a service's users, functions or objects without reading its application data
@@ -290,31 +290,30 @@ on 2026-12-13 with the labels model (ADR
 status: implemented
 requires: account, resource, label, rule
 relieves: a-mission-on-production-i-know-nothing-about
-anchors: plugins/railway/src/environments.ts, plugins/railway/src/paths.ts, plugins/railway/src/classify.ts, plugins/railway/src/execute.ts, apps/gateway/src/server/migrate-labels/rules-of-labels.ts, plugins/railway/tests/unit/classify.test.ts, apps/gateway/tests/integration/execution/railway-environments.test.ts, apps/gateway/tests/integration/store/migrate-labels-later-forms.test.ts
+anchors: plugins/railway/src/environments.ts, plugins/railway/src/resource-types.ts, plugins/railway/src/parts.ts, plugins/railway/src/execute.ts, apps/gateway/src/server/migrate-labels/rules-of-labels.ts, plugins/railway/tests/unit/sdk6.test.ts, apps/gateway/tests/integration/execution/railway-environments.test.ts, apps/gateway/tests/integration/store/migrate-labels-later-forms.test.ts
 acceptance:
 
-- A Railway account's resources are the environments of its projects, not the projects: a project with production and staging shows two resources.
+- A Railway account's resources are its projects, under the account, and each project's environments, under their project: a project with production and staging shows two environment resources under it.
 - The rule editor offers the `environment` field beside the name, and `environment` = `production` catches the production environment of every project.
-- The plugin's preset writes `environment` = `production` → prod, then `*` → dev; its labels start closed.
+- The plugin's default rules, written when the account is connected, put every project in `projects`, an environment whose `environment` is `production` in `protected`, and every other environment in `work`; these labels start with no rights.
 - With prod on "demander d'abord" and dev on auto, a deploy to staging passes and a deploy to production in the same project waits for a user of the account.
-- An account connected when Railway granted projects lists its environments at its next discovery; the old project resources leave, with nothing kept for them.
 - A mission moved by the labels migration keeps every call it passed: each environment lands in the label its project was in (the migrated rules name `P` or `P:*`, `p` or `p/*`), whether the discovery comes before the migration or after it; putting production apart is then the owner's re-sort.
-- A call naming a project but no environment (its services, its deployments, `create-project`) names no environment and is decided on "account".
+- A call naming a project but no environment is decided on every environment of the project when Railway takes none (its services), refused with the environment to name when Railway takes one (its deployments, status and logs), and `create-project`, which names no project of the account, is decided on the root.
 
 ### Sort my Outlook calendars into labels
 
 status: implemented
 requires: account, resource, label, rule
 relieves: a-token-that-can-do-anything
-anchors: plugins/outlook/src/paths.ts, plugins/outlook/src/classify.ts, plugins/outlook/src/execute.ts, apps/gateway/src/server/migrate-labels/rules-of-labels.ts, plugins/outlook/tests/unit/classify.test.ts, plugins/outlook/tests/unit/execute-calendar.test.ts, apps/gateway/tests/integration/store/migrate-labels-later-forms.test.ts
+anchors: plugins/outlook/src/resource-types.ts, plugins/outlook/src/parts.ts, plugins/outlook/src/execute.ts, apps/gateway/src/server/migrate-labels/rules-of-labels.ts, plugins/outlook/tests/unit/sdk6.test.ts, plugins/outlook/tests/unit/execute-calendar.test.ts, apps/gateway/tests/integration/store/migrate-labels-later-forms.test.ts
 acceptance:
 
 - An Outlook account's resources are its mailbox and its calendars; each calendar is listed at connect and caught by the rules like a Google calendar.
 - A rule `Équipe*` → team on auto and the rest closed lets the agent create an event in "Équipe produit" and refuses one in "Perso".
-- Reading free/busy across calendars stays in "account", never in "open".
+- Reading free/busy across calendars is decided on the root, the account itself.
 - An account connected before calendars were resources lists them at its next discovery; its mailbox stays where it was.
 - A mission moved by the labels migration keeps its calendar calls: the label the mailbox lands in also catches the account's calendars (`level calendar`), so a call on `default` passes on the default calendar after the discovery; the owner may split them out.
-- A call on `default` before any calendar is discovered names none and is decided on "account"; with calendars discovered, it is decided on the default calendar's label, and refused when the mission does not hold it.
+- A call on `default` before any calendar is discovered is refused; with calendars discovered, it is decided on the default calendar's label, and refused when the mission does not hold it.
 
 ### Allow Outlook mail and invitations per person
 

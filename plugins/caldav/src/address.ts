@@ -1,5 +1,5 @@
 /**
- * Strict e-mail address parsing for the `caldav` classifier and executor.
+ * Strict e-mail address parsing for the `caldav` split and executor.
  *
  * Handbook : docs/handbook/services/caldav.md.
  *

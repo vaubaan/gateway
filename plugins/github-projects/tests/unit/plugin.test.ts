@@ -1,6 +1,6 @@
 /**
- * Mandatory test suite of the plugin : the SDK kit, a mission from its
- * macro-actions, the classifier branch by branch, `execute` and discovery
+ * Mandatory test suite of the plugin : the SDK kit, the facts of its
+ * actions, the split branch by branch, `execute` and discovery
  * against `mockFetch`. No network.
  */
 import { existsSync } from 'node:fs';
@@ -10,23 +10,15 @@ import { describe, expect, test } from 'vitest';
 
 import {
   UpstreamProtocolError,
-  catalogPathIssues,
   catalogPathNextTo,
-  parseSlice,
-  serializeSlice,
   toolPrefixFor,
   type ExecuteContext,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 import {
-  assertCatalogCoverage,
   assertIdentifiersRefused,
-  assertLevelsMatchExamples,
-  assertSlicesOnDataModel,
   mockFetch,
-  policyFromMacroActions,
   refusalText,
-  risksTouchedBy,
   type ToolSamples,
   executeContextOf,
 } from '@vaubaan/plugin-sdk/testing';
@@ -48,9 +40,7 @@ import underTest, {
   SERVICE_ID,
   TOKEN_FIELD,
   TOOL,
-  classifyGithubProjects,
   cursorOf,
-  githubProjectsCatalog,
   githubProjectsPlugin,
 } from '../../src/index.ts';
 
@@ -73,39 +63,6 @@ const ctx = (
 describe('github-projects plugin — structural kit', () => {
   const SAMPLES: ToolSamples = githubProjectsPlugin.examples;
 
-  test('every tool classifies to slices the catalog covers', () => {
-    const report = assertCatalogCoverage(githubProjectsPlugin);
-    assertSlicesOnDataModel(githubProjectsPlugin, SAMPLES, { resources: [project] });
-    expect(catalogPathIssues(githubProjectsPlugin)).toEqual([]);
-    const risks = githubProjectsCatalog.catalog.risks;
-    expect([...report.risksTouched].sort()).toEqual(
-      risks
-        .filter((r) => !r.fallback)
-        .map((r) => r.id)
-        .sort(),
-    );
-    expect(report.risksUntouched).toEqual([]);
-    expect(report.fallbackHits).toEqual([]);
-  });
-
-  test('every permission sits at the project, each reached by a sample; nothing reaches the organization (SDK 5.0)', () => {
-    assertLevelsMatchExamples(githubProjectsPlugin);
-    expect(githubProjectsPlugin.paths.root.word).toEqual({
-      one: 'organization',
-      other: 'organizations',
-    });
-    // "Shape the board" stays at the project, the grant (P715 §4).
-    expect(githubProjectsCatalog.catalog.macro_actions.map((a) => [a.id, a.level])).toEqual([
-      ['read', 'project'],
-      ['track', 'project'],
-      ['remove', 'project'],
-      ['shape', 'project'],
-    ]);
-    expect(githubProjectsCatalog.catalog.risks.find((r) => r.fallback)?.levels).toEqual([
-      'project',
-    ]);
-  });
-
   test('hostile identifiers are refused by the split and by execute, or named exactly', async () => {
     const report = await assertIdentifiersRefused(githubProjectsPlugin, SAMPLES, {
       resources: [project],
@@ -126,14 +83,11 @@ describe('github-projects plugin — structural kit', () => {
     });
   });
 
-  test('the catalog is read next to the plugin module', () => {
-    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url));
-    expect(path).toBe(fileURLToPath(new URL('../../src/risk-catalog.yaml', import.meta.url)));
+  test('the actions are read next to the plugin module', () => {
+    const path = catalogPathNextTo(new URL('../../src/index.ts', import.meta.url), 'actions.yaml');
+    expect(path).toBe(fileURLToPath(new URL('../../src/actions.yaml', import.meta.url)));
     expect(existsSync(path)).toBe(true);
-    expect(githubProjectsCatalog.catalog.service).toBe(SERVICE_ID);
-    expect(githubProjectsCatalog.catalog.risks.find((r) => r.fallback)?.id).toBe(
-      `${SERVICE_ID}.uncategorized-write`,
-    );
+    expect(githubProjectsPlugin.actions.every((a) => a.id.startsWith(`${SERVICE_ID}.`))).toBe(true);
   });
 
   test('the tools are the TOOL table, in order; list_projects is excluded', () => {
@@ -143,74 +97,61 @@ describe('github-projects plugin — structural kit', () => {
     ]);
   });
 
-  test('macro-actions : at Careful, reading and tracking run freely, removing asks first', () => {
-    const policy = policyFromMacroActions(githubProjectsPlugin, {
-      read: 'careful',
-      track: 'careful',
-      remove: 'careful',
-      shape: 'careful',
-    });
-    const gates = Object.fromEntries(policy.map((line) => [line.risk_id, line.gate]));
-    expect(gates).toMatchObject({
-      'github-projects.read': 'auto',
-      'github-projects.item-add': 'auto',
-      'github-projects.item-write': 'auto',
-      'github-projects.board-shape': 'auto',
-    });
+  test('the facts : reading, tracking and shaping are repairable, removing an item is not', () => {
+    const facts = (id: string) => githubProjectsPlugin.actions.find((a) => a.id === id)?.facts;
+    expect(facts('github-projects.read')).toMatchObject({ reversibility: 'reversible' });
     // Row 4 (irreversible) : asks first, or stays out of the mission.
-    expect(gates['github-projects.item-delete'] ?? 'approval').toBe('approval');
-    expect(Object.keys(gates)).not.toContain(`${SERVICE_ID}.uncategorized-write`);
+    expect(facts('github-projects.item-delete')).toMatchObject({ reversibility: 'irreversible' });
+    for (const id of ['item-add', 'item-write', 'board-shape']) {
+      expect(facts(`${SERVICE_ID}.${id}`)?.reversibility, id).not.toBe('irreversible');
+    }
+    expect(githubProjectsPlugin.actions.map((a) => a.id)).not.toContain(
+      `${SERVICE_ID}.uncategorized-write`,
+    );
   });
 });
 
-describe('classifyGithubProjects', () => {
+describe('the split, parts()', () => {
   const slices = (
     tool: string,
     args: Record<string, unknown>,
     resources: readonly Resource[] = [project],
   ) => {
-    const out = classifyGithubProjects(tool, args, resources);
-    if ('denied' in out) throw new Error(out.denied);
-    return out.slices.map(serializeSlice);
+    const out = githubProjectsPlugin.parts(tool, args, resources);
+    if ('declined' in out) throw new Error(out.declined);
+    return out.parts.map((p) => `${p.action} on ${p.resource}`);
   };
   const denied = (tool: string, args: Record<string, unknown>, resources = [project]) => {
-    const out = classifyGithubProjects(tool, args, resources);
-    return 'denied' in out ? out.denied : null;
+    const out = githubProjectsPlugin.parts(tool, args, resources);
+    return 'declined' in out ? out.declined : null;
   };
   /** The split's refusal (SDK 6), for the hostile identifiers. */
   const declinedBy = (tool: string, args: Record<string, unknown>, resources = [project]) => {
     const out = githubProjectsPlugin.parts(tool, args, resources);
     return 'declined' in out ? out.declined : null;
   };
-  const touched = (slice: string) =>
-    [...risksTouchedBy(parseSlice(slice), githubProjectsCatalog.indexed)].sort();
-
-  const P = `${SERVICE_ID}.project[acme/12]`;
+  const P = 'on acme/12';
 
   test('reads', () => {
-    expect(slices(TOOL.getProject, {})).toEqual([`${P}.R`]);
-    expect(slices(TOOL.listProjectFields, {})).toEqual([`${P}.field[*].R`]);
-    expect(slices(TOOL.getProjectField, { field_id: 4011 })).toEqual([`${P}.field[4011].R`]);
-    expect(slices(TOOL.listProjectItems, { q: 'is:open' })).toEqual([`${P}.item[*].R`]);
-    expect(slices(TOOL.getProjectItem, { item_id: '981' })).toEqual([`${P}.item[981].R`]);
-    expect(slices(TOOL.listProjectViewItems, { view_number: 3 })).toEqual([
-      `${P}.view[3].R`,
-      `${P}.item[*].R`,
-    ]);
-    for (const s of [`${P}.R`, `${P}.view[3].R`, `${P}.item[981].R`]) {
-      expect(touched(s)).toEqual(['github-projects.read']);
+    for (const [tool, args] of [
+      [TOOL.getProject, {}],
+      [TOOL.listProjectFields, {}],
+      [TOOL.getProjectField, { field_id: 4011 }],
+      [TOOL.listProjectItems, { q: 'is:open' }],
+      [TOOL.getProjectItem, { item_id: '981' }],
+      [TOOL.listProjectViewItems, { view_number: 3 }],
+    ] as const) {
+      expect(slices(tool, args), tool).toEqual([`github-projects.read ${P}`]);
     }
   });
 
-  test('adding a draft, by either tool, touches item-add alone', () => {
+  test('adding a draft, by either tool, is item-add alone', () => {
     // add_project_item adds a draft only (P924): an existing issue is declined (sdk6.test.ts).
-    const add = slices(TOOL.addProjectItem, { title: 'x' });
-    expect(add).toEqual([`${P}.item.W`]);
-    expect(slices(TOOL.addProjectDraft, { title: 'x' })).toEqual([`${P}.item.W`]);
-    expect(touched(add[0]!)).toEqual(['github-projects.item-add']);
+    expect(slices(TOOL.addProjectItem, { title: 'x' })).toEqual([`github-projects.item-add ${P}`]);
+    expect(slices(TOOL.addProjectDraft, { title: 'x' })).toEqual([`github-projects.item-add ${P}`]);
   });
 
-  test('an item update is one slice per field written, each touching item-write alone', () => {
+  test('an item update is item-write alone, whatever the number of fields written', () => {
     const out = slices(TOOL.updateProjectItem, {
       item_id: 981,
       fields: [
@@ -218,27 +159,27 @@ describe('classifyGithubProjects', () => {
         { id: 4012, value: null },
       ],
     });
-    expect(out).toEqual([`${P}.item[981].value[4011].W`, `${P}.item[981].value[4012].W`]);
-    expect(touched(out[0]!)).toEqual(['github-projects.item-write']);
+    expect(out).toEqual([`github-projects.item-write ${P}`]);
   });
 
-  test('a removal touches item-delete alone; fields and views touch board-shape', () => {
-    const [del] = slices(TOOL.deleteProjectItem, { item_id: 981 });
-    expect(del).toBe(`${P}.item[981].delete.W`);
-    expect(touched(del!)).toEqual(['github-projects.item-delete']);
-    const [field] = slices(TOOL.createProjectField, { name: 'Size', data_type: 'number' });
-    const [view] = slices(TOOL.createProjectView, { name: 'All', layout: 'table' });
-    expect([field, view]).toEqual([`${P}.field.W`, `${P}.view.W`]);
-    expect(touched(field!)).toEqual(['github-projects.board-shape']);
-    expect(touched(view!)).toEqual(['github-projects.board-shape']);
+  test('a removal is item-delete alone; fields and views are board-shape', () => {
+    expect(slices(TOOL.deleteProjectItem, { item_id: 981 })).toEqual([
+      `github-projects.item-delete ${P}`,
+    ]);
+    expect(slices(TOOL.createProjectField, { name: 'Size', data_type: 'number' })).toEqual([
+      `github-projects.board-shape ${P}`,
+    ]);
+    expect(slices(TOOL.createProjectView, { name: 'All', layout: 'table' })).toEqual([
+      `github-projects.board-shape ${P}`,
+    ]);
   });
 
   test("the project : the one named, or the account's root; anything else refused", () => {
     expect(slices(TOOL.getProject, { project: 'acme/7' }, [project, other])).toEqual([
-      `${SERVICE_ID}.project[acme/7].R`,
+      'github-projects.read on acme/7',
     ]);
     expect(denied(TOOL.getProject, { project: 'acme/7' })).toBe("'acme/7' is not a known project");
-    expect(slices(TOOL.getProject, {}, [project])).toEqual([`${SERVICE_ID}.project[acme/12].R`]);
+    expect(slices(TOOL.getProject, {}, [project])).toEqual(['github-projects.read on acme/12']);
     expect(denied(TOOL.getProject, {}, [])).toBe(PROJECT_UNKNOWN);
     // Two projects listed as the root : ambiguous, never the first, and neither is named.
     expect(denied(TOOL.getProject, {}, [project, other])).toBe(PROJECT_UNKNOWN);

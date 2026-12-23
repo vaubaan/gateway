@@ -11,7 +11,7 @@ actions:
     label: Read my accounts and the catalogs
     reason: >-
       Shows the agent which accounts the person may build a mission from, their resources
-      and permissions, a service's risk catalog, and what a draft mission would allow.
+      and permissions, a service's catalog, and what a draft mission would allow.
       Names and ids only: no key or secret of an account is ever shown.
     facts:
       { reversibility: reversible, blast: single, data: metadata, cost: free, visibility: internal }

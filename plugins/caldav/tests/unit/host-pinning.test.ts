@@ -4,6 +4,7 @@
  * discovery — never another sibling of the server named later by an answer.
  */
 import type { Resource } from '@vaubaan/plugin-sdk';
+import { discoveredList } from '@vaubaan/plugin-sdk';
 import { describe, expect, test } from 'vitest';
 
 import type { McpToolResult } from '@vaubaan/plugin-sdk';
@@ -19,7 +20,9 @@ async function calendarsOf(
   plugin: typeof caldavPlugin,
   ctx: Parameters<typeof caldavPlugin.discoverResources>[0],
 ): Promise<Resource[]> {
-  return (await plugin.discoverResources(ctx)).filter((r) => r.type !== 'account');
+  return discoveredList(await plugin.discoverResources(ctx)).resources.filter(
+    (r) => r.type !== 'account',
+  );
 }
 
 const ICLOUD: DavAccount = {

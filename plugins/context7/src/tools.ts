@@ -12,11 +12,11 @@
  * annotations. The gateway's declaration is the upstream one with the name
  * prefixed `context7__` ; the description and the schema's properties and
  * `required` are unchanged. A tool Context7 adds later is not in this file,
- * so it is unknown to the classifier and refused until it is modelled.
+ * so it is unknown to the split and refused until it is modelled.
  *
  * Refresh procedure : POST `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
  * to https://mcp.context7.com/mcp (no key needed), write the `tools` array
- * of the answer here, re-read the classifier against it, bump the plugin
+ * of the answer here, re-read the split against it, bump the plugin
  * version.
  */
 

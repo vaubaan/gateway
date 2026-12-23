@@ -1,5 +1,5 @@
 /**
- * Strict e-mail address parsing for the `gmail` classifier.
+ * Strict e-mail address parsing for the `gmail` split.
  *
  * Handbook : docs/handbook/services/gmail.md.
  *
@@ -7,7 +7,7 @@
  * writes, so an address is **parsed, never searched for** : a value is one
  * whole address or it is nothing. Anything the parser does not fully
  * understand is reported (`null`, or `denied` for a recipient field) so the
- * classifier takes the worst case instead of guessing a zone.
+ * split takes the worst case instead of guessing a sender.
  *
  * Deliberately narrower than RFC 5322 : no quoted local part, no comment, no
  * address list inside one string, no separator character in a display name.
@@ -63,7 +63,7 @@ const RECIPIENT_FIELDS = ['to', 'cc', 'bcc'] as const;
  * Every recipient of `to` + `cc` + `bcc`. A field is absent, one address
  * string, or a list of address strings — one address per string. A field of
  * another shape, or one element that is not exactly one address, refuses the
- * call : a recipient the classifier cannot read is a recipient it cannot zone.
+ * call : a recipient the split cannot read is a recipient it cannot zone.
  */
 export function collectRecipients(args: Readonly<Record<string, unknown>>): RecipientsOutcome {
   const recipients: EmailAddress[] = [];

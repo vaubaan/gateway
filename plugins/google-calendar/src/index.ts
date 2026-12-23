@@ -9,20 +9,12 @@
  *
  * Credential : `oauth2` whose client is the broker's (`broker: { provider:
  * 'google' }`). Discovery yields one resource per calendar of the account.
- * The YAML catalog is loaded here, once, at import.
+ * The actions YAML is loaded here, once, at import.
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadActionsYaml,
-  loadCatalogFile,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyGoogleCalendar } from './classify.ts';
 import { googleCalendarCredential } from './credential.ts';
-import { googleCalendarDataModel } from './data-model.ts';
-import { googleCalendarPaths } from './paths.ts';
 import { googleCalendarToolActions, partsOfGoogleCalendar } from './parts.ts';
 import { googleCalendarResourceTypes } from './resource-types.ts';
 import { discoverGoogleCalendarResources, executeGoogleCalendar } from './execute.ts';
@@ -31,10 +23,6 @@ import { googleCalendarExamples } from './examples.ts';
 import { SERVICE_ID } from './identity.ts';
 import { googleCalendarToolTitles } from './tool-titles.ts';
 import { googleCalendarTools } from './tools.ts';
-
-// `catalogPathNextTo` keeps the path a filesystem path the bundler leaves alone
-// (docs/handbook/plugin-sdk.md).
-export const googleCalendarCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
 // SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
 export const googleCalendarActions = loadActionsYaml(
@@ -59,11 +47,7 @@ export const googleCalendarPlugin = definePlugin({
   tools: googleCalendarTools,
   toolTitles: googleCalendarToolTitles,
   examples: googleCalendarExamples,
-  dataModel: googleCalendarDataModel,
-  paths: googleCalendarPaths,
-  catalog: googleCalendarCatalog.catalog,
   credential: googleCalendarCredential,
-  classify: classifyGoogleCalendar,
   resourceTypes: googleCalendarResourceTypes,
   actions: googleCalendarActions,
   toolActions: googleCalendarToolActions,
@@ -75,12 +59,7 @@ export const googleCalendarPlugin = definePlugin({
 // The gateway registers a plugin through its default export.
 export default googleCalendarPlugin;
 
-export {
-  classifyGoogleCalendar,
-  googleCalendarDataModel,
-  googleCalendarPaths,
-  googleCalendarTools,
-};
+export { googleCalendarTools };
 export { googleCalendarToolTitles };
 export {
   CALENDAR_MISSING,
@@ -92,7 +71,6 @@ export {
   type CalendarCall,
   type GuestZone,
 } from './call.ts';
-export { slicesOf } from './classify.ts';
 export {
   EXAMPLE_ACCOUNT,
   EXAMPLE_PRIMARY,

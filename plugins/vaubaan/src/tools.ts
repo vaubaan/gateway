@@ -121,7 +121,7 @@ export const vaubaanTools: readonly McpToolDeclaration[] = (
  */
 export const vaubaanToolTitles: Readonly<Record<string, string>> = {
   [TOOL.listMyAccounts]: 'List my accounts',
-  [TOOL.getCatalog]: 'Read a service’s risk catalog',
+  [TOOL.getCatalog]: 'Read a service’s catalog',
   [TOOL.listMyMissions]: 'List my missions',
   [TOOL.previewMission]: 'Preview a mission',
   [TOOL.issueMission]: 'Issue a mission',

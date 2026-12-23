@@ -4,7 +4,7 @@
  * plugin's tools are answered from memory. Runs the shipped plugin against the
  * demo's `fetch` double: no build, no listener.
  */
-import type { Resource } from '@vaubaan/plugin-sdk';
+import { discoveredList, type Resource } from '@vaubaan/plugin-sdk';
 import { vercelPlugin } from '@vaubaan/plugin-vercel';
 import { describe, expect, it } from 'vitest';
 
@@ -19,11 +19,10 @@ const credential = {
 
 async function connected() {
   const services = createDemoServices();
-  const resources = await vercelPlugin.discoverResources({
-    credential,
-    fetch: services.fetch,
-  });
-  return { services, resources };
+  const { resources, truncated } = discoveredList(
+    await vercelPlugin.discoverResources({ credential, fetch: services.fetch }),
+  );
+  return { services, resources, truncated };
 }
 
 function textOf(result: { content: readonly unknown[] }): string {
@@ -32,7 +31,9 @@ function textOf(result: { content: readonly unknown[] }): string {
 
 describe('demo: simulated Vercel', () => {
   it('discovers one team and its two projects, each with the three environments', async () => {
-    const { resources } = await connected();
+    const { resources, truncated } = await connected();
+    // The simulated team lists every project on one page: the list is whole.
+    expect(truncated).toBe(false);
     // SDK 6: the team is the root, listed first; each project under it, its environments under it.
     expect(resources[0]).toMatchObject({ ref: 'team_demo', type: 'team' });
     const projects = resources.filter((r: Resource) => r.type === 'project');

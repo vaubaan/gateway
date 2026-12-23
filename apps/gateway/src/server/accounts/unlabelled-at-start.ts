@@ -14,19 +14,39 @@
  * holding nothing, so it is logged at `error` with the account and the reason, and kept
  * (`failures`) for Administration › Plugins until the account's next repair succeeds.
  */
-import type { PluginRegistry, ServicePlugin } from '@vaubaan/plugin-sdk';
+import {
+  rootTypeOf,
+  type PluginRegistry,
+  type ResourceType,
+  type ServicePlugin,
+} from '@vaubaan/plugin-sdk';
 
 import type { AccountsRepo, MissionsRepo } from '../store';
 import type { AccountRecord } from '../store/types';
 import type { Logger } from '../logging';
 import { isHostAccount } from './host-account';
 import { accountTopOf } from './input';
+import { itemsUnderParentOf } from './items-at-start';
 import { accountPublicFields } from './mapping';
 
-/** Whether a plugin's granted level sits under the account's one top (`qualifiedBy`). Pure. */
-export function underOneTop(plugin: Pick<ServicePlugin, 'paths'>): boolean {
-  const { levels, grant } = plugin.paths;
-  return levels.some((l) => l.qualifiedBy !== undefined && grant.includes(l.entity));
+/**
+ * The plugins whose accounts were cleaned before SDK 6 and whose SDK 6 types no longer say
+ * so: github-org (5.x: its secrets and variables qualified by their store). Kept cleaned
+ * exactly as before, so that a secret or variable gone and made again is placed by the rules,
+ * not by what its old row held.
+ */
+const CLEANED_BEFORE_SDK_6: ReadonlySet<string> = new Set(['github-org']);
+
+/**
+ * Whether a plugin's items sit under the account's one top: SDK 6, a type whose ref is
+ * read under its parent's (`refUnderParent`: GitHub's branches, Railway's and Vercel's
+ * environments; a correspondent type excepted, `itemsUnderParentOf`), or a plugin cleaned
+ * before SDK 6 (`CLEANED_BEFORE_SDK_6`). Pure.
+ */
+export function underOneTop(
+  plugin: Pick<ServicePlugin, 'id'> & { readonly resourceTypes?: readonly ResourceType[] },
+): boolean {
+  return itemsUnderParentOf(plugin) !== undefined || CLEANED_BEFORE_SDK_6.has(plugin.id);
 }
 
 /**
@@ -128,7 +148,8 @@ export class UnlabelledAtStart {
     const top = accountTopName(account);
     if (!plugin || !underOneTop(plugin) || top === null) return;
     try {
-      const { removed } = await this.deps.missions.cleanGoneItems(account.id, top);
+      const root = rootTypeOf(plugin.resourceTypes ?? [])?.id ?? null;
+      const { removed } = await this.deps.missions.cleanGoneItems(account.id, top, root);
       this.failed.delete(account.id);
       if (removed > 0) {
         this.deps.logger.info('items no longer found: cleaned', {

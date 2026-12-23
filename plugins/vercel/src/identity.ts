@@ -5,9 +5,8 @@
  * Handbook : docs/handbook/services/vercel.md.
  *
  * `SERVICE_ID` is also written as `service:` and as the prefix of every id
- * in `risk-catalog.yaml`, in the package name, and in the names of
- * `upstream-tools.json`. Everything else — the plugin id, the data-model
- * service, the tool names, the resources discovery returns — is derived from
+ * in `actions.yaml`, in the package name, and in the names of
+ * `upstream-tools.json`. Everything else — the plugin id, the tool names, the resources discovery returns — is derived from
  * this module.
  */
 

@@ -11,32 +11,20 @@
  * tools through the execution door under a mission token.
  *
  * The plugin imports `@vaubaan/plugin-sdk` only. `definePlugin` validates the
- * definition at import time ; the YAML catalog is loaded here, once, when the
+ * definition at import time ; the YAML actions are loaded here, once, when the
  * module is first imported (that is, at gateway boot).
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadActionsYaml,
-  loadCatalogFile,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyContext7 } from './classify.ts';
 import { CONTEXT7_MANUAL_REVOCATION, context7CredentialSpec } from './credential.ts';
-import { context7DataModel } from './data-model.ts';
 import { context7ToolActions, partsOfContext7 } from './parts.ts';
-import { context7Paths } from './paths.ts';
 import { context7ResourceTypes } from './resource-types.ts';
 import { context7Examples } from './examples.ts';
 import { discoverContext7Resources, executeContext7 } from './execute.ts';
 import { CONTEXT7_ICON, CONTEXT7_ICON_COLOR } from './icon.ts';
 import { SERVICE_ID } from './identity.ts';
 import { context7ToolTitles, context7Tools } from './tools.ts';
-
-// `catalogPathNextTo` keeps the path a filesystem path the bundler leaves
-// alone (docs/handbook/plugin-sdk.md).
-export const context7Catalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
 // SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
 export const context7Actions = loadActionsYaml(
@@ -60,16 +48,12 @@ export const context7Plugin = definePlugin({
   tools: context7Tools,
   toolTitles: context7ToolTitles,
   examples: context7Examples,
-  dataModel: context7DataModel,
-  paths: context7Paths,
-  catalog: context7Catalog.catalog,
   credential: context7CredentialSpec,
-  classify: classifyContext7,
   resourceTypes: context7ResourceTypes,
   actions: context7Actions,
   toolActions: context7ToolActions,
   parts: partsOfContext7,
-  // No `envOf` : Context7 has no environment, and no risk is env-scoped.
+  // No `envOf` : Context7 has no environment.
   execute: executeContext7,
   discoverResources: discoverContext7Resources,
 });
@@ -78,7 +62,7 @@ export const context7Plugin = definePlugin({
 // (apps/gateway/src/server/compose/shipped-plugins.ts).
 export default context7Plugin;
 
-export { classifyContext7, context7DataModel, context7Paths, context7Tools };
+export { context7Tools };
 export { context7Examples, EXAMPLE_INDEX } from './examples.ts';
 export { ACTION, context7ToolActions, INDEX_TYPE, partsOfContext7 } from './parts.ts';
 export { context7ResourceTypes } from './resource-types.ts';

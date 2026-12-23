@@ -1,6 +1,6 @@
 /**
  * Identity of the `github-org` service — the one place its ids are written.
- * Everything else (the plugin id, the data-model service, the tool names, the
+ * Everything else (the plugin id, the action ids, the tool names, the
  * resources discovery returns, the credential fields) is derived from here.
  *
  * ADR : github-projects-is-its-own-plugin (amendment 2026-12-08, an
@@ -35,3 +35,10 @@ export type GithubOrgTool = (typeof TOOL)[keyof typeof TOOL];
 export const ORGANIZATION_TYPE = 'organization';
 export const SECRET_TYPE = 'secret';
 export const VARIABLE_TYPE = 'variable';
+
+/**
+ * The store of each kind, in the item refs: a secret and a variable may share a name, so each
+ * is known inside its store, as GitHub's addresses `/orgs/{org}/actions/secrets/{name}` read
+ * (`secrets:DEPLOY_KEY`, `variables:REGION`).
+ */
+export const STORE = { secrets: 'secrets', variables: 'variables' } as const;

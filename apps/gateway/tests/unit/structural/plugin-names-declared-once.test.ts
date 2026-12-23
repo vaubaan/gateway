@@ -3,7 +3,7 @@
  * its service id and its tool names once, in `src/identity.ts`, and its tool
  * declarations in `src/tools.ts`; every other file imports `SERVICE_ID` and
  * `TOOL`. A tool renamed in one place is then a compile error everywhere
- * else, never a classifier branch that silently stops matching.
+ * else, never a `parts` or `toolActions` entry that silently stops matching.
  *
  * Read with the TypeScript parser over every source file of every plugin
  * folder but those two (the YAML is not TypeScript): a string literal, a

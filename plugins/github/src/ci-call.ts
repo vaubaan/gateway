@@ -2,7 +2,7 @@
  * Arguments of the CI reads of the `github` service : workflow runs, their
  * jobs and logs, commit statuses. Read by
  * `readGithubCall` (`call.ts`), with its grammars and the same rule : what is
- * classified is what is sent, a value outside its grammar refuses the call.
+ * split is what is sent, a value outside its grammar refuses the call.
  *
  * Pure : no IO, no credential, no `Date`.
  */

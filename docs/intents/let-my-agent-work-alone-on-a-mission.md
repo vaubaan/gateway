@@ -165,7 +165,7 @@ spec: ../spec/vaubaan-gateway-04-surfaces.md#41-execution-surface
 
 status: implemented
 requires: mission-token
-anchors: packages/plugin-sdk/src/testing/declines.ts, packages/plugin-sdk/tests/unit/declines.test.ts, plugins/cloudflare-dns/src/resources.ts, plugins/vercel/src/classify.ts, plugins/railway/src/classify.ts, plugins/fly/src/call.ts, plugins/github-projects/src/call.ts, plugins/ssh/src/classify.ts, plugins/_template/src/classify.ts, plugins/outlook/src/mission-resources.ts, plugins/google-calendar/src/call.ts, plugins/caldav/src/classify.ts, plugins/onedrive/src/call.ts, plugins/google-drive/src/call.ts
+anchors: packages/plugin-sdk/src/testing/declines.ts, packages/plugin-sdk/tests/unit/declines.test.ts, plugins/cloudflare-dns/src/resources.ts, plugins/vercel/src/parts.ts, plugins/railway/src/parts.ts, plugins/fly/src/call.ts, plugins/github-projects/src/call.ts, plugins/ssh/src/parts.ts, plugins/_template/src/parts.ts, plugins/outlook/src/mission-resources.ts, plugins/google-calendar/src/call.ts, plugins/caldav/src/parts.ts, plugins/onedrive/src/call.ts, plugins/google-drive/src/call.ts
 relieves: a-token-that-can-do-anything
 spec: ../spec/gateway-risk-model.md
 acceptance:

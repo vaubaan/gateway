@@ -6,9 +6,9 @@ Agents read projects and tasks, create, change, comment on and delete tasks. No 
 administration, no access rights, no attachments.
 
 - **What it lets an agent do, permission by permission**: its page,
-  [vaubaan.com/plugins/asana](https://vaubaan.com/plugins/asana) — the data model, every
-  permission and its five facts, the macro-actions and what each trust level does with them,
-  the tools, and how to connect an account. Generated from this folder; nothing here repeats it.
+  [vaubaan.com/plugins/asana](https://vaubaan.com/plugins/asana) — the resource tree, every action
+  and its five facts, the tools, and how to connect an account. Generated from this folder; nothing
+  here repeats it.
 - **How it is modelled, and why**: handbook
   [`docs/handbook/services/asana.md`](../../docs/handbook/services/asana.md).
 - **Writing or changing a plugin**: the

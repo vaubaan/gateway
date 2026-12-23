@@ -6,7 +6,7 @@
  * Handbook : docs/handbook/services/upstash-redis.md.
  *
  * Pure: no IO, no credential. The database is resolved by `resolveDatabase`, the reading
- * `execute` sends from; a Redis command's class by the command table of `classify.ts`.
+ * `execute` sends from; a Redis command's class by the command table of `call.ts`.
  *
  *   list_databases                  upstash-redis.read-database-list   on the account
  *   create_database                 upstash-redis.create-database      on the account, creates

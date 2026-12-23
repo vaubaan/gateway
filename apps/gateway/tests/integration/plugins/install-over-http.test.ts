@@ -54,7 +54,7 @@ function archive(version: string): Uint8Array {
         }),
       ),
     ],
-    ['risk-catalog.yaml', readFileSync(join(ACME, 'risk-catalog.yaml'))],
+    ['actions.yaml', readFileSync(join(ACME, 'actions.yaml'))],
   ]);
   files.set(ARCHIVE_MANIFEST_FILE, encode(JSON.stringify(manifestOfFiles(files, 'acme', version))));
   return packArchive(files);

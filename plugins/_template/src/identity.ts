@@ -2,13 +2,12 @@
  * Identity of the `template` service — the one place its ids are written.
  *
  * A copy of this template changes `SERVICE_ID` here, `service:` and the ids
- * in `risk-catalog.yaml` (the loader refuses a catalog of another service,
- * and `definePlugin` a catalog whose service differs from the plugin id),
- * and the package name in `package.json`.
- * Everything else — the plugin id, the data-model service, the tool names,
- * the resources `discoverResources` returns, the credential field — is
- * derived from this module, so a classifier can never emit slices under one
- * service while the executor filters resources under another.
+ * in `actions.yaml` (`definePlugin` refuses actions of another service), and
+ * the package name in `package.json`.
+ * Everything else — the plugin id, the tool names, the resources
+ * `discoverResources` returns, the credential field — is derived from this
+ * module, so the split can never place parts under one service while the
+ * executor filters resources under another.
  */
 
 import { toolPrefixFor } from '@vaubaan/plugin-sdk';
@@ -21,7 +20,7 @@ export const API_KEY_FIELD = 'api_key';
 
 const prefix = toolPrefixFor(SERVICE_ID);
 
-/** The MCP tool names, `<prefix><verb>_<noun>`. Declared in `tools.ts`, dispatched in `classify.ts` and `execute.ts`. */
+/** The MCP tool names, `<prefix><verb>_<noun>`. Declared in `tools.ts`, dispatched in `parts.ts` and `execute.ts`. */
 export const TOOL = {
   listWidgets: `${prefix}list_widgets`,
   getWidget: `${prefix}get_widget`,

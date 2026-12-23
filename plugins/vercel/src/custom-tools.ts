@@ -140,7 +140,7 @@ export const customTools: readonly McpToolDeclaration[] = [
   {
     name: TOOL.listEnvVars,
     description:
-      'List environment variables on a Vercel project. Values are returned encrypted by default; pass `decrypt: true` to receive plaintext (a distinct risk of the catalog, about secret data). Backed by GET /v10/projects/{projectId}/env.',
+      'List environment variables on a Vercel project. Values are returned encrypted by default; pass `decrypt: true` to receive plaintext (a permission of its own, about secret data). Backed by GET /v10/projects/{projectId}/env.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -173,7 +173,7 @@ export const customTools: readonly McpToolDeclaration[] = [
           type: 'string',
           enum: ['production', 'preview', 'development'],
           description:
-            'Informational hint only. Ignored by the Vercel API and by the gateway classifier (the delete fans out to every environment).',
+            'Informational hint only. Ignored by the Vercel API and by the gateway (the delete fans out to every environment).',
         },
       },
       required: ['projectId', 'id'],

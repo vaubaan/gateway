@@ -4,22 +4,14 @@
  * ADR : docs/decisions/plugin-contract-and-credential-spec.md.
  *
  * A plugin that passes `definePlugin` is well-formed by construction : id
- * grammar, semver, tool prefixes, catalog service, data-model integrity,
- * macro-actions, credential spec. The registry repeats nothing of this ; it only
- * checks what spans several plugins (unique ids, unique tool names).
+ * grammar, semver, tool prefixes, credential spec, and its SDK 6 members (resource types,
+ * actions, the actions of each tool, the parts of every sample). The registry repeats
+ * nothing of this ; it only checks what spans several plugins (unique ids, unique tool names).
  */
 
-import { creatingToolsOf, declaresSdk6, sdk6Issues } from './sdk6-declaration.ts';
-import {
-  isServiceId,
-  ROOT_LEVEL,
-  toolPrefixFor,
-  validateDataModel,
-  type Resource,
-} from '@vaubaan/shared';
+import { creatingToolsOf, sdk6Issues } from './sdk6-declaration.ts';
+import { isServiceId, toolPrefixFor } from '@vaubaan/shared';
 
-import { levelIssues, semanticIssues } from './catalog-rules.ts';
-import { levelFindings } from './level-proof.ts';
 import {
   CREDENTIAL_SENTENCE_MAX_LENGTH,
   credentialSpecIssues,
@@ -27,8 +19,6 @@ import {
   type ToolWrites,
 } from './credential-issues.ts';
 import { accountSettingsIssues } from './account-settings.ts';
-import { catalogPathIssues } from './data-model-paths.ts';
-import { pathsIssues, qualifierIssues, strayQualifiers } from './paths-issues.ts';
 import { isList, isRecord } from './guards.ts';
 import type { ServicePlugin } from './plugin.ts';
 
@@ -60,76 +50,43 @@ export class PluginDefinitionError extends Error {
  * what `definePlugin` checks at build is what a host requires of a build it loads.
  */
 export function pluginIssues(plugin: ServicePlugin): string[] {
-  const issues = structuralPluginIssues(plugin);
-  return [...issues, ...levelProofIssues(plugin, issues)];
-}
-
-function structuralPluginIssues(plugin: ServicePlugin): string[] {
   return [
     ...identityIssues(plugin),
     ...toolIssues(plugin),
     ...toolTitleIssues(plugin),
     ...secretArgumentIssues(plugin),
-    ...dataModelIssues(plugin),
-    ...(dataModelIssues(plugin).length === 0 ? pathsIssues(plugin) : []),
-    // A catalog's qualifiers are read against `paths` once there is one to read.
-    ...(isRecord(plugin.paths) ? strayQualifiers(plugin) : []).map(
-      (stray) => `catalog: ${stray}: only a service label of paths.serviceLabels qualifies a risk`,
-    ),
-    ...(isRecord(plugin.paths) ? qualifierIssues(plugin) : []).map((issue) => `catalog: ${issue}`),
-    ...catalogIssues(plugin),
     ...credentialSpecIssues(plugin.credential, declaredToolNames(plugin), toolWrites(plugin)),
     ...accountSettingsIssues(plugin.accountSettings),
     ...settingFieldClashes(plugin),
     ...hookIssues(plugin),
     ...retiredTokenHandoutIssues(plugin),
-    ...resourceCreatingToolIssues(plugin),
     ...resourceRevealingToolIssues(plugin),
     ...(Object.hasOwn(plugin, 'noAccountDataTools') ? [RETIRED_NO_ACCOUNT_DATA_TOOLS] : []),
+    ...retiredSdk5KeyIssues(plugin),
     ...gitRemoteIssues(plugin),
     ...toolReasonIssues(plugin.unboundTools, declaredToolNames(plugin), 'unboundTools'),
     ...excludedToolIssues(plugin),
     ...sampleIssues(plugin.examples, declaredToolNames(plugin)),
-    ...sdk6Issues(plugin, declaredToolNames(plugin)),
+    // Samples are split only once their shape holds: a malformed set says it once.
+    ...sdk6Issues(
+      sampleIssues(plugin.examples, declaredToolNames(plugin)).length === 0
+        ? plugin
+        : { ...plugin, examples: {} },
+      declaredToolNames(plugin),
+    ),
   ];
 }
 
 /**
- * The level proof (`levelFindings`, SDK 5.0.0) on a plugin that declares examples, once the
- * rest holds: its catalog, paths and samples are sound, so the proof reads what it expects.
+ * Which tools write, as far as the plugin says: the git remote's push writes, its fetch
+ * reads. SDK 6 actions say no read or write, so a tool outside the git remote is left out:
+ * nothing is said of it. A `read-write` grant whose tools all only read is refused on this.
  */
-function levelProofIssues(plugin: ServicePlugin, earlier: readonly string[]): string[] {
-  if (earlier.length > 0 || plugin.examples === undefined) return [];
-  // Examples may be partial here (the kit's assertion and the shipped-plugins test require
-  // them whole): only a permission landing off its level is refused.
-  return levelFindings(plugin, plugin.examples, { requireEveryRisk: false }).map(
-    (m) => `levels: ${m}`,
-  );
-}
-
-/**
- * Which tools write, as their samples classify (`examples`): a tool writes
- * when one of its samples yields a `W` slice, and only reads when its samples
- * classify and none does. The git remote's push writes, its fetch reads. A
- * tool without a sample that classifies is left out: nothing is said of it.
- * A `read-write` grant whose tools all only read is refused on this.
- */
-export function toolWrites(
-  plugin: Pick<ServicePlugin, 'examples' | 'classify' | 'gitRemote'>,
-): ToolWrites {
+export function toolWrites(plugin: Pick<ServicePlugin, 'gitRemote'>): ToolWrites {
   const writes = new Map<string, boolean>();
   if (plugin.gitRemote) {
     writes.set(plugin.gitRemote.fetchTool, false);
     writes.set(plugin.gitRemote.pushTool, true);
-  }
-  if (!isRecord(plugin.examples) || typeof plugin.classify !== 'function') return writes;
-  for (const [tool, calls] of Object.entries(plugin.examples)) {
-    if (!isList(calls)) continue;
-    for (const call of calls) {
-      const slices = sampleSlices(plugin, tool, call);
-      if (slices === null) continue;
-      writes.set(tool, (writes.get(tool) ?? false) || slices.some((s) => s.action === 'W'));
-    }
   }
   return writes;
 }
@@ -138,21 +95,23 @@ export function toolWrites(
 export const RETIRED_NO_ACCOUNT_DATA_TOOLS =
   "noAccountDataTools: retired in SDK 5.0 with the label \"open\"; put those tools' permissions in a macro-action at level 'root' (ADR a-plugin-declares-its-resource-tree-from-root)";
 
-/** The slices one sample classifies to; `null` when it is refused or does not classify. */
-function sampleSlices(
-  plugin: Pick<ServicePlugin, 'classify'>,
-  tool: string,
-  call: unknown,
-): readonly { readonly action: string }[] | null {
-  if (!isRecord(call) || !isRecord(call.args)) return null;
-  const resources = isList(call.resources) ? (call.resources as Resource[]) : [];
-  try {
-    const outcome = plugin.classify(tool, call.args, resources);
-    return 'slices' in outcome ? outcome.slices : null;
-  } catch {
-    // expected: a sample the classifier throws on says nothing of what the tool does.
-    return null;
-  }
+/**
+ * The 5.x members SDK 6 retired, each with what replaces it (ADR
+ * plugin-sdk-6-declares-resource-types-actions-and-parts). A plugin still carrying one is
+ * refused by name, rather than loaded with a member nothing reads any more.
+ */
+export const RETIRED_SDK5_KEYS: Readonly<Record<string, string>> = {
+  resourceCreatingTools: 'resourceCreatingTools: removed in SDK 6, use creatingTools',
+  classify: 'classify: removed in SDK 6, use parts',
+  catalog: 'catalog: removed in SDK 6, declare actions (src/actions.yaml) and toolActions',
+  paths: 'paths: removed in SDK 6, declare resourceTypes',
+  dataModel: 'dataModel: removed in SDK 6, declare resourceTypes',
+};
+
+function retiredSdk5KeyIssues(plugin: ServicePlugin): string[] {
+  return Object.entries(RETIRED_SDK5_KEYS)
+    .filter(([key]) => Object.hasOwn(plugin, key))
+    .map(([, issue]) => issue);
 }
 
 /** Every tool name a plugin answers for : its MCP tools and the two tools of its git remote. */
@@ -203,13 +162,13 @@ function gitRemoteIssues(plugin: ServicePlugin): string[] {
   for (const fn of ['repositoryOf', 'upstream', 'review'] as const) {
     if (typeof remote[fn] !== 'function') issues.push(`gitRemote.${fn}: expected a function`);
   }
-  const risks = new Set((plugin.catalog?.risks ?? []).map((r) => r.id));
+  const risks = new Set<unknown>(isList(plugin.actions) ? plugin.actions.map((a) => a?.id) : []);
   const pushRisks: readonly unknown[] = Array.isArray(remote.pushRisk)
     ? remote.pushRisk
     : [remote.pushRisk];
   for (const risk of pushRisks.length > 0 ? pushRisks : [undefined]) {
     if (typeof risk !== 'string' || !risks.has(risk)) {
-      issues.push(`gitRemote.pushRisk '${String(risk)}' is not a risk of the catalog`);
+      issues.push(`gitRemote.pushRisk '${String(risk)}' is not a declared action`);
     }
   }
   const abilities: unknown = remote.abilities;
@@ -221,7 +180,7 @@ function gitRemoteIssues(plugin: ServicePlugin): string[] {
           issues.push(`gitRemote.abilities[${i}]: expected { risk_id, words }`);
         } else if (typeof ability.risk_id !== 'string' || !risks.has(ability.risk_id)) {
           issues.push(
-            `gitRemote.abilities[${i}].risk_id '${String(ability.risk_id)}' is not a risk of the catalog`,
+            `gitRemote.abilities[${i}].risk_id '${String(ability.risk_id)}' is not a declared action`,
           );
         }
       });
@@ -314,43 +273,6 @@ function toolIssues(plugin: ServicePlugin): string[] {
 }
 
 /**
- * `resourceCreatingTools` names MCP tools of the plugin, once each : the host
- * runs discovery after a successful call of one of them, so a name that is not
- * a tool would silently trigger nothing. A plugin that declares it reads the
- * created resource from the answer (`createdResources`).
- */
-function resourceCreatingToolIssues(plugin: ServicePlugin): string[] {
-  const declared: unknown = plugin.resourceCreatingTools;
-  const reader: unknown = plugin.createdResources;
-  if (reader !== undefined && typeof reader !== 'function') {
-    return ['createdResources: expected a function when present'];
-  }
-  if (declared === undefined) return [];
-  if (!isList(declared) || declared.length === 0) {
-    return ['resourceCreatingTools: expected a non-empty list of tool names when present'];
-  }
-  const mcp = new Set(isList(plugin.tools) ? plugin.tools.map((t) => t?.name) : []);
-  const issues: string[] = [];
-  // The host adds what a creating call made to the mission that made it, read
-  // from the call's answer (ADR created-resources-join-the-mission).
-  if (reader === undefined) {
-    issues.push(
-      'createdResources: required when resourceCreatingTools is declared (read the created resource from the answer)',
-    );
-  }
-  const seen = new Set<unknown>();
-  for (const tool of declared) {
-    if (typeof tool !== 'string' || !mcp.has(tool)) {
-      issues.push(`resourceCreatingTools: '${String(tool)}' is not a tool of this plugin`);
-    } else if (seen.has(tool)) {
-      issues.push(`resourceCreatingTools: '${tool}' is listed twice`);
-    }
-    seen.add(tool);
-  }
-  return issues;
-}
-
-/**
  * `resourceRevealingTools` names MCP tools of the plugin, once each, none of
  * them a creating tool : a creating tool already triggers the discovery, and
  * its answer adds to the mission what a revealing tool's never does.
@@ -439,52 +361,13 @@ function toolTitleIssues(plugin: ServicePlugin): string[] {
   return issues;
 }
 
-function dataModelIssues(plugin: ServicePlugin): string[] {
-  if (!plugin.dataModel || typeof plugin.dataModel !== 'object') return ['dataModel: missing'];
-  const issues: string[] = [];
-  if (plugin.dataModel.service !== plugin.id) {
-    issues.push(`dataModel.service '${plugin.dataModel.service}' must equal the plugin id`);
-  }
-  issues.push(...validateDataModel(plugin.dataModel).map((m) => `dataModel: ${m}`));
-  return issues;
-}
-
-/**
- * The catalog rules of `semanticIssues` — fallback, wildcards, macro-actions
- * and their base budgets. This is the only validation a catalog written in
- * TypeScript goes through, so everything that must hold for every catalog
- * lives there, not in the YAML parser. Then every live pattern walked on the
- * plugin's data model (`catalogPathIssues`) : a pattern off the model
- * matches nothing, silently. Walked only on a model that is itself sound,
- * whose own issues `dataModelIssues` reports.
- */
-function catalogIssues(plugin: ServicePlugin): string[] {
-  if (!plugin.catalog || typeof plugin.catalog !== 'object') {
-    return ['catalog: missing — load it with loadCatalogFile(catalogPathNextTo(import.meta.url))'];
-  }
-  const issues: string[] = [];
-  if (plugin.catalog.service !== plugin.id) {
-    issues.push(`catalog.service '${plugin.catalog.service}' must equal the plugin id`);
-  }
-  issues.push(...semanticIssues(plugin.catalog).map((m) => `catalog: ${m}`));
-  if (isRecord(plugin.paths) && isList(plugin.paths.grant)) {
-    const tree = [ROOT_LEVEL, ...plugin.paths.grant];
-    issues.push(
-      ...levelIssues(plugin.catalog, tree)
-        .filter((m) => m.includes('neither'))
-        .map((m) => `catalog: ${m}`),
-    );
-  }
-  if (isList(plugin.catalog.risks) && dataModelIssues(plugin).length === 0) {
-    issues.push(...catalogPathIssues(plugin).map((m) => `catalog: ${m}`));
-  }
-  return issues;
-}
-
 function hookIssues(plugin: ServicePlugin): string[] {
   const issues: string[] = [];
-  for (const fn of ['classify', 'execute', 'discoverResources'] as const) {
+  for (const fn of ['parts', 'execute', 'discoverResources'] as const) {
     if (typeof plugin[fn] !== 'function') issues.push(`${fn}: expected a function`);
+  }
+  if (plugin.createdResources !== undefined && typeof plugin.createdResources !== 'function') {
+    issues.push('createdResources: expected a function when present');
   }
   if (plugin.refresh !== undefined && typeof plugin.refresh !== 'function') {
     issues.push('refresh: expected a function when present');
@@ -571,33 +454,10 @@ function sampleIssues(samples: unknown, tools: ReadonlySet<unknown>): string[] {
 /**
  * Validate and freeze a plugin definition. Throws `PluginDefinitionError`
  * with every issue, so a broken plugin fails at import time, not at the
- * first call. An SDK 6 plugin's catalog is built without its qualifiers.
+ * first call.
  */
 export function definePlugin<P extends ServicePlugin>(definition: P): P {
   const issues = pluginIssues(definition);
   if (issues.length > 0) throw new PluginDefinitionError(String(definition.id), issues);
-  return Object.freeze(declaresSdk6(definition) ? withoutQualifiers(definition) : definition);
-}
-
-/**
- * The plugin with a catalog whose risks lose `acceptable_in_envs` and `vector_overrides`
- * (handbook plugin-sdk-6-porting, "Qualified rights"): an SDK 6 plugin declares no service
- * label, so no 5.x reader (mission lines, catalog view, plugin page, site) may describe it
- * qualified. The words stay in `src/risk-catalog.yaml`, until the 5.x members go.
- */
-function withoutQualifiers<P extends ServicePlugin>(plugin: P): P {
-  const risks = plugin.catalog.risks;
-  if (!risks.some((r) => r.acceptable_in_envs !== undefined || r.vector_overrides !== undefined)) {
-    return plugin;
-  }
-  return {
-    ...plugin,
-    catalog: {
-      ...plugin.catalog,
-      risks: risks.map((risk) => {
-        const { acceptable_in_envs: _envs, vector_overrides: _overrides, ...rest } = risk;
-        return rest;
-      }),
-    },
-  };
+  return Object.freeze(definition);
 }

@@ -65,12 +65,15 @@ async function bundle(from: string, name: string, body: string): Promise<string>
   return out.text;
 }
 
-/** acme 1.0.0 whose `paths` declares no service label: its staging/prod qualifiers stray. */
+/** acme 1.0.0 built before labels: SDK 5, no resource types, actions nor parts. */
 const acmeBeforeLabels = () =>
   bundle(
     join(ACME, 'acme-plugin.ts'),
     'acmePlugin',
-    `export default { ...plugin, version: '1.0.0', paths: { ...plugin.paths, serviceLabels: [] } };`,
+    [
+      `const { resourceTypes, actions, toolActions, parts, ...sdk5 } = plugin;`,
+      `export default { ...sdk5, version: '1.0.0' };`,
+    ].join('\n'),
   );
 
 /**

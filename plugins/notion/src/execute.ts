@@ -8,7 +8,7 @@
  * ADR      : docs/decisions/notion-resource-is-a-teamspace-filtered-not-proven.md.
  *
  * Rules :
- *   - the call is read by `readNotionCall`, the classifier's own reader : the
+ *   - the call is read by `readNotionCall`, the reader `parts` uses too : the
  *     upstream arguments are the ones it returned, never `args`, so the
  *     executor is safe when called alone ;
  *   - `list_spaces` is answered from the mission's spaces, without a request ;

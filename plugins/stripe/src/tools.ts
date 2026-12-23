@@ -12,9 +12,9 @@
  * consumed by the gateway and never forwarded to Stripe.
  *
  * The declared properties are the whole argument surface : a call carrying
- * any other key is refused by the classifier and declined by `execute`, with
- * one sentence (`undeclaredStripeArgument` in `classify.ts`). Declaring a new
- * property therefore means deciding, in `classify.ts`, what it costs.
+ * any other key is declined by `parts` and by `execute`, with one sentence
+ * (`undeclaredStripeArgument` in `call.ts`). Declaring a new property therefore
+ * means deciding, in `call.ts`, what it costs.
  *
  * Spec : docs/spec/gateway-risk-model.md §7 ; docs/spec/vaubaan-gateway.md §5.
  */
@@ -422,12 +422,12 @@ const WRITE_TOOLS: readonly McpToolDeclaration[] = [
         cancel_at_period_end: {
           type: 'boolean',
           description:
-            'If true, the subscription is cancelled at the end of the current period — classified as a cancellation. False clears a scheduled cancellation.',
+            'If true, the subscription is cancelled at the end of the current period — it also needs the permission to cancel a subscription. False clears a scheduled cancellation.',
         },
         cancel_at: {
           type: 'number',
           description:
-            'Unix timestamp at which the subscription is cancelled — classified as a cancellation.',
+            'Unix timestamp at which the subscription is cancelled — it also needs the permission to cancel a subscription.',
         },
         metadata: {
           type: 'object',
@@ -506,7 +506,7 @@ const WRITE_TOOLS: readonly McpToolDeclaration[] = [
         auto_advance: {
           type: 'boolean',
           description:
-            'If true, Stripe finalizes the invoice and attempts collection on its own — classified as a finalization. Default false: the invoice stays a draft.',
+            'If true, Stripe finalizes the invoice and attempts collection on its own — it also needs the permission to finalize an invoice. Default false: the invoice stays a draft.',
         },
         description: {
           type: 'string',

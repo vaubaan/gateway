@@ -27,6 +27,7 @@ import {
   isRecord,
   mcpRequest,
   type AccountContext,
+  type DiscoveredResources,
   type Resource,
 } from '@vaubaan/plugin-sdk';
 
@@ -134,7 +135,9 @@ async function discoverWorkspace(ctx: AccountContext): Promise<Resource> {
   };
 }
 
-export async function discoverNotionResources(ctx: AccountContext): Promise<readonly Resource[]> {
+export async function discoverNotionResources(
+  ctx: AccountContext,
+): Promise<readonly Resource[] | DiscoveredResources> {
   const workspace = await discoverWorkspace(ctx);
   const result = await callUpstreamTool(
     ctx,
@@ -149,11 +152,18 @@ export async function discoverNotionResources(ctx: AccountContext): Promise<read
     );
   }
   const answer = structuredOf(result);
-  if (isRecord(answer) && answer.hasMore === true) {
+  const cut = isRecord(answer) && answer.hasMore === true;
+  if (cut) {
     ctx.logger?.warn('Notion lists at most ten joined teamspaces; the others are not discovered');
   }
   await reportDrift(ctx);
-  return [workspace, ...joinedTeamspaces(answer, workspace.ref), privateResource(workspace.ref)];
+  const resources = [
+    workspace,
+    ...joinedTeamspaces(answer, workspace.ref),
+    privateResource(workspace.ref),
+  ];
+  // A cut list: the teamspaces Notion did not list are not taken for gone.
+  return cut ? { resources, truncated: true } : resources;
 }
 
 /**

@@ -4,9 +4,8 @@ Vercel plugin for Vaubaan Gateway: projects, deployments, logs, environment vari
 domains, firewall (WAF) and toolbar comments.
 
 - **What it lets an agent do, permission by permission**: its page,
-  [vaubaan.com/plugins/vercel](https://vaubaan.com/plugins/vercel) — the data model, every
-  permission and its five facts, the macro-actions and what each trust level does with them,
-  the tools, and how to connect an account. Generated from this folder; nothing here repeats it.
+  [vaubaan.com/plugins/vercel](https://vaubaan.com/plugins/vercel) — its resources, every
+  permission and its five facts, the tools, and how to connect an account. Generated from this folder; nothing here repeats it.
 - **How it is modelled, and why**: handbook
   [`docs/handbook/services/vercel.md`](../../docs/handbook/services/vercel.md).
 - **Writing or changing a plugin**: the

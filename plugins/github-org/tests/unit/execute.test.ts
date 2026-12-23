@@ -7,7 +7,7 @@
 import sodium from 'libsodium-wrappers-sumo';
 import { beforeAll, describe, expect, test } from 'vitest';
 
-import type { ExecuteContext, McpToolResult } from '@vaubaan/plugin-sdk';
+import { discoveredList, type ExecuteContext, type McpToolResult } from '@vaubaan/plugin-sdk';
 import {
   mockFetch,
   type MockFetch,
@@ -459,6 +459,34 @@ describe('Connecting a github-org account lists its secret names and variable na
       { method: 'GET', url: /secrets\?per_page=100&page=2$/, body: { secrets: page(3) } },
       { method: 'GET', url: /variables\?/, body: { variables: [] } },
     ]);
-    expect(await discoverGithubOrgResources(ctx(fetch))).toHaveLength(104); // the organization, then 103 secrets
+    const found = await discoverGithubOrgResources(ctx(fetch));
+    expect(Array.isArray(found)).toBe(true); // whole: no store stopped on a full page
+    expect(found).toHaveLength(104); // the organization, then 103 secrets
+  });
+
+  test('a store the page limit stops on a full page cuts the list : no item it did not see is gone', async () => {
+    const page = (kind: string, size: number, url: string) =>
+      Array.from({ length: size }, (_, i) => ({
+        name: `${kind}_${i}_${/page=(\d+)$/.exec(url)?.[1] ?? '0'}`,
+        visibility: 'selected',
+      }));
+    for (const full of ['secrets', 'variables'] as const) {
+      const fetch = mockFetch([
+        {
+          method: 'GET',
+          url: /secrets\?/,
+          respond: (call) => ({ secrets: page('S', full === 'secrets' ? 100 : 1, call.url) }),
+        },
+        {
+          method: 'GET',
+          url: /variables\?/,
+          respond: (call) => ({ variables: page('V', full === 'variables' ? 30 : 1, call.url) }),
+        },
+      ]);
+      const found = await discoverGithubOrgResources(ctx(fetch));
+      expect(found, full).toMatchObject({ truncated: true });
+      // The organization, then 1000 secrets and one variable, or one secret and 1020 variables.
+      expect(discoveredList(found).resources, full).toHaveLength(full === 'secrets' ? 1002 : 1022);
+    }
   });
 });

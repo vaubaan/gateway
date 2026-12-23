@@ -1,7 +1,7 @@
 /**
  * Representative calls of the `ssh` service's tool
  * (`ServicePlugin.examples`) : the samples the plugin's tests run through the
- * kit and the site classifies when it builds (ADR
+ * kit and the site splits when it builds (ADR
  * plugin-contract-and-credential-spec, amendment 2026-11-05).
  *
  * One command line per command class (read, secret read, write, destructive,
@@ -21,7 +21,6 @@ export const EXAMPLE_STAGING_HOST: Resource = {
   service: SERVICE_ID,
   ref: EXAMPLE_HOST,
   type: HOST_TYPE,
-  env: 'staging',
   displayName: `deploy@${EXAMPLE_HOST}:22`,
   // What discovery writes: a refusal must tell none of it.
   metadata: {

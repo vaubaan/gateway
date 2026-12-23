@@ -1,6 +1,6 @@
 /**
  * The two tools of the GitHub git remote, and the one reader of their
- * arguments that `classify` and `execute` share.
+ * arguments that `parts` and `execute` share.
  *
  * Spec : docs/spec/vaubaan-gateway.md §4.1 ter "Git remote" ;
  *        docs/spec/gateway-risk-model.md §7.
@@ -8,7 +8,7 @@
  *
  * Pure. The arguments are written by the host's git door, never by an
  * agent (the host refuses these tools on the MCP door) ; they are still
- * read with the grammars of `call.ts`, so a ref the classifier reasons about
+ * read with the grammars of `call.ts`, so a ref the split reasons about
  * is the ref `execute` moves, character for character.
  *
  *   github__git_fetch { repository, step }      — a clone or a fetch

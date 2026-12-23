@@ -8,14 +8,12 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { serializeSlice } from '@vaubaan/plugin-sdk';
 import { mockFetch, type MockFetch } from '@vaubaan/plugin-sdk/testing';
 
-import { classifyGithub } from '../../src/classify.ts';
 import { GITHUB_NEW_TOKEN_URL } from '../../src/credential.ts';
 import { GITHUB_TOKEN_PERMISSIONS } from '../../src/permissions.ts';
 import { TOOL, githubPlugin } from '../../src/index.ts';
-import { branchesOf, executeCtx } from './fixtures.ts';
+import { branchesOf, declinedText, executeCtx, partsText } from './fixtures.ts';
 
 const repo = { owner: 'acme', repo: 'app' };
 const API = 'https://api.github.com/repos/acme/app';
@@ -26,16 +24,12 @@ const json = (r: { content: readonly unknown[] }): unknown =>
 const textOf = (r: { content: readonly unknown[] }): string =>
   (r.content[0] as { text: string }).text;
 
-function slices(tool: string, args: Record<string, unknown>, held = HELD): string[] {
-  const outcome = classifyGithub(tool, { ...repo, ...args }, held);
-  if (!('slices' in outcome)) throw new Error(outcome.denied);
-  return outcome.slices.map(serializeSlice);
+function partsOf(tool: string, args: Record<string, unknown>, held = HELD): string[] {
+  return partsText(tool, { ...repo, ...args }, held);
 }
 
 function deniedOf(tool: string, args: Record<string, unknown>): string {
-  const outcome = classifyGithub(tool, { ...repo, ...args }, HELD);
-  if (!('denied' in outcome)) throw new Error('expected a refusal');
-  return outcome.denied;
+  return declinedText(tool, { ...repo, ...args }, HELD);
 }
 
 async function execute(tool: string, args: Record<string, unknown>, fetch: MockFetch) {
@@ -74,31 +68,23 @@ const pending = (name: string, id: number, canApprove: boolean) => ({
 
 describe('deployments, their statuses, environments and what a run waits on are reads of the whole repository', () => {
   test.each([
-    [TOOL.listDeployments, {}, 'github.repo[acme/app].deployment.R'],
+    [TOOL.listDeployments, {}, 'github.read-meta on acme/app'],
     [
       TOOL.listDeployments,
       { environment: 'production', ref: 'release-9' },
-      'github.repo[acme/app].deployment.R',
+      'github.read-meta on acme/app',
     ],
-    [
-      TOOL.listDeploymentStatuses,
-      { deployment_id: 5 },
-      'github.repo[acme/app].deployment[5].deployment-status.R',
-    ],
-    [TOOL.listEnvironments, {}, 'github.repo[acme/app].environment.R'],
-    [
-      TOOL.listPendingDeployments,
-      { run_id: 42 },
-      'github.repo[acme/app].workflow[*].workflow-run[42].pending-deployment.R',
-    ],
+    [TOOL.listDeploymentStatuses, { deployment_id: 5 }, 'github.read-meta on acme/app'],
+    [TOOL.listEnvironments, {}, 'github.read-meta on acme/app'],
+    [TOOL.listPendingDeployments, { run_id: 42 }, 'github.read-meta on acme/app'],
   ])('%s %o → %s', (tool, args, slice) => {
-    expect(slices(tool, args)).toEqual([slice]);
+    expect(partsOf(tool, args)).toEqual([slice]);
   });
 
   test('a ref filter of the deployment listing is a filter, not a branch the mission must hold', () => {
     // The mission holds `main` only : a listing filtered on another branch still reads.
-    expect(slices(TOOL.listDeployments, { ref: 'feature/y' }, branchesOf(['main']))).toEqual([
-      'github.repo[acme/app].deployment.R',
+    expect(partsOf(TOOL.listDeployments, { ref: 'feature/y' }, branchesOf(['main']))).toEqual([
+      'github.read-meta on acme/app',
     ]);
     expect(deniedOf(TOOL.listDeployments, { ref: 'a..b' })).toContain(
       "ref 'a..b' is not a branch, a tag or a commit",
@@ -253,13 +239,13 @@ describe('deployments, their statuses, environments and what a run waits on are 
 });
 
 describe("a review acts on the run's branch, and names the environment it reviews", () => {
-  test("the review is classified on the run's declared branch and the environment's name", () => {
-    expect(slices(TOOL.reviewPendingDeployments, review())).toEqual([
-      'github.repo[acme/app].branch[feature/x].environment-review[production].W',
+  test("the review is split on the run's declared branch, whatever the environment's name", () => {
+    expect(partsOf(TOOL.reviewPendingDeployments, review())).toEqual([
+      'github.deployment-review on acme/app:feature/x',
     ]);
     expect(
-      slices(TOOL.reviewPendingDeployments, review({ branch: 'main', environment: 'Prod EU' })),
-    ).toEqual(['github.repo[acme/app].branch[main].environment-review[*].W']);
+      partsOf(TOOL.reviewPendingDeployments, review({ branch: 'main', environment: 'Prod EU' })),
+    ).toEqual(['github.deployment-review on acme/app:main']);
   });
 
   test("a review requires the run's branch, an environment, a verdict and a comment", () => {

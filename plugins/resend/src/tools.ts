@@ -9,10 +9,10 @@
  *                     domain tools ; sends take it from the `from` address ;
  *   - `segment_id`  — the segment ref for segment, membership and broadcast
  *                     tools. Every broadcast tool names its segment so the
- *                     call can be scoped and env-qualified ; `execute` checks
+ *                     call is split on it ; `execute` checks
  *                     upstream that the broadcast really belongs to it.
  *
- * Out of scope in v1 (spec §10) and refused by the classifier when present,
+ * Out of scope in v1 (spec §10) and refused by the reader (`call.ts`) when present,
  * whatever their value : `attachments`, `scheduled_at`, and `send` on a
  * broadcast creation or update (`send: false` included — a broadcast is sent
  * with `send_broadcast`, and an argument that does nothing is not accepted).
@@ -160,7 +160,7 @@ const READ_TOOLS: readonly McpToolDeclaration[] = [
       required: ['segment_id', 'id'],
     },
   },
-  // A read : it returns configuration and is classified `domain[*].R`.
+  // A read : it answers the mission's domains, one part on the account (`list-domains`).
   {
     name: TOOL.describeZones,
     description:
@@ -408,8 +408,8 @@ export const RESEND_WRITE_TOOL_NAMES: ReadonlySet<string> = new Set(WRITE_TOOLS.
 
 /**
  * The arguments a tool declares, by tool name — the one list `execute`
- * forwards upstream. An argument absent from the schema was read by no
- * classifier rule, so it never reaches Resend.
+ * forwards upstream. An argument absent from the schema is read by no
+ * rule of the reader, so it never reaches Resend.
  */
 const DECLARED_FIELDS: ReadonlyMap<string, readonly string[]> = new Map(
   resendTools.map((t) => [t.name, Object.keys(t.inputSchema.properties ?? {})]),

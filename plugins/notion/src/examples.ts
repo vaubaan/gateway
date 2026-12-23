@@ -1,8 +1,8 @@
 /**
  * Representative calls of every tool of the `notion` service
  * (`ServicePlugin.examples`) : the samples the plugin's tests run through the
- * kit (catalog coverage, identifier proof, catalog and data-model tests) and
- * the site classifies when it builds (ADR plugin-contract-and-credential-spec,
+ * kit (coverage, identifier proof) and
+ * the site splits when it builds (ADR plugin-contract-and-credential-spec,
  * amendment 2026-11-05). One realistic call per tool, and the refused ones.
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';

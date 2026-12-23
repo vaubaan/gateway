@@ -14,7 +14,7 @@ import { join } from 'node:path';
 
 import { STARTUP_ACTOR_ID, type AuditWriter } from '@vaubaan/gateway-core';
 import type { CatalogMark } from '@vaubaan/shared';
-import { parseCatalogYaml } from '@vaubaan/plugin-sdk';
+import { actionIdsOfYaml } from '@vaubaan/plugin-sdk';
 
 import { errorFields, type Logger } from '../logging';
 import type { Clock } from '../store/clock.ts';
@@ -38,7 +38,7 @@ import {
 } from './installed';
 import { admissionProblem, trustOf, type AdmissionCode } from './trust';
 import type { CatalogFetch, CatalogFetchCode } from './catalog';
-import { PINNED_CATALOG_FILE, readPluginDirectory, sdkInRange, type PinnedPlugin } from './loader';
+import { PINNED_ACTIONS_FILE, readPluginDirectory, sdkInRange, type PinnedPlugin } from './loader';
 import { readFile } from 'node:fs/promises';
 import { lte, valid } from 'semver';
 
@@ -97,11 +97,11 @@ export interface ActivationView {
   readonly version: PluginVersionRecord;
   /** The version running now, `null` when the plugin is not registered. */
   readonly running: { readonly version: string; readonly origin: string } | null;
-  /** Risk ids of the version that the running one does not have. */
+  /** Action ids of the version that the running one does not have. */
   readonly added: readonly string[];
-  /** Risk ids the version marks deprecated. */
+  /** Action ids the version marks deprecated. */
   readonly deprecated: readonly string[];
-  /** Risk ids the running version has and this one does not know (going back). */
+  /** Action ids the running version has and this one does not know (going back). */
   readonly unknownToIt: readonly string[];
   /** Accounts connected to the service. */
   readonly accounts: number;
@@ -133,7 +133,7 @@ export interface PluginInstallDeps {
   readonly notifySignerAdded: (name: string) => void;
   /** Ids only a Vaubaan signature may carry: the image's plugins and the catalog's. */
   readonly reservedIds: () => ReadonlySet<string>;
-  /** The plugin registered now, by id: its version, origin and risk ids. */
+  /** The plugin registered now, by id: its version, origin and action ids. */
   readonly running: (pluginId: string) => {
     readonly version: string;
     readonly origin: string;
@@ -607,14 +607,12 @@ export function createPluginInstallService(deps: PluginInstallDeps): PluginInsta
       if (deps.dir !== null) {
         try {
           const text = await readFile(
-            join(/* turbopackIgnore: true */ deps.dir, digest, PINNED_CATALOG_FILE),
+            join(/* turbopackIgnore: true */ deps.dir, digest, PINNED_ACTIONS_FILE),
             'utf8',
           );
-          deprecated = parseCatalogYaml(text)
-            .catalog.risks.filter((risk) => risk.deprecated === true)
-            .map((risk) => risk.id);
+          deprecated = [...actionIdsOfYaml(text, PINNED_ACTIONS_FILE).deprecated];
         } catch (err) {
-          deps.logger.warn('pinned catalog unreadable', { digest, ...errorFields(err) });
+          deps.logger.warn('pinned actions unreadable', { digest, ...errorFields(err) });
           deprecated = [];
         }
       }

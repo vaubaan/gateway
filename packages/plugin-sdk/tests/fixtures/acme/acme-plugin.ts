@@ -1,77 +1,46 @@
 /**
- * Fixture plugin `acme` — a tiny, valid plugin used by the SDK's own tests.
- * Mirrors the shape of `plugins/_template` without being it.
+ * Fixture plugin `acme` — a tiny, valid SDK 6 plugin used by the SDK's own tests: an account
+ * holding spaces, each holding things. Mirrors the shape of `plugins/_template` without being it.
  */
 
-import { parseSlice } from '@vaubaan/policy-engine';
 import {
   UpstreamAuthError,
-  type DataModel,
   type McpToolDeclaration,
   type McpToolResult,
   type Resource,
 } from '@vaubaan/shared';
 
+import { loadActionsYaml } from '../../../src/actions.ts';
+import { catalogPathNextTo } from '../../../src/catalog-path.ts';
 import { expectCredentialKind } from '../../../src/credential.ts';
 import { definePlugin } from '../../../src/define-plugin.ts';
-import type { PathsDeclaration } from '../../../src/paths.ts';
-import { loadCatalogFile } from '../../../src/catalog-loader.ts';
-import { catalogPathNextTo } from '../../../src/catalog-path.ts';
+import type { PartsOutcome } from '../../../src/parts.ts';
+import type { ResourceType } from '../../../src/resource-types.ts';
 import { apiKeyCredentialFixture } from '../../../src/testing/guide.ts';
-import type {
-  ClassifyOutcome,
-  AccountContext,
-  ExecuteContext,
-  ServicePlugin,
-} from '../../../src/plugin.ts';
+import type { AccountContext, ExecuteContext, ServicePlugin } from '../../../src/plugin.ts';
 
 export const ACME_API = 'https://api.acme.test/v1';
 
-export const acmeCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
+/** The tree: the account, its spaces, the things of a space (named under their space). */
+export const acmeResourceTypes: readonly ResourceType[] = [
+  { id: 'account', word: { one: 'acme account', other: 'acme accounts' } },
+  {
+    id: 'space',
+    word: { one: 'space', other: 'spaces' },
+    parent: 'account',
+    example: 'prod-*',
+  },
+  { id: 'thing', word: { one: 'thing', other: 'things' }, parent: 'space', refUnderParent: true },
+];
 
-export const acmeDataModel: DataModel = {
-  service: 'acme',
-  planes: [
-    {
-      slug: 'space',
-      entities: [
-        {
-          name: 'space',
-          parent: null,
-          cardinalities: ['one'],
-          description: 'A space.',
-        },
-        {
-          name: 'thing',
-          parent: 'space',
-          cardinalities: ['one', 'unbounded'],
-          description: 'A thing in a space.',
-        },
-        {
-          name: 'export',
-          parent: 'space',
-          cardinalities: ['one'],
-          description: 'Legacy export of a space.',
-        },
-      ],
-    },
-  ],
-};
+export const acmeActions = loadActionsYaml(
+  catalogPathNextTo(import.meta.url, 'actions.yaml'),
+  acmeResourceTypes,
+);
 
-/** A space is what a mission ticks; its owner labels it, by name or by hand. */
-export const acmePaths: PathsDeclaration = {
-  root: { word: { one: 'acme account', other: 'acme accounts' } },
-  levels: [
-    { entity: 'space', word: { one: 'space', other: 'spaces' } },
-    { entity: 'thing', word: { one: 'thing', other: 'things' } },
-  ],
-  grant: ['space'],
-  serviceLabels: [
-    { name: 'staging', level: 'space', readFrom: 'discovery', effect: 'A staging space.' },
-    { name: 'prod', level: 'space', readFrom: 'discovery', effect: 'A production space.' },
-  ],
-  userLabels: [{ level: 'space', pattern: { on: 'name', example: 'prod-*' }, byHand: true }],
-  ruleCanName: ['space'],
+export const acmeToolActions: Readonly<Record<string, readonly string[]>> = {
+  acme__list_things: ['acme.read-things'],
+  acme__update_thing: ['acme.thing-write'],
 };
 
 export const acmeTools: readonly McpToolDeclaration[] = [
@@ -95,23 +64,31 @@ export const acmeTools: readonly McpToolDeclaration[] = [
   },
 ];
 
-export function classifyAcme(
+/** The space a call names, or the account's one space; then its part. Pure. */
+export function partsOfAcme(
   tool: string,
   args: Readonly<Record<string, unknown>>,
   resources: readonly Resource[],
-): ClassifyOutcome {
+): PartsOutcome {
+  const spaces = resources.filter((r) => r.type === 'space');
   const space =
-    typeof args.space === 'string' ? args.space : resources.length === 1 ? resources[0]!.ref : null;
-  if (!space) return { denied: 'space: argument missing and the mission touches several spaces' };
+    typeof args.space === 'string' ? args.space : spaces.length === 1 ? spaces[0]!.ref : null;
+  if (!space) return { declined: 'space: argument missing and the account holds several spaces' };
   switch (tool) {
     case 'acme__list_things':
-      return { slices: [parseSlice(`acme.space[${space}].thing[*].R`)] };
+      return { parts: [{ type: 'space', resource: space, action: 'acme.read-things' }] };
     case 'acme__update_thing': {
-      const id = typeof args.thing_id === 'string' ? args.thing_id : '*';
-      return { slices: [parseSlice(`acme.space[${space}].thing[${id}].W`)] };
+      if (typeof args.thing_id !== 'string' || args.thing_id === '') {
+        return { declined: 'thing_id: expected a thing id' };
+      }
+      return {
+        parts: [
+          { type: 'thing', resource: `${space}:${args.thing_id}`, action: 'acme.thing-write' },
+        ],
+      };
     }
     default:
-      return { denied: `unknown tool '${tool}'` };
+      return { declined: `unknown tool '${tool}'` };
   }
 }
 
@@ -143,11 +120,11 @@ export const acmePlugin: ServicePlugin = definePlugin({
   version: '1.2.3',
   description: 'Fixture service.',
   tools: acmeTools,
-  dataModel: acmeDataModel,
-  paths: acmePaths,
-  catalog: acmeCatalog.catalog,
   credential: apiKeyCredentialFixture([{ name: 'api_key', label: 'API key', secret: true }]),
-  classify: classifyAcme,
+  resourceTypes: acmeResourceTypes,
+  actions: acmeActions,
+  toolActions: acmeToolActions,
+  parts: partsOfAcme,
   async execute(ctx: ExecuteContext, tool, args): Promise<McpToolResult> {
     const space = String(args.space);
     const result =
@@ -163,6 +140,31 @@ export const acmePlugin: ServicePlugin = definePlugin({
       id: string;
       name: string;
     }>;
-    return spaces.map((s) => ({ service: 'acme', ref: s.id, displayName: s.name }));
+    return spaces.map((s) => ({
+      service: 'acme',
+      ref: s.id,
+      displayName: s.name,
+      type: 'space',
+    }));
   },
 });
+
+/** Acme as its service's git remote: a fetch that reads, a push that writes a thing. */
+export function acmeWithGitRemote(): ServicePlugin {
+  return {
+    ...acmePlugin,
+    gitRemote: {
+      fetchTool: 'acme__git_fetch',
+      pushTool: 'acme__git_push',
+      pushRisk: 'acme.thing-write',
+      repositoryOf: (path) => path,
+      upstream: () => Promise.reject(new Error('not called')),
+      review: () => Promise.reject(new Error('not called')),
+    },
+    toolActions: {
+      ...acmePlugin.toolActions,
+      acme__git_fetch: ['acme.read-things'],
+      acme__git_push: ['acme.thing-write'],
+    },
+  };
+}

@@ -2,7 +2,7 @@
  * Arguments of the secret and variable tools of the `github` service : the
  * names of the repository's Actions secrets, its variables read, a secret set
  * or deleted, a variable written or deleted. Read by `readGithubCall`
- * (`call.ts`), with its grammars and the same rule : what is classified is
+ * (`call.ts`), with its grammars and the same rule : what is split is
  * what is sent, a value outside its grammar refuses the call.
  *
  * Spec : docs/spec/gateway-risk-model.md §7.2bis (secrets and variables),

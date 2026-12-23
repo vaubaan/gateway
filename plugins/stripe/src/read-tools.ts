@@ -1,7 +1,7 @@
 /**
  * The 14 read tools of the `stripe` service (GET), declared apart from the
  * writes of `tools.ts`, which adds the `account` argument to every tool.
- * Each property declared here is classified in `classify.ts`.
+ * Each property declared here is read in `call.ts`.
  */
 
 import type { McpToolDeclaration } from '@vaubaan/plugin-sdk';

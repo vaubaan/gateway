@@ -1,5 +1,5 @@
 /**
- * The one reader of an `asana` call, shared by `classify` and `execute`
+ * The one reader of an `asana` call, shared by `parts` and `execute`
  * (ADR plugin-identifiers-one-grammar-for-classify-and-execute).
  *
  * Handbook : docs/handbook/services/asana.md.

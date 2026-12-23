@@ -12,20 +12,17 @@ import {
   jsonObjectsOf,
   type ExecuteContext,
   type McpToolResult,
-  parseSlice,
   type Resource,
-  serializeSlice,
 } from '@vaubaan/plugin-sdk';
-import { mockFetch, rowOf, risksTouchedBy, executeContextOf } from '@vaubaan/plugin-sdk/testing';
+import { mockFetch, executeContextOf } from '@vaubaan/plugin-sdk/testing';
 
 import underTest, {
   GMAIL_SMTP_HOST,
   GMAIL_SMTP_PORT,
   GmailSmtpError,
-  classifyGmail,
   createGmailPlugin,
   createNodemailerSmtpTransport,
-  gmailCatalog,
+  partsOfGmail,
   smtpError,
   withoutBccHeader,
   type SmtpClient,
@@ -46,13 +43,9 @@ const mailbox: Resource = {
   service: 'gmail',
   ref: MAILBOX,
   displayName: MAILBOX,
+  type: 'mailbox',
   metadata: { account_email: MAILBOX },
 };
-const LABELS = [
-  { name: 'internal', level: 'correspondent', pattern: '*@myorg.com', identifiers: [] },
-  { name: 'partners', level: 'correspondent', pattern: null, identifiers: ['partner@vendor.com'] },
-];
-const labelled = { fields: {}, labels: LABELS };
 const account = { email: MAILBOX, appPassword: PASSWORD };
 
 const ctx = (): ExecuteContext =>
@@ -81,56 +74,47 @@ async function run(
 /** The JSON a result's text carries : the answer, or a refusal's code and words. */
 const body = (r: McpToolResult) => jsonObjectsOf(r)[0] ?? {};
 
-/** The risks of the slices a send emits, one per label among its recipients. */
-function riskOf(tool: string, args: Record<string, unknown>): string[] {
-  const out = classifyGmail(tool, args, [mailbox], labelled);
-  if ('denied' in out) throw new Error(out.denied);
-  return out.slices.flatMap((slice) => risksTouchedBy(slice, gmailCatalog.indexed));
+/** Each part of a call as `<action> on <resource>`. */
+function partsText(tool: string, args: Record<string, unknown>): string[] {
+  const out = partsOfGmail(tool, args, [mailbox]);
+  if ('declined' in out) throw new Error(out.declined);
+  return out.parts.map((p) => `${p.action} on ${p.resource}`);
 }
 
-describe('classify : a send needs the permission of each label among its recipients', () => {
+describe('parts : a send is one part per recipient, decided on the label its address is in', () => {
   test.each([
-    [[MAILBOX], ['gmail.mailbox.send-zone[self].W']],
-    [['colleague@myorg.com', MAILBOX], ['gmail.mailbox.correspondent[internal].send-to.W']],
+    [[MAILBOX], [`gmail.send-to on ${MAILBOX}`]],
+    [
+      ['colleague@myorg.com', MAILBOX],
+      ['gmail.send-to on colleague@myorg.com', `gmail.send-to on ${MAILBOX}`],
+    ],
     [
       ['partner@vendor.com', 'colleague@myorg.com'],
-      [
-        'gmail.mailbox.correspondent[partners].send-to.W',
-        'gmail.mailbox.correspondent[internal].send-to.W',
-      ],
+      ['gmail.send-to on partner@vendor.com', 'gmail.send-to on colleague@myorg.com'],
     ],
     [
       ['partner@vendor.com', 'stranger@evil.example'],
-      [
-        'gmail.mailbox.correspondent[partners].send-to.W',
-        'gmail.mailbox.correspondent[unlabelled].send-to.W',
-      ],
+      ['gmail.send-to on partner@vendor.com', 'gmail.send-to on stranger@evil.example'],
     ],
-  ])('to %j → %j', (to, slices) => {
-    const args = { to, subject: 's', body: 'b' };
-    const out = classifyGmail('gmail__send_message', args, [mailbox], labelled);
-    expect('slices' in out && out.slices.map(serializeSlice)).toEqual(slices);
-    const draft = classifyGmail('gmail__send_draft', { id: DRAFT, to }, [mailbox], labelled);
-    expect('slices' in draft && draft.slices.map(serializeSlice)).toEqual(slices);
-    const risk = to.length === 1 && to[0] === MAILBOX ? 'gmail.send-to-zone-self' : 'gmail.send-to';
-    expect(new Set(riskOf('gmail__send_message', args))).toEqual(new Set([risk]));
+  ])('to %j → %j', (to, parts) => {
+    expect(partsText('gmail__send_message', { to, subject: 's', body: 'b' })).toEqual(parts);
+    expect(partsText('gmail__send_draft', { id: DRAFT, to })).toEqual(parts);
   });
 
   test('a Bcc recipient counts like any other', () => {
-    const out = classifyGmail(
-      'gmail__send_message',
-      { to: [MAILBOX], bcc: ['x@evil.example'], subject: 's', body: 'b' },
-      [mailbox],
-      labelled,
-    );
-    expect('slices' in out && out.slices.map(serializeSlice)).toEqual([
-      'gmail.mailbox.correspondent[unlabelled].send-to.W',
-    ]);
+    expect(
+      partsText('gmail__send_message', {
+        to: [MAILBOX],
+        bcc: ['x@evil.example'],
+        subject: 's',
+        body: 'b',
+      }),
+    ).toEqual([`gmail.send-to on ${MAILBOX}`, 'gmail.send-to on x@evil.example']);
   });
 
-  test('no recipient, too many, one that does not parse, or a draft without id : denied', () => {
+  test('no recipient, too many, one that does not parse, or a draft without id : declined', () => {
     const deny = (tool: string, args: Record<string, unknown>) =>
-      expect(classifyGmail(tool, args, [mailbox])).toHaveProperty('denied');
+      expect(partsOfGmail(tool, args, [mailbox])).toHaveProperty('declined');
     deny('gmail__send_message', { subject: 's', body: 'b' });
     deny('gmail__send_message', { to: [], subject: 's', body: 'b' });
     deny('gmail__send_message', {
@@ -145,34 +129,11 @@ describe('classify : a send needs the permission of each label among its recipie
   });
 });
 
-describe('catalog : the send risks, their rows and the Send macro-actions', () => {
-  const entry = (id: string) => gmailCatalog.catalog.risks.find((r) => r.id === id)!;
-
-  test('self 1 ; to a label 4 ; to anyone not labelled the old external vector, 4', () => {
-    expect(rowOf(entry('gmail.send-to-zone-self').vector)).toBe(1);
-    expect(entry('gmail.send-to').qualified_by).toBeUndefined();
-    // Unqualified, it keeps the former `unlabelled` vector: never loosened in silence.
-    expect(entry('gmail.send-to').vector).toMatchObject({
-      blast: 'single',
-      data: 'pii',
-      visibility: 'public',
-    });
-    expect(entry('gmail.send-to').vector_overrides).toBeUndefined();
-  });
-
-  test('Send to yourself, and Send offered per label', () => {
-    const actions = gmailCatalog.catalog.macro_actions ?? [];
-    expect(actions.find((m) => m.id === 'send-self')?.entries.map((e) => e.risk_id)).toEqual([
-      'gmail.send-to-zone-self',
-    ]);
-    const send = actions.find((m) => m.id === 'send');
-    expect(send?.per_label).toBe('Send to {label}');
-    expect(send?.entries.map((e) => e.risk_id)).toEqual(['gmail.send-to']);
-  });
-
-  test('the fallback is never what a send lands on', () => {
-    const sl = parseSlice('gmail.mailbox.correspondent[unlabelled].send-to.W');
-    expect(risksTouchedBy(sl, gmailCatalog.indexed)).toEqual(['gmail.send-to']);
+describe('actions : a send', () => {
+  test('cannot be taken back, and is decided on a correspondent', () => {
+    const send = underTest.actions.find((a) => a.id === 'gmail.send-to');
+    expect(send?.facts.reversibility).toBe('irreversible');
+    expect(send?.type).toBe('correspondent');
   });
 });
 

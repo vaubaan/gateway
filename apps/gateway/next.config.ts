@@ -146,9 +146,9 @@ const nextConfig: NextConfig = {
       `../../node_modules/better-sqlite3/prebuilds/${process.platform}*-${process.arch}.node`,
       // The store applies these at boot (apps/gateway/src/server/store/migrate.ts).
       './migrations/*.sql',
-      // The plugins compiled into the server read their risk catalog from disk at
-      // import time (`loadCatalogFile(catalogPathNextTo(import.meta.url))`); nft cannot
-      // see a readFileSync behind a computed path, so their YAML is traced here
+      // The plugins compiled into the server read their `actions.yaml` from disk at
+      // import time (`loadActionsYaml(catalogPathNextTo(import.meta.url, 'actions.yaml'))`);
+      // nft cannot see a readFileSync behind a computed path, so their YAML is traced here
       // (docs/handbook/plugin-sdk.md). Only those two: every other plugin is installed
       // from the catalog with its own files (ADR plugins-installed-when-first-needed).
       '../../plugins/vaubaan/src/**/*.yaml',

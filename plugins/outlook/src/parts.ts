@@ -5,7 +5,7 @@
  * Spec     : docs/spec/gateway-risk-model.md §3, §7.
  * Handbook : docs/handbook/services/outlook.md.
  *
- * Pure. The call is read once by `readOutlookCall`, the reading `classify` prices with; this
+ * Pure. The call is read once by `readOutlookCall`, the reading `execute` sends with; this
  * file places what it read on the tree: the Microsoft account as the root (the calendar list
  * and free/busy), the mailbox and each calendar under it, the correspondent a mail is from or
  * to under the mailbox, the attendee an event invites under its calendar (decision A).

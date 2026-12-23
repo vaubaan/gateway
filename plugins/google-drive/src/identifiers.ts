@@ -1,6 +1,6 @@
 /**
  * The identifier grammars of the `google-drive` service, shared by
- * `classify`, `execute` and discovery. Each returns the value or `null`; a
+ * `parts`, `execute` and discovery. Each returns the value or `null`; a
  * value outside its grammar is refused, never repaired.
  *
  * Handbook : docs/handbook/services/google-drive.md ("Identifiers").

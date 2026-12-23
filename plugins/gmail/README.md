@@ -8,9 +8,9 @@ the mailbox's **app password**. Written against `@vaubaan/plugin-sdk`,
 [`html-to-text`](https://github.com/html-to-text/node-html-to-text) (MIT).
 
 - **What it lets an agent do, permission by permission**: its page,
-  [vaubaan.com/plugins/gmail](https://vaubaan.com/plugins/gmail) — the data model, every
-  permission and its five facts, the macro-actions and what each trust level does with them,
-  the tools, and how to connect an account. Generated from this folder; nothing here repeats it.
+  [vaubaan.com/plugins/gmail](https://vaubaan.com/plugins/gmail) — the resource tree, every action
+  and its five facts, the tools, and how to connect an account. Generated from this folder; nothing
+  here repeats it.
 - **How it is modelled, and why**: handbook
   [`docs/handbook/services/gmail.md`](../../docs/handbook/services/gmail.md).
 - **Writing or changing a plugin**: the

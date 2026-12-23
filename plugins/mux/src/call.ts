@@ -1,12 +1,12 @@
 /**
- * The one reader of a `mux` call, shared by `classify` and `execute`.
+ * The one reader of a `mux` call, shared by `parts` and `execute`.
  *
  * Spec     : docs/spec/mux.md §3.3, §6, §7.
  * Handbook : docs/handbook/services/mux.md.
  *
  * `readCall` turns `(tool, args, resources)` into the environment, the slices
- * the call touches and the request it sends ; `classify` keeps the slices,
- * `execute` the request, so what is executed is what was classified. Fields
+ * the call touches and the request it sends ; `parts` reads its actions from
+ * the slices, `execute` the request, so what is executed is what was split. Fields
  * follow Mux's OpenAPI schema (`https://www.mux.com/api-spec.json`, read
  * 2026-12-01).
  */

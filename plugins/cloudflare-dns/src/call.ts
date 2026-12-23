@@ -1,12 +1,23 @@
 /**
  * Arguments of the `cloudflare-dns` service: `readCloudflareDnsCall`, the one reader of a call,
- * and the undeclared-argument refusal, that `parts` (SDK 6), `execute` and the 5.x `classify`
- * share.
+ * and the undeclared-argument refusal, that `parts` and `execute` share.
  *
  * Spec : docs/spec/gateway-risk-model.md §3, §7 ; docs/spec/vaubaan-gateway.md
  *        §10 ("a classification error is a security hole").
  *
- * Pure : no IO, no credential, no `Date`.
+ * Pure : no IO, no credential, no `Date`. The zone is the resource the call targets
+ * (`zone_id`, its id or its name, resolved by `resolveZoneResource` like `execute` does).
+ * Conventions :
+ *
+ *   1. **Sensitivity from the arguments, conservatively.** `type` and `name` decide ; when
+ *      either is missing the write is critical — a `delete_record` that only carries
+ *      `record_id` is a critical write. `execute` verifies the declared sensitivity against
+ *      the record's current state before an update or a deletion.
+ *   2. **`list_zones` is account-wide.** `execute` answers the mission's zones from the
+ *      gateway's resources, without a request.
+ *   3. Identifiers that reach the request path (`zone_id`, `record_id`) must pass `pathIdent`
+ *      — one path segment, no dot, no separator — the same function `execute` applies ; a
+ *      malformed one is refused, never escaped.
  */
 
 import {
@@ -36,7 +47,7 @@ const DECLARED_ARGUMENTS = declaredArgumentsOf(cloudflareDnsTools);
 
 /**
  * The refusal for an argument `tool` does not declare, `null` when there is none :
- * the one rule `classify` and `execute` both apply, so neither side sends what the
+ * the one rule `parts` and `execute` both apply, so neither side sends what the
  * other never read.
  */
 export function undeclaredArgument(
@@ -80,7 +91,7 @@ function unknownTool(tool: string): string {
 }
 
 /**
- * The call read as `classify` reads it, its refusal carrying the unknown value it names
+ * The call, read once, its refusal carrying the unknown value it names
  * (`unknownResource`), for `parts`.
  */
 export function readCloudflareDnsCall(

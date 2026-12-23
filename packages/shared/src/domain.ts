@@ -100,12 +100,6 @@ export interface Resource {
   /** The identifier the agent cites in its arguments and the gateway checks (`owner/repo`, `prj_xxx`). */
   readonly ref: string;
   /**
-   * The service label the plugin's discovery gives the resource (a word of the service
-   * its `paths` declare as read at discovery: a Supabase preview branch's `preview`); the
-   * host hands back the one it stored. Never a user label. Absent or null: none.
-   */
-  readonly env?: string | null;
-  /**
    * The level the resource was listed at: an entity of the plugin's `paths.levels`
    * (Brevo's `domain` or `list`). Required where the plugin's grant holds two levels; the
    * built-in rule field `level` reads it (SDK 4.0). Absent: the grant's one level.

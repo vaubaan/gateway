@@ -26,11 +26,11 @@
  *   - what this executor declines itself (a malformed argument, a database
  *     outside the mission, a tool that is not wired) is a `refusalResult`,
  *     or an `ExecutorRefusal` thrown inside `declining` ;
- *   - `execute` sends the command the classifier read (`redisCommandOf`) :
+ *   - `execute` sends the command `parts` read (`redisCommandOf`) :
  *     one flat command of strings and finite numbers. A pipeline-shaped
  *     `command` is refused here — no pipeline endpoint is wired — whatever
- *     it was classified as ;
- *   - the database a call runs on is resolved by the classifier's own
+ *     it was split as ;
+ *   - the database a call runs on is resolved by the split's own
  *     `resolveDatabase` : a resource of the mission, named by its id or its
  *     exact name, whose ref is one path segment (`pathIdent`), never deduced
  *     when a data tool names none ; anything else is refused before any network call.
@@ -58,6 +58,7 @@ import {
   textResult,
   UpstreamProtocolError,
   type AccountContext,
+  type DiscoveredResources,
   type ExecuteContext,
   type Guard,
   type McpToolResult,
@@ -75,7 +76,10 @@ import {
 import { ACCOUNT_TYPE, SERVICE_ID, TOOL } from './identity.ts';
 import { ACCOUNT_TOOL_NAMES, MANAGEMENT_TOOL_NAMES } from './tools.ts';
 
-/** Databases kept by `discoverResources` (the list endpoint is unpaged upstream). */
+/**
+ * Databases kept by `discoverResources` (the list endpoint is unpaged upstream) ; a list cut at
+ * it is returned `truncated`.
+ */
 export const MAX_DISCOVERED_DATABASES = 200;
 
 /** Keys stripped from every Management API answer about a database. */
@@ -116,7 +120,7 @@ export async function executeUpstashRedis(
     ...(ctx.signal ? { signal: ctx.signal } : {}),
   };
 
-  // The classifier's own resolution : the database the slices named, as one
+  // The split's own resolution : the database the parts named, as one
   // path segment, or a refusal. Account tools need none but still refuse a
   // database outside the mission.
   const database = resolveDatabase(args, ctx.resources, !ACCOUNT_TOOL_NAMES.has(tool));
@@ -146,7 +150,7 @@ export async function executeUpstashRedis(
  */
 export async function discoverUpstashRedisResources(
   ctx: AccountContext,
-): Promise<readonly Resource[]> {
+): Promise<readonly Resource[] | DiscoveredResources> {
   const call: UpstashCall = {
     fetch: ctx.fetch,
     auth: upstashAuth(ctx.credential),
@@ -169,12 +173,13 @@ export async function discoverUpstashRedisResources(
     type: ACCOUNT_TYPE,
     displayName: call.auth.email,
   };
-  return [
+  const resources = [
     account,
     ...all
       .slice(0, MAX_DISCOVERED_DATABASES)
       .map((d) => databaseResource(d.database_id, d, account.ref)),
   ];
+  return all.length > MAX_DISCOVERED_DATABASES ? { resources, truncated: true } : resources;
 }
 
 /** A database the Management API describes : its other fields are read one by one, untrusted. */
@@ -445,7 +450,7 @@ function isRedisAnswer(value: unknown): value is RedisAnswer {
 export function buildCommand(tool: string, args: Readonly<Record<string, unknown>>): string[] {
   switch (tool) {
     case TOOL.execute: {
-      // The same reading as the classifier : what was classified is what is sent.
+      // The same reading as `parts` : what was split is what is sent.
       const command = redisCommandOf(args.command);
       if (command === null) {
         throw new ExecutorRefusal(

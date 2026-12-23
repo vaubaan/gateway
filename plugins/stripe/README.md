@@ -6,9 +6,8 @@ and live modes as two separate resources**, so a mission can touch the sandbox f
 account under budget and approval.
 
 - **What it lets an agent do, permission by permission**: its page,
-  [vaubaan.com/plugins/stripe](https://vaubaan.com/plugins/stripe) — the data model, every
-  permission and its five facts, the macro-actions and what each trust level does with them,
-  the tools, and how to connect an account. Generated from this folder; nothing here repeats it.
+  [vaubaan.com/plugins/stripe](https://vaubaan.com/plugins/stripe) — its resources, every
+  permission and its five facts, the tools, and how to connect an account. Generated from this folder; nothing here repeats it.
 - **How it is modelled, and why**: handbook
   [`docs/handbook/services/stripe.md`](../../docs/handbook/services/stripe.md).
 - **Writing or changing a plugin**: the

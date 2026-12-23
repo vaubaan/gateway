@@ -1,12 +1,12 @@
 /**
- * The one reader of a `brevo` call, shared by `classify` and `execute`.
+ * The one reader of a `brevo` call, shared by `parts` and `execute`.
  *
  * Spec     : docs/spec/brevo.md §3.3, §4, §6, §7.
  * Handbook : docs/handbook/services/brevo.md.
  *
  * `readCall` turns `(tool, args, resources)` into the slices the call touches
- * and the request it sends ; `classify` keeps the slices, `execute` the
- * request, so what is executed is what was classified. Fields follow Brevo's
+ * and the request it sends ; `parts` reads the slices, `execute` the
+ * request, so what is executed is what was split. Fields follow Brevo's
  * OpenAPI (`https://api.brevo.com/v3/swagger_definition_v3.yml`, read
  * 2026-12-01).
  *

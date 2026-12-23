@@ -1,7 +1,7 @@
 /**
  * Representative calls of every tool of the `vaubaan` service
  * (`ServicePlugin.examples`): the samples the plugin's tests run through the
- * kit and the site classifies when it builds. The account carries no resource,
+ * kit and the site splits when it builds. The account carries no resource,
  * so no sample names one.
  */
 import { samplesOn, type ToolSamples } from '@vaubaan/plugin-sdk';

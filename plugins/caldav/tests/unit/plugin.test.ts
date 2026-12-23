@@ -1,46 +1,35 @@
 /**
- * Mandatory suite of the `caldav` plugin : the SDK kit (definition, catalog
- * coverage), the credential (server URL, username, app password), `verify`
- * and `discoverResources` against the fake server in three server shapes,
- * and the macro-actions. No network.
+ * Mandatory suite of the `caldav` plugin : the identity, the credential (server
+ * URL, username, app password), `verify` and `discoverResources` against the
+ * fake server in three server shapes (`sdk6.test.ts` runs the split's coverage
+ * and the use cases). No network.
  */
 import { describe, expect, test } from 'vitest';
 
-import { CredentialRefusal, UpstreamAuthError, type Resource } from '@vaubaan/plugin-sdk';
 import {
-  assertCatalogCoverage,
-  assertLevelsMatchExamples,
-  assertSlicesOnDataModel,
-  guideText,
-  policyFromMacroActions,
-} from '@vaubaan/plugin-sdk/testing';
+  CredentialRefusal,
+  UpstreamAuthError,
+  type Resource,
+  discoveredList,
+} from '@vaubaan/plugin-sdk';
+import { guideText } from '@vaubaan/plugin-sdk/testing';
 
+import { MAX_CALENDARS } from '../../src/execute.ts';
 import { caldavPlugin, createCaldavPlugin, normalizeServerUrl } from '../../src/index.ts';
 import { fastmailLike, icloudLike, nextcloudLike, plainServer, USER } from './fake-caldav.ts';
-import { connCtx, work } from './fixtures.ts';
-import { SAMPLES } from './samples.ts';
+import { connCtx } from './fixtures.ts';
 
 /** The calendars discovery lists after the root (SDK 6), the account itself. */
 async function calendarsOf(
   plugin: typeof caldavPlugin,
   ctx: Parameters<typeof caldavPlugin.discoverResources>[0],
 ): Promise<Resource[]> {
-  return (await plugin.discoverResources(ctx)).filter((r) => r.type !== 'account');
+  return discoveredList(await plugin.discoverResources(ctx)).resources.filter(
+    (r) => r.type !== 'account',
+  );
 }
 
 describe('SDK kit', () => {
-  test('every tool is covered by named risks ; the fallback is never hit', () => {
-    const report = assertCatalogCoverage(caldavPlugin);
-    // Paths only : this model's cardinalities count instances, not how a slice names them.
-    assertSlicesOnDataModel(caldavPlugin, SAMPLES, { resources: [work], cardinalities: false });
-    expect(report.fallbackHits).toEqual([]);
-    expect(report.risksUntouched).toEqual([]);
-  });
-
-  test('every permission its examples touch sits at its group’s level : the calendar', () => {
-    assertLevelsMatchExamples(caldavPlugin);
-  });
-
   test('identity : id, name, icon', () => {
     expect(caldavPlugin.id).toBe('caldav');
     expect(caldavPlugin.displayName).toBe('CalDAV Calendar');
@@ -48,49 +37,6 @@ describe('SDK kit', () => {
     expect(Object.keys(caldavPlugin.toolTitles ?? {}).sort()).toEqual(
       caldavPlugin.tools.map((t) => t.name).sort(),
     );
-  });
-});
-
-describe('macro-actions', () => {
-  const gates = (
-    trustLevels: Parameters<typeof policyFromMacroActions>[1],
-  ): Record<string, string> =>
-    Object.fromEntries(
-      policyFromMacroActions(caldavPlugin, trustLevels).map((l) => [l.risk_id, l.gate]),
-    );
-
-  test('reading at Careful reads freely, writes nothing ; a wide range asks first', () => {
-    expect(gates({ read: 'careful' })).toEqual({
-      'caldav.read-calendars': 'auto',
-      'caldav.read-events': 'auto',
-      'caldav.read-wide-range': 'approval',
-    });
-  });
-
-  test('scheduling writes events that notify nobody ; deleting is left out at Careful, asks first above', () => {
-    const careful = gates({ schedule: 'careful' });
-    expect(Object.keys(careful).some((id) => id.startsWith('caldav.attendees-'))).toBe(false);
-    expect(careful['caldav.event-create']).toBe('auto');
-    expect(careful['caldav.event-delete']).toBeUndefined();
-    expect(gates({ schedule: 'trusting' })['caldav.event-delete']).toBe('approval');
-    expect(gates({ schedule: 'autonomous' })['caldav.event-delete']).toBe('approval');
-  });
-
-  test('inviting at Autonomous invites colleagues freely, anybody else after approval', () => {
-    expect(gates({ invite: 'autonomous' })).toEqual({
-      'caldav.attendees-internal': 'auto',
-      'caldav.attendees-allowlisted': 'approval',
-      'caldav.attendees-external': 'approval',
-    });
-    // At Careful, colleagues ask first and outsiders are left out.
-    expect(gates({ invite: 'careful' })).toEqual({ 'caldav.attendees-internal': 'approval' });
-  });
-
-  test('the fallback is in no macro-action', () => {
-    const listed = (caldavPlugin.catalog.macro_actions ?? []).flatMap((a) =>
-      a.entries.map((e) => e.risk_id),
-    );
-    expect(listed).not.toContain('caldav.uncategorized-write');
   });
 });
 
@@ -166,8 +112,31 @@ describe('verify and discovery', () => {
     });
   });
 
+  test('past the calendar ceiling the list is cut ; a home that ends at it is whole', async () => {
+    const withCalendars = (count: number) => {
+      const server = plainServer();
+      // `work` and `home` are the two event calendars plainServer holds.
+      for (let i = 2; i < count; i += 1) {
+        server.options.calendars.push({
+          path: `/dav/calendars/ada/c${i}/`,
+          name: `C${i}`,
+          objects: new Map(),
+        });
+      }
+      return server;
+    };
+    const cut = await caldavPlugin.discoverResources(connCtx(withCalendars(MAX_CALENDARS + 1)));
+    expect(cut).toMatchObject({ truncated: true });
+    expect(discoveredList(cut).resources).toHaveLength(1 + MAX_CALENDARS);
+    const whole = await caldavPlugin.discoverResources(connCtx(withCalendars(MAX_CALENDARS)));
+    expect(Array.isArray(whole)).toBe(true);
+    expect(discoveredList(whole).resources).toHaveLength(1 + MAX_CALENDARS);
+  });
+
   test('lists the root first (SDK 6): the account, named by its calendar home', async () => {
-    const [root, ...calendars] = await caldavPlugin.discoverResources(connCtx(plainServer()));
+    const [root, ...calendars] = discoveredList(
+      await caldavPlugin.discoverResources(connCtx(plainServer())),
+    ).resources;
     expect(root).toMatchObject({
       service: 'caldav',
       ref: 'https://cal.example.com/dav/calendars/ada/',
@@ -269,7 +238,11 @@ describe('verify and discovery', () => {
   });
 
   test('createCaldavPlugin builds the same plugin', () => {
-    expect(createCaldavPlugin().catalog).toEqual(caldavPlugin.catalog);
+    const built = createCaldavPlugin();
+    expect(built.actions).toEqual(caldavPlugin.actions);
+    expect(built.resourceTypes).toEqual(caldavPlugin.resourceTypes);
+    expect(built.toolActions).toEqual(caldavPlugin.toolActions);
+    expect(built.tools).toEqual(caldavPlugin.tools);
   });
 });
 

@@ -1,13 +1,46 @@
 /**
  * Arguments of the `stripe` service: `readStripeSlices`, the one reader of a call, with the
- * declared-argument and malformed-argument refusals, that `parts` (SDK 6), `execute` and the
- * 5.x `classify` share.
+ * declared-argument and malformed-argument refusals, that `parts` and `execute` share.
  *
  * Spec : docs/spec/gateway-risk-model.md §3, §7 ; docs/spec/vaubaan-gateway.md
  *        §10 ("a classification error is a security hole").
  *
- * Pure : no IO, no credential, no `Date`. An argument the tool's schema does not declare
- * refuses the call (`undeclaredStripeArgument`) ; `execute` declines it with the same sentence.
+ * Pure : no IO, no credential, no `Date`. Every slice is rooted at
+ * `stripe.account[<ref>].mode[<mode>]`, the mode resource the call targets (`acct_123/live`) ;
+ * `parts` turns each into the action it names (`actionsOfSlice`).
+ *
+ * Stripe-specific conventions :
+ *
+ *   1. **Mode comes from the resource, never from an argument.** A key is pinned to one mode
+ *      and the namespaces are disjoint upstream ; a resource whose mode cannot be read
+ *      (`modeOf`) is refused.
+ *   2. **Only declared arguments.** An argument the tool's schema does not declare (`expand`,
+ *      a Stripe parameter nobody read) refuses the call (`undeclaredStripeArgument`) ;
+ *      `execute` declines it with the same sentence.
+ *   3. **Refund hierarchy** — `payment-intent[PI].charge[CH].refund.W`, with whichever of
+ *      `charge` / `payment_intent` the call names.
+ *   4. **Webhook secret as a synthetic entity** — `create_webhook_endpoint` emits both the
+ *      endpoint write and the `secret.W` mint.
+ *   5. **Customer PII overlay** — every read whose answer carries customer fields emits
+ *      `customer[C].pii.R` next to its own slice : customers, invoices (`customer_email`,
+ *      `customer_name`, `customer_address`), charges (`billing_details`, `receipt_email`),
+ *      payment intents (`receipt_email`, `shipping`), and events, which embed whole objects,
+ *      unless the `type` filter names a family without customer payload. The answer of a
+ *      write is not modelled as a read.
+ *   6. **subscription-create may charge immediately** — it emits the subscription write and a
+ *      `payment-intent.W` (worst case).
+ *   7. **An argument that changes the nature of a call adds its slice** —
+ *      `update_subscription` scheduling a cancellation also emits `cancel.W`, `create_invoice`
+ *      with `auto_advance` also emits `finalize.W`, `create_price` with `transfer_lookup_key`
+ *      also emits a write on the price that loses its key (`product[*].price[*].W`).
+ *   8. **Updating a webhook endpoint mints no secret** — Stripe returns the `whsec_*` at
+ *      creation only, so `update_webhook_endpoint` emits the endpoint write alone ; listing
+ *      endpoints reads no secret either.
+ *
+ * Identifiers coming from the arguments are read by `readIdArgs` (grammar `stripeId` : one
+ * path segment, no dot segment, no separator, no escape) — the function `execute` builds its
+ * request from ; a malformed id is refused, never escaped. A missing optional id is the glob
+ * `*` (the call touches an unknown member).
  */
 
 import {
@@ -70,7 +103,7 @@ const MAX_LOOKUP_KEY = 200;
 
 /**
  * The refusal of an argument whose value the tool does not take, or `null`.
- * `classify` refuses with it ; `execute` declines with the same sentence.
+ * `parts` declines with it ; `execute` declines with the same sentence.
  */
 export function malformedStripeArgument(tool: string, args: Args): string | null {
   if (tool === TOOL.createPrice) return priceArgumentDenial(args);
@@ -146,8 +179,8 @@ export const DECLARED_ARGUMENTS = declaredArgumentsOf(stripeTools);
 
 /**
  * The refusal of the first argument the tool does not declare, or `null`.
- * `classify` refuses with it before the budget ; `execute` declines with the
- * same sentence for a caller that skipped the classifier, since it forwards
+ * `parts` declines with it before the budget ; `execute` declines with the
+ * same sentence for a caller that skipped `parts`, since it forwards
  * the arguments it was given to Stripe.
  */
 export function undeclaredStripeArgument(tool: string, args: Args): string | null {
@@ -160,7 +193,7 @@ export function unknownTool(tool: string): string {
 
 /**
  * The slices of a call whose tool and arguments are declared, under `root` (the mode the call
- * targets): the one reading `classify` (5.x) and `parts` (SDK 6) share.
+ * targets): the reading `parts` takes its actions from.
  */
 export function readStripeSlices(
   tool: string,

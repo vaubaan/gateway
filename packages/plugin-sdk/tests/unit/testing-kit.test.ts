@@ -1,12 +1,10 @@
 import { describe, expect, test } from 'vitest';
 
-import { parseSlice } from '@vaubaan/policy-engine';
 import type { Resource } from '@vaubaan/shared';
 
 import type { ExecuteContext, ServicePlugin } from '../../src/plugin.ts';
 import {
   PluginAssertionError,
-  assertCatalogCoverage,
   assertNoWildcard,
   assertPluginWellFormed,
   executeContextOf,
@@ -17,136 +15,9 @@ import { ACME_API, acmePlugin } from '../fixtures/acme/acme-plugin.ts';
 const staging: Resource = {
   service: 'acme',
   ref: 'sp-1',
-  env: 'staging',
+  type: 'space',
   displayName: 'Staging space',
 };
-
-const samples = {
-  acme__list_things: [{ args: { space: 'sp-1' } }, { args: {} }],
-  acme__update_thing: [{ args: { space: 'sp-1', thing_id: 't-9', name: 'x' } }],
-};
-
-describe('assertCatalogCoverage', () => {
-  test('passes on the fixture and reports touched risks', () => {
-    const report = assertCatalogCoverage(acmePlugin, samples, { resources: [staging] });
-    expect(report.toolsChecked).toBe(2);
-    expect(report.samplesChecked).toBe(3);
-    // The fallback is not co-touched by a categorized write (ADR
-    // fallback-risk-only-when-uncategorized) and is reachable by design only
-    // through uncategorized writes : it is left out of `risksUntouched`, and a
-    // complete catalog leaves `fallbackHits` empty.
-    expect(report.risksTouched).toEqual(['acme.read-things', 'acme.thing-write']);
-    expect(report.risksUntouched).toEqual(['acme.legacy-export']);
-    expect(report.fallbackHits).toEqual([]);
-  });
-
-  test('defaults to the samples the plugin declares (examples)', () => {
-    const declared: ServicePlugin = { ...acmePlugin, examples: samples };
-    const report = assertCatalogCoverage(declared, undefined, { resources: [staging] });
-    expect(report.samplesChecked).toBe(3);
-    expect(() => assertCatalogCoverage(acmePlugin)).toThrow(
-      /no samples: declare `examples` on the plugin or pass them/,
-    );
-  });
-
-  test('reports the samples that only the fallback covers', () => {
-    const uncategorized: ServicePlugin = {
-      ...acmePlugin,
-      tools: [
-        ...acmePlugin.tools,
-        {
-          name: 'acme__purge_space',
-          description: 'Purge a space.',
-          inputSchema: { type: 'object', properties: { space: { type: 'string' } } },
-        },
-      ],
-      classify: (tool, args, resources) =>
-        tool === 'acme__purge_space'
-          ? { slices: [parseSlice(`acme.space[${String(args.space)}].purge.W`)] }
-          : acmePlugin.classify(tool, args, resources),
-    };
-    const report = assertCatalogCoverage(
-      uncategorized,
-      { ...samples, acme__purge_space: [{ args: { space: 'sp-1' } }] },
-      { resources: [staging] },
-    );
-    expect(report.risksTouched).toContain('acme.uncategorized-write');
-    expect(report.fallbackHits).toEqual(["'acme__purge_space' sample #1 slice #1"]);
-  });
-
-  test('a tool without sample fails', () => {
-    expect(() =>
-      assertCatalogCoverage(
-        acmePlugin,
-        { acme__list_things: samples.acme__list_things },
-        { resources: [staging] },
-      ),
-    ).toThrow(/tool 'acme__update_thing' has no sample call/);
-  });
-
-  test('a sample for an undeclared tool fails', () => {
-    expect(() =>
-      assertCatalogCoverage(
-        acmePlugin,
-        { ...samples, acme__typo: [{ args: {} }] },
-        { resources: [staging] },
-      ),
-    ).toThrow(/sample for 'acme__typo' but the plugin declares no such tool/);
-  });
-
-  test('an unexpected classifier denial fails ; an expected one passes', () => {
-    const ambiguous = { ...samples, acme__list_things: [{ args: {} }] };
-    expect(() =>
-      assertCatalogCoverage(acmePlugin, ambiguous, {
-        resources: [staging, { ...staging, ref: 'sp-2' }],
-      }),
-    ).toThrow(/'acme__list_things' sample #1: classifier denied/);
-    const expected = { ...samples, acme__list_things: [{ args: {}, expectDenied: true }] };
-    expect(() =>
-      assertCatalogCoverage(acmePlugin, expected, {
-        resources: [staging, { ...staging, ref: 'sp-2' }],
-      }),
-    ).not.toThrow();
-    expect(() =>
-      assertCatalogCoverage(
-        acmePlugin,
-        {
-          ...samples,
-          acme__update_thing: [{ ...samples.acme__update_thing[0]!, expectDenied: true }],
-        },
-        { resources: [staging] },
-      ),
-    ).toThrow(/expected the classifier to deny, got 1 slice/);
-  });
-
-  test('a slice no catalog risk matches fails', () => {
-    const noReadRisk: ServicePlugin = {
-      ...acmePlugin,
-      catalog: {
-        ...acmePlugin.catalog,
-        risks: acmePlugin.catalog.risks.filter((r) => r.id !== 'acme.read-things'),
-        macro_actions: (acmePlugin.catalog.macro_actions ?? []).filter((a) =>
-          a.entries.every((e) => e.risk_id !== 'acme.read-things'),
-        ),
-      },
-    };
-    const plugin = noReadRisk;
-    expect(() => assertCatalogCoverage(plugin, samples, { resources: [staging] })).toThrow(
-      /'acme__list_things' sample #1 slice #1: no catalog risk matches it/,
-    );
-  });
-
-  test('errors are PluginAssertionError with every finding', () => {
-    try {
-      assertCatalogCoverage(acmePlugin, {}, { resources: [staging] });
-    } catch (e) {
-      expect(e).toBeInstanceOf(PluginAssertionError);
-      expect((e as PluginAssertionError).findings).toHaveLength(2);
-      return;
-    }
-    throw new Error('expected a throw');
-  });
-});
 
 describe('assertNoWildcard / assertPluginWellFormed', () => {
   test('explicit lists pass, wildcards and sentinels fail', () => {
@@ -158,44 +29,14 @@ describe('assertNoWildcard / assertPluginWellFormed', () => {
     expect(() => assertNoWildcard(['all'])).toThrow(PluginAssertionError);
   });
 
-  test('catalog and plugin forms', () => {
-    expect(() => assertNoWildcard(acmePlugin)).not.toThrow();
-    expect(() => assertNoWildcard(acmePlugin.catalog)).not.toThrow();
-    const wildRisk: ServicePlugin = {
-      ...acmePlugin,
-      catalog: {
-        ...acmePlugin.catalog,
-        risks: [...acmePlugin.catalog.risks, { ...acmePlugin.catalog.risks[0]!, id: 'acme.x-*' }],
-      },
-    };
-    expect(() => assertNoWildcard(wildRisk)).toThrow(
-      /risks\[4\]\.id 'acme.x-\*' contains a wildcard/,
-    );
-  });
-
   test('well-formedness on the fixture', () => {
     expect(() => assertPluginWellFormed(acmePlugin)).not.toThrow();
-    expect(() =>
-      assertPluginWellFormed({
-        ...acmePlugin,
-        catalog: { ...acmePlugin.catalog, presets: [] },
-      } as ServicePlugin),
-    ).toThrow(/presets were retired/);
     expect(() => assertPluginWellFormed({ ...acmePlugin, version: 'x' })).toThrow(
       /version: expected semver/,
     );
-    // The kit holds a plugin to the explicit flag the loader only warns about.
-    const unflagged: ServicePlugin = {
-      ...acmePlugin,
-      catalog: {
-        ...acmePlugin.catalog,
-        risks: acmePlugin.catalog.risks.map((r) =>
-          r.id === 'acme.uncategorized-write' ? { ...r, fallback: undefined } : r,
-        ),
-      },
-    };
-    expect(() => assertPluginWellFormed(unflagged)).toThrow(
-      /is the fallback by convention only — set fallback: true/,
+    const { parts: _parts, ...withoutParts } = acmePlugin;
+    expect(() => assertPluginWellFormed(withoutParts as ServicePlugin)).toThrow(
+      /SDK 6: declare parts/,
     );
   });
 });
@@ -253,7 +94,9 @@ describe('mockFetch', () => {
     });
     expect(fetch.pending()).toHaveLength(1);
     const resources = await acmePlugin.discoverResources(ctx(fetch));
-    expect(resources).toEqual([{ service: 'acme', ref: 'sp-1', displayName: 'Staging' }]);
+    expect(resources).toEqual([
+      { service: 'acme', ref: 'sp-1', displayName: 'Staging', type: 'space' },
+    ]);
     expect(fetch.pending()).toHaveLength(1);
     await acmePlugin.discoverResources(ctx(fetch));
     expect(fetch.pending()).toHaveLength(0);

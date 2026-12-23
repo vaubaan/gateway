@@ -5,7 +5,7 @@
  * Spec     : docs/spec/gateway-risk-model.md §2.3, §3, §7, §7.2 (free-form SQL read-only).
  * Handbook : docs/handbook/services/supabase.md.
  *
- * Pure. The call is read once, by `readSupabaseCall` (`classify.ts`), the reading `execute`
+ * Pure. The call is read once, by `readSupabaseCall` (`call.ts`), the reading `execute`
  * sends from; each slice gives the actions named by what it touches, on the project (or
  * preview branch) the call names:
  *
@@ -21,7 +21,8 @@
  *   list the mission's projects                  list-projects, on the account
  *
  * Every read also touching `read-data` is what the 5.x pattern `project[**].**.R` did: the port
- * widens no label (the sdk6 test checks every sample against the 5.x classifier).
+ * widened no label (the sdk6 test pins every sample's parts, `pinned-parts.ts`, taken from the
+ * 5.x classifier before its removal).
  *
  * The source of a copy is read (risk model §2.1): `reset_branch` rebuilds the branch from its
  * parent project's migrations and seed, so the call is also `read-data` (the read of a

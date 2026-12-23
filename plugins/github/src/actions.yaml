@@ -407,7 +407,8 @@ actions:
     label: Delete a branch with git
     reason: >-
       The branch disappears for everyone ; its commits remain reachable only from other
-      refs and clones. A deleted protected branch also touches `merge-protected`.
+      refs and clones. Deleting a branch is also a write on it (`branch-write`, parts.ts): the
+      label of the branch, `main`'s included, decides.
     facts:
       { reversibility: costly, blast: single, data: metadata, cost: free, visibility: internal }
     default_limit: { limit: 50, period_seconds: 86400 }

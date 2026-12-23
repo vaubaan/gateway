@@ -4,9 +4,9 @@
  * ADR      : docs/decisions/google-calendar-through-an-oauth-broker.md (D5).
  * Handbook : docs/handbook/services/caldav.md.
  *
- * Everything else — the data-model service, the tool names, the resources
+ * Everything else — the tool names, the resources
  * `discoverResources` returns, the credential fields — derives from this
- * module, so a classifier can never emit slices under one service while the
+ * module, so the split can never place parts under one service while the
  * executor filters resources under another.
  */
 
@@ -20,7 +20,7 @@ export const CALDAV_PLUGIN_VERSION = '2.0.0';
 
 export const CALDAV_TOOL_PREFIX = toolPrefixFor(CALDAV_PLUGIN_ID);
 
-/** The MCP tool names. Declared in `tools.ts`, dispatched in `classify.ts` and `execute.ts`. */
+/** The MCP tool names. Declared in `tools.ts`, dispatched in `parts.ts` and `execute.ts`. */
 export const TOOL = {
   listCalendars: `${CALDAV_TOOL_PREFIX}list_calendars`,
   listEvents: `${CALDAV_TOOL_PREFIX}list_events`,
@@ -37,7 +37,7 @@ export const CALENDAR_TYPE = 'calendar';
 /** Who a write concerns, under a calendar (SDK 6, decision A). */
 export const ATTENDEE_TYPE = 'attendee';
 
-/** The six tools the classifier knows. Any other name is `denied`. */
+/** The six tools the split knows. Any other name is `denied`. */
 export const CALDAV_TOOLS: readonly string[] = Object.values(TOOL);
 
 /** The three form fields of the credential, keyed by `CredentialField.name`. */

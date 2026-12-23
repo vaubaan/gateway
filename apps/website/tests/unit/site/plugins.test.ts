@@ -275,7 +275,7 @@ describe('the plugin catalog of the site', () => {
       ) =>
         args['nowhere'] === true
           ? { declined: 'nowhere' }
-          : base.parts!(tool, args, resources, account),
+          : base.parts(tool, args, resources, account),
     } satisfies ServicePlugin;
     expect(() => sitePluginInfo(second, 'plugins/github', 'x')).toThrow(
       /plugin 'github'[\s\S]*'github__list_branches' sample #2: the plugin declined it \(nowhere\)/,
@@ -283,12 +283,16 @@ describe('the plugin catalog of the site', () => {
   });
 
   it('has no page for a plugin without resource types, actions or parts()', () => {
+    // Values read at run time: the SDK 6 types require all three, the page still checks.
+    const lacking = (plugin: object): ServicePlugin => plugin as unknown as ServicePlugin;
     const { parts, ...withoutParts } = github();
     void parts;
-    expect(sitePluginInfo(withoutParts, 'plugins/github', 'x')).toBeNull();
-    expect(sitePluginInfo({ ...github(), actions: undefined }, 'plugins/github', 'x')).toBeNull();
+    expect(sitePluginInfo(lacking(withoutParts), 'plugins/github', 'x')).toBeNull();
     expect(
-      sitePluginInfo({ ...github(), resourceTypes: undefined }, 'plugins/github', 'x'),
+      sitePluginInfo(lacking({ ...github(), actions: undefined }), 'plugins/github', 'x'),
+    ).toBeNull();
+    expect(
+      sitePluginInfo(lacking({ ...github(), resourceTypes: undefined }), 'plugins/github', 'x'),
     ).toBeNull();
   });
 
@@ -474,7 +478,7 @@ describe('the use cases, the site’s alone (website spec §2.3 section 6)', () 
         plugin.id,
       ).toEqual(demo?.useCases.map((c) => c.id));
     }
-    const replay = replayUseCases(github() as never, githubDemo);
+    const replay = replayUseCases(github(), githubDemo);
     const expected = Object.fromEntries(
       replay.volumes.filter((v) => v.busyDay > 0).map((v) => [v.action, v.busyDay]),
     );

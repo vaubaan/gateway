@@ -6,11 +6,11 @@
  * one-shot endpoint for, and for `update_pull_request`, whose draft state
  * GitHub changes in GraphQL only). The result is the raw Octokit `data` payload.
  *
- * The dispatcher takes the `GithubCall` the classifier was given
+ * The dispatcher takes the `GithubCall` the split was given
  * (`call.ts`) : every identifier that reaches a request path, a query string
  * or a ref — repository, branch, path, revision, number — comes from the
  * call, checked by its grammar, never from the raw arguments. `args` only
- * supplies what is neither classified nor an identifier : contents, titles,
+ * supplies what is neither split nor an identifier : contents, titles,
  * messages, flags, page sizes.
  *
  * The Octokit instance is built by the caller (`execute.ts` injects
@@ -406,7 +406,7 @@ export async function dispatchGithubTool(
 }
 
 /**
- * `merge_pull_request` is classified on the base branch the caller declares
+ * `merge_pull_request` is split on the base branch the caller declares
  * (`call.base`), and GitHub's merge endpoint takes no base : it merges into
  * the pull request's own. Read the pull request first and refuse the merge
  * unless the two agree, so a declared `feature/x` can never merge into `main`
@@ -429,7 +429,7 @@ async function assertPullRequestTargetsDeclaredBase(
     );
   }
   if (actual !== declared) {
-    // Declined, not failed : the pull request is not the one the call was classified on.
+    // Declined, not failed : the pull request is not the one the call was split on.
     throw new ExecutorRefusal(
       `${TOOL.mergePullRequest}: pull request #${pullNumber} targets '${actual}', not the declared base '${declared}'. Call again with base '${actual}'.`,
     );

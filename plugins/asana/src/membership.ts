@@ -3,8 +3,8 @@
  *
  * Handbook : docs/handbook/services/asana.md, "Edge cases".
  *
- * Classification is pure and a gid says nothing about its project, so the
- * classifier names the project the caller claims and the executor checks the
+ * The split is pure and a gid says nothing about its project, so the
+ * split names the project the caller claims and the executor checks the
  * claim before anything else is sent or returned. A task is in the project
  * when the project is one of its `projects` / `memberships`, or one of its
  * ancestors' (a subtask inherits the projects of its ancestors), up to

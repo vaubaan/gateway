@@ -1,7 +1,7 @@
 /**
- * Adversarial suite of the SSH classifier : command lines written to be
+ * Adversarial suite of the SSH split : command lines written to be
  * read as something milder than what the shell runs. Every row pins the exact
- * slices. The rule under test : what the classifier cannot fully see through
+ * parts. The rule under test : what the split cannot fully see through
  * carries every class (so a read-only or a developer mission is refused), and
  * nothing is a read unless the whole simple command is on the allow-list.
  *
@@ -11,43 +11,24 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { serializeSlice, type Resource } from '@vaubaan/plugin-sdk';
+import { type Resource } from '@vaubaan/plugin-sdk';
 
-import { classifySsh } from '../../src/classify.ts';
 import { ACTION, partsOfSsh } from '../../src/parts.ts';
 
 const HOST = 'staging-vps';
 const MISSION: readonly Resource[] = [
-  { service: 'ssh', ref: HOST, env: 'staging', displayName: `deploy@${HOST}:22` },
+  { service: 'ssh', ref: HOST, displayName: `deploy@${HOST}:22` },
 ];
 
-const R = '.R';
-const SECRET = '.secret-file.R';
-const W = '.W';
-const DESTRUCTIVE = '.destructive.W';
-const PACKAGE = '.package.W';
-const SERVICE = '.service.W';
-const PRIVILEGE = '.privilege.W';
-/** What a line the classifier cannot see through emits : every class, no read. */
+const R = ACTION.read;
+const SECRET = ACTION.secretFile;
+const W = ACTION.write;
+const DESTRUCTIVE = ACTION.destructive;
+const PACKAGE = ACTION.packageInstall;
+const SERVICE = ACTION.serviceControl;
+const PRIVILEGE = ACTION.privilege;
+/** What a line the split cannot see through gives : every class, no read. */
 const ALL = [SECRET, W, DESTRUCTIVE, PACKAGE, SERVICE, PRIVILEGE] as const;
-
-function suffixes(cmd: string): string[] {
-  const out = classifySsh('ssh__exec', { host: HOST, cmd }, MISSION);
-  if ('denied' in out) throw new Error(`expected slices, got denial: ${out.denied}`);
-  const prefix = `ssh.host[${HOST}].command`;
-  return out.slices.map(serializeSlice).map((s) => s.slice(prefix.length));
-}
-
-/** Each 5.x class suffix as the SDK 6 action of its part, in the order both emit. */
-const ACTION_OF_SUFFIX: Readonly<Record<string, string>> = {
-  [R]: ACTION.read,
-  [SECRET]: ACTION.secretFile,
-  [W]: ACTION.write,
-  [DESTRUCTIVE]: ACTION.destructive,
-  [PACKAGE]: ACTION.packageInstall,
-  [SERVICE]: ACTION.serviceControl,
-  [PRIVILEGE]: ACTION.privilege,
-};
 
 /** The actions of the parts `parts()` gives the line, every part on the host. */
 function partActions(cmd: string): string[] {
@@ -271,35 +252,23 @@ const CONSERVATIVE: readonly Row[] = [
   ['! grep -q error /var/log/syslog', [R]],
 ];
 
-describe('classifySsh — adversarial command lines fail closed', () => {
-  test.each(HIDDEN)('%j', (cmd, expected) => {
-    expect(suffixes(cmd)).toEqual(expected);
-  });
-});
-
-describe('classifySsh — conservative shapes stay conservative, plain shapes stay plain', () => {
-  test.each(CONSERVATIVE)('%j', (cmd, expected) => {
-    expect(suffixes(cmd)).toEqual(expected);
-  });
-});
-
 describe('partsOfSsh — a hidden or joined destructive command keeps every class it carries', () => {
   test.each(HIDDEN)('%j', (cmd, expected) => {
-    expect(partActions(cmd)).toEqual(expected.map((suffix) => ACTION_OF_SUFFIX[suffix]));
+    expect(partActions(cmd)).toEqual(expected);
   });
 });
 
 describe('partsOfSsh — conservative shapes keep their parts, plain shapes stay one read', () => {
   test.each(CONSERVATIVE)('%j', (cmd, expected) => {
-    expect(partActions(cmd)).toEqual(expected.map((suffix) => ACTION_OF_SUFFIX[suffix]));
+    expect(partActions(cmd)).toEqual(expected);
   });
 });
 
-describe('classifySsh — a line without a command is refused', () => {
+describe('partsOfSsh — a line without a command is refused', () => {
   test('only a comment, only operators, only blanks', () => {
     for (const cmd of ['# nothing', ';;', ' \n # still nothing', '( )', '&&']) {
-      expect(classifySsh('ssh__exec', { host: HOST, cmd }, MISSION), JSON.stringify(cmd)).toEqual({
-        denied: 'cmd: no command found on the line',
+      expect(partsOfSsh('ssh__exec', { host: HOST, cmd }, MISSION), JSON.stringify(cmd)).toEqual({
+        declined: 'cmd: no command found on the line',
       });
     }
   });

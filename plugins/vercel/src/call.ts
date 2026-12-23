@@ -1,7 +1,7 @@
 /**
  * Arguments of the `vercel` service: `readVercelCall` and `readCheckedVercelCall`, the readers
  * of a call, with the project resolution, the environment triad and the identifier grammars,
- * that `parts` (SDK 6), `execute` and the 5.x `classify` share.
+ * that `parts` and `execute` share.
  *
  * Spec     : docs/spec/gateway-risk-model.md §3, §7 ; docs/spec/vaubaan-gateway.md §10
  *            ("a classification error is a security hole").
@@ -10,6 +10,26 @@
  * Pure : no IO, no credential, no `Date`. The project ref comes from `projectId`, the id or
  * the name of a resource of the mission ; absent, it is refused, never deduced. `execute`
  * resolves the project with the same function (`resolveProject`).
+ *
+ * Conventions :
+ *   - account-level tools (docs search, teams, projects list, registrar lookup) need no
+ *     project ;
+ *   - the environment is the closed Vercel triad. It is read from `target` only where the
+ *     service receives that argument (`upsert_env_var`) ; `deploy_to_vercel` has no such
+ *     argument upstream and is always on production ;
+ *   - an identifier that reaches a request path (project, env var id, domain, deployment) is
+ *     read by one grammar per kind — `pathIdent`, `domainName`, `readDeploymentTargets` —
+ *     which `execute` calls too : a value outside the grammar is refused on both sides, never
+ *     escaped, so what is split is what is sent. A deployment named in a call is not proof of
+ *     ownership : `execute` verifies, before the upstream call, that it belongs to the
+ *     resolved project ;
+ *   - the thread-addressed toolbar tools (`UNBOUND_TOOLS`) are refused : a thread id cannot
+ *     be tied to a project, so the call could act on any project of the team.
+ *
+ * Four rules to keep : `upsert_env_var` honours the whole `target` array and adds the fan-out
+ * on more than one environment ; `delete_env_var` touches every environment (the API ignores
+ * the hint) ; `get_access_to_vercel_url` is a credential mint ; `list_env_vars decrypt=true`
+ * adds the plaintext read.
  */
 
 import {
@@ -116,7 +136,7 @@ function readDeploymentArg(arg: DeploymentArg, value: unknown): DeploymentTarget
 }
 
 /**
- * The deployments a call of a rewrapped tool names, for `classify` and
+ * The deployments a call of a rewrapped tool names, for `parts` and
  * `execute` alike. Schema-driven : every deployment argument the tool
  * declares is read (a required one must be there) ; one it does not declare
  * is a denial, since it would be forwarded without the ownership check.
@@ -163,8 +183,8 @@ const UPSERT_TARGET_DENIAL =
 
 /** Normalise an `upsert_env_var` target array to the set of envs it affects.
  *  Absent or empty → all three (Vercel's default). `null` when the value is
- *  not an array or holds a literal the classifier cannot read : the call is
- *  then refused, never classified on the readable part alone. */
+ *  not an array or holds a literal the gateway cannot read : the call is
+ *  then refused, never split on the readable part alone. */
 export function envsForUpsert(target: unknown): VercelEnv[] | null {
   if (target === undefined) return [...VERCEL_ENVS];
   if (!Array.isArray(target)) return null;
@@ -179,7 +199,7 @@ export function envsForUpsert(target: unknown): VercelEnv[] | null {
   return [...seen];
 }
 
-/** Every tool the classifier knows, project-rooted ones included. */
+/** Every tool `parts` knows, project-rooted ones included. */
 const PROJECT_TOOLS: ReadonlySet<string> = new Set([
   TOOL.getProject,
   TOOL.listProjectDomains,
@@ -220,7 +240,7 @@ export function isAccountTool(tool: string): boolean {
   return ACCOUNT_TOOLS.has(tool);
 }
 
-/** True for a tool the classifier maps to slices (account- or project-rooted). */
+/** True for a tool `parts` splits (account- or project-rooted). */
 export function isClassifiedTool(tool: string): boolean {
   return ACCOUNT_TOOLS.has(tool) || PROJECT_TOOLS.has(tool);
 }
@@ -274,7 +294,7 @@ const DECLARED_ARGUMENTS = declaredArgumentsOf(vercelTools);
 const ROUTING_ARGUMENTS: ReadonlySet<string> = new Set(['teamId', 'projectId']);
 
 /**
- * The whole reading `classify` and `parts` judge a call by : `readVercelCall`, then the
+ * The whole reading `parts` judges a call by : `readVercelCall`, then the
  * identifiers of a request path (`malformedVercelArgument`), then the closed surface
  * (`undeclaredArgument`). `execute` applies the same three, the identifiers where it sends
  * them.
@@ -292,7 +312,7 @@ export function readCheckedVercelCall(
 
 /**
  * The refusal of an identifier that reaches a request path and is outside its grammar (an env
- * var id, a domain), or `null`. `classify` and `parts` refuse with it ; `execute` reads the
+ * var id, a domain), or `null`. `parts` refuses with it ; `execute` reads the
  * same identifiers with the same grammars (`pathIdent`, `domainName`) and refuses with the
  * same sentence, after telling a missing one apart.
  */
@@ -316,7 +336,7 @@ export function malformedVercelArgument(
 
 /**
  * The refusal for an argument `tool` does not declare, `null` when there is none :
- * the one rule `classify` and `execute` both apply, so neither side sends what the
+ * the one rule `parts` and `execute` both apply, so neither side sends what the
  * other never read.
  */
 export function undeclaredArgument(
@@ -341,8 +361,8 @@ export interface VercelCallReading {
 
 /**
  * Read a Vercel tool call : the tool, its project, its deployments and the environments of an
- * env var write. The one reading `classify` (5.x), `parts` (SDK 6) and `execute` share, so
- * what one refuses the others refuse with the same sentence, and what is judged is what is
+ * env var write. The one reading `parts` and `execute` share, so
+ * what one refuses the other refuses with the same sentence, and what is judged is what is
  * sent (`execute` writes `upsert_env_var`'s `target` from `envs`).
  *
  * The arguments the rules read are judged by those rules, in their own words. The surface is

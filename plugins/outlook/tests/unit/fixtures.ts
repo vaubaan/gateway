@@ -112,5 +112,5 @@ export const READ_FIRST: readonly MockRoute[] = [
   },
 ];
 
-/** One table for the catalog coverage and the identifier proof: the plugin's `examples`. */
+/** One table for the identifier proof: the plugin's `examples`. */
 export const SAMPLES: ToolSamples = outlookPlugin.examples ?? {};

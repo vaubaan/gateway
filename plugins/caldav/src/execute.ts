@@ -16,9 +16,9 @@
  *     check —, then of the principal's `calendar-home-set` and
  *     `calendar-user-address-set`, then of the home's children at depth 1.
  *     Each collection that is a calendar and stores `VEVENT` is a resource.
- *   - **Execution** : the target calendar is the classifier's
+ *   - **Execution** : the target calendar is the split's
  *     (`resolveCalendar`), its address read from the resource and checked
- *     again ; the event id and the etag go through the classifier's
+ *     again ; the event id and the etag go through the split's
  *     grammars. A change or a deletion reads the event first : it is declined
  *     when its etag moved, when it concerns somebody in a worse zone than the
  *     call stated, or when it is an invitation another person organizes.
@@ -37,6 +37,7 @@ import {
   type ApiKeyCredentialSpec,
   type AccountContext,
   type CredentialCheck,
+  type DiscoveredResources,
   type ExecuteContext,
   type McpToolResult,
   type Resource,
@@ -325,13 +326,15 @@ const DESCRIPTION_CHARS = 300;
 
 /**
  * The calendars of the home, as resources, after the root (SDK 6): the account itself, named
- * by its calendar home's address, the one id the server gives the account.
+ * by its calendar home's address, the one id the server gives the account. Past
+ * `MAX_CALENDARS` the list is flagged as cut (`truncated`), so no calendar past it is taken
+ * for gone.
  */
 async function discoverCalendars(
   ctx: Ctx,
   account: DavAccount,
   info: AccountInfo,
-): Promise<Resource[]> {
+): Promise<Resource[] | DiscoveredResources> {
   const atHome = pinnedTo(account, info.home);
   const response = await davSend(ctx, atHome, {
     method: 'PROPFIND',
@@ -387,7 +390,8 @@ async function discoverCalendars(
       },
     };
   });
-  return [root, ...calendars];
+  const resources = [root, ...calendars];
+  return found.length > MAX_CALENDARS ? { resources, truncated: true } : resources;
 }
 
 // ─── Tools ─────────────────────────────────────────────────────────────────
@@ -475,7 +479,7 @@ async function listEvents(
   });
 }
 
-/** The event id argument, by the classifier's grammar. */
+/** The event id argument, by the split's grammar. */
 const idArg = (args: Readonly<Record<string, unknown>>): string =>
   eventId(args.event_id) ?? refuse('event_id: missing or malformed.');
 
@@ -689,7 +693,7 @@ export interface CaldavRuntime {
     tool: string,
     args: Readonly<Record<string, unknown>>,
   ): Promise<McpToolResult>;
-  discoverResources(ctx: AccountContext): Promise<readonly Resource[]>;
+  discoverResources(ctx: AccountContext): Promise<readonly Resource[] | DiscoveredResources>;
   verify(ctx: AccountContext): Promise<CredentialCheck>;
   /** The credential spec, `verify` bound. */
   readonly credential: ApiKeyCredentialSpec;

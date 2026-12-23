@@ -95,7 +95,7 @@ export const INTERNAL_ERROR_RESULT: McpToolResult = {
 
 /**
  * The `execute` the host runs: the tool's act, called with the caller and the
- * arguments. An unknown tool throws (the classifier refused it before).
+ * arguments. An unknown tool throws (`parts` refused it before).
  * Arguments and answers are never logged: an answer may carry a mission key.
  */
 export function createVaubaanExecute(ports: VaubaanPorts): VaubaanHostExecute {

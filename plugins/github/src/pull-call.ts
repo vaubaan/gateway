@@ -1,11 +1,11 @@
 /**
  * Arguments of `update_pull_request`, the edit of a pull request : its title,
  * its body, its base branch, its draft state. Read by `readGithubCall`
- * (`call.ts`), with its grammars and the same rule : what is classified is
+ * (`call.ts`), with its grammars and the same rule : what is split is
  * what is sent, a value outside its grammar refuses the call.
  *
  * The title and the body are an issue's (one grammar each). A new base is a
- * proposal to that branch, classified as `create_pull_request`'s. `draft` is
+ * proposal to that branch, split as `create_pull_request`'s. `draft` is
  * a boolean : `false` marks a draft ready for review, `true` turns it back
  * into a draft ; GitHub changes it in GraphQL only (`octokit-dispatch.ts`).
  *
@@ -36,7 +36,7 @@ export interface PullEditCall {
   readonly title: string | undefined;
   /** The new body, as given ; `''` clears the description. */
   readonly body: string | undefined;
-  /** The new base branch : a proposal to it, classified on. */
+  /** The new base branch : a proposal to it, split on. */
   readonly base: string | undefined;
   /** `true` back to draft, `false` ready for review. */
   readonly draft: boolean | undefined;

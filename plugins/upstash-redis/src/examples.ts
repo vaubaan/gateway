@@ -1,12 +1,12 @@
 /**
  * Representative calls of every tool of the `upstash-redis` service
  * (`ServicePlugin.examples`) : the samples the plugin's tests run through the
- * kit and the site classifies when it builds (ADR
+ * kit and the site splits when it builds (ADR
  * plugin-contract-and-credential-spec, amendment 2026-11-05).
  *
- * Every sample runs on one staging database ; `execute` is sampled with a
+ * Every sample runs on one database ; `execute` is sampled with a
  * read, writes, a delete, a flush, a configuration change, a script and a
- * transaction, so each named risk is reached.
+ * transaction, so each action is reached.
  */
 import { samplesOn, type Resource, type ToolSamples } from '@vaubaan/plugin-sdk';
 
@@ -20,13 +20,12 @@ export const EXAMPLE_ACCOUNT: Resource = {
   displayName: 'ops@example.com',
 };
 
-/** The one database the samples run on, labelled staging. */
+/** The one database the samples run on. */
 export const EXAMPLE_DATABASE: Resource = {
   service: SERVICE_ID,
   ref: 'db-abc-123',
   type: DATABASE_TYPE,
   parent: EXAMPLE_ACCOUNT.ref,
-  env: 'staging',
   displayName: 'app-cache',
   // What discovery writes: a refusal must tell none of it.
   metadata: { region: 'eu-west-1', endpoint: 'apt-cat-31337.upstash.io', state: 'active' },

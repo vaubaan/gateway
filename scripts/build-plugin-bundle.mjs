@@ -11,7 +11,7 @@
 //                       Node 26, every dependency inside, the SDK included (a pinned
 //                       plugin carries its own SDK copy; the host reads its errors by
 //                       brand, never by instanceof)
-//   *.yaml              the files the plugin reads beside its module (risk-catalog.yaml,
+//   *.yaml              the files the plugin reads beside its module (actions.yaml,
 //                       through catalogPathNextTo); JSON imports are inlined by esbuild
 //   package.json        name @vaubaan/plugin-<id>, the plugin's version, type module,
 //                       exports ".", peerDependencies["@vaubaan/plugin-sdk"]: ^<SDK version>

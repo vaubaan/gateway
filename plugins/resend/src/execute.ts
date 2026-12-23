@@ -45,6 +45,7 @@ import {
   type McpToolResult,
   queryString,
   readShape,
+  type DiscoveredResources,
   type Resource,
   UpstreamAuthError,
   UpstreamHttpError,
@@ -78,7 +79,8 @@ import { parseAddress } from './zones.ts';
 /**
  * Where an agent reads who a recipient is sorted to: the mission's catalog. SDK 6 sorts the
  * recipients of each sending domain by the user's labels and rules, which the catalog shows; the
- * 5.x zone lists still on the domains decide nothing, so `describe_zones` never answers them.
+ * zone lists discovery still writes on the domains decide nothing, so `describe_zones` never
+ * answers them.
  */
 export const RECIPIENT_LABELS_IN_THE_CATALOG =
   "The labels of the people each sending domain writes to, with their rules, are in the mission's catalog: GET /mcp/catalog with the mission's key (or the tool vaubaan__get_catalog), under the account of this call, resource type `recipient`. An address the catalog does not list yet is placed by the first of those rules that matches it; a rule shown only by its rank above that one belongs to a label outside the mission, so where the address goes is then not certain.";
@@ -188,14 +190,14 @@ async function dispatch(ctx: ExecuteContext, tool: string, args: Args): Promise<
       return emailOfMission(ctx, args);
     case TOOL.listDomains: {
       const refs = new Set(domainResources(ctx.resources).map((r) => r.ref));
-      const all = await listAll(ctx, '/domains', isDomainDto);
+      const { items: all } = await listAll(ctx, '/domains', isDomainDto);
       return { data: all.filter((d) => refs.has(domainRef(d.name))) };
     }
     case TOOL.getDomain:
       return request(ctx, 'GET', `/domains/${domainId(args.domain, ctx.resources)}`);
     case TOOL.listSegments: {
       const refs = new Set(segmentResources(ctx.resources).map((r) => r.ref));
-      const all = await listAll(ctx, '/segments', isSegmentDto);
+      const { items: all } = await listAll(ctx, '/segments', isSegmentDto);
       return { data: all.filter((s) => refs.has(s.id)) };
     }
     case TOOL.getSegment:
@@ -211,7 +213,7 @@ async function dispatch(ctx: ExecuteContext, tool: string, args: Args): Promise<
       return request(ctx, 'GET', `/contacts/${contactSegment(args.id)}`);
     case TOOL.listBroadcasts: {
       const refs = new Set(segmentResources(ctx.resources).map((r) => r.ref));
-      const all = await listAll(ctx, '/broadcasts', isListedBroadcast);
+      const { items: all } = await listAll(ctx, '/broadcasts', isListedBroadcast);
       return { data: all.filter((b) => refs.has(segmentOf(b) ?? '')) };
     }
     case TOOL.getBroadcast:
@@ -306,7 +308,7 @@ async function dispatch(ctx: ExecuteContext, tool: string, args: Args): Promise<
     // ─── Synthetic ────────────────────────────────────────────────────────
     case TOOL.describeZones:
       return {
-        domains: domainResources(ctx.resources).map((r) => ({ domain: r.ref, env: r.env ?? null })),
+        domains: domainResources(ctx.resources).map((r) => ({ domain: r.ref })),
         labels_of_people: RECIPIENT_LABELS_IN_THE_CATALOG,
       };
 
@@ -319,16 +321,21 @@ async function dispatch(ctx: ExecuteContext, tool: string, args: Args): Promise<
 /**
  * Resources reachable with this API key : the account first, the SDK 6 root
  * (`ACCOUNT_ROOT_REF` : Resend names no account), then one per sending domain
- * (ref = domain name, zone lists empty until the owner fills them, as long as
- * the 5.x catalog reads them) and one per segment (ref = segment id), both
+ * (ref = domain name, with empty zone lists no rule reads) and one per segment
+ * (ref = segment id), both
  * under the account. Requires a full-access key : a `sending_access` key is
- * refused by `GET /domains` and surfaces as `UpstreamAuthError`.
+ * refused by `GET /domains` and surfaces as `UpstreamAuthError`. A kind cut at
+ * `MAX_DISCOVERED_PER_KIND` while Resend still has more makes the answer `truncated`.
  */
-export async function discoverResendResources(ctx: AccountContext): Promise<readonly Resource[]> {
+export async function discoverResendResources(
+  ctx: AccountContext,
+): Promise<readonly Resource[] | DiscoveredResources> {
   expectCredentialKind(SERVICE_ID, ctx.credential, 'api-key');
-  const domains = await listAll(ctx, '/domains', isDomainDto);
-  const segments = await listAll(ctx, '/segments', isSegmentDto);
-  return [
+  const domainList = await listAll(ctx, '/domains', isDomainDto);
+  const segmentList = await listAll(ctx, '/segments', isSegmentDto);
+  const domains = domainList.items;
+  const segments = segmentList.items;
+  const resources: Resource[] = [
     {
       service: SERVICE_ID,
       ref: ACCOUNT_ROOT_REF,
@@ -363,6 +370,8 @@ export async function discoverResendResources(ctx: AccountContext): Promise<read
       metadata: { kind: 'segment', segment_id: s.id },
     })),
   ];
+  // A list cut at the cap: the host marks no resource it did not see as gone.
+  return domainList.cut || segmentList.cut ? { resources, truncated: true } : resources;
 }
 
 // ─── Forwarded fields ────────────────────────────────────────────────────────
@@ -495,14 +504,19 @@ export function fromDomainOf(from: unknown, resources: readonly Resource[]): Res
 
 // ─── HTTP ─────────────────────────────────────────────────────────────────────
 
+/**
+ * Every item of a list endpoint, page by page, up to `MAX_DISCOVERED_PER_KIND`; `cut` when the
+ * cap stopped the read while Resend still announced more.
+ */
 async function listAll<T extends { readonly id: string }>(
   ctx: AccountContext,
   path: string,
   item: Guard<T>,
-): Promise<T[]> {
+): Promise<{ readonly items: T[]; readonly cut: boolean }> {
   const isPage = isListPageOf(item);
   const out: T[] = [];
   let after: string | undefined;
+  let more = false;
   while (out.length < MAX_DISCOVERED_PER_KIND) {
     const answer = await request(ctx, 'GET', path, undefined, {
       limit: DISCOVERY_PAGE_SIZE,
@@ -512,10 +526,11 @@ async function listAll<T extends { readonly id: string }>(
     const data = page.data ?? [];
     out.push(...data);
     const last = data[data.length - 1];
-    if (!page.has_more || !last) break;
+    more = page.has_more === true && last !== undefined;
+    if (!more || !last) break;
     after = last.id;
   }
-  return out;
+  return { items: out, cut: more };
 }
 
 /** The `authorization` header of a Resend account. */

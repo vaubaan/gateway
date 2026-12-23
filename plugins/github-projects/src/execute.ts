@@ -3,8 +3,8 @@
  *
  * Handbook : docs/handbook/services/github-projects.md §6.
  *
- * - The call is read by `readProjectCall` (`call.ts`), the classifier's own
- *   reader : the request names the project and the ids the slices named, or
+ * - The call is read by `readProjectCall` (`call.ts`), the reader `parts`
+ *   uses too : the request names the project and the ids the call named, or
  *   is not sent. Requests are built field by field from the checked call ; an
  *   argument the reader does not read never leaves.
  * - Every request goes through `httpJson` : failures are thrown typed (401 /

@@ -14,8 +14,7 @@ import { demoResources } from './use-cases.ts';
 
 /** Every field one resource showed several values of, as a sentence per finding. */
 export function fieldTypeHints(plugin: ServicePlugin, demo: PluginDemo): string[] {
-  const parts = plugin.parts?.bind(plugin);
-  if (parts === undefined) return [];
+  const parts = plugin.parts.bind(plugin);
   const seen = new Map<string, Set<string>>();
   const note = (type: string, ref: string, field: string, value: string): void => {
     const key = `${type}\u0000${ref}\u0000${field}`;

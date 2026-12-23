@@ -84,7 +84,8 @@ describe('executeSupabase — list_projects', () => {
     const branch: Resource = {
       service: 'supabase',
       ref: 'hrrzrckpczvaugzjrlie',
-      env: 'preview',
+      type: 'project',
+      fields: { type: 'preview' },
       displayName: 'Acme / app-staging / feature/login',
       metadata: { parent_project_ref: REF, git_branch: 'feature/login', persistent: false },
     };
@@ -135,7 +136,8 @@ describe('executeSupabase — preview branches', () => {
   const branch: Resource = {
     service: 'supabase',
     ref: BRANCH_REF,
-    env: 'preview',
+    type: 'project',
+    fields: { type: 'preview' },
     displayName: 'Acme / app-staging / feature/login',
     metadata: { parent_project_ref: REF, git_branch: 'feature/login', persistent: false },
   };
@@ -553,10 +555,10 @@ describe('executeSupabase — data plane through service_role', () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Target project — the one the classifier resolved, or no call at all
+// Target project — the one the split resolved, or no call at all
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('executeSupabase — the target project is resolved like the classifier resolves it', () => {
+describe('executeSupabase — the target project is resolved like the split resolves it', () => {
   const OTHER_REF = 'victimprojectrefxxxx';
   const other: Resource = { ...project, ref: OTHER_REF, displayName: 'Acme / other' };
 
@@ -635,7 +637,7 @@ describe('executeSupabase — the target project is resolved like the classifier
     expect(fetch.calls.every((c) => !String(c.url).includes('Acme'))).toBe(true);
   });
 
-  test('the refusal names the same reason the classifier gives', async () => {
+  test('the refusal names the same reason the split gives', async () => {
     const fetch = mockFetch([]);
     const result = await supabasePlugin.execute(execCtx(fetch), 'supabase__get_project', {
       project_ref: OTHER_REF,
@@ -677,10 +679,10 @@ describe('executeSupabase — the target project is resolved like the classifier
 
 describe('executeSupabase — the body is built from declared arguments only', () => {
   const refusal = (tool: string, name: string): string =>
-    `${name}: not an argument of '${tool}' — nothing classifies it, so it is not sent.`;
+    `${name}: not an argument of '${tool}' — nothing reads it, so it is not sent.`;
 
   test.each<[string, Record<string, unknown>, string]>([
-    // Real fields of the service's API that no rule of the classifier reads.
+    // Real fields of the service's API that no rule of the reader reads.
     [
       'supabase__deploy_function',
       { slug: 'api', entrypoint_path: 'index.ts', static_patterns: ['*'] },

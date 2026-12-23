@@ -7,17 +7,9 @@
  * Handbook : docs/handbook/services/fly.md ; guide : plugins/fly/README.md.
  */
 
-import {
-  catalogPathNextTo,
-  definePlugin,
-  loadActionsYaml,
-  loadCatalogFile,
-} from '@vaubaan/plugin-sdk';
+import { catalogPathNextTo, definePlugin, loadActionsYaml } from '@vaubaan/plugin-sdk';
 
-import { classifyFly } from './classify.ts';
-import { flyDataModel } from './data-model.ts';
 import { flyToolActions, partsOfFly } from './parts.ts';
-import { flyPaths } from './paths.ts';
 import { flyResourceTypes } from './resource-types.ts';
 import { createdFlyResources } from './created.ts';
 import { flyExamples } from './examples.ts';
@@ -27,10 +19,6 @@ import { SERVICE_ID, TOOL } from './identity.ts';
 import { flyAccountSettings } from './settings.ts';
 import { flyCredential } from './token.ts';
 import { flyToolTitles, flyTools } from './tools.ts';
-
-// The YAML sits next to this module ; `catalogPathNextTo` keeps the path a
-// filesystem path the bundler leaves alone (docs/handbook/plugin-sdk.md).
-export const flyCatalog = loadCatalogFile(catalogPathNextTo(import.meta.url));
 
 // SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts).
 export const flyActions = loadActionsYaml(
@@ -62,12 +50,8 @@ export const flyPlugin = definePlugin({
   // Read from the call's answer: the mission that created it reaches it at once
   // (ADR created-resources-join-the-mission).
   createdResources: createdFlyResources,
-  dataModel: flyDataModel,
-  paths: flyPaths,
-  catalog: flyCatalog.catalog,
   credential: flyCredential,
   accountSettings: flyAccountSettings,
-  classify: classifyFly,
   resourceTypes: flyResourceTypes,
   actions: flyActions,
   toolActions: flyToolActions,
@@ -79,7 +63,7 @@ export const flyPlugin = definePlugin({
 
 export default flyPlugin;
 
-export { classifyFly, flyDataModel, flyPaths, flyTools };
+export { flyTools };
 export {
   EXAMPLE_CANARY_APP,
   EXAMPLE_ORGANIZATION,

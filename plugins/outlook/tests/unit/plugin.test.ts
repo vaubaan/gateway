@@ -1,43 +1,19 @@
 /**
- * Mandatory suite of the `outlook` plugin: the SDK kit (definition,
- * macro-actions, no wildcard, catalog coverage, data model, identifier
- * proof), the identity, the catalog path, the credential, the tool surface.
- * No network.
+ * Mandatory suite of the `outlook` plugin: the identifier proof of the SDK kit, the identity,
+ * the credential, the tool surface. The split is pinned in `refusals.test.ts` and
+ * `sdk6.test.ts`. No network.
  */
 import { describe, expect, test } from 'vitest';
 
-import { catalogPathIssues, toolPrefixFor } from '@vaubaan/plugin-sdk';
-import {
-  assertCatalogCoverage,
-  assertIdentifiersRefused,
-  assertLevelsMatchExamples,
-  assertSlicesOnDataModel,
-  policyFromMacroActions,
-} from '@vaubaan/plugin-sdk/testing';
+import { toolPrefixFor } from '@vaubaan/plugin-sdk';
+import { assertIdentifiersRefused } from '@vaubaan/plugin-sdk/testing';
 
 import { CALENDAR_TOOLS, SERVICE_ID, SCOPES, TOOL } from '../../src/identity.ts';
-import { outlookCatalog, outlookPlugin } from '../../src/index.ts';
+import { outlookPlugin } from '../../src/index.ts';
+import { EXAMPLE_ACCOUNT, EXAMPLE_MAILBOX } from '../../src/examples.ts';
 import { READ_FIRST, SAMPLES, context, mission } from './fixtures.ts';
 
 describe('outlook plugin — structural kit', () => {
-  test('every tool classifies to slices the catalog covers, none to the fallback', () => {
-    const report = assertCatalogCoverage(outlookPlugin);
-    const named = outlookCatalog.catalog.risks.filter((r) => !r.fallback).map((r) => r.id);
-    expect([...report.risksTouched].sort()).toEqual([...named].sort());
-    expect(report.risksTouched).toHaveLength(27);
-    expect(report.risksUntouched).toEqual([]);
-    expect(report.fallbackHits).toEqual([]);
-  });
-
-  test('every slice and every pattern is a path of the data model', () => {
-    assertSlicesOnDataModel(outlookPlugin, SAMPLES, { resources: mission });
-    expect(catalogPathIssues(outlookPlugin)).toEqual([]);
-  });
-
-  test('every permission its examples touch sits at its group’s level: root, the mailbox or the calendar', () => {
-    assertLevelsMatchExamples(outlookPlugin);
-  });
-
   test('hostile identifiers are refused by the split and by execute, or never reach a URL', async () => {
     const report = await assertIdentifiersRefused(outlookPlugin, SAMPLES, {
       resources: mission,
@@ -63,41 +39,6 @@ describe('outlook plugin — structural kit', () => {
     expect(toolPrefixFor(SERVICE_ID)).toBe('outlook__');
     expect(outlookPlugin.tools.map((t) => t.name)).toEqual(Object.values(TOOL));
     expect(outlookPlugin.tools).toHaveLength(23);
-  });
-
-  test('nine macro-actions, each at one level; the fallback in none; at Trusting, external sends and invitations ask first', () => {
-    const actions = outlookCatalog.catalog.macro_actions ?? [];
-    expect(actions.map((a) => [a.id, a.level])).toEqual([
-      ['list-calendars', 'root'],
-      ['free-busy', 'root'],
-      ['read-mail', 'mailbox'],
-      ['read-agenda', 'calendar'],
-      ['draft', 'mailbox'],
-      ['send', 'mailbox'],
-      ['tidy', 'mailbox'],
-      ['schedule', 'calendar'],
-      ['invite', 'calendar'],
-    ]);
-    expect(actions.flatMap((a) => a.entries.map((e) => e.risk_id))).not.toContain(
-      'outlook.uncategorized-write',
-    );
-    const policy = policyFromMacroActions(outlookPlugin, {
-      'list-calendars': 'trusting',
-      'free-busy': 'trusting',
-      'read-mail': 'trusting',
-      'read-agenda': 'trusting',
-      draft: 'trusting',
-      send: 'trusting',
-      tidy: 'trusting',
-      schedule: 'trusting',
-      invite: 'trusting',
-    });
-    const gate = (id: string) => policy.find((l) => l.risk_id === id)?.gate;
-    expect(gate('outlook.send-to-zone-external')).toBe('approval');
-    expect(gate('outlook.invite-external')).toBe('approval');
-    expect(gate('outlook.notify-guests')).toBe('approval');
-    expect(gate('outlook.draft-write')).toBe('auto');
-    expect(gate('outlook.event-create')).toBe('auto');
   });
 });
 
@@ -150,6 +91,20 @@ describe('outlook tools — declared in code', () => {
     const names = outlookPlugin.tools.map((t) => t.name);
     for (const gone of ['delete_message', 'forward', 'reply', 'reply_all']) {
       expect(names).not.toContain(`outlook__${gone}`);
+    }
+  });
+});
+
+describe('outlook excluded tools — refused by name', () => {
+  test('each excluded tool is no MCP tool and its split is declined, naming the tool', () => {
+    const excluded = Object.keys(outlookPlugin.excludedTools ?? {});
+    expect(excluded).toHaveLength(4);
+    const offered = new Set(outlookPlugin.tools.map((t) => t.name));
+    for (const tool of excluded) {
+      expect(offered.has(tool), tool).toBe(false);
+      expect(outlookPlugin.parts(tool, {}, [EXAMPLE_ACCOUNT, EXAMPLE_MAILBOX]), tool).toEqual({
+        declined: `unknown tool '${tool}'`,
+      });
     }
   });
 });

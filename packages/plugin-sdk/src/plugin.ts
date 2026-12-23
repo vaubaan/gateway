@@ -1,25 +1,22 @@
 /**
  * The plugin contract — `ServicePlugin`.
  *
- * Spec : docs/spec/vaubaan-gateway.md §5 ("Plugins — two
- *        responsibilities : classify and execute ; they also declare how to
- *        obtain and refresh a credential, how to discover resources") ;
- *        docs/spec/gateway-risk-model.md §4.6 (macro-actions), §7.
- * ADR  : docs/decisions/plugin-contract-and-credential-spec.md.
+ * Spec : docs/spec/vaubaan-gateway.md §5 (plugins) ;
+ *        docs/spec/gateway-risk-model.md §2–§4 (resource types, parts, actions), §7.
+ * ADR  : docs/decisions/plugin-contract-and-credential-spec.md,
+ *        docs/decisions/plugin-sdk-6-declares-resource-types-actions-and-parts.md.
  *
- * The plugin knows neither the mission, nor the accepted risks, nor the
- * budget. It classifies a call into slices, and it executes a call with the
- * credential the host hands it. The host (gateway) intersects, decides,
+ * The plugin knows neither the mission, nor the rights, nor the budget. It
+ * splits a call into parts (one resource, one action each), and it executes a
+ * call with the credential the host hands it. The host (gateway) decides,
  * counts, audits.
  */
 
 import type {
-  DataModel,
   IdentifierLabel,
   McpToolDeclaration,
   McpToolResult,
   Resource,
-  RiskCatalog,
   Slice,
 } from '@vaubaan/shared';
 
@@ -28,7 +25,7 @@ import type { ActionDeclaration } from './actions.ts';
 import type { PartsAccount, PartsOutcome } from './parts.ts';
 import type { ResourceType } from './resource-types.ts';
 import type { CredentialSecret, CredentialSpec } from './credential.ts';
-import type { PathsDeclaration } from './paths.ts';
+import type { DiscoveredResources } from './discovered.ts';
 import type { ToolSamples } from './samples.ts';
 import type { GitRemoteCapability } from './git/remote.ts';
 import type { MissionCardInput, MissionCardSection } from './mission-card.ts';
@@ -185,16 +182,6 @@ export interface ServicePlugin {
    */
   readonly summary?: string;
   /**
-   * What the plugin declares on the paths its classifier produces (SDK 3.0, ADR
-   * a-plugin-declares-levels-labels-and-rule-names-on-its-paths): the levels a person
-   * reads, each in the service's word; the levels a mission ticks; the words the service
-   * itself gives some items; where a person labels items their own way; what a "Never in
-   * the same mission" rule may name. The
-   * host derives its screens from it, and the environment of a call from the service
-   * labels read on the path. Checked against `dataModel` by `definePlugin`.
-   */
-  readonly paths: PathsDeclaration;
-  /**
    * What each tool does, in a few words a person reads at a glance : a verb
    * and its object, sentence case, no final period (`github__merge_pull_request`
    * → "Merge a pull request"). Keyed by tool name. The web interface puts it
@@ -235,43 +222,26 @@ export interface ServicePlugin {
    * workflow does, with the repository's secrets). Shown on the plugin's
    * public page next to "Anything else" (ADR plugin-contract-and-credential-spec,
    * amendment 2026-11-05). A name here is never a declared tool
-   * (`definePlugin`), and `classify` keeps refusing it by name. Absent : the
+   * (`definePlugin`), and `parts` keeps refusing it by name. Absent : the
    * plugin names no left-out tool.
    */
   readonly excludedTools?: Readonly<Record<string, string>>;
 
   /**
-   * Representative calls of every tool, keyed by tool name : the samples the
-   * test kit runs (`assertCatalogCoverage` defaults to them) and the site
-   * classifies when it builds, so a page shows the slices the classifier
-   * really emits. Each key is a tool of the plugin and each list is non-empty
-   * (`definePlugin`); that every tool has one and every slice is covered is
-   * the kit's check. Absent : the tests pass their own samples, and the page
-   * shows no worked calls.
+   * Representative calls of every tool, keyed by tool name : `definePlugin`
+   * splits each one (`parts`) and refuses a sample that is declined or yields
+   * an undeclared part, unless it says `expectDenied`. Each key is a tool of
+   * the plugin and each list is non-empty. Absent : nothing is split at load.
    */
   readonly examples?: ToolSamples;
 
   /**
-   * The tools whose success creates a resource of the account : something
-   * `discoverResources` returns as a new ref afterwards (`fly__create_app`
-   * creates an app, and an app is what a Fly account lists). After such a
-   * call succeeds through the execution door, the host runs the account's
-   * discovery again, off the request path, so the new resource is known — and
-   * reached by a mission issued on the whole account — at once (ADR
-   * created-resources-join-the-mission). Each name is an MCP tool of the
-   * plugin (`definePlugin`). A tool that creates something inside a resource
-   * (a DNS record in a zone, a machine in an app) is not one. Absent : no call
-   * of this plugin triggers a discovery. A plugin that declares it must
-   * declare `createdResources` too (`definePlugin`).
-   */
-  readonly resourceCreatingTools?: readonly string[];
-
-  /**
-   * SDK 6, in place of `resourceCreatingTools`: the tools whose `parts` may say what the call
-   * creates (`creates`). A `creates` from a tool not listed is a plugin error: refused by
-   * `definePlugin` on the samples, answered `call-declined` by the host. After such a call
-   * succeeds, the host records what `createdResources` reads from the answer and runs the
-   * account's discovery again, as for `resourceCreatingTools` (ADR
+   * The tools whose `parts` may say what the call creates (`creates`): something
+   * `discoverResources` returns as a new ref afterwards. A `creates` from a tool not listed is
+   * a plugin error: refused by `definePlugin` on the samples, answered `call-declined` by the
+   * host. After such a call succeeds, the host records what `createdResources` reads from the
+   * answer and runs the account's discovery again, off the request path (ADR
+   * created-resources-join-the-mission, ADR
    * plugin-sdk-6-declares-resource-types-actions-and-parts). Each name is an MCP tool of the
    * plugin, once; `createdResources` is required with it. Absent: no call creates a resource.
    */
@@ -285,7 +255,7 @@ export interface ServicePlugin {
    * request path, as after a creating tool, once : it adds nothing to the
    * mission by itself — a revealed resource reaches a mission like any
    * discovered one (ADR a-plugin-declares-levels-labels-and-rule-names-on-its-paths). Each name
-   * is an MCP tool of the plugin, never one of `resourceCreatingTools`
+   * is an MCP tool of the plugin, never one of `creatingTools`
    * (`definePlugin`). Absent : no listing triggers a discovery. A host older
    * than SDK 1.1 ignores it ; the hourly refresh still finds the resources.
    */
@@ -302,12 +272,8 @@ export interface ServicePlugin {
    */
   readonly gitRemote?: GitRemoteCapability;
 
-  /** The MCP tools the plugin exposes, named `<prefix>__<local>`. May be empty for a classifier-only plugin. */
+  /** The MCP tools the plugin exposes, named `<prefix>__<local>`. */
   readonly tools: readonly McpToolDeclaration[];
-  /** Declarative graph of the service's entities (risk-model spec §2). */
-  readonly dataModel: DataModel;
-  /** The risk catalog, loaded from `risk-catalog.yaml` at boot, macro-actions included. */
-  readonly catalog: RiskCatalog;
   /**
    * How an account to this service is obtained, stored and refreshed :
    * the one way of connecting, the simplest the service offers — a token a
@@ -318,22 +284,21 @@ export interface ServicePlugin {
   /**
    * What the owner may change on the account at any time, apart from its
    * key (ADR account-settings-live-outside-the-key) : never secret, kept in
-   * clear on the account, handed to `classify` and to every `AccountContext`.
+   * clear on the account, handed to `parts` and to every `AccountContext`.
    * Optional ; without it the account page offers no setting.
    */
   readonly accountSettings?: readonly AccountSetting[];
 
   /**
-   * SDK 6 (ADR plugin-sdk-6-declares-resource-types-actions-and-parts): the tree of resource
-   * types from root, the account itself. Declared with `actions`, `toolActions` and `parts`,
-   * all four or none; they replace `paths`, `dataModel`, `catalog` and `classify` once the
-   * host decides on parts.
+   * The tree of resource types from root, the account itself (ADR
+   * plugin-sdk-6-declares-resource-types-actions-and-parts). Declared with `actions`,
+   * `toolActions` and `parts`: the host decides every call on its parts.
    */
-  readonly resourceTypes?: readonly ResourceType[];
-  /** SDK 6: the actions on the types, loaded from `src/actions.yaml` (`loadActionsYaml`). */
-  readonly actions?: readonly ActionDeclaration[];
-  /** SDK 6: the actions each tool's parts may carry; the host filters `tools/list` on it. */
-  readonly toolActions?: Readonly<Record<string, readonly string[]>>;
+  readonly resourceTypes: readonly ResourceType[];
+  /** The actions on the types, loaded from `src/actions.yaml` (`loadActionsYaml`). */
+  readonly actions: readonly ActionDeclaration[];
+  /** The actions each tool's parts may carry; the host filters `tools/list` on it. */
+  readonly toolActions: Readonly<Record<string, readonly string[]>>;
   /**
    * SDK 6: actions no tool carries, which the host itself decides a call on (the vaubaan
    * plugin's account import, decided at `POST /api/accounts/import`). Absent: none.
@@ -341,32 +306,17 @@ export interface ServicePlugin {
   readonly hostActions?: readonly string[];
 
   /**
-   * SDK 6: split a call into its parts, one resource and one action each, with what a
-   * creating call makes. Pure: no IO, no credential, nothing of labels or missions.
-   * `resources` are the account's resources the host knows, the root among them.
+   * Split a call into its parts, one resource and one action each, with what a creating call
+   * makes. Pure: no IO, no credential, nothing of labels or missions. `resources` are the
+   * account's resources the host knows, the root among them. `account` carries the account's
+   * public form fields and settings (`PartsAccount`).
    */
-  parts?(
+  parts(
     tool: string,
     args: Readonly<Record<string, unknown>>,
     resources: readonly Resource[],
     account?: PartsAccount,
   ): PartsOutcome;
-
-  /**
-   * Classify a concrete call into the slices it touches. Pure : no IO, no
-   * credential. `resources` are the mission's resources on this account,
-   * so the classifier can read their labels and refuse refs the
-   * arguments do not identify. A call touching several entities returns
-   * several slices. `account` carries the account's public form
-   * fields (`ClassifyAccount`), so a slice can name what the account
-   * is bound to (an organization) when no resource of the mission says it.
-   */
-  classify(
-    tool: string,
-    args: Readonly<Record<string, unknown>>,
-    resources: readonly Resource[],
-    account?: ClassifyAccount,
-  ): ClassifyOutcome;
 
   /**
    * Execute an allowed call against the service. Throws
@@ -383,13 +333,15 @@ export interface ServicePlugin {
    * List the resources reachable through a freshly connected credential
    * (repositories, projects, zones…). Called when the account is connected, on the
    * owner's "refresh resources", and after a call of one of
-   * `resourceCreatingTools` succeeded. Returned refs are the ones `classify`
-   * will see in `resources`.
+   * `creatingTools` succeeded. Returned refs are the ones `parts`
+   * will see in `resources`. A list cut by the service (a page limit) is returned as
+   * `{ resources, truncated: true }` (`DiscoveredResources`): the host then adds and updates
+   * what it saw but marks nothing as gone. Read both forms with `discoveredList`.
    */
-  discoverResources(ctx: AccountContext): Promise<readonly Resource[]>;
+  discoverResources(ctx: AccountContext): Promise<readonly Resource[] | DiscoveredResources>;
 
   /**
-   * The resource(s) a successful call of one of `resourceCreatingTools`
+   * The resource(s) a successful call of one of `creatingTools`
    * created, read from the call's answer and described exactly as
    * `discoverResources` would describe them (same ref, display name and
    * metadata shape). Pure : no IO, no credential. The host calls it on the
@@ -399,8 +351,8 @@ export interface ServicePlugin {
    * (ADR created-resources-join-the-mission). The answer is untrusted : read
    * every ref through the grammar discovery uses, and return `[]` when the
    * answer cannot be read — the discovery that follows the call still runs.
-   * `args` are the call's arguments, already classified and allowed.
-   * Required when `resourceCreatingTools` (SDK 6: `creatingTools`) is declared (`definePlugin`).
+   * `args` are the call's arguments, already split and allowed.
+   * Required when `creatingTools` is declared (`definePlugin`).
    */
   createdResources?(
     tool: string,
