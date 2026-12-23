@@ -1,22 +1,31 @@
 #!/usr/bin/env node
 /**
  * `npm run check:changed`: the local check of a change, before each commit. Only
- * what the change can break, against the merge base with `origin/main` (or the
- * commit given as the first argument), working tree included; the full suite runs
- * on GitHub on every branch push (.github/workflows/ci.yml).
+ * what the change can break, and only the change: what the working tree and the
+ * index hold against HEAD, untracked files included. A commit already made is not
+ * checked again, however long the branch.
+ *
+ *   npm run check:changed                        the change since HEAD
+ *   npm run check:changed -- --base origin/main  everything since the merge base
+ *                                                with that ref, working tree
+ *                                                included: the full check of a
+ *                                                branch, once before a release
+ *
+ * CI runs for releases only (.github/workflows/ci.yml, docs/workflow/coding-workflow.md).
  *
  *   1. type-check of the workspaces a changed file belongs to, and of every
  *      workspace that depends on them, transitively (scripts/type-check.mjs);
  *   2. ESLint and Prettier on the changed files;
- *   3. the Vitest tests related to the changed files (`vitest --changed`), the
- *      structural tests, which read the whole tree and no import ties to a change, and
- *      the tests that run the changed code in a child process (`SPAWNING_TESTS`);
+ *   3. the Vitest tests related to the changed files (`vitest related`; with
+ *      `--base`, `vitest --changed <base>`), the tests that run the changed code in a
+ *      child process (`SPAWNING_TESTS`), and with `--base` only the structural tests,
+ *      which read the whole tree and no import ties to a change;
  *   4. when the Next config, the gateway's dependencies or the Dockerfile changed, the
  *      Next build and the tests that read its standalone output (skipped without it);
  *   5. the harness linters on the docs, the workflows (actionlint with shellcheck, the
  *      version CI fetches, from its Docker image) when one changed, and shellcheck on
  *      the changed shell scripts and git hooks;
- *   6. when Docker is here, the static analysis exactly as CI runs it (scripts/sast.sh:
+ *   6. with `--base` and when Docker is here, the static analysis exactly as CI runs it (scripts/sast.sh:
  *      the Semgrep image and the semgrep/semgrep-rules commit ci.yml pins, cloned once
  *      into the ignored .semgrep-rules/), over the whole tree: a rule finds what a
  *      changed file breaks elsewhere too.
@@ -36,7 +45,25 @@ function git(...args) {
   return run.stdout.trim();
 }
 
-const base = git('merge-base', process.argv[2] ?? 'origin/main', 'HEAD');
+/**
+ * `--base <ref>`, or null: the only argument.
+ * @param {string[]} args
+ * @returns {string | null}
+ */
+function baseRef(args) {
+  if (args.length === 0) return null;
+  if (args.length === 2 && args[0] === '--base' && args[1] !== '') return args[1];
+  process.stderr.write(
+    'usage: npm run check:changed [-- --base <ref>]\n' +
+      '  without --base, the change since HEAD (working tree and index);\n' +
+      '  --base origin/main, everything since the merge base with origin/main.\n',
+  );
+  process.exit(2);
+}
+
+const ref = baseRef(process.argv.slice(2));
+const base = ref === null ? git('rev-parse', 'HEAD') : git('merge-base', ref, 'HEAD');
+const since = ref === null ? 'HEAD' : base.slice(0, 8);
 const changed = [
   ...new Set(
     [
@@ -49,7 +76,7 @@ const changed = [
   ),
 ];
 if (changed.length === 0) {
-  process.stdout.write(`Nothing changed since ${base.slice(0, 8)}.\n`);
+  process.stdout.write(`Nothing changed since ${since}.\n`);
   process.exit(0);
 }
 
@@ -108,7 +135,7 @@ function step(title, command, args) {
   results.push({ title, ok: run.status === 0 });
 }
 
-process.stdout.write(`${changed.length} files changed since ${base.slice(0, 8)}.\n`);
+process.stdout.write(`${changed.length} files changed since ${since}.\n`);
 if (dirs.length > 0) {
   step(`type-check: ${dirs.join(', ')}`, process.execPath, ['scripts/type-check.mjs', ...dirs]);
 }
@@ -128,20 +155,25 @@ step('prettier', process.execPath, [
   '--ignore-unknown',
   ...changed,
 ]);
-step('vitest (related to the change)', process.execPath, [
-  'node_modules/vitest/vitest.mjs',
-  'run',
-  '--changed',
-  base,
-  '--passWithNoTests',
-]);
+// The tests that import a changed file, and the changed tests themselves. With `--base`,
+// Vitest reads the change from git itself.
+step(
+  'vitest (related to the change)',
+  process.execPath,
+  ref === null
+    ? ['node_modules/vitest/vitest.mjs', 'related', '--run', '--passWithNoTests', ...changed]
+    : ['node_modules/vitest/vitest.mjs', 'run', '--changed', base, '--passWithNoTests'],
+);
 // The structural tests read the whole tree without importing it (no hard-coded
-// configuration, no forbidden import…): `--changed` never selects them. Seconds.
-step('vitest (structural rules over the tree)', process.execPath, [
-  'node_modules/vitest/vitest.mjs',
-  'run',
-  'apps/gateway/tests/unit/structural',
-]);
+// configuration, no forbidden import…): neither `related` nor `--changed` selects them.
+// The whole tree is not the change: they run with `--base`, before a release.
+if (ref !== null) {
+  step('vitest (structural rules over the tree)', process.execPath, [
+    'node_modules/vitest/vitest.mjs',
+    'run',
+    'apps/gateway/tests/unit/structural',
+  ]);
+}
 // Tests that run code in a child process (plain Node, a CLI): Vitest sees no import from the
 // test to that code, so `--changed` never selects them. Each names the sources it runs.
 const SPAWNING_TESTS = [
@@ -246,7 +278,11 @@ for (const group of shellGroups) {
   ]);
 }
 const pins = sastPins();
-if (!docker || pins === null) {
+if (ref === null) {
+  process.stdout.write(
+    '\n(structural rules and static analysis read the whole tree: run with --base origin/main before a release)\n',
+  );
+} else if (!docker || pins === null) {
   process.stdout.write(
     `\n(static analysis skipped: ${docker ? 'pins not found in ci.yml' : 'no Docker'}; CI runs it)\n`,
   );

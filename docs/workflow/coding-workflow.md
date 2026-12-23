@@ -36,10 +36,15 @@ v4 documents are deleted; git and the tag `v4-final` are the archive.
   `unit` in four parts, and `e2e`), so a run lasts as long as its longest job; the job `audit`
   sums them up ([ci-in-parallel-jobs-and-one-verdict-per-commit](../decisions/ci-in-parallel-jobs-and-one-verdict-per-commit.md)).
   Required check: the job `audit`. A new check is a job or a step of the job of its kind, and
-  `audit` lists every check job in its `needs`. Locally, `npm run check:changed` checks only what a change can
-  break (type-check of the touched workspaces and their dependents, ESLint and Prettier on the
-  changed files, the related Vitest tests (and those that run the changed code in a child process, `SPAWNING_TESTS`), the harness linters, the Next build and its standalone tests when the build's inputs changed, and, with Docker, Semgrep as CI runs it); `npm run ci` is the full run (lint
-  only through the script: it needs the script's heap), about 30 minutes on a small machine.
+  `audit` lists every check job in its `needs`. Locally, `npm run check:changed` checks only the change: what the working tree and the
+  index hold against `HEAD`, so a commit already made is not checked again (type-check of the
+  touched workspaces and their dependents, ESLint and Prettier on the changed files, the Vitest
+  tests related to them and those that run the changed code in a child process,
+  `SPAWNING_TESTS`, the harness linters, the Next build and its standalone tests when the
+  build's inputs changed). `npm run check:changed -- --base origin/main` checks everything since
+  the merge base, and adds the structural tests and, with Docker, Semgrep as CI runs it, which
+  read the whole tree; `npm run ci` is the full run (lint only through the script: it needs the
+  script's heap), about 30 minutes on a small machine.
 - **The heaviest jobs run on the larger runner** `vaubaan-runner-16core-64GB` (16 cores, 64 GB),
   an organization runner hosted by GitHub: `types` and `lint` on every event but a pull request,
   `coverage` and `docker` (never on a pull request) always. Its minutes are billed, unlike those of
@@ -49,16 +54,18 @@ v4 documents are deleted; git and the tag `v4-final` are the archive.
   Tools that read the workflows learn the label from `.github/actionlint.yaml`. The runner's
   group must allow this public repository: otherwise its jobs wait queued, they do not fail.
 - **CI runs for releases only** (Renaud, 2026-12-22): no push starts `ci.yml`, on a branch or on
-  `main`. A branch reaches `main` once `npm run check:changed` and `npx @vaubaan/harness lint` pass
-  on the agent's machine, on the rebased commit: `git fetch`, rebase on `origin/main`, the two
-  checks again when the rebase pulled in commits that touch the branch's files, then
-  `git push origin HEAD:main` (fast-forward). Before a tag, a maintainer runs `ci.yml` by hand
-  (`workflow_dispatch`) on the release's commit: every check, `e2e`, `coverage` and `docker`. The
+  `main`. A branch reaches `main` once each of its commits passed the checks of what it changed
+  (below): `git fetch`, rebase on `origin/main`, the related tests of the branch's files again
+  when the rebase pulled in commits that touch them, then `git push origin HEAD:main`
+  (fast-forward). Before a tag, the full check runs once on the release's commit
+  (`npm run check:changed -- --base <the previous release tag>`, or `npm run ci`), then a maintainer runs `ci.yml`
+  by hand (`workflow_dispatch`) on that commit: every check, `e2e`, `coverage` and `docker`. The
   release gates reuse that green run (`plan`, `scripts/ci-verdict.sh`); without one they check
   everything. No weekly run either: the larger runner's minutes are billed.
-- **Before each commit**: `npm run check:changed` and `npx @vaubaan/harness lint`. A test that
-  times out under load (several worktrees testing on one machine) is rerun alone before
-  concluding.
+- **Before each commit**: the checks of what the commit changes, `npm run check:changed`, and
+  `npx @vaubaan/harness lint`; never the full check, which runs once, before a release, followed
+  by the release's CI (above). A test that times out under load (several worktrees testing on one
+  machine) is rerun alone before concluding.
 - **Label `e2e`** a change to pages, components, styles, e2e tests or any plugin (the mission form
   is drawn from catalogs), or run `npm run test:e2e` locally.
 - Service facts in handbooks, catalogs and plugins come from Context7 through the gateway's

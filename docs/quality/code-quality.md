@@ -12,13 +12,15 @@ last_reviewed: 2026-12-03
 
 What a change must hold before it reaches `main`. The tools enforce most of it; the project rules
 cover what they cannot see yet, each one checkable by reading the diff. Nobody reviews the pull
-request: the agent that writes the change checks these rules itself, then merges on a green CI
-([coding workflow](../workflow/coding-workflow.md)).
+request: the agent that writes the change checks these rules itself, then merges; CI runs for
+releases only ([coding workflow](../workflow/coding-workflow.md)).
 
 ## Mechanical checks
 
-`npm run check:changed` runs them on the changed workspaces before each commit; CI
-(`.github/workflows/ci.yml`) runs them all.
+Before a commit, the checks of what the commit changes: `npm run check:changed` (the working tree
+and the index against `HEAD`, on the touched workspaces and files) and `npx @vaubaan/harness lint`.
+A full check runs once, before a release (`npm run check:changed -- --base <ref>` or `npm run ci`),
+then the release's CI (`.github/workflows/ci.yml`) runs them all.
 
 - **TypeScript** — `tsconfig.base.json`: `strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`,
   `noFallthroughCasesInSwitch`, `useUnknownInCatchVariables`.
