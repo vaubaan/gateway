@@ -2,7 +2,7 @@
  * What one resource of a service is called on a page: the words of the types right under the
  * plugin's root, as its resource types declare them ("branch" / "branches"; several joined:
  * "domain or list"), the root's own when nothing hangs from it, or "item" for a plugin that
- * is gone or declares no resource types (SDK 5.x).
+ * is gone.
  * Every view model that carries it is filled from here, so a page never meets a service
  * without a noun.
  *
@@ -18,7 +18,7 @@ export const RESOURCE_NOUN_FALLBACK: ServiceWord = Object.freeze({
 
 /** The words of the root's children, else the root's, else `RESOURCE_NOUN_FALLBACK`. */
 export function resourceNounOf(
-  plugin: { readonly resourceTypes?: readonly ResourceType[] } | null,
+  plugin: { readonly resourceTypes: readonly ResourceType[] } | null,
 ): ServiceWord {
   const types = plugin?.resourceTypes ?? [];
   const root = rootTypeOf(types);

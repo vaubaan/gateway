@@ -48,8 +48,8 @@ export interface ServiceCard {
 
 function countsOf({ plugin }: RegisteredPlugin): ServiceCounts {
   return {
-    actions: (plugin.actions ?? []).filter((action) => action.deprecated !== true).length,
-    types: plugin.resourceTypes?.length ?? 0,
+    actions: plugin.actions.filter((action) => action.deprecated !== true).length,
+    types: plugin.resourceTypes.length,
     tools: plugin.tools.length,
   };
 }

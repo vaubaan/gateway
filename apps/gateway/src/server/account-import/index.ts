@@ -30,7 +30,6 @@ import {
   checkMissionActive,
   evaluatePartsForHoldings,
   isRefusal,
-  splitsIntoParts,
   type CallRequest,
   type Refusal,
   type ResourceStage,
@@ -153,8 +152,7 @@ export function createAccountImportModule(deps: AccountImportDeps): AccountImpor
   const risks: RiskStage = {
     async evaluate(ctx, call, target) {
       const plugin = deps.registry.get(VAUBAAN_SERVICE)?.plugin;
-      if (!plugin || !splitsIntoParts(plugin))
-        return { kind: 'no-catalog', service: VAUBAAN_SERVICE };
+      if (!plugin) return { kind: 'no-catalog', service: VAUBAAN_SERVICE };
       const resources = withRoot(
         await accountResourcesOf({ accounts: deps.store.accounts }, ctx, target.account.id),
         plugin,

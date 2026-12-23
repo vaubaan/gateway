@@ -6,8 +6,7 @@
  * declaration and whose actions are read from `actions.yaml` by the plugin
  * SDK's loader — and reduced to plain data by the page's own builder,
  * `pluginInfo` of `@vaubaan/plugin-page/info`, the one the gateway's Reference
- * runs too; a plugin without resource types, actions and `parts()` has no page
- * and is not listed. What is the site's alone is here: the folders, the
+ * runs too. What is the site's alone is here: the folders, the
  * packages, the examples' source file, where a screenshot of a connect guide
  * is served, and the use cases: the site reads each plugin's demo
  * (`src/demo.ts`) and replays it with the test kit, which a gateway never
@@ -32,14 +31,13 @@ export { allSteps } from '@vaubaan/plugin-page/page-data';
 export { discoverPluginDirs, importDemo, importPlugin } from '@vaubaan/plugin-page/load';
 
 /**
- * The use cases of a plugin replayed on its demo data, as the page shows them; `null` for a
- * plugin without the SDK 6 declaration. Throws when a call of a use case does not split into
- * declared parts: the site does not publish a busy day the plugin's own test kit refuses.
+ * The use cases of a plugin replayed on its demo data, as the page shows them. Throws when a
+ * call of a use case does not split into declared parts: the site does not publish a busy day
+ * the plugin's own test kit refuses.
  */
-export function useCasesOf(plugin: ServicePlugin, demo: PluginDemo): UseCasesInfo | null {
+export function useCasesOf(plugin: ServicePlugin, demo: PluginDemo): UseCasesInfo {
   const { resourceTypes, actions, toolActions } = plugin;
-  const parts = plugin.parts?.bind(plugin);
-  if (!resourceTypes || !actions || !toolActions || !parts) return null;
+  const parts = plugin.parts.bind(plugin);
   const replay = replayUseCases(
     {
       id: plugin.id,
@@ -92,14 +90,14 @@ export function connectFigureFiles(
   );
 }
 
-/** The plain data of one plugin of the repository, as the site shows it; `null`: it has no page. */
+/** The plain data of one plugin of the repository, as the site shows it. */
 export function sitePluginInfo(
   plugin: ServicePlugin,
   dir: string,
   packageName: string,
   examplesSource: string | null = null,
   demo: PluginDemo | null = null,
-): PluginInfo | null {
+): PluginInfo {
   const useCases = demo ? useCasesOf(plugin, demo) : null;
   return pluginInfo(plugin, {
     figureSrc: connectFigureSrc,
@@ -119,14 +117,15 @@ export async function loadPlugins(repoRoot: string): Promise<PluginInfo[]> {
     };
     const plugin = await importPlugin(repoRoot, dir);
     const examples = `${dir}/src/examples.ts`;
-    const info = sitePluginInfo(
-      plugin,
-      dir,
-      typeof pkg.name === 'string' ? pkg.name : dir,
-      existsSync(join(repoRoot, examples)) ? examples : null,
-      await importDemo(repoRoot, dir),
+    plugins.push(
+      sitePluginInfo(
+        plugin,
+        dir,
+        typeof pkg.name === 'string' ? pkg.name : dir,
+        existsSync(join(repoRoot, examples)) ? examples : null,
+        await importDemo(repoRoot, dir),
+      ),
     );
-    if (info) plugins.push(info);
   }
   return plugins.sort((a, b) => a.id.localeCompare(b.id));
 }

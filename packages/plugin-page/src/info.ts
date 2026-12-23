@@ -471,17 +471,15 @@ function examplesOf(
 }
 
 /**
- * The plain data the page shows of one plugin; `null` for a plugin without resource types,
- * actions and `parts()`, which has no page (website spec §2.3). Throws `ExampleError` when a
- * declared example does not split into declared parts (unless the context is `lenient`):
- * the site's build fails rather than publish a page showing what the gateway would not do.
+ * The plain data the page shows of one plugin, loaded, so with its resource types, actions and
+ * `parts()` (website spec §2.3). Throws `ExampleError` when a declared example does not split
+ * into declared parts (unless the context is `lenient`): the site's build fails rather than
+ * publish a page showing what the gateway would not do.
  */
-export function pluginInfo(plugin: ServicePlugin, context: ServicePageContext): PluginInfo | null {
+export function pluginInfo(plugin: ServicePlugin, context: ServicePageContext): PluginInfo {
   const { resourceTypes, actions, toolActions } = plugin;
-  const parts = plugin.parts?.bind(plugin);
-  if (!resourceTypes || !actions || !toolActions || !parts) return null;
+  const parts = plugin.parts.bind(plugin);
   const types = treeOrder(resourceTypes);
-  if (types.length === 0) return null;
   const toolNames = toolOrder(plugin, toolActions);
   const carriers = (id: string): string[] =>
     toolNames.filter((name) => (toolActions[name] ?? []).includes(id));

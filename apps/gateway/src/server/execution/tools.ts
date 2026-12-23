@@ -229,7 +229,7 @@ export function buildCatalog(
   for (const { plugin } of registry.all()) {
     const granted = grantedActionsOf(ctx, plugin.id);
     for (const tool of plugin.tools) {
-      const actions = plugin.toolActions?.[tool.name];
+      const actions = plugin.toolActions[tool.name];
       if (listed.has(tool.name) && (actions === undefined || actions.some((a) => granted.has(a)))) {
         callable.add(tool.name);
       }

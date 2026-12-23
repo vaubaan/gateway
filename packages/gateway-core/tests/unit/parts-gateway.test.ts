@@ -3,14 +3,13 @@
  * parts each test gives, judged against holdings whose rights are action ids.
  */
 import { describe, expect, test } from 'vitest';
-import type { Part, PartsOutcome, ResourceType, ServicePlugin } from '@vaubaan/plugin-sdk';
+import type { Part, PartsOutcome, ResourceType } from '@vaubaan/plugin-sdk';
 
 import {
   NO_PART_REASON,
   SPLIT_FAILED_REASON,
   evaluatePartsForHoldings,
   splitCall,
-  splitsIntoParts,
   unlistedCreationReason,
   type PartHolding,
   type PartsSplitter,
@@ -98,12 +97,6 @@ describe('splitCall', () => {
     });
     const listed = { ...plugin(creating), creatingTools: ['acme__branch'] };
     expect(splitCall(listed, 'acme__branch', {}, [])).toMatchObject({ creates: creating.creates });
-  });
-
-  test('only a plugin with parts and its tree decides on parts', () => {
-    expect(splitsIntoParts({ resourceTypes: TYPES, parts: () => ({ parts: [] }) })).toBe(true);
-    // A value read at run time without either: the types require both, the guard still checks.
-    expect(splitsIntoParts({} as Pick<ServicePlugin, 'parts' | 'resourceTypes'>)).toBe(false);
   });
 });
 

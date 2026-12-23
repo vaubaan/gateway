@@ -22,13 +22,12 @@ export interface DiscoveredForRules {
   readonly metadata?: Readonly<Record<string, unknown>> | null;
 }
 
-/** The sorting to write at connection, or `null` for a plugin without resource types. */
+/** The sorting to write at connection. */
 export function defaultSortingOf(
-  plugin: { readonly resourceTypes?: readonly ResourceType[] },
+  plugin: { readonly resourceTypes: readonly ResourceType[] },
   discovered: readonly DiscoveredForRules[],
-): SortingInput | null {
+): SortingInput {
   const types = plugin.resourceTypes;
-  if (types === undefined) return null;
   const labels: { name: string; level: string }[] = [];
   const rules: SortingInput['rules'][number][] = [];
   for (const type of types) {

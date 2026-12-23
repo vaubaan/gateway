@@ -48,7 +48,7 @@ export type CorrespondentSorting = Pick<AccountSortingService, 'view' | 'save'>;
 export function correspondentTypesOf(
   plugin: ServicePlugin | null | undefined,
 ): readonly ResourceType[] {
-  return plugin?.resourceTypes?.filter((type) => type.correspondent === true) ?? [];
+  return plugin?.resourceTypes.filter((type) => type.correspondent === true) ?? [];
 }
 
 /** Where a label's rights are set: its line on the account's Labels page. */

@@ -44,7 +44,6 @@ export default async function ServiceReferencePage({ params }: Props) {
   if (!registered) notFound();
   const plugin = registered.plugin;
   const info = servicePageInfo(plugin);
-  if (!info) notFound();
   const validation = await root.telemetry.stats.statusFor(plugin.id);
   const pinned = pinnedPlugins(root.plugins).get(plugin.id);
   const docsRoot = root.config.docs.url.href;

@@ -202,21 +202,6 @@ describe('owner edits', () => {
 });
 
 describe('usableResourcesOf', () => {
-  it('stores no resource of a plugin that declares no resource types (SDK 5.x)', () => {
-    const stored = storedTypesOf({});
-    expect(stored).toEqual({ types: [] });
-    const { usable, unusable } = usableResourcesOf(
-      'depot',
-      [
-        { service: 'depot', ref: 'a', displayName: 'a' },
-        { service: 'depot', ref: 'b', displayName: 'b', type: 'space', level: 'space' },
-      ],
-      stored,
-    );
-    expect(usable).toEqual([]);
-    expect(unusable).toBe(2);
-  });
-
   it("stores an SDK 6 resource's type, parent and non-empty rule fields (migration 0080)", () => {
     const types = storedTypesOf({
       resourceTypes: [{ id: 'repository' }, { id: 'branch' }],

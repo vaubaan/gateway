@@ -190,8 +190,7 @@ export class MissionLookups {
 
   /**
    * The explicit permissions a label can decide on this account (its level's); `null`: all. A
-   * label of a type decides that type's actions, root its own (`actions-catalog.ts`); a plugin
-   * that declares no actions (SDK 5.x), none.
+   * label of a type decides that type's actions, root its own (`actions-catalog.ts`).
    */
   private levelScopeOfLabel(
     account: AccountRecord,
@@ -200,11 +199,7 @@ export class MissionLookups {
     const registered = this.deps.registry.get(account.service);
     if (!registered) return null;
     const { plugin } = registered;
-    if (plugin.actions === undefined || plugin.resourceTypes === undefined) return new Set();
-    const scope = levelScopeOfActions({
-      actions: plugin.actions,
-      resourceTypes: plugin.resourceTypes,
-    });
+    const scope = levelScopeOfActions(plugin);
     // A user's label holds its own type, else the plugin's one type, as the Labels page reads it.
     const level = levelOfLabel(labelPathsOf(plugin), label);
     return new Set(level === null ? [] : (scope[level] ?? []));

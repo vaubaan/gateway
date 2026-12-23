@@ -36,13 +36,13 @@ function rulesLine(type: ResourceType): string {
 
 /** The labels of the actions on a type, in declaration order; a deprecated action is left out. */
 function actionsOn(plugin: TreeSource, type: string): string[] {
-  return (plugin.actions ?? [])
+  return plugin.actions
     .filter((action) => action.type === type && action.deprecated !== true)
     .map((action) => action.label);
 }
 
 function lines(plugin: TreeSource, type: ResourceType, prefix: string, isLast: boolean): string[] {
-  const types = plugin.resourceTypes ?? [];
+  const types = plugin.resourceTypes;
   const head = `${prefix}${isLast ? '└─ ' : '├─ '}`;
   const inner = `${prefix}${isLast ? '   ' : '│  '}`;
   const out = [`${head}${type.word.one}  · ${rulesLine(type)}`];
@@ -61,7 +61,7 @@ function lines(plugin: TreeSource, type: ResourceType, prefix: string, isLast: b
  * under the type it hangs from, in declaration order, each with its actions. Pure.
  */
 export function resourceTree(plugin: TreeSource): string {
-  const types = plugin.resourceTypes ?? [];
+  const types = plugin.resourceTypes;
   const root = rootTypeOf(types);
   if (root === undefined) throw new Error('resource tree: the plugin declares no root type');
   const rootWord = root.word.one;

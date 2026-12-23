@@ -31,16 +31,9 @@ import { holdingsLabel, type CallVerdict, type HoldingToJudge } from './risk-gat
 export type PartsSplitter = Required<Pick<ServicePlugin, 'parts' | 'resourceTypes'>> &
   Pick<ServicePlugin, 'creatingTools'>;
 
-/** Whether a plugin decides its calls on parts (SDK 6): it declares `parts` and its tree. */
 /** The last sentence of an `action-not-granted` refusal's hint: what the agent may do. */
 export const GRANT_ADVICE =
   'Restrict the operation, or ask a user of the account to grant the action to the label.';
-
-export function splitsIntoParts(
-  plugin: Pick<ServicePlugin, 'parts' | 'resourceTypes'>,
-): plugin is PartsSplitter {
-  return typeof plugin.parts === 'function' && plugin.resourceTypes !== undefined;
-}
 
 /** Why a creation from a tool the plugin does not list in `creatingTools` is declined. */
 export function unlistedCreationReason(tool: string): string {
@@ -50,15 +43,6 @@ export function unlistedCreationReason(tool: string): string {
 /** The reason of `call-declined` for a call the plugin split into no part (risk model §8). */
 export const NO_PART_REASON =
   'the plugin split this call into no part, so nothing on the account can allow it: a gap of the plugin, never sent to a catch-all action';
-
-/**
- * The reason of `call-declined` for a call to a plugin that does not split its calls into parts
- * (no `parts`, no resource types: an SDK 5.x shape). The same for every such plugin and every
- * call, naming no resource (P852). Transitional: the contract loses `classify` at step 17b of
- * lot 7, and with it this case.
- */
-export const NO_PARTS_PLUGIN_REASON =
-  'this plugin does not split its calls into parts, so nothing on the account can allow them: a gap of the plugin, never sent';
 
 /**
  * The reason the agent reads when the plugin's split threw: fixed, since an exception's text is

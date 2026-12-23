@@ -21,7 +21,7 @@ import type {
   ResourceStage,
   UpstreamStage,
 } from '@vaubaan/gateway-core';
-import { refuse, splitCall, splitsIntoParts, type PartsSplitter } from '@vaubaan/gateway-core';
+import { refuse, splitCall, type PartsSplitter } from '@vaubaan/gateway-core';
 import type { PluginRegistry, ServicePlugin } from '@vaubaan/plugin-sdk';
 
 import type { SlidingWindows } from '../rate-limit';
@@ -87,17 +87,14 @@ export interface CeilingDeps {
   readonly nowMs?: () => number;
 }
 
-/**
- * The ceilings of one call on one account: none for a plugin that does not split its calls into
- * parts, whose every call the risk stage declines (`NO_PARTS_PLUGIN_REASON`; until step 17b).
- */
+/** The ceilings of one call on one account: none when its plugin is not loaded. */
 async function ceilingsOf(
   deps: CeilingDeps,
   call: CallRequest,
   account: MissionAccount,
 ): Promise<CallCeiling[]> {
   const plugin = deps.registry.get(account.service)?.plugin;
-  if (plugin === undefined || !splitsIntoParts(plugin)) return [];
+  if (plugin === undefined) return [];
   return actionCeilingsOf(deps, plugin, call, account);
 }
 
@@ -112,7 +109,7 @@ async function actionCeilingsOf(
   call: CallRequest,
   account: MissionAccount,
 ): Promise<CallCeiling[]> {
-  const declared = (plugin.actions ?? []).filter((action) => action.rateCeiling !== undefined);
+  const declared = plugin.actions.filter((action) => action.rateCeiling !== undefined);
   if (declared.length === 0) return [];
   const known = (await deps.accounts.listResources(account.id)).map((record) =>
     missionResourceOf(account, record),

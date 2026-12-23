@@ -573,7 +573,7 @@ export class AccountConnect {
     // reconnected account keeps its own.
     if (!options.reconnectId) {
       const sorting = defaultSortingOf(plugin, first.listing?.resources ?? []);
-      if (sorting !== null && sorting.labels.length > 0) {
+      if (sorting.labels.length > 0) {
         this.deps.store.accountSorting.replaceSorting(account.id, sorting);
       }
     }

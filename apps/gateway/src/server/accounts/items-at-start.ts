@@ -58,9 +58,9 @@ interface Named {
  * `undefined` when it has none. Pure.
  */
 export function itemsUnderParentOf(plugin: {
-  readonly resourceTypes?: readonly ResourceType[];
+  readonly resourceTypes: readonly ResourceType[];
 }): ResourceType | undefined {
-  return (plugin.resourceTypes ?? []).find(
+  return plugin.resourceTypes.find(
     (type) => type.refUnderParent === true && type.correspondent !== true,
   );
 }

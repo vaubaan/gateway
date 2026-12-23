@@ -10,7 +10,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { evaluatePartsForHoldings, splitCall, splitsIntoParts } from '@vaubaan/gateway-core';
+import { evaluatePartsForHoldings, splitCall } from '@vaubaan/gateway-core';
 import type { Resource } from '@vaubaan/plugin-sdk';
 import railwayPlugin, { environmentResources } from '@vaubaan/plugin-railway';
 
@@ -44,7 +44,6 @@ const HOLDINGS = [
 
 /** The labels a call is judged in, in their order; the plugin's refusal thrown. */
 function placed(tool: string, args: Record<string, unknown>): string[] {
-  if (!splitsIntoParts(railwayPlugin)) throw new Error('railway splits its calls into parts');
   const account = { id: 'acc', service: 'railway', display_name: 'Railway' };
   const outcome = splitCall(
     railwayPlugin,

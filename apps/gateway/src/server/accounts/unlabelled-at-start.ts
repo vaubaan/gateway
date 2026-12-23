@@ -14,12 +14,7 @@
  * holding nothing, so it is logged at `error` with the account and the reason, and kept
  * (`failures`) for Administration › Plugins until the account's next repair succeeds.
  */
-import {
-  rootTypeOf,
-  type PluginRegistry,
-  type ResourceType,
-  type ServicePlugin,
-} from '@vaubaan/plugin-sdk';
+import { rootTypeOf, type PluginRegistry, type ServicePlugin } from '@vaubaan/plugin-sdk';
 
 import type { AccountsRepo, MissionsRepo } from '../store';
 import type { AccountRecord } from '../store/types';
@@ -43,9 +38,7 @@ const CLEANED_BEFORE_SDK_6: ReadonlySet<string> = new Set(['github-org']);
  * environments; a correspondent type excepted, `itemsUnderParentOf`), or a plugin cleaned
  * before SDK 6 (`CLEANED_BEFORE_SDK_6`). Pure.
  */
-export function underOneTop(
-  plugin: Pick<ServicePlugin, 'id'> & { readonly resourceTypes?: readonly ResourceType[] },
-): boolean {
+export function underOneTop(plugin: Pick<ServicePlugin, 'id' | 'resourceTypes'>): boolean {
   return itemsUnderParentOf(plugin) !== undefined || CLEANED_BEFORE_SDK_6.has(plugin.id);
 }
 
@@ -148,7 +141,7 @@ export class UnlabelledAtStart {
     const top = accountTopName(account);
     if (!plugin || !underOneTop(plugin) || top === null) return;
     try {
-      const root = rootTypeOf(plugin.resourceTypes ?? [])?.id ?? null;
+      const root = rootTypeOf(plugin.resourceTypes)?.id ?? null;
       const { removed } = await this.deps.missions.cleanGoneItems(account.id, top, root);
       this.failed.delete(account.id);
       if (removed > 0) {

@@ -53,17 +53,15 @@ export class RegistryCatalogIndex implements CatalogIndex {
     if (!parsed) return false;
     const registered = this.registry.get(parsed.service);
     if (!registered) return false;
-    // A right names a declared action, never qualified (risk model §4.4); a plugin that
-    // declares no actions (SDK 5.x) has none.
-    const actions = registered.plugin.actions ?? [];
-    return parsed.env === null && actions.some((action) => action.id === riskId);
+    // A right names a declared action, never qualified (risk model §4.4).
+    return parsed.env === null && registered.plugin.actions.some((action) => action.id === riskId);
   }
 
   levelOf(riskId: RiskId): readonly string[] | null {
     const parsed = parseRiskId(riskId);
     if (!parsed) return null;
     const plugin = this.registry.get(parsed.service)?.plugin;
-    if (plugin?.actions === undefined || plugin.resourceTypes === undefined) return null;
+    if (plugin === undefined) return null;
     const action = plugin.actions.find((a) => a.id === riskId);
     if (action === undefined) return null;
     return action.type === rootTypeOf(plugin.resourceTypes)?.id

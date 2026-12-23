@@ -20,7 +20,6 @@ import { createRegistry, type ServicePlugin } from '@vaubaan/plugin-sdk';
 import supabasePlugin from '@vaubaan/plugin-supabase';
 
 import { getRoot, resetRoot, type GatewayRoot } from '@/server/compose';
-import { servicePageInfo } from '@/server/plugins/service-page';
 import { loadInstanceConfig } from '@/server/config';
 
 import { PluginPageView } from '../../../../website/src/components/plugin/PluginPage';
@@ -84,7 +83,6 @@ async function gatewayPage(id: string): Promise<string> {
 /** `/plugins/<id>` as the site renders it, the collector unread. */
 function sitePage(plugin: ServicePlugin): string {
   const page = sitePluginInfo(plugin, `plugins/${plugin.id}`, `@vaubaan/plugin-${plugin.id}`);
-  if (!page) throw new Error(`${plugin.id}: no page`);
   const [info] = withHealth([page], unreadSnapshot('offline in the tests'));
   return renderToStaticMarkup(
     <PluginPageView plugin={info!} thresholds={parseThresholds(readRepoFile(THRESHOLDS_SOURCE))} />,
@@ -143,7 +141,7 @@ describe('/reference/<id> is the site’s page of the plugin', () => {
       null,
       githubDemo,
     );
-    expect(withDemo?.useCases?.cases.length).toBeGreaterThan(0);
+    expect(withDemo.useCases?.cases.length).toBeGreaterThan(0);
     expect(gateway).not.toContain('data-use-cases');
     expect(gateway).not.toContain('data-busy-day');
     expect(gateway).toContain('<section id="use-cases"');
@@ -194,14 +192,6 @@ describe('/reference/<id> is the site’s page of the plugin', () => {
   it('answers "not found" for a service the instance does not run', async () => {
     await signedIn();
     expect((await renderPage(PAGE, { id: 'no-such-service' })).kind).toBe('not-found');
-  });
-
-  it('builds no page for a plugin without resource types, actions or parts() (the page then answers "not found")', () => {
-    // The registry refuses such a plugin at boot; the page's builder refuses it too.
-    for (const missing of ['resourceTypes', 'actions', 'parts'] as const) {
-      expect(servicePageInfo({ ...githubPlugin, [missing]: undefined }), missing).toBeNull();
-    }
-    expect(servicePageInfo(githubPlugin)).not.toBeNull();
   });
 });
 

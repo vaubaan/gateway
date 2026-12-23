@@ -282,20 +282,6 @@ describe('the plugin catalog of the site', () => {
     );
   });
 
-  it('has no page for a plugin without resource types, actions or parts()', () => {
-    // Values read at run time: the SDK 6 types require all three, the page still checks.
-    const lacking = (plugin: object): ServicePlugin => plugin as unknown as ServicePlugin;
-    const { parts, ...withoutParts } = github();
-    void parts;
-    expect(sitePluginInfo(lacking(withoutParts), 'plugins/github', 'x')).toBeNull();
-    expect(
-      sitePluginInfo(lacking({ ...github(), actions: undefined }), 'plugins/github', 'x'),
-    ).toBeNull();
-    expect(
-      sitePluginInfo(lacking({ ...github(), resourceTypes: undefined }), 'plugins/github', 'x'),
-    ).toBeNull();
-  });
-
   it('opens each page with the counts: 35 GitHub actions, the retired left out', () => {
     const source = github();
     const live = (source.actions ?? []).filter((a) => a.deprecated !== true);

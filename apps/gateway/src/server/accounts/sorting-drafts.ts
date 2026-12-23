@@ -122,24 +122,18 @@ export function auditedSorting(sorting: AccountSorting) {
 
 /**
  * An account's catalog as the rights editor reads it: its plugin's actions, one group each, by
- * type (`actions-catalog.ts`). Empty when its plugin is not loaded or declares no actions (SDK
- * 5.x, whose calls are all declined).
+ * type (`actions-catalog.ts`). Empty when its plugin is not loaded.
  */
 export function sortingCatalogOf(
   registry: Pick<PluginRegistry, 'get'>,
   account: Pick<AccountRecord, 'service'>,
 ): SortingCatalogView {
   const plugin = registry.get(account.service)?.plugin;
-  if (plugin?.actions === undefined || plugin.resourceTypes === undefined) {
-    return { risks: [], macro_actions: [], level_scope: null };
-  }
+  if (plugin === undefined) return { risks: [], macro_actions: [], level_scope: null };
   const catalog = catalogOfPlugin(plugin);
   return {
     risks: enumerateCatalog(catalog),
     macro_actions: macroActionsOf(catalog),
-    level_scope: levelScopeOfActions({
-      actions: plugin.actions,
-      resourceTypes: plugin.resourceTypes,
-    }),
+    level_scope: levelScopeOfActions(plugin),
   };
 }

@@ -15,13 +15,6 @@ import type { ServicePlugin } from './plugin.ts';
 
 const SDK6_MEMBERS = ['resourceTypes', 'actions', 'toolActions', 'parts'] as const;
 
-/** Whether a plugin declares the SDK 6 contract (any of its members). Pure. */
-export function declaresSdk6(
-  plugin: Partial<Record<(typeof SDK6_MEMBERS)[number], unknown>>,
-): boolean {
-  return SDK6_MEMBERS.some((member) => plugin[member] !== undefined);
-}
-
 /** The tools whose success creates a resource of the account (`creatingTools`). Pure. */
 export function creatingToolsOf(plugin: Pick<ServicePlugin, 'creatingTools'>): readonly string[] {
   const declared: unknown = plugin.creatingTools;

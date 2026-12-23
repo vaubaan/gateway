@@ -34,7 +34,6 @@ import {
   ACCOUNT_ARGUMENT,
   refuse,
   splitCall,
-  splitsIntoParts,
   type PartsSplitter,
   type CallRequest,
   type CitedResource,
@@ -311,7 +310,7 @@ export function createResourceStage(deps: ResourceStageDeps): ResourceStage {
         resolution,
         split: async (account) => {
           const plugin = deps.registry.serviceForTool(call.tool)?.plugin;
-          if (plugin === undefined || !splitsIntoParts(plugin)) return null;
+          if (plugin === undefined) return null;
           const known = (await deps.accounts.listResources(account.id)).map((record) =>
             missionResourceOf(account, record),
           );
@@ -361,22 +360,6 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
     return { allowed: allowedOn(ctx, account), known };
   }
 
-  /**
-   * How the call reads against one account: its parts (`readParts`). A plugin that does not
-   * split its calls into parts names nothing: the risk stage declines every call of it with one
-   * reason (`NO_PARTS_PLUGIN_REASON`), whatever it names (P852; until step 17b of lot 7).
-   */
-  function read(
-    plugin: ServicePlugin,
-    call: CallRequest,
-    account: MissionAccount,
-    own: Pool,
-    ctx: MissionContext,
-  ): AccountReading {
-    if (splitsIntoParts(plugin)) return readParts(plugin, call, account, own, ctx);
-    return { kind: 'none', resource: null };
-  }
-
   return {
     async resolve(ctx: MissionContext, call: CallRequest): Promise<ResourceResolution> {
       const registered = deps.registry.serviceForTool(call.tool);
@@ -416,7 +399,7 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
         const unavailable = toolUnavailableOn(plugin, account, call.tool);
         if (unavailable) return { ok: false, refusal: unavailable };
         const pool = await poolOf(account, ctx);
-        const reading = read(plugin, call, account, pool, ctx);
+        const reading = readParts(plugin, call, account, pool, ctx);
         if (reading.kind === 'foreign' || reading.kind === 'unknown') {
           return notInMission(reading, asked, allowedOn(ctx, account));
         }
@@ -436,7 +419,7 @@ function createListedResourceStage(deps: ResourceStageDeps): ResourceStage {
       const pools = await Promise.all(candidates.map((account) => poolOf(account, ctx)));
       const readings = candidates.map((account, index) => ({
         account,
-        reading: read(plugin, call, account, pools[index] ?? { allowed: [], known: [] }, ctx),
+        reading: readParts(plugin, call, account, pools[index] ?? { allowed: [], known: [] }, ctx),
       }));
       if (asked !== undefined) {
         // Only a resource the mission reaches is told to be another account's: one outside it

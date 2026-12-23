@@ -111,8 +111,6 @@ export interface ExecutionModule {
 export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModule {
   const clock = deps.clock ?? systemClock;
   const logger = deps.logger.child({ component: 'execution-door' });
-  /** The plugins with no `parts` the operator was warned of (once each; step 17b removes it). */
-  const warnedNoParts = new Set<string>();
   const credentialCache = new AccountCredentialCache(deps.cache);
 
   const callAudit = deps.store.auditWriter;
@@ -170,13 +168,6 @@ export function createExecutionModule(deps: ExecutionModuleDeps): ExecutionModul
         registry: deps.registry,
         accounts: deps.store.accounts,
         onSplitError: (error, call) => stageFailed('risk', error, call),
-        onNoParts: (pluginId) => {
-          if (warnedNoParts.has(pluginId)) return;
-          warnedNoParts.add(pluginId);
-          logger.warn('a plugin with no parts() is loaded: its calls are declined', {
-            plugin: pluginId,
-          });
-        },
       }),
       {
         store: deps.store,

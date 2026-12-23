@@ -39,8 +39,4 @@ describe('itemsUnderParentOf', () => {
     ).toMatch(/^The environments of the account 'Acme' are still being read/);
     expect(itemsUnderParentOf(plugin('github-org'))).toBeUndefined();
   });
-
-  it('reads nothing of a plugin without resource types (SDK 5.x)', () => {
-    expect(itemsUnderParentOf({})).toBeUndefined();
-  });
 });

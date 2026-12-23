@@ -269,15 +269,15 @@ function fieldsListed(fields: unknown): Readonly<Record<string, string>> | null 
   return kept.length > 0 ? Object.fromEntries(kept) : null;
 }
 
-/** The types a plugin's resources are stored at: the resource types it declares (none: SDK 5.x). */
+/** The types a plugin's resources are stored at: the resource types it declares. */
 export interface StoredTypes {
   readonly types: readonly string[];
 }
 
 export function storedTypesOf(plugin: {
-  readonly resourceTypes?: readonly { readonly id: string }[];
+  readonly resourceTypes: readonly { readonly id: string }[];
 }): StoredTypes {
-  return { types: (plugin.resourceTypes ?? []).map((t) => t.id) };
+  return { types: plugin.resourceTypes.map((t) => t.id) };
 }
 
 /** The type a resource is stored at: the one it names, when its plugin declares it. */

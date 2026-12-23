@@ -76,9 +76,8 @@ describe('resourceNounOf', () => {
     });
   });
 
-  it('falls back to item / items for a plugin that is gone or declares no resource types', () => {
+  it('falls back to item / items for a plugin that is gone', () => {
     expect(resourceNounOf(null)).toBe(RESOURCE_NOUN_FALLBACK);
-    expect(resourceNounOf({})).toBe(RESOURCE_NOUN_FALLBACK);
   });
 
   it('names what each plugin of the repository reaches, the four changed by SDK 6 included', () => {

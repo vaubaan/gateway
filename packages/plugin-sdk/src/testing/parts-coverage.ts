@@ -60,7 +60,7 @@ export function partsCoverageIssues(plugin: ServicePlugin): string[] {
 
 /** Each resource of the plugin a sample lists that names none of its resource types. */
 function untypedResourceIssues(plugin: ServicePlugin): string[] {
-  const types = new Set((plugin.resourceTypes ?? []).map((type) => type.id));
+  const types = new Set(plugin.resourceTypes.map((type) => type.id));
   const issues: string[] = [];
   for (const [tool, samples] of Object.entries(plugin.examples ?? {})) {
     samples.forEach((sample, i) => {
@@ -86,8 +86,7 @@ export const UNDECLARED_TOOL_SUFFIX = 'not_a_declared_tool';
  * (the sample's resources hold it, so a decline for the root proves nothing of the tool).
  */
 function undeclaredToolIssues(plugin: ServicePlugin, tools: ReadonlySet<string>): string[] {
-  const parts = plugin.parts?.bind(plugin);
-  if (!parts) return [];
+  const parts = plugin.parts.bind(plugin);
   const name = `${toolPrefixFor(plugin.id)}${UNDECLARED_TOOL_SUFFIX}`;
   if (tools.has(name)) return [];
   const issues: string[] = [];

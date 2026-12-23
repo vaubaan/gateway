@@ -88,13 +88,11 @@ export { holdingsLabel } from './risk-gateway.ts';
 export type { CallVerdict, HoldingToJudge } from './risk-gateway.ts';
 export {
   NO_PART_REASON,
-  NO_PARTS_PLUGIN_REASON,
   SPLIT_FAILED_REASON,
   type SplitOutcome,
   GRANT_ADVICE,
   evaluatePartsForHoldings,
   splitCall,
-  splitsIntoParts,
   unlistedCreationReason,
   type PartHolding,
   type PartsSplitter,

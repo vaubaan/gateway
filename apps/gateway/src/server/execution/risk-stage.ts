@@ -1,15 +1,10 @@
 /**
  * Risk stage — the decision on parts of an SDK 6 plugin (risk model §8: its parts judged in
- * their labels, `call-declined` when it splits a call into none, no fallback). A plugin that does
- * not split its calls into parts (an SDK 5.x shape, which the contract keeps until step 17b of
- * lot 7) has every call declined with one fixed reason (`NO_PARTS_PLUGIN_REASON`), whatever it
- * names (P852); the host is told once per plugin (`onNoParts`).
+ * their labels, `call-declined` when it splits a call into none, no fallback).
  */
 import {
   evaluatePartsForHoldings,
-  NO_PARTS_PLUGIN_REASON,
   splitCall,
-  splitsIntoParts,
   type CallRequest,
   type CallVerdict,
   type MissionContext,
@@ -62,11 +57,6 @@ export interface RiskStageDeps {
    * writes the line of a decision stage that failed (`CallPipelineDeps.onStageError`).
    */
   readonly onSplitError?: (error: unknown, call: CallRequest) => void;
-  /**
-   * Told that a plugin with no `parts` was called, its call declined: the host warns the
-   * operator once per plugin that such a plugin is loaded (transitional, step 17b of lot 7).
-   */
-  readonly onNoParts?: (pluginId: string) => void;
 }
 
 export function createRiskStage(deps: RiskStageDeps): RiskStage {
@@ -75,32 +65,24 @@ export function createRiskStage(deps: RiskStageDeps): RiskStage {
       const registered = deps.registry.get(target.account.service);
       if (!registered) return { kind: 'no-catalog', service: target.account.service };
       const plugin = registered.plugin;
-      if (splitsIntoParts(plugin)) {
-        // SDK 6: the decision on parts (risk model §8); no catalog, no fallback.
-        const outcome = splitCall(
-          plugin,
-          call.tool,
-          call.args,
-          withRoot(await accountResourcesOf(deps, ctx, target.account.id), plugin, target.account),
-          partsAccountOf(target.account),
-        );
-        // A log line that throws leaves this stage throwing: the pipeline still refuses the call.
-        if ('thrown' in outcome) deps.onSplitError?.(outcome.thrown, call);
-        const placeOnAccount = ctx.accounts.find((a) => a.id === target.account.id)?.place_part;
-        return evaluatePartsForHoldings({
-          outcome,
-          holdings: holdingsToJudge(ctx, target.account.id),
-          resourceTypes: plugin.resourceTypes,
-          ...(call.confirm_create === true ? { confirmCreate: true } : {}),
-          ...(placeOnAccount ? { placeOnAccount } : {}),
-        });
-      }
-      deps.onNoParts?.(registered.plugin.id);
-      return {
-        kind: 'parts-declined',
-        reason: NO_PARTS_PLUGIN_REASON,
-        audited: NO_PARTS_PLUGIN_REASON,
-      };
+      // The decision on parts (risk model §8); no catalog, no fallback.
+      const outcome = splitCall(
+        plugin,
+        call.tool,
+        call.args,
+        withRoot(await accountResourcesOf(deps, ctx, target.account.id), plugin, target.account),
+        partsAccountOf(target.account),
+      );
+      // A log line that throws leaves this stage throwing: the pipeline still refuses the call.
+      if ('thrown' in outcome) deps.onSplitError?.(outcome.thrown, call);
+      const placeOnAccount = ctx.accounts.find((a) => a.id === target.account.id)?.place_part;
+      return evaluatePartsForHoldings({
+        outcome,
+        holdings: holdingsToJudge(ctx, target.account.id),
+        resourceTypes: plugin.resourceTypes,
+        ...(call.confirm_create === true ? { confirmCreate: true } : {}),
+        ...(placeOnAccount ? { placeOnAccount } : {}),
+      });
     },
   };
 }

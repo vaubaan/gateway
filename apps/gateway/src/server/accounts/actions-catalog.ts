@@ -6,9 +6,6 @@
  * exists (ADR fallback-risk-only-when-uncategorized). The decision never reads it: it judges
  * parts on the label's action ids (`parts-gateway.ts`).
  *
- * A plugin that declares no actions (SDK 5.x) shows an empty catalog: its calls are declined
- * (`NO_PARTS_PLUGIN_REASON`), nothing of its 5.x `catalog` is read.
- *
  * A bridge while the screens still read a catalog: it goes with the 5.x contract.
  */
 import { rootTypeOf, type ServicePlugin } from '@vaubaan/plugin-sdk';
@@ -19,30 +16,23 @@ type CatalogSource = Pick<ServicePlugin, 'id' | 'actions' | 'resourceTypes'>;
 /** Built once per plugin: the callers cache what they derive by catalog. */
 const BUILT = new WeakMap<CatalogSource, RiskCatalog>();
 
-/** The catalog of a plugin: its actions' (SDK 6); empty when it declares none (SDK 5.x). */
+/** The catalog of a plugin: its actions'. */
 export function catalogOfPlugin(plugin: CatalogSource): RiskCatalog {
   const built = BUILT.get(plugin);
   if (built) return built;
-  const catalog =
-    plugin.actions === undefined || plugin.resourceTypes === undefined
-      ? { service: plugin.id, risks: [], macro_actions: [] }
-      : catalogOfActions(plugin, plugin.actions, plugin.resourceTypes);
+  const catalog = catalogOfActions(plugin);
   BUILT.set(plugin, catalog);
   return catalog;
 }
 
-function catalogOfActions(
-  plugin: CatalogSource,
-  actions: NonNullable<ServicePlugin['actions']>,
-  resourceTypes: NonNullable<ServicePlugin['resourceTypes']>,
-): RiskCatalog {
+function catalogOfActions({ id, actions, resourceTypes }: CatalogSource): RiskCatalog {
   const root = rootTypeOf(resourceTypes)?.id;
   const levelOf = (type: string): string => (type === root ? ROOT_LEVEL : type);
   const risks: RiskEntry[] = actions.map((action) => ({
     id: action.id,
     label: action.label,
     reason: action.reason,
-    matches: `${plugin.id}.${action.type}.W`,
+    matches: `${id}.${action.type}.W`,
     vector: action.facts,
     fallback: false,
     ...(action.deprecated === true ? { deprecated: true } : {}),
@@ -75,7 +65,7 @@ function catalogOfActions(
         },
       ],
     }));
-  return { service: plugin.id, risks, macro_actions };
+  return { service: id, risks, macro_actions };
 }
 
 /**

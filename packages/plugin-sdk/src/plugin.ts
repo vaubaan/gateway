@@ -117,10 +117,10 @@ export interface ExecuteContext extends AccountContext {
   readonly resources: readonly Resource[];
   /**
    * SDK 6: the account's root resource (`rootResourceOf` over what discovery listed), whether
-   * or not the mission picks the root label; `null` when it is missing or ambiguous, and on a
-   * 5.x plugin. Read only: `execute` may read it to resolve where a call goes (a calendar home,
-   * a mailbox), never act on it. It is not in `resources` and carries no right: what the call
-   * does was decided on its parts (guide plugin-sdk-6-porting, "The root").
+   * or not the mission picks the root label; `null` when it is missing or ambiguous. Read only:
+   * `execute` may read it to resolve where a call goes (a calendar home, a mailbox), never act
+   * on it. It is not in `resources` and carries no right: what the call does was decided on its
+   * parts (guide plugin-sdk-6-porting, "The root").
    */
   readonly root: Resource | null;
   /** Free-form agent label carried by the call ; attribution only. */

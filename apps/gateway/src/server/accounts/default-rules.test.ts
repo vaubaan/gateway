@@ -77,7 +77,7 @@ describe('defaultSortingOf', () => {
     ];
     const read = { all: ['a@x.example', 'b@x.example'] };
     const shape = (types: ResourceType[]) =>
-      defaultSortingOf({ resourceTypes: types }, mailbox(read))?.rules.map((r) =>
+      defaultSortingOf({ resourceTypes: types }, mailbox(read)).rules.map((r) =>
         r.conditions.map((c) => `${c.negated ? '!' : ''}${c.glob}`),
       );
     expect(shape(rules('or'))).toEqual([['a@x.example', 'b@x.example']]);
@@ -85,9 +85,5 @@ describe('defaultSortingOf', () => {
     expect(shape(rules('and', true))).toEqual([['!a@x.example', '!b@x.example']]);
     // Refused by the SDK at build and load; a declaration that slips past it is a failure.
     expect(() => shape(rules('or', true))).toThrow("a negated from in an 'or' rule");
-  });
-
-  it('nothing for a plugin without resource types', () => {
-    expect(defaultSortingOf({}, [])).toBeNull();
   });
 });

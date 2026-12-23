@@ -63,15 +63,13 @@ beforeAll(async () => {
     discoverPluginDirs(REPO_ROOT).map(async (dir) => importPlugin(REPO_ROOT, dir)),
   );
   plugins = loaded
-    .map((plugin) => {
-      const info = pluginInfo(plugin, {
+    .map((plugin) =>
+      pluginInfo(plugin, {
         ...CONTEXT,
         dir: `plugins/${plugin.id}`,
         examplesSource: `plugins/${plugin.id}/src/examples.ts`,
-      });
-      if (!info) throw new Error(`${plugin.id}: no page`);
-      return info;
-    })
+      }),
+    )
     .sort((a, b) => a.id.localeCompare(b.id));
 }, 60_000);
 
@@ -486,7 +484,7 @@ describe('the intent "Read on the service’s page which action each tool needs"
           : a,
       ),
     };
-    const info = pluginInfo(renamed, CONTEXT)!;
+    const info = pluginInfo(renamed, CONTEXT);
     const retired = section(render({ plugin: info }), 'retired');
     const item = byAnchor(retired, actionAnchorOf('github.read-code'), 'li');
     expect(words(item)).toContain('replaced by Write on a branch');
@@ -505,7 +503,7 @@ describe('the intent "Read on the service’s page which action each tool needs"
         cases: [{ id: 'fix-a-bug', title: 'Fix a bug on its own branch', runsPerBusyDay: 6 }],
         busyDay: { [read]: 42 },
       },
-    })!;
+    });
     const page = section(render({ plugin: info }), 'use-cases');
     expect(page).toContain('data-use-case="fix-a-bug"');
     expect(words(page)).toContain('Fix a bug on its own branch · 6 a busy day');
@@ -523,14 +521,6 @@ describe('the intent "Read on the service’s page which action each tool needs"
     expect(page).not.toContain('data-busy-day');
     expect(words(page)).not.toContain('A busy day');
     expect(words(page)).toContain(pageData.DEFAULT_LIMITS_INTRO);
-  });
-
-  it('a plugin without resource types, actions and parts has no page', () => {
-    const github = loadedById('github');
-    for (const missing of ['resourceTypes', 'actions', 'toolActions', 'parts'] as const) {
-      const without: ServicePlugin = { ...github, [missing]: undefined };
-      expect(pluginInfo(without, CONTEXT), missing).toBeNull();
-    }
   });
 });
 
