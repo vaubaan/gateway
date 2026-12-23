@@ -65,7 +65,8 @@ v4 documents are deleted; git and the tag `v4-final` are the archive.
 - **Before each commit**: the checks of what the commit changes, `npm run check:changed`, and
   `npx @vaubaan/harness lint`; never the full check, which runs once, before a release, followed
   by the release's CI (above). A test that times out under load (several worktrees testing on one
-  machine) is rerun alone before concluding.
+  machine) is rerun alone before concluding. A failing step names its exit code, the signal that
+  stopped it or why it could not start: a step killed from outside prints nothing of its own.
 - **Label `e2e`** a change to pages, components, styles, e2e tests or any plugin (the mission form
   is drawn from catalogs), or run `npm run test:e2e` locally.
 - Service facts in handbooks, catalogs and plugins come from Context7 through the gateway's

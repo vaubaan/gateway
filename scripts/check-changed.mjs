@@ -15,7 +15,7 @@
  *
  *   1. type-check of the workspaces a changed file belongs to, and of every
  *      workspace that depends on them, transitively (scripts/type-check.mjs);
- *   2. ESLint and Prettier on the changed files;
+ *   2. ESLint (one run per workspace) and Prettier on the changed files;
  *   3. the Vitest tests related to the changed files (`vitest related`; with
  *      `--base`, `vitest --changed <base>`), the tests that run the changed code in a
  *      child process (`SPAWNING_TESTS`), and with `--base` only the structural tests,
@@ -31,11 +31,14 @@
  *      changed file breaks elsewhere too.
  *
  * Each step runs even when an earlier one failed; the exit code is 1 if any
- * failed.
+ * failed. A failing step names its exit code, its signal or why it could not start
+ * (scripts/step-outcome.mjs).
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+
+import { stepOutcome, summaryLine } from './step-outcome.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
@@ -132,7 +135,9 @@ const results = [];
 function step(title, command, args) {
   process.stdout.write(`\n▶ ${title}\n`);
   const run = spawnSync(command, args, { cwd: ROOT, stdio: 'inherit' });
-  results.push({ title, ok: run.status === 0 });
+  const outcome = stepOutcome(run);
+  if (!outcome.ok) process.stdout.write(`\n▲ ${title}: ${outcome.detail}\n`);
+  results.push({ title, ...outcome });
 }
 
 process.stdout.write(`${changed.length} files changed since ${since}.\n`);
@@ -140,13 +145,21 @@ if (dirs.length > 0) {
   step(`type-check: ${dirs.join(', ')}`, process.execPath, ['scripts/type-check.mjs', ...dirs]);
 }
 const lintable = changed.filter((path) => /\.(c|m)?(j|t)sx?$/.test(path));
-if (lintable.length > 0) {
-  step('eslint', process.execPath, [
+// One ESLint per workspace (and one for the files outside any): the type-aware rules load each
+// workspace's program, and one process over a whole branch outgrew the memory of a shared
+// machine and was killed without a word (2026-12-23).
+const lintGroups = new Map();
+for (const path of lintable) {
+  const owner = all.find(({ dir }) => path.startsWith(`${dir}/`))?.dir ?? '.';
+  lintGroups.set(owner, [...(lintGroups.get(owner) ?? []), path]);
+}
+for (const [owner, files] of lintGroups) {
+  step(`eslint ${owner} (${files.length})`, process.execPath, [
     '--max-old-space-size=6144',
     'node_modules/eslint/bin/eslint.js',
     '--max-warnings=0',
     '--no-warn-ignored',
-    ...lintable,
+    ...files,
   ]);
 }
 step('prettier', process.execPath, [
@@ -318,5 +331,5 @@ if (ref === null) {
 }
 
 process.stdout.write('\n');
-for (const { title, ok } of results) process.stdout.write(`${ok ? 'ok  ' : 'FAIL'} ${title}\n`);
+for (const result of results) process.stdout.write(`${summaryLine(result)}\n`);
 process.exit(results.every((r) => r.ok) ? 0 : 1);
